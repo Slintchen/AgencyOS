@@ -27,6 +27,7 @@ const sectors = corners.map((corner,index)=>{
 export type RollAnimation = { faces:number[]; sweepAt?:number };
 const rollDuration = 1400;
 export const sweepDuration = 2640;
+export const settleDuration = 420;
 const digitHeight = 34;
 const cross = 'M-122 0H122 M-61 105.66L61 -105.66';
 
@@ -49,7 +50,7 @@ function useDiceClock(animation?:RollAnimation) {
   const now = window.matchMedia('(prefers-reduced-motion: reduce)').matches?Infinity:performance.now();
   const deadlines = animation?.faces.map(start=>start+rollDuration)??[];
   const sweepEnd = (animation?.sweepAt??-Infinity)+sweepDuration;
-  const deadline = Math.min(...[...deadlines,sweepEnd].filter(end=>end>now));
+  const deadline = Math.min(...[...deadlines,sweepEnd,sweepEnd+settleDuration].filter(end=>end>now));
   useEffect(()=>{
     if(!Number.isFinite(deadline))return;
     const timer = window.setTimeout(()=>renderAt(performance.now()),Math.max(0,Math.ceil(deadline-performance.now())+1));
@@ -58,26 +59,29 @@ function useDiceClock(animation?:RollAnimation) {
   return now;
 }
 
-function DiceFacet({sector,face,paint,tone,start,revealAt}:{
+function DiceFacet({sector,face,paint,tone,start,revealAt,settleAt}:{
   sector:typeof sectors[number];face:number;paint:string;tone:'neutral'|'success'|'failure';
-  start?:number;revealAt?:number;
+  start?:number;revealAt?:number;settleAt?:number;
 }) {
   const {points,rim,x,y}=sector;
-  const animationAt = revealAt??start;
+  const animationAt = revealAt??start??settleAt;
   const [delay] = useState(()=>animationAt===undefined?0:animationAt-performance.now());
   const style = animationAt===undefined?undefined:{
-    '--dice-delay':`${delay}ms`,'--dice-duration':`${rollDuration}ms`,
+    '--dice-delay':`${delay}ms`,'--dice-duration':`${settleAt===undefined?rollDuration:settleDuration}ms`,
     '--dice-offset-x':`${x*.26}px`,'--dice-offset-y':`${y*.26}px`
   } as CSSProperties;
   return (
     <g className="dice-facet" style={style} aria-hidden="true">
       <polygon className="dice-tile" points={points}
         fill={`url(#${paint}-${tone==='success'?'green':tone==='failure'?'amber':'silver'})`}/>
-      {start!==undefined&&<polygon className="dice-blank" points={points} fill={`url(#${paint}-silver)`}/>}
+      {(start!==undefined||settleAt!==undefined)&&<polygon className="dice-blank" points={points} fill={`url(#${paint}-silver)`}/>}
       {revealAt!==undefined&&<polygon className="dice-scan-glow" points={points}/>}
       <polygon className="dice-bevel" points={rim}/>
       {tone==='success'
-        ?<path className="dice-glyph" transform={`translate(${x} ${y})`} d="M-8 1l5 5 11-12"/>
+        ?<>
+          {settleAt!==undefined&&<text className="dice-number" x={x} y={y} textAnchor="middle" dominantBaseline="central">{face}</text>}
+          <path className="dice-glyph" transform={`translate(${x} ${y})`} d="M-8 1l5 5 11-12"/>
+        </>
         :<text className="dice-number" x={x} y={y} textAnchor="middle" dominantBaseline="central">{face}</text>}
       {start!==undefined&&<>
         <RollingDigit x={x} y={y} face={face}/>
@@ -104,9 +108,11 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
   const [error,setError] = useState('');
   const dice = roll.adjustedDice??roll.dice;
   const sweepAt = animation?.sweepAt;
-  const scanning = sweepAt!==undefined&&sweepAt+sweepDuration>now;
+  const sweepEnd = (sweepAt??-Infinity)+sweepDuration;
+  const scanning = sweepEnd>now;
+  const settling = !scanning&&sweepEnd+settleDuration>now;
   const animating = scanning||(animation?.faces.some(start=>start+rollDuration>now)??false);
-  const canAdjust = !!onAdjust && qaRemaining>0 && !animating && !adjusting;
+  const canAdjust = !!onAdjust && qaRemaining>0 && !animating && !settling && !adjusting;
   const quality = roll.quality?qualityNames[roll.quality]:purposeNames[roll.purpose];
   const directConflict = roll.purpose==='direct_conflict';
   const hasFailures = dice.some(face=>face!==3);
@@ -142,21 +148,22 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
         {sectors.map((sector,index)=>{
           const face = scanning?roll.dice[index]:dice[index];
           const start = animation?.faces[index];
-          const moving = !scanning&&start!==undefined&&start+rollDuration>now;
+          const moving = !scanning&&!settling&&start!==undefined&&start+rollDuration>now;
           // The trace starts at the first corner. It reaches each face at the midpoint of that edge.
-          const revealAt = scanning?sweepAt+(index+.5)*sweepDuration/sectors.length:undefined;
+          const revealAt = scanning?sweepEnd-sweepDuration+(index+.5)*sweepDuration/sectors.length:undefined;
           const tone = scanning?'neutral':!roll.success?'failure':face===3?'success':'neutral';
+          const settleAt = settling&&tone!=='neutral'?sweepEnd:undefined;
           const interactive = canAdjust&&face!==3;
           const label = interactive?`第 ${index+1} 枚骰，花费 1 点${quality} QA 改为 3`:undefined;
           return (
-            <g key={index} className={`dice-face ${tone}${scanning?' scanning':moving?' rolling':''}`}
+            <g key={index} className={`dice-face ${tone}${scanning?' scanning':moving?' rolling':settleAt!==undefined?' settling':''}`}
               role={interactive?'button':undefined} tabIndex={interactive?0:undefined} aria-label={label}
               onClick={interactive?()=>void adjust(index):undefined}
               onKeyDown={interactive?event=>{
                 if(event.key==='Enter'||event.key===' '){event.preventDefault();void adjust(index);}
               }:undefined}>
-              <DiceFacet key={revealAt??(moving?start:'settled')} sector={sector} face={face}
-                paint={paint} tone={tone} start={moving?start:undefined} revealAt={revealAt}/>
+              <DiceFacet key={revealAt??settleAt??(moving?start:'settled')} sector={sector} face={face}
+                paint={paint} tone={tone} start={moving?start:undefined} revealAt={revealAt} settleAt={settleAt}/>
             </g>
           );
         })}
@@ -166,7 +173,7 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
           <path className="dice-cross-ticks" d="M-122 -6v12m244-12v12M-66 103l10 5m112-216 10 5"/>
           <circle cx="0" cy="0" r="5.3"/>
         </g>
-        {scanning&&<DiceSweep key={sweepAt} start={sweepAt}/>}
+        {scanning&&sweepAt!==undefined&&<DiceSweep key={sweepAt} start={sweepAt}/>}
       </svg>
       <div className="roll-conclusion" aria-live="polite">
         {animating?<b className="roll-status scanning">骰面扫描中…</b>:<>

@@ -102,6 +102,12 @@
 .dice-face.scanning .dice-number {
   animation: dice-number-reveal 310ms ease-out var(--dice-delay) both;
 }
+.dice-face.settling .dice-blank, .dice-face.settling.success .dice-number {
+  animation: dice-settle-fade var(--dice-duration) ease-in-out var(--dice-delay) both;
+}
+.dice-face.settling .dice-glyph {
+  animation: dice-settle-fade var(--dice-duration) ease-in-out var(--dice-delay) reverse both;
+}
 
 .dice-face.rolling .dice-facet { animation-name: dice-assemble; }
 .dice-blank { animation-name: dice-reveal; }
@@ -175,8 +181,13 @@
   12% { opacity: 1; fill: #a12d37; }
   to { opacity: 1; }
 }
+@keyframes dice-settle-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .dice-face.rolling :is(.dice-facet, .dice-blank, .dice-glyph, .dice-number, .dice-digit-window, .dice-digit-strip, .dice-lock),
-  .dice-trace, .dice-scan-glow, .dice-face.scanning .dice-number { animation: none; }
+  .dice-trace, .dice-scan-glow, .dice-face.scanning .dice-number,
+  .dice-face.settling :is(.dice-blank, .dice-number, .dice-glyph) { animation: none; }
 }

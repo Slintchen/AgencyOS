@@ -7,7 +7,7 @@ import { api, dateTime, download, getToken, missionTypes, patch, post, upload } 
 import { Loading, Logo, Modal, Notice, useAuth } from './App';
 import { MediaImage } from './Character';
 import { useResource } from './Missions';
-import { RollResult, purposeNames, qualityNames, sweepDuration } from './RollResult';
+import { RollResult, purposeNames, qualityNames, settleDuration, sweepDuration } from './RollResult';
 import type { RollAnimation } from './RollResult';
 
 function mergeMessages(current:any[], incoming:any[], liveAt?:number) {
@@ -22,7 +22,7 @@ function mergeMessages(current:any[], incoming:any[], liveAt?:number) {
         faces:[...previous?.rollAnimation?.faces??[]],
         sweepAt:edits.length?previous?.rollAnimation?.sweepAt:liveAt
       };
-      const adjustmentStart = Math.max(liveAt,(animation.sweepAt??-Infinity)+sweepDuration);
+      const adjustmentStart = Math.max(liveAt,(animation.sweepAt??-Infinity)+sweepDuration+settleDuration);
       for(const edit of edits.slice(priorEdits))animation.faces[edit.dieIndex]=adjustmentStart;
       merged.set(message.id,{...message,rollAnimation:animation});
     } else {
