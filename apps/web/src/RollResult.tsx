@@ -24,10 +24,9 @@ const sectors = corners.map((corner,index)=>{
   const inset = (amount:number) => vertices.map(([px,py])=>`${px+(x-px)*amount},${py+(y-py)*amount}`).join(' ');
   return {points:inset(.12),rim:inset(.27),x,y};
 });
-export const rollStagger = 62;
 export type RollAnimation = { faces:number[]; sweepAt?:number };
 const rollDuration = 1400;
-const sweepDuration = rollDuration + rollStagger * (sectors.length-1);
+export const sweepDuration = 2640;
 const digitHeight = 34;
 const cross = 'M-122 0H122 M-61 105.66L61 -105.66';
 
@@ -59,22 +58,27 @@ function useDiceClock(animation?:RollAnimation) {
   return now;
 }
 
-function DiceFacet({sector,face,paint,start}:{
-  sector:typeof sectors[number];face:number;paint:string;start?:number;
+function DiceFacet({sector,face,paint,tone,start,revealAt}:{
+  sector:typeof sectors[number];face:number;paint:string;tone:'neutral'|'success'|'failure';
+  start?:number;revealAt?:number;
 }) {
   const {points,rim,x,y}=sector;
-  const [delay] = useState(()=>start===undefined?0:start-performance.now());
-  const style = start===undefined?undefined:{
+  const animationAt = revealAt??start;
+  const [delay] = useState(()=>animationAt===undefined?0:animationAt-performance.now());
+  const style = animationAt===undefined?undefined:{
     '--dice-delay':`${delay}ms`,'--dice-duration':`${rollDuration}ms`,
     '--dice-offset-x':`${x*.26}px`,'--dice-offset-y':`${y*.26}px`
   } as CSSProperties;
   return (
     <g className="dice-facet" style={style} aria-hidden="true">
-      <polygon className="dice-tile" points={points} fill={`url(#${paint}-${face===3?'green':'amber'})`}/>
+      <polygon className="dice-tile" points={points}
+        fill={`url(#${paint}-${tone==='success'?'green':tone==='failure'?'amber':'silver'})`}/>
       {start!==undefined&&<polygon className="dice-blank" points={points} fill={`url(#${paint}-silver)`}/>}
+      {revealAt!==undefined&&<polygon className="dice-scan-glow" points={points}/>}
       <polygon className="dice-bevel" points={rim}/>
-      <path className="dice-glyph" transform={`translate(${x} ${y})`}
-        d={face===3?'M-8 1l5 5 11-12':'M-6 0H6'}/>
+      {tone==='success'
+        ?<path className="dice-glyph" transform={`translate(${x} ${y})`} d="M-8 1l5 5 11-12"/>
+        :<text className="dice-number" x={x} y={y} textAnchor="middle" dominantBaseline="central">{face}</text>}
       {start!==undefined&&<>
         <RollingDigit x={x} y={y} face={face}/>
         <polygon className="dice-lock" points={points}/>
@@ -87,9 +91,7 @@ function DiceSweep({start}: {start:number}) {
   const [delay] = useState(()=>start-performance.now());
   const style = {'--dice-delay':`${delay}ms`,'--dice-duration':`${sweepDuration}ms`} as CSSProperties;
   return <g className="dice-sweep" style={style} aria-hidden="true">
-    <polygon className="dice-wave" points={hexOutline(1.02)}/>
-    <polygon className="dice-trace" points={hexOutline(1.16)} pathLength="100"/>
-    <path className="dice-rail-flash" d={cross}/>
+    <polygon className="dice-trace" points={hexOutline(1.16)} pathLength={sectors.length}/>
   </g>;
 }
 
@@ -101,8 +103,9 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
   const [adjusting,setAdjusting] = useState(false);
   const [error,setError] = useState('');
   const dice = roll.adjustedDice??roll.dice;
-  const animating = animation?.faces.some(start=>start+rollDuration>now)??false;
   const sweepAt = animation?.sweepAt;
+  const scanning = sweepAt!==undefined&&sweepAt+sweepDuration>now;
+  const animating = scanning||(animation?.faces.some(start=>start+rollDuration>now)??false);
   const canAdjust = !!onAdjust && qaRemaining>0 && !animating && !adjusting;
   const quality = roll.quality?qualityNames[roll.quality]:purposeNames[roll.purpose];
   const directConflict = roll.purpose==='direct_conflict';
@@ -116,10 +119,10 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
     finally{setAdjusting(false);}
   }
   return (
-    <div className={`roll-result dice-card ${roll.triscendence?'triscendence':''}`}>
+    <div className={`roll-result dice-card ${roll.triscendence&&!scanning?'triscendence':''}`}>
       <div className="roll-label"><Dices size={17}/><b>{roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
       <svg className="dice-hexagon" viewBox="-145 -124 290 248" role={canAdjust&&hasFailures?'group':'img'}
-        aria-label={animating?'骰面滚动中':`骰面（从正上方顺时针）：${dice.join('、')}`}>
+        aria-label={scanning?'骰面依次揭晓中':animating?'骰面滚动中':`骰面（从正上方顺时针）：${dice.join('、')}`}>
         <defs>
           <linearGradient id={`${paint}-green`} x2=".84" y2="1">
             <stop stopColor="#4dad84"/><stop offset=".5" stopColor="#248260"/><stop offset="1" stopColor="#175942"/>
@@ -137,19 +140,23 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
           <path d="M-131-87v-16h16m246 16v-16h-16m-246 190v16h16m246-16v16h-16M-10-112h20m-20 224h20"/>
         </g>
         {sectors.map((sector,index)=>{
-          const face = dice[index];
+          const face = scanning?roll.dice[index]:dice[index];
           const start = animation?.faces[index];
-          const moving = start!==undefined&&start+rollDuration>now;
+          const moving = !scanning&&start!==undefined&&start+rollDuration>now;
+          // The trace starts at the first corner. It reaches each face at the midpoint of that edge.
+          const revealAt = scanning?sweepAt+(index+.5)*sweepDuration/sectors.length:undefined;
+          const tone = scanning?'neutral':!roll.success?'failure':face===3?'success':'neutral';
           const interactive = canAdjust&&face!==3;
           const label = interactive?`第 ${index+1} 枚骰，花费 1 点${quality} QA 改为 3`:undefined;
           return (
-            <g key={index} className={`dice-face ${face===3?'success':'failure'}${moving?' rolling':''}`}
+            <g key={index} className={`dice-face ${tone}${scanning?' scanning':moving?' rolling':''}`}
               role={interactive?'button':undefined} tabIndex={interactive?0:undefined} aria-label={label}
               onClick={interactive?()=>void adjust(index):undefined}
               onKeyDown={interactive?event=>{
                 if(event.key==='Enter'||event.key===' '){event.preventDefault();void adjust(index);}
               }:undefined}>
-              <DiceFacet key={moving?start:'settled'} sector={sector} face={face} paint={paint} start={moving?start:undefined}/>
+              <DiceFacet key={revealAt??(moving?start:'settled')} sector={sector} face={face}
+                paint={paint} tone={tone} start={moving?start:undefined} revealAt={revealAt}/>
             </g>
           );
         })}
@@ -159,7 +166,7 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
           <path className="dice-cross-ticks" d="M-122 -6v12m244-12v12M-66 103l10 5m112-216 10 5"/>
           <circle cx="0" cy="0" r="5.3"/>
         </g>
-        {sweepAt!==undefined&&sweepAt+sweepDuration>now&&<DiceSweep key={sweepAt} start={sweepAt}/>}
+        {scanning&&<DiceSweep key={sweepAt} start={sweepAt}/>}
       </svg>
       <div className="roll-conclusion" aria-live="polite">
         {animating?<b className="roll-status scanning">骰面扫描中…</b>:<>
@@ -170,11 +177,11 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
         </>}
       </div>
       {!!roll.adjustments?.length&&<p className={animating?'roll-pending-detail':undefined}>{roll.adjustments.map(edit=>`第 ${edit.dieIndex+1} 骰 ${edit.from}→3（混沌 ${edit.chaosDelta>=0?'+':''}${edit.chaosDelta}）`).join(' · ')}</p>}
-      {onAdjust&&hasFailures&&<p className={`roll-qa-hint ${animating?'roll-pending-detail':''}`}>{adjusting?'正在提交改骰…':qaRemaining>0?`选择一枚橙色骰子，花费 1 点${quality} QA 改为 3。剩余 ${qaRemaining} 点。`:`${quality} QA 已用尽。`}</p>}
+      {onAdjust&&hasFailures&&<p className={`roll-qa-hint ${animating?'roll-pending-detail':''}`}>{adjusting?'正在提交改骰…':qaRemaining>0?`选择一枚非 3 的骰子，花费 1 点${quality} QA 改为 3。剩余 ${qaRemaining} 点。`:`${quality} QA 已用尽。`}</p>}
       {error&&<p role="alert" className="roll-qa-error">{error}</p>}
       <p className={animating?'roll-pending-detail':undefined}>{directConflict?'请将本次的 3 加入个人累计值，累计至少 6 且严格领先者获胜。'
         :roll.triscendence?'天然恰好三个 3。请按规则选择三重升华收益。'
-          :roll.burnout>0?'绿色表示骰面为 3。力竭扣除的骰子不计入有效 3。':'原始骰面与 QA 调整均已存档。'}</p>
+          :roll.burnout>0?'力竭扣除的骰子不计入有效 3。':'原始骰面与 QA 调整均已存档。'}</p>
     </div>
   );
 }
