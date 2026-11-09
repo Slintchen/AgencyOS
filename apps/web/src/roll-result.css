@@ -1,0 +1,174 @@
+.roll-result.dice-card {
+  border-top: 2px solid #b8b59d;
+}
+.roll-result.dice-card.triscendence { border-top-color: #b68444; }
+.dice-card .roll-label > b { color: #3d4233; font-weight: 700; }
+.dice-card .roll-label small { color: #626956; font-size: 10px; }
+
+.dice-hexagon {
+  display: block;
+  width: 226px;
+  max-width: 100%;
+  height: auto;
+  margin: 7px auto 4px;
+  overflow: visible;
+}
+.dice-reticle, .dice-rails, .dice-sweep { pointer-events: none; }
+.dice-reticle { fill: none; stroke: #aba88f; stroke-width: .95; }
+.dice-reticle polygon { opacity: .52; }
+.dice-reticle .dice-reticle-dashes { stroke-dasharray: 1.8 6.5; }
+.dice-reticle path { opacity: .7; stroke-width: 1.1; }
+.triscendence .dice-reticle { stroke: #ad7a37; }
+
+.dice-face {
+  --dice-edge: #844a2a;
+  --dice-glyph: #552f16;
+  --dice-signal: #ffac4f;
+}
+.dice-face.success {
+  --dice-edge: #154e3b;
+  --dice-glyph: #e9fff1;
+  --dice-signal: #8ee6b6;
+}
+.dice-facet { transform-box: fill-box; transform-origin: center; }
+.dice-tile, .dice-blank { stroke: var(--dice-edge); stroke-width: 1.2; }
+.dice-blank { stroke: #827c68; }
+.dice-bevel {
+  fill: none;
+  stroke: #fffef0;
+  stroke-opacity: .38;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.dice-glyph {
+  fill: none;
+  stroke: var(--dice-glyph);
+  stroke-width: 2.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.dice-face[role="button"] { cursor: pointer; }
+.dice-face[role="button"]:is(:hover, :focus-visible) .dice-tile {
+  stroke: #542e17;
+  stroke-width: 2.8;
+}
+.dice-face[role="button"]:is(:hover, :focus-visible) .dice-bevel {
+  stroke-opacity: .95;
+  stroke-width: 1.5;
+}
+.dice-face[role="button"]:focus-visible { outline: none; }
+
+.dice-rails path { fill: none; }
+.dice-cross { stroke: #bb2734; stroke-width: 7.2; }
+.dice-cross-edge { stroke: #fd7c79; stroke-width: 1.15; }
+.dice-cross-ticks { stroke: #8a242a; stroke-width: 1.35; }
+.dice-rails circle { fill: #fff5db; stroke: #9e2530; stroke-width: 2; }
+
+.dice-digit-window {
+  overflow: hidden;
+  pointer-events: none;
+}
+.dice-digit-window text {
+  fill: #332f25;
+  font: 750 27px ui-monospace, Consolas, monospace;
+}
+.dice-lock {
+  fill: none;
+  stroke: var(--dice-signal);
+  stroke-width: 2.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.dice-sweep { fill: none; stroke: #e75547; }
+.triscendence .dice-sweep { stroke: #b68039; }
+.dice-wave {
+  transform-box: fill-box;
+  transform-origin: center;
+  stroke-width: 2.1;
+  opacity: 0;
+}
+.dice-trace { stroke-width: 2.4; opacity: 0; }
+.dice-rail-flash { stroke-width: 2.1; opacity: 0; }
+
+.dice-face.rolling .dice-facet { animation-name: dice-assemble; }
+.dice-blank { animation-name: dice-reveal; }
+.dice-face.rolling .dice-glyph { animation-name: dice-insignia; }
+.dice-face.rolling .dice-digit-window { animation-name: dice-number-visibility; }
+.dice-digit-strip { animation-name: dice-digit-roll; }
+.dice-lock { animation-name: dice-lock; }
+.dice-wave { animation-name: dice-wave; }
+.dice-trace { animation-name: dice-trace; }
+.dice-rail-flash { animation-name: dice-rail-flash; }
+.dice-face.rolling :is(.dice-facet, .dice-blank, .dice-glyph, .dice-digit-window, .dice-digit-strip, .dice-lock),
+.dice-sweep > * {
+  animation-duration: var(--dice-duration);
+  animation-delay: var(--dice-delay);
+  animation-fill-mode: both;
+  animation-timing-function: linear;
+}
+
+.dice-card .roll-conclusion { padding: 8px 0; border-block: 1px solid #deded0; gap: 8px 14px; }
+.dice-card .roll-conclusion > span { color: #586149; font-size: 10px; }
+.roll-conclusion > .roll-status {
+  padding: 3px 8px;
+  color: #414f3e;
+  background: #e9ebdf;
+  font-size: 11px;
+}
+.roll-conclusion > .roll-status.success { background: #e0efe5; color: #1f6648; }
+.roll-conclusion > .roll-status.failure { background: #f7e8d7; color: #8a431d; }
+.roll-conclusion > .roll-status.ascended { background: #f1e7cb; color: #795321; }
+.roll-conclusion > .roll-status.scanning { background: #f3e3df; color: #a12d37; }
+.roll-result.dice-card > p { color: #626956; font-size: 10px; }
+.roll-result.dice-card > .roll-qa-hint { color: #555435; }
+.roll-result.dice-card > .roll-qa-error { color: #a4172a; }
+.roll-pending-detail { visibility: hidden; }
+
+@keyframes dice-assemble {
+  from { transform: translate(var(--dice-offset-x), var(--dice-offset-y)) scale(.76); opacity: .36; animation-timing-function: cubic-bezier(.18,.75,.27,1); }
+  30%, to { transform: translate(0, 0) scale(1); opacity: 1; }
+}
+@keyframes dice-reveal {
+  0%, 82% { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes dice-insignia {
+  0%, 87% { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dice-number-visibility {
+  from { opacity: 0; }
+  9%, 83% { opacity: 1; }
+  96%, to { opacity: 0; }
+}
+@keyframes dice-digit-roll {
+  from { transform: translateY(0); }
+  37% { transform: translateY(-272px); animation-timing-function: cubic-bezier(.28,.6,.52,1); }
+  76%, to { transform: translateY(-408px); }
+}
+@keyframes dice-lock {
+  0%, 83% { transform: scale(.92); opacity: 0; }
+  89% { opacity: 1; }
+  to { transform: scale(1.23); opacity: 0; }
+}
+@keyframes dice-wave {
+  from { transform: scale(.47); opacity: .7; animation-timing-function: ease-out; }
+  64%, to { transform: scale(1.27); opacity: 0; }
+}
+@keyframes dice-trace {
+  from { stroke-dasharray: 18 82; stroke-dashoffset: 100; opacity: 0; }
+  16%, 72% { opacity: .9; }
+  to { stroke-dasharray: 18 82; stroke-dashoffset: -15; opacity: 0; }
+}
+@keyframes dice-rail-flash {
+  0%, 79% { opacity: 0; }
+  90% { opacity: .8; stroke: #fff2c4; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dice-face.rolling :is(.dice-facet, .dice-blank, .dice-glyph, .dice-digit-window, .dice-digit-strip, .dice-lock),
+  .dice-sweep > * { animation: none; }
+}

@@ -1,0 +1,12 @@
+.tools/
+node_modules/
+*.log
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.runtime/
+var/
+.sites-runtime/
+test-results/

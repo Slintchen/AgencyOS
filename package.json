@@ -1,0 +1,23 @@
+{
+  "name": "triangle-agency-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/server", "apps/web"],
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm run dev --workspace @triangle/server",
+    "dev:web": "npm run dev --workspace @triangle-agency/web",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspace @triangle/server && npm run build --workspace @triangle-agency/web",
+    "test": "npm run test --workspace @triangle/server",
+    "create-gm": "node --env-file-if-exists=.env --import tsx apps/server/src/create-gm.ts",
+    "start:server": "node --env-file-if-exists=.env apps/server/dist/index.js",
+    "db:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-mongodb.ps1",
+    "db:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mongodb.ps1 start",
+    "db:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mongodb.ps1 stop",
+    "db:status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mongodb.ps1 status",
+    "kb:validate": "node scripts/kb.mjs validate"
+  }
+}

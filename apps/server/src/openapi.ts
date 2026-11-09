@@ -1,0 +1,72 @@
+import { z } from 'zod';
+import { sendMailSchema } from './mail.js';
+import { announcementSchema } from './announcements.js';
+import { registerSchema,loginSchema,missionSchema,missionPatchSchema,characterPatchSchema,reportSchema,finalizeSchema,qualityIds,adjustRollSchema } from './domain.js';
+
+const jsonSchema=(schema:z.ZodType)=>z.toJSONSchema(schema,{io:'input',unrepresentable:'any'});
+const envelope={description:'成功响应；API.md 记录各资源的完整字段。',content:{'application/json':{schema:{$ref:'#/components/schemas/SuccessEnvelope'}}}};
+const body=(schema:z.ZodType)=>({required:true,content:{'application/json':{schema:jsonSchema(schema)}}});
+type Entry={path:string;method:string;summary:string;public?:boolean;schema?:z.ZodType;description?:string;parameters?:unknown[]};
+const entries:Entry[]=[
+  {path:'/auth/quotes',method:'get',summary:'公开机构语录目录和轮播配置，Web／桌面端共享',public:true},
+  {path:'/auth/quotes/random',method:'get',summary:'公开随机语录，可排除上一条，响应不缓存',public:true,parameters:[{name:'exclude',in:'query',description:'上一条语录 ID，避免相邻重复',schema:{type:'string',maxLength:64}}]},
+  {path:'/documents',method:'get',summary:'员工本人的已解锁文档目录及成长轨道门槛；锁定文档不含标题'},
+  {path:'/documents/{code}',method:'get',summary:'按代码鉴权读取完整文档，聚合本代码的全部来源片段；未解锁返回 403'},
+  {path:'/gm/characters/{id}/documents',method:'get',summary:'GM 查看指定员工的文档授权和成长门槛'},
+  {path:'/announcements',method:'get',summary:'公告归档，重要公告置顶，其内按发布时间倒序',parameters:[{name:'offset',in:'query',schema:{type:'integer',minimum:0}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:50}}]},
+  {path:'/announcements',method:'post',summary:'GM 发布一般或重要公告，operationId 支持幂等重试',schema:announcementSchema},
+  {path:'/announcements/pending',method:'get',summary:'当前员工尚未确认的重要公告，最多 50 条'},
+  {path:'/announcements/{id}/acknowledge',method:'post',summary:'当前员工确认已了解；按账号持久化，重复确认幂等'},
+  {path:'/health',method:'get',summary:'数据库连通性及 API 就绪状态',public:true},
+  {path:'/catalog',method:'get',summary:'玩家公开 ARC 目录',public:true},
+  {path:'/auth/register',method:'post',summary:'员工入职，仅创建玩家账号和唯一角色卡',public:true,schema:registerSchema},
+  {path:'/auth/login',method:'post',summary:'员工或总经理登录，取得 Bearer 会话',public:true,schema:loginSchema},
+  {path:'/auth/me',method:'get',summary:'当前登录账号'},
+  {path:'/mail/contacts',method:'get',summary:'内部通讯录：仅账号 ID、显示名与身份，不公开登录邮箱'},
+  {path:'/mail',method:'get',summary:'本人收件箱或已发送邮件，含未读数量',parameters:[{name:'box',in:'query',schema:{type:'string',enum:['inbox','sent']}},{name:'offset',in:'query',schema:{type:'integer',minimum:0}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:50}}]},
+  {path:'/mail',method:'post',summary:'发送内部邮件；全体员工群发仅限 GM，operationId 防止重试重复发送',schema:sendMailSchema},
+  {path:'/mail/{id}',method:'get',summary:'仅发件人与收件人可以读取邮件；GM 无旁观权限'},
+  {path:'/mail/{id}/read',method:'patch',summary:'当前收件人标为已读，互不影响'},
+  {path:'/auth/logout',method:'post',summary:'撤销当前会话并断开实时连接'},
+  {path:'/characters/me',method:'get',summary:'读取当前玩家唯一角色卡'},
+  {path:'/characters/me',method:'patch',summary:'更新当前玩家角色卡；保留总经理字段，version CAS',schema:characterPatchSchema},
+  {path:'/characters/me/qa/spend',method:'post',summary:'玩家原子消耗 QA；operationId 支持幂等重试',schema:z.object({quality:z.enum(qualityIds),amount:z.number().int().min(1).max(9),reason:z.string().min(1).max(300),operationId:z.string().uuid().optional()})},
+  {path:'/gm/characters',method:'get',summary:'总经理：读取所有玩家档案书架'},
+  {path:'/gm/characters/{id}',method:'get',summary:'总经理：读取指定档案'},
+  {path:'/gm/characters/{id}',method:'patch',summary:'总经理：修改指定档案及资源，version CAS',schema:characterPatchSchema},
+  {path:'/missions',method:'get',summary:'任务栏；普通玩家响应不包含总经理笔记或其他人的报告'},
+  {path:'/missions',method:'post',summary:'总经理：发布任务',schema:missionSchema},
+  {path:'/missions/{id}',method:'get',summary:'任务详情，按角色投影私密字段'},
+  {path:'/missions/{id}',method:'patch',summary:'总经理：修改未开始任务',schema:missionPatchSchema},
+  {path:'/missions/{id}/join',method:'post',summary:'领取任务，原子检查人数与任务状态'},
+  {path:'/missions/{id}/leave',method:'post',summary:'开始前退出任务'},
+  {path:'/missions/{id}/start',method:'post',summary:'总经理：开始任务，幂等创建唯一外勤房间'},
+  {path:'/missions/{id}/complete',method:'post',summary:'总经理：结束外勤，锁定聊天并开始收报告'},
+  {path:'/missions/{id}/reports',method:'get',summary:'玩家仅看自己的报告；总经理看全员'},
+  {path:'/missions/{id}/reports/me',method:'put',summary:'当前参与玩家提交或更新唯一任务报告',schema:reportSchema},
+  {path:'/missions/{id}/reports/{playerId}/review',method:'patch',summary:'总经理：审核指定参与者报告',schema:z.object({status:z.enum(['approved','changes_requested']),note:z.string().max(5000).optional()})},
+  {path:'/missions/{id}/finalize',method:'post',summary:'总经理：统一结果与报告质量，一次结算全员并归档',schema:finalizeSchema,description:'全员已提交且审核通过后才能锁定计划。报告变化会导致 409。重复请求或服务器中断后重试不会重复发奖。'},
+  {path:'/rooms/{id}',method:'get',summary:'读取当前成员有权进入的外勤界面'},
+  {path:'/rooms/{id}/chaos',method:'patch',summary:'总经理：调整混沌池，向外勤频道记录变动量与理由',schema:z.object({value:z.number().int().min(0).max(999999),reason:z.string().min(1).max(300)})},
+  {path:'/rooms/{id}/messages',method:'get',summary:'分页读取聊天、骰与系统消息',parameters:[{name:'before',in:'query',schema:{type:'string'}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:100,default:50}}]},
+  {path:'/rooms/{id}/messages',method:'post',summary:'在进行中的外勤发送文字或已上传图片',schema:z.union([z.object({kind:z.literal('text'),text:z.string().min(1).max(5000)}),z.object({kind:z.literal('image'),mediaId:z.string().uuid(),text:z.string().max(1000).optional()})])},
+  {path:'/rooms/{id}/rolls',method:'post',summary:'服务端安全随机 6d4，记录原始结果与基础力竭',schema:z.object({purpose:z.enum(['ability','ask_the_agency','direct_conflict']),quality:z.enum(qualityIds).optional(),label:z.string().max(200).optional(),additionalBurnout:z.number().int().min(0).max(100).optional()}),description:'相关素质零 QA、角色额外力竭和本次确认力竭会计入。直接冲突不产生混沌或升华。'},
+  {path:'/rooms/{id}/rolls/{rollId}/adjust',method:'post',summary:'掷骰特工消耗 1 点相关素质 QA，将一枚非 3 骰改为 3',schema:adjustRollSchema,description:'dieIndex 从顶部顺时针，从 0 开始。只允许进行中的外勤和本人普通掷骰。重复提交已调整的骰位会返回当前结果。'},
+  {path:'/rooms/{id}/export',method:'get',summary:'流式导出文本或 JSON 聊天记录（含骰与媒体 ID）',parameters:[{name:'format',in:'query',schema:{type:'string',enum:['txt','json'],default:'txt'}}]},
+  {path:'/media',method:'post',summary:'上传立绘或房间图片至 MongoDB GridFS；最大 8MB',parameters:[{name:'purpose',in:'query',schema:{type:'string',enum:['portrait','chat'],default:'portrait'}},{name:'roomId',in:'query',schema:{type:'string',format:'uuid'}},{name:'ownerId',in:'query',description:'总经理代其他玩家上传立绘时使用',schema:{type:'string',format:'uuid'}}]},
+  {path:'/media/{id}',method:'get',summary:'经鉴权读取图片，无缓存，禁止越权访问立绘'}
+];
+const paths:Record<string,Record<string,unknown>>={};
+for(const entry of entries){
+  const parameters=[...entry.path.matchAll(/\{(\w+)\}/g)].map(match=>({name:match[1],in:'path',required:true,schema:{type:'string'}}));
+  const operation:Record<string,unknown>={summary:entry.summary,description:entry.description,security:entry.public?[]:[{bearerAuth:[]}],parameters:[...parameters,...entry.parameters??[]],responses:{'200':envelope,'201':envelope,'400':{$ref:'#/components/responses/Error'},'401':{$ref:'#/components/responses/Error'},'403':{$ref:'#/components/responses/Error'},'409':{$ref:'#/components/responses/Error'}}};
+  if(entry.schema)operation.requestBody=body(entry.schema);
+  if(entry.path==='/media'&&entry.method==='post')operation.requestBody={required:true,content:{'multipart/form-data':{schema:{type:'object',required:['file'],properties:{file:{type:'string',format:'binary'}}}}}};
+  if(entry.path==='/media/{id}'&&entry.method==='get')operation.responses={'200':{description:'图片字节流',content:{'image/png':{schema:{type:'string',format:'binary'}},'image/jpeg':{schema:{type:'string',format:'binary'}},'image/webp':{schema:{type:'string',format:'binary'}},'image/gif':{schema:{type:'string',format:'binary'}}}},'403':{$ref:'#/components/responses/Error'}};
+  (paths[entry.path]??={})[entry.method]=operation;
+}
+export const openapi={
+  openapi:'3.1.0',info:{title:'三角机构 AgencyOS API',version:'0.1.0',description:'三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。'},servers:[{url:'/api/v1'}],
+  components:{securitySchemes:{bearerAuth:{type:'http',scheme:'bearer',description:'登录取得的 opaque token，仅哈希存于数据库。'}},schemas:{SuccessEnvelope:{type:'object',required:['data'],properties:{data:{}}},ErrorEnvelope:{type:'object',required:['error'],properties:{error:{type:'object',required:['code','message'],properties:{code:{type:'string'},message:{type:'string'},details:{type:'array',items:{type:'object'}}}}}}},responses:{Error:{description:'请求、认证、权限或状态冲突错误',content:{'application/json':{schema:{$ref:'#/components/schemas/ErrorEnvelope'}}}}}},paths,
+  'x-socket-io':{path:'/socket.io',authentication:'auth: { token }',clientEvents:{'room:join':'{roomId}, ack -> {ok,error?}','room:leave':'{roomId}'},serverEvents:{'message:created':'Message','message:updated':'Message with committed QA adjustments','mission:updated':'Mission; no GM notes or personal reports'}}
+};

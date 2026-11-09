@@ -1,0 +1,60 @@
+import type { FastifyInstance } from 'fastify';
+import type { Db, Filter } from 'mongodb';
+import { randomUUID, createHash } from 'node:crypto';
+import { z } from 'zod';
+import { ApiError, type UserDoc } from './domain.js';
+
+export const sendMailSchema=z.object({
+  operationId:z.string().uuid(), audience:z.enum(['selected','all']).default('selected'),
+  recipientIds:z.array(z.string().uuid()).max(50).default([]),
+  subject:z.string().trim().min(1).max(160), body:z.string().trim().min(1).max(20000)
+}).strict();
+type Contact={id:string;displayName:string;role:'player'|'gm'};
+type MailDoc={_id:string;sender:Contact;recipients:Contact[];recipientIds:string[];audience:'selected'|'all';subject:string;body:string;createdAt:Date;readBy:string[];operationId:string;requestHash:string};
+
+export async function registerMail(app:FastifyInstance,db:Db){
+  const mails=db.collection<MailDoc>('internalMail');
+  const users=db.collection<UserDoc>('users');
+  await Promise.all([
+    mails.createIndex({'sender.id':1,operationId:1},{unique:true}),
+    mails.createIndex({recipientIds:1,createdAt:-1,_id:-1}),
+    mails.createIndex({'sender.id':1,createdAt:-1,_id:-1})
+  ]);
+  const contact=(u:UserDoc):Contact=>({id:u._id,displayName:u.displayName,role:u.role});
+  function view(mail:MailDoc,userId:string,detail=false){return{id:mail._id,sender:mail.sender,recipients:mail.recipients,audience:mail.audience,subject:mail.subject,createdAt:mail.createdAt,isRead:mail.readBy.includes(userId),...(detail?{body:mail.body}:{})};}
+  app.get('/api/v1/mail/contacts',async()=>({data:(await users.find({},{projection:{_id:1,displayName:1,role:1}}).sort({displayName:1,_id:1}).toArray()).map(contact)}));
+  app.get('/api/v1/mail',async req=>{
+    const q=z.object({box:z.enum(['inbox','sent']).default('inbox'),offset:z.coerce.number().int().min(0).max(1000000).default(0),limit:z.coerce.number().int().min(1).max(50).default(20)}).strict().parse(req.query);
+    const filter:Filter<MailDoc>=q.box==='sent'?{'sender.id':req.user.id}:{recipientIds:req.user.id};
+    const [docs,total,unreadCount]=await Promise.all([mails.find(filter).sort({createdAt:-1,_id:-1}).skip(q.offset).limit(q.limit).toArray(),mails.countDocuments(filter),mails.countDocuments({recipientIds:req.user.id,readBy:{$ne:req.user.id}})]);
+    return{data:{items:docs.map(m=>view(m,req.user.id)),total,unreadCount,offset:q.offset,limit:q.limit}};
+  });
+  app.post('/api/v1/mail',{config:{rateLimit:{max:20,timeWindow:'1 minute'}}},async(req,reply)=>{
+    const body=sendMailSchema.parse(req.body);
+    if(body.audience==='all'&&req.user.role!=='gm')throw new ApiError(403,'GM_REQUIRED','只有总经理可以向全体员工发信。');
+    if(body.audience==='all'&&body.recipientIds.length)throw new ApiError(400,'INVALID_RECIPIENTS','全员邮件无需指定收件人。');
+    const ids=[...new Set(body.recipientIds)].sort();
+    if(body.audience==='selected'&&(!ids.length||(req.user.role==='player'&&ids.length!==1)))throw new ApiError(400,'INVALID_RECIPIENTS','请指定收件人；员工每封邮件只能选择一位收件人。');
+    const requestHash=createHash('sha256').update(JSON.stringify({audience:body.audience,ids,subject:body.subject,body:body.body})).digest('hex');
+    const prior=()=>mails.findOne({'sender.id':req.user.id,operationId:body.operationId});
+    const retry=(m:MailDoc)=>{if(m.requestHash!==requestHash)throw new ApiError(409,'MAIL_OPERATION_CONFLICT','发送请求已用于另一封邮件，请重新撰写。');return{data:view(m,req.user.id,true)};};
+    const existing=await prior();if(existing)return retry(existing);
+    const recipients=(await users.find(body.audience==='all'?{role:'player'}:{_id:{$in:ids}}).sort({_id:1}).toArray()).map(contact);
+    if(!recipients.length||body.audience==='selected'&&recipients.length!==ids.length)throw new ApiError(400,'INVALID_RECIPIENTS','收件人不存在，或尚无可接收邮件的员工。');
+    const mail:MailDoc={_id:randomUUID(),sender:{id:req.user.id,displayName:req.user.displayName,role:req.user.role},recipients,recipientIds:recipients.map(r=>r.id),audience:body.audience,subject:body.subject,body:body.body,createdAt:new Date(),readBy:[],operationId:body.operationId,requestHash};
+    try{await mails.insertOne(mail);}catch(error){const saved=await prior();if(saved)return retry(saved);throw error;}
+    return reply.code(201).send({data:view(mail,req.user.id,true)});
+  });
+  app.get('/api/v1/mail/:id',async req=>{
+    const {id}=z.object({id:z.string().uuid()}).parse(req.params);
+    const mail=await mails.findOne({_id:id,$or:[{'sender.id':req.user.id},{recipientIds:req.user.id}]});
+    if(!mail)throw new ApiError(404,'MAIL_NOT_FOUND','邮件不存在或您没有访问权限。');
+    return{data:view(mail,req.user.id,true)};
+  });
+  app.patch('/api/v1/mail/:id/read',async req=>{
+    const {id}=z.object({id:z.string().uuid()}).parse(req.params);
+    const mail=await mails.findOneAndUpdate({_id:id,recipientIds:req.user.id},{$addToSet:{readBy:req.user.id}},{returnDocument:'after'});
+    if(!mail)throw new ApiError(404,'MAIL_NOT_FOUND','未找到您收到的邮件。');
+    return{data:view(mail,req.user.id,true)};
+  });
+}

@@ -1,0 +1,146 @@
+source_term	working_zh	category	status	first_occurrence	prior_draft_or_note
+Triangle Agency	三角机构	proper_name	working	三角机构（Triangle Agency）	已有稿同名
+The Vault	密库	book_title	working	密库（The Vault）	既有稿有“密库系列”
+Tabletop Role-Playing Game	桌上角色扮演游戏	game_term	working	桌上角色扮演游戏（Tabletop Role-Playing Game）	
+Agency	机构	setting	working	机构（Agency）	既有稿有“局方/机构”两种用法
+Reality	现实	setting	working	现实（Reality）	
+Anomaly	异常	setting	working	异常（Anomaly）	
+Field Agent	外勤特工	role	working	外勤特工（Field Agent）	既有稿多用“特工”
+Field Team	外勤小组	role	working	外勤小组（Field Team）	
+Agent	特工	role	working	特工（Agent）	
+General Manager / GM	总经理（GM）	role	locked	总经理（General Manager，简称 GM）	用户锁定；禁止译为“主持人”或“游戏主持人”
+Resonant	共振者	setting	needs_review	共振者（Resonant）	既有稿使用“共振体”
+Mundane	常人	setting	working	常人（Mundane）	指人或身份类别；修饰原因、世界或事物时按语境写“常规／常人世界／常人范畴”
+Commendation	嘉奖	metric	working	嘉奖（Commendation）	
+Demerit	处分	metric	working	处分（Demerit）	既有稿有“违规处分”
+Four-sided Die	四面骰	mechanic	working	四面骰（d4）	
+The Fourth Wall	第四面墙	concept	working	第四面墙（The Fourth Wall）	
+Suspension of Disbelief	悬置怀疑	concept	needs_review	悬置怀疑（Suspension of Disbelief）	需结合桌游语境复核
+Kayfabe	Kayfabe	concept	needs_review	Kayfabe	待定中文解释
+Sense of Wonder	惊奇感	concept	working	惊奇感（Sense of Wonder）	
+Domain	域界	setting	needs_review	域界（Domain）	既有稿混用“域界/领域”
+Harm	伤害	mechanic	working	伤害（Harm）	
+Quality	素质	mechanic	working	素质（Quality）	角色九项职业素质的统称
+Quality Assurance / QA	素质保证（QA）	mechanic	working	素质保证（Quality Assurance，QA）	计数时写“点素质保证”或“点 QA”
+Burnout	力竭	mechanic	working	力竭（Burnout）	
+Triscendence	三重升华	mechanic	working	三重升华（Triscendence）	原作正式造词，不改为 Transcendence
+Causality Chain	因果链	mechanic	working	因果链（Causality Chain）	
+Reality Alteration Request	现实改写请求	mechanic	working	现实改写请求（Reality Alteration Request）	
+Ask The Agency	请求机构	mechanic	working	请求机构（Ask The Agency）	规则动作名
+Life Insurance Policy	人寿保单	mechanic	working	人寿保单（Life Insurance Policy）	替代早期草稿“生命保险政策”
+Benefit	保障项目	mechanic	working	保障项目（Benefit）	专指人寿保单的编号保障
+Commendation Debt	嘉奖债务	metric	working	嘉奖债务（Commendation Debt）	嘉奖总数低于 0 时进入
+Shoelace Initiative	鞋带计划	program	working	鞋带计划（Shoelace Initiative）	
+Conflict Resolution	冲突解决	mechanic	working	冲突解决（Conflict Resolution）	
+Direct Conflict	直接冲突	mechanic	working	直接冲突（Direct Conflict）	
+Table-self	桌边自我	concept	working	桌边自我（Table-self）	
+Dueling Resonance	对抗共振	mechanic	needs_review	对抗共振（Dueling Resonance）	正文可按语境写“相互对抗的共振”
+Voting	投票表决	mechanic	working	投票表决（Voting）	冲突替代裁决方式
+Rotating Judge	轮值裁决者	mechanic	working	轮值裁决者（Rotating Judge）	冲突替代裁决方式
+GM Call	总经理裁定	mechanic	working	总经理裁定（GM Call）	冲突替代裁决方式
+Birthday Rule	生日规则	mechanic	working	生日规则（Birthday Rule）	冲突替代裁决方式；原文注明不推荐
+Veto Point	否决点	mechanic	working	否决点（Veto Point）	花费 3 点可在裁决前确保目标实现
+Playwall	Playwall	concept	needs_review	Playwall	暂保留英文；原书中的访问隔离与遮挡机制
+K2	K2	proper_name	working	K2	Playwall 文档标识
+Terms & Conditions	条款与条件	document_section	working	条款与条件（Terms & Conditions）	
+Field Agent Manual	外勤特工手册	document_section	working	外勤特工手册（Field Agent Manual）	
+General Manager's Toolkit	总经理工具箱	document_section	working	总经理工具箱（General Manager's Toolkit）	保持 General Manager=总经理
+Playwalled Documents	Playwall 文档	document_section	needs_review	Playwall 文档（Playwalled Documents）	暂保留 Playwall 英文机制名
+Absence	缺失	anomaly_arc	working	缺失（Absence）	
+Reality Trigger	现实触发	mechanic	working	现实触发（Reality Trigger）	
+Burnout Release	力竭释放	mechanic	working	力竭释放（Burnout Release）	
+Relationship	关系	mechanic	working	关系（Relationship）	
+Relationship Matrix	关系矩阵	mechanic	working	关系矩阵（Relationship Matrix）	
+Connection	连接	metric	working	连接（Connection）	计数时写“点连接”
+Dependent	受照护者	reality_term	working	受照护者（Dependent）	替代早期草稿“依赖对象”
+Caretaker	看护人	reality_arc	working	看护人（Caretaker）	
+Overbooked	日程爆满者	reality_arc	working	日程爆满者（Overbooked）	替代地域化候选“卷王”
+Vocation	外部职业	reality_term	working	外部职业（Vocation）	机构之外保留的另一份工作
+Pursued	被追捕者	reality_arc	working	被追捕者（Pursued）	
+Open Table Policy	开放桌政策	safety_tool	working	开放桌政策（Open Table Policy）	允许参与者随时离席并在准备好后返回
+Region	区域	setting	working	区域（Region）	分部负责服务的地理或虚构范围
+ARC Piece	ARC 组件	character_creation	working	ARC 组件（ARC Piece）	
+Competency	职能	character_creation	working	职能（Competency）	ARC 的 C 组件
+Union Activity	工会活动	setting	working	工会活动（Union Activity）	
+Sanctioned Behaviors	授权行为	competency_term	working	授权行为（Sanctioned Behaviors）	
+Prime Directive	最高原则	competency_term	working	最高原则（Prime Directive）	
+Initial Requisition	初始补给	requisition_term	working	初始补给（Initial Requisition）	
+Encounter	遭遇	phase	needs_review	遭遇（Encounter）	既有稿有解释性改写为“交涉与收容”
+Anomaly Retrieval Mission	异常收容任务	mission_term	needs_review	异常收容任务（Anomaly Retrieval Mission）	既有稿常用“异常回收任务”
+Normal Briefcase	常规公文包	equipment	working	常规公文包（Normal Briefcase）	
+Ripple Gun	涟漪枪	equipment	working	涟漪枪（Ripple Gun）	
+Chaos	混沌	mechanic	working	混沌（Chaos）	
+Stability	稳定性	mechanic	working	稳定性（Stability）	
+Stabilize	稳定	mission_term	working	稳定现实（Stabilize）	命令/使命语境使用“稳定现实”
+Loose End	松散端	setting	needs_review	松散端（Loose End）	既有稿已大量使用“松散端”
+Branch	分部	organization	working	分部（Branch）	
+Anomalous	异常的	adjective	working	异常的（Anomalous）	与名词 Anomaly 区分
+Ternion City	特尔尼恩市	place	needs_review	特尔尼恩市（Ternion City）	全书专名复核
+Ripple Clean	涟漪清洁	product	needs_review	涟漪清洁（Ripple Clean）	产品名候选
+Realistic Clothing	现实服饰	product	needs_review	现实服饰（Realistic Clothing）	产品名候选
+Stable Stables for the Modern Horse	现代马匹稳定马厩	product	needs_review	现代马匹稳定马厩（Stable Stables for the Modern Horse）	产品名候选
+Focus	焦点	setting	working	焦点（Focus）	孕育异常、持续喂养异常并被异常复制的思想或感受对象
+Whisper	低语	anomaly_arc	working	低语（Whisper）	
+Catalogue	编目	anomaly_arc	working	编目（Catalogue）	
+Drain	汲取	anomaly_arc	working	汲取（Drain）	保留索取、耗损与抽走特征的共同意象
+Timepiece	时计	anomaly_arc	working	时计（Timepiece）	
+Growth	成长	anomaly_arc	working	成长（Growth）	
+Gun	枪	anomaly_arc	working	枪（Gun）	
+Dream	梦境	anomaly_arc	working	梦境（Dream）	
+Manifold	流形	anomaly_arc	working	流形（Manifold）	替代早期清单候选“多相”；对应空间、重力与拓扑意象
+Minor Anomaly	次级异常	setting	working	次级异常（Minor Anomaly）	
+Professionalism	专业	quality	working	专业（Professionalism）	九项素质之一
+Initiative	主动	quality	working	主动（Initiative）	九项素质之一
+Empathy	共情	quality	working	共情（Empathy）	九项素质之一
+Persistence	坚持	quality	working	坚持（Persistence）	九项素质之一
+Dynamism	活力	quality	working	活力（Dynamism）	九项素质之一
+Presence	气质	quality	working	气质（Presence）	九项素质之一
+Subtlety	低调	quality	working	低调（Subtlety）	九项素质之一
+Attentiveness	缜密	quality	working	缜密（Attentiveness）	九项素质之一
+Duplicity	欺瞒	quality	working	欺瞒（Duplicity）	九项素质之一
+A Vision of the End	终末之景	ability_term	working	终末之景（A Vision of the End）	避免使用“异象”而与 Anomaly 混淆
+Gyre the Gimbal	旋动万向环	ability_name	working	旋动万向环（Gyre the Gimbal）	保留旋转动作与机械意象
+Reorientation	重新定向	organization_term	working	重新定向（reorientation）	机构对异常员工的强制处理用语
+Resonance	共振	setting	working	共振（Resonance）	异常效果留下的标志性能量模式；与 Resonant“共振者”区分
+Chaos Pool	混沌池	mechanic	working	混沌池（Chaos Pool）	总经理追踪任务混沌的抽象空间
+Chaos Effect	混沌效果	mechanic	working	混沌效果（Chaos Effect）	异常消耗混沌采取的超自然行动
+Emotional Currency System	情绪货币系统	organization_system	working	情绪货币系统（Emotional Currency System）	机构以感受直接兑现嘉奖与处分的专利系统
+Agency Standing	机构信誉等级	metric	working	机构信誉等级（Agency Standing）	由累计处分决定的员工状态
+Clean-Up	清理行动	mission_term	working	清理行动（Clean-Up）	追查松散端并控制危险知识传播的任务
+Market Disruption	市场扰动	mission_term	locked	市场扰动（Market Disruption）	用户锁定；统一回改旧稿“市场破坏”
+Play to Play	Play to Play	system_name	working	Play to Play 系统	保留原作品牌式英文名称
+AgencyOS	AgencyOS	software_name	working	AgencyOS	机构专有的自动文档与员工管理软件
+Vault Architect	密库架构师	role	working	密库架构师（Vault Architect）	根据任务报告制作工作简报的机构岗位
+Dynamic Retrocausal Probability Enhancement System	动态逆因果概率增强系统	system_name	working	动态逆因果概率增强系统（Dynamic Retrocausal Probability Enhancement System）	解释六枚四面骰来源的机构系统
+Final Defense	最终申诉	phase	working	最终申诉（Final Defense）	任务后请求补发嘉奖或撤销处分的结算阶段
+Mission Superlatives	任务评优	phase	locked	任务评优（Mission Superlatives）	用户锁定；统一回改旧稿“任务之最评选”
+Hollow	Hollow（无焦点异常）	setting	needs_review	Hollow	全书仍需终审；暂不强行固化“空壳”等中文名
+The Unraveling	The Unraveling	setting	needs_review	The Unraveling	保留英文锚点，待全书语境终审
+Urgents	Urgents	setting	needs_review	Urgents	机构专名／状态名，待确定是否译名化
+Lobby	大厅（Lobby）	setting	needs_review	大厅（Lobby）	工作译名；需与 Hollow、Ripple 的设定语境一起终审
+Briefcase	公文包（Briefcase）	equipment	needs_review	Briefcase	工作译名；需与 Normal Briefcase 及补给文案统一
+Wireling	Wireling	anomaly_term	needs_review	Wireling	保留英文锚点，待异常状态词总审
+Doughpleganger	Doughpleganger（面团替身）	anomaly_term	working	Doughpleganger	与 Doppelganger 区分，不合并
+Doppelganger	Doppelganger（复制体）	anomaly_term	working	Doppelganger	与 Doughpleganger 区分，不合并
+Training Video	Training Video（培训录像）	equipment	working	Training Video	品牌／补给名称保留英文锚点
+Anomaly Ability	异常能力	mechanic	working	Anomaly Ability	能力卡标题
+ROM Dump	ROM Dump（ROM 倾泻）	mission_title	working	ROM Dump	任务标题保留英文锚点
+ZBARRO #641	ZBARRO #641	mission_title	working	ZBARRO #641	任务标题与编号保留
+All Hands	全员上阵	triscendence_effect	working	全员上阵（All Hands）	为此次掷骰加入任意数量的 3
+Circle Back	回头跟进	triscendence_effect	working	回头跟进（Circle Back）	恢复任意 3 点已消耗的素质保证
+Employee of the Moment	当刻最佳员工	triscendence_effect	needs_review	当刻最佳员工（Employee of the Moment）	获得 3 次嘉奖；名称待语言终审
+Requisition	补给	requisition_term	working	补给（Requisition）	机构可购买或配发的物品与服务
+MVP Award	任务 MVP 奖	metric	working	任务 MVP 奖（MVP Award）	按任务期间累计嘉奖评选
+Star	明星	reality_arc	working	明星（Star）	
+Struggling	困顿者	reality_arc	working	困顿者（Struggling）	替代旧稿地域化候选“底层草根”
+Newborn	新生者	reality_arc	working	新生者（Newborn）	
+Romantic	浪漫主义者	reality_arc	working	浪漫主义者（Romantic）	避免采用网络化候选“恋爱脑”
+Backbone	顶梁柱	reality_arc	working	顶梁柱（Backbone）	
+Creature	异类	reality_arc	working	异类（Creature）	涵盖吸血鬼、机器人及其他伪装成人类的存在
+Fallen	陨落	reality_track	working	陨落（Fallen）	明星现实轨迹
+Back to Zero	归零	reality_track	working	归零（Back to Zero）	困顿者现实轨迹
+Self-Made	自我塑造	reality_track	working	自我塑造（Self-Made）	新生者现实轨迹
+Settled	定下来	reality_track	working	定下来（Settled）	浪漫主义者现实轨迹
+Ousted	被逐	reality_track	working	被逐（Ousted）	顶梁柱现实轨迹
+Revealed	暴露	reality_track	working	暴露（Revealed）	异类现实轨迹
+A Vibe	来电感	reality_term	working	来电感（A Vibe）	浪漫主义者现实触发中的吸引信号

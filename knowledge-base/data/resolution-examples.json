@@ -1,0 +1,21 @@
+{
+  "schema_version":1,
+  "purpose":"Acceptance examples for a future implementation; not results from an existing rules engine.",
+  "examples":[
+    {"id":"standard_failure","kind":"standard_roll","raw":[1,2,4,2,4,1],"qa_edits":[],"confirmed_burnout":0,"expected":{"success":false,"effective_threes":0,"chaos":6,"triscendence":false},"sources":["TA.018","TA.019"]},
+    {"id":"natural_triscendence","kind":"standard_roll","raw":[3,3,3,1,2,4],"qa_edits":[],"confirmed_burnout":0,"expected":{"success":true,"effective_threes":3,"chaos":0,"triscendence":true,"extra_reward_choice":true},"sources":["TA.022"]},
+    {"id":"qa_stability","kind":"standard_roll","raw":[3,2,3,2,4,1],"qa_edits":[{"die_index_zero_based":4,"from":4,"to":3}],"confirmed_burnout":0,"expected":{"success":true,"effective_threes":3,"chaos":0,"triscendence":false},"sources":["TA.022"]},
+    {"id":"burnout_over_six","kind":"standard_roll","raw":[3,2,4,2,4,1],"qa_edits":[],"confirmed_burnout":2,"expected":{"success":false,"effective_threes":0,"chaos":7,"triscendence":false},"sources":["TA.021"]},
+    {"id":"burnout_stability_override","kind":"standard_roll","raw":[3,3,3,3,3,1],"qa_edits":[],"confirmed_burnout":2,"expected":{"success":true,"effective_threes":3,"chaos":0,"triscendence":false},"sources":["TA.022"]},
+    {"id":"burnout_without_threes","kind":"standard_roll","raw":[1,2,4,2,4,1],"qa_edits":[],"confirmed_burnout":6,"expected":{"success":false,"effective_threes":0,"chaos":12,"triscendence":false},"sources":["TA.023"]},
+    {"id":"six_threes_are_not_triscendence","kind":"standard_roll","raw":[3,3,3,3,3,3],"qa_edits":[],"confirmed_burnout":0,"expected":{"success":true,"effective_threes":6,"chaos":0,"triscendence":false},"sources":["TA.022","TA.023"]},
+    {"id":"direct_conflict_tie","kind":"direct_conflict","cumulative_threes":{"agent_a":6,"agent_b":6},"expected":{"winner":null,"continue_rolling":true,"chaos":0,"triscendence":false},"sources":["TA.029"]},
+    {"id":"direct_conflict_unique_lead","kind":"direct_conflict","cumulative_threes":{"agent_a":7,"agent_b":6},"expected":{"winner":"agent_a","continue_rolling":false},"sources":["TA.030"]},
+    {"id":"resurrection_debt","kind":"resurrection","before_commendations":2,"expected":{"after_commendations":-3,"in_debt":true,"location":"branch_break_room"},"sources":["TA.028"]},
+    {"id":"capture_and_exemplary_report","kind":"settlement","outcome":"captured","report":"exemplary","expected":{"each_agent_commendations":9,"note":"3 outcome plus 6 report; excludes other rewards"},"sources":["TA.017"]},
+    {"id":"superlatives_period_and_order","kind":"superlatives","branch_mvp_allowed":true,"period":{"a":{"earned":10,"demerits":3},"b":{"earned":9,"demerits":0},"c":{"earned":2,"demerits":0}},"expected":{"probation":["a"],"mvp":["b"],"participants":["c"],"post_award_behavior_bonus_must_not_recalculate_winners":true},"sources":["TA.075","TA.057"]},
+    {"id":"mvp_free_box","kind":"growth","reason":"mission_mvp","expected":{"mark_track":"competency","mark_boxes":1,"strike_other_tracks":false,"gain_normal_box_benefits":true},"sources":["TA.075"]},
+    {"id":"participant_is_not_free_reality_box","kind":"growth","reason":"participant","expected":{"connection_delta":1,"reality_track_advance":0},"sources":["TA.075"]},
+    {"id":"ordinary_time_spend","kind":"growth","reason":"spend_one_time_on_competency","expected":{"mark_earliest_competency_box":1,"strike_latest_reality_box":1,"strike_latest_anomaly_box":1,"maximum_qa_delta":1,"commendations":3},"sources":["TA.069","TA.072"]}
+  ]
+}

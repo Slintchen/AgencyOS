@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "source_commit": "7f6d52f40bbd3ff1a6c383ba2431c9aecda283b1",
+  "purpose": "Initial ARC catalog; ability names and qualities are lookup metadata, not complete executable ability definitions.",
+  "visibility": "player",
+  "qualities": [
+    {"id":"attentiveness","en":"Attentiveness","zh":"缜密"},
+    {"id":"duplicity","en":"Duplicity","zh":"欺瞒"},
+    {"id":"dynamism","en":"Dynamism","zh":"活力"},
+    {"id":"empathy","en":"Empathy","zh":"共情"},
+    {"id":"initiative","en":"Initiative","zh":"主动"},
+    {"id":"persistence","en":"Persistence","zh":"坚持"},
+    {"id":"presence","en":"Presence","zh":"气质"},
+    {"id":"professionalism","en":"Professionalism","zh":"专业"},
+    {"id":"subtlety","en":"Subtlety","zh":"低调"}
+  ],
+  "anomalies": [
+    {"id":"whisper","en":"Whisper","zh":"低语","sources":["TA.038"],"abilities":[
+      {"id":"whisper.say_again","en":"Say Again?","zh":"再说一遍？","quality":"presence"},
+      {"id":"whisper.tip_of_the_tongue","en":"Tip of the Tongue","zh":"话到嘴边","quality":"empathy"},
+      {"id":"whisper.silence","en":"Silence","zh":"静默","quality":"subtlety"}
+    ]},
+    {"id":"catalogue","en":"Catalogue","zh":"编目","sources":["TA.039"],"abilities":[
+      {"id":"catalogue.whats_that_over_there","en":"What's That Over There?","zh":"那边是什么？","quality":"attentiveness"},
+      {"id":"catalogue.you_might_also_like","en":"You Might Also Like...","zh":"你可能还会喜欢……","quality":"dynamism"},
+      {"id":"catalogue.your_best_self","en":"Your Best Self","zh":"最好的自己","quality":"duplicity"}
+    ]},
+    {"id":"drain","en":"Drain","zh":"汲取","sources":["TA.040"],"abilities":[
+      {"id":"drain.would_you_like_some_more","en":"Would You Like Some More?","zh":"还要再来一点吗？","quality":"empathy"},
+      {"id":"drain.borrow","en":"Borrow","zh":"借取","quality":"duplicity"},
+      {"id":"drain.universal_recipient","en":"Universal Recipient","zh":"万能受体","quality":"persistence"}
+    ]},
+    {"id":"timepiece","en":"Timepiece","zh":"时计","sources":["TA.041"],"abilities":[
+      {"id":"timepiece.weve_got_time","en":"We've Got Time.","zh":"我们还有时间","quality":"professionalism"},
+      {"id":"timepiece.overclock","en":"Overclock","zh":"超频","quality":"initiative"},
+      {"id":"timepiece.remember_when","en":"Remember When","zh":"还记得那时吗","quality":"empathy"}
+    ]},
+    {"id":"growth","en":"Growth","zh":"成长","sources":["TA.042"],"abilities":[
+      {"id":"growth.ill_cover_you","en":"I'll Cover You!","zh":"我来掩护你！","quality":"persistence"},
+      {"id":"growth.limbs","en":"Limbs","zh":"肢体","quality":"dynamism"},
+      {"id":"growth.eyes","en":"Eyes","zh":"眼睛","quality":"professionalism","answer_tracks":[{"code":"G6","capacity":3},{"code":"R7","capacity":1}]}
+    ]},
+    {"id":"gun","en":"Gun","zh":"枪","sources":["TA.043"],"abilities":[
+      {"id":"gun.eliminate","en":"Eliminate","zh":"消除","quality":"dynamism"},
+      {"id":"gun.quick_draw","en":"Quick Draw","zh":"快速拔枪","quality":"initiative"},
+      {"id":"gun.open_carry","en":"Open Carry","zh":"公开携枪","quality":"presence"}
+    ]},
+    {"id":"dream","en":"Dream","zh":"梦境","sources":["TA.044"],"abilities":[
+      {"id":"dream.nightmare","en":"Nightmare","zh":"噩梦","quality":"presence"},
+      {"id":"dream.naptime","en":"Naptime","zh":"午睡时间","quality":"subtlety"},
+      {"id":"dream.site_visit","en":"Site Visit","zh":"实地考察","quality":"attentiveness"}
+    ]},
+    {"id":"manifold","en":"Manifold","zh":"流形","zh_aliases":["多相"],"sources":["TA.045"],"abilities":[
+      {"id":"manifold.i_know_a_shortcut","en":"I Know a Shortcut!","zh":"我知道一条捷径！","quality":"initiative"},
+      {"id":"manifold.just_keep_walking","en":"Just Keep Walking...","zh":"只管继续走……","quality":"persistence"},
+      {"id":"manifold.gyre_the_gimbal","en":"Gyre the Gimbal","zh":"旋动万向环","quality":"professionalism"}
+    ]},
+    {"id":"absence","en":"Absence","zh":"缺失","sources":["TA.046"],"abilities":[
+      {"id":"absence.missed","en":"Missed!","zh":"没打中！","quality":"duplicity"},
+      {"id":"absence.negatives","en":"Negatives","zh":"负像","quality":"attentiveness"},
+      {"id":"absence.unbound","en":"Unbound","zh":"无拘","quality":"subtlety"}
+    ]}
+  ],
+  "realities": [
+    {"id":"caretaker","en":"Caretaker","zh":"看护人","sources":["TA.048"],"change_track":"Independent","marked_boxes_before_terminal":4,"burnout_release_summary":"让受照护者开心","special_fields":["dependent","dependent_insurance"]},
+    {"id":"overbooked","en":"Overbooked","zh":"日程爆满者","sources":["TA.049"],"change_track":"Something Gives","marked_boxes_before_terminal":4,"burnout_release_summary":"从事或练习外部职业","special_fields":["vocation","work_phone"]},
+    {"id":"pursued","en":"Pursued","zh":"被追捕者","sources":["TA.050"],"change_track":"Caught","marked_boxes_before_terminal":4,"burnout_release_summary":"掩盖踪迹","special_fields":["private_dark_past","pursuers"]},
+    {"id":"star","en":"Star","zh":"明星","sources":["TA.051"],"change_track":"Fallen","marked_boxes_before_terminal":4,"burnout_release_summary":"彰显优越或证明价值","unresolved":["Q-06"]},
+    {"id":"struggling","en":"Struggling","zh":"困顿者","sources":["TA.052"],"change_track":"Back to Zero","marked_boxes_before_terminal":4,"burnout_release_summary":"为自己争取好价钱"},
+    {"id":"newborn","en":"Newborn","zh":"新生者","sources":["TA.053"],"change_track":"Self-Made","marked_boxes_before_terminal":4,"burnout_release_summary":"让世界更像自己","unresolved":["Q-06"]},
+    {"id":"romantic","en":"Romantic","zh":"浪漫主义者","sources":["TA.054"],"change_track":"Settled","marked_boxes_before_terminal":4,"burnout_release_summary":"显得更有吸引力或更惹人同情"},
+    {"id":"backbone","en":"Backbone","zh":"顶梁柱","sources":["TA.055"],"change_track":"Ousted","marked_boxes_before_terminal":4,"burnout_release_summary":"扩大组织影响力","special_fields":["organization","successor"]},
+    {"id":"creature","en":"Creature","zh":"异类","sources":["TA.056"],"change_track":"Revealed","marked_boxes_before_terminal":4,"burnout_release_summary":"让自己显得不那么有趣","special_fields":["true_nature","disguise"]}
+  ],
+  "competencies": [
+    {"id":"pr","en":"PR","zh":"公关","sources":["TA.058"],"demerit_trigger_summary":"说谎","initial_requisition":"Printing Press Release","qa_choices":[["presence","persistence"],["duplicity","empathy"],["initiative","subtlety"]]},
+    {"id":"research_and_development","en":"R&D","zh":"研发","sources":["TA.059"],"demerit_trigger_summary":"把同一件事做第二次","initial_requisition":"Rubber Duck","qa_choices":[["professionalism","persistence"],["empathy","dynamism"],["subtlety","attentiveness"]]},
+    {"id":"barista","en":"Barista","zh":"咖啡师","sources":["TA.060"],"demerit_trigger_summary":"正确说出某个人名字","initial_requisition":"Triple Shot Glass","qa_choices":[["empathy","professionalism"],["duplicity","initiative"],["subtlety","dynamism"]]},
+    {"id":"ceo","en":"CEO","zh":"首席执行官","sources":["TA.061"],"demerit_trigger_summary":"听从命令","initial_requisition":"Expense Account","qa_choices":[["dynamism","duplicity"],["presence","professionalism"],["attentiveness","initiative"]]},
+    {"id":"intern","en":"Intern","zh":"实习生","sources":["TA.062"],"demerit_trigger_summary":"拒绝请求","initial_requisition":"Inherited Nametag","qa_choices":[["attentiveness","persistence"],["initiative","empathy"],["subtlety","presence"]]},
+    {"id":"gravedigger","en":"Gravedigger","zh":"掘墓人","sources":["TA.063"],"demerit_trigger_summary":"触碰活物","initial_requisition":"Dracula's Coffin","qa_choices":[["attentiveness","initiative"],["persistence","presence"],["subtlety","professionalism"]]},
+    {"id":"reception","en":"Reception","zh":"前台接待","sources":["TA.064"],"demerit_trigger_options":["坐下","留下没有回答的问题"],"initial_requisition":"Moebius Circuit TV","qa_choices":[["presence","duplicity"],["persistence","dynamism"],["professionalism","attentiveness"]]},
+    {"id":"hotline","en":"Hotline","zh":"热线客服","sources":["TA.065"],"demerit_trigger_summary":"传达坏消息","initial_requisition":"Hold Music, Vol. 1","qa_choices":[["empathy","duplicity"],["persistence","dynamism"],["professionalism","presence"]]},
+    {"id":"clown","en":"Clown","zh":"小丑","sources":["TA.066"],"demerit_trigger_summary":"谈论感受","initial_requisition":"The Fool's Cap","qa_choices":[["empathy","dynamism"],["duplicity","persistence"],["presence","professionalism"]]}
+  ],
+  "creation": {
+    "choose_each_component": 1,
+    "avoid_duplicates": "recommendation_at_creation",
+    "qa_per_selected_answer": 3,
+    "self_assessment_questions": 3,
+    "initial_qa_total": 9,
+    "initial_relationship_connections": [6,3,3],
+    "sources": ["TA.036","TA.047","TA.057"]
+  }
+}

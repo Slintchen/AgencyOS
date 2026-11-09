@@ -1,0 +1,187 @@
+# AgencyOS API v1
+
+服务端是三角机构专用系统。Web 和未来桌面客户端使用同一 `/api/v1` HTTP API 与 Socket.IO 协议。所有状态持久化于 MongoDB，图片使用 GridFS；不提供内存数据库替代生产存储。
+
+## 运行与环境
+
+要求 Node.js 22+ 与 MongoDB。根目录 `.env` 会由启动器和 GM 创建命令读取。
+
+| 环境变量 | 默认值 |
+| --- | --- |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/triangle_agency` |
+| `HOST` | `127.0.0.1` |
+| `PORT` | `3001` |
+| `WEB_ORIGIN` | `http://localhost:5173,http://127.0.0.1:5173`，逗号分隔 |
+| `SESSION_TTL_DAYS` | `7` |
+
+```powershell
+npm run dev
+npm run typecheck --workspace @triangle/server
+npm run test --workspace @triangle/server
+```
+
+测试使用随机 `triangle_test_*` 数据库并在结束后清理该测试库；可设置 `TEST_MONGODB_URI` 指向专门测试实例。测试不会清理正式库。
+
+GM 只可由服务端命令创建，普通注册不能指定权限。通过当前进程的 `GM_PASSWORD` 环境变量提供密码（至少 10 位），再执行：
+
+```powershell
+npm run create-gm -- --email gm@example.com --name 总经理
+```
+
+命令不会提升已有玩家账号或覆盖其密码，也不会向终端输出密码。
+
+## 公共约定
+
+成功：`{ "data": ... }`。失败：`{ "error": { "code": "...", "message": "...", "details": [] } }`；`details` 仅验证错误可带。
+
+登录／注册返回 `{data:{token,user,expiresAt}}`。`user` 含 `id,email,displayName,role`。后续使用 `Authorization: Bearer <token>`；服务端仅存令牌哈希，注销立即撤销会话并断开对应 Socket。密码使用随机盐 scrypt 哈希。无公共 GM 注册入口。
+
+资源公开 ID 均是字符串，业务 ID 为 UUID；客户端不依赖 Mongo `_id` 或 GridFS 的内部 ObjectId。日期响应是 ISO 字符串，任务排期请求需 ISO 8601 带偏移。
+
+`GET /health` 校验 Mongo 连通性。`GET /openapi.json` 返回 OpenAPI 3.1 文档。`GET /catalog` 仅返回初始 ARC 玩家目录，不公开知识库的总经理、全书索引或 Playwall 正文。
+
+## 登录页机构箴言（公共 API）
+
+以下接口无需登录，供 Web、桌面客户端共用。10 条语录及署名为用户提供的机构文案，存于 MongoDB `agencyQuotes`，不属于规则书正文。当前不开放写入接口。
+
+| 方法 | 路径 | 返回 |
+| --- | --- | --- |
+| GET | `/auth/quotes` | `{data:{items:[{id,text,author}],rotation:{intervalMs:8000,transitionMs:700,effect:"scramble"}}}` |
+| GET | `/auth/quotes/random?exclude=agency-01` | `{data:{quote:{id,text,author},rotation:{intervalMs:8000,transitionMs:700,effect:"scramble"}}}` |
+
+`exclude` 可选，用上一条语录 ID 排除相邻重复；未知 ID 不影响随机抽取。目录缓存 300 秒，随机接口 `no-store`。`text` 不包含外层「」，`author` 不包含前缀“——”，由客户端排版。
+
+Web 获取一次目录后随机首条，每 8 秒选择不同于当前的一条；用约 700ms 乱码逐字恢复正文与署名，不需要每轮请求服务器。后台页面暂停轮播；系统偏好减少动态效果时保留轮播、跳过乱码；屏幕阅读器不读出动画乱码。请求失败时显示本地备用语录，登录／注册表单不受影响。
+
+## 规则文档与成长解锁
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET | `/documents` | 员工自己的授权目录、三轨解锁门槛，不接受其他员工 ID |
+| GET | `/documents/:code` | 按代码读取正文；GM 可预览，员工须本人已获授权 |
+| GET | `/gm/characters/:id/documents` | GM 查看指定角色的授权目录和门槛 |
+
+目录返回 `{characterId,version,unlockedCodes,documents:[{code,title}],tracks:[{id,name,milestones:[{position,code,unlocked,title?}]}]}`。员工未解锁的门槛只含代码、格序和锁定状态，不含标题或正文。GM 响应可含未解锁标题，预览不改变授权。
+
+正文返回 `{code,title,sourceCommit,sections:[{sourceId,printedPages,markdown}]}`。同一代码的所有来源片段合并，例如 D4 含 TA.152 和 TA.153，不携带邻项。Markdown 仅作为文本数据；Web 禁用原始 HTML、远程图片和原稿外链跳转，阅读器不会执行原书的叙事指令。接口回复 `private, no-store` 并按 Authorization 区分，未解锁返回 403，不能通过其他角色 ID 借用权限。
+
+依据 TA.016／TA.069／TA.115，A1 初始开放。GM 通过原有 `PATCH /gm/characters/:id` 保存 `workLife`，同一次版本 CAS 写入将所有“已标记”代码格加入 `unlockedCodes`；划去不解锁，也不能用标记总数推断。已有卡的已标记代码格即时可读，无须重新建卡。具体 27 个格位与证据见 `docs/reference-fields.md` 及知识库规则数据。
+
+既有授权默认持续保留。GM 明确提交 `unlockedCodes` 时可纠错或授权其他条件文档，但 A1 与当前仍已标记的代码格会保留；要撤销误授的轨道文档，先取消对应标记并提交修正后的授权列表。未知代码返回 400，普通玩家不能写 `workLife` 或 `unlockedCodes`。授权不会自动发放文档内的收益、执行退休、或根据提到的其他代码递归解锁。
+
+来源固定于知识库提交，启动时校验主书 SHA-256，将对应 Playwall 代码正文导入 MongoDB `ruleDocuments`。原稿、知识库、数据库目录与服务端源码均不在 Vite 允许公开的文件范围。客户端无需持有全书索引。
+
+## 机构公告
+
+员工与 GM 登录后均可读取公告；发布仅限 GM。所有公告保留供长期查阅，重要公告优先，其内按发布时间倒序、ID 倒序稳定排列。发布后不提供编辑或删除接口。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET | `/announcements?offset=0&limit=20` | 公告页，limit 为 1–50，返回 `{items,total,offset,limit}` |
+| POST | `/announcements` | GM 发布，返回公告，首次状态 201、相同请求重试 200 |
+| GET | `/announcements/pending` | 当前员工未确认的重要公告，返回 `{items}`，单次最多 50 条 |
+| POST | `/announcements/:id/acknowledge` | 当前员工确认“我已了解”，请求体 `{}`，幂等返回 `{acknowledged:true,announcementId}` |
+
+发布体为 `{operationId:UUID,title:string,content:string,level:"important"|"normal"}`。标题 1–160 字符、内容 1–20000 字符，均去除首尾空白；未知字段被拒绝。发件人来自 GM 会话。同一 GM 的 operationId 重试不重复发布，改内容复用则返回 409。
+
+公告字段为 `{id,title,content,level,author:{id,displayName},createdAt}`，内部哈希及其他员工的确认记录不会公开。员工确认保存在 MongoDB，跨设备、重新登录和 API 重启保留。确认不删除公告，也不影响其他员工；新入职员工同样需确认现有重要公告。一般公告不进入待确认队列。
+
+Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提醒；浮层禁止 Esc／遮罩关闭，逐条点击“我已了解”并保存成功后关闭。确认失败时保留提醒供重试；超过 50 条时继续获取下一批。GM 只需在公告页查阅，不弹员工确认框。
+
+## 内部邮件
+
+邮件仅存于机构内部 MongoDB，不通过互联网 SMTP 投递。通讯录仅返回账号 ID、显示名、身份，不公开登录邮箱。员工可向一位同事（玩家或 GM）发信，GM 可指定最多 50 位收件人，或向全部玩家群发。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET | `/mail/contacts` | 内部通讯录 |
+| GET | `/mail?box=inbox&offset=0&limit=20` | 本人收件箱；`box=sent` 查看已发送；limit 为 1–50 |
+| POST | `/mail` | 发送邮件；必须带唯一 operationId |
+| GET | `/mail/:id` | 读取正文，仅发件人／收件人可访问 |
+| PATCH | `/mail/:id/read` | 当前收件人标记已读，请求体 `{}` |
+
+发送体：`{operationId:UUID,audience:"selected",recipientIds:[UUID],subject:string,body:string}`。主题去除首尾空白后 1–160 字符，正文 1–20000 字符；拒绝未知字段，发件人由会话确定。GM 全员邮件使用 `audience:"all",recipientIds:[]`。全员名单固定为发送时已注册的玩家，之后入职的员工不会收到历史群发；其他 GM 不在全员范围内。
+
+列表响应 `{data:{items,total,unreadCount,offset,limit}}`，邮件摘要为 `{id,sender,recipients,audience,subject,createdAt,isRead}`，详情增加 `body`。联系人为 `{id,displayName,role}`，列表不包含正文；读取详情不会自动标为已读，客户端打开收件时调用 read。每位收件人的已读状态互不影响，发件人不能查看他人的阅读记录。
+
+同一发件人的 operationId 和相同内容重试，返回同一封邮件；内容不同返回 409。发送接口每 IP 限 20 次／分钟。邮件正文按纯文本展示；GM 无权查看自己未参与的玩家私人邮件。未授权读取返回 404。
+
+## 角色卡
+
+注册创建唯一玩家档案；`ownerId` 数据库唯一索引保证一人一张。重试读取可补齐注册中断时的空卡。GM 不自动创建玩家卡。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET | `/characters/me` | 玩家自己的卡 |
+| PATCH | `/characters/me` | 玩家修改自己的身份、ARC、故事、能力、关系等 |
+| POST | `/characters/me/qa/spend` | 仅减少当前 QA，记录理由，支持 `operationId` 幂等重试 |
+| GET | `/gm/characters` | GM 全部玩家档案书架 |
+| GET/PATCH | `/gm/characters/:id` | GM 查看／修改指定卡 |
+
+PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改。服务端不接收任意字段或 `$` 更新操作。
+
+卡含 `name,codename,pronouns,agencyTitle,agencyStanding,mvpCount,probationCount,anomaly,reality,competency,portraitMediaId,appearance,notes,commendations,demerits,additionalBurnout,qualities,realityTrigger,burnoutRelease,primeDirective,sanctionedBehaviors,abilities,requisitions,relationships,workLife,customTracks,customCounters,onboarding,unlockedCodes`。
+
+- `qualities` 九项英文 ID 各含 `{current,max}`，通常 `0 ≤ current ≤ max ≤ 9`。
+- `workLife` 三轨各 30 个 `empty|marked|struck`。
+- `abilities` 含 `id,name,trigger,quality,onSuccess,onFailure,extraCondition?,extraEffect,sourceReference?,practiced,question?,answers?`。答案含 `text,code,progress,capacity`。
+- `relationships` 含 `id,name,playedBy,description,connection,networked,bonus,active`。
+- `customTracks` 含 `id,name,capacity,value`；四个小计数器可用 `customCounters[{id?,name,max,value}]`。
+
+玩家不能直接改嘉奖、处分、额外力竭、职级、信誉、评优次数、三轨和解锁代码；这些由 GM 核定。QA 仅在初始全零时允许玩家一次分配总计 9，后续预算由 GM 管理。玩家消耗接口 `{quality,amount,reason,operationId?}` 返回 `{operationId,character,alreadyApplied}`。
+
+## 任务与报告
+
+任务字段 `id,code,name,type,scheduledAt,summary,capacity,participantIds,participants,createdBy,status,roomId,chaos,createdAt,updatedAt`。GM 响应另有 `gmNotes`；普通响应及广播不含该字段，也不含他人报告。
+
+类型：`retrieval|cleanup|disruption`。状态：`published → active → awaiting_reports → completed`。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET/POST | `/missions` | 任务栏／GM 发布任务 |
+| GET/PATCH | `/missions/:id` | 详情／GM 修改未开始任务 |
+| POST | `/missions/:id/join` | 玩家原子领取，容量与状态在同次数据库更新校验 |
+| POST | `/missions/:id/leave` | 开始前退出 |
+| POST | `/missions/:id/start` | GM 开始，唯一外勤房间 ID 为任务 ID，重复开始幂等 |
+| POST | `/missions/:id/complete` | GM 结束外勤并关闭聊天写入 |
+| GET | `/missions/:id/reports` | 玩家仅自己的报告数组，GM 查看全员 |
+| PUT | `/missions/:id/reports/me` | 每名参与者提交／改写一份报告 |
+| PATCH | `/missions/:id/reports/:playerId/review` | GM `{status:'approved'|'changes_requested',note?}` |
+| POST | `/missions/:id/finalize` | GM 锁定共同结果及报告质量，统一结算 |
+
+报告请求含 `outcome:captured|neutralized|escaped|other,alias,behavior,focus,domain,reportedChaos,looseEnds,objectives:string[],narrative`，可另提交 `otherOutcome`、`looseEndEntries: {name,count,notes}[]` 和 `objectiveEntries: {objective,reward,agent}[]`。
+
+`reportedChaos` 为特工自行核算的非负整数。外勤结束时，服务端保存当时的实际混沌值 `chaosAtEnd` 供 GM 核对。GM 可通过 `additionalAwards` 核定个别处分。已有报告可能缺少 `reportedChaos`，早期已归档任务也可能缺少结束快照。返回另含 `id,missionId,playerId,playerName,reviewStatus,reviewNote,submittedAt,reviewedAt?`。重新提交会撤销先前通过状态。报告嵌入任务，以玩家 ID 为键，每人天然只有一份。
+
+所有报告均审核通过后，GM 提交：
+
+```json
+{
+  "outcome": "captured",
+  "reportQuality": "exemplary",
+  "finalGrade": "AAA",
+  "looseEnds": 0,
+  "additionalAwards": []
+}
+```
+
+`reportQuality` 为 `exemplary|complete|incomplete`，分别每人 +6／+3／0；收容每人 +3 嘉奖，中和无额外，逃脱每人 +3 处分。每人各交一份报告不意味着把该奖金重复发给全组。`additionalAwards` 可按 `{playerId,commendations,demerits}` 记录其他经 GM 确认的个别调整。
+
+报告写入与结算计划通过同一 Mongo 文档及 `reportRevision` CAS 互斥。锁定后不可修改报告；逐玩家资源变更用 `settledMissionIds` 原子去重，服务中断后重试可续做。QA 在结算后恢复至上限；混沌池归零。MVP／留用察看、时间分配及复杂成长仍由 GM 在角色卡核定，不把未核实规则静默自动化。
+
+## 外勤、实时消息与媒体
+
+`GET /rooms/:id` 返回 `{id,mission,participants,rollCount}`，仅参与者和 GM 可读。外勤中的员工还能读取本人 `qaRemaining`（素质 ID 到剩余点数的映射）。任务和房间的 `chaos`、`chaosAtEnd` 仅通过 GM 的鉴权 HTTP 请求返回。已结束任务可读历史，不可继续发消息或掷骰。
+
+- `GET /rooms/:id/messages?before=<cursor>&limit=50` 返回 `{items,cursor}`；items 按时间升序，cursor 用于加载更早消息。
+- `POST /rooms/:id/messages`：`{kind:'text',text}` 或 `{kind:'image',mediaId,text?}`。
+- `POST /rooms/:id/rolls`：`{purpose:'ability'|'ask_the_agency'|'direct_conflict',quality?,label?,additionalBurnout?}`。
+- `POST /rooms/:id/rolls/:rollId/adjust` 接收 `{dieIndex}`（从顶部顺时针，0–5），只允许掷骰特工在外勤中花 1 点相关素质 QA 将本人一枚非 3 的普通骰改为 3。同一骰位重复提交只返回已确认结果。
+- `PATCH /rooms/:id/chaos`：GM `{value,reason}`，系统消息公开变动量与理由。员工读取和导出的早期调整记录会隐藏当时的池总额。
+- `GET /rooms/:id/export?format=txt|json`：流式导出所有历史，包括每次掷骰原始骰面、结果、发送者与时间；图片导出媒体 ID，不生成公开图片链接。
+
+骰子用服务端 `crypto.randomInt`，客户端不能提交骰面。记录含 `dice,threes,effectiveThrees,chaos,triscendence,success,burnout,purpose,quality,label,resolution`。改骰追加 `adjustedDice` 和 `adjustments: {dieIndex,from,to,chaosDelta,at}[]`，保留原始 `dice`。有效 3 与混沌按调整后的骰面及原掷骰的力竭重算，天然升华仍由原始骰面判定。混沌差额计入任务池，若已支出的混沌导致无法回减，则交由 GM 裁定。直接冲突仅记录本轮计数。其他骰面调整及特殊能力覆盖由 GM 裁定。
+
+媒体：`POST /media?purpose=portrait` 或 `?purpose=chat&roomId=<id>`，multipart 的文件字段名 `file`。GM 代上传立绘可加 `ownerId`。仅接受 PNG、JPEG、WebP、GIF，最大 8MB，校验文件签名字节并拒绝 SVG。返回 `{id,mimeType,size,url}`。读取 `GET /media/:id` 必须 Bearer 鉴权；图片响应 `private,no-store`，不会生成未鉴权静态路径。
+
+Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（公开任务视图，省略混沌池总额和结束快照）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/p33333333333333l/triangle-agency-zh",
+  "branch": "main",
+  "commit": "7f6d52f40bbd3ff1a6c383ba2431c9aecda283b1",
+  "commit_date": "2026-08-25T18:32:30+08:00",
+  "upstream_release": "v22",
+  "acquired_on": "2026-11-05",
+  "acquisition_method": "git clone",
+  "source_of_truth": "Chinese Markdown master files at the pinned commit; no inferred reconstruction of obscured text",
+  "license_notice": "sources/triangle-agency-zh/NOTICE.md",
+  "license_file": "sources/triangle-agency-zh/LICENSE",
+  "books": [
+    {
+      "id": "TA",
+      "name": "三角机构主规则书",
+      "relative": "最终交付_v22/triangle_agency_zh.md",
+      "file": "sources/triangle-agency-zh/最终交付_v22/triangle_agency_zh.md",
+      "sha256": "86f7e8cbf1044c6a113af6350e452d8070af137931b0e025be3066411da372ed",
+      "bytes": 742675,
+      "lines": 14782,
+      "units": 345
+    },
+    {
+      "id": "VAULT",
+      "name": "密库任务集",
+      "relative": "最终交付_v22/the_vault_zh.md",
+      "file": "sources/triangle-agency-zh/最终交付_v22/the_vault_zh.md",
+      "sha256": "d02d68b8cc7f256fc59f623ea4b400d89348a1c9cbab2de650a32c45511f8cc3",
+      "bytes": 505914,
+      "lines": 6617,
+      "units": 13
+    }
+  ]
+}

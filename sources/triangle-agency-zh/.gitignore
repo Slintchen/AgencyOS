@@ -1,0 +1,43 @@
+# Original source files explicitly excluded from publication
+*.pptx
+The Vault_ Missions for Triangle Agency*.pdf
+Triangle Agency_ The Tabletop Roleplaying Game*.pdf
+
+# Development and temporary material
+00_source/
+01_extracted/
+02_ocr/
+03_glossary/
+04_translation/
+05_review/
+06_layout/
+07_release/
+规则/
+游戏准备/
+表/
+模组/
+GM信息-非主持人千万不要阅读！/
+工作文件_v22/
+.integration_work/
+.subagent_work/
+.subagent_tasks/
+.subagent_logs/
+临时*/
+tmp/
+temp/
+render*/
+*contact_sheet*
+*.log
+*.tmp
+*.swp
+*.bak
+
+# Internal review attachments inside the final package
+最终交付_v22/reports/
+最终交付_v22/*.txt
+
+# Local-only metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
