@@ -32,6 +32,10 @@ export async function buildApp(options:AppOptions={}) {
   const client=new MongoClient(options.mongoUri??process.env.MONGODB_URI??'mongodb://127.0.0.1:27017/triangle_agency',{serverSelectionTimeoutMS:5000});
   await client.connect();
   const db=client.db(options.dbName);
+  const demoUnlimitedQaEmail = db.databaseName.startsWith('triangle_dice_play_')
+    ? process.env.DEMO_UNLIMITED_QA_EMAIL?.trim().toLowerCase()
+    : undefined;
+  const hasUnlimitedQa = (user:AuthUser) => user.role==='player'&&user.email===demoUnlimitedQaEmail;
   const users=db.collection<UserDoc>('users');
   const sessions=db.collection<SessionDoc>('sessions');
   const characters=db.collection<CharacterDoc>('characters');
@@ -89,9 +93,7 @@ export async function buildApp(options:AppOptions={}) {
     return {...view,...privateFields,participants:participants.map(p=>({id:p._id,displayName:p.displayName})),...(mission.status==='completed'&&settlementPlan?{settlement:{outcome:settlementPlan.outcome,reportQuality:settlementPlan.reportQuality,finalGrade:settlementPlan.finalGrade,looseEnds:settlementPlan.looseEnds}}:{})};
   }
   async function emitMission(mission:MissionDoc){io.emit('mission:updated',await missionView(mission));}
-  // Standalone MongoDB cannot transact across character, message and mission documents.
-  // The mission journals the intent; each step is safe to resume after interruption.
-  async function finishRollAdjustment(missionId:string, pending:PendingRollAdjustment) {
+  async function chargeRollQa(pending:PendingRollAdjustment) {
     const charged = `roll-qa:${pending.id}:charged`;
     const declined = `roll-qa:${pending.id}:declined`;
     const balance = `qualities.${pending.quality}.current`;
@@ -105,8 +107,12 @@ export async function buildApp(options:AppOptions={}) {
         qaSpendIds:{$concatArrays:[{$ifNull:['$qaSpendIds',[]]},[{$cond:[canSpend,charged,declined]}]]}
       }}],{returnDocument:'after'}
     ) ?? await characters.findOne({ownerId:pending.playerId});
+    return card?.qaSpendIds.includes(charged)??false;
+  }
+  // The mission journals the intent so each document update can be resumed after interruption.
+  async function finishRollAdjustment(missionId:string, pending:PendingRollAdjustment) {
     const claim = {_id:missionId,'pendingRollAdjustment.id':pending.id};
-    if (!card?.qaSpendIds.includes(charged)) {
+    if (!pending.unlimitedQa && !await chargeRollQa(pending)) {
       await missions.updateOne(claim,{$unset:{pendingRollAdjustment:''}});
       return null;
     }
@@ -263,7 +269,8 @@ export async function buildApp(options:AppOptions={}) {
     const rollCount=await messages.countDocuments({roomId:mission._id,kind:'roll'});
     const card=req.user.role==='player'&&mission.status==='active'?await ensureCard(req.user):null;
     const qaRemaining=card?Object.fromEntries(qualityIds.map(id=>[id,card.qualities[id].current])):undefined;
-    return{data:{id:mission._id,mission:view,participants:view.participants,rollCount,qaRemaining}};
+    const unlimitedQa = card&&hasUnlimitedQa(req.user)?true:undefined;
+    return{data:{id:mission._id,mission:view,participants:view.participants,rollCount,qaRemaining,unlimitedQa}};
   });
   app.patch('/api/v1/rooms/:id/chaos',async req=>{
     gm(req);
@@ -293,7 +300,8 @@ export async function buildApp(options:AppOptions={}) {
     const body=z.object({purpose:z.enum(['ability','ask_the_agency','direct_conflict']),quality:z.enum(qualityIds).optional(),label:z.string().max(200).default(''),additionalBurnout:z.number().int().min(0).max(100).default(0)}).strict().parse(req.body);
     if(body.purpose!=='direct_conflict'&&!body.quality)throw new ApiError(400,'QUALITY_REQUIRED','请求机构与异常能力需选择相关素质。');
     const card=req.user.role==='player'?await ensureCard(req.user):null;
-    const burnout=body.purpose==='direct_conflict'?0:body.additionalBurnout+(card?.additionalBurnout??0)+(body.quality&&card&&card.qualities[body.quality].current===0?1:0);
+    const emptyQuality = body.quality&&card&&!hasUnlimitedQa(req.user)&&card.qualities[body.quality].current===0;
+    const burnout=body.purpose==='direct_conflict'?0:body.additionalBurnout+(card?.additionalBurnout??0)+(emptyQuality?1:0);
     const roll=rollDice(body.purpose,body.quality,body.label,burnout);
     const active=await missions.findOneAndUpdate({_id:mission._id,status:'active'},{$inc:{chaos:roll.chaos},$set:{updatedAt:new Date()}},{returnDocument:'after'});if(!active)throw new ApiError(409,'ROOM_READ_ONLY','任务刚刚结束，请刷新。');
     const result=await addMessage({_id:randomUUID(),roomId:mission._id,senderId:req.user.id,senderName:req.user.displayName,kind:'roll',text:body.label,roll,createdAt:new Date()});await emitMission(active);return reply.code(201).send({data:result});
@@ -313,13 +321,14 @@ export async function buildApp(options:AppOptions={}) {
     const from=roll.dice[dieIndex];
     if(from===3)throw new ApiError(409,'DIE_ALREADY_THREE','这枚骰子已经是 3。');
     const card=await ensureCard(req.user);
-    if(card.qualities[roll.quality].current<1)throw new ApiError(409,'INSUFFICIENT_QA','该素质没有足够的 QA。');
+    const unlimitedQa=hasUnlimitedQa(req.user);
+    if(!unlimitedQa&&card.qualities[roll.quality].current<1)throw new ApiError(409,'INSUFFICIENT_QA','该素质没有足够的 QA。');
     const adjustedDice=(roll.adjustedDice??roll.dice).slice();
     adjustedDice[dieIndex]=3;
     const result=calculateStandard(adjustedDice,roll.burnout,roll.purpose,roll.dice.filter(face=>face===3).length);
     const chaosDelta=result.chaos-roll.chaos;
     const pending:PendingRollAdjustment={
-      id:randomUUID(),rollId,playerId:req.user.id,quality:roll.quality,chaosDelta,
+      id:randomUUID(),rollId,playerId:req.user.id,quality:roll.quality,chaosDelta,unlimitedQa,
       roll:{...roll,...result,adjustedDice,resolution:'qa_adjusted',
         adjustments:[...roll.adjustments??[],{dieIndex,from,to:3,chaosDelta,at:new Date()}]}
     };

@@ -31,7 +31,7 @@ export type RollRecord = Omit<ReturnType<typeof rollDice>, 'resolution'> & {
 };
 export type PendingRollAdjustment = {
   id:string; rollId:string; playerId:string; quality:QualityId;
-  roll:RollRecord & {adjustments:RollAdjustment[]}; chaosDelta:number;
+  roll:RollRecord & {adjustments:RollAdjustment[]}; chaosDelta:number; unlimitedQa?:boolean;
 };
 export const adjustRollSchema = z.object({dieIndex:z.number().int().min(0).max(5)}).strict();
 export type ReportDoc = {

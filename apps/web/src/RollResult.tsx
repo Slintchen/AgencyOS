@@ -99,8 +99,8 @@ function DiceSweep({start}: {start:number}) {
   </g>;
 }
 
-export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
-  roll:Roll; animation?:RollAnimation; qaRemaining?:number; onAdjust?:(dieIndex:number)=>Promise<void>;
+export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdjust}:{
+  roll:Roll; animation?:RollAnimation; qaRemaining?:number; unlimitedQa?:boolean; onAdjust?:(dieIndex:number)=>Promise<void>;
 }) {
   const paint = useId();
   const now = useDiceClock(animation);
@@ -112,7 +112,7 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
   const scanning = sweepEnd>now;
   const settling = !scanning&&sweepEnd+settleDuration>now;
   const animating = scanning||(animation?.faces.some(start=>start+rollDuration>now)??false);
-  const canAdjust = !!onAdjust && qaRemaining>0 && !animating && !settling && !adjusting;
+  const canAdjust = !!onAdjust && (unlimitedQa||qaRemaining>0) && !animating && !settling && !adjusting;
   const quality = roll.quality?qualityNames[roll.quality]:purposeNames[roll.purpose];
   const directConflict = roll.purpose==='direct_conflict';
   const hasFailures = dice.some(face=>face!==3);
@@ -154,7 +154,7 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
           const tone = scanning?'neutral':!roll.success?'failure':face===3?'success':'neutral';
           const settleAt = settling&&tone!=='neutral'?sweepEnd:undefined;
           const interactive = canAdjust&&face!==3;
-          const label = interactive?`第 ${index+1} 枚骰，花费 1 点${quality} QA 改为 3`:undefined;
+          const label = interactive?`第 ${index+1} 枚骰，${unlimitedQa?'使用演示 QA':`花费 1 点${quality} QA`} 改为 3`:undefined;
           return (
             <g key={index} className={`dice-face ${tone}${scanning?' scanning':moving?' rolling':settleAt!==undefined?' settling':''}`}
               role={interactive?'button':undefined} tabIndex={interactive?0:undefined} aria-label={label}
@@ -184,7 +184,9 @@ export function RollResult({roll,animation,qaRemaining=0,onAdjust}:{
         </>}
       </div>
       {!!roll.adjustments?.length&&<p className={animating?'roll-pending-detail':undefined}>{roll.adjustments.map(edit=>`第 ${edit.dieIndex+1} 骰 ${edit.from}→3（混沌 ${edit.chaosDelta>=0?'+':''}${edit.chaosDelta}）`).join(' · ')}</p>}
-      {onAdjust&&hasFailures&&<p className={`roll-qa-hint ${animating?'roll-pending-detail':''}`}>{adjusting?'正在提交改骰…':qaRemaining>0?`选择一枚非 3 的骰子，花费 1 点${quality} QA 改为 3。剩余 ${qaRemaining} 点。`:`${quality} QA 已用尽。`}</p>}
+      {onAdjust&&hasFailures&&<p className={`roll-qa-hint ${animating?'roll-pending-detail':''}`}>{adjusting?'正在提交改骰…':unlimitedQa
+        ?'演示 QA 不限次数。选择一枚非 3 的骰子可改为 3。'
+        :qaRemaining>0?`选择一枚非 3 的骰子，花费 1 点${quality} QA 改为 3。剩余 ${qaRemaining} 点。`:`${quality} QA 已用尽。`}</p>}
       {error&&<p role="alert" className="roll-qa-error">{error}</p>}
       <p className={animating?'roll-pending-detail':undefined}>{directConflict?'请将本次的 3 加入个人累计值，累计至少 6 且严格领先者获胜。'
         :roll.triscendence?'天然恰好三个 3。请按规则选择三重升华收益。'
