@@ -5,8 +5,9 @@ import { DiceNumberFlash, diceNumberDuration } from './DiceNumberFlash';
 const drawEnd = 440;
 const cutEnd = 1360;
 const scatterEnd = 2020;
-const railsEnd = 2410;
-export const cubeRollDuration = railsEnd+diceNumberDuration;
+const numbersEnd = scatterEnd+diceNumberDuration;
+const railsEnd = numbersEnd+390;
+export const cubeRollDuration = railsEnd;
 const clamp = (value:number) => Math.min(1,Math.max(0,value));
 const ease = (value:number) => value*value*(3-2*value);
 const lerp = (from:number,to:number,progress:number) => from+(to-from)*progress;
@@ -39,8 +40,8 @@ export function CubeRollIntro({start,seed,dice,paint,success}:{
   const drawing = elapsed<drawEnd;
   const cutting = elapsed>=drawEnd&&elapsed<cutEnd;
   const scattering = elapsed>=cutEnd&&elapsed<scatterEnd;
-  const rails = elapsed>=scatterEnd&&elapsed<railsEnd;
-  const stage = drawing?'cube':cutting?'cut':scattering?'scatter':rails?'rails':'numbers';
+  const numbers = elapsed>=scatterEnd&&elapsed<numbersEnd;
+  const stage = drawing?'cube':cutting?'cut':scattering?'scatter':numbers?'numbers':'rails';
   const spread = 1-(1-clamp((elapsed-cutEnd)/(scatterEnd-cutEnd)))**3;
   return <g className="cube-roll-intro" data-stage={stage} aria-hidden="true">
     {elapsed<cutEnd?<>
@@ -49,8 +50,8 @@ export function CubeRollIntro({start,seed,dice,paint,success}:{
       <path className="cube-outline" d={cubeOutline} pathLength="1"
         strokeDasharray="1" strokeDashoffset={1-clamp(elapsed/drawEnd)}/>
     </>:diceSectors.map((sector,index)=>{
-      if(elapsed>=railsEnd)return <DiceNumberFlash key={index} sector={sector} paint={paint}
-        face={dice[index]} index={index} seed={seed} elapsed={elapsed-railsEnd}
+      if(elapsed>=scatterEnd)return <DiceNumberFlash key={index} sector={sector} paint={paint}
+        face={dice[index]} index={index} seed={seed} elapsed={elapsed-scatterEnd}
         pulseTone={!success?'failure':dice[index]===3?'success':'neutral'}/>;
       const points = sector.original.map(([x,y],corner):[number,number]=>[
         lerp(x,sector.target[corner][0],spread),
@@ -67,6 +68,6 @@ export function CubeRollIntro({start,seed,dice,paint,success}:{
           strokeDashoffset={.62-progress*1.62} opacity={Math.sin(progress*Math.PI)}/>;
       })}
     </g>}
-    {elapsed>=scatterEnd&&<DiceRails paint={paint} entry={ease(clamp((elapsed-scatterEnd)/(railsEnd-scatterEnd)))}/>}
+    {elapsed>=numbersEnd&&<DiceRails paint={paint} entry={ease(clamp((elapsed-numbersEnd)/(railsEnd-numbersEnd)))}/>}
   </g>;
 }
