@@ -128,7 +128,23 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 - `relationships` 含 `id,name,playedBy,description,connection,networked,bonus,active`。
 - `customTracks` 含 `id,name,capacity,value`；四个小计数器可用 `customCounters[{id?,name,max,value}]`。
 
-玩家不能直接改嘉奖、处分、额外力竭、职级、信誉、评优次数、三轨和解锁代码；这些由 GM 核定。QA 仅在初始全零时允许玩家一次分配总计 9，后续预算由 GM 管理。玩家消耗接口 `{quality,amount,reason,operationId?}` 返回 `{operationId,character,alreadyApplied}`。
+玩家不能通过档案 PATCH 直接改嘉奖、处分、额外力竭、职级、信誉、评优次数、三轨和解锁代码。三轨须使用下述专用标记接口。QA 仅在初始全零时允许玩家一次分配总计 9，后续预算由 GM 管理。玩家消耗接口 `{quality,amount,reason,operationId?}` 返回 `{operationId,character,alreadyApplied}`。
+
+### 幕间时间、轨道成长与特许
+
+- 角色新增 `timeBudget`（当前可花额度，旧卡默认为 0）、`timeSpent`（已花普通生涯时间）、`growthEvents`（普通／奖励成长及实际划格历史）。不重写旧卡的轨道或原有授权。
+- GM `POST /gm/characters/:id/work-life/time`：`{version,availableTime,operationId}`。将当前可花额度设为 `availableTime`，须满足 `timeSpent + availableTime ≤ 30`。
+- 员工 `POST /characters/me/work-life/mark`：`{version,track,position,operationId}`。`track` 为 `competency|reality|anomaly`；`position` 为 1–30，只能是所选轨道首个 `empty`。原子扣 1 额度、标记该格、划去另两轨最后的 `empty`，解锁标中代码。不覆盖已标／已划格。额度不足、跳格或过期版本返回 409。
+- 两接口返回更新后的角色，`operationId` 支持重试。员工不能撤销轨道；GM 档案编辑仍保留管理层纠错入口。
+- GM 档案 PATCH 的 `unlockedCodes` 同时用于**特许**：指定有效代码即可阅读，无需标记。`GET /documents` 的 `documents[].access` 区分 `initial|track|privilege`。文档阅读本身不自动授予能力或执行退休。
+
+### 偷看（本桌规则）
+
+`GET /documents` 另返回仅含 Playwall 代码的 `peekableCodes`、该员工的 `peekCount` 与 `nextPeek`（下次处罚预览）。未解锁标题和正文不会批量发布。
+
+员工主动确认后 `POST /documents/:code/peek`：`{operationId,expectedCount}`。返回正文及 `accessMode:'peek'`、`penalty:{count,commendations,demerits,message}`。所有代码共用员工累计次数；重复打开同一未解锁代码也是新一次偷看。首次谴责，第二次警告并扣 1 嘉奖，第三次起加处分 `2^(count-3)`。次数与奖惩在同一角色更新中原子写入。已授权代码不计罚，缺失文档不计罚；相同请求重试不重复计罚，编号不能跨文档复用。若 `expectedCount` 已变化，返回 409，要求重新确认；极端处分超过安全整数范围时拒绝继续扣账，交 GM 处理。
+
+偷看不修改 `unlockedCodes`，常规 GET 仍锁定；只返回所选代码的 Playwall 片段，不开放 GM 手册或任务准备。原书警告、谴责与遮挡原样保留。指数处罚来自用户本桌裁定，不是规则书统一条文。
 
 ## 任务与报告
 
@@ -165,9 +181,9 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 }
 ```
 
-`reportQuality` 为 `exemplary|complete|incomplete`，分别每人 +6／+3／0；收容每人 +3 嘉奖，中和无额外，逃脱每人 +3 处分。每人各交一份报告不意味着把该奖金重复发给全组。`additionalAwards` 可按 `{playerId,commendations,demerits}` 记录其他经 GM 确认的个别调整。
+`reportQuality` 为 `exemplary|complete|incomplete`，分别每人 +6／+3／0；收容每人 +3 嘉奖，中和无额外，逃脱每人 +3 处分。每人各交一份报告不意味着把该奖金重复发给全组。`additionalAwards` 可按 `{playerId,commendations,demerits,growth?:{competency?:number,reality?:number,anomaly?:number}}` 记录个别调整。成长格数各为 0–30，只顺序标记目标轨空格，不划其他轨，不消耗 `timeBudget`／`timeSpent`；空间不足返回 409，不静默丢失奖励。奖励收益选择仍由 GM 核定。
 
-报告写入与结算计划通过同一 Mongo 文档及 `reportRevision` CAS 互斥。锁定后不可修改报告；逐玩家资源变更用 `settledMissionIds` 原子去重，服务中断后重试可续做。QA 在结算后恢复至上限；混沌池归零。MVP／留用察看、时间分配及复杂成长仍由 GM 在角色卡核定，不把未核实规则静默自动化。
+报告写入与结算计划通过同一 Mongo 文档及 `reportRevision` CAS 互斥。锁定后不可修改报告；逐玩家奖惩和成长在同一次角色更新中用 `settledMissionIds` 原子去重，服务中断后重试可续做。QA 在结算后恢复至上限；混沌池归零。MVP／留用察看和复杂成长的具体收益仍由 GM 核定，不把未核实规则静默自动化。
 
 ## 外勤、实时消息与媒体
 

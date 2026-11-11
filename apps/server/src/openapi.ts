@@ -57,6 +57,11 @@ const entries:Entry[]=[
   {path:'/media/{id}',method:'get',summary:'经鉴权读取图片，无缓存，禁止越权访问立绘'}
 ];
 const paths:Record<string,Record<string,unknown>>={};
+entries.push(
+  {path:'/characters/me/work-life/mark',method:'post',summary:'员工花费幕间时间，顺序标记并划去另外两轨末格',schema:z.object({track:z.enum(['competency','reality','anomaly']),position:z.number().int().min(1).max(30),version:z.number().int().min(0),operationId:z.string().uuid()}).strict()},
+  {path:'/gm/characters/{id}/work-life/time',method:'post',summary:'总经理分配员工当前可花幕间时间',schema:z.object({version:z.number().int().min(0),availableTime:z.number().int().min(0).max(30),operationId:z.string().uuid()}).strict()},
+  {path:'/documents/{code}/peek',method:'post',summary:'员工明确确认后偷看指定 Playwall 文档，执行累计奖惩，不授予权限',schema:z.object({operationId:z.string().uuid(),expectedCount:z.number().int().min(0)}).strict(),description:'仅 Playwall 文档。第1次谴责，第2次扣1嘉奖，第3次起处分为2^(次数-3)。operationId幂等；expectedCount不符时409，需重新确认。'}
+);
 for(const entry of entries){
   const parameters=[...entry.path.matchAll(/\{(\w+)\}/g)].map(match=>({name:match[1],in:'path',required:true,schema:{type:'string'}}));
   const operation:Record<string,unknown>={summary:entry.summary,description:entry.description,security:entry.public?[]:[{bearerAuth:[]}],parameters:[...parameters,...entry.parameters??[]],responses:{'200':envelope,'201':envelope,'400':{$ref:'#/components/responses/Error'},'401':{$ref:'#/components/responses/Error'},'403':{$ref:'#/components/responses/Error'},'409':{$ref:'#/components/responses/Error'}}};

@@ -17,7 +17,11 @@ export type MissionDoc = {
   rollAdjustmentRevision?: number;
   pendingRollAdjustment?: PendingRollAdjustment;
 };
-export type SettlementPlan = { outcome: string; reportQuality: string; finalGrade: string; looseEnds: number; awards: {playerId:string; commendations:number; demerits:number}[]; createdAt:Date };
+export const trackIds = ['competency','reality','anomaly'] as const;
+export type TrackId = typeof trackIds[number];
+export type GrowthAward = Partial<Record<TrackId,number>>;
+export type GrowthEvent = {id:string;kind:'time'|'reward';track:TrackId;position:number;struck:{track:TrackId;position:number}[];actorId:string;missionId?:string;at:Date};
+export type SettlementPlan = { outcome: string; reportQuality: string; finalGrade: string; looseEnds: number; awards: {playerId:string; commendations:number; demerits:number;growth?:GrowthAward}[]; createdAt:Date };
 export type CharacterDoc = ReturnType<typeof makeCharacter>;
 export type MessageDoc = {
   _id: string; roomId: string; senderId: string; senderName: string; kind:'text'|'image'|'roll'|'system';
@@ -77,7 +81,8 @@ export const reportSchema = z.object({
   objectiveEntries:z.array(z.object({objective:z.string().max(1000),reward:short,agent:short}).strict()).max(50).optional(),
   narrative:prose.default(''),
 }).strict().refine(report=>!report.looseEndEntries||report.looseEndEntries.reduce((total,entry)=>total+entry.count,0)===report.looseEnds,{path:['looseEnds'],message:'松散端合计须与明细一致。'});
-export const finalizeSchema = z.object({outcome:z.enum(['captured','neutralized','escaped','other']),reportQuality:z.enum(['exemplary','complete','incomplete']),finalGrade:z.string().max(20).default(''),looseEnds:z.number().int().min(0).max(9999).default(0),additionalAwards:z.array(z.object({playerId:z.string().uuid(),commendations:z.number().int().min(-999).max(999),demerits:z.number().int().min(0).max(999)}).strict()).max(20).default([])}).strict();
+const growthAwardSchema=z.object(Object.fromEntries(trackIds.map(track=>[track,z.number().int().min(0).max(30).optional()])) as Record<TrackId,z.ZodOptional<z.ZodNumber>>).strict();
+export const finalizeSchema = z.object({outcome:z.enum(['captured','neutralized','escaped','other']),reportQuality:z.enum(['exemplary','complete','incomplete']),finalGrade:z.string().max(20).default(''),looseEnds:z.number().int().min(0).max(9999).default(0),additionalAwards:z.array(z.object({playerId:z.string().uuid(),commendations:z.number().int().min(-999).max(999),demerits:z.number().int().min(0).max(999),growth:growthAwardSchema.optional()}).strict()).max(20).default([])}).strict();
 
 export function makeCharacter(ownerId:string, ownerName:string) {
   return {
@@ -86,7 +91,8 @@ export function makeCharacter(ownerId:string, ownerName:string) {
     commendations:0,demerits:0,additionalBurnout:0,qualities:Object.fromEntries(qualityIds.map(id=>[id,{current:0,max:0}])) as Record<string,{current:number;max:number}>,
     abilities:[] as any[],requisitions:[] as any[],relationships:[] as any[],customTracks:[] as any[],customCounters:[] as any[],
     workLife:{competency:Array(30).fill('empty') as string[],reality:Array(30).fill('empty') as string[],anomaly:Array(30).fill('empty') as string[]},
-    onboarding:{} as Record<string,string>,unlockedCodes:['A1'],settledMissionIds:[] as string[],qaSpendIds:[] as string[],version:0,createdAt:new Date(),updatedAt:new Date()
+    onboarding:{} as Record<string,string>,unlockedCodes:['A1'],settledMissionIds:[] as string[],qaSpendIds:[] as string[],version:0,createdAt:new Date(),updatedAt:new Date(),
+    timeSpent:0,timeBudget:0,growthEvents:[] as GrowthEvent[],timeAllocationIds:[] as string[],peekCount:0,peekReads:[] as {id:string;code:string;count:number;commendations:number;demerits:number;at:Date}[]
   };
 }
 export const publicUser = (user:UserDoc):AuthUser => ({id:user._id,email:user.email,displayName:user.displayName,role:user.role});

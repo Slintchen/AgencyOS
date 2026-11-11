@@ -12,6 +12,13 @@ type RuleDocument = {_id:string;title:string;sourceCommit:string;sections:{sourc
 const trackNames:Record<Track,string>={competency:'公司职能',reality:'现实身份',anomaly:'异常共鸣'};
 const rootFile=(relative:string)=>fileURLToPath(new URL('../../../'+relative,import.meta.url));
 const codeSchema=z.string().regex(/^[A-Z]\d{1,2}$/);
+export function peekPenalty(count:number){
+  const demerits=count>=3?2**(count-3):0;
+  if(!Number.isSafeInteger(demerits))throw new ApiError(409,'PENALTY_LIMIT','偷看处分已超出系统可精确记录的数值范围，请联系总经理。');
+  const commendations=count===2?-1:0;
+  const message=count===1?'AgencyOS 谴责：您刚刚未经许可调阅了受限文档。请遵守阅读权限。':count===2?'AgencyOS 警告：再次越权调阅，扣除 1 点嘉奖。':`AgencyOS 处分：第 ${count} 次越权调阅，增加 ${demerits} 点处分。再次偷看将受到翻倍处分。`;
+  return{count,commendations,demerits,message};
+}
 
 export async function createRuleDocuments(db:Db){
   // Development sources stay on the server. Neither the index nor the complete book is a public asset.
@@ -55,9 +62,11 @@ export async function createRuleDocuments(db:Db){
     });
     function accessView(card:CharacterDoc,gm:boolean){
       const codes=currentCodes(card);const access=new Set(codes);
+      const tracked=new Set(markedCodes(card.workLife));
       return{
         characterId:card._id,version:card.version,unlockedCodes:codes,
-        documents:codes.map(code=>({code,title:imported.get(code)!.title})),
+        documents:codes.map(code=>({code,title:imported.get(code)!.title,access:code==='A1'?'initial':tracked.has(code)?'track':'privilege'})),
+        peekableCodes:valid([...imported.keys()]),peekCount:card.peekCount??0,nextPeek:(card.peekCount??0)<55?peekPenalty((card.peekCount??0)+1):null,
         tracks:(Object.keys(tracks) as Track[]).map(track=>({id:track,name:trackNames[track],milestones:Object.entries(tracks[track]).map(([position,code])=>({position:Number(position),code,unlocked:access.has(code),...(access.has(code)||gm?{title:imported.get(code)!.title}:{})}))})),
       };
     }
@@ -78,6 +87,25 @@ export async function createRuleDocuments(db:Db){
       const doc=await collection.findOne({_id:code,sourceCommit:index.commit},{projection:{_id:0,title:1,sourceCommit:1,sections:1}});
       if(!doc)throw new ApiError(404,'DOCUMENT_NOT_FOUND','未找到该文档。');
       return{data:{code,...doc}};
+    });
+    app.post('/api/v1/documents/:code/peek',async req=>{
+      if(req.user.role!=='player')throw new ApiError(403,'PLAYER_REQUIRED','总经理可直接预览文档。');
+      const {code}=z.object({code:codeSchema}).parse(req.params);
+      const {operationId,expectedCount}=z.object({operationId:z.string().uuid(),expectedCount:z.number().int().min(0)}).strict().parse(req.body);
+      const doc=await collection.findOne({_id:code,sourceCommit:index.commit},{projection:{_id:0,title:1,sourceCommit:1,sections:1}});
+      if(!doc)throw new ApiError(404,'DOCUMENT_NOT_FOUND','未找到该文档。');
+      for(let attempt=0;attempt<10;attempt++){
+        const card=await ensureCard(req.user);
+        const previous=card.peekReads?.find(read=>read.id===operationId);
+        if(previous){if(previous.code!==code)throw new ApiError(409,'OPERATION_CONFLICT','该操作编号已用于另一份文档。');return{data:{code,...doc,accessMode:'peek',penalty:peekPenalty(previous.count)}};}
+        if(currentCodes(card).includes(code))return{data:{code,...doc,accessMode:'authorized'}};
+        if((card.peekCount??0)!==expectedCount)throw new ApiError(409,'PEEK_COUNT_CHANGED','累计偷看次数已变更，请重新确认本次处罚后再调阅。');
+        const penalty=peekPenalty((card.peekCount??0)+1);
+        if(!Number.isSafeInteger(card.demerits+penalty.demerits))throw new ApiError(409,'PENALTY_LIMIT','累计处分已超出可精确记录的范围，请联系总经理。');
+        const saved=await db.collection<CharacterDoc>('characters').updateOne({_id:card._id,version:card.version},{$set:{peekCount:penalty.count,updatedAt:new Date()},$inc:{commendations:penalty.commendations,demerits:penalty.demerits,version:1},$push:{peekReads:{id:operationId,code,count:penalty.count,commendations:penalty.commendations,demerits:penalty.demerits,at:new Date()}}});
+        if(saved.modifiedCount)return{data:{code,...doc,accessMode:'peek',penalty}};
+      }
+      throw new ApiError(409,'VERSION_CONFLICT','档案正在更新，请重试本次调阅。');
     });
   }
   return{nextCodes,registerRoutes};

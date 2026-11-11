@@ -11,11 +11,11 @@ const nextState: Record<TrackState, TrackState> = { empty: 'marked', marked: 'st
 // Paper sheet order: 1–15 left to right, then 30–16 left to right.
 const positions = [...Array.from({length:15},(_,i)=>i), ...Array.from({length:15},(_,i)=>29-i)];
 
-export function WorkLife({value,onChange,readOnly=false,unlockedCodes=[],onReadDocument}:{value:WorkLifeValue;onChange:(value:WorkLifeValue)=>void;readOnly?:boolean;unlockedCodes?:string[];onReadDocument?:(code:string)=>void}) {
+export function WorkLife({value,onChange,readOnly=false,unlockedCodes=[],onReadDocument,onMark,canMark=false}:{value:WorkLifeValue;onChange:(value:WorkLifeValue)=>void;readOnly?:boolean;unlockedCodes?:string[];onReadDocument?:(code:string)=>void;onMark?:(track:string,position:number)=>void;canMark?:boolean}) {
   return <>
     <div className="section-title"><div>
       <h2>工作 / 生活平衡</h2>
-      <p>{readOnly ? '成长记录由总经理维护。已解锁的代码格可点击阅读文档。' : '点击格子切换状态，保存档案后解锁已标记代码格的文档；收益由总经理核定。'}</p>
+      <p>{readOnly ? '使用 GM 分配的幕间时间，按顺序标记所选轨道最前面的空格；另外两轨最后面的空格会自动划去。' : '管理层修正：点击格子切换状态并保存。普通成长由员工花费幕间时间；奖励成长在任务结算时发放。'}</p>
     </div></div>
     <div className="worklife-legend" aria-label="轨道状态图例">
       {(['empty','marked','struck'] as const).map(state=><span key={state}><i className={`track-swatch track-state-${state}`} aria-hidden="true"/>{stateNames[state]}</span>)}
@@ -32,9 +32,10 @@ export function WorkLife({value,onChange,readOnly=false,unlockedCodes=[],onReadD
             const state=values[i]??'empty';
             const code=trackCodes[key][i+1];
             const canRead=!!code&&unlockedCodes.includes(code)&&!!onReadDocument;
-            const label=`${name}第${i+1}格：${stateNames[state]}${code?`，${code}，${canRead?'已解锁':'未解锁'}`:''}${readOnly&&canRead?'，点击阅读':''}`;
-            return <button key={i} type="button" className={`track-box track-state-${state} ${canRead?'track-document-readable':''}`} disabled={readOnly&&!canRead}
-              aria-label={label} title={label} onClick={()=>readOnly&&canRead?onReadDocument!(code):onChange({...value,[key]:Array.from({length:30},(_,n)=>n===i?nextState[state]:values[n]??'empty')})}>
+            const markNext=readOnly&&canMark&&!!onMark&&i===values.findIndex(state=>state==='empty');
+            const label=`${name}第${i+1}格：${stateNames[state]}${code?`，${code}，${canRead?'已解锁':'未解锁'}`:''}${markNext?'，花费 1 幕间时间标记':readOnly&&canRead?'，点击阅读':''}`;
+            return <button key={i} type="button" className={`track-box track-state-${state} ${canRead?'track-document-readable':''} ${markNext?'track-next':''}`} disabled={readOnly&&!canRead&&!markNext}
+              aria-label={label} title={label} onClick={()=>markNext?onMark!(key,i+1):readOnly&&canRead?onReadDocument!(code):onChange({...value,[key]:Array.from({length:30},(_,n)=>n===i?nextState[state]:values[n]??'empty')})}>
               <small>{i+1}</small>{state==='struck'?'×':code??(state==='marked'?'▲':'')}
             </button>;
           })}</div>

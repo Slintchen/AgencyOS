@@ -15,6 +15,7 @@ import { registerMail } from './mail.js';
 import { registerAnnouncements } from './announcements.js';
 import { createRuleDocuments } from './rule-documents.js';
 import { registerQuotes } from './quotes.js';
+import { registerGrowth, rewardGrowth } from './growth.js';
 import {
   ApiError, type AuthUser, type UserDoc, type MissionDoc, type CharacterDoc, type MessageDoc, type ReportDoc,
   makeCharacter, publicUser, publicDoc, publicCharacter, hashPassword, verifyPassword, tokenHash,
@@ -168,6 +169,7 @@ export async function buildApp(options:AppOptions={}) {
   await registerMail(app,db);
   await registerAnnouncements(app,db);
   await ruleDocuments.registerRoutes(app,ensureCard);
+  await registerGrowth(app,db,ensureCard,ruleDocuments.nextCodes);
   app.post('/api/v1/auth/logout',async req=>{await sessions.deleteOne({_id:req.sessionId});for(const socket of io.sockets.sockets.values())if(socket.data.sessionId===req.sessionId)socket.disconnect(true);return{data:{loggedOut:true}};});
   app.get('/api/v1/characters/me',async req=>{player(req);return{data:publicCharacter(await ensureCard(req.user))};});
   async function updateCard(req:FastifyRequest,id:string){
@@ -247,17 +249,25 @@ export async function buildApp(options:AppOptions={}) {
     gm(req);let mission=await getMission(params(req).id);if(mission.status==='completed')return{data:await missionView(mission,req.user)};if(mission.status!=='awaiting_reports')throw new ApiError(409,'CANNOT_FINALIZE','请先结束任务并收齐报告。');
     if(!mission.settlementPlan){const body=finalizeSchema.parse(req.body);const submitted=Object.values(mission.reportData??{}).filter(r=>r.reviewStatus==='approved');if(!mission.participantIds.every(id=>submitted.some(r=>r.playerId===id)))throw new ApiError(409,'REPORTS_PENDING','所有参与特工的报告需先通过审核。');
       if(body.additionalAwards.some(a=>!mission.participantIds.includes(a.playerId))||new Set(body.additionalAwards.map(a=>a.playerId)).size!==body.additionalAwards.length)throw new ApiError(400,'INVALID_AWARDS','奖励调整必须对应本次任务的不同参与特工。');
-      const reportBonus={exemplary:6,complete:3,incomplete:0}[body.reportQuality];const plan={outcome:body.outcome,reportQuality:body.reportQuality,finalGrade:body.finalGrade,looseEnds:body.looseEnds,awards:mission.participantIds.map(playerId=>{const extra=body.additionalAwards.find(a=>a.playerId===playerId);return{playerId,commendations:(body.outcome==='captured'?3:0)+reportBonus+(extra?.commendations??0),demerits:(body.outcome==='escaped'?3:0)+(extra?.demerits??0)};}),createdAt:new Date()};
+      for(const extra of body.additionalAwards){const user=await users.findOne({_id:extra.playerId});if(!user)throw new ApiError(409,'PARTICIPANT_MISSING','参与者档案缺失。');rewardGrowth(await ensureCard(publicUser(user)),extra.growth,req.user.id,mission._id);}
+      const reportBonus={exemplary:6,complete:3,incomplete:0}[body.reportQuality];const plan={outcome:body.outcome,reportQuality:body.reportQuality,finalGrade:body.finalGrade,looseEnds:body.looseEnds,awards:mission.participantIds.map(playerId=>{const extra=body.additionalAwards.find(a=>a.playerId===playerId);return{playerId,commendations:(body.outcome==='captured'?3:0)+reportBonus+(extra?.commendations??0),demerits:(body.outcome==='escaped'?3:0)+(extra?.demerits??0),...(extra?.growth?{growth:extra.growth}:{})};}),createdAt:new Date()};
       const locked=await missions.findOneAndUpdate({_id:mission._id,status:'awaiting_reports',reportRevision:mission.reportRevision,settlementPlan:{$exists:false}},{$set:{settlementPlan:plan}},{returnDocument:'after'});mission=locked??await getMission(mission._id);if(!mission.settlementPlan)throw new ApiError(409,'REPORTS_CHANGED','报告在结算确认期间发生变化，请重新审核。');
     }
     // Each character update is atomic and keyed by mission. Retrying after a crash resumes without paying twice.
     for(const award of mission.settlementPlan!.awards){
       const user=await users.findOne({_id:award.playerId});if(!user)throw new ApiError(409,'PARTICIPANT_MISSING','参与者档案缺失，请联系管理员。');await ensureCard(publicUser(user));
-      await characters.updateOne({ownerId:award.playerId,settledMissionIds:{$ne:mission._id}},[{$set:{
-        commendations:{$add:['$commendations',award.commendations]},demerits:{$add:['$demerits',award.demerits]},version:{$add:['$version',1]},
-        settledMissionIds:{$concatArrays:['$settledMissionIds',[mission._id]]},updatedAt:new Date(),
-        ...Object.fromEntries(qualityIds.map(q=>[`qualities.${q}.current`,`$qualities.${q}.max`]))
-      }}]);
+      for(let attempt=0;;attempt++){
+        const card=(await characters.findOne({ownerId:award.playerId}))!;
+        if(card.settledMissionIds.includes(mission._id))break;
+        const next=rewardGrowth(card,award.growth,req.user.id,mission._id);
+        const saved=await characters.updateOne({_id:card._id,version:card.version,settledMissionIds:{$ne:mission._id}},{$set:{
+          workLife:next.workLife,growthEvents:next.growthEvents,unlockedCodes:ruleDocuments.nextCodes(card,{workLife:next.workLife}),
+          commendations:card.commendations+award.commendations,demerits:card.demerits+award.demerits,updatedAt:new Date(),
+          ...Object.fromEntries(qualityIds.map(q=>[`qualities.${q}.current`,card.qualities[q].max]))
+        },$addToSet:{settledMissionIds:mission._id},$inc:{version:1}});
+        if(saved.modifiedCount)break;
+        if(attempt>=9)throw new ApiError(409,'VERSION_CONFLICT','档案同时发生变动，请重试结算。');
+      }
     }
     const final=await missions.findOneAndUpdate({_id:mission._id},{$set:{status:'completed',finalizedAt:new Date(),finalGrade:mission.settlementPlan!.finalGrade,chaosAtEnd:mission.chaosAtEnd??mission.chaos,chaos:0,updatedAt:new Date()}},{returnDocument:'after'});
     await systemMessage(mission._id,'任务报告已归档，嘉奖与处分已记入个人档案。感谢您稳定现实。',`settled:${mission._id}`);await emitMission(final!);return{data:await missionView(final!,req.user)};
