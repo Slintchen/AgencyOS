@@ -10,7 +10,6 @@ const flashDuration = 470;
 export const cubeRollDuration = railsEnd+5*flashInterval+flashDuration+120;
 const clamp = (value:number) => Math.min(1,Math.max(0,value));
 const ease = (value:number) => value*value*(3-2*value);
-const easeOut = (value:number) => 1-(1-value)**3;
 const lerp = (from:number,to:number,progress:number) => from+(to-from)*progress;
 const cutLines = ['M0 -156V156','M-149 86.03L149 -86.03','M-149 -86.03L149 86.03'];
 const cubeOutline = `M${diceCorners.map(point=>point.join(',')).join('L')}Z M0 0L${diceCorners[1].join(',')} M0 0L0 100 M0 0L${diceCorners[5].join(',')}`;
@@ -38,8 +37,8 @@ export function DiceRails({paint,entry=1}: {paint:string;entry?:number}) {
   const second = ease(clamp((entry-.18)/.82));
   return <g className="dice-rails" clipPath={`url(#${paint}-frame)`} aria-hidden="true">
     <path className="dice-cross" d="M0 -140V140" transform={`translate(0 ${-290*(1-entry)})`}/>
-    <path className="dice-cross" d="M-142 91.59L142 -91.59"
-      transform={`translate(${-270*(1-second)} ${174.15*(1-second)})`}/>
+    <path className="dice-cross" d="M-142 81.98L142 -81.98"
+      transform={`translate(${-270*(1-second)} ${155.88*(1-second)})`}/>
   </g>;
 }
 
@@ -63,7 +62,7 @@ export function CubeRollIntro({start,seed,dice,paint}:{
   const scattering = elapsed>=cutEnd&&elapsed<scatterEnd;
   const rails = elapsed>=scatterEnd&&elapsed<railsEnd;
   const stage = drawing?'cube':cutting?'cut':scattering?'scatter':rails?'rails':'numbers';
-  const spread = easeOut(clamp((elapsed-cutEnd)/(scatterEnd-cutEnd)));
+  const spread = ease(clamp((elapsed-cutEnd)/(scatterEnd-cutEnd)));
   return <g className="cube-roll-intro" data-stage={stage} aria-hidden="true">
     {elapsed<cutEnd?<>
       {cubeFaces.map((points,index)=><polygon key={index} className={`cube-face cube-face-${index}`}
@@ -71,9 +70,10 @@ export function CubeRollIntro({start,seed,dice,paint}:{
       <path className="cube-outline" d={cubeOutline} pathLength="1"
         strokeDasharray="1" strokeDashoffset={1-clamp(elapsed/drawEnd)}/>
     </>:diceSectors.map((sector,index)=>{
+      const overshoot = Math.sin(spread*Math.PI)*.14;
       const points = sector.original.map(([x,y],corner):[number,number]=>[
-        lerp(x,sector.target[corner][0],spread),
-        lerp(y,sector.target[corner][1],spread),
+        lerp(x,sector.target[corner][0],spread)+sector.x*overshoot,
+        lerp(y,sector.target[corner][1],spread)+sector.y*overshoot,
       ]);
       const sinceReveal = elapsed-revealTimes[index];
       const flashing = sinceReveal>=0&&sinceReveal<flashDuration;
