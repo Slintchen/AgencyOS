@@ -12,7 +12,8 @@ export const purposeNames:Record<string,string>={ability:'异常能力',ask_the_
 type Roll = {
   dice:number[]; adjustedDice?:number[];
   adjustments?:{dieIndex:number;from:number;to:3;chaosDelta:number}[];
-  purpose:string; quality:string|null; label:string;
+  purpose:string; quality:string|null; label:string;abilityId?:string;abilityName?:string;
+  extraThrees?:number;abilityExtraCondition?:string;abilityExtraEffect?:string;
   success:boolean; triscendence:boolean; threes:number; effectiveThrees:number; chaos:number; burnout:number;
 };
 
@@ -83,7 +84,8 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
   }
   return (
     <div className={`roll-result dice-card ${roll.triscendence&&!introducing?'triscendence':''}`}>
-      <div className="roll-label"><Dices size={17}/><b>{roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
+      <div className="roll-label"><Dices size={17}/><b>{roll.abilityName||roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
+      {roll.abilityName&&<p className="roll-action">{roll.label}</p>}
       <svg className="dice-hexagon" viewBox="-145 -145 290 290" role={canAdjust&&hasFailures?'group':'img'}
         aria-label={introducing?'立方体切割掷骰中':animating?'骰面闪现中':`骰面（从右上格顺时针）：${dice.join('、')}`}>
         <defs>
@@ -138,6 +140,12 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
           {roll.burnout>0&&<span>力竭 {roll.burnout}</span>}
         </>}
       </div>
+      {roll.purpose==='ability'&&!animating&&<section className="roll-extra" aria-label="异常能力额外效果" aria-live="polite">
+        <div className="roll-extra-heading"><b>额外的 3</b><span><strong>{Math.max(0,roll.effectiveThrees-1)}</strong> 个</span></div>
+        <p className="roll-extra-rule">首个有效 3 用于基础成功；额外效果按该能力的条件触发，由您与总经理确认。</p>
+        {roll.abilityExtraCondition&&<h4>{roll.abilityExtraCondition}</h4>}
+        <p className="roll-extra-effect">{roll.abilityExtraEffect||'本次记录未登记额外效果，请查阅能力档案。'}</p>
+      </section>}
       {!!roll.adjustments?.length&&<p className={animating?'roll-pending-detail':undefined}>{roll.adjustments.map(edit=>`第 ${edit.dieIndex+1} 骰 ${edit.from}→3（混沌 ${edit.chaosDelta>=0?'+':''}${edit.chaosDelta}）`).join(' · ')}</p>}
       {onAdjust&&hasFailures&&<p className={`roll-qa-hint ${animating?'roll-pending-detail':''}`}>{adjusting?'正在提交改骰…':unlimitedQa
         ?'演示 QA 不限次数。选择一枚非 3 的骰子可改为 3。'

@@ -42,7 +42,7 @@ test('MongoDB 集成：权限、唯一角色、原子领取、房间、媒体、
     starts.forEach(r=>data(r));assert.equal(await db.collection('rooms').countDocuments({missionId:mission.id}),1);
     assert.equal((await request('GET',`/api/v1/rooms/${mission.id}`,outsider.token)).statusCode,403);
     const text=data(await request('POST',`/api/v1/rooms/${mission.id}/messages`,a.token,{kind:'text',text:'外勤测试消息'}),201);assert.equal(text.text,'外勤测试消息');
-    const roll=data(await request('POST',`/api/v1/rooms/${mission.id}/rolls`,a.token,{purpose:'ability',quality:'empathy',label:'低语能力'}),201);assert.equal(roll.roll.dice.length,6);assert.ok(roll.roll.dice.every((n:number)=>n>=1&&n<=4));
+    const roll=data(await request('POST',`/api/v1/rooms/${mission.id}/rolls`,a.token,{purpose:'ability',abilityId:card.abilities.find((a:any)=>a.quality==='empathy').id,label:'低语能力'}),201);assert.equal(roll.roll.dice.length,6);assert.ok(roll.roll.dice.every((n:number)=>n>=1&&n<=4));
     const roomPath=`/api/v1/rooms/${mission.id}`;
     const employeeRoom=data(await request('GET',roomPath,a.token));
     assert.equal(employeeRoom.rollCount,1);

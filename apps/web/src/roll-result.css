@@ -2,6 +2,11 @@
 .roll-result.dice-card.triscendence { border-top-color: #b68444; }
 .dice-card .roll-label > b { color: #3d4233; font-weight: 700; }
 .dice-card .roll-label small { color: #626956; font-size: 10px; }
+.dice-card .roll-action { color:#3d4233;font-size:12px;white-space:pre-wrap;margin:10px 0 0; }
+.ability-roll-context{border:1px solid var(--line);padding:14px;background:#f3f5ec;margin-bottom:18px}
+.ability-roll-context>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px}
+.ability-roll-context>div>b{color:var(--blue)}
+.ability-roll-context p{font-size:12px;white-space:pre-wrap;margin:12px 0 0}
 
 .dice-hexagon {
   display: block;
@@ -98,6 +103,13 @@
 .roll-result.dice-card > .roll-qa-hint { color: #555435; }
 .roll-result.dice-card > .roll-qa-error { color: #a4172a; }
 .roll-pending-detail { visibility: hidden; }
+.roll-extra { margin-top: 14px; padding: 12px 14px; border: 1px solid #dedfd1; border-left: 3px solid #658657; background: #f5f5ed; }
+.roll-extra-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 12px; }
+.roll-extra-heading strong { color: #367652; font-size: 21px; font-variant-numeric: tabular-nums; }
+.roll-extra h4 { margin: 12px 0 5px; font-size: 12px; }
+.roll-extra p { margin: 6px 0 0; line-height: 1.7; }
+.roll-extra .roll-extra-rule { color: #777c69; font-size: 10px; }
+.roll-extra .roll-extra-effect { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: #343c30; }
 
 @keyframes dice-settle-fade {
   from { opacity: 1; }

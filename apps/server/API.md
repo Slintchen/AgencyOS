@@ -199,12 +199,16 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 - `GET /rooms/:id/messages?before=<cursor>&limit=50` 返回 `{items,cursor}`；items 按时间升序，cursor 用于加载更早消息。
 - `POST /rooms/:id/messages`：`{kind:'text',text}` 或 `{kind:'image',mediaId,text?}`。
-- `POST /rooms/:id/rolls`：`{purpose:'ability'|'ask_the_agency'|'direct_conflict',quality?,label?,additionalBurnout?}`。
+- `POST /rooms/:id/rolls`：`{purpose:'ability'|'ask_the_agency'|'direct_conflict',abilityId?,quality?,label?,additionalBurnout?}`。异常能力用途须提供本人的 `abilityId` 与非空 `label`（如何使用、想达成什么，最多 200 字）；服务端从当前角色卡核定能力和素质。可附 `quality` 检测打开表单后素质是否变化，不符返回 409。请求机构须提供 `quality`；直接冲突不使用素质，不需 `abilityId`。
 - `POST /rooms/:id/rolls/:rollId/adjust` 接收 `{dieIndex}`（从顶部顺时针，0–5），只允许掷骰特工在外勤中花 1 点相关素质 QA 将本人一枚非 3 的普通骰改为 3。同一骰位重复提交只返回已确认结果。
 - `PATCH /rooms/:id/chaos`：GM `{value,reason}`，系统消息公开变动量与理由。员工读取和导出的早期调整记录会隐藏当时的池总额。
 - `GET /rooms/:id/export?format=txt|json`：流式导出所有历史，包括每次掷骰原始骰面、结果、发送者与时间；图片导出媒体 ID，不生成公开图片链接。
 
-骰子用服务端 `crypto.randomInt`，客户端不能提交骰面。记录含 `dice,threes,effectiveThrees,chaos,triscendence,success,burnout,purpose,quality,label,resolution`。改骰追加 `adjustedDice` 和 `adjustments: {dieIndex,from,to,chaosDelta,at}[]`，保留原始 `dice`。有效 3 与混沌按调整后的骰面及原掷骰的力竭重算，天然升华仍由原始骰面判定。混沌差额计入任务池，若已支出的混沌导致无法回减，则交由 GM 裁定。直接冲突仅记录本轮计数。其他骰面调整及特殊能力覆盖由 GM 裁定。
+骰子用服务端 `crypto.randomInt`，客户端不能提交骰面。记录含 `dice,threes,effectiveThrees,chaos,triscendence,success,burnout,purpose,quality,label,resolution`。新异常能力记录另存当时的 `abilityId,abilityName,abilitySourceReference?`，使用角色卡已有能力，包括后续获得或定制的能力，不从初始目录替代员工能力列表。未知／他人／重复编号的能力不允许掷骰，未填写有效素质的能力须先完善。GM 没有个人员工卡，不能以该用途冒用员工能力。
+
+能力名称、素质和用途是掷骰快照，之后修改角色卡不会改写旧记录；文本和 JSON 导出均保留。历史记录可能没有能力字段，仍可查看和按原记录素质改骰。改骰追加 `adjustedDice` 和 `adjustments: {dieIndex,from,to,chaosDelta,at}[]`，保留原始 `dice` 及能力快照。有效 3 与混沌按调整后的骰面及原掷骰的力竭重算，天然升华仍由原始骰面判定。混沌差额计入任务池，若已支出的混沌导致无法回减，则交由 GM 裁定。直接冲突仅记录本轮计数。其他骰面调整及特殊能力覆盖由 GM 裁定。
+
+异常能力记录另含 `extraThrees = max(0,effectiveThrees-1)`、`abilityExtraCondition` 与 `abilityExtraEffect`。前者按扣除力竭后的有效 3 计算，QA 修改后同步重算；后两者保存掷骰时角色卡上的额外效果条件与全文，不随之后改卡变化。请求机构与直接冲突的 `extraThrees` 为 0，不套用能力奖励。Web 区分展示“每个额外的 3”“每第三个 3”“六个或以上”等原有条件，不自动把数量兑换成奖励，也未记录效果花费。旧记录缺少这些字段时，Web 可计算数量并提示查阅能力档案，不用当前能力内容改写历史。文本与 JSON 导出均保留额外效果及数量（旧 JSON 记录可能缺少新增字段）。
 
 媒体：`POST /media?purpose=portrait` 或 `?purpose=chat&roomId=<id>`，multipart 的文件字段名 `file`。GM 代上传立绘可加 `ownerId`。仅接受 PNG、JPEG、WebP、GIF，最大 8MB，校验文件签名字节并拒绝 SVG。返回 `{id,mimeType,size,url}`。读取 `GET /media/:id` 必须 Bearer 鉴权；图片响应 `private,no-store`，不会生成未鉴权静态路径。
 

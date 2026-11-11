@@ -91,11 +91,14 @@ test('真实 Socket.IO：会话校验、房间授权、文本/骰子/图片广�
     assert.equal(ownText.id,postedText.id);assert.equal(managerText.id,postedText.id);
     assert.equal(managerText.roomId,mission.id);assert.equal(managerText.senderId,participant.user.id);
 
+    const currentCard=data(await request('GET','/characters/me',participant.token));
+    const abilityCard=data(await request('PATCH','/characters/me',participant.token,{version:currentCard.version,anomaly:'whisper'}));
+    const abilityId=abilityCard.abilities.find((a:any)=>a.quality==='empathy').id;
     const rollLabel=`实时能力骰 ${randomUUID()}`;
     const rollForParticipant=socketEvent<any>(participantSocket,'message:created',m=>m.kind==='roll'&&m.roll?.label===rollLabel);
     const rollForManager=socketEvent<any>(managerSocket,'message:created',m=>m.kind==='roll'&&m.roll?.label===rollLabel);
     const updateForParticipant=socketEvent<any>(participantSocket,'mission:updated',m=>m.id===mission.id);
-    const postedRoll=data(await request('POST',`/rooms/${mission.id}/rolls`,participant.token,{purpose:'ability',quality:'empathy',label:rollLabel}),201);
+    const postedRoll=data(await request('POST',`/rooms/${mission.id}/rolls`,participant.token,{purpose:'ability',abilityId,label:rollLabel}),201);
     const [ownRoll,managerRoll,missionUpdate]=await Promise.all([rollForParticipant,rollForManager,updateForParticipant]);
     assert.equal(Object.hasOwn(missionUpdate,'chaos'),false);
     assert.equal(Object.hasOwn(missionUpdate,'chaosAtEnd'),false);

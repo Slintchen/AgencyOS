@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { sendMailSchema } from './mail.js';
 import { announcementSchema } from './announcements.js';
-import { registerSchema,loginSchema,missionSchema,missionPatchSchema,characterPatchSchema,reportSchema,finalizeSchema,qualityIds,adjustRollSchema } from './domain.js';
+import { registerSchema,loginSchema,missionSchema,missionPatchSchema,characterPatchSchema,reportSchema,finalizeSchema,qualityIds,adjustRollSchema,rollSchema } from './domain.js';
 
 const jsonSchema=(schema:z.ZodType)=>z.toJSONSchema(schema,{io:'input',unrepresentable:'any'});
 const envelope={description:'成功响应；API.md 记录各资源的完整字段。',content:{'application/json':{schema:{$ref:'#/components/schemas/SuccessEnvelope'}}}};
@@ -50,7 +50,7 @@ const entries:Entry[]=[
   {path:'/rooms/{id}/chaos',method:'patch',summary:'总经理：调整混沌池，向外勤频道记录变动量与理由',schema:z.object({value:z.number().int().min(0).max(999999),reason:z.string().min(1).max(300)})},
   {path:'/rooms/{id}/messages',method:'get',summary:'分页读取聊天、骰与系统消息',parameters:[{name:'before',in:'query',schema:{type:'string'}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:100,default:50}}]},
   {path:'/rooms/{id}/messages',method:'post',summary:'在进行中的外勤发送文字或已上传图片',schema:z.union([z.object({kind:z.literal('text'),text:z.string().min(1).max(5000)}),z.object({kind:z.literal('image'),mediaId:z.string().uuid(),text:z.string().max(1000).optional()})])},
-  {path:'/rooms/{id}/rolls',method:'post',summary:'服务端安全随机 6d4，记录原始结果与基础力竭',schema:z.object({purpose:z.enum(['ability','ask_the_agency','direct_conflict']),quality:z.enum(qualityIds).optional(),label:z.string().max(200).optional(),additionalBurnout:z.number().int().min(0).max(100).optional()}),description:'相关素质零 QA、角色额外力竭和本次确认力竭会计入。直接冲突不产生混沌或升华。'},
+  {path:'/rooms/{id}/rolls',method:'post',summary:'服务端安全随机 6d4，记录原始结果与基础力竭',schema:rollSchema,description:'异常能力用途必须选择本人的 abilityId 并填写非空 label；相关素质从当前角色卡读取，可附 quality 进行变更校验。记录保存能力名称、素质和用途快照。请求机构须选择 quality；直接冲突不使用素质。相关素质零 QA、角色额外力竭和本次确认力竭会计入。'},
   {path:'/rooms/{id}/rolls/{rollId}/adjust',method:'post',summary:'掷骰特工消耗 1 点相关素质 QA，将一枚非 3 骰改为 3',schema:adjustRollSchema,description:'dieIndex 从顶部顺时针，从 0 开始。只允许进行中的外勤和本人普通掷骰。重复提交已调整的骰位会返回当前结果。'},
   {path:'/rooms/{id}/export',method:'get',summary:'流式导出文本或 JSON 聊天记录（含骰与媒体 ID）',parameters:[{name:'format',in:'query',schema:{type:'string',enum:['txt','json'],default:'txt'}}]},
   {path:'/media',method:'post',summary:'上传立绘或房间图片至 MongoDB GridFS；最大 8MB',parameters:[{name:'purpose',in:'query',schema:{type:'string',enum:['portrait','chat'],default:'portrait'}},{name:'roomId',in:'query',schema:{type:'string',format:'uuid'}},{name:'ownerId',in:'query',description:'总经理代其他玩家上传立绘时使用',schema:{type:'string',format:'uuid'}}]},

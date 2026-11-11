@@ -21,7 +21,7 @@ import {
   ApiError, type AuthUser, type UserDoc, type MissionDoc, type CharacterDoc, type MessageDoc, type ReportDoc,
   makeCharacter, publicUser, publicDoc, publicCharacter, hashPassword, verifyPassword, tokenHash,
   registerSchema, loginSchema, missionSchema, missionPatchSchema, characterPatchSchema, reportSchema, finalizeSchema,
-  qualityIds, rollDice, calculateStandard, adjustRollSchema, type PendingRollAdjustment, detectImage
+  qualityIds, rollDice, calculateStandard, adjustRollSchema, rollSchema, type RollRecord, type PendingRollAdjustment, detectImage
 } from './domain.js';
 
 declare module 'fastify' { interface FastifyRequest { user:AuthUser; sessionId:string } }
@@ -314,12 +314,22 @@ export async function buildApp(options:AppOptions={}) {
   });
   app.post('/api/v1/rooms/:id/rolls',async(req,reply)=>{
     const mission=await roomAccess(params(req).id,req.user);if(mission.status!=='active')throw new ApiError(409,'ROOM_READ_ONLY','外勤阶段已结束。');
-    const body=z.object({purpose:z.enum(['ability','ask_the_agency','direct_conflict']),quality:z.enum(qualityIds).optional(),label:z.string().max(200).default(''),additionalBurnout:z.number().int().min(0).max(100).default(0)}).strict().parse(req.body);
-    if(body.purpose!=='direct_conflict'&&!body.quality)throw new ApiError(400,'QUALITY_REQUIRED','请求机构与异常能力需选择相关素质。');
+    const body=rollSchema.parse(req.body);
     const card=req.user.role==='player'?await ensureCard(req.user):null;
-    const emptyQuality = body.quality&&card&&!hasUnlimitedQa(req.user)&&card.qualities[body.quality].current===0;
+    let quality=body.purpose==='direct_conflict'?undefined:body.quality;
+    let ability:CharacterDoc['abilities'][number]|undefined;
+    if(body.purpose==='ability'){
+      if(!card)throw new ApiError(403,'PLAYER_REQUIRED','异常能力掷骰需要使用员工自己的角色卡。');
+      const matching=card.abilities.filter(a=>a.id===body.abilityId);
+      if(matching.length!==1)throw new ApiError(400,'ABILITY_NOT_FOUND','该能力不在您当前的角色卡中，或能力编号重复。请刷新能力列表。');
+      ability=matching[0];
+      if(!ability.name?.trim()||!qualityIds.includes(ability.quality))throw new ApiError(409,'ABILITY_NOT_READY','该能力尚未填写名称或有效素质，请先完善角色卡。');
+      quality=ability.quality;
+      if(body.quality&&body.quality!==quality)throw new ApiError(409,'ABILITY_QUALITY_CHANGED','该能力的相关素质已变化，请刷新能力列表。');
+    }
+    const emptyQuality = quality&&card&&!hasUnlimitedQa(req.user)&&card.qualities[quality].current===0;
     const burnout=body.purpose==='direct_conflict'?0:body.additionalBurnout+(card?.additionalBurnout??0)+(emptyQuality?1:0);
-    const roll=rollDice(body.purpose,body.quality,body.label,burnout);
+    const roll:RollRecord={...rollDice(body.purpose,quality,body.label,burnout),...(ability?{abilityId:ability.id,abilityName:ability.name,abilityExtraCondition:ability.extraCondition??'',abilityExtraEffect:ability.extraEffect??'',...(ability.sourceReference?{abilitySourceReference:ability.sourceReference}:{})}:{})};
     const active=await missions.findOneAndUpdate({_id:mission._id,status:'active'},{$inc:{chaos:roll.chaos},$set:{updatedAt:new Date()}},{returnDocument:'after'});if(!active)throw new ApiError(409,'ROOM_READ_ONLY','任务刚刚结束，请刷新。');
     const result=await addMessage({_id:randomUUID(),roomId:mission._id,senderId:req.user.id,senderName:req.user.displayName,kind:'roll',text:body.label,roll,createdAt:new Date()});await emitMission(active);return reply.code(201).send({data:result});
   });
@@ -376,7 +386,9 @@ export async function buildApp(options:AppOptions={}) {
         if(message.roll){
           const roll=message.roll;
           const edits=roll.adjustments?.map(edit=>`第${edit.dieIndex+1}骰 ${edit.from}→3（混沌 ${edit.chaosDelta}）`).join('、');
-          detail=`[掷骰] ${roll.dice.join(', ')}${edits?` | QA改骰：${edits}`:''} | 有效3：${roll.effectiveThrees} | 混沌：${roll.chaos} | ${roll.triscendence?'三重升华':roll.success?'成功':'失败'}`;
+          const context=[roll.abilityName?`能力：${roll.abilityName}`:'',roll.quality?`素质：${initialAbilities.catalog.qualities.find((q:any)=>q.id===roll.quality)?.zh??roll.quality}`:'',roll.label?`行动：${roll.label}`:''].filter(Boolean).join(' | ');
+          detail=`[掷骰] ${context?context+' | ':''}${roll.dice.join(', ')}${edits?` | QA改骰：${edits}`:''} | 有效3：${roll.effectiveThrees} | 混沌：${roll.chaos} | ${roll.triscendence?'三重升华':roll.success?'成功':'失败'}`;
+          if(roll.purpose==='ability')detail+=` | 额外3：${Math.max(0,roll.effectiveThrees-1)} | 额外效果条件：${roll.abilityExtraCondition||'未记录'} | 额外效果：${roll.abilityExtraEffect||'未记录，请查阅能力档案'}`;
         }
         yield`[${message.createdAt.toISOString()}] ${message.senderName}: ${detail}\n`;
       }

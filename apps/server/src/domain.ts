@@ -32,7 +32,16 @@ export type RollRecord = Omit<ReturnType<typeof rollDice>, 'resolution'> & {
   resolution: 'raw_no_qa_adjustments' | 'qa_adjusted';
   adjustedDice?: number[];
   adjustments?: RollAdjustment[];
+  abilityId?:string;abilityName?:string;abilitySourceReference?:string;
+  abilityExtraCondition?:string;abilityExtraEffect?:string;
 };
+export const rollSchema=z.object({purpose:z.enum(['ability','ask_the_agency','direct_conflict']),abilityId:z.string().trim().min(1).max(500).optional(),quality:z.enum(qualityIds).optional(),label:z.string().trim().max(200).default(''),additionalBurnout:z.number().int().min(0).max(100).default(0)}).strict().superRefine((body,ctx)=>{
+  if(body.purpose==='ability'){
+    if(!body.abilityId)ctx.addIssue({code:'custom',path:['abilityId'],message:'请选择角色卡中的异常能力。'});
+    if(!body.label)ctx.addIssue({code:'custom',path:['label'],message:'请填写使用这个异常能力要达成什么。'});
+  }else if(body.abilityId)ctx.addIssue({code:'custom',path:['abilityId'],message:'只有异常能力掷骰可选择能力。'});
+  if(body.purpose==='ask_the_agency'&&!body.quality)ctx.addIssue({code:'custom',path:['quality'],message:'请选择请求机构所用的素质。'});
+});
 export type PendingRollAdjustment = {
   id:string; rollId:string; playerId:string; quality:QualityId;
   roll:RollRecord & {adjustments:RollAdjustment[]}; chaosDelta:number; unlimitedQa?:boolean;
@@ -104,10 +113,10 @@ export async function verifyPassword(password:string, encoded:string) { const [,
 export const tokenHash = (token:string)=>createHash('sha256').update(token).digest('hex');
 export function calculateStandard(dice:number[],burnout=0,purpose='ability',naturalThrees?:number) {
   const threes=dice.filter(d=>d===3).length;
-  if(purpose==='direct_conflict')return{threes,effectiveThrees:threes,chaos:0,triscendence:false,success:threes>0,burnout:0};
+  if(purpose==='direct_conflict')return{threes,effectiveThrees:threes,extraThrees:0,chaos:0,triscendence:false,success:threes>0,burnout:0};
   const triscendence=(naturalThrees??threes)===3;
   const effectiveThrees=triscendence?threes:Math.max(0,threes-burnout);
-  return {threes,effectiveThrees,chaos:triscendence||effectiveThrees===3?0:6-threes+burnout,triscendence,success:triscendence||effectiveThrees>0,burnout};
+  return {threes,effectiveThrees,extraThrees:purpose==='ability'?Math.max(0,effectiveThrees-1):0,chaos:triscendence||effectiveThrees===3?0:6-threes+burnout,triscendence,success:triscendence||effectiveThrees>0,burnout};
 }
 export function rollDice(purpose:'ability'|'ask_the_agency'|'direct_conflict', quality:QualityId|undefined,label:string,burnout:number) {
   const dice=Array.from({length:6},()=>randomInt(1,5));
