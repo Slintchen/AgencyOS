@@ -6,15 +6,16 @@ export const diceCorners:DicePoint[] = [
 export const pointList = (points:DicePoint[]) => points.map(point=>point.join(',')).join(' ');
 const triangleHeight = 90;
 const triangleWidth = Math.sqrt(3)*triangleHeight/2;
-// Independent positions follow the art reference: tight rail edges, wider alternate seams.
+const railY = 16/Math.sqrt(3);
+// Rail-facing edges lie on the red rail centerlines so the red stroke covers their outlines.
 // All six faces remain congruent. Vertex order matches the cube cut for a smooth unfold.
 const layouts:DicePoint[][] = [
   [[16,-30],[16,-120],[16+triangleWidth,-75]],
-  [[16,-5],[16+triangleWidth,-50],[16+triangleWidth,40]],
+  [[16,-railY],[16+triangleWidth,-railY-45],[16+triangleWidth,-railY+45]],
   [[16,3],[16+triangleWidth,48],[16,93]],
-  [[-4,24],[-4,114],[-4-triangleWidth,69]],
-  [[-16,5],[-16-triangleWidth,50],[-16-triangleWidth,-40]],
-  [[-4,-2],[-4-triangleWidth,-47],[-4,-92]],
+  [[0,24],[0,114],[-triangleWidth,69]],
+  [[-16,railY],[-16-triangleWidth,railY+45],[-16-triangleWidth,railY-45]],
+  [[0,-2],[-triangleWidth,-47],[0,-92]],
 ];
 export const diceSectors = diceCorners.map((corner,index)=>{
   const next = diceCorners[(index+1)%diceCorners.length];
