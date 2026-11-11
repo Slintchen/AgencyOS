@@ -59,17 +59,19 @@
   stroke-linecap: round;
   filter: drop-shadow(0 0 2px #ed48496b);
 }
-.cube-flash-glow {
-  fill: #fff0cb;
-  stroke: #e8784d;
-  stroke-width: 2.4;
-  filter: drop-shadow(0 0 5px #ed9c525c);
+.dice-number-flash { pointer-events: none; }
+.dice-flash-digit { filter: drop-shadow(0 0 3px #f4c77b88); }
+.dice-final-flash {
+  fill: #fff0bf;
+  stroke: #f0c46f;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 6px #edbb65);
 }
-.dice-rebuild { pointer-events: none; }
-.dice-shard { fill: #f5dba1; stroke: #967344; stroke-width: .6; stroke-linejoin: round; }
-.dice-shard-light .dice-shard { fill: #fff3bf; stroke: #ffe6a0; stroke-width: .8; }
-.dice-rebuild-core { fill: #fff1bb; stroke: #ffe0a1; stroke-width: 1.5; }
-.dice-impact-ring { fill: none; stroke: #f3be77; stroke-width: 2; }
+.dice-triangle-echo {
+  fill: #f5d68b;
+  stroke: #dfad57;
+  stroke-width: 1.5;
+}
 .dice-face.settling :is(.dice-blank, .dice-number) {
   animation: dice-settle-fade var(--dice-duration) ease-in-out var(--dice-delay) both;
 }

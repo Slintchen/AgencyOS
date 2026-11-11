@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { Dices } from 'lucide-react';
 import { CubeRollIntro, cubeRollDuration, DiceRails } from './CubeRollIntro';
 import { diceSectors as sectors } from './dice-layout';
-import { DiceRebuild, diceRebuildDuration } from './DiceRebuild';
+import { DiceNumberFlash, diceAdjustmentDuration, diceColorDuration } from './DiceNumberFlash';
 import './roll-result.css';
 
 export const qualityNames:Record<string,string>={attentiveness:'缜密',duplicity:'欺瞒',dynamism:'活力',empathy:'共情',initiative:'主动',persistence:'坚持',presence:'气质',professionalism:'专业',subtlety:'低调'};
@@ -17,8 +17,8 @@ type Roll = {
 };
 
 export type RollAnimation = { faces:number[]; introAt?:number; seed?:number; before?:Roll };
-const rollDuration = diceRebuildDuration;
-export const settleDuration = 420;
+const rollDuration = diceAdjustmentDuration;
+export const settleDuration = diceColorDuration;
 
 function useDiceClock(animation?:RollAnimation) {
   const [,renderAt] = useState(0);
@@ -85,13 +85,9 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
     <div className={`roll-result dice-card ${roll.triscendence&&!introducing?'triscendence':''}`}>
       <div className="roll-label"><Dices size={17}/><b>{roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
       <svg className="dice-hexagon" viewBox="-145 -145 290 290" role={canAdjust&&hasFailures?'group':'img'}
-        aria-label={introducing?'立方体切割掷骰中':animating?'骰面重构中':`骰面（从右上格顺时针）：${dice.join('、')}`}>
+        aria-label={introducing?'立方体切割掷骰中':animating?'骰面闪现中':`骰面（从右上格顺时针）：${dice.join('、')}`}>
         <defs>
           <clipPath id={`${paint}-frame`}><rect x="-145" y="-145" width="290" height="290"/></clipPath>
-          <filter id={`${paint}-rebuild-glow`} x="-100%" y="-100%" width="300%" height="300%">
-            <feGaussianBlur stdDeviation="3"/>
-            <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
-          </filter>
           <linearGradient id={`${paint}-green`} x2=".84" y2="1">
             <stop stopColor="#71c792"/><stop offset="1" stopColor="#46a66e"/>
           </linearGradient>
@@ -127,14 +123,15 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
         {sectors.map((sector,index)=>{
           const start=animation?.faces[index];
           if(settling||start===undefined||start+rollDuration<=now)return null;
-          return <DiceRebuild key={`${index}-${start}`} sector={sector} start={start} paint={paint}
+          return <DiceNumberFlash key={`${index}-${start}`} sector={sector} start={start} paint={paint}
+            face={dice[index]} index={index} seed={(animation?.seed??0)+Math.round(start)}
             tone={!presentedRoll.success?'failure':dice[index]===3?'success':'neutral'}/>;
         })}
         <DiceRails paint={paint}/>
         </>}
       </svg>
       <div className="roll-conclusion" aria-live="polite">
-        {animating?<b className="roll-status scanning">{introducing?'骰面扫描中…':'骰面重构中…'}</b>:<>
+        {animating?<b className="roll-status scanning">骰面扫描中…</b>:<>
           <b className={`roll-status ${roll.triscendence?'ascended':directConflict?'counted':roll.success?'success':'failure'}`}>{directConflict?`${roll.threes} 个 3`:roll.triscendence?'三重升华':roll.success?'成功':'失败'}</b>
           <span>有效 3：{roll.effectiveThrees}</span>
           <span>混沌 +{roll.chaos}</span>
