@@ -103,10 +103,10 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
   return (
     <div className={`roll-result dice-card ${roll.triscendence&&!introducing?'triscendence':''}`}>
       <div className="roll-label"><Dices size={17}/><b>{roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
-      <svg className="dice-hexagon" viewBox="-145 -124 290 248" role={canAdjust&&hasFailures?'group':'img'}
+      <svg className="dice-hexagon" viewBox="-150 -150 300 300" role={canAdjust&&hasFailures?'group':'img'}
         aria-label={introducing?'立方体切割掷骰中':animating?'骰面滚动中':`骰面（从右上格顺时针）：${dice.join('、')}`}>
         <defs>
-          <clipPath id={`${paint}-frame`}><rect x="-145" y="-124" width="290" height="248"/></clipPath>
+          <clipPath id={`${paint}-frame`}><rect x="-150" y="-150" width="300" height="300"/></clipPath>
           <linearGradient id={`${paint}-green`} x2=".84" y2="1">
             <stop stopColor="#71c792"/><stop offset="1" stopColor="#46a66e"/>
           </linearGradient>
