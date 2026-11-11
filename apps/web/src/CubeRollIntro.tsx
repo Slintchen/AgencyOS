@@ -62,7 +62,7 @@ export function CubeRollIntro({start,seed,dice,paint}:{
   const scattering = elapsed>=cutEnd&&elapsed<scatterEnd;
   const rails = elapsed>=scatterEnd&&elapsed<railsEnd;
   const stage = drawing?'cube':cutting?'cut':scattering?'scatter':rails?'rails':'numbers';
-  const spread = ease(clamp((elapsed-cutEnd)/(scatterEnd-cutEnd)));
+  const spread = 1-(1-clamp((elapsed-cutEnd)/(scatterEnd-cutEnd)))**3;
   return <g className="cube-roll-intro" data-stage={stage} aria-hidden="true">
     {elapsed<cutEnd?<>
       {cubeFaces.map((points,index)=><polygon key={index} className={`cube-face cube-face-${index}`}
@@ -70,10 +70,9 @@ export function CubeRollIntro({start,seed,dice,paint}:{
       <path className="cube-outline" d={cubeOutline} pathLength="1"
         strokeDasharray="1" strokeDashoffset={1-clamp(elapsed/drawEnd)}/>
     </>:diceSectors.map((sector,index)=>{
-      const overshoot = Math.sin(spread*Math.PI)*.14;
       const points = sector.original.map(([x,y],corner):[number,number]=>[
-        lerp(x,sector.target[corner][0],spread)+sector.x*overshoot,
-        lerp(y,sector.target[corner][1],spread)+sector.y*overshoot,
+        lerp(x,sector.target[corner][0],spread),
+        lerp(y,sector.target[corner][1],spread),
       ]);
       const sinceReveal = elapsed-revealTimes[index];
       const flashing = sinceReveal>=0&&sinceReveal<flashDuration;

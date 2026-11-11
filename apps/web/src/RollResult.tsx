@@ -84,10 +84,10 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
   return (
     <div className={`roll-result dice-card ${roll.triscendence&&!introducing?'triscendence':''}`}>
       <div className="roll-label"><Dices size={17}/><b>{roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
-      <svg className="dice-hexagon" viewBox="-145 -124 290 248" role={canAdjust&&hasFailures?'group':'img'}
+      <svg className="dice-hexagon" viewBox="-145 -145 290 290" role={canAdjust&&hasFailures?'group':'img'}
         aria-label={introducing?'立方体切割掷骰中':animating?'骰面重构中':`骰面（从右上格顺时针）：${dice.join('、')}`}>
         <defs>
-          <clipPath id={`${paint}-frame`}><rect x="-145" y="-124" width="290" height="248"/></clipPath>
+          <clipPath id={`${paint}-frame`}><rect x="-145" y="-145" width="290" height="290"/></clipPath>
           <filter id={`${paint}-rebuild-glow`} x="-100%" y="-100%" width="300%" height="300%">
             <feGaussianBlur stdDeviation="3"/>
             <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
