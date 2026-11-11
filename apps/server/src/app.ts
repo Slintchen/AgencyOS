@@ -16,6 +16,7 @@ import { registerAnnouncements } from './announcements.js';
 import { createRuleDocuments } from './rule-documents.js';
 import { registerQuotes } from './quotes.js';
 import { registerGrowth, rewardGrowth } from './growth.js';
+import { createInitialAbilities } from './initial-abilities.js';
 import {
   ApiError, type AuthUser, type UserDoc, type MissionDoc, type CharacterDoc, type MessageDoc, type ReportDoc,
   makeCharacter, publicUser, publicDoc, publicCharacter, hashPassword, verifyPassword, tokenHash,
@@ -29,6 +30,7 @@ type MediaDoc={_id:string;ownerId:string;purpose:'portrait'|'chat';roomId:string
 export type AppOptions={mongoUri?:string;dbName?:string;webOrigin?:string;logger?:boolean;sessionDays?:number};
 
 export async function buildApp(options:AppOptions={}) {
+  const initialAbilities=await createInitialAbilities();
   const app=Fastify({logger:options.logger??true,bodyLimit:128*1024,trustProxy:false});
   const client=new MongoClient(options.mongoUri??process.env.MONGODB_URI??'mongodb://127.0.0.1:27017/triangle_agency',{serverSelectionTimeoutMS:5000});
   await client.connect();
@@ -152,7 +154,7 @@ export async function buildApp(options:AppOptions={}) {
 
   app.get('/api/v1/health',async()=>{await db.command({ping:1});return{data:{status:'ok',database:'mongodb',apiVersion:'v1'}};});
   await registerQuotes(app,db);
-  app.get('/api/v1/catalog',async()=>({data:JSON.parse(await readFile(fileURLToPath(new URL('../../../knowledge-base/data/arc-catalog.json',import.meta.url)),'utf8'))}));
+  app.get('/api/v1/catalog',async()=>({data:initialAbilities.catalog}));
   // Resolve from source and compiled layouts: src/app.ts or dist/app.js both have the same relative depth.
   app.get('/api/v1/openapi.json',async()=>openapi);
   app.post('/api/v1/auth/register',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(req,reply)=>{
@@ -175,6 +177,11 @@ export async function buildApp(options:AppOptions={}) {
   async function updateCard(req:FastifyRequest,id:string){
     const body=characterPatchSchema.parse(req.body);const current=await characters.findOne({_id:id});if(!current)throw new ApiError(404,'CHARACTER_NOT_FOUND','未找到特工档案。');
     const {version,...updates}=body;
+    if(updates.anomaly&& !initialAbilities.has(updates.anomaly))throw new ApiError(400,'INVALID_ANOMALY','请选择规则书中的异常共鸣。');
+    const changingAnomaly=updates.anomaly!==undefined&&updates.anomaly!==current.anomaly;
+    if(changingAnomaly&&current.abilities.length&&updates.abilities===undefined)throw new ApiError(409,'ANOMALY_ABILITIES_REQUIRED','切换已有异常共鸣时，请确认并同时提交替换后的能力列表。');
+    const selectedAnomaly=updates.anomaly??current.anomaly;
+    if(selectedAnomaly&&(changingAnomaly||!current.abilities.length)&&!updates.abilities?.length)updates.abilities=initialAbilities.make(selectedAnomaly);
     if(req.user.role!=='gm'){
       if(current.ownerId!==req.user.id)throw new ApiError(403,'CHARACTER_FORBIDDEN','不能修改其他特工的档案。');
       const reserved=['commendations','demerits','additionalBurnout','workLife','unlockedCodes','agencyTitle','agencyStanding','mvpCount','probationCount'];

@@ -122,6 +122,14 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 卡含 `name,codename,pronouns,agencyTitle,agencyStanding,mvpCount,probationCount,anomaly,reality,competency,portraitMediaId,appearance,notes,commendations,demerits,additionalBurnout,qualities,realityTrigger,burnoutRelease,primeDirective,sanctionedBehaviors,abilities,requisitions,relationships,workLife,customTracks,customCounters,onboarding,unlockedCodes`。
 
+### 选定异常共鸣后自动填入初始能力
+
+`GET /catalog` 的 `anomalies[].abilities[]` 新增 `template`：包含 `name,trigger,quality,onSuccess,onFailure,extraCondition,extraEffect,sourceReference,practiced,question,answers`。正文仅来自锁定提交的 TA.038–TA.046，共 9 种异常、27 项初始能力；不包含答案代码对应的 Playwall 正文。答案初始进度为 0，格数按原文保存（例如成长“眼睛”的 R7 为 1 格）。
+
+创建时选择异常，Web 立即创建三份带独立 UUID 的能力卡，可编辑后保存。API 调用只提交 `{version,anomaly}` 也会自动创建对应三项完整能力；空能力的旧卡在保存时可补入。正常保存已有能力时保留内容、ID、练习与问答进度，不无条件重建。
+
+切换已有能力的异常时，Web 先确认替换列表；API 须同时明确提交 `abilities`，否则返回 `409 ANOMALY_ABILITIES_REQUIRED`。提交 `abilities:[]` 会生成所选异常的标准三项能力，提交非空列表则保留已确认的自定义内容。未知异常 ID 返回 400；过期版本不落库。更换异常不自动调整 QA、轨道、文档权限或其他角色字段。
+
 - `qualities` 九项英文 ID 各含 `{current,max}`，通常 `0 ≤ current ≤ max ≤ 9`。
 - `workLife` 三轨各 30 个 `empty|marked|struck`。
 - `abilities` 含 `id,name,trigger,quality,onSuccess,onFailure,extraCondition?,extraEffect,sourceReference?,practiced,question?,answers?`。答案含 `text,code,progress,capacity`。
