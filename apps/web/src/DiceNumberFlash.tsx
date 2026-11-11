@@ -23,9 +23,10 @@ function previewFaces(seed:number,index:number,face:number) {
   return [...faces,face];
 }
 
-export function DiceNumberFlash({sector,paint,face,index=0,seed=0,start,elapsed:externalElapsed,tone}:{
+export function DiceNumberFlash({sector,paint,face,index=0,seed=0,start,elapsed:externalElapsed,tone,pulseTone=tone??'neutral'}:{
   sector:typeof diceSectors[number];paint:string;face:number;index?:number;seed?:number;
   start?:number;elapsed?:number;tone?:'neutral'|'success'|'failure';
+  pulseTone?:'neutral'|'success'|'failure';
 }) {
   const [clock,setClock]=useState(()=>start===undefined?0:Math.max(0,performance.now()-start));
   const digits=useMemo(()=>previewFaces(seed,index,face),[seed,index,face]);
@@ -47,12 +48,12 @@ export function DiceNumberFlash({sector,paint,face,index=0,seed=0,start,elapsed:
   const color=tone===undefined?0:ease(clamp((elapsed-diceNumberDuration)/diceColorDuration));
   const colored=tone==='success'||tone==='failure';
   const numberOpacity=colored?1-color:1;
-  return <g className="dice-number-flash" data-flash-step={step+1}
+  return <g className={`dice-number-flash pulse-${pulseTone}`} data-flash-step={step+1}
     data-stage={elapsed>=2000?'color':step===3?'pulse':'flash'} aria-hidden="true">
     <polygon className="dice-tile" points={sector.points} fill={`url(#${paint}-silver)`}/>
     {colored&&<polygon className="dice-tile" points={sector.points}
       fill={`url(#${paint}-${tone==='success'?'green':'yellow'})`} opacity={color}/>}
-    {elapsed>=1500&&elapsed<2000&&<>
+    {pulseTone!=='neutral'&&elapsed>=1500&&elapsed<2000&&<>
       <polygon className="dice-final-flash" points={sector.points} opacity={.85*(1-pulse)**2}/>
       <g transform={`translate(${sector.x} ${sector.y}) scale(${1+ease(pulse)*.65}) translate(${-sector.x} ${-sector.y})`}>
         <polygon className="dice-triangle-echo" points={sector.points} opacity={.45*(1-pulse)**1.4}/>

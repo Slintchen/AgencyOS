@@ -60,16 +60,23 @@
   filter: drop-shadow(0 0 2px #ed48496b);
 }
 .dice-number-flash { pointer-events: none; }
+.dice-number-flash.pulse-success {
+  --pulse-fill: #9be5b5;
+  --pulse-edge: #50b981;
+  --pulse-glow: #62d496;
+  --echo-fill: #75d39b;
+  --echo-edge: #3a9863;
+}
 .dice-flash-digit { filter: drop-shadow(0 0 3px #f4c77b88); }
 .dice-final-flash {
-  fill: #fff0bf;
-  stroke: #f0c46f;
+  fill: var(--pulse-fill, #fff0bf);
+  stroke: var(--pulse-edge, #f0c46f);
   stroke-width: 2.5;
-  filter: drop-shadow(0 0 6px #edbb65);
+  filter: drop-shadow(0 0 6px var(--pulse-glow, #edbb65));
 }
 .dice-triangle-echo {
-  fill: #f5d68b;
-  stroke: #dfad57;
+  fill: var(--echo-fill, #f5d68b);
+  stroke: var(--echo-edge, #dfad57);
   stroke-width: 1.5;
 }
 .dice-face.settling :is(.dice-blank, .dice-number) {

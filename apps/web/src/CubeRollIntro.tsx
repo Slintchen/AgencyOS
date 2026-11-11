@@ -22,8 +22,8 @@ export function DiceRails({paint,entry=1}: {paint:string;entry?:number}) {
   </g>;
 }
 
-export function CubeRollIntro({start,seed,dice,paint}:{
-  start:number;seed:number;dice:number[];paint:string;
+export function CubeRollIntro({start,seed,dice,paint,success}:{
+  start:number;seed:number;dice:number[];paint:string;success:boolean;
 }) {
   const [elapsed,setElapsed] = useState(()=>Math.max(0,performance.now()-start));
   useEffect(()=>{
@@ -50,7 +50,8 @@ export function CubeRollIntro({start,seed,dice,paint}:{
         strokeDasharray="1" strokeDashoffset={1-clamp(elapsed/drawEnd)}/>
     </>:diceSectors.map((sector,index)=>{
       if(elapsed>=railsEnd)return <DiceNumberFlash key={index} sector={sector} paint={paint}
-        face={dice[index]} index={index} seed={seed} elapsed={elapsed-railsEnd}/>;
+        face={dice[index]} index={index} seed={seed} elapsed={elapsed-railsEnd}
+        pulseTone={!success?'failure':dice[index]===3?'success':'neutral'}/>;
       const points = sector.original.map(([x,y],corner):[number,number]=>[
         lerp(x,sector.target[corner][0],spread),
         lerp(y,sector.target[corner][1],spread),

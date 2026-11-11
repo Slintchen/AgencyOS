@@ -99,7 +99,7 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
           </linearGradient>
         </defs>
         {introducing&&introAt!==undefined?<CubeRollIntro start={introAt} seed={animation?.seed??0}
-          dice={roll.dice} paint={paint}/>:<>
+          dice={roll.dice} paint={paint} success={(animation?.before??roll).success}/>:<>
         {sectors.map((sector,index)=>{
           const face = dice[index];
           const start = animation?.faces[index];
