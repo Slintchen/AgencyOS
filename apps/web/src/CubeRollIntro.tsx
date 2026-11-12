@@ -7,7 +7,7 @@ const cutSpeed = 2;
 const cutEnd = drawEnd+920/cutSpeed;
 const scatterEnd = cutEnd+660;
 const numbersEnd = scatterEnd+diceNumberDuration;
-const railsEnd = numbersEnd+390;
+const railsEnd = numbersEnd+390/2;
 export const cubeRollDuration = railsEnd;
 const clamp = (value:number) => Math.min(1,Math.max(0,value));
 const ease = (value:number) => value*value*(3-2*value);
