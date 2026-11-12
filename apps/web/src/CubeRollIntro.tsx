@@ -3,8 +3,9 @@ import { cubeFaces, diceCorners, diceSectors, pointList } from './dice-layout';
 import { DiceNumberFlash, diceNumberDuration } from './DiceNumberFlash';
 
 const drawEnd = 440;
-const cutEnd = 1360;
-const scatterEnd = 2020;
+const cutSpeed = 2;
+const cutEnd = drawEnd+920/cutSpeed;
+const scatterEnd = cutEnd+660;
 const numbersEnd = scatterEnd+diceNumberDuration;
 const railsEnd = numbersEnd+390;
 export const cubeRollDuration = railsEnd;
@@ -63,7 +64,7 @@ export function CubeRollIntro({start,seed,dice,paint,success}:{
     })}
     {cutting&&<g className="cube-cut-lines" clipPath={`url(#${paint}-frame)`}>
       {cutLines.map((d,index)=>{
-        const progress = clamp((elapsed-drawEnd-index*190)/530);
+        const progress = clamp(((elapsed-drawEnd)*cutSpeed-index*190)/530);
         return <path key={index} d={d} pathLength="1" strokeDasharray=".62 1.38"
           strokeDashoffset={.62-progress*1.62} opacity={Math.sin(progress*Math.PI)}/>;
       })}
