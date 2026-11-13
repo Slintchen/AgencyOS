@@ -18,7 +18,6 @@ const accessNames:Record<string,string>={initial:'初始开放',track:'轨道解
 function DocumentContent({document,gm}:{document:Document;gm:boolean}){
   return <div className="rule-document-reader">
     {gm&&<Notice kind="info">GM 预览。阅读不会改变员工授权，也不会自动执行文档内的成长或退休效果。</Notice>}
-    {document.accessMode==='peek'&&<Notice>{document.penalty?.message}<br/>此次调阅不授予正式阅读许可，也不自动获得文档中的能力或成长收益。</Notice>}
     {document.sections.map(section=><section className="rule-document-section" key={section.sourceId}>
       <div className="rule-document-source">{section.sourceId}{section.printedPages?` · 印刷页 ${section.printedPages}`:''}</div>
       <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']} components={{a:({children})=><span>{children}</span>,table:({children})=><div className="rule-document-table"><table>{children}</table></div>}}>{section.markdown}</Markdown>
@@ -33,7 +32,8 @@ export function WorkLifeDocuments({value,onChange,readOnly,characterId,version,p
   const [reading,setReading]=useState<{code:string;data?:Document;error?:string}|null>(null);
   const [grant,setGrant]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[budget,setBudget]=useState(timeBudget);
   const [mark,setMark]=useState<{track:string;position:number;operationId:string}|null>(null);
-  const [peek,setPeek]=useState<{code:string;operationId:string;expectedCount:number}|null>(null),[peekCode,setPeekCode]=useState('');
+  const [peekNotice,setPeekNotice]=useState<{code:string;data:Document}|null>(null),[peekCode,setPeekCode]=useState('');
+  const peekRequest=useRef<{code:string;operationId:string;expectedCount:number}|null>(null),peeking=useRef(false);
   const timeOperation=useRef(crypto.randomUUID());
   useEffect(()=>{setBudget(timeBudget);},[timeBudget]);
   useEffect(()=>{if(previousVersion.current!==version){previousVersion.current=version;void resource.reload();}},[version,resource.reload]);
@@ -50,11 +50,25 @@ export function WorkLifeDocuments({value,onChange,readOnly,characterId,version,p
   async function mutate(path:string,body:unknown,done:()=>void){
     setBusy(true);setError('');try{await post(path,body);done();await onReloadCard();await resource.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
-  async function steal(){
-    if(!peek)return;setBusy(true);setError('');
-    try{const data=await post<Document>(`/documents/${encodeURIComponent(peek.code)}/peek`,{operationId:peek.operationId,expectedCount:peek.expectedCount});setReading({code:peek.code,data});setPeek(null);await onReloadCard();await resource.reload();}catch(e){setError((e as Error).message);if(e instanceof ApiError&&e.status===409){setPeek(null);await resource.reload();}}finally{setBusy(false);}
+  async function askPeek(code:string){
+    if(peeking.current||busy)return;setError('');
+    if(!resource.data?.nextPeek){setError('调阅暂时无法完成，请联系总经理。');return;}
+    if(dirty){setError('请先保存其他档案修改，再进行受限文档调阅。');return;}
+    // Keep the operation ID after an uncertain network failure so retrying cannot charge twice.
+    const request=peekRequest.current?.code===code?peekRequest.current:{code,operationId:crypto.randomUUID(),expectedCount:resource.data.peekCount};
+    peekRequest.current=request;peeking.current=true;setBusy(true);
+    try{
+      const data=await post<Document>(`/documents/${encodeURIComponent(code)}/peek`,{operationId:request.operationId,expectedCount:request.expectedCount});
+      peekRequest.current=null;
+      if(data.accessMode==='peek'&&data.penalty)setPeekNotice({code,data});
+      else setReading({code,data});
+      await onReloadCard();await resource.reload();
+    }catch(e){
+      setError((e as Error).message);
+      if(e instanceof ApiError&&e.status===409){peekRequest.current=null;await resource.reload();}
+    }finally{peeking.current=false;setBusy(false);}
   }
-  const askPeek=(code:string)=>{setError('');if(!resource.data?.nextPeek){setError('累计处分超出系统可精确记录的范围，请联系总经理。');return;}if(dirty){setError('请先保存其他档案修改，再进行受限文档调阅。');return;}setPeek({code,operationId:crypto.randomUUID(),expectedCount:resource.data?.peekCount??0});};
+  function acknowledgePeek(){if(!peekNotice)return;setReading(peekNotice);setPeekNotice(null);}
   return <>
     {error&&<Notice>{error}</Notice>}
     <section className="time-budget" aria-label="幕间时间">
@@ -74,14 +88,14 @@ export function WorkLifeDocuments({value,onChange,readOnly,characterId,version,p
         <h3>轨道解锁门槛</h3>
         <div className="document-milestones">{resource.data.tracks.map(track=><section key={track.id}><h4>{track.name}</h4>{track.milestones.map(m=><button key={m.code} className={`document-milestone ${m.unlocked?'is-unlocked':''}`} onClick={()=>m.unlocked||!readOnly?void open(m.code):askPeek(m.code)} aria-label={`${m.unlocked?'阅读':readOnly?'偷看':'GM预览'} ${m.code}，${track.name}第${m.position}格`}><span>第 {m.position} 格</span><b>{m.code}</b><small>{m.unlocked?<BookOpen size={14}/>:<LockKeyhole size={14}/>} {m.unlocked?'已解锁':readOnly?'受限 · 偷看':'GM 预览'}</small></button>)}</section>)}</div>
       </>}
-      {readOnly&&resource.data&&<div className="peek-documents"><h3>受限档案调阅</h3><p>已累计偷看 {resource.data.peekCount} 次。第一次谴责，第二次扣 1 嘉奖，第三次起增加处分：1、2、4、8……每次翻倍。偷看不授予正式权限。</p><div className="document-grant-input"><label>文档代码<select value={peekCode} onChange={e=>setPeekCode(e.target.value)}><option value="">选择受限文档代码</option>{resource.data.peekableCodes.filter(code=>!codes.includes(code)).map(code=><option key={code}>{code}</option>)}</select></label><button className="button secondary small" disabled={!peekCode||busy||dirty} onClick={()=>askPeek(peekCode)}>尝试偷看</button></div></div>}
+      {readOnly&&resource.data&&<div className="peek-documents"><h3>受限档案调阅</h3><div className="document-grant-input"><label>文档代码<select value={peekCode} disabled={busy} onChange={e=>setPeekCode(e.target.value)}><option value="">选择受限文档代码</option>{resource.data.peekableCodes.filter(code=>!codes.includes(code)).map(code=><option key={code}>{code}</option>)}</select></label><button className="button secondary small" disabled={!peekCode||busy||dirty} onClick={()=>void askPeek(peekCode)}>{busy&&peeking.current?'正在调阅…':'尝试偷看'}</button></div></div>}
       {!readOnly&&<div className="document-grants"><h3>特许 · 文档授权管理</h3><p className="muted">可直接特许任何有效文档代码，员工无需标记对应轨道格。保存档案后生效，不改变轨道。A1 和当前已标记代码格保留。</p>
         <div className="document-grant-input"><label>特许文档代码<input value={grant} maxLength={3} placeholder="例如 H4" onChange={e=>setGrant(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addGrant();}}}/></label><button className="button secondary small" onClick={addGrant}><Plus size={14}/>添加特许</button></div>
         <div className="document-grant-list">{permissions.map(code=><span key={code}>{code}<button className="icon-button" disabled={code==='A1'||currentTrackCodes.has(code)} aria-label={`移除 ${code} 特许`} onClick={()=>onPermissionsChange(permissions.filter(c=>c!==code))}><X size={13}/></button></span>)}</div>
       </div>}
     </section>
     {mark&&<Modal title="花费幕间时间" onClose={()=>{if(!busy)setMark(null);}}><p>花费 1 幕间时间，标记{trackNames[mark.track]}第 {mark.position} 格。另两条轨道各自最后一个空格将永久划去。</p><p>该格主要收益与特殊文档收益由总经理核定。</p>{error&&<Notice>{error}</Notice>}<div className="form-actions"><button className="button secondary" disabled={busy} onClick={()=>setMark(null)}>取消</button><button className="button primary" disabled={busy} onClick={()=>mutate('/characters/me/work-life/mark',{...mark,version},()=>setMark(null))}>{busy?'正在标记…':'确认标记'}</button></div></Modal>}
-    {peek&&<Modal title={`偷看受限文档 ${peek.code}`} onClose={()=>{if(!busy)setPeek(null);}}><p>确认调阅后，AgencyOS 将执行以下处理：</p><Notice>{resource.data?.nextPeek?.message}</Notice><p>这是累计第 {(resource.data?.peekCount??0)+1} 次偷看。本次调阅会记录并立即执行上述奖惩，不会授予正式阅读许可。</p>{error&&<Notice>{error}</Notice>}<div className="form-actions"><button className="button secondary" disabled={busy} onClick={()=>setPeek(null)}>取消调阅</button><button className="button primary" disabled={busy} onClick={()=>void steal()}>{busy?'正在调阅…':'仍要偷看'}</button></div></Modal>}
+    {peekNotice&&<Modal title={`AgencyOS · ${peekNotice.data.penalty!.count===1?'谴责通知':peekNotice.data.penalty!.count===2?'警告通知':'处分决定'}`} onClose={acknowledgePeek}><Notice>{peekNotice.data.penalty!.message}</Notice><div className="form-actions"><button autoFocus className="button primary" onClick={acknowledgePeek}>我已了解</button></div></Modal>}
     {reading&&<Modal title={`文档 ${reading.code}`} onClose={()=>{readRequest.current++;setReading(null);}}>{reading.error?<Notice>{reading.error}<button className="inline-action" onClick={()=>void open(reading.code)}>重试</button></Notice>:reading.data?<DocumentContent document={reading.data} gm={!readOnly}/>:<Loading label="正在调阅文档…"/>}</Modal>}
   </>;
 }

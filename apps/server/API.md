@@ -148,9 +148,11 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 ### 偷看（本桌规则）
 
-`GET /documents` 另返回仅含 Playwall 代码的 `peekableCodes`、该员工的 `peekCount` 与 `nextPeek`（下次处罚预览）。未解锁标题和正文不会批量发布。
+`GET /documents` 另返回仅含 Playwall 代码的 `peekableCodes`、该员工的 `peekCount` 与 `nextPeek`（兼容字段，客户端不提前展示累计次数或处罚预览）。未解锁标题和正文不会批量发布。
 
-员工主动确认后 `POST /documents/:code/peek`：`{operationId,expectedCount}`。返回正文及 `accessMode:'peek'`、`penalty:{count,commendations,demerits,message}`。所有代码共用员工累计次数；重复打开同一未解锁代码也是新一次偷看。首次谴责，第二次警告并扣 1 嘉奖，第三次起加处分 `2^(count-3)`。次数与奖惩在同一角色更新中原子写入。已授权代码不计罚，缺失文档不计罚；相同请求重试不重复计罚，编号不能跨文档复用。若 `expectedCount` 已变化，返回 409，要求重新确认；极端处分超过安全整数范围时拒绝继续扣账，交 GM 处理。
+员工点击尝试偷看后 `POST /documents/:code/peek`：`{operationId,expectedCount}`。返回正文及 `accessMode:'peek'`、`penalty:{count,commendations,demerits,message}`。所有代码共用员工累计次数；重复打开同一未解锁代码也是新一次偷看。首次谴责，第二次警告并扣 1 嘉奖，第三次起加处分 `2^(count-3)`。次数与奖惩在同一角色更新中原子写入。已授权代码不计罚，缺失文档不计罚；相同请求重试不重复计罚，编号不能跨文档复用。若 `expectedCount` 已变化，返回 409，要求重新确认；极端处分超过安全整数范围时拒绝继续扣账，交 GM 处理。
+
+员工界面只在成功返回 `accessMode:'peek'` 后弹出此次通知：第一次谴责；第二次告知扣除 1 点嘉奖，并警告“禁止再次偷看，否则会有恐怖的事情发生”；第三次及以后统一使用“由于你的偷看行为，经机构研究决定，对你进行 N 次处分。”，N 为本次实际处分数。不在通知中透露累计次数或后续翻倍规律。已授权读取没有 `penalty`，不触发处罚弹框。
 
 偷看不修改 `unlockedCodes`，常规 GET 仍锁定；只返回所选代码的 Playwall 片段，不开放 GM 手册或任务准备。原书警告、谴责与遮挡原样保留。指数处罚来自用户本桌裁定，不是规则书统一条文。
 

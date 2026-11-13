@@ -53,17 +53,24 @@ test('幕间时间、顺序成长、免费奖励、特许与指数偷看处分',
     const baseline=await getCard();const peekPath='/documents/D4/peek';
     const translatedD4=(await loadYuqueArchiveData()).records.find(record=>record.code==='D4');
     const first={operationId:randomUUID(),expectedCount:0};const firstResults=await Promise.all([call('POST',peekPath,player.token,first),call('POST',peekPath,player.token,first)]);
-    for(const result of firstResults)assert.equal(data(result).penalty.count,1);
+    for(const result of firstResults){
+      const penalty=data(result).penalty;
+      assert.equal(penalty.count,1);
+      assert.equal(penalty.message,'AgencyOS 谴责：您刚刚未经许可调阅了受限文档。请遵守阅读权限。');
+      assert.equal(penalty.commendations,0);assert.equal(penalty.demerits,0);
+    }
     assert.equal((await getCard()).peekCount,1);
     for(let count=2;count<=6;count++){
       const read=data(await call('POST',peekPath,player.token,{operationId:randomUUID(),expectedCount:count-1}));
       assert.equal(read.penalty.count,count);assert.equal(read.penalty.commendations,count===2?-1:0);assert.equal(read.penalty.demerits,count<3?0:2**(count-3));
+      assert.equal(read.penalty.message,count===2?'AgencyOS 警告：由于你的偷看行为，扣除 1 点嘉奖。禁止再次偷看，否则会有恐怖的事情发生。':`由于你的偷看行为，经机构研究决定，对你进行 ${2**(count-3)} 次处分。`);
+      assert.ok(!read.penalty.message.includes('翻倍')&&!read.penalty.message.includes('累计')&&!read.penalty.message.includes(`第 ${count} 次`));
       assert.deepEqual(read.sections.map((s:any)=>s.sourceId),translatedD4?[translatedD4.id]:['TA.152','TA.153']);
     }
     assert.equal((await call('POST',peekPath,player.token,{operationId:randomUUID(),expectedCount:0})).statusCode,409);
     const peeked=await getCard();assert.equal(peeked.commendations,baseline.commendations-1);assert.equal(peeked.demerits,baseline.demerits+15);assert.equal(peeked.unlockedCodes.includes('D4'),false);
     assert.equal((await call('GET','/documents/D4',player.token)).statusCode,403);
-    const authorized=data(await call('POST','/documents/B1/peek',player.token,{operationId:randomUUID(),expectedCount:6}));assert.equal(authorized.accessMode,'authorized');assert.equal((await getCard()).peekCount,6);
+    const authorized=data(await call('POST','/documents/B1/peek',player.token,{operationId:randomUUID(),expectedCount:6}));assert.equal(authorized.accessMode,'authorized');assert.equal(authorized.penalty,undefined);assert.equal((await getCard()).peekCount,6);
     assert.equal((await call('POST','/documents/Z99/peek',player.token,{operationId:randomUUID(),expectedCount:6})).statusCode,404);assert.equal((await getCard()).peekCount,6);
   }finally{assert.equal(db.databaseName,dbName);await db.dropDatabase();await app.close();}
 });

@@ -17,7 +17,7 @@ export function peekPenalty(count:number){
   const demerits=count>=3?2**(count-3):0;
   if(!Number.isSafeInteger(demerits))throw new ApiError(409,'PENALTY_LIMIT','偷看处分已超出系统可精确记录的数值范围，请联系总经理。');
   const commendations=count===2?-1:0;
-  const message=count===1?'AgencyOS 谴责：您刚刚未经许可调阅了受限文档。请遵守阅读权限。':count===2?'AgencyOS 警告：再次越权调阅，扣除 1 点嘉奖。':`AgencyOS 处分：第 ${count} 次越权调阅，增加 ${demerits} 点处分。再次偷看将受到翻倍处分。`;
+  const message=count===1?'AgencyOS 谴责：您刚刚未经许可调阅了受限文档。请遵守阅读权限。':count===2?'AgencyOS 警告：由于你的偷看行为，扣除 1 点嘉奖。禁止再次偷看，否则会有恐怖的事情发生。':`由于你的偷看行为，经机构研究决定，对你进行 ${demerits} 次处分。`;
   return{count,commendations,demerits,message};
 }
 
@@ -105,7 +105,7 @@ export async function createRuleDocuments(db:Db){
         const previous=card.peekReads?.find(read=>read.id===operationId);
         if(previous){if(previous.code!==code)throw new ApiError(409,'OPERATION_CONFLICT','该操作编号已用于另一份文档。');return{data:{code,...doc,accessMode:'peek',penalty:peekPenalty(previous.count)}};}
         if(currentCodes(card).includes(code))return{data:{code,...doc,accessMode:'authorized'}};
-        if((card.peekCount??0)!==expectedCount)throw new ApiError(409,'PEEK_COUNT_CHANGED','累计偷看次数已变更，请重新确认本次处罚后再调阅。');
+        if((card.peekCount??0)!==expectedCount)throw new ApiError(409,'PEEK_COUNT_CHANGED','档案状态已更新，请重试调阅。');
         const penalty=peekPenalty((card.peekCount??0)+1);
         if(!Number.isSafeInteger(card.demerits+penalty.demerits))throw new ApiError(409,'PENALTY_LIMIT','累计处分已超出可精确记录的范围，请联系总经理。');
         const saved=await db.collection<CharacterDoc>('characters').updateOne({_id:card._id,version:card.version},{$set:{peekCount:penalty.count,updatedAt:new Date()},$inc:{commendations:penalty.commendations,demerits:penalty.demerits,version:1},$push:{peekReads:{id:operationId,code,count:penalty.count,commendations:penalty.commendations,demerits:penalty.demerits,at:new Date()}}});
