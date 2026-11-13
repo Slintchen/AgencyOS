@@ -70,7 +70,7 @@ export function ReportEditor() {
   if (mission.loading||reports.loading) return <Loading/>;
   if (mission.error||reports.error) return <Notice>{mission.error||reports.error}</Notice>;
   return <>
-    <Link className="back-link" to="/app"><ArrowLeft size={15}/>返回外勤任务</Link>
+    <Link className="back-link" to="/app/missions"><ArrowLeft size={15}/>返回外勤任务</Link>
     <article className="a1-sheet">
       <header className="a1-header"><span className="a1-code">A1</span><div><h1>任务报告表</h1><p>{mission.data?.code} · {mission.data?.name}</p></div><b className="a1-wordmark">TRI△NGLE<br/>△GENCY</b></header>
       {report?.reviewStatus==='changes_requested'&&<Notice kind="info">总经理要求修改。{report.reviewNote}</Notice>}

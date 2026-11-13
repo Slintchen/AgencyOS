@@ -213,3 +213,42 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 媒体：`POST /media?purpose=portrait` 或 `?purpose=chat&roomId=<id>`，multipart 的文件字段名 `file`。GM 代上传立绘可加 `ownerId`。仅接受 PNG、JPEG、WebP、GIF，最大 8MB，校验文件签名字节并拒绝 SVG。返回 `{id,mimeType,size,url}`。读取 `GET /media/:id` 必须 Bearer 鉴权；图片响应 `private,no-store`，不会生成未鉴权静态路径。
 
 Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（公开任务视图，省略混沌池总额和结束快照）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。
+
+## 工作台聚合
+
+`GET /api/v1/dashboard` 要求登录，以当前会话身份生成响应；不接受切换用户或提升身份的参数。响应头为 `Cache-Control: private, no-store`，适用于 Web 与后续桌面端。该接口只读，不确认公告、不将邮件标为已读、不消耗幕间时间。
+
+响应 `data`：
+
+- `role`：`player | gm`；`generatedAt`：ISO 时间。
+- `stats`：精确计数，不受任何预览条数或既有任务列表 200 条上限影响。
+- `missions: { active, upcoming, available }`：每组最多 5 个任务摘要，按任务时间、ID 升序。员工的 active/upcoming 仅包括本人参加且分别为 active/published 的任务；available 是尚未参加、未满员的 published 任务（即使预定时间已过仍可领取，与任务栏行为一致）。GM active/upcoming 包括全部相应任务，available 数组为空。
+- `tasks: { reports, reviews, settlements }`：每组最多 5 条。员工 reports 只列本人的未交／退回报告；GM reviews 仅列 submitted 报告并按提交时间升序，settlements 仅列参与人数大于零且全员 approved 的 awaiting_reports 任务。员工 reviews/settlements、GM reports 为空。
+- `character`：员工本人角色摘要；GM 为 null。
+- `mail: { unreadCount, items }`：仅本人的未读收件箱，最多 5 条最新主题摘要。GM 同样无权旁观其他员工的私信。
+- `announcements: { pendingCount, items }`：pendingCount 为本人尚未确认的重要公告数（GM 为 0），items 为重要优先、时间倒序的最多 5 条公告摘要。普通公告不需要确认。
+
+计数口径：
+
+| stats 字段 | 员工 | 总经理 |
+| --- | --- | --- |
+| activeMissions | 本人正在外勤的任务 | 全部正在外勤的任务 |
+| upcomingMissions | 本人已领取、尚未开始的任务 | 全部尚未开始的任务 |
+| availableMissions | 尚未领取且未满员的公开任务 | 全部尚未开始的任务 |
+| pendingReports | 本人未交或被退回的报告 | 全部参与者未交或被退回的报告 |
+| reportsInReview | 本人已交或已通过的报告，任务仍待结算 | 全部已交或已通过的报告，任务仍待结算 |
+| pendingReviews | 0 | 待 GM 审阅的 submitted 报告 |
+| readySettlements | 0 | 全员报告已通过的任务 |
+| awaitingReportsMissions | 本人参与、等待报告／结算的任务 | 全部等待报告／结算的任务 |
+| totalMissions | 本人参与的全部任务 | 全部任务 |
+| employeeCount | 0 | 玩家账号总数（排除 GM） |
+| unreadMail | 本人未读邮件 | 本人未读邮件 |
+| pendingAnnouncements | 本人未确认的重要公告 | 0 |
+
+`MissionPreview` 字段：`id, code, name, type, scheduledAt, status, capacity, participantCount, roomId, joined`。不包含总经理备注、混沌池、参与者 ID、报告正文或结算内部计划。
+
+`ReportTask`：`{ mission: MissionPreview, status: 'missing' | 'changes_requested', reviewNote }`。`ReviewTask`：`{ mission: MissionPreview, playerId, playerName, submittedAt }`。
+
+`CharacterSummary` 字段：`id, name, codename, agencyTitle, agencyStanding, anomaly, reality, competency, anomalyName, realityName, competencyName, commendations, demerits, timeRemaining, qaCurrent, qaMax, needsSetup`。ARC 显示名来自公开目录；timeRemaining 是非负的可花幕间时间余额；QA 是九项素质当前值及上限之和；needsSetup 表示尚未填写完整 ARC 或尚无初始 QA，并非规则书意义上的自动建卡审核。没有角色卡时为 null，不在此读取动作中创建角色。
+
+`MailPreview`：`{ id, subject, sender: { id, displayName, role }, createdAt }`，不含正文和收件人清单。`AnnouncementPreview`：`{ id, title, level, createdAt, acknowledged }`，不含正文；acknowledged 只对员工的重要公告有业务意义。

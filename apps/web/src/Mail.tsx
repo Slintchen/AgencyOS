@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Mail, Send, RefreshCw, ArrowLeft, ArrowRight, PenLine, Reply } from 'lucide-react';
 import { api, post, patch, dateTime } from './api';
 import { Empty, Modal, Notice, useAuth } from './App';
@@ -8,7 +9,7 @@ type Contact={id:string;displayName:string;role:'player'|'gm'};
 type Letter={id:string;sender:Contact;recipients:Contact[];audience:'selected'|'all';subject:string;body?:string;createdAt:string;isRead:boolean};
 type Mailbox={items:Letter[];total:number;unreadCount:number};
 export function InternalMail(){
-  const {user}=useAuth();const gm=user?.role==='gm';
+  const {user}=useAuth();const gm=user?.role==='gm';const [searchParams]=useSearchParams();const requestedMail=searchParams.get('mail')??'';
   const [box,setBox]=useState<'inbox'|'sent'>('inbox');const [offset,setOffset]=useState(0);const [refresh,setRefresh]=useState(0);
   const [list,setList]=useState<Mailbox|null>(null);const [error,setError]=useState('');const [success,setSuccess]=useState('');
   const [selected,setSelected]=useState('');const [detail,setDetail]=useState<Letter|null>(null);const [detailError,setDetailError]=useState('');
@@ -16,6 +17,7 @@ export function InternalMail(){
   const [compose,setCompose]=useState(false);const [recipient,setRecipient]=useState('');const [all,setAll]=useState(false);
   const [subject,setSubject]=useState('');const [body,setBody]=useState('');const [sendError,setSendError]=useState('');const [busy,setBusy]=useState(false);
   const operation=useRef(crypto.randomUUID());const fingerprint=useRef('');
+  useEffect(()=>{if(!requestedMail)return;setBox('inbox');setOffset(0);setSelected(requestedMail);},[requestedMail]);
   useEffect(()=>{let live=true;api<Contact[]>('/mail/contacts').then(v=>{if(live){setContacts(v);setContactsError('');}}).catch(e=>{if(live)setContactsError(e.message);});return()=>{live=false;};},[refresh]);
   useEffect(()=>{let live=true;setError('');api<Mailbox>(`/mail?box=${box}&offset=${offset}&limit=20`).then(v=>{if(live)setList(v);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[box,offset,refresh]);
   useEffect(()=>{const timer=setInterval(()=>{if(document.visibilityState==='visible')setRefresh(n=>n+1);},30000);return()=>clearInterval(timer);},[]);

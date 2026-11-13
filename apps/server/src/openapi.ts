@@ -8,6 +8,7 @@ const envelope={description:'成功响应；API.md 记录各资源的完整字�
 const body=(schema:z.ZodType)=>({required:true,content:{'application/json':{schema:jsonSchema(schema)}}});
 type Entry={path:string;method:string;summary:string;public?:boolean;schema?:z.ZodType;description?:string;parameters?:unknown[]};
 const entries:Entry[]=[
+  {path:'/dashboard',method:'get',summary:'按当前员工／总经理身份聚合工作台，预览最多 5 条，计数不受预览上限影响',description:'只读、private no-store；员工只收到本人角色摘要、参与任务及报告待办，可领取任务不含内部备注。GM 汇总全部任务、待审报告及可结算任务；邮件始终仅查询本人收件箱。详见 API.md。'},
   {path:'/auth/quotes',method:'get',summary:'公开机构语录目录和轮播配置，Web／桌面端共享',public:true},
   {path:'/auth/quotes/random',method:'get',summary:'公开随机语录，可排除上一条，响应不缓存',public:true,parameters:[{name:'exclude',in:'query',description:'上一条语录 ID，避免相邻重复',schema:{type:'string',maxLength:64}}]},
   {path:'/documents',method:'get',summary:'员工本人的已解锁文档目录及成长轨道门槛；锁定文档不含标题'},

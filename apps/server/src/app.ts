@@ -13,6 +13,7 @@ import { z, ZodError } from 'zod';
 import { openapi } from './openapi.js';
 import { registerMail } from './mail.js';
 import { registerAnnouncements } from './announcements.js';
+import { registerDashboard } from './dashboard.js';
 import { createRuleDocuments } from './rule-documents.js';
 import { registerQuotes } from './quotes.js';
 import { registerGrowth, rewardGrowth } from './growth.js';
@@ -170,6 +171,7 @@ export async function buildApp(options:AppOptions={}) {
   app.get('/api/v1/auth/me',async req=>({data:req.user}));
   await registerMail(app,db);
   await registerAnnouncements(app,db);
+  await registerDashboard(app,db,initialAbilities.catalog);
   await ruleDocuments.registerRoutes(app,ensureCard);
   await registerGrowth(app,db,ensureCard,ruleDocuments.nextCodes);
   app.post('/api/v1/auth/logout',async req=>{await sessions.deleteOne({_id:req.sessionId});for(const socket of io.sockets.sockets.values())if(socket.data.sessionId===req.sessionId)socket.disconnect(true);return{data:{loggedOut:true}};});
