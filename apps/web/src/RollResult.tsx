@@ -84,6 +84,7 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
   }
   return (
     <div className={`roll-result dice-card ${roll.triscendence&&!introducing?'triscendence':''}`}>
+      <div className="roll-telemetry" aria-hidden="true"><span>AGENCY / FIELD SYSTEM</span><span>6D4 · RESONANCE</span></div>
       <div className="roll-label"><Dices size={17}/><b>{roll.abilityName||roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
       {roll.abilityName&&<p className="roll-action">{roll.label}</p>}
       <svg className="dice-hexagon" viewBox="-145 -145 290 290" role={canAdjust&&hasFailures?'group':'img'}
@@ -91,15 +92,21 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
         <defs>
           <clipPath id={`${paint}-frame`}><rect x="-145" y="-145" width="290" height="290"/></clipPath>
           <linearGradient id={`${paint}-green`} x2=".84" y2="1">
-            <stop stopColor="#71c792"/><stop offset="1" stopColor="#46a66e"/>
+            <stop stopColor="#87e8b4"/><stop offset=".45" stopColor="#48b78b"/><stop offset="1" stopColor="#22705e"/>
           </linearGradient>
           <linearGradient id={`${paint}-yellow`} x2=".84" y2="1">
-            <stop stopColor="#f6e08a"/><stop offset="1" stopColor="#e6c853"/>
+            <stop stopColor="#f4df91"/><stop offset=".45" stopColor="#d8b852"/><stop offset="1" stopColor="#a57935"/>
           </linearGradient>
           <linearGradient id={`${paint}-silver`} x2=".84" y2="1">
-            <stop stopColor="#fffefa"/><stop offset="1" stopColor="#f2f0e8"/>
+            <stop stopColor="#33494a"/><stop offset=".45" stopColor="#1b2c33"/><stop offset="1" stopColor="#111c24"/>
           </linearGradient>
         </defs>
+        <g className="dice-instrument" aria-hidden="true">
+          <circle r="132" strokeDasharray="1 9"/>
+          <path d="M-114 -65.82A132 132 0 0 1 -66 -114.32 M66 114.32A132 132 0 0 0 114 65.82"/>
+          <path className="dice-frame-corners" d="M-137 -116V-137H-116 M116 -137H137V-116 M137 116V137H116 M-116 137H-137V116"/>
+          <path className="dice-axis-ticks" d="M-139 0H-128 M128 0H139 M-4 -133H4 M-4 133H4"/>
+        </g>
         {introducing&&introAt!==undefined?<CubeRollIntro start={introAt} seed={animation?.seed??0}
           dice={roll.dice} paint={paint} success={(animation?.before??roll).success}/>:<>
         {sectors.map((sector,index)=>{
