@@ -8,6 +8,9 @@ const envelope={description:'成功响应；API.md 记录各资源的完整字�
 const body=(schema:z.ZodType)=>({required:true,content:{'application/json':{schema:jsonSchema(schema)}}});
 type Entry={path:string;method:string;summary:string;public?:boolean;schema?:z.ZodType;description?:string;parameters?:unknown[]};
 const entries:Entry[]=[
+  {path:'/archives',method:'get',summary:'按账号权限列出或模糊搜索档案；员工公开资料与本人授权，GM 全部资料',parameters:[{name:'q',in:'query',schema:{type:'string',maxLength:100}},{name:'category',in:'query',schema:{type:'string'}},{name:'offset',in:'query',schema:{type:'integer',minimum:0}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:50}}]},
+  {path:'/archives/search',method:'get',summary:'外勤规则速查：在已授权范围内检索最佳匹配段落，最多 20 项',parameters:[{name:'q',in:'query',schema:{type:'string',maxLength:100}},{name:'category',in:'query',schema:{type:'string'}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:20}}]},
+  {path:'/archives/{id}',method:'get',summary:'读取档案正文及独立来源信息；GM 可读全部，员工仅限公开／本人已授权'},
   {path:'/dashboard',method:'get',summary:'按当前员工／总经理身份聚合工作台，预览最多 5 条，计数不受预览上限影响',description:'只读、private no-store；员工只收到本人角色摘要、参与任务及报告待办，可领取任务不含内部备注。GM 汇总全部任务、待审报告及可结算任务；邮件始终仅查询本人收件箱。详见 API.md。'},
   {path:'/auth/quotes',method:'get',summary:'公开机构语录目录和轮播配置，Web／桌面端共享',public:true},
   {path:'/auth/quotes/random',method:'get',summary:'公开随机语录，可排除上一条，响应不缓存',public:true,parameters:[{name:'exclude',in:'query',description:'上一条语录 ID，避免相邻重复',schema:{type:'string',maxLength:64}}]},
@@ -51,7 +54,7 @@ const entries:Entry[]=[
   {path:'/rooms/{id}/chaos',method:'patch',summary:'总经理：调整混沌池，向外勤频道记录变动量与理由',schema:z.object({value:z.number().int().min(0).max(999999),reason:z.string().min(1).max(300)})},
   {path:'/rooms/{id}/messages',method:'get',summary:'分页读取聊天、骰与系统消息',parameters:[{name:'before',in:'query',schema:{type:'string'}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:100,default:50}}]},
   {path:'/rooms/{id}/messages',method:'post',summary:'在进行中的外勤发送文字或已上传图片',schema:z.union([z.object({kind:z.literal('text'),text:z.string().min(1).max(5000)}),z.object({kind:z.literal('image'),mediaId:z.string().uuid(),text:z.string().max(1000).optional()})])},
-  {path:'/rooms/{id}/rolls',method:'post',summary:'服务端安全随机 6d4，记录原始结果与基础力竭',schema:rollSchema,description:'异常能力用途必须选择本人的 abilityId 并填写非空 label；相关素质从当前角色卡读取，可附 quality 进行变更校验。记录保存能力名称、素质和用途快照。请求机构须选择 quality；直接冲突不使用素质。相关素质零 QA、角色额外力竭和本次确认力竭会计入。'},
+  {path:'/rooms/{id}/rolls',method:'post',summary:'服务端安全随机 6d4，记录原始结果与基础力竭',schema:rollSchema,description:'异常能力用途必须选择本人的 abilityId 并填写非空 label；相关素质从当前角色卡读取，可附 quality 进行变更校验。记录保存能力名称、素质和用途快照。现实改写请求须选择 quality；直接冲突不使用素质。相关素质零 QA、角色额外力竭和本次确认力竭会计入。'},
   {path:'/rooms/{id}/rolls/{rollId}/adjust',method:'post',summary:'掷骰特工消耗 1 点相关素质 QA，将一枚非 3 骰改为 3',schema:adjustRollSchema,description:'dieIndex 从顶部顺时针，从 0 开始。只允许进行中的外勤和本人普通掷骰。重复提交已调整的骰位会返回当前结果。'},
   {path:'/rooms/{id}/export',method:'get',summary:'流式导出文本或 JSON 聊天记录（含骰与媒体 ID）',parameters:[{name:'format',in:'query',schema:{type:'string',enum:['txt','json'],default:'txt'}}]},
   {path:'/media',method:'post',summary:'上传立绘或房间图片至 MongoDB GridFS；最大 8MB',parameters:[{name:'purpose',in:'query',schema:{type:'string',enum:['portrait','chat'],default:'portrait'}},{name:'roomId',in:'query',schema:{type:'string',format:'uuid'}},{name:'ownerId',in:'query',description:'总经理代其他玩家上传立绘时使用',schema:{type:'string',format:'uuid'}}]},

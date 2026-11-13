@@ -55,7 +55,7 @@ test('工作台：身份隔离、精确计数、有限预览与报告状态更�
     assert.equal(summary.stats.pendingAnnouncements,5);assert.equal(summary.announcements.items.length,5);
     assert.ok(summary.announcements.items.every((n:any)=>n.level==='important'));
     assert.equal(summary.character.timeRemaining,5);assert.equal(summary.character.qaCurrent,2);assert.equal(summary.character.qaMax,4);
-    assert.equal(summary.character.anomalyName,'低语');
+    assert.equal(summary.character.anomalyName,'低语者');
     assert.equal(summary.stats.employeeCount,0);assert.equal(summary.stats.pendingReviews,0);assert.deepEqual(summary.tasks.reviews,[]);
     assert.deepEqual(new Set(summary.tasks.reports.map((r:any)=>r.status)),new Set(['missing','changes_requested']));
     const serialized=JSON.stringify(summary);

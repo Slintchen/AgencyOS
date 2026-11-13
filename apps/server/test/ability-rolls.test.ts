@@ -32,7 +32,7 @@ test('异常能力掷骰：本人能力、绑定素质、必填用途、快照�
     assert.equal((await call('POST',path,a.token,{...valid,quality:'presence'})).statusCode,409);
     assert.equal(data(await call('GET',`/rooms/${mission.id}`,gm.token)).mission.chaos,0);
     const result=data(await call('POST',path,a.token,valid),201);
-    assert.equal(result.roll.abilityId,ability.id);assert.equal(result.roll.abilityName,'话到嘴边');assert.equal(result.roll.quality,'empathy');
+    assert.equal(result.roll.abilityId,ability.id);assert.equal(result.roll.abilityName,'舌尖上的秘密');assert.equal(result.roll.quality,'empathy');
     assert.equal(result.roll.label,valid.label.trim());assert.equal(result.roll.burnout,7);assert.match(result.roll.abilitySourceReference,/TA.038/);
     assert.equal(result.roll.extraThrees,result.roll.triscendence?2:0);
     assert.equal(result.roll.abilityExtraCondition,'每第三个 3');assert.match(result.roll.abilityExtraEffect,/询问一个/);
@@ -42,10 +42,10 @@ test('异常能力掷骰：本人能力、绑定素质、必填用途、快照�
     changed.push(custom);card=data(await call('PATCH','/characters/me',a.token,{version:card.version,abilities:changed}));
     assert.equal((await call('POST',path,a.token,{...valid,quality:'empathy'})).statusCode,409);
     const snapshot=data(await call('GET',`/rooms/${mission.id}/messages`,a.token)).items.find((m:any)=>m.id===result.id);
-    assert.equal(snapshot.roll.abilityName,'话到嘴边');assert.equal(snapshot.roll.quality,'empathy');
+    assert.equal(snapshot.roll.abilityName,'舌尖上的秘密');assert.equal(snapshot.roll.quality,'empathy');
     assert.match(snapshot.roll.abilityExtraEffect,/询问一个/);assert.doesNotMatch(snapshot.roll.abilityExtraEffect,/修改后的效果/);
     const txt=await call('GET',`/rooms/${mission.id}/export?format=txt`,a.token);
-    assert.equal(txt.statusCode,200);assert.match(txt.body,/能力：话到嘴边 \| 素质：共情 \| 行动：听见值班员没说出口的门禁密码/);
+    assert.equal(txt.statusCode,200);assert.match(txt.body,/能力：舌尖上的秘密 \| 素质：共情 \| 行动：听见值班员没说出口的门禁密码/);
     assert.match(txt.body,/额外3：\d \| 额外效果条件：每第三个 3/);assert.match(txt.body,/询问一个/);
     const json=await call('GET',`/rooms/${mission.id}/export?format=json`,a.token);assert.equal(JSON.parse(json.body).messages[0].kind,'system');
     assert.equal(JSON.parse(json.body).messages.find((m:any)=>m.id===result.id).roll.abilityId,ability.id);

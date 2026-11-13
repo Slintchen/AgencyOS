@@ -11,7 +11,7 @@ import type { WorkLifeValue } from './WorkLife';
 type Milestone={position:number;code:string;unlocked:boolean;title?:string};
 type Penalty={count:number;commendations:number;demerits:number;message:string};
 type Access={characterId:string;version:number;unlockedCodes:string[];documents:{code:string;title:string;access:string}[];tracks:{id:string;name:string;milestones:Milestone[]}[];peekableCodes:string[];peekCount:number;nextPeek:Penalty|null};
-type Document={code:string;title:string;sourceCommit:string;sections:{sourceId:string;printedPages:string|null;markdown:string}[];accessMode?:string;penalty?:Penalty};
+type Document={code:string;title:string;sourceCommit:string|null;sourceInfo?:{title:string;url:string;capturedAt:string;sha256:string;sourceId:string};sections:{sourceId:string;printedPages:string|null;markdown:string}[];accessMode?:string;penalty?:Penalty};
 const trackNames:Record<string,string>={competency:'公司职能',reality:'现实身份',anomaly:'异常共鸣'};
 const accessNames:Record<string,string>={initial:'初始开放',track:'轨道解锁',privilege:'总经理特许'};
 
@@ -23,7 +23,7 @@ function DocumentContent({document,gm}:{document:Document;gm:boolean}){
       <div className="rule-document-source">{section.sourceId}{section.printedPages?` · 印刷页 ${section.printedPages}`:''}</div>
       <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']} components={{a:({children})=><span>{children}</span>,table:({children})=><div className="rule-document-table"><table>{children}</table></div>}}>{section.markdown}</Markdown>
     </section>)}
-    <p className="rule-document-attribution">非官方中文译稿 · 原作 Haunted Table / Caleb Zane Huett / Sean Ireland。中文来源：p33333333333333l/triangle-agency-zh（v22），基线 {document.sourceCommit.slice(0,7)}。仅展示当前代码片段；译稿遮挡与原文警告保持原样。授权范围沿用项目保留的上游 LICENSE 与 NOTICE。</p>
+    <p className="rule-document-attribution">非官方中文译稿 · 原作 Haunted Table / Caleb Zane Huett / Sean Ireland。{document.sourceInfo?<>中文来源：<a href={document.sourceInfo.url} target="_blank" rel="noopener noreferrer">{document.sourceInfo.title}</a> · {document.sourceInfo.sourceId} · 收录于 {new Date(document.sourceInfo.capturedAt).toLocaleDateString('zh-CN')}。</>:<>中文来源：p33333333333333l/triangle-agency-zh（v22），基线 {document.sourceCommit?.slice(0,7)}（旧译补充）。</>}仅展示当前代码片段；译稿遮挡与原文警告保持原样。</p>
   </div>;
 }
 

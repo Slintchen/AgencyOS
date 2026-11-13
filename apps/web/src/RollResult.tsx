@@ -5,9 +5,10 @@ import { CubeRollIntro, cubeRollDuration, DiceRails } from './CubeRollIntro';
 import { diceSectors as sectors } from './dice-layout';
 import { DiceNumberFlash, diceAdjustmentDuration, diceColorDuration } from './DiceNumberFlash';
 import './roll-result.css';
+import { useTerminology } from './Terminology';
 
 export const qualityNames:Record<string,string>={attentiveness:'缜密',duplicity:'欺瞒',dynamism:'活力',empathy:'共情',initiative:'主动',persistence:'坚持',presence:'气质',professionalism:'专业',subtlety:'低调'};
-export const purposeNames:Record<string,string>={ability:'异常能力',ask_the_agency:'请求机构',direct_conflict:'直接冲突'};
+export const purposeNames:Record<string,string>={ability:'异常能力',ask_the_agency:'现实改写请求',direct_conflict:'直接冲突'};
 
 type Roll = {
   dice:number[]; adjustedDice?:number[];
@@ -59,6 +60,7 @@ function DiceFacet({sector,face,paint,tone,settleAt}:{
 export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdjust}:{
   roll:Roll; animation?:RollAnimation; qaRemaining?:number; unlimitedQa?:boolean; onAdjust?:(dieIndex:number)=>Promise<void>;
 }) {
+  const {label:termLabel}=useTerminology();
   const paint = useId();
   const now = useDiceClock(animation);
   const [adjusting,setAdjusting] = useState(false);
@@ -85,7 +87,7 @@ export function RollResult({roll,animation,qaRemaining=0,unlimitedQa=false,onAdj
   return (
     <div className={`roll-result dice-card ${roll.triscendence&&!introducing?'triscendence':''}`}>
       <div className="roll-telemetry" aria-hidden="true"><span>AGENCY / FIELD SYSTEM</span><span>6D4 · RESONANCE</span></div>
-      <div className="roll-label"><Dices size={17}/><b>{roll.abilityName||roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
+      <div className="roll-label"><Dices size={17}/><b>{roll.abilityName?termLabel(roll.abilityName,'ability.'):roll.label||purposeNames[roll.purpose]}</b><small>{quality}</small></div>
       {roll.abilityName&&<p className="roll-action">{roll.label}</p>}
       <svg className="dice-hexagon" viewBox="-145 -145 290 290" role={canAdjust&&hasFailures?'group':'img'}
         aria-label={introducing?'立方体切割掷骰中':animating?'骰面闪现中':`骰面（从右上格顺时针）：${dice.join('、')}`}>

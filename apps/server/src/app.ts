@@ -14,6 +14,7 @@ import { openapi } from './openapi.js';
 import { registerMail } from './mail.js';
 import { registerAnnouncements } from './announcements.js';
 import { registerDashboard } from './dashboard.js';
+import { registerArchives, type ArchiveData } from './archives.js';
 import { createRuleDocuments } from './rule-documents.js';
 import { registerQuotes } from './quotes.js';
 import { registerGrowth, rewardGrowth } from './growth.js';
@@ -28,7 +29,7 @@ import {
 declare module 'fastify' { interface FastifyRequest { user:AuthUser; sessionId:string } }
 type SessionDoc={_id:string;userId:string;expiresAt:Date;createdAt:Date};
 type MediaDoc={_id:string;ownerId:string;purpose:'portrait'|'chat';roomId:string|null;fileId:ObjectId;mimeType:string;size:number;createdAt:Date};
-export type AppOptions={mongoUri?:string;dbName?:string;webOrigin?:string;logger?:boolean;sessionDays?:number};
+export type AppOptions={mongoUri?:string;dbName?:string;webOrigin?:string;logger?:boolean;sessionDays?:number;archiveData?:ArchiveData};
 
 export async function buildApp(options:AppOptions={}) {
   const initialAbilities=await createInitialAbilities();
@@ -173,6 +174,7 @@ export async function buildApp(options:AppOptions={}) {
   await registerAnnouncements(app,db);
   await registerDashboard(app,db,initialAbilities.catalog);
   await ruleDocuments.registerRoutes(app,ensureCard);
+  await registerArchives(app,async user=>ruleDocuments.getUnlockedCodes(await ensureCard(user)),options.archiveData);
   await registerGrowth(app,db,ensureCard,ruleDocuments.nextCodes);
   app.post('/api/v1/auth/logout',async req=>{await sessions.deleteOne({_id:req.sessionId});for(const socket of io.sockets.sockets.values())if(socket.data.sessionId===req.sessionId)socket.disconnect(true);return{data:{loggedOut:true}};});
   app.get('/api/v1/characters/me',async req=>{player(req);return{data:publicCharacter(await ensureCard(req.user))};});

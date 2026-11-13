@@ -191,7 +191,7 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 `reportQuality` 为 `exemplary|complete|incomplete`，分别每人 +6／+3／0；收容每人 +3 嘉奖，中和无额外，逃脱每人 +3 处分。每人各交一份报告不意味着把该奖金重复发给全组。`additionalAwards` 可按 `{playerId,commendations,demerits,growth?:{competency?:number,reality?:number,anomaly?:number}}` 记录个别调整。成长格数各为 0–30，只顺序标记目标轨空格，不划其他轨，不消耗 `timeBudget`／`timeSpent`；空间不足返回 409，不静默丢失奖励。奖励收益选择仍由 GM 核定。
 
-报告写入与结算计划通过同一 Mongo 文档及 `reportRevision` CAS 互斥。锁定后不可修改报告；逐玩家奖惩和成长在同一次角色更新中用 `settledMissionIds` 原子去重，服务中断后重试可续做。QA 在结算后恢复至上限；混沌池归零。MVP／留用察看和复杂成长的具体收益仍由 GM 核定，不把未核实规则静默自动化。
+报告写入与结算计划通过同一 Mongo 文档及 `reportRevision` CAS 互斥。锁定后不可修改报告；逐玩家奖惩和成长在同一次角色更新中用 `settledMissionIds` 原子去重，服务中断后重试可续做。QA 在结算后恢复至上限；混沌池归零。MVP／观察期和复杂成长的具体收益仍由 GM 核定，不把未核实规则静默自动化。
 
 ## 外勤、实时消息与媒体
 
@@ -199,7 +199,7 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 - `GET /rooms/:id/messages?before=<cursor>&limit=50` 返回 `{items,cursor}`；items 按时间升序，cursor 用于加载更早消息。
 - `POST /rooms/:id/messages`：`{kind:'text',text}` 或 `{kind:'image',mediaId,text?}`。
-- `POST /rooms/:id/rolls`：`{purpose:'ability'|'ask_the_agency'|'direct_conflict',abilityId?,quality?,label?,additionalBurnout?}`。异常能力用途须提供本人的 `abilityId` 与非空 `label`（如何使用、想达成什么，最多 200 字）；服务端从当前角色卡核定能力和素质。可附 `quality` 检测打开表单后素质是否变化，不符返回 409。请求机构须提供 `quality`；直接冲突不使用素质，不需 `abilityId`。
+- `POST /rooms/:id/rolls`：`{purpose:'ability'|'ask_the_agency'|'direct_conflict',abilityId?,quality?,label?,additionalBurnout?}`。异常能力用途须提供本人的 `abilityId` 与非空 `label`（如何使用、想达成什么，最多 200 字）；服务端从当前角色卡核定能力和素质。可附 `quality` 检测打开表单后素质是否变化，不符返回 409。现实改写请求须提供 `quality`；直接冲突不使用素质，不需 `abilityId`。
 - `POST /rooms/:id/rolls/:rollId/adjust` 接收 `{dieIndex}`（从顶部顺时针，0–5），只允许掷骰特工在外勤中花 1 点相关素质 QA 将本人一枚非 3 的普通骰改为 3。同一骰位重复提交只返回已确认结果。
 - `PATCH /rooms/:id/chaos`：GM `{value,reason}`，系统消息公开变动量与理由。员工读取和导出的早期调整记录会隐藏当时的池总额。
 - `GET /rooms/:id/export?format=txt|json`：流式导出所有历史，包括每次掷骰原始骰面、结果、发送者与时间；图片导出媒体 ID，不生成公开图片链接。
@@ -208,7 +208,7 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 能力名称、素质和用途是掷骰快照，之后修改角色卡不会改写旧记录；文本和 JSON 导出均保留。历史记录可能没有能力字段，仍可查看和按原记录素质改骰。改骰追加 `adjustedDice` 和 `adjustments: {dieIndex,from,to,chaosDelta,at}[]`，保留原始 `dice` 及能力快照。有效 3 与混沌按调整后的骰面及原掷骰的力竭重算，天然升华仍由原始骰面判定。混沌差额计入任务池，若已支出的混沌导致无法回减，则交由 GM 裁定。直接冲突仅记录本轮计数。其他骰面调整及特殊能力覆盖由 GM 裁定。
 
-异常能力记录另含 `extraThrees = max(0,effectiveThrees-1)`、`abilityExtraCondition` 与 `abilityExtraEffect`。前者按扣除力竭后的有效 3 计算，QA 修改后同步重算；后两者保存掷骰时角色卡上的额外效果条件与全文，不随之后改卡变化。请求机构与直接冲突的 `extraThrees` 为 0，不套用能力奖励。Web 区分展示“每个额外的 3”“每第三个 3”“六个或以上”等原有条件，不自动把数量兑换成奖励，也未记录效果花费。旧记录缺少这些字段时，Web 可计算数量并提示查阅能力档案，不用当前能力内容改写历史。文本与 JSON 导出均保留额外效果及数量（旧 JSON 记录可能缺少新增字段）。
+异常能力记录另含 `extraThrees = max(0,effectiveThrees-1)`、`abilityExtraCondition` 与 `abilityExtraEffect`。前者按扣除力竭后的有效 3 计算，QA 修改后同步重算；后两者保存掷骰时角色卡上的额外效果条件与全文，不随之后改卡变化。现实改写请求与直接冲突的 `extraThrees` 为 0，不套用能力奖励。Web 区分展示“每个额外的 3”“每第三个 3”“六个或以上”等原有条件，不自动把数量兑换成奖励，也未记录效果花费。旧记录缺少这些字段时，Web 可计算数量并提示查阅能力档案，不用当前能力内容改写历史。文本与 JSON 导出均保留额外效果及数量（旧 JSON 记录可能缺少新增字段）。
 
 媒体：`POST /media?purpose=portrait` 或 `?purpose=chat&roomId=<id>`，multipart 的文件字段名 `file`。GM 代上传立绘可加 `ownerId`。仅接受 PNG、JPEG、WebP、GIF，最大 8MB，校验文件签名字节并拒绝 SVG。返回 `{id,mimeType,size,url}`。读取 `GET /media/:id` 必须 Bearer 鉴权；图片响应 `private,no-store`，不会生成未鉴权静态路径。
 
@@ -252,3 +252,20 @@ Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`
 `CharacterSummary` 字段：`id, name, codename, agencyTitle, agencyStanding, anomaly, reality, competency, anomalyName, realityName, competencyName, commendations, demerits, timeRemaining, qaCurrent, qaMax, needsSetup`。ARC 显示名来自公开目录；timeRemaining 是非负的可花幕间时间余额；QA 是九项素质当前值及上限之和；needsSetup 表示尚未填写完整 ARC 或尚无初始 QA，并非规则书意义上的自动建卡审核。没有角色卡时为 null，不在此读取动作中创建角色。
 
 `MailPreview`：`{ id, subject, sender: { id, displayName, role }, createdAt }`，不含正文和收件人清单。`AnnouncementPreview`：`{ id, title, level, createdAt, acknowledged }`，不含正文；acknowledged 只对员工的重要公告有业务意义。
+
+
+## 档案与外勤规则速查
+
+- `GET /archives?q=&category=&offset=&limit=`：目录及模糊搜索。q 最多100字符，offset默认0，limit默认20、最多50。返回 `{ items, total, offset, limit, categories, source }`；分类的 `{id,label,count}` 基于同一查询在当前账号可读范围内统计，未选择分类时列全部，选择分类后total为该分类命中数。
+- `GET /archives/search?q=&category=&limit=`：外勤速查，最多20项，每篇返回最匹配的正文段落。响应 `{items,total,query,limit}`，item在目录摘要之外有 `heading,excerpt,matchedTerms`。空查询返回可读目录的首段，搜索支持标题／正文、分词词序、标题拼音／首字母、标题短查询1至2字编辑距离，以及术语表旧译别名。
+- `GET /archives/:id`：读取完整正文。仅接受 YQ.xxx、TA.xxx 或 VAULT.xxx 来源编号；不存在与未授权都返回404。
+
+目录摘要字段：`id,title,category,categoryLabel,path,source,visibility,code,recommendedAfterFirstMission`，查询时增加 `excerpt`。source为yuque或legacy，visibility为public、authorized、gm；目录不返回正文。
+
+详情增加 `markdown,headings,sourceInfo`。sourceInfo含 `title,url,capturedAt,sha256,sourceId`；旧译另有sourceCommit，正文与出处分别保留，绝不将旧译引用标为新译。
+
+分类：rules基础规则、preparation游戏准备、anomalies异常、realities现实身份、competencies职能、supplies补给、gm GM信息、playwall受限文档、missions任务模组、print可打印文档、legacy补充资料·旧译。
+
+权限严格先于检索、摘要和计数：员工可读语雀公开档案及本人当前已授权代码的语雀受限文档；若某代码尚无语雀译稿，可读对应旧译受限片段，已有语雀同代码时不重复展示旧译。其余旧译正文仅供GM；GM可读全部语雀译本及旧译完整TA／VAULT来源单元。客户端scope、role参数不能改变身份。首次游戏后建议阅读只作说明，不增加硬锁。打印资料默认管理层范围，可由采集目录的明确visibility覆盖。原有个人文档、特许和偷看接口保持权限与奖惩行为；个人文档及偷看正文优先返回语雀同代码译稿，sourceCommit为null且提供sourceInfo真实来源，无语雀译稿时保留原固定提交与TA来源片段。
+
+启动时验证语雀逐篇markdown哈希及旧译固定提交／整书哈希；尚未导入的语雀正文暂跳过，不以旧译冒充。接口使用private no-store和Vary:Authorization，不向Web公开原始来源目录或搜索索引。

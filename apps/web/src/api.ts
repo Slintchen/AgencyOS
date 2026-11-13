@@ -32,6 +32,6 @@ export async function download(path: string, name: string) {
 export type User = { id: string; email: string; displayName: string; role: 'player' | 'gm' };
 export type Mission = { id: string; code: string; name: string; type: string; scheduledAt: string; summary: string; capacity: number; status: string; participantIds: string[]; roomId?: string; participants?: User[]; createdBy?: string; finalGrade?: string; chaosAtEnd?: number | null };
 export type Catalog = { qualities: {id:string;zh:string;en:string}[]; anomalies: {id:string;zh:string;en:string;abilities:any[]}[]; realities: {id:string;zh:string;en:string}[]; competencies: {id:string;zh:string;en:string;qa_choices:string[][];initial_requisition:string;demerit_trigger_summary?:string}[] };
-export const missionTypes: Record<string,string> = { retrieval: '异常收容', cleanup: '清理行动', disruption: '市场扰动' };
+export const missionTypes: Record<string,string> = { retrieval: '异常收容', cleanup: '清理行动', disruption: '市场破坏' };
 export const missionStates: Record<string,string> = { published:'可领取', active:'外勤中', awaiting_reports:'待交报告', completed:'已归档', cancelled:'已取消' };
 export function dateTime(value?: string) { return value ? new Date(value).toLocaleString('zh-CN', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}) : '尚未安排'; }

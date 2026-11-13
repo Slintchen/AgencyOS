@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { createInitialAbilities } from '../src/initial-abilities.js';
+import { createTerminology } from '../src/terminology.js';
 
 test('27 项初始能力的完整正文、答案格数与来源边界',async()=>{
   const source=await createInitialAbilities();
   assert.equal(source.catalog.anomalies.length,9);
+  assert.equal(source.catalog.anomalies.find((a:any)=>a.id==='whisper').zh,'低语者');
+  assert.equal(source.catalog.realities.find((r:any)=>r.id==='romantic').zh,'海王');
   for(const anomaly of source.catalog.anomalies){
     const cards=source.make(anomaly.id);assert.equal(cards.length,3);
     assert.deepEqual(cards.map(a=>a.name),anomaly.abilities.map((a:any)=>a.zh));
@@ -27,6 +30,11 @@ test('27 项初始能力的完整正文、答案格数与来源边界',async()=>
   const first=source.make('whisper'),second=source.make('whisper');
   assert.notEqual(first[0].id,second[0].id);first[0].answers[0].progress=2;
   assert.equal(second[0].answers[0].progress,0);
+  const terminology=await createTerminology();
+  assert.equal(terminology.translateKnownText('话到嘴边'),'舌尖上的秘密');
+  assert.equal(terminology.translateKnownText('请求机构并进行市场扰动'),'现实改写请求并进行市场破坏');
+  assert.equal(terminology.translateKnownText('眼睛记录成长中的变化'),'眼睛记录成长中的变化');
+  assert.equal(terminology.translateKnownText('低语者与多眼'),'低语者与多眼');
 });
 
 test('选定异常自动填入三项能力，并保留已有编辑与成长',{timeout:60000},async()=>{
@@ -40,7 +48,7 @@ test('选定异常自动填入三项能力，并保留已有编辑与成长',{ti
     let card=data(await call('GET','/characters/me',account.token));
     assert.deepEqual(card.abilities,[]);
     card=data(await call('PATCH','/characters/me',account.token,{version:card.version,anomaly:'whisper'}));
-    assert.deepEqual(card.abilities.map((a:any)=>a.name),['再说一遍？','话到嘴边','静默']);
+    assert.deepEqual(card.abilities.map((a:any)=>a.name),['再说一遍？','舌尖上的秘密','寂静']);
     assert.match(card.abilities[0].trigger,/再说一遍/);
     const abilities=structuredClone(card.abilities);abilities[0].trigger='玩家自己的能力表现';abilities[0].practiced=true;abilities[0].answers[0].progress=2;
     card=data(await call('PATCH','/characters/me',account.token,{version:card.version,abilities}));

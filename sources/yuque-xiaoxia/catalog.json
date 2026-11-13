@@ -1,0 +1,4877 @@
+{
+  "entryUrl": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/86720628724adf022478010a56b00b7d",
+  "fetchedAt": "2026-11-13T09:30:58.156Z",
+  "docs": [
+    {
+      "id": "YQ.001",
+      "title": "0.游戏基本",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/86720628724adf022478010a56b00b7d",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946265
+    },
+    {
+      "id": "YQ.002",
+      "title": "1.异常收容",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7f69fac96d6b1246f933c0f9bc1d24b6",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946269
+    },
+    {
+      "id": "YQ.003",
+      "title": "2.嘉奖和处分",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a7be5face820fe488631ae66c6e415bc",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946309
+    },
+    {
+      "id": "YQ.004",
+      "title": "3.其他类型任务",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/44a1ab0d4a033181f2f6117e34366265",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946310
+    },
+    {
+      "id": "YQ.005",
+      "title": "4.任务报告",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3e3bbe1a83c9ca6133374e9aed4d5c51",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946312
+    },
+    {
+      "id": "YQ.006",
+      "title": "5.使用四面骰子",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8291dab4c3b8a3b6efeaf5c552e53332",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946314
+    },
+    {
+      "id": "YQ.007",
+      "title": "6.混沌",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/bf8dfdc5a9499605f9cb4e3569cd112d",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946316
+    },
+    {
+      "id": "YQ.008",
+      "title": "7.角色素质",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e41e11b4e2fb131dce367b342d949230",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946320
+    },
+    {
+      "id": "YQ.009",
+      "title": "8.三重升华",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e5c64d0d832a8e4d2650a199b24d178c",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946322
+    },
+    {
+      "id": "YQ.010",
+      "title": "9.现实改写请求",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3e33229502da2df6182086bd84e88f4c",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946323
+    },
+    {
+      "id": "YQ.011",
+      "title": "10.异常能力",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/610ef4ef7a2e343914008737bac8ad51",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946271
+    },
+    {
+      "id": "YQ.012",
+      "title": "11.伤害",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ef9cf9155a88289337de089e7b9885b4",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946283
+    },
+    {
+      "id": "YQ.013",
+      "title": "12.解决玩家冲突",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1b44da40c9a734e7247f5373c7e6bb18",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946287
+    },
+    {
+      "id": "YQ.014",
+      "title": "13.界定普通",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/cb7070f8229ee57522cc368828f68ad9",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946292
+    },
+    {
+      "id": "YQ.015",
+      "title": "14.工作生活平衡（建议进行过一次游戏后再阅读）",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5c20dc8d0f10a15277ff1115907eab71",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946299
+    },
+    {
+      "id": "YQ.016",
+      "title": "15.现实细节（建议进行过一次游戏后再阅读）",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/92debfc5591e02dc81c16d31fca6d9d0",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946302
+    },
+    {
+      "id": "YQ.017",
+      "title": "16.最佳表现奖（建议进行过一次游戏后再阅读）",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f0d8f4202acf5b57dc216bf6f482db28",
+      "path": [
+        "三角机构",
+        "0.规则"
+      ],
+      "docId": 223946306
+    },
+    {
+      "id": "YQ.018",
+      "title": "0.确定总部位置",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f8c757f3106a90ab04e17fc7ae952ae7",
+      "path": [
+        "三角机构",
+        "1.游戏准备"
+      ],
+      "docId": 223946325
+    },
+    {
+      "id": "YQ.019",
+      "title": "1.确定特工的ARC（创建角色）",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/2b47b8e53fa7bcb396082af23f3eb122",
+      "path": [
+        "三角机构",
+        "1.游戏准备"
+      ],
+      "docId": 223946327
+    },
+    {
+      "id": "YQ.020",
+      "title": "2.异常",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9e1e28df7552ed6c57948483f1b280ca",
+      "path": [
+        "三角机构",
+        "1.游戏准备"
+      ],
+      "docId": 223946330
+    },
+    {
+      "id": "YQ.021",
+      "title": "3.现实身份",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8ae0d16f5ce381e8b8ad86b15e65efa5",
+      "path": [
+        "三角机构",
+        "1.游戏准备"
+      ],
+      "docId": 223946333
+    },
+    {
+      "id": "YQ.022",
+      "title": "4.职能",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e4b56b29c93748e65aa596ad614466bd",
+      "path": [
+        "三角机构",
+        "1.游戏准备"
+      ],
+      "docId": 223946336
+    },
+    {
+      "id": "YQ.023",
+      "title": "5.入职问卷",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7ae6fab4dc39f5fbb123d9a66253ded9",
+      "path": [
+        "三角机构",
+        "1.游戏准备"
+      ],
+      "docId": 223946341
+    },
+    {
+      "id": "YQ.024",
+      "title": "6.启动流程",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/577285c8d468a1a57690213da06719c1",
+      "path": [
+        "三角机构",
+        "1.游戏准备"
+      ],
+      "docId": 223946343
+    },
+    {
+      "id": "YQ.025",
+      "title": "Absence缺失",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/21df8cc22d86e8319e918c61c06972b4",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946346
+    },
+    {
+      "id": "YQ.026",
+      "title": "Catalogue编目",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8297a30ecfbe08495a3fd2d3f3be543c",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946348
+    },
+    {
+      "id": "YQ.027",
+      "title": "Drain吸允",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b8f231d3f54d50d371954b5ab1da3fa6",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946352
+    },
+    {
+      "id": "YQ.028",
+      "title": "Dream梦境",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/bcbe9c3a53bc057f30a64903c48a9923",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946355
+    },
+    {
+      "id": "YQ.029",
+      "title": "Growth生长",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9343d0cdee32de9efe368a8b5bb7a70d",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946361
+    },
+    {
+      "id": "YQ.030",
+      "title": "GUN枪",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/39a85370bc8761dff7d58c7a30601cbe",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946358
+    },
+    {
+      "id": "YQ.031",
+      "title": "Manifold流形",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/11134dc7061134cadad5ad5fc1500933",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946364
+    },
+    {
+      "id": "YQ.032",
+      "title": "Timepiece时计",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8af76caeb6a2c13cec7f05d715c7f330",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946366
+    },
+    {
+      "id": "YQ.033",
+      "title": "Whisper低语者",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/711185ee4a12809d56370bfb40f6027f",
+      "path": [
+        "三角机构",
+        "2.表",
+        "0.可预测异常"
+      ],
+      "docId": 223946369
+    },
+    {
+      "id": "YQ.034",
+      "title": "连接奖励",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/xz2elab8umt6w2ds",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 243321612
+    },
+    {
+      "id": "YQ.035",
+      "title": "Backbone主心骨",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c7f7d4170f430016566ced8636524d5a",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946371
+    },
+    {
+      "id": "YQ.036",
+      "title": "Caretaker看护人",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/862e325957cb35b0d1a130cfe8b6a1af",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946373
+    },
+    {
+      "id": "YQ.037",
+      "title": "Creature异类",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/600466764b334ce94c04c04105649eed",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946374
+    },
+    {
+      "id": "YQ.038",
+      "title": "Newborn新生者",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/529b1b51d6c36f7ba4223e227562b9ad",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946377
+    },
+    {
+      "id": "YQ.039",
+      "title": "Overbooked卷王",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/92b19d6555cd31870936a905896fc3da",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946379
+    },
+    {
+      "id": "YQ.040",
+      "title": "Pursued被追捕者",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e8749ee2e1d3cefaeb7c78be8e6a3162",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946381
+    },
+    {
+      "id": "YQ.041",
+      "title": "Romantic海王",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1e0a5d00ffc85ed84089c6545afb8622",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946384
+    },
+    {
+      "id": "YQ.042",
+      "title": "Star明星",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/cafbc13bcbd79d8f2dd29f56c1128117",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946385
+    },
+    {
+      "id": "YQ.043",
+      "title": "Struggling负翁",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/36e44636fe267e1dc7480aa67ea54470",
+      "path": [
+        "三角机构",
+        "2.表",
+        "1.现实身份"
+      ],
+      "docId": 223946387
+    },
+    {
+      "id": "YQ.044",
+      "title": "Barista咖啡师",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/01abbd87bf48f878758a3d8d4bf1c794",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946388
+    },
+    {
+      "id": "YQ.045",
+      "title": "CEO首席执行官",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/13ab85054ccaf613d6a9d7bf3e6b9d28",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946392
+    },
+    {
+      "id": "YQ.046",
+      "title": "Clown小丑",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5141ec58e1270a94edc9b36cbcaf83da",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946396
+    },
+    {
+      "id": "YQ.047",
+      "title": "Gravedigger掘墓人",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/2f0cbf9e49547358a1df3facdb7b847b",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946398
+    },
+    {
+      "id": "YQ.048",
+      "title": "Hotline客服",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/15fb7aab7e7cfae43e4ac1f1a1c3fb5a",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946402
+    },
+    {
+      "id": "YQ.049",
+      "title": "Intern实习生",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8a4ef6e3f1006d11e36298bf9feba2fa",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946406
+    },
+    {
+      "id": "YQ.050",
+      "title": "PR公关",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4ad1aa777149dc616113dd2e41b9967e",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946409
+    },
+    {
+      "id": "YQ.051",
+      "title": "R&D研发",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/eac3cf6dd7d1498228f988a02aa9efbc",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946413
+    },
+    {
+      "id": "YQ.052",
+      "title": "Reception前台接待",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3afd19e8a78a3c9121accdb708646e63",
+      "path": [
+        "三角机构",
+        "2.表",
+        "2.职能"
+      ],
+      "docId": 223946415
+    },
+    {
+      "id": "YQ.053",
+      "title": "可购买补给（建议进行过一次游戏后再阅读）",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ae0f98a419de0e4e400b239cf1eed6e3",
+      "path": [
+        "三角机构",
+        "2.表"
+      ],
+      "docId": 223946417
+    },
+    {
+      "id": "YQ.054",
+      "title": "0.创建异常",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a31f0098156ed2d9ce89f15bf25d508f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946420
+    },
+    {
+      "id": "YQ.055",
+      "title": "1.混沌和次级异常",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/bb1131357c7cd37ee55d439bbb2533b3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946424
+    },
+    {
+      "id": "YQ.056",
+      "title": "2.松散端和天气时间",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/43fecd5cdecb4c1227289fa5ef0d8b19",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946429
+    },
+    {
+      "id": "YQ.057",
+      "title": "3.对异常处理方式",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3942ebc7d9b7a2fac05ee57adc239326",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946431
+    },
+    {
+      "id": "YQ.058",
+      "title": "4.善后任务",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ef12a9dcdb868c94609cf5601e0391d6",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946435
+    },
+    {
+      "id": "YQ.059",
+      "title": "5.市场破坏任务",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5d01caa2504598a4105bdaed02a54af2",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946440
+    },
+    {
+      "id": "YQ.060",
+      "title": "6.阵营",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/17893c761cf968658f5da785935ec470",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946441
+    },
+    {
+      "id": "YQ.061",
+      "title": "7.早会",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/175e0d17dc784daf34de2a71d3d31d1f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946444
+    },
+    {
+      "id": "YQ.062",
+      "title": "8.裁决与评估",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5a45e977f61cf6cf622384f44b90dca5",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946448
+    },
+    {
+      "id": "YQ.063",
+      "title": "9.玩家缺席",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/305c4b06418cfaac3dd778ee1078c5b6",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）"
+      ],
+      "docId": 223946452
+    },
+    {
+      "id": "YQ.064",
+      "title": "A2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c2549c81ffd939f548076c60485cb5ba",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946461
+    },
+    {
+      "id": "YQ.065",
+      "title": "A3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8cb7d5facbc854fe8a8fd76834608da3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946464
+    },
+    {
+      "id": "YQ.066",
+      "title": "A4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f39ecd47801a7483127973d5ec677902",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946466
+    },
+    {
+      "id": "YQ.067",
+      "title": "A5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/dd5e28802d03e886b1e2668c46c2688d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946468
+    },
+    {
+      "id": "YQ.068",
+      "title": "A6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a57b31590d2a8da5a8fc0719be0c0d9f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946469
+    },
+    {
+      "id": "YQ.069",
+      "title": "A7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/17a546d5c7d456f414fc5ce94e597f9f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946474
+    },
+    {
+      "id": "YQ.070",
+      "title": "A8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/dc92ba46e24a20323c59955208be2a00",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946476
+    },
+    {
+      "id": "YQ.071",
+      "title": "A9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ef13ae40ac4d6d8648b172449be3d2cc",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946478
+    },
+    {
+      "id": "YQ.072",
+      "title": "A11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f631cae017c5703c69e66771e3fd69f4",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946457
+    },
+    {
+      "id": "YQ.073",
+      "title": "A10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e5a35fd211fe320767e732c95cc085c5",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946456
+    },
+    {
+      "id": "YQ.074",
+      "title": "A12",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/71d826c0b96344686f3157978c51f4b6",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "A"
+      ],
+      "docId": 223946458
+    },
+    {
+      "id": "YQ.075",
+      "title": "B1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/cbb2acfb75d1f068a4751161375c17b3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946480
+    },
+    {
+      "id": "YQ.076",
+      "title": "B2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e79b823fbed70e21346a62d7859d1db0",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946491
+    },
+    {
+      "id": "YQ.077",
+      "title": "B3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f926e8471676b62dd97b7af4109c82f5",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946495
+    },
+    {
+      "id": "YQ.078",
+      "title": "B4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/364342c8b5bfefde512a3680ef9de6af",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946496
+    },
+    {
+      "id": "YQ.079",
+      "title": "B5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c030e6eee7802e7199e271e3b6719642",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946500
+    },
+    {
+      "id": "YQ.080",
+      "title": "B6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/35d205a9a43263ff48454d717be53065",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946503
+    },
+    {
+      "id": "YQ.081",
+      "title": "B7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4c4cbc4f74ef71b84273012e42c7f85a",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946505
+    },
+    {
+      "id": "YQ.082",
+      "title": "B8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4cc5389260fa02d040c1dfed2a2ff4ae",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946508
+    },
+    {
+      "id": "YQ.083",
+      "title": "B9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6d6733b1c75275573d1918a22c42d996",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946510
+    },
+    {
+      "id": "YQ.084",
+      "title": "B10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/dc0a621cbb30bd757ac66e45ac9b1ff4",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946484
+    },
+    {
+      "id": "YQ.085",
+      "title": "B11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/bd6bbaf52491f8952dec60d389ba9ee4",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "B"
+      ],
+      "docId": 223946486
+    },
+    {
+      "id": "YQ.086",
+      "title": "C1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/cc339e60125ef6d5dc9bf71024ad4f1d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946514
+    },
+    {
+      "id": "YQ.087",
+      "title": "C2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3ffcd65176ee343409bf13a5bfde3b94",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946520
+    },
+    {
+      "id": "YQ.088",
+      "title": "C3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/04309ea830fbed2d5536f8127d08be52",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946522
+    },
+    {
+      "id": "YQ.089",
+      "title": "C4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/31d05d3a20befbcd689bdee92253987c",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946524
+    },
+    {
+      "id": "YQ.090",
+      "title": "C5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/44b199feb283fdf8be5cf8355c6deb62",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946525
+    },
+    {
+      "id": "YQ.091",
+      "title": "C6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e7f073612352512dae741a3cc613abb9",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946527
+    },
+    {
+      "id": "YQ.092",
+      "title": "C7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b942403da0572b5671e91840b8f0e897",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946531
+    },
+    {
+      "id": "YQ.093",
+      "title": "C8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/10cec324119787f9c8f59c733d33202e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946533
+    },
+    {
+      "id": "YQ.094",
+      "title": "C9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9f6dad0426df2e4379e8b615b076e835",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946535
+    },
+    {
+      "id": "YQ.095",
+      "title": "C10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1df68432b4e0cd343d9549e81588ae36",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "C"
+      ],
+      "docId": 223946515
+    },
+    {
+      "id": "YQ.096",
+      "title": "D1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7c1bab535f4213ecd6f1443d1d41a6cc",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "D"
+      ],
+      "docId": 223946538
+    },
+    {
+      "id": "YQ.097",
+      "title": "D2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d35f448fb860b773e99c5608431a61de",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "D"
+      ],
+      "docId": 223946540
+    },
+    {
+      "id": "YQ.098",
+      "title": "D3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f43cdb241848eeaaa9bfb0fd7bb08636",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "D"
+      ],
+      "docId": 223946541
+    },
+    {
+      "id": "YQ.099",
+      "title": "D4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/de03003a72c2d2b7546a10cbc450714c",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "D"
+      ],
+      "docId": 223946543
+    },
+    {
+      "id": "YQ.100",
+      "title": "D5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0475fdbcfe1565ca32f9a01d0efe4b65",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "D"
+      ],
+      "docId": 223946545
+    },
+    {
+      "id": "YQ.101",
+      "title": "D6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3729ddb6ac92285c9aba5a51ffd8684f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "D"
+      ],
+      "docId": 223946548
+    },
+    {
+      "id": "YQ.102",
+      "title": "D7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e24f3d23bd0c97ca6ebec047dbdc3bbb",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "D"
+      ],
+      "docId": 223946551
+    },
+    {
+      "id": "YQ.103",
+      "title": "D8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/01d0097ab011043b4c936b423ed3da55",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "D"
+      ],
+      "docId": 223946554
+    },
+    {
+      "id": "YQ.104",
+      "title": "E1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/33ad5807a371d06c6649dc98aa018fe9",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "E"
+      ],
+      "docId": 223946558
+    },
+    {
+      "id": "YQ.105",
+      "title": "E2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7ab75be08b944697882c7a1dd9044485",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "E"
+      ],
+      "docId": 223946560
+    },
+    {
+      "id": "YQ.106",
+      "title": "E3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/06011ca08652583bbf0a1dd6318d335a",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "E"
+      ],
+      "docId": 223946564
+    },
+    {
+      "id": "YQ.107",
+      "title": "F1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c5f0a15904a07e9ca6974adc412f32d2",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946566
+    },
+    {
+      "id": "YQ.108",
+      "title": "F2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d4c6151ac086a5ebcf733e28d4938b00",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946572
+    },
+    {
+      "id": "YQ.109",
+      "title": "F3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ec5403553869210558f44869a49958a1",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946574
+    },
+    {
+      "id": "YQ.110",
+      "title": "F4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8599db51e302197f04f2f49fa717cbbf",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946575
+    },
+    {
+      "id": "YQ.111",
+      "title": "F5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/62b37995d15b1fd92382fa7ffa927d31",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946576
+    },
+    {
+      "id": "YQ.112",
+      "title": "F6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7053aa3328090d8561efaf2116c6f625",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946579
+    },
+    {
+      "id": "YQ.113",
+      "title": "F7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b1db31a512bbcc09604d37ac804d5566",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946583
+    },
+    {
+      "id": "YQ.114",
+      "title": "F8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b4977961555330ace3729e535e0df34d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946585
+    },
+    {
+      "id": "YQ.115",
+      "title": "F9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/65518f316c8eebcc6b15bd4a0cad048c",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946586
+    },
+    {
+      "id": "YQ.116",
+      "title": "F10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/378e6090f6f15dd8e4364558ae0041af",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946567
+    },
+    {
+      "id": "YQ.117",
+      "title": "F11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8d85ae92fe7298d9052fdc0b04e23bda",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "F"
+      ],
+      "docId": 223946569
+    },
+    {
+      "id": "YQ.118",
+      "title": "G1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7d8e5453685cab4c64572daa7d546ded",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946590
+    },
+    {
+      "id": "YQ.119",
+      "title": "G2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/de8c15a44885c6db4465fc2a0a2e28d0",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946593
+    },
+    {
+      "id": "YQ.120",
+      "title": "G3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c243d257ecacf6724bd111a502a6f564",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946595
+    },
+    {
+      "id": "YQ.121",
+      "title": "G4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a399b8d157e6bfda58f63280d1035e82",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946597
+    },
+    {
+      "id": "YQ.122",
+      "title": "G5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c324c5ef42069f3acf3b924c637e9519",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946600
+    },
+    {
+      "id": "YQ.123",
+      "title": "G6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f1a45933af53ae210a40ef7a3b66bd9f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946603
+    },
+    {
+      "id": "YQ.124",
+      "title": "G7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a2e311e6ec9d12d37c2a0b3ec4934aee",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946604
+    },
+    {
+      "id": "YQ.125",
+      "title": "G8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/91cf489d1e3c976572aac580fb895982",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946605
+    },
+    {
+      "id": "YQ.126",
+      "title": "G9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/de479bf1cd7892198e573742072eca96",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "G"
+      ],
+      "docId": 223946607
+    },
+    {
+      "id": "YQ.127",
+      "title": "H1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/12c0b1b9668659b3e90407c1db13855e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "H"
+      ],
+      "docId": 223946610
+    },
+    {
+      "id": "YQ.128",
+      "title": "H2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/223a84baecc03077f01de4853c8c10e7",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "H"
+      ],
+      "docId": 223946613
+    },
+    {
+      "id": "YQ.129",
+      "title": "H3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9161af13abfbe6bcc79bee1f65da52b7",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "H"
+      ],
+      "docId": 223946616
+    },
+    {
+      "id": "YQ.130",
+      "title": "H4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/eb7574e64ed024efeaf5711b29808b74",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "H"
+      ],
+      "docId": 223946618
+    },
+    {
+      "id": "YQ.131",
+      "title": "H5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1fad7670194c16e496a0fd028e874e9f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "H"
+      ],
+      "docId": 223946622
+    },
+    {
+      "id": "YQ.132",
+      "title": "I1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f9bdfe2a0d35422febf9d50a557880e7",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946625
+    },
+    {
+      "id": "YQ.133",
+      "title": "I2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/55d2640d962dfe38d8a63c90c2db9985",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946630
+    },
+    {
+      "id": "YQ.134",
+      "title": "I3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1a7dde9fb379ff4c4bb47fb60e414e19",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946633
+    },
+    {
+      "id": "YQ.135",
+      "title": "I4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4941e3e1a6bd27a9d9fad8487239d7e9",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946635
+    },
+    {
+      "id": "YQ.136",
+      "title": "I5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/fa76bd3101b16517a7b522fc38639f8f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946636
+    },
+    {
+      "id": "YQ.137",
+      "title": "I6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d7db862584e4b19a1c51cf85e17caaf1",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946639
+    },
+    {
+      "id": "YQ.138",
+      "title": "I7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/632164f58c1b229e95cc5684237c7563",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946642
+    },
+    {
+      "id": "YQ.139",
+      "title": "I8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0c8cdb6739fca41470fbc3b6fc7cddb5",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946644
+    },
+    {
+      "id": "YQ.140",
+      "title": "I9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6263c7d02105061fa83d257b46513efa",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946647
+    },
+    {
+      "id": "YQ.141",
+      "title": "I10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/87da07b9c8d9cc48ff4309309ada0bf3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "I"
+      ],
+      "docId": 223946629
+    },
+    {
+      "id": "YQ.142",
+      "title": "J1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7383222a44a4d552acc2b76ac0ee181d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "J"
+      ],
+      "docId": 223946652
+    },
+    {
+      "id": "YQ.143",
+      "title": "J2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ac5d3579098a27af1e36c5818ccac68c",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "J"
+      ],
+      "docId": 223946655
+    },
+    {
+      "id": "YQ.144",
+      "title": "J3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/67700b736d7246d1091c81a54b23a9e8",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "J"
+      ],
+      "docId": 223946658
+    },
+    {
+      "id": "YQ.145",
+      "title": "J4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/064976ad125082df7a7a45cbd9b9f804",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "J"
+      ],
+      "docId": 223946660
+    },
+    {
+      "id": "YQ.146",
+      "title": "J？",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3bca1ccef9dcdc307019dc6f393c7f1b",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "J"
+      ],
+      "docId": 223946662
+    },
+    {
+      "id": "YQ.147",
+      "title": "K1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/63338853e31f41feeb6f80dd73ff6854",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "K"
+      ],
+      "docId": 223946663
+    },
+    {
+      "id": "YQ.148",
+      "title": "L1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3ac50c9ce907d328ff4869e879c53bb1",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946670
+    },
+    {
+      "id": "YQ.149",
+      "title": "L2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e81e5aa6c2226bba6bf046e5392dfc14",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946677
+    },
+    {
+      "id": "YQ.150",
+      "title": "L3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0d14c0c70e3f8ae11c7511731e91b0c0",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946682
+    },
+    {
+      "id": "YQ.151",
+      "title": "L4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6f5aa7cb819959b896badd726d91bddf",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946686
+    },
+    {
+      "id": "YQ.152",
+      "title": "L5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/827aa4a4c83ae98e10b06ff62918f4bd",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946687
+    },
+    {
+      "id": "YQ.153",
+      "title": "L6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/86e93e6fa6639105e654a720fa86bf70",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946692
+    },
+    {
+      "id": "YQ.154",
+      "title": "L7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/72ceac61a01e016ac0162b4be1690391",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946695
+    },
+    {
+      "id": "YQ.155",
+      "title": "L8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8ea4af1f73f76049131a7fd37540eeed",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946697
+    },
+    {
+      "id": "YQ.156",
+      "title": "L9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/20330909379f5667d51a12115510d104",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946699
+    },
+    {
+      "id": "YQ.157",
+      "title": "L10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/56ad1f270274a6f11397c2ee631aaa20",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946673
+    },
+    {
+      "id": "YQ.158",
+      "title": "L11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/66dcf91aaf1337714d3e12f3989b78b1",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "L"
+      ],
+      "docId": 223946675
+    },
+    {
+      "id": "YQ.159",
+      "title": "M1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3c17bb7290cb222b0b1424b0d38b5d5a",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946700
+    },
+    {
+      "id": "YQ.160",
+      "title": "M2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6d72631415c2bca6071ed510d085da8d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946710
+    },
+    {
+      "id": "YQ.161",
+      "title": "M3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/56ee12954fea14ef39e3e16e1499d9ad",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946714
+    },
+    {
+      "id": "YQ.162",
+      "title": "M4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c9a77ff7ddee39b6cad8a3f2c9f35a46",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946718
+    },
+    {
+      "id": "YQ.163",
+      "title": "M5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7b87a901438a1ef981cbb393d3051390",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946721
+    },
+    {
+      "id": "YQ.164",
+      "title": "M6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b6332407e80a07bc61e87f8e3530a21e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946723
+    },
+    {
+      "id": "YQ.165",
+      "title": "M7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3a5d6bfb8978301fb5889c50535fa02f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946728
+    },
+    {
+      "id": "YQ.166",
+      "title": "M8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0079d0670cc0be2784789e2245512b13",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946734
+    },
+    {
+      "id": "YQ.167",
+      "title": "M9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0472d6e704167c9d25b98f36f24379ad",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946735
+    },
+    {
+      "id": "YQ.168",
+      "title": "M10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/42feaaf6259d1e569c33c52817570144",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946702
+    },
+    {
+      "id": "YQ.169",
+      "title": "M11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d6672d0571d727221f96c92e3e74e790",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946704
+    },
+    {
+      "id": "YQ.170",
+      "title": "M12",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/fc2ab6924704ada6fb97e5a29fb393b6",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "M"
+      ],
+      "docId": 223946707
+    },
+    {
+      "id": "YQ.171",
+      "title": "N1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5e363eb1c13bf9f6f27a8fbe9b819137",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "N"
+      ],
+      "docId": 223946737
+    },
+    {
+      "id": "YQ.172",
+      "title": "N2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c08e1d540a928a158be6097bce1f5c24",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "N"
+      ],
+      "docId": 223946738
+    },
+    {
+      "id": "YQ.173",
+      "title": "N3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d096d36fc00d2779b2ce42084707dff3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "N"
+      ],
+      "docId": 223946740
+    },
+    {
+      "id": "YQ.174",
+      "title": "O1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1739a4421d5cdfa30cb96a2808e6fdcf",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "O"
+      ],
+      "docId": 223946742
+    },
+    {
+      "id": "YQ.175",
+      "title": "O2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b3f21cb97d60db64508ed7a1942d8fd8",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "O"
+      ],
+      "docId": 223946744
+    },
+    {
+      "id": "YQ.176",
+      "title": "O3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/348b799757250a10eacb9bb22c1c6b48",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "O"
+      ],
+      "docId": 223946746
+    },
+    {
+      "id": "YQ.177",
+      "title": "O4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3f45e1670f20eb668b19745a7a19f639",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "O"
+      ],
+      "docId": 223946749
+    },
+    {
+      "id": "YQ.178",
+      "title": "O5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/15bfce6310d65809c286514105b0a9ff",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "O"
+      ],
+      "docId": 223946752
+    },
+    {
+      "id": "YQ.179",
+      "title": "O6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6fc3e4a282771a031f309f310d437d7b",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "O"
+      ],
+      "docId": 223946754
+    },
+    {
+      "id": "YQ.180",
+      "title": "O7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/047b3bf31f01a56cd0337932b16505b3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "O"
+      ],
+      "docId": 223946756
+    },
+    {
+      "id": "YQ.181",
+      "title": "O8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b46f7a67ded94be9416a04c4f59dd362",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "O"
+      ],
+      "docId": 223946760
+    },
+    {
+      "id": "YQ.182",
+      "title": "P1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/65390536976282e0e8f73284c85c42fe",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946761
+    },
+    {
+      "id": "YQ.183",
+      "title": "P2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/2a3fcd682dae547dd8a2596cd329a62e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946783
+    },
+    {
+      "id": "YQ.184",
+      "title": "P3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b229a62852f13f5ab46f61cb5186c57f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946784
+    },
+    {
+      "id": "YQ.185",
+      "title": "P4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/11229017dc6d90a9cb43f803cad27b3f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946787
+    },
+    {
+      "id": "YQ.186",
+      "title": "P5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c147a2a3760d8508ead9cf43fc921d9c",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946790
+    },
+    {
+      "id": "YQ.187",
+      "title": "P6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c5175800f46f53fe0a25081bde60014b",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946796
+    },
+    {
+      "id": "YQ.188",
+      "title": "P7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c4fe9928ab21f810551d05366d2a69db",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946798
+    },
+    {
+      "id": "YQ.189",
+      "title": "P8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/395d99a4ebad9b0796a2d2334bfadb74",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946800
+    },
+    {
+      "id": "YQ.190",
+      "title": "P9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b263210d40432d6782d77993ccb797ea",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946801
+    },
+    {
+      "id": "YQ.191",
+      "title": "P10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7a6d6abd4b7aaf02139a90015e643272",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946764
+    },
+    {
+      "id": "YQ.192",
+      "title": "P11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a35c3aa929676467039d3f7ece65e9ba",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946766
+    },
+    {
+      "id": "YQ.193",
+      "title": "P12",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5a2a4f69172e2dc2866259d824ecfdb3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946770
+    },
+    {
+      "id": "YQ.194",
+      "title": "P13",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1415bcfa636158b83dada20a25aec29a",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946774
+    },
+    {
+      "id": "YQ.195",
+      "title": "P14",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/513e1d7a9c5e710534ef615e6b9e1e5b",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "P"
+      ],
+      "docId": 223946779
+    },
+    {
+      "id": "YQ.196",
+      "title": "Q2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0159496486ff69a0faa9e397963805aa",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Q"
+      ],
+      "docId": 223946802
+    },
+    {
+      "id": "YQ.197",
+      "title": "Q3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a51573cb3ac65494fa49dbf9b325d334",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Q"
+      ],
+      "docId": 223946804
+    },
+    {
+      "id": "YQ.198",
+      "title": "R1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1e2501be73c077d820c7f7959736939a",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946811
+    },
+    {
+      "id": "YQ.199",
+      "title": "R2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0caaeb86b6259e60464fd97d9341347e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946827
+    },
+    {
+      "id": "YQ.200",
+      "title": "R3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/529f136b7f648605bd40c1e610db6fa6",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946828
+    },
+    {
+      "id": "YQ.201",
+      "title": "R4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/cd84eb2cf9f59a4c08ade8e6a9b7f53c",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946831
+    },
+    {
+      "id": "YQ.202",
+      "title": "R5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4e34dd8ec9fa8461c7b8bbeaa01f635b",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946836
+    },
+    {
+      "id": "YQ.203",
+      "title": "R6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/882c308e15b9c934ce09b522dad85f4f",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946841
+    },
+    {
+      "id": "YQ.204",
+      "title": "R7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/65a39a3385ba7a047544248bf0795a88",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946848
+    },
+    {
+      "id": "YQ.205",
+      "title": "R8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9a76b96d5209604028240efcdcf5e996",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946850
+    },
+    {
+      "id": "YQ.206",
+      "title": "R9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/02da1d45ec259394f696053a874852d3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946853
+    },
+    {
+      "id": "YQ.207",
+      "title": "R10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1cd6cfdcd4bddfdbdf2244d2b0046ff1",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946815
+    },
+    {
+      "id": "YQ.208",
+      "title": "R11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ae38532c5be1d41c29e6048782f0217a",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946818
+    },
+    {
+      "id": "YQ.209",
+      "title": "R12",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/66e7cd901ef4bb038f745081d925d67e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946819
+    },
+    {
+      "id": "YQ.210",
+      "title": "R13",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3d9ece2e029e519b150675ea861c28c8",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946823
+    },
+    {
+      "id": "YQ.211",
+      "title": "R14",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/071f26d2dee22c0677607b4ec172ad63",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946824
+    },
+    {
+      "id": "YQ.212",
+      "title": "R15",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a0a366d389d9a9808ec50b2627cfafef",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "R"
+      ],
+      "docId": 223946826
+    },
+    {
+      "id": "YQ.213",
+      "title": "S1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5ae68fd2dc91bf842f11daa8398a3e5d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946854
+    },
+    {
+      "id": "YQ.214",
+      "title": "S2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ad6db33d96a394b21e48b8611a885d69",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946891
+    },
+    {
+      "id": "YQ.215",
+      "title": "S3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1890316d9b3ec53c91a2f525fdbacfd5",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946893
+    },
+    {
+      "id": "YQ.216",
+      "title": "S4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6675b3869614f266e213fae263840ab3",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946895
+    },
+    {
+      "id": "YQ.217",
+      "title": "S5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6f1a591dbdcf2b82d6161752f6973770",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946897
+    },
+    {
+      "id": "YQ.218",
+      "title": "S6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8fa25ec2a57f9fac024f566080855e53",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946898
+    },
+    {
+      "id": "YQ.219",
+      "title": "S7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/78b281d18f8dc6a88db909d24ffb0890",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946901
+    },
+    {
+      "id": "YQ.220",
+      "title": "S8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9dd12c0c46c5d7b4acf4ce269bd2458e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946903
+    },
+    {
+      "id": "YQ.221",
+      "title": "S9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a1859c4372279a17384260f47b69427d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946906
+    },
+    {
+      "id": "YQ.222",
+      "title": "S10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/271378e816bff982961b89976ac73e68",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946859
+    },
+    {
+      "id": "YQ.223",
+      "title": "S11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f77b33eed6d250c0bddf9346963c2472",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946861
+    },
+    {
+      "id": "YQ.224",
+      "title": "S12",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f0cd94487b3115898b55246d900ac57a",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946866
+    },
+    {
+      "id": "YQ.225",
+      "title": "S13",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c3983d945bd50a4badd9017297a6f856",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946870
+    },
+    {
+      "id": "YQ.226",
+      "title": "S14",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c6d90eda9ae4a581b3bb2ee009325ee9",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946873
+    },
+    {
+      "id": "YQ.227",
+      "title": "S15",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/bd80461e700b1f4ffd364a80f281aa18",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946877
+    },
+    {
+      "id": "YQ.228",
+      "title": "S16",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/081159e949ec4c8591d250bf6643ec8e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946880
+    },
+    {
+      "id": "YQ.229",
+      "title": "S17",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3a52ed3ffcf66675c464ce0a2f6dff93",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946881
+    },
+    {
+      "id": "YQ.230",
+      "title": "S18",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6961838af2ab79932dd567cb02a2d74d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946887
+    },
+    {
+      "id": "YQ.231",
+      "title": "S19",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1109d1e04ef32d8915afdb4b021fcf20",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "S"
+      ],
+      "docId": 223946888
+    },
+    {
+      "id": "YQ.232",
+      "title": "T1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/84338de9ef71e427673cc15f1e888c6e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "T"
+      ],
+      "docId": 223946909
+    },
+    {
+      "id": "YQ.233",
+      "title": "T2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d98ad88344fc6cc3f323a2a66a4618f1",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "T"
+      ],
+      "docId": 223946911
+    },
+    {
+      "id": "YQ.234",
+      "title": "T3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c69a4e89262168caf7d1cb38f9d8e12b",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "T"
+      ],
+      "docId": 223946912
+    },
+    {
+      "id": "YQ.235",
+      "title": "T4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5e0215cd8a16f6ee556902f9580bee39",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "T"
+      ],
+      "docId": 223946914
+    },
+    {
+      "id": "YQ.236",
+      "title": "T5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/821272e69d0ef3f2460e5e9cfed6c5c2",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "T"
+      ],
+      "docId": 223946916
+    },
+    {
+      "id": "YQ.237",
+      "title": "T6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3e526dbb30fd6ed0b0d415daaa7eaf5e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "T"
+      ],
+      "docId": 223946919
+    },
+    {
+      "id": "YQ.238",
+      "title": "T7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/24f64d4e352d06720a47526165a7a96e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "T"
+      ],
+      "docId": 223946922
+    },
+    {
+      "id": "YQ.239",
+      "title": "T8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0d5c5e9f991cdede1202b0d188dacd18",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "T"
+      ],
+      "docId": 223946923
+    },
+    {
+      "id": "YQ.240",
+      "title": "U1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f469129f4e415d4eac545acee0abf99e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "U"
+      ],
+      "docId": 223946927
+    },
+    {
+      "id": "YQ.241",
+      "title": "U2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/60339c1ced9b1d5cd356da6c09fb2f4b",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "U"
+      ],
+      "docId": 223946928
+    },
+    {
+      "id": "YQ.242",
+      "title": "U3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b0bbb2fd7f7c05180f510e2d52c94a09",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "U"
+      ],
+      "docId": 223946932
+    },
+    {
+      "id": "YQ.243",
+      "title": "U4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9a2fe781e4ffce77f792bb317e5d5c36",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "U"
+      ],
+      "docId": 223946935
+    },
+    {
+      "id": "YQ.244",
+      "title": "V1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0320a4dd82c3845b250a1d22dd8d7a95",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "V"
+      ],
+      "docId": 223946938
+    },
+    {
+      "id": "YQ.245",
+      "title": "V2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1a7c6150220dbfc5173acb27542e8121",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "V"
+      ],
+      "docId": 223946939
+    },
+    {
+      "id": "YQ.246",
+      "title": "W1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f17662c2b4b85e1bcd8ffd51c19e1279",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946942
+    },
+    {
+      "id": "YQ.247",
+      "title": "W2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a82ab93d66336b8220674a36f3253da8",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946951
+    },
+    {
+      "id": "YQ.248",
+      "title": "W3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/00e9a9b9ab1881b1a839e3c6ab1b67ff",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946953
+    },
+    {
+      "id": "YQ.249",
+      "title": "W4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/23ababb43609dd239b214b8b1aa89d79",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946956
+    },
+    {
+      "id": "YQ.250",
+      "title": "W5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/cb3806d867cc6a57f59d42782749cec9",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946958
+    },
+    {
+      "id": "YQ.251",
+      "title": "W6",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/17279adfc2cc90ab9f911c6b5c657219",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946960
+    },
+    {
+      "id": "YQ.252",
+      "title": "W7",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d706e6a6ebb239845b8dfd21e6431e56",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946963
+    },
+    {
+      "id": "YQ.253",
+      "title": "W8",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4c61ecfc385215dc9acac7e0802c6245",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946965
+    },
+    {
+      "id": "YQ.254",
+      "title": "W9",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ac100d3951793722635e2b993e9ebaee",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946968
+    },
+    {
+      "id": "YQ.255",
+      "title": "W10",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ea019d0fe22e2d0c1ad809bfb15d8418",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946945
+    },
+    {
+      "id": "YQ.256",
+      "title": "W11",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/244fe7b810487c3ab90577c63e2ee11a",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "W"
+      ],
+      "docId": 223946948
+    },
+    {
+      "id": "YQ.257",
+      "title": "X1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/198940de513a5489906b157f2cabbe04",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "X"
+      ],
+      "docId": 223946969
+    },
+    {
+      "id": "YQ.258",
+      "title": "X2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ba632ed853a3f92fffd585a44963ecf1",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "X"
+      ],
+      "docId": 223946971
+    },
+    {
+      "id": "YQ.259",
+      "title": "X3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d0fb96da8a6e7ba13748ec74387b19ea",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "X"
+      ],
+      "docId": 223946972
+    },
+    {
+      "id": "YQ.260",
+      "title": "Y1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8596fc75444eecbe3497d6838dbf22c8",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Y"
+      ],
+      "docId": 223946974
+    },
+    {
+      "id": "YQ.261",
+      "title": "Y2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0edf2073cd6ed62e9588b950cddef969",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Y"
+      ],
+      "docId": 223946975
+    },
+    {
+      "id": "YQ.262",
+      "title": "Y3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b9d4a3c2a62fd11883398054daee93e1",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Y"
+      ],
+      "docId": 223946976
+    },
+    {
+      "id": "YQ.263",
+      "title": "Y4",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c6f70b3c793739f9d621df15ed672c1e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Y"
+      ],
+      "docId": 223946979
+    },
+    {
+      "id": "YQ.264",
+      "title": "Y5",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9a95fadfe7e0aa6f7724a115f666bc07",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Y"
+      ],
+      "docId": 223946982
+    },
+    {
+      "id": "YQ.265",
+      "title": "Z1",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9450269507ab1ce4aabcf95a9975ec7d",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Z"
+      ],
+      "docId": 223946985
+    },
+    {
+      "id": "YQ.266",
+      "title": "Z2",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9871da430766fabb2142de164832ff5e",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Z"
+      ],
+      "docId": 223946990
+    },
+    {
+      "id": "YQ.267",
+      "title": "Z3",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5b3f5c97d34a77735217e6d746d8998c",
+      "path": [
+        "三角机构",
+        "3.GM信息（剧透！玩家切勿阅读）",
+        "受限文档（严重剧透！没有指示切勿阅读！）",
+        "Z"
+      ],
+      "docId": 223946993
+    },
+    {
+      "id": "YQ.268",
+      "title": "0.样本任务",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b99ed29d944bf096299006ea20e24763",
+      "path": [
+        "三角机构",
+        "99.模组"
+      ],
+      "docId": 223946994
+    },
+    {
+      "id": "YQ.269",
+      "title": "0.密库系列前言",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c22554fc12da84fcb01164b6df4bd744",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列"
+      ],
+      "docId": 223946997
+    },
+    {
+      "id": "YQ.270",
+      "title": "1.完成密库系列奖励",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/97048dc207a4cef13157d0fb6110e2d1",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列"
+      ],
+      "docId": 223946999
+    },
+    {
+      "id": "YQ.271",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ea0ecb6f97c87d99e806d8a28e629ccc",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947005
+    },
+    {
+      "id": "YQ.272",
+      "title": "1.异常档案",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c2f1b1fed39c8865f1ee6a34923163ff",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947006
+    },
+    {
+      "id": "YQ.273",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/456c0d19c5a00b4c9253449b4bb37d69",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947008
+    },
+    {
+      "id": "YQ.274",
+      "title": "3.混沌效果",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/23da15c5316dd6ef9b7f1590d781a681",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947010
+    },
+    {
+      "id": "YQ.275",
+      "title": "4.调查-研发部前",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d6dd6f0af7f7ff8617a54edf8de0662b",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947012
+    },
+    {
+      "id": "YQ.276",
+      "title": "5.调查-研发部",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/2fb865661a7054d94052db4a46a235b0",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947014
+    },
+    {
+      "id": "YQ.277",
+      "title": "6.遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c61d236c1a330d056c1baa75e3b6d432",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947018
+    },
+    {
+      "id": "YQ.278",
+      "title": "7.事后影响",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/581e5286d6925101afc7a7f0a289f3e7",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947021
+    },
+    {
+      "id": "YQ.279",
+      "title": "8.独特补给和能力",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1d5a0a74b4dd1b7920f146e70244a54e",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "1.不老泉"
+      ],
+      "docId": 223947022
+    },
+    {
+      "id": "YQ.280",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/68e6db3575466e460b99fe7564fe4d49",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215578
+    },
+    {
+      "id": "YQ.281",
+      "title": "1.异常档案",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/893fc3a8682d9bf941b75c1c26666c91",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215584
+    },
+    {
+      "id": "YQ.282",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1e3e41b05c00af2330ba02ecc871d928",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215597
+    },
+    {
+      "id": "YQ.283",
+      "title": "3.混沌效果",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e42350799ada0c89aa8129d2049c0cda",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215607
+    },
+    {
+      "id": "YQ.284",
+      "title": "4.调查-卡迪角",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3bf28a595b0815140f34f64da02213ec",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215610
+    },
+    {
+      "id": "YQ.285",
+      "title": "5.调查-双杰酒馆",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6f433d8905de4440c9f5cd7c66cc9632",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215613
+    },
+    {
+      "id": "YQ.286",
+      "title": "6.调查-洗衣游艺馆",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/057ae9211fa1ba40d89c77f0a7149032",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215619
+    },
+    {
+      "id": "YQ.287",
+      "title": "7.调查-失落的艺术",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/35562d12e02d1410418b1bcf4f5e8ec1",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215629
+    },
+    {
+      "id": "YQ.288",
+      "title": "8.调查-227 阿什兰大道",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/563a7daa65c83f7e901ce79f3768439a",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215635
+    },
+    {
+      "id": "YQ.289",
+      "title": "9.遭遇-遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/40dc4f9f639b73456a17ea83b6f172ab",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215639
+    },
+    {
+      "id": "YQ.290",
+      "title": "10.独特补给和能力",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6f2853dfcc5dcb681349b426d7059810",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "2.死寂"
+      ],
+      "docId": 242215588
+    },
+    {
+      "id": "YQ.291",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ed487f017eecb5daf755478ba2aab07b",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947176
+    },
+    {
+      "id": "YQ.292",
+      "title": "1.异常档案",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/59bb6bf603c781c3dc194dad07adac6f",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947179
+    },
+    {
+      "id": "YQ.293",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6310ec8aed012b0c3bbc09631218e370",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947198
+    },
+    {
+      "id": "YQ.294",
+      "title": "3.混沌效果",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/34766d2a5d37a9b0217659fc14b00c08",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947200
+    },
+    {
+      "id": "YQ.295",
+      "title": "4.调查-前往黑福德县",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d2842f782d8f52b610bc1669f864d9a1",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947203
+    },
+    {
+      "id": "YQ.296",
+      "title": "5.调查-哈特汽车旅馆",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1840763bd8b456ec8cb891da431278b7",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947204
+    },
+    {
+      "id": "YQ.297",
+      "title": "6.调查警察检查站",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/02172d59d2efe5f6e80e24bccca61cbc",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947207
+    },
+    {
+      "id": "YQ.298",
+      "title": "7.调查-海尔农场",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/83d5c5cf2f70703567d308b0bd98a197",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947210
+    },
+    {
+      "id": "YQ.299",
+      "title": "8.调查-谷仓",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/cc269df5123933627d19441693f15808",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947211
+    },
+    {
+      "id": "YQ.300",
+      "title": "9.调查-粮仓",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9b1cd84e0e5aaff136879c5380919af0",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947214
+    },
+    {
+      "id": "YQ.301",
+      "title": "10.调查-农舍",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ec2c3c033840c597ef7ef26e2a60fae8",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947184
+    },
+    {
+      "id": "YQ.302",
+      "title": "11.调查-阁楼",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/48224efe245d2a6886480687f05de536",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947186
+    },
+    {
+      "id": "YQ.303",
+      "title": "12.遭遇-游戏世界",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4bbea1b41a8d315d500db714de471750",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947191
+    },
+    {
+      "id": "YQ.304",
+      "title": "13.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/973cc8ff684d485dbff24f7c4bf62f18",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947192
+    },
+    {
+      "id": "YQ.305",
+      "title": "14.独特补给和能力",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b1ca411ce3c63312c03d3f59254ca25c",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "3.内存倾泻"
+      ],
+      "docId": 223947194
+    },
+    {
+      "id": "YQ.306",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3b4c7905eb423ba96591a087e975c9f4",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947216
+    },
+    {
+      "id": "YQ.307",
+      "title": "1.异常档案",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/01e6eb8a45cc04f93fc4edca87df9e30",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947220
+    },
+    {
+      "id": "YQ.308",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1a2513d532e864eceb9ddf0eeeb8258e",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947232
+    },
+    {
+      "id": "YQ.309",
+      "title": "3.混沌效果",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/2cbb7b414cb052a34b8f3422800dd14c",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947234
+    },
+    {
+      "id": "YQ.310",
+      "title": "4.调查-市政厅",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/bc20965f2b4b751398d0b3136514e906",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947239
+    },
+    {
+      "id": "YQ.311",
+      "title": "5.调查-巴克斯特总部",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c2734dbac1bc72224f9dd96b090f1863",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947242
+    },
+    {
+      "id": "YQ.312",
+      "title": "6.调查-大厅区域",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ddc054c9af730e70490375322d8cbc2d",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947244
+    },
+    {
+      "id": "YQ.313",
+      "title": "7.调查-长廊区域",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d8a7ddcc9d5fd5a0a4478c4ea3aad151",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947246
+    },
+    {
+      "id": "YQ.314",
+      "title": "8.调查-后续调查地点",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4a088177b59ee0150af8966ba80fafef",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947247
+    },
+    {
+      "id": "YQ.315",
+      "title": "9.调查-美食长廊",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b2c16bc3e21f28db7308dc1bca9680c0",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947248
+    },
+    {
+      "id": "YQ.316",
+      "title": "10.调查-丧巴罗内部",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/633b1fc8223f0203099d65f12c60ab10",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947224
+    },
+    {
+      "id": "YQ.317",
+      "title": "11.遭遇-订单准备中",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a05ffb2a7138b98c4bd2c384b50870a6",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947226
+    },
+    {
+      "id": "YQ.318",
+      "title": "12.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8e1bd3a883acbf6f1d6502e1760075e7",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947230
+    },
+    {
+      "id": "YQ.319",
+      "title": "13.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/993c172df9eca42a94bda96d48a71ef6",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "4.丧巴罗"
+      ],
+      "docId": 223947231
+    },
+    {
+      "id": "YQ.320",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/aff4201aea2de7c89ff2b5d4684cfec9",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947251
+    },
+    {
+      "id": "YQ.321",
+      "title": "1.异常档案",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8b50d2467f6ce08386db868edc597f7c",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947255
+    },
+    {
+      "id": "YQ.322",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ec57e65b6a2b2b5a0b5528734cfa09b3",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947258
+    },
+    {
+      "id": "YQ.323",
+      "title": "3.混沌效果",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/881123d938762f6fc16b65968e73b314",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947260
+    },
+    {
+      "id": "YQ.324",
+      "title": "4.调查-Sycamore Heights郊区住宅区",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5b485da105ce9d019ef6c4dce7038679",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947262
+    },
+    {
+      "id": "YQ.325",
+      "title": "5.调查-1063 Bower St.",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/da2afb1580f7051eb6ee9b92284bf8b6",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947265
+    },
+    {
+      "id": "YQ.326",
+      "title": "6.遭遇-地下室",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8598c6ca6aa7bbd21b030a52132e753e",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947268
+    },
+    {
+      "id": "YQ.327",
+      "title": "7.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/194d058d513589270e98e8879ab0a02c",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947273
+    },
+    {
+      "id": "YQ.328",
+      "title": "8.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9202d699dee0eef79c8f5425c2e0f243",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "5.鲍尔街"
+      ],
+      "docId": 223947274
+    },
+    {
+      "id": "YQ.329",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c2dff92a41336b6df929c885f49c030b",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947277
+    },
+    {
+      "id": "YQ.330",
+      "title": "1.异常信息",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c71654e094374e4b514014b7f7cd2856",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947279
+    },
+    {
+      "id": "YQ.331",
+      "title": "2.前期调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1b402428fda3cbc51d6129143ce58cab",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947286
+    },
+    {
+      "id": "YQ.332",
+      "title": "3.混沌",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0c6dafedb541e4fe87edd4d477bdbe12",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947289
+    },
+    {
+      "id": "YQ.333",
+      "title": "4.调查-商业区",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/2034cc4d405bc775ca38c1076813d3f0",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947292
+    },
+    {
+      "id": "YQ.334",
+      "title": "5.调查-戴安娜·阿尔瓦雷斯的循环空间",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/30d405526af7bdb91b592e235ef05cf5",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947295
+    },
+    {
+      "id": "YQ.335",
+      "title": "6.调查-埃里克·莫纳汉的循环空间",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8dc7f4dbd2731845a9e1b3a060d60ebd",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947298
+    },
+    {
+      "id": "YQ.336",
+      "title": "7.调查-英迪拉·罗伊的循环空间",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e9e5fe849a612849cf78b7cace464e46",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947301
+    },
+    {
+      "id": "YQ.337",
+      "title": "8.调查-特工的循环空间",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/f05e38d155e2b094f78021455136fa30",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947306
+    },
+    {
+      "id": "YQ.338",
+      "title": "9.遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/17f7677c95b54473940ac0d8632ae8bb",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947310
+    },
+    {
+      "id": "YQ.339",
+      "title": "10.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/fe6e45f8376164c261fcf005b658e5ea",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947280
+    },
+    {
+      "id": "YQ.340",
+      "title": "11.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8767bc0d5bf2609d3eab8c2e8fe65685",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "6.交通豕"
+      ],
+      "docId": 223947282
+    },
+    {
+      "id": "YQ.341",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d43cad75f7c425a100e2a11def6b285d",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "7.空洞西装"
+      ],
+      "docId": 223947312
+    },
+    {
+      "id": "YQ.342",
+      "title": "1.异常信息",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/1757c028cb06dd8f9c779021a316f06a",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "7.空洞西装"
+      ],
+      "docId": 223947314
+    },
+    {
+      "id": "YQ.343",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9970497dd475861647f2d65a72c214c8",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "7.空洞西装"
+      ],
+      "docId": 223947316
+    },
+    {
+      "id": "YQ.344",
+      "title": "3.混沌",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/236590909bce3a921a63d9c620a2663e",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "7.空洞西装"
+      ],
+      "docId": 223947317
+    },
+    {
+      "id": "YQ.345",
+      "title": "4.调查-周边商品储藏室",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9eb353fab832c270e9b91113dfcb14f7",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "7.空洞西装"
+      ],
+      "docId": 223947320
+    },
+    {
+      "id": "YQ.346",
+      "title": "5.遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/fd4716ebb895b14029de7490c53180ea",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "7.空洞西装"
+      ],
+      "docId": 223947322
+    },
+    {
+      "id": "YQ.347",
+      "title": "6.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e7a867fcdc4682d5d8286b1511023ee5",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "7.空洞西装"
+      ],
+      "docId": 223947323
+    },
+    {
+      "id": "YQ.348",
+      "title": "7.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/08e033b86a7cf6da09bef32d133d0795",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "7.空洞西装"
+      ],
+      "docId": 223947325
+    },
+    {
+      "id": "YQ.349",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/619fe593e9365e15d1ac0ec02b20ceb3",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947329
+    },
+    {
+      "id": "YQ.350",
+      "title": "1.异常档案",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/6188873da56419a83428664befae1765",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947330
+    },
+    {
+      "id": "YQ.351",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8fbc812b021045a89d98eae0bec05428",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947338
+    },
+    {
+      "id": "YQ.352",
+      "title": "3.混沌",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e5faf4ec4f78b1f1477b96c8662a42e7",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947340
+    },
+    {
+      "id": "YQ.353",
+      "title": "4.调查-动物控制中心",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a2a17746cecf361bb418f1420eae5614",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947342
+    },
+    {
+      "id": "YQ.354",
+      "title": "5.调查-松林路中学",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9cf9d06e0c5dba40d13bf489a49a9691",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947345
+    },
+    {
+      "id": "YQ.355",
+      "title": "6.调查-布鲁尔家",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/49280f879cad757fc355ea490c03c94c",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947350
+    },
+    {
+      "id": "YQ.356",
+      "title": "7.调查-狗公园的恐慌！",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c5f809ee56d409b23bad44265c89c33f",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947353
+    },
+    {
+      "id": "YQ.357",
+      "title": "8.调查-松树林",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d1cfe0c7d94295bfc9c8ca55f91f263f",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947354
+    },
+    {
+      "id": "YQ.358",
+      "title": "9.遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b79ae2355d7acce941d701db85eacdf2",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947357
+    },
+    {
+      "id": "YQ.359",
+      "title": "10.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/0490c8cdd47955648e1ba3452a846705",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947334
+    },
+    {
+      "id": "YQ.360",
+      "title": "11.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/daa8f77d515e4a62edd1467df27e3e39",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "8.怪狗"
+      ],
+      "docId": 223947336
+    },
+    {
+      "id": "YQ.361",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/10d4ef821e85e0f21e70959572c252e2",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947361
+    },
+    {
+      "id": "YQ.362",
+      "title": "1.异常信息",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/81ff17d2e427100413f17f3a906bce3e",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947363
+    },
+    {
+      "id": "YQ.363",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/2662024154d461af92bacd15a21dbd57",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947382
+    },
+    {
+      "id": "YQ.364",
+      "title": "3.混沌",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/408e771f9a5c861124e143ac21f4aef6",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947386
+    },
+    {
+      "id": "YQ.365",
+      "title": "4.调查-抵达公园",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/274d9cbc88a2222f14eb8223f1f310e5",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947388
+    },
+    {
+      "id": "YQ.366",
+      "title": "5.调查-公园内",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a93d151bff2b808b38787fa88a7def15",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947389
+    },
+    {
+      "id": "YQ.367",
+      "title": "6.调查-脉冲港",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7bf646b1ded704b9fd418d0806c854d3",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947394
+    },
+    {
+      "id": "YQ.368",
+      "title": "7.调查-船员区域",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/06d7b32bba0345d3f6f21531baaded4f",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947396
+    },
+    {
+      "id": "YQ.369",
+      "title": "8.调查-天蓝站",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a368b2468f361d2932dc63c8d5b90c24",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947400
+    },
+    {
+      "id": "YQ.370",
+      "title": "9.调查-金日星系",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ec8180caef68c79dd1a2090741c3d0b0",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947402
+    },
+    {
+      "id": "YQ.371",
+      "title": "10.调查-泰坦湾",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4149ac8f0bb8a4b74bfaae64f724adf2",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947366
+    },
+    {
+      "id": "YQ.372",
+      "title": "11.神秘地点",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c68ecfabc1c681fbf8a707df017f93ff",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947369
+    },
+    {
+      "id": "YQ.373",
+      "title": "12.遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d1f1f7bfdf13bc800467caa636349a21",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947373
+    },
+    {
+      "id": "YQ.374",
+      "title": "13.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9f00c2c1e41095013b32e3fb4fa5c4bc",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947377
+    },
+    {
+      "id": "YQ.375",
+      "title": "14.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/a866db199b7c86bd8e8eaca6559f7613",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "9.普罗维登斯星"
+      ],
+      "docId": 223947381
+    },
+    {
+      "id": "YQ.376",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ac6632d411422b7080df1f6734059d40",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947024
+    },
+    {
+      "id": "YQ.377",
+      "title": "1.异常档案",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/b4713866219fe062aeef2846450ae051",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947027
+    },
+    {
+      "id": "YQ.378",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e4ca6609d8ddd04e6fd3c616c0c6377b",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947029
+    },
+    {
+      "id": "YQ.379",
+      "title": "3.混沌",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/aad202ac5977ddc08a1899d168605b5f",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947034
+    },
+    {
+      "id": "YQ.380",
+      "title": "4.调查-格伦特利庄园",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/479aadb3b263d93019ab69a01f264350",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947038
+    },
+    {
+      "id": "YQ.381",
+      "title": "5.调查-背后中刀",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/026a7c5db9fd10acac3bc89295ec7ab9",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947040
+    },
+    {
+      "id": "YQ.382",
+      "title": "6.遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/fe3575b2a7dcf1268a6e112feade9490",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947043
+    },
+    {
+      "id": "YQ.383",
+      "title": "7.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/72080ade178fdfcd2c8d9bf96e3eae6e",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947047
+    },
+    {
+      "id": "YQ.384",
+      "title": "8.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/2786fd8fad84ee9e65653f2f9279ae9d",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "10.格伦特利庄园的谋杀"
+      ],
+      "docId": 223947049
+    },
+    {
+      "id": "YQ.385",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/502f10bb20cd2c7688eb2441a7f58a78",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947051
+    },
+    {
+      "id": "YQ.386",
+      "title": "1.异常信息",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8d15ce5ca367c3607a657bb1fc8f73ab",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947052
+    },
+    {
+      "id": "YQ.387",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/8612a37ba5863575b0211a557daf182a",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947063
+    },
+    {
+      "id": "YQ.388",
+      "title": "3.混沌",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d123da16fbe5428e053c8c28d4b15ef1",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947067
+    },
+    {
+      "id": "YQ.389",
+      "title": "4.调查-布福德环线车站",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c2f8cb7eaec0f6f0937702be316f861e",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947068
+    },
+    {
+      "id": "YQ.390",
+      "title": "5.调查-次级现实",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/25cbb4bada59c7c51ac5adf14c343830",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947071
+    },
+    {
+      "id": "YQ.391",
+      "title": "6.调查-第二层：贾哈纳维·雷迪",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9296f137b128568f5f94b073f6e8584a",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947073
+    },
+    {
+      "id": "YQ.392",
+      "title": "7.调查-第 3、5、7+ 层：特工们",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/bfa0a794697cc5c920c643b2206df69f",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947075
+    },
+    {
+      "id": "YQ.393",
+      "title": "8.调查-第四层：贾冯·戴维斯",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/65a8888b30cadaa83d0257d0bff2427c",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947078
+    },
+    {
+      "id": "YQ.394",
+      "title": "9.调查-第6层：鼠之维度",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/39d47fc89476757879d03178367d0f43",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947084
+    },
+    {
+      "id": "YQ.395",
+      "title": "10.遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/7ecffda9e0e598ac2b7b066600e98a11",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947055
+    },
+    {
+      "id": "YQ.396",
+      "title": "11.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/47efd2a19fa003e5742933c76d5ab4ca",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947059
+    },
+    {
+      "id": "YQ.397",
+      "title": "12.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/c1a18ac146aa861b6506376adb4f371d",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "11.全都怪火车"
+      ],
+      "docId": 223947062
+    },
+    {
+      "id": "YQ.398",
+      "title": "0.氛围",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/e903d4856e7849a4ed0f73187128e62b",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947088
+    },
+    {
+      "id": "YQ.399",
+      "title": "1.异常信息",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4245b80f472f9b00db68bf8ed4232f46",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947092
+    },
+    {
+      "id": "YQ.400",
+      "title": "2.事前调查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/4e5911a51a4fa59a0d5f40ac1a02c85e",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947105
+    },
+    {
+      "id": "YQ.401",
+      "title": "3.混沌",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/be670a32e94362c3204f8eb188b51b49",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947108
+    },
+    {
+      "id": "YQ.402",
+      "title": "4.调查-卡斯·吉尔莫尔",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/83ef97a60918e010de7edfa6cc11bede",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947114
+    },
+    {
+      "id": "YQ.403",
+      "title": "5.调查-加布里埃尔",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/91d2f91381911794531401b762cb654c",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947116
+    },
+    {
+      "id": "YQ.404",
+      "title": "6.调查-朱莉·贝内特",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/9dab66331adcd591b79d270b57040aea",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947119
+    },
+    {
+      "id": "YQ.405",
+      "title": "7.调查-找到并加入派对",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3166d018d936836473a8a760012499b3",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947123
+    },
+    {
+      "id": "YQ.406",
+      "title": "8.调查-探索派对",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/299d5515c32af3c3db64a138a718806f",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947125
+    },
+    {
+      "id": "YQ.407",
+      "title": "9.遭遇",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/d5956fd29f94cd3e695f4e7acf1e95fe",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947127
+    },
+    {
+      "id": "YQ.408",
+      "title": "10.余波",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/5fd44a192d27f78dde16507f397e3acd",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947094
+    },
+    {
+      "id": "YQ.409",
+      "title": "11.特殊补给",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/244a8598b17e514432eb2e867b787313",
+      "path": [
+        "三角机构",
+        "99.模组",
+        "密库系列",
+        "12.鼻子俯冲"
+      ],
+      "docId": 223947100
+    },
+    {
+      "id": "YQ.410",
+      "title": "投骰速查",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ikwrzw7fm794qw5x",
+      "path": [
+        "三角机构",
+        "100.可打印文档"
+      ],
+      "docId": 231322571,
+      "visibility": "public",
+      "category": "print",
+      "permissionNote": "玩家用投骰速查与空白角色、能力补给、关系、任务报告表；正文保留原站图片链接。"
+    },
+    {
+      "id": "YQ.411",
+      "title": "角色卡（双面）",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/qxga7l0timlhxo33",
+      "path": [
+        "三角机构",
+        "100.可打印文档"
+      ],
+      "docId": 230813537,
+      "visibility": "public",
+      "category": "print",
+      "permissionNote": "玩家用投骰速查与空白角色、能力补给、关系、任务报告表；正文保留原站图片链接。"
+    },
+    {
+      "id": "YQ.412",
+      "title": "能力和补给（双面）",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/ic3704hw2elbgny2",
+      "path": [
+        "三角机构",
+        "100.可打印文档"
+      ],
+      "docId": 230813789,
+      "visibility": "public",
+      "category": "print",
+      "permissionNote": "玩家用投骰速查与空白角色、能力补给、关系、任务报告表；正文保留原站图片链接。"
+    },
+    {
+      "id": "YQ.413",
+      "title": "关系表（双面）",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/fc7we4zgp7q12uso",
+      "path": [
+        "三角机构",
+        "100.可打印文档"
+      ],
+      "docId": 230813933,
+      "visibility": "public",
+      "category": "print",
+      "permissionNote": "玩家用投骰速查与空白角色、能力补给、关系、任务报告表；正文保留原站图片链接。"
+    },
+    {
+      "id": "YQ.414",
+      "title": "任务报告表",
+      "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/mff0b2p2fxfr90dr",
+      "path": [
+        "三角机构",
+        "100.可打印文档"
+      ],
+      "docId": 231412624,
+      "visibility": "public",
+      "category": "print",
+      "permissionNote": "玩家用投骰速查与空白角色、能力补给、关系、任务报告表；正文保留原站图片链接。"
+    }
+  ]
+}

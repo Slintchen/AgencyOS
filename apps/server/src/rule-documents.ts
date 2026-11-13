@@ -5,10 +5,11 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { ApiError, type AuthUser, type CharacterDoc } from './domain.js';
+import { loadYuqueArchiveData, type ArchiveSourceInfo } from './archives.js';
 
 type Track = 'competency'|'reality'|'anomaly';
 type Unit = {id:string;book:string;code:string|null;title:string;original_source:string;line_start:number;line_end:number;printed_pages:string|null};
-type RuleDocument = {_id:string;title:string;sourceCommit:string;sections:{sourceId:string;printedPages:string|null;markdown:string}[]};
+type RuleDocument = {_id:string;title:string;sourceCommit:string|null;sourceInfo?:ArchiveSourceInfo;sections:{sourceId:string;printedPages:string|null;markdown:string}[]};
 const trackNames:Record<Track,string>={competency:'公司职能',reality:'现实身份',anomaly:'异常共鸣'};
 const rootFile=(relative:string)=>fileURLToPath(new URL('../../../'+relative,import.meta.url));
 const codeSchema=z.string().regex(/^[A-Z]\d{1,2}$/);
@@ -43,6 +44,11 @@ export async function createRuleDocuments(db:Db){
     imported.set(u.code,doc);
   }
   for(const code of ['A1',...Object.values(tracks).flatMap(t=>Object.values(t))])if(!imported.has(code))throw new Error('Missing track document '+code);
+  const yuque=await loadYuqueArchiveData();
+  for(const doc of yuque.records){
+    if(!doc.code||!imported.has(doc.code))continue;
+    imported.set(doc.code,{_id:doc.code,title:doc.title,sourceCommit:null,sourceInfo:doc.sourceInfo,sections:[{sourceId:doc.id,printedPages:null,markdown:doc.markdown}]});
+  }
   const collection=db.collection<RuleDocument>('ruleDocuments');
   await collection.bulkWrite([...imported.values()].map(doc=>({replaceOne:{filter:{_id:doc._id},replacement:doc,upsert:true}})));
   const valid=(codes:string[])=>[...new Set(codes.filter(c=>imported.has(c)))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
@@ -84,7 +90,7 @@ export async function createRuleDocuments(db:Db){
     app.get('/api/v1/documents/:code',async req=>{
       const {code}=z.object({code:codeSchema}).parse(req.params);
       if(req.user.role!=='gm'&&!currentCodes(await ensureCard(req.user)).includes(code))throw new ApiError(403,'DOCUMENT_LOCKED','该文档尚未解锁。请按成长轨道或由总经理核定的授权阅读。');
-      const doc=await collection.findOne({_id:code,sourceCommit:index.commit},{projection:{_id:0,title:1,sourceCommit:1,sections:1}});
+      const doc=imported.has(code)?await collection.findOne({_id:code,sourceCommit:imported.get(code)!.sourceCommit},{projection:{_id:0,title:1,sourceCommit:1,sourceInfo:1,sections:1}}):null;
       if(!doc)throw new ApiError(404,'DOCUMENT_NOT_FOUND','未找到该文档。');
       return{data:{code,...doc}};
     });
@@ -92,7 +98,7 @@ export async function createRuleDocuments(db:Db){
       if(req.user.role!=='player')throw new ApiError(403,'PLAYER_REQUIRED','总经理可直接预览文档。');
       const {code}=z.object({code:codeSchema}).parse(req.params);
       const {operationId,expectedCount}=z.object({operationId:z.string().uuid(),expectedCount:z.number().int().min(0)}).strict().parse(req.body);
-      const doc=await collection.findOne({_id:code,sourceCommit:index.commit},{projection:{_id:0,title:1,sourceCommit:1,sections:1}});
+      const doc=imported.has(code)?await collection.findOne({_id:code,sourceCommit:imported.get(code)!.sourceCommit},{projection:{_id:0,title:1,sourceCommit:1,sourceInfo:1,sections:1}}):null;
       if(!doc)throw new ApiError(404,'DOCUMENT_NOT_FOUND','未找到该文档。');
       for(let attempt=0;attempt<10;attempt++){
         const card=await ensureCard(req.user);
@@ -108,5 +114,5 @@ export async function createRuleDocuments(db:Db){
       throw new ApiError(409,'VERSION_CONFLICT','档案正在更新，请重试本次调阅。');
     });
   }
-  return{nextCodes,registerRoutes};
+  return{nextCodes,registerRoutes,getUnlockedCodes:currentCodes};
 }

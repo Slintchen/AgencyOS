@@ -1,0 +1,856 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "title": "小侠翻译的跑团规则 · 三角机构",
+    "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/86720628724adf022478010a56b00b7d"
+  },
+  "policy": "独立条目标题优先；来源内不一致译名保留为别名。原始译稿、规则数值、数据库英文 ID 与历史快照不改。",
+  "terms": [
+    {
+      "id": "role.gm",
+      "label": "总经理",
+      "aliases": [
+        "指挥官",
+        "GM",
+        "General Manager"
+      ],
+      "sourceIds": [
+        "YQ.001",
+        "YQ.015",
+        "YQ.017"
+      ],
+      "note": "同一译本兼用指挥官与总经理；保留本项目总经理（GM）的机构职称，指挥官可用于搜索。"
+    },
+    {
+      "id": "purpose.ask_the_agency",
+      "label": "现实改写请求",
+      "aliases": [
+        "请求机构",
+        "请求机构协助",
+        "现实修改请求",
+        "Ask the Agency",
+        "Reality Alteration Request"
+      ],
+      "sourceIds": [
+        "YQ.010"
+      ]
+    },
+    {
+      "id": "mission.disruption",
+      "label": "市场破坏",
+      "aliases": [
+        "市场扰动",
+        "市场破坏任务",
+        "Market Disruption"
+      ],
+      "sourceIds": [
+        "YQ.004"
+      ]
+    },
+    {
+      "id": "award.mission_superlatives",
+      "label": "最佳表现奖",
+      "aliases": [
+        "任务评优",
+        "Mission Superlatives"
+      ],
+      "sourceIds": [
+        "YQ.017"
+      ]
+    },
+    {
+      "id": "award.probation",
+      "label": "观察期",
+      "aliases": [
+        "留用察看",
+        "试用期观察",
+        "Probation"
+      ],
+      "sourceIds": [
+        "YQ.017"
+      ]
+    },
+    {
+      "id": "award.participation",
+      "label": "参与者",
+      "aliases": [
+        "参与奖",
+        "参与奖励",
+        "Participation"
+      ],
+      "sourceIds": [
+        "YQ.017"
+      ]
+    },
+    {
+      "id": "award.mvp",
+      "label": "任务 MVP",
+      "aliases": [
+        "任务MVP",
+        "Mission MVP"
+      ],
+      "sourceIds": [
+        "YQ.017"
+      ]
+    },
+    {
+      "id": "resource.qa",
+      "label": "素质保证（QA）",
+      "aliases": [
+        "素质保证",
+        "Quality Assurances",
+        "Quality Assurance",
+        "QA",
+        "QAs"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "resource.commendation",
+      "label": "嘉奖",
+      "aliases": [
+        "Commendations",
+        "Commendation"
+      ],
+      "sourceIds": [
+        "YQ.003"
+      ]
+    },
+    {
+      "id": "resource.demerit",
+      "label": "处分",
+      "aliases": [
+        "违规处分",
+        "Demerits",
+        "Demerit"
+      ],
+      "sourceIds": [
+        "YQ.003"
+      ]
+    },
+    {
+      "id": "resource.burnout",
+      "label": "力竭",
+      "aliases": [
+        "Burnout"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "term.triscendence",
+      "label": "三重升华",
+      "aliases": [
+        "Triscendence"
+      ],
+      "sourceIds": [
+        "YQ.009"
+      ]
+    },
+    {
+      "id": "term.playwall",
+      "label": "受限文档",
+      "aliases": [
+        "付费墙文档",
+        "Playwall",
+        "Playwalled Documents"
+      ],
+      "sourceIds": [
+        "YQ.015"
+      ],
+      "note": "公开规则使用“付费墙文档”，目录分组称“受限文档”；界面沿用受限文档，原文不改。"
+    },
+    {
+      "id": "quality.attentiveness",
+      "label": "缜密",
+      "aliases": [
+        "Attentiveness"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "quality.duplicity",
+      "label": "欺瞒",
+      "aliases": [
+        "Duplicity"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "quality.dynamism",
+      "label": "活力",
+      "aliases": [
+        "Dynamism"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "quality.empathy",
+      "label": "共情",
+      "aliases": [
+        "Empathy"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "quality.initiative",
+      "label": "主动",
+      "aliases": [
+        "Initiative"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "quality.persistence",
+      "label": "坚持",
+      "aliases": [
+        "Persistence"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "quality.presence",
+      "label": "气质",
+      "aliases": [
+        "Presence"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "quality.professionalism",
+      "label": "专业",
+      "aliases": [
+        "Professionalism"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "quality.subtlety",
+      "label": "低调",
+      "aliases": [
+        "Subtlety"
+      ],
+      "sourceIds": [
+        "YQ.008"
+      ]
+    },
+    {
+      "id": "anomaly.whisper",
+      "label": "低语者",
+      "aliases": [
+        "低语",
+        "Whisper"
+      ],
+      "sourceIds": [
+        "YQ.033"
+      ]
+    },
+    {
+      "id": "ability.whisper.say_again",
+      "label": "再说一遍？",
+      "aliases": [
+        "Say Again?"
+      ],
+      "sourceIds": [
+        "YQ.033"
+      ],
+      "note": "按异常 Whisper 内的 气质 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.whisper.tip_of_the_tongue",
+      "label": "舌尖上的秘密",
+      "aliases": [
+        "话到嘴边",
+        "Tip of the Tongue"
+      ],
+      "sourceIds": [
+        "YQ.033"
+      ],
+      "note": "按异常 Whisper 内的 共情 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.whisper.silence",
+      "label": "寂静",
+      "aliases": [
+        "静默",
+        "Silence"
+      ],
+      "sourceIds": [
+        "YQ.033"
+      ],
+      "note": "按异常 Whisper 内的 低调 素质与对应能力效果核对。"
+    },
+    {
+      "id": "anomaly.catalogue",
+      "label": "编目",
+      "aliases": [
+        "Catalogue"
+      ],
+      "sourceIds": [
+        "YQ.026"
+      ]
+    },
+    {
+      "id": "ability.catalogue.whats_that_over_there",
+      "label": "那边是什么？",
+      "aliases": [
+        "What's That Over There?"
+      ],
+      "sourceIds": [
+        "YQ.026"
+      ],
+      "note": "按异常 Catalogue 内的 缜密 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.catalogue.you_might_also_like",
+      "label": "你或许还会喜欢……",
+      "aliases": [
+        "你可能还会喜欢……",
+        "You Might Also Like..."
+      ],
+      "sourceIds": [
+        "YQ.026"
+      ],
+      "note": "按异常 Catalogue 内的 活力 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.catalogue.your_best_self",
+      "label": "你最佳的自我",
+      "aliases": [
+        "最好的自己",
+        "Your Best Self"
+      ],
+      "sourceIds": [
+        "YQ.026"
+      ],
+      "note": "按异常 Catalogue 内的 欺瞒 素质与对应能力效果核对。"
+    },
+    {
+      "id": "anomaly.drain",
+      "label": "吸允",
+      "aliases": [
+        "汲取",
+        "Drain"
+      ],
+      "sourceIds": [
+        "YQ.027"
+      ]
+    },
+    {
+      "id": "ability.drain.would_you_like_some_more",
+      "label": "还要来点吗？",
+      "aliases": [
+        "还要再来一点吗？",
+        "Would You Like Some More?"
+      ],
+      "sourceIds": [
+        "YQ.027"
+      ],
+      "note": "按异常 Drain 内的 共情 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.drain.borrow",
+      "label": "借用",
+      "aliases": [
+        "借取",
+        "Borrow"
+      ],
+      "sourceIds": [
+        "YQ.027"
+      ],
+      "note": "按异常 Drain 内的 欺瞒 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.drain.universal_recipient",
+      "label": "通用受体",
+      "aliases": [
+        "万能受体",
+        "Universal Recipient"
+      ],
+      "sourceIds": [
+        "YQ.027"
+      ],
+      "note": "按异常 Drain 内的 坚持 素质与对应能力效果核对。"
+    },
+    {
+      "id": "anomaly.timepiece",
+      "label": "时计",
+      "aliases": [
+        "Timepiece"
+      ],
+      "sourceIds": [
+        "YQ.032"
+      ]
+    },
+    {
+      "id": "ability.timepiece.weve_got_time",
+      "label": "我们还有时间",
+      "aliases": [
+        "We've Got Time."
+      ],
+      "sourceIds": [
+        "YQ.032"
+      ],
+      "note": "按异常 Timepiece 内的 专业 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.timepiece.overclock",
+      "label": "抓紧时间",
+      "aliases": [
+        "超频",
+        "Overclock"
+      ],
+      "sourceIds": [
+        "YQ.032"
+      ],
+      "note": "按异常 Timepiece 内的 主动 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.timepiece.remember_when",
+      "label": "回忆过去",
+      "aliases": [
+        "还记得那时吗",
+        "Remember When"
+      ],
+      "sourceIds": [
+        "YQ.032"
+      ],
+      "note": "按异常 Timepiece 内的 共情 素质与对应能力效果核对。"
+    },
+    {
+      "id": "anomaly.growth",
+      "label": "生长",
+      "aliases": [
+        "成长",
+        "Growth"
+      ],
+      "sourceIds": [
+        "YQ.029"
+      ]
+    },
+    {
+      "id": "ability.growth.ill_cover_you",
+      "label": "我来保护你！",
+      "aliases": [
+        "我来掩护你！",
+        "I'll Cover You!"
+      ],
+      "sourceIds": [
+        "YQ.029"
+      ],
+      "note": "按异常 Growth 内的 坚持 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.growth.limbs",
+      "label": "多肢",
+      "aliases": [
+        "肢体",
+        "Limbs"
+      ],
+      "sourceIds": [
+        "YQ.029"
+      ],
+      "note": "按异常 Growth 内的 活力 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.growth.eyes",
+      "label": "多眼",
+      "aliases": [
+        "眼睛",
+        "Eyes"
+      ],
+      "sourceIds": [
+        "YQ.029"
+      ],
+      "note": "按异常 Growth 内的 专业 素质与对应能力效果核对。"
+    },
+    {
+      "id": "anomaly.gun",
+      "label": "枪",
+      "aliases": [
+        "Gun"
+      ],
+      "sourceIds": [
+        "YQ.030"
+      ]
+    },
+    {
+      "id": "ability.gun.eliminate",
+      "label": "抹除",
+      "aliases": [
+        "消除",
+        "Eliminate"
+      ],
+      "sourceIds": [
+        "YQ.030"
+      ],
+      "note": "按异常 Gun 内的 活力 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.gun.quick_draw",
+      "label": "快枪出击",
+      "aliases": [
+        "快速拔枪",
+        "Quick Draw"
+      ],
+      "sourceIds": [
+        "YQ.030"
+      ],
+      "note": "按异常 Gun 内的 主动 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.gun.open_carry",
+      "label": "明火携带",
+      "aliases": [
+        "公开携枪",
+        "Open Carry"
+      ],
+      "sourceIds": [
+        "YQ.030"
+      ],
+      "note": "按异常 Gun 内的 气质 素质与对应能力效果核对。"
+    },
+    {
+      "id": "anomaly.dream",
+      "label": "梦境",
+      "aliases": [
+        "Dream"
+      ],
+      "sourceIds": [
+        "YQ.028"
+      ]
+    },
+    {
+      "id": "ability.dream.nightmare",
+      "label": "噩梦",
+      "aliases": [
+        "Nightmare"
+      ],
+      "sourceIds": [
+        "YQ.028"
+      ],
+      "note": "按异常 Dream 内的 气质 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.dream.naptime",
+      "label": "午睡时光",
+      "aliases": [
+        "午睡时间",
+        "Naptime"
+      ],
+      "sourceIds": [
+        "YQ.028"
+      ],
+      "note": "按异常 Dream 内的 低调 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.dream.site_visit",
+      "label": "实地参观",
+      "aliases": [
+        "实地考察",
+        "Site Visit"
+      ],
+      "sourceIds": [
+        "YQ.028"
+      ],
+      "note": "按异常 Dream 内的 缜密 素质与对应能力效果核对。"
+    },
+    {
+      "id": "anomaly.manifold",
+      "label": "流形",
+      "aliases": [
+        "Manifold"
+      ],
+      "sourceIds": [
+        "YQ.031"
+      ]
+    },
+    {
+      "id": "ability.manifold.i_know_a_shortcut",
+      "label": "我知道捷径！",
+      "aliases": [
+        "我知道一条捷径！",
+        "I Know a Shortcut!"
+      ],
+      "sourceIds": [
+        "YQ.031"
+      ],
+      "note": "按异常 Manifold 内的 主动 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.manifold.just_keep_walking",
+      "label": "继续前行……",
+      "aliases": [
+        "只管继续走……",
+        "Just Keep Walking..."
+      ],
+      "sourceIds": [
+        "YQ.031"
+      ],
+      "note": "按异常 Manifold 内的 坚持 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.manifold.gyre_the_gimbal",
+      "label": "旋转万向架",
+      "aliases": [
+        "旋动万向环",
+        "Gyre the Gimbal"
+      ],
+      "sourceIds": [
+        "YQ.031"
+      ],
+      "note": "按异常 Manifold 内的 专业 素质与对应能力效果核对。"
+    },
+    {
+      "id": "anomaly.absence",
+      "label": "缺失",
+      "aliases": [
+        "Absence"
+      ],
+      "sourceIds": [
+        "YQ.025"
+      ]
+    },
+    {
+      "id": "ability.absence.missed",
+      "label": "没打中！",
+      "aliases": [
+        "Missed!"
+      ],
+      "sourceIds": [
+        "YQ.025"
+      ],
+      "note": "按异常 Absence 内的 欺瞒 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.absence.negatives",
+      "label": "反溯",
+      "aliases": [
+        "负像",
+        "Negatives"
+      ],
+      "sourceIds": [
+        "YQ.025"
+      ],
+      "note": "按异常 Absence 内的 缜密 素质与对应能力效果核对。"
+    },
+    {
+      "id": "ability.absence.unbound",
+      "label": "解脱",
+      "aliases": [
+        "无拘",
+        "Unbound"
+      ],
+      "sourceIds": [
+        "YQ.025"
+      ],
+      "note": "按异常 Absence 内的 低调 素质与对应能力效果核对。"
+    },
+    {
+      "id": "reality.caretaker",
+      "label": "看护人",
+      "aliases": [
+        "Caretaker"
+      ],
+      "sourceIds": [
+        "YQ.036"
+      ]
+    },
+    {
+      "id": "reality.overbooked",
+      "label": "卷王",
+      "aliases": [
+        "日程爆满者",
+        "Overbooked"
+      ],
+      "sourceIds": [
+        "YQ.039"
+      ]
+    },
+    {
+      "id": "reality.pursued",
+      "label": "被追捕者",
+      "aliases": [
+        "Pursued"
+      ],
+      "sourceIds": [
+        "YQ.040"
+      ]
+    },
+    {
+      "id": "reality.star",
+      "label": "明星",
+      "aliases": [
+        "Star"
+      ],
+      "sourceIds": [
+        "YQ.042"
+      ]
+    },
+    {
+      "id": "reality.struggling",
+      "label": "负翁",
+      "aliases": [
+        "困顿者",
+        "Struggling",
+        "底层草根"
+      ],
+      "sourceIds": [
+        "YQ.043"
+      ]
+    },
+    {
+      "id": "reality.newborn",
+      "label": "新生者",
+      "aliases": [
+        "Newborn"
+      ],
+      "sourceIds": [
+        "YQ.038"
+      ]
+    },
+    {
+      "id": "reality.romantic",
+      "label": "海王",
+      "aliases": [
+        "浪漫主义者",
+        "Romantic",
+        "恋爱脑"
+      ],
+      "sourceIds": [
+        "YQ.041"
+      ]
+    },
+    {
+      "id": "reality.backbone",
+      "label": "主心骨",
+      "aliases": [
+        "顶梁柱",
+        "Backbone"
+      ],
+      "sourceIds": [
+        "YQ.035"
+      ]
+    },
+    {
+      "id": "reality.creature",
+      "label": "异类",
+      "aliases": [
+        "Creature"
+      ],
+      "sourceIds": [
+        "YQ.037"
+      ]
+    },
+    {
+      "id": "competency.pr",
+      "label": "公关",
+      "aliases": [
+        "PR"
+      ],
+      "sourceIds": [
+        "YQ.050"
+      ]
+    },
+    {
+      "id": "competency.research_and_development",
+      "label": "研发",
+      "aliases": [
+        "R&D"
+      ],
+      "sourceIds": [
+        "YQ.051"
+      ]
+    },
+    {
+      "id": "competency.barista",
+      "label": "咖啡师",
+      "aliases": [
+        "Barista"
+      ],
+      "sourceIds": [
+        "YQ.044"
+      ]
+    },
+    {
+      "id": "competency.ceo",
+      "label": "首席执行官",
+      "aliases": [
+        "CEO"
+      ],
+      "sourceIds": [
+        "YQ.045"
+      ]
+    },
+    {
+      "id": "competency.intern",
+      "label": "实习生",
+      "aliases": [
+        "Intern"
+      ],
+      "sourceIds": [
+        "YQ.049"
+      ]
+    },
+    {
+      "id": "competency.gravedigger",
+      "label": "掘墓人",
+      "aliases": [
+        "Gravedigger"
+      ],
+      "sourceIds": [
+        "YQ.047"
+      ]
+    },
+    {
+      "id": "competency.reception",
+      "label": "前台接待",
+      "aliases": [
+        "Reception"
+      ],
+      "sourceIds": [
+        "YQ.052"
+      ]
+    },
+    {
+      "id": "competency.hotline",
+      "label": "客服",
+      "aliases": [
+        "热线客服",
+        "Hotline"
+      ],
+      "sourceIds": [
+        "YQ.048"
+      ]
+    },
+    {
+      "id": "competency.clown",
+      "label": "小丑",
+      "aliases": [
+        "Clown"
+      ],
+      "sourceIds": [
+        "YQ.046"
+      ]
+    }
+  ]
+}

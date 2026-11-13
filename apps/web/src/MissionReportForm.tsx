@@ -104,7 +104,7 @@ export function ReportEditor() {
                 })}</tr>)}
               </tbody></table></div><div className="a1-table-footer"><span>合计 {looseEnds}</span>{!locked&&draft.looseEnds.length<50&&<button type="button" className="inline-action" onClick={()=>edit('looseEnds',[...draft.looseEnds,emptyLooseEnd()])}><Plus size={13}/>添加松散端</button>}</div></section>
             </div>
-            <aside className="a1-awards"><h2>奖惩名单</h2>{[{label:'MVP',Icon:Trophy},{label:'留用察看',Icon:ShieldAlert},{label:'重在参与',Icon:UserRound}].map(({label,Icon})=><div key={label}><h3>{label}<Icon size={20} aria-hidden="true"/></h3><p>由总经理核定</p></div>)}</aside>
+            <aside className="a1-awards"><h2>奖惩名单</h2>{[{label:'MVP',Icon:Trophy},{label:'观察期',Icon:ShieldAlert},{label:'重在参与',Icon:UserRound}].map(({label,Icon})=><div key={label}><h3>{label}<Icon size={20} aria-hidden="true"/></h3><p>由总经理核定</p></div>)}</aside>
           </div>
           <section className="a1-objectives"><h2>可选目标</h2><div className="a1-table"><table><thead><tr><th>目标</th><th>奖励</th><th>达成的特工</th></tr></thead><tbody>
             {draft.objectives.map((row,index)=><tr key={index}>{(['objective','reward','agent'] as const).map((key,column)=><td key={key}><textarea rows={1} aria-label={`可选目标第 ${index+1} 行${['目标','奖励','特工'][column]}`} maxLength={key==='objective'?1000:500} value={row[key]} onChange={e=>edit('objectives',draft.objectives.map((item,i)=>i===index?{...item,[key]:e.target.value}:item))}/></td>)}</tr>)}

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { ApiError, type QualityId } from './domain.js';
+import { createTerminology } from './terminology.js';
 
 type AbilityTemplate={name:string;trigger:string;quality:QualityId;onSuccess:string;onFailure:string;extraCondition:string;extraEffect:string;sourceReference:string;practiced:boolean;question:string;answers:{text:string;code:string;progress:number;capacity:number}[]};
 type Ability={id:string;en:string;zh:string;quality:QualityId;template?:AbilityTemplate};
@@ -55,6 +56,9 @@ export async function createInitialAbilities(){
     });
     templates.set(anomaly.id,items);
   }
+  const terminology=await createTerminology();
+  terminology.applyCatalog(catalog);
+  catalog.terminology={source:terminology.source,terms:terminology.terms};
   return{catalog,has:(id:string)=>templates.has(id),make:(id:string)=>{
     const items=templates.get(id);if(!items)throw new ApiError(400,'INVALID_ANOMALY','请选择规则书中的异常共鸣。');
     return items.map(template=>({id:randomUUID(),...structuredClone(template)}));

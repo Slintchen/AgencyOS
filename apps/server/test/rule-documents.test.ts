@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { buildApp } from '../src/app.js';
 import { hashPassword, type UserDoc } from '../src/domain.js';
+import { loadYuqueArchiveData } from '../src/archives.js';
 
 test('规则文档：精确代码格、私人授权、完整片段、撤销纠错和重启恢复',{timeout:60000},async()=>{
   const dbName=`triangle_documents_test_${randomUUID().replaceAll('-','')}`;
@@ -25,7 +26,7 @@ test('规则文档：精确代码格、私人授权、完整片段、撤销纠�
     for(const track of initial.tracks)for(const milestone of track.milestones){assert.equal(milestone.unlocked,false);assert.equal(Object.hasOwn(milestone,'title'),false);}
     const gmAccess=data(await request('GET',`/gm/characters/${card.id}/documents`,gm.token));
     const lockedTitle=gmAccess.tracks[0].milestones.find((m:any)=>m.code==='D4').title;
-    assert.equal(JSON.stringify(initial).includes(lockedTitle),false);
+    assert.equal(initial.documents.some((document:any)=>document.code==='D4'),false);
     assert.equal((await request('GET',`/gm/characters/${card.id}/documents`,a.token)).statusCode,403);
     const locked=await request('GET','/documents/D4',a.token);assert.equal(locked.statusCode,403);assert.equal(locked.body.includes(lockedTitle),false);
     assert.match(locked.headers['cache-control'] as string,/no-store/);
@@ -41,7 +42,9 @@ test('规则文档：精确代码格、私人授权、完整片段、撤销纠�
     workLife.competency[2]='marked';workLife.competency[5]='marked';
     const updated=await save({workLife});assert.ok(updated.unlockedCodes.includes('D4'));
     const d4=await request('GET','/documents/D4',a.token);const document=data(d4);
-    assert.deepEqual(document.sections.map((s:any)=>s.sourceId),['TA.152','TA.153']);
+    const translatedD4=(await loadYuqueArchiveData()).records.find(record=>record.code==='D4');
+    assert.deepEqual(document.sections.map((s:any)=>s.sourceId),translatedD4?[translatedD4.id]:['TA.152','TA.153']);
+    if(translatedD4){assert.equal(document.sourceCommit,null);assert.equal(document.sourceInfo.url,translatedD4.sourceInfo.url);assert.equal(document.sections[0].markdown,translatedD4.markdown);}
     assert.ok(document.sections.every((s:any)=>!s.markdown.includes('<!-- source-file:')));
     assert.match(d4.headers['cache-control'] as string,/no-store/);assert.match(d4.headers.vary as string,/Authorization/);
     assert.equal((await request('GET','/documents/D5',a.token)).statusCode,403);

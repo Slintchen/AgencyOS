@@ -2,6 +2,8 @@
 
 版本：`0.1` · 整理日期：`2026-11-05` · 上游：中文 `v22` / `7f6d52f`。
 
+**2026-11-13 来源优先级更新：**用户指定[小侠语雀译本](https://www.yuque.com/xiaoxia-heb1e/xxtrpg/86720628724adf022478010a56b00b7d)为平台档案及展示术语的首要来源，快照见 [sources/yuque-xiaoxia](../sources/yuque-xiaoxia/README.md)，新编号为 `YQ.xxx`。旧 `TA.xxx`／`VAULT.xxx` 的原稿、哈希和历史研究保留，不伪装成新译文的证据。下述 00–09 摘要仍是旧基线研究；采用新译文、用户已确认的桌规与产品安排时，以各自的新来源记录为准，不因换译名自行改变数值或结算逻辑。当前术语对照见 [terminology.json](data/terminology.json) 与[迁移说明](../docs/terminology-migration.md)。
+
 这是一份供后续跑团平台设计、规则查阅和实现使用的知识库。内容以中文 Markdown 母稿为事实依据，采用归纳表达；具体能力的完整触发条件、失败后果和特殊覆盖，仍须回查原文。
 
 ## 阅读导航

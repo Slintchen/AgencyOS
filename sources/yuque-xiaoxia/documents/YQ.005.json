@@ -1,0 +1,26 @@
+{
+  "id": "YQ.005",
+  "title": "4.任务报告",
+  "url": "https://www.yuque.com/xiaoxia-heb1e/xxtrpg/3e3bbe1a83c9ca6133374e9aed4d5c51",
+  "path": [
+    "三角机构",
+    "0.规则"
+  ],
+  "docId": 223946312,
+  "capturedAt": "2026-11-13T09:34:36.280Z",
+  "headings": [
+    "任务报告（The Mission Report）",
+    "异常状态（Anomaly Status）",
+    "松散端（Loose Ends）",
+    "异常分析（Anomaly Analysis）",
+    "最终任务评分（Final Mission Grade）",
+    "任务后检查清单（Post-Mission Checklist）",
+    "任务结果（Mission Results）",
+    "报告完成度（Report Completion）",
+    "可选任务目标（Optional Objectives）",
+    "最终申诉（Final Defense）"
+  ],
+  "markdown": "### **任务报告（The Mission Report）**\n\n每次执行任务时，**特工小队必须填写任务报告**并提交存档。\n\n**完整且详尽的任务报告**将为**小队全员**提供**6次嘉奖**作为奖励。\n\n---\n\n### **异常状态（Anomaly Status）**\n\n记录本次任务的异常处理结果，包括以下三种情况之一：\n\n- **已收容**（Captured）\n\n- **已中和**（Neutralized）\n\n- **已逃脱**（Escaped）\n\n如果本次任务**与异常回收无关**，可选择 **“其他”** 选项。\n\n---\n\n### **松散端（Loose Ends）**\n\n特工需要标记本次任务中产生的**松散端数量**。\n\n- **不强制记录松散端的详细信息**，但如果**标记涉及人员身份**，未来可能会获得**清理行动的机会**。\n\n---\n\n### **异常分析（Anomaly Analysis）**\n\n用于收集本次任务中**调查到的重要异常信息**，包括：\n\n- **代号（Alias）**：该异常的**任务代号**，通常由特工小队自行命名。\n\n- **行为（Behavior）**：该异常的**偏好、厌恶、能力**，以及其他对**后续研究**有价值的信息。\n\n- **焦点（Focus）**：该异常试图在目标身上**复制的核心观念或情感**。\n\n- **域界（Domain）**：该异常的**力量核心区域**，通常是其**入侵现实的起点**。\n\n---\n\n### **最终任务评分（Final Mission Grade）**\n\n指挥官（GM）将在审阅任务报告后，为特工小队的表现**给予字母等级评分**。\n\n- 评分将作为团队**整体表现**的评价标准。\n\n- 特殊评语和**优秀表现奖励**将在**首次任务完成后**详细说明。\n\n---\n\n### **任务后检查清单（Post-Mission Checklist）**\n\n---\n\n### **任务结果（Mission Results）**\n\n根据异常处理结果，特工小队将获得相应的嘉奖或处分：\n\n- **已收容（Captured）**：每位特工获得 **3 次嘉奖**\n\n- **已中和（Neutralized）**：无嘉奖或处分\n\n- **已逃脱（Escaped）**：每位特工被记 **3 次违规处分**\n\n---\n\n### **报告完成度（Report Completion）**\n\n根据任务报告的质量，特工小队将获得相应奖励：\n\n- **卓越（Exemplary）**（报告详尽无误）：每位特工获得 **6 次嘉奖**\n\n- **完整（Complete）**（所有问题均有回答，存档审核大致正确）：每位特工获得 **3 次嘉奖**\n\n- **不完整或错误（Incomplete or Inaccurate）**：无嘉奖或处分\n\n---\n\n### **可选任务目标（Optional Objectives）**\n\n所有特工按照任务简报中的可选目标获得相应的**嘉奖或处分**。\n\n---\n\n### **最终申诉（Final Defense）**\n\n- 特工可向**指挥官（GM）****申诉****遗漏的嘉奖**，或补充任务期间未被注意到的优异表现。\n\n- 特工可申请**撤销他们认为被错误记录的处分**，提供合理解释以证明处分不当。\n\n- **最终申诉结束后，任务相关事件不得再被引用以获取额外奖励或调整记录。**\n\n- **特殊奖励（Superlatives）** 将在最终申诉环节结束后正式授予。",
+  "plainText": "任务报告（The Mission Report）\n\n每次执行任务时，特工小队必须填写任务报告并提交存档。\n\n完整且详尽的任务报告将为小队全员提供6次嘉奖作为奖励。\n\n异常状态（Anomaly Status）\n\n记录本次任务的异常处理结果，包括以下三种情况之一：\n\n●\n已收容（Captured）\n\n●\n已中和（Neutralized）\n\n●\n已逃脱（Escaped）\n\n如果本次任务与异常回收无关，可选择 “其他” 选项。\n\n松散端（Loose Ends）\n\n特工需要标记本次任务中产生的松散端数量。\n\n●\n不强制记录松散端的详细信息，但如果标记涉及人员身份，未来可能会获得清理行动的机会。\n\n异常分析（Anomaly Analysis）\n\n用于收集本次任务中调查到的重要异常信息，包括：\n\n●\n代号（Alias）：该异常的任务代号，通常由特工小队自行命名。\n\n●\n行为（Behavior）：该异常的偏好、厌恶、能力，以及其他对后续研究有价值的信息。\n\n●\n焦点（Focus）：该异常试图在目标身上复制的核心观念或情感。\n\n●\n域界（Domain）：该异常的力量核心区域，通常是其入侵现实的起点。\n\n最终任务评分（Final Mission Grade）\n\n指挥官（GM）将在审阅任务报告后，为特工小队的表现给予字母等级评分。\n\n●\n评分将作为团队整体表现的评价标准。\n\n●\n特殊评语和优秀表现奖励将在首次任务完成后详细说明。\n\n任务后检查清单（Post-Mission Checklist）\n\n任务结果（Mission Results）\n\n根据异常处理结果，特工小队将获得相应的嘉奖或处分：\n\n●\n已收容（Captured）：每位特工获得 3 次嘉奖\n\n●\n已中和（Neutralized）：无嘉奖或处分\n\n●\n已逃脱（Escaped）：每位特工被记 3 次违规处分\n\n报告完成度（Report Completion）\n\n根据任务报告的质量，特工小队将获得相应奖励：\n\n●\n卓越（Exemplary）（报告详尽无误）：每位特工获得 6 次嘉奖\n\n●\n完整（Complete）（所有问题均有回答，存档审核大致正确）：每位特工获得 3 次嘉奖\n\n●\n不完整或错误（Incomplete or Inaccurate）：无嘉奖或处分\n\n可选任务目标（Optional Objectives）\n\n所有特工按照任务简报中的可选目标获得相应的嘉奖或处分。\n\n最终申诉（Final Defense）\n\n●\n特工可向指挥官（GM）申诉遗漏的嘉奖，或补充任务期间未被注意到的优异表现。\n\n●\n特工可申请撤销他们认为被错误记录的处分，提供合理解释以证明处分不当。\n\n●\n最终申诉结束后，任务相关事件不得再被引用以获取额外奖励或调整记录。\n\n●\n特殊奖励（Superlatives） 将在最终申诉环节结束后正式授予。\n",
+  "sha256": "ae03c9402dde1299303ceba6983dc168e7808dfc3e6e562bacfa1706e884fe81"
+}

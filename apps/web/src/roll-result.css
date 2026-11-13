@@ -29,6 +29,7 @@
 .ability-roll-context>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px}
 .ability-roll-context>div>b{color:var(--blue)}
 .ability-roll-context p{font-size:12px;white-space:pre-wrap;margin:12px 0 0}
+.ability-roll-context h3{font-size:14px;margin:0 0 14px;font-weight:500;color:var(--blue)}
 
 .dice-hexagon {
   display: block;

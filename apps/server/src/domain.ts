@@ -40,7 +40,7 @@ export const rollSchema=z.object({purpose:z.enum(['ability','ask_the_agency','di
     if(!body.abilityId)ctx.addIssue({code:'custom',path:['abilityId'],message:'请选择角色卡中的异常能力。'});
     if(!body.label)ctx.addIssue({code:'custom',path:['label'],message:'请填写使用这个异常能力要达成什么。'});
   }else if(body.abilityId)ctx.addIssue({code:'custom',path:['abilityId'],message:'只有异常能力掷骰可选择能力。'});
-  if(body.purpose==='ask_the_agency'&&!body.quality)ctx.addIssue({code:'custom',path:['quality'],message:'请选择请求机构所用的素质。'});
+  if(body.purpose==='ask_the_agency'&&!body.quality)ctx.addIssue({code:'custom',path:['quality'],message:'请选择现实改写请求所用的素质。'});
 });
 export type PendingRollAdjustment = {
   id:string; rollId:string; playerId:string; quality:QualityId;

@@ -109,9 +109,9 @@ export function Dashboard() {
         {data.announcements.items.length?<div className="desk-notices">{data.announcements.items.map(a=><Link key={a.id} to={`${base}/announcements#announcement-${a.id}`}><span className="desk-notice-meta"><b className={a.level==='important'?'important':''}>{a.level==='important'?'重要公告':'一般公告'}</b><time>{dateTime(a.createdAt)}</time></span><h3>{a.title}</h3><ArrowUpRight size={14}/></Link>)}</div>:<Quiet>暂无机构公告。</Quiet>}
       </Panel>
       <div className="desk-shortcuts"><h2>常用入口</h2>{(gm?[
-        {to:'/gm/missions?create=1',label:'发布外勤任务',icon:Plus},{to:'/gm/characters',label:'特工档案室',icon:Users},{to:'/gm/mail',label:'内部邮件',icon:Mail},{to:'/gm/announcements',label:'公告管理',icon:Megaphone},
+        {to:'/gm/missions?create=1',label:'发布外勤任务',icon:Plus},{to:'/gm/characters',label:'特工档案室',icon:Users},{to:'/gm/mail',label:'内部邮件',icon:Mail},{to:'/gm/announcements',label:'公告管理',icon:Megaphone},{to:'/gm/archives',label:'全部档案',icon:BookOpen},
       ]:[
-        {to:'/app/missions',label:'领取外勤任务',icon:BriefcaseBusiness},{to:'/app/character',label:'角色卡与成长',icon:BookOpen},{to:'/app/mail',label:'内部邮件',icon:Mail},{to:'/app/announcements',label:'机构公告',icon:Megaphone},
+        {to:'/app/missions',label:'领取外勤任务',icon:BriefcaseBusiness},{to:'/app/character',label:'角色卡与成长',icon:BookOpen},{to:'/app/mail',label:'内部邮件',icon:Mail},{to:'/app/announcements',label:'机构公告',icon:Megaphone},{to:'/app/archives',label:'公开档案',icon:BookOpen},
       ]).map(({to,label,icon:Icon})=><Link key={to} to={to}><Icon size={16}/>{label}<ArrowUpRight size={13}/></Link>)}</div>
       <p className="desk-motto"><span>△</span>一切正常，始于您的工作。<small>PROTECT REALITY. CONTROL YOURSELF.</small></p>
     </aside></div>

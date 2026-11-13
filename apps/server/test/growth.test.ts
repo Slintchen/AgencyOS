@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { hashPassword, type UserDoc } from '../src/domain.js';
+import { loadYuqueArchiveData } from '../src/archives.js';
 
 test('幕间时间、顺序成长、免费奖励、特许与指数偷看处分',{timeout:60000},async()=>{
   const dbName='triangle_growth_test_'+randomUUID().replaceAll('-','');
@@ -50,13 +51,14 @@ test('幕间时间、顺序成长、免费奖励、特许与指数偷看处分',
     data(await call('POST',`/missions/${mission.id}/finalize`,gm.token,finalize));assert.deepEqual((await getCard()).workLife,rewarded.workLife);
     // Explicit unauthorized reads incur escalating penalties and never become formal grants.
     const baseline=await getCard();const peekPath='/documents/D4/peek';
+    const translatedD4=(await loadYuqueArchiveData()).records.find(record=>record.code==='D4');
     const first={operationId:randomUUID(),expectedCount:0};const firstResults=await Promise.all([call('POST',peekPath,player.token,first),call('POST',peekPath,player.token,first)]);
     for(const result of firstResults)assert.equal(data(result).penalty.count,1);
     assert.equal((await getCard()).peekCount,1);
     for(let count=2;count<=6;count++){
       const read=data(await call('POST',peekPath,player.token,{operationId:randomUUID(),expectedCount:count-1}));
       assert.equal(read.penalty.count,count);assert.equal(read.penalty.commendations,count===2?-1:0);assert.equal(read.penalty.demerits,count<3?0:2**(count-3));
-      assert.deepEqual(read.sections.map((s:any)=>s.sourceId),['TA.152','TA.153']);
+      assert.deepEqual(read.sections.map((s:any)=>s.sourceId),translatedD4?[translatedD4.id]:['TA.152','TA.153']);
     }
     assert.equal((await call('POST',peekPath,player.token,{operationId:randomUUID(),expectedCount:0})).statusCode,409);
     const peeked=await getCard();assert.equal(peeked.commendations,baseline.commendations-1);assert.equal(peeked.demerits,baseline.demerits+15);assert.equal(peeked.unlockedCodes.includes('D4'),false);
