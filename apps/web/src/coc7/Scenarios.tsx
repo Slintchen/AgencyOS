@@ -1,0 +1,497 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  CalendarDays,
+  FileText,
+  Play,
+  Plus,
+  Search,
+  Users,
+} from "lucide-react";
+import { useAuth } from "../App";
+import { patch, post } from "../api";
+import { CocError, CocModal, useCoc } from "./shared";
+import type { Card, Scenario } from "./types";
+import { originLabel, statusLabel } from "./types";
+
+export function CocScenarios() {
+  const { user } = useAuth();
+  const { data, error, refresh } = useCoc<Scenario[]>("/scenarios");
+  useEffect(() => {
+    const timer = setInterval(() => void refresh(), 12000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+  const [create, setCreate] = useState(false),
+    [search, setSearch] = useState(""),
+    [status, setStatus] = useState("all");
+  return (
+    <>
+      <div className="abyss-page-title">
+        <div>
+          <small>NOTICES FROM THE UNKNOWN</small>
+          <h1>{user?.role === "gm" ? "剧本管理" : "招募启事"}</h1>
+          <p>选择一位调查员，与其他人一同踏入未知。</p>
+        </div>
+        {user?.role === "gm" && (
+          <button className="abyss-primary" onClick={() => setCreate(true)}>
+            <Plus size={18} />
+            发布剧本
+          </button>
+        )}
+      </div>
+      <CocError error={error} />
+      <div className="abyss-filterbar">
+        <label className="abyss-search">
+          <Search size={17} />
+          <input
+            placeholder="查找剧本名称"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <select
+          aria-label="剧本状态"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          <option value="all">全部调查</option>
+          <option value="recruiting">招募中</option>
+          <option value="active">调查进行中</option>
+          <option value="completed">已封存</option>
+        </select>
+      </div>
+      <div className="abyss-scenario-grid">
+        {data
+          ?.filter(
+            (s) =>
+              s.title.includes(search) &&
+              (status === "all" || s.status === status),
+          )
+          .map((s) => (
+            <Link
+              className="abyss-scenario"
+              key={s.id}
+              to={"/coc/scenarios/" + s.id}
+            >
+              <header>
+                <span className={"abyss-tag " + s.status}>
+                  {statusLabel[s.status]}
+                </span>
+                <FileText size={22} />
+              </header>
+              <span className="abyss-eyebrow">
+                {s.era} / {s.keeperName}
+              </span>
+              <h2>{s.title}</h2>
+              <p>{s.summary || "真相尚待揭晓。"}</p>
+              <div className="abyss-scenario-meta">
+                <span>
+                  <Users size={15} />
+                  {s.participants.length} / {s.capacity}
+                </span>
+                <span>
+                  {s.pointBuy ? `购点 ≤ ${s.pointCap}` : "随机属性卡"}
+                </span>
+              </div>
+              <footer>
+                {s.scheduledAt || "开场时间待定"}
+                <ArrowUpRight size={18} />
+              </footer>
+            </Link>
+          ))}
+      </div>
+      {data?.length === 0 && (
+        <div className="abyss-empty">
+          <FileText />
+          <h3>尚无调查启事</h3>
+          <p>等待守密人带来第一桩事件。</p>
+        </div>
+      )}
+      {create && (
+        <ScenarioForm
+          close={() => setCreate(false)}
+          saved={() => {
+            setCreate(false);
+            void refresh();
+          }}
+        />
+      )}
+    </>
+  );
+}
+function ScenarioForm({
+  scenario,
+  close,
+  saved,
+}: {
+  scenario?: Scenario;
+  close: () => void;
+  saved: () => void;
+}) {
+  const [form, setForm] = useState({
+      title: scenario?.title ?? "",
+      summary: scenario?.summary ?? "",
+      era: scenario?.era ?? "1920年代",
+      scheduledAt: scenario?.scheduledAt ?? "",
+      capacity: scenario?.capacity ?? 4,
+      pointBuy: scenario?.pointBuy ?? false,
+      pointCap: scenario?.pointCap ?? 460,
+      recommendation: scenario?.recommendation ?? "",
+      keeperNotes: scenario?.keeperNotes ?? "",
+    }),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const update = (key: string, value: unknown) =>
+    setForm((f) => ({ ...f, [key]: value }));
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const body = { ...form, pointCap: form.pointBuy ? form.pointCap : null };
+      if (scenario)
+        await patch("/coc7/scenarios/" + scenario.id, {
+          ...body,
+          version: scenario.version,
+        });
+      else await post("/coc7/scenarios", body);
+      saved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <CocModal
+      title={scenario ? "编辑调查启事" : "发布新的调查"}
+      close={close}
+      wide
+    >
+      <form onSubmit={submit}>
+        <label>
+          剧本名称
+          <input
+            required
+            maxLength={100}
+            value={form.title}
+            onChange={(e) => update("title", e.target.value)}
+            placeholder="例如：雨夜来信"
+          />
+        </label>
+        <div className="abyss-form-grid">
+          <label>
+            年代
+            <input
+              value={form.era}
+              maxLength={60}
+              onChange={(e) => update("era", e.target.value)}
+            />
+          </label>
+          <label>
+            开场时间
+            <input
+              value={form.scheduledAt}
+              maxLength={80}
+              placeholder="例如：周六 20:00"
+              onChange={(e) => update("scheduledAt", e.target.value)}
+            />
+          </label>
+          <label>
+            人数上限
+            <input
+              type="number"
+              min={1}
+              max={30}
+              required
+              value={form.capacity}
+              onChange={(e) => update("capacity", Number(e.target.value))}
+            />
+          </label>
+        </div>
+        <label>
+          剧本简介
+          <textarea
+            rows={4}
+            maxLength={12000}
+            value={form.summary}
+            onChange={(e) => update("summary", e.target.value)}
+            placeholder="向调查员介绍事件的开端…"
+          />
+        </label>
+        <div className="abyss-point-rule">
+          <label className="abyss-check">
+            <input
+              type="checkbox"
+              checked={form.pointBuy}
+              onChange={(e) => update("pointBuy", e.target.checked)}
+            />
+            购点 · 允许手动分配属性的角色卡
+          </label>
+          {form.pointBuy ? (
+            <label>
+              购点属性总额上限
+              <input
+                type="number"
+                min={40}
+                max={720}
+                required
+                value={form.pointCap}
+                onChange={(e) => update("pointCap", Number(e.target.value))}
+              />
+              <small>
+                力量、体质、体型、敏捷、外貌、智力、意志、教育之和；幸运不计入。
+              </small>
+            </label>
+          ) : (
+            <p className="abyss-muted">
+              未启用购点：仅接受随机属性卡，包括玩家自报随机来源的导入卡。
+            </p>
+          )}
+        </div>
+        <label>
+          推荐加点与人物建议
+          <textarea
+            rows={3}
+            maxLength={6000}
+            value={form.recommendation}
+            onChange={(e) => update("recommendation", e.target.value)}
+            placeholder="例如：推荐侦查、图书馆使用与外语；购点建议 420～460…"
+          />
+        </label>
+        <label>
+          守密人私密笔记
+          <textarea
+            rows={3}
+            maxLength={16000}
+            value={form.keeperNotes}
+            onChange={(e) => update("keeperNotes", e.target.value)}
+            placeholder="仅本剧本守密人可见"
+          />
+        </label>
+        <CocError error={error} />
+        <button className="abyss-primary" disabled={busy}>
+          {busy ? "正在提交…" : scenario ? "保存剧本" : "发布调查启事"}
+        </button>
+      </form>
+    </CocModal>
+  );
+}
+export function CocScenarioDetail() {
+  const { id } = useParams(),
+    { user } = useAuth(),
+    navigate = useNavigate();
+  const {
+    data: s,
+    error: loadError,
+    refresh,
+  } = useCoc<Scenario>("/scenarios/" + id);
+  const { data: cards } = useCoc<Card[]>("/characters");
+  useEffect(() => {
+    const timer = setInterval(() => void refresh(), 4000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+  const [edit, setEdit] = useState(false),
+    [join, setJoin] = useState(false),
+    [selected, setSelected] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  if (!s) return <CocError error={loadError} />;
+  const own = s.keeperId === user?.id;
+  const participant = s.participants.find((p) => p.userId === user?.id);
+  async function action(path: string, body?: unknown) {
+    setBusy(true);
+    setError("");
+    try {
+      await post("/coc7/scenarios/" + id + "/" + path, body);
+      setJoin(false);
+      await refresh();
+      if (path === "start") navigate("/coc/rooms/" + id);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const room = (own || participant) && s.status !== "recruiting";
+  return (
+    <>
+      <Link to="/coc/scenarios" className="abyss-back">
+        <ArrowLeft size={15} />
+        返回调查启事
+      </Link>
+      <section className="abyss-scenario-header">
+        <span className={"abyss-tag " + s.status}>{statusLabel[s.status]}</span>
+        <h1>{s.title}</h1>
+        <p>
+          {s.era} · 守密人 {s.keeperName}
+        </p>
+        <div className="abyss-actions">
+          {own && s.status === "recruiting" && (
+            <>
+              <button onClick={() => setEdit(true)}>编辑剧本</button>
+              <button
+                className="abyss-primary"
+                disabled={busy || !s.participants.length}
+                onClick={() => void action("start")}
+              >
+                <Play size={17} />
+                开场
+              </button>
+            </>
+          )}
+          {user?.role === "player" &&
+            s.status === "recruiting" &&
+            (participant ? (
+              <button disabled={busy} onClick={() => void action("leave")}>
+                退出报名 · {participant.characterName}
+              </button>
+            ) : (
+              <button className="abyss-primary" onClick={() => setJoin(true)}>
+                选择调查员并加入
+                <ArrowUpRight size={17} />
+              </button>
+            ))}
+          {room && (
+            <Link className="abyss-primary" to={"/coc/rooms/" + s.id}>
+              进入调查现场
+              <ArrowUpRight size={17} />
+            </Link>
+          )}
+        </div>
+      </section>
+      <CocError error={error || loadError} />
+      <div className="abyss-detail-grid">
+        <div>
+          <section className="abyss-panel">
+            <small>THE BEGINNING</small>
+            <h2>事件的开端</h2>
+            <p className="abyss-prose">{s.summary || "尚未公开更多线索。"}</p>
+          </section>
+          <section className="abyss-panel">
+            <small>CHARACTER GUIDELINES</small>
+            <h2>人物准备</h2>
+            <p>
+              <span className="abyss-tag">
+                {s.pointBuy ? `购点上限 ${s.pointCap}` : "仅限随机属性卡"}
+              </span>
+            </p>
+            <p className="abyss-prose">
+              {s.recommendation || "守密人尚未指定加点建议。"}
+            </p>
+            {user?.role === "player" && s.status === "recruiting" && (
+              <Link to={"/coc/characters/new?scenario=" + s.id}>
+                为本剧本创建新人物 <ArrowUpRight size={15} />
+              </Link>
+            )}
+          </section>
+          {own && s.keeperNotes && (
+            <section className="abyss-panel keeper">
+              <small>KEEPER'S EYES ONLY</small>
+              <h2>守密人私密笔记</h2>
+              <p className="abyss-prose">{s.keeperNotes}</p>
+            </section>
+          )}
+        </div>
+        <aside>
+          <section className="abyss-panel">
+            <h3>
+              <CalendarDays size={18} />
+              调查安排
+            </h3>
+            <p>{s.scheduledAt || "开场时间待定"}</p>
+            <p>
+              人数 {s.participants.length} / {s.capacity}
+            </p>
+          </section>
+          <section className="abyss-panel">
+            <h3>
+              <Users size={18} />
+              同行者
+            </h3>
+            {s.participants.map((p) => (
+              <div className="abyss-roster" key={p.userId}>
+                <span>{p.characterName.slice(0, 1)}</span>
+                <div>
+                  {own ? (
+                    <Link to={"/coc/characters/" + p.characterId}>
+                      {p.characterName}
+                    </Link>
+                  ) : (
+                    <b>{p.characterName}</b>
+                  )}
+                  <small>{p.displayName}</small>
+                </div>
+              </div>
+            ))}
+            {!s.participants.length && (
+              <p className="abyss-muted">等待第一位调查员。</p>
+            )}
+          </section>
+        </aside>
+      </div>
+      {edit && (
+        <ScenarioForm
+          scenario={s}
+          close={() => setEdit(false)}
+          saved={() => {
+            setEdit(false);
+            void refresh();
+          }}
+        />
+      )}
+      {join && (
+        <CocModal title="选择本次调查的身份" close={() => setJoin(false)}>
+          <p className="abyss-muted">
+            每位玩家在本剧本中使用一张人物卡。开场前可以退出并重新选择。
+          </p>
+          <div className="abyss-card-options">
+            {cards?.map((c) => {
+              const reason =
+                c.method === "point_buy" && !s.pointBuy
+                  ? "本剧本仅接受随机卡"
+                  : c.method === "point_buy" && c.total > (s.pointCap ?? 0)
+                    ? `属性合计 ${c.total}，超过上限 ${s.pointCap}`
+                    : "";
+              return (
+                <label key={c.id} className={reason ? "disabled" : ""}>
+                  <input
+                    type="radio"
+                    name="character"
+                    disabled={!!reason}
+                    checked={selected === c.id}
+                    onChange={() => setSelected(c.id)}
+                  />
+                  <div>
+                    <b>{c.profile.name}</b>
+                    <small>
+                      {originLabel[c.provenance]} ·{" "}
+                      {c.method === "random" ? "随机" : "购点"} · {c.total} 点
+                    </small>
+                    {reason && <small className="abyss-error">{reason}</small>}
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+          {!cards?.length && (
+            <Link to={"/coc/characters/new?scenario=" + s.id}>
+              先创建一位调查员 →
+            </Link>
+          )}
+          <CocError error={error} />
+          <button
+            className="abyss-primary"
+            disabled={!selected || busy}
+            onClick={() => void action("join", { characterId: selected })}
+          >
+            {busy ? "正在报名…" : "以此身份加入调查"}
+          </button>
+        </CocModal>
+      )}
+    </>
+  );
+}

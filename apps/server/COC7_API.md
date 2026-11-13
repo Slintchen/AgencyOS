@@ -1,0 +1,54 @@
+# 直面深渊 · CoC7 API
+
+前缀 `/api/v1/coc7`。共享现有 Bearer 登录凭证，成功 `{data:...}`，错误 `{error:{code,message}}`。注册不能获得 GM。集合独立：`coc7Characters`、`coc7Scenarios`、`coc7Messages`、`coc7GenerationBatches`、`coc7ImportPreviews`。本模块不读写 TA 角色、任务与资源。
+
+## 人物卡
+
+| 方法及路径 | 行为 |
+| --- | --- |
+| GET `/catalog` | 八项属性、64 项技能及专长初始值、114 个职业、建卡约定与来源 |
+| GET `/characters` | 玩家本人多张卡；GM 全部卡，最多 500 张 |
+| GET `/characters/:id` | 本人或 GM 读取完整卡 |
+| POST `/generation-batches` | 无参数，返回 `id,sets:[{stats,total}],luck,expiresAt`，五组选一，有效七天 |
+| POST `/characters` | `{batchId,choice:0..4,method:'random'|'point_buy',stats?,profile}`。随机卡忽略客户端属性，幸运始终取本人生成记录 |
+| PATCH `/characters/:id` | `{version,profile}`；CAS 冲突 409；已报名招募／进行中锁定建卡资料 |
+| PATCH `/characters/:id/resources` | 仅 GM：`{version,hp,mp,san,luck,reason}`，按上限检查并保留最近 100 次调整历史 |
+| POST `/imports` | multipart 字段 `file`，.xlsx，最大 4 MB；返回本人一小时有效的预览与警告 |
+| POST `/imports/:id/confirm` | `{name,method:'random'|'point_buy',trustDeclaration:true}`，从服务端预览确认，不接收替换属性；同一预览重试返回同一卡 |
+
+`profile` 包含 `name,age(15..89),gender,era,residence,birthplace,occupationId,occupationSkills:[技能ID](至多8项),skills:[{id,specialty,occupation,personal,growth}],backstory,possessions`。新建卡 growth 必须为零，base 不可自行指定。职业／兴趣点分别限制于职业公式和 INT×2。克苏鲁神话不能买初始点，信用评级只用职业点。年龄改点、职业任选项与导入成长由守密人核对。
+
+人物返回含 `stats,method,provenance,total,initialLuck,profile,skills（计算成功率）,resources,derived（各上限／体格／伤害加值／移动力）,budget,version`。来源为 `server_random|manual|xlsx_self_declared`。同一生成记录只产生一个固定 ID 的人物卡，支持重试；未声明的技能使用基础值。
+
+## 剧本
+
+| 方法及路径 | 行为 |
+| --- | --- |
+| GET `/scenarios` | 最近 300 项，私密笔记只给发布守密人 |
+| POST `/scenarios` | 仅 GM 发布 |
+| GET `/scenarios/:id` | 按身份投影详情 |
+| PATCH `/scenarios/:id` | 发布守密人修改招募中的剧本，附 version，新规则不能使已报名卡失效 |
+| POST `/scenarios/:id/join` | 玩家 `{characterId}`，本人卡，每人一席，原子检查人数／状态 |
+| POST `/scenarios/:id/leave` | 开场前本人退出 |
+| POST `/scenarios/:id/start` | 发布守密人开场，至少一人，重查资格 |
+| POST `/scenarios/:id/end` | 发布守密人封存，之后只读 |
+
+字段 `title,summary,keeperNotes,era,scheduledAt,capacity(1..30),pointBuy,pointCap,recommendation`。scheduledAt 为最长 80 字日程说明，recommendation 为属性／技能／人物建议。启用购点时 pointCap 必填 40..720；关闭存 null。购点上限只约束购点卡，随机卡不限合计，导入依玩家声明。状态 `recruiting → active → completed`。
+
+## 房间
+
+| 方法及路径 | 行为 |
+| --- | --- |
+| GET `/scenarios/:id/room` | 本剧本守密人／参与者进入；守密人获全体卡，玩家仅本人卡 |
+| GET `/scenarios/:id/messages?before=<消息ID>` | 最近 100 项正序，hasMore，支持向前分页 |
+| POST `/scenarios/:id/messages` | `{content}`，最多 6000 字，仅进行中可写 |
+| POST `/scenarios/:id/rolls` | `{characterId?,kind:'skill'|'attribute'|'sanity'|'luck',key,difficulty:'regular'|'hard'|'extreme',bonus:-2..2,purpose}` |
+| POST `/scenarios/:id/images` | multipart 图片，最大 1 MB；验证 PNG/JPEG/GIF/WebP 文件头 |
+| GET `/scenarios/:id/images/:messageId` | 仅本房间成员读取保护图片 |
+| GET `/scenarios/:id/export` | 纯文本导出，含检定明细；最多 20000 条，图片保留引用说明 |
+
+玩家的调查员取其报名卡，忽略请求中其他人的 characterId；守密人可选本剧本参加者。目标值读取服务器人物卡。理智／幸运只能通常难度、无奖励或惩罚骰。结果含全部十位骰、共用个位、候选组合、等级、是否达到所需难度、人物、技能／属性和目的。客户端不能指定结果。
+
+系统不自动扣 SAN／HP／幸运，不完整自动裁决战斗、疯狂、对抗、孤注一掷或成长，由守密人裁定后调整状态。Web 房间每 4.5 秒、剧本详情每 4 秒、列表每 12 秒更新。未来桌面端使用同一 REST 协议；原 TA Socket.IO 事件不用于 CoC。
+
+来源、建卡约定与原表映射见 [知识库](../../knowledge-base/coc7/README.md)。

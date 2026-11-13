@@ -1,5 +1,7 @@
 # AgencyOS API v1
 
+用户新增的独立 CoC7 DLC“直面深渊”使用 `/api/v1/coc7`，详见 [COC7_API.md](COC7_API.md)。共享登录凭证，人物与剧本数据独立。
+
 服务端是三角机构专用系统。Web 和未来桌面客户端使用同一 `/api/v1` HTTP API 与 Socket.IO 协议。所有状态持久化于 MongoDB，图片使用 GridFS；不提供内存数据库替代生产存储。
 
 ## 运行与环境

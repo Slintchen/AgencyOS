@@ -18,6 +18,7 @@ import { registerArchives, type ArchiveData } from './archives.js';
 import { createRuleDocuments } from './rule-documents.js';
 import { registerQuotes } from './quotes.js';
 import { registerGrowth, rewardGrowth } from './growth.js';
+import { registerCoc7 } from './coc7/api.js';
 import { createInitialAbilities } from './initial-abilities.js';
 import {
   ApiError, type AuthUser, type UserDoc, type MissionDoc, type CharacterDoc, type MessageDoc, type ReportDoc,
@@ -176,6 +177,7 @@ export async function buildApp(options:AppOptions={}) {
   await ruleDocuments.registerRoutes(app,ensureCard);
   await registerArchives(app,async user=>ruleDocuments.getUnlockedCodes(await ensureCard(user)),options.archiveData);
   await registerGrowth(app,db,ensureCard,ruleDocuments.nextCodes);
+  await registerCoc7(app,db);
   app.post('/api/v1/auth/logout',async req=>{await sessions.deleteOne({_id:req.sessionId});for(const socket of io.sockets.sockets.values())if(socket.data.sessionId===req.sessionId)socket.disconnect(true);return{data:{loggedOut:true}};});
   app.get('/api/v1/characters/me',async req=>{player(req);return{data:publicCharacter(await ensureCard(req.user))};});
   async function updateCard(req:FastifyRequest,id:string){

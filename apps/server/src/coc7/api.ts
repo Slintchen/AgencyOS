@@ -1,0 +1,813 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { Db, Document } from "mongodb";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { ApiError, detectImage } from "../domain.js";
+import {
+  statKeys,
+  statsSchema,
+  profileSchema,
+  attributeTotal,
+  randomSet,
+  randomLuck,
+  cocCatalog,
+  derived,
+  fullSkills,
+  validateAllocation,
+  rollPercentile,
+  text,
+  type Stats,
+  type Profile,
+} from "./rules.js";
+import { readInvestigator } from "./import.js";
+
+type Card = {
+  _id: string;
+  ownerId: string;
+  ownerName: string;
+  profile: Profile;
+  stats: Stats;
+  initialLuck: number;
+  method: "random" | "point_buy";
+  provenance: "server_random" | "manual" | "xlsx_self_declared";
+  sourceHash?: string;
+  resources: { hp: number; mp: number; san: number; luck: number };
+  resourceHistory?: {
+    at: Date;
+    actorId: string;
+    actorName: string;
+    reason: string;
+    before: Card["resources"];
+    after: Card["resources"];
+  }[];
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type Scenario = {
+  _id: string;
+  keeperId: string;
+  keeperName: string;
+  title: string;
+  summary: string;
+  keeperNotes: string;
+  era: string;
+  scheduledAt: string;
+  capacity: number;
+  pointBuy: boolean;
+  pointCap: number | null;
+  recommendation: string;
+  status: "recruiting" | "active" | "completed";
+  participants: {
+    userId: string;
+    displayName: string;
+    characterId: string;
+    characterName: string;
+  }[];
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type Message = {
+  _id: string;
+  scenarioId: string;
+  userId: string;
+  author: string;
+  kind: "text" | "roll" | "image" | "system";
+  content: string;
+  roll?: any;
+  image?: { data: Buffer; mime: string };
+  createdAt: Date;
+};
+const scenarioInput = z
+  .object({
+    title: text(100).min(1),
+    summary: text(12000).default(""),
+    keeperNotes: text(16000).default(""),
+    era: text(60).default("1920年代"),
+    scheduledAt: text(80).default(""),
+    capacity: z.number().int().min(1).max(30),
+    pointBuy: z.boolean().default(false),
+    pointCap: z.number().int().min(40).max(720).nullable().default(null),
+    recommendation: text(6000).default(""),
+  })
+  .superRefine((s, ctx) => {
+    if (s.pointBuy && s.pointCap === null)
+      ctx.addIssue({
+        code: "custom",
+        path: ["pointCap"],
+        message: "启用购点时请填写属性总点数上限",
+      });
+  });
+const id = (req: FastifyRequest) => (req.params as { id: string }).id;
+const keeper = (req: FastifyRequest) => {
+  if (req.user.role !== "gm")
+    throw new ApiError(403, "COC_KEEPER", "此操作仅限守密人。");
+};
+function fail(code: string, message: string, status = 409): never {
+  throw new ApiError(status, code, message);
+}
+const cardView = (c: Card) => {
+  const { _id, ...rest } = c;
+  const skills = fullSkills(c.profile, c.stats);
+  const mythos = skills.find((s: any) => s.id === "left-26")?.value ?? 0;
+  return {
+    id: _id,
+    ...rest,
+    total: attributeTotal(c.stats),
+    derived: derived(c.stats, c.profile.age, mythos),
+    skills,
+    budget: validateAllocation(
+      c.profile,
+      c.stats,
+      c.provenance === "xlsx_self_declared",
+    ),
+  };
+};
+export function eligibility(
+  s: Pick<Scenario, "pointBuy" | "pointCap">,
+  c: Pick<Card, "method" | "stats">,
+) {
+  if (c.method === "point_buy" && !s.pointBuy)
+    return "本剧本只接受随机属性卡。";
+  if (c.method === "point_buy" && attributeTotal(c.stats) > (s.pointCap ?? 0))
+    return `购点属性合计超过剧本上限 ${s.pointCap}。`;
+  return null;
+}
+
+export async function registerCoc7(app: FastifyInstance, db: Db) {
+  app.addHook("onSend", async (req, reply, payload) => {
+    if (req.url.startsWith("/api/v1/coc7/") && !req.url.includes("/images/")) {
+      reply.header("Cache-Control", "private, no-store");
+    }
+    return payload;
+  });
+  const cards = db.collection<Card>("coc7Characters"),
+    scenarios = db.collection<Scenario>("coc7Scenarios"),
+    messages = db.collection<Message>("coc7Messages");
+  const batches = db.collection<Document & { _id: string }>(
+      "coc7GenerationBatches",
+    ),
+    imports = db.collection<Document & { _id: string }>("coc7ImportPreviews");
+  await Promise.all([
+    cards.createIndex({ ownerId: 1, createdAt: -1 }),
+    scenarios.createIndex({ status: 1, createdAt: -1 }),
+    messages.createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
+    batches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    imports.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+  ]);
+  const loadCard = async (
+    cid: string,
+    req: FastifyRequest,
+    readOnly = false,
+  ) => {
+    const c = await cards.findOne({ _id: cid });
+    if (!c || (req.user.role !== "gm" && c.ownerId !== req.user.id))
+      return fail("COC_CARD", "调查员档案不存在。", 404);
+    if (
+      !readOnly &&
+      (await scenarios.countDocuments(
+        {
+          status: { $in: ["recruiting", "active"] },
+          "participants.characterId": cid,
+        },
+        { limit: 1 },
+      ))
+    )
+      fail(
+        "COC_CARD_LOCKED",
+        "该调查员已加入待开场或进行中的剧本。请先退出剧本，再修改建卡资料。",
+      );
+    return c;
+  };
+  const loadScenario = async (sid: string) => {
+    const s = await scenarios.findOne({ _id: sid });
+    if (!s) return fail("COC_SCENARIO", "剧本不存在。", 404);
+    return s;
+  };
+  const ownedScenario = (s: Scenario, req: FastifyRequest) => {
+    keeper(req);
+    if (s.keeperId !== req.user.id)
+      fail("COC_KEEPER", "仅本剧本的守密人可以执行此操作。", 403);
+  };
+  const roomAccess = (s: Scenario, req: FastifyRequest) => {
+    if (
+      s.keeperId !== req.user.id &&
+      !s.participants.some((p) => p.userId === req.user.id)
+    )
+      fail("COC_ROOM", "仅本剧本参与者可以进入房间。", 403);
+    if (s.status === "recruiting") fail("COC_NOT_STARTED", "守密人尚未开场。");
+  };
+  const scenarioView = (s: Scenario, req: FastifyRequest) => {
+    const { _id, keeperNotes, ...rest } = s;
+    return {
+      id: _id,
+      ...rest,
+      ...(s.keeperId === req.user.id ? { keeperNotes } : {}),
+    };
+  };
+  const messageView = (m: Message) => {
+    const { _id, image, ...rest } = m;
+    return {
+      id: _id,
+      ...rest,
+      ...(image
+        ? { imageUrl: `/coc7/scenarios/${m.scenarioId}/images/${_id}` }
+        : {}),
+    };
+  };
+  const insertMessage = async (
+    s: Scenario,
+    req: FastifyRequest,
+    kind: Message["kind"],
+    content: string,
+    extra: Partial<Message> = {},
+  ) => {
+    const m: Message = {
+      _id: randomUUID(),
+      scenarioId: s._id,
+      userId: req.user.id,
+      author: req.user.displayName,
+      kind,
+      content,
+      createdAt: new Date(),
+      ...extra,
+    };
+    await messages.insertOne(m);
+    return messageView(m);
+  };
+  const writable = async (req: FastifyRequest) => {
+    const s = await loadScenario(id(req));
+    roomAccess(s, req);
+    if (s.status !== "active")
+      fail("COC_ROOM_CLOSED", "剧本已结束，记录为只读。");
+    return s;
+  };
+  app.get("/api/v1/coc7/catalog", async () => ({ data: cocCatalog }));
+  app.get("/api/v1/coc7/characters", async (req) => ({
+    data: (
+      await cards
+        .find(req.user.role === "gm" ? {} : { ownerId: req.user.id })
+        .sort({ createdAt: -1 })
+        .limit(500)
+        .toArray()
+    ).map(cardView),
+  }));
+  app.get("/api/v1/coc7/characters/:id", async (req) => ({
+    data: cardView(await loadCard(id(req), req, true)),
+  }));
+  app.post(
+    "/api/v1/coc7/generation-batches",
+    { config: { rateLimit: { max: 15, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      const b = {
+        _id: randomUUID(),
+        ownerId: req.user.id,
+        sets: Array.from({ length: 5 }, randomSet),
+        luck: randomLuck(),
+        characterId: randomUUID(),
+        expiresAt: new Date(Date.now() + 7 * 86400000),
+        createdAt: new Date(),
+      };
+      await batches.insertOne(b);
+      return reply.code(201).send({
+        data: {
+          id: b._id,
+          sets: b.sets.map((stats) => ({
+            stats,
+            total: attributeTotal(stats),
+          })),
+          luck: b.luck,
+          expiresAt: b.expiresAt,
+        },
+      });
+    },
+  );
+  app.post("/api/v1/coc7/characters", async (req, reply) => {
+    const b = z
+      .object({
+        batchId: z.uuid(),
+        choice: z.number().int().min(0).max(4).default(0),
+        method: z.enum(["random", "point_buy"]),
+        stats: statsSchema.optional(),
+        profile: profileSchema,
+      })
+      .parse(req.body);
+    const batch = await batches.findOne({
+      _id: b.batchId,
+      ownerId: req.user.id,
+      expiresAt: { $gt: new Date() },
+    });
+    if (!batch) fail("COC_BATCH", "生成记录已过期，请重新生成五组属性。");
+    const existing = await cards.findOne({ _id: batch.characterId });
+    if (existing) return { data: cardView(existing) };
+    const stats: Stats =
+      b.method === "random"
+        ? batch.sets[b.choice]
+        : (b.stats ?? fail("COC_STATS", "请填写购点属性。", 400));
+    validateAllocation(b.profile, stats);
+    const d = derived(stats, b.profile.age);
+    const now = new Date();
+    const card: Card = {
+      _id: batch.characterId,
+      ownerId: req.user.id,
+      ownerName: req.user.displayName,
+      profile: b.profile,
+      stats,
+      initialLuck: batch.luck,
+      method: b.method,
+      provenance: b.method === "random" ? "server_random" : "manual",
+      resources: { hp: d.hpMax, mp: d.mpMax, san: stats.POW, luck: batch.luck },
+      version: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await cards.updateOne(
+      { _id: card._id },
+      { $setOnInsert: card },
+      { upsert: true },
+    );
+    return reply
+      .code(201)
+      .send({ data: cardView((await cards.findOne({ _id: card._id }))!) });
+  });
+  app.post(
+    "/api/v1/coc7/imports",
+    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      const part = await req.file({
+        limits: { fileSize: 4 * 1024 * 1024, files: 1 },
+      });
+      if (!part || !part.filename.toLowerCase().endsWith(".xlsx"))
+        fail("COC_XLSX", "请选择 .xlsx 人物卡文件。", 400);
+      const buffer = await part.toBuffer();
+      if (part.file.truncated) fail("COC_XLSX", "文件超过 4 MB。", 400);
+      const parsed = await readInvestigator(buffer);
+      const preview = {
+        _id: randomUUID(),
+        ownerId: req.user.id,
+        characterId: randomUUID(),
+        ...parsed,
+        expiresAt: new Date(Date.now() + 3600000),
+      };
+      await imports.insertOne(preview);
+      return reply.code(201).send({
+        data: { id: preview._id, ...parsed, expiresAt: preview.expiresAt },
+      });
+    },
+  );
+  app.post("/api/v1/coc7/imports/:id/confirm", async (req, reply) => {
+    const b = z
+      .object({
+        method: z.enum(["random", "point_buy"]),
+        name: text(60).min(1),
+        trustDeclaration: z.literal(true),
+      })
+      .parse(req.body);
+    const preview = await imports.findOne({
+      _id: id(req),
+      ownerId: req.user.id,
+      expiresAt: { $gt: new Date() },
+    });
+    if (!preview) fail("COC_IMPORT_EXPIRED", "导入预览已过期，请重新上传。");
+    const existing = await cards.findOne({ _id: preview.characterId });
+    if (existing) return { data: cardView(existing) };
+    const profile = profileSchema.parse({ ...preview.profile, name: b.name }),
+      stats = preview.stats as Stats;
+    validateAllocation(profile, stats, true);
+    const skills = fullSkills(profile, stats);
+    const d = derived(
+      stats,
+      profile.age,
+      skills.find((s: any) => s.id === "left-26")?.value ?? 0,
+    );
+    const r = preview.resources;
+    if (r.hp > d.hpMax || r.mp > d.mpMax || r.san > d.sanMax)
+      fail(
+        "COC_IMPORT_RESOURCES",
+        "表格当前 HP、MP 或理智超过属性对应的上限，请在表格中更正。",
+        400,
+      );
+    const now = new Date();
+    const c: Card = {
+      _id: preview.characterId,
+      ownerId: req.user.id,
+      ownerName: req.user.displayName,
+      profile,
+      stats,
+      initialLuck: preview.luck,
+      resources: r,
+      method: b.method,
+      provenance: "xlsx_self_declared",
+      sourceHash: preview.sourceHash,
+      version: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await cards.updateOne(
+      { _id: c._id },
+      { $setOnInsert: c },
+      { upsert: true },
+    );
+    return reply
+      .code(201)
+      .send({ data: cardView((await cards.findOne({ _id: c._id }))!) });
+  });
+  app.patch("/api/v1/coc7/characters/:id", async (req) => {
+    const c = await loadCard(id(req), req);
+    const b = z
+      .object({ version: z.number().int(), profile: profileSchema })
+      .parse(req.body);
+    validateAllocation(
+      b.profile,
+      c.stats,
+      c.provenance === "xlsx_self_declared",
+    );
+    if (
+      c.provenance === "xlsx_self_declared" &&
+      JSON.stringify(c.profile.skills) !== JSON.stringify(b.profile.skills)
+    )
+      fail("COC_IMPORT_SKILLS", "导入技能请由守密人核对，重新上传表格更新。");
+    const updated = await cards.findOneAndUpdate(
+      { _id: c._id, version: b.version },
+      {
+        $set: { profile: b.profile, updatedAt: new Date() },
+        $inc: { version: 1 },
+      },
+      { returnDocument: "after" },
+    );
+    if (!updated) fail("COC_STALE", "档案已被更新，请刷新后重试。");
+    return { data: cardView(updated) };
+  });
+  app.patch("/api/v1/coc7/characters/:id/resources", async (req) => {
+    keeper(req);
+    const c = await loadCard(id(req), req, true);
+    const b = z
+      .object({
+        version: z.number().int(),
+        hp: z.number().int().min(0),
+        mp: z.number().int().min(0),
+        san: z.number().int().min(0),
+        luck: z.number().int().min(0).max(99),
+        reason: text(500).min(1),
+      })
+      .parse(req.body);
+    const d = cardView(c).derived;
+    if (b.hp > d.hpMax || b.mp > d.mpMax || b.san > d.sanMax)
+      fail("COC_RESOURCE_CAP", "状态数值超过该调查员的上限。", 400);
+    const updated = await cards.findOneAndUpdate(
+      { _id: c._id, version: b.version },
+      {
+        $set: {
+          resources: { hp: b.hp, mp: b.mp, san: b.san, luck: b.luck },
+          updatedAt: new Date(),
+        },
+        $push: {
+          resourceHistory: {
+            $each: [
+              {
+                at: new Date(),
+                actorId: req.user.id,
+                actorName: req.user.displayName,
+                reason: b.reason,
+                before: c.resources,
+                after: { hp: b.hp, mp: b.mp, san: b.san, luck: b.luck },
+              },
+            ],
+            $slice: -100,
+          },
+        },
+        $inc: { version: 1 },
+      },
+      { returnDocument: "after" },
+    );
+    if (!updated) fail("COC_STALE", "档案已被更新，请刷新后重试。");
+    return { data: cardView(updated) };
+  });
+  app.get("/api/v1/coc7/scenarios", async (req) => ({
+    data: (
+      await scenarios.find({}).sort({ createdAt: -1 }).limit(300).toArray()
+    ).map((s) => scenarioView(s, req)),
+  }));
+  app.post("/api/v1/coc7/scenarios", async (req, reply) => {
+    keeper(req);
+    const b = scenarioInput.parse(req.body);
+    const s: Scenario = {
+      _id: randomUUID(),
+      ...b,
+      pointCap: b.pointBuy ? b.pointCap : null,
+      keeperId: req.user.id,
+      keeperName: req.user.displayName,
+      status: "recruiting",
+      participants: [],
+      version: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await scenarios.insertOne(s);
+    return reply.code(201).send({ data: scenarioView(s, req) });
+  });
+  app.get("/api/v1/coc7/scenarios/:id", async (req) => ({
+    data: scenarioView(await loadScenario(id(req)), req),
+  }));
+  app.patch("/api/v1/coc7/scenarios/:id", async (req) => {
+    const s = await loadScenario(id(req));
+    ownedScenario(s, req);
+    const b = scenarioInput
+      .extend({ version: z.number().int() })
+      .parse(req.body);
+    if (s.status !== "recruiting")
+      fail("COC_STARTED", "开场后不能修改剧本规则。");
+    if (s.participants.length > b.capacity)
+      fail("COC_CAPACITY", "人数上限不能低于当前报名人数。");
+    for (const p of s.participants) {
+      const c = await cards.findOne({ _id: p.characterId });
+      if (!c || eligibility(b, c))
+        fail("COC_EXISTING_CARD", "新规则与已报名调查员不兼容，请先处理报名。");
+    }
+    const { version, ...fields } = b;
+    const updated = await scenarios.findOneAndUpdate(
+      { _id: s._id, version, status: "recruiting" },
+      {
+        $set: {
+          ...fields,
+          pointCap: b.pointBuy ? b.pointCap : null,
+          updatedAt: new Date(),
+        },
+        $inc: { version: 1 },
+      },
+      { returnDocument: "after" },
+    );
+    if (!updated) fail("COC_STALE", "剧本已被更新，请刷新。");
+    return { data: scenarioView(updated, req) };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/join", async (req) => {
+    if (req.user.role !== "player")
+      fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
+    const b = z.object({ characterId: z.uuid() }).parse(req.body);
+    const s = await loadScenario(id(req));
+    if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
+    const c = await loadCard(b.characterId, req, true);
+    const problem = eligibility(s, c);
+    if (problem) fail("COC_CARD_INELIGIBLE", problem);
+    const updated = await scenarios.findOneAndUpdate(
+      {
+        _id: s._id,
+        status: "recruiting",
+        version: s.version,
+        "participants.userId": { $ne: req.user.id },
+        $expr: { $lt: [{ $size: "$participants" }, "$capacity"] },
+      },
+      {
+        $push: {
+          participants: {
+            userId: req.user.id,
+            displayName: req.user.displayName,
+            characterId: c._id,
+            characterName: c.profile.name,
+          },
+        },
+        $inc: { version: 1 },
+        $set: { updatedAt: new Date() },
+      },
+      { returnDocument: "after" },
+    );
+    if (!updated)
+      fail(
+        "COC_JOIN_CONFLICT",
+        "报名未完成：可能已经报名、名额已满或剧本信息已变化，请刷新。",
+      );
+    return { data: scenarioView(updated, req) };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/leave", async (req) => {
+    const s = await loadScenario(id(req));
+    if (s.status !== "recruiting") fail("COC_STARTED", "开场后不能自行离场。");
+    const updated = await scenarios.findOneAndUpdate(
+      { _id: s._id, status: "recruiting" },
+      {
+        $pull: { participants: { userId: req.user.id } },
+        $inc: { version: 1 },
+        $set: { updatedAt: new Date() },
+      },
+      { returnDocument: "after" },
+    );
+    if (!updated) fail("COC_STALE", "剧本状态已变化。");
+    return { data: scenarioView(updated, req) };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/start", async (req) => {
+    const s = await loadScenario(id(req));
+    ownedScenario(s, req);
+    if (s.status !== "recruiting" || !s.participants.length)
+      fail("COC_START", "需要至少一名参与者，且剧本尚未开场。");
+    for (const p of s.participants) {
+      const c = await cards.findOne({ _id: p.characterId, ownerId: p.userId });
+      if (!c || eligibility(s, c))
+        fail("COC_CARD_INELIGIBLE", "报名调查员已失效，请重新处理报名。");
+    }
+    const updated = await scenarios.findOneAndUpdate(
+      { _id: s._id, status: "recruiting", version: s.version },
+      {
+        $set: { status: "active", updatedAt: new Date() },
+        $inc: { version: 1 },
+      },
+      { returnDocument: "after" },
+    );
+    if (!updated) fail("COC_STALE", "剧本状态已变化。");
+    await insertMessage(
+      updated,
+      req,
+      "system",
+      "守密人已开场。调查记录自此开始。",
+    );
+    return { data: scenarioView(updated, req) };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/end", async (req) => {
+    const s = await loadScenario(id(req));
+    ownedScenario(s, req);
+    const updated = await scenarios.findOneAndUpdate(
+      { _id: s._id, status: "active" },
+      {
+        $set: { status: "completed", updatedAt: new Date() },
+        $inc: { version: 1 },
+      },
+      { returnDocument: "after" },
+    );
+    if (!updated) fail("COC_END", "仅进行中的剧本可以结束。");
+    await insertMessage(updated, req, "system", "本次调查已结束。记录封存。");
+    return { data: scenarioView(updated, req) };
+  });
+  app.get("/api/v1/coc7/scenarios/:id/room", async (req) => {
+    const s = await loadScenario(id(req));
+    roomAccess(s, req);
+    const own = s.participants.find((p) => p.userId === req.user.id);
+    const roomCards = await cards
+      .find({
+        _id: {
+          $in:
+            s.keeperId === req.user.id
+              ? s.participants.map((p) => p.characterId)
+              : own
+                ? [own.characterId]
+                : [],
+        },
+      })
+      .toArray();
+    return {
+      data: {
+        scenario: scenarioView(s, req),
+        characters: roomCards.map(cardView),
+      },
+    };
+  });
+  app.get("/api/v1/coc7/scenarios/:id/messages", async (req) => {
+    const s = await loadScenario(id(req));
+    roomAccess(s, req);
+    const q = z.object({ before: z.uuid().optional() }).parse(req.query);
+    let where: any = { scenarioId: s._id };
+    if (q.before) {
+      const m = await messages.findOne({ _id: q.before, scenarioId: s._id });
+      if (!m) fail("COC_CURSOR", "记录游标无效。", 400);
+      where = {
+        $and: [
+          where,
+          {
+            $or: [
+              { createdAt: { $lt: m.createdAt } },
+              { createdAt: m.createdAt, _id: { $lt: m._id } },
+            ],
+          },
+        ],
+      };
+    }
+    const list = await messages
+      .find(where)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(101)
+      .toArray();
+    return {
+      data: {
+        items: list.slice(0, 100).reverse().map(messageView),
+        hasMore: list.length > 100,
+      },
+    };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/messages", async (req, reply) => {
+    const s = await writable(req);
+    const b = z.object({ content: text(6000).min(1) }).parse(req.body);
+    return reply
+      .code(201)
+      .send({ data: await insertMessage(s, req, "text", b.content) });
+  });
+  app.post("/api/v1/coc7/scenarios/:id/images", async (req, reply) => {
+    const s = await writable(req);
+    const part = await req.file({
+      limits: { fileSize: 1024 * 1024, files: 1 },
+    });
+    if (!part) fail("COC_IMAGE", "请选择图片。", 400);
+    const data = await part.toBuffer();
+    if (part.file.truncated) fail("COC_IMAGE", "图片不能超过 1 MB。", 400);
+    const mime = detectImage(data);
+    if (!mime) fail("COC_IMAGE", "仅支持 PNG、JPEG、GIF 或 WebP 图片。", 400);
+    return reply.code(201).send({
+      data: await insertMessage(s, req, "image", "图片", {
+        image: { data, mime },
+      }),
+    });
+  });
+  app.get(
+    "/api/v1/coc7/scenarios/:id/images/:messageId",
+    async (req, reply) => {
+      const s = await loadScenario(id(req));
+      roomAccess(s, req);
+      const m = await messages.findOne({
+        _id: (req.params as any).messageId,
+        scenarioId: s._id,
+      });
+      if (!m?.image) fail("COC_IMAGE", "图片不存在。", 404);
+      return reply
+        .header("Cache-Control", "private, max-age=3600")
+        .type(m.image.mime)
+        .send(Buffer.from(m.image.data as any));
+    },
+  );
+  app.get("/api/v1/coc7/scenarios/:id/export", async (req, reply) => {
+    const s = await loadScenario(id(req));
+    roomAccess(s, req);
+    const list = await messages
+      .find({ scenarioId: s._id })
+      .sort({ createdAt: 1, _id: 1 })
+      .limit(20000)
+      .toArray();
+    const body = list
+      .map(
+        (m) =>
+          `[${m.createdAt.toISOString()}] ${m.author}：${m.content}${m.roll ? "\n" + JSON.stringify(m.roll) : ""}${m.image ? " [图片保存在房间中]" : ""}`,
+      )
+      .join("\n\n");
+    return reply
+      .type("text/plain; charset=utf-8")
+      .header("Content-Disposition", `attachment; filename="coc7-${s._id}.txt"`)
+      .send(`${s.title}\nCall of Cthulhu 7 · 调查记录\n\n${body}`);
+  });
+  app.post("/api/v1/coc7/scenarios/:id/rolls", async (req, reply) => {
+    const s = await writable(req);
+    const b = z
+      .object({
+        characterId: z.uuid().optional(),
+        kind: z.enum(["skill", "attribute", "sanity", "luck"]),
+        key: text(50).default(""),
+        difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),
+        bonus: z.number().int().min(-2).max(2).default(0),
+        purpose: text(500).min(1),
+      })
+      .parse(req.body);
+    const participant =
+      req.user.role === "gm"
+        ? s.participants.find((p) => p.characterId === b.characterId)
+        : s.participants.find((p) => p.userId === req.user.id);
+    if (!participant) fail("COC_ROLL_CHARACTER", "请选择本剧本的调查员。", 400);
+    const c = await cards.findOne({ _id: participant.characterId });
+    if (!c) fail("COC_CARD", "调查员不存在。", 404);
+    let target: number, label: string;
+    if (b.kind === "attribute") {
+      if (!statKeys.includes(b.key as keyof Stats))
+        fail("COC_ROLL_KEY", "属性不存在。", 400);
+      target = c.stats[b.key as keyof Stats];
+      label = cocCatalog.statNames[b.key as keyof Stats];
+    } else if (b.kind === "skill") {
+      const skill = fullSkills(c.profile, c.stats).find(
+        (sk: any) => sk.id === b.key,
+      );
+      if (!skill) fail("COC_ROLL_KEY", "技能不存在。", 400);
+      target = skill.value;
+      label = skill.name + (skill.specialty ? `（${skill.specialty}）` : "");
+    } else {
+      if (b.bonus || b.difficulty !== "regular")
+        fail(
+          "COC_SPECIAL_ROLL",
+          "理智和幸运使用普通百分骰，不使用奖励／惩罚骰。",
+          400,
+        );
+      target = b.kind === "sanity" ? c.resources.san : c.resources.luck;
+      label = b.kind === "sanity" ? "理智" : "幸运";
+    }
+    const roll = {
+      ...rollPercentile(target, b.difficulty, b.bonus),
+      kind: b.kind,
+      key: b.key,
+      characterId: c._id,
+      characterName: c.profile.name,
+      label,
+      purpose: b.purpose,
+    };
+    return reply.code(201).send({
+      data: await insertMessage(
+        s,
+        req,
+        "roll",
+        `${c.profile.name} · ${label}：${b.purpose}`,
+        { roll },
+      ),
+    });
+  });
+}

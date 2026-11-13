@@ -1,0 +1,1368 @@
+[
+  {
+    "id": "left-15",
+    "name": "会计",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "D15",
+    "baseCell": "F15",
+    "specialtyCell": "E15",
+    "row": 15,
+    "side": "left"
+  },
+  {
+    "id": "right-15",
+    "name": "法律",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "O15",
+    "baseCell": "Q15",
+    "specialtyCell": "P15",
+    "row": 15,
+    "side": "right"
+  },
+  {
+    "id": "left-16",
+    "name": "人类学",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "D16",
+    "baseCell": "F16",
+    "specialtyCell": "E16",
+    "row": 16,
+    "side": "left"
+  },
+  {
+    "id": "right-16",
+    "name": "图书馆使用",
+    "base": 20,
+    "specialty": false,
+    "nameCell": "O16",
+    "baseCell": "Q16",
+    "specialtyCell": "P16",
+    "row": 16,
+    "side": "right"
+  },
+  {
+    "id": "left-17",
+    "name": "估价",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "D17",
+    "baseCell": "F17",
+    "specialtyCell": "E17",
+    "row": 17,
+    "side": "left"
+  },
+  {
+    "id": "right-17",
+    "name": "聆听",
+    "base": 20,
+    "specialty": false,
+    "nameCell": "O17",
+    "baseCell": "Q17",
+    "specialtyCell": "P17",
+    "row": 17,
+    "side": "right"
+  },
+  {
+    "id": "left-18",
+    "name": "考古学",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "D18",
+    "baseCell": "F18",
+    "specialtyCell": "E18",
+    "row": 18,
+    "side": "left"
+  },
+  {
+    "id": "right-18",
+    "name": "锁匠",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O18",
+    "baseCell": "Q18",
+    "specialtyCell": "P18",
+    "row": 18,
+    "side": "right"
+  },
+  {
+    "id": "left-19",
+    "name": "技艺①",
+    "base": 5,
+    "specialty": true,
+    "nameCell": "D19",
+    "baseCell": "F19",
+    "specialtyCell": "E19",
+    "row": 19,
+    "side": "left",
+    "options": [
+      {
+        "name": "表演",
+        "base": 5
+      },
+      {
+        "name": "理发",
+        "base": 5
+      },
+      {
+        "name": "书法",
+        "base": 5
+      },
+      {
+        "name": "木匠",
+        "base": 5
+      },
+      {
+        "name": "厨艺",
+        "base": 5
+      },
+      {
+        "name": "写作",
+        "base": 5
+      },
+      {
+        "name": "乐理",
+        "base": 5
+      },
+      {
+        "name": "莫里斯舞",
+        "base": 5
+      },
+      {
+        "name": "歌剧歌唱",
+        "base": 5
+      },
+      {
+        "name": "粉刷匠与油漆工",
+        "base": 5
+      },
+      {
+        "name": "摄影",
+        "base": 5
+      },
+      {
+        "name": "舞蹈",
+        "base": 5
+      },
+      {
+        "name": "美术",
+        "base": 5
+      },
+      {
+        "name": "伪造",
+        "base": 5
+      },
+      {
+        "name": "制陶",
+        "base": 5
+      },
+      {
+        "name": "技术制图",
+        "base": 5
+      },
+      {
+        "name": "耕作",
+        "base": 5
+      },
+      {
+        "name": "打字",
+        "base": 5
+      },
+      {
+        "name": "速记",
+        "base": 5
+      },
+      {
+        "name": "吹制玻璃管",
+        "base": 5
+      },
+      {
+        "name": "裁缝",
+        "base": 5
+      },
+      {
+        "name": "酿酒",
+        "base": 5
+      },
+      {
+        "name": "捕鱼",
+        "base": 5
+      },
+      {
+        "name": "雕塑",
+        "base": 5
+      },
+      {
+        "name": "杂技",
+        "base": 5
+      }
+    ]
+  },
+  {
+    "id": "right-19",
+    "name": "机械维修",
+    "base": 10,
+    "specialty": false,
+    "nameCell": "O19",
+    "baseCell": "Q19",
+    "specialtyCell": "P19",
+    "row": 19,
+    "side": "right"
+  },
+  {
+    "id": "left-20",
+    "name": "技艺②",
+    "base": 5,
+    "specialty": true,
+    "nameCell": "D20",
+    "baseCell": "F20",
+    "specialtyCell": "E20",
+    "row": 20,
+    "side": "left",
+    "options": [
+      {
+        "name": "表演",
+        "base": 5
+      },
+      {
+        "name": "理发",
+        "base": 5
+      },
+      {
+        "name": "书法",
+        "base": 5
+      },
+      {
+        "name": "木匠",
+        "base": 5
+      },
+      {
+        "name": "厨艺",
+        "base": 5
+      },
+      {
+        "name": "写作",
+        "base": 5
+      },
+      {
+        "name": "乐理",
+        "base": 5
+      },
+      {
+        "name": "莫里斯舞",
+        "base": 5
+      },
+      {
+        "name": "歌剧歌唱",
+        "base": 5
+      },
+      {
+        "name": "粉刷匠与油漆工",
+        "base": 5
+      },
+      {
+        "name": "摄影",
+        "base": 5
+      },
+      {
+        "name": "舞蹈",
+        "base": 5
+      },
+      {
+        "name": "美术",
+        "base": 5
+      },
+      {
+        "name": "伪造",
+        "base": 5
+      },
+      {
+        "name": "制陶",
+        "base": 5
+      },
+      {
+        "name": "技术制图",
+        "base": 5
+      },
+      {
+        "name": "耕作",
+        "base": 5
+      },
+      {
+        "name": "打字",
+        "base": 5
+      },
+      {
+        "name": "速记",
+        "base": 5
+      },
+      {
+        "name": "吹制玻璃管",
+        "base": 5
+      },
+      {
+        "name": "裁缝",
+        "base": 5
+      },
+      {
+        "name": "酿酒",
+        "base": 5
+      },
+      {
+        "name": "捕鱼",
+        "base": 5
+      },
+      {
+        "name": "雕塑",
+        "base": 5
+      },
+      {
+        "name": "杂技",
+        "base": 5
+      }
+    ]
+  },
+  {
+    "id": "right-20",
+    "name": "医学",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O20",
+    "baseCell": "Q20",
+    "specialtyCell": "P20",
+    "row": 20,
+    "side": "right"
+  },
+  {
+    "id": "left-21",
+    "name": "技艺③",
+    "base": 5,
+    "specialty": true,
+    "nameCell": "D21",
+    "baseCell": "F21",
+    "specialtyCell": "E21",
+    "row": 21,
+    "side": "left",
+    "options": [
+      {
+        "name": "表演",
+        "base": 5
+      },
+      {
+        "name": "理发",
+        "base": 5
+      },
+      {
+        "name": "书法",
+        "base": 5
+      },
+      {
+        "name": "木匠",
+        "base": 5
+      },
+      {
+        "name": "厨艺",
+        "base": 5
+      },
+      {
+        "name": "写作",
+        "base": 5
+      },
+      {
+        "name": "乐理",
+        "base": 5
+      },
+      {
+        "name": "莫里斯舞",
+        "base": 5
+      },
+      {
+        "name": "歌剧歌唱",
+        "base": 5
+      },
+      {
+        "name": "粉刷匠与油漆工",
+        "base": 5
+      },
+      {
+        "name": "摄影",
+        "base": 5
+      },
+      {
+        "name": "舞蹈",
+        "base": 5
+      },
+      {
+        "name": "美术",
+        "base": 5
+      },
+      {
+        "name": "伪造",
+        "base": 5
+      },
+      {
+        "name": "制陶",
+        "base": 5
+      },
+      {
+        "name": "技术制图",
+        "base": 5
+      },
+      {
+        "name": "耕作",
+        "base": 5
+      },
+      {
+        "name": "打字",
+        "base": 5
+      },
+      {
+        "name": "速记",
+        "base": 5
+      },
+      {
+        "name": "吹制玻璃管",
+        "base": 5
+      },
+      {
+        "name": "裁缝",
+        "base": 5
+      },
+      {
+        "name": "酿酒",
+        "base": 5
+      },
+      {
+        "name": "捕鱼",
+        "base": 5
+      },
+      {
+        "name": "雕塑",
+        "base": 5
+      },
+      {
+        "name": "杂技",
+        "base": 5
+      }
+    ]
+  },
+  {
+    "id": "right-21",
+    "name": "自然学",
+    "base": 10,
+    "specialty": false,
+    "nameCell": "O21",
+    "baseCell": "Q21",
+    "specialtyCell": "P21",
+    "row": 21,
+    "side": "right"
+  },
+  {
+    "id": "left-22",
+    "name": "魅惑",
+    "base": 15,
+    "specialty": false,
+    "nameCell": "D22",
+    "baseCell": "F22",
+    "specialtyCell": "E22",
+    "row": 22,
+    "side": "left"
+  },
+  {
+    "id": "right-22",
+    "name": "导航",
+    "base": 10,
+    "specialty": false,
+    "nameCell": "O22",
+    "baseCell": "Q22",
+    "specialtyCell": "P22",
+    "row": 22,
+    "side": "right"
+  },
+  {
+    "id": "left-23",
+    "name": "攀爬",
+    "base": 20,
+    "specialty": false,
+    "nameCell": "D23",
+    "baseCell": "F23",
+    "specialtyCell": "E23",
+    "row": 23,
+    "side": "left"
+  },
+  {
+    "id": "right-23",
+    "name": "神秘学",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "O23",
+    "baseCell": "Q23",
+    "specialtyCell": "P23",
+    "row": 23,
+    "side": "right"
+  },
+  {
+    "id": "left-24",
+    "name": "计算机使用",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "D24",
+    "baseCell": "F24",
+    "specialtyCell": "E24",
+    "row": 24,
+    "side": "left"
+  },
+  {
+    "id": "right-24",
+    "name": "操作重型机械",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O24",
+    "baseCell": "Q24",
+    "specialtyCell": "P24",
+    "row": 24,
+    "side": "right"
+  },
+  {
+    "id": "left-25",
+    "name": "信用评级",
+    "base": 0,
+    "specialty": false,
+    "nameCell": "D25",
+    "baseCell": "F25",
+    "specialtyCell": "E25",
+    "row": 25,
+    "side": "left"
+  },
+  {
+    "id": "right-25",
+    "name": "说服",
+    "base": 10,
+    "specialty": false,
+    "nameCell": "O25",
+    "baseCell": "Q25",
+    "specialtyCell": "P25",
+    "row": 25,
+    "side": "right"
+  },
+  {
+    "id": "left-26",
+    "name": "克苏鲁神话",
+    "base": 0,
+    "specialty": false,
+    "nameCell": "D26",
+    "baseCell": "F26",
+    "specialtyCell": "E26",
+    "row": 26,
+    "side": "left"
+  },
+  {
+    "id": "right-26",
+    "name": "驾驶：",
+    "base": 1,
+    "specialty": true,
+    "nameCell": "O26",
+    "baseCell": "Q26",
+    "specialtyCell": "P26",
+    "row": 26,
+    "side": "right"
+  },
+  {
+    "id": "left-27",
+    "name": "乔装",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "D27",
+    "baseCell": "F27",
+    "specialtyCell": "E27",
+    "row": 27,
+    "side": "left"
+  },
+  {
+    "id": "right-27",
+    "name": "精神分析",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O27",
+    "baseCell": "Q27",
+    "specialtyCell": "P27",
+    "row": 27,
+    "side": "right"
+  },
+  {
+    "id": "left-28",
+    "name": "闪避",
+    "base": "DEX/2",
+    "specialty": false,
+    "nameCell": "D28",
+    "baseCell": "F28",
+    "specialtyCell": "E28",
+    "row": 28,
+    "side": "left"
+  },
+  {
+    "id": "right-28",
+    "name": "心理学",
+    "base": 10,
+    "specialty": false,
+    "nameCell": "O28",
+    "baseCell": "Q28",
+    "specialtyCell": "P28",
+    "row": 28,
+    "side": "right"
+  },
+  {
+    "id": "left-29",
+    "name": "汽车驾驶",
+    "base": 20,
+    "specialty": false,
+    "nameCell": "D29",
+    "baseCell": "F29",
+    "specialtyCell": "E29",
+    "row": 29,
+    "side": "left"
+  },
+  {
+    "id": "right-29",
+    "name": "骑乘",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "O29",
+    "baseCell": "Q29",
+    "specialtyCell": "P29",
+    "row": 29,
+    "side": "right"
+  },
+  {
+    "id": "left-30",
+    "name": "电气维修",
+    "base": 10,
+    "specialty": false,
+    "nameCell": "D30",
+    "baseCell": "F30",
+    "specialtyCell": "E30",
+    "row": 30,
+    "side": "left"
+  },
+  {
+    "id": "right-30",
+    "name": "科学①",
+    "base": 1,
+    "specialty": true,
+    "nameCell": "O30",
+    "baseCell": "Q30",
+    "specialtyCell": "P30",
+    "row": 30,
+    "side": "right",
+    "options": [
+      {
+        "name": "地质学",
+        "base": 1
+      },
+      {
+        "name": "化学",
+        "base": 1
+      },
+      {
+        "name": "生物学",
+        "base": 1
+      },
+      {
+        "name": "数学",
+        "base": 1
+      },
+      {
+        "name": "天文学",
+        "base": 1
+      },
+      {
+        "name": "物理学",
+        "base": 1
+      },
+      {
+        "name": "药学",
+        "base": 1
+      },
+      {
+        "name": "植物学",
+        "base": 1
+      },
+      {
+        "name": "动物学",
+        "base": 1
+      },
+      {
+        "name": "密码学",
+        "base": 1
+      },
+      {
+        "name": "工程学",
+        "base": 1
+      },
+      {
+        "name": "气象学",
+        "base": 1
+      },
+      {
+        "name": "司法科学",
+        "base": 1
+      }
+    ]
+  },
+  {
+    "id": "left-31",
+    "name": "电子学",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "D31",
+    "baseCell": "F31",
+    "specialtyCell": "E31",
+    "row": 31,
+    "side": "left"
+  },
+  {
+    "id": "right-31",
+    "name": "科学②",
+    "base": 1,
+    "specialty": true,
+    "nameCell": "O31",
+    "baseCell": "Q31",
+    "specialtyCell": "P31",
+    "row": 31,
+    "side": "right",
+    "options": [
+      {
+        "name": "地质学",
+        "base": 1
+      },
+      {
+        "name": "化学",
+        "base": 1
+      },
+      {
+        "name": "生物学",
+        "base": 1
+      },
+      {
+        "name": "数学",
+        "base": 1
+      },
+      {
+        "name": "天文学",
+        "base": 1
+      },
+      {
+        "name": "物理学",
+        "base": 1
+      },
+      {
+        "name": "药学",
+        "base": 1
+      },
+      {
+        "name": "植物学",
+        "base": 1
+      },
+      {
+        "name": "动物学",
+        "base": 1
+      },
+      {
+        "name": "密码学",
+        "base": 1
+      },
+      {
+        "name": "工程学",
+        "base": 1
+      },
+      {
+        "name": "气象学",
+        "base": 1
+      },
+      {
+        "name": "司法科学",
+        "base": 1
+      }
+    ]
+  },
+  {
+    "id": "left-32",
+    "name": "话术",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "D32",
+    "baseCell": "F32",
+    "specialtyCell": "E32",
+    "row": 32,
+    "side": "left"
+  },
+  {
+    "id": "right-32",
+    "name": "科学③",
+    "base": 1,
+    "specialty": true,
+    "nameCell": "O32",
+    "baseCell": "Q32",
+    "specialtyCell": "P32",
+    "row": 32,
+    "side": "right",
+    "options": [
+      {
+        "name": "地质学",
+        "base": 1
+      },
+      {
+        "name": "化学",
+        "base": 1
+      },
+      {
+        "name": "生物学",
+        "base": 1
+      },
+      {
+        "name": "数学",
+        "base": 1
+      },
+      {
+        "name": "天文学",
+        "base": 1
+      },
+      {
+        "name": "物理学",
+        "base": 1
+      },
+      {
+        "name": "药学",
+        "base": 1
+      },
+      {
+        "name": "植物学",
+        "base": 1
+      },
+      {
+        "name": "动物学",
+        "base": 1
+      },
+      {
+        "name": "密码学",
+        "base": 1
+      },
+      {
+        "name": "工程学",
+        "base": 1
+      },
+      {
+        "name": "气象学",
+        "base": 1
+      },
+      {
+        "name": "司法科学",
+        "base": 1
+      }
+    ]
+  },
+  {
+    "id": "left-33",
+    "name": "格斗：",
+    "base": 25,
+    "specialty": true,
+    "nameCell": "D33",
+    "baseCell": "F33",
+    "specialtyCell": "E33",
+    "row": 33,
+    "side": "left",
+    "options": [
+      {
+        "name": "鞭子",
+        "base": 5
+      },
+      {
+        "name": "电锯",
+        "base": 10
+      },
+      {
+        "name": "斗殴",
+        "base": 25
+      },
+      {
+        "name": "斧",
+        "base": 15
+      },
+      {
+        "name": "剑",
+        "base": 20
+      },
+      {
+        "name": "绞具",
+        "base": 15
+      },
+      {
+        "name": "链枷",
+        "base": 10
+      },
+      {
+        "name": "矛",
+        "base": 20
+      }
+    ],
+    "defaultSpecialty": "斗殴"
+  },
+  {
+    "id": "right-33",
+    "name": "妙手",
+    "base": 10,
+    "specialty": false,
+    "nameCell": "O33",
+    "baseCell": "Q33",
+    "specialtyCell": "P33",
+    "row": 33,
+    "side": "right"
+  },
+  {
+    "id": "left-34",
+    "name": "格斗①",
+    "base": 0,
+    "specialty": true,
+    "nameCell": "D34",
+    "baseCell": "F34",
+    "specialtyCell": "E34",
+    "row": 34,
+    "side": "left",
+    "options": [
+      {
+        "name": "鞭子",
+        "base": 5
+      },
+      {
+        "name": "电锯",
+        "base": 10
+      },
+      {
+        "name": "斗殴",
+        "base": 25
+      },
+      {
+        "name": "斧",
+        "base": 15
+      },
+      {
+        "name": "剑",
+        "base": 20
+      },
+      {
+        "name": "绞具",
+        "base": 15
+      },
+      {
+        "name": "链枷",
+        "base": 10
+      },
+      {
+        "name": "矛",
+        "base": 20
+      }
+    ]
+  },
+  {
+    "id": "right-34",
+    "name": "侦查",
+    "base": 25,
+    "specialty": false,
+    "nameCell": "O34",
+    "baseCell": "Q34",
+    "specialtyCell": "P34",
+    "row": 34,
+    "side": "right"
+  },
+  {
+    "id": "left-35",
+    "name": "格斗②",
+    "base": 0,
+    "specialty": true,
+    "nameCell": "D35",
+    "baseCell": "F35",
+    "specialtyCell": "E35",
+    "row": 35,
+    "side": "left",
+    "options": [
+      {
+        "name": "鞭子",
+        "base": 5
+      },
+      {
+        "name": "电锯",
+        "base": 10
+      },
+      {
+        "name": "斗殴",
+        "base": 25
+      },
+      {
+        "name": "斧",
+        "base": 15
+      },
+      {
+        "name": "剑",
+        "base": 20
+      },
+      {
+        "name": "绞具",
+        "base": 15
+      },
+      {
+        "name": "链枷",
+        "base": 10
+      },
+      {
+        "name": "矛",
+        "base": 20
+      }
+    ]
+  },
+  {
+    "id": "right-35",
+    "name": "潜行",
+    "base": 20,
+    "specialty": false,
+    "nameCell": "O35",
+    "baseCell": "Q35",
+    "specialtyCell": "P35",
+    "row": 35,
+    "side": "right"
+  },
+  {
+    "id": "left-36",
+    "name": "射击：",
+    "base": 20,
+    "specialty": true,
+    "nameCell": "D36",
+    "baseCell": "F36",
+    "specialtyCell": "E36",
+    "row": 36,
+    "side": "left",
+    "options": [
+      {
+        "name": "步枪/霰弹枪",
+        "base": 25
+      },
+      {
+        "name": "冲锋枪",
+        "base": 15
+      },
+      {
+        "name": "弓术",
+        "base": 15
+      },
+      {
+        "name": "火焰喷射器",
+        "base": 10
+      },
+      {
+        "name": "机关枪",
+        "base": 10
+      },
+      {
+        "name": "手枪",
+        "base": 20
+      },
+      {
+        "name": "重武器",
+        "base": 10
+      }
+    ],
+    "defaultSpecialty": "手枪"
+  },
+  {
+    "id": "right-36",
+    "name": "生存：",
+    "base": 10,
+    "specialty": true,
+    "nameCell": "O36",
+    "baseCell": "Q36",
+    "specialtyCell": "P36",
+    "row": 36,
+    "side": "right"
+  },
+  {
+    "id": "left-37",
+    "name": "射击①",
+    "base": 0,
+    "specialty": true,
+    "nameCell": "D37",
+    "baseCell": "F37",
+    "specialtyCell": "E37",
+    "row": 37,
+    "side": "left",
+    "options": [
+      {
+        "name": "步枪/霰弹枪",
+        "base": 25
+      },
+      {
+        "name": "冲锋枪",
+        "base": 15
+      },
+      {
+        "name": "弓术",
+        "base": 15
+      },
+      {
+        "name": "火焰喷射器",
+        "base": 10
+      },
+      {
+        "name": "机关枪",
+        "base": 10
+      },
+      {
+        "name": "手枪",
+        "base": 20
+      },
+      {
+        "name": "重武器",
+        "base": 10
+      }
+    ]
+  },
+  {
+    "id": "right-37",
+    "name": "游泳",
+    "base": 20,
+    "specialty": false,
+    "nameCell": "O37",
+    "baseCell": "Q37",
+    "specialtyCell": "P37",
+    "row": 37,
+    "side": "right"
+  },
+  {
+    "id": "left-38",
+    "name": "射击②",
+    "base": 0,
+    "specialty": true,
+    "nameCell": "D38",
+    "baseCell": "F38",
+    "specialtyCell": "E38",
+    "row": 38,
+    "side": "left",
+    "options": [
+      {
+        "name": "步枪/霰弹枪",
+        "base": 25
+      },
+      {
+        "name": "冲锋枪",
+        "base": 15
+      },
+      {
+        "name": "弓术",
+        "base": 15
+      },
+      {
+        "name": "火焰喷射器",
+        "base": 10
+      },
+      {
+        "name": "机关枪",
+        "base": 10
+      },
+      {
+        "name": "手枪",
+        "base": 20
+      },
+      {
+        "name": "重武器",
+        "base": 10
+      }
+    ]
+  },
+  {
+    "id": "right-38",
+    "name": "驯兽",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "O38",
+    "baseCell": "Q38",
+    "specialtyCell": "P38",
+    "row": 38,
+    "side": "right"
+  },
+  {
+    "id": "left-39",
+    "name": "急救",
+    "base": 30,
+    "specialty": false,
+    "nameCell": "D39",
+    "baseCell": "F39",
+    "specialtyCell": "E39",
+    "row": 39,
+    "side": "left"
+  },
+  {
+    "id": "right-39",
+    "name": "潜水",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O39",
+    "baseCell": "Q39",
+    "specialtyCell": "P39",
+    "row": 39,
+    "side": "right"
+  },
+  {
+    "id": "left-40",
+    "name": "历史",
+    "base": 5,
+    "specialty": false,
+    "nameCell": "D40",
+    "baseCell": "F40",
+    "specialtyCell": "E40",
+    "row": 40,
+    "side": "left"
+  },
+  {
+    "id": "right-40",
+    "name": "爆破",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O40",
+    "baseCell": "Q40",
+    "specialtyCell": "P40",
+    "row": 40,
+    "side": "right"
+  },
+  {
+    "id": "left-41",
+    "name": "恐吓",
+    "base": 15,
+    "specialty": false,
+    "nameCell": "D41",
+    "baseCell": "F41",
+    "specialtyCell": "E41",
+    "row": 41,
+    "side": "left"
+  },
+  {
+    "id": "right-41",
+    "name": "读唇",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O41",
+    "baseCell": "Q41",
+    "specialtyCell": "P41",
+    "row": 41,
+    "side": "right"
+  },
+  {
+    "id": "left-42",
+    "name": "跳跃",
+    "base": 20,
+    "specialty": false,
+    "nameCell": "D42",
+    "baseCell": "F42",
+    "specialtyCell": "E42",
+    "row": 42,
+    "side": "left"
+  },
+  {
+    "id": "right-42",
+    "name": "催眠",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O42",
+    "baseCell": "Q42",
+    "specialtyCell": "P42",
+    "row": 42,
+    "side": "right"
+  },
+  {
+    "id": "left-43",
+    "name": "外语①",
+    "base": 1,
+    "specialty": true,
+    "nameCell": "D43",
+    "baseCell": "F43",
+    "specialtyCell": "E43",
+    "row": 43,
+    "side": "left"
+  },
+  {
+    "id": "right-43",
+    "name": "炮术",
+    "base": 1,
+    "specialty": false,
+    "nameCell": "O43",
+    "baseCell": "Q43",
+    "specialtyCell": "P43",
+    "row": 43,
+    "side": "right"
+  },
+  {
+    "id": "left-44",
+    "name": "外语②",
+    "base": 1,
+    "specialty": true,
+    "nameCell": "D44",
+    "baseCell": "F44",
+    "specialtyCell": "E44",
+    "row": 44,
+    "side": "left"
+  },
+  {
+    "id": "right-44",
+    "name": "学问：",
+    "base": 1,
+    "specialty": true,
+    "nameCell": "O44",
+    "baseCell": "Q44",
+    "specialtyCell": "P44",
+    "row": 44,
+    "side": "right"
+  },
+  {
+    "id": "left-45",
+    "name": "外语③",
+    "base": 1,
+    "specialty": true,
+    "nameCell": "D45",
+    "baseCell": "F45",
+    "specialtyCell": "E45",
+    "row": 45,
+    "side": "left"
+  },
+  {
+    "id": "left-46",
+    "name": "母语",
+    "base": "EDU",
+    "specialty": false,
+    "nameCell": "D46",
+    "baseCell": "F46",
+    "specialtyCell": "E46",
+    "row": 46,
+    "side": "left"
+  },
+  {
+    "id": "left-47",
+    "name": "投掷",
+    "base": 20,
+    "specialty": false,
+    "nameCell": "D47",
+    "baseCell": "F47",
+    "specialtyCell": "E47",
+    "row": 47,
+    "side": "left"
+  },
+  {
+    "id": "left-48",
+    "name": "追踪",
+    "base": 10,
+    "specialty": false,
+    "nameCell": "D48",
+    "baseCell": "F48",
+    "specialtyCell": "E48",
+    "row": 48,
+    "side": "left"
+  }
+]

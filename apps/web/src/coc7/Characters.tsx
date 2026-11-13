@@ -1,0 +1,1002 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  Dices,
+  FileUp,
+  Plus,
+  Save,
+  Search,
+  UserRound,
+} from "lucide-react";
+import { useAuth } from "../App";
+import { api, patch, post } from "../api";
+import { CocError, CocModal, useCoc } from "./shared";
+import type { Card, Catalog, Profile, Skill, Stats, Scenario } from "./types";
+import { originLabel } from "./types";
+
+const defaultProfile = (): Profile => ({
+  name: "",
+  age: 25,
+  gender: "",
+  era: "1920年代",
+  residence: "",
+  birthplace: "",
+  occupationId: "occ-2",
+  occupationSkills: [],
+  skills: [],
+  backstory: "",
+  possessions: "",
+});
+const total = (stats: Stats) => Object.values(stats).reduce((n, v) => n + v, 0);
+export function CocCharacters() {
+  const { user } = useAuth();
+  const { data, error, refresh } = useCoc<Card[]>("/characters");
+  const [search, setSearch] = useState(""),
+    [importOpen, setImportOpen] = useState(false);
+  const cards = data?.filter((c) =>
+    (c.profile.name + c.ownerName).toLowerCase().includes(search.toLowerCase()),
+  );
+  return (
+    <>
+      <div className="abyss-page-title">
+        <div>
+          <small>THE NAMES WE REMEMBER</small>
+          <h1>{user?.role === "gm" ? "调查员档案室" : "我的调查员"}</h1>
+          <p>每次调查，一段不同的人生。你可以持有多份人物档案。</p>
+        </div>
+        <div className="abyss-actions">
+          <button onClick={() => setImportOpen(true)}>
+            <FileUp size={17} />
+            导入人物卡
+          </button>
+          <Link className="abyss-primary" to="/coc/characters/new">
+            <Plus size={17} />
+            新建调查员
+          </Link>
+        </div>
+      </div>
+      <CocError error={error} />
+      <label className="abyss-search">
+        <Search size={17} />
+        <input
+          placeholder="查找姓名或玩家"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </label>
+      <div className="abyss-card-grid">
+        {cards?.map((c) => (
+          <Link
+            className="abyss-dossier"
+            to={"/coc/characters/" + c.id}
+            key={c.id}
+          >
+            <div className="abyss-dossier-top">
+              <span>PERSONNEL FILE</span>
+              <span>{c.id.slice(0, 6).toUpperCase()}</span>
+            </div>
+            <div className="abyss-avatar">
+              <UserRound size={46} strokeWidth={1} />
+            </div>
+            <h2>{c.profile.name}</h2>
+            <p>
+              {c.profile.age} 岁 · {c.profile.era}
+            </p>
+            <div className="abyss-dossier-stats">
+              <span>
+                HP{" "}
+                <b>
+                  {c.resources.hp}/{c.derived.hpMax}
+                </b>
+              </span>
+              <span>
+                SAN <b>{c.resources.san}</b>
+              </span>
+              <span>
+                幸运 <b>{c.resources.luck}</b>
+              </span>
+            </div>
+            <footer>
+              <span>
+                {originLabel[c.provenance]}
+                {c.provenance === "xlsx_self_declared"
+                  ? c.method === "random"
+                    ? " / 随机"
+                    : " / 购点"
+                  : ""}
+              </span>
+              <ArrowUpRight size={18} />
+            </footer>
+            {user?.role === "gm" && (
+              <small className="abyss-owner">玩家：{c.ownerName}</small>
+            )}
+          </Link>
+        ))}
+        {data && cards?.length === 0 && (
+          <div className="abyss-empty">
+            <BookIcon />
+            <h3>档案架仍是空的</h3>
+            <p>创建调查员，或导入已有的 Excel 人物卡。</p>
+          </div>
+        )}
+      </div>
+      {importOpen && (
+        <ImportCard
+          close={() => setImportOpen(false)}
+          saved={() => {
+            setImportOpen(false);
+            void refresh();
+          }}
+        />
+      )}
+    </>
+  );
+}
+function BookIcon() {
+  return <UserRound size={32} />;
+}
+function ImportCard({
+  close,
+  saved,
+}: {
+  close: () => void;
+  saved: () => void;
+}) {
+  const [preview, setPreview] = useState<any>(null),
+    [name, setName] = useState(""),
+    [method, setMethod] = useState(""),
+    [trust, setTrust] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function upload(file: File) {
+    setBusy(true);
+    setError("");
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const p = await api<any>("/coc7/imports", { method: "POST", body: data });
+      setPreview(p);
+      setName(p.profile.name);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirm(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await post("/coc7/imports/" + preview.id + "/confirm", {
+        name,
+        method,
+        trustDeclaration: trust,
+      });
+      saved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <CocModal title="从表格导入调查员" close={close} wide>
+      <p className="abyss-muted">
+        支持 COC七版半自动人物卡 v1.9.5（移动端）.xlsx，最大 4 MB。请先在
+        Excel/WPS 中重新计算并保存。
+      </p>
+      {!preview ? (
+        <label className="abyss-upload">
+          <FileUp size={30} />
+          <span>{busy ? "正在阅读人物卡…" : "选择 .xlsx 人物卡"}</span>
+          <input
+            aria-label="上传 Excel 人物卡"
+            type="file"
+            accept=".xlsx"
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void upload(f);
+            }}
+          />
+        </label>
+      ) : (
+        <form onSubmit={confirm}>
+          <div className="abyss-import-summary">
+            <span>
+              八项属性合计 <b>{total(preview.stats)}</b>
+            </span>
+            <span>
+              技能 <b>{preview.profile.skills.length}</b>
+            </span>
+            <span>
+              幸运 <b>{preview.luck}</b>
+            </span>
+          </div>
+          <div className="abyss-stat-grid">
+            {Object.entries(preview.stats as Stats).map(([k, v]) => (
+              <div key={k}>
+                <small>{k}</small>
+                <strong>{v}</strong>
+              </div>
+            ))}
+          </div>
+          <label>
+            调查员姓名
+            <input
+              required
+              maxLength={60}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <fieldset>
+            <legend>请如实声明这张人物卡的属性来源</legend>
+            <label className="abyss-check">
+              <input
+                type="radio"
+                required
+                name="origin"
+                value="random"
+                onChange={(e) => setMethod(e.target.value)}
+              />
+              随机属性卡
+            </label>
+            <label className="abyss-check">
+              <input
+                type="radio"
+                name="origin"
+                value="point_buy"
+                onChange={(e) => setMethod(e.target.value)}
+              />
+              购点／手动属性卡
+            </label>
+          </fieldset>
+          {preview.warnings.map((w: string) => (
+            <p className="abyss-muted" key={w}>
+              {w}
+            </p>
+          ))}
+          <label className="abyss-check">
+            <input
+              type="checkbox"
+              checked={trust}
+              onChange={(e) => setTrust(e.target.checked)}
+              required
+            />
+            我确认以上来源声明属实，并同意交由守密人核对人物卡。
+          </label>
+          <button
+            className="abyss-primary"
+            disabled={busy || !trust || !method}
+          >
+            <Check size={17} />
+            {busy ? "正在收录…" : "确认导入"}
+          </button>
+        </form>
+      )}
+      <CocError error={error} />
+    </CocModal>
+  );
+}
+export function CocCharacterEditor() {
+  const { id } = useParams();
+  const { data: catalog, error: catalogError } = useCoc<Catalog>("/catalog");
+  return catalog ? (
+    <CharacterForm key={id ?? "new"} catalog={catalog} id={id} />
+  ) : (
+    <CocError error={catalogError} />
+  );
+}
+function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
+  const { user } = useAuth(),
+    navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [card, setCard] = useState<Card | null>(null),
+    [profile, setProfile] = useState<Profile>(defaultProfile),
+    [method, setMethod] = useState<"random" | "point_buy">("random"),
+    [batch, setBatch] = useState<any>(null),
+    [choice, setChoice] = useState(0),
+    [manual, setManual] = useState<Stats>(
+      Object.fromEntries(catalog.statKeys.map((k) => [k, 50])),
+    ),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [skillSearch, setSkillSearch] = useState(""),
+    [resourceOpen, setResourceOpen] = useState(false),
+    [notice, setNotice] = useState(""),
+    [scenario, setScenario] = useState<Scenario | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (id)
+      api<Card>("/coc7/characters/" + id)
+        .then((c) => {
+          if (live) {
+            setCard(c);
+            setProfile(c.profile);
+            setMethod(c.method);
+          }
+        })
+        .catch((e) => {
+          if (live) setError(e.message);
+        });
+    const scenarioId = searchParams.get("scenario");
+    if (scenarioId)
+      api<Scenario>("/coc7/scenarios/" + scenarioId)
+        .then((s) => {
+          if (live) {
+            setScenario(s);
+            setProfile((p) => ({ ...p, era: s.era }));
+          }
+        })
+        .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id, searchParams]);
+  const stats =
+    card?.stats ?? (method === "random" ? batch?.sets[choice]?.stats : manual);
+  const occupation = catalog.occupations.find(
+    (o) => o.id === profile.occupationId,
+  )!;
+  const occupationMax = stats
+    ? stats.EDU * occupation.factor +
+      (occupation.secondary.length
+        ? Math.max(...occupation.secondary.map((k) => stats[k])) * 2
+        : 0)
+    : 0;
+  const personalMax = (stats?.INT ?? 0) * 2;
+  const used = profile.skills.reduce(
+    (p, s) => ({
+      occupation: p.occupation + s.occupation,
+      personal: p.personal + s.personal,
+    }),
+    { occupation: 0, personal: 0 },
+  );
+  const imported = card?.provenance === "xlsx_self_declared";
+  const update = <K extends keyof Profile>(key: K, value: Profile[K]) =>
+    setProfile((p) => ({ ...p, [key]: value }));
+  const skillUpdate = (id: string, key: keyof Skill, value: string | number) =>
+    setProfile((p) => {
+      const list = [...p.skills],
+        i = list.findIndex((s) => s.id === id);
+      const s =
+        i < 0
+          ? { id, specialty: "", occupation: 0, personal: 0, growth: 0 }
+          : list[i];
+      const changed = { ...s, [key]: value };
+      if (i < 0) list.push(changed);
+      else list[i] = changed;
+      return { ...p, skills: list };
+    });
+  async function generate() {
+    setBusy(true);
+    setError("");
+    try {
+      setBatch(await post("/coc7/generation-batches"));
+      setChoice(0);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    if (!stats || (!card && !batch)) {
+      setError("请先生成五组属性和幸运。");
+      return;
+    }
+    setBusy(true);
+    try {
+      const c = card
+        ? await patch<Card>("/coc7/characters/" + card.id, {
+            version: card.version,
+            profile,
+          })
+        : await post<Card>("/coc7/characters", {
+            batchId: batch.id,
+            choice,
+            method,
+            ...(method === "point_buy" ? { stats: manual } : {}),
+            profile,
+          });
+      setCard(c);
+      setProfile(c.profile);
+      setNotice("调查员档案已保存。");
+      if (!id) navigate("/coc/characters/" + c.id, { replace: true });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (id && !card)
+    return (
+      <>
+        <CocError error={error} />
+        <p>正在开启人物档案…</p>
+      </>
+    );
+  return (
+    <>
+      <Link className="abyss-back" to="/coc/characters">
+        <ArrowLeft size={15} />
+        返回调查员档案
+      </Link>
+      <div className="abyss-page-title">
+        <div>
+          <small>INVESTIGATOR DOSSIER</small>
+          <h1>{card ? card.profile.name : "建立新的身份"}</h1>
+          <p>
+            {card
+              ? `${originLabel[card.provenance]} · ${card.ownerName}`
+              : "先选择一组属性，再记录这段人生。"}
+          </p>
+        </div>
+        {card && user?.role === "gm" && (
+          <button onClick={() => setResourceOpen(true)}>更新调查员状态</button>
+        )}
+      </div>
+      {scenario && (
+        <div className="abyss-panel">
+          <b>为《{scenario.title}》准备人物卡</b>
+          <p>
+            {scenario.pointBuy
+              ? `可使用购点卡，上限 ${scenario.pointCap} 点`
+              : "仅接受随机属性卡"}{" "}
+            · {scenario.recommendation || "暂无加点建议"}
+          </p>
+        </div>
+      )}
+      <form onSubmit={save} className="abyss-character-form">
+        <section className="abyss-panel">
+          <div className="abyss-section-title">
+            <div>
+              <small>01 / CHARACTERISTICS</small>
+              <h2>属性与命运</h2>
+            </div>
+            {!card && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void generate()}
+              >
+                <Dices size={17} />
+                {batch ? "重新生成五组" : "生成五组属性"}
+              </button>
+            )}
+          </div>
+          {!card && (
+            <>
+              <div className="abyss-toggle">
+                <button
+                  type="button"
+                  className={method === "random" ? "selected" : ""}
+                  onClick={() => setMethod("random")}
+                >
+                  五组随机 · 选一组
+                </button>
+                <button
+                  type="button"
+                  className={method === "point_buy" ? "selected" : ""}
+                  onClick={() => setMethod("point_buy")}
+                >
+                  购点 · 手动分配
+                </button>
+              </div>
+              <p className="abyss-muted">
+                八项属性每项 5～90，步长 5。幸运独立生成，不占属性总额。
+                {batch && `本次幸运：${batch.luck}`}
+              </p>
+            </>
+          )}
+          {!card && batch && method === "random" && (
+            <div className="abyss-random-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>组别</th>
+                    {catalog.statKeys.map((k) => (
+                      <th key={k}>{catalog.statNames[k]}</th>
+                    ))}
+                    <th>合计</th>
+                    <th>选择</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {batch.sets.map((set: any, i: number) => (
+                    <tr className={i === choice ? "selected" : ""} key={i}>
+                      <th>0{i + 1}</th>
+                      {catalog.statKeys.map((k) => (
+                        <td key={k}>{set.stats[k]}</td>
+                      ))}
+                      <td>{set.total}</td>
+                      <td>
+                        <input
+                          type="radio"
+                          aria-label={"选择第" + (i + 1) + "组"}
+                          name="set"
+                          checked={choice === i}
+                          onChange={() => setChoice(i)}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {(card || method === "point_buy") && (
+            <div className="abyss-stat-grid">
+              {catalog.statKeys.map((k) => (
+                <label key={k}>
+                  <span>
+                    {catalog.statNames[k]} <small>{k}</small>
+                  </span>
+                  {card ? (
+                    <strong>{stats[k]}</strong>
+                  ) : (
+                    <input
+                      type="number"
+                      min={5}
+                      max={90}
+                      step={5}
+                      required
+                      value={manual[k]}
+                      onChange={(e) =>
+                        setManual((s) => ({
+                          ...s,
+                          [k]: Number(e.target.value),
+                        }))
+                      }
+                    />
+                  )}
+                  <small>
+                    困难 {Math.floor((stats?.[k] ?? 0) / 2)} / 极难{" "}
+                    {Math.floor((stats?.[k] ?? 0) / 5)}
+                  </small>
+                </label>
+              ))}
+            </div>
+          )}
+          {stats && (
+            <p className="abyss-total">
+              八项属性合计 <strong>{total(stats)}</strong>
+              {card &&
+                `　幸运 ${card.resources.luck} / 初始 ${card.initialLuck}`}
+            </p>
+          )}
+          {card && (
+            <div className="abyss-resource-grid">
+              <div>
+                HP
+                <strong>
+                  {card.resources.hp}
+                  <small> / {card.derived.hpMax}</small>
+                </strong>
+              </div>
+              <div>
+                MP
+                <strong>
+                  {card.resources.mp}
+                  <small> / {card.derived.mpMax}</small>
+                </strong>
+              </div>
+              <div>
+                SAN
+                <strong>
+                  {card.resources.san}
+                  <small> / {card.derived.sanMax}</small>
+                </strong>
+              </div>
+              <div>
+                移动力<strong>{card.derived.move}</strong>
+              </div>
+              <div>
+                伤害加值<strong>{card.derived.damageBonus}</strong>
+              </div>
+              <div>
+                体格<strong>{card.derived.build}</strong>
+              </div>
+            </div>
+          )}
+        </section>
+        <section className="abyss-panel">
+          <div className="abyss-section-title">
+            <div>
+              <small>02 / IDENTITY</small>
+              <h2>调查员资料</h2>
+            </div>
+          </div>
+          <div className="abyss-form-grid">
+            <label>
+              姓名
+              <input
+                required
+                maxLength={60}
+                value={profile.name}
+                onChange={(e) => update("name", e.target.value)}
+              />
+            </label>
+            <label>
+              年龄
+              <input
+                required
+                type="number"
+                min={15}
+                max={89}
+                value={profile.age}
+                onChange={(e) => update("age", Number(e.target.value))}
+              />
+            </label>
+            <label>
+              性别
+              <input
+                maxLength={40}
+                value={profile.gender}
+                onChange={(e) => update("gender", e.target.value)}
+              />
+            </label>
+            <label>
+              年代
+              <input
+                maxLength={60}
+                value={profile.era}
+                onChange={(e) => update("era", e.target.value)}
+              />
+            </label>
+            <label>
+              现居地
+              <input
+                maxLength={120}
+                value={profile.residence}
+                onChange={(e) => update("residence", e.target.value)}
+              />
+            </label>
+            <label>
+              出生地
+              <input
+                maxLength={120}
+                value={profile.birthplace}
+                onChange={(e) => update("birthplace", e.target.value)}
+              />
+            </label>
+            <label>
+              职业
+              <select
+                value={profile.occupationId}
+                disabled={imported}
+                onChange={(e) => update("occupationId", e.target.value)}
+              >
+                {catalog.occupations.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="abyss-muted">
+            录入最终属性。年龄相关的属性调整与教育提升请与守密人核对；移动力由系统计算。
+          </p>
+        </section>
+        <section className="abyss-panel">
+          <div className="abyss-section-title">
+            <div>
+              <small>03 / SKILLS</small>
+              <h2>经验与专长</h2>
+            </div>
+          </div>
+          <p>{occupation.skills}</p>
+          <p className="abyss-muted">
+            职业点：{occupation.formula}，信用评级范围 {occupation.credit}
+            。选定至多 8 项本职技能；职业任选项请与守密人核对。
+          </p>
+          <div className="abyss-budget">
+            <span className={used.occupation > occupationMax ? "over" : ""}>
+              职业 {used.occupation} / {occupationMax}
+            </span>
+            <span className={used.personal > personalMax ? "over" : ""}>
+              兴趣 {used.personal} / {personalMax}
+            </span>
+            <span>本职 {profile.occupationSkills.length} / 8</span>
+          </div>
+          {imported ? (
+            <p className="abyss-muted">
+              导入卡的技能含原有成长，保持表格数值。更新技能请更正表格后重新导入。
+            </p>
+          ) : null}
+          <label className="abyss-search">
+            <Search size={16} />
+            <input
+              placeholder="查找技能或专长"
+              value={skillSearch}
+              onChange={(e) => setSkillSearch(e.target.value)}
+            />
+          </label>
+          <div className="abyss-skills-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>本职</th>
+                  <th>技能 / 专长</th>
+                  <th>初始</th>
+                  <th>职业</th>
+                  <th>兴趣</th>
+                  <th>成功率</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalog.skills
+                  .filter((s) => s.name.includes(skillSearch))
+                  .map((s) => {
+                    const row = profile.skills.find((v) => v.id === s.id);
+                    const branch = s.options?.find(
+                      (o) => o.name === (row?.specialty || s.defaultSpecialty),
+                    );
+                    const base =
+                      row?.base ??
+                      branch?.base ??
+                      (s.base === "DEX/2"
+                        ? Math.floor((stats?.DEX ?? 0) / 2)
+                        : s.base === "EDU"
+                          ? (stats?.EDU ?? 0)
+                          : Number(s.base));
+                    const value =
+                      base +
+                      (row?.occupation ?? 0) +
+                      (row?.personal ?? 0) +
+                      (row?.growth ?? 0);
+                    return (
+                      <tr key={s.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={s.name + "为本职技能"}
+                            checked={profile.occupationSkills.includes(s.id)}
+                            disabled={
+                              imported ||
+                              s.id === "left-25" ||
+                              s.id === "left-26"
+                            }
+                            onChange={(e) => {
+                              const ids = profile.occupationSkills.filter(
+                                (k) => k !== s.id,
+                              );
+                              if (e.target.checked && ids.length < 8)
+                                ids.push(s.id);
+                              update("occupationSkills", ids);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          {s.name}
+                          {s.specialty && (
+                            <input
+                              aria-label={s.name + "专长"}
+                              placeholder="填写专长"
+                              list={
+                                s.options ? "specialties-" + s.id : undefined
+                              }
+                              value={row?.specialty ?? s.defaultSpecialty ?? ""}
+                              disabled={imported}
+                              maxLength={60}
+                              onChange={(e) =>
+                                skillUpdate(s.id, "specialty", e.target.value)
+                              }
+                            />
+                          )}{" "}
+                          {s.options && (
+                            <datalist id={"specialties-" + s.id}>
+                              {s.options.map((o) => (
+                                <option key={o.name} value={o.name}>
+                                  {o.base}%
+                                </option>
+                              ))}
+                            </datalist>
+                          )}
+                        </td>
+                        <td>{base}</td>
+                        <td>
+                          <input
+                            aria-label={s.name + "职业点"}
+                            type="number"
+                            min={0}
+                            max={99 - base}
+                            value={row?.occupation ?? 0}
+                            disabled={
+                              imported ||
+                              s.id === "left-26" ||
+                              (!profile.occupationSkills.includes(s.id) &&
+                                s.id !== "left-25")
+                            }
+                            onChange={(e) =>
+                              skillUpdate(
+                                s.id,
+                                "occupation",
+                                Number(e.target.value),
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            aria-label={s.name + "兴趣点"}
+                            type="number"
+                            min={0}
+                            max={99 - base}
+                            value={row?.personal ?? 0}
+                            disabled={
+                              imported ||
+                              s.id === "left-26" ||
+                              s.id === "left-25"
+                            }
+                            onChange={(e) =>
+                              skillUpdate(
+                                s.id,
+                                "personal",
+                                Number(e.target.value),
+                              )
+                            }
+                          />
+                        </td>
+                        <td className={value > 99 ? "over" : ""}>
+                          {value}
+                          <small>
+                            {Math.floor(value / 2)} / {Math.floor(value / 5)}
+                          </small>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section className="abyss-panel">
+          <div className="abyss-section-title">
+            <div>
+              <small>04 / BACKSTORY</small>
+              <h2>你所珍视的一切</h2>
+            </div>
+          </div>
+          <label>
+            个人描述、信念、重要之人、地点与宝贵之物
+            <textarea
+              rows={6}
+              maxLength={12000}
+              value={profile.backstory}
+              onChange={(e) => update("backstory", e.target.value)}
+            />
+          </label>
+          <label>
+            随身物品、装备与武器
+            <textarea
+              rows={4}
+              maxLength={6000}
+              value={profile.possessions}
+              onChange={(e) => update("possessions", e.target.value)}
+            />
+          </label>
+        </section>
+        <div className="abyss-savebar">
+          <div>
+            <CocError error={error} />
+            {notice && (
+              <p className="abyss-success" role="status">
+                {notice}
+              </p>
+            )}
+          </div>
+          <button
+            className="abyss-primary"
+            disabled={busy || (!card && !batch) || !stats}
+          >
+            <Save size={17} />
+            {busy ? "正在保存…" : "保存调查员档案"}
+          </button>
+        </div>
+      </form>
+      {resourceOpen && card && (
+        <ResourceEditor
+          card={card}
+          close={() => setResourceOpen(false)}
+          saved={(c) => {
+            setCard(c);
+            setResourceOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+export function ResourceEditor({
+  card,
+  close,
+  saved,
+}: {
+  card: Card;
+  close: () => void;
+  saved: (c: Card) => void;
+}) {
+  const [r, setR] = useState(card.resources),
+    [reason, setReason] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      saved(
+        await patch<Card>("/coc7/characters/" + card.id + "/resources", {
+          ...r,
+          reason,
+          version: card.version,
+        }),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <CocModal title={"更新状态 · " + card.profile.name} close={close}>
+      <form onSubmit={submit}>
+        <div className="abyss-form-grid">
+          {(["hp", "mp", "san", "luck"] as const).map((k) => (
+            <label key={k}>
+              {{ hp: "HP", mp: "MP", san: "理智", luck: "幸运" }[k]}
+              <input
+                type="number"
+                min={0}
+                max={
+                  k === "hp"
+                    ? card.derived.hpMax
+                    : k === "mp"
+                      ? card.derived.mpMax
+                      : k === "san"
+                        ? card.derived.sanMax
+                        : 99
+                }
+                required
+                value={r[k]}
+                onChange={(e) =>
+                  setR((s) => ({ ...s, [k]: Number(e.target.value) }))
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <label>
+          调整原因
+          <input
+            required
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="例如：遭遇造成的理智损失"
+          />
+        </label>
+        <CocError error={error} />
+        <button className="abyss-primary" disabled={busy}>
+          保存状态
+        </button>
+      </form>
+    </CocModal>
+  );
+}

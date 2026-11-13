@@ -1,5 +1,7 @@
 # 《三角机构》核心规则知识库
 
+**独立 DLC：**用户于 2026-11-14 新增 CoC7 模式“直面深渊”，其来源、建卡约定与表格映射见 [coc7/README.md](coc7/README.md)。不将 CoC 机制混入本目录的三角机构规则摘要。
+
 版本：`0.1` · 整理日期：`2026-11-05` · 上游：中文 `v22` / `7f6d52f`。
 
 **2026-11-13 来源优先级更新：**用户指定[小侠语雀译本](https://www.yuque.com/xiaoxia-heb1e/xxtrpg/86720628724adf022478010a56b00b7d)为平台档案及展示术语的首要来源，快照见 [sources/yuque-xiaoxia](../sources/yuque-xiaoxia/README.md)，新编号为 `YQ.xxx`。旧 `TA.xxx`／`VAULT.xxx` 的原稿、哈希和历史研究保留，不伪装成新译文的证据。下述 00–09 摘要仍是旧基线研究；采用新译文、用户已确认的桌规与产品安排时，以各自的新来源记录为准，不因换译名自行改变数值或结算逻辑。当前术语对照见 [terminology.json](data/terminology.json) 与[迁移说明](../docs/terminology-migration.md)。
