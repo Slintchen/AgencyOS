@@ -1,6 +1,6 @@
 # 直面深渊 · CoC7 API
 
-前缀 `/api/v1/coc7`。共享现有 Bearer 登录凭证，成功 `{data:...}`，错误 `{error:{code,message}}`。注册不能获得 GM。集合独立：`coc7Characters`、`coc7Scenarios`、`coc7Messages`、`coc7GenerationBatches`、`coc7ImportPreviews`。本模块不读写 TA 角色、任务与资源。
+前缀 `/api/v1/coc7`。共享现有 Bearer 登录凭证，成功 `{data:...}`，错误 `{error:{code,message}}`。注册不能获得 GM。集合独立：`coc7Characters`、`coc7Scenarios`、`coc7Messages`、`coc7GenerationBatches`、`coc7ImportPreviews`、`coc7Npcs`。本模块不读写 TA 角色、任务与资源。
 
 ## 人物卡
 
@@ -19,6 +19,8 @@
 `profile` 包含 `name,age(15..89),gender,era,residence,birthplace,occupationId,occupationSkills:[技能ID](至多8项),skills:[{id,specialty,occupation,personal,growth}],backstory,possessions`。新建卡 growth 必须为零，base 不可自行指定。职业／兴趣点分别限制于职业公式和 INT×2。克苏鲁神话不能买初始点，信用评级只用职业点。年龄改点、职业任选项与导入成长由守密人核对。
 
 人物返回含 `stats,method,provenance,total,initialLuck,profile,skills（计算成功率）,resources,derived（各上限／体格／伤害加值／移动力）,budget,version`。来源为 `server_random|manual|xlsx_self_declared`。同一生成记录只产生一个固定 ID 的人物卡，支持重试；未声明的技能使用基础值。
+
+生成批次另返回 `generationRule:coc7-core-3d6-v1`。STR/CON/DEX/APP/POW=3D6×5，SIZ/INT/EDU=(2D6+6)×5；幸运单独 3D6×5。新购点范围 15–90、五点档。未保存的旧版批次返回 `COC_BATCH_OUTDATED`，要求重生成；旧卡保留原值，`generationRule:legacy-uniform-5-90`。既有已保存批次重试仍返回同一卡。
 
 ## 剧本
 
@@ -46,6 +48,29 @@
 | POST `/scenarios/:id/images` | multipart 图片，最大 1 MB；验证 PNG/JPEG/GIF/WebP 文件头 |
 | GET `/scenarios/:id/images/:messageId` | 仅本房间成员读取保护图片 |
 | GET `/scenarios/:id/export` | 纯文本导出，含检定明细；最多 20000 条，图片保留引用说明 |
+
+## NPC 简卡与导入
+
+以下接口全部仅限**发布该剧本的守密人**，玩家和其他 GM 返回 403。NPC 不占玩家名额，也不能作为调查员卡报名。
+
+| 方法及路径 | 行为 |
+| --- | --- |
+| GET `/scenarios/:id/npcs` | 本剧本 NPC 列表 |
+| POST `/scenarios/:id/npcs` | 姓名必填，其余可省，创建简卡 |
+| PATCH `/scenarios/:id/npcs/:npcId` | 完整简卡字段加 version，版本冲突 409；可清空未知状态项 |
+| POST `/scenarios/:id/npcs/import-text` | `{text}`，最多 24000 字，返回 `{draft,warnings}`，不自动保存 |
+| POST `/scenarios/:id/npcs/import-image` | multipart `file`，PNG/JPEG，4 MB，离线 OCR 后返回 draft、warnings、ocr；无引擎或失败返回 503，文本导入仍可用 |
+| POST `/scenarios/:id/npcs/:npcId/rolls` | 仅调查中可用，支持暗骰／公开检定及伤害 |
+
+NPC 字段：`name,description,notes,stats:{STR?,CON?,SIZ?,DEX?,APP?,INT?,POW?,EDU?},hp?,hpMax?,san?,mp?,armor,move,build,damageBonus,skills:[{id?,name,value}],weapons:[{id?,name,skill,value?,damage,notes}],sourceText`。属性和技能允许 0–999 以容纳非人类，HP/MP 0–9999，SAN 0–99；空缺不是零。技能／武器 id 缺省由服务端生成，更新保留原 id。
+
+NPC rolls 参数：`{kind:'attribute'|'skill'|'weapon'|'sanity'|'damage',key,difficulty?,bonus?,purpose,audience?:'keeper'|'table'}`。key 为属性名或技能／武器 ID。默认 audience=keeper；缺失目标值不猜测，返回 400。武器命中优先 value，否则按 skill 名匹配 NPC 技能。
+
+百分骰沿用 roll 对象，附 npcId。伤害返回 `{kind:'damage',expression,total,details:[{term,dice}],npcId,characterName,label,purpose}`。伤害表达式只支持至多六项加减，每项 1–20 枚 D2–D100 或常数；DB 必须已填写。复杂文字保留给人工处理，不截断成看似有效的伤害。
+
+消息增加 `visibility:'keeper'|'table'`，NPC 默认 keeper。服务端在玩家读取、before 游标与 TXT 导出时排除 keeper 消息；不能通过客户端隐藏代替过滤。普通调查员消息没有 visibility 时仍为全桌。NPC 卡始终不下发给玩家，即使某一次检定公开。
+
+Windows 离线 OCR 使用系统已安装语言模型，临时图片处理后删除；其他系统无该引擎时明确回退文本方式。不向外部 OCR 服务上传文件。建议上传已裁剪 NPC 区块、最长边不超过 2600 像素，像素总量上限 2000 万。
 
 玩家的调查员取其报名卡，忽略请求中其他人的 characterId；守密人可选本剧本参加者。目标值读取服务器人物卡。理智／幸运只能通常难度、无奖励或惩罚骰。结果含全部十位骰、共用个位、候选组合、等级、是否达到所需难度、人物、技能／属性和目的。客户端不能指定结果。
 

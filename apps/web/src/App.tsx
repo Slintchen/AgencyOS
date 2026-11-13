@@ -1,9 +1,11 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { Archive, ArrowLeft, ArrowUpRight, BookOpen, BriefcaseBusiness, LayoutDashboard, LogOut, Mail, Megaphone, Menu, ShieldCheck, X } from 'lucide-react';
 import { api, getToken, post, setToken } from './api';
 import type { User } from './api';
+import { AuthContext, useAuth } from './Auth';
+export { useAuth } from './Auth';
 import { Landing } from './Landing';
 import { AuthQuote } from './AuthQuote';
 import { InternalMail } from './Mail';
@@ -24,8 +26,6 @@ const CocScenarioDetail=lazy(()=>import('./coc7/Scenarios').then(m=>({default:m.
 const CocRoom=lazy(()=>import('./coc7/Room').then(m=>({default:m.CocRoom})));
 function CocLayout(){return <Suspense fallback={<Loading label="正在接入深渊档案…"/>}><CocShell/></Suspense>;}
 
-const AuthContext = createContext<{user:User|null;loading:boolean;login:(user:User,token:string)=>void;logout:()=>void}>({user:null,loading:true,login:()=>{},logout:()=>{}});
-export const useAuth = () => useContext(AuthContext);
 export function Logo({inverse=false, compact=false}:{inverse?:boolean;compact?:boolean}) { return <span className={`brand ${inverse?'inverse':''}`}><svg viewBox="0 0 60 54" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d="M30 1 59 53H1Zm0 20L18 43h24Z"/></svg>{!compact&&<span><b>三角机构</b><small>TRIANGLE AGENCY</small></span>}</span>; }
 export function Loading({label='正在接入 AgencyOS…'}:{label?:string}) { return <div className="loading"><span className="loading-triangle"/>{label}</div>; }
 export function Notice({children,kind='error'}:{children:ReactNode;kind?:'error'|'success'|'info'}) { return <div className={`notice ${kind}`} role={kind==='error'?'alert':'status'}>{children}</div>; }

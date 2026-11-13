@@ -11,10 +11,11 @@ import {
   Square,
 } from "lucide-react";
 import { api, download, getToken, post } from "../api";
-import { useAuth } from "../App";
+import { useAuth } from "../Auth";
 import { CocError, CocModal, useCoc } from "./shared";
 import { CocRules } from "./CocApp";
 import { ResourceEditor } from "./Characters";
+import { NpcPanel } from "./Npcs";
 import type { Card, Catalog, Message, Scenario } from "./types";
 
 export function CocRoom() {
@@ -64,8 +65,13 @@ export function CocRoom() {
               scroller.current.clientHeight <
               100;
           setMessages((previous) =>
-            Array.from(new Map([...previous, ...r.items].map((m) => [m.id, m])).values())
-              .sort((a,b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+            Array.from(
+              new Map([...previous, ...r.items].map((m) => [m.id, m])).values(),
+            ).sort(
+              (a, b) =>
+                a.createdAt.localeCompare(b.createdAt) ||
+                a.id.localeCompare(b.id),
+            ),
           );
           if (!paginationInitialized.current) {
             setHasMore(r.hasMore);
@@ -215,6 +221,9 @@ export function CocRoom() {
               >
                 <div className="abyss-message-author">
                   <b>{m.author}</b>
+                  {m.visibility === "keeper" && (
+                    <span className="abyss-npc-secret">暗骰 · 仅守密人</span>
+                  )}
                   <time>
                     {new Date(m.createdAt).toLocaleTimeString("zh-CN", {
                       hour: "2-digit",
@@ -336,6 +345,17 @@ export function CocRoom() {
               )}
             </div>
           ))}
+          {own && (
+            <NpcPanel
+              scenarioId={id!}
+              active={active}
+              compact
+              onRolled={(m) => {
+                setMessages((v) => [...v.filter((x) => x.id !== m.id), m]);
+                setNewRoll(m.id);
+              }}
+            />
+          )}
           <button className="abyss-rules-button" onClick={() => setRules(true)}>
             <BookOpen size={18} />
             规则备忘
@@ -437,6 +457,36 @@ function RollResult({
   animate: boolean;
 }) {
   const r = message.roll!;
+  if (r.kind === "damage")
+    return (
+      <div className="abyss-roll">
+        <small>
+          {r.characterName} / {r.label} · 伤害
+        </small>
+        <p>{r.purpose}</p>
+        <div className="abyss-roll-display">
+          <strong>{r.total}</strong>
+          <span>{r.expression}</span>
+        </div>
+        <footer>
+          {r.details.map((t, i) => (
+            <span key={i}>
+              {t.term}
+              {t.dice.length ? " [" + t.dice.join(",") + "]" : ""}{" "}
+            </span>
+          ))}
+        </footer>
+      </div>
+    );
+  return <PercentileRollResult roll={r} animate={animate} />;
+}
+function PercentileRollResult({
+  roll: r,
+  animate,
+}: {
+  roll: Extract<NonNullable<Message["roll"]>, { value: number }>;
+  animate: boolean;
+}) {
   const [display, setDisplay] = useState(
     animate ? "??" : String(r.value).padStart(2, "0"),
   );

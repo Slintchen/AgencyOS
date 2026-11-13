@@ -4,6 +4,8 @@
 
 另含用户指定的独立 CoC7 DLC **直面深渊**：玩家／GM 侧栏确认后进入 `/coc`，使用独立调查员与剧本数据。CoC 模式允许多张卡，三角机构仍一人一卡。规则来源与建卡约定见 [CoC7 知识库](knowledge-base/coc7/README.md)，接口见 [CoC7 API](apps/server/COC7_API.md)。
 
+CoC 属性已按用户更正改为原书的 3D6／2D6+6 掷骰分布，保留五组选一。剧本内有仅守密人可见的简版 NPC，支持文本与本机离线 OCR 预览、暗骰／公开检定及武器伤害。用户提供的核心规则书已生成本地按页 Markdown，来源说明见 [CoC7 核心书](sources/coc7-core-v1.2.1/README.md)。
+
 ## 本地启动
 
 ```powershell

@@ -8,13 +8,19 @@ const envelope={description:'成功响应；API.md 记录各资源的完整字�
 const body=(schema:z.ZodType)=>({required:true,content:{'application/json':{schema:jsonSchema(schema)}}});
 type Entry={path:string;method:string;summary:string;public?:boolean;schema?:z.ZodType;description?:string;parameters?:unknown[]};
 const entries:Entry[]=[
+  {path:'/coc7/scenarios/{id}/npcs',method:'get',summary:'CoC7：发布守密人读取本剧本私有 NPC，玩家与其他 GM 不可读'},
+  {path:'/coc7/scenarios/{id}/npcs',method:'post',summary:'CoC7：随时添加简版 NPC，只有姓名必填'},
+  {path:'/coc7/scenarios/{id}/npcs/{npcId}',method:'patch',summary:'CoC7：发布守密人更新 NPC，完整字段与 version 校验'},
+  {path:'/coc7/scenarios/{id}/npcs/import-text',method:'post',summary:'CoC7：NPC 文本解析预览，不自动保存'},
+  {path:'/coc7/scenarios/{id}/npcs/import-image',method:'post',summary:'CoC7：本机离线 OCR 预览，multipart file，PNG/JPEG 4 MB'},
+  {path:'/coc7/scenarios/{id}/npcs/{npcId}/rolls',method:'post',summary:'CoC7：NPC 属性、技能、武器命中、理智或伤害，默认仅守密人可见'},
   {path:'/coc7/catalog',method:'get',summary:'直面深渊：独立 CoC7 属性、技能、职业与建卡约定'},
   {path:'/coc7/characters',method:'get',summary:'CoC7：玩家本人多角色；GM 全部调查员'},
   {path:'/coc7/characters',method:'post',summary:'CoC7：使用服务端五组属性或手动购点创建调查员；详见 COC7_API.md'},
   {path:'/coc7/characters/{id}',method:'get',summary:'CoC7：本人或 GM 读取调查员'},
   {path:'/coc7/characters/{id}',method:'patch',summary:'CoC7：修改未报名卡的建卡资料，版本检查'},
   {path:'/coc7/characters/{id}/resources',method:'patch',summary:'CoC7：GM 更新调查员状态，保留调整历史'},
-  {path:'/coc7/generation-batches',method:'post',summary:'CoC7：服务端生成五组等概率五点档属性，幸运单独生成'},
+  {path:'/coc7/generation-batches',method:'post',summary:'CoC7：生成五组正式 3D6／2D6+6 属性，幸运单独生成'},
   {path:'/coc7/imports',method:'post',summary:'CoC7：上传 XLSX 人物卡获得本人预览；multipart file，4 MB 上限'},
   {path:'/coc7/imports/{id}/confirm',method:'post',summary:'CoC7：确认人物卡导入与玩家随机／购点来源声明'},
   {path:'/coc7/scenarios',method:'get',summary:'CoC7：剧本列表，私密笔记仅发布守密人可读'},

@@ -1785,3 +1785,87 @@
     transition: none !important;
   }
 }
+.abyss-npc-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+.abyss-npc-list > article {
+  padding: 18px;
+  border: 1px solid var(--abyss-line);
+  background: #102020;
+  min-width: 0;
+}
+.abyss-npc-list header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.abyss-npc-list small {
+  display: block;
+  color: var(--abyss-muted);
+}
+.abyss-npc-list p {
+  font-size: 11px;
+  color: var(--abyss-muted);
+  overflow-wrap: anywhere;
+}
+.abyss-npc-list button {
+  padding: 7px 10px;
+  font-size: 11px;
+}
+.abyss-npc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px 40px;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.abyss-npc-weapon {
+  border: 1px solid var(--abyss-line);
+  padding: 20px;
+  margin: 0 0 20px;
+}
+.abyss-npc-image {
+  position: relative;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+  border: 1px solid var(--abyss-line);
+  padding: 10px 16px;
+  margin: 0 !important;
+  cursor: pointer;
+}
+.abyss-npc-image input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+}
+.abyss-npc-source {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  padding: 16px;
+  background: #091719;
+  color: var(--abyss-muted);
+}
+.abyss-npc-secret {
+  color: var(--abyss-gold);
+  border: 1px solid #786947;
+  font-size: 9px;
+  padding: 1px 6px;
+}
+@media (max-width: 600px) {
+  .abyss-npc-list {
+    grid-template-columns: 1fr;
+  }
+  .abyss-npc-row {
+    grid-template-columns: minmax(0, 1fr) 80px 36px;
+  }
+  .abyss-npc-weapon {
+    padding: 15px;
+  }
+}

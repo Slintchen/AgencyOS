@@ -32,6 +32,7 @@ export type Card = {
   provenance: "server_random" | "manual" | "xlsx_self_declared";
   total: number;
   initialLuck: number;
+  generationRule?: string | null;
   version: number;
   resources: { hp: number; mp: number; san: number; luck: number };
   derived: {
@@ -102,20 +103,32 @@ export type Message = {
   content: string;
   createdAt: string;
   imageUrl?: string;
-  roll?: {
-    value: number;
-    target: number;
-    label: string;
-    level: string;
-    success: boolean;
-    difficulty: string;
-    characterName: string;
-    bonus: number;
-    tens: number[];
-    units: number;
-    candidates: number[];
-    purpose: string;
-  };
+  visibility?: "keeper" | "table";
+  roll?:
+    | {
+        kind?: "skill" | "attribute" | "sanity" | "luck" | "weapon";
+        value: number;
+        target: number;
+        label: string;
+        level: string;
+        success: boolean;
+        difficulty: string;
+        characterName: string;
+        bonus: number;
+        tens: number[];
+        units: number;
+        candidates: number[];
+        purpose: string;
+      }
+    | {
+        kind: "damage";
+        expression: string;
+        total: number;
+        details: { term: string; dice: number[] }[];
+        characterName: string;
+        label: string;
+        purpose: string;
+      };
 };
 export const statusLabel = {
   recruiting: "招募中",
@@ -127,3 +140,8 @@ export const originLabel = {
   manual: "购点建卡",
   xlsx_self_declared: "表格导入 · 玩家声明",
 };
+export function cardOrigin(c: Pick<Card, "provenance" | "generationRule">) {
+  return c.generationRule === "legacy-uniform-5-90"
+    ? "旧版随机（5～90）"
+    : originLabel[c.provenance];
+}

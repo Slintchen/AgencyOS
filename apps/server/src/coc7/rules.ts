@@ -23,7 +23,7 @@ export const statsSchema = z.object(
       z
         .number()
         .int()
-        .min(5)
+        .min(15)
         .max(90)
         .refine((n) => n % 5 === 0, "属性应为 5 的倍数"),
     ]),
@@ -56,9 +56,13 @@ export const profileSchema = z.object({
   possessions: text(6000).default(""),
 });
 export type Profile = z.infer<typeof profileSchema>;
-export function randomSet() {
+export const generationRule = "coc7-core-3d6-v1";
+export function randomSet(d6 = () => randomInt(1, 7)) {
   return Object.fromEntries(
-    statKeys.map((k) => [k, randomInt(1, 19) * 5]),
+    statKeys.map((k) => {
+      const high = k === "SIZ" || k === "INT" || k === "EDU";
+      return [k, (d6() + d6() + (high ? 6 : d6())) * 5];
+    }),
   ) as Stats;
 }
 export function randomLuck() {
@@ -292,11 +296,13 @@ export const cocCatalog = {
   skills: skillDefinitions,
   rules: {
     attributeStep: 5,
-    attributeMin: 5,
+    attributeMin: 15,
     attributeMax: 90,
     randomSetCount: 5,
     luck: "3D6×5，单独生成，不计入购点总额",
-    generation: "每项属性在 5、10……90 中等概率生成（平台建卡约定）",
+    generation:
+      "力量、体质、敏捷、外貌、意志为 3D6×5（15～90）；体型、智力、教育为 (2D6+6)×5（40～90）。保留五组选一。",
+    generationRule,
     age: "录入的是最终属性；年龄带来的属性调整与教育提升由守密人核对。系统自动计算年龄对应的移动力。",
     skills:
       "职业点按职业公式计算，兴趣点为 INT×2。本职技能的任选项由玩家选择，守密人核对职业描述。",

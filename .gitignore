@@ -10,3 +10,5 @@ dist/
 var/
 .sites-runtime/
 test-results/
+sources/coc7-core-v1.2.1/book.md
+sources/coc7-core-v1.2.1/*.png

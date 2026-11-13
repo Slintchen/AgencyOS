@@ -1,0 +1,823 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import {
+  Dices,
+  FileText,
+  ImagePlus,
+  Plus,
+  Trash2,
+  UserRound,
+} from "lucide-react";
+import { api, patch, post } from "../api";
+import { CocError, CocModal, useCoc } from "./shared";
+import type { Message } from "./types";
+
+const names: Record<string, string> = {
+  STR: "力量",
+  CON: "体质",
+  SIZ: "体型",
+  DEX: "敏捷",
+  APP: "外貌",
+  INT: "智力",
+  POW: "意志",
+  EDU: "教育",
+};
+type Npc = {
+  id?: string;
+  version?: number;
+  name: string;
+  description: string;
+  notes: string;
+  stats: Record<string, number>;
+  hp?: number;
+  hpMax?: number;
+  san?: number;
+  mp?: number;
+  armor: string;
+  move: string;
+  build: string;
+  damageBonus: string;
+  skills: { id: string; name: string; value: number }[];
+  weapons: {
+    id: string;
+    name: string;
+    skill: string;
+    value?: number;
+    damage: string;
+    notes: string;
+  }[];
+  sourceText: string;
+};
+const blank = (): Npc => ({
+  name: "",
+  description: "",
+  notes: "",
+  stats: {},
+  armor: "",
+  move: "",
+  build: "",
+  damageBonus: "",
+  skills: [],
+  weapons: [],
+  sourceText: "",
+});
+export function NpcPanel({
+  scenarioId,
+  active,
+  compact = false,
+  onRolled,
+}: {
+  scenarioId: string;
+  active: boolean;
+  compact?: boolean;
+  onRolled?: (m: Message) => void;
+}) {
+  const path = "/scenarios/" + scenarioId + "/npcs";
+  const { data: npcs, error, refresh } = useCoc<Npc[]>(path);
+  const [screen, setScreen] = useState<
+      "list" | "edit" | "import" | "roll" | null
+    >(null),
+    [selected, setSelected] = useState<Npc | null>(null),
+    [warnings, setWarnings] = useState<string[]>([]),
+    [notice, setNotice] = useState("");
+  const edit = (n: Npc) => {
+    setSelected(n);
+    setWarnings([]);
+    setScreen("edit");
+  };
+  function listing() {
+    return (
+      <div className="abyss-npc-list">
+        {npcs?.map((n) => (
+          <article key={n.id}>
+            <header>
+              <UserRound size={20} />
+              <div>
+                <b>{n.name}</b>
+                <small>
+                  {n.hp === undefined
+                    ? "HP 未填写"
+                    : `HP ${n.hp}${n.hpMax === undefined ? "" : "/" + n.hpMax}`}{" "}
+                  · {n.san === undefined ? "SAN 未填写" : `SAN ${n.san}`}
+                </small>
+              </div>
+            </header>
+            <p>
+              {Object.entries(n.stats)
+                .map(([k, v]) => `${k} ${v}`)
+                .join(" · ") || "仅记录已知资料"}
+            </p>
+            <div className="abyss-actions">
+              <button type="button" onClick={() => edit(n)}>
+                查看／编辑
+              </button>
+              {active && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelected(n);
+                    setScreen("roll");
+                  }}
+                >
+                  <Dices size={15} />
+                  NPC 检定
+                </button>
+              )}
+            </div>
+          </article>
+        ))}
+        {npcs?.length === 0 && (
+          <p className="abyss-muted">
+            尚无 NPC。只需姓名即可建档，已知属性、技能和武器可稍后补全。
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <>
+      {compact ? (
+        <button
+          className="abyss-rules-button"
+          onClick={() => setScreen("list")}
+        >
+          <UserRound size={18} />
+          NPC 档案 · {npcs?.length ?? 0}
+        </button>
+      ) : (
+        <section className="abyss-panel keeper">
+          <div className="abyss-section-title">
+            <div>
+              <small>KEEPER'S CAST</small>
+              <h2>剧本 NPC</h2>
+            </div>
+            <button onClick={() => edit(blank())}>
+              <Plus size={16} />
+              添加 NPC
+            </button>
+          </div>
+          <p className="abyss-muted">
+            NPC 档案和原文仅本剧本守密人可见。调查进行中也可随时补充。
+          </p>
+          <div className="abyss-actions">
+            <button
+              onClick={() => {
+                setWarnings([]);
+                setScreen("import");
+              }}
+            >
+              <FileText size={16} />
+              文本／图片导入
+            </button>
+          </div>
+          <CocError error={error} />
+          {listing()}
+        </section>
+      )}
+      {screen && (
+        <CocModal
+          wide
+          title={
+            screen === "list"
+              ? "本剧本 NPC 档案"
+              : screen === "import"
+                ? "导入 NPC 资料"
+                : screen === "roll"
+                  ? "NPC 检定"
+                  : selected?.id
+                    ? "编辑 NPC"
+                    : "建立 NPC 简卡"
+          }
+          close={() => setScreen(null)}
+        >
+          {screen === "list" && (
+            <>
+              <div className="abyss-actions">
+                <button onClick={() => edit(blank())}>
+                  <Plus size={16} />
+                  添加 NPC
+                </button>
+                <button onClick={() => setScreen("import")}>
+                  <FileText size={16} />
+                  文本／图片导入
+                </button>
+              </div>
+              {notice && (
+                <p className="abyss-success" role="status">
+                  {notice}
+                </p>
+              )}
+              <CocError error={error} />
+              {listing()}
+            </>
+          )}
+          {screen === "edit" && selected && (
+            <NpcEditor
+              key={selected.id ?? "new"}
+              npc={selected}
+              warnings={warnings}
+              path={path}
+              saved={() => {
+                void refresh();
+                setNotice("NPC 已保存。");
+                setScreen("list");
+              }}
+            />
+          )}
+          {screen === "import" && (
+            <NpcImport
+              path={path}
+              parsed={(draft, issues) => {
+                setSelected(draft);
+                setWarnings(issues);
+                setScreen("edit");
+              }}
+            />
+          )}
+          {screen === "roll" && selected && (
+            <NpcRoll
+              npc={selected}
+              path={path}
+              rolled={(m) => {
+                onRolled?.(m);
+                setNotice(
+                  m.visibility === "keeper"
+                    ? "暗骰已记录，仅你可见。"
+                    : "检定已公开到调查记录。",
+                );
+                setScreen("list");
+              }}
+            />
+          )}
+        </CocModal>
+      )}
+    </>
+  );
+}
+function NpcImport({
+  path,
+  parsed,
+}: {
+  path: string;
+  parsed: (n: Npc, w: string[]) => void;
+}) {
+  const [raw, setRaw] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function parse(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const r = await post<any>("/coc7" + path + "/import-text", { text: raw });
+      parsed(r.draft, r.warnings);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function image(file: File) {
+    setBusy(true);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const r = await api<any>("/coc7" + path + "/import-image", {
+        method: "POST",
+        body,
+      });
+      parsed(r.draft, [
+        "图片使用本机离线 OCR，可能错认文字或数字，请逐项核对。",
+        ...r.warnings,
+      ]);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <p className="abyss-muted">
+        复制剧本中的单个人物属性块，或上传清晰裁剪的
+        PNG/JPEG。识别后先核对，确认保存才会创建 NPC。
+      </p>
+      <form onSubmit={parse}>
+        <label>
+          NPC 原文
+          <textarea
+            rows={9}
+            required
+            maxLength={24000}
+            value={raw}
+            onChange={(e) => setRaw(e.target.value)}
+            placeholder={
+              "姓名：旧宅管家\nSTR 50 CON 60 SIZ 55 DEX 45 INT 65 POW 50\nHP 11 SAN 45\n技能：侦查60%，聆听45%\n格斗（斗殴）40%，伤害1D3+DB\n伤害加值：0"
+            }
+          />
+        </label>
+        <div className="abyss-actions">
+          <button className="abyss-primary" disabled={busy || !raw.trim()}>
+            <FileText size={16} />
+            {busy ? "正在解析…" : "解析文本并预览"}
+          </button>
+          <label className="abyss-npc-image">
+            <ImagePlus size={16} />
+            图片 OCR
+            <input
+              aria-label="NPC 图片 OCR"
+              type="file"
+              accept="image/png,image/jpeg"
+              disabled={busy}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void image(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+        <CocError error={error} />
+        <p className="abyss-muted">
+          图片上限 4 MB，最长边建议不超过 2600 像素。不上传到外部识别服务。
+        </p>
+      </form>
+    </>
+  );
+}
+function NpcEditor({
+  npc,
+  path,
+  warnings,
+  saved,
+}: {
+  npc: Npc;
+  path: string;
+  warnings: string[];
+  saved: () => void;
+}) {
+  const [n, setN] = useState<Npc>(npc),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const change = (k: string, v: unknown) => setN((n) => ({ ...n, [k]: v }));
+  function stat(k: string, value: string) {
+    setN((n) => {
+      const stats = { ...n.stats };
+      if (value === "") delete stats[k];
+      else stats[k] = Number(value);
+      return { ...n, stats };
+    });
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (n.id)
+        await patch("/coc7" + path + "/" + n.id, { ...n, version: n.version });
+      else await post("/coc7" + path, n);
+      saved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit}>
+      {warnings.map((w) => (
+        <p className="abyss-muted" key={w}>
+          {w}
+        </p>
+      ))}
+      <label>
+        NPC 姓名
+        <input
+          required
+          maxLength={80}
+          value={n.name}
+          onChange={(e) => change("name", e.target.value)}
+        />
+      </label>
+      <label>
+        身份／描述
+        <input
+          maxLength={6000}
+          value={n.description}
+          onChange={(e) => change("description", e.target.value)}
+        />
+      </label>
+      <h3>属性 · 未知项留空</h3>
+      <div className="abyss-stat-grid">
+        {Object.entries(names).map(([k, label]) => (
+          <label key={k}>
+            {label} {k}
+            <input
+              type="number"
+              min={0}
+              max={999}
+              value={n.stats[k] ?? ""}
+              onChange={(e) => stat(k, e.target.value)}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="abyss-form-grid">
+        {(["hp", "hpMax", "san", "mp"] as const).map((k) => (
+          <label key={k}>
+            {
+              {
+                hp: "当前生命 HP",
+                hpMax: "生命上限",
+                san: "理智 SAN",
+                mp: "魔法 MP",
+              }[k]
+            }
+            <input
+              type="number"
+              min={0}
+              max={k === "san" ? 99 : 9999}
+              value={n[k] ?? ""}
+              onChange={(e) =>
+                change(
+                  k,
+                  e.target.value === "" ? undefined : Number(e.target.value),
+                )
+              }
+            />
+          </label>
+        ))}
+        {(["damageBonus", "armor", "move", "build"] as const).map((k) => (
+          <label key={k}>
+            {
+              {
+                damageBonus: "伤害加值 DB",
+                armor: "护甲",
+                move: "移动力",
+                build: "体格",
+              }[k]
+            }
+            <input
+              maxLength={k === "armor" ? 150 : 80}
+              value={n[k]}
+              onChange={(e) => change(k, e.target.value)}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="abyss-section-title">
+        <h3>技能</h3>
+        <button
+          type="button"
+          onClick={() =>
+            change("skills", [
+              ...n.skills,
+              { id: crypto.randomUUID(), name: "", value: 0 },
+            ])
+          }
+        >
+          <Plus size={15} />
+          添加技能
+        </button>
+      </div>
+      {n.skills.map((s, i) => (
+        <div className="abyss-npc-row" key={s.id}>
+          <input
+            aria-label={"NPC 技能名称 " + (i + 1)}
+            placeholder="如侦查"
+            required
+            maxLength={80}
+            value={s.name}
+            onChange={(e) =>
+              change(
+                "skills",
+                n.skills.map((s, j) =>
+                  j === i ? { ...s, name: e.target.value } : s,
+                ),
+              )
+            }
+          />
+          <input
+            aria-label={"NPC 技能数值 " + (i + 1)}
+            type="number"
+            min={0}
+            max={999}
+            required
+            value={s.value}
+            onChange={(e) =>
+              change(
+                "skills",
+                n.skills.map((s, j) =>
+                  j === i ? { ...s, value: Number(e.target.value) } : s,
+                ),
+              )
+            }
+          />
+          <button
+            type="button"
+            aria-label={"移除技能 " + (i + 1)}
+            onClick={() =>
+              change(
+                "skills",
+                n.skills.filter((_, j) => j !== i),
+              )
+            }
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ))}
+      <div className="abyss-section-title">
+        <h3>武器与攻击</h3>
+        <button
+          type="button"
+          onClick={() =>
+            change("weapons", [
+              ...n.weapons,
+              {
+                id: crypto.randomUUID(),
+                name: "",
+                skill: "",
+                damage: "",
+                notes: "",
+              },
+            ])
+          }
+        >
+          <Plus size={15} />
+          添加武器
+        </button>
+      </div>
+      {n.weapons.map((w, i) => (
+        <fieldset className="abyss-npc-weapon" key={w.id}>
+          <div className="abyss-form-grid">
+            <label>
+              武器／攻击名称
+              <input
+                required
+                maxLength={100}
+                value={w.name}
+                onChange={(e) =>
+                  change(
+                    "weapons",
+                    n.weapons.map((w, j) =>
+                      i === j ? { ...w, name: e.target.value } : w,
+                    ),
+                  )
+                }
+              />
+            </label>
+            <label>
+              命中值（可留空）
+              <input
+                type="number"
+                min={0}
+                max={999}
+                value={w.value ?? ""}
+                onChange={(e) =>
+                  change(
+                    "weapons",
+                    n.weapons.map((w, j) =>
+                      i === j
+                        ? {
+                            ...w,
+                            value:
+                              e.target.value === ""
+                                ? undefined
+                                : Number(e.target.value),
+                          }
+                        : w,
+                    ),
+                  )
+                }
+              />
+            </label>
+            <label>
+              使用技能名（可留空）
+              <input
+                maxLength={80}
+                value={w.skill}
+                onChange={(e) =>
+                  change(
+                    "weapons",
+                    n.weapons.map((w, j) =>
+                      i === j ? { ...w, skill: e.target.value } : w,
+                    ),
+                  )
+                }
+              />
+            </label>
+            <label>
+              伤害表达式
+              <input
+                maxLength={100}
+                placeholder="如 1D6+DB"
+                value={w.damage}
+                onChange={(e) =>
+                  change(
+                    "weapons",
+                    n.weapons.map((w, j) =>
+                      i === j ? { ...w, damage: e.target.value } : w,
+                    ),
+                  )
+                }
+              />
+            </label>
+          </div>
+          <label>
+            射程、次数或其他说明
+            <input
+              maxLength={500}
+              value={w.notes}
+              onChange={(e) =>
+                change(
+                  "weapons",
+                  n.weapons.map((w, j) =>
+                    i === j ? { ...w, notes: e.target.value } : w,
+                  ),
+                )
+              }
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() =>
+              change(
+                "weapons",
+                n.weapons.filter((_, j) => j !== i),
+              )
+            }
+          >
+            <Trash2 size={16} />
+            移除武器
+          </button>
+        </fieldset>
+      ))}
+      <label>
+        守密人笔记
+        <textarea
+          rows={3}
+          maxLength={12000}
+          value={n.notes}
+          onChange={(e) => change("notes", e.target.value)}
+        />
+      </label>
+      {n.sourceText && (
+        <details>
+          <summary>查看导入原文</summary>
+          <pre className="abyss-npc-source">{n.sourceText}</pre>
+        </details>
+      )}
+      <CocError error={error} />
+      <p className="abyss-muted">
+        无需职业、年龄、购点或完整属性。缺失值保持空白，检定时不会自动猜测。
+      </p>
+      <button className="abyss-primary" disabled={busy}>
+        {busy ? "正在保存…" : "保存 NPC 简卡"}
+      </button>
+    </form>
+  );
+}
+function NpcRoll({
+  npc: n,
+  path,
+  rolled,
+}: {
+  npc: Npc;
+  path: string;
+  rolled: (m: Message) => void;
+}) {
+  const [kind, setKind] = useState("attribute"),
+    [key, setKey] = useState(Object.keys(n.stats)[0] ?? ""),
+    [purpose, setPurpose] = useState(""),
+    [audience, setAudience] = useState("keeper"),
+    [bonus, setBonus] = useState(0),
+    [difficulty, setDifficulty] = useState("regular"),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const options =
+    kind === "attribute"
+      ? Object.entries(n.stats).map(([id, value]) => ({
+          id,
+          name: names[id] ?? id,
+          value,
+        }))
+      : kind === "skill"
+        ? n.skills
+        : kind === "sanity"
+          ? [{ id: "sanity", name: "理智", value: n.san }]
+          : n.weapons;
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      rolled(
+        await post<Message>("/coc7" + path + "/" + n.id + "/rolls", {
+          kind,
+          key,
+          purpose,
+          audience,
+          bonus: kind === "sanity" ? 0 : bonus,
+          difficulty: kind === "sanity" ? "regular" : difficulty,
+        }),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit}>
+      <h3>{n.name}</h3>
+      <label>
+        NPC 检定类型
+        <select
+          value={kind}
+          onChange={(e) => {
+            const k = e.target.value;
+            setKind(k);
+            setKey(
+              k === "attribute"
+                ? (Object.keys(n.stats)[0] ?? "")
+                : k === "skill"
+                  ? (n.skills[0]?.id ?? "")
+                  : k === "sanity"
+                    ? "sanity"
+                    : (n.weapons[0]?.id ?? ""),
+            );
+          }}
+        >
+          <option value="attribute">属性</option>
+          <option value="skill">技能</option>
+          <option value="weapon">武器命中</option>
+          <option value="damage">武器伤害</option>
+          <option value="sanity">理智</option>
+        </select>
+      </label>
+      <label>
+        NPC 使用项目
+        <select value={key} onChange={(e) => setKey(e.target.value)}>
+          {!options.length && <option value="">尚无已填写项目</option>}
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+              {"value" in o && o.value !== undefined ? ` · ${o.value}` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {kind !== "damage" && kind !== "sanity" && (
+        <div className="abyss-form-grid">
+          <label>
+            NPC 要求难度
+            <select
+              value={difficulty}
+              onChange={(e) => setDifficulty(e.target.value)}
+            >
+              <option value="regular">通常</option>
+              <option value="hard">困难</option>
+              <option value="extreme">极难</option>
+            </select>
+          </label>
+          <label>
+            NPC 奖励／惩罚
+            <select
+              value={bonus}
+              onChange={(e) => setBonus(Number(e.target.value))}
+            >
+              {[-2, -1, 0, 1, 2].map((n) => (
+                <option key={n} value={n}>
+                  {n < 0 ? "惩罚 " + -n : n > 0 ? "奖励 " + n : "无"}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      <label>
+        检定可见范围
+        <select value={audience} onChange={(e) => setAudience(e.target.value)}>
+          <option value="keeper">暗骰 · 仅本剧本守密人可见</option>
+          <option value="table">公开 · 全桌可见</option>
+        </select>
+      </label>
+      <label>
+        NPC 行动目的
+        <input
+          required
+          maxLength={500}
+          value={purpose}
+          onChange={(e) => setPurpose(e.target.value)}
+        />
+      </label>
+      <CocError error={error} />
+      <button className="abyss-primary" disabled={busy || !key}>
+        <Dices size={17} />
+        {busy ? "正在掷骰…" : "执行 NPC 掷骰"}
+      </button>
+    </form>
+  );
+}

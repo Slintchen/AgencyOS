@@ -9,6 +9,7 @@ import {
   profileSchema,
   attributeTotal,
   randomSet,
+  generationRule,
   randomLuck,
   cocCatalog,
   derived,
@@ -20,6 +21,7 @@ import {
   type Profile,
 } from "./rules.js";
 import { readInvestigator } from "./import.js";
+import { registerNpcs } from "./npc-api.js";
 
 type Card = {
   _id: string;
@@ -28,6 +30,7 @@ type Card = {
   profile: Profile;
   stats: Stats;
   initialLuck: number;
+  generationRule?: string;
   method: "random" | "point_buy";
   provenance: "server_random" | "manual" | "xlsx_self_declared";
   sourceHash?: string;
@@ -76,6 +79,7 @@ type Message = {
   kind: "text" | "roll" | "image" | "system";
   content: string;
   roll?: any;
+  visibility?: "keeper" | "table";
   image?: { data: Buffer; mime: string };
   createdAt: Date;
 };
@@ -115,6 +119,9 @@ const cardView = (c: Card) => {
     id: _id,
     ...rest,
     total: attributeTotal(c.stats),
+    generationRule:
+      c.generationRule ??
+      (c.provenance === "server_random" ? "legacy-uniform-5-90" : null),
     derived: derived(c.stats, c.profile.age, mythos),
     skills,
     budget: validateAllocation(
@@ -216,6 +223,12 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
         : {}),
     };
   };
+  const visibleMessages = (s: Scenario, req: FastifyRequest) => ({
+    scenarioId: s._id,
+    ...(s.keeperId === req.user.id
+      ? {}
+      : { visibility: { $ne: "keeper" as const } }),
+  });
   const insertMessage = async (
     s: Scenario,
     req: FastifyRequest,
@@ -263,7 +276,8 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       const b = {
         _id: randomUUID(),
         ownerId: req.user.id,
-        sets: Array.from({ length: 5 }, randomSet),
+        sets: Array.from({ length: 5 }, () => randomSet()),
+        generationRule,
         luck: randomLuck(),
         characterId: randomUUID(),
         expiresAt: new Date(Date.now() + 7 * 86400000),
@@ -273,6 +287,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       return reply.code(201).send({
         data: {
           id: b._id,
+          generationRule,
           sets: b.sets.map((stats) => ({
             stats,
             total: attributeTotal(stats),
@@ -301,6 +316,11 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     if (!batch) fail("COC_BATCH", "生成记录已过期，请重新生成五组属性。");
     const existing = await cards.findOne({ _id: batch.characterId });
     if (existing) return { data: cardView(existing) };
+    if (batch.generationRule !== generationRule)
+      fail(
+        "COC_BATCH_OUTDATED",
+        "生成规则已更新，请重新生成五组属性。已有角色卡不会被改写。",
+      );
     const stats: Stats =
       b.method === "random"
         ? batch.sets[b.choice]
@@ -315,6 +335,8 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       profile: b.profile,
       stats,
       initialLuck: batch.luck,
+      generationRule:
+        b.method === "random" ? generationRule : "manual-point-buy-v2",
       method: b.method,
       provenance: b.method === "random" ? "server_random" : "manual",
       resources: { hp: d.hpMax, mp: d.mpMax, san: stats.POW, luck: batch.luck },
@@ -663,9 +685,12 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     const s = await loadScenario(id(req));
     roomAccess(s, req);
     const q = z.object({ before: z.uuid().optional() }).parse(req.query);
-    let where: any = { scenarioId: s._id };
+    let where: any = visibleMessages(s, req);
     if (q.before) {
-      const m = await messages.findOne({ _id: q.before, scenarioId: s._id });
+      const m = await messages.findOne({
+        _id: q.before,
+        ...visibleMessages(s, req),
+      });
       if (!m) fail("COC_CURSOR", "记录游标无效。", 400);
       where = {
         $and: [
@@ -734,7 +759,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     const s = await loadScenario(id(req));
     roomAccess(s, req);
     const list = await messages
-      .find({ scenarioId: s._id })
+      .find(visibleMessages(s, req))
       .sort({ createdAt: 1, _id: 1 })
       .limit(20000)
       .toArray();
@@ -810,4 +835,5 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       ),
     });
   });
+  await registerNpcs(app, db);
 }

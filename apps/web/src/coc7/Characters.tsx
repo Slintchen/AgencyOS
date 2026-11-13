@@ -17,11 +17,11 @@ import {
   Search,
   UserRound,
 } from "lucide-react";
-import { useAuth } from "../App";
+import { useAuth } from "../Auth";
 import { api, patch, post } from "../api";
 import { CocError, CocModal, useCoc } from "./shared";
 import type { Card, Catalog, Profile, Skill, Stats, Scenario } from "./types";
-import { originLabel } from "./types";
+import { cardOrigin } from "./types";
 
 const defaultProfile = (): Profile => ({
   name: "",
@@ -51,17 +51,29 @@ export function CocCharacters() {
         <div>
           <small>THE NAMES WE REMEMBER</small>
           <h1>{user?.role === "gm" ? "调查员档案室" : "我的调查员"}</h1>
-          <p>每次调查，一段不同的人生。你可以持有多份人物档案。</p>
+          <p>
+            {user?.role === "gm"
+              ? "查看全部玩家的调查员，核对角色资料并管理当前状态。"
+              : "每次调查，一段不同的人生。你可以持有多份人物档案。"}
+          </p>
         </div>
         <div className="abyss-actions">
-          <button onClick={() => setImportOpen(true)}>
-            <FileUp size={17} />
-            导入人物卡
-          </button>
-          <Link className="abyss-primary" to="/coc/characters/new">
-            <Plus size={17} />
-            新建调查员
-          </Link>
+          {user?.role === "gm" ? (
+            <Link className="abyss-primary" to="/coc/scenarios">
+              前往剧本管理 NPC
+            </Link>
+          ) : (
+            <>
+              <button onClick={() => setImportOpen(true)}>
+                <FileUp size={17} />
+                导入人物卡
+              </button>
+              <Link className="abyss-primary" to="/coc/characters/new">
+                <Plus size={17} />
+                新建调查员
+              </Link>
+            </>
+          )}
         </div>
       </div>
       <CocError error={error} />
@@ -107,7 +119,7 @@ export function CocCharacters() {
             </div>
             <footer>
               <span>
-                {originLabel[c.provenance]}
+                {cardOrigin(c)}
                 {c.provenance === "xlsx_self_declared"
                   ? c.method === "random"
                     ? " / 随机"
@@ -442,7 +454,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
           <h1>{card ? card.profile.name : "建立新的身份"}</h1>
           <p>
             {card
-              ? `${originLabel[card.provenance]} · ${card.ownerName}`
+              ? `${cardOrigin(card)} · ${card.ownerName}`
               : "先选择一组属性，再记录这段人生。"}
           </p>
         </div>
@@ -498,7 +510,8 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                 </button>
               </div>
               <p className="abyss-muted">
-                八项属性每项 5～90，步长 5。幸运独立生成，不占属性总额。
+                随机：五项 3D6×5（15～90），体型／智力／教育为
+                (2D6+6)×5（40～90）。幸运独立生成，不占属性总额。
                 {batch && `本次幸运：${batch.luck}`}
               </p>
             </>
@@ -551,7 +564,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                   ) : (
                     <input
                       type="number"
-                      min={5}
+                      min={15}
                       max={90}
                       step={5}
                       required

@@ -1,0 +1,2300 @@
+{
+  "sourceFile": "COC7th核心规则书v1.2.1.pdf",
+  "sha256": "22f5f56b7a0989cbded695d39c7d5eddddd809cfc9d2c47e4cf4c5d7edea6815",
+  "pages": 380,
+  "extractedCharacters": 527407,
+  "extractor": "pypdf 6.21.4; NFKC; per-page text layer",
+  "lowTextPages": [
+    1,
+    2,
+    8,
+    41,
+    92,
+    106,
+    351,
+    362,
+    363
+  ],
+  "pageIndex": [
+    {
+      "id": "COC7.CORE.P001",
+      "pdfPage": 1,
+      "characters": 0,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P002",
+      "pdfPage": 2,
+      "characters": 0,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P003",
+      "pdfPage": 3,
+      "characters": 777,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P004",
+      "pdfPage": 4,
+      "characters": 513,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P005",
+      "pdfPage": 5,
+      "characters": 1028,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P006",
+      "pdfPage": 6,
+      "characters": 1072,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P007",
+      "pdfPage": 7,
+      "characters": 2989,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P008",
+      "pdfPage": 8,
+      "characters": 0,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P009",
+      "pdfPage": 9,
+      "characters": 1504,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P010",
+      "pdfPage": 10,
+      "characters": 1182,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P011",
+      "pdfPage": 11,
+      "characters": 1401,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P012",
+      "pdfPage": 12,
+      "characters": 1317,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P013",
+      "pdfPage": 13,
+      "characters": 1547,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P014",
+      "pdfPage": 14,
+      "characters": 1555,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P015",
+      "pdfPage": 15,
+      "characters": 937,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P016",
+      "pdfPage": 16,
+      "characters": 1272,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P017",
+      "pdfPage": 17,
+      "characters": 1861,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P018",
+      "pdfPage": 18,
+      "characters": 1974,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P019",
+      "pdfPage": 19,
+      "characters": 1875,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P020",
+      "pdfPage": 20,
+      "characters": 1691,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P021",
+      "pdfPage": 21,
+      "characters": 1692,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P022",
+      "pdfPage": 22,
+      "characters": 1519,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P023",
+      "pdfPage": 23,
+      "characters": 1231,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P024",
+      "pdfPage": 24,
+      "characters": 1549,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P025",
+      "pdfPage": 25,
+      "characters": 1409,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P026",
+      "pdfPage": 26,
+      "characters": 1263,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P027",
+      "pdfPage": 27,
+      "characters": 1479,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P028",
+      "pdfPage": 28,
+      "characters": 1552,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P029",
+      "pdfPage": 29,
+      "characters": 1647,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P030",
+      "pdfPage": 30,
+      "characters": 1373,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P031",
+      "pdfPage": 31,
+      "characters": 1154,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P032",
+      "pdfPage": 32,
+      "characters": 1164,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P033",
+      "pdfPage": 33,
+      "characters": 1416,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P034",
+      "pdfPage": 34,
+      "characters": 1431,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P035",
+      "pdfPage": 35,
+      "characters": 1310,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P036",
+      "pdfPage": 36,
+      "characters": 1319,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P037",
+      "pdfPage": 37,
+      "characters": 1616,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P038",
+      "pdfPage": 38,
+      "characters": 1109,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P039",
+      "pdfPage": 39,
+      "characters": 1226,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P040",
+      "pdfPage": 40,
+      "characters": 965,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P041",
+      "pdfPage": 41,
+      "characters": 47,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P042",
+      "pdfPage": 42,
+      "characters": 1383,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P043",
+      "pdfPage": 43,
+      "characters": 1617,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P044",
+      "pdfPage": 44,
+      "characters": 1061,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P045",
+      "pdfPage": 45,
+      "characters": 1454,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P046",
+      "pdfPage": 46,
+      "characters": 1447,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P047",
+      "pdfPage": 47,
+      "characters": 1554,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P048",
+      "pdfPage": 48,
+      "characters": 1530,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P049",
+      "pdfPage": 49,
+      "characters": 1604,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P050",
+      "pdfPage": 50,
+      "characters": 1538,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P051",
+      "pdfPage": 51,
+      "characters": 1431,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P052",
+      "pdfPage": 52,
+      "characters": 1539,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P053",
+      "pdfPage": 53,
+      "characters": 1502,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P054",
+      "pdfPage": 54,
+      "characters": 1525,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P055",
+      "pdfPage": 55,
+      "characters": 1611,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P056",
+      "pdfPage": 56,
+      "characters": 1522,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P057",
+      "pdfPage": 57,
+      "characters": 1479,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P058",
+      "pdfPage": 58,
+      "characters": 1516,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P059",
+      "pdfPage": 59,
+      "characters": 1592,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P060",
+      "pdfPage": 60,
+      "characters": 1529,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P061",
+      "pdfPage": 61,
+      "characters": 1557,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P062",
+      "pdfPage": 62,
+      "characters": 1660,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P063",
+      "pdfPage": 63,
+      "characters": 1572,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P064",
+      "pdfPage": 64,
+      "characters": 1546,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P065",
+      "pdfPage": 65,
+      "characters": 1456,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P066",
+      "pdfPage": 66,
+      "characters": 1555,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P067",
+      "pdfPage": 67,
+      "characters": 1478,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P068",
+      "pdfPage": 68,
+      "characters": 1541,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P069",
+      "pdfPage": 69,
+      "characters": 999,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P070",
+      "pdfPage": 70,
+      "characters": 1434,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P071",
+      "pdfPage": 71,
+      "characters": 1620,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P072",
+      "pdfPage": 72,
+      "characters": 1589,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P073",
+      "pdfPage": 73,
+      "characters": 1574,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P074",
+      "pdfPage": 74,
+      "characters": 1652,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P075",
+      "pdfPage": 75,
+      "characters": 1627,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P076",
+      "pdfPage": 76,
+      "characters": 1554,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P077",
+      "pdfPage": 77,
+      "characters": 1564,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P078",
+      "pdfPage": 78,
+      "characters": 1763,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P079",
+      "pdfPage": 79,
+      "characters": 1550,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P080",
+      "pdfPage": 80,
+      "characters": 1600,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P081",
+      "pdfPage": 81,
+      "characters": 1751,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P082",
+      "pdfPage": 82,
+      "characters": 1798,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P083",
+      "pdfPage": 83,
+      "characters": 1047,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P084",
+      "pdfPage": 84,
+      "characters": 1418,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P085",
+      "pdfPage": 85,
+      "characters": 1437,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P086",
+      "pdfPage": 86,
+      "characters": 1536,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P087",
+      "pdfPage": 87,
+      "characters": 1345,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P088",
+      "pdfPage": 88,
+      "characters": 1540,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P089",
+      "pdfPage": 89,
+      "characters": 1464,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P090",
+      "pdfPage": 90,
+      "characters": 1530,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P091",
+      "pdfPage": 91,
+      "characters": 556,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P092",
+      "pdfPage": 92,
+      "characters": 30,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P093",
+      "pdfPage": 93,
+      "characters": 893,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P094",
+      "pdfPage": 94,
+      "characters": 1303,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P095",
+      "pdfPage": 95,
+      "characters": 840,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P096",
+      "pdfPage": 96,
+      "characters": 1542,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P097",
+      "pdfPage": 97,
+      "characters": 1421,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P098",
+      "pdfPage": 98,
+      "characters": 996,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P099",
+      "pdfPage": 99,
+      "characters": 1316,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P100",
+      "pdfPage": 100,
+      "characters": 1219,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P101",
+      "pdfPage": 101,
+      "characters": 1460,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P102",
+      "pdfPage": 102,
+      "characters": 1471,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P103",
+      "pdfPage": 103,
+      "characters": 1532,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P104",
+      "pdfPage": 104,
+      "characters": 1672,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P105",
+      "pdfPage": 105,
+      "characters": 91,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P106",
+      "pdfPage": 106,
+      "characters": 30,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P107",
+      "pdfPage": 107,
+      "characters": 1348,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P108",
+      "pdfPage": 108,
+      "characters": 1576,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P109",
+      "pdfPage": 109,
+      "characters": 1723,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P110",
+      "pdfPage": 110,
+      "characters": 1557,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P111",
+      "pdfPage": 111,
+      "characters": 1523,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P112",
+      "pdfPage": 112,
+      "characters": 1095,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P113",
+      "pdfPage": 113,
+      "characters": 757,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P114",
+      "pdfPage": 114,
+      "characters": 1446,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P115",
+      "pdfPage": 115,
+      "characters": 1607,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P116",
+      "pdfPage": 116,
+      "characters": 1203,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P117",
+      "pdfPage": 117,
+      "characters": 1476,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P118",
+      "pdfPage": 118,
+      "characters": 1659,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P119",
+      "pdfPage": 119,
+      "characters": 1324,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P120",
+      "pdfPage": 120,
+      "characters": 1772,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P121",
+      "pdfPage": 121,
+      "characters": 1606,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P122",
+      "pdfPage": 122,
+      "characters": 1725,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P123",
+      "pdfPage": 123,
+      "characters": 1274,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P124",
+      "pdfPage": 124,
+      "characters": 1771,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P125",
+      "pdfPage": 125,
+      "characters": 1661,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P126",
+      "pdfPage": 126,
+      "characters": 1532,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P127",
+      "pdfPage": 127,
+      "characters": 1454,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P128",
+      "pdfPage": 128,
+      "characters": 1541,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P129",
+      "pdfPage": 129,
+      "characters": 648,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P130",
+      "pdfPage": 130,
+      "characters": 1171,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P131",
+      "pdfPage": 131,
+      "characters": 1241,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P132",
+      "pdfPage": 132,
+      "characters": 920,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P133",
+      "pdfPage": 133,
+      "characters": 1388,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P134",
+      "pdfPage": 134,
+      "characters": 1476,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P135",
+      "pdfPage": 135,
+      "characters": 1494,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P136",
+      "pdfPage": 136,
+      "characters": 1547,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P137",
+      "pdfPage": 137,
+      "characters": 1716,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P138",
+      "pdfPage": 138,
+      "characters": 1665,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P139",
+      "pdfPage": 139,
+      "characters": 1698,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P140",
+      "pdfPage": 140,
+      "characters": 1925,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P141",
+      "pdfPage": 141,
+      "characters": 1792,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P142",
+      "pdfPage": 142,
+      "characters": 1790,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P143",
+      "pdfPage": 143,
+      "characters": 1648,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P144",
+      "pdfPage": 144,
+      "characters": 1784,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P145",
+      "pdfPage": 145,
+      "characters": 1512,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P146",
+      "pdfPage": 146,
+      "characters": 1626,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P147",
+      "pdfPage": 147,
+      "characters": 1694,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P148",
+      "pdfPage": 148,
+      "characters": 1677,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P149",
+      "pdfPage": 149,
+      "characters": 381,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P150",
+      "pdfPage": 150,
+      "characters": 1435,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P151",
+      "pdfPage": 151,
+      "characters": 1641,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P152",
+      "pdfPage": 152,
+      "characters": 1748,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P153",
+      "pdfPage": 153,
+      "characters": 1639,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P154",
+      "pdfPage": 154,
+      "characters": 1590,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P155",
+      "pdfPage": 155,
+      "characters": 1568,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P156",
+      "pdfPage": 156,
+      "characters": 1537,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P157",
+      "pdfPage": 157,
+      "characters": 1619,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P158",
+      "pdfPage": 158,
+      "characters": 1754,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P159",
+      "pdfPage": 159,
+      "characters": 880,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P160",
+      "pdfPage": 160,
+      "characters": 1416,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P161",
+      "pdfPage": 161,
+      "characters": 1633,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P162",
+      "pdfPage": 162,
+      "characters": 1625,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P163",
+      "pdfPage": 163,
+      "characters": 1686,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P164",
+      "pdfPage": 164,
+      "characters": 1366,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P165",
+      "pdfPage": 165,
+      "characters": 1659,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P166",
+      "pdfPage": 166,
+      "characters": 1721,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P167",
+      "pdfPage": 167,
+      "characters": 1573,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P168",
+      "pdfPage": 168,
+      "characters": 1624,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P169",
+      "pdfPage": 169,
+      "characters": 1503,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P170",
+      "pdfPage": 170,
+      "characters": 1545,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P171",
+      "pdfPage": 171,
+      "characters": 1664,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P172",
+      "pdfPage": 172,
+      "characters": 1685,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P173",
+      "pdfPage": 173,
+      "characters": 1696,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P174",
+      "pdfPage": 174,
+      "characters": 1719,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P175",
+      "pdfPage": 175,
+      "characters": 1599,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P176",
+      "pdfPage": 176,
+      "characters": 1664,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P177",
+      "pdfPage": 177,
+      "characters": 1586,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P178",
+      "pdfPage": 178,
+      "characters": 1552,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P179",
+      "pdfPage": 179,
+      "characters": 1557,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P180",
+      "pdfPage": 180,
+      "characters": 1630,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P181",
+      "pdfPage": 181,
+      "characters": 1589,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P182",
+      "pdfPage": 182,
+      "characters": 1584,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P183",
+      "pdfPage": 183,
+      "characters": 1567,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P184",
+      "pdfPage": 184,
+      "characters": 1697,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P185",
+      "pdfPage": 185,
+      "characters": 1636,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P186",
+      "pdfPage": 186,
+      "characters": 1699,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P187",
+      "pdfPage": 187,
+      "characters": 1595,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P188",
+      "pdfPage": 188,
+      "characters": 1709,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P189",
+      "pdfPage": 189,
+      "characters": 1494,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P190",
+      "pdfPage": 190,
+      "characters": 1452,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P191",
+      "pdfPage": 191,
+      "characters": 1679,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P192",
+      "pdfPage": 192,
+      "characters": 1617,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P193",
+      "pdfPage": 193,
+      "characters": 1594,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P194",
+      "pdfPage": 194,
+      "characters": 1614,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P195",
+      "pdfPage": 195,
+      "characters": 1588,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P196",
+      "pdfPage": 196,
+      "characters": 1016,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P197",
+      "pdfPage": 197,
+      "characters": 1424,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P198",
+      "pdfPage": 198,
+      "characters": 1630,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P199",
+      "pdfPage": 199,
+      "characters": 1284,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P200",
+      "pdfPage": 200,
+      "characters": 1301,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P201",
+      "pdfPage": 201,
+      "characters": 1319,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P202",
+      "pdfPage": 202,
+      "characters": 1456,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P203",
+      "pdfPage": 203,
+      "characters": 1365,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P204",
+      "pdfPage": 204,
+      "characters": 1244,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P205",
+      "pdfPage": 205,
+      "characters": 1621,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P206",
+      "pdfPage": 206,
+      "characters": 1633,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P207",
+      "pdfPage": 207,
+      "characters": 1238,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P208",
+      "pdfPage": 208,
+      "characters": 1422,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P209",
+      "pdfPage": 209,
+      "characters": 1115,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P210",
+      "pdfPage": 210,
+      "characters": 1227,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P211",
+      "pdfPage": 211,
+      "characters": 1234,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P212",
+      "pdfPage": 212,
+      "characters": 1377,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P213",
+      "pdfPage": 213,
+      "characters": 451,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P214",
+      "pdfPage": 214,
+      "characters": 1468,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P215",
+      "pdfPage": 215,
+      "characters": 1483,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P216",
+      "pdfPage": 216,
+      "characters": 1533,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P217",
+      "pdfPage": 217,
+      "characters": 1617,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P218",
+      "pdfPage": 218,
+      "characters": 1611,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P219",
+      "pdfPage": 219,
+      "characters": 1426,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P220",
+      "pdfPage": 220,
+      "characters": 1513,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P221",
+      "pdfPage": 221,
+      "characters": 1632,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P222",
+      "pdfPage": 222,
+      "characters": 1473,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P223",
+      "pdfPage": 223,
+      "characters": 1586,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P224",
+      "pdfPage": 224,
+      "characters": 1617,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P225",
+      "pdfPage": 225,
+      "characters": 1668,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P226",
+      "pdfPage": 226,
+      "characters": 1445,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P227",
+      "pdfPage": 227,
+      "characters": 1518,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P228",
+      "pdfPage": 228,
+      "characters": 1561,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P229",
+      "pdfPage": 229,
+      "characters": 1419,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P230",
+      "pdfPage": 230,
+      "characters": 1481,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P231",
+      "pdfPage": 231,
+      "characters": 1257,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P232",
+      "pdfPage": 232,
+      "characters": 1486,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P233",
+      "pdfPage": 233,
+      "characters": 1488,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P234",
+      "pdfPage": 234,
+      "characters": 1642,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P235",
+      "pdfPage": 235,
+      "characters": 1525,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P236",
+      "pdfPage": 236,
+      "characters": 1617,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P237",
+      "pdfPage": 237,
+      "characters": 1634,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P238",
+      "pdfPage": 238,
+      "characters": 1385,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P239",
+      "pdfPage": 239,
+      "characters": 176,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P240",
+      "pdfPage": 240,
+      "characters": 1444,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P241",
+      "pdfPage": 241,
+      "characters": 1693,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P242",
+      "pdfPage": 242,
+      "characters": 1520,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P243",
+      "pdfPage": 243,
+      "characters": 1528,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P244",
+      "pdfPage": 244,
+      "characters": 1542,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P245",
+      "pdfPage": 245,
+      "characters": 1672,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P246",
+      "pdfPage": 246,
+      "characters": 1540,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P247",
+      "pdfPage": 247,
+      "characters": 297,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P248",
+      "pdfPage": 248,
+      "characters": 1225,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P249",
+      "pdfPage": 249,
+      "characters": 1125,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P250",
+      "pdfPage": 250,
+      "characters": 1588,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P251",
+      "pdfPage": 251,
+      "characters": 1687,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P252",
+      "pdfPage": 252,
+      "characters": 1485,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P253",
+      "pdfPage": 253,
+      "characters": 1445,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P254",
+      "pdfPage": 254,
+      "characters": 1539,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P255",
+      "pdfPage": 255,
+      "characters": 1650,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P256",
+      "pdfPage": 256,
+      "characters": 1510,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P257",
+      "pdfPage": 257,
+      "characters": 1219,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P258",
+      "pdfPage": 258,
+      "characters": 1373,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P259",
+      "pdfPage": 259,
+      "characters": 1424,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P260",
+      "pdfPage": 260,
+      "characters": 1312,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P261",
+      "pdfPage": 261,
+      "characters": 1456,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P262",
+      "pdfPage": 262,
+      "characters": 1372,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P263",
+      "pdfPage": 263,
+      "characters": 1195,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P264",
+      "pdfPage": 264,
+      "characters": 1522,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P265",
+      "pdfPage": 265,
+      "characters": 1448,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P266",
+      "pdfPage": 266,
+      "characters": 1250,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P267",
+      "pdfPage": 267,
+      "characters": 1187,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P268",
+      "pdfPage": 268,
+      "characters": 1401,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P269",
+      "pdfPage": 269,
+      "characters": 1491,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P270",
+      "pdfPage": 270,
+      "characters": 1433,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P271",
+      "pdfPage": 271,
+      "characters": 1377,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P272",
+      "pdfPage": 272,
+      "characters": 1667,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P273",
+      "pdfPage": 273,
+      "characters": 1505,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P274",
+      "pdfPage": 274,
+      "characters": 1451,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P275",
+      "pdfPage": 275,
+      "characters": 1216,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P276",
+      "pdfPage": 276,
+      "characters": 1270,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P277",
+      "pdfPage": 277,
+      "characters": 1355,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P278",
+      "pdfPage": 278,
+      "characters": 1458,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P279",
+      "pdfPage": 279,
+      "characters": 1198,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P280",
+      "pdfPage": 280,
+      "characters": 1423,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P281",
+      "pdfPage": 281,
+      "characters": 1379,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P282",
+      "pdfPage": 282,
+      "characters": 1361,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P283",
+      "pdfPage": 283,
+      "characters": 1224,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P284",
+      "pdfPage": 284,
+      "characters": 1446,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P285",
+      "pdfPage": 285,
+      "characters": 1431,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P286",
+      "pdfPage": 286,
+      "characters": 1427,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P287",
+      "pdfPage": 287,
+      "characters": 1314,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P288",
+      "pdfPage": 288,
+      "characters": 1311,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P289",
+      "pdfPage": 289,
+      "characters": 1494,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P290",
+      "pdfPage": 290,
+      "characters": 1554,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P291",
+      "pdfPage": 291,
+      "characters": 1452,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P292",
+      "pdfPage": 292,
+      "characters": 1234,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P293",
+      "pdfPage": 293,
+      "characters": 1304,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P294",
+      "pdfPage": 294,
+      "characters": 1431,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P295",
+      "pdfPage": 295,
+      "characters": 1398,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P296",
+      "pdfPage": 296,
+      "characters": 1316,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P297",
+      "pdfPage": 297,
+      "characters": 1403,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P298",
+      "pdfPage": 298,
+      "characters": 1451,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P299",
+      "pdfPage": 299,
+      "characters": 1334,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P300",
+      "pdfPage": 300,
+      "characters": 1337,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P301",
+      "pdfPage": 301,
+      "characters": 1242,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P302",
+      "pdfPage": 302,
+      "characters": 1393,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P303",
+      "pdfPage": 303,
+      "characters": 1321,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P304",
+      "pdfPage": 304,
+      "characters": 1436,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P305",
+      "pdfPage": 305,
+      "characters": 1228,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P306",
+      "pdfPage": 306,
+      "characters": 1277,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P307",
+      "pdfPage": 307,
+      "characters": 1322,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P308",
+      "pdfPage": 308,
+      "characters": 1397,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P309",
+      "pdfPage": 309,
+      "characters": 1316,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P310",
+      "pdfPage": 310,
+      "characters": 1501,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P311",
+      "pdfPage": 311,
+      "characters": 1132,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P312",
+      "pdfPage": 312,
+      "characters": 1413,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P313",
+      "pdfPage": 313,
+      "characters": 1142,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P314",
+      "pdfPage": 314,
+      "characters": 1094,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P315",
+      "pdfPage": 315,
+      "characters": 1102,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P316",
+      "pdfPage": 316,
+      "characters": 1084,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P317",
+      "pdfPage": 317,
+      "characters": 1096,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P318",
+      "pdfPage": 318,
+      "characters": 1186,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P319",
+      "pdfPage": 319,
+      "characters": 1354,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P320",
+      "pdfPage": 320,
+      "characters": 1471,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P321",
+      "pdfPage": 321,
+      "characters": 1187,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P322",
+      "pdfPage": 322,
+      "characters": 1344,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P323",
+      "pdfPage": 323,
+      "characters": 1585,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P324",
+      "pdfPage": 324,
+      "characters": 1508,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P325",
+      "pdfPage": 325,
+      "characters": 1485,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P326",
+      "pdfPage": 326,
+      "characters": 1455,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P327",
+      "pdfPage": 327,
+      "characters": 1049,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P328",
+      "pdfPage": 328,
+      "characters": 1629,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P329",
+      "pdfPage": 329,
+      "characters": 1356,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P330",
+      "pdfPage": 330,
+      "characters": 1643,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P331",
+      "pdfPage": 331,
+      "characters": 1339,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P332",
+      "pdfPage": 332,
+      "characters": 1158,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P333",
+      "pdfPage": 333,
+      "characters": 1281,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P334",
+      "pdfPage": 334,
+      "characters": 1516,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P335",
+      "pdfPage": 335,
+      "characters": 1329,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P336",
+      "pdfPage": 336,
+      "characters": 1266,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P337",
+      "pdfPage": 337,
+      "characters": 1428,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P338",
+      "pdfPage": 338,
+      "characters": 1400,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P339",
+      "pdfPage": 339,
+      "characters": 1390,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P340",
+      "pdfPage": 340,
+      "characters": 69,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P341",
+      "pdfPage": 341,
+      "characters": 1573,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P342",
+      "pdfPage": 342,
+      "characters": 1945,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P343",
+      "pdfPage": 343,
+      "characters": 1978,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P344",
+      "pdfPage": 344,
+      "characters": 1666,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P345",
+      "pdfPage": 345,
+      "characters": 1156,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P346",
+      "pdfPage": 346,
+      "characters": 1164,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P347",
+      "pdfPage": 347,
+      "characters": 1322,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P348",
+      "pdfPage": 348,
+      "characters": 1356,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P349",
+      "pdfPage": 349,
+      "characters": 1396,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P350",
+      "pdfPage": 350,
+      "characters": 412,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P351",
+      "pdfPage": 351,
+      "characters": 31,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P352",
+      "pdfPage": 352,
+      "characters": 1189,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P353",
+      "pdfPage": 353,
+      "characters": 1347,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P354",
+      "pdfPage": 354,
+      "characters": 1272,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P355",
+      "pdfPage": 355,
+      "characters": 1099,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P356",
+      "pdfPage": 356,
+      "characters": 1518,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P357",
+      "pdfPage": 357,
+      "characters": 498,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P358",
+      "pdfPage": 358,
+      "characters": 1050,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P359",
+      "pdfPage": 359,
+      "characters": 1260,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P360",
+      "pdfPage": 360,
+      "characters": 1291,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P361",
+      "pdfPage": 361,
+      "characters": 1188,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P362",
+      "pdfPage": 362,
+      "characters": 31,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P363",
+      "pdfPage": 363,
+      "characters": 11,
+      "textExtracted": false
+    },
+    {
+      "id": "COC7.CORE.P364",
+      "pdfPage": 364,
+      "characters": 1294,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P365",
+      "pdfPage": 365,
+      "characters": 1107,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P366",
+      "pdfPage": 366,
+      "characters": 998,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P367",
+      "pdfPage": 367,
+      "characters": 785,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P368",
+      "pdfPage": 368,
+      "characters": 1656,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P369",
+      "pdfPage": 369,
+      "characters": 969,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P370",
+      "pdfPage": 370,
+      "characters": 645,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P371",
+      "pdfPage": 371,
+      "characters": 4330,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P372",
+      "pdfPage": 372,
+      "characters": 516,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P373",
+      "pdfPage": 373,
+      "characters": 1545,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P374",
+      "pdfPage": 374,
+      "characters": 2053,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P375",
+      "pdfPage": 375,
+      "characters": 1842,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P376",
+      "pdfPage": 376,
+      "characters": 1953,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P377",
+      "pdfPage": 377,
+      "characters": 637,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P378",
+      "pdfPage": 378,
+      "characters": 1238,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P379",
+      "pdfPage": 379,
+      "characters": 1232,
+      "textExtracted": true
+    },
+    {
+      "id": "COC7.CORE.P380",
+      "pdfPage": 380,
+      "characters": 1038,
+      "textExtracted": true
+    }
+  ]
+}

@@ -53,7 +53,14 @@ test("CoC7：检定边界、奖励骰的 00/0、惩罚骰、属性约定与衍�
   assert.equal(baseSkill("left-33", stats), 25);
   for (let i = 0; i < 100; i++)
     for (const n of Object.values(randomSet()))
-      assert.ok(n >= 5 && n <= 90 && n % 5 === 0);
+      assert.ok(n >= 15 && n <= 90 && n % 5 === 0);
+  const low = randomSet(() => 1),
+    high = randomSet(() => 6);
+  for (const k of ["STR", "CON", "DEX", "APP", "POW"])
+    assert.equal(low[k as keyof typeof low], 15);
+  for (const k of ["SIZ", "INT", "EDU"])
+    assert.equal(low[k as keyof typeof low], 40);
+  assert.ok(Object.values(high).every((n) => n === 90));
 });
 async function workbook() {
   const w = new ExcelJS.Workbook(),
@@ -145,16 +152,14 @@ test(
       const a = await register("调查员甲"),
         b = await register("调查员乙");
       for (const name of ["keeper", "otherkeeper"])
-        await db
-          .collection<UserDoc>("users")
-          .insertOne({
-            _id: randomUUID(),
-            email: name + "@coc.test",
-            displayName: name,
-            role: "gm",
-            passwordHash: await hashPassword(password),
-            createdAt: new Date(),
-          });
+        await db.collection<UserDoc>("users").insertOne({
+          _id: randomUUID(),
+          email: name + "@coc.test",
+          displayName: name,
+          role: "gm",
+          passwordHash: await hashPassword(password),
+          createdAt: new Date(),
+        });
       const gm = data(
           await req("POST", "/auth/login", undefined, {
             email: "keeper@coc.test",

@@ -18,7 +18,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useAuth } from "../App";
+import { useAuth } from "../Auth";
 import { CocModal, CocError, Sigil, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { statusLabel } from "./types";
@@ -166,9 +166,10 @@ export function CocRules({ close }: { close: () => void }) {
         </p>
         <h3>本平台建卡约定</h3>
         <p>
-          每次生成五组属性，每项在 5、10……90
-          中等概率选取；选择其中一组保存。购点计入八项属性之和，幸运单独按 3D6×5
-          生成。此生成方式为本平台约定，与原版属性生成分布有区别。
+          每次生成五组：力量、体质、敏捷、外貌、意志用
+          3D6×5（15～90）；体型、智力、教育用
+          (2D6+6)×5（40～90）。选择一组保存。购点计入八项属性之和，幸运按 3D6×5
+          单独生成。
         </p>
         <p>
           职业点按职业公式计算，兴趣点为智力×2。录入最终属性；年龄调整、职业任选项和导入卡成长由守密人核对。表格导入的随机来源为玩家声明。

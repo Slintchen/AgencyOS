@@ -11,11 +11,12 @@ import {
   Search,
   Users,
 } from "lucide-react";
-import { useAuth } from "../App";
+import { useAuth } from "../Auth";
 import { patch, post } from "../api";
 import { CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
-import { originLabel, statusLabel } from "./types";
+import { cardOrigin, statusLabel } from "./types";
+import { NpcPanel } from "./Npcs";
 
 export function CocScenarios() {
   const { user } = useAuth();
@@ -388,6 +389,7 @@ export function CocScenarioDetail() {
               </Link>
             )}
           </section>
+          {own && <NpcPanel scenarioId={s.id} active={s.status === "active"} />}
           {own && s.keeperNotes && (
             <section className="abyss-panel keeper">
               <small>KEEPER'S EYES ONLY</small>
@@ -468,7 +470,7 @@ export function CocScenarioDetail() {
                   <div>
                     <b>{c.profile.name}</b>
                     <small>
-                      {originLabel[c.provenance]} ·{" "}
+                      {cardOrigin(c)} ·{" "}
                       {c.method === "random" ? "随机" : "购点"} · {c.total} 点
                     </small>
                     {reason && <small className="abyss-error">{reason}</small>}
