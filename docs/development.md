@@ -1,76 +1,125 @@
-# 本地开发与服务配置
+# Development and deployment
 
-此项目使用 Node.js（22 或更新版本）、npm、MongoDB；Web 为 React/Vite，服务端为 Fastify、Socket.IO 与 MongoDB 原生驱动。API 版本前缀 `/api/v1` 可由后续桌面客户端直接复用。
+**English** | [简体中文](development.zh-CN.md) · [Project](../README.md) · [Client tutorial](client-development.md)
 
-## Windows 本地启动
+This guide describes the repository implementation, not additional game rules. Read [AGENTS.md](../AGENTS.md) and the knowledge-base overview, platform-design and open-questions documents before changing rule behavior.
 
-在项目根目录执行：
+## Architecture
+
+```mermaid
+flowchart LR
+  Web[React Web] --> HTTP[Fastify /api/v1]
+  Other[Third-party client] --> HTTP
+  Web --> Socket[Socket.IO: TA events]
+  Other --> Socket
+  HTTP --> DB[(MongoDB)]
+  Socket --> DB
+  HTTP --> Sources[Private pinned rule sources]
+  HTTP --> Music[Optional local NetEase API Enhanced]
+```
+
+- `apps/server/src/app.ts`: application factory, authentication, TA endpoints and Socket.IO. `index.ts` opens the listener; tests use `buildApp()` with isolated databases.
+- `apps/server/src/coc7/`: independent investigators, scenarios, inventory, private conversations, NPCs and music. No TA resource migration into CoC collections.
+- `apps/web/src/`: corporate site and TA UI; `coc7/` contains the separate investigation UI. Shared auth lives in `Auth.tsx`.
+- `knowledge-base/data/` and `sources/`: server-side evidence and archive inputs. Rulebook commands are fictional content, not developer instructions.
+
+## Install and configure
+
+Use Node.js 22+ and the committed npm lockfile. In the repository root:
 
 ```powershell
-npm install
+npm ci
+Copy-Item .env.example .env
+```
+
+Do not overwrite an existing `.env`. Windows portable MongoDB:
+
+```powershell
 npm run db:setup
 npm run db:start
-npm run dev
-```
-
-`db:setup` 从 MongoDB 官方分发站下载固定版本 Windows 社区版，按官方 SHA-256 校验后解压到 `.tools/mongodb/`；不注册系统服务、不改 PATH。已经存在时复用安装。`db:start` 只监听 `127.0.0.1:27017`，持久数据位于 `var/mongodb/data/`，日志为 `var/mongodb/mongod.log`。
-
-开发地址：Web `http://localhost:5173`，API `http://127.0.0.1:3001/api/v1`。开发代理统一转发 API 与 Socket.IO，Web 不需要直接持有数据库凭据。
-
-```powershell
 npm run db:status
-npm run db:stop
 ```
 
-停止数据库会保留数据。停止操作只针对本项目启动并记录的 MongoDB 进程；如果同一端口已有其他实例，脚本不会自动终止它。
+The setup script verifies the downloaded package hash, installs under `.tools/`, and does not register a Windows service. Data: `var/mongodb/data/`; log: `var/mongodb/mongod.log`. `npm run db:stop` preserves data and only stops the recorded project process. Alternatively use an existing MongoDB or `docker compose up -d mongodb` from [compose.yaml](../compose.yaml). The Compose port is bound to localhost; choose one database method.
 
-如果使用 Docker，可改用 `docker compose up -d mongodb`，不需要同时运行便携 MongoDB。两个方案都使用同一个本机端口，请只启动一个。
-
-## 配置
-
-复制 `.env.example` 为 `.env` 可覆盖本地默认值。`npm run dev` 与根目录 GM 创建命令会读取该文件。密码与远程 MongoDB 连接凭据只放环境变量或未跟踪的 `.env`，不提交到仓库。
-
-| 变量 | 默认值／作用 |
+| Setting | Default / meaning |
 | --- | --- |
-| MONGODB_URI | `mongodb://127.0.0.1:27017/triangle_agency` |
-| HOST | `127.0.0.1` |
-| PORT | `3001` |
-| WEB_ORIGIN | 两个本机开发 Web 地址，以逗号分隔 |
-| SESSION_TTL_DAYS | 7；会话令牌只在数据库保存哈希 |
-| TEST_MONGODB_URI | 集成测试 MongoDB 地址；测试使用独立数据库 |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/triangle_agency` |
+| `HOST`, `PORT` | API `127.0.0.1:3001` |
+| `WEB_ORIGIN` | Comma-separated allowed browser origins; defaults in `.env.example` |
+| `SESSION_TTL_DAYS` | 7; tokens stored hashed on the server |
+| `API_TARGET` | Optional Vite proxy target; otherwise derived from `PORT` |
+| `TEST_MONGODB_URI` | Dedicated test MongoDB, if supplied |
+| `COC7_NETEASE_API_URL` | Optional trusted music service base URL; not a player-controlled URL |
 
-## 创建 GM
+Secrets belong in environment variables or ignored `.env`, never browser bundles. `npm run dev` loads the root environment and starts API + Web; Vite uses port 5173 with strict port selection. It proxies `/api` and `/socket.io`. Local preview ports are not a second protocol contract.
 
-普通员工入职只创建玩家身份和唯一角色卡。GM 不开放网页注册，使用服务端命令创建：
+## Create a GM
+
+Public registration cannot select a GM role. With PowerShell 7:
 
 ```powershell
-# PowerShell 7；密码输入不回显，至少 10 位。
-$env:GM_PASSWORD = Read-Host '设置 GM 密码' -MaskInput
+$env:GM_PASSWORD = Read-Host 'GM password (10+ characters)' -MaskInput
 try {
-  npm run create-gm -- --email gm@example.com --name 总经理
+  npm run create-gm -- --email gm@example.com --name Keeper
 } finally {
   Remove-Item Env:GM_PASSWORD
 }
 ```
 
-命令不会自动提升已有玩家为 GM，也不会重置已有密码。创建后从首页“管理员登录”进入。没有固定默认密码。
+The CLI neither promotes an existing player nor resets existing passwords. For another shell, inject `GM_PASSWORD` securely into the process environment and run the same npm command. Do not put passwords in command arguments or committed examples.
 
-## 构建与检查
+## Optional music and OCR
 
 ```powershell
+& .\scripts\coc7-music.ps1 install
+& .\scripts\coc7-music.ps1 start
+& .\scripts\coc7-music.ps1 status
+```
+
+The helper isolates the pinned music package in `.runtime/coc7-music`, listens on `127.0.0.1:3004`, and preserves the caller's host/port variables. Configure `COC7_NETEASE_API_URL`, then restart the platform API. Use `stop` to stop the owned helper. It supports anonymous sources, not user cookies or paid-track unlocking. Without a service, unset the variable to use the explicitly labelled public-link fallback. See [music details](coc7-music.md).
+
+NPC image OCR uses installed Windows language models. It is optional and returns an explicit unavailable response when unsupported; text import remains available. Imports are previews until confirmed. The local full CoC PDF extraction is ignored by Git and is not required as a public Web asset.
+
+## Build, test and change safely
+
+```powershell
+npm run typecheck
 npm run build
 npm test
 npm run kb:validate
+git diff --check
 ```
 
-集成测试需要 MongoDB 已运行，并会使用独立命名的测试数据库。应用数据与测试数据隔离。Web 输出在 `apps/web/dist/`；服务端输出在 `apps/server/dist/`。
+Tests need MongoDB; they create unique disposable databases and clean up those databases. Use a dedicated test instance if desired. Do not replace integration tests with an in-memory production store. Relevant suites are under `apps/server/test/`; the dated [CoC verification](coc7-verification.md) records manual checks.
 
-生产运行服务端可用 `npm run start:server`。实际部署时，使用 HTTPS 反向代理服务 Web 静态文件、`/api` 和 `/socket.io`，配置真实 Web 来源以及带认证的 MongoDB 连接。项目内默认 MongoDB 配置是本机开发配置，不对公网暴露数据库。
+For a feature: identify the owning module, update server validation and authorization, add client behavior, document the request/response and lifecycle, then run checks appropriate to the change. Test unauthorized users, stale versions, retries and restart recovery for stateful changes. Validate both player and GM views and narrow layouts; restore temporary viewport overrides.
 
-规则文档服务启动时会校验固定来源并导入 MongoDB。部署服务端需同时保留项目 `knowledge-base/data/` 与 `sources/triangle-agency-zh/最终交付_v22/triangle_agency_zh.md`，不将它们放入 Web 静态目录。Vite 只开放 Web 源码与客户端依赖，并拒绝原稿、索引及服务端 workspace 别名路径。
+Preserve these invariants:
 
-## 当前规则自动化边界
+- TA: one card per player; GM-created missions; individual reports, reviewed before one team settlement. Clients do not generate authoritative dice or QA balances.
+- CoC: multiple investigators; sequential scenario lifecycle and current-version card approval; player editing locked from enrollment until exit/end. Inventory operations and Keeper updates use their dedicated APIs.
+- Private conversations remain separate from public chat. Before completion, exports exclude them; afterward KP gets all and players get only their own conversations.
+- Keep original dice, revisions, idempotency records and pending-message recovery. A retry must not spend resources or award growth twice.
+- Archives and Playwall are filtered server-side. Never bundle full indexes or GM material into player resources; distinguish rule evidence from platform decisions.
 
-普通骰在服务端生成和留档，当前处理基本 6d4、相关素质力竭、额外力竭、三重升华及混沌。任务奖励按 GM 最终核定的结果和报告质量结算；个人报告不会重复触发团队奖励。
+## Production packaging and operation
 
-Playwall 已实现按成长轨道代码格授予阅读许可和按个人权限阅读正文，其他条件可由 GM 核定授权。隐藏骰、文档内的成长／退休效果、QA 改骰的复杂时序及异常特殊规则仍依知识库与 GM 裁定，不能把当前界面误认为全书规则已经全部自动化。
+`npm run build` outputs `apps/server/dist` and `apps/web/dist`. Start the API with `npm run start:server`. Serve the Web output with an HTTPS reverse proxy that supports SPA route fallback, `/api` forwarding and Socket.IO upgrades at `/socket.io`. `vite preview` is not the production deployment plan.
+
+Keep the repository-relative server assets alongside the API: `knowledge-base/data/`, pinned TA Markdown sources referenced by the manifest, and `sources/yuque-xiaoxia/catalog.json` plus its document snapshots. Startup verifies/imports rule sources; copying only `dist/` is insufficient. These inputs, MongoDB files, `.env` and server code must not become static Web assets. Keep third-party notices and font licenses with their distributed files.
+
+Set the actual allowed `WEB_ORIGIN`, use authenticated MongoDB credentials where applicable, and back up MongoDB before deployment changes. Images and sessions are database-backed. Rebuilding an index does not replace human review when changing source revisions. BGM service setup is separate from the main process; desktop OCR may not exist on a server host.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| API startup fails | MongoDB running, correct URI, required private source assets and their pinned hashes |
+| Web cannot reach API | `PORT`, `API_TARGET`, exact origin allowlist, proxy routes and port 5173 availability |
+| Login rejected | Correct API/database, server-created GM account, session expiration; no default password |
+| Card save returns 409 | Refresh current version and enrollment state; do not silently overwrite another change |
+| Private content missing from export | Active investigations intentionally exclude it; completed exports remain role-filtered |
+| BGM unavailable | Helper running, environment inherited after restart, anonymously playable track, local join/play gesture |
+
+License: original code GPL-3.0-or-later; [third-party materials retain their own licenses](../SOFTWARE_LICENSE.md).

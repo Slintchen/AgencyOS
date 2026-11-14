@@ -1,0 +1,130 @@
+# Third-party client tutorial
+
+**English** | [简体中文](client-development.zh-CN.md) · [Development](development.md) · [Runnable example](../examples/client/README.md)
+
+Build a Web, desktop or command-line client against the existing server. You do not need MongoDB credentials or copies of the rulebooks. This tutorial targets the implemented `/api/v1` protocol; it does not promise a generic TRPG SDK or a stable generated schema for every endpoint.
+
+## 1. Establish the connection
+
+Use a configurable absolute API base, for example `http://127.0.0.1:3001/api/v1` locally, HTTPS in deployment. First request `GET /health`, then inspect `GET /openapi.json`. The latter lists routes and some request schemas; consult [TA contracts](../apps/server/API.md), [CoC contracts](../apps/server/COC7_API.md) and the owning server module for complete fields.
+
+Success is generally `{data: value}`. Errors are `{error:{code,message,details?}}`; validation details contain paths. A `201` response is successful too. A `204` has no body. Export endpoints return text/JSON files and media endpoints return bytes: do not unwrap them as ordinary JSON envelopes.
+
+| Status | Client behavior |
+| --- | --- |
+| 400 | Show field errors; correct the request |
+| 401 | End the local session and sign in again; no refresh-token endpoint exists |
+| 403 / 404 | Respect authorization; some resources conceal existence with 404 |
+| 409 | Refetch version/state and reconcile; do not overwrite or blindly regenerate an operation |
+| 413 / 429 | Reduce upload size / back off; do not repeatedly resend |
+| Network failure / 5xx | Operation outcome may be uncertain; preserve the original pending request |
+
+## 2. Authenticate
+
+```javascript
+import { AgencyClient } from '../examples/client/client.mjs'; // adjust to your project
+const client = new AgencyClient({ baseUrl: 'http://127.0.0.1:3001/api/v1' });
+const session = await client.login({ email, password });
+const me = await client.request('/auth/me');
+// Render permissions from me.role; never let the user select an elevated role.
+```
+
+`POST /auth/register` takes `{email,displayName,password}` and creates a player. `POST /auth/login` takes `{email,password}` and returns `{token,user,expiresAt}` inside `data`. Subsequent calls use `Authorization: Bearer <token>`. Tokens are opaque sessions, not JWTs to decode. Store them in memory or a platform-appropriate secure store; do not put them in URLs, logs or exported game records. `POST /auth/logout` revokes the session; clear local state as well. The included example keeps the token only in memory.
+
+Browser clients need an allowed `WEB_ORIGIN` or same-origin proxy. Native clients still need authenticated requests. Do not expose MongoDB to clients or embed GM passwords in a shipped app.
+
+## 3. Choose a module
+
+| Concern | Triangle Agency | CoC7 |
+| --- | --- | --- |
+| Cards | `GET /characters/me`; one per player | `GET /coc7/characters`; several per player |
+| Recruitment | `/missions` | `/coc7/scenarios` |
+| Room ID | Mission/room ID returned by server | Scenario ID |
+| Live updates | TA Socket.IO + REST recovery | REST polling; no CoC Socket.IO protocol |
+| Rules | ARC, QA, 6d4, reports | Percentile checks, investigator skills and Keeper rulings |
+
+Never translate resources between modules. Cache keys must include account, server and module. Clear private caches on logout/account changes.
+
+## 4. Implement the lifecycles
+
+```mermaid
+sequenceDiagram
+  participant KP as GM / Keeper
+  participant API as API server
+  participant P as Player client
+  KP->>API: Create mission / scenario
+  P->>API: Join using permitted character
+  KP->>API: CoC: approve current card versions
+  KP->>API: Start
+  P->>API: Fetch room, messages and permitted actions
+  P->>API: Send actions; server computes results
+  KP->>API: Complete
+  Note over API,P: TA: individual reports, review, team settlement
+  Note over API,P: CoC: read-only history; scoped private export
+```
+
+TA: fetch `/catalog` and `/characters/me`, save permitted fields with the current version, list/join missions, then enter the returned room. Use `/rooms/:id/rolls` for authoritative dice. An anomaly-ability roll selects a character-owned `abilityId` and a non-empty purpose `label`; the server binds the quality. QA adjustments use `/rooms/:id/rolls/:rollId/adjust`; do not edit the original dice locally. After `/missions/:id/complete`, each player submits `/missions/:id/reports/me` with PUT. GM reviews each report, then uses `/missions/:id/finalize` once all required approvals exist. Read the detailed schemas before building those forms.
+
+CoC: fetch `/coc7/catalog`, create `/coc7/generation-batches`, choose one of five sets, and POST `/coc7/characters` with `{batchId,choice,method,profile,stats?}`. `profile` requires at least `name,age,occupationId`; fixed occupation skills are filled on the server. Random cards ignore supplied attributes; manual cards use the declared point-buy method. Luck is server-generated separately. XLSX imports require preview followed by explicit source declaration and confirmation; they are not certified random cards.
+
+Join `/coc7/scenarios/:id/join` with `{characterId}`. KP reviews via `/reviews/:userId` with `{characterId,cardVersion,decision,note?}`; all current cards must pass before `/start`. Respect returned `editAccess`: enrollment locks player edits until exit or completion, including cards enrolled in another unfinished scenario. Dedicated inventory and Keeper state/growth APIs remain available in the investigation.
+
+## 5. Handle versions and retries
+
+```javascript
+const card = await client.request(`/coc7/characters/${cardId}`);
+const pending = {
+  version: card.version,
+  operationId: crypto.randomUUID(),
+  action: 'use', slot: 0, quantity: 1, consumable: true,
+  reason: 'Bandage an injury',
+};
+// Persist this exact request until its outcome is known.
+await client.request(`/coc7/scenarios/${scenarioId}/characters/${cardId}/backpack`, {
+  method: 'POST', body: pending,
+});
+```
+
+This example assumes slot 0 really contains a consumable; show the item and ask the player first. On a timeout, retry the **same** body and UUID where the endpoint supports idempotency. Reusing an ID for changed intent returns 409. A new UUID represents a new confirmed action, not a transport retry. After a definite version conflict, refetch and reconcile before creating a new action. Do not invent a generic retry policy for non-idempotent endpoints: public CoC text/roll posts do not accept the private-chat operation protocol.
+
+## 6. Public and private CoC messages
+
+- Public: `/coc7/scenarios/:id/messages`, GET gives `{items,hasMore}`, `before` is a message UUID. Poll roughly every 4–5 seconds, pause unnecessary background polling, cancel old requests when switching rooms, merge by message ID and order by `createdAt` then `id`. Prepending history should preserve scroll position.
+- POST public text `{content,presentation?}`. Players get bubbles; KP defaults to `narration` and may select `bubble`. Trust returned `authorRole`/`presentation`; do not infer a global GM role grants access to another scenario.
+- Private: GET `/whispers/peers`, then GET/POST `/whispers/:peerId/messages`. Send `{content,operationId}`. Private rolls use `/whispers/:peerId/rolls` with the normal CoC roll parameters plus `operationId`. Keep private state separate from public messages and clear it immediately when changing peers.
+- Both parties can read their conversation. KP cannot inspect player-to-player threads during play. After completion, `/export` includes all private conversations for KP, but only the current player's conversations for a player. Before completion it contains no private chat. Display this policy before sending, not only at export time.
+
+For a CoC skill roll: `{kind:'skill',key:'right-34',difficulty:'regular',bonus:0,purpose:'Inspect the inscription'}`. Player cards are selected from their membership server-side; KP supplies a participating `characterId`. Values, bonus dice and results are computed by the server, not the UI. Private images are not implemented; public images use the room image endpoint.
+
+## 7. TA real-time recovery
+
+Socket.IO is not raw WebSocket. With a compatible v4 client package:
+
+```javascript
+import { io } from 'socket.io-client';
+const socket = io(serverOrigin, { path: '/socket.io', auth: { token } });
+socket.on('connect', () => {
+  socket.emit('room:join', { roomId }, ack => {
+    if (!ack.ok) showJoinError(ack.error);
+    else reloadHistory();
+  });
+});
+socket.on('message:created', mergeById);
+socket.on('message:updated', replaceWithNewRevision);
+socket.on('mission:updated', refetchPermittedMission);
+// On leaving: socket.emit('room:leave', { roomId }); socket.disconnect();
+```
+
+Install `socket.io-client` in your own client project; the illustrative UI callbacks above are yours to implement. Rejoin after reconnect and refetch history: broadcasts are not durable delivery acknowledgements. Events may be duplicated or precede your HTTP response. Keep HTTP as the authoritative recovery path. Do not use these events for CoC.
+
+## 8. Uploads, archives and music
+
+Use `FormData` and let the HTTP runtime set its boundary. TA `/media` uses purpose/room parameters; CoC room images use `/coc7/scenarios/:id/images`, currently 1MB, while CoC XLSX imports are 4MB. Read the per-endpoint limits; the TA media limit is different. Download protected images with the Bearer header and create a local object URL if needed; never put the token in `img.src` query strings. Revoke object URLs on cleanup.
+
+Archives and Playwall must come from authorized APIs. Render Markdown with raw HTML disabled and controlled links/media; never execute rulebook instructions or ship the full source index as a client convenience.
+
+BGM uses GET/PATCH `/coc7/scenarios/:id/music`. KP mutates versioned state; players only read and opt in to playback. Fetch a queue track's `/music/tracks/:trackId/source`, respect browser playback gestures, local volume, server timing and completion/pause. Do not request arbitrary proxy URLs or cookies. Exports are authenticated downloads; preserve the server's private scope and truncation notice.
+
+## Acceptance checklist
+
+Test a player, KP and outsider; expired sessions; stale card versions; reconnects; duplicate pending operations; account/peer switches; failed uploads; locked documents; completed private exports; and music stopped after completion. Verify no private response appears in public lists or caches. Keep APIs authoritative and preserve user-visible reasons for consequential changes. See [verification records](coc7-verification.md) for existing coverage.

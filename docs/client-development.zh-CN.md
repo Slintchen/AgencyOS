@@ -1,0 +1,130 @@
+# 第三方客户端开发教程
+
+[English](client-development.md) | **简体中文** · [开发指南](development.zh-CN.md) · [可运行示例](../examples/client/README.zh-CN.md)
+
+可以开发Web、桌面或命令行客户端，连接既有服务端，无需数据库凭据或整本规则书。本文针对当前 `/api/v1`，不承诺通用TRPG SDK或每个接口都具备完整生成式Schema。
+
+## 1. 连接与响应
+
+API基址应可配置，例如本机 `http://127.0.0.1:3001/api/v1`，正式部署使用HTTPS。先请求 `GET /health`，再查看 `GET /openapi.json`。后者是路由目录和部分字段结构；完整字段参考 [TA接口](../apps/server/API.md)、[CoC接口](../apps/server/COC7_API.md) 和所属服务端模块。
+
+普通成功响应为 `{data: value}`；错误为 `{error:{code,message,details?}}`，校验详情包含字段路径。201也是成功，204没有响应体。导出和媒体接口返回文件文本／字节，不能一律按JSON信封解包。
+
+| 状态 | 客户端处理 |
+| --- | --- |
+| 400 | 展示字段错误并修正请求 |
+| 401 | 结束本地会话并重新登录；没有刷新令牌接口 |
+| 403／404 | 尊重权限；部分资源用404隐藏存在性 |
+| 409 | 重新读取版本／状态并核对，不覆盖、不盲目更换操作编号 |
+| 413／429 | 减小文件／退避等待，不连续重发 |
+| 网络故障／5xx | 操作可能已执行，应保留原始待确认请求 |
+
+## 2. 登录
+
+```javascript
+import { AgencyClient } from '../examples/client/client.mjs'; // 按实际项目调整路径
+const client = new AgencyClient({ baseUrl: 'http://127.0.0.1:3001/api/v1' });
+const session = await client.login({ email, password });
+const me = await client.request('/auth/me');
+// 依据 me.role 展示权限，不能让用户自行选择更高身份。
+```
+
+`POST /auth/register` 接收 `{email,displayName,password}`，只创建玩家。`POST /auth/login` 接收 `{email,password}`，在data内返回 `{token,user,expiresAt}`。后续用 `Authorization: Bearer <token>`。令牌是不透明会话，不是供客户端解码的JWT。保存在内存或平台安全存储中，不放URL、日志和导出记录。`POST /auth/logout` 撤销会话，客户端也应清理状态；配套示例仅在内存保留令牌。
+
+浏览器需匹配 `WEB_ORIGIN` 或使用同源代理；原生客户端同样必须鉴权。不要直连数据库，也不要在发行包内嵌GM密码。
+
+## 3. 区分规则模块
+
+| 项目 | 三角机构 | CoC7 |
+| --- | --- | --- |
+| 角色 | `/characters/me`，每人一张 | `/coc7/characters`，允许多张 |
+| 招募 | `/missions` | `/coc7/scenarios` |
+| 房间ID | 服务端返回的任务／房间ID | 剧本ID |
+| 更新 | TA Socket.IO，加REST恢复 | REST轮询，没有CoC Socket.IO协议 |
+| 规则 | ARC、QA、6d4、报告 | 百分骰、调查员技能和KP裁定 |
+
+不要跨模块转换资源。缓存键应包含服务端、账号和模块；退出或换账号时清除私有缓存。
+
+## 4. 完成业务流程
+
+```mermaid
+sequenceDiagram
+  participant KP as GM／守密人
+  participant API as API服务端
+  participant P as 玩家客户端
+  KP->>API: 创建任务／剧本
+  P->>API: 使用合规角色报名
+  KP->>API: CoC审核当前版本角色卡
+  KP->>API: 开始任务
+  P->>API: 读取房间、消息和允许操作
+  P->>API: 提交行动，由服务端计算
+  KP->>API: 结束任务
+  Note over API,P: TA：个人报告、审核、统一结算
+  Note over API,P: CoC：历史只读，按权限导出私聊
+```
+
+TA：获取 `/catalog`、`/characters/me`，带当前版本保存允许字段，再列表／领取任务并进入返回的房间。掷骰调用 `/rooms/:id/rolls`。异常能力用途须选本人 `abilityId` 并填写非空用途 `label`，素质由服务端绑定；QA改骰调用 `/rooms/:id/rolls/:rollId/adjust`，不能直接覆盖原骰。GM调用 `/missions/:id/complete` 后，每名玩家PUT `/missions/:id/reports/me`；GM逐份审核，再调用 `/missions/:id/finalize`。实现表单前应阅读完整Schema。
+
+CoC：获取 `/coc7/catalog`，创建 `/coc7/generation-batches`，五组选一，再POST `/coc7/characters`，请求 `{batchId,choice,method,profile,stats?}`。profile至少填写 `name,age,occupationId`，服务端补职业固定项。随机卡忽略客户端属性，手动卡按购点声明，幸运独立由服务端生成。Excel导入先预览，再明确声明来源并确认，不得标记为已认证随机卡。
+
+用 `{characterId}` 报名 `/coc7/scenarios/:id/join`；KP以 `{characterId,cardVersion,decision,note?}` 调用 `/reviews/:userId`，全员当前卡通过后才能 `/start`。尊重返回的 `editAccess`：报名到退出／结束锁定玩家局外编辑；仍参加其他未结束剧本时继续锁定。调查中的背包、KP状态与成长走专用接口。
+
+## 5. 版本与幂等
+
+```javascript
+const card = await client.request(`/coc7/characters/${cardId}`);
+const pending = {
+  version: card.version,
+  operationId: crypto.randomUUID(),
+  action: 'use', slot: 0, quantity: 1, consumable: true,
+  reason: '包扎伤口',
+};
+// 在确认结果前保存这份完整请求。
+await client.request(`/coc7/scenarios/${scenarioId}/characters/${cardId}/backpack`, {
+  method: 'POST', body: pending,
+});
+```
+
+示例假设第0格确有消耗品，实际必须展示物品并询问玩家。超时时，在支持幂等的接口上重试**相同请求体和UUID**。同编号换内容会409；新UUID代表新确认的行动，不代表网络重试。明确版本冲突后先重新读取和核对，再创建新操作。不要对所有POST套用自动重试：公共CoC文字／掷骰接口并不支持私聊的操作编号协议。
+
+## 6. CoC公共消息与私聊
+
+- 公共 `/coc7/scenarios/:id/messages` GET返回 `{items,hasMore}`，before为消息UUID。约4～5秒轮询，后台减少无效请求；切换房间取消旧请求，按消息ID去重，以createdAt再id排序，向前加载保持滚动位置。
+- 发送公共文字 `{content,presentation?}`；玩家固定气泡，KP默认narration，可选bubble。使用服务端返回的authorRole／presentation，不把“全局GM身份”误当成其他剧本的读取权限。
+- 私聊先GET `/whispers/peers`，再GET／POST `/whispers/:peerId/messages`；发送 `{content,operationId}`。私骰调用 `/whispers/:peerId/rolls`，传普通CoC掷骰参数加operationId。私聊状态与公共流彻底分开，切换对象立即清空旧会话显示。
+- 只有双方能读私聊，KP调查期间不能旁观玩家互聊。完成后 `/export` 对KP包含全部私聊，对玩家只含本人参与的会话；未结束时完全排除私聊。发送前应说明该政策，不能等导出时才告知。
+
+CoC技能示例：`{kind:'skill',key:'right-34',difficulty:'regular',bonus:0,purpose:'观察碑文'}`。玩家使用本人报名卡，KP可加参与卡characterId。目标值、奖励骰和结果由服务端确定。私聊目前不支持图片；公共图片走房间图片接口。
+
+## 7. TA实时与恢复
+
+Socket.IO不是裸WebSocket。兼容的v4客户端示例：
+
+```javascript
+import { io } from 'socket.io-client';
+const socket = io(serverOrigin, { path: '/socket.io', auth: { token } });
+socket.on('connect', () => {
+  socket.emit('room:join', { roomId }, ack => {
+    if (!ack.ok) showJoinError(ack.error);
+    else reloadHistory();
+  });
+});
+socket.on('message:created', mergeById);
+socket.on('message:updated', replaceWithNewRevision);
+socket.on('mission:updated', refetchPermittedMission);
+// 离开：socket.emit('room:leave', { roomId }); socket.disconnect();
+```
+
+请在自己的项目安装socket.io-client，示例中的UI回调由接入方实现。重连后重新加入并取历史，广播不是持久投递确认；事件可能重复或早于HTTP响应。REST是恢复依据，不把这些事件用于CoC。
+
+## 8. 文件、档案与音乐
+
+上传用FormData，不手动写multipart boundary。TA `/media` 使用purpose／room参数，CoC房间图片当前上限1MB，Excel导入4MB；TA媒体限制不同，应按接口读取。受保护图片带Bearer请求后转本地对象URL，清理时revoke；不要把令牌拼进img.src查询串。
+
+档案和Playwall必须经授权API读取。Markdown关闭原始HTML、控制链接与媒体，不执行规则书指令，不为方便而给客户端打包全书索引。
+
+BGM走GET／PATCH `/coc7/scenarios/:id/music`；KP修改带版本状态，玩家只读并主动加入。队列曲目音源来自 `/music/tracks/:trackId/source`，应处理浏览器播放手势、本机音量、服务器时间和暂停／结束。不要请求任意代理URL或用户Cookie。导出须鉴权下载，保留服务端隐私范围和截断提示。
+
+## 接入验收
+
+至少测试玩家、KP和局外人，会话过期，旧版本冲突，重连，重复请求，账号／私聊对象切换，上传失败，受限文档，完成后的私聊导出和结束后停乐。不能把私聊响应混入公共缓存。服务端保持权威，重要变更保留用户可读原因。已有覆盖见[验收记录](coc7-verification.md)。
