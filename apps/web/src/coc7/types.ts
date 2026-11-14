@@ -17,6 +17,7 @@ export type Profile = {
   residence: string;
   birthplace: string;
   occupationId: string;
+  occupationTemplateVersion?: string;
   occupationSkills: string[];
   skills: Skill[];
   backstory: string;
@@ -51,6 +52,7 @@ export type Card = {
   assets: Assets;
   weapons: (EquippedWeapon | null)[];
   version: number;
+  editAccess?: { enrolled: boolean; scenarioIds: string[] };
   resources: { hp: number; mp: number; san: number; luck: number };
   derived: {
     hpMax: number;
@@ -114,6 +116,7 @@ export type Catalog = {
     factor: number;
     secondary: string[];
     skills: string;
+    template: OccupationTemplate;
   }[];
   skills: {
     id: string;
@@ -124,6 +127,31 @@ export type Catalog = {
     defaultSpecialty?: string;
   }[];
   rules: Record<string, string | number>;
+};
+export type OccupationTemplate = {
+  version: string;
+  fixed: {
+    id: string;
+    label: string;
+    specialty?: string;
+    specialties?: string[];
+    flexible?: boolean;
+  }[];
+  choices: {
+    key: string;
+    label: string;
+    count: number;
+    options: {
+      id: string;
+      label: string;
+      specialty?: string;
+      specialties?: string[];
+      flexible?: boolean;
+    }[];
+  }[];
+  free: number;
+  source: string;
+  note?: string;
 };
 export type WeaponType = {
   id: string;

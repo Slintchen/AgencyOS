@@ -11,7 +11,7 @@
 | GET `/characters/:id` | 本人或 GM 读取完整卡 |
 | POST `/generation-batches` | 无参数，返回 `id,sets:[{stats,total}],luck,expiresAt`，五组选一，有效七天 |
 | POST `/characters` | `{batchId,choice:0..4,method:'random'|'point_buy',stats?,profile}`。随机卡忽略客户端属性，幸运始终取本人生成记录 |
-| PATCH `/characters/:id` | `{version,profile}`；CAS 冲突 409；招募中可改卡并使审核失效，开场预约及进行中锁定资料 |
+| PATCH `/characters/:id` | `{version,profile}`；CAS 冲突409；玩家报名至结束局外锁定，退出／封存后解锁；GM可修改，开场预约期间所有人暂不能改 |
 | POST `/sheet-preview` | `{profile,stats,cardId?}`，只读计算 `assets,weapons`；已有卡从服务端读取属性与 KP 成长 |
 | PATCH `/characters/:id/resources` | 仅 GM：`{version,operationId?,scenarioId?,hp,mp,san,luck,reason}`，上限检查、调整历史与公开公告 |
 | POST `/characters/:id/growth` | 当前剧本 KP：`{version,operationId,scenarioId,skillId,mode:'check'|'direct',amount?,experienceConfirmed?,reason}` |
@@ -19,6 +19,8 @@
 | POST `/imports/:id/confirm` | `{name,method:'random'|'point_buy',trustDeclaration:true}`，从服务端预览确认，不接收替换属性；同一预览重试返回同一卡 |
 
 `profile` 包含 `name,age(15..89),gender,era,residence,birthplace,occupationId,occupationSkills:[技能ID](至多8项),skills:[{id,specialty,occupation,personal,growth}],backstory,possessions`。新建卡 growth 必须为零，base 不可自行指定。职业／兴趣点分别限制于职业公式和 INT×2。克苏鲁神话不能买初始点，信用评级只用职业点。年龄改点、职业任选项与导入成长由守密人核对。
+
+职业目录新增 `template:{version,fixed,choices,free,source,note?}`。`fixed` 是自动勾选且不可取消的技能／专长，`choices` 是限定候选的名额，`free` 为额外任意技能名额。新卡由服务端补固定项并标 `profile.occupationTemplateVersion:coc7-occupations-v1`；客户端不能通过删除版本字段绕过已有卡的模板约束。旧卡、导入卡按原分配读取，旧卡可明确应用新模板或更换职业后升级，避免静默改写技能点。卡另返回 `editAccess:{enrolled,scenarioIds}`，供桌面端同样展示锁定状态。
 
 人物返回含 `stats,method,provenance,total,initialLuck,profile,skills（计算成功率）,resources,derived（各上限／体格／伤害加值／移动力）,budget,version`。来源为 `server_random|manual|xlsx_self_declared`。同一生成记录只产生一个固定 ID 的人物卡，支持重试；未声明的技能使用基础值。
 
@@ -55,12 +57,17 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 | 方法及路径 | 行为 |
 | --- | --- |
 | GET `/scenarios/:id/room` | 本剧本守密人／参与者进入；守密人获全体卡，玩家仅本人卡 |
+| POST `/scenarios/:id/characters/:characterId/backpack` | 调查中的物品展示／使用及 KP 交付、遗失或损坏，见下文 |
 | GET `/scenarios/:id/messages?before=<消息ID>` | 最近 100 项正序，hasMore，支持向前分页 |
 | POST `/scenarios/:id/messages` | `{content}`，最多 6000 字，仅进行中可写 |
 | POST `/scenarios/:id/rolls` | `{characterId?,kind:'skill'|'attribute'|'sanity'|'luck',key,difficulty:'regular'|'hard'|'extreme',bonus:-2..2,purpose}` |
 | POST `/scenarios/:id/images` | multipart 图片，最大 1 MB；验证 PNG/JPEG/GIF/WebP 文件头 |
 | GET `/scenarios/:id/images/:messageId` | 仅本房间成员读取保护图片 |
 | GET `/scenarios/:id/export` | 纯文本导出，含检定明细；最多 20000 条，图片保留引用说明 |
+
+背包请求 `{version,operationId:UUID,action:'show'|'use'|'add'|'remove',slot:0..9,quantity?,consumable?,item?:{name,quantity,icon},reason?,lossKind?:'lost'|'damaged'}`。仅当前参与者本人或本剧本 KP 可以展示／使用；仅本剧本 KP 可增加、移除。使用必须明确是否消耗品及数量；非消耗品只记使用，消耗品扣减，减至零清空。add 必须填写 item 与原因，只能放空格或叠加同名同外观物品；remove 必须填数量、遗失／损坏与原因，不允许数量不足或覆盖其他物品。所有动作只接受进行中的调查，新动作在封存后拒绝；同UUID重试可取回已应用结果，不重复扣除或公告。变更与待发消息同卡原子保存，重启补投。展示、使用、获得、遗失、损坏均成为公开系统消息并可导出。
+
+报名先预约角色卡再占名额，和资料修改按卡版本互斥，失败只释放自己的预约。退出／结束释放对应场景的锁，若该卡仍参加其他未结束调查，局外锁定继续。启动时修复中断报名并为既有报名补锁。守密人修改资料会让招募期旧审核失效；玩家需要退出招募后改卡再报名，或请守密人修改。
 
 ## NPC 简卡与导入
 

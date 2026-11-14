@@ -4,6 +4,11 @@ import occupations from "./occupations.json" with { type: "json" };
 import skillDefinitions from "./skills.json" with { type: "json" };
 import { ApiError } from "../domain.js";
 import { sheetShape, sheetCatalog, equippedWeapons } from "./sheet.js";
+import {
+  occupationTemplate,
+  occupationTemplateVersion,
+  validateOccupation,
+} from "./occupation.js";
 
 export const statNames = {
   STR: "力量",
@@ -52,6 +57,7 @@ export const profileSchema = z.object({
     .string()
     .refine((id) => occupations.some((o) => o.id === id), "请选择职业"),
   occupationSkills: z.array(text(50)).max(8).default([]),
+  occupationTemplateVersion: z.literal(occupationTemplateVersion).optional(),
   skills: z.array(skillSchema).max(90).default([]),
   backstory: text(12000).default(""),
   possessions: text(6000).default(""),
@@ -140,6 +146,11 @@ export function validateAllocation(
   stats: Stats,
   imported = false,
 ) {
+  if (
+    !imported &&
+    profile.occupationTemplateVersion === occupationTemplateVersion
+  )
+    validateOccupation(profile);
   if (
     new Set(profile.skills.map((s) => s.id)).size !== profile.skills.length ||
     new Set(profile.occupationSkills).size !== profile.occupationSkills.length
@@ -324,7 +335,10 @@ export const cocCatalog = {
   ...sheetCatalog,
   statNames,
   statKeys,
-  occupations,
+  occupations: occupations.map((o) => ({
+    ...o,
+    template: occupationTemplate(o.id),
+  })),
   skills: skillDefinitions,
   rules: {
     attributeStep: 5,

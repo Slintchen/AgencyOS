@@ -88,3 +88,7 @@ node scripts/kb.mjs validate
 ## 资料边界
 
 这是非官方中文资料的研究整理。上游对其有权授权的中文翻译、整理等材料采用 CC BY-NC-SA 4.0，并在 [NOTICE](sources/triangle-agency-zh/NOTICE.md) 中明确排除了不属于维护者的第三方权利。知识库保留来源和非官方标识；这些文件不构成平台整体已获公开分发或商业使用授权的声明。当前整理仅用于本地规则研究。
+
+## 软件许可
+
+本项目原创程序代码采用 **GPL-3.0-or-later**，完整条款见 [LICENSE](LICENSE)，适用范围与第三方材料说明见 [SOFTWARE_LICENSE.md](SOFTWARE_LICENSE.md)。字体、规则书、译文及参考资料继续适用各自的许可与权利声明。网站的「关于平台」页面集中展示字体使用与许可信息。

@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  Backpack,
   BookOpen,
   Dices,
   Download,
@@ -16,6 +17,7 @@ import { CocError, CocModal, useCoc } from "./shared";
 import { CocRules } from "./CocApp";
 import { ResourceEditor } from "./Characters";
 import { GrowthEditor } from "./GrowthEditor";
+import { RoomBackpack } from "./RoomBackpack";
 import { NpcPanel } from "./Npcs";
 import type { Card, Catalog, Message, Scenario } from "./types";
 
@@ -41,6 +43,7 @@ export function CocRoom() {
     [end, setEnd] = useState(false),
     [resource, setResource] = useState<Card | null>(null),
     [growth, setGrowth] = useState<Card | null>(null),
+    [backpackId, setBackpackId] = useState<string | null>(null),
     [newRoll, setNewRoll] = useState("");
   const tail = useRef<HTMLDivElement>(null),
     scroller = useRef<HTMLDivElement>(null);
@@ -342,6 +345,10 @@ export function CocRoom() {
                 </span>
               </div>
               <Link to={"/coc/characters/" + c.id}>查看人物卡 ↗</Link>
+              <button onClick={() => setBackpackId(c.id)}>
+                <Backpack size={16} />
+                背包
+              </button>
               {own && active && (
                 <div className="abyss-actions">
                   <button onClick={() => setResource(c)}>更新状态</button>
@@ -428,6 +435,18 @@ export function CocRoom() {
           close={() => setGrowth(null)}
           saved={() => {
             setGrowth(null);
+            void refresh();
+          }}
+        />
+      )}
+      {backpackId && room.characters.find((c) => c.id === backpackId) && (
+        <RoomBackpack
+          card={room.characters.find((c) => c.id === backpackId)!}
+          scenarioId={id!}
+          keeper={own}
+          active={active}
+          close={() => setBackpackId(null)}
+          saved={() => {
             void refresh();
           }}
         />

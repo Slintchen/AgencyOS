@@ -1,0 +1,6032 @@
+[
+  {
+    "occupationId": "occ-2",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-25",
+        "label": "说服"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G4"
+  },
+  {
+    "occupationId": "occ-3",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "left-47",
+        "label": "投掷"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      },
+      {
+        "id": "right-37",
+        "label": "游泳"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G5"
+  },
+  {
+    "occupationId": "occ-4",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（表演）",
+        "specialty": "表演"
+      },
+      {
+        "id": "left-27",
+        "label": "乔装"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G6"
+  },
+  {
+    "occupationId": "occ-5",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（表演）",
+        "specialty": "表演"
+      },
+      {
+        "id": "left-27",
+        "label": "乔装"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G7"
+  },
+  {
+    "occupationId": "occ-6",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "left-48",
+        "label": "追踪"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G8"
+  },
+  {
+    "occupationId": "occ-7",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-20",
+        "label": "医学"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-27",
+        "label": "精神分析"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（生物学）",
+        "specialty": "生物学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（化学）",
+        "specialty": "化学"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G9"
+  },
+  {
+    "occupationId": "occ-8",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（动物学）",
+        "specialty": "动物学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "left-48",
+        "label": "追踪"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G10"
+  },
+  {
+    "occupationId": "occ-9",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G11"
+  },
+  {
+    "occupationId": "occ-10",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G12"
+  },
+  {
+    "occupationId": "occ-11",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-18",
+        "label": "考古学"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "导航或科学（任一：如化学、物理、地理等）",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-22",
+            "label": "导航"
+          },
+          {
+            "id": "right-30",
+            "label": "科学（任一：如化学、物理、地理等）",
+            "flexible": true
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G13"
+  },
+  {
+    "occupationId": "occ-12",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（技术制图）",
+        "specialty": "技术制图"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-25",
+        "label": "说服"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（数学）",
+        "specialty": "数学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "计算机或图书馆",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-24",
+            "label": "计算机使用"
+          },
+          {
+            "id": "right-16",
+            "label": "图书馆使用"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G14"
+  },
+  {
+    "occupationId": "occ-13",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "历史或自然",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-40",
+            "label": "历史"
+          },
+          {
+            "id": "right-21",
+            "label": "自然学"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G15"
+  },
+  {
+    "occupationId": "occ-14",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G16"
+  },
+  {
+    "occupationId": "occ-15",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "right-29",
+        "label": "骑乘"
+      },
+      {
+        "id": "right-37",
+        "label": "游泳"
+      },
+      {
+        "id": "left-47",
+        "label": "投掷"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G17"
+  },
+  {
+    "occupationId": "occ-16",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（文学）",
+        "specialty": "写作"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "自然或神秘学",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-21",
+            "label": "自然学"
+          },
+          {
+            "id": "right-23",
+            "label": "神秘学"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G18"
+  },
+  {
+    "occupationId": "occ-17",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G19"
+  },
+  {
+    "occupationId": "occ-18",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（生物学或植物学）",
+        "specialties": ["生物学", "植物学"]
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "left-48",
+        "label": "追踪"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "聆听或侦查",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-17",
+            "label": "聆听"
+          },
+          {
+            "id": "right-34",
+            "label": "侦查"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "外语或生存（任一）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-43",
+            "label": "外语",
+            "flexible": true
+          },
+          {
+            "id": "right-36",
+            "label": "生存（任一）",
+            "flexible": true
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G20"
+  },
+  {
+    "occupationId": "occ-19",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G21"
+  },
+  {
+    "occupationId": "occ-20",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "left-48",
+        "label": "追踪"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "电子学或电气维修",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-31",
+            "label": "电子学"
+          },
+          {
+            "id": "left-30",
+            "label": "电气维修"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "格斗或射击",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-33",
+            "label": "格斗",
+            "flexible": true
+          },
+          {
+            "id": "left-36",
+            "label": "射击",
+            "flexible": true
+          }
+        ]
+      },
+      {
+        "key": "choice-2",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G22"
+  },
+  {
+    "occupationId": "occ-21",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "left-41",
+        "label": "恐吓"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G23"
+  },
+  {
+    "occupationId": "occ-22",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（任一：如烹饪、裁缝、理发）",
+        "flexible": true
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "会计或估价",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-15",
+            "label": "会计"
+          },
+          {
+            "id": "left-17",
+            "label": "估价"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G24"
+  },
+  {
+    "occupationId": "occ-23",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G25"
+  },
+  {
+    "occupationId": "occ-24",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-24",
+        "label": "计算机使用"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "left-31",
+        "label": "电子学"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（数学）",
+        "specialty": "数学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G26"
+  },
+  {
+    "occupationId": "occ-25",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-24",
+        "label": "计算机使用"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "left-31",
+        "label": "电子学"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G27"
+  },
+  {
+    "occupationId": "occ-26",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-29",
+        "label": "骑乘"
+      },
+      {
+        "id": "right-36",
+        "label": "生存（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-47",
+        "label": "投掷"
+      },
+      {
+        "id": "left-48",
+        "label": "追踪"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "格斗或射击",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-33",
+            "label": "格斗",
+            "flexible": true
+          },
+          {
+            "id": "left-36",
+            "label": "射击",
+            "flexible": true
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "急救或自然",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-39",
+            "label": "急救"
+          },
+          {
+            "id": "right-21",
+            "label": "自然学"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G28"
+  },
+  {
+    "occupationId": "occ-27",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-20",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G29"
+  },
+  {
+    "occupationId": "occ-28",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-27",
+        "label": "乔装"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-18",
+        "label": "锁匠"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G30"
+  },
+  {
+    "occupationId": "occ-29",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "left-41",
+        "label": "恐吓"
+      },
+      {
+        "id": "right-18",
+        "label": "锁匠"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "电气维修或机械维修",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-30",
+            "label": "电气维修"
+          },
+          {
+            "id": "right-19",
+            "label": "机械维修"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G31"
+  },
+  {
+    "occupationId": "occ-30",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G32"
+  },
+  {
+    "occupationId": "occ-31",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-18",
+        "label": "锁匠"
+      },
+      {
+        "id": "right-33",
+        "label": "妙手"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "电气维修或机械维修",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-30",
+            "label": "电气维修"
+          },
+          {
+            "id": "right-19",
+            "label": "机械维修"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G33"
+  },
+  {
+    "occupationId": "occ-32",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（表演）",
+        "specialty": "表演"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-33",
+        "label": "妙手"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "法律或外语",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-15",
+            "label": "法律"
+          },
+          {
+            "id": "left-43",
+            "label": "外语",
+            "flexible": true
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G34"
+  },
+  {
+    "occupationId": "occ-33",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "技艺（表演）或乔装",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-19",
+            "label": "技艺（表演）",
+            "specialty": "表演"
+          },
+          {
+            "id": "left-27",
+            "label": "乔装"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      },
+      {
+        "key": "choice-2",
+        "label": "格斗或射击",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-33",
+            "label": "格斗",
+            "flexible": true
+          },
+          {
+            "id": "left-36",
+            "label": "射击",
+            "flexible": true
+          }
+        ]
+      },
+      {
+        "key": "choice-3",
+        "label": "锁匠或机械维修",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-18",
+            "label": "锁匠"
+          },
+          {
+            "id": "right-19",
+            "label": "机械维修"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G35"
+  },
+  {
+    "occupationId": "occ-34",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（任意）",
+        "flexible": true
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "格斗（斗殴）或射击（手枪）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-33",
+            "label": "格斗（斗殴）",
+            "specialty": "斗殴"
+          },
+          {
+            "id": "left-36",
+            "label": "射击（手枪）",
+            "specialty": "手枪"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G36"
+  },
+  {
+    "occupationId": "occ-35",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（伪造）",
+        "specialty": "伪造"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G37"
+  },
+  {
+    "occupationId": "occ-36",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（伪造）",
+        "specialty": "伪造"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      },
+      {
+        "id": "right-33",
+        "label": "妙手"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G38"
+  },
+  {
+    "occupationId": "occ-37",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-33",
+        "label": "妙手"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "汽车驾驶或驾驶（飞行器或船）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-29",
+            "label": "汽车驾驶"
+          },
+          {
+            "id": "right-26",
+            "label": "驾驶（飞行器或船）",
+            "specialties": ["飞行器", "船"]
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G39"
+  },
+  {
+    "occupationId": "occ-38",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-33",
+        "label": "妙手"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "left-47",
+        "label": "投掷"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G40"
+  },
+  {
+    "occupationId": "occ-39",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "right-23",
+        "label": "神秘学"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G41"
+  },
+  {
+    "occupationId": "occ-40",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-23",
+        "label": "神秘学"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "格斗（斗殴）或射击",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-33",
+            "label": "格斗（斗殴）",
+            "specialty": "斗殴"
+          },
+          {
+            "id": "left-36",
+            "label": "射击",
+            "flexible": true
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G42",
+    "note": "※经KP允许 可用催眠替换其中一项。"
+  },
+  {
+    "occupationId": "occ-41",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（摄影）",
+        "specialty": "摄影"
+      },
+      {
+        "id": "left-20",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "计算机或图书馆",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-24",
+            "label": "计算机使用"
+          },
+          {
+            "id": "right-16",
+            "label": "图书馆使用"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G43"
+  },
+  {
+    "occupationId": "occ-42",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-29",
+        "label": "骑乘"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 3,
+    "source": "COC.XLSX.职业及经历包.G44"
+  },
+  {
+    "occupationId": "occ-43",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "right-39",
+        "label": "潜水"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-26",
+        "label": "驾驶（船舶）",
+        "specialty": "船舶"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（生物）",
+        "specialty": "生物学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      },
+      {
+        "id": "right-37",
+        "label": "游泳"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G45"
+  },
+  {
+    "occupationId": "occ-44",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-20",
+        "label": "医学"
+      },
+      {
+        "id": "left-43",
+        "label": "外语（拉丁文）",
+        "specialty": "拉丁文"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（生物学）",
+        "specialty": "生物学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（制药）",
+        "specialty": "药学"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G46"
+  },
+  {
+    "occupationId": "occ-45",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G47"
+  },
+  {
+    "occupationId": "occ-46",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G48"
+  },
+  {
+    "occupationId": "occ-47",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G49"
+  },
+  {
+    "occupationId": "occ-48",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "left-32",
+        "label": "话术"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G50"
+  },
+  {
+    "occupationId": "occ-49",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G51"
+  },
+  {
+    "occupationId": "occ-50",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-22",
+        "label": "魅惑"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "left-41",
+        "label": "恐吓"
+      },
+      {
+        "id": "left-32",
+        "label": "话术"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-25",
+        "label": "说服"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G52"
+  },
+  {
+    "occupationId": "occ-51",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（技术制图）",
+        "specialty": "技术制图"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（工程学）",
+        "specialty": "工程学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（物理）",
+        "specialty": "物理学"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G53"
+  },
+  {
+    "occupationId": "occ-52",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（表演类，如表演、演唱、喜剧等）",
+        "flexible": true
+      },
+      {
+        "id": "left-27",
+        "label": "乔装"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G54"
+  },
+  {
+    "occupationId": "occ-53",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-36",
+        "label": "生存",
+        "flexible": true
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "攀爬或游泳",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-23",
+            "label": "攀爬"
+          },
+          {
+            "id": "right-37",
+            "label": "游泳"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G55"
+  },
+  {
+    "occupationId": "occ-54",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（耕作）",
+        "specialty": "耕作"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      },
+      {
+        "id": "left-48",
+        "label": "追踪"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G56"
+  },
+  {
+    "occupationId": "occ-55",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-25",
+        "label": "说服"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G57"
+  },
+  {
+    "occupationId": "occ-56",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      },
+      {
+        "id": "left-47",
+        "label": "投掷"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G58"
+  },
+  {
+    "occupationId": "occ-57",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G59"
+  },
+  {
+    "occupationId": "occ-58",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-43",
+        "label": "外语（拉丁文）",
+        "specialty": "拉丁文"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-20",
+        "label": "医学"
+      },
+      {
+        "id": "right-25",
+        "label": "说服"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（生物学）",
+        "specialty": "生物学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（司法科学）",
+        "specialty": "司法科学"
+      },
+      {
+        "id": "right-32",
+        "label": "科学（制药）",
+        "specialty": "药学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G60"
+  },
+  {
+    "occupationId": "occ-59",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（表演）",
+        "specialty": "表演"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-33",
+        "label": "妙手"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G61"
+  },
+  {
+    "occupationId": "occ-60",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G62"
+  },
+  {
+    "occupationId": "occ-61",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G63"
+  },
+  {
+    "occupationId": "occ-62",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击（步枪/霰弹枪）",
+        "specialty": "步枪/霰弹枪"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "left-43",
+        "label": "外语（任一）",
+        "flexible": true
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-29",
+        "label": "骑乘"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G64"
+  },
+  {
+    "occupationId": "occ-63",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "锁匠或妙手",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-18",
+            "label": "锁匠"
+          },
+          {
+            "id": "right-33",
+            "label": "妙手"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G65"
+  },
+  {
+    "occupationId": "occ-64",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G66"
+  },
+  {
+    "occupationId": "occ-65",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（艺术或摄影）",
+        "specialties": ["美术", "摄影"]
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G67"
+  },
+  {
+    "occupationId": "occ-66",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（表演）",
+        "specialty": "表演"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G68"
+  },
+  {
+    "occupationId": "occ-67",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "left-41",
+        "label": "恐吓"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-25",
+        "label": "说服"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G69"
+  },
+  {
+    "occupationId": "occ-68",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-30",
+        "label": "科学（化学）",
+        "specialty": "化学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（任一）",
+        "flexible": true
+      },
+      {
+        "id": "right-32",
+        "label": "科学（任一）",
+        "flexible": true
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "计算机或图书馆",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-24",
+            "label": "计算机使用"
+          },
+          {
+            "id": "right-16",
+            "label": "图书馆使用"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G70"
+  },
+  {
+    "occupationId": "occ-69",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      },
+      {
+        "id": "left-47",
+        "label": "投掷"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G71"
+  },
+  {
+    "occupationId": "occ-70",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗（链锯）",
+        "specialty": "电锯"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "left-47",
+        "label": "投掷"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "自然或科学（生物学或植物学）",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-21",
+            "label": "自然学"
+          },
+          {
+            "id": "right-30",
+            "label": "科学（生物学或植物学）",
+            "specialties": ["生物学", "植物学"]
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G72"
+  },
+  {
+    "occupationId": "occ-71",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（地质）",
+        "specialty": "地质学"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G73"
+  },
+  {
+    "occupationId": "occ-72",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G74"
+  },
+  {
+    "occupationId": "occ-73",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      }
+    ],
+    "choices": [],
+    "free": 4,
+    "source": "COC.XLSX.职业及经历包.G75"
+  },
+  {
+    "occupationId": "occ-74",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（木工、焊接、管道工等）",
+        "flexible": true
+      },
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G76"
+  },
+  {
+    "occupationId": "occ-75",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G77"
+  },
+  {
+    "occupationId": "occ-76",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-20",
+        "label": "医学"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G78"
+  },
+  {
+    "occupationId": "occ-77",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-36",
+        "label": "生存（阿尔卑斯或类似）",
+        "flexible": true
+      },
+      {
+        "id": "left-48",
+        "label": "追踪"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G79"
+  },
+  {
+    "occupationId": "occ-78",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-17",
+        "label": "估价"
+      },
+      {
+        "id": "left-18",
+        "label": "考古学"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-23",
+        "label": "神秘学"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G80"
+  },
+  {
+    "occupationId": "occ-79",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（乐器）",
+        "flexible": true
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 4,
+    "source": "COC.XLSX.职业及经历包.G81"
+  },
+  {
+    "occupationId": "occ-80",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-20",
+        "label": "医学"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（生物学）",
+        "specialty": "生物学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（化学）",
+        "specialty": "化学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G82"
+  },
+  {
+    "occupationId": "occ-81",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-16",
+        "label": "人类学"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-23",
+        "label": "神秘学"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-30",
+        "label": "科学（天文）",
+        "specialty": "天文学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G83",
+    "note": "※经KP允许 可以包含克苏鲁神话"
+  },
+  {
+    "occupationId": "occ-82",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      },
+      {
+        "id": "right-36",
+        "label": "生存（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-48",
+        "label": "追踪"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G84"
+  },
+  {
+    "occupationId": "occ-83",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-16",
+        "label": "人类学"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（摄影）",
+        "specialty": "摄影"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-23",
+        "label": "神秘学"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G85"
+  },
+  {
+    "occupationId": "occ-84",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "left-43",
+        "label": "外语（拉丁文）",
+        "specialty": "拉丁文"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（制药）",
+        "specialty": "药学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（化学）",
+        "specialty": "化学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G86"
+  },
+  {
+    "occupationId": "occ-85",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（摄影）",
+        "specialty": "摄影"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（化学）",
+        "specialty": "化学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G87"
+  },
+  {
+    "occupationId": "occ-86",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（摄影）",
+        "specialty": "摄影"
+      },
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（化学）",
+        "specialty": "化学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G88"
+  },
+  {
+    "occupationId": "occ-87",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      },
+      {
+        "id": "right-26",
+        "label": "驾驶（飞行器）",
+        "specialty": "飞行器"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（天文）",
+        "specialty": "天文学"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G89"
+  },
+  {
+    "occupationId": "occ-88",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-26",
+        "label": "驾驶（飞行器）",
+        "specialty": "飞行器"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G90"
+  },
+  {
+    "occupationId": "occ-89",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "技艺（表演）或乔装",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-19",
+            "label": "技艺（表演）",
+            "specialty": "表演"
+          },
+          {
+            "id": "left-27",
+            "label": "乔装"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G91"
+  },
+  {
+    "occupationId": "occ-90",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "汽车驾驶或骑乘",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-29",
+            "label": "汽车驾驶"
+          },
+          {
+            "id": "right-29",
+            "label": "骑乘"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G92"
+  },
+  {
+    "occupationId": "occ-91",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（摄影）",
+        "specialty": "摄影"
+      },
+      {
+        "id": "left-27",
+        "label": "乔装"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G93"
+  },
+  {
+    "occupationId": "occ-92",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [],
+    "free": 4,
+    "source": "COC.XLSX.职业及经历包.G94"
+  },
+  {
+    "occupationId": "occ-93",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（地质）",
+        "specialty": "地质学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G95"
+  },
+  {
+    "occupationId": "occ-94",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-33",
+        "label": "妙手"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G96"
+  },
+  {
+    "occupationId": "occ-95",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-20",
+        "label": "医学"
+      },
+      {
+        "id": "right-25",
+        "label": "说服"
+      },
+      {
+        "id": "right-27",
+        "label": "精神分析"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（生物学）",
+        "specialty": "生物学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（化学）",
+        "specialty": "化学"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G97"
+  },
+  {
+    "occupationId": "occ-96",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-25",
+        "label": "说服"
+      },
+      {
+        "id": "right-27",
+        "label": "精神分析"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G98"
+  },
+  {
+    "occupationId": "occ-97",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 3,
+    "source": "COC.XLSX.职业及经历包.G99"
+  },
+  {
+    "occupationId": "occ-98",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-26",
+        "label": "驾驶（船舶）",
+        "specialty": "船舶"
+      },
+      {
+        "id": "right-36",
+        "label": "生存（海上）",
+        "specialty": "海上"
+      },
+      {
+        "id": "right-37",
+        "label": "游泳"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "电工或机械维修",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-30",
+            "label": "电气维修"
+          },
+          {
+            "id": "right-19",
+            "label": "机械维修"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G100"
+  },
+  {
+    "occupationId": "occ-99",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-22",
+        "label": "导航"
+      },
+      {
+        "id": "right-26",
+        "label": "驾驶（船舶）",
+        "specialty": "船舶"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      },
+      {
+        "id": "right-37",
+        "label": "游泳"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G101"
+  },
+  {
+    "occupationId": "occ-100",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "潜行或妙手",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-35",
+            "label": "潜行"
+          },
+          {
+            "id": "right-33",
+            "label": "妙手"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G102"
+  },
+  {
+    "occupationId": "occ-101",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "right-30",
+        "label": "科学（任一）",
+        "flexible": true
+      },
+      {
+        "id": "right-31",
+        "label": "科学（任一）",
+        "flexible": true
+      },
+      {
+        "id": "right-32",
+        "label": "科学（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "计算机或图书馆",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-24",
+            "label": "计算机使用"
+          },
+          {
+            "id": "right-16",
+            "label": "图书馆使用"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G103"
+  },
+  {
+    "occupationId": "occ-102",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（打字或速记）",
+        "specialties": ["打字", "速记"]
+      },
+      {
+        "id": "left-46",
+        "label": "母语"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "图书馆或计算机",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-16",
+            "label": "图书馆使用"
+          },
+          {
+            "id": "left-24",
+            "label": "计算机使用"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G104"
+  },
+  {
+    "occupationId": "occ-103",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-30",
+        "label": "电气维修"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-19",
+        "label": "机械维修"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G105"
+  },
+  {
+    "occupationId": "occ-104",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      },
+      {
+        "id": "right-36",
+        "label": "生存",
+        "flexible": true
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "攀爬或游泳",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-23",
+            "label": "攀爬"
+          },
+          {
+            "id": "right-37",
+            "label": "游泳"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "下面任选两项：急救、机械维修、外语",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-39",
+            "label": "急救"
+          },
+          {
+            "id": "right-19",
+            "label": "机械维修"
+          },
+          {
+            "id": "left-43",
+            "label": "外语",
+            "flexible": true
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G106"
+  },
+  {
+    "occupationId": "occ-105",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-36",
+        "label": "射击",
+        "flexible": true
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-33",
+        "label": "妙手"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "技艺（表演）或乔装",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-19",
+            "label": "技艺（表演）",
+            "specialty": "表演"
+          },
+          {
+            "id": "left-27",
+            "label": "乔装"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G107"
+  },
+  {
+    "occupationId": "occ-106",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "right-16",
+        "label": "图书馆使用"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "语言（母语或外语）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-46",
+            "label": "母语"
+          },
+          {
+            "id": "left-43",
+            "label": "外语",
+            "flexible": true
+          }
+        ]
+      }
+    ],
+    "free": 5,
+    "source": "COC.XLSX.职业及经历包.G108",
+    "note": "三个学习专业由玩家选择并交守密人核对。"
+  },
+  {
+    "occupationId": "occ-107",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗",
+        "flexible": true
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "left-42",
+        "label": "跳跃"
+      },
+      {
+        "id": "right-37",
+        "label": "游泳"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "电气维修或机械维修",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-30",
+            "label": "电气维修"
+          },
+          {
+            "id": "right-19",
+            "label": "机械维修"
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "下面任选一项：潜水、汽车驾驶、驾驶（任一）、骑乘",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-39",
+            "label": "潜水"
+          },
+          {
+            "id": "left-29",
+            "label": "汽车驾驶"
+          },
+          {
+            "id": "right-26",
+            "label": "驾驶（任一）",
+            "flexible": true
+          },
+          {
+            "id": "right-29",
+            "label": "骑乘"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G109"
+  },
+  {
+    "occupationId": "occ-108",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-23",
+        "label": "攀爬"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-23",
+        "label": "神秘学"
+      },
+      {
+        "id": "right-34",
+        "label": "侦查"
+      },
+      {
+        "id": "right-37",
+        "label": "游泳"
+      },
+      {
+        "id": "right-36",
+        "label": "生存（任一）",
+        "flexible": true
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "格斗或投掷",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-33",
+            "label": "格斗",
+            "flexible": true
+          },
+          {
+            "id": "left-47",
+            "label": "投掷"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G110"
+  },
+  {
+    "occupationId": "occ-109",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-29",
+        "label": "汽车驾驶"
+      },
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-23",
+        "label": "神秘学"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（生物学）",
+        "specialty": "生物学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（化学）",
+        "specialty": "化学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G111"
+  },
+  {
+    "occupationId": "occ-110",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-33",
+        "label": "格斗（斗殴）",
+        "specialty": "斗殴"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-24",
+        "label": "操作重型机械"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G112"
+  },
+  {
+    "occupationId": "occ-111",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-19",
+        "label": "技艺（任一）",
+        "flexible": true
+      },
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 1,
+    "source": "COC.XLSX.职业及经历包.G113"
+  },
+  {
+    "occupationId": "occ-112",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-17",
+        "label": "聆听"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "语言",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-46",
+            "label": "母语"
+          },
+          {
+            "id": "left-43",
+            "label": "外语",
+            "flexible": true
+          }
+        ]
+      },
+      {
+        "key": "choice-1",
+        "label": "图书馆或计算机",
+        "count": 1,
+        "options": [
+          {
+            "id": "right-16",
+            "label": "图书馆使用"
+          },
+          {
+            "id": "left-24",
+            "label": "计算机使用"
+          }
+        ]
+      },
+      {
+        "key": "choice-2",
+        "label": "一项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 1,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G114"
+  },
+  {
+    "occupationId": "occ-113",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-43",
+        "label": "外语",
+        "flexible": true
+      },
+      {
+        "id": "right-15",
+        "label": "法律"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 2,
+    "source": "COC.XLSX.职业及经历包.G115"
+  },
+  {
+    "occupationId": "occ-114",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "left-40",
+        "label": "历史"
+      },
+      {
+        "id": "right-28",
+        "label": "心理学"
+      },
+      {
+        "id": "right-35",
+        "label": "潜行"
+      }
+    ],
+    "choices": [
+      {
+        "key": "choice-0",
+        "label": "两项社交技能（魅惑、话术、恐吓、说服）",
+        "count": 2,
+        "options": [
+          {
+            "id": "left-22",
+            "label": "魅惑"
+          },
+          {
+            "id": "left-32",
+            "label": "话术"
+          },
+          {
+            "id": "left-41",
+            "label": "恐吓"
+          },
+          {
+            "id": "right-25",
+            "label": "说服"
+          }
+        ]
+      }
+    ],
+    "free": 3,
+    "source": "COC.XLSX.职业及经历包.G116"
+  },
+  {
+    "occupationId": "occ-115",
+    "version": "coc7-occupations-v1",
+    "fixed": [
+      {
+        "id": "right-38",
+        "label": "驯兽"
+      },
+      {
+        "id": "left-15",
+        "label": "会计"
+      },
+      {
+        "id": "left-28",
+        "label": "闪避"
+      },
+      {
+        "id": "left-39",
+        "label": "急救"
+      },
+      {
+        "id": "right-21",
+        "label": "自然学"
+      },
+      {
+        "id": "right-20",
+        "label": "医学"
+      },
+      {
+        "id": "right-30",
+        "label": "科学（制药）",
+        "specialty": "药学"
+      },
+      {
+        "id": "right-31",
+        "label": "科学（动物学）",
+        "specialty": "动物学"
+      }
+    ],
+    "choices": [],
+    "free": 0,
+    "source": "COC.XLSX.职业及经历包.G117"
+  }
+]

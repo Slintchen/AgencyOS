@@ -24,6 +24,8 @@ import { readInvestigator } from "./import.js";
 import { registerNpcs } from "./npc-api.js";
 import { normalizedSheet, equippedWeapons, wealthView } from "./sheet.js";
 import { registerProgress } from "./progress.js";
+import { registerBackpack } from "./backpack.js";
+import { applyOccupationDefaults } from "./occupation.js";
 
 export type Card = {
   _id: string;
@@ -41,6 +43,11 @@ export type Card = {
     scenarioId: string;
     operationId: string;
     phase: "starting" | "active";
+  }[];
+  enrollmentLocks?: {
+    scenarioId: string;
+    operationId: string;
+    phase: "joining" | "enrolled";
   }[];
   _appliedCocOps?: Record<string, string>;
   _pendingMessages?: Message[];
@@ -144,7 +151,13 @@ function fail(code: string, message: string, status = 409): never {
 }
 const cardView = (c: Card) => {
   const { _id, ...rest } = c;
-  const { _pendingMessages, _appliedCocOps, editLocks, ...publicFields } = rest;
+  const {
+    _pendingMessages,
+    _appliedCocOps,
+    editLocks,
+    enrollmentLocks,
+    ...publicFields
+  } = rest;
   const profile = { ...c.profile, ...normalizedSheet(c.profile) };
   const skills = fullSkills(profile, c.stats, c.growth);
   const mythos = skills.find((s: any) => s.id === "left-26")?.value ?? 0;
@@ -152,6 +165,16 @@ const cardView = (c: Card) => {
     id: _id,
     ...publicFields,
     profile,
+    editAccess: {
+      enrolled: !!enrollmentLocks?.length || !!editLocks?.length,
+      scenarioIds: [
+        ...new Set(
+          [...(enrollmentLocks ?? []), ...(editLocks ?? [])].map(
+            (l) => l.scenarioId,
+          ),
+        ),
+      ],
+    },
     total: attributeTotal(c.stats),
     generationRule:
       c.generationRule ??
@@ -222,6 +245,46 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
           { $pull: { editLocks: { operationId: lock.operationId } } },
         );
     }
+  // Repair interrupted joins and project existing scenario membership onto card edit locks.
+  for await (const card of cards.find({
+    "enrollmentLocks.0": { $exists: true },
+  })) {
+    for (const lock of card.enrollmentLocks ?? []) {
+      const s = await scenarios.findOne({
+        _id: lock.scenarioId,
+        status: { $in: ["recruiting", "active"] },
+        "participants.characterId": card._id,
+      });
+      if (s)
+        await cards.updateOne(
+          { _id: card._id },
+          { $set: { "enrollmentLocks.$[lock].phase": "enrolled" } },
+          { arrayFilters: [{ "lock.operationId": lock.operationId }] },
+        );
+      else
+        await cards.updateOne(
+          { _id: card._id },
+          { $pull: { enrollmentLocks: { operationId: lock.operationId } } },
+        );
+    }
+  }
+  for await (const s of scenarios.find({
+    status: { $in: ["recruiting", "active"] },
+  }))
+    for (const p of s.participants) {
+      await cards.updateOne(
+        { _id: p.characterId, "enrollmentLocks.scenarioId": { $ne: s._id } },
+        {
+          $push: {
+            enrollmentLocks: {
+              scenarioId: s._id,
+              operationId: randomUUID(),
+              phase: "enrolled",
+            },
+          },
+        },
+      );
+    }
   const scheduleFields = (b: {
     startMode?: Scenario["startMode"];
     scheduledFor?: string | null;
@@ -257,15 +320,19 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       return fail("COC_CARD", "调查员档案不存在。", 404);
     if (
       !readOnly &&
+      req.user.role !== "gm" &&
       (await scenarios.countDocuments(
         {
-          status: "active",
+          status: { $in: ["recruiting", "active"] },
           "participants.characterId": cid,
         },
         { limit: 1 },
       ))
     )
-      fail("COC_CARD_LOCKED", "该调查员正在参与调查，建卡资料已锁定。");
+      fail(
+        "COC_CARD_LOCKED",
+        "该调查员已报名剧本，至调查结束前无法在局外修改资料。请在调查中操作背包，或由守密人修改。",
+      );
     return c;
   };
   const loadScenario = async (sid: string) => {
@@ -469,6 +536,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       b.method === "random"
         ? batch.sets[b.choice]
         : (b.stats ?? fail("COC_STATS", "请填写购点属性。", 400));
+    b.profile = applyOccupationDefaults(b.profile);
     validateAllocation(b.profile, stats);
     const d = derived(stats, b.profile.age);
     const now = new Date();
@@ -584,6 +652,13 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     const b = z
       .object({ version: z.number().int(), profile: profileSchema })
       .parse(req.body);
+    if (c.provenance !== "xlsx_self_declared") {
+      if (c.profile.occupationId !== b.profile.occupationId)
+        b.profile = applyOccupationDefaults(b.profile);
+      else if (c.profile.occupationTemplateVersion)
+        b.profile.occupationTemplateVersion =
+          c.profile.occupationTemplateVersion;
+    }
     validateAllocation(
       b.profile,
       c.stats,
@@ -595,7 +670,16 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     )
       fail("COC_IMPORT_SKILLS", "导入技能请由守密人核对，重新上传表格更新。");
     const updated = await cards.findOneAndUpdate(
-      { _id: c._id, version: b.version, "editLocks.0": { $exists: false } },
+      {
+        _id: c._id,
+        version: b.version,
+        ...(req.user.role === "gm"
+          ? { "editLocks.phase": { $ne: "starting" } }
+          : {
+              "editLocks.0": { $exists: false },
+              "enrollmentLocks.0": { $exists: false },
+            }),
+      },
       {
         $set: { profile: b.profile, updatedAt: new Date() },
         $inc: { version: 1 },
@@ -606,6 +690,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     return { data: cardView(updated) };
   });
   await registerProgress(app, db, cardView);
+  await registerBackpack(app, db, cardView);
   app.get("/api/v1/coc7/scenarios", async (req) => ({
     data: await Promise.all(
       (
@@ -676,34 +761,68 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     const c = await loadCard(b.characterId, req, true);
     const problem = eligibility(s, c);
     if (problem) fail("COC_CARD_INELIGIBLE", problem);
-    const updated = await scenarios.findOneAndUpdate(
-      {
-        _id: s._id,
-        status: "recruiting",
-        version: s.version,
-        "participants.userId": { $ne: req.user.id },
-        $expr: { $lt: [{ $size: "$participants" }, "$capacity"] },
-      },
-      {
-        $push: {
-          participants: {
-            userId: req.user.id,
-            displayName: req.user.displayName,
-            characterId: c._id,
-            characterName: c.profile.name,
+    const operationId = randomUUID();
+    let joined = false;
+    try {
+      const reserved = await cards.updateOne(
+        {
+          _id: c._id,
+          version: c.version,
+          "editLocks.phase": { $ne: "starting" },
+        },
+        {
+          $push: {
+            enrollmentLocks: {
+              scenarioId: s._id,
+              operationId,
+              phase: "joining",
+            },
           },
         },
-        $inc: { version: 1 },
-        $set: { updatedAt: new Date() },
-      },
-      { returnDocument: "after" },
-    );
-    if (!updated)
-      fail(
-        "COC_JOIN_CONFLICT",
-        "报名未完成：可能已经报名、名额已满或剧本信息已变化，请刷新。",
       );
-    return { data: await scenarioView(updated, req) };
+      if (!reserved.matchedCount)
+        fail("COC_STALE", "报名期间角色卡已变化，请刷新后重试。");
+      const updated = await scenarios.findOneAndUpdate(
+        {
+          _id: s._id,
+          status: "recruiting",
+          version: s.version,
+          "participants.userId": { $ne: req.user.id },
+          $expr: { $lt: [{ $size: "$participants" }, "$capacity"] },
+        },
+        {
+          $push: {
+            participants: {
+              userId: req.user.id,
+              displayName: req.user.displayName,
+              characterId: c._id,
+              characterName: c.profile.name,
+            },
+          },
+          $inc: { version: 1 },
+          $set: { updatedAt: new Date() },
+        },
+        { returnDocument: "after" },
+      );
+      if (!updated)
+        fail(
+          "COC_JOIN_CONFLICT",
+          "报名未完成：可能已经报名、名额已满或剧本信息已变化，请刷新。",
+        );
+      joined = true;
+      await cards.updateOne(
+        { _id: c._id },
+        { $set: { "enrollmentLocks.$[lock].phase": "enrolled" } },
+        { arrayFilters: [{ "lock.operationId": operationId }] },
+      );
+      return { data: await scenarioView(updated, req) };
+    } finally {
+      if (!joined)
+        await cards.updateOne(
+          { _id: c._id },
+          { $pull: { enrollmentLocks: { operationId } } },
+        );
+    }
   });
   app.post("/api/v1/coc7/scenarios/:id/leave", async (req) => {
     const s = await loadScenario(id(req));
@@ -718,6 +837,12 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_STALE", "剧本状态已变化。");
+    const departed = s.participants.find((p) => p.userId === req.user.id);
+    if (departed)
+      await cards.updateOne(
+        { _id: departed.characterId },
+        { $pull: { enrollmentLocks: { scenarioId: s._id } } },
+      );
     return { data: await scenarioView(updated, req) };
   });
   app.post("/api/v1/coc7/scenarios/:id/reviews/:userId", async (req) => {
@@ -851,6 +976,10 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_END", "仅进行中的剧本可以结束。");
+    await cards.updateMany(
+      { "enrollmentLocks.scenarioId": s._id },
+      { $pull: { enrollmentLocks: { scenarioId: s._id } } },
+    );
     await cards.updateMany(
       { "editLocks.scenarioId": s._id },
       { $pull: { editLocks: { scenarioId: s._id } } },

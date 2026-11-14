@@ -153,16 +153,14 @@ test(
           ),
         );
       for (const name of ["keeper", "other"])
-        await ctx.db
-          .collection<UserDoc>("users")
-          .insertOne({
-            _id: randomUUID(),
-            email: name + "@sheet.test",
-            displayName: name,
-            role: "gm",
-            passwordHash: await hashPassword(password),
-            createdAt: new Date(),
-          });
+        await ctx.db.collection<UserDoc>("users").insertOne({
+          _id: randomUUID(),
+          email: name + "@sheet.test",
+          displayName: name,
+          role: "gm",
+          passwordHash: await hashPassword(password),
+          createdAt: new Date(),
+        });
       const gm = data(
           await req("POST", "/auth/login", undefined, {
             email: "keeper@sheet.test",
@@ -284,22 +282,28 @@ test(
       data(await review(0));
       assert.equal(data(await req("GET", path, gm.token)).canStart, true);
       const oldVersion = cards[0].version;
+      assert.equal(
+        (
+          await req(
+            "PATCH",
+            "/coc7/characters/" + cards[0].id,
+            players[0].token,
+            { version: oldVersion, profile: cards[0].profile },
+          )
+        ).statusCode,
+        409,
+      );
       cards[0] = data(
-        await req(
-          "PATCH",
-          "/coc7/characters/" + cards[0].id,
-          players[0].token,
-          {
-            version: oldVersion,
-            profile: {
-              ...cards[0].profile,
-              background: {
-                ...cards[0].profile.background,
-                story: "修改后的背景",
-              },
+        await req("PATCH", "/coc7/characters/" + cards[0].id, gm.token, {
+          version: oldVersion,
+          profile: {
+            ...cards[0].profile,
+            background: {
+              ...cards[0].profile.background,
+              story: "修改后的背景",
             },
           },
-        ),
+        }),
       );
       assert.equal(
         data(await req("GET", path, gm.token)).participants[0].review.status,
@@ -555,21 +559,19 @@ test(
         content: "中断后的成长公告",
         createdAt: new Date(),
       };
-      await ctx.db
-        .collection<any>("coc7Characters")
-        .updateOne(
-          { _id: cards[0].id },
-          {
-            $push: {
-              _pendingMessages: pending,
-              editLocks: {
-                scenarioId: s.id,
-                operationId: randomUUID(),
-                phase: "starting",
-              },
+      await ctx.db.collection<any>("coc7Characters").updateOne(
+        { _id: cards[0].id },
+        {
+          $push: {
+            _pendingMessages: pending,
+            editLocks: {
+              scenarioId: s.id,
+              operationId: randomUUID(),
+              phase: "starting",
             },
           },
-        );
+        },
+      );
       await ctx.app.close();
       ctx = await buildApp({
         mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",

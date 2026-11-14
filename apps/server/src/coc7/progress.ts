@@ -5,6 +5,7 @@ import { z } from "zod";
 import { ApiError } from "../domain.js";
 import type { Card, Message } from "./api.js";
 import { fullSkills, derived, text } from "./rules.js";
+import { flushCardMessages } from "./operations.js";
 
 export function growthResult(
   value: number,
@@ -24,21 +25,8 @@ export async function registerProgress(
   cardView: (c: Card) => any,
 ) {
   const cards = db.collection<Card>("coc7Characters"),
-    scenarios = db.collection<any>("coc7Scenarios"),
-    messages = db.collection<Message>("coc7Messages");
-  async function flush(card: Card) {
-    for (const m of card._pendingMessages ?? []) {
-      await messages.updateOne(
-        { _id: m._id },
-        { $setOnInsert: m },
-        { upsert: true },
-      );
-      await cards.updateOne(
-        { _id: card._id },
-        { $pull: { _pendingMessages: { _id: m._id } } },
-      );
-    }
-  }
+    scenarios = db.collection<any>("coc7Scenarios");
+  const flush = (card: Card) => flushCardMessages(db, card);
   for await (const c of cards.find({ "_pendingMessages.0": { $exists: true } }))
     await flush(c);
   const load = async (req: FastifyRequest) => {
