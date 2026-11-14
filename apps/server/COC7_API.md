@@ -87,13 +87,23 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 
 | 方法及路径（同 `/scenarios/:id` 前缀） | 行为 |
 | --- | --- |
-| GET `/music` | 本剧本成员读取 `{version,tracks,currentId,playing,loop,position,startedAt,serverTime,provider,providerConfigured}` |
+| GET `/music` | 本剧本成员读取 `{version,tracks,currentId,playing,loop,position,startedAt,serverTime,provider,providerConfigured,sourceRevision}` |
 | PATCH `/music` | 本剧本KP `{version,operationId,action:'add'|'remove'|'select'|'play'|'pause'|'loop',input?,title?,trackId?,loop?}` |
 | GET `/music/tracks/:trackId/source` | 本剧本成员取得队列内歌曲的临时音源；不接受任意URL |
 
 `tracks` 为 `{id:UUID,songId,title}`，最多30首；input只接受网易云歌曲ID或官方歌曲链接。`coc7Music` 持久保存共享状态，UUID和版本防重复／覆盖；封存后只读且对外投影 `playing:false`。音量和加入聆听属于客户端本机设置，不会改变其他成员。浏览器要求用户主动加入后才播放。
 
-`COC7_NETEASE_API_URL` 可连接本机部署的 API Enhanced；只调用匿名歌曲信息和标准音源，不接收Cookie或会员解锁参数。未配置时明确使用网易云公开外链回退，不冒充开源API。音源仅允许网易云域名并升级HTTPS，受限、试听或空音源拒绝。部署和实测曲目见 [音乐说明](../../docs/coc7-music.md)。
+`COC7_NETEASE_API_URL` 可连接本机部署的API Enhanced。默认匿名；守密人可选择提供本人的网易云Cookie，验证登录后按账号已有权限请求标准完整音源。使用已验证账号时允许有授权的VIP音源，不再仅因付费标记拒绝；非200、空源或仅试听仍拒绝，不传解锁参数。未配置服务时明确使用网易云公开外链回退，不支持Cookie登录，也不冒充开源API。音源仅允许网易云域名并升级HTTPS。部署和实测曲目见 [音乐说明](../../docs/coc7-music.md)。
+
+音乐账号为GM全局接口，不使用剧本前缀，且只管理当前GM本人的凭证：
+
+| 方法及完整路径 | 行为 |
+| --- | --- |
+| GET `/api/v1/coc7/music/account` | `{configured,loggedIn,hasStored,account?:{nickname,vipType},checkedAt?,reason?}`，绝不回显Cookie；`hasStored` 表示是否仍有加密凭证，缺少密钥／服务配置时仍可为true |
+| PUT `/api/v1/coc7/music/account` | `{cookie:string}`，非空单行Cookie值（`name=value; name=value`），最多16000字符；验证后AES-256-GCM加密存入MongoDB，失败不替换原有效凭证 |
+| DELETE `/api/v1/coc7/music/account` | 删除本人的本地凭证，幂等；缺少密钥／服务配置时仍可删除，返回 `hasStored:false`；不注销原网易云其他端登录 |
+
+必须配置固定音乐服务及 `COC7_MUSIC_COOKIE_KEY`（base64编码32个随机字节）才可保存Cookie；缺配置时不能登录，但不影响匿名音乐。Cookie只由平台服务端以POST JSON发送至固定音乐服务，绕过上游缓存，不放URL、响应、公共队列、日志或导出；玩家和其他GM不能读取。源请求使用剧本所属Keeper的账号，不能按请求者切换账号。`sourceRevision` 为不含凭证的音源代数，登录、替换、退出或失效时变化；客户端缓存键需包含它。密钥更换／丢失需重新登录。完整说明：[English](../../docs/music-cookie.md)／[中文](../../docs/music-cookie.zh-CN.md)。
 
 背包请求 `{version,operationId:UUID,action:'show'|'use'|'add'|'remove',slot:0..9,quantity?,consumable?,item?:{name,quantity,icon},reason?,lossKind?:'lost'|'damaged'}`。仅当前参与者本人或本剧本 KP 可以展示／使用；仅本剧本 KP 可增加、移除。使用必须明确是否消耗品及数量；非消耗品只记使用，消耗品扣减，减至零清空。add 必须填写 item 与原因，只能放空格或叠加同名同外观物品；remove 必须填数量、遗失／损坏与原因，不允许数量不足或覆盖其他物品。所有动作只接受进行中的调查，新动作在封存后拒绝；同UUID重试可取回已应用结果，不重复扣除或公告。变更与待发消息同卡原子保存，重启补投。展示、使用、获得、遗失、损坏均成为公开系统消息并可导出。
 

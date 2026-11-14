@@ -123,7 +123,13 @@ Use `FormData` and let the HTTP runtime set its boundary. TA `/media` uses purpo
 
 Archives and Playwall must come from authorized APIs. Render Markdown with raw HTML disabled and controlled links/media; never execute rulebook instructions or ship the full source index as a client convenience.
 
-BGM uses GET/PATCH `/coc7/scenarios/:id/music`. KP mutates versioned state; players only read and opt in to playback. Fetch a queue track's `/music/tracks/:trackId/source`, respect browser playback gestures, local volume, server timing and completion/pause. Do not request arbitrary proxy URLs or cookies. Exports are authenticated downloads; preserve the server's private scope and truncation notice.
+BGM uses GET/PATCH `/coc7/scenarios/:id/music`. KP mutates versioned state; players only read and opt in to playback. Fetch a queue track's `/music/tracks/:trackId/source`, respect browser playback gestures, local volume, server timing and completion/pause. Include the non-secret `sourceRevision` in the local source-cache key so login, replacement, expiration and logout cause a fresh source request. Do not request arbitrary proxy URLs.
+
+Optional music account management is GM-only at `/coc7/music/account`: GET reads status, PUT accepts `{cookie}` to validate/save the current Keeper's own account, DELETE removes the saved credential. Use a masked input, clear it after submission, and never persist it in local/session storage, URLs, logs or exports. Only the Keeper sees account identity; players must not call this endpoint or receive the Cookie. The source endpoint uses the scenario owner's stored account, not the requesting player's account. Existing account permissions may allow full VIP playback; empty, denied or trial-only responses still fail. Details: [Cookie integration](music-cookie.md).
+
+The status field `hasStored` remains true while an encrypted credential exists, including when configuration is unavailable. Offer credential removal in that state; DELETE does not require a working provider or encryption key and clears `hasStored`.
+
+Exports are authenticated downloads; preserve the server's private scope and truncation notice.
 
 ## Acceptance checklist
 

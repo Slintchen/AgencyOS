@@ -123,7 +123,13 @@ socket.on('mission:updated', refetchPermittedMission);
 
 档案和Playwall必须经授权API读取。Markdown关闭原始HTML、控制链接与媒体，不执行规则书指令，不为方便而给客户端打包全书索引。
 
-BGM走GET／PATCH `/coc7/scenarios/:id/music`；KP修改带版本状态，玩家只读并主动加入。队列曲目音源来自 `/music/tracks/:trackId/source`，应处理浏览器播放手势、本机音量、服务器时间和暂停／结束。不要请求任意代理URL或用户Cookie。导出须鉴权下载，保留服务端隐私范围和截断提示。
+BGM走GET／PATCH `/coc7/scenarios/:id/music`；KP修改带版本状态，玩家只读并主动加入。队列曲目音源来自 `/music/tracks/:trackId/source`，应处理浏览器播放手势、本机音量、服务器时间和暂停／结束。音源缓存键须包含不敏感的 `sourceRevision`，登录、替换、失效或退出后重新获取音源；不要请求任意代理URL。
+
+可选音乐账号管理仅限GM，路径 `/coc7/music/account`：GET读取状态，PUT以 `{cookie}` 验证／保存当前守密人本人的账号，DELETE移除保存的凭证。使用遮罩输入，提交后清空，不写localStorage、sessionStorage、URL、日志或导出。只有守密人可见账号身份，玩家不得调用该接口或接收Cookie。音源使用本剧本所属守密人的保存账号，不使用请求音源的玩家账号；已有会员授权可允许完整VIP音源，但空源、拒绝或仅试听仍失败。详见[Cookie接入](music-cookie.zh-CN.md)。
+
+状态中的 `hasStored` 表示仍有加密凭证，即使配置不可用也可能为true。此时仍应提供移除操作；DELETE不依赖可用的音乐服务或密钥，删除后将 `hasStored` 清为false。
+
+导出须鉴权下载，保留服务端隐私范围和截断提示。
 
 ## 接入验收
 

@@ -51,6 +51,7 @@ The setup script verifies the downloaded package hash, installs under `.tools/`,
 | `API_TARGET` | Optional Vite proxy target; otherwise derived from `PORT` |
 | `TEST_MONGODB_URI` | Dedicated test MongoDB, if supplied |
 | `COC7_NETEASE_API_URL` | Optional trusted music service base URL; not a player-controlled URL |
+| `COC7_MUSIC_COOKIE_KEY` | Optional private base64-encoded 32-byte AES key for Keeper Cookie storage; empty disables Cookie login, not anonymous BGM |
 
 Secrets belong in environment variables or ignored `.env`, never browser bundles. `npm run dev` loads the root environment and starts API + Web; Vite uses port 5173 with strict port selection. It proxies `/api` and `/socket.io`. Local preview ports are not a second protocol contract.
 
@@ -77,7 +78,7 @@ The CLI neither promotes an existing player nor resets existing passwords. For a
 & .\scripts\coc7-music.ps1 status
 ```
 
-The helper isolates the pinned music package in `.runtime/coc7-music`, listens on `127.0.0.1:3004`, and preserves the caller's host/port variables. Configure `COC7_NETEASE_API_URL`, then restart the platform API. Use `stop` to stop the owned helper. It supports anonymous sources, not user cookies or paid-track unlocking. Without a service, unset the variable to use the explicitly labelled public-link fallback. See [music details](coc7-music.md).
+The helper isolates the pinned music package in `.runtime/coc7-music`, listens on `127.0.0.1:3004`, and preserves the caller's host/port variables. Configure `COC7_NETEASE_API_URL`, then restart the platform API. Use `stop` to stop the owned helper. Anonymous sources work by default. Optional Keeper Cookie login requires `COC7_MUSIC_COOKIE_KEY`; it uses the account's existing entitlements and does not unlock tracks. Without a service, unset its URL to use the explicitly labelled public-link fallback. See [music details](coc7-music.md) and [Cookie setup](music-cookie.md).
 
 NPC image OCR uses installed Windows language models. It is optional and returns an explicit unavailable response when unsupported; text import remains available. Imports are previews until confirmed. The local full CoC PDF extraction is ignored by Git and is not required as a public Web asset.
 
@@ -120,6 +121,6 @@ Set the actual allowed `WEB_ORIGIN`, use authenticated MongoDB credentials where
 | Login rejected | Correct API/database, server-created GM account, session expiration; no default password |
 | Card save returns 409 | Refresh current version and enrollment state; do not silently overwrite another change |
 | Private content missing from export | Active investigations intentionally exclude it; completed exports remain role-filtered |
-| BGM unavailable | Helper running, environment inherited after restart, anonymously playable track, local join/play gesture |
+| BGM unavailable | Helper running, environment inherited after restart, valid Keeper login/account entitlement if needed, local join/play gesture |
 
 License: original code GPL-3.0-or-later; [third-party materials retain their own licenses](../SOFTWARE_LICENSE.md).

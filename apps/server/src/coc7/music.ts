@@ -3,6 +3,11 @@ import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../domain.js";
+import {
+  registerMusicAccounts,
+  explicitMusicLoginFailure,
+  musicCredentialEcho,
+} from "./music-account.js";
 
 type Track = { id: string; songId: string; title: string };
 type Music = {
@@ -17,7 +22,7 @@ type Music = {
   updatedAt: Date;
   _ops?: Record<string, string>;
 };
-type Config = { apiUrl?: string; fetcher?: typeof fetch };
+type Config = { apiUrl?: string; fetcher?: typeof fetch; cookieKey?: string };
 export function neteaseSongId(value: string) {
   const input = value.trim();
   if (/^\d{1,18}$/.test(input)) return input;
@@ -101,18 +106,55 @@ export async function registerCocMusic(
     }
   }
   const provider = base ? "api-enhanced" : "netease-public";
-  async function request(path: string, params: Record<string, string>) {
+  const secureCookieTransport =
+    !!base &&
+    (base.protocol === "https:" ||
+      ["127.0.0.1", "localhost", "[::1]", "::1"].includes(base.hostname));
+  async function request(
+    path: string,
+    params: Record<string, string>,
+    cookie?: string,
+  ) {
     if (!base)
       throw new ApiError(503, "COC_MUSIC_PROVIDER", "开源音乐 API 尚未配置。");
     const url = new URL(base);
     url.pathname = url.pathname.replace(/\/$/, "") + path;
-    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+    if (cookie && !secureCookieTransport)
+      throw new ApiError(
+        503,
+        "COC_MUSIC_LOGIN_CONFIG",
+        "Cookie登录需要HTTPS或本机音乐服务。",
+      );
+    if (!cookie)
+      Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
     try {
       const r = await fetcher(url, {
         signal: AbortSignal.timeout(8000),
-        redirect: "error",
-        headers: { accept: "application/json" },
+        redirect: cookie ? "manual" : "error",
+        headers: {
+          accept: "application/json",
+          ...(cookie
+            ? {
+                "Content-Type": "application/json",
+                "Cache-Control": "no-store",
+                "x-apicache-bypass": "1",
+              }
+            : {}),
+        },
+        ...(cookie
+          ? {
+              method: "POST",
+              cache: "no-store" as const,
+              body: JSON.stringify({
+                ...params,
+                cookie,
+                timestamp: Date.now(),
+                randomCNIP: false,
+              }),
+            }
+          : {}),
       });
+      if ([301, 401].includes(r.status)) return { code: r.status };
       if (!r.ok) throw new Error("provider");
       const reader = r.body?.getReader();
       if (!reader) throw new Error("empty");
@@ -137,6 +179,14 @@ export async function registerCocMusic(
       );
     }
   }
+  const accounts = await registerMusicAccounts(app, db, {
+    providerConfigured: !!base && secureCookieTransport,
+    providerUnavailableReason: base
+      ? "Cookie登录需要HTTPS或本机音乐服务。"
+      : undefined,
+    cookieKey: options.cookieKey,
+    request,
+  });
   async function access(req: FastifyRequest) {
     const s = await scenarios.findOne({ _id: (req.params as any).id });
     if (!s) throw new ApiError(404, "COC_SCENARIO", "调查不存在。");
@@ -167,7 +217,7 @@ export async function registerCocMusic(
   async function load(id: string) {
     return (await states.findOne({ _id: id })) ?? blank(id);
   }
-  function view(state: Music) {
+  async function view(state: Music, keeperId: string) {
     const { _id, _ops, ...rest } = state;
     return {
       ...rest,
@@ -175,16 +225,18 @@ export async function registerCocMusic(
       serverTime: new Date(),
       provider,
       providerConfigured: !!base,
+      sourceRevision: await accounts.revision(keeperId),
     };
   }
   app.get("/api/v1/coc7/scenarios/:id/music", async (req) => {
     const s = await access(req),
       state = await load(s._id);
     return {
-      data: view(
+      data: await view(
         s.status === "active"
           ? state
           : { ...state, playing: false, startedAt: null },
+        s.keeperId,
       ),
     };
   });
@@ -214,7 +266,7 @@ export async function registerCocMusic(
     );
     const current = await load(s._id),
       hash = createHash("sha256").update(JSON.stringify(b)).digest("hex");
-    function replay(state: Music) {
+    async function replay(state: Music) {
       if (!state._ops?.[b.operationId]) return null;
       if (state._ops[b.operationId] !== hash)
         throw new ApiError(
@@ -222,9 +274,9 @@ export async function registerCocMusic(
           "COC_OPERATION_CONFLICT",
           "同一操作编号不能用于不同的音乐操作。",
         );
-      return { data: view(state) };
+      return { data: await view(state, s.keeperId) };
     }
-    const repeated = replay(current);
+    const repeated = await replay(current);
     if (repeated) return repeated;
     if (s.status !== "active")
       throw new ApiError(
@@ -315,11 +367,11 @@ export async function registerCocMusic(
     );
     if (!updated) {
       const latest = await load(s._id),
-        retry = replay(latest);
+        retry = await replay(latest);
       if (retry) return retry;
       throw new ApiError(409, "COC_STALE", "音乐列表已更新，请刷新后重试。");
     }
-    return { data: view(updated) };
+    return { data: await view(updated, s.keeperId) };
   });
   app.get(
     "/api/v1/coc7/scenarios/:id/music/tracks/:trackId/source",
@@ -336,24 +388,56 @@ export async function registerCocMusic(
             url: `https://music.163.com/song/media/outer/url?id=${track.songId}.mp3`,
           },
         };
-      const result = await request("/song/url/v1", {
+      let credential;
+      try {
+        credential = await accounts.credential(s.keeperId);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401)
+          throw new ApiError(409, error.code, error.message);
+        throw error;
+      }
+      const result = await request(
+        "/song/url/v1",
+        {
           id: track.songId,
           level: "standard",
-        }),
-        entry = Array.isArray(result?.data)
+        },
+        credential?.cookie,
+      );
+      if (credential && explicitMusicLoginFailure(result)) {
+        await accounts.invalidate(s.keeperId, credential.revision);
+        throw new ApiError(
+          409,
+          "COC_MUSIC_LOGIN_EXPIRED",
+          "守密人的网易云登录已失效，请重新登录。",
+        );
+      }
+      if (
+        credential &&
+        !(await accounts.current(s.keeperId, credential.revision))
+      )
+        throw new ApiError(
+          409,
+          "COC_MUSIC_ACCOUNT_CHANGED",
+          "网易云登录已变化，请重新连接音源。",
+        );
+      const entry = Array.isArray(result?.data)
           ? result.data.find((v: any) => v && String(v.id) === track.songId)
           : null,
         url = allowedMusicSource(String(entry?.url ?? ""));
       if (
         !url ||
+        (credential && musicCredentialEcho(url, credential.cookie)) ||
         entry?.code !== 200 ||
         entry?.freeTrialInfo ||
-        entry?.payed === 1
+        (!credential && entry?.payed === 1)
       )
         throw new ApiError(
           503,
           "COC_MUSIC_UNAVAILABLE",
-          "该歌曲当前无法匿名完整播放，请更换可公开播放的曲目。",
+          credential
+            ? "该账号当前无权完整播放此曲目，或音源暂不可用。"
+            : "该歌曲无法匿名完整播放，请守密人登录有权限的网易云账号，或更换公开曲目。",
         );
       return { data: { songId: track.songId, provider, url } };
     },

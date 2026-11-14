@@ -51,6 +51,7 @@ npm run db:status
 | `API_TARGET` | 可选Vite代理目标，否则由 `PORT` 推导 |
 | `TEST_MONGODB_URI` | 可选的独立测试数据库实例 |
 | `COC7_NETEASE_API_URL` | 可选可信音乐服务基址，不允许由玩家提交任意地址 |
+| `COC7_MUSIC_COOKIE_KEY` | 可选的私有base64编码32字节AES密钥；留空仅关闭Cookie登录，不关闭匿名BGM |
 
 密钥只放环境变量或忽略的 `.env`，不可放浏览器包。`npm run dev` 读取根目录配置并启动API和Web；Vite严格使用5173端口，代理 `/api` 与 `/socket.io`。个人预览端口不构成另一套协议。
 
@@ -77,7 +78,7 @@ try {
 & .\scripts\coc7-music.ps1 status
 ```
 
-固定版本音乐依赖隔离在 `.runtime/coc7-music`，仅监听 `127.0.0.1:3004`，启动脚本保留调用者原有端口配置。设置 `COC7_NETEASE_API_URL` 后重启平台API。用 `stop` 停止所属辅助进程；不传用户Cookie，不解锁付费曲目。未部署时取消该变量，使用明确标注的公开外链回退。详见[音乐说明](coc7-music.md)。
+固定版本音乐依赖隔离在 `.runtime/coc7-music`，仅监听 `127.0.0.1:3004`，启动脚本保留调用者原有端口配置。设置 `COC7_NETEASE_API_URL` 后重启平台API。用 `stop` 停止所属辅助进程。默认匿名播放；可选守密人Cookie登录需另配 `COC7_MUSIC_COOKIE_KEY`，仅使用账号已有权限，不解锁歌曲。未部署音乐服务时取消其URL，使用明确标注的公开外链回退。详见[音乐说明](coc7-music.md)与[Cookie配置](music-cookie.zh-CN.md)。
 
 NPC图片OCR依赖Windows已安装语言模型，是可选能力；不可用时明确返回错误，文本导入仍可用。导入先预览、后确认。本地CoC整本PDF的提取稿被Git忽略，不是公开Web资源。
 
@@ -120,6 +121,6 @@ git diff --check
 | 登录失败 | 正确的API和数据库、服务端创建GM、会话过期；不存在默认密码 |
 | 改卡409 | 刷新当前版本与报名状态，不静默覆盖他人修改 |
 | 导出缺私聊 | 未结束时故意排除；结束后仍按身份过滤 |
-| 音乐不可用 | 辅助服务、重启后继承环境、匿名可播曲目、用户主动加入／播放 |
+| 音乐不可用 | 辅助服务、重启后继承环境、必要时守密人登录有效性／账号授权、用户主动加入／播放 |
 
 原创代码为GPL-3.0-or-later，[第三方材料遵循各自许可](../SOFTWARE_LICENSE.md)。

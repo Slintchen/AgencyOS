@@ -31,7 +31,7 @@ Web默认 **http://localhost:5173**，API默认 **http://127.0.0.1:3001/api/v1**
 
 没有默认管理员密码。GM通过服务端命令创建，普通注册只能成为玩家。账号创建、配置、必要来源文件和部署见[开发指南](docs/development.zh-CN.md)。
 
-音乐是可选服务，见[音乐部署](docs/coc7-music.md)。`npm run dev` 不会启动该独立服务；未部署时应取消 `COC7_NETEASE_API_URL` 配置，已标注的公开外链回退不保证所有曲目可播。
+音乐是可选服务，见[音乐部署](docs/coc7-music.md)。`npm run dev` 不会启动该独立服务。守密人可选择[用本人的网易云Cookie登录](docs/music-cookie.zh-CN.md)，按账号权限请求完整音源，包括具备授权的VIP歌曲；保存凭证需配置服务端加密密钥，Cookie不会发送给玩家。未部署音乐服务时应取消 `COC7_NETEASE_API_URL` 配置，已标注的公开外链回退不保证所有曲目可播。
 
 ## 文档
 

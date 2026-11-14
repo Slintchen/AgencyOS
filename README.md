@@ -31,7 +31,7 @@ Web: **http://localhost:5173**. API: **http://127.0.0.1:3001/api/v1**. On other 
 
 There is no default administrator password. Create GM accounts with the server CLI; public registration creates players. See [development](docs/development.md) for instructions, configuration, required source files and deployment.
 
-BGM is optional. Follow [music setup](docs/coc7-music.md); `npm run dev` does not start that separate service. Unset `COC7_NETEASE_API_URL` if you do not deploy it; the labelled public-link fallback does not guarantee every song is playable.
+BGM is optional. Follow [music setup](docs/coc7-music.md); `npm run dev` does not start that separate service. Keepers may optionally [sign in with their own NetEase Cookie](docs/music-cookie.md) to request tracks permitted by their account, including entitled VIP tracks. Cookie storage requires a private server encryption key; credentials are never sent to players. Unset `COC7_NETEASE_API_URL` if you do not deploy the service; the labelled public-link fallback does not guarantee every song is playable.
 
 ## Documentation
 

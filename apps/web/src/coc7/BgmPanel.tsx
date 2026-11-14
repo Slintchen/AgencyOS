@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Music2, Pause, Play, Plus, Volume2, X } from "lucide-react";
 import { ApiError, api, patch } from "../api";
 import { CocError, useCoc } from "./shared";
+import { MusicAccountPanel } from "./MusicAccountPanel";
 import "./bgm.css";
 
 type Track = { id: string; songId: string; title: string };
@@ -16,6 +17,7 @@ type MusicState = {
   serverTime: string;
   provider: string;
   providerConfigured: boolean;
+  sourceRevision?: string;
 };
 export function BgmPanel({
   scenarioId,
@@ -38,7 +40,8 @@ export function BgmPanel({
     [audioError, setAudioError] = useState(""),
     [joined, setJoined] = useState(false),
     [volume, setVolume] = useState(0.35),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [sourceRetry, setSourceRetry] = useState(0);
   const audio = useRef<HTMLAudioElement>(null),
     currentSource = useRef(""),
     localPlaying = useRef(false),
@@ -138,9 +141,12 @@ export function BgmPanel({
           }
         });
     };
-    if (currentSource.current === track.id) {
+    const sourceKey = `${scenarioId}:${track.id}:${music.sourceRevision ?? "anonymous"}:${sourceRetry}`;
+    if (currentSource.current === sourceKey) {
       play();
-      return;
+      return () => {
+        live = false;
+      };
     }
     player.pause();
     setAudioError("");
@@ -150,7 +156,7 @@ export function BgmPanel({
     )
       .then((source) => {
         if (!live) return;
-        currentSource.current = track.id;
+        currentSource.current = sourceKey;
         player.src = source.url;
         player.load();
         setNotice("");
@@ -171,7 +177,16 @@ export function BgmPanel({
       live = false;
       player.removeEventListener("loadedmetadata", loaded);
     };
-  }, [joined, active, track?.id, music?.playing, music?.version]);
+  }, [
+    joined,
+    active,
+    scenarioId,
+    track?.id,
+    music?.playing,
+    music?.version,
+    music?.sourceRevision,
+    sourceRetry,
+  ]);
   useEffect(
     () => () => {
       audio.current?.pause();
@@ -196,6 +211,16 @@ export function BgmPanel({
             {track?.title || "尚未选择音乐"}
             <span>{active && music.playing ? "正在播放" : "已暂停"}</span>
           </p>
+          {keeper && (
+            <MusicAccountPanel
+              sourceRevision={music.sourceRevision}
+              onChanged={() => {
+                currentSource.current = "";
+                void refresh();
+                setSourceRetry((n) => n + 1);
+              }}
+            />
+          )}
           {keeper && active && (
             <>
               <form
@@ -322,7 +347,9 @@ export function BgmPanel({
             }}
             onError={() => {
               if (joined)
-                setAudioError("该曲目当前无法播放，请更换公开可播放的音乐。");
+                setAudioError(
+                  "该曲目当前无法播放，可重新连接音源，或请守密人检查音乐登录与曲目权限。",
+                );
             }}
             onEnded={() => {
               if (!music.loop) setNotice("本首音乐已结束。");
@@ -330,6 +357,20 @@ export function BgmPanel({
           />
           {notice && <p className="abyss-muted">{notice}</p>}
           <CocError error={audioError} />
+          {joined && active && music.playing && track && (
+            <button
+              type="button"
+              className="abyss-bgm-retry"
+              onClick={() => {
+                audio.current?.pause();
+                currentSource.current = "";
+                setAudioError("");
+                setSourceRetry((n) => n + 1);
+              }}
+            >
+              重新连接音源
+            </button>
+          )}
           <p className="abyss-bgm-provider">
             {music.providerConfigured
               ? "音乐来源：自部署网易云 API Enhanced"
