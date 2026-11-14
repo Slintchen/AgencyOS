@@ -33,11 +33,29 @@ export const blankWealth = () => ({
     spending: "",
   })),
 });
+export const customWeaponSchema = z
+  .object({
+    skill: txt(80).min(1),
+    damage: txt(100).min(1),
+    range: txt(80).min(1),
+    attacks: txt(80).min(1),
+    ammo: txt(80).min(1),
+    malfunction: txt(80).min(1),
+    impale: z.boolean(),
+  })
+  .strict();
 const weaponSlot = z
   .object({
-    typeId: z.string().refine((id) => weaponTypes.some((t) => t.id === id)),
+    typeId: z
+      .string()
+      .refine((id) => id === "custom" || weaponTypes.some((t) => t.id === id)),
     name: txt(100),
     skillId: txt(50).optional(),
+    custom: customWeaponSchema.optional(),
+  })
+  .refine((slot) => slot.typeId !== "custom" || !!slot.custom, {
+    message: "自定义武器必须填写完整属性",
+    path: ["custom"],
   })
   .nullable();
 export const backpackSchema = z.object({
@@ -199,7 +217,24 @@ export function equippedWeapons(
 ) {
   return backpack.weapons.map((slot, index) => {
     if (!slot) return null;
-    const type = weaponTypes.find((t) => t.id === slot.typeId)!;
+    const template =
+      slot.typeId === "custom"
+        ? {
+            id: "custom",
+            type: "自定义武器",
+            skill: "",
+            damage: "",
+            range: "",
+            attacks: "",
+            ammo: "",
+            malfunction: "",
+            impale: false,
+            eras: "自定义",
+            price: "—",
+            source: "platform:custom",
+          }
+        : weaponTypes.find((t) => t.id === slot.typeId)!;
+    const type = { ...template, ...slot.custom };
     const expected = normalize(type.skill);
     const compatible = skills.filter(
       (s) =>
@@ -219,6 +254,7 @@ export function equippedWeapons(
     }
     return {
       ...type,
+      customized: !!slot.custom,
       slot: index,
       name: slot.name || type.type,
       skillId: selected?.id ?? null,
@@ -234,8 +270,8 @@ export function equippedWeapons(
           ? null
           : Math.floor(fallback / 5),
       damageFormula: type.damage
-        .replace(/半DB/g, `(${db})÷2`)
-        .replace(/DB/g, `(${db})`),
+        .replace(/半DB/gi, `(${db})÷2`)
+        .replace(/DB/gi, `(${db})`),
       skillChoices: compatible.map((s) => ({
         id: s.id,
         label: s.name + (s.specialty ? `（${s.specialty}）` : ""),

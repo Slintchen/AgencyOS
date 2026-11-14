@@ -9,6 +9,9 @@ import type {
   Stats,
   Assets,
   EquippedWeapon,
+  CustomWeaponStats,
+  Skill,
+  WeaponType,
 } from "./types";
 
 const rows = [
@@ -297,6 +300,9 @@ export function SheetSections({
                     </h3>
                     <p className="abyss-muted">
                       {w?.type ?? "正在读取类型…"} · {w?.skill ?? "—"}
+                      {(slot.custom || w?.customized) && (
+                        <span className="abyss-tag">自定义属性</span>
+                      )}
                     </p>
                     <div className="abyss-weapon-facts">
                       <span>
@@ -478,6 +484,7 @@ export function SheetSections({
           index={weapon}
           current={p.backpack.weapons[weapon]}
           catalog={catalog}
+          skills={p.skills}
           close={() => setWeapon(null)}
           save={(value) => {
             change("backpack", {
@@ -587,18 +594,38 @@ function WeaponEditor({
   index,
   current,
   catalog,
+  skills,
   close,
   save,
 }: {
   index: number;
   current: Profile["backpack"]["weapons"][number];
   catalog: Catalog;
+  skills: Skill[];
   close: () => void;
   save: (v: Profile["backpack"]["weapons"][number]) => void;
 }) {
   const [typeId, setType] = useState(current?.typeId ?? ""),
-    [name, setName] = useState(current?.name ?? "");
+    [name, setName] = useState(current?.name ?? ""),
+    [customized, setCustomized] = useState(!!current?.custom),
+    [custom, setCustom] = useState<CustomWeaponStats>(
+      current?.custom ?? weaponDefaults(catalog.weaponTypes.find((t) => t.id === current?.typeId)),
+    ),
+    [skillId, setSkillId] = useState(current?.skillId);
   const type = catalog.weaponTypes.find((t) => t.id === typeId);
+  const isCustom = typeId === "custom" || customized;
+  const skillSuggestions = Array.from(new Set([
+    ...catalog.skills.flatMap((s) => [s.name, ...(s.options ?? []).map((o) => o.name)]),
+    ...skills.map((s) => s.specialty),
+  ].filter(Boolean)));
+  const customValid = [custom.skill, custom.damage, custom.range, custom.attacks, custom.ammo, custom.malfunction]
+    .every((value) => !!value.trim());
+  const canSave = !!(type || typeId === "custom") && (!isCustom || customValid)
+    && (typeId !== "custom" || !!name.trim());
+  const changeCustom = (key: keyof CustomWeaponStats, value: string | boolean) => {
+    setCustom((previous) => ({ ...previous, [key]: value }));
+    if (key === "skill") setSkillId(undefined);
+  };
   return (
     <CocModal title={"武器装备槽 " + (index + 1)} close={close}>
       <label>
@@ -607,7 +634,13 @@ function WeaponEditor({
           required
           disabled={index === 0}
           value={typeId}
-          onChange={(e) => setType(e.target.value)}
+          onChange={(e) => {
+            const id = e.target.value;
+            setType(id);
+            setCustomized(id === "custom");
+            setCustom(weaponDefaults(catalog.weaponTypes.find((t) => t.id === id)));
+            setSkillId(undefined);
+          }}
         >
           <option value="">请选择类型</option>
           {catalog.weaponTypes
@@ -619,12 +652,14 @@ function WeaponEditor({
                 {t.type}
               </option>
             ))}
+          {index > 0 && <option value="custom">自定义武器</option>}
         </select>
       </label>
       <label>
         武器名称
         <input
           maxLength={100}
+          required={typeId === "custom"}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={type?.type ?? "自行命名"}
@@ -632,18 +667,97 @@ function WeaponEditor({
       </label>
       {type && (
         <p className="abyss-muted">
-          使用 {type.skill}；伤害 {type.damage}；射程 {type.range}；每轮{" "}
+          模板：使用 {type.skill}；伤害 {type.damage}；射程 {type.range}；每轮{" "}
           {type.attacks} 次；装弹量 {type.ammo}。成功率由人物技能自动计算。
         </p>
+      )}
+      {type && (
+        <label className="abyss-check">
+          <input
+            type="checkbox"
+            checked={customized}
+            onChange={(e) => {
+              setCustomized(e.target.checked);
+              setCustom(weaponDefaults(type));
+              setSkillId(undefined);
+            }}
+          />
+          自定义属性（从所选武器复制，可按团本调整）
+        </label>
+      )}
+      {isCustom && (
+        <div className="abyss-custom-weapon">
+          <div className="abyss-form-grid">
+            <label>
+              对应技能／专长
+              <input
+                required
+                maxLength={80}
+                list="coc-weapon-skill-suggestions"
+                value={custom.skill}
+                onChange={(e) => changeCustom("skill", e.target.value)}
+                placeholder="例如：手枪、斗殴"
+              />
+              <datalist id="coc-weapon-skill-suggestions">
+                {skillSuggestions.map((skill) => <option key={skill} value={skill} />)}
+              </datalist>
+            </label>
+            <label>
+              伤害公式
+              <input
+                required
+                maxLength={100}
+                value={custom.damage}
+                onChange={(e) => changeCustom("damage", e.target.value)}
+                placeholder="例如：2D3+DB"
+              />
+            </label>
+            {([
+              ["range", "射程", "例如：15码、接触"],
+              ["attacks", "每轮攻击次数", "例如：1、1（3）"],
+              ["ammo", "装弹量", "例如：6；不适用填 —"],
+              ["malfunction", "故障值", "例如：100；不适用填 —"],
+            ] as const).map(([key, label, placeholder]) => (
+              <label key={key}>
+                {label}
+                <input
+                  required
+                  maxLength={80}
+                  value={custom[key]}
+                  onChange={(e) => changeCustom(key, e.target.value)}
+                  placeholder={placeholder}
+                />
+              </label>
+            ))}
+          </div>
+          <label className="abyss-check">
+            <input
+              type="checkbox"
+              checked={custom.impale}
+              onChange={(e) => changeCustom("impale", e.target.checked)}
+            />
+            可穿刺
+          </label>
+          <p className="abyss-muted">
+            DB 为调查员的伤害加值，支持大小写。成功率由对应人物技能计算；自定义参数仅作用于当前装备。
+          </p>
+        </div>
       )}
       <div className="abyss-actions">
         <button
           type="button"
           className="abyss-primary"
-          disabled={!type}
-          onClick={() =>
-            type && save({ typeId, name: name.trim() || type.type })
-          }
+          disabled={!canSave}
+          onClick={() => canSave && save({
+            typeId,
+            name: name.trim() || type?.type || "自定义武器",
+            ...(skillId ? { skillId } : {}),
+            ...(isCustom ? { custom: { ...custom,
+              skill: custom.skill.trim(), damage: custom.damage.trim(),
+              range: custom.range.trim(), attacks: custom.attacks.trim(),
+              ammo: custom.ammo.trim(), malfunction: custom.malfunction.trim(),
+            } } : {}),
+          })}
         >
           装备此武器
         </button>
@@ -656,4 +770,16 @@ function WeaponEditor({
       </div>
     </CocModal>
   );
+}
+
+function weaponDefaults(type?: WeaponType): CustomWeaponStats {
+  return {
+    skill: type?.skill ?? "",
+    damage: type?.damage ?? "",
+    range: type?.range ?? "接触",
+    attacks: type?.attacks ?? "1",
+    ammo: type?.ammo ?? "—",
+    malfunction: type?.malfunction ?? "—",
+    impale: type?.impale ?? false,
+  };
 }

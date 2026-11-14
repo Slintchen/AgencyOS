@@ -69,6 +69,10 @@ CoC：获取 `/coc7/catalog`，创建 `/coc7/generation-batches`，五组选一�
 
 用 `{characterId}` 报名 `/coc7/scenarios/:id/join`；KP以 `{characterId,cardVersion,decision,note?}` 调用 `/reviews/:userId`，全员当前卡通过后才能 `/start`。尊重返回的 `editAccess`：报名到退出／结束锁定玩家局外编辑；仍参加其他未结束剧本时继续锁定。调查中的背包、KP状态与成长走专用接口。
 
+CoC 自定义武器仍通过角色 `profile.backpack.weapons` 保存：六槽中首槽固定 `unarmed`，其余槽可设 `typeId:'custom'`，或在原目录 ID 上附加 `custom:{skill,damage,range,attacks,ammo,malfunction,impale}` 覆盖模板属性。`custom` 的七项全部必填；前六项为非空文本，`damage` 最多100字符，其余最多80字符，`impale` 为布尔值。全新自定义类型必须携带此对象；模板不携带它时沿用原属性。Web 可在角色卡的背包装备中选择“自定义武器”，或对现有模板启用“自定义属性”。
+
+例如 `damage:'2d3+db',skill:'手枪'` 可表示经 KP 同意的剧本平衡武器。服务端按实际技能计算成功率，并在返回的计算武器中标记 `customized`；客户端不能自行填写成功率。`damageFormula` 支持大小写不敏感的 DB／半DB 代入，伤害原文仅供展示，不自动执行伤害或扣血。更新仍携带当前卡 `version` 与完整 `profile`；尊重报名锁定，GM 改卡会使招募期旧审核失效。完整字段与示例见 [CoC接口：自定义武器](../apps/server/COC7_API.md#自定义武器与剧本平衡)。
+
 ## 5. 版本与幂等
 
 ```javascript

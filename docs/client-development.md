@@ -69,6 +69,10 @@ CoC: fetch `/coc7/catalog`, create `/coc7/generation-batches`, choose one of fiv
 
 Join `/coc7/scenarios/:id/join` with `{characterId}`. KP reviews via `/reviews/:userId` with `{characterId,cardVersion,decision,note?}`; all current cards must pass before `/start`. Respect returned `editAccess`: enrollment locks player edits until exit or completion, including cards enrolled in another unfinished scenario. Dedicated inventory and Keeper state/growth APIs remain available in the investigation.
 
+CoC custom weapons are saved in `profile.backpack.weapons`. Keep six slots, with `unarmed` in the first slot. Other slots may use `typeId:'custom'`, or attach `custom:{skill,damage,range,attacks,ammo,malfunction,impale}` to a catalog ID to override its attributes. All seven custom fields are required: the first six are non-empty strings (`damage`: up to 100 characters; others: up to 80), and `impale` is a boolean. The custom type requires this object; catalog slots without it retain their original attributes. In the Web character backpack, users can select a custom weapon or enable custom attributes for an existing template.
+
+For example, `damage:'2d3+db',skill:'手枪'` can represent a Keeper-approved scenario adjustment. The server calculates success rates from investigator skills and returns `customized` on computed weapons; clients cannot supply their own success rates. `damageFormula` substitutes DB / 半DB case-insensitively. Damage remains display text and does not automatically roll damage or deduct HP. Updates still require the current card `version` and full `profile`; respect enrollment locks and the invalidation of recruiting-scenario approvals after GM edits. See the [custom weapon API and example](../apps/server/COC7_API.md#自定义武器与剧本平衡).
+
 ## 5. Handle versions and retries
 
 ```javascript

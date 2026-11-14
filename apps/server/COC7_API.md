@@ -24,7 +24,37 @@
 
 人物返回含 `stats,method,provenance,total,initialLuck,profile,skills（计算成功率）,resources,derived（各上限／体格／伤害加值／移动力）,budget,version`。来源为 `server_random|manual|xlsx_self_declared`。同一生成记录只产生一个固定 ID 的人物卡，支持重试；未声明的技能使用基础值。
 
-`profile` 新增：`backpack:{items:[null|{name,quantity,icon}]（恰好10格）,weapons:[null|{typeId,name,skillId?}]（恰好6格）}`，首格必须为 `unarmed`。`background:{rows:[{key,value,marked}]（八项固定顺序）,story}`；`wealth:{era:'auto'|'1920s'|'modern'|'custom',currency,description,customTiers:[{cash,assets,spending}]（六档）}`。目录另给 `weaponTypes,backgroundRows,lifestyles`。武器查表字段包括类型、技能、伤害、射程、攻击次数、装弹量、故障值与穿刺。返回卡另含计算后的 `assets,weapons`；成功率读取对应技能，伤害保留原式及代入 DB 的表达式，不自动扣血。
+`profile` 新增：`backpack:{items:[null|{name,quantity,icon}]（恰好10格）,weapons:[null|{typeId,name,skillId?,custom?}]（恰好6格）}`，首格必须为 `unarmed`。`background:{rows:[{key,value,marked}]（八项固定顺序）,story}`；`wealth:{era:'auto'|'1920s'|'modern'|'custom',currency,description,customTiers:[{cash,assets,spending}]（六档）}`。目录另给 `weaponTypes,backgroundRows,lifestyles`。武器查表字段包括类型、技能、伤害、射程、攻击次数、装弹量、故障值与穿刺。返回卡另含计算后的 `assets,weapons`；成功率读取对应技能，伤害保留原式及代入 DB 的表达式，不自动扣血。
+
+### 自定义武器与剧本平衡
+
+武器槽可使用目录中的 `typeId`，也可用 `typeId:'custom'` 创建全新武器。可选 `custom` 为完整对象：`{skill,damage,range,attacks,ammo,malfunction,impale}`。前六项必须是去除首尾空白后的非空文本：`damage` 最多100字符，其余最多80字符；`impale` 必须为布尔值，未知字段拒绝。`typeId:'custom'` 必须同时提交 `custom`；使用目录 ID 时，附带 `custom` 会覆盖该槽的七项属性，不修改目录或其他角色。删除模板槽的 `custom` 即恢复目录属性。第一个槽仍必须保留 `unarmed`，总槽数仍为六个。
+
+例如，降低左轮手枪伤害可在角色卡背包中选择现有手枪模板并启用“自定义属性”，或新建以下武器槽：
+
+```json
+{
+  "typeId": "custom",
+  "name": "剧本平衡版左轮手枪",
+  "custom": {
+    "skill": "手枪",
+    "damage": "2d3+db",
+    "range": "15码",
+    "attacks": "1",
+    "ammo": "6",
+    "malfunction": "100",
+    "impale": true
+  }
+}
+```
+
+该对象放入 `profile.backpack.weapons` 的第二至第六槽，通过原建卡／改卡请求保存；更新已有卡仍提交 `{version,profile}`，不直接修改响应中的计算结果 `weapons`。其他槽与角色资料需一并保留。以上数值仅为平台自定义示例，不是官方武器规则。
+
+返回的计算武器含 `customized:boolean`；模板覆写保留原模板类型与来源并标记为自定义，全新武器的来源为 `platform:custom`。`skill` 按角色实际技能名称／专长匹配，`skillId` 如指定，必须属于该匹配集合；成功率、困难与极难值由服务端计算，不能在 `custom` 中填写成功率。没有已分配专长时可读取目录中对应专长的基础值；完全无法匹配时返回 `success:null`，不替玩家虚构数值。
+
+伤害保留为文本，`damageFormula` 将大小写不敏感的 `DB`／`半DB` 代入当前人物伤害加值，因此 `2d3+db` 可正常显示。此功能不执行任意表达式，也不新增自动掷伤害或扣血。报名后的玩家局外编辑锁定、GM 改卡及招募期旧审核失效规则照常适用；自定义属性须由本团 KP 审核。
+
+### 旧卡、成长与属性生成
 
 旧卡读取时补空槽和背景，旧物品文字保留，最多十行映射为物品。导入读取 B52–B57 自定义武器名、D52–D57 类型、D61–D68 背景与 G61–G68 标记、H61 详述、B71–B80 物品、Y33 资产描述与自定义货币表缓存。未知武器类型保留在旧版原文供核对。
 

@@ -498,7 +498,7 @@ export function RoomBackpack({
             (weapon, index) =>
               weapon && (
                 <article key={index}>
-                  <b>{weapon.name}</b>
+                  <b>{weapon.name}{weapon.customized && <span className="abyss-tag">自定义属性</span>}</b>
                   <span>
                     {weapon.skill} ·{" "}
                     {weapon.success === null

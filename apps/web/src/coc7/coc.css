@@ -1966,6 +1966,20 @@
   gap: 14px;
   margin: 16px 0;
 }
+.abyss-custom-weapon {
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid var(--abyss-line);
+  background: rgba(112, 151, 128, 0.06);
+}
+.abyss-custom-weapon > .abyss-muted {
+  margin-bottom: 0;
+}
+.abyss-weapon-slot .abyss-tag,
+.abyss-room-pack-weapons .abyss-tag {
+  margin-left: 8px;
+  vertical-align: middle;
+}
 .abyss-weapon-slot {
   border: 1px solid var(--abyss-line);
   padding: 18px;

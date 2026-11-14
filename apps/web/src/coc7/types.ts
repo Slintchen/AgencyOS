@@ -9,6 +9,21 @@ export type Skill = {
   base?: number;
   value?: number;
 };
+export type CustomWeaponStats = {
+  skill: string;
+  damage: string;
+  range: string;
+  attacks: string;
+  ammo: string;
+  malfunction: string;
+  impale: boolean;
+};
+export type WeaponSlot = {
+  typeId: string;
+  name: string;
+  skillId?: string;
+  custom?: CustomWeaponStats;
+};
 export type Profile = {
   name: string;
   age: number;
@@ -24,7 +39,7 @@ export type Profile = {
   possessions: string;
   backpack: {
     items: ({ name: string; quantity: number; icon: string } | null)[];
-    weapons: ({ typeId: string; name: string; skillId?: string } | null)[];
+    weapons: (WeaponSlot | null)[];
   };
   background: {
     rows: { key: string; value: string; marked: boolean }[];
@@ -167,6 +182,7 @@ export type WeaponType = {
   price: string;
 };
 export type EquippedWeapon = WeaponType & {
+  customized: boolean;
   slot: number;
   name: string;
   skillId: string | null;
