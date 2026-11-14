@@ -11,14 +11,24 @@
 | GET `/characters/:id` | 本人或 GM 读取完整卡 |
 | POST `/generation-batches` | 无参数，返回 `id,sets:[{stats,total}],luck,expiresAt`，五组选一，有效七天 |
 | POST `/characters` | `{batchId,choice:0..4,method:'random'|'point_buy',stats?,profile}`。随机卡忽略客户端属性，幸运始终取本人生成记录 |
-| PATCH `/characters/:id` | `{version,profile}`；CAS 冲突 409；已报名招募／进行中锁定建卡资料 |
-| PATCH `/characters/:id/resources` | 仅 GM：`{version,hp,mp,san,luck,reason}`，按上限检查并保留最近 100 次调整历史 |
+| PATCH `/characters/:id` | `{version,profile}`；CAS 冲突 409；招募中可改卡并使审核失效，开场预约及进行中锁定资料 |
+| POST `/sheet-preview` | `{profile,stats,cardId?}`，只读计算 `assets,weapons`；已有卡从服务端读取属性与 KP 成长 |
+| PATCH `/characters/:id/resources` | 仅 GM：`{version,operationId?,scenarioId?,hp,mp,san,luck,reason}`，上限检查、调整历史与公开公告 |
+| POST `/characters/:id/growth` | 当前剧本 KP：`{version,operationId,scenarioId,skillId,mode:'check'|'direct',amount?,experienceConfirmed?,reason}` |
 | POST `/imports` | multipart 字段 `file`，.xlsx，最大 4 MB；返回本人一小时有效的预览与警告 |
 | POST `/imports/:id/confirm` | `{name,method:'random'|'point_buy',trustDeclaration:true}`，从服务端预览确认，不接收替换属性；同一预览重试返回同一卡 |
 
 `profile` 包含 `name,age(15..89),gender,era,residence,birthplace,occupationId,occupationSkills:[技能ID](至多8项),skills:[{id,specialty,occupation,personal,growth}],backstory,possessions`。新建卡 growth 必须为零，base 不可自行指定。职业／兴趣点分别限制于职业公式和 INT×2。克苏鲁神话不能买初始点，信用评级只用职业点。年龄改点、职业任选项与导入成长由守密人核对。
 
 人物返回含 `stats,method,provenance,total,initialLuck,profile,skills（计算成功率）,resources,derived（各上限／体格／伤害加值／移动力）,budget,version`。来源为 `server_random|manual|xlsx_self_declared`。同一生成记录只产生一个固定 ID 的人物卡，支持重试；未声明的技能使用基础值。
+
+`profile` 新增：`backpack:{items:[null|{name,quantity,icon}]（恰好10格）,weapons:[null|{typeId,name,skillId?}]（恰好6格）}`，首格必须为 `unarmed`。`background:{rows:[{key,value,marked}]（八项固定顺序）,story}`；`wealth:{era:'auto'|'1920s'|'modern'|'custom',currency,description,customTiers:[{cash,assets,spending}]（六档）}`。目录另给 `weaponTypes,backgroundRows,lifestyles`。武器查表字段包括类型、技能、伤害、射程、攻击次数、装弹量、故障值与穿刺。返回卡另含计算后的 `assets,weapons`；成功率读取对应技能，伤害保留原式及代入 DB 的表达式，不自动扣血。
+
+旧卡读取时补空槽和背景，旧物品文字保留，最多十行映射为物品。导入读取 B52–B57 自定义武器名、D52–D57 类型、D61–D68 背景与 G61–G68 标记、H61 详述、B71–B80 物品、Y33 资产描述与自定义货币表缓存。未知武器类型保留在旧版原文供核对。
+
+KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的技能分项。`check` 必须确认该技能本次尚未使用的成长机会；D100 大于当前值或大于 95 时加 D10；信用评级／克苏鲁神话禁止成长骰。`direct` 需 amount=1..99；普通技能可超过100（实现上限999），信用评级／神话最多99。普通技能首次从90以下成长至90以上自动加2D6 SAN，受99−神话限制。机会是否符合幕间阶段与使用标记由 KP 核定。
+
+状态与成长须附原因，在指定的进行中剧本公开公告；状态未指定 scenarioId 时向该 KP 主持且使用该卡的所有进行中剧本公告。指定剧本必须由操作者主持且卡为当前参加者。客户端每次操作生成 UUID，重试复用；同编号不同内容409，重复请求不重骰、不重复加点。卡变更与待发公告原子保存，启动时补投中断公告。内部幂等与待发字段不下发。
 
 生成批次另返回 `generationRule:coc7-core-3d6-v1`。STR/CON/DEX/APP/POW=3D6×5，SIZ/INT/EDU=(2D6+6)×5；幸运单独 3D6×5。新购点范围 15–90、五点档。未保存的旧版批次返回 `COC_BATCH_OUTDATED`，要求重生成；旧卡保留原值，`generationRule:legacy-uniform-5-90`。既有已保存批次重试仍返回同一卡。
 
@@ -32,10 +42,13 @@
 | PATCH `/scenarios/:id` | 发布守密人修改招募中的剧本，附 version，新规则不能使已报名卡失效 |
 | POST `/scenarios/:id/join` | 玩家 `{characterId}`，本人卡，每人一席，原子检查人数／状态 |
 | POST `/scenarios/:id/leave` | 开场前本人退出 |
-| POST `/scenarios/:id/start` | 发布守密人开场，至少一人，重查资格 |
+| POST `/scenarios/:id/reviews/:userId` | 本剧本 KP 审核 `{characterId,cardVersion,decision:'approved'|'changes_requested',note?}`；退回须写意见 |
+| POST `/scenarios/:id/start` | KP 手动开场，至少一人，重查资格且全员当前版本审核通过 |
 | POST `/scenarios/:id/end` | 发布守密人封存，之后只读 |
 
 字段 `title,summary,keeperNotes,era,scheduledAt,capacity(1..30),pointBuy,pointCap,recommendation`。scheduledAt 为最长 80 字日程说明，recommendation 为属性／技能／人物建议。启用购点时 pointCap 必填 40..720；关闭存 null。购点上限只约束购点卡，随机卡不限合计，导入依玩家声明。状态 `recruiting → active → completed`。
+
+新增 `startMode:'scheduled'|'when_full'|'unscheduled'|'legacy'`，scheduled 必填带时区 ISO `scheduledFor`。Web 时间选择器明确 UTC+8，存 ISO 时刻；scheduledAt 兼容旧版文本。人满／到时都不会自动开场。参与者返回 `currentCardVersion,review:{status:'pending'|'approved'|'changes_requested',cardVersion?,note?,reviewedAt?}`；意见仅给本人及本剧本 KP，另有 `canStart`。改卡（含背包／背景／状态）使招募期旧审核失效。进行中成长和状态不追溯撤销开场审核。开场前按已审核版本预约角色卡，阻止改卡竞态，失败释放本次预约，重启清理中断预约。
 
 ## 房间
 
@@ -74,6 +87,6 @@ Windows 离线 OCR 使用系统已安装语言模型，临时图片处理后删�
 
 玩家的调查员取其报名卡，忽略请求中其他人的 characterId；守密人可选本剧本参加者。目标值读取服务器人物卡。理智／幸运只能通常难度、无奖励或惩罚骰。结果含全部十位骰、共用个位、候选组合、等级、是否达到所需难度、人物、技能／属性和目的。客户端不能指定结果。
 
-系统不自动扣 SAN／HP／幸运，不完整自动裁决战斗、疯狂、对抗、孤注一掷或成长，由守密人裁定后调整状态。Web 房间每 4.5 秒、剧本详情每 4 秒、列表每 12 秒更新。未来桌面端使用同一 REST 协议；原 TA Socket.IO 事件不用于 CoC。
+检定不自动扣 SAN／HP／幸运，不完整自动裁决战斗、疯狂、对抗、孤注一掷，由守密人裁定后调整状态。成长仅在 KP 主动发起时结算。Web 房间每 4.5 秒、剧本详情每 4 秒、列表每 12 秒更新。未来桌面端使用同一 REST 协议；原 TA Socket.IO 事件不用于 CoC。
 
 来源、建卡约定与原表映射见 [知识库](../../knowledge-base/coc7/README.md)。

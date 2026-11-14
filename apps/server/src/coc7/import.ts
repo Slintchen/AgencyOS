@@ -1,7 +1,14 @@
+import { z } from "zod";
 import ExcelJS from "exceljs";
 import { createHash } from "node:crypto";
 import { ApiError } from "../domain.js";
-import { cocCatalog, type Stats, type Profile } from "./rules.js";
+import {
+  cocCatalog,
+  profileSchema,
+  type Stats,
+  type Profile,
+} from "./rules.js";
+import { blankBackpack, blankBackground, blankWealth } from "./sheet.js";
 
 // Check ZIP directory sizes before ExcelJS expands XML or embedded images.
 export function validateWorkbookZip(buffer: Buffer) {
@@ -123,7 +130,7 @@ export async function readInvestigator(buffer: Buffer) {
         const v = read(c + row);
         if (v === "" || /^[-—–]+$/.test(String(v))) return 0;
         const n = Number(v);
-        if (!Number.isInteger(n) || n < 0 || n > 99)
+        if (!Number.isInteger(n) || n < 0 || n > 999)
           throw new ApiError(
             400,
             "COC_XLSX_SKILL",
@@ -177,22 +184,75 @@ export async function readInvestigator(buffer: Buffer) {
       .filter(Boolean)
       .join(" / "),
   ).filter(Boolean);
-  const profile: Profile = {
-    name: String(read("C3")).slice(0, 60),
-    age: num("C6", 15, 89),
-    gender: String(read("F6")).slice(0, 40),
-    era: String(read("F4")).slice(0, 60) || "1920年代",
-    residence: String(read("C7")).slice(0, 120),
-    birthplace: String(read("C8")).slice(0, 120),
-    occupationId: occupation.id,
-    occupationSkills: skills
-      .filter((s) => s.occupation > 0 && s.id !== "left-25")
-      .slice(0, 8)
-      .map((s) => s.id),
-    skills,
-    backstory: backstory.slice(0, 12000),
-    possessions: [...items, ...weapons].join("\n").slice(0, 6000),
-  };
+  const backpack = blankBackpack() as any;
+  for (let i = 0; i < 10; i++) {
+    const line = String(read("B" + (71 + i)));
+    if (line)
+      backpack.items[i] = { name: line.slice(0, 100), quantity: 1, icon: "📦" };
+  }
+  for (let i = 1; i < 6; i++) {
+    const type = cocCatalog.weaponTypes.find(
+      (t) => t.type === read("D" + (52 + i)),
+    );
+    if (type)
+      backpack.weapons[i] = {
+        typeId: type.id,
+        name: String(read("B" + (52 + i))).slice(0, 100) || type.type,
+      };
+  }
+  const background = blankBackground();
+  background.rows = background.rows.map((r, i) => ({
+    ...r,
+    value: String(read("D" + (61 + i))).slice(0, 2000),
+    marked: /[✓✔√☑★]/.test(String(read("G" + (61 + i)))),
+  }));
+  background.story = String(read("H61"))
+    .replace(/^请在此编写背景故事。?$/, "")
+    .slice(0, 12000);
+  const wealth = blankWealth();
+  wealth.description = String(read("Y33"))
+    .replace(/^可在此描述资产。?$/, "")
+    .slice(0, 4000);
+  const crSheet = workbook.getWorksheet("信誉参照表");
+  if (crSheet) {
+    wealth.currency = String(crSheet.getCell("V21").text ?? "").replace(
+      "在此输入单位",
+      "",
+    );
+    wealth.customTiers = wealth.customTiers.map((_, i) => {
+      const custom = (col: string) => {
+        const v = crSheet.getCell(col + (6 + i)).value as any;
+        const value = typeof v === "object" && v ? v.result : v;
+        return value === null ||
+          value === undefined ||
+          /^例[:：]/.test(String(value))
+          ? ""
+          : String(value).slice(0, 80);
+      };
+      return { cash: custom("T"), assets: custom("U"), spending: custom("V") };
+    });
+  }
+  const profile: Profile = profileSchema
+    .extend({ name: z.string().trim().max(60) })
+    .parse({
+      name: String(read("C3")).slice(0, 60),
+      age: num("C6", 15, 89),
+      gender: String(read("F6")).slice(0, 40),
+      era: String(read("F4")).slice(0, 60) || "1920年代",
+      residence: String(read("C7")).slice(0, 120),
+      birthplace: String(read("C8")).slice(0, 120),
+      occupationId: occupation.id,
+      occupationSkills: skills
+        .filter((s) => s.occupation > 0 && s.id !== "left-25")
+        .slice(0, 8)
+        .map((s) => s.id),
+      skills,
+      backstory: backstory.slice(0, 12000),
+      possessions: [...items, ...weapons].join("\n").slice(0, 6000),
+      backpack,
+      background,
+      wealth,
+    });
   return {
     profile,
     stats,

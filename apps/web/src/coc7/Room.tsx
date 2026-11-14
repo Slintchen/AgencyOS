@@ -15,6 +15,7 @@ import { useAuth } from "../Auth";
 import { CocError, CocModal, useCoc } from "./shared";
 import { CocRules } from "./CocApp";
 import { ResourceEditor } from "./Characters";
+import { GrowthEditor } from "./GrowthEditor";
 import { NpcPanel } from "./Npcs";
 import type { Card, Catalog, Message, Scenario } from "./types";
 
@@ -39,6 +40,7 @@ export function CocRoom() {
     [rules, setRules] = useState(false),
     [end, setEnd] = useState(false),
     [resource, setResource] = useState<Card | null>(null),
+    [growth, setGrowth] = useState<Card | null>(null),
     [newRoll, setNewRoll] = useState("");
   const tail = useRef<HTMLDivElement>(null),
     scroller = useRef<HTMLDivElement>(null);
@@ -341,7 +343,10 @@ export function CocRoom() {
               </div>
               <Link to={"/coc/characters/" + c.id}>查看人物卡 ↗</Link>
               {own && active && (
-                <button onClick={() => setResource(c)}>更新状态</button>
+                <div className="abyss-actions">
+                  <button onClick={() => setResource(c)}>更新状态</button>
+                  <button onClick={() => setGrowth(c)}>添加成长</button>
+                </div>
               )}
             </div>
           ))}
@@ -408,9 +413,21 @@ export function CocRoom() {
       {resource && (
         <ResourceEditor
           card={resource}
+          scenarioId={id!}
           close={() => setResource(null)}
           saved={() => {
             setResource(null);
+            void refresh();
+          }}
+        />
+      )}
+      {growth && (
+        <GrowthEditor
+          card={growth}
+          scenarioId={id!}
+          close={() => setGrowth(null)}
+          saved={() => {
+            setGrowth(null);
             void refresh();
           }}
         />

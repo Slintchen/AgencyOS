@@ -3,6 +3,7 @@ import { z } from "zod";
 import occupations from "./occupations.json" with { type: "json" };
 import skillDefinitions from "./skills.json" with { type: "json" };
 import { ApiError } from "../domain.js";
+import { sheetShape, sheetCatalog, equippedWeapons } from "./sheet.js";
 
 export const statNames = {
   STR: "力量",
@@ -35,7 +36,7 @@ export const skillSchema = z.object({
   specialty: text(60).default(""),
   occupation: z.number().int().min(0).max(99).default(0),
   personal: z.number().int().min(0).max(99).default(0),
-  growth: z.number().int().min(0).max(99).default(0),
+  growth: z.number().int().min(0).max(999).default(0),
   base: z.number().int().min(0).max(99).optional(),
   name: text(70).optional(),
 });
@@ -54,6 +55,7 @@ export const profileSchema = z.object({
   skills: z.array(skillSchema).max(90).default([]),
   backstory: text(12000).default(""),
   possessions: text(6000).default(""),
+  ...sheetShape,
 });
 export type Profile = z.infer<typeof profileSchema>;
 export const generationRule = "coc7-core-3d6-v1";
@@ -93,7 +95,11 @@ export function baseSkill(id: string, stats: Stats, specialty?: string) {
       ? stats.EDU
       : Number(d?.base ?? 0);
 }
-export function fullSkills(profile: Profile, stats: Stats) {
+export function fullSkills(
+  profile: Profile,
+  stats: Stats,
+  earned: Record<string, number> = {},
+) {
   const allocated = new Map(profile.skills.map((s) => [s.id, s]));
   return [
     ...skillDefinitions.map((d) => {
@@ -104,10 +110,13 @@ export function fullSkills(profile: Profile, stats: Stats) {
         ...s,
         specialty: s?.specialty || d.defaultSpecialty || "",
         base,
-        value: Math.min(
-          99,
-          base + (s?.occupation ?? 0) + (s?.personal ?? 0) + (s?.growth ?? 0),
-        ),
+        growth: (s?.growth ?? 0) + (earned[d.id] ?? 0),
+        value:
+          base +
+          (s?.occupation ?? 0) +
+          (s?.personal ?? 0) +
+          (s?.growth ?? 0) +
+          (earned[d.id] ?? 0),
       };
     }),
     ...profile.skills
@@ -116,7 +125,13 @@ export function fullSkills(profile: Profile, stats: Stats) {
         ...s,
         name: s.name ?? "自设技能",
         base: s.base ?? 1,
-        value: (s.base ?? 1) + s.occupation + s.personal + s.growth,
+        growth: s.growth + (earned[s.id] ?? 0),
+        value:
+          (s.base ?? 1) +
+          s.occupation +
+          s.personal +
+          s.growth +
+          (earned[s.id] ?? 0),
       })),
   ];
 }
@@ -169,8 +184,13 @@ export function validateAllocation(
         : d
           ? baseSkill(s.id, stats, s.specialty)
           : (s.base ?? 1);
-    if (base + s.occupation + s.personal + s.growth > 99)
-      throw new ApiError(400, "COC_SKILL_CAP", "技能成功率不能超过 99。");
+    const cap = imported && !["left-25", "left-26"].includes(s.id) ? 999 : 99;
+    if (base + s.occupation + s.personal + s.growth > cap)
+      throw new ApiError(
+        400,
+        "COC_SKILL_CAP",
+        `该技能数值超过允许范围 ${cap}。`,
+      );
     occupation += s.occupation;
     personal += s.personal;
   }
@@ -183,6 +203,17 @@ export function validateAllocation(
       400,
       "COC_SKILL_BUDGET",
       "职业或兴趣技能点超过可用额度。",
+    );
+  const weapons = equippedWeapons(
+    profile.backpack,
+    fullSkills(profile, stats),
+    derived(stats, profile.age).damageBonus,
+  );
+  if (weapons.some((w) => w?.invalidSkill))
+    throw new ApiError(
+      400,
+      "COC_WEAPON_SKILL",
+      "武器所选技能与类型不符，请重新选择对应技能。",
     );
   return {
     occupation,
@@ -290,6 +321,7 @@ export function rollPercentile(
   };
 }
 export const cocCatalog = {
+  ...sheetCatalog,
   statNames,
   statKeys,
   occupations,

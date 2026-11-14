@@ -167,6 +167,13 @@ test(
           characterId: card.id,
         }),
       );
+      data(
+        await req("POST", path + "/reviews/" + player.user.id, gm.token, {
+          characterId: card.id,
+          cardVersion: card.version,
+          decision: "approved",
+        }),
+      );
       data(await req("POST", path + "/start", gm.token));
       data(
         await req("POST", path + "/npcs", gm.token, { name: "途中出现的访客" }),

@@ -1,3 +1,4 @@
+import { SheetSections, emptySheet } from "./SheetSections";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
@@ -35,6 +36,7 @@ const defaultProfile = (): Profile => ({
   skills: [],
   backstory: "",
   possessions: "",
+  ...emptySheet(),
 });
 const total = (stats: Stats) => Object.values(stats).reduce((n, v) => n + v, 0);
 export function CocCharacters() {
@@ -749,6 +751,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                   <th>初始</th>
                   <th>职业</th>
                   <th>兴趣</th>
+                  <th>成长</th>
                   <th>成功率</th>
                 </tr>
               </thead>
@@ -772,7 +775,8 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                       base +
                       (row?.occupation ?? 0) +
                       (row?.personal ?? 0) +
-                      (row?.growth ?? 0);
+                      (row?.growth ?? 0) +
+                      (card?.growth?.[s.id] ?? 0);
                     return (
                       <tr key={s.id}>
                         <td>
@@ -866,7 +870,10 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                             }
                           />
                         </td>
-                        <td className={value > 99 ? "over" : ""}>
+                        <td>
+                          {(row?.growth ?? 0) + (card?.growth?.[s.id] ?? 0)}
+                        </td>
+                        <td>
                           {value}
                           <small>
                             {Math.floor(value / 2)} / {Math.floor(value / 5)}
@@ -879,32 +886,13 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
             </table>
           </div>
         </section>
-        <section className="abyss-panel">
-          <div className="abyss-section-title">
-            <div>
-              <small>04 / BACKSTORY</small>
-              <h2>你所珍视的一切</h2>
-            </div>
-          </div>
-          <label>
-            个人描述、信念、重要之人、地点与宝贵之物
-            <textarea
-              rows={6}
-              maxLength={12000}
-              value={profile.backstory}
-              onChange={(e) => update("backstory", e.target.value)}
-            />
-          </label>
-          <label>
-            随身物品、装备与武器
-            <textarea
-              rows={4}
-              maxLength={6000}
-              value={profile.possessions}
-              onChange={(e) => update("possessions", e.target.value)}
-            />
-          </label>
-        </section>
+        <SheetSections
+          profile={profile}
+          change={update}
+          catalog={catalog}
+          stats={stats}
+          card={card}
+        />
         <div className="abyss-savebar">
           <div>
             <CocError error={error} />
@@ -940,15 +928,18 @@ export function ResourceEditor({
   card,
   close,
   saved,
+  scenarioId,
 }: {
   card: Card;
   close: () => void;
   saved: (c: Card) => void;
+  scenarioId?: string;
 }) {
   const [r, setR] = useState(card.resources),
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [operationId] = useState(() => crypto.randomUUID());
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -959,6 +950,8 @@ export function ResourceEditor({
           ...r,
           reason,
           version: card.version,
+          operationId,
+          scenarioId,
         }),
       );
     } catch (e) {

@@ -1869,3 +1869,308 @@
     padding: 15px;
   }
 }
+.abyss-finances {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0;
+}
+.abyss-finances > div {
+  border: 1px solid var(--abyss-line);
+  padding: 16px;
+  background: linear-gradient(135deg, #1c3630, #122321);
+}
+.abyss-finances small,
+.abyss-finances strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.abyss-finances small {
+  color: var(--abyss-muted);
+}
+.abyss-finances strong {
+  color: var(--abyss-gold);
+  font-size: 20px;
+  margin-top: 6px;
+}
+.abyss-asset-details {
+  display: grid;
+  grid-template-columns: 55px 1fr;
+  gap: 12px;
+  border-top: 1px solid var(--abyss-line);
+  padding-top: 18px;
+}
+.abyss-asset-details dt {
+  color: var(--abyss-gold);
+}
+.abyss-asset-details dd {
+  margin: 0;
+}
+.abyss-item-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0 32px;
+}
+.abyss-app button.abyss-item-slot,
+.abyss-overlay button.abyss-item-slot {
+  min-height: 145px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 17px 10px;
+  gap: 8px;
+  background: linear-gradient(150deg, #19302d, #101f20);
+  border: 1px solid #35504a;
+}
+.abyss-item-slot > small {
+  position: absolute;
+  left: 9px;
+  top: 5px;
+  color: #739087;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+.abyss-item-slot .item-icon {
+  height: 46px;
+  display: grid;
+  place-items: center;
+  font-size: 31px;
+  color: #55776d;
+}
+.abyss-item-slot b {
+  font-weight: 500;
+  word-break: break-word;
+  font-size: 13px;
+}
+.abyss-item-slot .item-quantity {
+  font-size: 11px;
+  color: var(--abyss-gold);
+}
+.abyss-item-slot.readonly {
+  cursor: default;
+}
+.abyss-emoji-picker {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 15px 0 24px;
+}
+.abyss-overlay .abyss-emoji-picker button {
+  font-size: 23px;
+  padding: 8px;
+}
+.abyss-weapon-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+.abyss-weapon-slot {
+  border: 1px solid var(--abyss-line);
+  padding: 18px;
+  background: #102120;
+  min-width: 0;
+}
+.abyss-weapon-slot header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  gap: 12px;
+}
+.abyss-weapon-slot header > span {
+  color: var(--abyss-gold);
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+.abyss-app .abyss-weapon-slot header button,
+.abyss-overlay .abyss-weapon-slot header button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.abyss-weapon-slot h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  word-break: break-word;
+}
+.abyss-weapon-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 13px;
+  margin: 18px 0;
+  border-top: 1px solid var(--abyss-line);
+  padding-top: 16px;
+}
+.abyss-weapon-facts > span {
+  font-size: 11px;
+  color: var(--abyss-muted);
+}
+.abyss-weapon-facts b {
+  display: block;
+  color: var(--abyss-text);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.abyss-weapon-facts small {
+  display: block;
+  color: var(--abyss-gold);
+  font-size: 10px;
+}
+.abyss-empty-slot {
+  min-height: 110px;
+  display: grid;
+  place-items: center;
+  color: #59736c;
+  letter-spacing: 3px;
+}
+.abyss-sheet-scroll {
+  overflow: auto;
+  margin: 18px 0;
+}
+.abyss-sheet-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.abyss-sheet-scroll th,
+.abyss-sheet-scroll td {
+  border: 1px solid var(--abyss-line);
+  padding: 8px 12px;
+  text-align: left;
+}
+.abyss-sheet-scroll th {
+  color: var(--abyss-accent);
+  background: #1b3530;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.abyss-sheet-scroll td {
+  background: #112321;
+}
+.abyss-sheet-scroll input {
+  min-width: 80px;
+}
+.abyss-background-table {
+  table-layout: fixed;
+  min-width: 730px;
+}
+.abyss-background-table th:nth-child(1) {
+  width: 125px;
+}
+.abyss-background-table th:nth-child(2) {
+  width: 30%;
+}
+.abyss-background-table th:nth-child(3) {
+  width: 45px;
+}
+.abyss-background-table td {
+  padding: 5px;
+  vertical-align: top;
+}
+.abyss-background-table textarea {
+  margin: 0 !important;
+  resize: vertical;
+  min-height: 40px !important;
+}
+.abyss-background-table .abyss-story-cell {
+  vertical-align: top;
+}
+.abyss-background-table .abyss-story-cell textarea {
+  min-height: 530px !important;
+}
+.abyss-background-table input[type="checkbox"] {
+  min-width: 0;
+  margin: 12px 8px;
+}
+.abyss-overlay textarea:disabled,
+.abyss-overlay select:disabled,
+.abyss-overlay input:disabled {
+  opacity: 0.85;
+  color: var(--abyss-text);
+  cursor: default;
+}
+.abyss-review-intro {
+  margin-bottom: 22px;
+}
+.abyss-review-skills {
+  max-height: 330px;
+}
+.abyss-review-skills thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.abyss-review-intro h3 {
+  margin-top: 12px;
+}
+.abyss-review-decision {
+  border-top: 1px solid var(--abyss-line);
+  padding-top: 20px;
+}
+.abyss-review-summary {
+  padding: 13px 18px;
+  background: #19312b;
+  border: 1px solid #3a594b;
+  color: var(--abyss-accent);
+}
+.abyss-review-note {
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--abyss-gold);
+  margin: 8px 0;
+}
+.abyss-roster .abyss-tag {
+  font-size: 10px;
+  padding: 2px 8px;
+  margin: 6px 8px 6px 0;
+}
+.abyss-roster > div {
+  min-width: 0;
+}
+.abyss-roster button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.abyss-roster a {
+  display: inline-block;
+}
+.abyss-tag.review-approved {
+  color: #a0dfb9;
+  border-color: #3b7157;
+}
+.abyss-tag.review-changes_requested {
+  color: #dfb38d;
+  border-color: #9f6b43;
+}
+.abyss-attributes.review {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  margin: 20px 0;
+}
+.abyss-attributes.review > div {
+  padding: 12px;
+  border: 1px solid var(--abyss-line);
+}
+.abyss-attributes.review strong {
+  display: block;
+  font-size: 24px;
+}
+@media (max-width: 700px) {
+  .abyss-finances,
+  .abyss-item-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .abyss-weapon-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .abyss-app button.abyss-item-slot {
+    min-height: 135px;
+  }
+  .abyss-attributes.review {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}

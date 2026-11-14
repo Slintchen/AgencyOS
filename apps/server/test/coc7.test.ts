@@ -97,6 +97,11 @@ async function workbook() {
     H25: 40,
     J25: 40,
     H61: "一封旧信引我来到这里。",
+    D61: "疲惫的旅人",
+    G61: "√",
+    B53: "祖传黄铜指虎",
+    D53: "黄铜指虎",
+    Y33: "位于城郊的小屋",
     B71: "手电筒",
   }))
     s.getCell(cell).value = value as any;
@@ -111,6 +116,13 @@ test("CoC7：读取指定表格布局与公式缓存，拒绝损坏/超大 ZIP",
   assert.equal(p.resources.hp, 12);
   assert.match(p.profile.backstory, /旧信/);
   assert.match(p.profile.possessions, /手电筒/);
+  assert.equal(p.profile.backpack.items[0]?.name, "手电筒");
+  assert.equal(p.profile.backpack.weapons[0]?.typeId, "unarmed");
+  assert.equal(p.profile.backpack.weapons[1]?.name, "祖传黄铜指虎");
+  assert.equal(p.profile.background.rows[0].value, "疲惫的旅人");
+  assert.equal(p.profile.background.rows[0].marked, true);
+  assert.equal(p.profile.background.story, "一封旧信引我来到这里。");
+  assert.equal(p.profile.wealth.description, "位于城郊的小屋");
   await assert.rejects(() => readInvestigator(Buffer.from("not a workbook")));
   const bomb = Buffer.from(buffer);
   const central = bomb.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
@@ -315,15 +327,6 @@ test(
         }),
       );
       assert.equal(
-        (
-          await req("PATCH", "/coc7/characters/" + random.id, a.token, {
-            version: random.version,
-            profile,
-          })
-        ).statusCode,
-        409,
-      );
-      assert.equal(
         (await req("POST", "/coc7/scenarios/" + s.id + "/start", other.token))
           .statusCode,
         403,
@@ -332,6 +335,23 @@ test(
         (await req("GET", "/coc7/scenarios/" + s.id + "/room", a.token))
           .statusCode,
         409,
+      );
+      assert.equal(
+        (await req("POST", "/coc7/scenarios/" + s.id + "/start", gm.token))
+          .statusCode,
+        409,
+      );
+      data(
+        await req(
+          "POST",
+          "/coc7/scenarios/" + s.id + "/reviews/" + a.user.id,
+          gm.token,
+          {
+            characterId: random.id,
+            cardVersion: random.version,
+            decision: "approved",
+          },
+        ),
       );
       data(await req("POST", "/coc7/scenarios/" + s.id + "/start", gm.token));
       assert.equal(
@@ -518,6 +538,18 @@ test(
         png,
         Buffer.from("\r\n--" + boundary + "--\r\n"),
       ]);
+      data(
+        await req(
+          "POST",
+          "/coc7/scenarios/" + limited.id + "/reviews/" + a.user.id,
+          gm.token,
+          {
+            characterId: manual.id,
+            cardVersion: manual.version,
+            decision: "approved",
+          },
+        ),
+      );
       data(
         await req("POST", "/coc7/scenarios/" + limited.id + "/start", gm.token),
       );

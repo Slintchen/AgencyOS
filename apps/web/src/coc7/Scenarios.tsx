@@ -17,6 +17,28 @@ import { CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { cardOrigin, statusLabel } from "./types";
 import { NpcPanel } from "./Npcs";
+import { CardReview } from "./CardReview";
+
+const reviewLabel = {
+  pending: "待审核",
+  approved: "已通过",
+  changes_requested: "需修改",
+};
+function localTime(iso?: string | null) {
+  return iso
+    ? new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Asia/Singapore",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+        .format(new Date(iso))
+        .replace(" ", "T")
+    : "";
+}
 
 export function CocScenarios() {
   const { user } = useAuth();
@@ -137,6 +159,10 @@ function ScenarioForm({
       summary: scenario?.summary ?? "",
       era: scenario?.era ?? "1920年代",
       scheduledAt: scenario?.scheduledAt ?? "",
+      startMode:
+        scenario?.startMode ??
+        (scenario?.scheduledAt ? "legacy" : "unscheduled"),
+      localTime: localTime(scenario?.scheduledFor),
       capacity: scenario?.capacity ?? 4,
       pointBuy: scenario?.pointBuy ?? false,
       pointCap: scenario?.pointCap ?? 460,
@@ -152,7 +178,15 @@ function ScenarioForm({
     setBusy(true);
     setError("");
     try {
-      const body = { ...form, pointCap: form.pointBuy ? form.pointCap : null };
+      const { localTime: time, ...fields } = form;
+      const body = {
+        ...fields,
+        scheduledFor:
+          form.startMode === "scheduled"
+            ? new Date(time + ":00+08:00").toISOString()
+            : null,
+        pointCap: form.pointBuy ? form.pointCap : null,
+      };
       if (scenario)
         await patch("/coc7/scenarios/" + scenario.id, {
           ...body,
@@ -194,12 +228,34 @@ function ScenarioForm({
           </label>
           <label>
             开场时间
-            <input
-              value={form.scheduledAt}
-              maxLength={80}
-              placeholder="例如：周六 20:00"
-              onChange={(e) => update("scheduledAt", e.target.value)}
-            />
+            <select
+              aria-label="开场时间"
+              value={form.startMode}
+              onChange={(e) => update("startMode", e.target.value)}
+            >
+              <option value="unscheduled">时间待定</option>
+              <option value="scheduled">选择日期与时间</option>
+              <option value="when_full">人满就开</option>
+              {scenario?.startMode === "legacy" && (
+                <option value="legacy">保留原安排</option>
+              )}
+            </select>
+            {form.startMode === "scheduled" && (
+              <input
+                type="datetime-local"
+                aria-label="开团日期与时间"
+                required
+                value={form.localTime}
+                onChange={(e) => update("localTime", e.target.value)}
+                onInput={(e) => update("localTime", e.currentTarget.value)}
+              />
+            )}
+            {form.startMode === "scheduled" && (
+              <small>北京时间／新加坡时间（UTC+8）</small>
+            )}
+            {form.startMode === "when_full" && (
+              <small>满员后仍须通过角色卡审核，由 KP 手动开场。</small>
+            )}
           </label>
           <label>
             人数上限
@@ -296,6 +352,9 @@ export function CocScenarioDetail() {
     return () => clearInterval(timer);
   }, [refresh]);
   const [edit, setEdit] = useState(false),
+    [review, setReview] = useState<Scenario["participants"][number] | null>(
+      null,
+    ),
     [join, setJoin] = useState(false),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
@@ -336,7 +395,7 @@ export function CocScenarioDetail() {
               <button onClick={() => setEdit(true)}>编辑剧本</button>
               <button
                 className="abyss-primary"
-                disabled={busy || !s.participants.length}
+                disabled={busy || !s.canStart}
                 onClick={() => void action("start")}
               >
                 <Play size={17} />
@@ -365,6 +424,16 @@ export function CocScenarioDetail() {
         </div>
       </section>
       <CocError error={error || loadError} />
+      {s.status === "recruiting" && s.participants.length > 0 && (
+        <p className="abyss-review-summary">
+          角色卡审核：
+          {
+            s.participants.filter((p) => p.review?.status === "approved").length
+          }{" "}
+          / {s.participants.length}{" "}
+          已通过。所有参与角色卡的当前版本通过审核后，由 KP 手动开场。
+        </p>
+      )}
       <div className="abyss-detail-grid">
         <div>
           <section className="abyss-panel">
@@ -426,6 +495,24 @@ export function CocScenarioDetail() {
                     <b>{p.characterName}</b>
                   )}
                   <small>{p.displayName}</small>
+                  <span
+                    className={
+                      "abyss-tag review-" + (p.review?.status ?? "pending")
+                    }
+                  >
+                    {reviewLabel[p.review?.status ?? "pending"]}
+                  </span>
+                  {(own || p.userId === user?.id) && p.review?.note && (
+                    <p className="abyss-review-note">{p.review.note}</p>
+                  )}
+                  {own && s.status === "recruiting" && (
+                    <button onClick={() => setReview(p)}>审核角色卡</button>
+                  )}
+                  {p.userId === user?.id && s.status === "recruiting" && (
+                    <Link to={"/coc/characters/" + p.characterId}>
+                      查看／修改角色卡 ↗
+                    </Link>
+                  )}
                 </div>
               </div>
             ))}
@@ -441,6 +528,17 @@ export function CocScenarioDetail() {
           close={() => setEdit(false)}
           saved={() => {
             setEdit(false);
+            void refresh();
+          }}
+        />
+      )}
+      {review && (
+        <CardReview
+          scenario={s}
+          participant={review}
+          close={() => setReview(null)}
+          saved={() => {
+            setReview(null);
             void refresh();
           }}
         />

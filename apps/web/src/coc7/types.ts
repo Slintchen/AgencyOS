@@ -21,6 +21,20 @@ export type Profile = {
   skills: Skill[];
   backstory: string;
   possessions: string;
+  backpack: {
+    items: ({ name: string; quantity: number; icon: string } | null)[];
+    weapons: ({ typeId: string; name: string; skillId?: string } | null)[];
+  };
+  background: {
+    rows: { key: string; value: string; marked: boolean }[];
+    story: string;
+  };
+  wealth: {
+    era: "auto" | "1920s" | "modern" | "custom";
+    currency: string;
+    description: string;
+    customTiers: { cash: string; assets: string; spending: string }[];
+  };
 };
 export type Card = {
   id: string;
@@ -33,6 +47,9 @@ export type Card = {
   total: number;
   initialLuck: number;
   generationRule?: string | null;
+  growth?: Record<string, number>;
+  assets: Assets;
+  weapons: (EquippedWeapon | null)[];
   version: number;
   resources: { hp: number; mp: number; san: number; luck: number };
   derived: {
@@ -60,6 +77,9 @@ export type Scenario = {
   keeperNotes?: string;
   era: string;
   scheduledAt: string;
+  startMode?: "scheduled" | "when_full" | "unscheduled" | "legacy";
+  scheduledFor?: string | null;
+  canStart?: boolean;
   capacity: number;
   pointBuy: boolean;
   pointCap: number | null;
@@ -70,10 +90,20 @@ export type Scenario = {
     displayName: string;
     characterId: string;
     characterName: string;
+    currentCardVersion?: number;
+    review?: {
+      status: "pending" | "approved" | "changes_requested";
+      cardVersion?: number;
+      note?: string;
+      reviewedAt?: string;
+    };
   }[];
   version: number;
 };
 export type Catalog = {
+  weaponTypes: WeaponType[];
+  backgroundRows: { key: string; label: string }[];
+  lifestyles: { threshold: number; label: string }[];
   statNames: Record<string, string>;
   statKeys: string[];
   occupations: {
@@ -94,6 +124,43 @@ export type Catalog = {
     defaultSpecialty?: string;
   }[];
   rules: Record<string, string | number>;
+};
+export type WeaponType = {
+  id: string;
+  type: string;
+  skill: string;
+  damage: string;
+  range: string;
+  impale: boolean;
+  attacks: string;
+  ammo: string;
+  malfunction: string;
+  eras: string;
+  price: string;
+};
+export type EquippedWeapon = WeaponType & {
+  slot: number;
+  name: string;
+  skillId: string | null;
+  success: number | null;
+  hard: number | null;
+  extreme: number | null;
+  damageFormula: string;
+  skillChoices: { id: string; label: string; value: number }[];
+};
+export type Assets = {
+  credit: number;
+  label: string;
+  description: string;
+  residence: string;
+  travel: string;
+  era: string;
+  currency: string;
+  cash: number | string | null;
+  assets: number | string | null;
+  spending: number | string | null;
+  assetDescription: string;
+  custom: boolean;
 };
 export type Message = {
   id: string;
