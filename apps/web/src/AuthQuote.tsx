@@ -4,6 +4,7 @@ import { api } from './api';
 type Quote={id:string;text:string;author:string};
 type QuoteCatalog={items:Quote[];rotation:{intervalMs:number;transitionMs:number;effect:string}};
 const fallback:Quote={id:'agency-05',text:'稳定，是一切美好事物的基石。',author:'哈兰·三角'};
+const fallbackCatalog:QuoteCatalog={items:[fallback],rotation:{intervalMs:8000,transitionMs:700,effect:'scramble'}};
 const glyphs=Array.from('△▲◇▧░▒01アイウエオカキクケコABCDEFGHJKLMNPRSTUVWXYZ');
 function scrambled(text:string,progress:number){
   const chars=Array.from(text);const revealed=Math.floor(chars.length*progress);
@@ -11,15 +12,24 @@ function scrambled(text:string,progress:number){
 }
 
 export function AuthQuote(){
-  const [catalog,setCatalog]=useState<QuoteCatalog|null>(null);const [quote,setQuote]=useState<Quote|null>(null);
-  const [display,setDisplay]=useState({text:'',author:''});const [changing,setChanging]=useState(false);
+  const [catalog,setCatalog]=useState<QuoteCatalog>(fallbackCatalog);const [quote,setQuote]=useState<Quote>(fallback);
+  const [display,setDisplay]=useState({text:fallback.text,author:fallback.author});const [changing,setChanging]=useState(false);
   const frame=useRef<number|null>(null);
   useEffect(()=>{
-    const controller=new AbortController();let live=true;
-    api<QuoteCatalog>('/auth/quotes',{signal:controller.signal}).then(data=>{
-      if(live)setCatalog(data.items.length?data:{items:[fallback],rotation:{intervalMs:8000,transitionMs:700,effect:'scramble'}});
-    }).catch(()=>{if(live)setCatalog({items:[fallback],rotation:{intervalMs:8000,transitionMs:700,effect:'scramble'}});});
-    return()=>{live=false;controller.abort();};
+    let live=true;let controller:AbortController|undefined;
+    let timeout:ReturnType<typeof setTimeout>|undefined;let retry:ReturnType<typeof setTimeout>|undefined;
+    const load=async(attempt:number)=>{
+      controller=new AbortController();
+      timeout=setTimeout(()=>controller?.abort(),8000);
+      try{
+        const data=await api<QuoteCatalog>('/auth/quotes',{signal:controller.signal});
+        if(live&&data.items.length)setCatalog(data);
+      }catch{
+        if(live&&attempt<3)retry=setTimeout(()=>void load(attempt+1),1500);
+      }finally{clearTimeout(timeout);}
+    };
+    void load(1);
+    return()=>{live=false;clearTimeout(timeout);clearTimeout(retry);controller?.abort();};
   },[]);
   useEffect(()=>{
     if(!catalog)return;
