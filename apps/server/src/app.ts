@@ -20,6 +20,7 @@ import { registerQuotes } from './quotes.js';
 import { registerGrowth, rewardGrowth } from './growth.js';
 import { registerCoc7 } from './coc7/api.js';
 import { createInitialAbilities } from './initial-abilities.js';
+import { proxyTrust } from './proxy.js';
 import {
   ApiError, type AuthUser, type UserDoc, type MissionDoc, type CharacterDoc, type MessageDoc, type ReportDoc,
   makeCharacter, publicUser, publicDoc, publicCharacter, hashPassword, verifyPassword, tokenHash,
@@ -34,7 +35,7 @@ export type AppOptions={mongoUri?:string;dbName?:string;webOrigin?:string;logger
 
 export async function buildApp(options:AppOptions={}) {
   const initialAbilities=await createInitialAbilities();
-  const app=Fastify({logger:options.logger??true,bodyLimit:128*1024,trustProxy:false});
+  const app=Fastify({logger:options.logger??true,bodyLimit:128*1024,trustProxy:proxyTrust(process.env.TRUST_PROXY)});
   const client=new MongoClient(options.mongoUri??process.env.MONGODB_URI??'mongodb://127.0.0.1:27017/triangle_agency',{serverSelectionTimeoutMS:5000});
   await client.connect();
   const db=client.db(options.dbName);
