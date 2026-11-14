@@ -1,0 +1,344 @@
+import { useEffect, useRef, useState } from "react";
+import { Music2, Pause, Play, Plus, Volume2, X } from "lucide-react";
+import { ApiError, api, patch } from "../api";
+import { CocError, useCoc } from "./shared";
+import "./bgm.css";
+
+type Track = { id: string; songId: string; title: string };
+type MusicState = {
+  version: number;
+  tracks: Track[];
+  currentId: string | null;
+  playing: boolean;
+  loop: boolean;
+  position: number;
+  startedAt: string | null;
+  serverTime: string;
+  provider: string;
+  providerConfigured: boolean;
+};
+export function BgmPanel({
+  scenarioId,
+  keeper,
+  active,
+}: {
+  scenarioId: string;
+  keeper: boolean;
+  active: boolean;
+}) {
+  const {
+    data: music,
+    error: loadError,
+    refresh,
+  } = useCoc<MusicState>("/scenarios/" + scenarioId + "/music");
+  const [input, setInput] = useState(""),
+    [title, setTitle] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [audioError, setAudioError] = useState(""),
+    [joined, setJoined] = useState(false),
+    [volume, setVolume] = useState(0.35),
+    [notice, setNotice] = useState("");
+  const audio = useRef<HTMLAudioElement>(null),
+    currentSource = useRef(""),
+    localPlaying = useRef(false),
+    pending = useRef<{ signature: string; body: any } | null>(null),
+    clockOffset = useRef(0);
+  useEffect(() => {
+    const timer = setInterval(() => void refresh(), 4000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+  const track = music?.tracks.find((t) => t.id === music.currentId);
+  async function command(action: string, fields: Record<string, unknown> = {}) {
+    if (!music) return;
+    setBusy(true);
+    setError("");
+    const signature = JSON.stringify({ action, ...fields });
+    if (pending.current?.signature !== signature)
+      pending.current = {
+        signature,
+        body: {
+          version: music.version,
+          operationId: crypto.randomUUID(),
+          action,
+          ...fields,
+        },
+      };
+    try {
+      await patch(
+        "/coc7/scenarios/" + scenarioId + "/music",
+        pending.current.body,
+      );
+      pending.current = null;
+      if (action === "add") {
+        setInput("");
+        setTitle("");
+      }
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+      // A definitive version conflict did not apply this operation. A network
+      // failure remains retryable with its original UUID to avoid duplicates.
+      if (e instanceof ApiError && e.status === 409) pending.current = null;
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+  function expected(m: MusicState) {
+    const elapsed =
+      m.playing && m.startedAt
+        ? (Date.now() + clockOffset.current - new Date(m.startedAt).getTime()) /
+          1000
+        : 0;
+    return Math.max(0, m.position + elapsed);
+  }
+  useEffect(() => {
+    if (music)
+      clockOffset.current = new Date(music.serverTime).getTime() - Date.now();
+  }, [music?.serverTime]);
+  useEffect(() => {
+    if (audio.current) audio.current.volume = volume;
+  }, [volume]);
+  useEffect(() => {
+    const player = audio.current;
+    if (!player || !music) return;
+    let live = true;
+    player.loop = music.loop;
+    if (!joined || !active || !music.playing || !track) {
+      player.pause();
+      localPlaying.current = false;
+      return;
+    }
+    const play = () => {
+      const target = expected(music);
+      try {
+        if (Number.isFinite(player.duration) && player.duration > 0) {
+          const position = music.loop
+            ? target % player.duration
+            : Math.min(target, Math.max(0, player.duration - 0.1));
+          if (Math.abs(player.currentTime - position) > 2)
+            player.currentTime = position;
+        }
+      } catch {
+        /* A source may not yet have metadata. */
+      }
+      void player
+        .play()
+        .then(() => {
+          if (live) {
+            setAudioError("");
+            localPlaying.current = true;
+          }
+        })
+        .catch(() => {
+          if (live) {
+            localPlaying.current = false;
+            setAudioError("浏览器尚未允许播放，请点击播放器中的播放按钮。");
+          }
+        });
+    };
+    if (currentSource.current === track.id) {
+      play();
+      return;
+    }
+    player.pause();
+    setAudioError("");
+    setNotice("正在连接音乐来源…");
+    api<{ url: string }>(
+      "/coc7/scenarios/" + scenarioId + "/music/tracks/" + track.id + "/source",
+    )
+      .then((source) => {
+        if (!live) return;
+        currentSource.current = track.id;
+        player.src = source.url;
+        player.load();
+        setNotice("");
+        play();
+      })
+      .catch((e) => {
+        if (live) {
+          currentSource.current = "";
+          setNotice("");
+          setAudioError(e.message);
+        }
+      });
+    const loaded = () => {
+      if (live) play();
+    };
+    player.addEventListener("loadedmetadata", loaded);
+    return () => {
+      live = false;
+      player.removeEventListener("loadedmetadata", loaded);
+    };
+  }, [joined, active, track?.id, music?.playing, music?.version]);
+  useEffect(
+    () => () => {
+      audio.current?.pause();
+    },
+    [],
+  );
+  function leave() {
+    setJoined(false);
+    audio.current?.pause();
+    setAudioError("");
+  }
+  return (
+    <section className="abyss-panel abyss-bgm">
+      <small>ATMOSPHERE / NETEASE MUSIC</small>
+      <h3>
+        <Music2 size={18} />
+        调查背景音乐
+      </h3>
+      {music && (
+        <>
+          <p className="abyss-bgm-current">
+            {track?.title || "尚未选择音乐"}
+            <span>{active && music.playing ? "正在播放" : "已暂停"}</span>
+          </p>
+          {keeper && active && (
+            <>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void command("add", { input, title: title || undefined });
+                }}
+              >
+                <label>
+                  网易云歌曲链接或 ID
+                  <input
+                    aria-label="BGM歌曲链接或ID"
+                    maxLength={500}
+                    required
+                    value={input}
+                    onChange={(e) => {
+                      setInput(e.target.value);
+                      pending.current = null;
+                    }}
+                    placeholder="music.163.com/song?id=…"
+                  />
+                </label>
+                <label>
+                  曲目名称（可选）
+                  <input
+                    aria-label="BGM曲目名称"
+                    maxLength={100}
+                    value={title}
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      pending.current = null;
+                    }}
+                    placeholder="留空自动读取"
+                  />
+                </label>
+                <button type="submit" disabled={busy || !input.trim()}>
+                  <Plus size={14} />
+                  加入播放列表
+                </button>
+              </form>
+              <div className="abyss-bgm-controls">
+                <button
+                  disabled={busy || !track}
+                  onClick={() => void command(music.playing ? "pause" : "play")}
+                >
+                  {music.playing ? <Pause size={15} /> : <Play size={15} />}{" "}
+                  {music.playing ? "暂停音乐" : "播放音乐"}
+                </button>
+                <label className="abyss-check">
+                  <input
+                    type="checkbox"
+                    checked={music.loop}
+                    onChange={(e) =>
+                      void command("loop", { loop: e.target.checked })
+                    }
+                    disabled={busy}
+                  />
+                  单曲循环
+                </label>
+              </div>
+            </>
+          )}
+          {music.tracks.length > 0 && (
+            <ol className="abyss-bgm-tracks">
+              {music.tracks.map((t) => (
+                <li
+                  key={t.id}
+                  className={t.id === music.currentId ? "current" : ""}
+                >
+                  <button
+                    disabled={!keeper || !active || busy}
+                    onClick={() => void command("select", { trackId: t.id })}
+                  >
+                    {t.title}
+                  </button>
+                  {keeper && active && (
+                    <button
+                      aria-label={"移除BGM " + t.title}
+                      disabled={busy}
+                      onClick={() => void command("remove", { trackId: t.id })}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="abyss-bgm-listen">
+            {!joined ? (
+              <button
+                disabled={!track || !active}
+                onClick={() => {
+                  setJoined(true);
+                  setAudioError("");
+                }}
+              >
+                <Volume2 size={16} />
+                加入聆听
+              </button>
+            ) : (
+              <button onClick={leave}>关闭本机声音</button>
+            )}
+            <label>
+              本机音量
+              <input
+                type="range"
+                aria-label="BGM本机音量"
+                min={0}
+                max={1}
+                step={0.01}
+                value={volume}
+                onChange={(e) => setVolume(Number(e.target.value))}
+              />
+            </label>
+          </div>
+          <audio
+            ref={audio}
+            controls={joined && active && music.playing}
+            preload="none"
+            onPlay={() => {
+              if (!active || !music.playing) audio.current?.pause();
+              else setAudioError("");
+            }}
+            onError={() => {
+              if (joined)
+                setAudioError("该曲目当前无法播放，请更换公开可播放的音乐。");
+            }}
+            onEnded={() => {
+              if (!music.loop) setNotice("本首音乐已结束。");
+            }}
+          />
+          {notice && <p className="abyss-muted">{notice}</p>}
+          <CocError error={audioError} />
+          <p className="abyss-bgm-provider">
+            {music.providerConfigured
+              ? "音乐来源：自部署网易云 API Enhanced"
+              : "音乐来源：网易云公开外链"}
+            。每位参与者需点击加入聆听；音量仅影响本机。受限歌曲可能无法播放。
+          </p>
+        </>
+      )}
+      <CocError error={error || loadError} />
+    </section>
+  );
+}

@@ -15,7 +15,6 @@ import {
   derived,
   fullSkills,
   validateAllocation,
-  rollPercentile,
   text,
   type Stats,
   type Profile,
@@ -26,6 +25,13 @@ import { normalizedSheet, equippedWeapons, wealthView } from "./sheet.js";
 import { registerProgress } from "./progress.js";
 import { registerBackpack } from "./backpack.js";
 import { applyOccupationDefaults } from "./occupation.js";
+import { cardRollSchema, rollForCard } from "./card-roll.js";
+import {
+  registerWhispers,
+  whisperExportFilter,
+  whisperExportText,
+} from "./whisper.js";
+import { registerCocMusic } from "./music.js";
 
 export type Card = {
   _id: string;
@@ -65,7 +71,7 @@ export type Card = {
   createdAt: Date;
   updatedAt: Date;
 };
-type Scenario = {
+export type Scenario = {
   _id: string;
   keeperId: string;
   keeperName: string;
@@ -106,6 +112,8 @@ export type Message = {
   author: string;
   kind: "text" | "roll" | "image" | "system";
   content: string;
+  authorRole?: "gm" | "player";
+  presentation?: "bubble" | "narration";
   roll?: any;
   visibility?: "keeper" | "table";
   image?: { data: Buffer; mime: string };
@@ -397,11 +405,14 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       ...(s.keeperId === req.user.id ? { keeperNotes } : {}),
     };
   };
-  const messageView = (m: Message) => {
+  const messageView = (m: Message, s: Scenario) => {
     const { _id, image, ...rest } = m;
     return {
       id: _id,
       ...rest,
+      authorRole: m.authorRole ?? (m.userId === s.keeperId ? "gm" : "player"),
+      presentation:
+        m.presentation ?? (m.userId === s.keeperId ? "narration" : "bubble"),
       ...(image
         ? { imageUrl: `/coc7/scenarios/${m.scenarioId}/images/${_id}` }
         : {}),
@@ -427,11 +438,13 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       author: req.user.displayName,
       kind,
       content,
+      authorRole: req.user.role,
+      presentation: req.user.id === s.keeperId ? "narration" : "bubble",
       createdAt: new Date(),
       ...extra,
     };
     await messages.insertOne(m);
-    return messageView(m);
+    return messageView(m, s);
   };
   const writable = async (req: FastifyRequest) => {
     const s = await loadScenario(id(req));
@@ -1040,24 +1053,45 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       .toArray();
     return {
       data: {
-        items: list.slice(0, 100).reverse().map(messageView),
+        items: list
+          .slice(0, 100)
+          .reverse()
+          .map((m) => messageView(m, s)),
         hasMore: list.length > 100,
       },
     };
   });
   app.post("/api/v1/coc7/scenarios/:id/messages", async (req, reply) => {
     const s = await writable(req);
-    const b = z.object({ content: text(6000).min(1) }).parse(req.body);
-    return reply
-      .code(201)
-      .send({ data: await insertMessage(s, req, "text", b.content) });
+    const b = z
+      .object({
+        content: text(6000).min(1),
+        presentation: z.enum(["bubble", "narration"]).optional(),
+      })
+      .parse(req.body);
+    return reply.code(201).send({
+      data: await insertMessage(s, req, "text", b.content, {
+        presentation:
+          req.user.id === s.keeperId
+            ? (b.presentation ?? "narration")
+            : "bubble",
+      }),
+    });
   });
   app.post("/api/v1/coc7/scenarios/:id/images", async (req, reply) => {
     const s = await writable(req);
+    const q = z
+      .object({ presentation: z.enum(["bubble", "narration"]).optional() })
+      .parse(req.query);
     const part = await req.file({
       limits: { fileSize: 1024 * 1024, files: 1 },
     });
     if (!part) fail("COC_IMAGE", "请选择图片。", 400);
+    const formPresentation = (part.fields.presentation as any)?.value;
+    const presentation = z
+      .enum(["bubble", "narration"])
+      .optional()
+      .parse(formPresentation ?? q.presentation);
     const data = await part.toBuffer();
     if (part.file.truncated) fail("COC_IMAGE", "图片不能超过 1 MB。", 400);
     const mime = detectImage(data);
@@ -1065,6 +1099,8 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     return reply.code(201).send({
       data: await insertMessage(s, req, "image", "图片", {
         image: { data, mime },
+        presentation:
+          req.user.id === s.keeperId ? (presentation ?? "narration") : "bubble",
       }),
     });
   });
@@ -1075,7 +1111,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       roomAccess(s, req);
       const m = await messages.findOne({
         _id: (req.params as any).messageId,
-        scenarioId: s._id,
+        ...visibleMessages(s, req),
       });
       if (!m?.image) fail("COC_IMAGE", "图片不存在。", 404);
       return reply
@@ -1090,31 +1126,52 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     const list = await messages
       .find(visibleMessages(s, req))
       .sort({ createdAt: 1, _id: 1 })
-      .limit(20000)
+      .limit(20001)
       .toArray();
-    const body = list
-      .map(
-        (m) =>
-          `[${m.createdAt.toISOString()}] ${m.author}：${m.content}${m.roll ? "\n" + JSON.stringify(m.roll) : ""}${m.image ? " [图片保存在房间中]" : ""}`,
-      )
+    const privateList =
+      s.status === "completed"
+        ? await db
+            .collection<any>("coc7Whispers")
+            .find(
+              whisperExportFilter(
+                s._id,
+                req.user.id,
+                s.keeperId === req.user.id,
+              ),
+            )
+            .sort({ createdAt: 1, _id: 1 })
+            .limit(20001)
+            .toArray()
+        : [];
+    const combined = [
+      ...list.map((m) => ({
+        at: m.createdAt,
+        id: m._id,
+        body: `[${m.createdAt.toISOString()}] ${m.author}：${m.content}${m.roll ? "\n" + JSON.stringify(m.roll) : ""}${m.image ? " [图片保存在房间中]" : ""}`,
+      })),
+      ...privateList.map((m) => ({
+        at: m.createdAt,
+        id: m._id,
+        body: whisperExportText(m),
+      })),
+    ].sort(
+      (a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id),
+    );
+    const truncated = combined.length > 20000;
+    const body = combined
+      .slice(0, 20000)
+      .map((m) => m.body)
       .join("\n\n");
     return reply
       .type("text/plain; charset=utf-8")
       .header("Content-Disposition", `attachment; filename="coc7-${s._id}.txt"`)
-      .send(`${s.title}\nCall of Cthulhu 7 · 调查记录\n\n${body}`);
+      .send(
+        `${s.title}\nCall of Cthulhu 7 · 调查记录\n${s.status === "completed" ? "私聊范围：" + (s.keeperId === req.user.id ? "本剧本全部私聊" : "仅本人参与的私聊") : "调查尚未结束：本次导出不含私聊。"}\n\n${body}${truncated ? "\n\n[导出已截断：仅包含当前身份可见记录中最早的 20000 条。]" : ""}`,
+      );
   });
   app.post("/api/v1/coc7/scenarios/:id/rolls", async (req, reply) => {
     const s = await writable(req);
-    const b = z
-      .object({
-        characterId: z.uuid().optional(),
-        kind: z.enum(["skill", "attribute", "sanity", "luck"]),
-        key: text(50).default(""),
-        difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),
-        bonus: z.number().int().min(-2).max(2).default(0),
-        purpose: text(500).min(1),
-      })
-      .parse(req.body);
+    const b = cardRollSchema.parse(req.body);
     const participant =
       req.user.role === "gm"
         ? s.participants.find((p) => p.characterId === b.characterId)
@@ -1122,47 +1179,18 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     if (!participant) fail("COC_ROLL_CHARACTER", "请选择本剧本的调查员。", 400);
     const c = await cards.findOne({ _id: participant.characterId });
     if (!c) fail("COC_CARD", "调查员不存在。", 404);
-    let target: number, label: string;
-    if (b.kind === "attribute") {
-      if (!statKeys.includes(b.key as keyof Stats))
-        fail("COC_ROLL_KEY", "属性不存在。", 400);
-      target = c.stats[b.key as keyof Stats];
-      label = cocCatalog.statNames[b.key as keyof Stats];
-    } else if (b.kind === "skill") {
-      const skill = fullSkills(c.profile, c.stats, c.growth).find(
-        (sk: any) => sk.id === b.key,
-      );
-      if (!skill) fail("COC_ROLL_KEY", "技能不存在。", 400);
-      target = skill.value;
-      label = skill.name + (skill.specialty ? `（${skill.specialty}）` : "");
-    } else {
-      if (b.bonus || b.difficulty !== "regular")
-        fail(
-          "COC_SPECIAL_ROLL",
-          "理智和幸运使用普通百分骰，不使用奖励／惩罚骰。",
-          400,
-        );
-      target = b.kind === "sanity" ? c.resources.san : c.resources.luck;
-      label = b.kind === "sanity" ? "理智" : "幸运";
-    }
-    const roll = {
-      ...rollPercentile(target, b.difficulty, b.bonus),
-      kind: b.kind,
-      key: b.key,
-      characterId: c._id,
-      characterName: c.profile.name,
-      label,
-      purpose: b.purpose,
-    };
+    const roll = rollForCard(c, b);
     return reply.code(201).send({
       data: await insertMessage(
         s,
         req,
         "roll",
-        `${c.profile.name} · ${label}：${b.purpose}`,
+        `${c.profile.name} · ${roll.label}：${b.purpose}`,
         { roll },
       ),
     });
   });
+  await registerWhispers(app, db);
+  await registerCocMusic(app, db);
   await registerNpcs(app, db);
 }

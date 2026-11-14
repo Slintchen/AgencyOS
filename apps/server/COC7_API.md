@@ -59,11 +59,41 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 | GET `/scenarios/:id/room` | 本剧本守密人／参与者进入；守密人获全体卡，玩家仅本人卡 |
 | POST `/scenarios/:id/characters/:characterId/backpack` | 调查中的物品展示／使用及 KP 交付、遗失或损坏，见下文 |
 | GET `/scenarios/:id/messages?before=<消息ID>` | 最近 100 项正序，hasMore，支持向前分页 |
-| POST `/scenarios/:id/messages` | `{content}`，最多 6000 字，仅进行中可写 |
+| POST `/scenarios/:id/messages` | `{content,presentation?:'bubble'|'narration'}`，最多6000字，仅进行中可写；玩家固定气泡，KP默认叙事横框 |
 | POST `/scenarios/:id/rolls` | `{characterId?,kind:'skill'|'attribute'|'sanity'|'luck',key,difficulty:'regular'|'hard'|'extreme',bonus:-2..2,purpose}` |
-| POST `/scenarios/:id/images` | multipart 图片，最大 1 MB；验证 PNG/JPEG/GIF/WebP 文件头 |
+| POST `/scenarios/:id/images` | multipart图片，最大1MB；验证PNG/JPEG/GIF/WebP文件头；可附query `presentation`，权限同文字消息 |
 | GET `/scenarios/:id/images/:messageId` | 仅本房间成员读取保护图片 |
 | GET `/scenarios/:id/export` | 纯文本导出，含检定明细；最多 20000 条，图片保留引用说明 |
+
+### 调查私聊
+
+私聊保存在独立的 `coc7Whispers` 集合，已读游标保存在 `coc7WhisperReads`。只有本剧本的两名对话者能在页面/API读取该会话；KP在调查期间不能通过私聊API旁观玩家之间的对话。公共列表、分页游标、图片路径都不会返回私聊。招募期不可用，调查结束后双方仍可读，禁止新发文字或掷骰。
+
+| 方法及路径（同 `/scenarios/:id` 前缀） | 参数与返回 |
+| --- | --- |
+| GET `/whispers/peers` | 除本人外的本剧本KP与调查员，`[{userId,name,role,characterName?,unread}]` |
+| GET `/whispers/:peerId/messages?before=<UUID>` | 仅本人和该对象的消息，`{items,hasMore}`；每页100条 |
+| POST `/whispers/:peerId/messages` | `{content,operationId:UUID}`，私聊文字，最多6000字 |
+| POST `/whispers/:peerId/rolls` | 公共百分骰参数加 `operationId:UUID`；服务端读取保存卡，玩家只用本人，KP可选本次参与卡 |
+| POST `/whispers/:peerId/read` | `{messageId:UUID}`，只接受属于该会话的消息，已读位置只能前进 |
+
+私聊结果返回 `id,userId,senderId,recipientId,author,authorRole,kind,content,roll?,createdAt,presentation:'bubble',channel:'whisper'`。请求编号复用时不重复发消息或重掷；同编号换内容或对象返回409。私聊目前只提供文字与掷骰。
+
+**用户确认的导出权限**：调查未结束时导出不含私聊；调查结束后KP可导出全部私聊，玩家只能导出自己参与的私聊。私聊与公共记录按时间排列，逐条标明发送方与接收方，保留掷骰明细；NPC暗骰仍遵循原权限，不因私聊导出放宽。
+
+公共消息另有服务端确定的 `authorRole,presentation`；客户端不能冒充KP角色或以玩家身份发送叙事横框。历史消息按本剧本KP身份兼容显示，系统公告与掷骰卡保留原展示。
+
+### 背景音乐
+
+| 方法及路径（同 `/scenarios/:id` 前缀） | 行为 |
+| --- | --- |
+| GET `/music` | 本剧本成员读取 `{version,tracks,currentId,playing,loop,position,startedAt,serverTime,provider,providerConfigured}` |
+| PATCH `/music` | 本剧本KP `{version,operationId,action:'add'|'remove'|'select'|'play'|'pause'|'loop',input?,title?,trackId?,loop?}` |
+| GET `/music/tracks/:trackId/source` | 本剧本成员取得队列内歌曲的临时音源；不接受任意URL |
+
+`tracks` 为 `{id:UUID,songId,title}`，最多30首；input只接受网易云歌曲ID或官方歌曲链接。`coc7Music` 持久保存共享状态，UUID和版本防重复／覆盖；封存后只读且对外投影 `playing:false`。音量和加入聆听属于客户端本机设置，不会改变其他成员。浏览器要求用户主动加入后才播放。
+
+`COC7_NETEASE_API_URL` 可连接本机部署的 API Enhanced；只调用匿名歌曲信息和标准音源，不接收Cookie或会员解锁参数。未配置时明确使用网易云公开外链回退，不冒充开源API。音源仅允许网易云域名并升级HTTPS，受限、试听或空音源拒绝。部署和实测曲目见 [音乐说明](../../docs/coc7-music.md)。
 
 背包请求 `{version,operationId:UUID,action:'show'|'use'|'add'|'remove',slot:0..9,quantity?,consumable?,item?:{name,quantity,icon},reason?,lossKind?:'lost'|'damaged'}`。仅当前参与者本人或本剧本 KP 可以展示／使用；仅本剧本 KP 可增加、移除。使用必须明确是否消耗品及数量；非消耗品只记使用，消耗品扣减，减至零清空。add 必须填写 item 与原因，只能放空格或叠加同名同外观物品；remove 必须填数量、遗失／损坏与原因，不允许数量不足或覆盖其他物品。所有动作只接受进行中的调查，新动作在封存后拒绝；同UUID重试可取回已应用结果，不重复扣除或公告。变更与待发消息同卡原子保存，重启补投。展示、使用、获得、遗失、损坏均成为公开系统消息并可导出。
 

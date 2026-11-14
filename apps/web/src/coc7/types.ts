@@ -194,6 +194,8 @@ export type Message = {
   id: string;
   author: string;
   userId: string;
+  authorRole?: "gm" | "player";
+  presentation?: "bubble" | "narration";
   kind: string;
   content: string;
   createdAt: string;
