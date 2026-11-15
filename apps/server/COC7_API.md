@@ -1,5 +1,7 @@
 # 直面深渊 · CoC7 API
 
+新增自定义骰、燃运、撤回、NPC 发言和战斗轮的完整公开接口，见 [CoC7 调查功能说明](../../docs/coc7-play.zh-CN.md)与 [OpenAPI](../../contracts/openapi-v1.json)。
+
 前缀 `/api/v1/coc7`。共享现有 Bearer 登录凭证，成功 `{data:...}`，错误 `{error:{code,message}}`。注册不能获得 GM。集合独立：`coc7Characters`、`coc7Scenarios`、`coc7Messages`、`coc7GenerationBatches`、`coc7ImportPreviews`、`coc7Npcs`。本模块不读写 TA 角色、任务与资源。
 
 ## 人物卡

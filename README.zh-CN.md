@@ -33,6 +33,8 @@ Web默认 **http://localhost:5173**，API默认 **http://127.0.0.1:3001/api/v1**
 
 音乐是可选服务，见[音乐部署](docs/coc7-music.md)。`npm run dev` 不会启动该独立服务。守密人可选择[用本人的网易云Cookie登录](docs/music-cookie.zh-CN.md)，按账号权限请求完整音源，包括具备授权的VIP歌曲；保存凭证需配置服务端加密密钥，Cookie不会发送给玩家。未部署音乐服务时应取消 `COC7_NETEASE_API_URL` 配置，已标注的公开外链回退不保证所有曲目可播。
 
+自定义骰、燃运、撤回、NPC 发言和战斗轮见 [CoC7 调查功能说明](docs/coc7-play.zh-CN.md)。
+
 ## 文档
 
 | 文档 | English | 简体中文 |
