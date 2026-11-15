@@ -2,11 +2,11 @@
 
 [English](client-development.md) | **简体中文** · [开发指南](development.zh-CN.md) · [可运行示例](../examples/client/README.zh-CN.md)
 
-可以开发Web、桌面或命令行客户端，连接既有服务端，无需数据库凭据或整本规则书。本文针对当前 `/api/v1`，不承诺通用TRPG SDK或每个接口都具备完整生成式Schema。
+可以开发Web、桌面或命令行客户端，连接既有服务端，无需数据库凭据或整本规则书。本文针对当前 `/api/v1`，不是通用 TRPG SDK；完整版本化字段契约见 `contracts/openapi-v1.json`。
 
 ## 1. 连接与响应
 
-API基址应可配置，例如本机 `http://127.0.0.1:3001/api/v1`，正式部署使用HTTPS。先请求 `GET /health`，再查看 `GET /openapi.json`。后者是路由目录和部分字段结构；完整字段参考 [TA接口](../apps/server/API.md)、[CoC接口](../apps/server/COC7_API.md) 和所属服务端模块。
+API基址应可配置，例如本机 `http://127.0.0.1:3001/api/v1`，正式部署使用HTTPS。先请求 `GET /health`，再查看 `GET /openapi.json`。后者包含完整字段、错误、文件类型及事件扩展；补充说明参考 [TA接口](../apps/server/API.md)、[CoC接口](../apps/server/COC7_API.md) 和所属服务端模块。
 
 普通成功响应为 `{data: value}`；错误为 `{error:{code,message,details?}}`，校验详情包含字段路径。201也是成功，204没有响应体。导出和媒体接口返回文件文本／字节，不能一律按JSON信封解包。
 
@@ -138,3 +138,7 @@ BGM走GET／PATCH `/coc7/scenarios/:id/music`；KP修改带版本状态，玩家
 ## 接入验收
 
 至少测试玩家、KP和局外人，会话过期，旧版本冲突，重连，重复请求，账号／私聊对象切换，上传失败，受限文档，完成后的私聊导出和结束后停乐。不能把私聊响应混入公共缓存。服务端保持权威，重要变更保留用户可读原因。已有覆盖见[验收记录](coc7-verification.md)。
+
+## 官方与第三方客户端平等接入
+
+参见[版本兼容约定](api-compatibility.zh-CN.md)和[接口变更日志](api-changelog.zh-CN.md)。跨语言完整流程：[PowerShell 7 示例](../examples/powershell/README.zh-CN.md)，运行 `npm run verify:independent-client` 自动在隔离库验证；`npm run verify:csharp-client` 验证[原生 C# Core](../apps/windows/README.zh-CN.md)及真实 Socket.IO，两者均不借用官方前端代码。

@@ -1,3 +1,4 @@
+import {completeContract} from './contract.js';
 import { z } from 'zod';
 import { sendMailSchema } from './mail.js';
 import { announcementSchema } from './announcements.js';
@@ -119,8 +120,8 @@ for(const entry of entries){
   if(entry.path==='/media/{id}'&&entry.method==='get')operation.responses={'200':{description:'图片字节流',content:{'image/png':{schema:{type:'string',format:'binary'}},'image/jpeg':{schema:{type:'string',format:'binary'}},'image/webp':{schema:{type:'string',format:'binary'}},'image/gif':{schema:{type:'string',format:'binary'}}}},'403':{$ref:'#/components/responses/Error'}};
   (paths[entry.path]??={})[entry.method]=operation;
 }
-export const openapi={
+export const openapi=completeContract({
   openapi:'3.1.0',info:{title:'三角机构 AgencyOS API',version:'0.1.0',description:'三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。'},servers:[{url:'/api/v1'}],
   components:{securitySchemes:{bearerAuth:{type:'http',scheme:'bearer',description:'登录取得的 opaque token，仅哈希存于数据库。'}},schemas:{SuccessEnvelope:{type:'object',required:['data'],properties:{data:{}}},ErrorEnvelope:{type:'object',required:['error'],properties:{error:{type:'object',required:['code','message'],properties:{code:{type:'string'},message:{type:'string'},details:{type:'array',items:{type:'object'}}}}}}},responses:{Error:{description:'请求、认证、权限或状态冲突错误',content:{'application/json':{schema:{$ref:'#/components/schemas/ErrorEnvelope'}}}}}},paths,
   'x-socket-io':{path:'/socket.io',authentication:'auth: { token }',clientEvents:{'room:join':'{roomId}, ack -> {ok,error?}','room:leave':'{roomId}'},serverEvents:{'message:created':'Message','message:updated':'Message with committed QA adjustments','mission:updated':'Mission; no GM notes or personal reports'}}
-};
+});

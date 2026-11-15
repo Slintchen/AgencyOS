@@ -4,10 +4,23 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
-  "workspaces": ["apps/server", "apps/web"],
-  "engines": { "node": ">=22.0.0" },
-  "overrides": { "exceljs": { "uuid": "^11.1.1" } },
+  "workspaces": [
+    "apps/server",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1"
+    }
+  },
   "scripts": {
+    "desktop": "pwsh -NoProfile -File scripts/windows-client.ps1 run",
+    "desktop:package": "pwsh -NoProfile -File scripts/windows-client.ps1 publish",
+    "desktop:test": "pwsh -NoProfile -File scripts/windows-client.ps1 test",
+    "verify:csharp-client": "npm run build --workspace @triangle/server && node scripts/verify-native-client.mjs",
     "dev": "node scripts/dev.mjs",
     "dev:server": "npm run dev --workspace @triangle/server",
     "dev:web": "npm run dev --workspace @triangle-agency/web",
@@ -21,6 +34,14 @@
     "db:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mongodb.ps1 start",
     "db:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mongodb.ps1 stop",
     "db:status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mongodb.ps1 status",
-    "kb:validate": "node scripts/kb.mjs validate"
+    "kb:validate": "node scripts/kb.mjs validate",
+    "test:contract": "node scripts/test-contract.mjs",
+    "verify:independent-client": "npm run build --workspace @triangle/server && node scripts/verify-independent-client.mjs",
+    "api:export": "npm run build --workspace @triangle/server && node scripts/export-contract.mjs",
+    "api:check": "npm run build --workspace @triangle/server && node scripts/export-contract.mjs --check"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
   }
 }

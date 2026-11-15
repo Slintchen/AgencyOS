@@ -1,0 +1,27 @@
+# Independent PowerShell 7 client
+
+**English** | [简体中文](README.zh-CN.md)
+
+`AgencyClient.ps1` implements HTTP/JSON, opaque bearer login/logout, errors and binary/text downloads using PowerShell 7 and .NET `HttpClient`. It imports no JavaScript, frontend code or database library. Install PowerShell 7 on Windows, macOS or Linux; the validated environment is Windows PowerShell 7.6.9.
+
+```powershell
+. ./examples/powershell/AgencyClient.ps1
+$client = New-AgencyClient 'https://your-server.example/api/v1'
+$protocol = Invoke-AgencyRequest $client GET '/protocol'
+$password = Read-Host 'Password' -MaskInput
+try {
+  $user = Connect-Agency $client 'you@example.com' $password
+  $cards = Invoke-AgencyRequest $client GET '/coc7/characters'
+} finally {
+  Disconnect-Agency $client
+  Remove-Variable password
+}
+```
+
+Keep the client object and password out of logs. Add platform-protected persistence if needed; this example stores no credentials on disk and performs no automatic retries. Socket.IO events require a compatible library/protocol implementation; the example deliberately uses the documented REST history and polling, not a pretend WebSocket connection.
+
+`workflow.ps1` runs real player and GM workflows for both rule modules, including custom weapon creation, review, dice, private chat and exports. It **creates data**. Use `npm run verify:independent-client` to provide a disposable server/database and temporary accounts automatically. The fixture drops only its randomly named test database afterward. It never uses the public production service. To use the script with your own isolated server, supply `AGENCY_API_BASE`, `AGENCY_GM_EMAIL`, `AGENCY_GM_PASSWORD`, `AGENCY_PLAYER_EMAIL`, `AGENCY_PLAYER_PASSWORD`; the player email must be new. Do not place credentials in arguments or commit them.
+
+The workflow contains no imports from `apps/web`, `apps/desktop` or the JS example. Node is used only by the fixture to launch the test server and create the server-side GM, as required by the platform's admin policy. All six requested stages—login, character, enrollment, chat, dice, ending—are performed by PowerShell over HTTP. Messages/files are checked through the receiving account and final exports. No Node runtime is required by `AgencyClient.ps1` itself.
+
+Original example code is licensed GPL-3.0-or-later. Protocol interoperability does not require using this sample implementation.

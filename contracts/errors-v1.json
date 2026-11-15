@@ -1,0 +1,785 @@
+{
+  "contractVersion": "1.1.0",
+  "errors": [
+    {
+      "code": "ABILITY_NOT_FOUND",
+      "status": 400,
+      "message": "该能力不在您当前的角色卡中，或能力编号重复。请刷新能力列表。"
+    },
+    {
+      "code": "ABILITY_NOT_READY",
+      "status": 409,
+      "message": "该能力尚未填写名称或有效素质，请先完善角色卡。"
+    },
+    {
+      "code": "ABILITY_QUALITY_CHANGED",
+      "status": 409,
+      "message": "该能力的相关素质已变化，请刷新能力列表。"
+    },
+    {
+      "code": "ANNOUNCEMENT_CONFLICT",
+      "status": 409,
+      "message": "该发布请求已用于其他公告。"
+    },
+    {
+      "code": "ANNOUNCEMENT_NOT_FOUND",
+      "status": 404,
+      "message": "未找到需要确认的重要公告。"
+    },
+    {
+      "code": "ANOMALY_ABILITIES_REQUIRED",
+      "status": 409,
+      "message": "切换已有异常共鸣时，请确认并同时提交替换后的能力列表。"
+    },
+    {
+      "code": "ARCHIVE_NOT_FOUND",
+      "status": 404,
+      "message": "未找到档案，或当前账号没有阅读权限。"
+    },
+    {
+      "code": "CANNOT_COMPLETE",
+      "status": 409,
+      "message": "任务未在外勤中，或有改骰正在处理。请刷新后重试。"
+    },
+    {
+      "code": "CANNOT_FINALIZE",
+      "status": 409,
+      "message": "请先结束任务并收齐报告。"
+    },
+    {
+      "code": "CANNOT_START",
+      "status": 409,
+      "message": "请至少招募一名特工，且任务必须处于待开始状态。"
+    },
+    {
+      "code": "CAPACITY_TOO_LOW",
+      "status": 409,
+      "message": "人数上限不能小于已领取人数。"
+    },
+    {
+      "code": "CHAOS_LOCKED",
+      "status": 409,
+      "message": "外勤已结束，或有改骰正在处理。请刷新后重试。"
+    },
+    {
+      "code": "CHARACTER_FORBIDDEN",
+      "status": 403,
+      "message": "不能修改其他特工的档案。"
+    },
+    {
+      "code": "CHARACTER_NOT_FOUND",
+      "status": 404,
+      "message": "未找到特工档案。"
+    },
+    {
+      "code": "COC_BACKPACK_ACCESS",
+      "status": 403,
+      "message": "只有本次调查的守密人或该调查员本人可以操作背包。"
+    },
+    {
+      "code": "COC_BACKPACK_CAP",
+      "status": 400,
+      "message": "物品数量超过上限。"
+    },
+    {
+      "code": "COC_BACKPACK_CLOSED",
+      "status": 409,
+      "message": "仅在调查进行中可以展示、使用或调整背包物品。"
+    },
+    {
+      "code": "COC_BACKPACK_EMPTY",
+      "status": 404,
+      "message": "该物品槽为空。"
+    },
+    {
+      "code": "COC_BACKPACK_OCCUPIED",
+      "status": 409,
+      "message": "该槽位已有其他物品，请选择空槽位。"
+    },
+    {
+      "code": "COC_BACKPACK_QUANTITY",
+      "status": 409,
+      "message": "背包中的物品数量不足，请刷新后重试。"
+    },
+    {
+      "code": "COC_BATCH",
+      "status": 409,
+      "message": "生成记录已过期，请重新生成五组属性。"
+    },
+    {
+      "code": "COC_BATCH_OUTDATED",
+      "status": 409,
+      "message": "生成规则已更新，请重新生成五组属性。已有角色卡不会被改写。"
+    },
+    {
+      "code": "COC_CAPACITY",
+      "status": 409,
+      "message": "人数上限不能低于当前报名人数。"
+    },
+    {
+      "code": "COC_CARD",
+      "status": 404,
+      "message": "调查员不存在。"
+    },
+    {
+      "code": "COC_CARD_INELIGIBLE",
+      "status": 409,
+      "message": "报名调查员已失效，请重新处理报名。"
+    },
+    {
+      "code": "COC_CARD_LOCKED",
+      "status": 409,
+      "message": "该调查员已报名剧本，至调查结束前无法在局外修改资料。请在调查中操作背包，或由守密人修改。"
+    },
+    {
+      "code": "COC_CREDIT",
+      "status": 400,
+      "message": "信用评级只能使用职业点。"
+    },
+    {
+      "code": "COC_CURSOR",
+      "status": 400,
+      "message": "私聊记录游标无效。"
+    },
+    {
+      "code": "COC_END",
+      "status": 409,
+      "message": "仅进行中的剧本可以结束。"
+    },
+    {
+      "code": "COC_EXISTING_CARD",
+      "status": 409,
+      "message": "新规则与已报名调查员不兼容，请先处理报名。"
+    },
+    {
+      "code": "COC_GROWTH",
+      "status": 400,
+      "message": "新建调查员不能自行添加成长。"
+    },
+    {
+      "code": "COC_GROWTH_AMOUNT",
+      "status": 400,
+      "message": "请填写增加点数。"
+    },
+    {
+      "code": "COC_GROWTH_CAP",
+      "status": 400,
+      "message": "本次成长超出该技能支持的范围。"
+    },
+    {
+      "code": "COC_GROWTH_CHECK",
+      "status": 400,
+      "message": "信用评级／克苏鲁神话不能做成长检定；其他技能须由 KP 确认本次成长机会。"
+    },
+    {
+      "code": "COC_GROWTH_SKILL",
+      "status": 400,
+      "message": "请选择该调查员已有的技能。"
+    },
+    {
+      "code": "COC_IMAGE",
+      "status": 404,
+      "message": "图片不存在。"
+    },
+    {
+      "code": "COC_IMPORT_EXPIRED",
+      "status": 409,
+      "message": "导入预览已过期，请重新上传。"
+    },
+    {
+      "code": "COC_IMPORT_RESOURCES",
+      "status": 400,
+      "message": "表格当前 HP、MP 或理智超过属性对应的上限，请在表格中更正。"
+    },
+    {
+      "code": "COC_IMPORT_SKILLS",
+      "status": 409,
+      "message": "导入技能请由守密人核对，重新上传表格更新。"
+    },
+    {
+      "code": "COC_JOIN_CONFLICT",
+      "status": 409,
+      "message": "报名未完成：可能已经报名、名额已满或剧本信息已变化，请刷新。"
+    },
+    {
+      "code": "COC_KEEPER",
+      "status": 403,
+      "message": "此操作仅限守密人。"
+    },
+    {
+      "code": "COC_MUSIC_ACCESS",
+      "status": 403,
+      "message": "仅本次调查的参与者可以查看背景音乐。"
+    },
+    {
+      "code": "COC_MUSIC_ACCOUNT_CHANGED",
+      "status": 409,
+      "message": "网易云登录已变化，请重新连接音源。"
+    },
+    {
+      "code": "COC_MUSIC_CAP",
+      "status": 400,
+      "message": "每次调查最多添加30首音乐。"
+    },
+    {
+      "code": "COC_MUSIC_CLOSED",
+      "status": 409,
+      "message": "调查已结束，音乐列表仅供查看。"
+    },
+    {
+      "code": "COC_MUSIC_DUPLICATE",
+      "status": 409,
+      "message": "该歌曲已在本次调查的播放列表中。"
+    },
+    {
+      "code": "COC_MUSIC_ID",
+      "status": 400,
+      "message": "请输入网易云歌曲链接或数字歌曲 ID。"
+    },
+    {
+      "code": "COC_MUSIC_LOGIN_CONFIG",
+      "status": 503,
+      "message": "Cookie登录需要HTTPS或本机音乐服务。"
+    },
+    {
+      "code": "COC_MUSIC_LOGIN_EXPIRED",
+      "status": 409,
+      "message": "守密人的网易云登录已失效，请重新登录。"
+    },
+    {
+      "code": "COC_MUSIC_LOOP",
+      "status": 400,
+      "message": "请选择是否循环。"
+    },
+    {
+      "code": "COC_MUSIC_PROVIDER",
+      "status": 503,
+      "message": "音乐服务暂时不可用，请稍后重试。"
+    },
+    {
+      "code": "COC_MUSIC_TRACK",
+      "status": 404,
+      "message": "歌曲不存在。"
+    },
+    {
+      "code": "COC_MUSIC_UNAVAILABLE",
+      "status": 503,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_MYTHOS",
+      "status": 400,
+      "message": "初始克苏鲁神话不能通过职业或兴趣点购买。"
+    },
+    {
+      "code": "COC_NOT_STARTED",
+      "status": 409,
+      "message": "守密人尚未开场。"
+    },
+    {
+      "code": "COC_NPC",
+      "status": 404,
+      "message": "NPC 不存在。"
+    },
+    {
+      "code": "COC_NPC_DAMAGE",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_NPC_IMAGE",
+      "status": 400,
+      "message": "请上传 4 MB 以内的 PNG 或 JPEG 图片。"
+    },
+    {
+      "code": "COC_NPC_INCOMPLETE",
+      "status": 400,
+      "message": "该 NPC 尚未填写这个数值，请补全后检定。"
+    },
+    {
+      "code": "COC_NPC_OCR_EMPTY",
+      "status": 400,
+      "message": "未识别到文字，请裁剪清晰的 NPC 属性区，或使用粘贴文本导入。"
+    },
+    {
+      "code": "COC_NPC_STALE",
+      "status": 409,
+      "message": "NPC 不存在或已更新，请刷新后重试。"
+    },
+    {
+      "code": "COC_NPC_WEAPON",
+      "status": 400,
+      "message": "请选择 NPC 的武器。"
+    },
+    {
+      "code": "COC_OCCUPATION",
+      "status": 400,
+      "message": "请选择职业。"
+    },
+    {
+      "code": "COC_OCCUPATION_EXTRA",
+      "status": 400,
+      "message": "本职技能超出职业的分组选项或额外任选名额。"
+    },
+    {
+      "code": "COC_OCCUPATION_FIXED",
+      "status": 400,
+      "message": "该职业的固定技能与专长不能取消或替换。"
+    },
+    {
+      "code": "COC_OCCUPATION_SKILL",
+      "status": 400,
+      "message": "职业点只能用于选定的本职技能及信用评级。"
+    },
+    {
+      "code": "COC_OCCUPATION_SPECIALTY",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_OCR_FAILED",
+      "status": 503,
+      "message": "本机文字识别未能完成。请裁剪清晰的 NPC 区块（最长边不超过 2600 像素），或改用粘贴文本导入。"
+    },
+    {
+      "code": "COC_OCR_UNAVAILABLE",
+      "status": 503,
+      "message": "本机未配置离线 OCR，请使用粘贴文本导入。"
+    },
+    {
+      "code": "COC_OPERATION_CONFLICT",
+      "status": 409,
+      "message": "同一操作编号不能用于不同的私聊消息。"
+    },
+    {
+      "code": "COC_PLAYER",
+      "status": 403,
+      "message": "守密人通过开场进入房间，无需报名。"
+    },
+    {
+      "code": "COC_PROGRESS_ROOM",
+      "status": 403,
+      "message": "只有本剧本守密人可以更新当前参与者。"
+    },
+    {
+      "code": "COC_RESOURCE_CAP",
+      "status": 400,
+      "message": "状态数值超过该调查员的上限。"
+    },
+    {
+      "code": "COC_REVIEW_CLOSED",
+      "status": 409,
+      "message": "仅招募期间可以审核角色卡。"
+    },
+    {
+      "code": "COC_REVIEW_MEMBER",
+      "status": 404,
+      "message": "该玩家或角色卡已退出本剧本。"
+    },
+    {
+      "code": "COC_REVIEW_NOTE",
+      "status": 400,
+      "message": "请填写需要修改的内容。"
+    },
+    {
+      "code": "COC_REVIEW_REQUIRED",
+      "status": 409,
+      "message": "所有参与者的当前版本角色卡均须通过审核。"
+    },
+    {
+      "code": "COC_REVIEW_STALE",
+      "status": 409,
+      "message": "审核后角色卡已变化，请重新审核。"
+    },
+    {
+      "code": "COC_ROLL_CHARACTER",
+      "status": 400,
+      "message": "请选择本剧本的调查员。"
+    },
+    {
+      "code": "COC_ROLL_KEY",
+      "status": 400,
+      "message": "技能不存在。"
+    },
+    {
+      "code": "COC_ROOM",
+      "status": 403,
+      "message": "仅本剧本参与者可以进入房间。"
+    },
+    {
+      "code": "COC_ROOM_CLOSED",
+      "status": 409,
+      "message": "调查已经结束，私聊记录仅供查看。"
+    },
+    {
+      "code": "COC_SCENARIO",
+      "status": 404,
+      "message": "调查不存在。"
+    },
+    {
+      "code": "COC_SKILL_BASE",
+      "status": 400,
+      "message": "初始技能值由系统计算。"
+    },
+    {
+      "code": "COC_SKILL_BUDGET",
+      "status": 400,
+      "message": "职业或兴趣技能点超过可用额度。"
+    },
+    {
+      "code": "COC_SKILL_CAP",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_SKILLS",
+      "status": 400,
+      "message": "不支持该技能，请在现有专长栏中选择。"
+    },
+    {
+      "code": "COC_SPECIAL_ROLL",
+      "status": 400,
+      "message": "理智只使用无奖励／惩罚骰的普通检定。"
+    },
+    {
+      "code": "COC_STALE",
+      "status": 409,
+      "message": "档案已更新或正在开场，请刷新后重试。"
+    },
+    {
+      "code": "COC_START",
+      "status": 409,
+      "message": "需要至少一名参与者，且剧本尚未开场。"
+    },
+    {
+      "code": "COC_STARTED",
+      "status": 409,
+      "message": "开场后不能自行离场。"
+    },
+    {
+      "code": "COC_STATS",
+      "status": 400,
+      "message": "请填写购点属性。"
+    },
+    {
+      "code": "COC_WEAPON_SKILL",
+      "status": 400,
+      "message": "武器所选技能与类型不符，请重新选择对应技能。"
+    },
+    {
+      "code": "COC_WHISPER_ACCESS",
+      "status": 403,
+      "message": "只有本次调查的参与者可以使用私聊。"
+    },
+    {
+      "code": "COC_WHISPER_MESSAGE",
+      "status": 404,
+      "message": "私聊记录不存在。"
+    },
+    {
+      "code": "COC_WHISPER_PEER",
+      "status": 404,
+      "message": "请选择本次调查中另一位调查员或守密人。"
+    },
+    {
+      "code": "COC_XLSX",
+      "status": 400,
+      "message": "无法读取表格，请用 Excel 或 WPS 保存为 .xlsx 后重试。"
+    },
+    {
+      "code": "COC_XLSX_CACHE",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_XLSX_SKILL",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_XLSX_TEMPLATE",
+      "status": 400,
+      "message": "人物卡布局与 v1.9.5 模板不一致。"
+    },
+    {
+      "code": "COC_XLSX_VALUE",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "DIE_ALREADY_THREE",
+      "status": 409,
+      "message": "这枚骰子已经是 3。"
+    },
+    {
+      "code": "DOCUMENT_LOCKED",
+      "status": 403,
+      "message": "该文档尚未解锁。请按成长轨道或由总经理核定的授权阅读。"
+    },
+    {
+      "code": "DOCUMENT_NOT_FOUND",
+      "status": 404,
+      "message": "未找到该文档。"
+    },
+    {
+      "code": "DUPLICATE",
+      "status": null,
+      "message": "See error.message and validation details; do not infer success from an unknown code."
+    },
+    {
+      "code": "GM_FIELDS",
+      "status": 403,
+      "message": "嘉奖、处分、成长轨道和职级由总经理核定。"
+    },
+    {
+      "code": "GM_REQUIRED",
+      "status": 403,
+      "message": "需要总经理权限。"
+    },
+    {
+      "code": "IMAGE_REQUIRED",
+      "status": 400,
+      "message": "请选择图片文件。"
+    },
+    {
+      "code": "IMAGE_TOO_LARGE",
+      "status": 413,
+      "message": "图片最大 8MB。"
+    },
+    {
+      "code": "INSUFFICIENT_QA",
+      "status": 409,
+      "message": "该素质没有足够的 QA。"
+    },
+    {
+      "code": "INTERNAL_ERROR",
+      "status": null,
+      "message": "See error.message and validation details; do not infer success from an unknown code."
+    },
+    {
+      "code": "INVALID_ANOMALY",
+      "status": 400,
+      "message": "请选择规则书中的异常共鸣。"
+    },
+    {
+      "code": "INVALID_AWARDS",
+      "status": 400,
+      "message": "奖励调整必须对应本次任务的不同参与特工。"
+    },
+    {
+      "code": "INVALID_CREDENTIALS",
+      "status": 401,
+      "message": "邮箱、密码或登录入口不匹配。"
+    },
+    {
+      "code": "INVALID_CURSOR",
+      "status": 400,
+      "message": "消息游标不正确。"
+    },
+    {
+      "code": "INVALID_DOCUMENT_CODE",
+      "status": 400,
+      "message": "授权列表包含不存在的文档代码。"
+    },
+    {
+      "code": "INVALID_MEDIA",
+      "status": 400,
+      "message": "图片不存在或不属于此任务。"
+    },
+    {
+      "code": "INVALID_PLAYER",
+      "status": 400,
+      "message": "玩家编号不正确。"
+    },
+    {
+      "code": "INVALID_PORTRAIT",
+      "status": 400,
+      "message": "请选择该特工已上传的立绘。"
+    },
+    {
+      "code": "INVALID_RECIPIENTS",
+      "status": 400,
+      "message": "收件人不存在，或尚无可接收邮件的员工。"
+    },
+    {
+      "code": "MAIL_NOT_FOUND",
+      "status": 404,
+      "message": "未找到您收到的邮件。"
+    },
+    {
+      "code": "MAIL_OPERATION_CONFLICT",
+      "status": 409,
+      "message": "发送请求已用于另一封邮件，请重新撰写。"
+    },
+    {
+      "code": "MEDIA_FORBIDDEN",
+      "status": 403,
+      "message": "无权读取此立绘。"
+    },
+    {
+      "code": "MEDIA_NOT_FOUND",
+      "status": 404,
+      "message": "未找到图片。"
+    },
+    {
+      "code": "MISSION_CHANGED",
+      "status": 409,
+      "message": "任务状态或人数已变化，请刷新。"
+    },
+    {
+      "code": "MISSION_LOCKED",
+      "status": 409,
+      "message": "任务开始后不能退出。"
+    },
+    {
+      "code": "MISSION_NOT_FOUND",
+      "status": 404,
+      "message": "未找到任务。"
+    },
+    {
+      "code": "MISSION_UNAVAILABLE",
+      "status": 409,
+      "message": "任务已满员或已经开始。"
+    },
+    {
+      "code": "NO_TIME_BUDGET",
+      "status": 409,
+      "message": "总经理尚未分配可花的幕间时间。"
+    },
+    {
+      "code": "OPERATION_CONFLICT",
+      "status": 409,
+      "message": "该操作编号已用于另一份文档。"
+    },
+    {
+      "code": "PARTICIPANT_MISSING",
+      "status": 409,
+      "message": "参与者档案缺失，请联系管理员。"
+    },
+    {
+      "code": "PEEK_COUNT_CHANGED",
+      "status": 409,
+      "message": "档案状态已更新，请重试调阅。"
+    },
+    {
+      "code": "PENALTY_LIMIT",
+      "status": 409,
+      "message": "累计处分已超出可精确记录的范围，请联系总经理。"
+    },
+    {
+      "code": "PLAYER_NOT_FOUND",
+      "status": 404,
+      "message": "未找到特工。"
+    },
+    {
+      "code": "PLAYER_REQUIRED",
+      "status": 403,
+      "message": "总经理可直接预览文档。"
+    },
+    {
+      "code": "QA_GM_REQUIRED",
+      "status": 403,
+      "message": "初始 QA 总计必须为 9；入职后的资源变更由总经理核定。"
+    },
+    {
+      "code": "REPORT_LOCKED",
+      "status": 409,
+      "message": "报告尚未提交或任务已进入结算。"
+    },
+    {
+      "code": "REPORTS_CHANGED",
+      "status": 409,
+      "message": "报告在结算确认期间发生变化，请重新审核。"
+    },
+    {
+      "code": "REPORTS_PENDING",
+      "status": 409,
+      "message": "所有参与特工的报告需先通过审核。"
+    },
+    {
+      "code": "REQUEST_ERROR",
+      "status": null,
+      "message": "See error.message and validation details; do not infer success from an unknown code."
+    },
+    {
+      "code": "ROLL_CHANGED",
+      "status": 409,
+      "message": "外勤状态或混沌池已变化。请刷新后重试，若混沌已支出，请由总经理裁定。"
+    },
+    {
+      "code": "ROLL_FORBIDDEN",
+      "status": 403,
+      "message": "只能调整自己掷出的骰子。"
+    },
+    {
+      "code": "ROLL_NOT_ADJUSTABLE",
+      "status": 409,
+      "message": "此次掷骰不使用素质保证改骰。"
+    },
+    {
+      "code": "ROLL_NOT_FOUND",
+      "status": 404,
+      "message": "未找到这条掷骰记录。"
+    },
+    {
+      "code": "ROOM_FORBIDDEN",
+      "status": 403,
+      "message": "只有本次任务的特工和总经理能够进入外勤界面。"
+    },
+    {
+      "code": "ROOM_NOT_STARTED",
+      "status": 404,
+      "message": "任务尚未开始，外勤界面尚未创建。"
+    },
+    {
+      "code": "ROOM_READ_ONLY",
+      "status": 409,
+      "message": "外勤已结束。"
+    },
+    {
+      "code": "ROOM_REQUIRED",
+      "status": 400,
+      "message": "图片需要关联外勤界面。"
+    },
+    {
+      "code": "SESSION_EXPIRED",
+      "status": 401,
+      "message": "登录已失效。"
+    },
+    {
+      "code": "TIME_EXHAUSTED",
+      "status": 409,
+      "message": "分配额度不能超过剩余生涯时间。"
+    },
+    {
+      "code": "TRACK_FULL",
+      "status": 409,
+      "message": "该轨道已没有可标记的空格。"
+    },
+    {
+      "code": "TRACK_ORDER",
+      "status": 409,
+      "message": "只能标记该轨道最前面的空格，不能跳格或撤销已标记格。"
+    },
+    {
+      "code": "UNAUTHENTICATED",
+      "status": 401,
+      "message": "员工档案不存在。"
+    },
+    {
+      "code": "UNSUPPORTED_IMAGE",
+      "status": 400,
+      "message": "只支持 PNG、JPEG、WebP 和 GIF 图片。"
+    },
+    {
+      "code": "VALIDATION_ERROR",
+      "status": null,
+      "message": "See error.message and validation details; do not infer success from an unknown code."
+    },
+    {
+      "code": "VERSION_CONFLICT",
+      "status": 409,
+      "message": "档案正在更新，请重试本次调阅。"
+    }
+  ]
+}

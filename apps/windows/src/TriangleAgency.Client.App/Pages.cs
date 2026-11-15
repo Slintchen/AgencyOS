@@ -1,0 +1,113 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using System.Text.Json.Nodes;
+using TriangleAgency.Client.Core;
+namespace TriangleAgency.Client.App;
+
+public sealed partial class MainWindow
+{
+    private void RenderLogin()
+    {
+        page.Children.Clear(); heading.Text = "连接分部终端";
+        var module = Ui.Choice("规则模式", [("ta", "三角机构"), ("coc7", "直面深渊 · CoC7")], session.Current.Module);
+        var server = Ui.Field("服务器", settings.Current.BaseUrl); var email = Ui.Field("员工邮箱");
+        var password = new PasswordBox { Header = "密码" }; var remember = new CheckBox { Content = "记住登录（由 Windows 为当前用户加密）" };
+        var box = Ui.Stack(Ui.Text("▲ AGENCY OS", "TaTitle"), Ui.Text("身份由机构服务器核验。请使用现有账户登录。", "TaCaption"), module, email, password, remember);
+        box.Children.Add(Ui.Button("登录终端", () => Guard(async () =>
+        {
+            var address = ServerAddress.Normalize(server.Text); await settings.SaveAsync(s => s with { BaseUrl = address, DefaultModule = module.Selected() });
+            session.Set(new(address, module.Selected()), null); await auth.LoginAsync(email.Text, password.Password, remember.IsChecked == true); password.Password = "";
+            announcements.Start(); Navigate(session.Current.Module == "ta" ? "ta.dashboard" : "coc7.scenarios"); await windows.RestoreLayoutAsync();
+        })));
+        box.Children.Add(new Expander { Header = "连接设置", Content = Ui.Stack(server, Ui.Button("保存连接地址", () => Guard(async () => { var address = ServerAddress.Normalize(server.Text); await settings.SaveAsync(s => s with { BaseUrl = address }); session.Set(new(address, module.Selected()), null); status.Text = "连接地址已保存。"; }))), HorizontalAlignment = HorizontalAlignment.Stretch });
+        box.MaxWidth = 480; box.HorizontalAlignment = HorizontalAlignment.Center; page.Children.Add(Ui.Panel(box));
+    }
+    private void RenderSettings()
+    {
+        page.Children.Clear(); var theme = Ui.Choice("外观", [("Light", "浅色档案纸"), ("Dark", "夜间外勤"), ("Default", "跟随系统")], settings.Current.Theme);
+        var transparency = new CheckBox { Content = "启用系统材质（系统支持时使用，正文保持实色）", IsChecked = settings.Current.Transparency };
+        var layout = new CheckBox { Content = "记住下次窗口布局", IsChecked = settings.Current.RememberLayout };
+        var reduce = new CheckBox { Content = "减少动效", IsChecked = settings.Current.ReduceMotion };
+        page.Children.Add(Ui.Panel(Ui.Stack(Ui.Text("终端偏好", "TaSubtitle"), theme, transparency, layout, reduce, Ui.Button("保存设置", () => Guard(async () => { await settings.SaveAsync(s => s with { Theme = theme.Selected(), Transparency = transparency.IsChecked == true, RememberLayout = layout.IsChecked == true, ReduceMotion = reduce.IsChecked == true }); ApplyAppearance(); status.Text = "设置已保存。"; })), Ui.Button("重置所有窗口位置", () => Guard(async () => { await settings.SaveAsync(s => s with { Layouts = [] }); windows.RehomeAll(); WindowPosition.Restore(this, null, (1000, 720)); })), Ui.Text("Ctrl+1…5 切换页面 · Ctrl+B 折叠侧栏 · Ctrl+, 设置\nCtrl+Shift+D 分离当前面板 · F5 刷新\n分离窗口共享同一份数据，无需重复登录。", "TaCaption"))));
+    }
+    private async Task LoadAsync()
+    {
+        if (!session.Current.IsAuthenticated && route != "settings") { RenderLogin(); return; }
+        if (route == "settings") { RenderSettings(); return; }
+        var ct = pageCancel.Token; loading = true; page.Children.Clear(); page.Children.Add(Ui.Text("正在读取分部档案…", "TaCaption"));
+        try
+        {
+            if (route == "ta.dashboard") await store.ReadAsync("/dashboard", ct: ct);
+            if (route == "ta.character") { taCatalog = await catalogs.GetTaCatalogAsync(ct: ct); await store.ReadAsync(session.Current.User?.Role == "gm" ? "/gm/characters" : "/characters/me", ct: ct); }
+            if (route == "ta.missions" || route == "ta.room") await store.ReadAsync("/missions", ct: ct);
+            if (route.StartsWith("coc7.")) { cocCatalog = await catalogs.GetCoc7CatalogAsync(ct: ct); await store.ReadAsync("/coc7/characters", ct: ct); await store.ReadAsync("/coc7/scenarios", ct: ct); }
+            if (route == "coc7.npcs" && selectedScenario is not null) await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/npcs", ct: ct);
+            if (route == "ta.room" && roomId is not null) { await store.ReadAsync("/rooms/" + roomId, ct: ct); await store.ReadAsync("/rooms/" + roomId + "/messages", ct: ct); await realtime.JoinRoomAsync(roomId, ct); }
+            if (route == "coc7.room" && selectedScenario is not null) { await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/room", ct: ct); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/messages", ct: ct); polling.StartScenarioPolling(selectedScenario, whisperPeer); }
+            ct.ThrowIfCancellationRequested(); RenderCachedPage(); status.Text = store.IsReadOnly ? "离线 · 只读快照。恢复连接后刷新即可继续。" : "档案已同步 · " + DateTime.Now.ToString("HH:mm:ss") + (auth.LegacyProtocol ? " · 旧版服务器，部分新功能可能不可用" : "");
+            await snapshots.TrySyncAsync(ct);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is not OutOfMemoryException) { page.Children.Clear(); page.Children.Add(Ui.Panel(Ui.Stack(Ui.Text("档案暂时无法读取", "TaSubtitle"), Ui.Text(e is AgencyApiException api ? api.Message : "请检查服务器地址和网络连接。"), Ui.Button("重试", () => LoadAsync())))); }
+        finally { loading = false; }
+    }
+    private JsonNode? Data(string path) => store.Peek(path)?.Value;
+    private IEnumerable<JsonObject> Items(string path) => Data(path) is JsonArray a ? a.OfType<JsonObject>() : Data(path)?["items"]?.AsArray().OfType<JsonObject>() ?? [];
+    private void RenderCachedPage()
+    {
+        if (!session.Current.IsAuthenticated) return;
+        page.Children.Clear();
+        switch (route)
+        {
+            case "ta.dashboard": RenderDashboard(); break;
+            case "ta.character": RenderTaCharacter(); break;
+            case "ta.missions": RenderMissions(); break;
+            case "ta.room": case "coc7.room": RenderRoom(); break;
+            case "coc7.scenarios": RenderScenarios(); break;
+            case "coc7.characters": RenderCharacters(); break;
+            case "coc7.npcs": RenderNpcs(); break;
+            case "settings": RenderSettings(); break;
+            default: page.Children.Add(Ui.Text("此档案服务安排在后续版本。")); break;
+        }
+        SetWriteAvailability(page);
+    }
+    public void SetWriteAvailability(UIElement element)
+    {
+        if (element is Button b && b.Tag as string == "requires-network") { b.IsEnabled = !store.IsReadOnly; if (!b.IsEnabled) ToolTipService.SetToolTip(b, "离线只读，请先恢复连接并刷新。"); }
+        if (element is Panel panel) foreach (var child in panel.Children) SetWriteAvailability(child);
+        else if (element is Border { Child: { } child }) SetWriteAvailability(child);
+        else if (element is ContentControl { Content: UIElement content }) SetWriteAvailability(content);
+    }
+    private void RenderDashboard()
+    {
+        var data = Data("/dashboard"); var stats = data?["stats"];
+        var grid = new Grid { ColumnSpacing = 24 }; for (var n = 0; n < 4; n++) grid.ColumnDefinitions.Add(new());
+        var keys = new[] { ("activeMissions", "进行中任务"), ("availableMissions", "招募任务"), ("pendingReports", "待交报告"), ("pendingAnnouncements", "待阅公告") };
+        for (var n = 0; n < keys.Length; n++) { var tile = Ui.Panel(Ui.Stack(Ui.Text(keys[n].Item2, "TaCaption"), Ui.Text(stats.Number(keys[n].Item1).ToString(), "TaTitle"))); Grid.SetColumn(tile, n); grid.Children.Add(tile); }
+        page.Children.Add(grid);
+        page.Children.Add(Ui.Panel(Ui.Stack(Ui.Text("分部摘要", "TaSubtitle"), Ui.Text("欢迎回来，" + session.Current.User?.DisplayName + "。"), Ui.Text("未读内部邮件：" + stats.Number("unreadMail")), Ui.Button("前往任务栏", () => Navigate("ta.missions")))));
+        foreach (var n in data?["announcements"]?["items"]?.AsArray().OfType<JsonObject>() ?? []) page.Children.Add(Ui.Panel(Ui.Text((n.Text("level") == "important" ? "重要 · " : "公告 · ") + n.Text("title"))));
+    }
+    private void AddSurfaceButton(string surface, string? key = null) => page.Children.Add(Ui.Button("⧉ 在独立窗口中打开", () => Guard(async () => await windows.DetachAsync(surface, key))));
+    public void RenderSurface(SurfaceHandle handle, StackPanel target, bool detached)
+    {
+        if (handle.SurfaceId == "coc7.character.sheet") { var c = Items("/coc7/characters").FirstOrDefault(c => c.Text("id") == handle.InstanceKey); if (c is not null) CardSummary(c, target); else target.Children.Add(Ui.Text("该档案暂无已授权快照，请在主窗打开。")); }
+        else if (handle.SurfaceId == "ta.character.sheet") { var c = Data("/characters/me") as JsonObject; if (c is not null) TaSummary(c, target); }
+        else if (handle.SurfaceId.EndsWith("stream")) { foreach (var m in Items(RoomPrefix() + "/messages")) target.Children.Add(MessageView(m)); }
+        else if (handle.SurfaceId == "coc7.room.whispers") RenderWhisper(target, detached);
+        else if (handle.SurfaceId == "coc7.scenario.brief") { var s = Items("/coc7/scenarios").FirstOrDefault(x => x.Text("id") == selectedScenario); target.Children.Add(Ui.Text(s?.Text("title") ?? "请在主窗选择剧本", "TaSubtitle")); target.Children.Add(Ui.Text(s?.Text("summary") ?? "")); }
+        else if (handle.SurfaceId == "ta.missions.board") foreach (var m in Items("/missions")) target.Children.Add(Ui.Text(m.Text("name") + " · " + Status(m.Text("status"))));
+        if (target.Children.Count == 0) target.Children.Add(Ui.Text("该档案柜暂无可读取的记录。"));
+        SetWriteAvailability(target);
+    }
+    public bool SurfaceDependsOn(SurfaceHandle handle, string resource) => handle.SurfaceId switch
+    {
+        "coc7.character.sheet" => resource == "/coc7/characters",
+        "ta.character.sheet" => resource == "/characters/me",
+        "coc7.scenario.brief" => resource == "/coc7/scenarios",
+        "ta.missions.board" => resource == "/missions",
+        "coc7.room.whispers" => resource.Contains("/whispers/", StringComparison.Ordinal),
+        _ => resource == RoomPrefix() + "/messages"
+    };
+    private static string Status(string status) => status switch { "active" => "进行中", "published" or "recruiting" => "招募中", "awaiting_reports" => "等待报告", "completed" => "已归档", _ => status };
+}

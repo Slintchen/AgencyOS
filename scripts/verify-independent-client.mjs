@@ -1,0 +1,42 @@
+// Test fixture only. All business actions run in the independent PowerShell process.
+import {buildApp} from '../apps/server/dist/app.js';
+import {hashPassword} from '../apps/server/dist/domain.js';
+import {openapi} from '../apps/server/dist/openapi.js';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import Ajv from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import assert from 'node:assert/strict';
+const dbName='triangle_contract_'+randomUUID().replaceAll('-','');
+const ctx=await buildApp({mongoUri:process.env.TEST_MONGODB_URI??'mongodb://127.0.0.1:27017',dbName,logger:false});
+const ajv=new Ajv({strict:false,allErrors:true,validateFormats:true});addFormats(ajv);
+ajv.addSchema(openapi,'contract');
+const validators=new Map(),failures=[],observed=new Set();
+ctx.app.addHook('onSend',async(req,reply,payload)=>{
+  if(!(typeof payload==='string'||Buffer.isBuffer(payload)))return payload;
+  const path=req.routeOptions.url?.replace('/api/v1','').replace(/:([A-Za-z]+)/g,'{$1}');
+  const op=openapi.paths[path]?.[req.method.toLowerCase()];
+  if(!op||!reply.getHeader('content-type')?.toString().includes('application/json'))return payload;
+  const code=String(reply.statusCode),key=req.method+' '+path+' '+code;
+  const schema=op.responses[code]?.content?.['application/json']?.schema;
+  if(!schema){failures.push(key+' missing response schema');return payload;}
+  let validate=validators.get(key);if(!validate){validate=ajv.compile({...schema,components:openapi.components});validators.set(key,validate);}
+  try{const value=JSON.parse(String(payload));if(!validate(value))failures.push(key+' '+JSON.stringify(validate.errors).slice(0,1800));observed.add(key);}catch(e){failures.push(key+' '+e.message);}
+  return payload;
+});
+const password=randomBytes(24).toString('base64url'),gmEmail='keeper-'+randomUUID()+'@contract.test';
+try{
+  await ctx.db.collection('users').insertOne({_id:randomUUID(),email:gmEmail,displayName:'协议验证守密人',role:'gm',passwordHash:await hashPassword(password),createdAt:new Date()});
+  const address=await ctx.app.listen({port:0,host:'127.0.0.1'});
+  const native=process.argv.includes('--csharp');
+  const cli=native?(process.env.DOTNET_EXE??'dotnet'):(process.platform==='win32'?'pwsh.exe':'pwsh');
+  const argv=native?['run','--project','apps/windows/tests/TriangleAgency.Client.Tests','--no-launch-profile','--','--workflow']:['-NoProfile','-File','examples/powershell/workflow.ps1'];
+  const child=spawn(cli,argv,{cwd:process.cwd(),windowsHide:true,env:{...process.env,AGENCY_API_BASE:address+'/api/v1',AGENCY_GM_EMAIL:gmEmail,AGENCY_GM_PASSWORD:password,AGENCY_PLAYER_EMAIL:'player-'+randomUUID()+'@contract.test',AGENCY_PLAYER_PASSWORD:password},stdio:['ignore','pipe','pipe']});
+  let output='',errors='';child.stdout.on('data',b=>{output+=b.toString();});child.stderr.on('data',b=>{errors+=b.toString();});
+  const timer=setTimeout(()=>child.kill(),120000);
+  const code=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});clearTimeout(timer);
+  if(output)console.log(output.trim());if(errors)console.error(errors.trim());
+  assert.equal(code,0,'Independent client failed');
+  assert.deepEqual(failures,[],'Actual responses differ from published contract');
+  console.log(JSON.stringify({independentLanguage:native?'C# .NET 10':'PowerShell 7',validatedResponseOperations:observed.size,isolatedDatabase:dbName,contractVersion:openapi.info.version}));
+}finally{await ctx.db.dropDatabase();await ctx.app.close();}

@@ -1,3 +1,4 @@
+import {requestSchemas} from '../request-schemas.js';
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { randomUUID } from "node:crypto";
@@ -46,7 +47,7 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
   });
   app.post("/api/v1/coc7/scenarios/:id/npcs", async (req, reply) => {
     const s = await own(req);
-    const input = npcInput.parse(req.body),
+    const input = requestSchemas["POST /coc7/scenarios/{id}/npcs"].parse(req.body),
       now = new Date();
     const n: Npc = {
       ...input,
@@ -62,8 +63,7 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
   });
   app.patch("/api/v1/coc7/scenarios/:id/npcs/:npcId", async (req) => {
     await own(req);
-    const { version, ...input } = npcInput
-      .extend({ version: z.number().int().min(0) })
+    const { version, ...input } = requestSchemas["PATCH /coc7/scenarios/{id}/npcs/{npcId}"]
       .parse(req.body);
     const updated = await npcs.findOneAndUpdate(
       {
@@ -93,7 +93,7 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
   });
   app.post("/api/v1/coc7/scenarios/:id/npcs/import-text", async (req) => {
     await own(req);
-    const b = z.object({ text: text(24000).min(1) }).parse(req.body);
+    const b = requestSchemas["POST /coc7/scenarios/{id}/npcs/import-text"].parse(req.body);
     return { data: parseNpcText(b.text) };
   });
   app.post(
@@ -147,15 +147,7 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
         keeperId: req.user.id,
       });
       if (!n) throw new ApiError(404, "COC_NPC", "NPC 不存在。");
-      const b = z
-        .object({
-          kind: z.enum(["attribute", "skill", "weapon", "sanity", "damage"]),
-          key: text(80).default(""),
-          difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),
-          bonus: z.number().int().min(-2).max(2).default(0),
-          purpose: text(500).min(1),
-          audience: z.enum(["keeper", "table"]).default("keeper"),
-        })
+      const b = requestSchemas["POST /coc7/scenarios/{id}/npcs/{npcId}/rolls"]
         .parse(req.body);
       let label = "",
         target: number | undefined,

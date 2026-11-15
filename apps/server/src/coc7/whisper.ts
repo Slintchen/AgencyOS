@@ -1,3 +1,4 @@
+import {requestSchemas} from '../request-schemas.js';
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
@@ -196,7 +197,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
   );
   app.post("/api/v1/coc7/scenarios/:id/whispers/:peerId/read", async (req) => {
     const { s, peer } = await access(req),
-      b = z.object({ messageId: z.uuid() }).parse(req.body),
+      b = requestSchemas["POST /coc7/scenarios/{id}/whispers/{peerId}/read"].parse(req.body),
       m = await whispers.findOne({
         _id: b.messageId,
         ...pair(s._id, req.user.id, peer!.userId),
@@ -224,10 +225,9 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
     const { s, peer, list } = await access(req);
     const b =
       kind === "text"
-        ? z
-            .object({ operationId: z.uuid(), content: text(6000).min(1) })
+        ? requestSchemas["POST /coc7/scenarios/{id}/whispers/{peerId}/messages"]
             .parse(req.body)
-        : cardRollSchema.extend({ operationId: z.uuid() }).parse(req.body);
+        : requestSchemas["POST /coc7/scenarios/{id}/whispers/{peerId}/rolls"].parse(req.body);
     const hash = createHash("sha256")
       .update(
         JSON.stringify({

@@ -1,0 +1,10 @@
+import {packager} from '@electron/packager';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const dir=path.dirname(fileURLToPath(import.meta.url));
+await fs.cp(path.resolve(dir,'../web/dist'),path.join(dir,'web'),{recursive:true});
+await fs.copyFile(path.resolve(dir,'../../LICENSE'),path.join(dir,'LICENSE'));
+await fs.copyFile(path.resolve(dir,'../../SOFTWARE_LICENSE.md'),path.join(dir,'SOFTWARE_LICENSE.md'));
+await packager({dir,name:'AgencyOS',platform:'win32',arch:'x64',out:path.join(dir,'dist'),overwrite:true,asar:true,ignore:[/^\/dist(?:\/|$)/,/^\/test(?:\/|$)/,/^\/package\.mjs$/]});
+console.log('Windows client: apps/desktop/dist/AgencyOS-win32-x64/AgencyOS.exe');

@@ -1,0 +1,43 @@
+# Public API compatibility
+
+**English** | [简体中文](api-compatibility.zh-CN.md)
+
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.1.0**. The native WinUI client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## Discovery and the authoritative contract
+
+Call public `GET /api/v1/protocol` before enabling optional features. It returns `apiVersion`, `contractVersion`, `minimumClientContract`, `capabilities`, `socketIo` and the policy location. These are API versions, not desktop installer versions. Old servers without discovery may return 404; a client must explain limited capability rather than assume every new feature exists.
+
+The complete field reference is [OpenAPI 3.1](../contracts/openapi-v1.json). It includes request schemas, response models, path/query parameters, error envelopes, multipart limits, image/file media types and the `x-socket-io` extension. The snapshot contains public structure only, not a full rulebook or hidden story content. [Error codes](../contracts/errors-v1.json) describe the existing symbolic errors; treat an unrecognised code as a failed operation and display the server message.
+
+Requests are validated from the same Zod definitions used to generate their schemas. Conditional rules (ownership, enrolled-card locks, report readiness, subtype-specific fields and the current version) are additionally enforced by the server. A syntactically valid JSON document does not imply permission or eligibility. Detail references: [TA](../apps/server/API.md), [CoC](../apps/server/COC7_API.md).
+
+## Changes within v1
+
+- PATCH: documentation corrections and fixes restoring documented behavior without changing valid requests or public field meaning.
+- MINOR: new routes, optional request/response fields, capabilities and enum cases. Clients ignore unknown response fields, preserve unknown enum values for display and disable unsupported actions. They must not turn unknown values into a known success result.
+- MAJOR: removing/renaming a route or field, adding required request fields, narrowing valid inputs, changing response shape, ID/cursor meaning, auth requirements, event names or semantics. Publish `/api/v2`; keep v1 available during migration. A desktop release alone must not force a server protocol upgrade.
+- Deprecation must be announced in the bilingual change log and exposed with `Deprecation`, `Sunset`, and a migration `Link` on the affected route. Maintain the old route for **at least 180 days** after announcement. No v1 routes are deprecated at this baseline. A security emergency may shorten this only with an explicit incident/migration notice.
+- Fixing permission leaks is a security correction; a client must never depend on access beyond its account and scenario membership. GM/KP status does not universally grant access to all CoC rooms/private conversations.
+
+## Transport, concurrency and recovery
+
+Ordinary successes are `{data: ...}`. Errors are `{error:{code,message,details?:[{path,message}]}}`. The OpenAPI document itself, images and file exports are exceptions: parse the advertised media type rather than unconditionally reading `data`.
+
+401 ends the local session; there is no refresh-token protocol. Never send tokens to an image query string, export URL, log or background image service. Use bearer headers for protected binary downloads. Cache keys include server, account and rule module; clear private state when any changes.
+
+409 means re-read and reconcile. Preserve the exact original request and operation UUID while its outcome is unknown. Only documented idempotent actions may be replayed automatically, with identical content. Public chat/dice do not universally accept operation IDs: blindly retrying them can duplicate messages or reroll dice. Do not implement a generic POST retry policy. 429 requires backoff; 413 requires a smaller file.
+
+TA uses Socket.IO v4 clients (Socket.IO protocol 5, Engine.IO 4), namespace `/`, path `/socket.io`, `auth:{token}`. A bare WebSocket is not compatible. `room:join({roomId}, ack)` returns `{ok,error?}`; `room:leave({roomId})` has no application acknowledgement. Events are `message:created`, `message:updated`, and public `mission:updated`. Message IDs may be non-UUID system IDs: treat IDs as opaque strings. Do not parse a TA pagination cursor; pass it back unchanged.
+
+After connection loss: reconnect with the current token, join again, fetch the permitted room and REST history, and merge by message ID. Prefer a version with more committed QA adjustments; never let a late HTTP reply replace a newer adjusted roll. Broadcasts can be lost or duplicated and are not durable delivery receipts. Keep the original dice for natural-result rules. On session expiry/sign-out, disconnect and discard pending private state.
+
+CoC currently uses REST polling, not TA events. Poll active messages at roughly 4–5 seconds, reduce activity in background, cancel old-room requests and deduplicate by ID. `before` is a visible message ID; public/whisper pages contain `{items,hasMore}`. Private threads are separate from the public cache. Only the two parties can read them during investigation; after completion, KP exports all threads while players export only their own. Export media, limits and privacy policy are part of the public contract.
+
+## Mandatory release checks
+
+1. Every business route and request body must have a public contract entry. Server tests check route coverage.
+2. Run `npm run test:contract` to validate actual JSON responses during all regression tests, including permission projections. File exports and image bytes have dedicated tests.
+3. Run `npm run verify:independent-client`: an independent **PowerShell 7 / .NET HTTP implementation** runs both complete workflows against an isolated database. Node only provides the test server and disposable GM fixture; it performs no client business steps.
+4. Run `npm run api:export`, review the diff against this compatibility policy, update [the change log](api-changelog.md), then commit the snapshot. `npm run api:check` must pass in CI.
+5. New features must be available to independent clients before the official client relies on them. A native platform service cannot substitute for a public business route. `npm run verify:csharp-client` additionally exercises the native client's Core and real Socket.IO against an isolated API.

@@ -1,3 +1,4 @@
+import {requestSchemas} from './request-schemas.js';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from 'mongodb';
 import { z } from 'zod';
@@ -29,7 +30,7 @@ export async function registerGrowth(app:FastifyInstance,db:Db,ensureCard:(user:
   app.post('/api/v1/gm/characters/:id/work-life/time',async req=>{
     if(req.user.role!=='gm')throw new ApiError(403,'GM_REQUIRED','只有总经理可以分配幕间时间。');
     const {id}=z.object({id:z.string().uuid()}).parse(req.params);
-    const body=z.object({version:z.number().int().min(0),availableTime:z.number().int().min(0).max(30),operationId:z.string().uuid()}).strict().parse(req.body);
+    const body=requestSchemas["POST /gm/characters/{id}/work-life/time"].parse(req.body);
     const characters=db.collection<CharacterDoc>('characters');const card=await characters.findOne({_id:id});
     if(!card)throw new ApiError(404,'CHARACTER_NOT_FOUND','未找到特工档案。');
     if(card.timeAllocationIds?.includes(body.operationId))return{data:publicCharacter(card)};
@@ -41,7 +42,7 @@ export async function registerGrowth(app:FastifyInstance,db:Db,ensureCard:(user:
   });
   app.post('/api/v1/characters/me/work-life/mark',async req=>{
     if(req.user.role!=='player')throw new ApiError(403,'PLAYER_REQUIRED','请从员工入口标记自己的轨道。');
-    const body=z.object({track:z.enum(trackIds),position:z.number().int().min(1).max(30),version:z.number().int().min(0),operationId:z.string().uuid()}).strict().parse(req.body);
+    const body=requestSchemas["POST /characters/me/work-life/mark"].parse(req.body);
     const card=await ensureCard(req.user);
     const previous=card.growthEvents?.find(event=>event.id===body.operationId);
     if(previous){if(previous.kind!=='time'||previous.track!==body.track||previous.position!==body.position)throw new ApiError(409,'OPERATION_CONFLICT','该操作编号已用于另一次成长。');return{data:publicCharacter(card)};}

@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TriangleAgency.Client.App/TriangleAgency.Client.App.csproj" />
+    <Project Path="src/TriangleAgency.Client.Core/TriangleAgency.Client.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TriangleAgency.Client.Tests/TriangleAgency.Client.Tests.csproj" />
+  </Folder>
+</Solution>

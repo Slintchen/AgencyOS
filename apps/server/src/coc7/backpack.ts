@@ -1,3 +1,4 @@
+import {requestSchemas} from '../request-schemas.js';
 import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
@@ -8,41 +9,7 @@ import { normalizedSheet } from "./sheet.js";
 import { text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
 
-const operation = z
-  .object({
-    version: z.number().int().min(0),
-    operationId: z.uuid(),
-    action: z.enum(["show", "use", "add", "remove"]),
-    slot: z.number().int().min(0).max(9),
-    quantity: z.number().int().min(1).max(99999).optional(),
-    consumable: z.boolean().optional(),
-    item: z
-      .object({
-        name: text(100).min(1),
-        quantity: z.number().int().min(1).max(99999),
-        icon: text(16).default("📦"),
-      })
-      .optional(),
-    reason: text(500).default(""),
-    lossKind: z.enum(["lost", "damaged"]).optional(),
-  })
-  .superRefine((b, ctx) => {
-    if (
-      b.action === "use" &&
-      (b.consumable === undefined || b.quantity === undefined)
-    )
-      ctx.addIssue({
-        code: "custom",
-        message: "使用物品时请选择是否消耗品和使用数量",
-      });
-    if (b.action === "add" && (!b.item || !b.reason))
-      ctx.addIssue({ code: "custom", message: "请填写获得的物品与原因" });
-    if (b.action === "remove" && (!b.quantity || !b.lossKind || !b.reason))
-      ctx.addIssue({
-        code: "custom",
-        message: "请选择移除数量、遗失或损坏，并填写原因",
-      });
-  });
+
 export async function registerBackpack(
   app: FastifyInstance,
   db: Db,
@@ -54,7 +21,7 @@ export async function registerBackpack(
     "/api/v1/coc7/scenarios/:id/characters/:characterId/backpack",
     async (req) => {
       const p = req.params as { id: string; characterId: string },
-        b = operation.parse(req.body),
+        b = requestSchemas["POST /coc7/scenarios/{id}/characters/{characterId}/backpack"].parse(req.body),
         s = await scenarios.findOne({ _id: p.id });
       if (!s) throw new ApiError(404, "COC_SCENARIO", "调查不存在。");
       const keeper = req.user.role === "gm" && s.keeperId === req.user.id;

@@ -1,3 +1,6 @@
+import {protocolInfo} from './protocol.js';
+import {registerOffline} from './offline.js';
+import {requestSchemas} from './request-schemas.js';
 import Fastify, { type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
@@ -36,6 +39,7 @@ export type AppOptions={mongoUri?:string;dbName?:string;webOrigin?:string;logger
 export async function buildApp(options:AppOptions={}) {
   const initialAbilities=await createInitialAbilities();
   const app=Fastify({logger:options.logger??true,bodyLimit:128*1024,trustProxy:proxyTrust(process.env.TRUST_PROXY)});
+  if(process.env.AGENCY_VALIDATE_CONTRACT==='1'&&process.env.NODE_ENV!=='production') (await import('./contract-validator.js')).registerContractValidator(app);
   const client=new MongoClient(options.mongoUri??process.env.MONGODB_URI??'mongodb://127.0.0.1:27017/triangle_agency',{serverSelectionTimeoutMS:5000});
   await client.connect();
   const db=client.db(options.dbName);
@@ -57,6 +61,7 @@ export async function buildApp(options:AppOptions={}) {
     messages.createIndex({roomId:1,createdAt:-1,_id:-1}),media.createIndex({ownerId:1})
   ]);
   const origins=(options.webOrigin??process.env.WEB_ORIGIN??'http://localhost:5173,http://127.0.0.1:5173').split(',').map(v=>v.trim()).filter(Boolean);
+  origins.push('agency://app');
   await app.register(cors,{origin:origins,credentials:false,methods:['GET','POST','PUT','PATCH','DELETE','OPTIONS'],allowedHeaders:['Content-Type','Authorization']});
   await app.register(multipart,{limits:{fileSize:8*1024*1024,files:1,fields:3,parts:4}});
   await app.register(rateLimit,{max:180,timeWindow:'1 minute'});
@@ -72,7 +77,7 @@ export async function buildApp(options:AppOptions={}) {
     if(!user)throw new ApiError(401,'UNAUTHENTICATED','员工档案不存在。');
     return {user:publicUser(user),session};
   }
-  const publicRoutes=new Set(['/api/v1/health','/api/v1/openapi.json','/api/v1/catalog','/api/v1/auth/register','/api/v1/auth/login','/api/v1/auth/quotes','/api/v1/auth/quotes/random']);
+  const publicRoutes=new Set(['/api/v1/health','/api/v1/protocol','/api/v1/openapi.json','/api/v1/catalog','/api/v1/auth/register','/api/v1/auth/login','/api/v1/auth/quotes','/api/v1/auth/quotes/random']);
   app.addHook('onRequest',async req=>{
     if(req.method==='OPTIONS'||publicRoutes.has(req.url.split('?')[0]))return;
     const match=req.headers.authorization?.match(/^Bearer (\S+)$/);
@@ -156,17 +161,18 @@ export async function buildApp(options:AppOptions={}) {
   }
   async function sessionFor(user:UserDoc){const token=randomBytes(32).toString('base64url');const createdAt=new Date();const expiresAt=new Date(createdAt.getTime()+(options.sessionDays??Number(process.env.SESSION_TTL_DAYS??7))*86400000);await sessions.insertOne({_id:tokenHash(token),userId:user._id,createdAt,expiresAt});return {token,user:publicUser(user),expiresAt};}
 
+  app.get('/api/v1/protocol',async()=>({data:protocolInfo}));
   app.get('/api/v1/health',async()=>{await db.command({ping:1});return{data:{status:'ok',database:'mongodb',apiVersion:'v1'}};});
   await registerQuotes(app,db);
   app.get('/api/v1/catalog',async()=>({data:initialAbilities.catalog}));
   // Resolve from source and compiled layouts: src/app.ts or dist/app.js both have the same relative depth.
   app.get('/api/v1/openapi.json',async()=>openapi);
   app.post('/api/v1/auth/register',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(req,reply)=>{
-    const body=registerSchema.parse(req.body);const user:UserDoc={_id:randomUUID(),email:body.email,displayName:body.displayName,role:'player',passwordHash:await hashPassword(body.password),createdAt:new Date()};
+    const body=requestSchemas["POST /auth/register"].parse(req.body);const user:UserDoc={_id:randomUUID(),email:body.email,displayName:body.displayName,role:'player',passwordHash:await hashPassword(body.password),createdAt:new Date()};
     await users.insertOne(user);await ensureCard(publicUser(user));return reply.code(201).send({data:await sessionFor(user)});
   });
   app.post('/api/v1/auth/login',{config:{rateLimit:{max:15,timeWindow:'1 minute'}}},async req=>{
-    const body=loginSchema.parse(req.body);const user=await users.findOne({email:body.email});
+    const body=requestSchemas["POST /auth/login"].parse(req.body);const user=await users.findOne({email:body.email});
     const valid=await verifyPassword(body.password,user?.passwordHash??'scrypt:00000000000000000000000000000000:'+'0'.repeat(128));
     if(!user||!valid||(body.role&&body.role!==user.role))throw new ApiError(401,'INVALID_CREDENTIALS','邮箱、密码或登录入口不匹配。');
     if(user.role==='player')await ensureCard(publicUser(user));return{data:await sessionFor(user)};
@@ -179,6 +185,7 @@ export async function buildApp(options:AppOptions={}) {
   await registerArchives(app,async user=>ruleDocuments.getUnlockedCodes(await ensureCard(user)),options.archiveData);
   await registerGrowth(app,db,ensureCard,ruleDocuments.nextCodes);
   await registerCoc7(app,db);
+  await registerOffline(app,db,initialAbilities.catalog);
   app.post('/api/v1/auth/logout',async req=>{await sessions.deleteOne({_id:req.sessionId});for(const socket of io.sockets.sockets.values())if(socket.data.sessionId===req.sessionId)socket.disconnect(true);return{data:{loggedOut:true}};});
   app.get('/api/v1/characters/me',async req=>{player(req);return{data:publicCharacter(await ensureCard(req.user))};});
   async function updateCard(req:FastifyRequest,id:string){
@@ -208,7 +215,7 @@ export async function buildApp(options:AppOptions={}) {
   }
   app.patch('/api/v1/characters/me',async req=>{player(req);return updateCard(req,(await ensureCard(req.user))._id);});
   app.post('/api/v1/characters/me/qa/spend',async req=>{
-    player(req);const body=z.object({quality:z.enum(qualityIds),amount:z.number().int().min(1).max(9),reason:z.string().trim().min(1).max(300),operationId:z.string().uuid().optional()}).strict().parse(req.body);
+    player(req);const body=requestSchemas["POST /characters/me/qa/spend"].parse(req.body);
     const operationId=body.operationId??randomUUID();await ensureCard(req.user);
     const card=await characters.findOneAndUpdate({ownerId:req.user.id,qaSpendIds:{$ne:operationId},[`qualities.${body.quality}.current`]:{$gte:body.amount}},{$inc:{[`qualities.${body.quality}.current`]:-body.amount,version:1},$addToSet:{qaSpendIds:operationId},$set:{updatedAt:new Date()}},{returnDocument:'after'});
     if(!card){const current=await ensureCard(req.user);if(current.qaSpendIds.includes(operationId))return{data:{operationId,character:publicCharacter(current),alreadyApplied:true}};throw new ApiError(409,'INSUFFICIENT_QA','该素质没有足够的 QA。');}
@@ -219,11 +226,11 @@ export async function buildApp(options:AppOptions={}) {
   app.patch('/api/v1/gm/characters/:id',async req=>{gm(req);return updateCard(req,params(req).id);});
 
   app.get('/api/v1/missions',async req=>{const rows=await missions.find().sort({createdAt:-1}).limit(200).toArray();return{data:await Promise.all(rows.map(row=>missionView(row,req.user)))};});
-  app.post('/api/v1/missions',async(req,reply)=>{gm(req);const body=missionSchema.parse(req.body);const now=new Date();const mission:MissionDoc={_id:randomUUID(),...body,participantIds:[],createdBy:req.user.id,status:'published',roomId:null,chaos:0,reportData:{},reportRevision:0,createdAt:now,updatedAt:now};await missions.insertOne(mission);await emitMission(mission);return reply.code(201).send({data:await missionView(mission,req.user)});});
+  app.post('/api/v1/missions',async(req,reply)=>{gm(req);const body=requestSchemas["POST /missions"].parse(req.body);const now=new Date();const mission:MissionDoc={_id:randomUUID(),...body,participantIds:[],createdBy:req.user.id,status:'published',roomId:null,chaos:0,reportData:{},reportRevision:0,createdAt:now,updatedAt:now};await missions.insertOne(mission);await emitMission(mission);return reply.code(201).send({data:await missionView(mission,req.user)});});
   app.get('/api/v1/missions/:id',async req=>({data:await missionView(await getMission(params(req).id),req.user)}));
   app.patch('/api/v1/missions/:id',async req=>{
     gm(req);const current=await getMission(params(req).id);if(current.status!=='published')throw new ApiError(409,'MISSION_LOCKED','任务开始后不能更改招募信息。');
-    const body=missionPatchSchema.parse(req.body);if(body.capacity!==undefined&&body.capacity<current.participantIds.length)throw new ApiError(409,'CAPACITY_TOO_LOW','人数上限不能小于已领取人数。');
+    const body=requestSchemas["PATCH /missions/{id}"].parse(req.body);if(body.capacity!==undefined&&body.capacity<current.participantIds.length)throw new ApiError(409,'CAPACITY_TOO_LOW','人数上限不能小于已领取人数。');
     const updated=await missions.findOneAndUpdate({_id:current._id,status:'published',...(body.capacity!==undefined?{$expr:{$lte:[{$size:'$participantIds'},body.capacity]}}:{})},{$set:{...body,updatedAt:new Date()}},{returnDocument:'after'});
     if(!updated)throw new ApiError(409,'MISSION_CHANGED','任务状态或人数已变化，请刷新。');await emitMission(updated);return{data:await missionView(updated,req.user)};
   });
@@ -247,21 +254,21 @@ export async function buildApp(options:AppOptions={}) {
   });
   app.get('/api/v1/missions/:id/reports',async req=>{const mission=await getMission(params(req).id);assertMember(mission,req.user);return{data:Object.values(mission.reportData??{}).filter(r=>req.user.role==='gm'||r.playerId===req.user.id).map(publicDoc)};});
   app.put('/api/v1/missions/:id/reports/me',async req=>{
-    player(req);const mission=await getMission(params(req).id);assertMember(mission,req.user);const body=reportSchema.parse(req.body);
+    player(req);const mission=await getMission(params(req).id);assertMember(mission,req.user);const body=requestSchemas["PUT /missions/{id}/reports/me"].parse(req.body);
     const report:ReportDoc={_id:mission.reportData?.[req.user.id]?._id??randomUUID(),missionId:mission._id,playerId:req.user.id,playerName:req.user.displayName,...body,reviewStatus:'submitted',reviewNote:'',submittedAt:new Date()};
     const saved=await missions.findOneAndUpdate({_id:mission._id,status:'awaiting_reports',settlementPlan:{$exists:false}},{$set:{[`reportData.${req.user.id}`]:report,updatedAt:new Date()},$inc:{reportRevision:1}},{returnDocument:'after'});
     if(!saved)throw new ApiError(409,'REPORT_LOCKED','当前任务不接受报告修改。');return{data:publicDoc(saved.reportData[req.user.id])};
   });
   app.patch('/api/v1/missions/:id/reports/:playerId/review',async req=>{
     gm(req);const {id,playerId}=params(req);if(!/^[a-f\d-]{36}$/i.test(playerId))throw new ApiError(400,'INVALID_PLAYER','玩家编号不正确。');
-    const body=z.object({status:z.enum(['approved','changes_requested']),note:z.string().max(5000).default('')}).strict().parse(req.body);
+    const body=requestSchemas["PATCH /missions/{id}/reports/{playerId}/review"].parse(req.body);
     const observed=await getMission(id);
     const updated=await missions.findOneAndUpdate({_id:id,status:'awaiting_reports',reportRevision:observed.reportRevision,settlementPlan:{$exists:false},[`reportData.${playerId}`]:{$exists:true}},{$set:{[`reportData.${playerId}.reviewStatus`]:body.status,[`reportData.${playerId}.reviewNote`]:body.note,[`reportData.${playerId}.reviewedAt`]:new Date(),updatedAt:new Date()},$inc:{reportRevision:1}},{returnDocument:'after'});
     if(!updated)throw new ApiError(409,'REPORT_LOCKED','报告尚未提交或任务已进入结算。');return{data:publicDoc(updated.reportData[playerId])};
   });
   app.post('/api/v1/missions/:id/finalize',async req=>{
     gm(req);let mission=await getMission(params(req).id);if(mission.status==='completed')return{data:await missionView(mission,req.user)};if(mission.status!=='awaiting_reports')throw new ApiError(409,'CANNOT_FINALIZE','请先结束任务并收齐报告。');
-    if(!mission.settlementPlan){const body=finalizeSchema.parse(req.body);const submitted=Object.values(mission.reportData??{}).filter(r=>r.reviewStatus==='approved');if(!mission.participantIds.every(id=>submitted.some(r=>r.playerId===id)))throw new ApiError(409,'REPORTS_PENDING','所有参与特工的报告需先通过审核。');
+    if(!mission.settlementPlan){const body=requestSchemas["POST /missions/{id}/finalize"].parse(req.body);const submitted=Object.values(mission.reportData??{}).filter(r=>r.reviewStatus==='approved');if(!mission.participantIds.every(id=>submitted.some(r=>r.playerId===id)))throw new ApiError(409,'REPORTS_PENDING','所有参与特工的报告需先通过审核。');
       if(body.additionalAwards.some(a=>!mission.participantIds.includes(a.playerId))||new Set(body.additionalAwards.map(a=>a.playerId)).size!==body.additionalAwards.length)throw new ApiError(400,'INVALID_AWARDS','奖励调整必须对应本次任务的不同参与特工。');
       for(const extra of body.additionalAwards){const user=await users.findOne({_id:extra.playerId});if(!user)throw new ApiError(409,'PARTICIPANT_MISSING','参与者档案缺失。');rewardGrowth(await ensureCard(publicUser(user)),extra.growth,req.user.id,mission._id);}
       const reportBonus={exemplary:6,complete:3,incomplete:0}[body.reportQuality];const plan={outcome:body.outcome,reportQuality:body.reportQuality,finalGrade:body.finalGrade,looseEnds:body.looseEnds,awards:mission.participantIds.map(playerId=>{const extra=body.additionalAwards.find(a=>a.playerId===playerId);return{playerId,commendations:(body.outcome==='captured'?3:0)+reportBonus+(extra?.commendations??0),demerits:(body.outcome==='escaped'?3:0)+(extra?.demerits??0),...(extra?.growth?{growth:extra.growth}:{})};}),createdAt:new Date()};
@@ -299,7 +306,7 @@ export async function buildApp(options:AppOptions={}) {
   app.patch('/api/v1/rooms/:id/chaos',async req=>{
     gm(req);
     const current=await roomAccess(params(req).id,req.user);
-    const body=z.object({value:z.number().int().min(0).max(999999),reason:z.string().min(1).max(300)}).strict().parse(req.body);
+    const body=requestSchemas["PATCH /rooms/{id}/chaos"].parse(req.body);
     const before=await missions.findOneAndUpdate({_id:current._id,status:'active',pendingRollAdjustment:{$exists:false}},{$set:{chaos:body.value,updatedAt:new Date()}},{returnDocument:'before'});
     if(!before)throw new ApiError(409,'CHAOS_LOCKED','外勤已结束，或有改骰正在处理。请刷新后重试。');
     const delta=body.value-before.chaos;
@@ -315,13 +322,13 @@ export async function buildApp(options:AppOptions={}) {
   });
   app.post('/api/v1/rooms/:id/messages',async(req,reply)=>{
     const mission=await roomAccess(params(req).id,req.user);if(mission.status!=='active')throw new ApiError(409,'ROOM_READ_ONLY','外勤阶段已结束，聊天记录已归档。');
-    const body=z.discriminatedUnion('kind',[z.object({kind:z.literal('text'),text:z.string().trim().min(1).max(5000)}).strict(),z.object({kind:z.literal('image'),mediaId:z.string().uuid(),text:z.string().max(1000).default('')}).strict()]).parse(req.body);
+    const body=requestSchemas["POST /rooms/{id}/messages"].parse(req.body);
     if(body.kind==='image'){const image=await media.findOne({_id:body.mediaId,ownerId:req.user.id,purpose:'chat',roomId:mission._id});if(!image)throw new ApiError(400,'INVALID_MEDIA','图片不存在或不属于此任务。');}
     return reply.code(201).send({data:await addMessage({_id:randomUUID(),roomId:mission._id,senderId:req.user.id,senderName:req.user.displayName,...body,createdAt:new Date()})});
   });
   app.post('/api/v1/rooms/:id/rolls',async(req,reply)=>{
     const mission=await roomAccess(params(req).id,req.user);if(mission.status!=='active')throw new ApiError(409,'ROOM_READ_ONLY','外勤阶段已结束。');
-    const body=rollSchema.parse(req.body);
+    const body=requestSchemas["POST /rooms/{id}/rolls"].parse(req.body);
     const card=req.user.role==='player'?await ensureCard(req.user):null;
     let quality=body.purpose==='direct_conflict'?undefined:body.quality;
     let ability:CharacterDoc['abilities'][number]|undefined;
@@ -343,7 +350,7 @@ export async function buildApp(options:AppOptions={}) {
   app.post('/api/v1/rooms/:id/rolls/:rollId/adjust',async req=>{
     player(req);
     const {id,rollId}=z.object({id:z.string().uuid(),rollId:z.string().uuid()}).parse(req.params);
-    const {dieIndex}=adjustRollSchema.parse(req.body);
+    const {dieIndex}=requestSchemas["POST /rooms/{id}/rolls/{rollId}/adjust"].parse(req.body);
     const mission=await roomAccess(id,req.user);
     if(mission.status!=='active')throw new ApiError(409,'ROOM_READ_ONLY','外勤已结束，骰面已归档。');
     const message=await messages.findOne({_id:rollId,roomId:id,kind:'roll'});

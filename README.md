@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A non-official **Triangle Agency** tabletop platform with a separate **Call of Cthulhu 7th Edition** module, *Face the Abyss*. Independent API server and Web client; a desktop client is not implemented. Third-party clients can use the same versioned API.
+A non-official **Triangle Agency** tabletop platform with a separate **Call of Cthulhu 7th Edition** module, *Face the Abyss*. Independent API server, Web client and a native **C# / WinUI 3 Windows client under development**. Third-party clients use the same versioned API. The Electron prototype has been retired.
 
 ![Corporate landing page](docs/verification/homepage.jpg)
 
@@ -42,13 +42,17 @@ BGM is optional. Follow [music setup](docs/coc7-music.md); `npm run dev` does no
 | Third-party clients | [Tutorial](docs/client-development.md) | [接入教程](docs/client-development.zh-CN.md) |
 | Runnable HTTP example | [Example](examples/client/README.md) | [示例说明](examples/client/README.zh-CN.md) |
 
-Detailed existing references (Chinese): [TA API](apps/server/API.md), [CoC7 API](apps/server/COC7_API.md), [knowledge base](knowledge-base/README.md), [TA verification](docs/verification.md), [CoC verification](docs/coc7-verification.md). `GET /api/v1/openapi.json` provides a route index and partial schemas, not a complete generated-client specification.
+Detailed existing references (Chinese): [TA API](apps/server/API.md), [CoC7 API](apps/server/COC7_API.md), [knowledge base](knowledge-base/README.md), [TA verification](docs/verification.md), [CoC verification](docs/coc7-verification.md). [Public OpenAPI 3.1](contracts/openapi-v1.json) provides the versioned field and file contract, also served at `GET /api/v1/openapi.json`. [Compatibility policy](docs/api-compatibility.md) · [Desktop guide](docs/desktop.md) · [Independent PowerShell client](examples/powershell/README.md).
 
 ## Repository and validation
 
 ```text
 apps/server/       Fastify, MongoDB and TA Socket.IO server
 apps/web/          React / TypeScript / Vite client
+apps/windows/      Native C# / WinUI 3 client, shared stores and detachable windows
+apps/desktop/      Retired Electron prototype; excluded from release dependencies
+contracts/         Reviewed OpenAPI and error-code snapshots
+examples/powershell/ Independent non-JavaScript HTTP client
 examples/client/   Dependency-free HTTP integration example
 docs/              Development, integration and verification
 knowledge-base/    Rule summaries, references and design decisions
@@ -62,7 +66,7 @@ npm test
 npm run kb:validate
 ```
 
-Tests require MongoDB and use disposable, separately named test databases. Latest feature verification when preparing this documentation: **42 tests passed**. See the dated records for scope; no CI status or public production deployment is implied.
+Tests require MongoDB and use disposable, separately named test databases. Latest feature verification when preparing this documentation: **50 server tests passed**. See the dated records for scope; no CI status or public production deployment is implied.
 
 ## License and attribution
 

@@ -1,3 +1,4 @@
+import {requestSchemas} from '../request-schemas.js';
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db, Document } from "mongodb";
 import { randomUUID } from "node:crypto";
@@ -119,36 +120,7 @@ export type Message = {
   image?: { data: Buffer; mime: string };
   createdAt: Date;
 };
-const scenarioInput = z
-  .object({
-    title: text(100).min(1),
-    summary: text(12000).default(""),
-    keeperNotes: text(16000).default(""),
-    era: text(60).default("1920年代"),
-    scheduledAt: text(80).default(""),
-    startMode: z
-      .enum(["scheduled", "when_full", "unscheduled", "legacy"])
-      .optional(),
-    scheduledFor: z.string().datetime({ offset: true }).nullable().optional(),
-    capacity: z.number().int().min(1).max(30),
-    pointBuy: z.boolean().default(false),
-    pointCap: z.number().int().min(40).max(720).nullable().default(null),
-    recommendation: text(6000).default(""),
-  })
-  .superRefine((s, ctx) => {
-    if (s.startMode === "scheduled" && !s.scheduledFor)
-      ctx.addIssue({
-        code: "custom",
-        path: ["scheduledFor"],
-        message: "请选择开场日期和时间",
-      });
-    if (s.pointBuy && s.pointCap === null)
-      ctx.addIssue({
-        code: "custom",
-        path: ["pointCap"],
-        message: "启用购点时请填写属性总点数上限",
-      });
-  });
+
 const id = (req: FastifyRequest) => (req.params as { id: string }).id;
 const keeper = (req: FastifyRequest) => {
   if (req.user.role !== "gm")
@@ -157,7 +129,7 @@ const keeper = (req: FastifyRequest) => {
 function fail(code: string, message: string, status = 409): never {
   throw new ApiError(status, code, message);
 }
-const cardView = (c: Card) => {
+export const cardView = (c: Card) => {
   const { _id, ...rest } = c;
   const {
     _pendingMessages,
@@ -455,16 +427,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   };
   app.get("/api/v1/coc7/catalog", async () => ({ data: cocCatalog }));
   app.post("/api/v1/coc7/sheet-preview", async (req) => {
-    const b = z
-      .object({
-        profile: profileSchema,
-        stats: z.object(
-          Object.fromEntries(
-            statKeys.map((k) => [k, z.number().int().min(1).max(999)]),
-          ),
-        ),
-        cardId: z.uuid().optional(),
-      })
+    const b = requestSchemas["POST /coc7/sheet-preview"]
       .parse(req.body);
     const c = b.cardId ? await loadCard(b.cardId, req, true) : null;
     const stats = c?.stats ?? (b.stats as Stats);
@@ -523,14 +486,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     },
   );
   app.post("/api/v1/coc7/characters", async (req, reply) => {
-    const b = z
-      .object({
-        batchId: z.uuid(),
-        choice: z.number().int().min(0).max(4).default(0),
-        method: z.enum(["random", "point_buy"]),
-        stats: statsSchema.optional(),
-        profile: profileSchema,
-      })
+    const b = requestSchemas["POST /coc7/characters"]
       .parse(req.body);
     const batch = await batches.findOne({
       _id: b.batchId,
@@ -604,12 +560,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     },
   );
   app.post("/api/v1/coc7/imports/:id/confirm", async (req, reply) => {
-    const b = z
-      .object({
-        method: z.enum(["random", "point_buy"]),
-        name: text(60).min(1),
-        trustDeclaration: z.literal(true),
-      })
+    const b = requestSchemas["POST /coc7/imports/{id}/confirm"]
       .parse(req.body);
     const preview = await imports.findOne({
       _id: id(req),
@@ -662,8 +613,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   });
   app.patch("/api/v1/coc7/characters/:id", async (req) => {
     const c = await loadCard(id(req), req);
-    const b = z
-      .object({ version: z.number().int(), profile: profileSchema })
+    const b = requestSchemas["PATCH /coc7/characters/{id}"]
       .parse(req.body);
     if (c.provenance !== "xlsx_self_declared") {
       if (c.profile.occupationId !== b.profile.occupationId)
@@ -713,7 +663,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   }));
   app.post("/api/v1/coc7/scenarios", async (req, reply) => {
     keeper(req);
-    const b = scenarioInput.parse(req.body);
+    const b = requestSchemas["POST /coc7/scenarios"].parse(req.body);
     const s: Scenario = {
       _id: randomUUID(),
       ...b,
@@ -736,8 +686,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   app.patch("/api/v1/coc7/scenarios/:id", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
-    const b = scenarioInput
-      .extend({ version: z.number().int() })
+    const b = requestSchemas["PATCH /coc7/scenarios/{id}"]
       .parse(req.body);
     if (s.status !== "recruiting")
       fail("COC_STARTED", "开场后不能修改剧本规则。");
@@ -768,7 +717,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   app.post("/api/v1/coc7/scenarios/:id/join", async (req) => {
     if (req.user.role !== "player")
       fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
-    const b = z.object({ characterId: z.uuid() }).parse(req.body);
+    const b = requestSchemas["POST /coc7/scenarios/{id}/join"].parse(req.body);
     const s = await loadScenario(id(req));
     if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
     const c = await loadCard(b.characterId, req, true);
@@ -863,13 +812,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     ownedScenario(s, req);
     if (s.status !== "recruiting")
       fail("COC_REVIEW_CLOSED", "仅招募期间可以审核角色卡。");
-    const b = z
-      .object({
-        characterId: z.uuid(),
-        cardVersion: z.number().int().min(0),
-        decision: z.enum(["approved", "changes_requested"]),
-        note: text(1500).default(""),
-      })
+    const b = requestSchemas["POST /coc7/scenarios/{id}/reviews/{userId}"]
       .parse(req.body);
     if (b.decision === "changes_requested" && !b.note)
       fail("COC_REVIEW_NOTE", "请填写需要修改的内容。", 400);
@@ -1063,11 +1006,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   });
   app.post("/api/v1/coc7/scenarios/:id/messages", async (req, reply) => {
     const s = await writable(req);
-    const b = z
-      .object({
-        content: text(6000).min(1),
-        presentation: z.enum(["bubble", "narration"]).optional(),
-      })
+    const b = requestSchemas["POST /coc7/scenarios/{id}/messages"]
       .parse(req.body);
     return reply.code(201).send({
       data: await insertMessage(s, req, "text", b.content, {
@@ -1171,7 +1110,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   });
   app.post("/api/v1/coc7/scenarios/:id/rolls", async (req, reply) => {
     const s = await writable(req);
-    const b = cardRollSchema.parse(req.body);
+    const b = requestSchemas["POST /coc7/scenarios/{id}/rolls"].parse(req.body);
     const participant =
       req.user.role === "gm"
         ? s.participants.find((p) => p.characterId === b.characterId)

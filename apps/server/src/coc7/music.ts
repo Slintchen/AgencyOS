@@ -1,3 +1,4 @@
+import {requestSchemas} from '../request-schemas.js';
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
@@ -248,16 +249,7 @@ export async function registerCocMusic(
         "COC_KEEPER",
         "只有本剧本守密人可以控制背景音乐。",
       );
-    const b = z
-      .object({
-        version: z.number().int().min(0),
-        operationId: z.uuid(),
-        action: z.enum(["add", "remove", "select", "play", "pause", "loop"]),
-        input: z.string().trim().max(500).optional(),
-        title: z.string().trim().max(100).optional(),
-        trackId: z.uuid().optional(),
-        loop: z.boolean().optional(),
-      })
+    const b = requestSchemas["PATCH /coc7/scenarios/{id}/music"]
       .parse(req.body);
     await states.updateOne(
       { _id: s._id },

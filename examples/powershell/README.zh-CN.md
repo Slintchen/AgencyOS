@@ -1,0 +1,27 @@
+# 独立 PowerShell 7 客户端
+
+[English](README.md) | **简体中文**
+
+`AgencyClient.ps1` 使用 PowerShell 7 和 .NET `HttpClient` 实现 HTTP／JSON、不透明 Bearer 会话登录／退出、错误和文本／二进制下载，不导入 JavaScript、官方前端或数据库库。可安装 PowerShell 7 在 Windows、macOS、Linux 使用；本轮实测为 Windows PowerShell 7.6.9。
+
+```powershell
+. ./examples/powershell/AgencyClient.ps1
+$client = New-AgencyClient 'https://your-server.example/api/v1'
+$protocol = Invoke-AgencyRequest $client GET '/protocol'
+$password = Read-Host '密码' -MaskInput
+try {
+  $user = Connect-Agency $client 'you@example.com' $password
+  $cards = Invoke-AgencyRequest $client GET '/coc7/characters'
+} finally {
+  Disconnect-Agency $client
+  Remove-Variable password
+}
+```
+
+不要把客户端对象或密码写入日志。示例不保存磁盘凭据、不自动重试；持久登录需自行接入系统安全存储。Socket.IO 实时事件需兼容库／协议实现，本示例使用公开 REST 历史与轮询，不将裸 WebSocket 冒充 Socket.IO。
+
+`workflow.ps1` 会真实执行两套规则的玩家／GM 流程，包括自定义武器、审卡、掷骰、私聊、导出，**会创建数据**。推荐运行 `npm run verify:independent-client`，自动准备随机命名的隔离数据库、服务和临时账号，结束后仅删除本次测试库，不访问线上服务器。手动连接自备隔离服务时，设置 `AGENCY_API_BASE`、`AGENCY_GM_EMAIL`、`AGENCY_GM_PASSWORD`、`AGENCY_PLAYER_EMAIL`、`AGENCY_PLAYER_PASSWORD`；玩家邮箱必须尚未注册。不要把凭据放进参数或提交仓库。
+
+流程不导入 `apps/web`、`apps/desktop` 或 JS 示例。Node 只负责测试夹具的服务启动和服务端创建 GM；登录、建卡、报名、聊天、掷骰、结束等业务全由 PowerShell 经 HTTP 完成。消息通过接收方读取并检查，文本与 JSON 导出也实际验证。单独使用 `AgencyClient.ps1` 不需要 Node。
+
+原创示例遵循 GPL-3.0-or-later；使用公开协议并不要求采用本示例代码。

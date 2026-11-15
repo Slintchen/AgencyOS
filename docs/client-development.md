@@ -2,11 +2,11 @@
 
 **English** | [简体中文](client-development.zh-CN.md) · [Development](development.md) · [Runnable example](../examples/client/README.md)
 
-Build a Web, desktop or command-line client against the existing server. You do not need MongoDB credentials or copies of the rulebooks. This tutorial targets the implemented `/api/v1` protocol; it does not promise a generic TRPG SDK or a stable generated schema for every endpoint.
+Build a Web, desktop or command-line client against the existing server. You do not need MongoDB credentials or copies of the rulebooks. This tutorial targets the implemented `/api/v1` protocol; it is not a generic TRPG SDK. The complete reviewed field contract is published in `contracts/openapi-v1.json`.
 
 ## 1. Establish the connection
 
-Use a configurable absolute API base, for example `http://127.0.0.1:3001/api/v1` locally, HTTPS in deployment. First request `GET /health`, then inspect `GET /openapi.json`. The latter lists routes and some request schemas; consult [TA contracts](../apps/server/API.md), [CoC contracts](../apps/server/COC7_API.md) and the owning server module for complete fields.
+Use a configurable absolute API base, for example `http://127.0.0.1:3001/api/v1` locally, HTTPS in deployment. First request `GET /health`, then inspect `GET /openapi.json`. The latter describes complete fields, errors, file responses and events; consult [TA contracts](../apps/server/API.md), [CoC contracts](../apps/server/COC7_API.md) for additional workflow explanations.
 
 Success is generally `{data: value}`. Errors are `{error:{code,message,details?}}`; validation details contain paths. A `201` response is successful too. A `204` has no body. Export endpoints return text/JSON files and media endpoints return bytes: do not unwrap them as ordinary JSON envelopes.
 
@@ -138,3 +138,7 @@ Exports are authenticated downloads; preserve the server's private scope and tru
 ## Acceptance checklist
 
 Test a player, KP and outsider; expired sessions; stale card versions; reconnects; duplicate pending operations; account/peer switches; failed uploads; locked documents; completed private exports; and music stopped after completion. Verify no private response appears in public lists or caches. Keep APIs authoritative and preserve user-visible reasons for consequential changes. See [verification records](coc7-verification.md) for existing coverage.
+
+## Public contract and independent implementation
+
+Use the [complete OpenAPI snapshot](../contracts/openapi-v1.json), [compatibility policy](api-compatibility.md) and [change log](api-changelog.md). A [PowerShell 7 client](../examples/powershell/README.md) independently exercises both workflows with `npm run verify:independent-client`; `npm run verify:csharp-client` verifies the native [C# Core](../apps/windows/README.md), including actual Socket.IO. Neither imports official frontend code. The earlier route-index limitation is superseded by this contract baseline.

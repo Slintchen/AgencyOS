@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-面向 **《三角机构》** 的非官方跑团平台，包含独立 **CoC7「直面深渊」** 模块。项目包含独立API服务端与Web客户端；桌面客户端尚未开发，第三方客户端可使用同一套版本化接口。
+面向 **《三角机构》** 的非官方跑团平台，包含独立 **CoC7「直面深渊」** 模块。项目包含独立 API 服务端、Web 与开发中的 **C# / WinUI 3 原生 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
 
 ![企业风格首页](docs/verification/homepage.jpg)
 
@@ -42,13 +42,15 @@ Web默认 **http://localhost:5173**，API默认 **http://127.0.0.1:3001/api/v1**
 | 第三方客户端 | [Tutorial](docs/client-development.md) | [接入教程](docs/client-development.zh-CN.md) |
 | 可运行HTTP示例 | [Example](examples/client/README.md) | [示例说明](examples/client/README.zh-CN.md) |
 
-现有详细参考为中文：[TA API](apps/server/API.md)、[CoC7 API](apps/server/COC7_API.md)、[知识库](knowledge-base/README.md)、[TA验收](docs/verification.md)、[CoC验收](docs/coc7-verification.md)。`GET /api/v1/openapi.json` 提供路由目录和部分字段结构，不是可直接生成完整客户端的完备规范。
+现有详细参考为中文：[TA API](apps/server/API.md)、[CoC7 API](apps/server/COC7_API.md)、[知识库](knowledge-base/README.md)、[TA验收](docs/verification.md)、[CoC验收](docs/coc7-verification.md)。`GET /api/v1/openapi.json` 提供版本化的请求／返回字段、错误、文件与事件契约，仓库快照见 `contracts/openapi-v1.json`。
 
 ## 目录与检查
 
 ```text
 apps/server/       Fastify、MongoDB与TA Socket.IO服务端
 apps/web/          React / TypeScript / Vite客户端
+apps/windows/      C# / WinUI 3 原生客户端、共享状态与可分离窗口
+apps/desktop/      停用的 Electron 原型，不参与正式构建
 examples/client/   无外部依赖的HTTP示例
 docs/              开发、接入与验收文档
 knowledge-base/    规则摘要、引用与设计决策
@@ -62,10 +64,14 @@ npm test
 npm run kb:validate
 ```
 
-测试需要MongoDB，会使用并清理独立命名的测试数据库。编写本文时最近一次功能回归 **42项通过**，范围见有日期的验收记录；这不代表配置了CI或存在公开生产站点。
+测试需要 MongoDB，会使用并清理独立命名的测试数据库。最近一次服务端回归 **50 项通过**，原生 Core 检查 **28 项通过**；独立 C# 流程校验了 30 种公开接口响应。仓库已配置 CI，当前本地结果不代表远程 CI 已运行，详见[客户端实施状态](docs/windows-client-status.md)。
 
 ## 许可与署名
 
 原创程序代码采用 **GPL-3.0-or-later**，见 [LICENSE](LICENSE) 与[软件和第三方材料边界](SOFTWARE_LICENSE.md)。字体、规则书、译文及第三方资产保留各自权利与许可。HarmonyOS Sans署名集中在站点「关于平台」页面，亦可查看[原始字体许可](apps/web/public/fonts/harmonyos-sans/LICENSE.txt)。
 
 《三角机构》属于Haunted Table及相关作者，《克苏鲁的呼唤》属于Chaosium及相关权利人；项目与出版方没有官方隶属关系。来源优先级和固定版本见[知识库](knowledge-base/README.md)。不得将第三方规则改授软件协议，或向客户端公开仅供服务端使用的原稿。
+
+## 官方项目客户端与接口兼容
+
+运行 `npm run desktop`；Windows 打包用 `npm run desktop:package`。参见[客户端指南](docs/desktop.zh-CN.md)、[完整公开契约](contracts/openapi-v1.json)、[兼容约定](docs/api-compatibility.zh-CN.md)、[独立 PowerShell 客户端](examples/powershell/README.zh-CN.md)。官方与第三方平等接入业务 API。

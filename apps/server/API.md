@@ -2,7 +2,7 @@
 
 用户新增的独立 CoC7 DLC“直面深渊”使用 `/api/v1/coc7`，详见 [COC7_API.md](COC7_API.md)。共享登录凭证，人物与剧本数据独立。
 
-服务端是三角机构专用系统。Web 和未来桌面客户端使用同一 `/api/v1` HTTP API 与 Socket.IO 协议。所有状态持久化于 MongoDB，图片使用 GridFS；不提供内存数据库替代生产存储。
+服务端是三角机构专用系统。Web、Electron 和第三方客户端使用同一 `/api/v1` HTTP API 与 Socket.IO 协议。所有状态持久化于 MongoDB，图片使用 GridFS；不提供内存数据库替代生产存储。
 
 ## 运行与环境
 
@@ -273,3 +273,9 @@ Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`
 权限严格先于检索、摘要和计数：员工可读语雀公开档案及本人当前已授权代码的语雀受限文档；若某代码尚无语雀译稿，可读对应旧译受限片段，已有语雀同代码时不重复展示旧译。其余旧译正文仅供GM；GM可读全部语雀译本及旧译完整TA／VAULT来源单元。客户端scope、role参数不能改变身份。首次游戏后建议阅读只作说明，不增加硬锁。打印资料默认管理层范围，可由采集目录的明确visibility覆盖。原有个人文档、特许和偷看接口保持权限与奖惩行为；个人文档及偷看正文优先返回语雀同代码译稿，sourceCommit为null且提供sourceInfo真实来源，无语雀译稿时保留原固定提交与TA来源片段。
 
 启动时验证语雀逐篇markdown哈希及旧译固定提交／整书哈希；尚未导入的语雀正文暂跳过，不以旧译冒充。接口使用private no-store和Vary:Authorization，不向Web公开原始来源目录或搜索索引。
+
+## 公开契约与兼容性
+
+完整字段、媒体类型和事件扩展见 [OpenAPI 快照](../../contracts/openapi-v1.json)；版本协商使用公开 `GET /api/v1/protocol`。维护要求见[中英兼容约定](../../docs/api-compatibility.zh-CN.md)。桌面程序不使用私有业务通道。
+
+原生与第三方客户端可使用公开离线快照：见 [中文接口说明](../../docs/offline-snapshots.zh-CN.md) / [English](../../docs/offline-snapshots.md)。协议版本 1.1.0，最低客户端仍为 1.0.0。

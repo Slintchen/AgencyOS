@@ -9,6 +9,10 @@ dist/
 .runtime/
 var/
 .sites-runtime/
+apps/desktop/web/
+apps/windows/**/bin/
+apps/windows/**/obj/
+apps/windows/.vs/
 test-results/
 sources/coc7-core-v1.2.1/book.md
 sources/coc7-core-v1.2.1/*.png

@@ -1,3 +1,4 @@
+import {requestSchemas} from '../request-schemas.js';
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomInt, randomUUID } from "node:crypto";
@@ -36,12 +37,7 @@ export async function registerProgress(
     if (!c) throw new ApiError(404, "COC_CARD", "调查员不存在。");
     return c;
   };
-  const bodyBase = {
-    version: z.number().int().min(0),
-    operationId: z.uuid().default(() => randomUUID()),
-    reason: text(500).min(1),
-    scenarioId: z.uuid().optional(),
-  };
+
   async function rooms(req: FastifyRequest, c: Card, scenarioId?: string) {
     const filter: any = {
       keeperId: req.user.id,
@@ -89,14 +85,7 @@ export async function registerProgress(
   }
   app.patch("/api/v1/coc7/characters/:id/resources", async (req) => {
     const c = await load(req),
-      b = z
-        .object({
-          ...bodyBase,
-          hp: z.number().int().min(0),
-          mp: z.number().int().min(0),
-          san: z.number().int().min(0),
-          luck: z.number().int().min(0).max(99),
-        })
+      b = requestSchemas["PATCH /coc7/characters/{id}/resources"]
         .parse(req.body),
       hash = requestHash(b);
     const duplicate = await replay(c, b.operationId, hash);
@@ -170,17 +159,7 @@ export async function registerProgress(
   });
   app.post("/api/v1/coc7/characters/:id/growth", async (req) => {
     const c = await load(req),
-      b = z
-        .object({
-          ...bodyBase,
-          scenarioId: z.uuid(),
-          skillId: text(50)
-            .min(1)
-            .regex(/^[a-zA-Z0-9_-]+$/),
-          mode: z.enum(["direct", "check"]),
-          amount: z.number().int().min(1).max(99).optional(),
-          experienceConfirmed: z.boolean().default(false),
-        })
+      b = requestSchemas["POST /coc7/characters/{id}/growth"]
         .parse(req.body),
       hash = requestHash(b);
     const duplicate = await replay(c, b.operationId, hash);

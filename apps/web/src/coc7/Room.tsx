@@ -1,3 +1,4 @@
+import {API} from '../api';
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -537,7 +538,7 @@ function ProtectedImage({ path }: { path: string }) {
   useEffect(() => {
     let live = true,
       url = "";
-    fetch("/api/v1" + path, {
+    fetch(API + path, {
       headers: { Authorization: "Bearer " + getToken() },
     })
       .then((r) => {
