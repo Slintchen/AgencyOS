@@ -1,6 +1,6 @@
 import {requestSchemas} from '../request-schemas.js';
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Db, Document } from "mongodb";
+import { Binary, type Db, type Document } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError, detectImage } from "../domain.js";
@@ -1054,9 +1054,11 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       });
       if (!m?.image) fail("COC_IMAGE", "图片不存在。", 404);
       return reply
-        .header("Cache-Control", "private, max-age=3600")
+        .header("Cache-Control", "private, no-store")
+        .header("Vary", "Authorization")
+        .header("X-Content-Type-Options", "nosniff")
         .type(m.image.mime)
-        .send(Buffer.from(m.image.data as any));
+        .send(Buffer.from(m.image.data instanceof Binary ? m.image.data.value() : m.image.data));
     },
   );
   app.get("/api/v1/coc7/scenarios/:id/export", async (req, reply) => {

@@ -565,7 +565,15 @@ test(
         }),
         201,
       );
-      assert.equal((await req("GET", image.imageUrl, a.token)).statusCode, 200);
+      // A 200 response alone misses BSON Binary being converted to an empty Buffer.
+      for (const token of [a.token, gm.token]) {
+        const downloaded = await req("GET", image.imageUrl, token);
+        assert.equal(downloaded.statusCode, 200);
+        assert.equal(downloaded.headers["content-type"], "image/png");
+        assert.match(downloaded.headers["cache-control"] as string, /no-store/);
+        assert.equal(downloaded.headers.vary, "Authorization");
+        assert.deepEqual(downloaded.rawPayload, png);
+      }
       assert.equal((await req("GET", image.imageUrl, b.token)).statusCode, 403);
       assert.equal(
         (await req("GET", image.imageUrl, other.token)).statusCode,

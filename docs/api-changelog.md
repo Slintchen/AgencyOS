@@ -2,6 +2,13 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 2026-11-16 — CoC7 image response hotfix (compatible)
+
+- Fix authenticated room-image downloads returning HTTP 200 with an empty body: explicitly extract bytes from MongoDB BSON `Binary` before sending them. Existing uploaded images require no migration or re-upload.
+- Image responses now use `Cache-Control: private, no-store`, `Vary: Authorization` and `nosniff`; room membership checks and URLs are unchanged. Refresh pages holding old broken image blobs; this does not require a client contract upgrade.
+- Regression checks compare downloaded PNG bytes with the upload for both its sender and the Keeper, and retain non-member rejection checks. All 50 server tests and the server build pass.
+- Verified the existing Edge investigation page after reload/history loading: both original images decoded successfully (328×200 and 1280×1280).
+
 ## 1.1.0 — 2026-11-15
 
 - Add optional `offline.snapshot-v1` and `GET /offline/snapshot?module=ta|coc7`. Explicit resource whitelist, role filtering, no private streams or GM notes, and a maximum 24-hour/session-bound lifetime.

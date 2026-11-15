@@ -2,6 +2,13 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 2026-11-16 — CoC7 图片响应修复（兼容）
+
+- 修复受保护调查图片返回 HTTP 200 却无图片内容的问题：发送前正确提取 MongoDB BSON `Binary` 字节。原有上传图片无需迁移或重新上传。
+- 图片响应改用 `Cache-Control: private, no-store`、`Vary: Authorization` 与 `nosniff`；房间成员鉴权和 URL 保持不变。持有旧损坏图片 Blob 的页面需要刷新，无需升级客户端契约。
+- 回归逐字节比较上传的 PNG 与发送者、KP 下载的内容，保留非成员拒绝检查。50 项服务端测试与服务端构建通过。
+- 刷新并载入历史记录后，已在用户原有 Edge 调查页确认两张旧图正常解码（328×200、1280×1280）。
+
 ## 1.1.0 — 2026-11-15
 
 - 新增可选 `offline.snapshot-v1` 及 `GET /offline/snapshot?module=ta|coc7`：公开的权限过滤快照，只导出白名单资源，不含私聊、GM 笔记等，最长有效 24 小时且不超过会话期限。
