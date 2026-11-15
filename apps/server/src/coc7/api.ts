@@ -20,6 +20,8 @@ import {
   type Stats,
   type Profile,
 } from "./rules.js";
+import { registerCombat } from "./combat.js";
+import { registerPlay } from "./play.js";
 import { readInvestigator } from "./import.js";
 import { registerNpcs } from "./npc-api.js";
 import { normalizedSheet, equippedWeapons, wealthView } from "./sheet.js";
@@ -118,6 +120,9 @@ export type Message = {
   roll?: any;
   visibility?: "keeper" | "table";
   image?: { data: Buffer; mime: string };
+  retractedAt?: Date;
+  npcId?: string;
+  characterId?: string;
   createdAt: Date;
 };
 
@@ -143,7 +148,7 @@ export const cardView = (c: Card) => {
   const mythos = skills.find((s: any) => s.id === "left-26")?.value ?? 0;
   return {
     id: _id,
-    ...publicFields,
+    ...Object.fromEntries(Object.entries(publicFields).filter(([key])=>!key.startsWith("_"))),
     profile,
     editAccess: {
       enrolled: !!enrollmentLocks?.length || !!editLocks?.length,
@@ -378,10 +383,13 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     };
   };
   const messageView = (m: Message, s: Scenario) => {
-    const { _id, image, ...rest } = m;
+    const { _id, image } = m;
+    const rest = Object.fromEntries(Object.entries(m).filter(([key]) => key !== "image" && !key.startsWith("_")));
+    const historicalName = m.kind !== "system" && !m.characterId && !m.npcId && m.userId !== s.keeperId ? m.roll?.characterName ?? s.participants.find(p => p.userId === m.userId)?.characterName : undefined;
     return {
       id: _id,
       ...rest,
+      author: historicalName ?? m.author,
       authorRole: m.authorRole ?? (m.userId === s.keeperId ? "gm" : "player"),
       presentation:
         m.presentation ?? (m.userId === s.keeperId ? "narration" : "bubble"),
@@ -407,7 +415,8 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       _id: randomUUID(),
       scenarioId: s._id,
       userId: req.user.id,
-      author: req.user.displayName,
+      author: req.user.id === s.keeperId ? "守密人" : (await cards.findOne({_id:s.participants.find(p=>p.userId===req.user.id)?.characterId}))?.profile.name ?? req.user.displayName,
+      ...(req.user.id !== s.keeperId ? {characterId:s.participants.find(p=>p.userId===req.user.id)?.characterId} : {}),
       kind,
       content,
       authorRole: req.user.role,
@@ -424,6 +433,13 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     if (s.status !== "active")
       fail("COC_ROOM_CLOSED", "剧本已结束，记录为只读。");
     return s;
+  };
+  const speech = async (s: Scenario, req: FastifyRequest, npcId?: string): Promise<Partial<Message>> => {
+    if (!npcId) return {};
+    ownedScenario(s,req);
+    const npc = await db.collection<any>("coc7Npcs").findOne({_id:npcId,scenarioId:s._id,keeperId:req.user.id});
+    if (!npc) fail("COC_NPC", "NPC 不属于本剧本。", 404);
+    return {author:npc.name,npcId:npc._id,presentation:"bubble"};
   };
   app.get("/api/v1/coc7/catalog", async () => ({ data: cocCatalog }));
   app.post("/api/v1/coc7/sheet-preview", async (req) => {
@@ -923,6 +939,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   app.post("/api/v1/coc7/scenarios/:id/end", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
+    if (await db.collection("coc7Combats").findOne({scenarioId:s._id,status:"active"})) fail("COC_COMBAT_ACTIVE","请先结束当前战斗，再封存调查。");
     const updated = await scenarios.findOneAndUpdate(
       { _id: s._id, status: "active" },
       {
@@ -1010,17 +1027,15 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       .parse(req.body);
     return reply.code(201).send({
       data: await insertMessage(s, req, "text", b.content, {
-        presentation:
-          req.user.id === s.keeperId
-            ? (b.presentation ?? "narration")
-            : "bubble",
+        ...await speech(s,req,b.npcId),
+        presentation: req.user.id === s.keeperId ? (b.presentation ?? (b.npcId ? "bubble" : "narration")) : "bubble",
       }),
     });
   });
   app.post("/api/v1/coc7/scenarios/:id/images", async (req, reply) => {
     const s = await writable(req);
     const q = z
-      .object({ presentation: z.enum(["bubble", "narration"]).optional() })
+      .object({ presentation: z.enum(["bubble", "narration"]).optional(), npcId: z.uuid().optional() })
       .parse(req.query);
     const part = await req.file({
       limits: { fileSize: 1024 * 1024, files: 1 },
@@ -1038,6 +1053,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     return reply.code(201).send({
       data: await insertMessage(s, req, "image", "图片", {
         image: { data, mime },
+        ...await speech(s,req,q.npcId),
         presentation:
           req.user.id === s.keeperId ? (presentation ?? "narration") : "bubble",
       }),
@@ -1127,10 +1143,13 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
         req,
         "roll",
         `${c.profile.name} · ${roll.label}：${b.purpose}`,
-        { roll },
+        { roll, author:c.profile.name, characterId:c._id },
       ),
     });
   });
+  const playAccess = {loadScenario,roomAccess,writable,messageView,insertMessage};
+  await registerPlay(app,db,playAccess);
+  await registerCombat(app,db,playAccess);
   await registerWhispers(app, db);
   await registerCocMusic(app, db);
   await registerNpcs(app, db);

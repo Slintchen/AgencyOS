@@ -13,6 +13,7 @@ public static class MessageTimeline
         foreach (var item in incoming["items"]!.AsArray().OfType<JsonObject>())
         {
             if (values.TryGetValue(item.Text("id"), out var prior) && (prior["roll"]?["adjustments"]?.AsArray().Count ?? 0) > (item["roll"]?["adjustments"]?.AsArray().Count ?? 0)) continue;
+            if (values.TryGetValue(item.Text("id"), out prior) && DateTimeOffset.TryParse(prior.Text("updatedAt", prior.Text("createdAt")), out var priorAt) && DateTimeOffset.TryParse(item.Text("updatedAt", item.Text("createdAt")), out var itemAt) && priorAt > itemAt) continue;
             values[item.Text("id")] = item;
         }
         var rows = values.Values.OrderBy(v => v.Text("createdAt"), StringComparer.Ordinal).ThenBy(v => v.Text("id"), StringComparer.Ordinal).ToArray();

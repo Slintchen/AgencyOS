@@ -142,3 +142,5 @@ Test a player, KP and outsider; expired sessions; stale card versions; reconnect
 ## Public contract and independent implementation
 
 Use the [complete OpenAPI snapshot](../contracts/openapi-v1.json), [compatibility policy](api-compatibility.md) and [change log](api-changelog.md). A [PowerShell 7 client](../examples/powershell/README.md) independently exercises both workflows with `npm run verify:independent-client`; `npm run verify:csharp-client` verifies the native [C# Core](../apps/windows/README.md), including actual Socket.IO. Neither imports official frontend code. The earlier route-index limitation is superseded by this contract baseline.
+
+For CoC7 combat states, Luck windows, private operations and historical message updates, see [play and combat API](coc7-play.md).

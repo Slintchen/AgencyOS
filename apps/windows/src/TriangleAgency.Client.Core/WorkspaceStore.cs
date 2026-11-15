@@ -75,6 +75,23 @@ public sealed class WorkspaceStore(HttpTransport transport, ISessionStore sessio
         if (pending["retryable"]?.GetValue<bool>() != true || pending.Text("state") == "conflict") throw new PendingWriteException("此请求需要先核对服务器记录，不能直接重发。");
         await WriteAsync(new HttpMethod(pending.Text("method")), pending.Text("path"), pending["body"]!.AsObject().Copy(), pending.Text("refresh") is { Length: > 0 } refresh ? refresh : null, ct).ConfigureAwait(false);
     }
+    private readonly ConcurrentDictionary<string, bool> updateUnsupported = new();
+    public async Task RefreshKnownMessagesAsync(string path, CancellationToken ct = default)
+    {
+        var snapshot = sessions.Current; var generation = sessions.Generation; var serverKey = snapshot.BaseUrl + path.Contains("/whispers/");
+        if (updateUnsupported.ContainsKey(serverKey) || IsReadOnly) return;
+        var key = SqliteCacheStore.Key(snapshot, path); var gate = gates.GetOrAdd(key, _ => new(1)); await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var old = Peek(path)?.Value as JsonObject; if (old?["items"] is not JsonArray items) return;
+            var changed = new JsonArray(); var ids = items.OfType<JsonObject>().Select(m => m.Text("id")).ToArray();
+            foreach (var batch in ids.Chunk(500)) { var result = await transport.SendAsync(HttpMethod.Post, path + "/updates", Json.Object(new { ids = batch }), ct: ct).ConfigureAwait(false); foreach (var row in result["items"]!.AsArray()) changed.Add(row!.DeepClone()); }
+            if (generation != sessions.Generation || ct.IsCancellationRequested || changed.Count == 0) return;
+            var incoming = old.Copy(); incoming["items"] = changed; var value = new CacheValue(MessageTimeline.Merge(old, incoming, false), DateTimeOffset.UtcNow); memory[key] = value; hub.Publish(new EntityChanged(snapshot.Module, path, value));
+        }
+        catch (AgencyApiException e) when (e.Status == 404) { updateUnsupported[serverKey] = true; }
+        finally { gate.Release(); }
+    }
     public async Task LoadOlderAsync(string path, CancellationToken ct = default)
     {
         var s = sessions.Current; var generation = sessions.Generation; var key = SqliteCacheStore.Key(s, path); var mutex = gates.GetOrAdd(key, _ => new(1)); await mutex.WaitAsync(ct).ConfigureAwait(false);

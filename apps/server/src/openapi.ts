@@ -9,6 +9,18 @@ const envelope={description:'成功响应；API.md 记录各资源的完整字�
 const body=(schema:z.ZodType)=>({required:true,content:{'application/json':{schema:jsonSchema(schema)}}});
 type Entry={path:string;method:string;summary:string;public?:boolean;schema?:z.ZodType;description?:string;parameters?:unknown[]};
 const entries:Entry[]=[
+  {path:'/coc7/scenarios/{id}/whispers/{peerId}/dice',method:'post',summary:'CoC7 private thread: custom dice, operation UUID deduplication'},
+  {path:'/coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/luck',method:'post',summary:'CoC7 private thread: spend Luck; only sender-owned card, private receipt'},
+  {path:'/coc7/scenarios/{id}/whispers/{peerId}/messages/{messageId}/retract',method:'post',summary:'CoC7 private thread: recall text; both parties only, no third-party KP access'},
+  {path:'/coc7/scenarios/{id}/whispers/{peerId}/messages/updates',method:'post',summary:'CoC7 private thread: read changed known IDs, restricted to this conversation'},
+  {path:'/coc7/scenarios/{id}/dice',method:'post',summary:'CoC7：1～100 枚 D2～D1000，逐枚结果与总计，操作 UUID 幂等'},
+  {path:'/coc7/scenarios/{id}/messages/updates',method:'post',summary:'CoC7：只读查询最多 500 条已加载消息的燃运／撤回更新，按成员权限过滤'},
+  {path:'/coc7/scenarios/{id}/messages/{messageId}/retract',method:'post',summary:'CoC7：本人或本剧本 KP 撤回文字／图片，保留占位，不撤销骰子与结算'},
+  {path:'/coc7/scenarios/{id}/rolls/{messageId}/luck',method:'post',summary:'CoC7：本人按原书燃运，原值留档，原请求去重；战斗必须在本人确认前'},
+  {path:'/coc7/scenarios/{id}/combat/options',method:'get',summary:'CoC7：仅本剧本 KP 读取可部署参战者、武器与缺失字段'},
+  {path:'/coc7/scenarios/{id}/combat',method:'get',summary:'CoC7：成员读取战斗投影，仅本人及 KP 取得武器与技能细目'},
+  {path:'/coc7/scenarios/{id}/combat/start',method:'post',summary:'CoC7：KP 选择调查员、NPC、阵营、武器与突袭裁定并开始战斗'},
+  {path:'/coc7/scenarios/{id}/combat/commands',method:'post',summary:'CoC7：按权限及回合执行攻击、应对、结果确认、装填、急救与 KP 控制；版本与 UUID 去重'},
   {path:'/coc7/scenarios/{id}/npcs',method:'get',summary:'CoC7：发布守密人读取本剧本私有 NPC，玩家与其他 GM 不可读'},
   {path:'/coc7/scenarios/{id}/npcs',method:'post',summary:'CoC7：随时添加简版 NPC，只有姓名必填'},
   {path:'/coc7/scenarios/{id}/npcs/{npcId}',method:'patch',summary:'CoC7：发布守密人更新 NPC，完整字段与 version 校验'},

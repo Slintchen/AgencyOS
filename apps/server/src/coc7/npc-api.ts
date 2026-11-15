@@ -32,7 +32,7 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
       throw new ApiError(403, "COC_KEEPER", "只能管理自己剧本的 NPC。");
     return s;
   }
-  const view = ({ _id, ...n }: Npc) => ({ id: _id, ...n });
+  const view = ({ _id, ...n }: Npc) => ({ id: _id, ...Object.fromEntries(Object.entries(n).filter(([key])=>!key.startsWith("_"))) });
   app.get("/api/v1/coc7/scenarios/:id/npcs", async (req) => {
     await own(req);
     return {
@@ -206,7 +206,9 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
         _id: randomUUID(),
         scenarioId: s._id,
         userId: req.user.id,
-        author: req.user.displayName,
+        author: n.name,
+        authorRole: "gm",
+        npcId: n._id,
         kind: "roll",
         visibility: b.audience,
         content: `${n.name} · ${label}：${b.purpose}`,

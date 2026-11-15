@@ -142,3 +142,5 @@ BGM走GET／PATCH `/coc7/scenarios/:id/music`；KP修改带版本状态，玩家
 ## 官方与第三方客户端平等接入
 
 参见[版本兼容约定](api-compatibility.zh-CN.md)和[接口变更日志](api-changelog.zh-CN.md)。跨语言完整流程：[PowerShell 7 示例](../examples/powershell/README.zh-CN.md)，运行 `npm run verify:independent-client` 自动在隔离库验证；`npm run verify:csharp-client` 验证[原生 C# Core](../apps/windows/README.zh-CN.md)及真实 Socket.IO，两者均不借用官方前端代码。
+
+本次 CoC7 扩展的状态机、燃运窗口、私聊保护及旧消息同步，见[调查与战斗接口](coc7-play.zh-CN.md)。

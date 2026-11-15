@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -11585,9 +11585,63 @@
         ],
         "additionalProperties": true
       },
+      "Ammunition": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "rounds": {
+              "type": "integer"
+            },
+            "reserve": {
+              "type": "integer"
+            },
+            "jammed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "key",
+            "rounds",
+            "reserve"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "CombatStatus": {
+        "type": "object",
+        "properties": {
+          "condition": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "unconscious",
+              "dying",
+              "dead"
+            ]
+          },
+          "major": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "condition",
+          "major"
+        ],
+        "additionalProperties": true
+      },
       "CocCharacter": {
         "type": "object",
         "properties": {
+          "ammunition": {
+            "$ref": "#/components/schemas/Ammunition"
+          },
+          "combatStatus": {
+            "$ref": "#/components/schemas/CombatStatus"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12182,6 +12236,41 @@
       "PercentileRoll": {
         "type": "object",
         "properties": {
+          "combatId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "malfunction": {
+            "type": "boolean"
+          },
+          "growthEligible": {
+            "type": "boolean"
+          },
+          "luck": {
+            "type": "object",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "amount": {
+                "type": "integer"
+              },
+              "originalValue": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "operationId",
+              "amount",
+              "originalValue"
+            ],
+            "additionalProperties": true
+          },
           "value": {
             "type": "integer"
           },
@@ -12256,9 +12345,443 @@
         ],
         "additionalProperties": true
       },
+      "CustomDice": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "custom"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "sides": {
+            "type": "integer"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "expression": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count",
+          "sides",
+          "results",
+          "total",
+          "expression"
+        ],
+        "additionalProperties": true
+      },
+      "CombatWeapon": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "integer"
+          },
+          "damage": {
+            "type": "string"
+          },
+          "firearm": {
+            "type": "boolean"
+          },
+          "manualOnly": {
+            "type": "boolean"
+          },
+          "impale": {
+            "type": "boolean"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "rounds": {
+            "type": "integer"
+          },
+          "reserve": {
+            "type": "integer"
+          },
+          "malfunction": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "jammed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slot",
+          "name",
+          "skill",
+          "damage",
+          "firearm",
+          "capacity",
+          "rounds",
+          "reserve"
+        ],
+        "additionalProperties": true
+      },
+      "CombatActor": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "db": {
+            "type": "string"
+          },
+          "defense": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dex": {
+            "type": "integer"
+          },
+          "con": {
+            "type": "integer"
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "hpMax": {
+            "type": "integer"
+          },
+          "armor": {
+            "type": "integer"
+          },
+          "dodge": {
+            "type": "integer"
+          },
+          "aid": {
+            "type": "integer"
+          },
+          "weapon": {
+            "type": "integer"
+          },
+          "initiative": {
+            "type": "integer"
+          },
+          "attacks": {
+            "type": "integer"
+          },
+          "used": {
+            "type": "integer"
+          },
+          "defenses": {
+            "type": "integer"
+          },
+          "wound": {
+            "type": "integer"
+          },
+          "aidWound": {
+            "type": "integer"
+          },
+          "tie": {
+            "type": "integer"
+          },
+          "readyFirearm": {
+            "type": "boolean"
+          },
+          "skipAttack": {
+            "type": "boolean"
+          },
+          "major": {
+            "type": "boolean"
+          },
+          "weapons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CombatWeapon"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "id",
+          "ownerId",
+          "name",
+          "side",
+          "dex",
+          "hp",
+          "hpMax",
+          "initiative",
+          "condition"
+        ],
+        "additionalProperties": true
+      },
+      "CombatOption": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "investigator",
+              "npc"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "weapons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CombatWeapon"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "kind",
+          "name",
+          "eligible"
+        ],
+        "additionalProperties": true
+      },
+      "Combat": {
+        "type": "object",
+        "properties": {
+          "combatId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "ended"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "auto"
+            ]
+          },
+          "round": {
+            "type": "integer"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "autoPaused": {
+            "type": "boolean"
+          },
+          "opening": {
+            "type": "object",
+            "properties": {
+              "attacker": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "awareness": {
+                "type": "string",
+                "enum": [
+                  "aware",
+                  "unaware"
+                ]
+              },
+              "advantage": {
+                "type": "string",
+                "enum": [
+                  "bonus",
+                  "automatic"
+                ]
+              }
+            },
+            "additionalProperties": true
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "attacker": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "weapon": {
+                    "type": "integer"
+                  },
+                  "range": {
+                    "type": "string",
+                    "enum": [
+                      "base",
+                      "long",
+                      "extreme",
+                      "point_blank"
+                    ]
+                  },
+                  "bonus": {
+                    "type": "integer"
+                  },
+                  "phase": {
+                    "type": "string",
+                    "enum": [
+                      "response",
+                      "luck"
+                    ]
+                  },
+                  "defense": {
+                    "type": "string",
+                    "enum": [
+                      "dodge",
+                      "fight_back",
+                      "dive",
+                      "none"
+                    ]
+                  },
+                  "attackRoll": {
+                    "$ref": "#/components/schemas/PercentileRoll"
+                  },
+                  "defenseRoll": {
+                    "$ref": "#/components/schemas/PercentileRoll"
+                  },
+                  "attackMessageId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "defenseMessageId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "confirmed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "automatic": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "attacker",
+                  "target",
+                  "phase",
+                  "confirmed"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CombatActor"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "combatId",
+          "version",
+          "status",
+          "mode",
+          "round",
+          "order",
+          "index",
+          "actors",
+          "pending",
+          "updatedAt"
+        ],
+        "additionalProperties": true
+      },
       "CocMessage": {
         "type": "object",
         "properties": {
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retractedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retractedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "npcId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12311,6 +12834,9 @@
               },
               {
                 "$ref": "#/components/schemas/DamageRoll"
+              },
+              {
+                "$ref": "#/components/schemas/CustomDice"
               }
             ]
           },
@@ -12340,6 +12866,18 @@
       "Whisper": {
         "type": "object",
         "properties": {
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retractedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retractedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12383,14 +12921,22 @@
             "type": "string",
             "enum": [
               "text",
-              "roll"
+              "roll",
+              "system"
             ]
           },
           "content": {
             "type": "string"
           },
           "roll": {
-            "$ref": "#/components/schemas/PercentileRoll"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PercentileRoll"
+              },
+              {
+                "$ref": "#/components/schemas/CustomDice"
+              }
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -12463,6 +13009,12 @@
       "Npc": {
         "type": "object",
         "properties": {
+          "ammunition": {
+            "$ref": "#/components/schemas/Ammunition"
+          },
+          "combatStatus": {
+            "$ref": "#/components/schemas/CombatStatus"
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -12602,6 +13154,20 @@
                   "default": "",
                   "type": "string",
                   "maxLength": 100
+                },
+                "ammo": {
+                  "default": "—",
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "malfunction": {
+                  "default": "100",
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "impale": {
+                  "default": false,
+                  "type": "boolean"
                 },
                 "notes": {
                   "default": "",
@@ -12803,6 +13369,20 @@
                       "default": "",
                       "type": "string",
                       "maxLength": 100
+                    },
+                    "ammo": {
+                      "default": "—",
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "malfunction": {
+                      "default": "100",
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "impale": {
+                      "default": false,
+                      "type": "boolean"
                     },
                     "notes": {
                       "default": "",
@@ -14101,6 +14681,1560 @@
     }
   },
   "paths": {
+    "/coc7/scenarios/{id}/whispers/{peerId}/dice": {
+      "post": {
+        "summary": "CoC7 private thread: custom dice, operation UUID deduplication",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "peerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Whisper"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Whisper"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "sides": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 1000
+                  },
+                  "purpose": {
+                    "default": "自定义掷骰",
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "count",
+                  "sides"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_whispers_peerId_dice",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/luck": {
+      "post": {
+        "summary": "CoC7 private thread: spend Luck; only sender-owned card, private receipt",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "peerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Whisper"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "amount"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_whispers_peerId_rolls_messageId_luck",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/whispers/{peerId}/messages/{messageId}/retract": {
+      "post": {
+        "summary": "CoC7 private thread: recall text; both parties only, no third-party KP access",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "peerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Whisper"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "operationId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_whispers_peerId_messages_messageId_retract",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/whispers/{peerId}/messages/updates": {
+      "post": {
+        "summary": "CoC7 private thread: read changed known IDs, restricted to this conversation",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "peerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Whisper"
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_whispers_peerId_messages_updates",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/scenarios/{id}/dice": {
+      "post": {
+        "summary": "CoC7：1～100 枚 D2～D1000，逐枚结果与总计，操作 UUID 幂等",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocMessage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocMessage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "sides": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 1000
+                  },
+                  "purpose": {
+                    "default": "自定义掷骰",
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "count",
+                  "sides"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_dice",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/messages/updates": {
+      "post": {
+        "summary": "CoC7：只读查询最多 500 条已加载消息的燃运／撤回更新，按成员权限过滤",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/CocMessage"
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_messages_updates",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/scenarios/{id}/messages/{messageId}/retract": {
+      "post": {
+        "summary": "CoC7：本人或本剧本 KP 撤回文字／图片，保留占位，不撤销骰子与结算",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocMessage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "operationId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_messages_messageId_retract",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/rolls/{messageId}/luck": {
+      "post": {
+        "summary": "CoC7：本人按原书燃运，原值留档，原请求去重；战斗必须在本人确认前",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocMessage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "amount"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_rolls_messageId_luck",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/combat/options": {
+      "get": {
+        "summary": "CoC7：仅本剧本 KP 读取可部署参战者、武器与缺失字段",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "actors": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/CombatOption"
+                          }
+                        }
+                      },
+                      "required": [
+                        "actors"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_scenarios_id_combat_options",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/scenarios/{id}/combat": {
+      "get": {
+        "summary": "CoC7：成员读取战斗投影，仅本人及 KP 取得武器与技能细目",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "combat": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Combat"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "combat"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_scenarios_id_combat",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/scenarios/{id}/combat/start": {
+      "post": {
+        "summary": "CoC7：KP 选择调查员、NPC、阵营、武器与突袭裁定并开始战斗",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "combat": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Combat"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "combat"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "auto"
+                    ]
+                  },
+                  "members": {
+                    "minItems": 2,
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "investigator",
+                            "npc"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "side": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 30
+                        },
+                        "weapon": {
+                          "default": 0,
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 39
+                        },
+                        "readyFirearm": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "attacks": {
+                          "default": 1,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10
+                        },
+                        "armor": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 999
+                        },
+                        "defense": {
+                          "default": "dodge",
+                          "type": "string",
+                          "enum": [
+                            "dodge",
+                            "fight_back",
+                            "none"
+                          ]
+                        },
+                        "ammo": {
+                          "default": [],
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "slot": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 39
+                              },
+                              "rounds": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9999
+                              },
+                              "reserve": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 99999
+                              }
+                            },
+                            "required": [
+                              "slot",
+                              "rounds",
+                              "reserve"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id",
+                        "side"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "opening": {
+                    "type": "object",
+                    "properties": {
+                      "attacker": {
+                        "type": "string"
+                      },
+                      "target": {
+                        "type": "string"
+                      },
+                      "awareness": {
+                        "type": "string",
+                        "enum": [
+                          "aware",
+                          "unaware"
+                        ]
+                      },
+                      "advantage": {
+                        "default": "bonus",
+                        "type": "string",
+                        "enum": [
+                          "bonus",
+                          "automatic"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "attacker",
+                      "target",
+                      "awareness"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "mode",
+                  "members"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_combat_start",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/combat/commands": {
+      "post": {
+        "summary": "CoC7：按权限及回合执行攻击、应对、结果确认、装填、急救与 KP 控制；版本与 UUID 去重",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "combat": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Combat"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "combat"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "combatId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "attack",
+                      "respond",
+                      "confirm",
+                      "pass",
+                      "reload",
+                      "aid",
+                      "next",
+                      "end",
+                      "mode",
+                      "condition",
+                      "repair"
+                    ]
+                  },
+                  "target": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "weapon": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 39
+                  },
+                  "defense": {
+                    "type": "string",
+                    "enum": [
+                      "dodge",
+                      "fight_back",
+                      "dive",
+                      "none"
+                    ]
+                  },
+                  "range": {
+                    "default": "base",
+                    "type": "string",
+                    "enum": [
+                      "base",
+                      "long",
+                      "extreme",
+                      "point_blank"
+                    ]
+                  },
+                  "bonus": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": -2,
+                    "maximum": 2
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "auto"
+                    ]
+                  },
+                  "condition": {
+                    "type": "string",
+                    "enum": [
+                      "normal",
+                      "unconscious",
+                      "dying",
+                      "dead"
+                    ]
+                  },
+                  "reason": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "combatId",
+                  "version",
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_combat_commands",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
     "/coc7/scenarios/{id}/npcs": {
       "get": {
         "summary": "CoC7：发布守密人读取本剧本私有 NPC，玩家与其他 GM 不可读",
@@ -14390,6 +16524,20 @@
                           "type": "string",
                           "maxLength": 100
                         },
+                        "ammo": {
+                          "default": "—",
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "malfunction": {
+                          "default": "100",
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "impale": {
+                          "default": false,
+                          "type": "boolean"
+                        },
                         "notes": {
                           "default": "",
                           "type": "string",
@@ -14640,6 +16788,20 @@
                           "default": "",
                           "type": "string",
                           "maxLength": 100
+                        },
+                        "ammo": {
+                          "default": "—",
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "malfunction": {
+                          "default": "100",
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "impale": {
+                          "default": false,
+                          "type": "boolean"
                         },
                         "notes": {
                           "default": "",
@@ -18848,6 +21010,11 @@
                       "bubble",
                       "narration"
                     ]
+                  },
+                  "npcId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
@@ -20075,6 +22242,14 @@
                 "bubble",
                 "narration"
               ]
+            }
+          },
+          {
+            "name": "npcId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -26926,7 +29101,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. CoC uses REST polling instead."
   },
   "x-compatibility": {
-    "contractVersion": "1.1.0",
+    "contractVersion": "1.2.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

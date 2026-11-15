@@ -1,3 +1,4 @@
+import {parseDamage} from "./dice.js";
 import { z } from "zod";
 import weaponTypes from "./weapons.json" with { type: "json" };
 import lifestyles from "./lifestyles.json" with { type: "json" };
@@ -36,7 +37,7 @@ export const blankWealth = () => ({
 export const customWeaponSchema = z
   .object({
     skill: txt(80).min(1),
-    damage: txt(100).min(1),
+    damage: txt(100).min(1).refine(value=>{try{parseDamage(value,"1D4");return true;}catch{return false;}},{message:"伤害支持 2D3+DB、1D6+1、1D4+半DB 等有界骰式；不能含脚本或任意函数。"}),
     range: txt(80).min(1),
     attacks: txt(80).min(1),
     ammo: txt(80).min(1),

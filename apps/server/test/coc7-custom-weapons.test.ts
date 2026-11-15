@@ -73,10 +73,11 @@ test("CoC7：自定义武器拒绝缺失、超长与伪造字段，保留六槽�
     skill: " ", damage: " ", range: " ", attacks: " ", ammo: " ", malfunction: " ", impale: "true",
   }))
     assert.equal(backpackSchema.safeParse(pack({ typeId: "custom", name: "无效", custom: { ...custom, [key]: value } })).success, false, key);
-  for (const [key, max] of Object.entries({ skill: 80, damage: 100, range: 80, attacks: 80, ammo: 80, malfunction: 80 })) {
+  for (const [key, max] of Object.entries({ skill: 80, range: 80, attacks: 80, ammo: 80, malfunction: 80 })) {
     assert.equal(backpackSchema.safeParse(pack({ typeId: "custom", name: "边界", custom: { ...custom, [key]: "a".repeat(max) } })).success, true, key);
     assert.equal(backpackSchema.safeParse(pack({ typeId: "custom", name: "超长", custom: { ...custom, [key]: "a".repeat(max + 1) } })).success, false, key);
   }
+  for(const damage of ["process.exit()","999D999","a".repeat(100),"1D3/0"]) assert.equal(backpackSchema.safeParse(pack({typeId:"custom",name:"非法骰式",custom:{...custom,damage}})).success,false);
   assert.equal(backpackSchema.safeParse(pack({ typeId: "custom", name: "伪造成功率", custom: { ...custom, success: 999 } })).success, false);
   const badFirst = pack({ typeId: "custom", name: "武器", custom });
   badFirst.weapons[0] = { typeId: "custom", name: "替代肉搏", custom };

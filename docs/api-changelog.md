@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.2.0 — 2026-11-16 — CoC7 play and combat (additive)
+
+Added public/private custom dice, Luck, recall/mutation lookup, character/NPC speech and a separate combat state machine with ammunition and damage. See [operations and boundaries](coc7-play.md). Minimum contract remains 1.0.0; clients should tolerate new roll.kind values/optional fields and discover capabilities before exposing controls.
+
 ## 2026-11-16 — CoC7 image response hotfix (compatible)
 
 - Fix authenticated room-image downloads returning HTTP 200 with an empty body: explicitly extract bytes from MongoDB BSON `Binary` before sending them. Existing uploaded images require no migration or re-upload.

@@ -1,0 +1,61 @@
+# CoC7 调查掷骰与战斗接口
+
+[English](coc7-play.md) | **简体中文**
+
+契约 **1.2.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+
+## 掷骰、发言和撤回
+
+下表相对于 `/api/v1/coc7/scenarios/{id}`；所有接口均使用 Bearer 鉴权。调查须已开始，写操作须尚未结束。`operationId` 是客户端生成的 UUID；超时后保留原编号及原正文重试，不能换号重复投骰或扣资源。相同编号不同内容返回 409；原操作回执可能返回当前投影。
+
+| 方法与路径 | 正文／用途 |
+| --- | --- |
+| POST `/dice` | `{operationId,count,sides,purpose}`；1～100 枚 D2～D1000。返回 `CocMessage`，`roll.kind=custom`，`results` 按投骰顺序排列，`total` 为总和。首次 201，重复回执 200。 |
+| POST `/rolls/{messageId}/luck` | `{operationId,amount}`；1:1 扣本人调查员幸运并减少本人技能／属性／武器检定结果。返回更新后的消息。 |
+| POST `/messages/{messageId}/retract` | `{operationId}`；本人可撤回自己的文字／图片，本剧本 KP 可管理公共文字／图片。返回保留原 ID、时间的“消息已撤回”占位。图片 URL 随即返回 404。 |
+| POST `/messages/updates` | `{ids:[UUID...]}`，最多 500 个；只读查询已加载消息的变化，返回 `{items:[CocMessage...]}`。即使已滑入历史，也能收到撤回和燃运变更。 |
+| POST `/messages` | 原接口新增可选 `npcId`，仅本剧本 KP 可使用本剧本 NPC。玩家默认使用角色姓名，账号 ID 仍保留作权限依据。 |
+| POST `/images?npcId=UUID` | 原 multipart 上传接口的可选 NPC 身份，与文字权限一致。 |
+
+私聊可将前四条路径加上 `/whispers/{peerId}` 前缀，返回 `Whisper`。私聊只有对话双方可读；KP 无法借此查看第三人的私聊。KP 仅能在自己参与的私聊中撤回双方文字。燃运公告只进入该私聊。调查结束后导出仍遵循 KP 可导出全部、玩家只导出自身对话。撤回原文及原图片不进入普通接口或导出。
+
+燃运禁止用于理智、幸运、伤害、孤注一掷，不能制造 01 大成功，也不能改变天然大失败或火器故障。每项检定提交一次燃运，必须一次确认所需消耗。`roll.luck={operationId,amount,originalValue}` 保留原值，`growthEligible=false`；`tens/units/candidates` 是原骰证据，客户端不要用它们覆盖调整后的 `value`。不在燃运时恢复原成长标记。战斗检定必须在该调查员确认结果之前燃运。
+
+## 战斗状态机
+
+1. KP `GET /combat/options` 读取可选调查员／NPC、武器、缺失字段。`eligible=false` 附原因；缺失 DEX／CON／HP／上限／成功率／可执行伤害公式时不猜测。
+2. KP `POST /combat/start`：`{operationId,mode,members,opening?}`。成员为 `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}`；`ammo=[{slot,rounds,reserve}]`。不同 `side` 互为敌人。新武器默认满弹仓、零备弹，KP 应核对后开始；弹药和故障会写回卡。每剧本至多一场活动战斗，同一人物不能同时参与多场活动战斗。
+3. 成员 `GET /combat` 取得 `{combat:null|Combat}`。`combatId` 是本场 UUID，`version` 随任何状态变化增加；只对本人和 KP 返回完整武器、应对技能等细目。
+4. `POST /combat/commands`：所有命令携带 `{operationId,combatId,version,action,...}`。版本冲突返回 `COC_COMBAT_STALE`，先刷新并核对原请求回执。不要自动改版本重新执行未知结果的命令。
+
+| action | 参数与权限 |
+| --- | --- |
+| `attack` | 当前角色本人或 KP；`target` 为 `investigator:UUID`／`npc:UUID`，`weapon` 槽位，`range=base|long|extreme|point_blank`，`bonus=-2..2`。枪械每次攻击先扣一发。 |
+| `respond` | 防守方本人或 KP；`defense=dodge|fight_back|dive|none`，可选反击 `weapon`。近战可闪避／反击，枪击可找掩体／不应对。 |
+| `confirm` | 攻防双方确认各自结果；KP 可代双方确认。双方确认后才掷伤害及扣 HP。找掩体时放弃下一次攻击。 |
+| `reload` | 当前角色本人或 KP；`weapon`，从已配置备弹装填，耗用本次行动。 |
+| `aid` | 当前角色本人或 KP；`target` 可选、默认自己；本方、每次伤势仅一次，成功且 HP>0 时恢复 1 HP。濒死稳定交 KP。 |
+| `pass` | 当前角色本人或 KP；可写 `reason`，结束本次行动。 |
+| `mode` / `next` / `end` | KP；模式 `manual|auto`、推进／继续自律、结束战斗。尚有攻击待结算时不能结束调查或战斗。 |
+| `condition` | KP；`target,condition=normal|unconscious|dying|dead,reason`，确认重伤／昏迷等后果。 |
+| `repair` | KP；`target,weapon?,reason`，确认当前或指定枪械已排除故障，写入公告。 |
+
+顺序使用 DEX 降序，已准备火器 +50；同值比较所选战斗技能，再同值用 KP 选人列表顺序。`opening` 为 `{attacker,target,awareness:aware|unaware,advantage:bonus|automatic}`；察觉与环境条件由 KP 先裁定。未察觉目标不能应对；近战可获 KP 确认的自动命中（仍保留大失败），枪击仍须检定；突袭者在第一轮正常顺序末位行动。
+
+攻击进入 `pending.phase=response`，应对后为 `luck`。此时聊天中有攻防结果，双方可燃运再确认。近战闪避平级有利防守者，反击平级有利主动攻击者；双方失败均无伤害。连续近战应对按规则给予围攻奖励；怪物每轮攻击数由 KP 填写。火器找掩体成功给予攻击惩罚骰。伤害按成功等级、穿刺和护甲计算，写入伤害骰及 HP 公告。
+
+`auto` 为有界固定策略：NPC 优先尝试急救低 HP、自备弹装填、使用可用武器攻击低 HP 敌方，按设置闪避／反击，并发送固定台词。遇到玩家应对或确认就暂停；单请求最多 40 次自动转换，达到上限需 KP 继续。它不是自由推理 AI，不自动解释怪物特殊能力。
+
+## 规则和自动化边界
+
+依据用户提供的 **COC.CORE.121**（见[来源](../knowledge-base/coc7/README.md)），复核官方 [Combat](https://cthulhuwiki.chaosium.com/rules/combat.html) 与 [Game System](https://cthulhuwiki.chaosium.com/rules/game-system.html)。保持以下交由 KP 的规则边界：察觉／突袭裁定、精确距离和环境加减骰、战技、自动连射与多发射击组合、散弹随距离变化、弓弩／投掷、怪物特殊能力、重伤体质检定及死亡／濒死救治。界面会提示这些范围，不套用错误的近战或免费治疗规则。常规逐次攻击、对应技能、单发弹药、应对、伤害与 HP 已自动处理；不要将本实现称作完整自动裁决全部 CoC7 战斗。
+
+伤害语法限定 `NdM`、整数、`DB`、`半DB` 及加减法，最多六项，每项最多 20D100；不允许函数、脚本、括号或其他表达式。例如 `2D3+DB`、`1D6+2`。NPC 原有自由描述可保留，但进入自动战斗前必须可解析。
+
+## 客户端更新与错误
+
+CoC 使用 HTTP 轮询。重连后重新取房间、最新消息、战斗；对已加载 ID 分批查询 `/messages/updates`，按 `updatedAt` 合并，避免旧页覆盖燃运／撤回。`GET /combat` 没有活动历史时为 null；战斗结果更新可能先改变版本，再更新聊天投影，下一轮轮询补齐。不要将私聊或调查消息写入离线快照。
+
+常见业务错误为 403 `COC_KEEPER`／`COC_COMBAT_CONTROL`／`COC_LUCK_OWNER`、409 `COC_OPERATION_CONFLICT`／`COC_COMBAT_STALE`／`COC_COMBAT_RULE`／`COC_LUCK_RULE`／`COC_LUCK_BALANCE`／`COC_LUCK_USED`／`COC_LUCK_CLOSED`／`COC_LUCK_PENDING`。统一错误包 `{error:{code,message,details?}}`，其余状态与完整清单见公开契约。请求格式非法为 400。
+
+`npm run verify:csharp-client` 在隔离 MongoDB 中直接使用 C# HTTP 调用验证两套系统、聊天、建卡、报名、任务结束，以及本次自定义骰、重复回执、NPC 发言、公共／私人撤回、燃运扣点与战斗应对／确认。服务端另测权限、图片撤回、伤害语法、重启恢复与私聊隔离。原生窗口可正确显示自定义骰、伤害和燃运回执，并同步旧消息变化；新的完整战斗操作面板本轮首先提供给 Web，原生可用同一公开契约继续接入。

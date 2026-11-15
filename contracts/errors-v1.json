@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.1.0",
+  "contractVersion": "1.2.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -132,6 +132,16 @@
       "message": "该调查员已报名剧本，至调查结束前无法在局外修改资料。请在调查中操作背包，或由守密人修改。"
     },
     {
+      "code": "COC_COMBAT_ACTIVE",
+      "status": 409,
+      "message": "请先结束当前战斗，再封存调查。"
+    },
+    {
+      "code": "COC_COMBAT_STALE",
+      "status": 409,
+      "message": "战斗正在更新，请使用原编号重试。"
+    },
+    {
       "code": "COC_CREDIT",
       "status": 400,
       "message": "信用评级只能使用职业点。"
@@ -205,6 +215,41 @@
       "code": "COC_KEEPER",
       "status": 403,
       "message": "此操作仅限守密人。"
+    },
+    {
+      "code": "COC_LUCK_BALANCE",
+      "status": 409,
+      "message": "幸运值不足。"
+    },
+    {
+      "code": "COC_LUCK_CLOSED",
+      "status": 409,
+      "message": "战斗检定已经确认或结算，不能燃运。"
+    },
+    {
+      "code": "COC_LUCK_OWNER",
+      "status": 403,
+      "message": "只能燃运修改自己投出的本人调查员检定。"
+    },
+    {
+      "code": "COC_LUCK_PENDING",
+      "status": 409,
+      "message": "检定已更新，请刷新。"
+    },
+    {
+      "code": "COC_LUCK_RULE",
+      "status": 409,
+      "message": "此检定不能燃运；不能改变大成功、大失败、故障、理智、幸运或伤害。"
+    },
+    {
+      "code": "COC_LUCK_USED",
+      "status": 409,
+      "message": "此检定已经燃运。"
+    },
+    {
+      "code": "COC_MESSAGE",
+      "status": 404,
+      "message": "消息不存在。"
     },
     {
       "code": "COC_MUSIC_ACCESS",
@@ -365,6 +410,16 @@
       "code": "COC_RESOURCE_CAP",
       "status": 400,
       "message": "状态数值超过该调查员的上限。"
+    },
+    {
+      "code": "COC_RETRACT",
+      "status": 403,
+      "message": "只能撤回自己的消息。"
+    },
+    {
+      "code": "COC_RETRACT_RESULT",
+      "status": 409,
+      "message": "骰子和系统结算不能撤回。"
     },
     {
       "code": "COC_REVIEW_CLOSED",

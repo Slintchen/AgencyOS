@@ -1,3 +1,5 @@
+import {combatStartSchema,combatCommandSchema} from "./coc7/combat-rules.js";
+import {customDiceSchema,luckSchema,retractSchema,messageUpdatesSchema} from "./coc7/play-schemas.js";
 // Shared request validation and language-neutral OpenAPI input source.
 import {z} from 'zod';
 import {randomUUID} from 'node:crypto';
@@ -77,6 +79,16 @@ const operation=z
       });
   });
 export const requestSchemas={
+"POST /coc7/scenarios/{id}/combat/start":combatStartSchema,
+"POST /coc7/scenarios/{id}/combat/commands":combatCommandSchema,
+"POST /coc7/scenarios/{id}/dice":customDiceSchema,
+"POST /coc7/scenarios/{id}/whispers/{peerId}/dice":customDiceSchema,
+"POST /coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/luck":luckSchema,
+"POST /coc7/scenarios/{id}/whispers/{peerId}/messages/{messageId}/retract":retractSchema,
+"POST /coc7/scenarios/{id}/whispers/{peerId}/messages/updates":messageUpdatesSchema,
+"POST /coc7/scenarios/{id}/rolls/{messageId}/luck":luckSchema,
+"POST /coc7/scenarios/{id}/messages/{messageId}/retract":retractSchema,
+"POST /coc7/scenarios/{id}/messages/updates":messageUpdatesSchema,
 "POST /auth/register":registerSchema,
 "POST /auth/login":loginSchema,
 "POST /characters/me/qa/spend":z.object({quality:z.enum(qualityIds),amount:z.number().int().min(1).max(9),reason:z.string().trim().min(1).max(300),operationId:z.string().uuid().optional()}).strict(),
@@ -130,6 +142,7 @@ export const requestSchemas={
       .object({
         content: text(6000).min(1),
         presentation: z.enum(["bubble", "narration"]).optional(),
+          npcId: z.uuid().optional(),
       }),
 "POST /coc7/scenarios/{id}/rolls":cardRollSchema,
 "PATCH /coc7/characters/{id}/resources":z

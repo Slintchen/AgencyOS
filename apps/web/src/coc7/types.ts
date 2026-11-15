@@ -216,10 +216,21 @@ export type Message = {
   content: string;
   createdAt: string;
   imageUrl?: string;
+  updatedAt?: string;
+  retractedAt?: string;
+  npcId?: string;
+  characterId?: string;
   visibility?: "keeper" | "table";
   roll?:
+    | {kind:"custom";count:number;sides:number;results:number[];total:number;expression:string}
     | {
         kind?: "skill" | "attribute" | "sanity" | "luck" | "weapon";
+        characterId?: string;
+        combatId?: string;
+        attackId?: string;
+        malfunction?: boolean;
+        luck?: {operationId:string;amount:number;originalValue:number};
+        growthEligible?: boolean;
         value: number;
         target: number;
         label: string;

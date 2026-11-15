@@ -16,15 +16,16 @@ type Whisper = {
   author: string;
   recipientName: string;
   authorRole: "gm" | "player";
-  kind: "text" | "roll";
+  kind: "text" | "roll" | "system";
   content: string;
   roll?: any;
   createdAt: Date;
   requestHash: string;
 };
 type ReadCursor = { _id: string; at: Date; messageId: string };
-function publicWhisper(m: Whisper) {
-  const { _id, requestHash, ...rest } = m;
+export function publicWhisper(m: Whisper) {
+  const { _id, requestHash } = m;
+  const rest = Object.fromEntries(Object.entries(m).filter(([k])=>!k.startsWith("_")&&k!=="requestHash"));
   return {
     id: _id,
     ...rest,

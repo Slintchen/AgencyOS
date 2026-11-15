@@ -70,8 +70,11 @@ public sealed partial class MainWindow
                 if (roll.Text("purpose") == "ability") panel.Children.Add(Ui.Text("额外的 3：" + roll.Number("extraThrees") + "\n" + roll.Text("abilityExtraCondition") + " " + roll.Text("abilityExtraEffect"), "TaCaption"));
                 if (allowActions && roll.Text("quality").Length > 0 && roll.Text("purpose") != "direct_conflict" && message.Text("senderId") == session.Current.User?.Id && Data(RoomPrefix())?["mission"].Text("status") == "active") for (var i = 0; i < dice.Count; i++) { var index = i; if (dice[index]?.ToString() != "3") panel.Children.Add(Ui.WriteButton("消耗 QA · 修改第 " + (index + 1) + " 枚骰", () => Guard(async () => { await store.WriteAsync(HttpMethod.Post, RoomPrefix() + "/rolls/" + message.Text("id") + "/adjust", Json.Object(new { dieIndex = index }), RoomPrefix() + "/messages"); UpdateRoom(RoomPrefix() + "/messages"); }))); }
             }
+            else if (roll.Text("kind") == "custom") panel.Children.Add(Ui.Text(roll.Text("expression") + "：" + string.Join("、", roll["results"]!.AsArray().Select(n => n!.ToString())) + " · 总计 " + roll.Number("total"), "TaSubtitle"));
+            else if (roll.Text("kind") == "damage") panel.Children.Add(Ui.Text(roll.Text("expression") + " = " + roll.Number("total"), "TaSubtitle"));
             else panel.Children.Add(Ui.Text(roll.Text("label") + " · D100 " + roll.Number("value") + " · " + RollLevel(roll.Text("level", roll.Text("result"))), "TaSubtitle"));
         }
+        if (message["roll"]?["luck"] is JsonObject spent) panel.Children.Add(Ui.Text("燃运 " + spent.Number("amount") + " · 原骰值 " + spent.Number("originalValue"), "TaCaption"));
         var bubble = Ui.Panel(panel); bubble.Tag = message.Text("id"); if (message.Text("presentation") == "bubble" || message.Text("authorRole") == "player") { bubble.CornerRadius = new CornerRadius(4); bubble.MaxWidth = 720; bubble.HorizontalAlignment = message.Text("userId") == session.Current.User?.Id ? HorizontalAlignment.Right : HorizontalAlignment.Left; } return bubble;
     }
     private static string RollLevel(string value) => value switch { "failure" => "失败", "fumble" => "大失败", "regular" => "成功", "hard" => "困难成功", "extreme" => "极难成功", "critical" => "大成功", _ => value };

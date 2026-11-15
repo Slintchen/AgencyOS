@@ -6,9 +6,11 @@ export async function flushCardMessages(db: Db, card: Card) {
   const cards = db.collection<Card>("coc7Characters"),
     messages = db.collection<Message>("coc7Messages");
   for (const m of card._pendingMessages ?? []) {
-    await messages.updateOne(
+    const { _delivery, ...payload } = m as Message & { _delivery?: string };
+    const destination = _delivery === "whisper" ? db.collection<any>("coc7Whispers") : messages;
+    await destination.updateOne(
       { _id: m._id },
-      { $setOnInsert: m },
+      { $setOnInsert: payload },
       { upsert: true },
     );
     await cards.updateOne(

@@ -1,0 +1,61 @@
+# CoC7 play and combat API
+
+**English** | [简体中文](coc7-play.zh-CN.md)
+
+Contract **1.2.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+
+## Dice, speech and recall
+
+Paths below are relative to `/api/v1/coc7/scenarios/{id}`. Bearer authentication and room membership are required. Writes require an active investigation. Generate a UUID `operationId` and retain the exact body and ID after an uncertain response; never silently reroll or debit using a new ID. Reusing an ID with different content returns 409; a replay may return the current projection.
+
+| Method/path | Body and behavior |
+| --- | --- |
+| POST `/dice` | `{operationId,count,sides,purpose}`; 1–100 dice, D2–D1000. A `CocMessage` with `roll.kind=custom`, ordered `results` and `total`. First response 201, replay 200. |
+| POST `/rolls/{messageId}/luck` | `{operationId,amount}`; spend the acting player's own investigator Luck 1:1 to reduce a skill, attribute or weapon check. Returns the changed message. |
+| POST `/messages/{messageId}/retract` | `{operationId}`; recall own text/image, or public text/image as this scenario's KP. Keeps the ID and time with a placeholder. The image endpoint subsequently returns 404. |
+| POST `/messages/updates` | `{ids:[UUID...]}`, at most 500; read-only lookup returning `{items:[CocMessage...]}` for changed known messages, including older history. |
+| POST `/messages` | Existing body accepts optional `npcId`; only this KP may speak as an NPC belonging to this scenario. Players use character names; account IDs remain the authority. |
+| POST `/images?npcId=UUID` | Existing multipart image upload accepts the same optional NPC identity. |
+
+Prefix the first four paths with `/whispers/{peerId}` for a private conversation; responses use `Whisper`. Only its two participants can read it, including mutation lookups. KP cannot read third-party conversations through these APIs, but may recall either participant's text in a conversation they join. Luck notices stay private. After completion, KP exports all whispers; players export only their own. Recalled originals and image bytes are excluded from ordinary APIs and exports.
+
+Luck cannot affect SAN, Luck, damage or pushed rolls, manufacture a 01 critical, or change a natural fumble or firearm malfunction. Submit one complete Luck adjustment per check. `roll.luck={operationId,amount,originalValue}` preserves the evidence; `growthEligible=false`. `tens/units/candidates` describe the original roll and must not overwrite the adjusted `value`. Combat Luck must precede that investigator's confirmation. It does not restore growth eligibility.
+
+## Combat state machine
+
+1. KP reads `GET /combat/options`. Incomplete actors return `eligible=false` and a reason. DEX, CON, HP/max, weapon chance and executable damage must be present.
+2. KP posts `/combat/start`: `{operationId,mode,members,opening?}`. Each member has `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}` with `ammo=[{slot,rounds,reserve}]`. Different sides are enemies. A new firearm defaults to a full magazine and no reserve; KP must review this. Ammunition and malfunction persist on the source card. One active fight per scenario; one actor cannot fight concurrently in multiple rooms.
+3. Members read `GET /combat` returning `{combat:null|Combat}`. `combatId` identifies this fight; every state change increases `version`. Detailed weapons and defense skills are visible only to the owner and KP.
+4. Post `/combat/commands` with `{operationId,combatId,version,action,...}`. On `COC_COMBAT_STALE`, refresh and reconcile the original receipt. Do not automatically replace an unknown command's ID/version.
+
+| action | Parameters and authority |
+| --- | --- |
+| `attack` | Current actor's owner or KP; `target=investigator:UUID|npc:UUID`, weapon slot, `range=base|long|extreme|point_blank`, `bonus=-2..2`. Each firearm attack spends one round before resolution. |
+| `respond` | Defender's owner or KP; `defense=dodge|fight_back|dive|none`, optional counterattack weapon slot. Dodge/fight back for melee; dive/no response for guns. |
+| `confirm` | Each side confirms its own result; KP may confirm both. Only then are damage and HP resolved. Diving forfeits the next attack. |
+| `reload` | Current owner or KP; weapon slot, fills from finite reserve and consumes the action. |
+| `aid` | Current owner or KP; allied target, default self. One attempt per wound; success restores 1 HP only when HP is positive. Dying stabilization remains a KP ruling. |
+| `pass` | Current owner or KP; optional reason, ends the action. |
+| `mode` / `next` / `end` | KP only; manual/auto, advance/resume, end combat. Pending attacks must resolve before ending combat or the investigation. |
+| `condition` | KP; target, normal/unconscious/dying/dead, mandatory reason. |
+| `repair` | KP; target, optional weapon slot, mandatory reason; records a ruling that a firearm malfunction was cleared. |
+
+DEX descends, ready firearms gain +50; ties compare the selected combat skill, then KP's member-list order. Optional `opening={attacker,target,awareness:aware|unaware,advantage:bonus|automatic}` records a KP-adjudicated surprise. An unaware target cannot defend. KP may grant automatic melee success excluding fumbles; guns still roll. The surprising actor moves last in the first normal round.
+
+`pending.phase=response` waits for defense. It then becomes `luck`, with attack/defense messages available for adjustment and confirmation. Dodge ties favor the defender; fight-back ties favor the initiating attacker; two failures do no damage. Subsequent melee defenses apply outnumbering bonuses; KP sets monster attacks per round. Successful diving applies a firearm penalty die. Damage uses success level, impaling and armor and produces a damage/HP record.
+
+Auto mode is a bounded strategy: NPCs try first aid at low HP, reload from reserve, attack a low-HP enemy with an available weapon, use their configured defense and emit fixed lines. It pauses for player responses/confirmations. At most 40 automatic transitions occur per request before KP must resume. This is not a generative AI interpreting monster abilities.
+
+## Rules and automation boundaries
+
+Based on the user-provided **COC.CORE.121**, indexed in the [source notes](../knowledge-base/coc7/README.md), with official [Combat](https://cthulhuwiki.chaosium.com/rules/combat.html) and [Game System](https://cthulhuwiki.chaosium.com/rules/game-system.html) cross-checks. KP still decides awareness, exact distance, environmental modifiers, maneuvers, bursts and multi-shot combinations, distance-dependent shotgun damage, bows/thrown weapons, special abilities, major-wound CON checks and death/dying care. These are disclosed rather than assigned incorrect automatic melee or healing rules. Ordinary individual attacks, skill checks, single-round ammunition, responses, damage and HP are automated; this is not a complete automatic adjudicator of all CoC7 combat.
+
+Damage expressions accept dice, integers, DB and 半DB with addition/subtraction, at most six terms and 20D100 per term. No functions, scripts, parentheses or evaluation. Examples: `2D3+DB`, `1D6+2`. Existing free-text NPC descriptions remain editable, but automatic combat requires a parsable expression.
+
+## Updates, errors and verification
+
+CoC uses HTTP polling. On reconnect fetch room, latest messages and combat, then query known message IDs through `/messages/updates` in batches; merge by `updatedAt` to prevent old history replacing Luck/recall changes. No combat history returns null. State changes and chat projections may arrive in separate reads; subsequent polls reconcile them. Conversations and investigation messages remain excluded from offline snapshots.
+
+Typical errors: 403 `COC_KEEPER`, `COC_COMBAT_CONTROL`, `COC_LUCK_OWNER`; 409 `COC_OPERATION_CONFLICT`, `COC_COMBAT_STALE`, `COC_COMBAT_RULE`, `COC_LUCK_RULE`, `COC_LUCK_BALANCE`, `COC_LUCK_USED`, `COC_LUCK_CLOSED`, `COC_LUCK_PENDING`. Format is `{error:{code,message,details?}}`; invalid request bodies return 400. See the full contract for other statuses and codes.
+
+`npm run verify:csharp-client` exercises both systems in an isolated MongoDB using direct C# HTTP: login, cards, joining, chat, completion, custom dice/replay, NPC speech, public/private recall, Luck debit/replay and combat response/confirmation. Server tests additionally cover permissions, image recall, damage grammar, restart recovery and private isolation. Native windows render custom dice, damage and Luck receipts and synchronize old-message mutations. The full new combat operation panel is initially a Web feature; native integration can use exactly this public contract.

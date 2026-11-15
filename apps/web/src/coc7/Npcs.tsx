@@ -44,6 +44,9 @@ type Npc = {
     skill: string;
     value?: number;
     damage: string;
+    ammo?: string;
+    malfunction?: string;
+    impale?: boolean;
     notes: string;
   }[];
   sourceText: string;
@@ -625,6 +628,7 @@ function NpcEditor({
               />
             </label>
           </div>
+          <div className="abyss-grid two"><label>弹容量（火器填写整数）<input maxLength={80} value={w.ammo??"—"} onChange={e=>change("weapons",n.weapons.map((x,j)=>i===j?{...x,ammo:e.target.value}:x))}/></label><label>故障值<input maxLength={80} value={w.malfunction??"100"} onChange={e=>change("weapons",n.weapons.map((x,j)=>i===j?{...x,malfunction:e.target.value}:x))}/></label></div><label><input type="checkbox" checked={w.impale??false} onChange={e=>change("weapons",n.weapons.map((x,j)=>i===j?{...x,impale:e.target.checked}:x))}/>可穿刺（子弹／刀刃；霰弹枪通常不穿刺）</label>
           <label>
             射程、次数或其他说明
             <input

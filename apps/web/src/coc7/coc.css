@@ -2188,3 +2188,6 @@
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+/* Investigation play controls */
+.abyss-custom-dice{list-style:none;display:flex;gap:10px;flex-wrap:wrap;padding:0}.abyss-custom-dice li{min-width:56px;padding:10px;border:1px solid var(--abyss-line,#b7a887);opacity:.35;text-align:center}.abyss-custom-dice li.revealed{opacity:1;animation:abyss-die-reveal .3s ease-out}.abyss-custom-dice small,.abyss-custom-dice strong{display:block}.abyss-custom-dice strong{font-size:24px}.abyss-combat-order{padding-left:20px}.abyss-combat-order li{padding:8px 6px;border-bottom:1px solid var(--abyss-line,#b7a887)}.abyss-combat-order li.current{border-left:3px solid #a23b30;background:#a23b3010}.abyss-combat-order span{display:block;font-size:12px}.abyss-operation-pending{border:1px solid #b98c43;padding:12px}.abyss-operation-pending button{margin:4px}.abyss-retract,.abyss-luck{font-size:12px;padding:3px 8px;margin:0 6px 8px 0}.abyss-combat-panel .abyss-actions{display:flex;gap:6px;flex-wrap:wrap}.abyss-combat-panel h4{font-size:15px}.abyss-combat-panel .abyss-form{gap:12px}@keyframes abyss-die-reveal{from{transform:translateY(-6px);filter:brightness(1.7)}to{transform:none;filter:none}}@media(prefers-reduced-motion:reduce){.abyss-custom-dice li.revealed{animation:none}}

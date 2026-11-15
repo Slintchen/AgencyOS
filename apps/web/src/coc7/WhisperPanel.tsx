@@ -13,6 +13,7 @@ import { CocError, CocModal } from "./shared";
 import { RollForm, RollResult } from "./Rolls";
 import type { Card, Catalog, Message } from "./types";
 import "./whispers.css";
+import {CustomDiceDialog,LuckDialog,usePlayOperation} from "./PlayControls";
 
 export type WhisperPeer = {
   userId: string;
@@ -22,7 +23,7 @@ export type WhisperPeer = {
   unread: number;
 };
 function mergeMessages(a: Message[], b: Message[]) {
-  return [...new Map([...a, ...b].map((m) => [m.id, m])).values()].sort(
+  const map=new Map(a.map(m=>[m.id,m]));for(const m of b){const old=map.get(m.id);if(!old||(old.updatedAt??old.createdAt)<=(m.updatedAt??m.createdAt))map.set(m.id,m);}return [...map.values()].sort(
     (x, y) =>
       x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id),
   );
@@ -173,6 +174,10 @@ function WhisperThread({
     [newRoll, setNewRoll] = useState(""),
     [loaded, setLoaded] = useState(false);
   const base = "/coc7/scenarios/" + scenarioId + "/whispers/" + peer.userId;
+  const [diceOpen,setDiceOpen]=useState(false),[luckMessage,setLuckMessage]=useState<Message|null>(null),[refreshKey,setRefreshKey]=useState(0);
+  const knownIds=useRef<string[]>([]);useEffect(()=>{knownIds.current=messages.map(m=>m.id);},[messages]);
+  const changed=()=>setRefreshKey(k=>k+1),op=usePlayOperation(changed);
+
   const scroller = useRef<HTMLDivElement>(null),
     tail = useRef<HTMLDivElement>(null),
     lastRead = useRef(""),
@@ -200,7 +205,10 @@ function WhisperThread({
             scroller.current.scrollTop -
             scroller.current.clientHeight <
             90;
-        setMessages((previous) => mergeMessages(previous, result.items));
+        const mutations:Message[]=[];
+        for(let i=0;i<knownIds.current.length;i+=500){const r=await post<{items:Message[]}>(base+"/messages/updates",{ids:knownIds.current.slice(i,i+500)});mutations.push(...r.items);}
+        if(!live)return;
+        setMessages((previous) => mergeMessages(previous, [...result.items,...mutations]));
         setLoaded(true);
         setLoadError("");
         if (!initialized) {
@@ -238,7 +246,7 @@ function WhisperThread({
       aborter.abort();
       clearInterval(timer);
     };
-  }, [base, onRead, user?.id]);
+  }, [base, onRead, user?.id,refreshKey]);
   async function older() {
     const first = messages[0];
     if (!first) return;
@@ -285,6 +293,10 @@ function WhisperThread({
   }
   return (
     <section className="abyss-whisper-thread">
+      {op.notice}
+      {diceOpen&&<CustomDiceDialog scenarioId={scenarioId} endpoint={base+'/dice'} close={()=>setDiceOpen(false)} saved={m=>{setMessages(v=>mergeMessages(v,[m]));setNewRoll(m.id);changed();}}/>}
+      {luckMessage&&<LuckDialog scenarioId={scenarioId} message={luckMessage} endpoint={base+'/rolls/'+luckMessage.id+'/luck'} luck={characters.find(c=>c.ownerId===user?.id)?.resources.luck??0} close={()=>setLuckMessage(null)} saved={changed}/>}
+
       <header>
         <button
           type="button"
@@ -380,6 +392,8 @@ function WhisperThread({
                     })}
                   </time>
                 </div>
+                {active&&!m.retractedAt&&m.kind==='text'&&(m.userId===user?.id||user?.role==='gm')&&<button disabled={op.busy} onClick={()=>{if(window.confirm('撤回这条私聊？'))void op.run(base+'/messages/'+m.id+'/retract',{operationId:crypto.randomUUID()});}}>撤回</button>}
+                {active&&m.userId===user?.id&&m.roll&&'value' in m.roll&&['skill','attribute','weapon'].includes(m.roll.kind??'')&&!m.roll.luck&&!m.roll.malfunction&&!['critical','fumble'].includes(m.roll.level)&&m.roll.value>2&&characters.some(c=>c.ownerId===user?.id&&c.id===('characterId' in m.roll!?m.roll.characterId:undefined)&&c.resources.luck>0)&&<button onClick={()=>setLuckMessage(m)}>燃运</button>}
                 {m.roll ? (
                   <RollResult message={m} animate={m.id === newRoll} />
                 ) : (
@@ -401,7 +415,7 @@ function WhisperThread({
                   <Dices size={16} />
                   私聊掷骰
                 </button>
-                <small>仅对话双方可见</small>
+                <button type="button" onClick={()=>setDiceOpen(true)}>自定义骰</button><small>仅对话双方可见</small>
               </div>
               <div>
                 <textarea

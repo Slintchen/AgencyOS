@@ -34,6 +34,10 @@ function output(path:string,method:string):Schema {
     return path==='/rooms/{id}'?ref('Room'):ref('Message');
   }
   if(path==='/media')return ref('Media');if(path==='/media/{id}')return {type:'string',format:'binary'};
+  if(path.endsWith('/combat/options'))return obj({actors:arr(ref('CombatOption'))},['actors']);
+  if(path.includes('/combat'))return obj({combat:nullable(ref('Combat'))},['combat']);
+  if(path.endsWith('/messages/updates'))return obj({items:arr(ref(path.includes('/whispers/')?'Whisper':'CocMessage'))},['items']);
+  if(path.endsWith('/dice')||path.endsWith('/retract')||path.endsWith('/luck'))return ref(path.includes('/whispers/')?'Whisper':'CocMessage');
   if(path==='/coc7/catalog')return ref('CocCatalog');
   if(path==='/coc7/generation-batches')return ref('GenerationBatch');
   if(path==='/coc7/sheet-preview')return obj({assets:ref('Assets'),weapons:arr(nullable(ref('Weapon')))},['assets','weapons']);
@@ -74,9 +78,9 @@ export function completeContract(document:any){
     op['x-request-idempotency']=/operationId/.test(JSON.stringify(op.requestBody))?'operationId; replay identical body only':'No generic automatic retry; reconcile server state first';
     if(!op.requestBody&&['post','put','patch'].includes(method))op['x-request-body']='none';
     const result=output(path,method.toUpperCase());
-    const create=method==='post'&&(path==='/auth/register'||path==='/missions'||path==='/media'||path==='/announcements'||path==='/mail'||path.endsWith('/messages')||path.endsWith('/rolls')||path.endsWith('/images')||path==='/coc7/characters'||path==='/coc7/imports'||path.endsWith('/confirm')||path==='/coc7/generation-batches'||path==='/coc7/scenarios'||path.endsWith('/npcs'));
+    const create=method==='post'&&(path==='/auth/register'||path==='/missions'||path==='/media'||path==='/announcements'||path==='/mail'||path.endsWith('/messages')||path.endsWith('/rolls')||path.endsWith('/images')||path.endsWith('/dice')||path==='/coc7/characters'||path==='/coc7/imports'||path.endsWith('/confirm')||path==='/coc7/generation-batches'||path==='/coc7/scenarios'||path.endsWith('/npcs'));
     op.responses={[create?'201':'200']:data(result)};
-    if(create&&['/announcements','/mail','/coc7/characters'].includes(path))op.responses['200']=data(result);
+    if(create&&(['/announcements','/mail','/coc7/characters'].includes(path)||path.endsWith('/dice')))op.responses['200']=data(result);
     if(path==='/openapi.json')op.responses['200']={description:'OpenAPI document without data envelope',content:{'application/json':{schema:result}}};
     for(const code of ['400','401','403','404','409','413','415','429','500','503'])op.responses[code]={$ref:'#/components/responses/Error'};
     const upload=path==='/media'||path==='/coc7/imports'||path.endsWith('/npcs/import-image')||path.endsWith('/images');
@@ -90,7 +94,7 @@ export function completeContract(document:any){
     }
     const cursor=path.endsWith('/messages')&&path.startsWith('/coc7/');
     if(cursor)op.parameters=[...(op.parameters??[]),{name:'before',in:'query',schema:{type:'string',format:'uuid'},description:'Oldest visible message ID; not a timestamp. Fixed page size 100.'}];
-    if(path.endsWith('/images')&&method==='post')op.parameters=[...(op.parameters??[]),{name:'presentation',in:'query',schema:{type:'string',enum:['bubble','narration']}}];
+    if(path.endsWith('/images')&&method==='post')op.parameters=[...(op.parameters??[]),{name:'presentation',in:'query',schema:{type:'string',enum:['bubble','narration']}},...(path.startsWith('/coc7/')?[{name:'npcId',in:'query',schema:{type:'string',format:'uuid'}}]:[])];
   }}
   document['x-socket-io']={path:'/socket.io',namespace:'/',socketIoProtocol:5,engineIoProtocol:4,authentication:{handshake:{auth:{token:'opaque bearer token'}}},clientEvents:{'room:join':{payload:obj({roomId:str},['roomId']),ack:obj({ok:bool,error:str},['ok'])},'room:leave':{payload:obj({roomId:str},['roomId'])}},serverEvents:{'message:created':ref('Message'),'message:updated':ref('Message'),'mission:updated':ref('Mission')},recovery:'Reconnect, re-authenticate, rejoin, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. CoC uses REST polling instead.'};
   document['x-compatibility']={contractVersion:protocolInfo.contractVersion,policy:'docs/api-compatibility.md',unknownResponseFields:'ignore',unknownEnumValues:'show as unknown and disable unsupported action',clientSpecificBusinessRoutes:false};

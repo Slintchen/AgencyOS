@@ -13,6 +13,7 @@ export function RollResult({
   animate: boolean;
 }) {
   const r = message.roll!;
+  if (r.kind === "custom") return <CustomRollResult roll={r} animate={animate}/>;
   if (r.kind === "damage")
     return (
       <div className="abyss-roll">
@@ -34,7 +35,12 @@ export function RollResult({
         </footer>
       </div>
     );
-  return <PercentileRollResult roll={r} animate={animate} />;
+  return <><PercentileRollResult roll={r} animate={animate} />{r.luck&&<p className="abyss-muted">燃运 −{r.luck.amount} · 原始骰 {r.luck.originalValue} → {r.value} · 不获成长标记</p>}{r.malfunction&&<p className="abyss-error">火器故障，不能通过燃运改变。</p>}</>;
+}
+function CustomRollResult({roll:r,animate}:{roll:Extract<NonNullable<Message['roll']>,{kind:'custom'}>;animate:boolean}) {
+  const [shown,setShown]=useState(animate?0:r.results.length);
+  useEffect(()=>{if(!animate){setShown(r.results.length);return;}setShown(0);const timer=setInterval(()=>setShown(v=>{if(v>=r.results.length){clearInterval(timer);return v;}return v+1;}),150);return()=>clearInterval(timer);},[animate,r.results.length]);
+  return <div className="abyss-roll"><small>自定义骰 · {r.expression}</small><ol className="abyss-custom-dice">{r.results.map((n,i)=><li key={i} className={i<shown?'revealed':''}><small>第 {i+1} 枚</small><strong>{i<shown?n:'?'}</strong></li>)}</ol><p>总计：<b>{shown===r.results.length?r.total:'…'}</b></p></div>;
 }
 function PercentileRollResult({
   roll: r,
@@ -48,7 +54,7 @@ function PercentileRollResult({
   );
   const [done, setDone] = useState(!animate);
   useEffect(() => {
-    if (!animate) return;
+    if (!animate) { setDisplay(String(r.value).padStart(2,"0")); setDone(true); return; }
     let i = 0;
     const timer = setInterval(() => {
       i++;

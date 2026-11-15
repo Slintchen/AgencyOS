@@ -36,6 +36,9 @@ export const npcInput = z
           skill: text(80).default(""),
           value: z.number().int().min(0).max(999).optional(),
           damage: text(100).default(""),
+          ammo: text(80).default("—"),
+          malfunction: text(80).default("100"),
+          impale: z.boolean().default(false),
           notes: text(500).default(""),
         }),
       )
@@ -198,47 +201,4 @@ export function parseNpcText(raw: string) {
   return { draft: result as NpcInput, warnings };
 }
 
-// Deliberately small grammar: no eval, arbitrary functions, or unbounded dice counts.
-export function rollDamage(
-  expression: string,
-  damageBonus = "",
-  d = (sides: number) => randomInt(1, sides + 1),
-) {
-  if (/DB/i.test(expression) && !damageBonus.trim())
-    throw new Error("请先填写 NPC 的伤害加值，或把伤害改为完整表达式。");
-  const expanded = expression
-    .toUpperCase()
-    .replace(/DB/g, `(${damageBonus})`)
-    .replace(/[()\s]/g, "")
-    .replace(/\+\+/g, "+")
-    .replace(/\+-/g, "-");
-  if (
-    !expanded ||
-    expanded.length > 100 ||
-    !/^[+\-]?(?:\d{0,2}D\d{1,3}|\d{1,4})(?:[+\-](?:\d{0,2}D\d{1,3}|\d{1,4})){0,5}$/.test(
-      expanded,
-    )
-  )
-    throw new Error("伤害支持 1D6、1D8+1D4、1D3+DB 等表达式；请先补全或更正。");
-  const terms = expanded.match(/[+\-]?[^+\-]+/g)!;
-  let total = 0;
-  const details: { term: string; dice: number[] }[] = [];
-  for (const term of terms) {
-    const sign = term.startsWith("-") ? -1 : 1,
-      value = term.replace(/^[+\-]/, "");
-    if (value.includes("D")) {
-      const [countText, sidesText] = value.split("D"),
-        count = Number(countText || 1),
-        sides = Number(sidesText);
-      if (count < 1 || count > 20 || sides < 2 || sides > 100)
-        throw new Error("伤害每项支持 1～20 枚 D2～D100。");
-      const dice = Array.from({ length: count }, () => d(sides));
-      total += sign * dice.reduce((a, b) => a + b, 0);
-      details.push({ term, dice });
-    } else {
-      total += sign * Number(value);
-      details.push({ term, dice: [] });
-    }
-  }
-  return { expression: expanded, total: Math.max(0, total), details };
-}
+export { rollDamage } from "./dice.js";
