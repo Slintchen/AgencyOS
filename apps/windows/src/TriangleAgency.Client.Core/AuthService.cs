@@ -1,7 +1,7 @@
 using System.Text.Json;
 namespace TriangleAgency.Client.Core;
 
-public sealed class AuthService(HttpTransport transport, ISessionStore sessions, ICredentialStore credentials, ISettingsStore settings, SqliteCacheStore cache, IStateHub hub) : IAuthService
+public sealed class AuthService(HttpTransport transport, ISessionStore sessions, ICredentialStore credentials, ISettingsStore settings, SqliteCacheStore cache, IStateHub hub, RecoveryVault? recovery = null) : IAuthService
 {
     public bool LegacyProtocol { get; private set; }
     private readonly SemaphoreSlim gate = new(1);
@@ -24,7 +24,7 @@ public sealed class AuthService(HttpTransport transport, ISessionStore sessions,
         {
             await NegotiateAsync(false, ct).ConfigureAwait(false);
             var result = (await transport.SendAsync(HttpMethod.Post, route, body, false, ct).ConfigureAwait(false)).Deserialize(AgencyJsonContext.Default.LoginResult)!;
-            var snapshot = sessions.Current with { User = result.User, Offline = false, CacheSession = Guid.NewGuid().ToString() };
+            var snapshot = sessions.Current with { User = result.User, Offline = false, CacheSession = Guid.NewGuid().ToString(), ExpiresAt = result.ExpiresAt };
             sessions.Set(snapshot with { User = null }, result.Token);
             await NegotiateAsync(true, ct).ConfigureAwait(false);
             if (remember) await credentials.SaveTokenAsync(snapshot.BaseUrl, result.User.Id, result.Token, result.ExpiresAt).ConfigureAwait(false);
@@ -56,6 +56,7 @@ public sealed class AuthService(HttpTransport transport, ISessionStore sessions,
                 try { await transport.SendAsync(HttpMethod.Post, "/auth/logout", new(), ct: ct, handleUnauthorized: false).ConfigureAwait(false); } catch (Exception e) when (e is HttpRequestException or AgencyApiException or OperationCanceledException) { }
             }
             sessions.Set(old with { User = null }, null);
+            if (recovery is not null) await recovery.ClearAccountAsync(old).ConfigureAwait(false);
             await credentials.ClearTokenAsync(old.BaseUrl, old.User.Id).ConfigureAwait(false);
             await cache.ClearAccountAsync(old.BaseUrl, old.User.Id, old.CacheSession).ConfigureAwait(false);
             if (isUnauthorizedExpired) hub.Publish(new SessionExpiredEvent());
@@ -68,16 +69,17 @@ public sealed class AuthService(HttpTransport transport, ISessionStore sessions,
         if (account is null) return null;
         var stored = await credentials.GetTokenAsync(sessions.Current.BaseUrl, account).ConfigureAwait(false);
         if (stored is null) return null;
-        if (stored.ExpiresAt <= DateTimeOffset.UtcNow) { await credentials.ClearTokenAsync(sessions.Current.BaseUrl, account).ConfigureAwait(false); await cache.ClearAccountAsync(sessions.Current.BaseUrl, account, sessions.Current.CacheSession).ConfigureAwait(false); return null; }
+        if (stored.ExpiresAt <= DateTimeOffset.UtcNow) { await credentials.ClearTokenAsync(sessions.Current.BaseUrl, account).ConfigureAwait(false); await cache.ClearAccountAsync(sessions.Current.BaseUrl, account, sessions.Current.CacheSession).ConfigureAwait(false); if (recovery is not null) await recovery.ClearIdentityAsync(sessions.Current.BaseUrl, account, sessions.Current.CacheSession).ConfigureAwait(false); return null; }
         // Restore a token reference, but never restore a cached role. Only /auth/me sets the identity.
-        sessions.Set(sessions.Current with { User = null }, stored.Token);
+        sessions.Set(sessions.Current with { User = null, ExpiresAt = stored.ExpiresAt }, stored.Token);
+        using var restoreDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct); restoreDeadline.CancelAfter(TimeSpan.FromSeconds(2));
         try
         {
-            await NegotiateAsync(true, ct).ConfigureAwait(false);
-            var user = (await transport.SendAsync(HttpMethod.Get, "/auth/me", ct: ct).ConfigureAwait(false)).Deserialize(AgencyJsonContext.Default.User)!;
+            await NegotiateAsync(true, restoreDeadline.Token).ConfigureAwait(false);
+            var user = (await transport.SendAsync(HttpMethod.Get, "/auth/me", ct: restoreDeadline.Token).ConfigureAwait(false)).Deserialize(AgencyJsonContext.Default.User)!;
             var snapshot = sessions.Current with { User = user }; sessions.Set(snapshot, stored.Token); return snapshot;
         }
-        catch (AgencyApiException e) when (e.Status == 401) { await credentials.ClearTokenAsync(sessions.Current.BaseUrl, account).ConfigureAwait(false); await cache.ClearAccountAsync(sessions.Current.BaseUrl, account, sessions.Current.CacheSession).ConfigureAwait(false); sessions.Set(sessions.Current with { User = null }, null); return null; }
+        catch (AgencyApiException e) when (e.Status == 401) { await credentials.ClearTokenAsync(sessions.Current.BaseUrl, account).ConfigureAwait(false); await cache.ClearAccountAsync(sessions.Current.BaseUrl, account, sessions.Current.CacheSession).ConfigureAwait(false); if (recovery is not null) await recovery.ClearIdentityAsync(sessions.Current.BaseUrl, account, sessions.Current.CacheSession).ConfigureAwait(false); sessions.Set(sessions.Current with { User = null }, null); return null; }
         catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException && !ct.IsCancellationRequested)
         {
             var cached = await cache.ReadOfflineIdentityAsync(sessions.Current.BaseUrl, account, ct).ConfigureAwait(false);
@@ -85,5 +87,13 @@ public sealed class AuthService(HttpTransport transport, ISessionStore sessions,
             var offline = sessions.Current with { User = cached, Offline = true }; sessions.Set(offline, stored.Token); hub.Publish(new ConnectivityChanged(offline.Module, "Offline")); return offline;
         }
         catch { sessions.Set(sessions.Current with { User = null }, null); throw; }
+    }
+    public async Task RevalidateAsync(CancellationToken ct = default)
+    {
+        var snapshot = sessions.Current; var generation = sessions.Generation;
+        await NegotiateAsync(true, ct).ConfigureAwait(false); var user = (await transport.SendAsync(HttpMethod.Get, "/auth/me", ct: ct).ConfigureAwait(false)).Deserialize(AgencyJsonContext.Default.User)!;
+        if (generation != sessions.Generation) throw new OperationCanceledException();
+        if (user.Id != snapshot.User?.Id) throw new InvalidOperationException("服务器身份已变化，请重新登录。");
+        sessions.Set(snapshot with { User = user, Offline = false }, sessions.Token);
     }
 }

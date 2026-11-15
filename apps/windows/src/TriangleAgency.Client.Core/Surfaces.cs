@@ -48,6 +48,9 @@ public static class Routes
         ["coc7.room"] = "现场调查",
         ["coc7.npcs"] = "私有 NPC",
         ["settings"] = "终端设置"
+        ,["recovery"] = "恢复中心"
+        ,["mail"] = "内部邮件"
+        ,["announcements"] = "公告栏"
     };
     public static bool IsAllowed(string route) => Titles.ContainsKey(route);
 }

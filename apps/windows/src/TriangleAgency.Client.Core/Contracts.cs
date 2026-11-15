@@ -7,6 +7,7 @@ public sealed record SessionExpiredEvent() : HubEvent("");
 public sealed record EntityChanged(string Module, string Resource, CacheValue Value) : HubEvent(Module);
 public sealed record PendingAnnouncementsChangedEvent(JsonObject[] Announcements) : HubEvent("");
 public sealed record ConnectivityChanged(string Module, string State) : HubEvent(Module);
+public sealed record CacheExpired(string Module) : HubEvent(Module);
 public sealed record SurfaceStateChanged(string SurfaceId, string? Key, string State) : HubEvent("");
 public interface IUiDispatcher { bool TryEnqueue(Action action); }
 public interface IStateHub
@@ -29,6 +30,7 @@ public interface IAuthService
     Task<SessionSnapshot> RegisterAsync(string email, string displayName, string password, bool remember, CancellationToken ct = default);
     Task LogoutAsync(bool isUnauthorizedExpired = false, CancellationToken ct = default);
     Task<SessionSnapshot?> TryRestoreSessionAsync(CancellationToken ct = default);
+    Task RevalidateAsync(CancellationToken ct = default);
 }
 public interface ICredentialStore
 {

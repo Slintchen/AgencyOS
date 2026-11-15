@@ -9,7 +9,7 @@ namespace TriangleAgency.Client.App;
 
 public static class WindowPosition
 {
-    private sealed class Geometry { public PointInt32 Position; public SizeInt32 Size; public bool Known; public (int W, int H) Minimum; }
+    private sealed class Geometry { public PointInt32 Position; public SizeInt32 Size; public bool Known, Restoring, WasMaximized; public string? PreferredKey; public (int W, int H) Minimum; }
     private static readonly ConditionalWeakTable<Window, Geometry> geometry = new();
     private static double Scale(Window win) => Math.Max(1, GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(win)) / 96d);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint window);
@@ -19,7 +19,10 @@ public static class WindowPosition
         var state = new Geometry { Minimum = minimum }; geometry.Add(win, state);
         win.AppWindow.Changed += (_, _) =>
         {
+            if (state.Restoring) return;
+            if (win.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized }) state.WasMaximized = true;
             if (win.AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Restored }) return;
+            state.WasMaximized = false;
             var scale = Scale(win); var size = win.AppWindow.Size;
             var work = DisplayArea.GetFromWindowId(win.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
             var width = Math.Min(work.Width, Math.Max(size.Width, (int)(state.Minimum.W * scale))); var height = Math.Min(work.Height, Math.Max(size.Height, (int)(state.Minimum.H * scale)));
@@ -51,23 +54,29 @@ public static class WindowPosition
         var p = win.AppWindow.Position; var size = win.AppWindow.Size;
         var overlapped = win.AppWindow.Presenter as OverlappedPresenter;
         if (overlapped?.State != OverlappedPresenterState.Restored && geometry.TryGetValue(win, out var normal) && normal.Known) { p = normal.Position; size = normal.Size; }
-        return new(handle.SurfaceId, handle.InstanceKey, Key(area), (p.X - area.WorkArea.X) / scale, (p.Y - area.WorkArea.Y) / scale, size.Width / scale, size.Height / scale, overlapped?.State == OverlappedPresenterState.Maximized, overlapped?.IsAlwaysOnTop ?? false);
+        return new(handle.SurfaceId, handle.InstanceKey, Key(area), (p.X - area.WorkArea.X) / scale, (p.Y - area.WorkArea.Y) / scale, size.Width / scale, size.Height / scale, overlapped?.State == OverlappedPresenterState.Maximized || overlapped?.State == OverlappedPresenterState.Minimized && geometry.TryGetValue(win, out var tracked) && tracked.WasMaximized, overlapped?.IsAlwaysOnTop ?? false, geometry.TryGetValue(win, out var preferred) ? preferred.PreferredKey : null);
     }
     public static void Restore(Window win, WindowPlacement? saved, (int MinW, int MinH) minimum, int cascade = 0)
     {
-        var area = Areas().FirstOrDefault(a => Key(a) == saved?.MonitorKey) ?? DisplayArea.Primary;
-        var state = Track(win, minimum); var work = area.WorkArea; var scale = Scale(win);
-        var w = Math.Min(work.Width, (int)(Math.Max(minimum.MinW, saved?.WidthDip ?? 560) * scale));
-        var h = Math.Min(work.Height, (int)(Math.Max(minimum.MinH, saved?.HeightDip ?? 720) * scale));
-        var x = work.X + (int)((saved?.OffsetXDip ?? 32 + cascade * 32) * scale); var y = work.Y + (int)((saved?.OffsetYDip ?? 32 + cascade * 32) * scale);
-        win.AppWindow.MoveAndResize(new RectInt32(Math.Clamp(x, work.X, work.X + work.Width - w), Math.Clamp(y, work.Y, work.Y + work.Height - h), Math.Max(1, w), Math.Max(1, h)));
-        state.Position = win.AppWindow.Position; state.Size = win.AppWindow.Size; state.Known = true;
-        if (win.AppWindow.Presenter is OverlappedPresenter p) { p.IsAlwaysOnTop = saved?.Topmost ?? false; if (saved?.Maximized == true) p.Maximize(); }
+        var preferredKey = saved?.PreferredMonitorKey ?? saved?.MonitorKey; var matched = Areas().FirstOrDefault(a => Key(a) == preferredKey); var area = matched ?? DisplayArea.Primary;
+        var state = Track(win, minimum); var work = area.WorkArea; state.Restoring = true;
+        try
+        {
+            if (win.AppWindow.Presenter is OverlappedPresenter p0 && p0.State != OverlappedPresenterState.Restored) p0.Restore();
+            // Move first so GetDpiForWindow reports the target display's effective DPI.
+            win.AppWindow.Move(new(work.X + 16, work.Y + 16)); var scale = Scale(win);
+            var bounds = WindowGeometry.Fit(work.X, work.Y, work.Width, work.Height, scale, saved?.OffsetXDip ?? 32 + cascade * 32, saved?.OffsetYDip ?? 32 + cascade * 32, saved?.WidthDip ?? minimum.MinW, saved?.HeightDip ?? minimum.MinH, minimum.MinW, minimum.MinH);
+            win.AppWindow.MoveAndResize(new RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+            state.Position = win.AppWindow.Position; state.Size = win.AppWindow.Size; state.Known = true; state.PreferredKey = matched is null ? preferredKey : null; state.WasMaximized = saved?.Maximized == true;
+            if (win.AppWindow.Presenter is OverlappedPresenter p) { p.IsAlwaysOnTop = saved?.Topmost ?? false; if (saved?.Maximized == true) p.Maximize(); }
+        }
+        finally { state.Restoring = false; }
     }
     public static void Clamp(Window win)
     {
         var p = win.AppWindow.Position; var size = win.AppWindow.Size;
         var visible = Areas().Any(a => p.X >= a.WorkArea.X && p.Y >= a.WorkArea.Y && p.X + Math.Min(size.Width, 200) <= a.WorkArea.X + a.WorkArea.Width && p.Y + 48 <= a.WorkArea.Y + a.WorkArea.Height);
-        if (!visible) Restore(win, null, (380, 520));
+        var area = DisplayArea.GetFromWindowId(win.AppWindow.Id, DisplayAreaFallback.Primary);
+        if (!visible || size.Width > area.WorkArea.Width || size.Height > area.WorkArea.Height) { var saved = Capture(win, new("rehome", null)); Restore(win, saved, geometry.TryGetValue(win, out var state) ? state.Minimum : (380, 520)); }
     }
 }

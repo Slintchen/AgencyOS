@@ -15,7 +15,11 @@ try {
     if($LASTEXITCODE){exit $LASTEXITCODE}
     if(!(Test-Path -LiteralPath (Join-Path $output 'AgencyOS.pri')) -or !(Test-Path -LiteralPath (Join-Path $output 'Themes/Tokens.xbf'))){throw 'Published WinUI resources are incomplete.'}
     Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE'),(Join-Path $projectRoot 'SOFTWARE_LICENSE.md') -Destination $output
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'apps/windows/README.zh-CN.md') -Destination (Join-Path $output 'README.md')
+    foreach($language in @('README.md','README.zh-CN.md')) {
+      $guide=Get-Content -LiteralPath (Join-Path $projectRoot "apps/windows/$language") -Raw
+      $guide=$guide.Replace('../../../docs/','https://github.com/Slintchen/triangle-agency-platform/blob/main/docs/').Replace('../../../plans/','https://github.com/Slintchen/triangle-agency-platform/blob/main/plans/')
+      Set-Content -LiteralPath (Join-Path $output $language) -Value $guide -Encoding utf8
+    }
     Write-Output "Portable client: $output/AgencyOS.exe"
     $clientVersion=(Select-Xml -LiteralPath (Join-Path $appProject 'TriangleAgency.Client.App.csproj') -XPath '//Version').Node.InnerText
     $archivePath=Join-Path $projectRoot "dist/windows/AgencyOS-$clientVersion-win-x64-preview.zip"

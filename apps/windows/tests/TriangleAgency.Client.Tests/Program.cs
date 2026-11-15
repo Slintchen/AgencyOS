@@ -62,6 +62,7 @@ try
     })), legacySession);
     var legacyAuth = new AuthService(legacyTransport, legacySession, new MemoryCredentials(), settings, disk, hub); await legacyAuth.LoginAsync("test@invalid.test", "test", false);
     Check(legacyAuth.LegacyProtocol && legacySession.Current.IsAuthenticated, "legacy server 401 before login and plain Fastify 404 after login remain compatible");
+    await P0Checks.Run(directory, Check);
     if (args.Contains("--workflow")) await Workflow.Run(directory);
     Console.WriteLine($"RESULT {count} native Core assertions passed");
 }

@@ -5,6 +5,13 @@ using System.Text.Json;
 using TriangleAgency.Client.Core;
 namespace TriangleAgency.Client.App;
 
+public sealed class LocalProtector : ILocalProtector
+{
+    private static readonly byte[] entropy = Encoding.UTF8.GetBytes("TriangleAgency.NativeRecovery.v1");
+    public byte[] Protect(byte[] bytes) => ProtectedData.Protect(bytes, entropy, DataProtectionScope.CurrentUser);
+    public byte[] Unprotect(byte[] bytes) => ProtectedData.Unprotect(bytes, entropy, DataProtectionScope.CurrentUser);
+}
+
 public sealed class QueueDispatcher(DispatcherQueue queue) : IUiDispatcher { public bool TryEnqueue(Action action) => queue.TryEnqueue(() => action()); }
 public static class StateHubExtensions
 {

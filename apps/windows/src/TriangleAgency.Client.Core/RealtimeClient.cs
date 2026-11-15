@@ -66,6 +66,7 @@ public sealed class RealtimeClient(ISessionStore session, WorkspaceStore store, 
                 var id = room; if (id is null || !session.Current.IsAuthenticated) return;
                 await store.ReadAsync("/rooms/" + id, true, ct).ConfigureAwait(false);
                 await store.ReadAsync("/rooms/" + id + "/messages", true, ct).ConfigureAwait(false);
+                if (session.Current.User?.Role == "player") await store.ReadAsync("/characters/me", true, ct).ConfigureAwait(false);
             }
         }
         catch (Exception e) when (e is HttpRequestException or AgencyApiException or OperationCanceledException) { }

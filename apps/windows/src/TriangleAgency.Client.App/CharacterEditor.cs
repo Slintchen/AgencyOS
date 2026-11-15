@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private static Expander LazySection(string title, Func<UIElement> build, bool locked = false)
     {
         var section = new Expander { Header = title, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        section.Expanding += (_, _) => { if (section.Content is not null) return; var content = build(); if (locked) LockEditor(content); section.Content = content; }; return section;
+        section.Expanding += (_, _) => { if (section.Content is not null) return; var content = build(); if (locked || !Ui.CanEdit()) LockEditor(content); section.Content = content; }; return section;
     }
     private static TextBox BindField(CharacterDraft draft, JsonObject node, string key, string label, bool multiline = false)
     {
@@ -27,8 +27,9 @@ public sealed partial class MainWindow
     }
     private void RenderCharacterEditor(JsonObject card, bool locked)
     {
+        locked |= store.IsReadOnly;
         var id = card.Text("id");
-        if (!characterDrafts.TryGetValue(id, out var edit) || !edit.Dirty && edit.Version != card.Number("version")) characterDrafts[id] = edit = new(card);
+        if (!characterDrafts.TryGetValue(id, out var edit) || !edit.Dirty && edit.Version != card.Number("version")) characterDrafts[id] = edit = ObserveDraft(new(card));
         var profile = edit.Profile;
         var form = Ui.Stack();
         var notice = Ui.Text(locked ? "报名至剧本结束期间，员工不能在局外改卡。可在调查现场操作背包，其他调整交由守密人处理。" : "保存后，参与中的剧本将按服务端规则重新审核。修改职业会清空职业点并重新勾选固定技能，兴趣点保留。", "TaCaption");
@@ -66,9 +67,9 @@ public sealed partial class MainWindow
         if (!locked) tools.Children.Add(Ui.WriteButton("保存完整档案", () => Guard(async () =>
         {
             ValidateNumbers(form); await store.WriteAsync(HttpMethod.Patch, "/coc7/characters/" + id, edit.Patch(), "/coc7/characters");
-            characterDrafts.Remove(id); RenderCachedPage(); status.Text = "完整档案已保存。";
+            characterDrafts.Remove(id); await FlushRecoveryAsync(); RenderCachedPage(); status.Text = "完整档案已保存。";
         })));
-        tools.Children.Add(Ui.Button("放弃未保存输入并加载最新档案", () => Guard(async () => { if (edit.Dirty && !await Confirm("放弃本地草稿？", "将重新读取服务器版本，未保存输入会丢弃。")) return; characterDrafts.Remove(id); await store.ReadAsync("/coc7/characters", true); RenderCachedPage(); })));
+        tools.Children.Add(Ui.Button("放弃未保存输入并加载最新档案", () => Guard(async () => { if (edit.Dirty && !await Confirm("放弃本地草稿？", "将重新读取服务器版本，未保存输入会丢弃。")) return; characterDrafts.Remove(id); await FlushRecoveryAsync(); await store.ReadAsync("/coc7/characters", true); RenderCachedPage(); })));
         page.Children.Add(tools);
     }
     private static void LockEditor(UIElement node)

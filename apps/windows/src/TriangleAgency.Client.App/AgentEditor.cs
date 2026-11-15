@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     private void RenderAgentEditor(JsonObject card)
     {
         var gm = session.Current.User?.Role == "gm"; var id = card.Text("id");
-        if (!agentDrafts.TryGetValue(id, out var edit) || !edit.Dirty && edit.Version != card.Number("version")) agentDrafts[id] = edit = new(Json.Object(new { id, version = card.Number("version"), profile = card.Copy(), stats = new { } }));
+        if (!agentDrafts.TryGetValue(id, out var edit) || !edit.Dirty && edit.Version != card.Number("version")) agentDrafts[id] = edit = ObserveDraft(new(Json.Object(new { id, version = card.Number("version"), profile = card.Copy(), stats = new { } })));
         var data = edit.Profile; var form = Ui.Stack();
         var basics = Ui.Stack();
         foreach (var (key, label) in new[] { ("name", "姓名"), ("codename", "代号"), ("pronouns", "代词"), ("appearance", "外观"), ("notes", "个人备注") }) basics.Children.Add(BindField(edit, data, key, label, key is "appearance" or "notes"));
@@ -55,19 +55,20 @@ public sealed partial class MainWindow
             var practiced = new CheckBox { Content = "已练习", IsChecked = ability["practiced"]?.GetValue<bool>() == true }; practiced.Click += (_, _) => { ability["practiced"] = practiced.IsChecked == true; edit.Changed(); }; entry.Children.Add(practiced); abilityPanel.Children.Add(Section(ability.Text("name"), entry));
         }
         form.Children.Add(Section("异常能力与练习", abilityPanel));
+        form.Children.Add(AgentExtras(edit));
         if (gm)
         {
             var admin = Ui.Stack(); foreach (var (key, label) in new[] { ("agencyTitle", "职级"), ("agencyStanding", "机构信誉") }) admin.Children.Add(BindField(edit, data, key, label));
             foreach (var (key, label) in new[] { ("commendations", "嘉奖"), ("demerits", "处分"), ("additionalBurnout", "额外力竭"), ("mvpCount", "MVP 次数"), ("probationCount", "留用察看次数") }) admin.Children.Add(BindNumber(edit, data, key, label, key == "commendations" ? -999999 : 0, key == "additionalBurnout" ? 100 : key is "mvpCount" or "probationCount" ? 999 : 999999)); form.Children.Add(Section("总经理核定", admin));
         }
-        page.Children.Add(Ui.Panel(form));
+        if (store.IsReadOnly) LockEditor(form); page.Children.Add(Ui.Panel(form));
         if (edit.Version != card.Number("version")) page.Children.Add(Ui.Text("服务器已出现新版本。当前草稿保留，请重新加载并核对，不会自动覆盖。", "TaCaption"));
         page.Children.Add(Ui.Row(Ui.WriteButton("保存特工档案", () => Guard(async () =>
         {
             ValidateNumbers(form); var body = new JsonObject { ["version"] = edit.Version };
-            var keys = new[] { "name", "codename", "pronouns", "appearance", "notes", "anomaly", "reality", "competency", "realityTrigger", "burnoutRelease", "primeDirective", "abilities" }.Concat(editableQa ? new[] { "qualities" } : []).Concat(gm ? new[] { "agencyTitle", "agencyStanding", "commendations", "demerits", "additionalBurnout", "mvpCount", "probationCount" } : []);
+            var keys = new[] { "name", "codename", "pronouns", "appearance", "notes", "anomaly", "reality", "competency", "realityTrigger", "burnoutRelease", "primeDirective", "abilities", "relationships", "requisitions", "customTracks", "customCounters", "onboarding", "sanctionedBehaviors" }.Concat(editableQa ? new[] { "qualities" } : []).Concat(gm ? new[] { "agencyTitle", "agencyStanding", "commendations", "demerits", "additionalBurnout", "mvpCount", "probationCount" } : []);
             foreach (var key in keys) if (data[key] is { } value) body[key] = value.DeepClone();
-            await store.WriteAsync(HttpMethod.Patch, gm ? "/gm/characters/" + id : "/characters/me", body, gm ? "/gm/characters" : "/characters/me"); agentDrafts.Remove(id); RenderCachedPage(); status.Text = "特工档案已保存。";
-        })), Ui.Button("放弃草稿并加载最新档案", () => Guard(async () => { if (edit.Dirty && !await Confirm("放弃草稿？", "未保存的档案输入将被清除。")) return; agentDrafts.Remove(id); await LoadAsync(); }))));
+            await store.WriteAsync(HttpMethod.Patch, gm ? "/gm/characters/" + id : "/characters/me", body, gm ? "/gm/characters" : "/characters/me"); agentDrafts.Remove(id); await FlushRecoveryAsync(); RenderCachedPage(); status.Text = "特工档案已保存。";
+        })), Ui.Button("放弃草稿并加载最新档案", () => Guard(async () => { if (edit.Dirty && !await Confirm("放弃草稿？", "未保存的档案输入将被清除。")) return; agentDrafts.Remove(id); await FlushRecoveryAsync(); await LoadAsync(); }))));
     }
 }

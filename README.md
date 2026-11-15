@@ -66,7 +66,7 @@ npm test
 npm run kb:validate
 ```
 
-Tests require MongoDB and use disposable, separately named test databases. Latest feature verification when preparing this documentation: **50 server tests passed**. See the dated records for scope; no CI status or public production deployment is implied.
+Tests require MongoDB and use disposable, separately named test databases. Latest feature verification when preparing this documentation: **50 server tests passed** (baseline); the Windows P0 candidate passes **69 Core assertions** and validates **52 real public response operations** through independent C# workflows. See the [Windows acceptance record](docs/windows-client-p0-acceptance.md) for native UI, performance and remaining physical checks; no CI status or production deployment is implied.
 
 ## License and attribution
 

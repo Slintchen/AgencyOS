@@ -9,12 +9,15 @@ namespace TriangleAgency.Client.Core;
 public sealed class HttpTransport(HttpClient http, ISessionStore session)
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> cacheDenied = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> limitedUntil = new();
     public bool CanCache(string path) => !cacheDenied.GetValueOrDefault(session.Current.BaseUrl + path);
     public Func<Task>? Unauthorized { get; set; }
     public async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonObject? body = null, bool authenticated = true, CancellationToken ct = default, bool handleUnauthorized = true)
     {
         if (!path.StartsWith('/') || path.StartsWith("//") || path.Contains('\\') || path.Contains("..")) throw new ArgumentException("非法资源地址");
         var snapshot = session.Current;
+        var rateKey = snapshot.BaseUrl + "|" + snapshot.User?.Id + "|" + method.Method + "|" + path;
+        if (limitedUntil.TryGetValue(rateKey, out var until) && until > DateTimeOffset.UtcNow) throw new AgencyApiException(429, new("RATE_LIMITED", "请等待倒计时结束后再操作。", null), until - DateTimeOffset.UtcNow);
         var token = authenticated ? session.Token : null;
         using var req = new HttpRequestMessage(method, snapshot.BaseUrl + "/api/v1" + path);
         if (token is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -34,7 +37,9 @@ public sealed class HttpTransport(HttpClient http, ISessionStore session)
             var message = error.Text("message", "服务器未能处理请求，请稍后重试。");
             TimeSpan? retry = response.Headers.RetryAfter?.Delta;
             if (response.Headers.RetryAfter?.Date is { } date) retry = date - DateTimeOffset.UtcNow;
-            throw new AgencyApiException((int)response.StatusCode, new(code, message, null), retry);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests) { retry ??= TimeSpan.FromSeconds(60); if (retry < TimeSpan.FromSeconds(1)) retry = TimeSpan.FromSeconds(1); limitedUntil[rateKey] = DateTimeOffset.UtcNow + retry.Value; }
+            var details = error?["details"]?.AsArray().OfType<JsonObject>().Select(d => new ApiErrorDetail(d.Text("path"), d.Text("message"))).ToArray();
+            throw new AgencyApiException((int)response.StatusCode, new(code, message, details), retry);
         }
         if (response.StatusCode == HttpStatusCode.NoContent) return new JsonObject();
         return envelope?["data"]?.DeepClone() ?? throw new AgencyApiException(502, new("INVALID_RESPONSE", "服务器返回了无法识别的数据。", null));

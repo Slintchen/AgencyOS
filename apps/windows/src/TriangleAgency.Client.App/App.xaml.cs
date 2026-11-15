@@ -11,6 +11,7 @@ public partial class App : Application
     private IHost? host;
     public App()
     {
+        Diagnostics.Record("process-start");
         UnhandledException += (_, e) => RecordFailure(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => RecordFailure(e.ExceptionObject as Exception);
         InitializeComponent();
@@ -24,7 +25,13 @@ public partial class App : Application
     {
         try
         {
-            var instance = AppInstance.FindOrRegisterForKey("TriangleAgency.Client");
+            var instance = AppInstance.FindOrRegisterForKey(
+#if DEBUG
+                "TriangleAgency.Client.Debug"
+#else
+                "TriangleAgency.Client"
+#endif
+            );
             if (!instance.IsCurrent) { await instance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs()); Exit(); return; }
             instance.Activated += (_, _) => main?.DispatcherQueue.TryEnqueue(() => main.Activate());
             host = Services.Create();
