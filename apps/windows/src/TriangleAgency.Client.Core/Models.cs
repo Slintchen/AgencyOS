@@ -14,7 +14,7 @@ public sealed record SessionSnapshot(string BaseUrl, string Module, User? User =
 public sealed record ProtocolInfo(string ApiVersion, string ContractVersion, string MinimumClientContract, string[] Capabilities);
 public sealed record StoredToken(string Token, DateTimeOffset ExpiresAt);
 public sealed record WindowPlacement(string SurfaceId, string? Key, string MonitorKey, double OffsetXDip, double OffsetYDip, double WidthDip, double HeightDip, bool Maximized, bool Topmost, string? PreferredMonitorKey = null, int Schema = 1);
-public sealed record AppSettings(string BaseUrl = "https://trpg.farstar.live", string DefaultModule = "ta", string Theme = "Light", bool Transparency = false, bool RememberLayout = true, string? LastAccountId = null, WindowPlacement[]? Layouts = null, bool ReduceMotion = false, SurfaceHandle[]? OpenSurfaces = null);
+public sealed record AppSettings(string BaseUrl = "https://trpg.farstar.live", string DefaultModule = "ta", string Theme = "Light", bool Transparency = false, bool RememberLayout = true, string? LastAccountId = null, WindowPlacement[]? Layouts = null, bool ReduceMotion = false, SurfaceHandle[]? OpenSurfaces = null, string? BackgroundFile = null, double BackgroundOpacity = 0.18);
 public sealed record CacheValue(JsonNode Value, DateTimeOffset SavedAt, bool Offline = false, DateTimeOffset? ExpiresAt = null);
 public sealed record MessagePage(JsonObject[] Items, bool HasMore);
 public sealed record ApiErrorDetail(string Path, string Message);

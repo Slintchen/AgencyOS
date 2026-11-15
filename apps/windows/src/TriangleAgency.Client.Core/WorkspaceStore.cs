@@ -38,7 +38,9 @@ public sealed class WorkspaceStore(HttpTransport transport, ISessionStore sessio
             memory[key] = next;
             if (resource.EndsWith("/room") && next.Value["characters"] is JsonArray cards)
                 foreach (var card in cards.OfType<JsonObject>()) CommitCard(snapshot, card);
-            if (!next.Offline && transport.CanCache(resource)) await disk.SaveAsync(snapshot, resource, next, ct).ConfigureAwait(false);
+            // Only the public snapshot export may persist task/scenario briefs or CoC resources.
+            // TA catalog/card projections are already explicitly allowed; room/message reads remain memory-only.
+            if (!next.Offline && (resource is "/catalog" or "/characters/me" or "/gm/characters") && transport.CanCache(resource)) await disk.SaveAsync(snapshot, resource, next, ct).ConfigureAwait(false);
             hub.Publish(new EntityChanged(snapshot.Module, resource, next)); return next;
         }
         finally { gate.Release(); }
@@ -49,7 +51,7 @@ public sealed class WorkspaceStore(HttpTransport transport, ISessionStore sessio
         var generation = sessions.Generation;
         var result = await transport.SendAsync(method, resource, body, ct: ct).ConfigureAwait(false);
         if (generation != sessions.Generation) throw new OperationCanceledException("会话已切换");
-        if (resource.StartsWith("/coc7/characters") && result is JsonObject card && card["profile"] is not null && card["stats"] is not null) CommitCard(sessions.Current, card);
+        if (result is JsonObject card && card["id"] is not null && card["profile"] is not null && card["stats"] is not null) CommitCard(sessions.Current, card);
         if (refresh is not null) await ReadAsync(refresh, true, ct).ConfigureAwait(false);
         return result;
     }

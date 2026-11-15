@@ -7,12 +7,14 @@ namespace TriangleAgency.Client.App;
 public sealed partial class MainWindow
 {
     private TextBox? draft;
-    private ListView? messageList, whisperList;
+    private ListView? messageList;
     private StackPanel? roomActions;
+    private Action? refreshInventory;
     private readonly Dictionary<string, string> drafts = new();
     private string RoomPrefix() => session.Current.Module == "ta" ? "/rooms/" + roomId : "/coc7/scenarios/" + selectedScenario;
     private void RenderRoom()
     {
+        refreshInventory = null;
         var ta = session.Current.Module == "ta";
         if (ta && roomId is null || !ta && selectedScenario is null) { page.Children.Add(Ui.Text("请先从任务栏或调查剧本中选择一个已开始的任务。")); return; }
         var prefix = RoomPrefix(); var room = Data(prefix + (ta ? "" : "/room")); var mission = room?[ta ? "mission" : "scenario"]; var active = mission.Text("status") == "active";
@@ -44,11 +46,13 @@ public sealed partial class MainWindow
                 var difficulty = Ui.Choice("难度", [("regular", "普通"), ("hard", "困难"), ("extreme", "极难")]); var bonus = Ui.Choice("奖励／惩罚骰", [("-2", "2 惩罚骰"), ("-1", "1 惩罚骰"), ("0", "无"), ("1", "1 奖励骰"), ("2", "2 奖励骰")], "0");
                 roomActions.Children.Add(Ui.Panel(Ui.Stack(choose, kind, key, difficulty, bonus, purpose, Ui.WriteButton("发起检定", () => Guard(async () => { await store.WriteAsync(HttpMethod.Post, prefix + "/rolls", Json.Object(new { characterId = choose.Selected(), kind = kind.Selected(), key = key.Selected(), difficulty = difficulty.Selected(), bonus = int.Parse(bonus.Selected()), purpose = purpose.Text }), prefix + "/messages"); UpdateRoom(prefix + "/messages"); })))));
                 var privatePanel = Ui.Stack(); RenderWhisper(privatePanel, false); roomActions.Children.Add(Ui.Panel(privatePanel));
-                if (session.Current.User?.Id == mission.Text("keeperId")) RenderResources(cards);
+                var keeper = session.Current.User?.Id == mission.Text("keeperId");
+                RenderRoomInventory(cards, keeper, roomActions);
+                if (keeper) { RenderResources(cards); RenderGrowth(cards); }
             }
         }
     }
-    private UIElement MessageView(JsonObject message)
+    private UIElement MessageView(JsonObject message, bool allowActions = true)
     {
         var panel = Ui.Stack(Ui.Text(message.Text("author", message.Text("senderName", "机构系统")) + " · " + message.Text("createdAt"), "TaCaption"));
         panel.Children.Add(Ui.Text(message.Text("content", message.Text("text"))));
@@ -57,7 +61,7 @@ public sealed partial class MainWindow
             if (roll["dice"] is JsonArray dice)
             {
                 var row = Ui.Row(); foreach (var d in dice) row.Children.Add(Ui.Text("△ " + d, "TaSubtitle")); panel.Children.Add(row); panel.Children.Add(Ui.Text("有效 3：" + roll.Number("effectiveThrees") + " · " + roll.Text("outcome")));
-                if (message.Text("senderId") == session.Current.User?.Id) for (var i = 0; i < dice.Count; i++) { var index = i; if (dice[index]?.ToString() != "3") panel.Children.Add(Ui.Button("消耗 QA · 修改第 " + (index + 1) + " 枚骰", () => Guard(async () => { await store.WriteAsync(HttpMethod.Post, RoomPrefix() + "/rolls/" + message.Text("id") + "/adjust", Json.Object(new { dieIndex = index }), RoomPrefix() + "/messages"); UpdateRoom(RoomPrefix() + "/messages"); }))); }
+                if (allowActions && message.Text("senderId") == session.Current.User?.Id) for (var i = 0; i < dice.Count; i++) { var index = i; if (dice[index]?.ToString() != "3") panel.Children.Add(Ui.WriteButton("消耗 QA · 修改第 " + (index + 1) + " 枚骰", () => Guard(async () => { await store.WriteAsync(HttpMethod.Post, RoomPrefix() + "/rolls/" + message.Text("id") + "/adjust", Json.Object(new { dieIndex = index }), RoomPrefix() + "/messages"); UpdateRoom(RoomPrefix() + "/messages"); }))); }
             }
             else panel.Children.Add(Ui.Text(roll.Text("label") + " · D100 " + roll.Number("value") + " · " + RollLevel(roll.Text("level", roll.Text("result"))), "TaSubtitle"));
         }
@@ -66,24 +70,52 @@ public sealed partial class MainWindow
     private static string RollLevel(string value) => value switch { "failure" => "失败", "fumble" => "大失败", "regular" => "成功", "hard" => "困难成功", "extreme" => "极难成功", "critical" => "大成功", _ => value };
     private void RenderMessages(ListView list, string resource)
     {
-        list.Items.Clear(); foreach (var m in Items(resource).OrderBy(m => m.Text("createdAt")).ThenBy(m => m.Text("id"))) list.Items.Add(MessageView(m));
+        var messages = Items(resource).OrderBy(m => m.Text("createdAt")).ThenBy(m => m.Text("id")).ToArray();
+        var signature = string.Join('|', messages.Select(m => m.Text("id") + ":" + m.ToJsonString().GetHashCode()));
+        if (list.Tag as string == signature) return; list.Tag = signature;
+        list.Items.Clear(); foreach (var m in messages) list.Items.Add(MessageView(m));
         if (list.Items.Count > 0) list.ScrollIntoView(list.Items[^1]);
     }
     private void UpdateRoom(string resource)
     {
+        if (resource == "/coc7/characters") refreshInventory?.Invoke();
         if (messageList is not null && resource == RoomPrefix() + "/messages") RenderMessages(messageList, resource);
-        if (whisperList is not null && whisperPeer is not null && resource == RoomPrefix() + "/whispers/" + whisperPeer + "/messages") RenderMessages(whisperList, resource);
     }
     private void RenderWhisper(StackPanel target, bool detached)
     {
         if (selectedScenario is null) { target.Children.Add(Ui.Text("请先进入调查现场。")); return; }
         var prefix = "/coc7/scenarios/" + selectedScenario; var peers = Ui.Choice("密语对象", Items(prefix + "/whispers/peers").Select(p => (p.Text("userId", p.Text("id")), p.Text("displayName", p.Text("name")))), whisperPeer);
-        peers.SelectionChanged += (_, _) => { whisperPeer = peers.Selected(); polling.SetWhisperPeer(whisperPeer); if (whisperList is not null) whisperList.Items.Clear(); };
-        var list = new ListView { Height = 200, SelectionMode = ListViewSelectionMode.None }; if (!detached) whisperList = list;
-        if (whisperPeer is not null) RenderMessages(list, prefix + "/whispers/" + whisperPeer + "/messages");
-        var draftKey = prefix + "/whispers/" + whisperPeer;
-        var field = Ui.Field("密语内容", drafts.GetValueOrDefault(draftKey, ""), true); field.TextChanged += (_, _) => drafts[draftKey] = field.Text; var operation = Guid.NewGuid().ToString(); var pending = "";
-        target.Children.Add(peers); target.Children.Add(list); target.Children.Add(field); target.Children.Add(Ui.WriteButton("发送密语", () => Guard(async () => { if (string.IsNullOrEmpty(whisperPeer)) { whisperPeer = peers.Selected(); polling.SetWhisperPeer(whisperPeer); } if (string.IsNullOrEmpty(whisperPeer) || string.IsNullOrWhiteSpace(field.Text)) return; if (pending != field.Text) { pending = field.Text; operation = Guid.NewGuid().ToString(); } await store.WriteAsync(HttpMethod.Post, prefix + "/whispers/" + whisperPeer + "/messages", Json.Object(new { operationId = operation, content = pending }), prefix + "/whispers/" + whisperPeer + "/messages"); field.Text = ""; pending = ""; RenderMessages(list, prefix + "/whispers/" + whisperPeer + "/messages"); })));
+        var peer = peers.Selected(); if (peer.Length > 0) { whisperPeer = peer; polling.SetWhisperPeer(peer); }
+        string Thread() => prefix + "/whispers/" + peer;
+        var list = new ListView { Height = 200, SelectionMode = ListViewSelectionMode.None }; RenderMessages(list, Thread() + "/messages");
+        var field = Ui.Field("密语内容", drafts.GetValueOrDefault(Thread(), ""), true); field.TextChanged += (_, _) => drafts[Thread()] = field.Text;
+        peers.SelectionChanged += (_, _) => { peer = peers.Selected(); whisperPeer = peer; field.Text = drafts.GetValueOrDefault(Thread(), ""); polling.SetWhisperPeer(peer); RenderMessages(list, Thread() + "/messages"); };
+        IDisposable? binding = null;
+        target.Loaded += (_, _) => binding ??= hub.Subscribe<EntityChanged>(DispatcherQueue, evt => { if (evt.Resource == Thread() + "/messages") RenderMessages(list, evt.Resource); });
+        target.Unloaded += (_, _) => { binding?.Dispose(); binding = null; };
+        target.Children.Add(peers); target.Children.Add(list); target.Children.Add(field); target.Children.Add(Ui.WriteButton("发送密语／重试原操作", () => Guard(async () =>
+        {
+            var path = Thread() + "/messages"; if (peer.Length == 0 || string.IsNullOrWhiteSpace(field.Text)) return;
+            if (!pendingRoomOperations.TryGetValue(path, out var operation)) pendingRoomOperations[path] = operation = new();
+            var submitted = operation.Prepare(Json.Object(new { content = field.Text }));
+            try { await store.WriteAsync(HttpMethod.Post, path, submitted, path); operation.Acknowledge(); pendingRoomOperations.Remove(path); }
+            catch (AgencyApiException e) when (e.Status is 400 or 403 or 404 or 422 or 429) { operation.Acknowledge(); throw; }
+            if (path == Thread() + "/messages" && field.Text == submitted.Text("content")) field.Text = "";
+            RenderMessages(list, Thread() + "/messages");
+        })));
+        var cards = (Data(prefix + "/room")?["characters"]?.AsArray().OfType<JsonObject>() ?? []).Where(c => c.Text("ownerId") == session.Current.User?.Id || session.Current.User?.Role == "gm").ToArray();
+        var investigator = Ui.Choice("密语检定调查员", cards.Select(c => (c.Text("id"), c["profile"].Text("name"))));
+        var kind = Ui.Choice("密语检定", [("attribute", "属性"), ("skill", "技能"), ("sanity", "理智"), ("luck", "幸运")]); var key = Ui.Choice("密语检定项目", StatNames);
+        void Fill() { key.Items.Clear(); var values = kind.Selected() == "skill" ? cards.FirstOrDefault(c => c.Text("id") == investigator.Selected())?["skills"]?.AsArray().OfType<JsonObject>().Select(s => (s.Text("id"), s.Text("name") + " " + s.Text("specialty"))) ?? [] : StatNames; foreach (var (id, label) in values) key.Items.Add(new ComboBoxItem { Content = label, Tag = id }); key.SelectedIndex = 0; }
+        kind.SelectionChanged += (_, _) => Fill(); investigator.SelectionChanged += (_, _) => Fill();
+        var purpose = Ui.Field("密语行动目的"); var difficulty = Ui.Choice("密语检定难度", [("regular", "普通"), ("hard", "困难"), ("extreme", "极难")]); var bonus = Ui.Choice("密语奖励／惩罚骰", [("-2", "2 惩罚"), ("-1", "1 惩罚"), ("0", "无"), ("1", "1 奖励"), ("2", "2 奖励")], "0");
+        target.Children.Add(Section("密语掷骰", Ui.Stack(investigator, kind, key, difficulty, bonus, purpose, Ui.WriteButton("密语检定／重试原操作", () => Guard(async () =>
+        {
+            if (peer.Length == 0) return; var path = Thread() + "/rolls"; if (!pendingRoomOperations.TryGetValue(path, out var operation)) pendingRoomOperations[path] = operation = new();
+            var body = operation.Prepare(Json.Object(new { characterId = investigator.Selected(), kind = kind.Selected(), key = key.Selected(), difficulty = difficulty.Selected(), bonus = int.Parse(bonus.Selected()), purpose = purpose.Text }));
+            try { await store.WriteAsync(HttpMethod.Post, path, body, Thread() + "/messages"); operation.Acknowledge(); pendingRoomOperations.Remove(path); }
+            catch (AgencyApiException e) when (e.Status is 400 or 403 or 404 or 422 or 429) { operation.Acknowledge(); throw; }
+        })))));
     }
     private void RenderResources(JsonObject[] cards)
     {

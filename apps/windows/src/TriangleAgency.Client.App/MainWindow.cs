@@ -13,7 +13,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly ISessionStore session; private readonly IAuthService auth; private readonly ISettingsStore settings; private readonly WorkspaceStore store; private readonly IStateHub hub; private readonly WindowManager windows; private readonly ICatalogCache catalogs; private readonly IPollingScheduler polling; private readonly IRealtimeClient realtime; private readonly AnnouncementWatcher announcements;
     private readonly Grid root = new(); private readonly StackPanel navigation = new() { Spacing = 8, Margin = new Thickness(16) }; private readonly StackPanel page = new() { Spacing = 24, Margin = new Thickness(32), MaxWidth = 1440, HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly TextBlock heading = Ui.Text("连接分部终端", "TaTitle"); private readonly TextBlock status = Ui.Text("原生 Windows 终端 · v0.2", "TaCaption");
+    private readonly TextBlock heading = Ui.Text("连接分部终端", "TaTitle"); private readonly TextBlock status = Ui.Text("原生 Windows 终端 · v0.2.1", "TaCaption");
     private readonly IDisposable hubSubscription; private readonly DisplayAreaWatcher displayWatcher;
     private readonly OfflineSnapshotService snapshots;
     private CancellationTokenSource pageCancel = new(); private string route = "ta.dashboard";
@@ -41,7 +41,7 @@ public sealed partial class MainWindow : Window
         BuildNav(); _ = StartupAsync();
     }
     private void AddKey(VirtualKey key, VirtualKeyModifiers modifiers, Action action) { var a = new KeyboardAccelerator { Key = key, Modifiers = modifiers }; a.Invoked += (_, e) => { action(); e.Handled = true; }; root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden; root.KeyboardAccelerators.Add(a); }
-    private void ApplyAppearance() { root.RequestedTheme = Ui.Theme(settings.Current.Theme); if (settings.Current.Transparency && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast && Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported()) { SystemBackdrop = new MicaBackdrop(); root.Background = null; } else { SystemBackdrop = null; root.Background = Ui.Brush("TaPaper"); } }
+    private void ApplyAppearance() { Ui.CurrentTheme = settings.Current.Theme; root.RequestedTheme = Ui.Theme(settings.Current.Theme); if (settings.Current.Transparency && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast && Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop(); else SystemBackdrop = null; ApplyWindowBackground(); windows.ApplyTheme(); BuildNav(); }
     private IEnumerable<string> NavigationKeys() => session.Current.Module == "ta" ? ["ta.dashboard", "ta.character", "ta.missions", "ta.room"] : session.Current.User?.Role == "gm" ? ["coc7.scenarios", "coc7.characters", "coc7.room", "coc7.npcs"] : ["coc7.scenarios", "coc7.characters", "coc7.room"];
     private void BuildNav()
     {
@@ -60,13 +60,13 @@ public sealed partial class MainWindow : Window
     }
     private void OnEvent(HubEvent evt)
     {
-        if (evt is SessionChanged) { BuildNav(); if (!session.Current.IsAuthenticated) { store.Clear(); polling.StopPolling(); announcements.Stop(); _ = realtime.DisconnectAsync(); windows.CloseAll(clear: true); selectedCard = selectedScenario = selectedMission = roomId = whisperPeer = null; RenderLogin(); } }
+        if (evt is SessionChanged) { BuildNav(); if (!session.Current.IsAuthenticated) { characterDrafts.Clear(); agentDrafts.Clear(); pendingRoomOperations.Clear(); drafts.Clear(); store.Clear(); polling.StopPolling(); announcements.Stop(); _ = realtime.DisconnectAsync(); windows.CloseAll(clear: true); selectedAgent = selectedCard = selectedScenario = selectedMission = roomId = whisperPeer = null; RenderLogin(); } }
         else if (evt is PendingAnnouncementsChangedEvent pending) _ = Guard(() => ShowAnnouncementAsync(pending.Announcements));
         else if (evt is ConnectivityChanged link) { status.Text = link.State == "Online" ? "实时同步已连接" : "离线或档案不可用 · 请勿重复提交尚未确认的操作。"; SetWriteAvailability(page); }
         else if (evt is EntityChanged change && !loading && route.EndsWith(".room")) UpdateRoom(change.Resource);
         else if (evt is SurfaceStateChanged) RenderCachedPage();
     }
-    private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args) { if (closing) return; args.Cancel = true; await Guard(async () => { if (draft?.Text.Length > 0 && !await Confirm("退出终端？", "存在未发送的内容。退出前请确认已保留需要的记录。")) return; closing = true; await windows.SaveLayoutAsync(); windows.CloseAll(); Close(); }); }
+    private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args) { if (closing) return; args.Cancel = true; await Guard(async () => { if ((drafts.Values.Any(v => !string.IsNullOrWhiteSpace(v)) || characterDrafts.Values.Any(d => d.Dirty) || agentDrafts.Values.Any(d => d.Dirty)) && !await Confirm("退出终端？", "存在未发送的消息或未保存的角色资料。退出将丢弃这些输入。")) return; closing = true; await windows.SaveLayoutAsync(); windows.CloseAll(); Close(); }); }
     private async Task<bool> Confirm(string title, string text) { if (dialogOpen) return false; dialogOpen = true; try { return await new ContentDialog { XamlRoot = root.XamlRoot, Title = title, Content = text, PrimaryButtonText = "确认", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close }.ShowAsync() == ContentDialogResult.Primary; } finally { dialogOpen = false; } }
     private async Task ShowAnnouncementAsync(JsonObject[] values)
     {

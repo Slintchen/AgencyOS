@@ -17,6 +17,10 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE'),(Join-Path $projectRoot 'SOFTWARE_LICENSE.md') -Destination $output
     Copy-Item -LiteralPath (Join-Path $projectRoot 'apps/windows/README.zh-CN.md') -Destination (Join-Path $output 'README.md')
     Write-Output "Portable client: $output/AgencyOS.exe"
+    $clientVersion=(Select-Xml -LiteralPath (Join-Path $appProject 'TriangleAgency.Client.App.csproj') -XPath '//Version').Node.InnerText
+    $archivePath=Join-Path $projectRoot "dist/windows/AgencyOS-$clientVersion-win-x64-preview.zip"
+    Compress-Archive -LiteralPath $output -DestinationPath $archivePath -Force
+    Write-Output "Portable ZIP: $archivePath"
   }else{
     & $dotnet build $appProject -c Debug -p:Platform=x64
     if($LASTEXITCODE){exit $LASTEXITCODE}

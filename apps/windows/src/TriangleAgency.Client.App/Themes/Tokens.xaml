@@ -27,4 +27,5 @@
  <Style TargetType="Button"><Setter Property="FontSize" Value="13"/><Setter Property="CornerRadius" Value="2"/><Setter Property="MinHeight" Value="36"/></Style>
  <Style TargetType="TextBox"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="36"/><Setter Property="CornerRadius" Value="2"/></Style>
  <Style TargetType="ComboBox"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="36"/><Setter Property="CornerRadius" Value="2"/></Style>
+ <Style TargetType="Expander"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
 </ResourceDictionary>

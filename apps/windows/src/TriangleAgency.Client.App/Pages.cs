@@ -28,7 +28,8 @@ public sealed partial class MainWindow
         var transparency = new CheckBox { Content = "启用系统材质（系统支持时使用，正文保持实色）", IsChecked = settings.Current.Transparency };
         var layout = new CheckBox { Content = "记住下次窗口布局", IsChecked = settings.Current.RememberLayout };
         var reduce = new CheckBox { Content = "减少动效", IsChecked = settings.Current.ReduceMotion };
-        page.Children.Add(Ui.Panel(Ui.Stack(Ui.Text("终端偏好", "TaSubtitle"), theme, transparency, layout, reduce, Ui.Button("保存设置", () => Guard(async () => { await settings.SaveAsync(s => s with { Theme = theme.Selected(), Transparency = transparency.IsChecked == true, RememberLayout = layout.IsChecked == true, ReduceMotion = reduce.IsChecked == true }); ApplyAppearance(); status.Text = "设置已保存。"; })), Ui.Button("重置所有窗口位置", () => Guard(async () => { await settings.SaveAsync(s => s with { Layouts = [] }); windows.RehomeAll(); WindowPosition.Restore(this, null, (1000, 720)); })), Ui.Text("Ctrl+1…5 切换页面 · Ctrl+B 折叠侧栏 · Ctrl+, 设置\nCtrl+Shift+D 分离当前面板 · F5 刷新\n分离窗口共享同一份数据，无需重复登录。", "TaCaption"))));
+        var opacity = new Slider { Header = "背景可见度（正文面板保持实色）", Minimum = 0, Maximum = 0.5, Value = Math.Clamp(settings.Current.BackgroundOpacity, 0, 0.5), StepFrequency = 0.01 };
+        page.Children.Add(Ui.Panel(Ui.Stack(Ui.Text("终端偏好", "TaSubtitle"), theme, transparency, layout, reduce, Ui.Button("选择本机背景图片", () => Guard(ChooseBackgroundAsync)), Ui.Button("恢复默认背景", () => Guard(async () => { await settings.SaveAsync(s => s with { BackgroundFile = null }); ApplyAppearance(); })), opacity, Ui.Button("保存设置", () => Guard(async () => { await settings.SaveAsync(s => s with { Theme = theme.Selected(), Transparency = transparency.IsChecked == true, RememberLayout = layout.IsChecked == true, ReduceMotion = reduce.IsChecked == true, BackgroundOpacity = opacity.Value }); ApplyAppearance(); status.Text = "设置已保存。"; })), Ui.Button("重置所有窗口位置", () => Guard(async () => { await settings.SaveAsync(s => s with { Layouts = [] }); windows.RehomeAll(); WindowPosition.Restore(this, null, (1000, 720)); })), Ui.Text("Ctrl+1…5 切换页面 · Ctrl+B 折叠侧栏 · Ctrl+, 设置\nCtrl+Shift+D 分离当前面板 · F5 刷新 · Ctrl+W 关闭分离窗\n背景保存在本机，不会上传。页面布局固定。", "TaCaption"))));
     }
     private async Task LoadAsync()
     {
@@ -43,7 +44,7 @@ public sealed partial class MainWindow
             if (route.StartsWith("coc7.")) { cocCatalog = await catalogs.GetCoc7CatalogAsync(ct: ct); await store.ReadAsync("/coc7/characters", ct: ct); await store.ReadAsync("/coc7/scenarios", ct: ct); }
             if (route == "coc7.npcs" && selectedScenario is not null) await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/npcs", ct: ct);
             if (route == "ta.room" && roomId is not null) { await store.ReadAsync("/rooms/" + roomId, ct: ct); await store.ReadAsync("/rooms/" + roomId + "/messages", ct: ct); await realtime.JoinRoomAsync(roomId, ct); }
-            if (route == "coc7.room" && selectedScenario is not null) { await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/room", ct: ct); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/messages", ct: ct); polling.StartScenarioPolling(selectedScenario, whisperPeer); }
+            if (route == "coc7.room" && selectedScenario is not null) { await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/room", ct: ct); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/messages", ct: ct); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/whispers/peers", ct: ct); polling.StartScenarioPolling(selectedScenario, whisperPeer); }
             ct.ThrowIfCancellationRequested(); RenderCachedPage(); status.Text = store.IsReadOnly ? "离线 · 只读快照。恢复连接后刷新即可继续。" : "档案已同步 · " + DateTime.Now.ToString("HH:mm:ss") + (auth.LegacyProtocol ? " · 旧版服务器，部分新功能可能不可用" : "");
             await snapshots.TrySyncAsync(ct);
         }
@@ -92,8 +93,8 @@ public sealed partial class MainWindow
     public void RenderSurface(SurfaceHandle handle, StackPanel target, bool detached)
     {
         if (handle.SurfaceId == "coc7.character.sheet") { var c = Items("/coc7/characters").FirstOrDefault(c => c.Text("id") == handle.InstanceKey); if (c is not null) CardSummary(c, target); else target.Children.Add(Ui.Text("该档案暂无已授权快照，请在主窗打开。")); }
-        else if (handle.SurfaceId == "ta.character.sheet") { var c = Data("/characters/me") as JsonObject; if (c is not null) TaSummary(c, target); }
-        else if (handle.SurfaceId.EndsWith("stream")) { foreach (var m in Items(RoomPrefix() + "/messages")) target.Children.Add(MessageView(m)); }
+        else if (handle.SurfaceId == "ta.character.sheet") { var c = session.Current.User?.Role == "gm" ? Items("/gm/characters").FirstOrDefault(c => c.Text("id") == selectedAgent) : Data("/characters/me") as JsonObject; if (c is not null) TaSummary(c, target); }
+        else if (handle.SurfaceId.EndsWith("stream")) { foreach (var m in Items(RoomPrefix() + "/messages")) target.Children.Add(MessageView(m, false)); }
         else if (handle.SurfaceId == "coc7.room.whispers") RenderWhisper(target, detached);
         else if (handle.SurfaceId == "coc7.scenario.brief") { var s = Items("/coc7/scenarios").FirstOrDefault(x => x.Text("id") == selectedScenario); target.Children.Add(Ui.Text(s?.Text("title") ?? "请在主窗选择剧本", "TaSubtitle")); target.Children.Add(Ui.Text(s?.Text("summary") ?? "")); }
         else if (handle.SurfaceId == "ta.missions.board") foreach (var m in Items("/missions")) target.Children.Add(Ui.Text(m.Text("name") + " · " + Status(m.Text("status"))));
@@ -103,11 +104,26 @@ public sealed partial class MainWindow
     public bool SurfaceDependsOn(SurfaceHandle handle, string resource) => handle.SurfaceId switch
     {
         "coc7.character.sheet" => resource == "/coc7/characters",
-        "ta.character.sheet" => resource == "/characters/me",
+        "ta.character.sheet" => resource is "/characters/me" or "/gm/characters",
         "coc7.scenario.brief" => resource == "/coc7/scenarios",
         "ta.missions.board" => resource == "/missions",
         "coc7.room.whispers" => resource.Contains("/whispers/", StringComparison.Ordinal),
         _ => resource == RoomPrefix() + "/messages"
     };
+    public Task RefreshSurfaceAsync(SurfaceHandle handle) => store.ReadAsync(SurfaceResource(handle), true);
+    private string SurfaceResource(SurfaceHandle handle) => handle.SurfaceId switch
+    {
+        "coc7.character.sheet" => "/coc7/characters",
+        "ta.character.sheet" => session.Current.User?.Role == "gm" ? "/gm/characters" : "/characters/me",
+        "coc7.scenario.brief" => "/coc7/scenarios",
+        "ta.missions.board" => "/missions",
+        "coc7.room.whispers" => RoomPrefix() + "/whispers/" + whisperPeer + "/messages",
+        _ => RoomPrefix() + "/messages"
+    };
+    public string SurfaceStatus(SurfaceHandle handle)
+    {
+        var cached = store.Peek(SurfaceResource(handle));
+        return cached is null ? "尚无可读取的已授权记录" : (store.IsReadOnly ? "离线 · 只读快照 " : "已同步 ") + cached.SavedAt.ToLocalTime().ToString("HH:mm:ss");
+    }
     private static string Status(string status) => status switch { "active" => "进行中", "published" or "recruiting" => "招募中", "awaiting_reports" => "等待报告", "completed" => "已归档", _ => status };
 }

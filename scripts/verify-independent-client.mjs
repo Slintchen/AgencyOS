@@ -1,4 +1,4 @@
-// Test fixture only. All business actions run in the independent PowerShell process.
+// Test fixture only. Business actions run in an independent PowerShell or C# process.
 import {buildApp} from '../apps/server/dist/app.js';
 import {hashPassword} from '../apps/server/dist/domain.js';
 import {openapi} from '../apps/server/dist/openapi.js';
@@ -18,7 +18,9 @@ ctx.app.addHook('onSend',async(req,reply,payload)=>{
   const op=openapi.paths[path]?.[req.method.toLowerCase()];
   if(!op||!reply.getHeader('content-type')?.toString().includes('application/json'))return payload;
   const code=String(reply.statusCode),key=req.method+' '+path+' '+code;
-  const schema=op.responses[code]?.content?.['application/json']?.schema;
+  const response=op.responses[code];
+  const resolved=response?.$ref?.startsWith('#/components/responses/')?openapi.components.responses[response.$ref.split('/').at(-1)]:response;
+  const schema=resolved?.content?.['application/json']?.schema;
   if(!schema){failures.push(key+' missing response schema');return payload;}
   let validate=validators.get(key);if(!validate){validate=ajv.compile({...schema,components:openapi.components});validators.set(key,validate);}
   try{const value=JSON.parse(String(payload));if(!validate(value))failures.push(key+' '+JSON.stringify(validate.errors).slice(0,1800));observed.add(key);}catch(e){failures.push(key+' '+e.message);}

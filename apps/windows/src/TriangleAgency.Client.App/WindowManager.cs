@@ -37,7 +37,7 @@ public sealed class WindowManager(ISurfaceRegistry registry, ISessionStore sessi
         windows.Add(handle, win);
         win.Closed += (_, _) => { Capture(handle, win); windows.Remove(handle); hub.Publish(new SurfaceStateChanged(surfaceId, key, "Docked")); };
         var saved = settings.Current.RememberLayout ? settings.Current.Layouts?.FirstOrDefault(p => p.SurfaceId == surfaceId && p.Key == key) : null;
-        WindowPosition.Restore(win, saved, d.MinSize, windows.Count - 1); win.Activate();
+        WindowPosition.Restore(win, saved, d.MinSize, windows.Count - 1); win.SyncTopmost(); win.Activate();
         hub.Publish(new SurfaceStateChanged(surfaceId, key, "Detached")); return Task.FromResult(handle);
     }
     public async Task DockAsync(SurfaceHandle h)
@@ -70,11 +70,13 @@ public sealed class WindowManager(ISurfaceRegistry registry, ISessionStore sessi
         if (clear) placements.Clear();
     }
     public void RehomeAll() { foreach (var w in windows.Values) WindowPosition.Clamp(w); if (Main is not null) WindowPosition.Clamp(Main); }
+    public void ApplyTheme() { foreach (var window in windows.Values) window.ApplyTheme(settings.Current.Theme); }
 }
 
 public sealed class DetachedWindow : Window
 {
     private readonly IDisposable subscription;
+    private ToggleSwitch? pinToggle;
     private readonly StackPanel panel = new() { Spacing = 16, Margin = new Thickness(24) };
     private readonly TextBlock status = Ui.Text("同步中", "TaCaption");
     public DetachedWindow(SurfaceHandle handle, SurfaceDescriptor descriptor, SurfaceUiTraits traits, WindowManager manager, ISessionStore sessions, IStateHub hub, WorkspaceStore store, ISettingsStore settings, MainWindow main)
@@ -84,9 +86,10 @@ public sealed class DetachedWindow : Window
         root.RequestedTheme = Ui.Theme(settings.Current.Theme);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12) };
         tools.Children.Add(Ui.Text("▲ " + descriptor.Title, "TaSubtitle"));
-        if (descriptor.AllowAlwaysOnTop) { var pin = new ToggleSwitch { Header = "置顶", OffContent = "关", OnContent = "开" }; pin.Toggled += (_, _) => manager.SetTopmost(handle, pin.IsOn); tools.Children.Add(pin); }
+        if (descriptor.AllowAlwaysOnTop) { pinToggle = new ToggleSwitch { Header = "置顶", OffContent = "关", OnContent = "开" }; pinToggle.Toggled += (_, _) => manager.SetTopmost(handle, pinToggle.IsOn); tools.Children.Add(pinToggle); }
         tools.Children.Add(Ui.Button("重新停靠", async () => await manager.DockAsync(handle)));
         tools.Children.Add(Ui.Button("在主窗操作", () => { main.Navigate(descriptor.ViewKey, handle.InstanceKey); main.Activate(); }));
+        tools.Children.Add(Ui.Button("刷新", async () => { try { await main.RefreshSurfaceAsync(handle); status.Text = main.SurfaceStatus(handle); } catch (Exception failure) when (failure is AgencyApiException or HttpRequestException or OperationCanceledException) { status.Text = failure is AgencyApiException api ? api.Message : "同步失败，保留最近记录。"; } }));
         var scroll = new ScrollViewer { Content = panel }; Grid.SetRow(scroll, 1); Grid.SetRow(status, 2); status.Margin = new Thickness(12);
         root.Children.Add(tools); root.Children.Add(scroll); root.Children.Add(status); Content = root;
         void Render()
@@ -94,9 +97,12 @@ public sealed class DetachedWindow : Window
             panel.Children.Clear();
             if (!sessions.Current.IsAuthenticated) { panel.Children.Add(Ui.Text("会话已结束，请在主窗重新登录。")); return; }
             main.RenderSurface(handle, panel, true);
-            status.Text = "共享状态 · " + DateTime.Now.ToString("HH:mm:ss");
+            status.Text = main.SurfaceStatus(handle);
         }
-        subscription = hub.Subscribe<HubEvent>(DispatcherQueue, evt => { if (evt is SessionChanged || evt is EntityChanged changed && main.SurfaceDependsOn(handle, changed.Resource)) Render(); });
+        subscription = hub.Subscribe<HubEvent>(DispatcherQueue, evt => { if (evt is SessionChanged || evt is EntityChanged changed && handle.SurfaceId != "coc7.room.whispers" && main.SurfaceDependsOn(handle, changed.Resource)) Render(); else if (evt is EntityChanged whisper && handle.SurfaceId == "coc7.room.whispers" && main.SurfaceDependsOn(handle, whisper.Resource) || evt is ConnectivityChanged) { status.Text = main.SurfaceStatus(handle); main.SetWriteAvailability(panel); } });
+        var closeKey = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.W, Modifiers = Windows.System.VirtualKeyModifiers.Control }; closeKey.Invoked += (_, e) => { Close(); e.Handled = true; }; root.KeyboardAccelerators.Add(closeKey);
         Closed += (_, _) => subscription.Dispose(); Render();
     }
+    public void SyncTopmost() { if (pinToggle is not null && AppWindow.Presenter is OverlappedPresenter presenter) pinToggle.IsOn = presenter.IsAlwaysOnTop; }
+    public void ApplyTheme(string theme) { if (Content is Grid root) { root.RequestedTheme = Ui.Theme(theme); root.Background = Ui.Brush("TaPaper"); } }
 }

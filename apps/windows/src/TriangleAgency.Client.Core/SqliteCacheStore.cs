@@ -14,9 +14,11 @@ public sealed class SqliteCacheStore
         using var cmd = db.CreateCommand(); cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS CacheEntries (Key TEXT PRIMARY KEY, BaseUrl TEXT, AccountId TEXT, Json TEXT, SavedAt TEXT, ExpiresAt TEXT); CREATE TABLE IF NOT EXISTS OfflineSessions (BaseUrl TEXT,AccountId TEXT,ProfileJson TEXT,ExpiresAt TEXT,PRIMARY KEY(BaseUrl,AccountId));"; cmd.ExecuteNonQuery();
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('CacheEntries') WHERE name='ExpiresAt'";
         if (Convert.ToInt32(cmd.ExecuteScalar()) == 0) { cmd.CommandText = "ALTER TABLE CacheEntries ADD COLUMN ExpiresAt TEXT"; cmd.ExecuteNonQuery(); }
+        cmd.CommandText = "PRAGMA user_version";
+        if (Convert.ToInt32(cmd.ExecuteScalar()) < 2) { cmd.CommandText = "BEGIN; DELETE FROM CacheEntries; DELETE FROM OfflineSessions; PRAGMA user_version=2; COMMIT;"; cmd.ExecuteNonQuery(); }
     }
     public static string Key(SessionSnapshot session, string resource) => $"{session.BaseUrl}|{session.User?.Id ?? throw new InvalidOperationException("请先登录")}|{session.Module}|{resource}";
-    public static bool CanPersist(string resource) => !new[] { "whisper", "archive", "document", "media", "image", "music", "npcs", "announcements/pending" }.Any(s => resource.Contains(s, StringComparison.OrdinalIgnoreCase));
+    public static bool CanPersist(string resource) => resource is "/catalog" or "/characters/me" or "/gm/characters" or "/missions" or "/coc7/catalog" or "/coc7/characters" or "/coc7/scenarios";
     public async Task<CacheValue?> ReadAsync(string key, CancellationToken ct = default)
     {
         await using var db = new SqliteConnection(connection); await db.OpenAsync(ct).ConfigureAwait(false);
