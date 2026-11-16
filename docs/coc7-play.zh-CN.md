@@ -58,4 +58,4 @@ CoC 使用 HTTP 轮询。重连后重新取房间、最新消息、战斗；对�
 
 常见业务错误为 403 `COC_KEEPER`／`COC_COMBAT_CONTROL`／`COC_LUCK_OWNER`、409 `COC_OPERATION_CONFLICT`／`COC_COMBAT_STALE`／`COC_COMBAT_RULE`／`COC_LUCK_RULE`／`COC_LUCK_BALANCE`／`COC_LUCK_USED`／`COC_LUCK_CLOSED`／`COC_LUCK_PENDING`。统一错误包 `{error:{code,message,details?}}`，其余状态与完整清单见公开契约。请求格式非法为 400。
 
-`npm run verify:csharp-client` 在隔离 MongoDB 中直接使用 C# HTTP 调用验证两套系统、聊天、建卡、报名、任务结束，以及本次自定义骰、重复回执、NPC 发言、公共／私人撤回、燃运扣点与战斗应对／确认。服务端另测权限、图片撤回、伤害语法、重启恢复与私聊隔离。原生窗口可正确显示自定义骰、伤害和燃运回执，并同步旧消息变化；新的完整战斗操作面板本轮首先提供给 Web，原生可用同一公开契约继续接入。
+`npm run verify:csharp-client` 在隔离 MongoDB 中直接使用 C# HTTP 调用验证两套系统、聊天、建卡、报名、任务结束，以及自定义骰、重复回执、NPC 发言、公共／私人撤回、燃运扣点与战斗应对／确认。服务端另测权限、图片撤回、伤害语法、重启恢复与私聊隔离。原生客户端 0.4.0 已接入公共／私聊自定义骰、燃运、撤回、NPC 发言，以及部署（阵营、武器、已准备火器、护甲、NPC 攻击数与应对、弹药、突袭）、攻击／应对／确认、装填、急救、结束行动和 KP 模式／推进／状态／排障／结束控制。两种客户端使用相同公开接口；能力不足的旧服务器不显示相应入口。战斗指令保留显示时的版本，冲突交恢复中心核对，不自动改版本重投。

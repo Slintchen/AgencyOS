@@ -2,6 +2,8 @@
 
 **English** | [简体中文](desktop.zh-CN.md)
 
+The active maintenance repository is **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**. Its root README documents standalone build/test/package commands without a platform checkout. The `apps/windows` tree here is the migration compatibility snapshot.
+
 The official project client now uses **C# / WinUI 3**. The Electron prototype was retired on 2026-11-15 following the user's memory-usage feedback.
 
 [Build, run, package and current limitations](../apps/windows/README.md) · [Implementation status](windows-client-status.md) · [User decisions and source plans](../plans/winui-client/DECISIONS.md)

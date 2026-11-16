@@ -2,6 +2,8 @@
 
 [English](desktop.md) | **简体中文**
 
+当前维护入口为 **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**，其根目录 README 提供不依赖平台源码的构建／测试／打包命令。本仓库的 `apps/windows` 是迁移期兼容验证快照。
+
 官方项目客户端现采用 **C# / WinUI 3**。用户于 2026-11-15 因内存占用反馈停止推进 Electron 原型。
 
 [构建、运行、打包及当前限制](../apps/windows/README.zh-CN.md) · [实施状态](windows-client-status.md) · [用户决定与原始方案](../plans/winui-client/DECISIONS.md)

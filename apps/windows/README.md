@@ -2,7 +2,9 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-C# / WinUI 3, version **0.3.0**, P0 functional acceptance candidate. TA and the independent CoC7 DLC share the same public `/api/v1` and event contracts available to third-party clients. No WebView2 control or Chromium runtime is used. Windows App SDK can include WebView2 interop/loading DLLs without starting a browser.
+The standalone maintenance repository is **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**. This directory is retained as the platform's migration and compatibility-validation snapshot. Use the standalone repository for future Windows client development.
+
+C# / WinUI 3, version **0.4.1**, P0 functional acceptance candidate. TA and the independent CoC7 DLC share the same public `/api/v1` and event contracts available to third-party clients. No WebView2 control or Chromium runtime is used. Windows App SDK can include WebView2 interop/loading DLLs without starting a browser.
 
 ## Build and distribution
 
@@ -14,9 +16,21 @@ npm run desktop
 npm run desktop:package
 ```
 
-The script uses `.tools/dotnet/dotnet.exe` first, then PATH; SDK 10.0.404 and Windows App SDK 2.6.5 are pinned. Publishing produces `dist/windows/AgencyOS/` and `AgencyOS-0.3.0-win-x64-preview.zip`. Extract the **entire folder** and run `AgencyOS.exe`. The self-contained portable build includes .NET, Windows App SDK, PRI/XBF resources and licenses; it is unsigned and has no installer or automatic updater.
+The script uses `.tools/dotnet/dotnet.exe` first, then PATH; SDK 10.0.404 and Windows App SDK 2.6.5 are pinned. Publishing produces `dist/windows/AgencyOS/` and `AgencyOS-0.4.1-win-x64-preview.zip`. Extract the **entire folder** and run `AgencyOS.exe`. The self-contained portable build includes .NET, Windows App SDK, PRI/XBF resources and licenses; it is unsigned and has no installer or automatic updater.
 
 Windows 11 is the primary platform; Windows 10 21H2 (19044) is best effort. Physical Windows 10 and mixed-DPI hot-unplug acceptance remain unverified. See the [acceptance record](../../../docs/windows-client-p0-acceptance.md).
+
+Starting with 0.4.1, the portable layout is:
+
+```text
+AgencyOS/
+  AgencyOS.exe   Double-click to start
+  app/           Application, runtime, themes and language resources
+  docs/          English and Chinese guides
+  licenses/      License files
+```
+
+Folders such as `app/af-ZA` and `app/zh-CN` contain WinUI control language resources, not AgencyOS translations. Their paths must remain relative to the corresponding DLLs; moving them alone to `tran/` breaks the default lookup. The root entry point only starts the native program under `app/` and exits. Account data keeps its existing location. Extract updates into a new folder instead of mixing old and new package files.
 
 ## P0 features
 
@@ -24,6 +38,7 @@ Windows 11 is the primary platform; Windows 10 21H2 (19044) is best effort. Phys
 - TA dashboard, full agent editing including relationships, requisitions, custom tracks/counters and onboarding; sequential work/life marking, GM time allocation and document privileges; mission publishing/editing, enrollment, room, QA adjustment, report review and settlement with free growth rewards.
 - CoC7 five-set creation, point buy, profile/skills/background, ten item and six weapon slots including custom weapons, server-calculated assets; scenario creation/editing, card review, joining/leaving, investigation, public/private chat and rolls, inventory, Keeper resources and both growth modes; partial NPC editing/text preview and Keeper-private NPC rolls.
 - Internal mail and announcements, including important-announcement acknowledgment.
+- CoC7 public/private custom dice, Luck preview/confirmation, text/public-image recall and Keeper NPC speech; combat deployment (sides, weapons, ready firearms, armor, ammunition and surprise), attack/response/confirmation, reload, first aid, pass and Keeper controls. Server capabilities gate newer controls; combat conflicts retain the original request and version.
 - Seven detachable surfaces, up to four investigator sheets, shared state and a single room transport, independent room-window leases, docking placeholders, always-on-top, keyboard shortcuts, scoped layout restore, DIP positioning and work-area clamping.
 - Public offline snapshot whitelist, read-only restart, expiry removal and explicit reconnect. Chat and private conversation responses are never cached to disk. Missing snapshots display an unavailable state rather than fetching unauthorized data.
 - DPAPI-encrypted authored drafts and immutable pending requests, separated by server/account/module. The recovery center survives restart, preserves conflicts and allows explicit retries only where the public API supports safe replay. Public chat and public dice are never automatically replayed. Logout clears both modules and revokes late writes.
@@ -44,6 +59,6 @@ npm run db:start
 npm run verify:csharp-client
 ```
 
-The isolated C# verifier covers both rule systems using HTTP and real TA Socket.IO, validates actual responses against OpenAPI, and drops only its own test database. Current evidence: **69 Core assertions and 52 validated response operations**. See [implementation status](../../../docs/windows-client-status.md), [public compatibility policy](../../../docs/api-compatibility.md), [original plans](../../../plans/winui-client/INDEX.md) and [user decisions](../../../plans/winui-client/DECISIONS.md).
+The isolated C# verifier covers both rule systems using HTTP and real TA Socket.IO, validates actual responses against OpenAPI, and drops only its own test database. Current evidence: **90 Core assertions and 64 validated response operations**. See [implementation status](../../../docs/windows-client-status.md), [public compatibility policy](../../../docs/api-compatibility.md), [original plans](../../../plans/winui-client/INDEX.md) and [user decisions](../../../plans/winui-client/DECISIONS.md).
 
 No production deployment is included. The optional public offline snapshot API must be synchronized to an older server before offline export works there; legacy login and core operations remain compatible.

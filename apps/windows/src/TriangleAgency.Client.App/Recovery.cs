@@ -68,5 +68,5 @@ public sealed partial class MainWindow
         }
         if (page.Children.Count == 1) page.Children.Add(Ui.Panel(Ui.Text("本机没有待恢复的输入或请求。")));
     }
-    private static string OperationTitle(string path) => path.Contains("backpack") ? "背包变更" : path.Contains("growth") || path.Contains("work-life") ? "成长操作" : path.EndsWith("rolls") || path.EndsWith("adjust") ? "掷骰或改骰" : path.Contains("messages") ? "通讯发送" : path.Contains("characters") ? "档案变更" : "任务或调查操作";
+    private static string OperationTitle(string path) => path.Contains("/combat/") ? "战斗操作" : path.EndsWith("/luck") ? "燃烧幸运" : path.EndsWith("/retract") ? "撤回消息" : path.Contains("backpack") ? "背包变更" : path.Contains("growth") || path.Contains("work-life") ? "成长操作" : path.EndsWith("dice") || path.EndsWith("rolls") || path.EndsWith("adjust") ? "掷骰或改骰" : path.Contains("messages") ? "通讯发送" : path.Contains("characters") ? "档案变更" : "任务或调查操作";
 }

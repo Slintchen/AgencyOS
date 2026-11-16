@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseAppHost>true</UseAppHost>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>AgencyOS.Launcher</AssemblyName>
+    <Version>0.4.1</Version>
+  </PropertyGroup>
+  <Target Name="CreatePortableEntryPoint" DependsOnTargets="ResolvePackageAssets;_GetAppHostPaths">
+    <Error Condition="'$(PortableRoot)' == '' or !Exists('$(PortableRoot)/app/AgencyOS.Launcher.dll')" Text="A complete staged portable layout is required." />
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(PortableRoot)/AgencyOS.exe"
+                   AppBinaryName="app/AgencyOS.Launcher.dll"
+                   IntermediateAssembly="$(PortableRoot)/app/AgencyOS.Launcher.dll"
+                   WindowsGraphicalUserInterface="true" />
+  </Target>
+</Project>

@@ -16,6 +16,7 @@ public sealed partial class MainWindow
     private void RenderRoom()
     {
         refreshInventory = null;
+        combatPanel = null;
         var ta = session.Current.Module == "ta";
         if (ta && roomId is null || !ta && selectedScenario is null) { page.Children.Add(Ui.Text("请先从任务栏或调查剧本中选择一个已开始的任务。")); return; }
         var prefix = RoomPrefix(); var room = Data(prefix + (ta ? "" : "/room")); var mission = room?[ta ? "mission" : "scenario"]; var active = mission.Text("status") == "active";
@@ -29,10 +30,18 @@ public sealed partial class MainWindow
         var roomGrid = new Grid { ColumnSpacing = 24, Height = Math.Max(480, root.ActualHeight - 250) }; roomGrid.ColumnDefinitions.Add(new() { Width = new GridLength(2, GridUnitType.Star) }); roomGrid.ColumnDefinitions.Add(new());
         var conversation = new Grid { RowSpacing = 12 }; conversation.RowDefinitions.Add(new()); conversation.RowDefinitions.Add(new() { Height = GridLength.Auto }); conversation.RowDefinitions.Add(new() { Height = GridLength.Auto });
         roomActions = Ui.Stack(); var actionsScroll = new ScrollViewer { Content = roomActions }; Grid.SetColumn(actionsScroll, 1); roomGrid.Children.Add(actionsScroll); roomGrid.Children.Add(conversation); page.Children.Add(roomGrid);
+        if (!ta && active)
+        {
+            if (store.SupportsCocPlay("coc7.custom-dice")) roomActions.Children.Add(Ui.WriteButton("公共自定义骰", () => Guard(() => ShowCustomDiceAsync(prefix))));
+            if (store.SupportsCocPlay("coc7.combat-v1")) { combatPanel = Ui.Stack(); roomActions.Children.Add(Ui.Panel(combatPanel)); RenderCocCombat(prefix); }
+            else roomActions.Children.Add(Ui.Text("此服务器尚未提供战斗操作；更新服务器后可使用。", "TaCaption"));
+        }
         var stream = Ui.Stack(); if (!SurfaceSlot(stream, ta ? "ta.room.stream" : "coc7.room.stream")) { messageList = new ListView { SelectionMode = ListViewSelectionMode.None }; RenderMessages(messageList, prefix + "/messages"); conversation.Children.Add(Ui.Panel(messageList)); } else { messageList = null; conversation.Children.Add(stream); }
         draft = Ui.Field("现场通讯", drafts.GetValueOrDefault(prefix, ""), true); draft.IsEnabled = active; var composer = draft; draft.TextChanged += (_, _) => RememberDraft(prefix, composer.Text); Grid.SetRow(draft, 1); conversation.Children.Add(draft);
         var presentation = Ui.Choice("守密人发言方式", [("narration", "旁白横框"), ("bubble", "聊天气泡")]); if (!ta && mission.Text("keeperId") == session.Current.User?.Id) roomActions.Children.Add(presentation);
-        var send = Ui.WriteButton("发送", () => Guard(async () => { if (!active) return; var value = composer.Text; if (string.IsNullOrWhiteSpace(value)) return; var body = ta ? Json.Object(new { kind = "text", text = value }) : Json.Object(new { content = value }); if (!ta && mission.Text("keeperId") == session.Current.User?.Id) body["presentation"] = presentation.Selected(); await store.WriteAsync(HttpMethod.Post, prefix + "/messages", body, prefix + "/messages"); if (composer.Text == value) composer.Text = ""; await FlushRecoveryAsync(); UpdateRoom(prefix + "/messages"); }), () => active); Grid.SetRow(send, 2); conversation.Children.Add(send);
+        var speaker = Ui.Choice("公共发言身份", new[] { ("", "守密人") }.Concat(Items(prefix + "/npcs").Select(n => (n.Text("id"), n.Text("name")))));
+        if (!ta && CocKeeper(prefix) && store.SupportsCocPlay("coc7.npc-speech")) roomActions.Children.Add(speaker);
+        var send = Ui.WriteButton("发送", () => Guard(async () => { if (!active) return; var value = composer.Text; if (string.IsNullOrWhiteSpace(value)) return; var body = ta ? Json.Object(new { kind = "text", text = value }) : Json.Object(new { content = value }); if (!ta && mission.Text("keeperId") == session.Current.User?.Id) { body["presentation"] = presentation.Selected(); if (store.SupportsCocPlay("coc7.npc-speech") && speaker.Selected().Length > 0) body["npcId"] = speaker.Selected(); } await store.WriteAsync(HttpMethod.Post, prefix + "/messages", body, prefix + "/messages"); if (composer.Text == value) composer.Text = ""; await FlushRecoveryAsync(); UpdateRoom(prefix + "/messages"); }), () => active); Grid.SetRow(send, 2); conversation.Children.Add(send);
         if (active)
         {
             var purpose = Ui.Field("行动目的");
@@ -58,7 +67,7 @@ public sealed partial class MainWindow
             }
         }
     }
-    private UIElement MessageView(JsonObject message, bool allowActions = true)
+    private UIElement MessageView(JsonObject message, string resource, bool allowActions = true)
     {
         var panel = Ui.Stack(Ui.Text(message.Text("author", message.Text("senderName", "机构系统")) + " · " + message.Text("createdAt"), "TaCaption"));
         panel.Children.Add(Ui.Text(message.Text("content", message.Text("text"))));
@@ -75,6 +84,7 @@ public sealed partial class MainWindow
             else panel.Children.Add(Ui.Text(roll.Text("label") + " · D100 " + roll.Number("value") + " · " + RollLevel(roll.Text("level", roll.Text("result"))), "TaSubtitle"));
         }
         if (message["roll"]?["luck"] is JsonObject spent) panel.Children.Add(Ui.Text("燃运 " + spent.Number("amount") + " · 原骰值 " + spent.Number("originalValue"), "TaCaption"));
+        if (allowActions) AddCocMessageActions(panel, message, resource);
         var bubble = Ui.Panel(panel); bubble.Tag = message.Text("id"); if (message.Text("presentation") == "bubble" || message.Text("authorRole") == "player") { bubble.CornerRadius = new CornerRadius(4); bubble.MaxWidth = 720; bubble.HorizontalAlignment = message.Text("userId") == session.Current.User?.Id ? HorizontalAlignment.Right : HorizontalAlignment.Left; } return bubble;
     }
     private static string RollLevel(string value) => value switch { "failure" => "失败", "fumble" => "大失败", "regular" => "成功", "hard" => "困难成功", "extreme" => "极难成功", "critical" => "大成功", _ => value };
@@ -82,10 +92,11 @@ public sealed partial class MainWindow
     {
         var messages = Items(resource).OrderBy(m => m.Text("createdAt")).ThenBy(m => m.Text("id")).ToArray();
         var signature = string.Join('|', messages.Select(m => m.Text("id") + ":" + m.ToJsonString().GetHashCode()));
+        if (resource.StartsWith("/coc7/", StringComparison.Ordinal)) { var prefix = resource.Split("/whispers/", StringSplitOptions.None)[0]; if (prefix.EndsWith("/messages", StringComparison.Ordinal)) prefix = prefix[..^9]; signature += "|" + Data(prefix + "/combat")?["combat"]?.ToJsonString() + "|" + Data(prefix + "/room")?["scenario"].Text("status") + "|" + string.Join(',', CocCards(prefix).Select(c => c["resources"].Number("luck"))); }
         if (list.Tag as string == signature) return; list.Tag = signature;
         var stack = list.ItemsPanelRoot as ItemsStackPanel; var index = stack?.FirstVisibleIndex ?? 0; var anchor = list.Items.Count > index && index >= 0 ? (list.Items[index] as FrameworkElement)?.Tag?.ToString() : null; var bottom = (stack?.LastVisibleIndex ?? int.MaxValue) >= list.Items.Count - 2;
         var oldFirst = list.Items.Count > 0 ? (list.Items[0] as FrameworkElement)?.Tag?.ToString() : null;
-        list.Items.Clear(); foreach (var m in messages) list.Items.Add(MessageView(m, allowActions));
+        list.Items.Clear(); foreach (var m in messages) list.Items.Add(MessageView(m, resource, allowActions));
         var preserve = !bottom || oldFirst is not null && messages.FirstOrDefault()?.Text("id") != oldFirst; var prior = list.Items.OfType<FrameworkElement>().FirstOrDefault(v => v.Tag?.ToString() == anchor);
         if (preserve && prior is not null) list.ScrollIntoView(prior, ScrollIntoViewAlignment.Leading); else if (list.Items.Count > 0) list.ScrollIntoView(list.Items[^1]);
     }
@@ -93,7 +104,9 @@ public sealed partial class MainWindow
     {
         if (resource == RoomPrefix() + (session.Current.Module == "ta" ? "" : "/room") && Data(resource)?[session.Current.Module == "ta" ? "mission" : "scenario"].Text("status") != renderedRoomStatus) { RenderCachedPage(); return; }
         if (resource == "/coc7/characters") refreshInventory?.Invoke();
+        if (session.Current.Module == "coc7" && resource == RoomPrefix() + "/combat") { RenderCocCombat(RoomPrefix()); if (messageList is not null) { RenderMessages(messageList, RoomPrefix() + "/messages"); } }
         if (messageList is not null && resource == RoomPrefix() + "/messages") RenderMessages(messageList, resource);
+        if (session.Current.Module == "coc7" && resource == RoomPrefix() + "/messages") RenderCocCombat(RoomPrefix());
     }
     private void RenderWhisper(StackPanel target, bool detached)
     {
@@ -105,7 +118,7 @@ public sealed partial class MainWindow
         var field = Ui.Field("密语内容", drafts.GetValueOrDefault(Thread(), ""), true); field.TextChanged += (_, _) => RememberDraft(Thread(), field.Text);
         peers.SelectionChanged += (_, _) => { peer = peers.Selected(); whisperPeer = peer; field.Text = drafts.GetValueOrDefault(Thread(), ""); polling.SetWhisperPeer(peer); RenderMessages(list, Thread() + "/messages"); };
         IDisposable? binding = null;
-        target.Loaded += (_, _) => binding ??= hub.Subscribe<EntityChanged>(DispatcherQueue, evt => { if (evt.Resource == Thread() + "/messages") RenderMessages(list, evt.Resource); });
+        target.Loaded += (_, _) => binding ??= hub.Subscribe<EntityChanged>(DispatcherQueue, evt => { if (evt.Resource == Thread() + "/messages" || evt.Resource == prefix + "/combat" || evt.Resource == prefix + "/room") RenderMessages(list, Thread() + "/messages"); });
         target.Unloaded += (_, _) => { binding?.Dispose(); binding = null; };
         target.Children.Add(peers); target.Children.Add(list); target.Children.Add(field); target.Children.Add(Ui.WriteButton("发送密语／重试原操作", () => Guard(async () =>
         {
@@ -117,12 +130,14 @@ public sealed partial class MainWindow
             if (path == Thread() + "/messages" && field.Text == submitted.Text("content")) field.Text = "";
             RenderMessages(list, Thread() + "/messages");
         })));
-        var cards = (Data(prefix + "/room")?["characters"]?.AsArray().OfType<JsonObject>() ?? []).Where(c => c.Text("ownerId") == session.Current.User?.Id || session.Current.User?.Role == "gm").ToArray();
+        if (store.SupportsCocPlay("coc7.custom-dice")) target.Children.Add(Ui.WriteButton("私聊自定义骰", () => Guard(() => ShowCustomDiceAsync(prefix, Thread())), () => peer.Length > 0 && CocRoomActive(prefix)));
+        var cards = CocCards(prefix).Where(c => c.Text("ownerId") == session.Current.User?.Id || CocKeeper(prefix)).ToArray();
         var investigator = Ui.Choice("密语检定调查员", cards.Select(c => (c.Text("id"), c["profile"].Text("name"))));
         var kind = Ui.Choice("密语检定", [("attribute", "属性"), ("skill", "技能"), ("sanity", "理智"), ("luck", "幸运")]); var key = Ui.Choice("密语检定项目", StatNames);
         void Fill() { key.Items.Clear(); var values = kind.Selected() == "skill" ? cards.FirstOrDefault(c => c.Text("id") == investigator.Selected())?["skills"]?.AsArray().OfType<JsonObject>().Select(s => (s.Text("id"), s.Text("name") + " " + s.Text("specialty"))) ?? [] : StatNames; foreach (var (id, label) in values) key.Items.Add(new ComboBoxItem { Content = label, Tag = id }); key.SelectedIndex = 0; }
         kind.SelectionChanged += (_, _) => Fill(); investigator.SelectionChanged += (_, _) => Fill();
         var purpose = Ui.Field("密语行动目的"); var difficulty = Ui.Choice("密语检定难度", [("regular", "普通"), ("hard", "困难"), ("extreme", "极难")]); var bonus = Ui.Choice("密语奖励／惩罚骰", [("-2", "2 惩罚"), ("-1", "1 惩罚"), ("0", "无"), ("1", "1 奖励"), ("2", "2 奖励")], "0");
+        kind.SelectionChanged += (_, _) => { var special = kind.Selected() is "sanity" or "luck"; difficulty.IsEnabled = bonus.IsEnabled = !special; if (special) { difficulty.SelectedIndex = 0; bonus.SelectedIndex = 2; } };
         if (detached) { target.Children.Add(Ui.Button("在主窗进行密语检定", () => { Navigate("coc7.room"); Activate(); })); return; }
         target.Children.Add(Section("密语掷骰", Ui.Stack(investigator, kind, key, difficulty, bonus, purpose, Ui.WriteButton("密语检定／重试原操作", () => Guard(async () =>
         {

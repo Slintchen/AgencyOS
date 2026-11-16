@@ -23,7 +23,7 @@ public sealed partial class MainWindow
             var context = rooms.Current ?? (settings.Current.LayoutAccount == session.Current.User?.Id && settings.Current.LayoutServer == session.Current.BaseUrl ? settings.Current.LastRoom : null);
             if (context is null || context.Module != session.Current.Module) throw new InvalidOperationException("请先进入一个有权访问的现场。");
             await store.ReadAsync(context.Prefix + (context.Module == "ta" ? "" : "/room")); await store.ReadAsync(context.Prefix + "/messages");
-            if (context.Module == "coc7") { selectedScenario = context.Id; await store.ReadAsync(context.Prefix + "/whispers/peers"); whisperPeer ??= Items(context.Prefix + "/whispers/peers").FirstOrDefault()?.Text("userId"); }
+            if (context.Module == "coc7") { selectedScenario = context.Id; await store.ReadAsync(context.Prefix + "/whispers/peers"); await store.LoadCocPlayAsync(context.Prefix, CocKeeper(context.Prefix)); whisperPeer ??= Items(context.Prefix + "/whispers/peers").FirstOrDefault()?.Text("userId"); }
             await rooms.AcquireAsync("surface:" + handle.SurfaceId, context); return;
         }
         await store.ReadAsync(SurfaceResource(handle));

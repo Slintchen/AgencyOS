@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private void PresentFailure(Exception error)
     {
         var api = error as AgencyApiException;
-        var message = api?.Status switch { 401 => "会话已过期，请重新登录。", 403 or 404 => "无权查看此档案，或档案已不存在。", 409 => "档案或操作发生冲突。已保留输入，请刷新并核对版本，再从恢复中心处理待确认项。", 429 => "操作过于频繁，请等待倒计时结束。", _ => error is HttpRequestException ? "网络异常。写入结果可能尚未确认，请先查看记录与恢复中心，避免重复提交。" : error.Message };
+        var message = api?.Status switch { 401 => "会话已过期，请重新登录。", 403 or 404 => "无权查看此档案，或档案已不存在。", 409 => api.Message + " 已保留输入，请刷新并核对结果，再从恢复中心处理待确认项。", 429 => "操作过于频繁，请等待倒计时结束。", _ => error is HttpRequestException ? "网络异常。写入结果可能尚未确认，请先查看记录与恢复中心，避免重复提交。" : error.Message };
         status.Text = message; AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         foreach (var old in page.Children.OfType<InfoBar>().ToArray()) page.Children.Remove(old);
         var notice = new InfoBar { IsOpen = true, IsClosable = true, Severity = InfoBarSeverity.Error, Title = "操作尚未完成", Message = message };

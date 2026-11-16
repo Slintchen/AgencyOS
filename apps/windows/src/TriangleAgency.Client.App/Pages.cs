@@ -8,7 +8,7 @@ public sealed partial class MainWindow
 {
     private void RenderLogin()
     {
-        page.Children.Clear(); heading.Text = "连接分部终端"; status.Text = "原生 Windows 终端 · v0.3.0";
+        page.Children.Clear(); heading.Text = "连接分部终端"; status.Text = "原生 Windows 终端 · v0.4.1";
         var module = Ui.Choice("规则模式", [("ta", "三角机构"), ("coc7", "直面深渊 · CoC7")], session.Current.Module);
         var server = Ui.Field("服务器", settings.Current.BaseUrl); var email = Ui.Field("员工邮箱");
         var password = new PasswordBox { Header = "密码" }; var remember = new CheckBox { Content = "记住登录（由 Windows 为当前用户加密）" }; var onboarding = new CheckBox { Content = "新员工入职" }; var displayName = Ui.Field("员工称呼"); displayName.Visibility = Visibility.Collapsed; onboarding.Click += (_, _) => displayName.Visibility = onboarding.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -49,7 +49,7 @@ public sealed partial class MainWindow
             if (route.StartsWith("coc7.")) { cocCatalog = await catalogs.GetCoc7CatalogAsync(ct: ct); await store.ReadAsync("/coc7/characters", ct: ct); await store.ReadAsync("/coc7/scenarios", ct: ct); }
             if (route == "coc7.npcs") { var owned = Items("/coc7/scenarios").Where(s => s.Text("keeperId") == session.Current.User?.Id).ToArray(); if (!owned.Any(s => s.Text("id") == selectedScenario)) selectedScenario = owned.FirstOrDefault()?.Text("id"); if (selectedScenario is not null) await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/npcs", ct: ct); }
             if (route == "ta.room" && roomId is not null) { await rooms.AcquireAsync("main", new("ta", roomId, selectedMission)); await store.ReadAsync("/rooms/" + roomId, ct: ct); await store.ReadAsync("/rooms/" + roomId + "/messages", ct: ct); }
-            if (route == "coc7.room" && selectedScenario is not null) { await rooms.AcquireAsync("main", new("coc7", selectedScenario)); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/room", ct: ct); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/messages", ct: ct); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/whispers/peers", ct: ct); }
+            if (route == "coc7.room" && selectedScenario is not null) { await rooms.AcquireAsync("main", new("coc7", selectedScenario)); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/room", ct: ct); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/messages", ct: ct); await store.ReadAsync("/coc7/scenarios/" + selectedScenario + "/whispers/peers", ct: ct); await store.LoadCocPlayAsync("/coc7/scenarios/" + selectedScenario, CocKeeper("/coc7/scenarios/" + selectedScenario), ct); }
             ct.ThrowIfCancellationRequested(); RenderCachedPage(); RecordDataReady(); status.Text = store.IsReadOnly ? "离线 · 只读快照。恢复连接后刷新即可继续。" : "档案已同步 · " + DateTime.Now.ToString("HH:mm:ss") + (auth.LegacyProtocol ? " · 旧版服务器，部分新功能可能不可用" : "");
             await snapshots.TrySyncAsync(ct);
         }
@@ -117,11 +117,11 @@ public sealed partial class MainWindow
         "ta.character.sheet" => resource is "/characters/me" or "/gm/characters",
         "coc7.scenario.brief" => resource == "/coc7/scenarios",
         "ta.missions.board" => resource == "/missions",
-        "coc7.room.whispers" => resource.Contains("/whispers/", StringComparison.Ordinal),
+        "coc7.room.whispers" => resource.Contains("/whispers/", StringComparison.Ordinal) || resource == RoomPrefix() + "/combat",
         _ => resource == RoomPrefix() + "/messages"
     };
     public Task RefreshSurfaceAsync(SurfaceHandle handle) => store.ReadAsync(SurfaceResource(handle), true);
-    public void RefreshStream(ListView list) => RenderMessages(list, RoomPrefix() + "/messages", false);
+    public void RefreshStream(ListView list) => RenderMessages(list, RoomPrefix() + "/messages", session.Current.Module == "coc7");
     private string SurfaceResource(SurfaceHandle handle) => handle.SurfaceId switch
     {
         "coc7.character.sheet" => "/coc7/characters",

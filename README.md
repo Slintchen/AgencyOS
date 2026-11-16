@@ -4,6 +4,8 @@
 
 A non-official **Triangle Agency** tabletop platform with a separate **Call of Cthulhu 7th Edition** module, *Face the Abyss*. Independent API server, Web client and a native **C# / WinUI 3 Windows client under development**. Third-party clients use the same versioned API. The Electron prototype has been retired.
 
+The native Windows client is maintained in **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**, with [English](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) and [简体中文](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md) guides. This platform repository retains a Windows compatibility-validation snapshot during migration. The separate [Qt client](https://github.com/Slintchen/triangle-agency-client-qt) has its own implementation and documentation.
+
 ![Corporate landing page](docs/verification/homepage.jpg)
 
 ## Features
@@ -68,7 +70,7 @@ npm test
 npm run kb:validate
 ```
 
-Tests require MongoDB and use disposable, separately named test databases. Latest feature verification when preparing this documentation: **50 server tests passed** (baseline); the Windows P0 candidate passes **69 Core assertions** and validates **52 real public response operations** through independent C# workflows. See the [Windows acceptance record](docs/windows-client-p0-acceptance.md) for native UI, performance and remaining physical checks; no CI status or production deployment is implied.
+Tests require MongoDB and use disposable, separately named test databases. Latest feature verification when preparing this documentation: **50 server tests passed** (baseline); the Windows P0 candidate passes **90 Core assertions** and validates **64 real public response operations** through independent C# workflows. See the [Windows acceptance record](docs/windows-client-p0-acceptance.md) for native UI, performance and remaining physical checks; no CI status or production deployment is implied.
 
 ## License and attribution
 

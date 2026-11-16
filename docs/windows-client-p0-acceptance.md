@@ -1,6 +1,28 @@
 # Windows client P0 acceptance record
 
-[简体中文](windows-client-p0-acceptance.zh-CN.md) · 2026-11-15 · 0.3.0
+[简体中文](windows-client-p0-acceptance.zh-CN.md) · 2026-11-16 · 0.4.1
+
+## 0.4.1 distribution layout acceptance · 2026-11-16
+
+The portable root now contains only `AgencyOS.exe`, `app/`, `docs/` and `licenses/`. The native application, dependencies and WinUI language resources retain their required relative paths under `app/`. The short-lived root entry point starts the native app and exits. Account storage and business contracts are unchanged.
+
+Release builds passed for both components. Packaging now stages and validates a fresh layout, resources, runtime agreement and exclusion of user data before replacing generated output; old ZIPs are retained. The reusable artifact check is `scripts/test-windows-package.ps1`. An isolated Debug payload created its native window through the grouped root entry point, launched from an unrelated working directory, retained one instance on repeat launch, and loaded CoreCLR/WinUI from `app/`. The desktop window was minimized during subsequent inspection; no new exhaustive control-click matrix is claimed. Gameplay evidence remains the 0.4.0 baseline below.
+
+Package: `dist/windows/AgencyOS-0.4.1-win-x64-preview.zip`, 99,812,544 bytes (95.19 MiB), SHA-256 `14c2f74e97ba663559d4804246b3b9fdae6c8ba26b5754457cda670f68720e4a`. ZIP root, resources, guides and licenses checked; no user profiles, credentials or caches. Extract to a fresh folder instead of mixing old and new files.
+
+## 0.4.0 incremental acceptance · 2026-11-16
+
+Native controls now cover public/private custom dice, Luck, recall, NPC speech and combat deployment/turns over the existing public contract 1.2.0. No new business endpoints or production deployment.
+
+Portable package: `dist/windows/AgencyOS-0.4.0-win-x64-preview.zip`, 99,727,742 bytes (95.11 MiB), SHA-256 `3b994345f99184fea16f37b98db67d28bedac7fd4726f9fcdfe06316da0d9f72`. Version, EXE, PRI/XBF, guides and licenses checked; no local profiles, credentials or caches. Disposable UI database and credentials were removed after checking.
+
+Final independent C# verification passes **90 Core assertions and 64 actual response operations**. New checks cover own-resource Luck gates, excluded result types, confirmed battle results, recall ownership, frozen combat versions, legacy capability fallback, player exclusion from Keeper NPC reads and memory-only combat projections. The native command builder is also exercised against the real server.
+
+Native UI checks used a separate disposable database and test identities: Keeper public 1D6 and two-actor deployment; player Luck preview and debit (79 → 65, spending 14); player attack and confirmation, removal of Luck/reconfirmation after confirmation, then advancement after the other party confirms; detached private custom dice. The other party's response/confirmation was simulated through public HTTP, not represented as native button evidence. Inapplicable reload/enemy-first-aid controls are disabled, and unchanged polls preserve controls.
+
+NPC speech, recall, remaining Keeper commands and firearm/surprise combinations have public-workflow/build coverage but not an exhaustive native click matrix in this run. Win10, physical mixed DPI/hot-unplug, full visual/accessibility/endurance checks remain pending. Performance numbers and package hash below are **historical 0.3.0 evidence**, not new 0.4.0 measurements.
+
+## 0.3.0 baseline · 2026-11-15
 
 ## Implemented scope
 

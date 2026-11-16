@@ -26,6 +26,7 @@ public sealed class PollingScheduler(WorkspaceStore store, ISessionStore session
                     await store.ReadAsync(prefix + "/messages", true, token).ConfigureAwait(false);
                     await store.RefreshKnownMessagesAsync(prefix + "/messages", token).ConfigureAwait(false);
                     await store.ReadAsync(prefix + "/room", true, token).ConfigureAwait(false);
+                    await store.ReadCombatAsync(prefix, token).ConfigureAwait(false);
                     await store.ReadAsync(prefix + "/whispers/peers", true, token).ConfigureAwait(false);
                     if (who is not null) { var thread = prefix + "/whispers/" + Uri.EscapeDataString(who) + "/messages"; await store.ReadAsync(thread, true, token).ConfigureAwait(false); await store.RefreshKnownMessagesAsync(thread, token).ConfigureAwait(false); }
                     if (gen == CurrentGeneration) hub.Publish(new ConnectivityChanged("coc7", "Online"));

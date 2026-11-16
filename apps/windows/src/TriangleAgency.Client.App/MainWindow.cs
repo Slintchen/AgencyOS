@@ -13,7 +13,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly ISessionStore session; private readonly IAuthService auth; private readonly ISettingsStore settings; private readonly WorkspaceStore store; private readonly IStateHub hub; private readonly WindowManager windows; private readonly ICatalogCache catalogs; private readonly IPollingScheduler polling; private readonly IRealtimeClient realtime; private readonly AnnouncementWatcher announcements;
     private readonly Grid root = new(); private readonly StackPanel navigation = new() { Spacing = 8, Margin = new Thickness(16) }; private readonly StackPanel page = new() { Spacing = 24, Margin = new Thickness(32), MaxWidth = 1440, HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly TextBlock heading = Ui.Text("连接分部终端", "TaTitle"); private readonly TextBlock status = Ui.Text("原生 Windows 终端 · v0.3.0", "TaCaption");
+    private readonly TextBlock heading = Ui.Text("连接分部终端", "TaTitle"); private readonly TextBlock status = Ui.Text("原生 Windows 终端 · v0.4.1", "TaCaption");
     private readonly IDisposable hubSubscription; private readonly DisplayAreaWatcher displayWatcher;
     private readonly OfflineSnapshotService snapshots;
     private CancellationTokenSource pageCancel = new(); private string route = "ta.dashboard";

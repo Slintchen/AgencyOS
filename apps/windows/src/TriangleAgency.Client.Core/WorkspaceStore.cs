@@ -12,6 +12,19 @@ public sealed class WorkspaceStore(HttpTransport transport, ISessionStore sessio
     public CacheValue? Peek(string resource) => sessions.Current.IsAuthenticated && memory.TryGetValue(SqliteCacheStore.Key(sessions.Current, resource), out var v) && (!v.Offline || v.ExpiresAt > DateTimeOffset.UtcNow) ? v : null;
     public void Clear() { memory.Clear(); offline = false; }
     public void MarkOnline() { foreach (var entry in memory.Where(p => p.Value.Offline)) memory.TryRemove(entry.Key, out _); offline = false; }
+    public bool SupportsCocPlay(string capability) => CocPlayControls.Supports(Peek("/protocol")?.Value, capability);
+    public async Task LoadCocPlayAsync(string prefix, bool keeper, CancellationToken ct = default)
+    {
+        if (IsReadOnly) return;
+        try { await ReadAsync("/protocol", ct: ct).ConfigureAwait(false); }
+        catch (AgencyApiException e) when (e.Status == 404) { return; }
+        await ReadCombatAsync(prefix, ct).ConfigureAwait(false);
+        if (keeper && SupportsCocPlay("coc7.npc-speech")) await ReadAsync(prefix + "/npcs", true, ct).ConfigureAwait(false);
+    }
+    public async Task ReadCombatAsync(string prefix, CancellationToken ct = default)
+    {
+        if (!IsReadOnly && SupportsCocPlay("coc7.combat-v1")) await ReadAsync(prefix + "/combat", true, ct).ConfigureAwait(false);
+    }
     public bool ExpireOffline()
     {
         var expired = false; foreach (var entry in memory.Where(p => p.Value.Offline && p.Value.ExpiresAt <= DateTimeOffset.UtcNow)) expired |= memory.TryRemove(entry.Key, out _);

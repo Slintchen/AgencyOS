@@ -4,6 +4,8 @@
 
 面向 **《三角机构》** 的非官方跑团平台，包含独立 **CoC7「直面深渊」** 模块。项目包含独立 API 服务端、Web 与开发中的 **C# / WinUI 3 原生 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
 
+原生 Windows 客户端现单独维护于 **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md)说明。平台仓库迁移期保留 Windows 兼容验证副本；独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
+
 ![企业风格首页](docs/verification/homepage.jpg)
 
 ## 功能
@@ -66,7 +68,7 @@ npm test
 npm run kb:validate
 ```
 
-测试需要 MongoDB，会使用并清理独立命名的测试数据库。服务端回归基线 **50 项通过**，原生 Core 检查 **69 项通过**；独立 C# 流程校验了 52 种公开接口响应。仓库已配置 CI，当前本地结果不代表远程 CI 已运行，详见[客户端实施状态](docs/windows-client-status.md)。
+测试需要 MongoDB，会使用并清理独立命名的测试数据库。服务端回归基线 **50 项通过**，原生 Core 检查 **90 项通过**；独立 C# 流程校验了 64 种公开接口响应。仓库已配置 CI，当前本地结果不代表远程 CI 已运行，详见[客户端实施状态](docs/windows-client-status.md)。
 
 ## 许可与署名
 
