@@ -6,7 +6,7 @@
 
 官方项目客户端现采用 **C# / WinUI 3**。用户于 2026-11-15 因内存占用反馈停止推进 Electron 原型。
 
-[构建、运行、打包及当前限制](../apps/windows/README.zh-CN.md) · [实施状态](windows-client-status.md) · [用户决定与原始方案](../plans/winui-client/DECISIONS.md)
+[构建、运行、打包及当前限制](../apps/windows/README.zh-CN.md) · [实施状态](windows-client-status.md)
 
 仓库根目录执行 `npm run desktop:test`、`npm run desktop`、`npm run desktop:package`。需要 Windows 与 .NET 10 SDK。免安装输出在 `dist/windows/AgencyOS/`，保留完整目录后运行 `AgencyOS.exe`。
 

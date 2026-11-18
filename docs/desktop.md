@@ -6,7 +6,7 @@ The active maintenance repository is **[triangle-agency-client-winui](https://gi
 
 The official project client now uses **C# / WinUI 3**. The Electron prototype was retired on 2026-11-15 following the user's memory-usage feedback.
 
-[Build, run, package and current limitations](../apps/windows/README.md) · [Implementation status](windows-client-status.md) · [User decisions and source plans](../plans/winui-client/DECISIONS.md)
+[Build, run, package and current limitations](../apps/windows/README.md) · [Implementation status](windows-client-status.md)
 
 From the repository root: `npm run desktop:test`, `npm run desktop`, `npm run desktop:package`. Windows and .NET 10 SDK are required. Output is a self-contained x64 folder at `dist/windows/AgencyOS/`; retain the whole folder and launch `AgencyOS.exe`.
 

@@ -16,3 +16,9 @@ apps/windows/.vs/
 test-results/
 sources/coc7-core-v1.2.1/book.md
 sources/coc7-core-v1.2.1/*.png
+
+# Local AI-assistant instructions, planning notes and user reference material (not published)
+AGENTS.md
+CLAUDE.md
+plans/
+参考图/

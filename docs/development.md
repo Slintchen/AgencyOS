@@ -2,7 +2,7 @@
 
 **English** | [简体中文](development.zh-CN.md) · [Project](../README.md) · [Client tutorial](client-development.md)
 
-This guide describes the repository implementation, not additional game rules. Read [AGENTS.md](../AGENTS.md) and the knowledge-base overview, platform-design and open-questions documents before changing rule behavior.
+This guide describes the repository implementation, not additional game rules. Read the knowledge-base overview, platform-design and open-questions documents before changing rule behavior.
 
 ## Architecture
 
