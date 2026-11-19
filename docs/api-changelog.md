@@ -2,6 +2,21 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.3.0 — 2026-11-19 — CoC7 multi-template Excel import (additive)
+
+- `POST /coc7/imports` now accepts the 18.11.1 rule blank sheet, CY23 Plus Final and Luo v10 templates, plus any workbook carrying a calculated dice-bot `.st` command, in addition to the v1.9.5 mobile sheet. See the [Excel sheet support list](coc7-xlsx-support.md) (Chinese).
+- Import previews gain an optional `template` field (the recognized template name), and `/protocol` advertises `coc7.xlsx-multi-template`. Confirmation, request fields and the character shape are unchanged; older clients can ignore the new field.
+- Workbooks with external-workbook links are no longer rejected. Links are never opened; only saved values are read, and a warning explains this. Macros, encryption and oversized content are still rejected.
+- Imports accept attributes from 1 to 999. Values above 99 produce a preview warning, and the Keeper card-review dialog highlights them in red and lists them at the top.
+- `GET /coc7/catalog` adds `statDescriptions` (source, range rule, `beyondHumanAbove`, `beyondHumanTemplate` and per-attribute `bands:[{anchor,max,text}]`). Descriptions come from the sheets' 属性注释 table; values above 90 read "beyond human" (超越人类的〈属性〉). Clients look up the first band whose `max` is not below the value; older servers without the field simply show no description.
+- Error messages now name the attribute and value (for example, STR not filled in). Error codes are unchanged.
+- v1.9.5 fix: weapon lines in the legacy possessions text include the weapon name and no longer include the fixed unarmed row or the "please choose a type" placeholder.
+- Manual fill (capability `coc7.import-manual-fill`, 2026-11-20): with `POST /coc7/imports?allowMissing=true`, blank or out-of-range values no longer reject the sheet. The preview lists them in `missing` (`ImportField`: field, label, kind, required, min, max, sheetValue, hint, value); an unrecognized occupation is a required `occupationId` field. Players fill only those fields with the new `PATCH /coc7/imports/{id}` (`{values}`, `null` clears) or with optional `values` on confirm. Confirm rejects unfilled required fields with `COC_IMPORT_MISSING`; invalid or non-missing fields return `COC_IMPORT_FIELD`. While a field is unfilled, the matching preview value is a placeholder (0, or age 15). Without `allowMissing`, behaviour is unchanged except that the rejection lists all missing values at once.
+- Previews add `skillChecks` (`SkillCheck`: level `error`|`notice`, code, message, skillIds), recomputed after every fill: occupation and personal point budgets, the occupation's credit-rating range and skill list, and the platform's new-card rules. Checks never block the import. Skill-related notes (custom, duplicate, `.st` mismatch) moved from `warnings` to `skillChecks`.
+- The occupation catalog grows from 114 to 366 entries, numbered by the sheets' occupation index (`occ-N` = index N): 2–115 unchanged, 116–230 supplement occupations from the 18.11.1/CY23 list and 231–367 from the Luo v10 list. New optional fields `book` (source) and `kpConsent` (the sheet says Keeper approval is required). Existing ids, templates and the template version are unchanged. Imports now pick the occupation by the sheet's occupation index.
+- Profiles gain optional `occupationTitle` (max 60 characters): the investigator's actual occupation, while `occupationId` only selects the skill-point template. Imports fill it from the sheet's occupation cell (left empty when it equals the template name); create and update accept it. Characters gain `occupationDisplay`: the title when set, otherwise the occupation name; clients should show it wherever an occupation is displayed. Older cards read the title as an empty string.
+- Imported characters gain optional `importAudit` (template, values filled manually or computed, import-time skill checks); the Keeper review shows it.
+
 ## 1.2.0 — 2026-11-16 — CoC7 play and combat (additive)
 
 Added public/private custom dice, Luck, recall/mutation lookup, character/NPC speech and a separate combat state machine with ammunition and damage. See [operations and boundaries](coc7-play.md). Minimum contract remains 1.0.0; clients should tolerate new roll.kind values/optional fields and discover capabilities before exposing controls.

@@ -16,6 +16,7 @@ import {
   derived,
   fullSkills,
   validateAllocation,
+  occupationDisplay,
   text,
   type Stats,
   type Profile,
@@ -23,6 +24,14 @@ import {
 import { registerCombat } from "./combat.js";
 import { registerPlay } from "./play.js";
 import { readInvestigator } from "./import.js";
+import {
+  applyValues,
+  importAudit,
+  requireSheetValues,
+  resolvePreview,
+  type ManualValues,
+  type SheetRead,
+} from "./import-fill.js";
 import { registerNpcs } from "./npc-api.js";
 import { normalizedSheet, equippedWeapons, wealthView } from "./sheet.js";
 import { registerProgress } from "./progress.js";
@@ -47,6 +56,8 @@ export type Card = {
   method: "random" | "point_buy";
   provenance: "server_random" | "manual" | "xlsx_self_declared";
   sourceHash?: string;
+  /** Imported cards: values not taken from the sheet and the import-time skill checks. */
+  importAudit?: ReturnType<typeof importAudit>;
   growth?: Record<string, number>;
   editLocks?: {
     scenarioId: string;
@@ -134,6 +145,30 @@ const keeper = (req: FastifyRequest) => {
 function fail(code: string, message: string, status = 409): never {
   throw new ApiError(status, code, message);
 }
+type ImportDoc = SheetRead & {
+  _id: string;
+  ownerId: string;
+  characterId: string;
+  manual?: ManualValues;
+  expiresAt: Date;
+};
+/** Preview as returned to clients: manual values applied and skill checks re-run. */
+const previewView = (p: ImportDoc) => {
+  const r = resolvePreview(p);
+  return {
+    id: p._id,
+    template: p.template,
+    sourceHash: p.sourceHash,
+    profile: r.profile,
+    stats: r.stats,
+    luck: r.luck,
+    resources: r.resources,
+    warnings: r.warnings,
+    missing: r.missing,
+    skillChecks: r.skillChecks,
+    expiresAt: p.expiresAt,
+  };
+};
 export const cardView = (c: Card) => {
   const { _id, ...rest } = c;
   const {
@@ -143,13 +178,19 @@ export const cardView = (c: Card) => {
     enrollmentLocks,
     ...publicFields
   } = rest;
-  const profile = { ...c.profile, ...normalizedSheet(c.profile) };
+  // Cards saved before occupationTitle existed read it as empty.
+  const profile = {
+    ...c.profile,
+    occupationTitle: c.profile.occupationTitle ?? "",
+    ...normalizedSheet(c.profile),
+  };
   const skills = fullSkills(profile, c.stats, c.growth);
   const mythos = skills.find((s: any) => s.id === "left-26")?.value ?? 0;
   return {
     id: _id,
     ...Object.fromEntries(Object.entries(publicFields).filter(([key])=>!key.startsWith("_"))),
     profile,
+    occupationDisplay: occupationDisplay(profile),
     editAccess: {
       enrolled: !!enrollmentLocks?.length || !!editLocks?.length,
       scenarioIds: [
@@ -561,33 +602,54 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
         fail("COC_XLSX", "请选择 .xlsx 人物卡文件。", 400);
       const buffer = await part.toBuffer();
       if (part.file.truncated) fail("COC_XLSX", "文件超过 4 MB。", 400);
-      const parsed = await readInvestigator(buffer);
-      const preview = {
+      // Clients that can show manual-fill fields opt in; others keep the reject-on-blank behaviour.
+      const allowMissing =
+        String((req.query as Record<string, unknown>)?.allowMissing) === "true";
+      const read = await readInvestigator(buffer);
+      const preview: ImportDoc = {
         _id: randomUUID(),
         ownerId: req.user.id,
         characterId: randomUUID(),
-        ...parsed,
+        ...(allowMissing ? read : requireSheetValues(read)),
+        manual: {},
         expiresAt: new Date(Date.now() + 3600000),
       };
       await imports.insertOne(preview);
-      return reply.code(201).send({
-        data: { id: preview._id, ...parsed, expiresAt: preview.expiresAt },
-      });
+      return reply.code(201).send({ data: previewView(preview) });
     },
   );
-  app.post("/api/v1/coc7/imports/:id/confirm", async (req, reply) => {
-    const b = requestSchemas["POST /coc7/imports/{id}/confirm"]
-      .parse(req.body);
-    const preview = await imports.findOne({
+  const ownPreview = async (req: FastifyRequest) => {
+    const preview = (await imports.findOne({
       _id: id(req),
       ownerId: req.user.id,
       expiresAt: { $gt: new Date() },
-    });
+    })) as ImportDoc | null;
     if (!preview) fail("COC_IMPORT_EXPIRED", "导入预览已过期，请重新上传。");
+    return preview;
+  };
+  app.patch("/api/v1/coc7/imports/:id", async (req) => {
+    const b = requestSchemas["PATCH /coc7/imports/{id}"].parse(req.body);
+    const preview = await ownPreview(req);
+    const manual = applyValues(preview, b.values);
+    await imports.updateOne({ _id: preview._id }, { $set: { manual } });
+    return { data: previewView({ ...preview, manual }) };
+  });
+  app.post("/api/v1/coc7/imports/:id/confirm", async (req, reply) => {
+    const b = requestSchemas["POST /coc7/imports/{id}/confirm"]
+      .parse(req.body);
+    const preview = await ownPreview(req);
     const existing = await cards.findOne({ _id: preview.characterId });
     if (existing) return { data: cardView(existing) };
-    const profile = profileSchema.parse({ ...preview.profile, name: b.name }),
-      stats = preview.stats as Stats;
+    const manual = b.values ? applyValues(preview, b.values) : preview.manual;
+    const resolved = resolvePreview({ ...preview, manual });
+    if (resolved.remaining.length)
+      fail(
+        "COC_IMPORT_MISSING",
+        `请先补填表格缺少的数值：${resolved.remaining.map((f) => f.label).join("、")}。`,
+        400,
+      );
+    const profile = profileSchema.parse({ ...resolved.profile, name: b.name }),
+      stats = resolved.stats;
     validateAllocation(profile, stats, true);
     const skills = fullSkills(profile, stats);
     const d = derived(
@@ -595,11 +657,11 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       profile.age,
       skills.find((s: any) => s.id === "left-26")?.value ?? 0,
     );
-    const r = preview.resources;
+    const r = resolved.resources;
     if (r.hp > d.hpMax || r.mp > d.mpMax || r.san > d.sanMax)
       fail(
         "COC_IMPORT_RESOURCES",
-        "表格当前 HP、MP 或理智超过属性对应的上限，请在表格中更正。",
+        `当前 HP、MP 或理智超过属性对应的上限（HP ≤ ${d.hpMax}、MP ≤ ${d.mpMax}、理智 ≤ ${d.sanMax}），请更正表格或补填的数值。`,
         400,
       );
     const now = new Date();
@@ -609,11 +671,12 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       ownerName: req.user.displayName,
       profile,
       stats,
-      initialLuck: preview.luck,
+      initialLuck: resolved.luck,
       resources: r,
       method: b.method,
       provenance: "xlsx_self_declared",
       sourceHash: preview.sourceHash,
+      importAudit: importAudit(preview.template, resolved, now),
       version: 0,
       createdAt: now,
       updatedAt: now,

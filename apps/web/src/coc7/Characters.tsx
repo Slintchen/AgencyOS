@@ -20,8 +20,18 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { api, patch, post } from "../api";
-import { CocError, CocModal, useCoc } from "./shared";
-import type { Card, Catalog, Profile, Skill, Stats, Scenario } from "./types";
+import {
+  CocError,
+  CocModal,
+  OccupationOptions,
+  SkillCheckList,
+  occupationLabel,
+  occupationSource,
+  skillName,
+  statNote,
+  useCoc,
+} from "./shared";
+import type { Card, Catalog, ImportPreview, Profile, Skill, Stats, Scenario } from "./types";
 import { cardOrigin } from "./types";
 import {
   applyTemplate,
@@ -38,6 +48,7 @@ const defaultProfile = (): Profile => ({
   residence: "",
   birthplace: "",
   occupationId: "occ-2",
+  occupationTitle: "",
   occupationSkills: [],
   skills: [],
   backstory: "",
@@ -109,6 +120,7 @@ export function CocCharacters() {
             </div>
             <h2>{c.profile.name}</h2>
             <p>
+              {occupationLabel(c) && <>{occupationLabel(c)} · </>}
               {c.profile.age} 岁 · {c.profile.era}
             </p>
             <div className="abyss-dossier-stats">
@@ -171,20 +183,39 @@ function ImportCard({
   close: () => void;
   saved: () => void;
 }) {
-  const [preview, setPreview] = useState<any>(null),
+  const { data: catalog } = useCoc<Catalog>("/catalog");
+  const [preview, setPreview] = useState<ImportPreview | null>(null),
+    [draft, setDraft] = useState<Record<string, string>>({}),
     [name, setName] = useState(""),
     [method, setMethod] = useState(""),
     [trust, setTrust] = useState(false),
     [busy, setBusy] = useState(false),
+    [checking, setChecking] = useState(false),
+    [fillError, setFillError] = useState(""),
     [error, setError] = useState("");
+  const missing = preview?.missing ?? [];
+  const field = (key: string) => missing.find((f) => f.field === key);
+  const pending = missing.filter((f) => f.required && f.value === null);
+  function show(p: ImportPreview) {
+    setPreview(p);
+    setDraft(
+      Object.fromEntries(
+        (p.missing ?? []).map((f) => [f.field, f.value === null ? "" : String(f.value)]),
+      ),
+    );
+  }
   async function upload(file: File) {
     setBusy(true);
     setError("");
     try {
       const data = new FormData();
       data.append("file", file);
-      const p = await api<any>("/coc7/imports", { method: "POST", body: data });
-      setPreview(p);
+      // Opt in: blanks come back as fields to fill in instead of rejecting the file.
+      const p = await api<ImportPreview>("/coc7/imports?allowMissing=true", {
+        method: "POST",
+        body: data,
+      });
+      show(p);
       setName(p.profile.name);
     } catch (e) {
       setError((e as Error).message);
@@ -192,8 +223,50 @@ function ImportCard({
       setBusy(false);
     }
   }
+  /** Draft text → request values; integers are checked here, ranges on the server. */
+  function values(keys: string[]) {
+    const out: Record<string, number | string | null> = {};
+    for (const key of keys) {
+      const f = field(key),
+        text = (draft[key] ?? "").trim();
+      if (!f) continue;
+      if (!text) out[key] = null;
+      else if (f.kind === "occupation") out[key] = text;
+      else if (
+        /^\d+$/.test(text) &&
+        Number(text) >= (f.min ?? 0) &&
+        Number(text) <= (f.max ?? 999)
+      )
+        out[key] = Number(text);
+      else throw new Error(`${f.label}须为 ${f.min}–${f.max} 的整数。`);
+    }
+    return out;
+  }
+  async function fill(keys: string[]) {
+    if (!preview) return;
+    setFillError("");
+    let body;
+    try {
+      body = values(keys);
+    } catch (e) {
+      setFillError((e as Error).message);
+      return;
+    }
+    // Skip the request when nothing changed since the last server round trip.
+    if (keys.every((k) => (body[k] ?? null) === (field(k)?.value ?? null))) return;
+    setChecking(true);
+    try {
+      const p = await patch<ImportPreview>("/coc7/imports/" + preview.id, { values: body });
+      setPreview(p);
+    } catch (e) {
+      setFillError((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  }
   async function confirm(e: FormEvent) {
     e.preventDefault();
+    if (!preview) return;
     setBusy(true);
     setError("");
     try {
@@ -201,6 +274,7 @@ function ImportCard({
         name,
         method,
         trustDeclaration: trust,
+        ...(missing.length ? { values: values(missing.map((f) => f.field)) } : {}),
       });
       saved();
     } catch (e) {
@@ -209,13 +283,29 @@ function ImportCard({
       setBusy(false);
     }
   }
+  const stats = preview?.stats;
+  const statPending = (k: string) => field(k)?.value === null;
+  const allocated = (preview?.profile.skills ?? []).filter(
+    (s) =>
+      s.occupation ||
+      s.personal ||
+      s.growth ||
+      !catalog?.skills.some((d) => d.id === s.id),
+  );
+  const flagged = new Set(
+    (preview?.skillChecks ?? [])
+      .filter((c) => c.level === "error")
+      .flatMap((c) => c.skillIds),
+  );
   return (
     <CocModal title="从表格导入调查员" close={close} wide>
       <p className="abyss-muted">
-        支持 COC七版半自动人物卡 v1.9.5（移动端）.xlsx，最大 4 MB。请先在
-        Excel/WPS 中重新计算并保存。
+        支持 COC七版半自动人物卡 v1.9.5（移动端）、规则空白卡
+        18.11.1、CY23 Plus Final、洛版 v10，以及其他带 .st
+        骰娘指令的 .xlsx 人物卡，最大 4 MB。请先在 Excel/WPS
+        中填写并重新计算保存；表格缺少的数值可以在导入时手动补填。
       </p>
-      {!preview ? (
+      {!preview || !catalog ? (
         <label className="abyss-upload">
           <FileUp size={30} />
           <span>{busy ? "正在阅读人物卡…" : "选择 .xlsx 人物卡"}</span>
@@ -226,6 +316,8 @@ function ImportCard({
             disabled={busy}
             onChange={(e) => {
               const f = e.target.files?.[0];
+              // Clear the selection so a corrected file with the same name can be picked again.
+              e.target.value = "";
               if (f) void upload(f);
             }}
           />
@@ -233,26 +325,151 @@ function ImportCard({
       ) : (
         <form onSubmit={confirm}>
           <div className="abyss-import-summary">
+            {preview.template && (
+              <span>
+                模板 <b>{preview.template}</b>
+              </span>
+            )}
             <span>
-              八项属性合计 <b>{total(preview.stats)}</b>
+              八项属性合计{" "}
+              <b>{catalog.statKeys.some(statPending) ? "待补填" : total(preview.stats)}</b>
             </span>
             <span>
-              技能 <b>{preview.profile.skills.length}</b>
+              职业{" "}
+              <b>
+                {[
+                  preview.profile.occupationTitle,
+                  field("occupationId")?.value === null
+                    ? "技能点职业待选择"
+                    : catalog.occupations.find((o) => o.id === preview.profile.occupationId)?.name,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </b>
             </span>
             <span>
-              幸运 <b>{preview.luck}</b>
+              已分配技能 <b>{allocated.length}</b>
+            </span>
+            <span>
+              幸运 <b>{field("luck")?.value === null ? "待补填" : preview.luck}</b>
             </span>
           </div>
+          {missing.length > 0 && (
+            <section className="abyss-import-missing" aria-label="表格缺少的数值">
+              <h4>
+                表格缺少的数值
+                <b className={pending.length ? "bad" : "ok"}>
+                  {pending.length ? `还需补填 ${pending.length} 项` : "已补齐"}
+                </b>
+              </h4>
+              <p className="abyss-muted">
+                以下数值表格没有提供或无法使用，请手动填写（* 为必填）。补填的数值会注明给守密人核对。
+              </p>
+              <div className="abyss-fill-grid">
+                {missing.map((f) => (
+                  <label
+                    key={f.field}
+                    className={f.required && f.value === null ? "pending" : undefined}
+                  >
+                    <span>
+                      {f.label}
+                      {f.required ? " *" : "（可选）"}
+                    </span>
+                    {f.kind === "occupation" ? (
+                      <select
+                        value={draft[f.field] ?? ""}
+                        disabled={checking}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setDraft((d) => ({ ...d, [f.field]: v }));
+                          setFillError("");
+                          setChecking(true);
+                          patch<ImportPreview>("/coc7/imports/" + preview.id, {
+                            values: { [f.field]: v || null },
+                          })
+                            .then(setPreview)
+                            .catch((err) => setFillError((err as Error).message))
+                            .finally(() => setChecking(false));
+                        }}
+                      >
+                        <option value="">请选择职业</option>
+                        <OccupationOptions catalog={catalog} />
+                      </select>
+                    ) : (
+                      <input
+                        inputMode="numeric"
+                        aria-describedby={"fill-hint-" + f.field}
+                        placeholder={
+                          f.required
+                            ? `${f.min}–${f.max}`
+                            : `留空：${preview.resources[f.field as "hp" | "mp" | "san"] || "按属性计算"}`
+                        }
+                        value={draft[f.field] ?? ""}
+                        onChange={(e) =>
+                          setDraft((d) => ({ ...d, [f.field]: e.target.value }))
+                        }
+                        onBlur={() => void fill([f.field])}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void fill([f.field]);
+                          }
+                        }}
+                      />
+                    )}
+                    <small id={"fill-hint-" + f.field}>{f.hint}</small>
+                  </label>
+                ))}
+              </div>
+              <CocError error={fillError} />
+            </section>
+          )}
           <div className="abyss-stat-grid">
-            {Object.entries(preview.stats as Stats).map(([k, v]) => (
-              <div key={k}>
-                <small>{k}</small>
-                <strong>{v}</strong>
+            {catalog.statKeys.map((k) => (
+              <div key={k} className={statPending(k) ? "pending" : undefined}>
+                <small>
+                  {k}
+                  {field(k) && !statPending(k) ? " · 手动补填" : ""}
+                </small>
+                <strong>{statPending(k) ? "待填" : stats?.[k]}</strong>
               </div>
             ))}
           </div>
+          <SkillCheckList checks={preview.skillChecks ?? []} />
+          {checking && <p className="abyss-muted">正在重新检查…</p>}
+          {allocated.length > 0 && (
+            <details className="abyss-import-skills" open={flagged.size > 0}>
+              <summary>查看导入的技能（{allocated.length} 项已分配或自设）</summary>
+              <div className="abyss-sheet-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>技能</th>
+                      <th>初始</th>
+                      <th>职业</th>
+                      <th>兴趣</th>
+                      <th>成长</th>
+                      <th>成功率</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {allocated.map((s) => (
+                      <tr key={s.id} className={flagged.has(s.id) ? "flagged" : undefined}>
+                        <td>{skillName(s, catalog)}</td>
+                        <td>{s.base ?? "—"}</td>
+                        <td>{s.occupation || ""}</td>
+                        <td>{s.personal || ""}</td>
+                        <td>{s.growth || ""}</td>
+                        <td>{(s.base ?? 0) + s.occupation + s.personal + s.growth}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
           <label>
-            调查员姓名
+            调查员姓名{!preview.profile.name && "（表格未填写，请输入）"}
             <input
               required
               maxLength={60}
@@ -296,9 +513,14 @@ function ImportCard({
             />
             我确认以上来源声明属实，并同意交由守密人核对人物卡。
           </label>
+          {pending.length > 0 && (
+            <p className="abyss-error" role="note">
+              还需补填：{pending.map((f) => f.label).join("、")}。
+            </p>
+          )}
           <button
             className="abyss-primary"
-            disabled={busy || !trust || !method}
+            disabled={busy || checking || !trust || !method || pending.some((f) => !draft[f.field]?.trim())}
           >
             <Check size={17} />
             {busy ? "正在收录…" : "确认导入"}
@@ -607,6 +829,9 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                       困难 {Math.floor((stats?.[k] ?? 0) / 2)} / 极难{" "}
                       {Math.floor((stats?.[k] ?? 0) / 5)}
                     </small>
+                    <small className="abyss-stat-note">
+                      {statNote(catalog, k, stats?.[k])}
+                    </small>
                   </label>
                 ))}
               </div>
@@ -714,7 +939,16 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                 />
               </label>
               <label>
-                职业
+                职业名称
+                <input
+                  maxLength={60}
+                  placeholder="选填，如：星空智慧圣女"
+                  value={profile.occupationTitle ?? ""}
+                  onChange={(e) => update("occupationTitle", e.target.value)}
+                />
+              </label>
+              <label>
+                职业（计算技能点）
                 <select
                   value={profile.occupationId}
                   disabled={imported}
@@ -730,16 +964,12 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                     )
                   }
                 >
-                  {catalog.occupations.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
+                  <OccupationOptions catalog={catalog} />
                 </select>
               </label>
             </div>
             <p className="abyss-muted">
-              录入最终属性。年龄相关的属性调整与教育提升请与守密人核对；移动力由系统计算。
+              职业名称是调查员实际的背景职业，各处优先显示它，留空则显示职业；职业用于计算技能点与本职技能。录入最终属性。年龄相关的属性调整与教育提升请与守密人核对；移动力由系统计算。
             </p>
           </section>
           <section className="abyss-panel">
@@ -750,6 +980,9 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
               </div>
             </div>
             <p>{occupation.skills}</p>
+            {occupation.book && (
+              <p className="abyss-muted">{occupationSource(occupation)}。</p>
+            )}
             <p className="abyss-muted">
               职业点：{occupation.formula}，信用评级范围 {occupation.credit}
               。固定技能自动勾选；更换职业会重置职业点与本职勾选，保留兴趣点。

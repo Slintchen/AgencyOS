@@ -808,6 +808,14 @@
   color: #77968a;
   letter-spacing: 1px;
 }
+.abyss-stat-grid small.abyss-stat-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  color: var(--abyss-muted);
+}
 .abyss-stat-grid strong {
   font-size: 29px;
   color: #d5e3d6;
@@ -2208,6 +2216,27 @@
   display: block;
   font-size: 24px;
 }
+.abyss-attributes.review p {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--abyss-muted);
+}
+/* Attributes above 99 (imported sheets) are flagged for the Keeper. */
+.abyss-attributes.review > div.over-limit {
+  border-color: #c4553f;
+  background: #a1412824;
+}
+.abyss-attributes.review > div.over-limit strong,
+.abyss-attributes.review > div.over-limit em {
+  color: #ff8a73;
+}
+.abyss-attributes.review em {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+}
 @media (max-width: 700px) {
   .abyss-finances,
   .abyss-item-grid {
@@ -2226,3 +2255,150 @@
 
 /* Investigation play controls */
 .abyss-custom-dice{list-style:none;display:flex;gap:10px;flex-wrap:wrap;padding:0}.abyss-custom-dice li{min-width:56px;padding:10px;border:1px solid var(--abyss-line,#b7a887);opacity:.35;text-align:center}.abyss-custom-dice li.revealed{opacity:1;animation:abyss-die-reveal .3s ease-out}.abyss-custom-dice small,.abyss-custom-dice strong{display:block}.abyss-custom-dice strong{font-size:24px}.abyss-combat-order{padding-left:20px}.abyss-combat-order li{padding:8px 6px;border-bottom:1px solid var(--abyss-line,#b7a887)}.abyss-combat-order li.current{border-left:3px solid #a23b30;background:#a23b3010}.abyss-combat-order span{display:block;font-size:12px}.abyss-operation-pending{border:1px solid #b98c43;padding:12px}.abyss-operation-pending button{margin:4px}.abyss-retract,.abyss-luck{font-size:12px;padding:3px 8px;margin:0 6px 8px 0}.abyss-combat-panel .abyss-actions{display:flex;gap:6px;flex-wrap:wrap}.abyss-combat-panel h4{font-size:15px}.abyss-combat-panel .abyss-form{gap:12px}@keyframes abyss-die-reveal{from{transform:translateY(-6px);filter:brightness(1.7)}to{transform:none;filter:none}}@media(prefers-reduced-motion:reduce){.abyss-custom-dice li.revealed{animation:none}}
+
+/* Excel import: values to fill in by hand and the skill check */
+.abyss-import-missing,
+.abyss-skill-checks,
+.abyss-import-audit {
+  margin: 18px 0;
+}
+.abyss-import-missing {
+  border: 1px solid #8c6a3f;
+  padding: 14px 16px;
+  background: #c1ae7810;
+}
+.abyss-import-missing h4,
+.abyss-skill-checks h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--abyss-text);
+}
+.abyss-import-missing h4 b,
+.abyss-skill-checks h4 b {
+  font-size: 12px;
+  font-weight: 400;
+}
+.abyss-import-missing h4 b.bad,
+.abyss-skill-checks h4 b.bad {
+  color: #ff8a73;
+}
+.abyss-import-missing h4 b.ok,
+.abyss-skill-checks h4 b.ok {
+  color: var(--abyss-accent);
+}
+.abyss-fill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.abyss-fill-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+.abyss-fill-grid label > span {
+  font-size: 12px;
+  color: #a6c4b5;
+}
+.abyss-fill-grid label.pending > span {
+  color: #f2c48c;
+}
+.abyss-fill-grid label.pending input,
+.abyss-fill-grid label.pending select {
+  border-color: #b98a4f;
+}
+.abyss-fill-grid small {
+  color: var(--abyss-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.abyss-fill-grid select {
+  width: 100%;
+  min-width: 0;
+}
+.abyss-stat-grid > div.pending {
+  border-style: dashed;
+  border-color: #b98a4f;
+}
+.abyss-stat-grid > div.pending strong {
+  color: #f2c48c;
+  font-size: 20px;
+}
+.abyss-skill-checks {
+  border: 1px solid var(--abyss-line);
+  padding: 12px 16px;
+}
+.abyss-skill-checks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.abyss-skill-checks li {
+  font-size: 13px;
+  line-height: 1.55;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.abyss-skill-checks li span {
+  flex: none;
+  font-size: 11px;
+  padding: 0 6px;
+  border: 1px solid var(--abyss-line);
+  color: var(--abyss-muted);
+}
+.abyss-skill-checks li.error {
+  color: #f2ac92;
+}
+.abyss-skill-checks li.error span {
+  border-color: #c4553f;
+  color: #ff8a73;
+}
+.abyss-import-skills {
+  margin: 0 0 18px;
+}
+.abyss-import-skills summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--abyss-gold);
+  padding: 6px 0;
+}
+.abyss-import-skills table {
+  max-width: none;
+  font-size: 13px;
+}
+.abyss-import-skills th,
+.abyss-import-skills td {
+  padding: 4px 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+.abyss-import-skills th:first-child,
+.abyss-import-skills td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.abyss-import-skills tr.flagged td {
+  color: #ff8a73;
+}
+.abyss-attributes.review em.typed {
+  color: #f2c48c;
+}
+
+/* Room sidebar: the investigator's occupation (职业名称 first) under the name */
+.abyss-panel small.abyss-occupation {
+  display: block;
+  margin: -4px 0 10px;
+  color: var(--abyss-gold);
+  font-size: 12px;
+}

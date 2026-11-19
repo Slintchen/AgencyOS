@@ -8,7 +8,7 @@
 
 | 方法及路径 | 行为 |
 | --- | --- |
-| GET `/catalog` | 八项属性、64 项技能及专长初始值、114 个职业、建卡约定与来源 |
+| GET `/catalog` | 八项属性、64 项技能及专长初始值、366 个职业（`occ-N` 即表格职业序号 N：2–115 规则书职业，116–367 扩展职业，带出处 `book`，需 KP 同意的带 `kpConsent:true`）、建卡约定与来源；`statDescriptions` 为各属性区间评价（`bands[].max` 含上限，高于 `beyondHumanAbove` 用 `beyondHumanTemplate`） |
 | GET `/characters` | 玩家本人多张卡；GM 全部卡，最多 500 张 |
 | GET `/characters/:id` | 本人或 GM 读取完整卡 |
 | POST `/generation-batches` | 无参数，返回 `id,sets:[{stats,total}],luck,expiresAt`，五组选一，有效七天 |
@@ -17,10 +17,13 @@
 | POST `/sheet-preview` | `{profile,stats,cardId?}`，只读计算 `assets,weapons`；已有卡从服务端读取属性与 KP 成长 |
 | PATCH `/characters/:id/resources` | 仅 GM：`{version,operationId?,scenarioId?,hp,mp,san,luck,reason}`，上限检查、调整历史与公开公告 |
 | POST `/characters/:id/growth` | 当前剧本 KP：`{version,operationId,scenarioId,skillId,mode:'check'|'direct',amount?,experienceConfirmed?,reason}` |
-| POST `/imports` | multipart 字段 `file`，.xlsx，最大 4 MB；返回本人一小时有效的预览与警告 |
-| POST `/imports/:id/confirm` | `{name,method:'random'|'point_buy',trustDeclaration:true}`，从服务端预览确认，不接收替换属性；同一预览重试返回同一卡 |
+| POST `/imports` | multipart 字段 `file`，.xlsx，最大 4 MB；返回本人一小时有效的预览、识别出的 `template` 名称、警告、`missing`（表格缺少的数值）与 `skillChecks`（技能检查）。查询参数 `allowMissing=true` 时缺值列入 `missing` 供补填；不带时缺少必填数值即 400 `COC_XLSX_VALUE`、未识别职业暂用会计师。支持的模板与读取规则见 [Excel 人物卡支持列表](../../docs/coc7-xlsx-support.md) |
+| PATCH `/imports/:id` | 本人：`{values:{STR..EDU?,age?,luck?,hp?,mp?,san?,occupationId?}}`，只能补填 `missing` 所列项，`null` 清除；超出该项 `min`／`max` 或不在 `missing` 中时 400 `COC_IMPORT_FIELD`。返回应用补填值、重新检查技能后的预览 |
+| POST `/imports/:id/confirm` | `{name,method:'random'|'point_buy',trustDeclaration:true,values?}`，从服务端预览确认；`values` 同上，只补填缺失项，不能替换表格已有数值。必填项未补齐时 400 `COC_IMPORT_MISSING`；同一预览重试返回同一卡。建卡后 `importAudit` 记录补填／按属性计算的数值与导入时的技能检查 |
 
-`profile` 包含 `name,age(15..89),gender,era,residence,birthplace,occupationId,occupationSkills:[技能ID](至多8项),skills:[{id,specialty,occupation,personal,growth}],backstory,possessions`。新建卡 growth 必须为零，base 不可自行指定。职业／兴趣点分别限制于职业公式和 INT×2。克苏鲁神话不能买初始点，信用评级只用职业点。年龄改点、职业任选项与导入成长由守密人核对。
+`profile` 包含 `name,age(15..89),gender,era,residence,birthplace,occupationId,occupationTitle(职业名称，选填，至多60字),occupationSkills:[技能ID](至多8项),skills:[{id,specialty,occupation,personal,growth}],backstory,possessions`。新建卡 growth 必须为零，base 不可自行指定。职业／兴趣点分别限制于职业公式和 INT×2。克苏鲁神话不能买初始点，信用评级只用职业点。年龄改点、职业任选项与导入成长由守密人核对。
+
+`occupationTitle` 是调查员实际的背景职业（如表格职业格的“星空智慧圣女”），`occupationId` 只决定技能点与本职技能模板。调查员返回 `occupationDisplay`：职业名称非空时为职业名称，否则为职业名；显示职业时应使用它。
 
 职业目录新增 `template:{version,fixed,choices,free,source,note?}`。`fixed` 是自动勾选且不可取消的技能／专长，`choices` 是限定候选的名额，`free` 为额外任意技能名额。新卡由服务端补固定项并标 `profile.occupationTemplateVersion:coc7-occupations-v1`；客户端不能通过删除版本字段绕过已有卡的模板约束。旧卡、导入卡按原分配读取，旧卡可明确应用新模板或更换职业后升级，避免静默改写技能点。卡另返回 `editAccess:{enrolled,scenarioIds}`，供桌面端同样展示锁定状态。
 
@@ -58,7 +61,7 @@
 
 ### 旧卡、成长与属性生成
 
-旧卡读取时补空槽和背景，旧物品文字保留，最多十行映射为物品。导入读取 B52–B57 自定义武器名、D52–D57 类型、D61–D68 背景与 G61–G68 标记、H61 详述、B71–B80 物品、Y33 资产描述与自定义货币表缓存。未知武器类型保留在旧版原文供核对。
+旧卡读取时补空槽和背景，旧物品文字保留，最多十行映射为物品。v1.9.5 移动端表格按固定单元格读取：B53–B57 自定义武器名、D53–D57 类型、D61–D68 背景与 G61–G68 标记、H61 详述、B71–B80 物品、Y33 资产描述与自定义货币表缓存。其他模板（规则空白卡 18.11.1、CY23 Plus Final、洛版 v10 及含 `.st` 指令的未登记模板）由 `import-sheet.ts` 通用读取：属性、幸运和 HP／MP／SAN 来自已计算的 `.st` 指令；技能分项来自“技能名称／初始／成长／职业／兴趣／成功率”表头，缺少技能表时只按 `.st` 最终值导入，超出初始值的部分记为成长；身份、背景、物品和武器按标签与表头查找。未知武器类型保留在物品原文供核对。属性可为 1–999，超过 99 时预览警告、KP 审卡标红。空白或超范围的数值不拒绝整张卡，而列为 `missing`（`import-fill.ts`）；技能检查（`import-check.ts`）对照职业公式、INT×2、职业信用评级范围、本职技能与平台新建卡规则，只提示不阻止导入，结果保存在 `importAudit` 中供 KP 审卡。只读取公式缓存，不执行公式、宏或外部链接。详见[支持列表](../../docs/coc7-xlsx-support.md)。
 
 KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的技能分项。`check` 必须确认该技能本次尚未使用的成长机会；D100 大于当前值或大于 95 时加 D10；信用评级／克苏鲁神话禁止成长骰。`direct` 需 amount=1..99；普通技能可超过100（实现上限999），信用评级／神话最多99。普通技能首次从90以下成长至90以上自动加2D6 SAN，受99−神话限制。机会是否符合幕间阶段与使用标记由 KP 核定。
 

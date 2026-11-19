@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import occupations from "./occupations.json" with { type: "json" };
 import skillDefinitions from "./skills.json" with { type: "json" };
+import statDescriptions from "./stat-descriptions.json" with { type: "json" };
 import { ApiError } from "../domain.js";
 import { sheetShape, sheetCatalog, equippedWeapons } from "./sheet.js";
 import {
@@ -22,6 +23,12 @@ export const statNames = {
 } as const;
 export const statKeys = Object.keys(statNames) as (keyof typeof statNames)[];
 export type Stats = Record<keyof typeof statNames, number>;
+/** The sheet's descriptive text for an attribute value (see stat-descriptions.json). */
+export function statDescription(key: keyof Stats, value: number) {
+  if (value > statDescriptions.beyondHumanAbove)
+    return statDescriptions.beyondHumanTemplate.replace("{name}", statNames[key]);
+  return statDescriptions.bands[key].find((b) => value <= b.max)?.text ?? "";
+}
 export const statsSchema = z.object(
   Object.fromEntries(
     statKeys.map((k) => [
@@ -56,6 +63,9 @@ export const profileSchema = z.object({
   occupationId: z
     .string()
     .refine((id) => occupations.some((o) => o.id === id), "请选择职业"),
+  /** The investigator's own occupation as written on the sheet (e.g. 星空智慧圣女);
+   * occupationId only selects the rules template used for skill points. */
+  occupationTitle: text(60).default(""),
   occupationSkills: z.array(text(50)).max(8).default([]),
   occupationTemplateVersion: z.literal(occupationTemplateVersion).optional(),
   skills: z.array(skillSchema).max(90).default([]),
@@ -233,6 +243,14 @@ export function validateAllocation(
     personalMax: stats.INT * 2,
   };
 }
+/** What to show as the investigator's occupation: the own title first, else the template name. */
+export function occupationDisplay(profile: Pick<Profile, "occupationId"> & { occupationTitle?: string }) {
+  return (
+    profile.occupationTitle?.trim() ||
+    occupations.find((o) => o.id === profile.occupationId)?.name ||
+    ""
+  );
+}
 export function derived(stats: Stats, age: number, mythos = 0) {
   const sum = stats.STR + stats.SIZ;
   const build =
@@ -335,6 +353,7 @@ export const cocCatalog = {
   ...sheetCatalog,
   statNames,
   statKeys,
+  statDescriptions,
   occupations: occupations.map((o) => ({
     ...o,
     template: occupationTemplate(o.id),

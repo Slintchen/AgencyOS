@@ -2,6 +2,21 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.3.0 — 2026-11-19 — CoC7 多模板 Excel 人物卡导入（兼容新增）
+
+- `POST /coc7/imports` 除 v1.9.5 移动端表格外，新增支持 COC七版规则空白卡 18.11.1、CY23 Plus Final、洛版 v10，以及其他带已计算 `.st` 骰娘指令的表格。读取规则与限制见 [Excel 人物卡支持列表](coc7-xlsx-support.md)。
+- 预览新增可选字段 `template`（识别出的模板名称）；新增能力 `coc7.xlsx-multi-template`。确认接口、请求字段和人物卡结构不变，旧客户端忽略新字段即可。
+- 带外部工作簿链接的表格不再拒绝：平台不会打开链接，只读取已保存的数值，并在警告中说明。仍拒绝宏、加密和超大内容。
+- 导入允许 1–999 的属性：超过 99 时预览给出警告，守密人审卡窗口将该属性标红并在顶部列出。
+- `GET /coc7/catalog` 新增 `statDescriptions`（来源、区间规则、`beyondHumanAbove`、`beyondHumanTemplate` 与各属性 `bands:[{anchor,max,text}]`）：属性评价取自表格「属性注释」，高于 90 显示“超越人类的〈属性〉”。客户端可按 `max` 查找评价，缺少该字段的旧服务器不显示评价即可。
+- 错误提示改为指明具体属性和取值，例如“力量（STR）尚未填写”。错误码不变。
+- v1.9.5 导入修正：物品原文中的武器行包含武器名称，不再写入固定的肉搏行和“请选择类型”占位文字。
+- 手动补填（能力 `coc7.import-manual-fill`，2026-11-20）：`POST /coc7/imports?allowMissing=true` 时，空白或超范围的数值不再导致整张卡被拒绝，而是列在预览的 `missing` 中（`ImportField`：field、label、kind、required、min、max、sheetValue、hint、value）；未识别的职业列为必填的 `occupationId`。玩家只能补填这些项：新接口 `PATCH /coc7/imports/{id}`（`{values}`，`null` 清除），或在确认请求中附带 `values`。必填项未补齐时确认返回 `COC_IMPORT_MISSING`；数值越界或补填非缺失项返回 `COC_IMPORT_FIELD`。未补填时预览中对应的数值是占位值（0，年龄为 15）。不带 `allowMissing` 时行为不变，只是拒绝提示会一次列出所有缺少的数值。
+- 预览新增 `skillChecks`（`SkillCheck`：level `error`｜`notice`、code、message、skillIds），每次补填后重新计算：职业点与兴趣点额度、职业信用评级范围与本职技能，以及平台新建卡规则。检查不阻止导入。自定义技能、重复技能、`.st` 不一致等技能提示由 `warnings` 移到 `skillChecks`。
+- 职业目录由 114 个扩充到 366 个，编号与表格职业序号一致（`occ-N` 即序号 N）：2–115 不变，116–230 为 18.11.1／CY23 职业列表中的补充职业，231–367 为洛版 v10 扩展职业。新增可选字段 `book`（出处）与 `kpConsent`（表格注明需 KP 同意）。已有职业编号、模板及模板版本不变。导入改为按表格职业序号确定职业。
+- `profile` 新增可选 `occupationTitle`（职业名称，最长 60 字）：调查员实际的背景职业，`occupationId` 只决定技能点模板。导入时由表格职业格填入（与序号职业同名时留空），新建与修改人物卡可直接填写。调查员返回新增 `occupationDisplay`：职业名称非空时为职业名称，否则为职业名，客户端显示职业时应优先使用它。旧卡读取时职业名称为空字符串。
+- 导入的调查员新增可选 `importAudit`（模板、手动补填或按属性计算的数值、导入时的技能检查），守密人审卡时显示。
+
 ## 1.2.0 — 2026-11-16 — CoC7 调查与战斗（兼容新增）
 
 新增公共／私人自定义骰、燃运、撤回及变更查询，角色／NPC 发言、独立战斗轮、弹药与伤害结算。详见[完整操作与边界](coc7-play.zh-CN.md)。最低契约仍为 1.0.0；旧客户端须容忍新的 roll.kind 与可选字段，按能力显示新入口。

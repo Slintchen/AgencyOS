@@ -1,17 +1,38 @@
-import { z } from "zod";
 import ExcelJS from "exceljs";
 import { createHash } from "node:crypto";
 import { ApiError } from "../domain.js";
-import {
-  cocCatalog,
-  profileSchema,
-  type Stats,
-  type Profile,
-} from "./rules.js";
+import { cocCatalog, type Profile } from "./rules.js";
 import { blankBackpack, blankBackground, blankWealth } from "./sheet.js";
+import {
+  backstoryLabels,
+  cellValue,
+  maxImportedStat,
+  readGenericWorkbook,
+} from "./import-sheet.js";
+import { assemble, type RawSheet, type SheetRead } from "./import-fill.js";
+
+const v195 = { id: "semi-auto-v1.9.5", name: "COC七版半自动人物卡 v1.9.5（移动端）" };
+// Cells of the v1.9.5 sheet holding values that the player may need to fill in by hand.
+const v195Cells: Record<keyof RawSheet["values"], [string, number, number]> = {
+  STR: ["J3", 1, maxImportedStat],
+  CON: ["J5", 1, maxImportedStat],
+  SIZ: ["J7", 1, maxImportedStat],
+  DEX: ["M3", 1, maxImportedStat],
+  APP: ["M5", 1, maxImportedStat],
+  INT: ["M7", 1, maxImportedStat],
+  POW: ["P3", 1, maxImportedStat],
+  EDU: ["P5", 1, maxImportedStat],
+  age: ["C6", 15, 89],
+  luck: ["M10", 1, 99],
+  hp: ["D10", 0, 50],
+  mp: ["Q10", 0, 50],
+  san: ["H10", 0, 99],
+};
 
 // Check ZIP directory sizes before ExcelJS expands XML or embedded images.
+// External-workbook link parts are inert XML (never opened or fetched); they are only reported.
 export function validateWorkbookZip(buffer: Buffer) {
+  let externalLinks = false;
   if (buffer.length > 4 * 1024 * 1024 || buffer.readUInt32LE(0) !== 0x04034b50)
     throw new ApiError(400, "COC_XLSX", "请上传 4 MB 以内的 .xlsx 人物卡。");
   let end = -1;
@@ -37,21 +58,26 @@ export function validateWorkbookZip(buffer: Buffer) {
     if (
       size > 12 * 1024 * 1024 ||
       total > 24 * 1024 * 1024 ||
-      /vbaProject|externalLinks|\.\.\//i.test(name) ||
+      /vbaProject|\.\.\/|^\//i.test(name) ||
       buffer.readUInt16LE(p + 8) & 1
     )
       throw new ApiError(
         400,
         "COC_XLSX",
-        "表格含不支持的宏、外部链接或超大内容。",
+        "表格含不支持的宏、加密或超大内容。",
       );
+    if (/^xl\/externalLinks\//i.test(name)) externalLinks = true;
     p += 46 + len + extra + comment;
   }
+  return { externalLinks };
 }
-export async function readInvestigator(buffer: Buffer) {
+export async function readInvestigator(buffer: Buffer): Promise<SheetRead> {
   if (buffer.length < 22)
     throw new ApiError(400, "COC_XLSX", "表格文件不完整。");
-  validateWorkbookZip(buffer);
+  const { externalLinks } = validateWorkbookZip(buffer);
+  const linkWarning = externalLinks
+    ? ["表格含指向其他工作簿的外部链接；平台不会打开这些链接，只读取本表已保存的数值。"]
+    : [];
   const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(buffer as any);
@@ -62,12 +88,30 @@ export async function readInvestigator(buffer: Buffer) {
       "无法读取表格，请用 Excel 或 WPS 保存为 .xlsx 后重试。",
     );
   }
+  const sourceHash = createHash("sha256").update(buffer).digest("hex");
   const sheet = workbook.getWorksheet("人物卡");
-  if (!sheet || sheet.rowCount > 1500 || sheet.columnCount > 150)
+  const text = (address: string) =>
+    sheet ? String(cellValue(sheet.getCell(address))) : "";
+  // v1.9.5 keeps its exact cell map; every other layout goes through the generic reader.
+  if (
+    !sheet ||
+    !text("I3").includes("STR") ||
+    !text("L3").includes("DEX") ||
+    text("B3") !== "姓名"
+  ) {
+    const { template, warnings, ...parsed } = readGenericWorkbook(workbook);
+    return assemble({
+      ...parsed,
+      template: template.name,
+      sourceHash,
+      warnings: [...warnings, ...linkWarning],
+    });
+  }
+  if (sheet.rowCount > 1500 || sheet.columnCount > 150)
     throw new ApiError(
       400,
       "COC_XLSX_TEMPLATE",
-      "请使用 COC七版半自动人物卡 v1.9.5（移动端）的“人物卡”工作表。",
+      "请使用支持列表中的人物卡模板；“人物卡”工作表超出读取范围。",
     );
   const read = (address: string): string | number => {
     let v: any = sheet.getCell(address).value;
@@ -80,37 +124,22 @@ export async function readInvestigator(buffer: Buffer) {
             : (v.text ?? "");
     return typeof v === "number" ? v : typeof v === "string" ? v.trim() : "";
   };
-  if (
-    !String(read("I3")).includes("STR") ||
-    !String(read("L3")).includes("DEX") ||
-    read("B3") !== "姓名"
-  )
-    throw new ApiError(
-      400,
-      "COC_XLSX_TEMPLATE",
-      "人物卡布局与 v1.9.5 模板不一致。",
-    );
-  const num = (address: string, min = 0, max = 99) => {
-    const v = read(address);
-    const n = Number(v);
-    if (v === "" || !Number.isInteger(n) || n < min || n > max)
-      throw new ApiError(
-        400,
-        "COC_XLSX_VALUE",
-        `${address} 缺少有效数值或公式缓存。请先在 Excel/WPS 中打开并保存。`,
-      );
-    return n;
-  };
-  const stats: Stats = {
-    STR: num("J3", 1),
-    CON: num("J5", 1),
-    SIZ: num("J7", 1),
-    DEX: num("M3", 1),
-    APP: num("M5", 1),
-    INT: num("M7", 1),
-    POW: num("P3", 1),
-    EDU: num("P5", 1),
-  };
+  // Blank or out-of-range values become fields for the player to fill in.
+  const values = {} as RawSheet["values"],
+    invalid: RawSheet["invalid"] = {};
+  for (const [key, [address, min, max]] of Object.entries(v195Cells) as [
+    keyof RawSheet["values"],
+    [string, number, number],
+  ][]) {
+    const v = read(address),
+      n = Number(v);
+    const resource = key === "hp" || key === "mp" || key === "san";
+    if (v === "" || (n === 0 && !resource)) values[key] = null;
+    else if (!Number.isInteger(n) || n < min || n > max) {
+      values[key] = null;
+      invalid[key] = String(v);
+    } else values[key] = n;
+  }
   const matchedOccupation = cocCatalog.occupations.find(
     (o) => o.name === read("C5"),
   );
@@ -160,17 +189,7 @@ export async function readInvestigator(buffer: Buffer) {
       });
     }
   const backstory =
-    (!matchedOccupation ? `表格原职业：${read("C5")}（请守密人核对）\n` : "") +
-    [
-      "个人描述",
-      "思想/信念",
-      "重要之人",
-      "意义非凡之地",
-      "宝贵之物",
-      "特点",
-      "伤口/疤痕",
-      "恐惧症/狂躁症",
-    ]
+    backstoryLabels
       .map((label, i) => `${label}：${read("D" + (61 + i))}`)
       .join("\n") +
     "\n" +
@@ -178,10 +197,11 @@ export async function readInvestigator(buffer: Buffer) {
   const items = Array.from({ length: 10 }, (_, i) =>
     String(read("B" + (71 + i))),
   ).filter(Boolean);
-  const weapons = Array.from({ length: 6 }, (_, i) =>
-    ["D", "E", "I", "K", "N", "P"]
-      .map((c) => read(c + (52 + i)))
-      .filter(Boolean)
+  // Row 52 is the fixed unarmed attack; rows 53–57 hold the player's weapons.
+  const weapons = Array.from({ length: 5 }, (_, i) =>
+    ["B", "D", "E", "I", "K", "N", "P"]
+      .map((c) => String(read(c + (53 + i))))
+      .filter((v) => v && !/^←?请选择类型$/.test(v))
       .join(" / "),
   ).filter(Boolean);
   const backpack = blankBackpack() as any;
@@ -232,16 +252,18 @@ export async function readInvestigator(buffer: Buffer) {
       return { cash: custom("T"), assets: custom("U"), spending: custom("V") };
     });
   }
-  const profile: Profile = profileSchema
-    .extend({ name: z.string().trim().max(60) })
-    .parse({
+  return assemble({
+    template: v195.name,
+    sourceHash,
+    profile: {
       name: String(read("C3")).slice(0, 60),
-      age: num("C6", 15, 89),
       gender: String(read("F6")).slice(0, 40),
       era: String(read("F4")).slice(0, 60) || "1920年代",
       residence: String(read("C7")).slice(0, 120),
       birthplace: String(read("C8")).slice(0, 120),
       occupationId: occupation.id,
+      // An occupation typed over the drop-down is the investigator's own title.
+      occupationTitle: matchedOccupation ? "" : String(read("C5")).slice(0, 60),
       occupationSkills: skills
         .filter((s) => s.occupation > 0 && s.id !== "left-25")
         .slice(0, 8)
@@ -252,27 +274,12 @@ export async function readInvestigator(buffer: Buffer) {
       backpack,
       background,
       wealth,
-    });
-  return {
-    profile,
-    stats,
-    luck: num("M10", 0),
-    resources: {
-      hp: num("D10", 0, 50),
-      mp: num("Q10", 0, 50),
-      san: num("H10", 0),
-      luck: num("M10", 0),
     },
-    sourceHash: createHash("sha256").update(buffer).digest("hex"),
-    warnings: [
-      "导入只读取已保存的数值，不执行表格公式；随机／购点来源由玩家如实声明，未经平台验证。",
-      "年龄属性调整、职业任选技能、经历包及成长数值请交守密人核对。",
-      ...(!matchedOccupation
-        ? [
-            "未识别表格职业，暂用会计师模板显示技能点；原职业已保留在背景中，请守密人核对。",
-          ]
-        : []),
-      ...(!profile.name ? ["表格中未填写调查员姓名，请在确认前补全。"] : []),
-    ],
-  };
+    values,
+    invalid,
+    occupation: { matched: !!matchedOccupation, sheetName: String(read("C5")) },
+    skillNotes: [],
+    skillMode: "table",
+    warnings: [`已识别模板：${v195.name}。`, ...linkWarning],
+  });
 }

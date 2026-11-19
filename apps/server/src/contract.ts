@@ -41,7 +41,7 @@ function output(path:string,method:string):Schema {
   if(path==='/coc7/catalog')return ref('CocCatalog');
   if(path==='/coc7/generation-batches')return ref('GenerationBatch');
   if(path==='/coc7/sheet-preview')return obj({assets:ref('Assets'),weapons:arr(nullable(ref('Weapon')))},['assets','weapons']);
-  if(path==='/coc7/imports')return ref('ImportPreview');
+  if(path==='/coc7/imports'||path==='/coc7/imports/{id}')return ref('ImportPreview');
   if(path.startsWith('/coc7/characters')||path.endsWith('/confirm')||path.endsWith('/backpack'))return path==='/coc7/characters'&&method==='GET'?arr(ref('CocCharacter')):ref('CocCharacter');
   if(path==='/coc7/music/account')return ref('MusicAccount');
   if(path.endsWith('/npcs/import-text')||path.endsWith('/npcs/import-image'))return ref('NpcPreview');

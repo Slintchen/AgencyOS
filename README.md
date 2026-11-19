@@ -37,6 +37,25 @@ BGM is optional. Follow [music setup](docs/coc7-music.md); `npm run dev` does no
 
 Custom dice, Luck spending, recall, NPC speech and combat rounds are covered by the [CoC7 play guide](docs/coc7-play.md).
 
+## Excel character sheets (CoC7)
+
+Players import investigators from `.xlsx` character sheets (up to 4 MB). Supported templates:
+
+| Template | Recognized by | Read through |
+| --- | --- | --- |
+| COC七版半自动人物卡 v1.9.5（移动端） | 人物卡 sheet layout | Fixed cells |
+| COC七版规则空白卡 18.11.1 | 更新说明 version 18.11.1 | Dice-bot `.st` command, skill table headers and labels |
+| COC七版规则空白卡 CY23 Plus Final | 建卡 sheet mentions CY23 | Same as above |
+| 洛版空白卡 v10（洛儿 2025/10/10） | 忠诚伙伴 sheet or Luo'er credit | Same as above |
+| Any other sheet with a computed `.st` command | — | Same as above (generic) |
+
+- Attributes, Luck, HP/MP/SAN, identity, skills with their occupation/personal/growth split, specialties, background, story, items and weapons are imported; coverage varies by template.
+- The occupation follows the sheet's occupation index (366 occupations, including the 18.11.1 supplements and Luo v10 extensions); the sheet's occupation cell becomes the investigator's own occupation title.
+- Blank or out-of-range values are listed for the player to fill in by hand. Skill allocation is checked against the occupation and new-card rules; the results are advisory and kept for the Keeper's card review. Attributes above 99 are imported and highlighted in red during review.
+- Only saved formula results are read; macros, encrypted files and oversized content are rejected.
+
+Full details: **[Excel character sheet support list](docs/coc7-xlsx-support.md)** (Chinese).
+
 ## Documentation
 
 | Guide | English | 简体中文 |
@@ -46,7 +65,7 @@ Custom dice, Luck spending, recall, NPC speech and combat rounds are covered by 
 | Third-party clients | [Tutorial](docs/client-development.md) | [接入教程](docs/client-development.zh-CN.md) |
 | Runnable HTTP example | [Example](examples/client/README.md) | [示例说明](examples/client/README.zh-CN.md) |
 
-Detailed existing references (Chinese): [TA API](apps/server/API.md), [CoC7 API](apps/server/COC7_API.md), [knowledge base](knowledge-base/README.md), [TA verification](docs/verification.md), [CoC verification](docs/coc7-verification.md). [Public OpenAPI 3.1](contracts/openapi-v1.json) provides the versioned field and file contract, also served at `GET /api/v1/openapi.json`. [Compatibility policy](docs/api-compatibility.md) · [Desktop guide](docs/desktop.md) · [Independent PowerShell client](examples/powershell/README.md).
+Detailed existing references (Chinese): [TA API](apps/server/API.md), [CoC7 API](apps/server/COC7_API.md), [knowledge base](knowledge-base/README.md), [TA verification](docs/verification.md), [CoC verification](docs/coc7-verification.md), [Excel character sheet support list](docs/coc7-xlsx-support.md). [Public OpenAPI 3.1](contracts/openapi-v1.json) provides the versioned field and file contract, also served at `GET /api/v1/openapi.json`. [Compatibility policy](docs/api-compatibility.md) · [Desktop guide](docs/desktop.md) · [Independent PowerShell client](examples/powershell/README.md).
 
 ## Repository and validation
 

@@ -32,6 +32,8 @@ export type Profile = {
   residence: string;
   birthplace: string;
   occupationId: string;
+  /** The investigator's own occupation (职业名称); shown before the template name. */
+  occupationTitle?: string;
   occupationTemplateVersion?: string;
   occupationSkills: string[];
   skills: Skill[];
@@ -52,6 +54,46 @@ export type Profile = {
     customTiers: { cash: string; assets: string; spending: string }[];
   };
 };
+export type SkillCheck = {
+  level: "error" | "notice";
+  code: string;
+  message: string;
+  skillIds: string[];
+};
+export type ImportField = {
+  field: string;
+  label: string;
+  kind: "integer" | "occupation";
+  required: boolean;
+  min?: number;
+  max?: number;
+  sheetValue?: string;
+  hint: string;
+  value: number | string | null;
+};
+export type ImportPreview = {
+  id: string;
+  template?: string;
+  profile: Profile;
+  stats: Stats;
+  luck: number;
+  resources: { hp: number; mp: number; san: number; luck: number };
+  warnings: string[];
+  missing?: ImportField[];
+  skillChecks?: SkillCheck[];
+};
+export type ImportAudit = {
+  template: string;
+  filled: {
+    field: string;
+    label: string;
+    source: "manual" | "default";
+    value: string;
+    sheetValue?: string;
+  }[];
+  skillChecks: SkillCheck[];
+  checkedAt: string;
+};
 export type Card = {
   id: string;
   ownerId: string;
@@ -64,6 +106,9 @@ export type Card = {
   initialLuck: number;
   generationRule?: string | null;
   growth?: Record<string, number>;
+  importAudit?: ImportAudit;
+  /** 职业名称, or the occupation template's name when that is empty (server-computed). */
+  occupationDisplay?: string;
   assets: Assets;
   weapons: (EquippedWeapon | null)[];
   version: number;
@@ -123,6 +168,12 @@ export type Catalog = {
   lifestyles: { threshold: number; label: string }[];
   statNames: Record<string, string>;
   statKeys: string[];
+  /** Sheet descriptions per attribute range; absent on servers before contract 1.3.0. */
+  statDescriptions?: {
+    beyondHumanAbove: number;
+    beyondHumanTemplate: string;
+    bands: Record<string, { anchor: number; max: number; text: string }[]>;
+  };
   occupations: {
     id: string;
     name: string;
@@ -131,6 +182,10 @@ export type Catalog = {
     factor: number;
     secondary: string[];
     skills: string;
+    /** Extended occupations (序号 116+): the supplement or list they come from. */
+    book?: string;
+    /** The source sheet says the Keeper must approve this occupation. */
+    kpConsent?: boolean;
     template: OccupationTemplate;
   }[];
   skills: {

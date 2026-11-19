@@ -37,6 +37,25 @@ Web默认 **http://localhost:5173**，API默认 **http://127.0.0.1:3001/api/v1**
 
 自定义骰、燃运、撤回、NPC 发言和战斗轮见 [CoC7 调查功能说明](docs/coc7-play.zh-CN.md)。
 
+## Excel 人物卡（CoC7）
+
+玩家可从 `.xlsx` 人物卡导入调查员（最大 4 MB）。支持的模板：
+
+| 模板 | 识别依据 | 读取方式 |
+| --- | --- | --- |
+| COC七版半自动人物卡 v1.9.5（移动端） | “人物卡”表布局 | 固定单元格 |
+| COC七版规则空白卡 18.11.1 | “更新说明”版本号 18.11.1 | `.st` 骰娘指令 + 技能表头 + 标签 |
+| COC七版规则空白卡 CY23 Plus Final | “建卡”表含 CY23 | 同上 |
+| 洛版空白卡 v10（洛儿 2025/10/10 更新） | “忠诚伙伴”表或洛儿署名 | 同上 |
+| 其他含已计算 `.st` 指令的人物卡 | — | 同上（通用读取） |
+
+- 导入八项属性、幸运、HP／MP／SAN、身份信息、技能（含职业／兴趣／成长分项）、专长、背景、背景故事、物品与武器；各模板覆盖范围略有不同。
+- 职业按表格的职业序号确定（共 366 个职业，含 18.11.1 补充职业与洛版扩展职业），表格“职业”格填入人物卡的“职业名称”。
+- 表格缺少或超出范围的数值会列出，由玩家手动补填；技能分配会对照职业与建卡规则自动检查，结果只作提示，保存在卡上供守密人审卡。超过 99 的属性照常导入，审卡时标红。
+- 只读取已保存的公式结果；含宏、加密或超大内容的文件会被拒绝。
+
+详细说明见 **[Excel 人物卡支持列表](docs/coc7-xlsx-support.md)**。
+
 ## 文档
 
 | 文档 | English | 简体中文 |
@@ -46,7 +65,7 @@ Web默认 **http://localhost:5173**，API默认 **http://127.0.0.1:3001/api/v1**
 | 第三方客户端 | [Tutorial](docs/client-development.md) | [接入教程](docs/client-development.zh-CN.md) |
 | 可运行HTTP示例 | [Example](examples/client/README.md) | [示例说明](examples/client/README.zh-CN.md) |
 
-现有详细参考为中文：[TA API](apps/server/API.md)、[CoC7 API](apps/server/COC7_API.md)、[知识库](knowledge-base/README.md)、[TA验收](docs/verification.md)、[CoC验收](docs/coc7-verification.md)。`GET /api/v1/openapi.json` 提供版本化的请求／返回字段、错误、文件与事件契约，仓库快照见 `contracts/openapi-v1.json`。
+现有详细参考为中文：[TA API](apps/server/API.md)、[CoC7 API](apps/server/COC7_API.md)、[知识库](knowledge-base/README.md)、[TA验收](docs/verification.md)、[CoC验收](docs/coc7-verification.md)、[Excel 人物卡支持列表](docs/coc7-xlsx-support.md)。`GET /api/v1/openapi.json` 提供版本化的请求／返回字段、错误、文件与事件契约，仓库快照见 `contracts/openapi-v1.json`。
 
 ## 目录与检查
 

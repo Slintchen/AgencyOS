@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { post } from "../api";
-import { CocError, CocModal, useCoc } from "./shared";
+import {
+  CocError,
+  CocModal,
+  SkillCheckList,
+  occupationLabel,
+  occupationSource,
+  statNote,
+  useCoc,
+} from "./shared";
 import { SheetSections } from "./SheetSections";
 import { cardOrigin } from "./types";
 import type { Card, Catalog, Scenario } from "./types";
@@ -25,6 +33,15 @@ export function CardReview({
   const [note, setNote] = useState(participant.review?.note ?? ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const occupation = catalog?.occupations.find(
+    (o) => o.id === card?.profile.occupationId,
+  );
+  const manual =
+      card?.importAudit?.filled.filter((f) => f.source === "manual") ?? [],
+    computed =
+      card?.importAudit?.filled.filter(
+        (f) => f.source === "default" && f.field !== "occupationId",
+      ) ?? [];
   async function review(decision: "approved" | "changes_requested") {
     if (!card) return;
     setBusy(true);
@@ -61,12 +78,12 @@ export function CardReview({
               属性合计 {card.total}
             </p>
             <p>
-              职业：
-              {
-                catalog.occupations.find(
-                  (o) => o.id === card.profile.occupationId,
-                )?.name
-              }{" "}
+              职业：{occupationLabel(card, catalog)}
+              {card.profile.occupationTitle?.trim()
+                ? `（技能点按「${occupation?.name}」计算${occupation?.book ? "，" + occupationSource(occupation) : ""}）`
+                : occupation?.book
+                  ? `（${occupationSource(occupation)}）`
+                  : ""}{" "}
               · 性别：{card.profile.gender || "未填写"}
             </p>
             <p>
@@ -84,13 +101,57 @@ export function CardReview({
               」（{scenario.era}）。通过后若修改角色卡，需要重新审核。
             </p>
           </div>
+          {catalog.statKeys.some((k) => card.stats[k] > 99) && (
+            <p className="abyss-error" role="note">
+              属性超过 99：
+              {catalog.statKeys
+                .filter((k) => card.stats[k] > 99)
+                .map((k) => `${catalog.statNames[k]} ${card.stats[k]}`)
+                .join("、")}
+              。请确认本剧本是否允许。
+            </p>
+          )}
+          {card.importAudit && (
+            <section className="abyss-import-audit" aria-label="导入核对">
+              {manual.length > 0 && (
+                <p className="abyss-error" role="note">
+                  导入时玩家手动补填（不是来自表格）：
+                  {manual
+                    .map(
+                      (f) =>
+                        `${f.label} ${f.value}` +
+                        (f.sheetValue ? `（表格为“${f.sheetValue}”）` : ""),
+                    )
+                    .join("、")}
+                  。
+                </p>
+              )}
+              {computed.length > 0 && (
+                <p className="abyss-muted">
+                  表格未提供、按属性计算：
+                  {computed.map((f) => `${f.label} ${f.value}`).join("、")}。
+                </p>
+              )}
+              <SkillCheckList
+                checks={card.importAudit.skillChecks}
+                title="导入时的技能检查"
+              />
+            </section>
+          )}
           <div className="abyss-attributes review">
-            {catalog.statKeys.map((k) => (
-              <div key={k}>
-                <small>{catalog.statNames[k]}</small>
-                <strong>{card.stats[k]}</strong>
-              </div>
-            ))}
+            {catalog.statKeys.map((k) => {
+              const over = card.stats[k] > 99;
+              const typed = manual.some((f) => f.field === k);
+              return (
+                <div key={k} className={over ? "over-limit" : undefined}>
+                  <small>{catalog.statNames[k]}</small>
+                  <strong>{card.stats[k]}</strong>
+                  {over && <em>超过 99</em>}
+                  {typed && <em className="typed">手动补填</em>}
+                  <p>{statNote(catalog, k, card.stats[k])}</p>
+                </div>
+              );
+            })}
           </div>
           <div className="abyss-sheet-scroll abyss-review-skills">
             <table>

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { api, download, getToken, post } from "../api";
 import { useAuth } from "../Auth";
-import { CocError, CocModal, useCoc } from "./shared";
+import { CocError, CocModal, occupationLabel, useCoc } from "./shared";
 import { CocRules } from "./CocApp";
 import { ResourceEditor } from "./Characters";
 import { GrowthEditor } from "./GrowthEditor";
@@ -409,6 +409,9 @@ export function CocRoom() {
           {room.characters.map((c) => (
             <div className="abyss-panel" key={c.id}>
               <h3>{c.profile.name}</h3>
+              {occupationLabel(c, catalog) && (
+                <small className="abyss-occupation">{occupationLabel(c, catalog)}</small>
+              )}
               <div className="abyss-mini-resources">
                 <span>
                   HP{" "}

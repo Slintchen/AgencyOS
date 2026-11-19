@@ -31,8 +31,9 @@ const stats = {
   EDU: 50,
 };
 test("CoC7：114份职业模板无未知技能，固定、组选项与自由名额合计八项", () => {
-  assert.equal(occupationTemplates.length, 114);
-  for (const t of occupationTemplates) {
+  const core = occupationTemplates.filter((t) => Number(t.occupationId.slice(4)) <= 115);
+  assert.equal(core.length, 114);
+  for (const t of core) {
     assert.equal(
       t.fixed.length + t.choices.reduce((n, g) => n + g.count, 0) + t.free,
       8,
@@ -46,6 +47,37 @@ test("CoC7：114份职业模板无未知技能，固定、组选项与自由名�
         t.occupationId + ":" + r.label,
       );
   }
+});
+test("CoC7：扩展职业按序号编号，标明出处，模板至多八项且可直接建卡", () => {
+  const extended = cocCatalog.occupations.filter((o) => Number(o.id.slice(4)) > 115);
+  assert.equal(extended.length, 252);
+  assert.deepEqual(
+    extended.map((o) => Number(o.id.slice(4))),
+    Array.from({ length: 252 }, (_, i) => 116 + i),
+  );
+  for (const o of extended) {
+    assert.ok("book" in o && o.book, o.id);
+    const t = occupationTemplate(o.id);
+    assert.match(t.source, /^COC\.XLSX\.(18111|LUO10)\.职业列表\.G\d+$/);
+    assert.ok(t.fixed.length + t.choices.reduce((n, g) => n + g.count, 0) + t.free <= 8, o.id);
+    assert.equal(new Set(t.fixed.map((r) => r.id)).size, t.fixed.length, o.id);
+    for (const g of t.choices) assert.ok(g.count <= g.options.length, o.id + ":" + g.label);
+    for (const r of [...t.fixed, ...t.choices.flatMap((g) => g.options)])
+      assert.ok(cocCatalog.skills.some((s) => s.id === r.id), o.id + ":" + r.label);
+    const p = applyOccupationDefaults(profile(o.id));
+    assert.doesNotThrow(() => validateAllocation(p, stats), o.id);
+  }
+  const priestess = cocCatalog.occupations.find((o) => o.id === "occ-160")!;
+  assert.deepEqual(
+    [priestess.name, priestess.credit, priestess.formula, "book" in priestess && priestess.book, "kpConsent" in priestess && priestess.kpConsent],
+    ["神职人员(神官,巫女)", "20-60", "教育×4", "《日本秘史》", true],
+  );
+  assert.deepEqual(
+    occupationTemplate("occ-160").fixed.map((r) => r.label),
+    ["技艺（书法）", "技艺（任一）", "图书馆使用", "神秘学", "学问（神道教）", "心理学"],
+  );
+  const luo = cocCatalog.occupations.find((o) => o.id === "occ-231")!;
+  assert.deepEqual([luo.name, "book" in luo && luo.book, "kpConsent" in luo], ["AI伦理审计师", "洛版 v10 扩展职业", false]);
 });
 test("CoC7：会计师自动固定六项且仅能额外选择两项，不能替换固定本职", () => {
   const p = applyOccupationDefaults(profile());

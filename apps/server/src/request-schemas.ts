@@ -7,6 +7,13 @@ import {registerSchema,loginSchema,missionSchema,missionPatchSchema,characterPat
 import {profileSchema,statsSchema,statKeys,text} from './coc7/rules.js';
 import {npcInput} from './coc7/npc.js';
 import {cardRollSchema} from './coc7/card-roll.js';
+// Values a player fills in for an imported sheet; only fields the preview lists in `missing`. null clears.
+// Each field's own range (ImportField.min/max) is checked by the handler so the error names the field.
+const fillInt=z.number().int().min(0).max(999).nullable().optional();
+const importValues=z.object({
+  ...Object.fromEntries([...statKeys,'age','luck','hp','mp','san'].map(k=>[k,fillInt])) as Record<(typeof statKeys)[number]|'age'|'luck'|'hp'|'mp'|'san',typeof fillInt>,
+  occupationId:z.string().max(50).nullable().optional(),
+}).strict();
 const scenarioInput=z
   .object({
     title: text(100).min(1),
@@ -119,11 +126,15 @@ export const requestSchemas={
         stats: statsSchema.optional(),
         profile: profileSchema,
       }),
+"PATCH /coc7/imports/{id}":z
+      .object({ values: importValues })
+      .strict(),
 "POST /coc7/imports/{id}/confirm":z
       .object({
         method: z.enum(["random", "point_buy"]),
         name: text(60).min(1),
         trustDeclaration: z.literal(true),
+        values: importValues.optional(),
       }),
 "PATCH /coc7/characters/{id}":z
       .object({ version: z.number().int(), profile: profileSchema }),
