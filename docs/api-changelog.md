@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 2026-11-20 — Dashboard intermission time fix (compatible)
+
+- `GET /dashboard` now returns the character's `timeBudget` (the intermission time still available to spend) as `character.timeRemaining`, instead of subtracting `timeSpent` from it. Spending time already lowers `timeBudget`, so the old calculation subtracted spent time twice and the dashboard showed too little. The field and contract are unchanged; the value now matches the API documentation, which describes it as the non-negative balance of intermission time available to spend.
+
 ## 1.3.0 — 2026-11-19 — CoC7 multi-template Excel import (additive)
 
 - `POST /coc7/imports` now accepts the 18.11.1 rule blank sheet, CY23 Plus Final and Luo v10 templates, plus any workbook carrying a calculated dice-bot `.st` command, in addition to the v1.9.5 mobile sheet. See the [Excel sheet support list](coc7-xlsx-support.md) (Chinese).

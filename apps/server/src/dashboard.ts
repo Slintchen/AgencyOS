@@ -72,7 +72,7 @@ export async function registerDashboard(app:FastifyInstance,db:Db,catalog:{anoma
       anomalyName:catalog.anomalies.find(a=>a.id===card.anomaly)?.zh??card.anomaly,
       realityName:catalog.realities.find(a=>a.id===card.reality)?.zh??card.reality,
       competencyName:catalog.competencies.find(a=>a.id===card.competency)?.zh??card.competency,
-      timeRemaining:Math.max(0,(card.timeBudget??0)-(card.timeSpent??0)),qaCurrent:qa.reduce((sum,q)=>sum+q.current,0),qaMax:qa.reduce((sum,q)=>sum+q.max,0),
+      timeRemaining:Math.max(0,card.timeBudget??0),qaCurrent:qa.reduce((sum,q)=>sum+q.current,0),qaMax:qa.reduce((sum,q)=>sum+q.max,0),
       needsSetup:!card.anomaly||!card.reality||!card.competency||!qa.some(q=>q.max>0)
     }:null;
     return {data:{role:req.user.role,generatedAt:new Date(),stats,character,mail,announcements,

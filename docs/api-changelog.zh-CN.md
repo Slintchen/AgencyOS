@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 2026-11-20 — 工作台幕间时间修复（兼容）
+
+- `GET /dashboard` 的 `character.timeRemaining` 改为直接返回角色卡的 `timeBudget`（可花的幕间时间余额），不再减去 `timeSpent`。每花一次幕间时间都会同时扣减 `timeBudget`，旧算法把已花时间重复扣减，工作台显示的余额偏少。字段与契约不变，与 API 文档中“非负的可花幕间时间余额”的说明一致。
+
 ## 1.3.0 — 2026-11-19 — CoC7 多模板 Excel 人物卡导入（兼容新增）
 
 - `POST /coc7/imports` 除 v1.9.5 移动端表格外，新增支持 COC七版规则空白卡 18.11.1、CY23 Plus Final、洛版 v10，以及其他带已计算 `.st` 骰娘指令的表格。读取规则与限制见 [Excel 人物卡支持列表](coc7-xlsx-support.md)。
