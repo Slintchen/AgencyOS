@@ -2,6 +2,14 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.4.0 — 2026-11-20 — Mail and announcement notifications (additive)
+
+- New capability `notifications.feed-v1`. Each new mail creates one notification per recipient, and each new announcement one per user who had an account when it was published. The sender or author is never notified. Replaying a send or publish with the same operationId does not create duplicates.
+- New endpoints: `GET /notifications/pending` returns the caller's notifications not yet shown, oldest first (`limit` 1–50, `{items,total}`). `POST /notifications/delivered` takes `{ids}` and reports them shown; it only affects the caller's own notifications, is idempotent, and returns `{delivered}`. The new `Notification` schema has id, kind (`mail`|`announcement`), sourceId, title, actor, level and createdAt, and no message body.
+- New Socket.IO server event `notification:created(Notification)`, sent only to the recipient's own connections, which join automatically on connect. Delivery is at most once: fetch the pending list after every connect and de-duplicate by id.
+- Marking a notification shown does not mark mail read or acknowledge an important announcement. Older clients are unaffected and can ignore the new event and endpoints.
+- Web: new mail and announcements pop up as red toasts in the bottom-right corner; clicking one opens that mail or announcement. On sign-in, notifications that arrived while offline pop up in order.
+
 ## 2026-11-20 — Dashboard intermission time fix (compatible)
 
 - `GET /dashboard` now returns the character's `timeBudget` (the intermission time still available to spend) as `character.timeRemaining`, instead of subtracting `timeSpent` from it. Spending time already lowers `timeBudget`, so the old calculation subtracted spent time twice and the dashboard showed too little. The field and contract are unchanged; the value now matches the API documentation, which describes it as the non-negative balance of intermission time available to spend.

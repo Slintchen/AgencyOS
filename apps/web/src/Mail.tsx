@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Mail, Send, RefreshCw, ArrowLeft, ArrowRight, PenLine, Reply } from 'lucide-react';
 import { api, post, patch, dateTime } from './api';
 import { Empty, Modal, Notice, useAuth } from './App';
+import { onNotification } from './Notifications';
 
 type Contact={id:string;displayName:string;role:'player'|'gm'};
 type Letter={id:string;sender:Contact;recipients:Contact[];audience:'selected'|'all';subject:string;body?:string;createdAt:string;isRead:boolean};
@@ -21,6 +22,7 @@ export function InternalMail(){
   useEffect(()=>{let live=true;api<Contact[]>('/mail/contacts').then(v=>{if(live){setContacts(v);setContactsError('');}}).catch(e=>{if(live)setContactsError(e.message);});return()=>{live=false;};},[refresh]);
   useEffect(()=>{let live=true;setError('');api<Mailbox>(`/mail?box=${box}&offset=${offset}&limit=20`).then(v=>{if(live)setList(v);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[box,offset,refresh]);
   useEffect(()=>{const timer=setInterval(()=>{if(document.visibilityState==='visible')setRefresh(n=>n+1);},30000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>onNotification('mail',()=>setRefresh(n=>n+1)),[]);
   useEffect(()=>{setDetail(null);setDetailError('');if(!selected)return;let live=true;
     (box==='inbox'?patch<Letter>(`/mail/${selected}/read`,{}):api<Letter>(`/mail/${selected}`)).then(v=>{if(live){setDetail(v);setRefresh(n=>n+1);}}).catch(e=>{if(live)setDetailError(e.message);});return()=>{live=false;};
   },[selected,box]);

@@ -10,7 +10,7 @@ The native Windows client is maintained in **[triangle-agency-client-winui](http
 
 ## Features
 
-- Corporate homepage, onboarding, separate GM login, dashboards, internal mail, announcements and permission-filtered archives.
+- Corporate homepage, onboarding, separate GM login, dashboards, internal mail, announcements and permission-filtered archives. New mail and announcements pop up as notifications, including those that arrived while you were offline.
 - Triangle Agency: one character per player, ARC abilities, QA, portraits, work/life tracks, document unlocks and GM grants; mission recruitment, room chat, server dice, individual reports and GM settlement.
 - Face the Abyss: multiple investigators, five attribute sets, point-buy scenarios, XLSX import, occupation templates, assets, inventory and mandatory card review before opening.
 - CoC investigations: private NPCs and local OCR, percentile dice, growth, state announcements, private conversations and private rolls, exports, selectable Keeper narration and NetEase API Enhanced BGM.

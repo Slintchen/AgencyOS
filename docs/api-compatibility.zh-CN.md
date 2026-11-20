@@ -28,7 +28,7 @@
 
 409 先重读并核对。结果未知时保留原始请求和操作 UUID；只有明示幂等的操作才能自动用完全相同内容重试。公开聊天和掷骰不普遍支持操作编号，不得对所有 POST 自动重试，否则可能重复消息或重骰。429 退避，413 缩小文件。
 
-三角机构使用 Socket.IO v4 客户端（Socket.IO 协议 5、Engine.IO 4），根命名空间 `/`，路径 `/socket.io`，握手 `auth:{token}`。普通 WebSocket 不兼容。`room:join({roomId}, ack)` 回 `{ok,error?}`；`room:leave({roomId})` 没有业务确认。事件为 `message:created`、`message:updated` 和公开的 `mission:updated`。系统消息 ID 可能不是 UUID，应视作不透明字符串；TA 分页游标原样传回，不自行解析。
+三角机构使用 Socket.IO v4 客户端（Socket.IO 协议 5、Engine.IO 4），根命名空间 `/`，路径 `/socket.io`，握手 `auth:{token}`。普通 WebSocket 不兼容。`room:join({roomId}, ack)` 回 `{ok,error?}`；`room:leave({roomId})` 没有业务确认。事件为 `message:created`、`message:updated`、公开的 `mission:updated`，以及只发给本人连接的 `notification:created`（能力 `notifications.feed-v1`）。系统消息 ID 可能不是 UUID，应视作不透明字符串；TA 分页游标原样传回，不自行解析。
 
 断线后携带当前令牌重连、重新入房、读取有权访问的房间与 REST 历史，按消息 ID 合并；QA 修改次数较多的版本优先，不能让晚到的旧 HTTP 响应覆盖新结果。广播可能丢失或重复，不是持久投递凭证。原始骰面必须保留。会话失效／退出后断开连接并清理私有待处理状态。
 

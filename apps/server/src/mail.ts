@@ -3,6 +3,7 @@ import type { Db, Filter } from 'mongodb';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ApiError, type UserDoc } from './domain.js';
+import type { Notify } from './notifications.js';
 
 export const sendMailSchema=z.object({
   operationId:z.string().uuid(), audience:z.enum(['selected','all']).default('selected'),
@@ -12,7 +13,7 @@ export const sendMailSchema=z.object({
 type Contact={id:string;displayName:string;role:'player'|'gm'};
 type MailDoc={_id:string;sender:Contact;recipients:Contact[];recipientIds:string[];audience:'selected'|'all';subject:string;body:string;createdAt:Date;readBy:string[];operationId:string;requestHash:string};
 
-export async function registerMail(app:FastifyInstance,db:Db){
+export async function registerMail(app:FastifyInstance,db:Db,notify:Notify){
   const mails=db.collection<MailDoc>('internalMail');
   const users=db.collection<UserDoc>('users');
   await Promise.all([
@@ -37,12 +38,15 @@ export async function registerMail(app:FastifyInstance,db:Db){
     if(body.audience==='selected'&&(!ids.length||(req.user.role==='player'&&ids.length!==1)))throw new ApiError(400,'INVALID_RECIPIENTS','请指定收件人；员工每封邮件只能选择一位收件人。');
     const requestHash=createHash('sha256').update(JSON.stringify({audience:body.audience,ids,subject:body.subject,body:body.body})).digest('hex');
     const prior=()=>mails.findOne({'sender.id':req.user.id,operationId:body.operationId});
-    const retry=(m:MailDoc)=>{if(m.requestHash!==requestHash)throw new ApiError(409,'MAIL_OPERATION_CONFLICT','发送请求已用于另一封邮件，请重新撰写。');return{data:view(m,req.user.id,true)};};
+    // Notifying again on a replay is idempotent and repairs a send interrupted before notifying.
+    const announce=(m:MailDoc)=>notify({kind:'mail',sourceId:m._id,title:m.subject,actor:{id:m.sender.id,displayName:m.sender.displayName},createdAt:m.createdAt},m.recipientIds);
+    const retry=async(m:MailDoc)=>{if(m.requestHash!==requestHash)throw new ApiError(409,'MAIL_OPERATION_CONFLICT','发送请求已用于另一封邮件，请重新撰写。');await announce(m);return{data:view(m,req.user.id,true)};};
     const existing=await prior();if(existing)return retry(existing);
     const recipients=(await users.find(body.audience==='all'?{role:'player'}:{_id:{$in:ids}}).sort({_id:1}).toArray()).map(contact);
     if(!recipients.length||body.audience==='selected'&&recipients.length!==ids.length)throw new ApiError(400,'INVALID_RECIPIENTS','收件人不存在，或尚无可接收邮件的员工。');
     const mail:MailDoc={_id:randomUUID(),sender:{id:req.user.id,displayName:req.user.displayName,role:req.user.role},recipients,recipientIds:recipients.map(r=>r.id),audience:body.audience,subject:body.subject,body:body.body,createdAt:new Date(),readBy:[],operationId:body.operationId,requestHash};
     try{await mails.insertOne(mail);}catch(error){const saved=await prior();if(saved)return retry(saved);throw error;}
+    await announce(mail);
     return reply.code(201).send({data:view(mail,req.user.id,true)});
   });
   app.get('/api/v1/mail/:id',async req=>{

@@ -2,6 +2,14 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.4.0 — 2026-11-20 — 新邮件与公告通知（兼容新增）
+
+- 新能力 `notifications.feed-v1`：新邮件为每位收件人、新公告为发布时已有账号的每位用户生成一条通知，发件人或发布者本人除外。以相同 operationId 重试发送或发布时，不会重复生成通知。
+- 新接口 `GET /notifications/pending`（本人尚未展示的通知，按时间从早到晚，`limit` 1–50，返回 `{items,total}`）和 `POST /notifications/delivered`（`{ids}`，报告已展示，只影响本人，重复报告幂等，返回 `{delivered}`）。新结构 `Notification`：id、kind（`mail`｜`announcement`）、sourceId、title、actor、level、createdAt，不含正文。
+- 新 Socket.IO 服务端事件 `notification:created(Notification)`，只发给收件人自己的连接，连接后自动加入，客户端无需发送事件。推送最多一次；客户端应在每次连接后读取待展示通知并按 id 去重。
+- 标记通知不会改变邮件已读状态或重要公告确认。旧客户端不受影响，可忽略新事件和新接口。
+- Web 端：新邮件和公告会在右下角弹出红色提示，点击打开对应的邮件或公告；上线时按顺序弹出离线期间积压的通知。
+
 ## 2026-11-20 — 工作台幕间时间修复（兼容）
 
 - `GET /dashboard` 的 `character.timeRemaining` 改为直接返回角色卡的 `timeBudget`（可花的幕间时间余额），不再减去 `timeSpent`。每花一次幕间时间都会同时扣减 `timeBudget`，旧算法把已花时间重复扣减，工作台显示的余额偏少。字段与契约不变，与 API 文档中“非负的可花幕间时间余额”的说明一致。

@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { Megaphone, Pin, Plus, RefreshCw, ArrowLeft, ArrowRight } from 'lucide-react';
 import { api, dateTime, post } from './api';
 import { Empty, Modal, Notice, useAuth } from './App';
+import { onNotification } from './Notifications';
 
 type Announcement={id:string;title:string;content:string;level:'important'|'normal';author:{id:string;displayName:string};createdAt:string};
 type Page={items:Announcement[];total:number};
@@ -13,6 +14,7 @@ export function Announcements(){
   const [compose,setCompose]=useState(false);const [busy,setBusy]=useState(false);const [sendError,setSendError]=useState('');const [title,setTitle]=useState('');const [content,setContent]=useState('');const [level,setLevel]=useState<'important'|'normal'>('normal');
   const operation=useRef(crypto.randomUUID());const fingerprint=useRef('');
   useEffect(()=>{let live=true;setError('');api<Page>(`/announcements?offset=${offset}&limit=20`).then(v=>{if(live)setPage(v);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[offset,refresh]);
+  useEffect(()=>onNotification('announcement',()=>setRefresh(n=>n+1)),[]);
   useEffect(()=>{const key=location.key+location.hash;if(!page||!location.hash.startsWith('#announcement-')||scrolled.current===key)return;const card=document.getElementById(location.hash.slice(1));if(card){card.scrollIntoView({block:'center'});scrolled.current=key;}},[page,location.key,location.hash]);
   async function publish(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setSendError('');const body={title,content,level};const current=JSON.stringify(body);if(current!==fingerprint.current){fingerprint.current=current;operation.current=crypto.randomUUID();}
     try{await post('/announcements',{...body,operationId:operation.current});setCompose(false);setOffset(0);setRefresh(n=>n+1);}catch(e){setSendError((e as Error).message);}finally{setBusy(false);}
@@ -29,6 +31,7 @@ export function ImportantAnnouncementReminder(){
   const [items,setItems]=useState<Announcement[]>([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const dialog=useRef<HTMLDialogElement>(null);const live=useRef(false);const sending=useRef(false);const generation=useRef(0);
   const load=useCallback(async()=>{if(sending.current)return;const request=++generation.current;try{const result=await api<{items:Announcement[]}>('/announcements/pending');if(live.current&&request===generation.current){setItems(result.items);setError('');}}catch(e){if(live.current&&request===generation.current)setError((e as Error).message);}},[]);
   useEffect(()=>{live.current=true;void load();const timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},30000);const focus=()=>void load();window.addEventListener('focus',focus);return()=>{live.current=false;generation.current++;clearInterval(timer);window.removeEventListener('focus',focus);};},[load]);
+  useEffect(()=>onNotification('announcement',n=>{if(n.level==='important')void load();}),[load]);
   const current=items[0];
   useEffect(()=>{if(current&&!dialog.current?.open)dialog.current?.showModal();else if(!current)dialog.current?.close();},[current?.id]);
   async function acknowledge(){if(!current||sending.current)return;sending.current=true;generation.current++;setBusy(true);setError('');try{await post(`/announcements/${current.id}/acknowledge`);if(live.current)setItems(v=>v.filter(n=>n.id!==current.id));}catch(e){if(live.current)setError((e as Error).message);}finally{sending.current=false;if(live.current)setBusy(false);void load();}}

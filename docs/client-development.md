@@ -116,6 +116,7 @@ socket.on('connect', () => {
 socket.on('message:created', mergeById);
 socket.on('message:updated', replaceWithNewRevision);
 socket.on('mission:updated', refetchPermittedMission);
+socket.on('notification:created', showNotificationOnce); // also GET /notifications/pending after every connect
 // On leaving: socket.emit('room:leave', { roomId }); socket.disconnect();
 ```
 

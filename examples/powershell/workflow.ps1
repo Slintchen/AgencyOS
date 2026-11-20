@@ -41,6 +41,14 @@ try{
   $jsonExport=Invoke-AgencyRequest $player GET "$r/export?format=json"
   Assert-Agency ($jsonExport.mission.id -eq $mission.id -and $jsonExport.messages.Count -gt 0) 'TA JSON file export shape failed'
   $checks.Add('triangle: chat, server dice, end, report, review, settlement and file export')
+  $letter=Invoke-AgencyRequest $gm POST '/mail' @{operationId=[Guid]::NewGuid().ToString();recipientIds=@($playerId);subject='跨语言通知验证';body='独立客户端读取通知'}
+  $pending=Invoke-AgencyRequest $player GET '/notifications/pending'
+  $note=@($pending.items|Where-Object{$_.kind -eq 'mail' -and $_.sourceId -eq $letter.id})
+  Assert-Agency ($note.Count -eq 1 -and $note[0].title -eq '跨语言通知验证') 'Mail notification missing'
+  $shown=Invoke-AgencyRequest $player POST '/notifications/delivered' @{ids=@($note[0].id)}
+  Assert-Agency ($shown.delivered -eq 1) 'Notification delivery report failed'
+  Assert-Agency (@((Invoke-AgencyRequest $player GET '/notifications/pending').items|Where-Object{$_.id -eq $note[0].id}).Count -eq 0) 'Shown notification still pending'
+  $checks.Add('notifications: mail notification pending, delivery report')
   $catalog=Invoke-AgencyRequest $player GET '/coc7/catalog'
   $batch=Invoke-AgencyRequest $player POST '/coc7/generation-batches' @{}
   Assert-Agency ($batch.sets.Count -eq 5) 'Five sets missing'

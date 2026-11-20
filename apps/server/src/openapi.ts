@@ -2,6 +2,7 @@ import {completeContract} from './contract.js';
 import { z } from 'zod';
 import { sendMailSchema } from './mail.js';
 import { announcementSchema } from './announcements.js';
+import { notificationDeliveredSchema } from './notifications.js';
 import { registerSchema,loginSchema,missionSchema,missionPatchSchema,characterPatchSchema,reportSchema,finalizeSchema,qualityIds,adjustRollSchema,rollSchema } from './domain.js';
 
 const jsonSchema=(schema:z.ZodType)=>z.toJSONSchema(schema,{io:'input',unrepresentable:'any'});
@@ -90,6 +91,8 @@ const entries:Entry[]=[
   {path:'/mail',method:'post',summary:'发送内部邮件；全体员工群发仅限 GM，operationId 防止重试重复发送',schema:sendMailSchema},
   {path:'/mail/{id}',method:'get',summary:'仅发件人与收件人可以读取邮件；GM 无旁观权限'},
   {path:'/mail/{id}/read',method:'patch',summary:'当前收件人标为已读，互不影响'},
+  {path:'/notifications/pending',method:'get',summary:'本人尚未展示的新邮件与公告通知，按发生时间从早到晚，供上线后依次提示',parameters:[{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:50}}]},
+  {path:'/notifications/delivered',method:'post',summary:'报告通知已向本人展示；只影响本人的通知，重复报告幂等',schema:notificationDeliveredSchema},
   {path:'/auth/logout',method:'post',summary:'撤销当前会话并断开实时连接'},
   {path:'/characters/me',method:'get',summary:'读取当前玩家唯一角色卡'},
   {path:'/characters/me',method:'patch',summary:'更新当前玩家角色卡；保留总经理字段，version CAS',schema:characterPatchSchema},
@@ -136,5 +139,5 @@ for(const entry of entries){
 export const openapi=completeContract({
   openapi:'3.1.0',info:{title:'三角机构 AgencyOS API',version:'0.1.0',description:'三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。'},servers:[{url:'/api/v1'}],
   components:{securitySchemes:{bearerAuth:{type:'http',scheme:'bearer',description:'登录取得的 opaque token，仅哈希存于数据库。'}},schemas:{SuccessEnvelope:{type:'object',required:['data'],properties:{data:{}}},ErrorEnvelope:{type:'object',required:['error'],properties:{error:{type:'object',required:['code','message'],properties:{code:{type:'string'},message:{type:'string'},details:{type:'array',items:{type:'object'}}}}}}},responses:{Error:{description:'请求、认证、权限或状态冲突错误',content:{'application/json':{schema:{$ref:'#/components/schemas/ErrorEnvelope'}}}}}},paths,
-  'x-socket-io':{path:'/socket.io',authentication:'auth: { token }',clientEvents:{'room:join':'{roomId}, ack -> {ok,error?}','room:leave':'{roomId}'},serverEvents:{'message:created':'Message','message:updated':'Message with committed QA adjustments','mission:updated':'Mission; no GM notes or personal reports'}}
+  'x-socket-io':{path:'/socket.io',authentication:'auth: { token }',clientEvents:{'room:join':'{roomId}, ack -> {ok,error?}','room:leave':'{roomId}'},serverEvents:{'message:created':'Message','message:updated':'Message with committed QA adjustments','mission:updated':'Mission; no GM notes or personal reports','notification:created':'Notification; only to the recipient\'s own connections'}}
 });

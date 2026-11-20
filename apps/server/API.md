@@ -108,6 +108,21 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 同一发件人的 operationId 和相同内容重试，返回同一封邮件；内容不同返回 409。发送接口每 IP 限 20 次／分钟。邮件正文按纯文本展示；GM 无权查看自己未参与的玩家私人邮件。未授权读取返回 404。
 
+## 新消息通知
+
+能力 `notifications.feed-v1`。每封新邮件为每位收件人生成一条通知；每条新公告为发布时已有账号的每位用户生成一条。发件人或发布者本人不会收到。邮件或公告以相同 operationId 重试时，不会重复生成或重复推送通知。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/notifications/pending?limit=50` | 本人尚未展示的通知，按发生时间从早到晚（同时刻按 ID）；limit 为 1–50，返回 `{items,total}` |
+| POST | `/notifications/delivered` | 报告已向本人展示的通知：`{ids:[UUID]}`，1–50 个；返回 `{delivered}`，即本次新标记的数量 |
+
+通知字段为 `{id,kind,sourceId,title,actor:{id,displayName},level,createdAt}`。`kind` 为 `mail` 或 `announcement`；`sourceId` 是邮件或公告 ID；`title` 是邮件主题或公告标题；`level` 对公告为 `important`／`normal`，对邮件为 `null`。不含邮件正文、公告正文或其他收件人。
+
+只能标记本人的通知，别人的 ID 和重复报告都不会出错，只是不计入 `delivered`。未展示的通知一直保留；已展示的通知保留 90 天后自动清理。标记通知不会把邮件设为已读，也不会确认重要公告。
+
+在线时，服务端通过 Socket.IO 事件 `notification:created(Notification)` 只推送到该用户自己的连接，连接建立后自动加入，无需发送事件。推送最多一次，不代表已经展示。客户端应在每次连接（含重连）后读取 `/notifications/pending`，与推送按 `id` 合并去重，真正展示后再报告 `delivered`，这样离线期间积压的通知可以在上线时按顺序显示。Web 端在页面可见时依次弹出提示，同时最多显示三条，每条最多停留五秒。
+
 ## 角色卡
 
 注册创建唯一玩家档案；`ownerId` 数据库唯一索引保证一人一张。重试读取可补齐注册中断时的空卡。GM 不自动创建玩家卡。
@@ -216,7 +231,7 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 媒体：`POST /media?purpose=portrait` 或 `?purpose=chat&roomId=<id>`，multipart 的文件字段名 `file`。GM 代上传立绘可加 `ownerId`。仅接受 PNG、JPEG、WebP、GIF，最大 8MB，校验文件签名字节并拒绝 SVG。返回 `{id,mimeType,size,url}`。读取 `GET /media/:id` 必须 Bearer 鉴权；图片响应 `private,no-store`，不会生成未鉴权静态路径。
 
-Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（公开任务视图，省略混沌池总额和结束快照）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。
+Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（公开任务视图，省略混沌池总额和结束快照），以及只发给本人的 `notification:created(Notification)`（见[新消息通知](#新消息通知)）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。
 
 ## 工作台聚合
 

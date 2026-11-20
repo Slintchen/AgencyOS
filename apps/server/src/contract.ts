@@ -17,6 +17,8 @@ function output(path:string,method:string):Schema {
   if(path==='/mail')return method==='GET'?page(ref('Mail'),{unreadCount:int}):ref('Mail');if(path.startsWith('/mail/'))return ref('Mail');
   if(path==='/announcements')return method==='GET'?page(ref('Announcement')):ref('Announcement');
   if(path==='/announcements/pending')return obj({items:arr(ref('Announcement'))},['items']);
+  if(path==='/notifications/pending')return obj({items:arr(ref('Notification')),total:int},['items','total']);
+  if(path==='/notifications/delivered')return obj({delivered:int},['delivered']);
   if(path.endsWith('/acknowledge'))return obj({acknowledged:bool,announcementId:str},['acknowledged','announcementId']);
   if(path==='/archives'||path==='/archives/search')return page(ref('ArchivePreview'),{categories:arr(obj({id:str,label:str})),source:ref('JsonValue'),query:str});
   if(path==='/archives/{id}')return ref('Archive');
@@ -96,7 +98,7 @@ export function completeContract(document:any){
     if(cursor)op.parameters=[...(op.parameters??[]),{name:'before',in:'query',schema:{type:'string',format:'uuid'},description:'Oldest visible message ID; not a timestamp. Fixed page size 100.'}];
     if(path.endsWith('/images')&&method==='post')op.parameters=[...(op.parameters??[]),{name:'presentation',in:'query',schema:{type:'string',enum:['bubble','narration']}},...(path.startsWith('/coc7/')?[{name:'npcId',in:'query',schema:{type:'string',format:'uuid'}}]:[])];
   }}
-  document['x-socket-io']={path:'/socket.io',namespace:'/',socketIoProtocol:5,engineIoProtocol:4,authentication:{handshake:{auth:{token:'opaque bearer token'}}},clientEvents:{'room:join':{payload:obj({roomId:str},['roomId']),ack:obj({ok:bool,error:str},['ok'])},'room:leave':{payload:obj({roomId:str},['roomId'])}},serverEvents:{'message:created':ref('Message'),'message:updated':ref('Message'),'mission:updated':ref('Mission')},recovery:'Reconnect, re-authenticate, rejoin, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. CoC uses REST polling instead.'};
+  document['x-socket-io']={path:'/socket.io',namespace:'/',socketIoProtocol:5,engineIoProtocol:4,authentication:{handshake:{auth:{token:'opaque bearer token'}}},clientEvents:{'room:join':{payload:obj({roomId:str},['roomId']),ack:obj({ok:bool,error:str},['ok'])},'room:leave':{payload:obj({roomId:str},['roomId'])}},serverEvents:{'message:created':ref('Message'),'message:updated':ref('Message'),'mission:updated':ref('Mission'),'notification:created':ref('Notification')},recovery:'Reconnect, re-authenticate, rejoin, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. CoC uses REST polling instead. notification:created goes only to the recipient\'s own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered.'};
   document['x-compatibility']={contractVersion:protocolInfo.contractVersion,policy:'docs/api-compatibility.md',unknownResponseFields:'ignore',unknownEnumValues:'show as unknown and disable unsupported action',clientSpecificBusinessRoutes:false};
   function stable(value:any):any{if(Array.isArray(value))return value.map(stable);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([k,v])=>!(k==='default'&&typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(v))).map(([k,v])=>[k,stable(v)]));return value;}
   return stable(document);

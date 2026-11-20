@@ -15,6 +15,7 @@ import { finished } from 'node:stream/promises';
 import { z, ZodError } from 'zod';
 import { openapi } from './openapi.js';
 import { registerMail } from './mail.js';
+import { registerNotifications, userRoom } from './notifications.js';
 import { registerAnnouncements } from './announcements.js';
 import { registerDashboard } from './dashboard.js';
 import { registerArchives, type ArchiveData } from './archives.js';
@@ -178,8 +179,9 @@ export async function buildApp(options:AppOptions={}) {
     if(user.role==='player')await ensureCard(publicUser(user));return{data:await sessionFor(user)};
   });
   app.get('/api/v1/auth/me',async req=>({data:req.user}));
-  await registerMail(app,db);
-  await registerAnnouncements(app,db);
+  const notify=await registerNotifications(app,db,io);
+  await registerMail(app,db,notify);
+  await registerAnnouncements(app,db,notify);
   await registerDashboard(app,db,initialAbilities.catalog);
   await ruleDocuments.registerRoutes(app,ensureCard);
   await registerArchives(app,async user=>ruleDocuments.getUnlockedCodes(await ensureCard(user)),options.archiveData);
@@ -424,7 +426,7 @@ export async function buildApp(options:AppOptions={}) {
   app.get('/api/v1/media/:id',async(req,reply)=>{const image=await media.findOne({_id:params(req).id});if(!image)throw new ApiError(404,'MEDIA_NOT_FOUND','未找到图片。');if(req.user.role!=='gm'&&image.ownerId!==req.user.id){if(image.purpose!=='chat'||!image.roomId)throw new ApiError(403,'MEDIA_FORBIDDEN','无权读取此立绘。');await roomAccess(image.roomId,req.user);}reply.type(image.mimeType).header('Content-Length',image.size).header('X-Content-Type-Options','nosniff').header('Cache-Control','private, no-store').header('Vary','Authorization');return reply.send(bucket.openDownloadStream(image.fileId));});
 
   io.use(async(socket,next)=>{try{const token=typeof socket.handshake.auth.token==='string'?socket.handshake.auth.token:undefined;const auth=await authenticate(token);socket.data.user=auth.user;socket.data.sessionId=auth.session._id;const timeout=setTimeout(()=>socket.disconnect(true),Math.max(1,auth.session.expiresAt.getTime()-Date.now()));timeout.unref();socket.once('disconnect',()=>clearTimeout(timeout));next();}catch{next(new Error('UNAUTHENTICATED'));}});
-  io.on('connection',socket=>{socket.on('room:join',async(payload:unknown,ack?:unknown)=>{const respond=typeof ack==='function'?ack:()=>{};try{const {roomId}=z.object({roomId:z.string().uuid()}).parse(payload);const session=await sessions.findOne({_id:socket.data.sessionId,expiresAt:{$gt:new Date()}});if(!session)throw new ApiError(401,'SESSION_EXPIRED','登录已失效。');await roomAccess(roomId,socket.data.user);await socket.join(`room:${roomId}`);respond({ok:true});}catch(error){respond({ok:false,error:error instanceof ApiError?error.code:'INVALID_ROOM'});}});socket.on('room:leave',async(payload:unknown)=>{const body=z.object({roomId:z.string().uuid()}).safeParse(payload);if(body.success)await socket.leave(`room:${body.data.roomId}`);});});
+  io.on('connection',socket=>{void socket.join(userRoom(socket.data.user.id));socket.on('room:join',async(payload:unknown,ack?:unknown)=>{const respond=typeof ack==='function'?ack:()=>{};try{const {roomId}=z.object({roomId:z.string().uuid()}).parse(payload);const session=await sessions.findOne({_id:socket.data.sessionId,expiresAt:{$gt:new Date()}});if(!session)throw new ApiError(401,'SESSION_EXPIRED','登录已失效。');await roomAccess(roomId,socket.data.user);await socket.join(`room:${roomId}`);respond({ok:true});}catch(error){respond({ok:false,error:error instanceof ApiError?error.code:'INVALID_ROOM'});}});socket.on('room:leave',async(payload:unknown)=>{const body=z.object({roomId:z.string().uuid()}).safeParse(payload);if(body.success)await socket.leave(`room:${body.data.roomId}`);});});
   app.addHook('onClose',async()=>{await new Promise<void>(resolve=>io.close(()=>resolve()));await client.close();});
   return {app,client,db,io};
 }
