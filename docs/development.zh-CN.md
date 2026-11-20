@@ -106,7 +106,7 @@ git diff --check
 
 ## 生产打包与运行
 
-`npm run build` 输出 `apps/server/dist` 和 `apps/web/dist`。用 `npm run start:server` 运行API；HTTPS反向代理服务Web静态文件，支持SPA路由回退、`/api` 转发以及 `/socket.io` 升级。不能把 `vite preview` 当作正式部署方案。
+`npm run build` 输出 `apps/server/dist` 和 `apps/web/dist`。用 `npm run start:server` 运行API；HTTPS反向代理服务Web静态文件，支持SPA路由回退、`/api` 转发以及 `/socket.io` 升级。不能把 `vite preview` 当作正式部署方案。简易部署和完整部署的分步说明见[项目说明](../README.zh-CN.md#部署)。
 
 服务端还需保留相对仓库路径的输入文件：`knowledge-base/data/`、清单指定的TA固定版本Markdown，以及 `sources/yuque-xiaoxia/catalog.json` 和文档快照。启动会校验／导入规则，仅复制 `dist/` 不足以部署。不得把这些文件、数据库、`.env` 或服务端代码发布成Web静态资源；第三方文件须保留署名与许可。
 
