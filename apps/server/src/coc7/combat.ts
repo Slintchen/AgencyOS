@@ -63,13 +63,13 @@ export async function registerCombat(app: FastifyInstance, db: Db, access: PlayA
       hp: number | undefined,
       hpMax: number | undefined,
       dbonus = "",
-      dodge = 0,
-      aid = 0,
+      dodge: number,
+      aid: number,
       ownerId = s.keeperId,
-      ws: any[] = [],
+      ws: any[],
       stored: any = {},
-      condition: any = "normal",
-      major = false;
+      condition: any,
+      major: boolean;
     if (m.kind === "investigator") {
       const p = s.participants.find((p) => p.characterId === m.id);
       if (!p) bad("调查员未参加本剧本。");

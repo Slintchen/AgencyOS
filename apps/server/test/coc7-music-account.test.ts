@@ -135,7 +135,7 @@ test("CoC7音乐账户：加密隔离、会员音源、过期处理与安全传�
       assert.equal(redacted.nickname, "网易云账号");
     }
     reflectedNickname = null;
-    let status = data(await request("PUT", "/music/account", "a", { cookie: cookieA }));
+    const status = data(await request("PUT", "/music/account", "a", { cookie: cookieA }));
     assert.equal(status.account.nickname, "会员甲");
     assert.equal(status.account.vipType, 11);
     assert.equal(status.loggedIn, true);

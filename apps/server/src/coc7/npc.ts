@@ -135,7 +135,7 @@ export function parseNpcText(raw: string) {
     } else if (key === "mp") result.mp = value;
     else result[key] = String(value);
   }
-  const db = source.match(/(?:伤害加值|伤害加成|DB)\s*[:=]?\s*([+\-]?\s*\d+(?:\s*[dD]\s*\d+)?)/i);
+  const db = source.match(/(?:伤害加值|伤害加成|DB)\s*[:=]?\s*([+-]?\s*\d+(?:\s*[dD]\s*\d+)?)/i);
   if (db) result.damageBonus = db[1].replace(/\s/g, "");
   const reserved = new Set(
     Object.values(aliases)
