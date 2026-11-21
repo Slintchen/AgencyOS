@@ -7,13 +7,7 @@
 // Only cached formula results are read; nothing in the workbook is evaluated.
 import type ExcelJS from "exceljs";
 import { ApiError } from "../domain.js";
-import {
-  baseSkill,
-  cocCatalog,
-  statKeys,
-  type Profile,
-  type Stats,
-} from "./rules.js";
+import { baseSkill, cocCatalog, statKeys, type Profile, type Stats } from "./rules.js";
 import { blankBackground, blankBackpack, blankWealth } from "./sheet.js";
 import { skillCheck, type SkillCheck } from "./import-check.js";
 import type { RawSheet } from "./import-fill.js";
@@ -64,8 +58,7 @@ export function cellValue(cell: Cell): string | number {
   if (v && typeof v === "object") {
     if (v instanceof Date) return "";
     if ("formula" in v || "sharedFormula" in v || "result" in v) v = v.result;
-    else if (Array.isArray(v.richText))
-      v = v.richText.map((r: any) => r.text).join("");
+    else if (Array.isArray(v.richText)) v = v.richText.map((r: any) => r.text).join("");
     else if ("text" in v) v = v.text;
   }
   if (typeof v === "number") return Number.isFinite(v) ? v : "";
@@ -96,8 +89,7 @@ function cells(ws: Sheet, rows: [number, number], cols: [number, number]) {
   ws.eachRow((row, r) => {
     if (r < rows[0] || r > rows[1]) return;
     row.eachCell((cell, c) => {
-      if (c >= cols[0] && c <= cols[1] && cell.master.address === cell.address)
-        out.push(cell);
+      if (c >= cols[0] && c <= cols[1] && cell.master.address === cell.address) out.push(cell);
     });
   });
   return out;
@@ -120,9 +112,7 @@ const families = {
   lore: { re: /^(学问|学识)/, ids: ["right-44"] },
 } as const;
 type Family = keyof typeof families;
-const familyIds = new Set<string>(
-  Object.values(families).flatMap((f) => [...f.ids]),
-);
+const familyIds = new Set<string>(Object.values(families).flatMap((f) => [...f.ids]));
 // Spelling differences between templates, dice bots and the platform catalogue.
 const aliases: Record<string, string> = {
   取悦: "魅惑",
@@ -152,25 +142,13 @@ const norm = (s: string) =>
   compact(s)
     .replace(/[：:①②③④⑤Ωω]/g, "")
     .toLowerCase();
-type Resolved =
-  | { id: string }
-  | { family: Family; specialty: string }
-  | null;
-function resolveSkill(
-  name: string,
-  specialty: string,
-  mode: "table" | "st",
-): Resolved {
+type Resolved = { id: string } | { family: Family; specialty: string } | null;
+function resolveSkill(name: string, specialty: string, mode: "table" | "st"): Resolved {
   const key = norm(name);
   if (mode === "table")
-    for (const [f, spec] of Object.entries(families) as [
-      Family,
-      (typeof families)[Family],
-    ][])
+    for (const [f, spec] of Object.entries(families) as [Family, (typeof families)[Family]][])
       if (spec.re.test(key)) return { family: f, specialty };
-  const target = norm(
-    (mode === "st" && stAliases[key]) || aliases[key] || key,
-  );
+  const target = norm((mode === "st" && stAliases[key]) || aliases[key] || key);
   const def = defs.find((d) => !familyIds.has(d.id) && norm(d.name) === target);
   if (def) return { id: def.id };
   if (mode === "st") {
@@ -180,8 +158,7 @@ function resolveSkill(
         ?.options?.find((o) => o.name === name || o.name.split("/").includes(name));
       if (option) return { family: f, specialty: option.name };
     }
-    if (/^.{1,8}语$/.test(name) && name !== "母语")
-      return { family: "language", specialty: name };
+    if (/^.{1,8}语$/.test(name) && name !== "母语") return { family: "language", specialty: name };
     // A bare family name such as 生存 / 学问 carries no specialty.
     for (const [f, spec] of Object.entries(families) as [Family, (typeof families)[Family]][])
       if (f !== "pilot" && spec.re.test(key) && key.length <= 3)
@@ -198,11 +175,7 @@ type Entry = {
   personal: number;
 };
 /** Map table rows or `.st` values onto catalogue skills, family slots and custom skills. */
-function toProfileSkills(
-  entries: Entry[],
-  stats: Stats,
-  mode: "table" | "st",
-) {
+function toProfileSkills(entries: Entry[], stats: Stats, mode: "table" | "st") {
   const skills: Profile["skills"] = [],
     used = new Set<string>(),
     custom: string[] = [],
@@ -222,7 +195,8 @@ function toProfileSkills(
   for (const e of entries) {
     const r = resolveSkill(e.name, e.specialty, mode),
       invested = e.growth + e.occupation + e.personal;
-    let id: string | undefined, specialty = "";
+    let id: string | undefined,
+      specialty = "";
     if (r && "id" in r) {
       if (used.has(r.id)) {
         if (mode === "table") duplicates.push(e.name);
@@ -257,7 +231,11 @@ function toProfileSkills(
     const def = defs.find((d) => d.id === id);
     skills.push({
       id,
-      name: def?.name ?? compact(e.name).replace(/[：:]$/, "").slice(0, 70),
+      name:
+        def?.name ??
+        compact(e.name)
+          .replace(/[：:]$/, "")
+          .slice(0, 70),
       specialty: def ? specialty : e.specialty.slice(0, 60),
       base,
       growth,
@@ -265,26 +243,65 @@ function toProfileSkills(
       personal: e.personal,
     });
   }
-  if (skills.length > 90)
-    fail("COC_XLSX_SKILL", "表格中的技能超过 90 项，平台无法记录。");
+  if (skills.length > 90) fail("COC_XLSX_SKILL", "表格中的技能超过 90 项，平台无法记录。");
   return { skills, custom, duplicates };
 }
 
 // ---------------------------------------------------------------- .st command
 const statAliases: Record<string, keyof Stats> = {
-  力量: "STR", str: "STR", 敏捷: "DEX", dex: "DEX", 意志: "POW", pow: "POW",
-  体质: "CON", con: "CON", 外貌: "APP", app: "APP", 教育: "EDU", edu: "EDU",
-  知识: "EDU", 体型: "SIZ", siz: "SIZ", 智力: "INT", 灵感: "INT", int: "INT",
+  力量: "STR",
+  str: "STR",
+  敏捷: "DEX",
+  dex: "DEX",
+  意志: "POW",
+  pow: "POW",
+  体质: "CON",
+  con: "CON",
+  外貌: "APP",
+  app: "APP",
+  教育: "EDU",
+  edu: "EDU",
+  知识: "EDU",
+  体型: "SIZ",
+  siz: "SIZ",
+  智力: "INT",
+  灵感: "INT",
+  int: "INT",
 };
 const resourceAliases: Record<string, keyof Resources> = {
-  hp: "hp", 体力: "hp", 生命: "hp", 生命值: "hp", 耐久: "hp",
-  mp: "mp", 魔法: "mp", 魔法值: "mp", 魔力: "mp",
-  san: "san", san值: "san", 理智: "san", 理智值: "san",
-  幸运: "luck", 运气: "luck", luck: "luck",
+  hp: "hp",
+  体力: "hp",
+  生命: "hp",
+  生命值: "hp",
+  耐久: "hp",
+  mp: "mp",
+  魔法: "mp",
+  魔法值: "mp",
+  魔力: "mp",
+  san: "san",
+  san值: "san",
+  理智: "san",
+  理智值: "san",
+  幸运: "luck",
+  运气: "luck",
+  luck: "luck",
 };
 const metaKeys = new Set([
-  "年龄", "age", "时代", "年代", "db", "伤害加值", "体格", "build", "护甲",
-  "mov", "移动", "移动力", "现金", "存款", "资产",
+  "年龄",
+  "age",
+  "时代",
+  "年代",
+  "db",
+  "伤害加值",
+  "体格",
+  "build",
+  "护甲",
+  "mov",
+  "移动",
+  "移动力",
+  "现金",
+  "存款",
+  "资产",
 ]);
 const statWord = Object.keys(statAliases).join("|");
 export function parseSt(raw: string) {
@@ -334,8 +351,7 @@ export function findSt(wb: ExcelJS.Workbook): ParsedSt | null {
   for (const ws of wb.worksheets)
     for (const cell of cells(ws, [1, 3000], [1, 200])) {
       const text = cellValue(cell);
-      if (typeof text !== "string" || !/^\s*[.。]st/i.test(text) || seen.has(text))
-        continue;
+      if (typeof text !== "string" || !/^\s*[.。]st/i.test(text) || seen.has(text)) continue;
       seen.add(text);
       const parsed = parseSt(text);
       const named = Object.keys(parsed.stats).length;
@@ -392,8 +408,7 @@ export function readSkillTable(ws: Sheet): Row[] | null {
         specialty = cellText(m);
         if (specialty) break;
       }
-      const n = (k: string, what: string) =>
-        cellInt(ws.getCell(row, cols[k]), what);
+      const n = (k: string, what: string) => cellInt(ws.getCell(row, cols[k]), what);
       const base = n("base", "初始值") ?? 0,
         growth = n("growth", "成长值") ?? 0,
         occupation = n("occupation", "职业点") ?? 0,
@@ -430,8 +445,7 @@ const identityLabels = {
 } as const;
 const otherLabels = /^(玩家|现时间|属性)$/;
 const isLabel = (t: string) =>
-  otherLabels.test(t) ||
-  Object.values(identityLabels).some((re) => re.test(t));
+  otherLabels.test(t) || Object.values(identityLabels).some((re) => re.test(t));
 function readIdentity(ws: Sheet) {
   const out: Partial<Record<keyof typeof identityLabels, string>> = {};
   for (const cell of cells(ws, [1, 12], [1, 80])) {
@@ -535,8 +549,7 @@ export type TemplateInfo = { id: string; name: string; storyCell?: string };
 function sheetHas(wb: ExcelJS.Workbook, sheet: string, re: RegExp, rows = 600) {
   const ws = wb.getWorksheet(sheet);
   if (!ws) return false;
-  for (const cell of cells(ws, [1, rows], [1, 60]))
-    if (re.test(cellText(cell))) return true;
+  for (const cell of cells(ws, [1, rows], [1, 60])) if (re.test(cellText(cell))) return true;
   return false;
 }
 export function detectTemplate(wb: ExcelJS.Workbook): TemplateInfo {
@@ -557,7 +570,10 @@ export function detectTemplate(wb: ExcelJS.Workbook): TemplateInfo {
  */
 function findOccupation(text: string, index: string, wb: ExcelJS.Workbook) {
   const key = (s: string) =>
-    compact(s).replace(/（/g, "(").replace(/）/g, ")").replace(/[，、]/g, ",");
+    compact(s)
+      .replace(/（/g, "(")
+      .replace(/）/g, ")")
+      .replace(/[，、]/g, ",");
   const bare = (s: string) => key(s).replace(/\(.*?\)/g, "");
   const byName = (name: string) => {
     if (!name) return undefined;
@@ -602,13 +618,9 @@ function findOccupation(text: string, index: string, wb: ExcelJS.Workbook) {
 export function readGenericWorkbook(wb: ExcelJS.Workbook) {
   const template = detectTemplate(wb);
   const sheet =
-    wb.getWorksheet("人物卡") ??
-    wb.worksheets.find((w) => readIdentity(w).name !== undefined);
+    wb.getWorksheet("人物卡") ?? wb.worksheets.find((w) => readIdentity(w).name !== undefined);
   if (!sheet || sheet.rowCount > 3000 || sheet.columnCount > 200)
-    fail(
-      "COC_XLSX_TEMPLATE",
-      "未找到“人物卡”工作表。请使用支持列表中的人物卡模板。",
-    );
+    fail("COC_XLSX_TEMPLATE", "未找到“人物卡”工作表。请使用支持列表中的人物卡模板。");
   const st = findSt(wb);
   if (!st)
     fail(
@@ -619,7 +631,8 @@ export function readGenericWorkbook(wb: ExcelJS.Workbook) {
   const values: RawSheet["values"] = {} as RawSheet["values"],
     invalid: RawSheet["invalid"] = {};
   const take = (key: keyof RawSheet["values"], v: number | undefined, min: number, max: number) => {
-    if (v === undefined || v === 0) values[key] = key === "hp" || key === "mp" || key === "san" ? (v ?? null) : null;
+    if (v === undefined || v === 0)
+      values[key] = key === "hp" || key === "mp" || key === "san" ? (v ?? null) : null;
     else if (v < min || v > max) {
       values[key] = null;
       invalid[key] = String(v);
@@ -661,14 +674,27 @@ export function readGenericWorkbook(wb: ExcelJS.Workbook) {
     const differ = st!.skills
       .map((p) => ({ p, r: resolveSkill(p.key, "", "st") }))
       .filter(({ p, r }) => r && "id" in r && totals.has(r.id) && totals.get(r.id) !== p.value)
-      .map(({ p, r }) => `${p.key}（.st ${p.value}／技能表 ${totals.get((r as { id: string }).id)}）`);
+      .map(
+        ({ p, r }) => `${p.key}（.st ${p.value}／技能表 ${totals.get((r as { id: string }).id)}）`,
+      );
     if (differ.length)
       skillNotes.push(
-        skillCheck("notice", "st_differs", `.st 指令与技能表不一致，已按技能表导入：${differ.slice(0, 4).join("、")}。`),
+        skillCheck(
+          "notice",
+          "st_differs",
+          `.st 指令与技能表不一致，已按技能表导入：${differ.slice(0, 4).join("、")}。`,
+        ),
       );
   } else {
     mapped = toProfileSkills(
-      st!.skills.map((p) => ({ name: p.key, specialty: "", base: p.value, growth: 0, occupation: 0, personal: 0 })),
+      st!.skills.map((p) => ({
+        name: p.key,
+        specialty: "",
+        base: p.value,
+        growth: 0,
+        occupation: 0,
+        personal: 0,
+      })),
       stats,
       "st",
     );
@@ -676,7 +702,11 @@ export function readGenericWorkbook(wb: ExcelJS.Workbook) {
   }
   if (mapped.duplicates.length)
     skillNotes.push(
-      skillCheck("notice", "duplicate", `技能表中重复的技能只导入了第一项：${mapped.duplicates.slice(0, 4).join("、")}。`),
+      skillCheck(
+        "notice",
+        "duplicate",
+        `技能表中重复的技能只导入了第一项：${mapped.duplicates.slice(0, 4).join("、")}。`,
+      ),
     );
 
   const occ = findOccupation(id.occupation ?? "", id.occupationIndex ?? "", wb);
@@ -706,9 +736,7 @@ export function readGenericWorkbook(wb: ExcelJS.Workbook) {
           : ""),
     );
   const backstory =
-    backstoryLabels
-      .map((label, i) => `${label}：${background.rows[i].value}`)
-      .join("\n") +
+    backstoryLabels.map((label, i) => `${label}：${background.rows[i].value}`).join("\n") +
     "\n" +
     background.story;
   const profile = {

@@ -1,4 +1,4 @@
-import {requestSchemas} from '../request-schemas.js';
+import { requestSchemas } from "../request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Binary, type Db, type Document } from "mongodb";
 import { randomUUID } from "node:crypto";
@@ -38,11 +38,7 @@ import { registerProgress } from "./progress.js";
 import { registerBackpack } from "./backpack.js";
 import { applyOccupationDefaults } from "./occupation.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
-import {
-  registerWhispers,
-  whisperExportFilter,
-  whisperExportText,
-} from "./whisper.js";
+import { registerWhispers, whisperExportFilter, whisperExportText } from "./whisper.js";
 import { registerCocMusic } from "./music.js";
 
 export type Card = {
@@ -139,8 +135,7 @@ export type Message = {
 
 const id = (req: FastifyRequest) => (req.params as { id: string }).id;
 const keeper = (req: FastifyRequest) => {
-  if (req.user.role !== "gm")
-    throw new ApiError(403, "COC_KEEPER", "此操作仅限守密人。");
+  if (req.user.role !== "gm") throw new ApiError(403, "COC_KEEPER", "此操作仅限守密人。");
 };
 function fail(code: string, message: string, status = 409): never {
   throw new ApiError(status, code, message);
@@ -171,13 +166,7 @@ const previewView = (p: ImportDoc) => {
 };
 export const cardView = (c: Card) => {
   const { _id, ...rest } = c;
-  const {
-    _pendingMessages,
-    _appliedCocOps,
-    editLocks,
-    enrollmentLocks,
-    ...publicFields
-  } = rest;
+  const { _pendingMessages, _appliedCocOps, editLocks, enrollmentLocks, ...publicFields } = rest;
   // Cards saved before occupationTitle existed read it as empty.
   const profile = {
     ...c.profile,
@@ -188,23 +177,18 @@ export const cardView = (c: Card) => {
   const mythos = skills.find((s: any) => s.id === "left-26")?.value ?? 0;
   return {
     id: _id,
-    ...Object.fromEntries(Object.entries(publicFields).filter(([key])=>!key.startsWith("_"))),
+    ...Object.fromEntries(Object.entries(publicFields).filter(([key]) => !key.startsWith("_"))),
     profile,
     occupationDisplay: occupationDisplay(profile),
     editAccess: {
       enrolled: !!enrollmentLocks?.length || !!editLocks?.length,
       scenarioIds: [
-        ...new Set(
-          [...(enrollmentLocks ?? []), ...(editLocks ?? [])].map(
-            (l) => l.scenarioId,
-          ),
-        ),
+        ...new Set([...(enrollmentLocks ?? []), ...(editLocks ?? [])].map((l) => l.scenarioId)),
       ],
     },
     total: attributeTotal(c.stats),
     generationRule:
-      c.generationRule ??
-      (c.provenance === "server_random" ? "legacy-uniform-5-90" : null),
+      c.generationRule ?? (c.provenance === "server_random" ? "legacy-uniform-5-90" : null),
     derived: derived(c.stats, c.profile.age, mythos),
     assets: wealthView(
       skills.find((s) => s.id === "left-25")?.value ?? 0,
@@ -217,19 +201,14 @@ export const cardView = (c: Card) => {
       derived(c.stats, profile.age, mythos).damageBonus,
     ),
     skills,
-    budget: validateAllocation(
-      profile,
-      c.stats,
-      c.provenance === "xlsx_self_declared",
-    ),
+    budget: validateAllocation(profile, c.stats, c.provenance === "xlsx_self_declared"),
   };
 };
 export function eligibility(
   s: Pick<Scenario, "pointBuy" | "pointCap">,
   c: Pick<Card, "method" | "stats">,
 ) {
-  if (c.method === "point_buy" && !s.pointBuy)
-    return "本剧本只接受随机属性卡。";
+  if (c.method === "point_buy" && !s.pointBuy) return "本剧本只接受随机属性卡。";
   if (c.method === "point_buy" && attributeTotal(c.stats) > (s.pointCap ?? 0))
     return `购点属性合计超过剧本上限 ${s.pointCap}。`;
   return null;
@@ -245,9 +224,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   const cards = db.collection<Card>("coc7Characters"),
     scenarios = db.collection<Scenario>("coc7Scenarios"),
     messages = db.collection<Message>("coc7Messages");
-  const batches = db.collection<Document & { _id: string }>(
-      "coc7GenerationBatches",
-    ),
+  const batches = db.collection<Document & { _id: string }>("coc7GenerationBatches"),
     imports = db.collection<Document & { _id: string }>("coc7ImportPreviews");
   await Promise.all([
     cards.createIndex({ ownerId: 1, createdAt: -1 }),
@@ -317,8 +294,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     scheduledAt: string;
   }) => {
     const mode =
-      b.startMode ??
-      (b.scheduledFor ? "scheduled" : b.scheduledAt ? "legacy" : "unscheduled");
+      b.startMode ?? (b.scheduledFor ? "scheduled" : b.scheduledAt ? "legacy" : "unscheduled");
     return {
       startMode: mode,
       scheduledFor: mode === "scheduled" ? b.scheduledFor : null,
@@ -336,11 +312,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
               : "",
     };
   };
-  const loadCard = async (
-    cid: string,
-    req: FastifyRequest,
-    readOnly = false,
-  ) => {
+  const loadCard = async (cid: string, req: FastifyRequest, readOnly = false) => {
     const c = await cards.findOne({ _id: cid });
     if (!c || (req.user.role !== "gm" && c.ownerId !== req.user.id))
       return fail("COC_CARD", "调查员档案不存在。", 404);
@@ -368,14 +340,10 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   };
   const ownedScenario = (s: Scenario, req: FastifyRequest) => {
     keeper(req);
-    if (s.keeperId !== req.user.id)
-      fail("COC_KEEPER", "仅本剧本的守密人可以执行此操作。", 403);
+    if (s.keeperId !== req.user.id) fail("COC_KEEPER", "仅本剧本的守密人可以执行此操作。", 403);
   };
   const roomAccess = (s: Scenario, req: FastifyRequest) => {
-    if (
-      s.keeperId !== req.user.id &&
-      !s.participants.some((p) => p.userId === req.user.id)
-    )
+    if (s.keeperId !== req.user.id && !s.participants.some((p) => p.userId === req.user.id))
       fail("COC_ROOM", "仅本剧本参与者可以进入房间。", 403);
     if (s.status === "recruiting") fail("COC_NOT_STARTED", "守密人尚未开场。");
   };
@@ -390,8 +358,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     const participants = s.participants.map((p) => {
       const c = current.find((c) => c._id === p.characterId);
       const status =
-        p.review &&
-        (s.status !== "recruiting" || p.review.cardVersion === c?.version)
+        p.review && (s.status !== "recruiting" || p.review.cardVersion === c?.version)
           ? p.review.status
           : "pending";
       return {
@@ -425,25 +392,26 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   };
   const messageView = (m: Message, s: Scenario) => {
     const { _id, image } = m;
-    const rest = Object.fromEntries(Object.entries(m).filter(([key]) => key !== "image" && !key.startsWith("_")));
-    const historicalName = m.kind !== "system" && !m.characterId && !m.npcId && m.userId !== s.keeperId ? m.roll?.characterName ?? s.participants.find(p => p.userId === m.userId)?.characterName : undefined;
+    const rest = Object.fromEntries(
+      Object.entries(m).filter(([key]) => key !== "image" && !key.startsWith("_")),
+    );
+    const historicalName =
+      m.kind !== "system" && !m.characterId && !m.npcId && m.userId !== s.keeperId
+        ? (m.roll?.characterName ??
+          s.participants.find((p) => p.userId === m.userId)?.characterName)
+        : undefined;
     return {
       id: _id,
       ...rest,
       author: historicalName ?? m.author,
       authorRole: m.authorRole ?? (m.userId === s.keeperId ? "gm" : "player"),
-      presentation:
-        m.presentation ?? (m.userId === s.keeperId ? "narration" : "bubble"),
-      ...(image
-        ? { imageUrl: `/coc7/scenarios/${m.scenarioId}/images/${_id}` }
-        : {}),
+      presentation: m.presentation ?? (m.userId === s.keeperId ? "narration" : "bubble"),
+      ...(image ? { imageUrl: `/coc7/scenarios/${m.scenarioId}/images/${_id}` } : {}),
     };
   };
   const visibleMessages = (s: Scenario, req: FastifyRequest) => ({
     scenarioId: s._id,
-    ...(s.keeperId === req.user.id
-      ? {}
-      : { visibility: { $ne: "keeper" as const } }),
+    ...(s.keeperId === req.user.id ? {} : { visibility: { $ne: "keeper" as const } }),
   });
   const insertMessage = async (
     s: Scenario,
@@ -456,8 +424,17 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       _id: randomUUID(),
       scenarioId: s._id,
       userId: req.user.id,
-      author: req.user.id === s.keeperId ? "守密人" : (await cards.findOne({_id:s.participants.find(p=>p.userId===req.user.id)?.characterId}))?.profile.name ?? req.user.displayName,
-      ...(req.user.id !== s.keeperId ? {characterId:s.participants.find(p=>p.userId===req.user.id)?.characterId} : {}),
+      author:
+        req.user.id === s.keeperId
+          ? "守密人"
+          : ((
+              await cards.findOne({
+                _id: s.participants.find((p) => p.userId === req.user.id)?.characterId,
+              })
+            )?.profile.name ?? req.user.displayName),
+      ...(req.user.id !== s.keeperId
+        ? { characterId: s.participants.find((p) => p.userId === req.user.id)?.characterId }
+        : {}),
       kind,
       content,
       authorRole: req.user.role,
@@ -471,21 +448,25 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   const writable = async (req: FastifyRequest) => {
     const s = await loadScenario(id(req));
     roomAccess(s, req);
-    if (s.status !== "active")
-      fail("COC_ROOM_CLOSED", "剧本已结束，记录为只读。");
+    if (s.status !== "active") fail("COC_ROOM_CLOSED", "剧本已结束，记录为只读。");
     return s;
   };
-  const speech = async (s: Scenario, req: FastifyRequest, npcId?: string): Promise<Partial<Message>> => {
+  const speech = async (
+    s: Scenario,
+    req: FastifyRequest,
+    npcId?: string,
+  ): Promise<Partial<Message>> => {
     if (!npcId) return {};
-    ownedScenario(s,req);
-    const npc = await db.collection<any>("coc7Npcs").findOne({_id:npcId,scenarioId:s._id,keeperId:req.user.id});
+    ownedScenario(s, req);
+    const npc = await db
+      .collection<any>("coc7Npcs")
+      .findOne({ _id: npcId, scenarioId: s._id, keeperId: req.user.id });
     if (!npc) fail("COC_NPC", "NPC 不属于本剧本。", 404);
-    return {author:npc.name,npcId:npc._id,presentation:"bubble"};
+    return { author: npc.name, npcId: npc._id, presentation: "bubble" };
   };
   app.get("/api/v1/coc7/catalog", async () => ({ data: cocCatalog }));
   app.post("/api/v1/coc7/sheet-preview", async (req) => {
-    const b = requestSchemas["POST /coc7/sheet-preview"]
-      .parse(req.body);
+    const b = requestSchemas["POST /coc7/sheet-preview"].parse(req.body);
     const c = b.cardId ? await loadCard(b.cardId, req, true) : null;
     const stats = c?.stats ?? (b.stats as Stats);
     const skills = fullSkills(b.profile, stats, c?.growth);
@@ -543,8 +524,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     },
   );
   app.post("/api/v1/coc7/characters", async (req, reply) => {
-    const b = requestSchemas["POST /coc7/characters"]
-      .parse(req.body);
+    const b = requestSchemas["POST /coc7/characters"].parse(req.body);
     const batch = await batches.findOne({
       _id: b.batchId,
       ownerId: req.user.id,
@@ -554,10 +534,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     const existing = await cards.findOne({ _id: batch.characterId });
     if (existing) return { data: cardView(existing) };
     if (batch.generationRule !== generationRule)
-      fail(
-        "COC_BATCH_OUTDATED",
-        "生成规则已更新，请重新生成五组属性。已有角色卡不会被改写。",
-      );
+      fail("COC_BATCH_OUTDATED", "生成规则已更新，请重新生成五组属性。已有角色卡不会被改写。");
     const stats: Stats =
       b.method === "random"
         ? batch.sets[b.choice]
@@ -573,8 +550,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       profile: b.profile,
       stats,
       initialLuck: batch.luck,
-      generationRule:
-        b.method === "random" ? generationRule : "manual-point-buy-v2",
+      generationRule: b.method === "random" ? generationRule : "manual-point-buy-v2",
       method: b.method,
       provenance: b.method === "random" ? "server_random" : "manual",
       resources: { hp: d.hpMax, mp: d.mpMax, san: stats.POW, luck: batch.luck },
@@ -582,14 +558,8 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       createdAt: now,
       updatedAt: now,
     };
-    await cards.updateOne(
-      { _id: card._id },
-      { $setOnInsert: card },
-      { upsert: true },
-    );
-    return reply
-      .code(201)
-      .send({ data: cardView((await cards.findOne({ _id: card._id }))!) });
+    await cards.updateOne({ _id: card._id }, { $setOnInsert: card }, { upsert: true });
+    return reply.code(201).send({ data: cardView((await cards.findOne({ _id: card._id }))!) });
   });
   app.post(
     "/api/v1/coc7/imports",
@@ -603,8 +573,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       const buffer = await part.toBuffer();
       if (part.file.truncated) fail("COC_XLSX", "文件超过 4 MB。", 400);
       // Clients that can show manual-fill fields opt in; others keep the reject-on-blank behaviour.
-      const allowMissing =
-        String((req.query as Record<string, unknown>)?.allowMissing) === "true";
+      const allowMissing = String((req.query as Record<string, unknown>)?.allowMissing) === "true";
       const read = await readInvestigator(buffer);
       const preview: ImportDoc = {
         _id: randomUUID(),
@@ -635,8 +604,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     return { data: previewView({ ...preview, manual }) };
   });
   app.post("/api/v1/coc7/imports/:id/confirm", async (req, reply) => {
-    const b = requestSchemas["POST /coc7/imports/{id}/confirm"]
-      .parse(req.body);
+    const b = requestSchemas["POST /coc7/imports/{id}/confirm"].parse(req.body);
     const preview = await ownPreview(req);
     const existing = await cards.findOne({ _id: preview.characterId });
     if (existing) return { data: cardView(existing) };
@@ -652,11 +620,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       stats = resolved.stats;
     validateAllocation(profile, stats, true);
     const skills = fullSkills(profile, stats);
-    const d = derived(
-      stats,
-      profile.age,
-      skills.find((s: any) => s.id === "left-26")?.value ?? 0,
-    );
+    const d = derived(stats, profile.age, skills.find((s: any) => s.id === "left-26")?.value ?? 0);
     const r = resolved.resources;
     if (r.hp > d.hpMax || r.mp > d.mpMax || r.san > d.sanMax)
       fail(
@@ -681,31 +645,19 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       createdAt: now,
       updatedAt: now,
     };
-    await cards.updateOne(
-      { _id: c._id },
-      { $setOnInsert: c },
-      { upsert: true },
-    );
-    return reply
-      .code(201)
-      .send({ data: cardView((await cards.findOne({ _id: c._id }))!) });
+    await cards.updateOne({ _id: c._id }, { $setOnInsert: c }, { upsert: true });
+    return reply.code(201).send({ data: cardView((await cards.findOne({ _id: c._id }))!) });
   });
   app.patch("/api/v1/coc7/characters/:id", async (req) => {
     const c = await loadCard(id(req), req);
-    const b = requestSchemas["PATCH /coc7/characters/{id}"]
-      .parse(req.body);
+    const b = requestSchemas["PATCH /coc7/characters/{id}"].parse(req.body);
     if (c.provenance !== "xlsx_self_declared") {
       if (c.profile.occupationId !== b.profile.occupationId)
         b.profile = applyOccupationDefaults(b.profile);
       else if (c.profile.occupationTemplateVersion)
-        b.profile.occupationTemplateVersion =
-          c.profile.occupationTemplateVersion;
+        b.profile.occupationTemplateVersion = c.profile.occupationTemplateVersion;
     }
-    validateAllocation(
-      b.profile,
-      c.stats,
-      c.provenance === "xlsx_self_declared",
-    );
+    validateAllocation(b.profile, c.stats, c.provenance === "xlsx_self_declared");
     if (
       c.provenance === "xlsx_self_declared" &&
       JSON.stringify(c.profile.skills) !== JSON.stringify(b.profile.skills)
@@ -735,9 +687,9 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   await registerBackpack(app, db, cardView);
   app.get("/api/v1/coc7/scenarios", async (req) => ({
     data: await Promise.all(
-      (
-        await scenarios.find({}).sort({ createdAt: -1 }).limit(300).toArray()
-      ).map((s) => scenarioView(s, req)),
+      (await scenarios.find({}).sort({ createdAt: -1 }).limit(300).toArray()).map((s) =>
+        scenarioView(s, req),
+      ),
     ),
   }));
   app.post("/api/v1/coc7/scenarios", async (req, reply) => {
@@ -765,12 +717,9 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   app.patch("/api/v1/coc7/scenarios/:id", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
-    const b = requestSchemas["PATCH /coc7/scenarios/{id}"]
-      .parse(req.body);
-    if (s.status !== "recruiting")
-      fail("COC_STARTED", "开场后不能修改剧本规则。");
-    if (s.participants.length > b.capacity)
-      fail("COC_CAPACITY", "人数上限不能低于当前报名人数。");
+    const b = requestSchemas["PATCH /coc7/scenarios/{id}"].parse(req.body);
+    if (s.status !== "recruiting") fail("COC_STARTED", "开场后不能修改剧本规则。");
+    if (s.participants.length > b.capacity) fail("COC_CAPACITY", "人数上限不能低于当前报名人数。");
     for (const p of s.participants) {
       const c = await cards.findOne({ _id: p.characterId });
       if (!c || eligibility(b, c))
@@ -794,8 +743,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     return { data: await scenarioView(updated, req) };
   });
   app.post("/api/v1/coc7/scenarios/:id/join", async (req) => {
-    if (req.user.role !== "player")
-      fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
+    if (req.user.role !== "player") fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
     const b = requestSchemas["POST /coc7/scenarios/{id}/join"].parse(req.body);
     const s = await loadScenario(id(req));
     if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
@@ -821,8 +769,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
           },
         },
       );
-      if (!reserved.matchedCount)
-        fail("COC_STALE", "报名期间角色卡已变化，请刷新后重试。");
+      if (!reserved.matchedCount) fail("COC_STALE", "报名期间角色卡已变化，请刷新后重试。");
       const updated = await scenarios.findOneAndUpdate(
         {
           _id: s._id,
@@ -846,10 +793,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
         { returnDocument: "after" },
       );
       if (!updated)
-        fail(
-          "COC_JOIN_CONFLICT",
-          "报名未完成：可能已经报名、名额已满或剧本信息已变化，请刷新。",
-        );
+        fail("COC_JOIN_CONFLICT", "报名未完成：可能已经报名、名额已满或剧本信息已变化，请刷新。");
       joined = true;
       await cards.updateOne(
         { _id: c._id },
@@ -859,10 +803,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       return { data: await scenarioView(updated, req) };
     } finally {
       if (!joined)
-        await cards.updateOne(
-          { _id: c._id },
-          { $pull: { enrollmentLocks: { operationId } } },
-        );
+        await cards.updateOne({ _id: c._id }, { $pull: { enrollmentLocks: { operationId } } });
     }
   });
   app.post("/api/v1/coc7/scenarios/:id/leave", async (req) => {
@@ -889,16 +830,12 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   app.post("/api/v1/coc7/scenarios/:id/reviews/:userId", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
-    if (s.status !== "recruiting")
-      fail("COC_REVIEW_CLOSED", "仅招募期间可以审核角色卡。");
-    const b = requestSchemas["POST /coc7/scenarios/{id}/reviews/{userId}"]
-      .parse(req.body);
+    if (s.status !== "recruiting") fail("COC_REVIEW_CLOSED", "仅招募期间可以审核角色卡。");
+    const b = requestSchemas["POST /coc7/scenarios/{id}/reviews/{userId}"].parse(req.body);
     if (b.decision === "changes_requested" && !b.note)
       fail("COC_REVIEW_NOTE", "请填写需要修改的内容。", 400);
     const userId = (req.params as any).userId,
-      p = s.participants.find(
-        (p) => p.userId === userId && p.characterId === b.characterId,
-      );
+      p = s.participants.find((p) => p.userId === userId && p.characterId === b.characterId);
     if (!p) fail("COC_REVIEW_MEMBER", "该玩家或角色卡已退出本剧本。", 404);
     const c = await cards.findOne({ _id: b.characterId, ownerId: userId });
     if (!c || c.version !== b.cardVersion)
@@ -927,8 +864,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       },
       { returnDocument: "after" },
     );
-    if (!updated)
-      fail("COC_REVIEW_STALE", "参与名单或审核信息已变化，请刷新。");
+    if (!updated) fail("COC_REVIEW_STALE", "参与名单或审核信息已变化，请刷新。");
     return { data: await scenarioView(updated, req) };
   });
   app.post("/api/v1/coc7/scenarios/:id/start", async (req) => {
@@ -946,14 +882,8 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
         });
         if (!c || eligibility(s, c))
           fail("COC_CARD_INELIGIBLE", "报名调查员已失效，请重新处理报名。");
-        if (
-          p.review?.status !== "approved" ||
-          p.review.cardVersion !== c.version
-        )
-          fail(
-            "COC_REVIEW_REQUIRED",
-            "所有参与者的当前版本角色卡均须通过审核。",
-          );
+        if (p.review?.status !== "approved" || p.review.cardVersion !== c.version)
+          fail("COC_REVIEW_REQUIRED", "所有参与者的当前版本角色卡均须通过审核。");
         const locked = await cards.updateOne(
           { _id: c._id, version: p.review.cardVersion },
           {
@@ -962,8 +892,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
             },
           },
         );
-        if (!locked.matchedCount)
-          fail("COC_REVIEW_STALE", "审核后角色卡已变化，请重新审核。");
+        if (!locked.matchedCount) fail("COC_REVIEW_STALE", "审核后角色卡已变化，请重新审核。");
       }
       const updated = await scenarios.findOneAndUpdate(
         { _id: s._id, status: "recruiting", version: s.version },
@@ -1002,7 +931,8 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   app.post("/api/v1/coc7/scenarios/:id/end", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
-    if (await db.collection("coc7Combats").findOne({scenarioId:s._id,status:"active"})) fail("COC_COMBAT_ACTIVE","请先结束当前战斗，再封存调查。");
+    if (await db.collection("coc7Combats").findOne({ scenarioId: s._id, status: "active" }))
+      fail("COC_COMBAT_ACTIVE", "请先结束当前战斗，再封存调查。");
     const updated = await scenarios.findOneAndUpdate(
       { _id: s._id, status: "active" },
       {
@@ -1069,11 +999,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
         ],
       };
     }
-    const list = await messages
-      .find(where)
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(101)
-      .toArray();
+    const list = await messages.find(where).sort({ createdAt: -1, _id: -1 }).limit(101).toArray();
     return {
       data: {
         items: list
@@ -1086,19 +1012,24 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   });
   app.post("/api/v1/coc7/scenarios/:id/messages", async (req, reply) => {
     const s = await writable(req);
-    const b = requestSchemas["POST /coc7/scenarios/{id}/messages"]
-      .parse(req.body);
+    const b = requestSchemas["POST /coc7/scenarios/{id}/messages"].parse(req.body);
     return reply.code(201).send({
       data: await insertMessage(s, req, "text", b.content, {
-        ...await speech(s,req,b.npcId),
-        presentation: req.user.id === s.keeperId ? (b.presentation ?? (b.npcId ? "bubble" : "narration")) : "bubble",
+        ...(await speech(s, req, b.npcId)),
+        presentation:
+          req.user.id === s.keeperId
+            ? (b.presentation ?? (b.npcId ? "bubble" : "narration"))
+            : "bubble",
       }),
     });
   });
   app.post("/api/v1/coc7/scenarios/:id/images", async (req, reply) => {
     const s = await writable(req);
     const q = z
-      .object({ presentation: z.enum(["bubble", "narration"]).optional(), npcId: z.uuid().optional() })
+      .object({
+        presentation: z.enum(["bubble", "narration"]).optional(),
+        npcId: z.uuid().optional(),
+      })
       .parse(req.query);
     const part = await req.file({
       limits: { fileSize: 1024 * 1024, files: 1 },
@@ -1116,30 +1047,26 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     return reply.code(201).send({
       data: await insertMessage(s, req, "image", "图片", {
         image: { data, mime },
-        ...await speech(s,req,q.npcId),
-        presentation:
-          req.user.id === s.keeperId ? (presentation ?? "narration") : "bubble",
+        ...(await speech(s, req, q.npcId)),
+        presentation: req.user.id === s.keeperId ? (presentation ?? "narration") : "bubble",
       }),
     });
   });
-  app.get(
-    "/api/v1/coc7/scenarios/:id/images/:messageId",
-    async (req, reply) => {
-      const s = await loadScenario(id(req));
-      roomAccess(s, req);
-      const m = await messages.findOne({
-        _id: (req.params as any).messageId,
-        ...visibleMessages(s, req),
-      });
-      if (!m?.image) fail("COC_IMAGE", "图片不存在。", 404);
-      return reply
-        .header("Cache-Control", "private, no-store")
-        .header("Vary", "Authorization")
-        .header("X-Content-Type-Options", "nosniff")
-        .type(m.image.mime)
-        .send(Buffer.from(m.image.data instanceof Binary ? m.image.data.value() : m.image.data));
-    },
-  );
+  app.get("/api/v1/coc7/scenarios/:id/images/:messageId", async (req, reply) => {
+    const s = await loadScenario(id(req));
+    roomAccess(s, req);
+    const m = await messages.findOne({
+      _id: (req.params as any).messageId,
+      ...visibleMessages(s, req),
+    });
+    if (!m?.image) fail("COC_IMAGE", "图片不存在。", 404);
+    return reply
+      .header("Cache-Control", "private, no-store")
+      .header("Vary", "Authorization")
+      .header("X-Content-Type-Options", "nosniff")
+      .type(m.image.mime)
+      .send(Buffer.from(m.image.data instanceof Binary ? m.image.data.value() : m.image.data));
+  });
   app.get("/api/v1/coc7/scenarios/:id/export", async (req, reply) => {
     const s = await loadScenario(id(req));
     roomAccess(s, req);
@@ -1152,13 +1079,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
       s.status === "completed"
         ? await db
             .collection<any>("coc7Whispers")
-            .find(
-              whisperExportFilter(
-                s._id,
-                req.user.id,
-                s.keeperId === req.user.id,
-              ),
-            )
+            .find(whisperExportFilter(s._id, req.user.id, s.keeperId === req.user.id))
             .sort({ createdAt: 1, _id: 1 })
             .limit(20001)
             .toArray()
@@ -1174,9 +1095,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
         id: m._id,
         body: whisperExportText(m),
       })),
-    ].sort(
-      (a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id),
-    );
+    ].sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id));
     const truncated = combined.length > 20000;
     const body = combined
       .slice(0, 20000)
@@ -1201,18 +1120,16 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     if (!c) fail("COC_CARD", "调查员不存在。", 404);
     const roll = rollForCard(c, b);
     return reply.code(201).send({
-      data: await insertMessage(
-        s,
-        req,
-        "roll",
-        `${c.profile.name} · ${roll.label}：${b.purpose}`,
-        { roll, author:c.profile.name, characterId:c._id },
-      ),
+      data: await insertMessage(s, req, "roll", `${c.profile.name} · ${roll.label}：${b.purpose}`, {
+        roll,
+        author: c.profile.name,
+        characterId: c._id,
+      }),
     });
   });
-  const playAccess = {loadScenario,roomAccess,writable,messageView,insertMessage};
-  await registerPlay(app,db,playAccess);
-  await registerCombat(app,db,playAccess);
+  const playAccess = { loadScenario, roomAccess, writable, messageView, insertMessage };
+  await registerPlay(app, db, playAccess);
+  await registerCombat(app, db, playAccess);
   await registerWhispers(app, db);
   await registerCocMusic(app, db);
   await registerNpcs(app, db);

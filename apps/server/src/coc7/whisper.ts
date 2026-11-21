@@ -1,4 +1,4 @@
-import {requestSchemas} from '../request-schemas.js';
+import { requestSchemas } from "../request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
@@ -25,7 +25,9 @@ type Whisper = {
 type ReadCursor = { _id: string; at: Date; messageId: string };
 export function publicWhisper(m: Whisper) {
   const { _id, requestHash } = m;
-  const rest = Object.fromEntries(Object.entries(m).filter(([k])=>!k.startsWith("_")&&k!=="requestHash"));
+  const rest = Object.fromEntries(
+    Object.entries(m).filter(([k]) => !k.startsWith("_") && k !== "requestHash"),
+  );
   return {
     id: _id,
     ...rest,
@@ -37,11 +39,7 @@ export function publicWhisper(m: Whisper) {
 export function whisperExportText(m: Whisper) {
   return `[${m.createdAt.toISOString()}] [私聊 ${m.author} → ${m.recipientName}] ${m.content}${m.roll ? "\n" + JSON.stringify(m.roll) : ""}`;
 }
-export function whisperExportFilter(
-  scenarioId: string,
-  userId: string,
-  keeper: boolean,
-) {
+export function whisperExportFilter(scenarioId: string, userId: string, keeper: boolean) {
   return {
     scenarioId,
     ...(keeper ? {} : { $or: [{ senderId: userId }, { recipientId: userId }] }),
@@ -75,13 +73,8 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
     if (!s) throw new ApiError(404, "COC_SCENARIO", "调查不存在。");
     const list = members(s);
     if (!list.some((m) => m.userId === req.user.id))
-      throw new ApiError(
-        403,
-        "COC_WHISPER_ACCESS",
-        "只有本次调查的参与者可以使用私聊。",
-      );
-    if (s.status === "recruiting")
-      throw new ApiError(409, "COC_NOT_STARTED", "守密人尚未开场。");
+      throw new ApiError(403, "COC_WHISPER_ACCESS", "只有本次调查的参与者可以使用私聊。");
+    if (s.status === "recruiting") throw new ApiError(409, "COC_NOT_STARTED", "守密人尚未开场。");
     const current = await cards
       .find(
         { _id: { $in: s.participants.map((p) => p.characterId) } },
@@ -90,11 +83,8 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
       .toArray();
     for (const person of list)
       if (person.role === "player") {
-        const membership = s.participants.find(
-            (p) => p.userId === person.userId,
-          ),
-          name = current.find((c) => c._id === membership?.characterId)?.profile
-            .name;
+        const membership = s.participants.find((p) => p.userId === person.userId),
+          name = current.find((c) => c._id === membership?.characterId)?.profile.name;
         if (name) {
           person.name = name;
           person.characterName = name;
@@ -104,11 +94,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
       ? list.find((m) => m.userId === p.peerId && m.userId !== req.user.id)
       : undefined;
     if (p.peerId && !peer)
-      throw new ApiError(
-        404,
-        "COC_WHISPER_PEER",
-        "请选择本次调查中另一位调查员或守密人。",
-      );
+      throw new ApiError(404, "COC_WHISPER_PEER", "请选择本次调查中另一位调查员或守密人。");
     return { s, list, peer };
   };
   const pair = (sid: string, userId: string, peerId: string) => ({
@@ -118,8 +104,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
       { senderId: peerId, recipientId: userId },
     ],
   });
-  const readId = (sid: string, userId: string, peerId: string) =>
-    [sid, userId, peerId].join(":");
+  const readId = (sid: string, userId: string, peerId: string) => [sid, userId, peerId].join(":");
   app.get("/api/v1/coc7/scenarios/:id/whispers/peers", async (req) => {
     const { s, list } = await access(req);
     const cursors = await reads
@@ -136,9 +121,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
         list
           .filter((p) => p.userId !== req.user.id)
           .map(async (p) => {
-            const cursor = cursors.find(
-              (c) => c._id === readId(s._id, req.user.id, p.userId),
-            );
+            const cursor = cursors.find((c) => c._id === readId(s._id, req.user.id, p.userId));
             const after = cursor
               ? {
                   $or: [
@@ -160,42 +143,34 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
       ),
     };
   });
-  app.get(
-    "/api/v1/coc7/scenarios/:id/whispers/:peerId/messages",
-    async (req) => {
-      const { s, peer } = await access(req),
-        q = z.object({ before: z.uuid().optional() }).parse(req.query),
-        base = pair(s._id, req.user.id, peer!.userId);
-      let where: any = base;
-      if (q.before) {
-        const cursor = await whispers.findOne({ _id: q.before, ...base });
-        if (!cursor)
-          throw new ApiError(400, "COC_CURSOR", "私聊记录游标无效。");
-        where = {
-          $and: [
-            base,
-            {
-              $or: [
-                { createdAt: { $lt: cursor.createdAt } },
-                { createdAt: cursor.createdAt, _id: { $lt: cursor._id } },
-              ],
-            },
-          ],
-        };
-      }
-      const list = await whispers
-        .find(where)
-        .sort({ createdAt: -1, _id: -1 })
-        .limit(101)
-        .toArray();
-      return {
-        data: {
-          items: list.slice(0, 100).reverse().map(publicWhisper),
-          hasMore: list.length > 100,
-        },
+  app.get("/api/v1/coc7/scenarios/:id/whispers/:peerId/messages", async (req) => {
+    const { s, peer } = await access(req),
+      q = z.object({ before: z.uuid().optional() }).parse(req.query),
+      base = pair(s._id, req.user.id, peer!.userId);
+    let where: any = base;
+    if (q.before) {
+      const cursor = await whispers.findOne({ _id: q.before, ...base });
+      if (!cursor) throw new ApiError(400, "COC_CURSOR", "私聊记录游标无效。");
+      where = {
+        $and: [
+          base,
+          {
+            $or: [
+              { createdAt: { $lt: cursor.createdAt } },
+              { createdAt: cursor.createdAt, _id: { $lt: cursor._id } },
+            ],
+          },
+        ],
       };
-    },
-  );
+    }
+    const list = await whispers.find(where).sort({ createdAt: -1, _id: -1 }).limit(101).toArray();
+    return {
+      data: {
+        items: list.slice(0, 100).reverse().map(publicWhisper),
+        hasMore: list.length > 100,
+      },
+    };
+  });
   app.post("/api/v1/coc7/scenarios/:id/whispers/:peerId/read", async (req) => {
     const { s, peer } = await access(req),
       b = requestSchemas["POST /coc7/scenarios/{id}/whispers/{peerId}/read"].parse(req.body),
@@ -213,10 +188,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
     await reads.updateOne(
       {
         _id,
-        $or: [
-          { at: { $lt: m.createdAt } },
-          { at: m.createdAt, messageId: { $lt: m._id } },
-        ],
+        $or: [{ at: { $lt: m.createdAt } }, { at: m.createdAt, messageId: { $lt: m._id } }],
       },
       { $set: { at: m.createdAt, messageId: m._id } },
     );
@@ -226,8 +198,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
     const { s, peer, list } = await access(req);
     const b =
       kind === "text"
-        ? requestSchemas["POST /coc7/scenarios/{id}/whispers/{peerId}/messages"]
-            .parse(req.body)
+        ? requestSchemas["POST /coc7/scenarios/{id}/whispers/{peerId}/messages"].parse(req.body)
         : requestSchemas["POST /coc7/scenarios/{id}/whispers/{peerId}/rolls"].parse(req.body);
     const hash = createHash("sha256")
       .update(
@@ -242,21 +213,13 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
       .digest("hex");
     const same = (m: Whisper) => {
       if (m.requestHash !== hash)
-        throw new ApiError(
-          409,
-          "COC_OPERATION_CONFLICT",
-          "同一操作编号不能用于不同的私聊消息。",
-        );
+        throw new ApiError(409, "COC_OPERATION_CONFLICT", "同一操作编号不能用于不同的私聊消息。");
       return publicWhisper(m);
     };
     const prior = await whispers.findOne({ _id: b.operationId });
     if (prior) return same(prior);
     if (s.status !== "active")
-      throw new ApiError(
-        409,
-        "COC_ROOM_CLOSED",
-        "调查已经结束，私聊记录仅供查看。",
-      );
+      throw new ApiError(409, "COC_ROOM_CLOSED", "调查已经结束，私聊记录仅供查看。");
     let roll: any, content: string;
     if (kind === "text") content = (b as { content: string }).content;
     else {
@@ -265,8 +228,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
           s.keeperId === req.user.id
             ? s.participants.find((p) => p.characterId === input.characterId)
             : s.participants.find((p) => p.userId === req.user.id);
-      if (!p)
-        throw new ApiError(400, "COC_ROLL_CHARACTER", "请选择本剧本的调查员。");
+      if (!p) throw new ApiError(400, "COC_ROLL_CHARACTER", "请选择本剧本的调查员。");
       const c = await cards.findOne({ _id: p.characterId });
       if (!c) throw new ApiError(404, "COC_CARD", "调查员不存在。");
       roll = rollForCard(c, input);
@@ -297,14 +259,10 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
     }
     return publicWhisper(m);
   }
-  app.post(
-    "/api/v1/coc7/scenarios/:id/whispers/:peerId/messages",
-    async (req, reply) =>
-      reply.code(201).send({ data: await send(req, "text") }),
+  app.post("/api/v1/coc7/scenarios/:id/whispers/:peerId/messages", async (req, reply) =>
+    reply.code(201).send({ data: await send(req, "text") }),
   );
-  app.post(
-    "/api/v1/coc7/scenarios/:id/whispers/:peerId/rolls",
-    async (req, reply) =>
-      reply.code(201).send({ data: await send(req, "roll") }),
+  app.post("/api/v1/coc7/scenarios/:id/whispers/:peerId/rolls", async (req, reply) =>
+    reply.code(201).send({ data: await send(req, "roll") }),
   );
 }

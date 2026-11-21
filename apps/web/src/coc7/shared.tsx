@@ -64,9 +64,7 @@ export function CocModal({
       if (e.key === "Tab") {
         const dialog = document.querySelector(".abyss-modal")!;
         const nodes = Array.from(
-          dialog.querySelectorAll<HTMLElement>(
-            "button,input,select,textarea,a[href]",
-          ),
+          dialog.querySelectorAll<HTMLElement>("button,input,select,textarea,a[href]"),
         ).filter((n) => !n.hasAttribute("disabled"));
         const first = nodes[0],
           last = nodes[nodes.length - 1];
@@ -153,7 +151,10 @@ export function occupationSource(o?: Catalog["occupations"][number]) {
   return o?.book ? `出自${o.book}${o.kpConsent ? "，使用前请征得守密人同意" : ""}` : "";
 }
 /** Display name of an imported skill: slot markers dropped, specialty in brackets. */
-export function skillName(s: Pick<Skill, "id" | "specialty"> & { name?: string }, catalog: Catalog) {
+export function skillName(
+  s: Pick<Skill, "id" | "specialty"> & { name?: string },
+  catalog: Catalog,
+) {
   const name = (s.name ?? catalog.skills.find((d) => d.id === s.id)?.name ?? s.id)
     .replace(/[①②③]/g, "")
     .replace(/[:：]$/, "");

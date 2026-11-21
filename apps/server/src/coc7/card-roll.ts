@@ -1,14 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "../domain.js";
 import type { Card } from "./api.js";
-import {
-  cocCatalog,
-  fullSkills,
-  rollPercentile,
-  statKeys,
-  text,
-  type Stats,
-} from "./rules.js";
+import { cocCatalog, fullSkills, rollPercentile, statKeys, text, type Stats } from "./rules.js";
 
 export const cardRollSchema = z.object({
   characterId: z.uuid().optional(),
@@ -26,19 +19,13 @@ export function rollForCard(c: Card, b: z.infer<typeof cardRollSchema>) {
     target = c.stats[b.key as keyof Stats];
     label = cocCatalog.statNames[b.key as keyof Stats];
   } else if (b.kind === "skill") {
-    const skill = fullSkills(c.profile, c.stats, c.growth).find(
-      (sk) => sk.id === b.key,
-    );
+    const skill = fullSkills(c.profile, c.stats, c.growth).find((sk) => sk.id === b.key);
     if (!skill) throw new ApiError(400, "COC_ROLL_KEY", "技能不存在。");
     target = skill.value;
     label = skill.name + (skill.specialty ? `（${skill.specialty}）` : "");
   } else {
     if (b.bonus || b.difficulty !== "regular")
-      throw new ApiError(
-        400,
-        "COC_SPECIAL_ROLL",
-        "理智和幸运使用普通百分骰，不使用奖励／惩罚骰。",
-      );
+      throw new ApiError(400, "COC_SPECIAL_ROLL", "理智和幸运使用普通百分骰，不使用奖励／惩罚骰。");
     target = b.kind === "sanity" ? c.resources.san : c.resources.luck;
     label = b.kind === "sanity" ? "理智" : "幸运";
   }

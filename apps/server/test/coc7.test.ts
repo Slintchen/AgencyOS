@@ -28,15 +28,9 @@ test("CoC7：检定边界、奖励骰的 00/0、惩罚骰、属性约定与衍�
   assert.equal(percentileResult(25, 50).level, "hard");
   assert.equal(percentileResult(50, 50, "hard").success, false);
   let values = [0, 0, 5];
-  assert.equal(
-    rollPercentile(50, "regular", 1, () => values.shift()!).value,
-    50,
-  );
+  assert.equal(rollPercentile(50, "regular", 1, () => values.shift()!).value, 50);
   values = [0, 0, 5];
-  assert.equal(
-    rollPercentile(50, "regular", -1, () => values.shift()!).value,
-    100,
-  );
+  assert.equal(rollPercentile(50, "regular", -1, () => values.shift()!).value, 100);
   const stats = {
     STR: 60,
     CON: 55,
@@ -56,14 +50,11 @@ test("CoC7：检定边界、奖励骰的 00/0、惩罚骰、属性约定与衍�
   assert.equal(baseSkill("left-37", stats, "弓术"), 15);
   assert.equal(baseSkill("left-33", stats), 25);
   for (let i = 0; i < 100; i++)
-    for (const n of Object.values(randomSet()))
-      assert.ok(n >= 15 && n <= 90 && n % 5 === 0);
+    for (const n of Object.values(randomSet())) assert.ok(n >= 15 && n <= 90 && n % 5 === 0);
   const low = randomSet(() => 1),
     high = randomSet(() => 6);
-  for (const k of ["STR", "CON", "DEX", "APP", "POW"])
-    assert.equal(low[k as keyof typeof low], 15);
-  for (const k of ["SIZ", "INT", "EDU"])
-    assert.equal(low[k as keyof typeof low], 40);
+  for (const k of ["STR", "CON", "DEX", "APP", "POW"]) assert.equal(low[k as keyof typeof low], 15);
+  for (const k of ["SIZ", "INT", "EDU"]) assert.equal(low[k as keyof typeof low], 40);
   assert.ok(Object.values(high).every((n) => n === 90));
 });
 test("CoC7：属性描述按区间取表格原文，高于 90 为超越人类", () => {
@@ -169,29 +160,101 @@ async function ruleBlankWorkbook(st: string, extra?: (w: ExcelJS.Workbook) => vo
   for (const range of ["E4:F4", "E7:F7", "D15:F15", "P15:Q15", "M61:N61", "M63:N63"])
     s.mergeCells(range);
   for (const [cell, value] of Object.entries({
-    B3: "姓名", C3: "测试员", E4: "时代", G4: "1920s", B5: "职业", C5: "私家侦探",
-    B6: "年龄", C6: 30, E6: "性别", F6: "女", B7: "住地", C7: "阿卡姆", E7: "故乡", G7: "波士顿",
-    D15: "技能名称", G15: "初始", H15: "成长", I15: "职业", J15: "兴趣", K15: "成功率 普通/困难/极限",
-    P15: "技能名称", R15: "初始", S15: "成长", T15: "职业", U15: "兴趣", V15: "成功率",
-    D16: "会计", G16: 5, K16: cached(5),
-    D17: "技艺①", E17: "摄影", G17: 5, J17: 10, K17: cached(15),
-    D18: "取悦", G18: 15, J18: 25, K18: cached(40),
-    D19: "格斗：", E19: "斗殴", G19: 25, J19: 20, K19: cached(45),
-    D20: "外语①", E20: "拉丁语", G20: 1, J20: 20, K20: cached(21),
-    D21: "信用评级", G21: 0, I21: 30, K21: cached(30),
-    D22: "风水", G22: 15, K22: cached(15),
-    D23: "武士道", G23: 10, J23: 10, K23: cached(20),
-    D24: "克苏鲁神话", G24: 0, I24: "——", J24: "——",
-    P16: "法律", R16: 5, T16: 45, V16: cached(50),
-    P17: "博物学", R17: 10, T17: 20, V17: cached(30),
-    B52: "武器名称", D52: "类型", B53: "无", D53: "肉搏",
-    B54: "手杖", D54: "小型棍状物(警棍等)", B55: "神秘武器", D55: "未知类型",
-    M61: "个人描述\n角色外貌", O61: "高个子", X61: "☑", M63: "思想与信念", O63: "相信科学", X63: "☐",
-    D78: "物品名称", D79: "手电筒", D80: "笔记本", M79: "背景故事正文。",
+    B3: "姓名",
+    C3: "测试员",
+    E4: "时代",
+    G4: "1920s",
+    B5: "职业",
+    C5: "私家侦探",
+    B6: "年龄",
+    C6: 30,
+    E6: "性别",
+    F6: "女",
+    B7: "住地",
+    C7: "阿卡姆",
+    E7: "故乡",
+    G7: "波士顿",
+    D15: "技能名称",
+    G15: "初始",
+    H15: "成长",
+    I15: "职业",
+    J15: "兴趣",
+    K15: "成功率 普通/困难/极限",
+    P15: "技能名称",
+    R15: "初始",
+    S15: "成长",
+    T15: "职业",
+    U15: "兴趣",
+    V15: "成功率",
+    D16: "会计",
+    G16: 5,
+    K16: cached(5),
+    D17: "技艺①",
+    E17: "摄影",
+    G17: 5,
+    J17: 10,
+    K17: cached(15),
+    D18: "取悦",
+    G18: 15,
+    J18: 25,
+    K18: cached(40),
+    D19: "格斗：",
+    E19: "斗殴",
+    G19: 25,
+    J19: 20,
+    K19: cached(45),
+    D20: "外语①",
+    E20: "拉丁语",
+    G20: 1,
+    J20: 20,
+    K20: cached(21),
+    D21: "信用评级",
+    G21: 0,
+    I21: 30,
+    K21: cached(30),
+    D22: "风水",
+    G22: 15,
+    K22: cached(15),
+    D23: "武士道",
+    G23: 10,
+    J23: 10,
+    K23: cached(20),
+    D24: "克苏鲁神话",
+    G24: 0,
+    I24: "——",
+    J24: "——",
+    P16: "法律",
+    R16: 5,
+    T16: 45,
+    V16: cached(50),
+    P17: "博物学",
+    R17: 10,
+    T17: 20,
+    V17: cached(30),
+    B52: "武器名称",
+    D52: "类型",
+    B53: "无",
+    D53: "肉搏",
+    B54: "手杖",
+    D54: "小型棍状物(警棍等)",
+    B55: "神秘武器",
+    D55: "未知类型",
+    M61: "个人描述\n角色外貌",
+    O61: "高个子",
+    X61: "☑",
+    M63: "思想与信念",
+    O63: "相信科学",
+    X63: "☐",
+    D78: "物品名称",
+    D79: "手电筒",
+    D80: "笔记本",
+    M79: "背景故事正文。",
   }))
     s.getCell(cell).value = value as any;
   w.addWorksheet("附表").getCell("B14").value = cached(st);
-  w.addWorksheet("宠物").getCell("A1").value = cached(".st宠物力量24宠物体质54宠物敏捷72宠物意志36宠物智力18宠物格斗50宠物闪避42");
+  w.addWorksheet("宠物").getCell("A1").value = cached(
+    ".st宠物力量24宠物体质54宠物敏捷72宠物意志36宠物智力18宠物格斗50宠物闪避42",
+  );
   w.addWorksheet("更新说明").getCell("A1").value = "2018.11.05更新 版本号：18.11.1";
   extra?.(w);
   return Buffer.from(await w.xlsx.writeBuffer());
@@ -206,7 +269,16 @@ test("CoC7：按 .st 指令、技能表头与标签读取 18.11.1 系人物卡",
   assert.equal(p.profile.gender, "女");
   assert.equal(p.profile.birthplace, "波士顿");
   assert.equal(p.profile.occupationId, "occ-91");
-  assert.deepEqual(p.stats, { STR: 60, CON: 50, SIZ: 60, DEX: 50, APP: 60, INT: 70, POW: 70, EDU: 80 });
+  assert.deepEqual(p.stats, {
+    STR: 60,
+    CON: 50,
+    SIZ: 60,
+    DEX: 50,
+    APP: 60,
+    INT: 70,
+    POW: 70,
+    EDU: 80,
+  });
   assert.deepEqual(p.resources, { hp: 11, mp: 14, san: 70, luck: 55 });
   const skill = (id: string) => p.profile.skills.find((s) => s.id === id);
   assert.equal(skill("right-15")?.occupation, 45);
@@ -219,12 +291,23 @@ test("CoC7：按 .st 指令、技能表头与标签读取 18.11.1 系人物卡",
   assert.ok(p.profile.skills.some((s) => s.name === "武士道" && s.personal === 10));
   assert.ok(!p.profile.skills.some((s) => s.name === "风水"));
   assert.deepEqual(p.profile.occupationSkills, ["right-15", "right-21"]);
-  assert.deepEqual(p.profile.background.rows.slice(0, 2).map((r) => [r.value, r.marked]), [["高个子", true], ["相信科学", false]]);
+  assert.deepEqual(
+    p.profile.background.rows.slice(0, 2).map((r) => [r.value, r.marked]),
+    [
+      ["高个子", true],
+      ["相信科学", false],
+    ],
+  );
   assert.equal(p.profile.background.story, "背景故事正文。");
-  assert.deepEqual(p.profile.backpack.items.filter(Boolean).map((i) => i!.name), ["手电筒", "笔记本"]);
+  assert.deepEqual(
+    p.profile.backpack.items.filter(Boolean).map((i) => i!.name),
+    ["手电筒", "笔记本"],
+  );
   assert.equal(p.profile.backpack.weapons[1]?.typeId, "weapon-10");
   assert.match(p.profile.possessions, /神秘武器 \/ 未知类型/);
-  assert.ok(resolvePreview(p).skillChecks.some((c) => c.code === "custom" && /武士道/.test(c.message)));
+  assert.ok(
+    resolvePreview(p).skillChecks.some((c) => c.code === "custom" && /武士道/.test(c.message)),
+  );
   assert.ok(p.warnings.some((w) => /未识别类型的武器.*神秘武器/.test(w)));
 });
 test("CoC7：职业按职业序号对应表格职业列表，职业栏填入职业名称", async () => {
@@ -238,15 +321,28 @@ test("CoC7：职业按职业序号对应表格职业列表，职业栏填入职�
       const list = w.addWorksheet("职业列表");
       list.getCell("A1").value = "序号";
       list.getCell("B1").value = "职业";
-      for (const [row, i, name] of [[2, 0, "选择职业序号为0，则清除职业模板提示和点数计算器。"], [3, 1, "自定义职业"], [162, 160, "神职人员(神官,巫女)"]] as const) {
+      for (const [row, i, name] of [
+        [2, 0, "选择职业序号为0，则清除职业模板提示和点数计算器。"],
+        [3, 1, "自定义职业"],
+        [162, 160, "神职人员(神官,巫女)"],
+      ] as const) {
         list.getCell(row, 1).value = i;
         list.getCell(row, 2).value = name;
       }
     });
   const p = await readInvestigator(await withIndex(160));
   assert.equal(p.profile.occupationId, "occ-160");
-  assert.deepEqual(p.missing.map((f) => f.field), []);
-  assert.ok(p.warnings.some((w) => /按职业序号 160 以「神职人员\(神官,巫女\)」计算技能点，职业名称为“星空智慧圣女”。该职业出自《日本秘史》，表格注明使用前请征得 KP 同意/.test(w)));
+  assert.deepEqual(
+    p.missing.map((f) => f.field),
+    [],
+  );
+  assert.ok(
+    p.warnings.some((w) =>
+      /按职业序号 160 以「神职人员\(神官,巫女\)」计算技能点，职业名称为“星空智慧圣女”。该职业出自《日本秘史》，表格注明使用前请征得 KP 同意/.test(
+        w,
+      ),
+    ),
+  );
   assert.equal(p.profile.occupationTitle, "星空智慧圣女");
   assert.doesNotMatch(p.profile.backstory, /星空智慧圣女/);
   // 序号 1 is 自定义职业: the title cannot be matched, so the player picks an occupation.
@@ -257,24 +353,40 @@ test("CoC7：职业按职业序号对应表格职业列表，职业栏填入职�
   );
   assert.equal(custom.profile.occupationTitle, "星空智慧圣女");
   // A 职业 cell that just repeats the template name leaves 职业名称 empty.
-  assert.equal((await readInvestigator(await ruleBlankWorkbook(fullSt))).profile.occupationTitle, "");
+  assert.equal(
+    (await readInvestigator(await ruleBlankWorkbook(fullSt))).profile.occupationTitle,
+    "",
+  );
 });
 test("CoC7：无技能表时按 .st 最终值导入，并拒绝空白与超限属性", async () => {
   const stOnly = async (st: string) => {
     const w = new ExcelJS.Workbook(),
       s = w.addWorksheet("人物卡");
-    for (const [cell, value] of Object.entries({ B3: "姓名", C3: "", B6: "年龄", C6: 41, B9: "指令", C9: cached(st) }))
+    for (const [cell, value] of Object.entries({
+      B3: "姓名",
+      C3: "",
+      B6: "年龄",
+      C6: 41,
+      B9: "指令",
+      C9: cached(st),
+    }))
       s.getCell(cell).value = value as any;
     return Buffer.from(await w.xlsx.writeBuffer());
   };
   const p = await readInvestigator(
-    await stOnly(".st 艾伦-力量60 敏捷50 意志70 体质50 外貌60 教育80 体型60 智力70 理智65 幸运55 侦查70 图书馆50 书法45 手枪40 驾驶30 闪避25"),
+    await stOnly(
+      ".st 艾伦-力量60 敏捷50 意志70 体质50 外貌60 教育80 体型60 智力70 理智65 幸运55 侦查70 图书馆50 书法45 手枪40 驾驶30 闪避25",
+    ),
   );
   assert.equal(p.template, "未登记模板（按 .st 指令、技能表头与标签读取）");
   assert.equal(p.profile.name, "艾伦");
   assert.deepEqual(
     p.missing.map((f) => [f.field, f.required]),
-    [["hp", false], ["mp", false], ["occupationId", true]],
+    [
+      ["hp", false],
+      ["mp", false],
+      ["occupationId", true],
+    ],
   );
   assert.deepEqual(resolvePreview(p).resources, { hp: 11, mp: 14, san: 65, luck: 55 });
   const skill = (id: string) => p.profile.skills.find((s) => s.id === id);
@@ -285,38 +397,60 @@ test("CoC7：无技能表时按 .st 最终值导入，并拒绝空白与超限�
   assert.equal(skill("left-29")?.growth, 10); // 驾驶 in .st means 汽车驾驶
   assert.equal(skill("left-28"), undefined); // 闪避 at DEX/2 needs no entry
   assert.ok(p.warnings.some((w) => /未找到技能表/.test(w)));
-  const blank = await readInvestigator(await ruleBlankWorkbook(fullSt.replace(/力量60str60/, "力量0str0")));
-  assert.deepEqual(blank.missing.map((f) => f.field), ["STR"]);
+  const blank = await readInvestigator(
+    await ruleBlankWorkbook(fullSt.replace(/力量60str60/, "力量0str0")),
+  );
+  assert.deepEqual(
+    blank.missing.map((f) => f.field),
+    ["STR"],
+  );
   assert.throws(() => requireSheetValues(blank), /力量（STR）尚未填写/);
   const over = await readInvestigator(
     await ruleBlankWorkbook(fullSt.replace(/外貌60app60/, "外貌110app110")),
   );
   assert.equal(over.stats.APP, 110);
   assert.ok(resolvePreview(over).warnings.some((w) => /属性超过 99：外貌（APP） 110/.test(w)));
-  const typo = await readInvestigator(await ruleBlankWorkbook(fullSt.replace(/外貌60app60/, "外貌1200app1200")));
+  const typo = await readInvestigator(
+    await ruleBlankWorkbook(fullSt.replace(/外貌60app60/, "外貌1200app1200")),
+  );
   assert.deepEqual(
     typo.missing.map((f) => [f.field, f.sheetValue]),
     [["APP", "1200"]],
   );
   assert.throws(() => requireSheetValues(typo), /外貌（APP）（表格为“1200”，须为 1–999）/);
   await assert.rejects(
-    readInvestigator(await ruleBlankWorkbook(".st 力量60", (w) => w.removeWorksheet(w.getWorksheet("附表")!.id))),
+    readInvestigator(
+      await ruleBlankWorkbook(".st 力量60", (w) => w.removeWorksheet(w.getWorksheet("附表")!.id)),
+    ),
     /没有找到已计算的 \.st 指令/,
   );
 });
 test("CoC7：表格缺少的数值列为补填项，只能补填缺失项，补填后重新核对", async () => {
-  const read = await readInvestigator(await workbook({ M5: null, C5: "星空侦探", C6: 12, D10: null }));
+  const read = await readInvestigator(
+    await workbook({ M5: null, C5: "星空侦探", C6: 12, D10: null }),
+  );
   assert.deepEqual(
     read.missing.map((f) => [f.field, f.required, f.sheetValue ?? ""]),
-    [["APP", true, ""], ["age", true, "12"], ["hp", false, ""], ["occupationId", true, "星空侦探"]],
+    [
+      ["APP", true, ""],
+      ["age", true, "12"],
+      ["hp", false, ""],
+      ["occupationId", true, "星空侦探"],
+    ],
   );
   assert.equal(read.profile.occupationTitle, "星空侦探");
-  assert.throws(() => requireSheetValues(read), /外貌（APP）尚未填写、年龄（表格为“12”，须为 15–89）/);
+  assert.throws(
+    () => requireSheetValues(read),
+    /外貌（APP）尚未填写、年龄（表格为“12”，须为 15–89）/,
+  );
   assert.throws(() => applyValues(read, { STR: 60 }), /力量（STR）已由表格提供/);
   assert.throws(() => applyValues(read, { APP: 0 }), /外貌（APP）须为 1–999 的整数/);
   assert.throws(() => applyValues(read, { occupationId: "occ-x" }), /请从平台职业表中选择职业/);
   let r = resolvePreview(read);
-  assert.deepEqual(r.remaining.map((f) => f.field), ["APP", "age", "occupationId"]);
+  assert.deepEqual(
+    r.remaining.map((f) => f.field),
+    ["APP", "age", "occupationId"],
+  );
   assert.ok(r.skillChecks.some((c) => c.code === "occupation_pending"));
   const manual = applyValues(read, { APP: 55, age: 30, occupationId: "occ-2" });
   r = resolvePreview({ ...read, manual });
@@ -331,13 +465,26 @@ test("CoC7：表格缺少的数值列为补填项，只能补填缺失项，补�
   assert.match(r.skillChecks[0].message, /还有 195 点未分配（已用 85／280，「会计师」教育×4）/);
   // Legacy clients: unknown occupation keeps the placeholder and does not block.
   const legacy = requireSheetValues(await readInvestigator(await workbook({ C5: "星空侦探" })));
-  assert.deepEqual(legacy.missing.map((f) => [f.field, f.required]), [["occupationId", false]]);
+  assert.deepEqual(
+    legacy.missing.map((f) => [f.field, f.required]),
+    [["occupationId", false]],
+  );
   assert.deepEqual(resolvePreview(legacy).remaining, []);
   assert.ok(legacy.warnings.some((w) => /未识别表格职业“星空侦探”/.test(w)));
 });
 test("CoC7：导入技能检查对照职业点、兴趣点、信用评级与本职技能", () => {
   const stats = { STR: 50, CON: 50, SIZ: 50, DEX: 51, APP: 50, INT: 60, POW: 50, EDU: 80 };
-  const skill = (id: string, v: Partial<{ occupation: number; personal: number; growth: number; base: number; specialty: string; name: string }> = {}) => ({
+  const skill = (
+    id: string,
+    v: Partial<{
+      occupation: number;
+      personal: number;
+      growth: number;
+      base: number;
+      specialty: string;
+      name: string;
+    }> = {},
+  ) => ({
     id,
     specialty: "",
     occupation: 0,
@@ -375,12 +522,32 @@ test("CoC7：导入技能检查对照职业点、兴趣点、信用评级与本�
   const found = checkSkills(archaeologist, stats, { mode: "table", occupationKnown: true });
   assert.deepEqual(
     found.map((c) => c.code),
-    ["mythos_points", "creation_cap", "credit_range", "occupation_skills", "occupation_over", "personal_over", "credit_personal", "custom", "base_differs", "growth"],
+    [
+      "mythos_points",
+      "creation_cap",
+      "credit_range",
+      "occupation_skills",
+      "occupation_over",
+      "personal_over",
+      "credit_personal",
+      "custom",
+      "base_differs",
+      "growth",
+    ],
   );
-  assert.match(found.find((c) => c.code === "occupation_skills")!.message, /不在「考古学家（原作向）」的本职技能中：话术、神秘学/);
-  assert.match(found.find((c) => c.code === "credit_range")!.message, /信用评级为 71，不在「考古学家（原作向）」的 10–40/);
+  assert.match(
+    found.find((c) => c.code === "occupation_skills")!.message,
+    /不在「考古学家（原作向）」的本职技能中：话术、神秘学/,
+  );
+  assert.match(
+    found.find((c) => c.code === "credit_range")!.message,
+    /信用评级为 71，不在「考古学家（原作向）」的 10–40/,
+  );
   assert.match(found.find((c) => c.code === "base_differs")!.message, /闪避 表格 30／规则 25/);
-  assert.deepEqual(found.find((c) => c.code === "occupation_skills")!.skillIds, ["left-32", "right-23"]);
+  assert.deepEqual(found.find((c) => c.code === "occupation_skills")!.skillIds, [
+    "left-32",
+    "right-23",
+  ]);
   assert.deepEqual(codes(profile("occ-2", [skill("left-28", { base: 25 })])), ["unallocated"]);
   assert.ok(codes(archaeologist, "st").includes("points_unknown"));
   assert.ok(!codes(archaeologist, "st").includes("occupation_over"));
@@ -441,15 +608,9 @@ test(
           }),
         );
       assert.equal((await req("GET", "/coc7/characters")).statusCode, 401);
-      assert.equal(
-        (await req("GET", "/coc7/characters", a.token)).statusCode,
-        200,
-      );
+      assert.equal((await req("GET", "/coc7/characters", a.token)).statusCode, 200);
       const oldCards = await db.collection("characters").countDocuments();
-      const batch = data(
-        await req("POST", "/coc7/generation-batches", a.token),
-        201,
-      );
+      const batch = data(await req("POST", "/coc7/generation-batches", a.token), 201);
       assert.equal(batch.sets.length, 5);
       assert.equal(Object.keys(batch.sets[0].stats).length, 8);
       const profile = { name: "远行者", age: 27, occupationId: "occ-2" };
@@ -466,9 +627,7 @@ test(
       assert.deepEqual(random.stats, batch.sets[2].stats);
       assert.equal(random.provenance, "server_random");
       assert.equal(random.initialLuck, batch.luck);
-      assert.ok(
-        random.skills.every((s: any) => typeof s.specialty === "string"),
-      );
+      assert.ok(random.skills.every((s: any) => typeof s.specialty === "string"));
       assert.equal(
         data(
           await req("POST", "/coc7/characters", a.token, {
@@ -480,10 +639,7 @@ test(
         ).id,
         random.id,
       );
-      const anotherBatch = data(
-        await req("POST", "/coc7/generation-batches", a.token),
-        201,
-      );
+      const anotherBatch = data(await req("POST", "/coc7/generation-batches", a.token), 201);
       const manual = data(
         await req("POST", "/coc7/characters", a.token, {
           batchId: anotherBatch.id,
@@ -494,22 +650,10 @@ test(
         201,
       );
       assert.equal(manual.total, 400);
-      assert.equal(
-        data(await req("GET", "/coc7/characters", a.token)).length,
-        2,
-      );
-      assert.equal(
-        await db.collection("characters").countDocuments(),
-        oldCards,
-      );
-      assert.equal(
-        (await req("GET", "/coc7/characters/" + random.id, b.token)).statusCode,
-        404,
-      );
-      assert.equal(
-        data(await req("GET", "/coc7/characters", gm.token)).length,
-        2,
-      );
+      assert.equal(data(await req("GET", "/coc7/characters", a.token)).length, 2);
+      assert.equal(await db.collection("characters").countDocuments(), oldCards);
+      assert.equal((await req("GET", "/coc7/characters/" + random.id, b.token)).statusCode, 404);
+      assert.equal(data(await req("GET", "/coc7/characters", gm.token)).length, 2);
       const badProfile = { ...profile, skills: [{ id: "right-34", base: 90 }] };
       assert.equal(
         (
@@ -521,10 +665,7 @@ test(
         ).statusCode,
         409,
       );
-      const badBatch = data(
-        await req("POST", "/coc7/generation-batches", b.token),
-        201,
-      );
+      const badBatch = data(await req("POST", "/coc7/generation-batches", b.token), 201);
       assert.equal(
         (
           await req("POST", "/coc7/characters", b.token, {
@@ -542,23 +683,14 @@ test(
         capacity: 1,
         pointBuy: false,
       };
+      assert.equal((await req("POST", "/coc7/scenarios", a.token, scenarioInput)).statusCode, 403);
+      const s = data(await req("POST", "/coc7/scenarios", gm.token, scenarioInput), 201);
       assert.equal(
-        (await req("POST", "/coc7/scenarios", a.token, scenarioInput))
-          .statusCode,
-        403,
-      );
-      const s = data(
-        await req("POST", "/coc7/scenarios", gm.token, scenarioInput),
-        201,
-      );
-      assert.equal(
-        "keeperNotes" in
-          data(await req("GET", "/coc7/scenarios/" + s.id, a.token)),
+        "keeperNotes" in data(await req("GET", "/coc7/scenarios/" + s.id, a.token)),
         false,
       );
       assert.equal(
-        "keeperNotes" in
-          data(await req("GET", "/coc7/scenarios/" + s.id, other.token)),
+        "keeperNotes" in data(await req("GET", "/coc7/scenarios/" + s.id, other.token)),
         false,
       );
       assert.equal(
@@ -583,42 +715,32 @@ test(
         }),
       );
       assert.equal(
-        (await req("POST", "/coc7/scenarios/" + s.id + "/start", other.token))
-          .statusCode,
+        (await req("POST", "/coc7/scenarios/" + s.id + "/start", other.token)).statusCode,
         403,
       );
       assert.equal(
-        (await req("GET", "/coc7/scenarios/" + s.id + "/room", a.token))
-          .statusCode,
+        (await req("GET", "/coc7/scenarios/" + s.id + "/room", a.token)).statusCode,
         409,
       );
       assert.equal(
-        (await req("POST", "/coc7/scenarios/" + s.id + "/start", gm.token))
-          .statusCode,
+        (await req("POST", "/coc7/scenarios/" + s.id + "/start", gm.token)).statusCode,
         409,
       );
       data(
-        await req(
-          "POST",
-          "/coc7/scenarios/" + s.id + "/reviews/" + a.user.id,
-          gm.token,
-          {
-            characterId: random.id,
-            cardVersion: random.version,
-            decision: "approved",
-          },
-        ),
+        await req("POST", "/coc7/scenarios/" + s.id + "/reviews/" + a.user.id, gm.token, {
+          characterId: random.id,
+          cardVersion: random.version,
+          decision: "approved",
+        }),
       );
       data(await req("POST", "/coc7/scenarios/" + s.id + "/start", gm.token));
       assert.equal(
-        (await req("GET", "/coc7/scenarios/" + s.id + "/room", b.token))
-          .statusCode,
+        (await req("GET", "/coc7/scenarios/" + s.id + "/room", b.token)).statusCode,
         403,
       );
       data(await req("GET", "/coc7/scenarios/" + s.id + "/room", a.token));
       assert.equal(
-        (await req("POST", "/coc7/scenarios/" + s.id + "/leave", a.token))
-          .statusCode,
+        (await req("POST", "/coc7/scenarios/" + s.id + "/leave", a.token)).statusCode,
         409,
       );
       data(
@@ -650,29 +772,23 @@ test(
         400,
       );
       const resources = data(
-        await req(
-          "PATCH",
-          "/coc7/characters/" + random.id + "/resources",
-          gm.token,
-          {
-            ...random.resources,
-            hp: 0,
-            reason: "调查遭遇",
-            version: random.version,
-          },
-        ),
+        await req("PATCH", "/coc7/characters/" + random.id + "/resources", gm.token, {
+          ...random.resources,
+          hp: 0,
+          reason: "调查遭遇",
+          version: random.version,
+        }),
       );
       assert.equal(resources.resources.hp, 0);
       assert.equal(resources.resourceHistory[0].reason, "调查遭遇");
       assert.equal(resources.resourceHistory[0].before.hp, random.resources.hp);
       assert.equal(
         (
-          await req(
-            "PATCH",
-            "/coc7/characters/" + random.id + "/resources",
-            a.token,
-            { ...random.resources, reason: "作弊", version: resources.version },
-          )
+          await req("PATCH", "/coc7/characters/" + random.id + "/resources", a.token, {
+            ...random.resources,
+            reason: "作弊",
+            version: resources.version,
+          })
         ).statusCode,
         403,
       );
@@ -701,12 +817,9 @@ test(
       );
       assert.equal(
         (
-          await req(
-            "POST",
-            "/coc7/scenarios/" + limited.id + "/join",
-            a.token,
-            { characterId: manual.id },
-          )
+          await req("POST", "/coc7/scenarios/" + limited.id + "/join", a.token, {
+            characterId: manual.id,
+          })
         ).statusCode,
         409,
       );
@@ -747,23 +860,21 @@ test(
       );
       assert.equal(
         (
-          await req(
-            "POST",
-            "/coc7/imports/" + preview.id + "/confirm",
-            a.token,
-            { method: "random", name: "导入者", trustDeclaration: false },
-          )
+          await req("POST", "/coc7/imports/" + preview.id + "/confirm", a.token, {
+            method: "random",
+            name: "导入者",
+            trustDeclaration: false,
+          })
         ).statusCode,
         400,
       );
       assert.equal(
         (
-          await req(
-            "POST",
-            "/coc7/imports/" + preview.id + "/confirm",
-            b.token,
-            { method: "random", name: "窃取导入", trustDeclaration: true },
-          )
+          await req("POST", "/coc7/imports/" + preview.id + "/confirm", b.token, {
+            method: "random",
+            name: "窃取导入",
+            trustDeclaration: true,
+          })
         ).statusCode,
         409,
       );
@@ -776,10 +887,7 @@ test(
         201,
       );
       assert.equal(imported.provenance, "xlsx_self_declared");
-      assert.equal(
-        imported.skills.find((s: any) => s.id === "left-15").value,
-        50,
-      );
+      assert.equal(imported.skills.find((s: any) => s.id === "left-15").value, 50);
       assert.ok(imported.sourceHash);
       assert.deepEqual(imported.importAudit.filled, []);
       // A sheet with blanks: rejected for old clients, fillable for clients that opt in.
@@ -792,7 +900,11 @@ test(
             authorization: "Bearer " + a.token,
             "content-type": "multipart/form-data; boundary=" + boundary,
           },
-          payload: Buffer.concat([multipart.subarray(0, multipart.indexOf(buffer)), gapsFile, Buffer.from(`\r\n--${boundary}--\r\n`)]),
+          payload: Buffer.concat([
+            multipart.subarray(0, multipart.indexOf(buffer)),
+            gapsFile,
+            Buffer.from(`\r\n--${boundary}--\r\n`),
+          ]),
         });
       const rejected = await upload("");
       assert.equal(rejected.statusCode, 400);
@@ -800,7 +912,11 @@ test(
       const gaps = data(await upload("?allowMissing=true"), 201);
       assert.deepEqual(
         gaps.missing.map((f: any) => [f.field, f.required, f.value]),
-        [["APP", true, null], ["luck", true, null], ["occupationId", true, null]],
+        [
+          ["APP", true, null],
+          ["luck", true, null],
+          ["occupationId", true, null],
+        ],
       );
       assert.ok(gaps.skillChecks.some((c: any) => c.code === "occupation_pending"));
       const confirmGaps = (body: object) =>
@@ -814,18 +930,25 @@ test(
       assert.equal(blocked.statusCode, 400);
       assert.equal(blocked.json().error.code, "COC_IMPORT_MISSING");
       assert.match(blocked.json().error.message, /外貌（APP）、幸运、职业/);
-      const notMissing = await req("PATCH", "/coc7/imports/" + gaps.id, a.token, { values: { STR: 70 } });
+      const notMissing = await req("PATCH", "/coc7/imports/" + gaps.id, a.token, {
+        values: { STR: 70 },
+      });
       assert.equal(notMissing.statusCode, 400);
       assert.equal(notMissing.json().error.code, "COC_IMPORT_FIELD");
-      const outOfRange = await req("PATCH", "/coc7/imports/" + gaps.id, a.token, { values: { luck: 0 } });
+      const outOfRange = await req("PATCH", "/coc7/imports/" + gaps.id, a.token, {
+        values: { luck: 0 },
+      });
       assert.equal(outOfRange.statusCode, 400);
       assert.match(outOfRange.json().error.message, /幸运须为 1–99 的整数/);
       assert.equal(
-        (await req("PATCH", "/coc7/imports/" + gaps.id, b.token, { values: { APP: 50 } })).statusCode,
+        (await req("PATCH", "/coc7/imports/" + gaps.id, b.token, { values: { APP: 50 } }))
+          .statusCode,
         409,
       );
       const filled = data(
-        await req("PATCH", "/coc7/imports/" + gaps.id, a.token, { values: { APP: 65, occupationId: "occ-2" } }),
+        await req("PATCH", "/coc7/imports/" + gaps.id, a.token, {
+          values: { APP: 65, occupationId: "occ-2" },
+        }),
       );
       assert.equal(filled.stats.APP, 65);
       assert.equal(filled.profile.occupationId, "occ-2");
@@ -844,7 +967,11 @@ test(
       assert.equal(imported.occupationDisplay, "会计师");
       assert.deepEqual(
         gapCard.importAudit.filled.map((f: any) => [f.field, f.source, f.value]),
-        [["APP", "manual", "65"], ["luck", "manual", "50"], ["occupationId", "manual", "会计师"]],
+        [
+          ["APP", "manual", "65"],
+          ["luck", "manual", "50"],
+          ["occupationId", "manual", "会计师"],
+        ],
       );
       assert.ok(gapCard.importAudit.skillChecks.some((c: any) => c.code === "occupation_unspent"));
       const png = Buffer.from(
@@ -861,20 +988,13 @@ test(
         Buffer.from("\r\n--" + boundary + "--\r\n"),
       ]);
       data(
-        await req(
-          "POST",
-          "/coc7/scenarios/" + limited.id + "/reviews/" + a.user.id,
-          gm.token,
-          {
-            characterId: manual.id,
-            cardVersion: manual.version,
-            decision: "approved",
-          },
-        ),
+        await req("POST", "/coc7/scenarios/" + limited.id + "/reviews/" + a.user.id, gm.token, {
+          characterId: manual.id,
+          cardVersion: manual.version,
+          decision: "approved",
+        }),
       );
-      data(
-        await req("POST", "/coc7/scenarios/" + limited.id + "/start", gm.token),
-      );
+      data(await req("POST", "/coc7/scenarios/" + limited.id + "/start", gm.token));
       const image = data(
         await app.inject({
           method: "POST",
@@ -897,19 +1017,14 @@ test(
         assert.deepEqual(downloaded.rawPayload, png);
       }
       assert.equal((await req("GET", image.imageUrl, b.token)).statusCode, 403);
-      assert.equal(
-        (await req("GET", image.imageUrl, other.token)).statusCode,
-        403,
-      );
+      assert.equal((await req("GET", image.imageUrl, other.token)).statusCode, 403);
       const before = await req(
         "GET",
         "/coc7/scenarios/" + limited.id + "/messages?before=" + image.id,
         a.token,
       );
       assert.ok(data(before).items.every((m: any) => m.id !== image.id));
-      const roster = data(
-        await req("GET", "/coc7/scenarios/" + limited.id + "/room", a.token),
-      );
+      const roster = data(await req("GET", "/coc7/scenarios/" + limited.id + "/room", a.token));
       assert.equal(roster.characters.length, 1);
       assert.equal(roster.characters[0].id, manual.id);
       const capacity = data(
@@ -936,10 +1051,7 @@ test(
         }),
       ]);
       assert.deepEqual(joins.map((r) => r.statusCode).sort(), [200, 409]);
-      assert.equal(
-        data(await req("GET", "/characters/me", a.token)).ownerId,
-        a.user.id,
-      );
+      assert.equal(data(await req("GET", "/characters/me", a.token)).ownerId, a.user.id);
     } finally {
       assert.ok(db.databaseName.startsWith("triangle_coc7_test_"));
       await db.dropDatabase();

@@ -5,11 +5,7 @@ import skillDefinitions from "./skills.json" with { type: "json" };
 import statDescriptions from "./stat-descriptions.json" with { type: "json" };
 import { ApiError } from "../domain.js";
 import { sheetShape, sheetCatalog, equippedWeapons } from "./sheet.js";
-import {
-  occupationTemplate,
-  occupationTemplateVersion,
-  validateOccupation,
-} from "./occupation.js";
+import { occupationTemplate, occupationTemplateVersion, validateOccupation } from "./occupation.js";
 
 export const statNames = {
   STR: "力量",
@@ -60,9 +56,7 @@ export const profileSchema = z.object({
   era: text(60).default("1920年代"),
   residence: text(120).default(""),
   birthplace: text(120).default(""),
-  occupationId: z
-    .string()
-    .refine((id) => occupations.some((o) => o.id === id), "请选择职业"),
+  occupationId: z.string().refine((id) => occupations.some((o) => o.id === id), "请选择职业"),
   /** The investigator's own occupation as written on the sheet (e.g. 星空智慧圣女);
    * occupationId only selects the rules template used for skill points. */
   occupationTitle: text(60).default(""),
@@ -94,16 +88,12 @@ export function occupationBudget(id: string, stats: Stats) {
   if (!o) throw new ApiError(400, "COC_OCCUPATION", "请选择职业。");
   return (
     stats.EDU * o.factor +
-    (o.secondary.length
-      ? Math.max(...o.secondary.map((k) => stats[k as keyof Stats])) * 2
-      : 0)
+    (o.secondary.length ? Math.max(...o.secondary.map((k) => stats[k as keyof Stats])) * 2 : 0)
   );
 }
 export function baseSkill(id: string, stats: Stats, specialty?: string) {
   const d = skillDefinitions.find((d) => d.id === id);
-  const option = d?.options?.find(
-    (o) => o.name === (specialty || d.defaultSpecialty),
-  );
+  const option = d?.options?.find((o) => o.name === (specialty || d.defaultSpecialty));
   if (option) return option.base;
   return d?.base === "DEX/2"
     ? Math.floor(stats.DEX / 2)
@@ -111,11 +101,7 @@ export function baseSkill(id: string, stats: Stats, specialty?: string) {
       ? stats.EDU
       : Number(d?.base ?? 0);
 }
-export function fullSkills(
-  profile: Profile,
-  stats: Stats,
-  earned: Record<string, number> = {},
-) {
+export function fullSkills(profile: Profile, stats: Stats, earned: Record<string, number> = {}) {
   const allocated = new Map(profile.skills.map((s) => [s.id, s]));
   return [
     ...skillDefinitions.map((d) => {
@@ -128,11 +114,7 @@ export function fullSkills(
         base,
         growth: (s?.growth ?? 0) + (earned[d.id] ?? 0),
         value:
-          base +
-          (s?.occupation ?? 0) +
-          (s?.personal ?? 0) +
-          (s?.growth ?? 0) +
-          (earned[d.id] ?? 0),
+          base + (s?.occupation ?? 0) + (s?.personal ?? 0) + (s?.growth ?? 0) + (earned[d.id] ?? 0),
       };
     }),
     ...profile.skills
@@ -142,24 +124,12 @@ export function fullSkills(
         name: s.name ?? "自设技能",
         base: s.base ?? 1,
         growth: s.growth + (earned[s.id] ?? 0),
-        value:
-          (s.base ?? 1) +
-          s.occupation +
-          s.personal +
-          s.growth +
-          (earned[s.id] ?? 0),
+        value: (s.base ?? 1) + s.occupation + s.personal + s.growth + (earned[s.id] ?? 0),
       })),
   ];
 }
-export function validateAllocation(
-  profile: Profile,
-  stats: Stats,
-  imported = false,
-) {
-  if (
-    !imported &&
-    profile.occupationTemplateVersion === occupationTemplateVersion
-  )
+export function validateAllocation(profile: Profile, stats: Stats, imported = false) {
+  if (!imported && profile.occupationTemplateVersion === occupationTemplateVersion)
     validateOccupation(profile);
   if (
     new Set(profile.skills.map((s) => s.id)).size !== profile.skills.length ||
@@ -171,11 +141,7 @@ export function validateAllocation(
   for (const s of profile.skills) {
     const d = skillDefinitions.find((d) => d.id === s.id);
     if (!d && !imported)
-      throw new ApiError(
-        400,
-        "COC_SKILLS",
-        "不支持该技能，请在现有专长栏中选择。",
-      );
+      throw new ApiError(400, "COC_SKILLS", "不支持该技能，请在现有专长栏中选择。");
     if (!imported && s.base !== undefined)
       throw new ApiError(400, "COC_SKILL_BASE", "初始技能值由系统计算。");
     if (!imported && s.growth)
@@ -183,22 +149,14 @@ export function validateAllocation(
     if (!imported && d?.name === "信用评级" && s.personal)
       throw new ApiError(400, "COC_CREDIT", "信用评级只能使用职业点。");
     if (!imported && d?.name === "克苏鲁神话" && (s.occupation || s.personal))
-      throw new ApiError(
-        400,
-        "COC_MYTHOS",
-        "初始克苏鲁神话不能通过职业或兴趣点购买。",
-      );
+      throw new ApiError(400, "COC_MYTHOS", "初始克苏鲁神话不能通过职业或兴趣点购买。");
     if (
       !imported &&
       s.occupation &&
       d?.name !== "信用评级" &&
       !profile.occupationSkills.includes(s.id)
     )
-      throw new ApiError(
-        400,
-        "COC_OCCUPATION_SKILL",
-        "职业点只能用于选定的本职技能及信用评级。",
-      );
+      throw new ApiError(400, "COC_OCCUPATION_SKILL", "职业点只能用于选定的本职技能及信用评级。");
     const base =
       imported && s.base !== undefined
         ? s.base
@@ -207,35 +165,22 @@ export function validateAllocation(
           : (s.base ?? 1);
     const cap = imported && !["left-25", "left-26"].includes(s.id) ? 999 : 99;
     if (base + s.occupation + s.personal + s.growth > cap)
-      throw new ApiError(
-        400,
-        "COC_SKILL_CAP",
-        `该技能数值超过允许范围 ${cap}。`,
-      );
+      throw new ApiError(400, "COC_SKILL_CAP", `该技能数值超过允许范围 ${cap}。`);
     occupation += s.occupation;
     personal += s.personal;
   }
   if (
     !imported &&
-    (occupation > occupationBudget(profile.occupationId, stats) ||
-      personal > stats.INT * 2)
+    (occupation > occupationBudget(profile.occupationId, stats) || personal > stats.INT * 2)
   )
-    throw new ApiError(
-      400,
-      "COC_SKILL_BUDGET",
-      "职业或兴趣技能点超过可用额度。",
-    );
+    throw new ApiError(400, "COC_SKILL_BUDGET", "职业或兴趣技能点超过可用额度。");
   const weapons = equippedWeapons(
     profile.backpack,
     fullSkills(profile, stats),
     derived(stats, profile.age).damageBonus,
   );
   if (weapons.some((w) => w?.invalidSkill))
-    throw new ApiError(
-      400,
-      "COC_WEAPON_SKILL",
-      "武器所选技能与类型不符，请重新选择对应技能。",
-    );
+    throw new ApiError(400, "COC_WEAPON_SKILL", "武器所选技能与类型不符，请重新选择对应技能。");
   return {
     occupation,
     occupationMax: occupationBudget(profile.occupationId, stats),
@@ -244,7 +189,9 @@ export function validateAllocation(
   };
 }
 /** What to show as the investigator's occupation: the own title first, else the template name. */
-export function occupationDisplay(profile: Pick<Profile, "occupationId"> & { occupationTitle?: string }) {
+export function occupationDisplay(
+  profile: Pick<Profile, "occupationId"> & { occupationTitle?: string },
+) {
   return (
     profile.occupationTitle?.trim() ||
     occupations.find((o) => o.id === profile.occupationId)?.name ||
@@ -266,13 +213,7 @@ export function derived(stats: Stats, age: number, mythos = 0) {
               ? 2
               : 3 + Math.floor((sum - 205) / 80);
   const damageBonus =
-    build < 0
-      ? String(build)
-      : build === 0
-        ? "0"
-        : build === 1
-          ? "+1D4"
-          : `+${build - 1}D6`;
+    build < 0 ? String(build) : build === 0 ? "0" : build === 1 ? "+1D4" : `+${build - 1}D6`;
   return {
     hpMax: Math.floor((stats.CON + stats.SIZ) / 10),
     mpMax: Math.floor(stats.POW / 5),

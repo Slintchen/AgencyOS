@@ -1,6 +1,6 @@
-import {CombatPanel} from "./CombatPanel";
-import {CustomDiceDialog,LuckDialog,usePlayOperation} from "./PlayControls";
-import {API} from '../api';
+import { CombatPanel } from "./CombatPanel";
+import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
+import { API } from "../api";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -29,8 +29,15 @@ import type { WhisperPeer } from "./WhisperPanel";
 import { BgmPanel } from "./BgmPanel";
 import type { Card, Catalog, Message, Scenario } from "./types";
 
-function mergeRoomMessages(rows:Message[]) {
-  const map=new Map<string,Message>();for(const m of rows){const old=map.get(m.id);if(!old||(m.updatedAt??m.createdAt)>=(old.updatedAt??old.createdAt))map.set(m.id,m);}return [...map.values()].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));
+function mergeRoomMessages(rows: Message[]) {
+  const map = new Map<string, Message>();
+  for (const m of rows) {
+    const old = map.get(m.id);
+    if (!old || (m.updatedAt ?? m.createdAt) >= (old.updatedAt ?? old.createdAt)) map.set(m.id, m);
+  }
+  return [...map.values()].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  );
 }
 export function CocRoom() {
   const { id } = useParams(),
@@ -39,9 +46,7 @@ export function CocRoom() {
     data: room,
     error: loadError,
     refresh,
-  } = useCoc<{ scenario: Scenario; characters: Card[] }>(
-    "/scenarios/" + id + "/room",
-  );
+  } = useCoc<{ scenario: Scenario; characters: Card[] }>("/scenarios/" + id + "/room");
   const { data: catalog } = useCoc<Catalog>("/catalog");
   const [messages, setMessages] = useState<Message[]>([]),
     [older, setOlder] = useState<Message[]>([]),
@@ -52,21 +57,30 @@ export function CocRoom() {
     [rollOpen, setRollOpen] = useState(false),
     [whispers, setWhispers] = useState(false),
     [whisperCount, setWhisperCount] = useState(0),
-    [presentation, setPresentation] = useState<"narration" | "bubble">(
-      "narration",
-    ),
+    [presentation, setPresentation] = useState<"narration" | "bubble">("narration"),
     [rules, setRules] = useState(false),
     [end, setEnd] = useState(false),
     [resource, setResource] = useState<Card | null>(null),
     [growth, setGrowth] = useState<Card | null>(null),
     [backpackId, setBackpackId] = useState<string | null>(null),
     [newRoll, setNewRoll] = useState("");
-  const [customDiceOpen,setCustomDiceOpen]=useState(false),[luckMessage,setLuckMessage]=useState<Message|null>(null),[npcId,setNpcId]=useState(''),[npcs,setNpcs]=useState<{id:string;name:string}[]>([]);
-  const [combatLuckIds,setCombatLuckIds]=useState<string[]>([]);
-  const loadedIds=useRef<string[]>([]),pollNow=useRef<()=>void>(()=>{});
-  const retractOp=usePlayOperation(()=>pollNow.current());
-  useEffect(()=>{loadedIds.current=[...new Set([...older,...messages].map(m=>m.id))];},[older,messages]);
-  useEffect(()=>{if(room?.scenario.keeperId===user?.id)void api<{id:string;name:string}[]>(`/coc7/scenarios/${id}/npcs`).then(setNpcs).catch(()=>{});},[id,room?.scenario.keeperId,user?.id]);
+  const [customDiceOpen, setCustomDiceOpen] = useState(false),
+    [luckMessage, setLuckMessage] = useState<Message | null>(null),
+    [npcId, setNpcId] = useState(""),
+    [npcs, setNpcs] = useState<{ id: string; name: string }[]>([]);
+  const [combatLuckIds, setCombatLuckIds] = useState<string[]>([]);
+  const loadedIds = useRef<string[]>([]),
+    pollNow = useRef<() => void>(() => {});
+  const retractOp = usePlayOperation(() => pollNow.current());
+  useEffect(() => {
+    loadedIds.current = [...new Set([...older, ...messages].map((m) => m.id))];
+  }, [older, messages]);
+  useEffect(() => {
+    if (room?.scenario.keeperId === user?.id)
+      void api<{ id: string; name: string }[]>(`/coc7/scenarios/${id}/npcs`)
+        .then(setNpcs)
+        .catch(() => {});
+  }, [id, room?.scenario.keeperId, user?.id]);
   const tail = useRef<HTMLDivElement>(null),
     scroller = useRef<HTMLDivElement>(null);
   const lastId = useRef("");
@@ -93,10 +107,16 @@ export function CocRoom() {
               scroller.current.scrollTop -
               scroller.current.clientHeight <
               100;
-          const updates:Message[]=[];
-          for(let start=0;start<loadedIds.current.length;start+=500){const patch=await post<{items:Message[]}>(`/coc7/scenarios/${id}/messages/updates`,{ids:loadedIds.current.slice(start,start+500)});updates.push(...patch.items);}
-          if(!live)return;
-          setMessages(previous=>mergeRoomMessages([...previous,...r.items,...updates]));
+          const updates: Message[] = [];
+          for (let start = 0; start < loadedIds.current.length; start += 500) {
+            const patch = await post<{ items: Message[] }>(
+              `/coc7/scenarios/${id}/messages/updates`,
+              { ids: loadedIds.current.slice(start, start + 500) },
+            );
+            updates.push(...patch.items);
+          }
+          if (!live) return;
+          setMessages((previous) => mergeRoomMessages([...previous, ...r.items, ...updates]));
           if (!paginationInitialized.current) {
             setHasMore(r.hasMore);
             paginationInitialized.current = true;
@@ -117,7 +137,7 @@ export function CocRoom() {
         if (live) setError((e as Error).message);
       }
     }
-    pollNow.current=()=>void poll();
+    pollNow.current = () => void poll();
     void poll();
     const pollWhispers = () => {
       void api<WhisperPeer[]>("/coc7/scenarios/" + id + "/whispers/peers")
@@ -146,7 +166,7 @@ export function CocRoom() {
       const m = await post<Message>("/coc7/scenarios/" + id + "/messages", {
         content,
         presentation,
-        ...(npcId?{npcId}:{}),
+        ...(npcId ? { npcId } : {}),
       });
       setMessages((v) => [...v.filter((x) => x.id !== m.id), m]);
       setContent("");
@@ -164,7 +184,11 @@ export function CocRoom() {
       const body = new FormData();
       body.append("file", file);
       const m = await api<Message>(
-        "/coc7/scenarios/" + id + "/images?presentation=" + presentation + (npcId?"&npcId="+encodeURIComponent(npcId):""),
+        "/coc7/scenarios/" +
+          id +
+          "/images?presentation=" +
+          presentation +
+          (npcId ? "&npcId=" + encodeURIComponent(npcId) : ""),
         {
           method: "POST",
           body,
@@ -221,9 +245,7 @@ export function CocRoom() {
           <small>INVESTIGATION IN PROGRESS</small>
           <h1>{s.title}</h1>
         </div>
-        <span className={"abyss-tag " + s.status}>
-          {active ? "调查进行中" : "记录已封存"}
-        </span>
+        <span className={"abyss-tag " + s.status}>{active ? "调查进行中" : "记录已封存"}</span>
       </header>
       <div className="abyss-field-layout">
         <section className="abyss-chat">
@@ -234,10 +256,9 @@ export function CocRoom() {
             </span>
             <button
               onClick={() =>
-                void download(
-                  "/coc7/scenarios/" + id + "/export",
-                  s.title + "-调查记录.txt",
-                ).catch((e) => setError(e.message))
+                void download("/coc7/scenarios/" + id + "/export", s.title + "-调查记录.txt").catch(
+                  (e) => setError(e.message),
+                )
               }
             >
               <Download size={16} />
@@ -246,10 +267,7 @@ export function CocRoom() {
           </header>
           <div className="abyss-messages" ref={scroller}>
             {hasMore && (
-              <button
-                className="abyss-load-older"
-                onClick={() => void loadOlder()}
-              >
+              <button className="abyss-load-older" onClick={() => void loadOlder()}>
                 读取更早的记录
               </button>
             )}
@@ -261,10 +279,9 @@ export function CocRoom() {
               >
                 <div className="abyss-message-author">
                   <b>{m.author}</b>
-                  {(m.authorRole === "gm" || m.userId === s.keeperId) &&
-                    m.kind === "text" && (
-                      <span className="abyss-keeper-label">{m.npcId?"NPC":"守密人"}</span>
-                    )}
+                  {(m.authorRole === "gm" || m.userId === s.keeperId) && m.kind === "text" && (
+                    <span className="abyss-keeper-label">{m.npcId ? "NPC" : "守密人"}</span>
+                  )}
                   {m.visibility === "keeper" && (
                     <span className="abyss-npc-secret">暗骰 · 仅守密人</span>
                   )}
@@ -275,8 +292,43 @@ export function CocRoom() {
                     })}
                   </time>
                 </div>
-                {active&&!m.retractedAt&&['text','image'].includes(m.kind)&&(own||m.userId===user?.id)&&<button className="abyss-retract" disabled={retractOp.busy} onClick={()=>{if(window.confirm('撤回这条消息？将保留已撤回占位。'))void retractOp.run(`/coc7/scenarios/${id}/messages/${m.id}/retract`,{operationId:crypto.randomUUID()});}}>撤回</button>}
-                {active&&m.userId===user?.id&&m.roll&&'value' in m.roll&&['skill','attribute','weapon'].includes(m.roll.kind??'')&&!m.roll.luck&&(!m.roll.combatId||combatLuckIds.includes(m.id))&&!m.roll.malfunction&&!['critical','fumble'].includes(m.roll.level)&&m.roll.value>2&&room.characters.some(c=>c.id===('characterId' in m.roll! ?m.roll.characterId:undefined)&&c.ownerId===user?.id&&c.resources.luck>0)&&<button className="abyss-luck" onClick={()=>setLuckMessage(m)}>燃运（结算前）</button>}
+                {active &&
+                  !m.retractedAt &&
+                  ["text", "image"].includes(m.kind) &&
+                  (own || m.userId === user?.id) && (
+                    <button
+                      className="abyss-retract"
+                      disabled={retractOp.busy}
+                      onClick={() => {
+                        if (window.confirm("撤回这条消息？将保留已撤回占位。"))
+                          void retractOp.run(`/coc7/scenarios/${id}/messages/${m.id}/retract`, {
+                            operationId: crypto.randomUUID(),
+                          });
+                      }}
+                    >
+                      撤回
+                    </button>
+                  )}
+                {active &&
+                  m.userId === user?.id &&
+                  m.roll &&
+                  "value" in m.roll &&
+                  ["skill", "attribute", "weapon"].includes(m.roll.kind ?? "") &&
+                  !m.roll.luck &&
+                  (!m.roll.combatId || combatLuckIds.includes(m.id)) &&
+                  !m.roll.malfunction &&
+                  !["critical", "fumble"].includes(m.roll.level) &&
+                  m.roll.value > 2 &&
+                  room.characters.some(
+                    (c) =>
+                      c.id === ("characterId" in m.roll! ? m.roll.characterId : undefined) &&
+                      c.ownerId === user?.id &&
+                      c.resources.luck > 0,
+                  ) && (
+                    <button className="abyss-luck" onClick={() => setLuckMessage(m)}>
+                      燃运（结算前）
+                    </button>
+                  )}
                 {m.kind === "image" && m.imageUrl ? (
                   <ProtectedImage path={m.imageUrl} />
                 ) : m.kind === "roll" && m.roll ? (
@@ -300,7 +352,9 @@ export function CocRoom() {
                   <Dices size={18} />
                   发起检定
                 </button>
-                <button type="button" onClick={()=>setCustomDiceOpen(true)}>自定义骰</button>
+                <button type="button" onClick={() => setCustomDiceOpen(true)}>
+                  自定义骰
+                </button>
                 <label className="abyss-image-button">
                   <ImagePlus size={18} />
                   图片
@@ -324,10 +378,7 @@ export function CocRoom() {
                   <MessageCircle size={17} />
                   私聊
                   {whisperCount > 0 && (
-                    <span
-                      className="unread-count"
-                      aria-label={whisperCount + " 条未读私聊"}
-                    >
+                    <span className="unread-count" aria-label={whisperCount + " 条未读私聊"}>
                       {whisperCount > 99 ? "99+" : whisperCount}
                     </span>
                   )}
@@ -335,17 +386,36 @@ export function CocRoom() {
                 {own && (
                   <label className="abyss-presentation-picker">
                     发言身份
-                    <select aria-label="发言身份" value={npcId} onChange={e=>{setNpcId(e.target.value);if(e.target.value)setPresentation("bubble");}}><option value="">守密人／旁白</option>{npcs.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select>
-                    <button type="button" onClick={()=>void api<{id:string;name:string}[]>(`/coc7/scenarios/${id}/npcs`).then(setNpcs).catch(e=>setError(e.message))}>更新 NPC</button>
+                    <select
+                      aria-label="发言身份"
+                      value={npcId}
+                      onChange={(e) => {
+                        setNpcId(e.target.value);
+                        if (e.target.value) setPresentation("bubble");
+                      }}
+                    >
+                      <option value="">守密人／旁白</option>
+                      {npcs.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void api<{ id: string; name: string }[]>(`/coc7/scenarios/${id}/npcs`)
+                          .then(setNpcs)
+                          .catch((e) => setError(e.message))
+                      }
+                    >
+                      更新 NPC
+                    </button>
                     消息样式
                     <select
                       aria-label="守密人消息样式"
                       value={presentation}
-                      onChange={(e) =>
-                        setPresentation(
-                          e.target.value as "narration" | "bubble",
-                        )
-                      }
+                      onChange={(e) => setPresentation(e.target.value as "narration" | "bubble")}
                     >
                       <option value="narration">叙事横框</option>
                       <option value="bubble">气泡对话</option>
@@ -362,11 +432,7 @@ export function CocRoom() {
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
                   onKeyDown={(e) => {
-                    if (
-                      e.key === "Enter" &&
-                      !e.shiftKey &&
-                      !e.nativeEvent.isComposing
-                    ) {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       if (content.trim() && !busy) void submit(e);
                     }
@@ -392,7 +458,17 @@ export function CocRoom() {
           )}
         </section>
         <aside className="abyss-field-sidebar">
-          <CombatPanel onLuckAvailable={setCombatLuckIds} scenarioId={id!} keeper={own} userId={user?.id??""} active={active} changed={()=>{pollNow.current();void refresh();}}/>
+          <CombatPanel
+            onLuckAvailable={setCombatLuckIds}
+            scenarioId={id!}
+            keeper={own}
+            userId={user?.id ?? ""}
+            active={active}
+            changed={() => {
+              pollNow.current();
+              void refresh();
+            }}
+          />
           <div className="abyss-panel">
             <small>FIELD COMPANIONS</small>
             <h2>同行者</h2>
@@ -467,13 +543,31 @@ export function CocRoom() {
               结束调查
             </button>
           )}
-          <p className="abyss-muted">
-            理智损失、伤害与疯狂由守密人裁定并记录。
-          </p>
+          <p className="abyss-muted">理智损失、伤害与疯狂由守密人裁定并记录。</p>
         </aside>
       </div>
-      {customDiceOpen&&<CustomDiceDialog scenarioId={id!} close={()=>setCustomDiceOpen(false)} saved={m=>{setNewRoll(m.id);pollNow.current();}}/>}
-      {luckMessage&&<LuckDialog scenarioId={id!} message={luckMessage} luck={room.characters.find(c=>c.ownerId===user?.id)?.resources.luck??0} close={()=>setLuckMessage(null)} saved={()=>{pollNow.current();void refresh();}}/>}
+      {customDiceOpen && (
+        <CustomDiceDialog
+          scenarioId={id!}
+          close={() => setCustomDiceOpen(false)}
+          saved={(m) => {
+            setNewRoll(m.id);
+            pollNow.current();
+          }}
+        />
+      )}
+      {luckMessage && (
+        <LuckDialog
+          scenarioId={id!}
+          message={luckMessage}
+          luck={room.characters.find((c) => c.ownerId === user?.id)?.resources.luck ?? 0}
+          close={() => setLuckMessage(null)}
+          saved={() => {
+            pollNow.current();
+            void refresh();
+          }}
+        />
+      )}
       {rollOpen && catalog && (
         <RollDialog
           characters={room.characters}
@@ -508,11 +602,7 @@ export function CocRoom() {
       {end && (
         <CocModal title="将本次调查封存？" close={() => setEnd(false)}>
           <p>结束后房间记录保留，聊天与检定将转为只读。</p>
-          <button
-            className="abyss-danger"
-            disabled={busy}
-            onClick={() => void finish()}
-          >
+          <button className="abyss-danger" disabled={busy} onClick={() => void finish()}>
             结束调查
           </button>
         </CocModal>

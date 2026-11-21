@@ -33,11 +33,8 @@ export function CardReview({
   const [note, setNote] = useState(participant.review?.note ?? ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const occupation = catalog?.occupations.find(
-    (o) => o.id === card?.profile.occupationId,
-  );
-  const manual =
-      card?.importAudit?.filled.filter((f) => f.source === "manual") ?? [],
+  const occupation = catalog?.occupations.find((o) => o.id === card?.profile.occupationId);
+  const manual = card?.importAudit?.filled.filter((f) => f.source === "manual") ?? [],
     computed =
       card?.importAudit?.filled.filter(
         (f) => f.source === "default" && f.field !== "occupationId",
@@ -47,10 +44,12 @@ export function CardReview({
     setBusy(true);
     setError("");
     try {
-      await post(
-        "/coc7/scenarios/" + scenario.id + "/reviews/" + participant.userId,
-        { characterId: card.id, cardVersion: card.version, decision, note },
-      );
+      await post("/coc7/scenarios/" + scenario.id + "/reviews/" + participant.userId, {
+        characterId: card.id,
+        cardVersion: card.version,
+        decision,
+        note,
+      });
       saved();
     } catch (e) {
       setError((e as Error).message);
@@ -60,11 +59,7 @@ export function CardReview({
     }
   }
   return (
-    <CocModal
-      title={"角色卡合规审核 · " + participant.characterName}
-      close={close}
-      wide
-    >
+    <CocModal title={"角色卡合规审核 · " + participant.characterName} close={close} wide>
       <CocError error={loadError} />
       {card && catalog ? (
         <>
@@ -74,8 +69,8 @@ export function CardReview({
               {card.profile.name} · {card.ownerName}
             </h3>
             <p>
-              {card.profile.age} 岁 / {card.profile.era} / {cardOrigin(card)} /
-              属性合计 {card.total}
+              {card.profile.age} 岁 / {card.profile.era} / {cardOrigin(card)} / 属性合计{" "}
+              {card.total}
             </p>
             <p>
               职业：{occupationLabel(card, catalog)}
@@ -91,9 +86,8 @@ export function CardReview({
               {card.profile.birthplace || "未填写"}
             </p>
             <p>
-              HP {card.resources.hp}/{card.derived.hpMax} · MP{" "}
-              {card.resources.mp}/{card.derived.mpMax} · SAN{" "}
-              {card.resources.san}/{card.derived.sanMax} · 幸运{" "}
+              HP {card.resources.hp}/{card.derived.hpMax} · MP {card.resources.mp}/
+              {card.derived.mpMax} · SAN {card.resources.san}/{card.derived.sanMax} · 幸运{" "}
               {card.resources.luck}
             </p>
             <p className="abyss-muted">
@@ -132,10 +126,7 @@ export function CardReview({
                   {computed.map((f) => `${f.label} ${f.value}`).join("、")}。
                 </p>
               )}
-              <SkillCheckList
-                checks={card.importAudit.skillChecks}
-                title="导入时的技能检查"
-              />
+              <SkillCheckList checks={card.importAudit.skillChecks} title="导入时的技能检查" />
             </section>
           )}
           <div className="abyss-attributes review">

@@ -17,9 +17,7 @@
 }
 .abyss-app {
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse at 85% 5%, #19363370, transparent 42%),
-    var(--abyss-bg);
+  background: radial-gradient(ellipse at 85% 5%, #19363370, transparent 42%), var(--abyss-bg);
 }
 .abyss-app *,
 .abyss-overlay * {
@@ -575,8 +573,7 @@
   z-index: 1000;
 }
 .abyss-modal {
-  background:
-    radial-gradient(ellipse at top right, #24463a66, transparent 65%), #101e20;
+  background: radial-gradient(ellipse at top right, #24463a66, transparent 65%), #101e20;
   border: 1px solid #547263;
   width: min(560px, 100%);
   max-height: 92dvh;
@@ -668,8 +665,7 @@
   gap: 22px;
 }
 .abyss-dossier {
-  background:
-    linear-gradient(150deg, #20382e50, transparent), var(--abyss-surface);
+  background: linear-gradient(150deg, #20382e50, transparent), var(--abyss-surface);
   border: 1px solid #41584b;
   padding: 23px;
   color: var(--abyss-text) !important;
@@ -754,8 +750,7 @@
   margin-bottom: 25px;
 }
 .abyss-panel {
-  background:
-    linear-gradient(130deg, #1f352d20, transparent), var(--abyss-surface);
+  background: linear-gradient(130deg, #1f352d20, transparent), var(--abyss-surface);
   border: 1px solid var(--abyss-line);
   padding: 27px;
   margin-bottom: 24px;
@@ -1006,8 +1001,7 @@
 }
 .abyss-scenario {
   border: 1px solid var(--abyss-line);
-  background:
-    linear-gradient(140deg, #23403550, transparent), var(--abyss-surface);
+  background: linear-gradient(140deg, #23403550, transparent), var(--abyss-surface);
   padding: 27px;
   color: var(--abyss-text) !important;
   transition: border-color 0.2s;
@@ -1171,8 +1165,7 @@
 .abyss-whisper-thread {
   background-color: #0d1a1c;
   background-image:
-    linear-gradient(180deg, #0714169c, #081416b8 55%, #071214d9),
-    var(--abyss-chat-wallpaper);
+    linear-gradient(180deg, #0714169c, #081416b8 55%, #071214d9), var(--abyss-chat-wallpaper);
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
@@ -1361,8 +1354,7 @@
 }
 .abyss-roll {
   padding: 21px;
-  background:
-    radial-gradient(ellipse at 30% 80%, #46715324, transparent 75%), #142725;
+  background: radial-gradient(ellipse at 30% 80%, #46715324, transparent 75%), #142725;
   border: 1px solid #3a5948;
 }
 .abyss-roll > small {
@@ -1404,8 +1396,7 @@
 }
 .abyss-roll.failure {
   border-color: #775742;
-  background:
-    radial-gradient(ellipse at 30% 80%, #8b573124, transparent 75%), #241f1a;
+  background: radial-gradient(ellipse at 30% 80%, #8b573124, transparent 75%), #241f1a;
 }
 .abyss-roll.failure .abyss-roll-display > b {
   color: #d0a481;
@@ -2254,7 +2245,85 @@
 }
 
 /* Investigation play controls */
-.abyss-custom-dice{list-style:none;display:flex;gap:10px;flex-wrap:wrap;padding:0}.abyss-custom-dice li{min-width:56px;padding:10px;border:1px solid var(--abyss-line,#b7a887);opacity:.35;text-align:center}.abyss-custom-dice li.revealed{opacity:1;animation:abyss-die-reveal .3s ease-out}.abyss-custom-dice small,.abyss-custom-dice strong{display:block}.abyss-custom-dice strong{font-size:24px}.abyss-combat-order{padding-left:20px}.abyss-combat-order li{padding:8px 6px;border-bottom:1px solid var(--abyss-line,#b7a887)}.abyss-combat-order li.current{border-left:3px solid #a23b30;background:#a23b3010}.abyss-combat-order span{display:block;font-size:12px}.abyss-operation-pending{border:1px solid #b98c43;padding:12px}.abyss-operation-pending button{margin:4px}.abyss-retract,.abyss-luck{font-size:12px;padding:3px 8px;margin:0 6px 8px 0}.abyss-combat-panel .abyss-actions{display:flex;gap:6px;flex-wrap:wrap}.abyss-combat-panel h4{font-size:15px}.abyss-combat-panel .abyss-form{gap:12px}@keyframes abyss-die-reveal{from{transform:translateY(-6px);filter:brightness(1.7)}to{transform:none;filter:none}}@media(prefers-reduced-motion:reduce){.abyss-custom-dice li.revealed{animation:none}}
+.abyss-custom-dice {
+  list-style: none;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0;
+}
+.abyss-custom-dice li {
+  min-width: 56px;
+  padding: 10px;
+  border: 1px solid var(--abyss-line, #b7a887);
+  opacity: 0.35;
+  text-align: center;
+}
+.abyss-custom-dice li.revealed {
+  opacity: 1;
+  animation: abyss-die-reveal 0.3s ease-out;
+}
+.abyss-custom-dice small,
+.abyss-custom-dice strong {
+  display: block;
+}
+.abyss-custom-dice strong {
+  font-size: 24px;
+}
+.abyss-combat-order {
+  padding-left: 20px;
+}
+.abyss-combat-order li {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--abyss-line, #b7a887);
+}
+.abyss-combat-order li.current {
+  border-left: 3px solid #a23b30;
+  background: #a23b3010;
+}
+.abyss-combat-order span {
+  display: block;
+  font-size: 12px;
+}
+.abyss-operation-pending {
+  border: 1px solid #b98c43;
+  padding: 12px;
+}
+.abyss-operation-pending button {
+  margin: 4px;
+}
+.abyss-retract,
+.abyss-luck {
+  font-size: 12px;
+  padding: 3px 8px;
+  margin: 0 6px 8px 0;
+}
+.abyss-combat-panel .abyss-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.abyss-combat-panel h4 {
+  font-size: 15px;
+}
+.abyss-combat-panel .abyss-form {
+  gap: 12px;
+}
+@keyframes abyss-die-reveal {
+  from {
+    transform: translateY(-6px);
+    filter: brightness(1.7);
+  }
+  to {
+    transform: none;
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .abyss-custom-dice li.revealed {
+    animation: none;
+  }
+}
 
 /* Excel import: values to fill in by hand and the skill check */
 .abyss-import-missing,

@@ -61,19 +61,14 @@ export function validateWorkbookZip(buffer: Buffer) {
       /vbaProject|\.\.\/|^\//i.test(name) ||
       buffer.readUInt16LE(p + 8) & 1
     )
-      throw new ApiError(
-        400,
-        "COC_XLSX",
-        "表格含不支持的宏、加密或超大内容。",
-      );
+      throw new ApiError(400, "COC_XLSX", "表格含不支持的宏、加密或超大内容。");
     if (/^xl\/externalLinks\//i.test(name)) externalLinks = true;
     p += 46 + len + extra + comment;
   }
   return { externalLinks };
 }
 export async function readInvestigator(buffer: Buffer): Promise<SheetRead> {
-  if (buffer.length < 22)
-    throw new ApiError(400, "COC_XLSX", "表格文件不完整。");
+  if (buffer.length < 22) throw new ApiError(400, "COC_XLSX", "表格文件不完整。");
   const { externalLinks } = validateWorkbookZip(buffer);
   const linkWarning = externalLinks
     ? ["表格含指向其他工作簿的外部链接；平台不会打开这些链接，只读取本表已保存的数值。"]
@@ -82,16 +77,11 @@ export async function readInvestigator(buffer: Buffer): Promise<SheetRead> {
   try {
     await workbook.xlsx.load(buffer as any);
   } catch {
-    throw new ApiError(
-      400,
-      "COC_XLSX",
-      "无法读取表格，请用 Excel 或 WPS 保存为 .xlsx 后重试。",
-    );
+    throw new ApiError(400, "COC_XLSX", "无法读取表格，请用 Excel 或 WPS 保存为 .xlsx 后重试。");
   }
   const sourceHash = createHash("sha256").update(buffer).digest("hex");
   const sheet = workbook.getWorksheet("人物卡");
-  const text = (address: string) =>
-    sheet ? String(cellValue(sheet.getCell(address))) : "";
+  const text = (address: string) => (sheet ? String(cellValue(sheet.getCell(address))) : "");
   // v1.9.5 keeps its exact cell map; every other layout goes through the generic reader.
   if (
     !sheet ||
@@ -140,17 +130,13 @@ export async function readInvestigator(buffer: Buffer): Promise<SheetRead> {
       invalid[key] = String(v);
     } else values[key] = n;
   }
-  const matchedOccupation = cocCatalog.occupations.find(
-    (o) => o.name === read("C5"),
-  );
+  const matchedOccupation = cocCatalog.occupations.find((o) => o.name === read("C5"));
   const occupation = matchedOccupation ?? cocCatalog.occupations[0];
   const skills: Profile["skills"] = [];
   for (let row = 15; row <= 48; row++)
     for (const side of ["left", "right"]) {
       const [nc, bc, sp, gc, oc, pc, tc] =
-        side === "left"
-          ? ["D", "F", "E", "G", "H", "I", "J"]
-          : ["O", "Q", "P", "R", "S", "T", "U"];
+        side === "left" ? ["D", "F", "E", "G", "H", "I", "J"] : ["O", "Q", "P", "R", "S", "T", "U"];
       const id = `${side}-${row}`,
         def = cocCatalog.skills.find((s) => s.id === id),
         name = String(read(nc + row));
@@ -160,11 +146,7 @@ export async function readInvestigator(buffer: Buffer): Promise<SheetRead> {
         if (v === "" || /^[-—–]+$/.test(String(v))) return 0;
         const n = Number(v);
         if (!Number.isInteger(n) || n < 0 || n > 999)
-          throw new ApiError(
-            400,
-            "COC_XLSX_SKILL",
-            `${nc + row} 的技能数值无效。`,
-          );
+          throw new ApiError(400, "COC_XLSX_SKILL", `${nc + row} 的技能数值无效。`);
         return n;
       };
       const base = safe(bc),
@@ -189,14 +171,10 @@ export async function readInvestigator(buffer: Buffer): Promise<SheetRead> {
       });
     }
   const backstory =
-    backstoryLabels
-      .map((label, i) => `${label}：${read("D" + (61 + i))}`)
-      .join("\n") +
+    backstoryLabels.map((label, i) => `${label}：${read("D" + (61 + i))}`).join("\n") +
     "\n" +
     read("H61");
-  const items = Array.from({ length: 10 }, (_, i) =>
-    String(read("B" + (71 + i))),
-  ).filter(Boolean);
+  const items = Array.from({ length: 10 }, (_, i) => String(read("B" + (71 + i)))).filter(Boolean);
   // Row 52 is the fixed unarmed attack; rows 53–57 hold the player's weapons.
   const weapons = Array.from({ length: 5 }, (_, i) =>
     ["B", "D", "E", "I", "K", "N", "P"]
@@ -207,13 +185,10 @@ export async function readInvestigator(buffer: Buffer): Promise<SheetRead> {
   const backpack = blankBackpack() as any;
   for (let i = 0; i < 10; i++) {
     const line = String(read("B" + (71 + i)));
-    if (line)
-      backpack.items[i] = { name: line.slice(0, 100), quantity: 1, icon: "📦" };
+    if (line) backpack.items[i] = { name: line.slice(0, 100), quantity: 1, icon: "📦" };
   }
   for (let i = 1; i < 6; i++) {
-    const type = cocCatalog.weaponTypes.find(
-      (t) => t.type === read("D" + (52 + i)),
-    );
+    const type = cocCatalog.weaponTypes.find((t) => t.type === read("D" + (52 + i)));
     if (type)
       backpack.weapons[i] = {
         typeId: type.id,
@@ -235,17 +210,12 @@ export async function readInvestigator(buffer: Buffer): Promise<SheetRead> {
     .slice(0, 4000);
   const crSheet = workbook.getWorksheet("信誉参照表");
   if (crSheet) {
-    wealth.currency = String(crSheet.getCell("V21").text ?? "").replace(
-      "在此输入单位",
-      "",
-    );
+    wealth.currency = String(crSheet.getCell("V21").text ?? "").replace("在此输入单位", "");
     wealth.customTiers = wealth.customTiers.map((_, i) => {
       const custom = (col: string) => {
         const v = crSheet.getCell(col + (6 + i)).value as any;
         const value = typeof v === "object" && v ? v.result : v;
-        return value === null ||
-          value === undefined ||
-          /^例[:：]/.test(String(value))
+        return value === null || value === undefined || /^例[:：]/.test(String(value))
           ? ""
           : String(value).slice(0, 80);
       };

@@ -1,4 +1,4 @@
-import {parseDamage} from "./dice.js";
+import { parseDamage } from "./dice.js";
 import { z } from "zod";
 import weaponTypes from "./weapons.json" with { type: "json" };
 import lifestyles from "./lifestyles.json" with { type: "json" };
@@ -15,10 +15,7 @@ export const backgroundRows = [
 ] as const;
 export const blankBackpack = () => ({
   items: Array.from({ length: 10 }, () => null),
-  weapons: [
-    { typeId: "unarmed", name: "肉搏" },
-    ...Array.from({ length: 5 }, () => null),
-  ],
+  weapons: [{ typeId: "unarmed", name: "肉搏" }, ...Array.from({ length: 5 }, () => null)],
 });
 export const blankBackground = () => ({
   rows: backgroundRows.map((r) => ({ key: r.key, value: "", marked: false })),
@@ -37,7 +34,19 @@ export const blankWealth = () => ({
 export const customWeaponSchema = z
   .object({
     skill: txt(80).min(1),
-    damage: txt(100).min(1).refine(value=>{try{parseDamage(value,"1D4");return true;}catch{return false;}},{message:"伤害支持 2D3+DB、1D6+1、1D4+半DB 等有界骰式；不能含脚本或任意函数。"}),
+    damage: txt(100)
+      .min(1)
+      .refine(
+        (value) => {
+          try {
+            parseDamage(value, "1D4");
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        { message: "伤害支持 2D3+DB、1D6+1、1D4+半DB 等有界骰式；不能含脚本或任意函数。" },
+      ),
     range: txt(80).min(1),
     attacks: txt(80).min(1),
     ammo: txt(80).min(1),
@@ -47,9 +56,7 @@ export const customWeaponSchema = z
   .strict();
 const weaponSlot = z
   .object({
-    typeId: z
-      .string()
-      .refine((id) => id === "custom" || weaponTypes.some((t) => t.id === id)),
+    typeId: z.string().refine((id) => id === "custom" || weaponTypes.some((t) => t.id === id)),
     name: txt(100),
     skillId: txt(50).optional(),
     custom: customWeaponSchema.optional(),
@@ -86,19 +93,14 @@ export const backgroundSchema = z.object({
       }),
     )
     .length(8)
-    .refine(
-      (rows) => rows.every((r, i) => r.key === backgroundRows[i].key),
-      "背景行顺序不匹配",
-    ),
+    .refine((rows) => rows.every((r, i) => r.key === backgroundRows[i].key), "背景行顺序不匹配"),
   story: txt(12000),
 });
 export const wealthSchema = z.object({
   era: z.enum(["auto", "1920s", "modern", "custom"]),
   currency: txt(30),
   description: txt(4000),
-  customTiers: z
-    .array(z.object({ cash: txt(80), assets: txt(80), spending: txt(80) }))
-    .length(6),
+  customTiers: z.array(z.object({ cash: txt(80), assets: txt(80), spending: txt(80) })).length(6),
 });
 export const sheetShape = {
   backpack: backpackSchema.default(blankBackpack),
@@ -134,15 +136,8 @@ export function normalizedSheet(p: {
   };
 }
 export type Sheet = z.infer<z.ZodObject<typeof sheetShape>>;
-export function wealthView(
-  credit: number,
-  eraText: string,
-  wealth: z.infer<typeof wealthSchema>,
-) {
-  const i = lifestyles.reduce(
-      (index, t, k) => (credit >= t.threshold ? k : index),
-      0,
-    ),
+export function wealthView(credit: number, eraText: string, wealth: z.infer<typeof wealthSchema>) {
+  const i = lifestyles.reduce((index, t, k) => (credit >= t.threshold ? k : index), 0),
     lifestyle = lifestyles[i];
   const era =
     wealth.era !== "auto"
@@ -161,22 +156,8 @@ export function wealthView(
       credit * 2000,
       "$5M+",
     ];
-  const modernCash = [
-      10,
-      credit * 20,
-      credit * 40,
-      credit * 100,
-      credit * 400,
-      1000000,
-    ],
-    modernAssets = [
-      "没有",
-      credit * 200,
-      credit * 1000,
-      credit * 10000,
-      credit * 40000,
-      "$100M+",
-    ];
+  const modernCash = [10, credit * 20, credit * 40, credit * 100, credit * 400, 1000000],
+    modernAssets = ["没有", credit * 200, credit * 1000, credit * 10000, credit * 40000, "$100M+"];
   const custom = wealth.customTiers[i];
   return {
     credit,
@@ -184,12 +165,7 @@ export function wealthView(
     ...lifestyle,
     era,
     currency: era === "custom" ? wealth.currency : "$",
-    cash:
-      era === "custom"
-        ? custom.cash || null
-        : era === "1920s"
-          ? classicCash[i]
-          : modernCash[i],
+    cash: era === "custom" ? custom.cash || null : era === "1920s" ? classicCash[i] : modernCash[i],
     assets:
       era === "custom"
         ? custom.assets || null
@@ -243,14 +219,10 @@ export function equippedWeapons(
         normalize(s.name) === expected ||
         (s.id === "left-33" && expected === "斗殴"),
     );
-    const selected = slot.skillId
-      ? compatible.find((s) => s.id === slot.skillId)
-      : compatible[0];
+    const selected = slot.skillId ? compatible.find((s) => s.id === slot.skillId) : compatible[0];
     let fallback: number | undefined;
     for (const s of skills as any[]) {
-      const option = s.options?.find(
-        (o: any) => normalize(o.name) === expected,
-      );
+      const option = s.options?.find((o: any) => normalize(o.name) === expected);
       if (option) fallback = option.base;
     }
     return {
@@ -270,9 +242,7 @@ export function equippedWeapons(
         : fallback === undefined
           ? null
           : Math.floor(fallback / 5),
-      damageFormula: type.damage
-        .replace(/半DB/gi, `(${db})÷2`)
-        .replace(/DB/gi, `(${db})`),
+      damageFormula: type.damage.replace(/半DB/gi, `(${db})÷2`).replace(/DB/gi, `(${db})`),
       skillChoices: compatible.map((s) => ({
         id: s.id,
         label: s.name + (s.specialty ? `（${s.specialty}）` : ""),

@@ -1,13 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import {
-  Dices,
-  FileText,
-  ImagePlus,
-  Plus,
-  Trash2,
-  UserRound,
-} from "lucide-react";
+import { Dices, FileText, ImagePlus, Plus, Trash2, UserRound } from "lucide-react";
 import { api, patch, post } from "../api";
 import { CocError, CocModal, useCoc } from "./shared";
 import type { Message } from "./types";
@@ -77,9 +70,7 @@ export function NpcPanel({
 }) {
   const path = "/scenarios/" + scenarioId + "/npcs";
   const { data: npcs, error, refresh } = useCoc<Npc[]>(path);
-  const [screen, setScreen] = useState<
-      "list" | "edit" | "import" | "roll" | null
-    >(null),
+  const [screen, setScreen] = useState<"list" | "edit" | "import" | "roll" | null>(null),
     [selected, setSelected] = useState<Npc | null>(null),
     [warnings, setWarnings] = useState<string[]>([]),
     [notice, setNotice] = useState("");
@@ -140,10 +131,7 @@ export function NpcPanel({
   return (
     <>
       {compact ? (
-        <button
-          className="abyss-rules-button"
-          onClick={() => setScreen("list")}
-        >
+        <button className="abyss-rules-button" onClick={() => setScreen("list")}>
           <UserRound size={18} />
           NPC 档案 · {npcs?.length ?? 0}
         </button>
@@ -159,9 +147,7 @@ export function NpcPanel({
               添加 NPC
             </button>
           </div>
-          <p className="abyss-muted">
-            NPC 档案和原文仅本剧本守密人可见。调查进行中也可随时补充。
-          </p>
+          <p className="abyss-muted">NPC 档案和原文仅本剧本守密人可见。调查进行中也可随时补充。</p>
           <div className="abyss-actions">
             <button
               onClick={() => {
@@ -244,9 +230,7 @@ export function NpcPanel({
               rolled={(m) => {
                 onRolled?.(m);
                 setNotice(
-                  m.visibility === "keeper"
-                    ? "暗骰已记录，仅你可见。"
-                    : "检定已公开到调查记录。",
+                  m.visibility === "keeper" ? "暗骰已记录，仅你可见。" : "检定已公开到调查记录。",
                 );
                 setScreen("list");
               }}
@@ -257,13 +241,7 @@ export function NpcPanel({
     </>
   );
 }
-function NpcImport({
-  path,
-  parsed,
-}: {
-  path: string;
-  parsed: (n: Npc, w: string[]) => void;
-}) {
+function NpcImport({ path, parsed }: { path: string; parsed: (n: Npc, w: string[]) => void }) {
   const [raw, setRaw] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -290,10 +268,7 @@ function NpcImport({
         method: "POST",
         body,
       });
-      parsed(r.draft, [
-        "图片使用本机离线 OCR，可能错认文字或数字，请逐项核对。",
-        ...r.warnings,
-      ]);
+      parsed(r.draft, ["图片使用本机离线 OCR，可能错认文字或数字，请逐项核对。", ...r.warnings]);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -303,8 +278,7 @@ function NpcImport({
   return (
     <>
       <p className="abyss-muted">
-        复制剧本中的单个人物属性块，或上传清晰裁剪的
-        PNG/JPEG。识别后先核对，确认保存才会创建 NPC。
+        复制剧本中的单个人物属性块，或上传清晰裁剪的 PNG/JPEG。识别后先核对，确认保存才会创建 NPC。
       </p>
       <form onSubmit={parse}>
         <label>
@@ -377,8 +351,7 @@ function NpcEditor({
     setBusy(true);
     setError("");
     try {
-      if (n.id)
-        await patch("/coc7" + path + "/" + n.id, { ...n, version: n.version });
+      if (n.id) await patch("/coc7" + path + "/" + n.id, { ...n, version: n.version });
       else await post("/coc7" + path, n);
       saved();
     } catch (e) {
@@ -443,10 +416,7 @@ function NpcEditor({
               max={k === "san" ? 99 : 9999}
               value={n[k] ?? ""}
               onChange={(e) =>
-                change(
-                  k,
-                  e.target.value === "" ? undefined : Number(e.target.value),
-                )
+                change(k, e.target.value === "" ? undefined : Number(e.target.value))
               }
             />
           </label>
@@ -474,10 +444,7 @@ function NpcEditor({
         <button
           type="button"
           onClick={() =>
-            change("skills", [
-              ...n.skills,
-              { id: crypto.randomUUID(), name: "", value: 0 },
-            ])
+            change("skills", [...n.skills, { id: crypto.randomUUID(), name: "", value: 0 }])
           }
         >
           <Plus size={15} />
@@ -495,9 +462,7 @@ function NpcEditor({
             onChange={(e) =>
               change(
                 "skills",
-                n.skills.map((s, j) =>
-                  j === i ? { ...s, name: e.target.value } : s,
-                ),
+                n.skills.map((s, j) => (j === i ? { ...s, name: e.target.value } : s)),
               )
             }
           />
@@ -511,9 +476,7 @@ function NpcEditor({
             onChange={(e) =>
               change(
                 "skills",
-                n.skills.map((s, j) =>
-                  j === i ? { ...s, value: Number(e.target.value) } : s,
-                ),
+                n.skills.map((s, j) => (j === i ? { ...s, value: Number(e.target.value) } : s)),
               )
             }
           />
@@ -564,9 +527,7 @@ function NpcEditor({
                 onChange={(e) =>
                   change(
                     "weapons",
-                    n.weapons.map((w, j) =>
-                      i === j ? { ...w, name: e.target.value } : w,
-                    ),
+                    n.weapons.map((w, j) => (i === j ? { ...w, name: e.target.value } : w)),
                   )
                 }
               />
@@ -585,10 +546,7 @@ function NpcEditor({
                       i === j
                         ? {
                             ...w,
-                            value:
-                              e.target.value === ""
-                                ? undefined
-                                : Number(e.target.value),
+                            value: e.target.value === "" ? undefined : Number(e.target.value),
                           }
                         : w,
                     ),
@@ -604,9 +562,7 @@ function NpcEditor({
                 onChange={(e) =>
                   change(
                     "weapons",
-                    n.weapons.map((w, j) =>
-                      i === j ? { ...w, skill: e.target.value } : w,
-                    ),
+                    n.weapons.map((w, j) => (i === j ? { ...w, skill: e.target.value } : w)),
                   )
                 }
               />
@@ -620,15 +576,53 @@ function NpcEditor({
                 onChange={(e) =>
                   change(
                     "weapons",
-                    n.weapons.map((w, j) =>
-                      i === j ? { ...w, damage: e.target.value } : w,
-                    ),
+                    n.weapons.map((w, j) => (i === j ? { ...w, damage: e.target.value } : w)),
                   )
                 }
               />
             </label>
           </div>
-          <div className="abyss-grid two"><label>弹容量（火器填写整数）<input maxLength={80} value={w.ammo??"—"} onChange={e=>change("weapons",n.weapons.map((x,j)=>i===j?{...x,ammo:e.target.value}:x))}/></label><label>故障值<input maxLength={80} value={w.malfunction??"100"} onChange={e=>change("weapons",n.weapons.map((x,j)=>i===j?{...x,malfunction:e.target.value}:x))}/></label></div><label><input type="checkbox" checked={w.impale??false} onChange={e=>change("weapons",n.weapons.map((x,j)=>i===j?{...x,impale:e.target.checked}:x))}/>可穿刺（子弹／刀刃；霰弹枪通常不穿刺）</label>
+          <div className="abyss-grid two">
+            <label>
+              弹容量（火器填写整数）
+              <input
+                maxLength={80}
+                value={w.ammo ?? "—"}
+                onChange={(e) =>
+                  change(
+                    "weapons",
+                    n.weapons.map((x, j) => (i === j ? { ...x, ammo: e.target.value } : x)),
+                  )
+                }
+              />
+            </label>
+            <label>
+              故障值
+              <input
+                maxLength={80}
+                value={w.malfunction ?? "100"}
+                onChange={(e) =>
+                  change(
+                    "weapons",
+                    n.weapons.map((x, j) => (i === j ? { ...x, malfunction: e.target.value } : x)),
+                  )
+                }
+              />
+            </label>
+          </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={w.impale ?? false}
+              onChange={(e) =>
+                change(
+                  "weapons",
+                  n.weapons.map((x, j) => (i === j ? { ...x, impale: e.target.checked } : x)),
+                )
+              }
+            />
+            可穿刺（子弹／刀刃；霰弹枪通常不穿刺）
+          </label>
           <label>
             射程、次数或其他说明
             <input
@@ -637,9 +631,7 @@ function NpcEditor({
               onChange={(e) =>
                 change(
                   "weapons",
-                  n.weapons.map((w, j) =>
-                    i === j ? { ...w, notes: e.target.value } : w,
-                  ),
+                  n.weapons.map((w, j) => (i === j ? { ...w, notes: e.target.value } : w)),
                 )
               }
             />
@@ -777,10 +769,7 @@ function NpcRoll({
         <div className="abyss-form-grid">
           <label>
             NPC 要求难度
-            <select
-              value={difficulty}
-              onChange={(e) => setDifficulty(e.target.value)}
-            >
+            <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
               <option value="regular">通常</option>
               <option value="hard">困难</option>
               <option value="extreme">极难</option>
@@ -788,10 +777,7 @@ function NpcRoll({
           </label>
           <label>
             NPC 奖励／惩罚
-            <select
-              value={bonus}
-              onChange={(e) => setBonus(Number(e.target.value))}
-            >
+            <select value={bonus} onChange={(e) => setBonus(Number(e.target.value))}>
               {[-2, -1, 0, 1, 2].map((n) => (
                 <option key={n} value={n}>
                   {n < 0 ? "惩罚 " + -n : n > 0 ? "奖励 " + n : "无"}

@@ -47,8 +47,7 @@ export function MusicAccountPanel({
         setError("");
       }
     } catch (e) {
-      if (!signal?.aborted && epoch === requestEpoch.current)
-        setError(accountError(e));
+      if (!signal?.aborted && epoch === requestEpoch.current) setError(accountError(e));
     }
   }, []);
 
@@ -142,21 +141,15 @@ export function MusicAccountPanel({
             {status.loggedIn && status.account ? (
               <>
                 <strong>{status.account.nickname}</strong>
-                <span>
-                  {status.account.vipType > 0 ? "会员账号" : "普通账号"}
-                </span>
+                <span>{status.account.vipType > 0 ? "会员账号" : "普通账号"}</span>
               </>
             ) : (
               <span>尚未连接账号 · 使用匿名音源</span>
             )}
           </p>
-          {status.configured && status.reason && (
-            <p className="abyss-muted">{status.reason}</p>
-          )}
+          {status.configured && status.reason && <p className="abyss-muted">{status.reason}</p>}
           {!status.configured && (
-            <p className="abyss-muted">
-              账号连接暂不可用，请联系平台管理员完成音乐服务配置。
-            </p>
+            <p className="abyss-muted">账号连接暂不可用，请联系平台管理员完成音乐服务配置。</p>
           )}
           <div className="abyss-music-account-actions">
             <button
@@ -173,11 +166,7 @@ export function MusicAccountPanel({
               {status.loggedIn ? "更新 Cookie" : "Cookie 登录"}
             </button>
             {(status.loggedIn || status.hasStored) && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void disconnect()}
-              >
+              <button type="button" disabled={busy} onClick={() => void disconnect()}>
                 {status.loggedIn ? "退出音乐账号" : "移除已保存登录"}
               </button>
             )}
@@ -207,15 +196,8 @@ export function MusicAccountPanel({
         </>
       )}
       {editing && (
-        <form
-          className="abyss-music-cookie-form"
-          onSubmit={submit}
-          autoComplete="off"
-        >
-          <p>
-            仅发送到平台配置的网易云音乐服务。请使用您有权使用的账号；Cookie
-            不会发送给玩家。
-          </p>
+        <form className="abyss-music-cookie-form" onSubmit={submit} autoComplete="off">
+          <p>仅发送到平台配置的网易云音乐服务。请使用您有权使用的账号；Cookie 不会发送给玩家。</p>
           <label>
             网易云 Cookie
             <input

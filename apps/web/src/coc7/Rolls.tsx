@@ -5,15 +5,9 @@ import { post } from "../api";
 import { CocError, CocModal } from "./shared";
 import type { Card, Catalog, Message } from "./types";
 
-export function RollResult({
-  message,
-  animate,
-}: {
-  message: Message;
-  animate: boolean;
-}) {
+export function RollResult({ message, animate }: { message: Message; animate: boolean }) {
   const r = message.roll!;
-  if (r.kind === "custom") return <CustomRollResult roll={r} animate={animate}/>;
+  if (r.kind === "custom") return <CustomRollResult roll={r} animate={animate} />;
   if (r.kind === "damage")
     return (
       <div className="abyss-roll">
@@ -35,12 +29,61 @@ export function RollResult({
         </footer>
       </div>
     );
-  return <><PercentileRollResult roll={r} animate={animate} />{r.luck&&<p className="abyss-muted">燃运 −{r.luck.amount} · 原始骰 {r.luck.originalValue} → {r.value} · 不获成长标记</p>}{r.malfunction&&<p className="abyss-error">火器故障，不能通过燃运改变。</p>}</>;
+  return (
+    <>
+      <PercentileRollResult roll={r} animate={animate} />
+      {r.luck && (
+        <p className="abyss-muted">
+          燃运 −{r.luck.amount} · 原始骰 {r.luck.originalValue} → {r.value} · 不获成长标记
+        </p>
+      )}
+      {r.malfunction && <p className="abyss-error">火器故障，不能通过燃运改变。</p>}
+    </>
+  );
 }
-function CustomRollResult({roll:r,animate}:{roll:Extract<NonNullable<Message['roll']>,{kind:'custom'}>;animate:boolean}) {
-  const [shown,setShown]=useState(animate?0:r.results.length);
-  useEffect(()=>{if(!animate){setShown(r.results.length);return;}setShown(0);const timer=setInterval(()=>setShown(v=>{if(v>=r.results.length){clearInterval(timer);return v;}return v+1;}),150);return()=>clearInterval(timer);},[animate,r.results.length]);
-  return <div className="abyss-roll"><small>自定义骰 · {r.expression}</small><ol className="abyss-custom-dice">{r.results.map((n,i)=><li key={i} className={i<shown?'revealed':''}><small>第 {i+1} 枚</small><strong>{i<shown?n:'?'}</strong></li>)}</ol><p>总计：<b>{shown===r.results.length?r.total:'…'}</b></p></div>;
+function CustomRollResult({
+  roll: r,
+  animate,
+}: {
+  roll: Extract<NonNullable<Message["roll"]>, { kind: "custom" }>;
+  animate: boolean;
+}) {
+  const [shown, setShown] = useState(animate ? 0 : r.results.length);
+  useEffect(() => {
+    if (!animate) {
+      setShown(r.results.length);
+      return;
+    }
+    setShown(0);
+    const timer = setInterval(
+      () =>
+        setShown((v) => {
+          if (v >= r.results.length) {
+            clearInterval(timer);
+            return v;
+          }
+          return v + 1;
+        }),
+      150,
+    );
+    return () => clearInterval(timer);
+  }, [animate, r.results.length]);
+  return (
+    <div className="abyss-roll">
+      <small>自定义骰 · {r.expression}</small>
+      <ol className="abyss-custom-dice">
+        {r.results.map((n, i) => (
+          <li key={i} className={i < shown ? "revealed" : ""}>
+            <small>第 {i + 1} 枚</small>
+            <strong>{i < shown ? n : "?"}</strong>
+          </li>
+        ))}
+      </ol>
+      <p>
+        总计：<b>{shown === r.results.length ? r.total : "…"}</b>
+      </p>
+    </div>
+  );
 }
 function PercentileRollResult({
   roll: r,
@@ -49,12 +92,14 @@ function PercentileRollResult({
   roll: Extract<NonNullable<Message["roll"]>, { value: number }>;
   animate: boolean;
 }) {
-  const [display, setDisplay] = useState(
-    animate ? "??" : String(r.value).padStart(2, "0"),
-  );
+  const [display, setDisplay] = useState(animate ? "??" : String(r.value).padStart(2, "0"));
   const [done, setDone] = useState(!animate);
   useEffect(() => {
-    if (!animate) { setDisplay(String(r.value).padStart(2,"0")); setDone(true); return; }
+    if (!animate) {
+      setDisplay(String(r.value).padStart(2, "0"));
+      setDone(true);
+      return;
+    }
     let i = 0;
     const timer = setInterval(() => {
       i++;
@@ -62,15 +107,12 @@ function PercentileRollResult({
         clearInterval(timer);
         setDisplay(String(r.value).padStart(2, "0"));
         setDone(true);
-      } else
-        setDisplay(String(Math.floor(Math.random() * 100)).padStart(2, "0"));
+      } else setDisplay(String(Math.floor(Math.random() * 100)).padStart(2, "0"));
     }, 85);
     return () => clearInterval(timer);
   }, [animate, r.value]);
   return (
-    <div
-      className={`abyss-roll ${done ? (r.success ? "success" : "failure") : "rolling"}`}
-    >
+    <div className={`abyss-roll ${done ? (r.success ? "success" : "failure") : "rolling"}`}>
       <small>
         {r.characterName} / {r.label}
       </small>
@@ -79,9 +121,7 @@ function PercentileRollResult({
         <strong>{display}</strong>
         <span>
           / {r.target}
-          <small>
-            {{ regular: "通常", hard: "困难", extreme: "极难" }[r.difficulty]}
-          </small>
+          <small>{{ regular: "通常", hard: "困难", extreme: "极难" }[r.difficulty]}</small>
         </span>
         <b>
           {done
@@ -100,12 +140,9 @@ function PercentileRollResult({
         r.difficulty !== "regular" &&
         !r.success &&
         r.level !== "failure" &&
-        r.level !== "fumble" && (
-          <p className="abyss-muted">未达到本次要求的成功等级</p>
-        )}
+        r.level !== "fumble" && <p className="abyss-muted">未达到本次要求的成功等级</p>}
       <footer>
-        十位 {r.tens.map((t) => String(t * 10).padStart(2, "0")).join(" / ")} ·
-        个位 {r.units}
+        十位 {r.tens.map((t) => String(t * 10).padStart(2, "0")).join(" / ")} · 个位 {r.units}
         {r.bonus !== 0 &&
           ` · ${r.bonus > 0 ? "奖励" : "惩罚"} ${Math.abs(r.bonus)} 枚 · 候选 ${r.candidates.join(" / ")}`}
       </footer>
@@ -177,10 +214,7 @@ export function RollForm({
         <fieldset className="abyss-roll-form-fields" disabled={busy}>
           <label>
             调查员
-            <select
-              value={characterId}
-              onChange={(e) => setCharacterId(e.target.value)}
-            >
+            <select value={characterId} onChange={(e) => setCharacterId(e.target.value)}>
               {characters.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.profile.name}
@@ -232,10 +266,7 @@ export function RollForm({
             <div className="abyss-form-grid">
               <label>
                 要求难度
-                <select
-                  value={difficulty}
-                  onChange={(e) => setDifficulty(e.target.value)}
-                >
+                <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
                   <option value="regular">通常</option>
                   <option value="hard">困难</option>
                   <option value="extreme">极难</option>
@@ -243,10 +274,7 @@ export function RollForm({
               </label>
               <label>
                 净奖励／惩罚骰
-                <select
-                  value={bonus}
-                  onChange={(e) => setBonus(Number(e.target.value))}
-                >
+                <select value={bonus} onChange={(e) => setBonus(Number(e.target.value))}>
                   {[-2, -1, 0, 1, 2].map((n) => (
                     <option key={n} value={n}>
                       {n < 0 ? "惩罚 " + -n : n > 0 ? "奖励 " + n : "无"}
@@ -296,10 +324,7 @@ export function RollDialog({
 }) {
   return (
     <CocModal title="向未知发起检定" close={close}>
-      <RollForm
-        {...props}
-        endpoint={endpoint ?? "/coc7/scenarios/" + scenarioId + "/rolls"}
-      />
+      <RollForm {...props} endpoint={endpoint ?? "/coc7/scenarios/" + scenarioId + "/rolls"} />
     </CocModal>
   );
 }

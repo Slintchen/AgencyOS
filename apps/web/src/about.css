@@ -1,30 +1,241 @@
-.site-about-main{max-width:1180px;margin:0 auto;padding:0 50px 100px;}
-.site-about-hero{padding:90px 0 70px;border-bottom:1px solid var(--line);position:relative;}
-.site-about-hero h1{font-size:48px;line-height:1.2;font-weight:600;letter-spacing:-.03em;margin:24px 0;max-width:700px;}
-.site-about-hero h1>span{display:block;font-size:24px;line-height:1.65;font-weight:400;letter-spacing:0;margin-top:25px;color:#747968;}
-.site-about-hero>p{font-size:13px;line-height:2;max-width:610px;color:#767c69;margin:25px 0 0;}
-.site-about-seal{position:absolute;right:20px;top:115px;border:1px solid #d5d5c4;width:180px;height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--red);font-size:64px;line-height:1;}
-.site-about-seal>span{font-size:8px;line-height:1.8;letter-spacing:.18em;color:#9a9e89;text-align:center;margin-top:20px;}
-.site-about-section{display:grid;grid-template-columns:210px minmax(0,1fr);gap:50px;padding:65px 0;border-bottom:1px solid var(--line);}
-.site-about-number{font-size:10px;letter-spacing:.14em;color:#959b83;padding-top:8px;}
-.site-about-section article>svg{color:var(--red);margin-bottom:18px;}
-.site-about-section h2{font-size:25px;font-weight:500;line-height:1.5;margin:0 0 20px;}
-.site-about-section p{font-size:13px;line-height:2;color:#777e69;margin:15px 0;}
-.site-about-section p strong{color:#3e4937;font-weight:500;}
-.site-about-section .site-about-credit{font-size:10px;color:#92977f;letter-spacing:.02em;}
-.site-about-links{display:flex;gap:25px;flex-wrap:wrap;margin-top:25px;}
-.site-about-links a{display:inline-flex;align-items:center;gap:9px;font-size:11px;color:var(--red);text-decoration:none;}
-.site-about-links a:hover{text-decoration:underline;}
-.site-about-type-sample{background:#eeeee3;padding:27px 30px;margin-top:30px;font-size:28px;letter-spacing:.04em;color:#424c38;}
-.site-about-type-sample small{display:block;font-size:9px;letter-spacing:.1em;color:#959a83;margin-top:12px;}
-.site-about-license{border:1px solid #dadbcc;background:#fffef8;padding:22px 28px;margin:28px 0;display:flex;gap:22px;align-items:center;flex-wrap:wrap;}
-.site-about-license>span{font-size:8px;color:#9a9e87;letter-spacing:.13em;}
-.site-about-license b{font-size:26px;color:#c92137;font-weight:500;line-height:1.2;}
-.site-about-license b>span{display:block;font-size:9px;color:#929780;letter-spacing:.1em;margin-top:5px;}
-.site-about-license>a{margin-left:auto;display:inline-flex;align-items:center;gap:10px;font-size:11px;color:#596149;text-decoration:none;}
-.site-about-license>a:hover{color:var(--red);}
-.site-about-rights{border-bottom:0;}
-.site-about .corporate-nav>.text-link{margin-left:auto;white-space:nowrap;font-size:11px;}
-@media(max-width:850px){.site-about-seal{display:none;}.site-about-section{grid-template-columns:140px minmax(0,1fr);gap:25px;}.site-about-hero{padding-top:65px;}}
-@media(max-width:600px){.site-about-main{padding:0 24px 40px;}.site-about-hero{padding:45px 0;}.site-about-hero h1{font-size:34px;}.site-about-hero h1>span{font-size:20px;}.site-about-section{display:block;padding:35px 0;}.site-about-number{margin-bottom:25px;}.site-about-section h2{font-size:22px;}.site-about-type-sample{font-size:22px;padding:22px 20px;}.site-about-license{padding:22px;gap:20px;}.site-about-license>a{margin-left:0;width:100%;}.site-about-links{gap:16px;}.site-about .corporate-nav{gap:20px;}.site-about .corporate-nav>.text-link{font-size:10px;}}
-.footer-about-links{display:flex;align-items:center;gap:22px;font-size:11px;}.footer-about-links a{white-space:nowrap;}
+.site-about-main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 50px 100px;
+}
+.site-about-hero {
+  padding: 90px 0 70px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.site-about-hero h1 {
+  font-size: 48px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin: 24px 0;
+  max-width: 700px;
+}
+.site-about-hero h1 > span {
+  display: block;
+  font-size: 24px;
+  line-height: 1.65;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-top: 25px;
+  color: #747968;
+}
+.site-about-hero > p {
+  font-size: 13px;
+  line-height: 2;
+  max-width: 610px;
+  color: #767c69;
+  margin: 25px 0 0;
+}
+.site-about-seal {
+  position: absolute;
+  right: 20px;
+  top: 115px;
+  border: 1px solid #d5d5c4;
+  width: 180px;
+  height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--red);
+  font-size: 64px;
+  line-height: 1;
+}
+.site-about-seal > span {
+  font-size: 8px;
+  line-height: 1.8;
+  letter-spacing: 0.18em;
+  color: #9a9e89;
+  text-align: center;
+  margin-top: 20px;
+}
+.site-about-section {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 50px;
+  padding: 65px 0;
+  border-bottom: 1px solid var(--line);
+}
+.site-about-number {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #959b83;
+  padding-top: 8px;
+}
+.site-about-section article > svg {
+  color: var(--red);
+  margin-bottom: 18px;
+}
+.site-about-section h2 {
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1.5;
+  margin: 0 0 20px;
+}
+.site-about-section p {
+  font-size: 13px;
+  line-height: 2;
+  color: #777e69;
+  margin: 15px 0;
+}
+.site-about-section p strong {
+  color: #3e4937;
+  font-weight: 500;
+}
+.site-about-section .site-about-credit {
+  font-size: 10px;
+  color: #92977f;
+  letter-spacing: 0.02em;
+}
+.site-about-links {
+  display: flex;
+  gap: 25px;
+  flex-wrap: wrap;
+  margin-top: 25px;
+}
+.site-about-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+  color: var(--red);
+  text-decoration: none;
+}
+.site-about-links a:hover {
+  text-decoration: underline;
+}
+.site-about-type-sample {
+  background: #eeeee3;
+  padding: 27px 30px;
+  margin-top: 30px;
+  font-size: 28px;
+  letter-spacing: 0.04em;
+  color: #424c38;
+}
+.site-about-type-sample small {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: #959a83;
+  margin-top: 12px;
+}
+.site-about-license {
+  border: 1px solid #dadbcc;
+  background: #fffef8;
+  padding: 22px 28px;
+  margin: 28px 0;
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.site-about-license > span {
+  font-size: 8px;
+  color: #9a9e87;
+  letter-spacing: 0.13em;
+}
+.site-about-license b {
+  font-size: 26px;
+  color: #c92137;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.site-about-license b > span {
+  display: block;
+  font-size: 9px;
+  color: #929780;
+  letter-spacing: 0.1em;
+  margin-top: 5px;
+}
+.site-about-license > a {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: #596149;
+  text-decoration: none;
+}
+.site-about-license > a:hover {
+  color: var(--red);
+}
+.site-about-rights {
+  border-bottom: 0;
+}
+.site-about .corporate-nav > .text-link {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 11px;
+}
+@media (max-width: 850px) {
+  .site-about-seal {
+    display: none;
+  }
+  .site-about-section {
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 25px;
+  }
+  .site-about-hero {
+    padding-top: 65px;
+  }
+}
+@media (max-width: 600px) {
+  .site-about-main {
+    padding: 0 24px 40px;
+  }
+  .site-about-hero {
+    padding: 45px 0;
+  }
+  .site-about-hero h1 {
+    font-size: 34px;
+  }
+  .site-about-hero h1 > span {
+    font-size: 20px;
+  }
+  .site-about-section {
+    display: block;
+    padding: 35px 0;
+  }
+  .site-about-number {
+    margin-bottom: 25px;
+  }
+  .site-about-section h2 {
+    font-size: 22px;
+  }
+  .site-about-type-sample {
+    font-size: 22px;
+    padding: 22px 20px;
+  }
+  .site-about-license {
+    padding: 22px;
+    gap: 20px;
+  }
+  .site-about-license > a {
+    margin-left: 0;
+    width: 100%;
+  }
+  .site-about-links {
+    gap: 16px;
+  }
+  .site-about .corporate-nav {
+    gap: 20px;
+  }
+  .site-about .corporate-nav > .text-link {
+    font-size: 10px;
+  }
+}
+.footer-about-links {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font-size: 11px;
+}
+.footer-about-links a {
+  white-space: nowrap;
+}

@@ -75,11 +75,7 @@ export function CocScenarios() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        <select
-          aria-label="剧本状态"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-        >
+        <select aria-label="剧本状态" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="all">全部调查</option>
           <option value="recruiting">招募中</option>
           <option value="active">调查进行中</option>
@@ -88,21 +84,11 @@ export function CocScenarios() {
       </div>
       <div className="abyss-scenario-grid">
         {data
-          ?.filter(
-            (s) =>
-              s.title.includes(search) &&
-              (status === "all" || s.status === status),
-          )
+          ?.filter((s) => s.title.includes(search) && (status === "all" || s.status === status))
           .map((s) => (
-            <Link
-              className="abyss-scenario"
-              key={s.id}
-              to={"/coc/scenarios/" + s.id}
-            >
+            <Link className="abyss-scenario" key={s.id} to={"/coc/scenarios/" + s.id}>
               <header>
-                <span className={"abyss-tag " + s.status}>
-                  {statusLabel[s.status]}
-                </span>
+                <span className={"abyss-tag " + s.status}>{statusLabel[s.status]}</span>
                 <FileText size={22} />
               </header>
               <span className="abyss-eyebrow">
@@ -115,9 +101,7 @@ export function CocScenarios() {
                   <Users size={15} />
                   {s.participants.length} / {s.capacity}
                 </span>
-                <span>
-                  {s.pointBuy ? `购点 ≤ ${s.pointCap}` : "随机属性卡"}
-                </span>
+                <span>{s.pointBuy ? `购点 ≤ ${s.pointCap}` : "随机属性卡"}</span>
               </div>
               <footer>
                 {s.scheduledAt || "开场时间待定"}
@@ -159,9 +143,7 @@ function ScenarioForm({
       summary: scenario?.summary ?? "",
       era: scenario?.era ?? "1920年代",
       scheduledAt: scenario?.scheduledAt ?? "",
-      startMode:
-        scenario?.startMode ??
-        (scenario?.scheduledAt ? "legacy" : "unscheduled"),
+      startMode: scenario?.startMode ?? (scenario?.scheduledAt ? "legacy" : "unscheduled"),
       localTime: localTime(scenario?.scheduledFor),
       capacity: scenario?.capacity ?? 4,
       pointBuy: scenario?.pointBuy ?? false,
@@ -171,8 +153,7 @@ function ScenarioForm({
     }),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const update = (key: string, value: unknown) =>
-    setForm((f) => ({ ...f, [key]: value }));
+  const update = (key: string, value: unknown) => setForm((f) => ({ ...f, [key]: value }));
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -182,9 +163,7 @@ function ScenarioForm({
       const body = {
         ...fields,
         scheduledFor:
-          form.startMode === "scheduled"
-            ? new Date(time + ":00+08:00").toISOString()
-            : null,
+          form.startMode === "scheduled" ? new Date(time + ":00+08:00").toISOString() : null,
         pointCap: form.pointBuy ? form.pointCap : null,
       };
       if (scenario)
@@ -201,11 +180,7 @@ function ScenarioForm({
     }
   }
   return (
-    <CocModal
-      title={scenario ? "编辑调查启事" : "发布新的调查"}
-      close={close}
-      wide
-    >
+    <CocModal title={scenario ? "编辑调查启事" : "发布新的调查"} close={close} wide>
       <form onSubmit={submit}>
         <label>
           剧本名称
@@ -236,9 +211,7 @@ function ScenarioForm({
               <option value="unscheduled">时间待定</option>
               <option value="scheduled">选择日期与时间</option>
               <option value="when_full">人满就开</option>
-              {scenario?.startMode === "legacy" && (
-                <option value="legacy">保留原安排</option>
-              )}
+              {scenario?.startMode === "legacy" && <option value="legacy">保留原安排</option>}
             </select>
             {form.startMode === "scheduled" && (
               <input
@@ -250,9 +223,7 @@ function ScenarioForm({
                 onInput={(e) => update("localTime", e.currentTarget.value)}
               />
             )}
-            {form.startMode === "scheduled" && (
-              <small>北京时间／新加坡时间（UTC+8）</small>
-            )}
+            {form.startMode === "scheduled" && <small>北京时间／新加坡时间（UTC+8）</small>}
             {form.startMode === "when_full" && (
               <small>满员后仍须通过角色卡审核，由 KP 手动开场。</small>
             )}
@@ -299,9 +270,7 @@ function ScenarioForm({
                 value={form.pointCap}
                 onChange={(e) => update("pointCap", Number(e.target.value))}
               />
-              <small>
-                力量、体质、体型、敏捷、外貌、智力、意志、教育之和；幸运不计入。
-              </small>
+              <small>力量、体质、体型、敏捷、外貌、智力、意志、教育之和；幸运不计入。</small>
             </label>
           ) : (
             <p className="abyss-muted">
@@ -341,20 +310,14 @@ export function CocScenarioDetail() {
   const { id } = useParams(),
     { user } = useAuth(),
     navigate = useNavigate();
-  const {
-    data: s,
-    error: loadError,
-    refresh,
-  } = useCoc<Scenario>("/scenarios/" + id);
+  const { data: s, error: loadError, refresh } = useCoc<Scenario>("/scenarios/" + id);
   const { data: cards } = useCoc<Card[]>("/characters");
   useEffect(() => {
     const timer = setInterval(() => void refresh(), 4000);
     return () => clearInterval(timer);
   }, [refresh]);
   const [edit, setEdit] = useState(false),
-    [review, setReview] = useState<Scenario["participants"][number] | null>(
-      null,
-    ),
+    [review, setReview] = useState<Scenario["participants"][number] | null>(null),
     [join, setJoin] = useState(false),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
@@ -427,11 +390,8 @@ export function CocScenarioDetail() {
       {s.status === "recruiting" && s.participants.length > 0 && (
         <p className="abyss-review-summary">
           角色卡审核：
-          {
-            s.participants.filter((p) => p.review?.status === "approved").length
-          }{" "}
-          / {s.participants.length}{" "}
-          已通过。所有参与角色卡的当前版本通过审核后，由 KP 手动开场。
+          {s.participants.filter((p) => p.review?.status === "approved").length} /{" "}
+          {s.participants.length} 已通过。所有参与角色卡的当前版本通过审核后，由 KP 手动开场。
         </p>
       )}
       <div className="abyss-detail-grid">
@@ -449,9 +409,7 @@ export function CocScenarioDetail() {
                 {s.pointBuy ? `购点上限 ${s.pointCap}` : "仅限随机属性卡"}
               </span>
             </p>
-            <p className="abyss-prose">
-              {s.recommendation || "守密人尚未指定加点建议。"}
-            </p>
+            <p className="abyss-prose">{s.recommendation || "守密人尚未指定加点建议。"}</p>
             {user?.role === "player" && s.status === "recruiting" && (
               <Link to={"/coc/characters/new?scenario=" + s.id}>
                 为本剧本创建新人物 <ArrowUpRight size={15} />
@@ -488,18 +446,12 @@ export function CocScenarioDetail() {
                 <span>{p.characterName.slice(0, 1)}</span>
                 <div>
                   {own ? (
-                    <Link to={"/coc/characters/" + p.characterId}>
-                      {p.characterName}
-                    </Link>
+                    <Link to={"/coc/characters/" + p.characterId}>{p.characterName}</Link>
                   ) : (
                     <b>{p.characterName}</b>
                   )}
                   <small>{p.displayName}</small>
-                  <span
-                    className={
-                      "abyss-tag review-" + (p.review?.status ?? "pending")
-                    }
-                  >
+                  <span className={"abyss-tag review-" + (p.review?.status ?? "pending")}>
                     {reviewLabel[p.review?.status ?? "pending"]}
                   </span>
                   {(own || p.userId === user?.id) && p.review?.note && (
@@ -509,16 +461,12 @@ export function CocScenarioDetail() {
                     <button onClick={() => setReview(p)}>审核角色卡</button>
                   )}
                   {p.userId === user?.id && s.status === "recruiting" && (
-                    <Link to={"/coc/characters/" + p.characterId}>
-                      查看／修改角色卡 ↗
-                    </Link>
+                    <Link to={"/coc/characters/" + p.characterId}>查看／修改角色卡 ↗</Link>
                   )}
                 </div>
               </div>
             ))}
-            {!s.participants.length && (
-              <p className="abyss-muted">等待第一位调查员。</p>
-            )}
+            {!s.participants.length && <p className="abyss-muted">等待第一位调查员。</p>}
           </section>
         </aside>
       </div>
@@ -568,8 +516,7 @@ export function CocScenarioDetail() {
                   <div>
                     <b>{c.profile.name}</b>
                     <small>
-                      {cardOrigin(c)} ·{" "}
-                      {c.method === "random" ? "随机" : "购点"} · {c.total} 点
+                      {cardOrigin(c)} · {c.method === "random" ? "随机" : "购点"} · {c.total} 点
                     </small>
                     {reason && <small className="abyss-error">{reason}</small>}
                   </div>
@@ -578,9 +525,7 @@ export function CocScenarioDetail() {
             })}
           </div>
           {!cards?.length && (
-            <Link to={"/coc/characters/new?scenario=" + s.id}>
-              先创建一位调查员 →
-            </Link>
+            <Link to={"/coc/characters/new?scenario=" + s.id}>先创建一位调查员 →</Link>
           )}
           <CocError error={error} />
           <button

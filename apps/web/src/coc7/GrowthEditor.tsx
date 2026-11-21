@@ -71,10 +71,7 @@ export function GrowthEditor({
         </label>
         <label>
           成长方式
-          <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as "check" | "direct")}
-          >
+          <select value={mode} onChange={(e) => setMode(e.target.value as "check" | "direct")}>
             <option value="check">按规则掷成长骰</option>
             <option value="direct">KP 直接增加点数</option>
           </select>
@@ -82,8 +79,7 @@ export function GrowthEditor({
         {mode === "check" ? (
           <div className="abyss-point-rule">
             <p>
-              D100 高于当前技能值 {skill.value}，或掷出 96～100，即增加 1D10
-              点。技能可超过 100。
+              D100 高于当前技能值 {skill.value}，或掷出 96～100，即增加 1D10 点。技能可超过 100。
             </p>
             {forbidden ? (
               <p className="abyss-error">
@@ -124,19 +120,14 @@ export function GrowthEditor({
           />
         </label>
         <p className="abyss-muted">
-          结果与原因将公开记录在本次调查的聊天中。普通技能首次成长至 90%
-          时，自动掷 2D6 恢复理智。
+          结果与原因将公开记录在本次调查的聊天中。普通技能首次成长至 90% 时，自动掷 2D6 恢复理智。
         </p>
         <CocError error={error} />
         <button
           className="abyss-primary"
           disabled={busy || (mode === "check" && (forbidden || !confirmed))}
         >
-          {busy
-            ? "正在记录…"
-            : mode === "check"
-              ? "掷成长骰并公告"
-              : "确认加点并公告"}
+          {busy ? "正在记录…" : mode === "check" ? "掷成长骰并公告" : "确认加点并公告"}
         </button>
       </form>
     </CocModal>

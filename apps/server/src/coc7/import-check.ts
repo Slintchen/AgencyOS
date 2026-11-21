@@ -29,8 +29,7 @@ const slotFamilies = [
   ["left-43", "left-44", "left-45"],
 ];
 const family = (id: string) => slotFamilies.find((f) => f.includes(id));
-const specialtyKey = (s: string) =>
-  s.replace(/[\s　()（）]/g, "").replace(/[语文]$/, "");
+const specialtyKey = (s: string) => s.replace(/[\s　()（）]/g, "").replace(/[语文]$/, "");
 function fitsRequirement(r: OccupationRequirement, s: ImportedSkill) {
   const sameSlot = r.id === s.id || (!!family(r.id) && family(r.id) === family(s.id));
   if (!sameSlot) return false;
@@ -46,7 +45,8 @@ export function skillLabel(s: Pick<ImportedSkill, "id" | "name" | "specialty">) 
   return s.specialty ? `${name}（${s.specialty}）` : name;
 }
 const list = (skills: ImportedSkill[], show = 6) =>
-  skills.slice(0, show).map(skillLabel).join("、") + (skills.length > show ? ` 等 ${skills.length} 项` : "");
+  skills.slice(0, show).map(skillLabel).join("、") +
+  (skills.length > show ? ` 等 ${skills.length} 项` : "");
 
 /** Can these occupation-point skills be matched to the occupation's fixed, grouped and free slots? */
 function occupationFits(selected: ImportedSkill[], occupationId: string) {
@@ -111,7 +111,12 @@ export function checkSkills(
   const over = skills.filter((s) => s.id !== credit && s.id !== mythos && total(s) - s.growth > 99);
   if (stats && over.length)
     out.push(
-      skillCheck("error", "creation_cap", `建卡分配后超过 99：${list(over)}。`, over.map((s) => s.id)),
+      skillCheck(
+        "error",
+        "creation_cap",
+        `建卡分配后超过 99：${list(over)}。`,
+        over.map((s) => s.id),
+      ),
     );
 
   const creditSkill = skills.find((s) => s.id === credit);
@@ -155,7 +160,11 @@ export function checkSkills(
 
   if (!options.occupationKnown)
     out.push(
-      skillCheck("notice", "occupation_pending", "选择职业后才能核对职业点额度、信用评级范围与本职技能。"),
+      skillCheck(
+        "notice",
+        "occupation_pending",
+        "选择职业后才能核对职业点额度、信用评级范围与本职技能。",
+      ),
     );
   else {
     const [min, max] = occupation.credit.split("-").map(Number);
@@ -199,7 +208,13 @@ export function checkSkills(
   }
 
   if (!stats)
-    out.push(skillCheck("notice", "stats_pending", "补填全部属性后才能核对职业点、兴趣点额度与技能初始值。"));
+    out.push(
+      skillCheck(
+        "notice",
+        "stats_pending",
+        "补填全部属性后才能核对职业点、兴趣点额度与技能初始值。",
+      ),
+    );
   else if (options.mode === "table") {
     const budgets: [string, string, number, number, string][] = [];
     if (options.occupationKnown)
@@ -222,7 +237,11 @@ export function checkSkills(
         );
       else if (used < max)
         out.push(
-          skillCheck("notice", `${key}_unspent`, `${name}还有 ${max - used} 点未分配（已用 ${used}／${max}，${formula}）。`),
+          skillCheck(
+            "notice",
+            `${key}_unspent`,
+            `${name}还有 ${max - used} 点未分配（已用 ${used}／${max}，${formula}）。`,
+          ),
         );
 
     const wrongBase = skills.filter((s) => {
@@ -236,7 +255,9 @@ export function checkSkills(
           "base_differs",
           `初始值与规则计算不同，已按表格导入：${wrongBase
             .slice(0, 6)
-            .map((s) => `${skillLabel(s)} 表格 ${s.base}／规则 ${baseSkill(s.id, stats, s.specialty)}`)
+            .map(
+              (s) => `${skillLabel(s)} 表格 ${s.base}／规则 ${baseSkill(s.id, stats, s.specialty)}`,
+            )
             .join("、")}${wrongBase.length > 6 ? ` 等 ${wrongBase.length} 项` : ""}。`,
           wrongBase.map((s) => s.id),
         ),

@@ -7,16 +7,8 @@ import {
   validateOccupation,
   occupationTemplateVersion,
 } from "../src/coc7/occupation.js";
-import {
-  profileSchema,
-  validateAllocation,
-  cocCatalog,
-} from "../src/coc7/rules.js";
-import {
-  applyTemplate,
-  selectionFits,
-  toggleOccupation,
-} from "../../web/src/coc7/occupation.js";
+import { profileSchema, validateAllocation, cocCatalog } from "../src/coc7/rules.js";
+import { applyTemplate, selectionFits, toggleOccupation } from "../../web/src/coc7/occupation.js";
 
 const profile = (occupationId = "occ-2") =>
   profileSchema.parse({ name: "职业测试", age: 25, occupationId });
@@ -63,13 +55,22 @@ test("CoC7：扩展职业按序号编号，标明出处，模板至多八项且�
     assert.equal(new Set(t.fixed.map((r) => r.id)).size, t.fixed.length, o.id);
     for (const g of t.choices) assert.ok(g.count <= g.options.length, o.id + ":" + g.label);
     for (const r of [...t.fixed, ...t.choices.flatMap((g) => g.options)])
-      assert.ok(cocCatalog.skills.some((s) => s.id === r.id), o.id + ":" + r.label);
+      assert.ok(
+        cocCatalog.skills.some((s) => s.id === r.id),
+        o.id + ":" + r.label,
+      );
     const p = applyOccupationDefaults(profile(o.id));
     assert.doesNotThrow(() => validateAllocation(p, stats), o.id);
   }
   const priestess = cocCatalog.occupations.find((o) => o.id === "occ-160")!;
   assert.deepEqual(
-    [priestess.name, priestess.credit, priestess.formula, "book" in priestess && priestess.book, "kpConsent" in priestess && priestess.kpConsent],
+    [
+      priestess.name,
+      priestess.credit,
+      priestess.formula,
+      "book" in priestess && priestess.book,
+      "kpConsent" in priestess && priestess.kpConsent,
+    ],
     ["神职人员(神官,巫女)", "20-60", "教育×4", "《日本秘史》", true],
   );
   assert.deepEqual(
@@ -77,7 +78,10 @@ test("CoC7：扩展职业按序号编号，标明出处，模板至多八项且�
     ["技艺（书法）", "技艺（任一）", "图书馆使用", "神秘学", "学问（神道教）", "心理学"],
   );
   const luo = cocCatalog.occupations.find((o) => o.id === "occ-231")!;
-  assert.deepEqual([luo.name, "book" in luo && luo.book, "kpConsent" in luo], ["AI伦理审计师", "洛版 v10 扩展职业", false]);
+  assert.deepEqual(
+    [luo.name, "book" in luo && luo.book, "kpConsent" in luo],
+    ["AI伦理审计师", "洛版 v10 扩展职业", false],
+  );
 });
 test("CoC7：会计师自动固定六项且仅能额外选择两项，不能替换固定本职", () => {
   const p = applyOccupationDefaults(profile());
@@ -131,9 +135,7 @@ test("CoC7：社交选择数、二选一、任二技艺和科学多专长独立�
 test("CoC7：旧卡不自动重写或导致读取失败，导入分配保持自报来源", () => {
   const legacy = profile();
   legacy.occupationSkills = ["left-39"];
-  legacy.skills = [
-    { id: "left-39", specialty: "", occupation: 10, personal: 0, growth: 0 },
-  ];
+  legacy.skills = [{ id: "left-39", specialty: "", occupation: 10, personal: 0, growth: 0 }];
   assert.doesNotThrow(() => validateAllocation(legacy, stats));
   assert.equal(legacy.occupationTemplateVersion, undefined);
   assert.deepEqual(legacy.occupationSkills, ["left-39"]);
@@ -159,11 +161,7 @@ test("CoC7：前端本职勾选与后端配额一致，更换职业只重置职�
     personal: 5,
     growth: 0,
   });
-  const doctor = applyTemplate(
-    { ...p, occupationId: "occ-7" },
-    occupationTemplate("occ-7"),
-    true,
-  );
+  const doctor = applyTemplate({ ...p, occupationId: "occ-7" }, occupationTemplate("occ-7"), true);
   assert.equal(doctor.skills.find((s) => s.id === "left-39")?.occupation, 0);
   assert.equal(doctor.skills.find((s) => s.id === "left-39")?.personal, 5);
   assert.doesNotThrow(() => validateOccupation(doctor));

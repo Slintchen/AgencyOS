@@ -32,8 +32,7 @@ test("NPC 文本预览：六维、不完整资料、中英文别名、全角字�
   assert.deepEqual(short.stats, {});
   assert.equal(short.hp, undefined);
   assert.equal(
-    parseNpcText("名字:Alice\nSTR 55 CON 60 INT 75 POW 65\nHP 12 SAN 50").draft
-      .stats.INT,
+    parseNpcText("名字:Alice\nSTR 55 CON 60 INT 75 POW 65\nHP 12 SAN 50").draft.stats.INT,
     75,
   );
   assert.equal(
@@ -108,23 +107,16 @@ test(
         ),
         path = "/coc7/scenarios/" + scenario.id;
       assert.equal(
-        (await req("POST", path + "/npcs", player.token, { name: "伪造 NPC" }))
-          .statusCode,
+        (await req("POST", path + "/npcs", player.token, { name: "伪造 NPC" })).statusCode,
         403,
       );
-      assert.equal(
-        (await req("GET", path + "/npcs", other.token)).statusCode,
-        403,
-      );
+      assert.equal((await req("GET", path + "/npcs", other.token)).statusCode, 403);
       const minimal = data(
         await req("POST", path + "/npcs", gm.token, { name: "未命名门卫" }),
         201,
       );
       assert.equal(minimal.hp, undefined);
-      assert.equal(
-        data(await req("GET", "/coc7/characters", gm.token)).length,
-        0,
-      );
+      assert.equal(data(await req("GET", "/coc7/characters", gm.token)).length, 0);
       assert.equal(
         (
           await req("POST", path + "/join", player.token, {
@@ -140,18 +132,9 @@ test(
         }),
       );
       assert.equal(data(await req("GET", path + "/npcs", gm.token)).length, 1);
-      const npc = data(
-        await req("POST", path + "/npcs", gm.token, preview.draft),
-        201,
-      );
-      assert.equal(
-        (await req("GET", path + "/npcs", player.token)).statusCode,
-        403,
-      );
-      const batch = data(
-        await req("POST", "/coc7/generation-batches", player.token),
-        201,
-      );
+      const npc = data(await req("POST", path + "/npcs", gm.token, preview.draft), 201);
+      assert.equal((await req("GET", path + "/npcs", player.token)).statusCode, 403);
+      const batch = data(await req("POST", "/coc7/generation-batches", player.token), 201);
       assert.equal(batch.generationRule, "coc7-core-3d6-v1");
       const card = data(
         await req("POST", "/coc7/characters", player.token, {
@@ -175,10 +158,7 @@ test(
         }),
       );
       data(await req("POST", path + "/start", gm.token));
-      data(
-        await req("POST", path + "/npcs", gm.token, { name: "途中出现的访客" }),
-        201,
-      );
+      data(await req("POST", path + "/npcs", gm.token, { name: "途中出现的访客" }), 201);
       const updated = data(
         await req("PATCH", path + "/npcs/" + npc.id, gm.token, {
           ...npc,
@@ -229,18 +209,11 @@ test(
         ),
       );
       assert.equal(
-        (await req("GET", path + "/messages?before=" + secret.id, player.token))
-          .statusCode,
+        (await req("GET", path + "/messages?before=" + secret.id, player.token)).statusCode,
         400,
       );
-      assert.doesNotMatch(
-        (await req("GET", path + "/export", player.token)).body,
-        /秘密侦查标记/,
-      );
-      assert.match(
-        (await req("GET", path + "/export", gm.token)).body,
-        /秘密侦查标记/,
-      );
+      assert.doesNotMatch((await req("GET", path + "/export", player.token)).body, /秘密侦查标记/);
+      assert.match((await req("GET", path + "/export", gm.token)).body, /秘密侦查标记/);
       const publicRoll = data(
         await req("POST", path + "/npcs/" + npc.id + "/rolls", gm.token, {
           kind: "weapon",
@@ -286,10 +259,7 @@ test(
         ).statusCode,
         400,
       );
-      assert.equal(
-        "npcs" in data(await req("GET", path + "/room", player.token)),
-        false,
-      );
+      assert.equal("npcs" in data(await req("GET", path + "/room", player.token)), false);
       await db.collection("coc7GenerationBatches").insertOne({
         _id: randomUUID(),
         ownerId: player.user.id,

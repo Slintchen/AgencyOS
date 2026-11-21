@@ -1,510 +1,861 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { Db } from 'mongodb';
-import { createHash, randomUUID } from 'node:crypto';
-import { ApiError } from '../domain.js';
-import type { Card, Scenario } from './api.js';
-import type { PlayAccess } from './play.js';
-import { derived, fullSkills, rollPercentile, type Stats } from './rules.js';
-import { normalizedSheet, equippedWeapons } from './sheet.js';
-import { parseDamage } from './dice.js';
-import { combatStartSchema, combatCommandSchema, orderActors, currentActor, advance, calculateHit, damageFor, combatRank, type CombatActor, type CombatWeapon, type CombatState, type CombatPending, type CombatRoll } from './combat-rules.js';
-const fingerprint = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
-const bad = (message: string, code = 'COC_COMBAT_RULE', status = 409): never => { throw new ApiError(status, code, message); };
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { Db } from "mongodb";
+import { createHash, randomUUID } from "node:crypto";
+import { ApiError } from "../domain.js";
+import type { Card, Scenario } from "./api.js";
+import type { PlayAccess } from "./play.js";
+import { derived, fullSkills, rollPercentile, type Stats } from "./rules.js";
+import { normalizedSheet, equippedWeapons } from "./sheet.js";
+import { parseDamage } from "./dice.js";
+import {
+  combatStartSchema,
+  combatCommandSchema,
+  orderActors,
+  currentActor,
+  advance,
+  calculateHit,
+  damageFor,
+  combatRank,
+  type CombatActor,
+  type CombatWeapon,
+  type CombatState,
+  type CombatPending,
+  type CombatRoll,
+} from "./combat-rules.js";
+const fingerprint = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const bad = (message: string, code = "COC_COMBAT_RULE", status = 409): never => {
+  throw new ApiError(status, code, message);
+};
 export async function registerCombat(app: FastifyInstance, db: Db, access: PlayAccess) {
-    const combats = db.collection<CombatState>('coc7Combats'), cards = db.collection<Card>('coc7Characters'), npcs = db.collection<any>('coc7Npcs'), messages = db.collection<any>('coc7Messages');
-    // A shared card cannot spend the same ammunition in two simultaneous rooms.
-    for await (const c of combats.find({ status: 'active', activeActorKeys: { $exists: false } } as any))
-        await combats.updateOne({ _id: c._id }, { $set: { activeActorKeys: c.actors.map(a => a.key) } } as any);
-    await combats.createIndex({ activeActorKeys: 1 }, { unique: true, partialFilterExpression: { status: 'active' } });
-    await combats.createIndex({ scenarioId: 1 }, { unique: true, partialFilterExpression: { status: 'active' } });
-    const room = async (req: FastifyRequest, write = false) => { const s = await access.loadScenario((req.params as any).id); access.roomAccess(s, req); if (write && s.status !== 'active')
-        bad('调查已结束。'); return s; };
-    const keeper = (s: Scenario, req: FastifyRequest) => { if (s.keeperId !== req.user.id)
-        bad('只有本剧本守密人可以执行此操作。', 'COC_KEEPER', 403); };
-    async function actorFor(s: Scenario, m: any, tie: number): Promise<CombatActor> {
-        let name = '', dex: number | undefined, con: number | undefined, hp: number | undefined, hpMax: number | undefined, dbonus = '', dodge = 0, aid = 0, ownerId = s.keeperId, ws: any[] = [], stored: any = {}, condition: any = 'normal', major = false;
-        if (m.kind === 'investigator') {
-            const p = s.participants.find(p => p.characterId === m.id);
-            if (!p)
-                bad('调查员未参加本剧本。');
-            const c = await cards.findOne({ _id: m.id });
-            if (!c)
-                bad('调查员不存在。');
-            const sheet = normalizedSheet(c!.profile), skills = fullSkills(c!.profile, c!.stats, c!.growth), d = derived(c!.stats, c!.profile.age);
-            name = c!.profile.name;
-            dex = c!.stats.DEX;
-            con = c!.stats.CON;
-            hp = c!.resources.hp;
-            hpMax = d.hpMax;
-            dbonus = d.damageBonus;
-            ownerId = c!.ownerId;
-            stored = (c as any).ammunition ?? {};
-            condition = (c as any).combatStatus?.condition ?? 'normal';
-            major = !!(c as any).combatStatus?.major;
-            dodge = skills.find(k => k.name === '闪避')?.value ?? Math.floor(dex / 2);
-            aid = skills.find(k => k.name === '急救')?.value ?? 0;
-            ws = equippedWeapons(sheet.backpack, skills, dbonus).filter(Boolean);
-        }
-        else {
-            const n = await npcs.findOne({ _id: m.id, scenarioId: s._id, keeperId: s.keeperId });
-            if (!n)
-                bad('NPC 不属于本剧本。');
-            name = n.name;
-            dex = n.stats.DEX;
-            con = n.stats.CON;
-            hp = n.hp;
-            hpMax = n.hpMax;
-            stored = n.ammunition ?? {};
-            condition = n.combatStatus?.condition ?? 'normal';
-            major = !!n.combatStatus?.major;
-            dbonus = n.damageBonus || (Number.isFinite(n.stats.STR) && Number.isFinite(n.stats.SIZ) ? derived(n.stats as Stats, 25).damageBonus : '');
-            dodge = n.skills.find((k: any) => /^(闪避|dodge)$/i.test(k.name))?.value ?? (dex === undefined ? 0 : Math.floor(dex / 2));
-            aid = n.skills.find((k: any) => /^(急救|first aid)$/i.test(k.name))?.value ?? 0;
-            if (m.armor === undefined && n.armor && !/^\d+$/.test(n.armor))
-                bad(`${name} 的护甲需要 KP 填写数值。`);
-            m = { ...m, armor: m.armor ?? Number(n.armor || 0) };
-            ws = n.weapons.map((w: any, i: number) => ({ ...w, slot: i, success: w.value ?? n.skills.find((k: any) => k.name === w.skill)?.value, ammo: w.ammo ?? '0', malfunction: w.malfunction ?? '100' }));
-            if (!ws.length) {
-                const brawl = n.skills.find((k: any) => /斗殴|brawl/i.test(k.name))?.value;
-                if (brawl !== undefined)
-                    ws = [{ slot: 0, name: '肉搏', skill: '斗殴', success: brawl, damage: '1D3+DB', ammo: '0', malfunction: '100' }];
-            }
-        }
-        if (dex === undefined || con === undefined || hp === undefined || hpMax === undefined || hpMax <= 0)
-            bad(`${name} 缺少 DEX、CON、HP 或 HP 上限，请先补齐。`);
-        const weapons: CombatWeapon[] = ws.map(w => {
-            if (w.success == null || !Number.isFinite(w.success))
-                bad(`${name} 的「${w.name}」缺少技能成功率。`);
-            try {
-                parseDamage(w.damage, dbonus);
-            }
-            catch (e) {
-                bad(`${name} / ${w.name}：${(e as Error).message}`);
-            }
-            const firearm = /手枪|步枪|霰弹|冲锋枪|机枪|火器|firearm|handgun|rifle|shotgun/i.test(w.skill || w.name), capacity = firearm ? Number(/^\d+$/.test(w.ammo) ? w.ammo : 0) : 0;
-            if (firearm && (!capacity || capacity > 9999))
-                bad(`${name} 的枪械「${w.name}」需要数值弹容量。`);
-            const key = fingerprint({ name: w.name, skill: w.skill, damage: w.damage, capacity }), prior = stored[String(w.slot)], ammo = m.ammo.find((a: any) => a.slot === w.slot);
-            return { slot: w.slot, name: w.name, skill: w.success, damage: w.damage, firearm, manualOnly: !firearm && /弓|弩|投掷|throw|bow/i.test(w.skill || w.name), impale: !!w.impale, capacity, rounds: ammo?.rounds ?? (prior?.key === key ? prior.rounds : capacity), reserve: ammo?.reserve ?? (prior?.key === key ? prior.reserve : 0), jammed: prior?.key === key && !!prior.jammed, malfunction: Number(/^\d+$/.test(w.malfunction) ? w.malfunction : 100), key };
-        });
-        if (!weapons.length || !weapons.some(w => w.slot === m.weapon))
-            bad(`${name} 没有选定可用武器。`);
-        for (const w of weapons)
-            if (w.rounds > w.capacity && w.firearm)
-                bad(`${name} 当前弹药超过弹容量。`);
-        if (m.readyFirearm && !weapons.find(w => w.slot === m.weapon)?.firearm)
-            bad(`${name} 只有已准备的火器才能获得 DEX+50。`);
-        return { key: `${m.kind}:${m.id}`, kind: m.kind, id: m.id, ownerId, name, side: m.side, dex: dex!, con: con!, hp: hp!, hpMax: hpMax!, db: dbonus, armor: m.armor ?? 0, dodge, aid, weapons, weapon: m.weapon, readyFirearm: m.readyFirearm, initiative: dex! + (m.readyFirearm ? 50 : 0), attacks: m.attacks, used: 0, defenses: 0, skipAttack: false, condition, major, wound: 0, aidWound: -1, defense: m.defense, tie };
+  const combats = db.collection<CombatState>("coc7Combats"),
+    cards = db.collection<Card>("coc7Characters"),
+    npcs = db.collection<any>("coc7Npcs"),
+    messages = db.collection<any>("coc7Messages");
+  // A shared card cannot spend the same ammunition in two simultaneous rooms.
+  for await (const c of combats.find({
+    status: "active",
+    activeActorKeys: { $exists: false },
+  } as any))
+    await combats.updateOne({ _id: c._id }, {
+      $set: { activeActorKeys: c.actors.map((a) => a.key) },
+    } as any);
+  await combats.createIndex(
+    { activeActorKeys: 1 },
+    { unique: true, partialFilterExpression: { status: "active" } },
+  );
+  await combats.createIndex(
+    { scenarioId: 1 },
+    { unique: true, partialFilterExpression: { status: "active" } },
+  );
+  const room = async (req: FastifyRequest, write = false) => {
+    const s = await access.loadScenario((req.params as any).id);
+    access.roomAccess(s, req);
+    if (write && s.status !== "active") bad("调查已结束。");
+    return s;
+  };
+  const keeper = (s: Scenario, req: FastifyRequest) => {
+    if (s.keeperId !== req.user.id) bad("只有本剧本守密人可以执行此操作。", "COC_KEEPER", 403);
+  };
+  async function actorFor(s: Scenario, m: any, tie: number): Promise<CombatActor> {
+    let name = "",
+      dex: number | undefined,
+      con: number | undefined,
+      hp: number | undefined,
+      hpMax: number | undefined,
+      dbonus = "",
+      dodge = 0,
+      aid = 0,
+      ownerId = s.keeperId,
+      ws: any[] = [],
+      stored: any = {},
+      condition: any = "normal",
+      major = false;
+    if (m.kind === "investigator") {
+      const p = s.participants.find((p) => p.characterId === m.id);
+      if (!p) bad("调查员未参加本剧本。");
+      const c = await cards.findOne({ _id: m.id });
+      if (!c) bad("调查员不存在。");
+      const sheet = normalizedSheet(c!.profile),
+        skills = fullSkills(c!.profile, c!.stats, c!.growth),
+        d = derived(c!.stats, c!.profile.age);
+      name = c!.profile.name;
+      dex = c!.stats.DEX;
+      con = c!.stats.CON;
+      hp = c!.resources.hp;
+      hpMax = d.hpMax;
+      dbonus = d.damageBonus;
+      ownerId = c!.ownerId;
+      stored = (c as any).ammunition ?? {};
+      condition = (c as any).combatStatus?.condition ?? "normal";
+      major = !!(c as any).combatStatus?.major;
+      dodge = skills.find((k) => k.name === "闪避")?.value ?? Math.floor(dex / 2);
+      aid = skills.find((k) => k.name === "急救")?.value ?? 0;
+      ws = equippedWeapons(sheet.backpack, skills, dbonus).filter(Boolean);
+    } else {
+      const n = await npcs.findOne({ _id: m.id, scenarioId: s._id, keeperId: s.keeperId });
+      if (!n) bad("NPC 不属于本剧本。");
+      name = n.name;
+      dex = n.stats.DEX;
+      con = n.stats.CON;
+      hp = n.hp;
+      hpMax = n.hpMax;
+      stored = n.ammunition ?? {};
+      condition = n.combatStatus?.condition ?? "normal";
+      major = !!n.combatStatus?.major;
+      dbonus =
+        n.damageBonus ||
+        (Number.isFinite(n.stats.STR) && Number.isFinite(n.stats.SIZ)
+          ? derived(n.stats as Stats, 25).damageBonus
+          : "");
+      dodge =
+        n.skills.find((k: any) => /^(闪避|dodge)$/i.test(k.name))?.value ??
+        (dex === undefined ? 0 : Math.floor(dex / 2));
+      aid = n.skills.find((k: any) => /^(急救|first aid)$/i.test(k.name))?.value ?? 0;
+      if (m.armor === undefined && n.armor && !/^\d+$/.test(n.armor))
+        bad(`${name} 的护甲需要 KP 填写数值。`);
+      m = { ...m, armor: m.armor ?? Number(n.armor || 0) };
+      ws = n.weapons.map((w: any, i: number) => ({
+        ...w,
+        slot: i,
+        success: w.value ?? n.skills.find((k: any) => k.name === w.skill)?.value,
+        ammo: w.ammo ?? "0",
+        malfunction: w.malfunction ?? "100",
+      }));
+      if (!ws.length) {
+        const brawl = n.skills.find((k: any) => /斗殴|brawl/i.test(k.name))?.value;
+        if (brawl !== undefined)
+          ws = [
+            {
+              slot: 0,
+              name: "肉搏",
+              skill: "斗殴",
+              success: brawl,
+              damage: "1D3+DB",
+              ammo: "0",
+              malfunction: "100",
+            },
+          ];
+      }
     }
-    const view = (s: CombatState | null, req: FastifyRequest, kp: string) => s ? {
-        combatId: s.combatId, version: s.version, status: s.status, mode: s.mode, round: s.round, index: s.index, order: s.order, autoPaused: !!s.autoPaused, opening: s.openingDone ? undefined : s.opening, pending: s.pending ?? null,
-        actors: s.actors.map(a => { const { ownerId, con, db, dodge, aid, weapons, ...rest } = a; return { ...rest, ownerId, ...(req.user.id === kp || req.user.id === ownerId ? { con, db, dodge, aid, weapons } : {}) }; }), updatedAt: s.updatedAt,
-    } : null;
-    function announce(s: CombatState, content: string, extra: any = {}) { s.outbox.push({ _id: randomUUID(), scenarioId: s.scenarioId, userId: extra.userId ?? s.keeperId, author: extra.author ?? '战斗记录', kind: 'system', content, createdAt: new Date(), ...extra }); }
-    function effect(s: CombatState, a: CombatActor, hpDelta = 0) { s.effects.push({ id: randomUUID(), kind: a.kind, actorId: a.id, hpDelta, ammunition: Object.fromEntries(a.weapons.filter(w => w.firearm).map(w => [String(w.slot), { key: w.key, rounds: w.rounds, reserve: w.reserve, jammed: !!w.jammed }])), combatStatus: { condition: a.condition, major: a.major }, at: new Date() }); }
-    async function flush(s: CombatState) {
-        for (const e of s.effects) {
-            const col: any = e.kind === 'investigator' ? cards : npcs;
-            for (let attempt = 0; attempt < 16; attempt++) {
-                const c = await col.findOne({ _id: e.actorId });
-                if (!c)
-                    bad('参战人物已不存在，待完成的资源操作保留。');
-                if (c._combatApplied?.[e.id])
-                    break;
-                const before = e.kind === 'investigator' ? c.resources.hp : c.hp, after = Math.max(0, before + e.hpDelta);
-                const update: any = { $set: { [e.kind === 'investigator' ? 'resources.hp' : 'hp']: after, ammunition: e.ammunition, combatStatus: e.combatStatus, [`_combatApplied.${e.id}`]: true, updatedAt: new Date() }, $inc: { version: 1 } };
-                const changed = await col.updateOne({ _id: c._id, version: c.version, [`_combatApplied.${e.id}`]: { $exists: false } }, update);
-                if (changed.modifiedCount)
-                    break;
-                if (attempt === 15)
-                    bad('资源正在更新，请稍后用原请求重试。');
-            }
-            await combats.updateOne({ _id: s._id }, { $pull: { effects: { id: e.id } } });
-        }
-        for (const m of s.outbox) {
-            await messages.updateOne({ _id: m._id }, { $setOnInsert: m }, { upsert: true });
-            await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
-        }
-    }
-    for await (const s of combats.find({ $or: [{ 'effects.0': { $exists: true } }, { 'outbox.0': { $exists: true } }] }))
-        await flush(s);
-    async function syncResources(s: CombatState) {
-        for (const a of s.actors) {
-            const c: any = await (a.kind === 'investigator' ? cards : npcs).findOne({ _id: a.id });
-            if (!c)
-                bad('参战人物已不存在。');
-            const hp = a.kind === 'investigator' ? c.resources.hp : c.hp;
-            if (hp < a.hp)
-                a.wound++;
-            a.hp = hp;
-            a.major = !!c.combatStatus?.major;
-            a.condition = c.combatStatus?.condition ?? (hp === 0 ? 'unconscious' : 'normal');
-        }
-    }
-    async function write(old: CombatState, next: CombatState, op: string, hash: string) {
-        next.version = old.version + 1;
-        next.updatedAt = new Date();
-        next.operations[op] = { hash };
-        const changed = await combats.replaceOne({ _id: old._id, version: old.version, _luckReservation: { $exists: false }, effects: { $size: 0 }, outbox: { $size: 0 } }, next);
-        if (!changed.modifiedCount)
-            bad('战斗状态已改变，请刷新；不要重新生成操作编号。', 'COC_COMBAT_STALE');
-        await flush(next);
-        return (await combats.findOne({ _id: next._id }))!;
-    }
-    const eligible = (a: CombatActor) => a.hp > 0 && a.condition === 'normal';
-    function completeTurn(s: CombatState, a: CombatActor) { a.used++; if (s.opening && !s.openingDone || a.used >= a.attacks || a.hp <= 0)
-        advance(s); }
-    function victory(s: CombatState) { if (new Set(s.actors.filter(eligible).map(a => a.side)).size < 2 && !s.pending) {
-        s.status = 'ended';
-        announce(s, '战斗结束：已无两个阵营能够继续行动。倒地、重伤、死亡与后续救治仍由守密人确认。');
-    } }
-    function roll(s: CombatState, a: CombatActor, target: number, label: string, purpose: string, id: string): CombatRoll {
-        return { ...rollPercentile(target, 'regular', 0), kind: 'skill', ...(a.kind === 'investigator' ? { characterId: a.id } : {}), characterName: a.name, label, purpose, combatId: s.combatId, attackId: id };
-    }
-    function respond(s: CombatState, choice: 'dodge' | 'fight_back' | 'dive' | 'none') {
-        const p = s.pending!, attacker = s.actors.find(a => a.key === p.attacker)!, target = s.actors.find(a => a.key === p.target)!, weapon = attacker.weapons.find(w => w.slot === p.weapon)!;
-        if (s.opening && !s.openingDone && s.opening.awareness === 'unaware')
-            choice = 'none';
-        if (weapon.firearm && !['dive', 'none'].includes(choice) || !weapon.firearm && choice === 'dive')
-            bad('近战使用闪避／反击，枪击只能选择找掩体或不应对。');
-        let bonus = p.bonus;
-        if (choice !== 'none') {
-            const dw = target.weapons.find(w => w.slot === target.weapon)!;
-            if (choice === 'fight_back' && (dw.firearm || dw.manualOnly))
-                bad('反击需要近战武器，请由 KP 设置或改选闪避。');
-            p.defenseRoll = roll(s, target, choice === 'fight_back' ? dw.skill : target.dodge, choice === 'fight_back' ? dw.name : '闪避', choice === 'dive' ? '卧倒寻找掩体' : choice === 'dodge' ? '闪避攻击' : '近战反击', p.id);
-            if (choice === 'dive') {
-                target.skipAttack = true;
-                if (p.defenseRoll.success)
-                    bonus--;
-                announce(s, `${target.name} 卧倒找掩体，放弃下一次攻击${p.defenseRoll.success ? '，射手获得一枚惩罚骰' : '，未能取得掩体优势'}。`);
-            }
-        }
-        if (!weapon.firearm) {
-            if (target.defenses >= target.attacks)
-                bonus++;
-            target.defenses++;
-        }
-        if (s.opening && !s.openingDone && s.opening.awareness === 'unaware') {
-            if (s.opening.advantage === 'bonus' || weapon.firearm)
-                bonus++;
-            if (s.opening.advantage === 'automatic' && !weapon.firearm)
-                p.automatic = true;
-        }
-        if (weapon.firearm && p.range === 'point_blank')
-            bonus++;
-        const difficulty = p.range === 'long' ? 'hard' : p.range === 'extreme' ? 'extreme' : 'regular';
-        const r = rollPercentile(weapon.skill, difficulty, Math.max(-2, Math.min(2, bonus)));
-        p.attackRoll = { ...r, kind: 'skill', ...(attacker.kind === 'investigator' ? { characterId: attacker.id } : {}), characterName: attacker.name, label: weapon.name, purpose: `攻击 ${target.name}`, combatId: s.combatId, attackId: p.id, ...(weapon.firearm && r.value >= weapon.malfunction ? { malfunction: true } : {}) };
-        if (p.attackRoll.malfunction) {
-            weapon.jammed = true;
-            p.attackRoll.success = false;
-            effect(s, attacker);
-        }
-        p.defense = choice;
-        p.phase = 'luck';
-        p.confirmed = [];
-        if (s.mode === 'auto') {
-            for (const a of [attacker, target])
-                if (a.kind === 'npc')
-                    p.confirmed.push(a.key);
-        }
-        const addRoll = (a: CombatActor, r: CombatRoll) => { const mid = randomUUID(); announce(s, `${a.name} · ${r.label}：${r.value}/${r.target}${r.success ? ' 成功' : ' 失败'}${r.malfunction ? '（火器故障）' : ''}`, { _id: mid, userId: a.ownerId, author: a.name, kind: 'roll', roll: r }); return mid; };
-        p.attackMessageId = addRoll(attacker, p.attackRoll);
-        if (p.defenseRoll)
-            p.defenseMessageId = addRoll(target, p.defenseRoll);
-    }
-    function settle(s: CombatState) {
-        const p = s.pending!, attacker = s.actors.find(a => a.key === p.attacker)!, target = s.actors.find(a => a.key === p.target)!, source = calculateHit(s, p);
-        if (source !== 'neither' && !p.attackRoll!.malfunction) {
-            const hitter = source === 'attacker' ? attacker : target, receiver = source === 'attacker' ? target : attacker, w = hitter.weapons.find(w => w.slot === (source === 'attacker' ? p.weapon : hitter.weapon))!;
-            const d = damageFor(hitter, w, source === 'attacker' ? p.attackRoll!.level : p.defenseRoll!.level, source === 'defender'), loss = Math.max(0, d.total - receiver.armor);
-            const before = receiver.hp;
-            receiver.hp = Math.max(0, receiver.hp - loss);
-            if (loss)
-                receiver.wound++;
-            if (loss >= receiver.hpMax / 2) {
-                receiver.major = true;
-                announce(s, `${receiver.name} 受到重伤并倒地：需要体质检定确认是否昏迷；请守密人裁定后更新战斗状态。`);
-            }
-            if (receiver.hp === 0)
-                receiver.condition = receiver.major ? 'dying' : 'unconscious';
-            if (loss >= receiver.hpMax)
-                announce(s, `${receiver.name} 受到接近或超过最大 HP 的单次伤害，请守密人确认即时死亡规则与特殊防护。`);
-            effect(s, receiver, -loss);
-            announce(s, `${hitter.name} ${source === 'defender' ? '反击' : '命中'} ${receiver.name}：${d.expression} = ${d.total}，护甲 ${receiver.armor}，实际伤害 ${loss}，HP ${before} → ${receiver.hp}。`, { kind: 'roll', author: hitter.name, userId: hitter.ownerId, roll: { kind: 'damage', ...d, characterName: hitter.name, label: w.name, purpose: `伤害 ${receiver.name}`, combatId: s.combatId } });
-        }
-        else
-            announce(s, `${attacker.name} 对 ${target.name} 的攻击没有造成伤害。`);
-        delete s.pending;
-        completeTurn(s, attacker);
-        victory(s);
-    }
-    function attack(s: CombatState, a: CombatActor, b: any) {
-        if (s.pending)
-            bad('请先处理当前攻击与燃运确认。');
-        if (a.skipAttack)
-            bad('该角色因为卧倒找掩体，必须放弃这次攻击；可执行其他动作或结束回合。');
-        const target = s.actors.find(x => x.key === b.target);
-        if (!target || target.side === a.side || !eligible(target))
-            bad('请选择仍能行动的敌方目标。');
-        if (s.opening && !s.openingDone && (a.key !== s.opening.attacker || target!.key !== s.opening.target))
-            bad('突袭阶段只能攻击 KP 指定的目标。');
-        const w = a.weapons.find(w => w.slot === (b.weapon ?? a.weapon));
-        if (!w)
-            bad('该武器不存在。');
-        if (w!.firearm && (w!.rounds < 1 || w!.jammed))
-            bad('枪械无弹药或发生故障。');
-        if (w!.manualOnly)
-            bad('弓弩、投掷及特殊攻击由 KP 使用普通检定裁定，不套用近战自动应对。');
-        if (!w!.firearm && b.range && b.range !== 'base')
-            bad('距离档位仅用于火器攻击。');
-        a.weapon = w!.slot;
-        a.readyFirearm = w!.firearm;
-        a.initiative = a.dex + (w!.firearm ? 50 : 0);
-        if (w!.firearm) {
-            w!.rounds--;
-            effect(s, a);
-            announce(s, `${a.name} 使用 ${w!.name}，弹药余量 ${w!.rounds}/${w!.capacity}。`);
-        }
-        s.pending = { id: randomUUID(), attacker: a.key, target: target!.key, weapon: w!.slot, range: b.range ?? 'base', bonus: b.bonus ?? 0, phase: 'response', confirmed: [] };
-        announce(s, `${a.name} 对 ${target!.name} 发起攻击，等待防守方选择应对。`);
-        if (s.opening && !s.openingDone && s.opening.awareness === 'unaware')
-            respond(s, 'none');
-        else if (s.mode === 'auto' && target!.kind === 'npc')
-            respond(s, w!.firearm ? (target!.hp < target!.hpMax / 3 ? 'dive' : 'none') : target!.defense);
-    }
-    function reload(s: CombatState, a: CombatActor, slot?: number) { const w = a.weapons.find(w => w.slot === (slot ?? a.weapon)); if (!w?.firearm || w.reserve < 1)
-        bad('没有可装填的备用弹药。'); const count = Math.min(w!.capacity - w!.rounds, w!.reserve); if (count <= 0)
-        bad('弹仓已满。'); w!.rounds += count; w!.reserve -= count; effect(s, a); announce(s, `${a.name} 装填 ${count} 发，${w!.name} ${w!.rounds}/${w!.capacity}，备用 ${w!.reserve}。`); advance(s); }
-    function aid(s: CombatState, a: CombatActor, key?: string) { const target = s.actors.find(x => x.key === (key ?? a.key)); if (!target || target.side !== a.side || target.condition === 'dead' || target.aidWound === target.wound || target.hp >= target.hpMax || a.aid <= 0)
-        bad('急救条件不满足；每次伤势只能尝试一次，需具有急救技能。'); target!.aidWound = target!.wound; const r = roll(s, a, a.aid, '急救', `救治 ${target!.name}`, randomUUID()); let gain = 0; if (r.success) {
-        gain = target!.hp > 0 ? 1 : 0;
-        target!.hp = Math.min(target!.hpMax, target!.hp + gain);
-        effect(s, target!, gain);
-    } announce(s, `${a.name} 急救 ${target!.name}：${r.label} ${r.value}/${r.target}，${r.success ? '成功' : '失败'}${gain ? '，恢复 1 HP' : ''}。濒死稳定、后续医疗与时长仍需 KP 裁定。`, { kind: 'roll', author: a.name, userId: a.ownerId, roll: r }); advance(s); }
-    async function drain(initial: CombatState) {
-        let s = initial;
-        for (let i = 0; i < 40 && s.status === 'active' && s.mode === 'auto'; i++) {
-            const next = structuredClone(s);
-            await syncResources(next);
-            const a = currentActor(next);
-            if (!a)
-                break;
-            if (next.pending) {
-                if (next.pending.phase === 'luck' && [next.pending.attacker, next.pending.target].every(k => next.pending!.confirmed.includes(k)))
-                    settle(next);
-                else
-                    break;
-            }
-            else if (!eligible(a)) {
-                advance(next);
-                victory(next);
-            }
-            else if (a.kind !== 'npc')
-                break;
-            else {
-                const enemy = next.actors.filter(x => x.side !== a.side && eligible(x)).sort((x, y) => x.hp - y.hp || x.tie - y.tie)[0];
-                if (!enemy) {
-                    victory(next);
-                    if (next.status === 'active')
-                        advance(next);
-                }
-                else if (a.hp < a.hpMax / 3 && a.aid > 0 && a.aidWound !== a.wound) {
-                    announce(next, `${a.name}：「先包扎伤口，再继续。」`);
-                    aid(next, a, a.key);
-                }
-                else {
-                    let w = a.weapons.find(w => w.slot === a.weapon);
-                    if (w?.firearm && (w.rounds < 1 || w.jammed)) {
-                        if (w.reserve > 0 && !w.jammed) {
-                            reload(next, a, w.slot);
-                            w = undefined;
-                        }
-                        else {
-                            w = a.weapons.find(w => !w.firearm && !w.manualOnly);
-                            if (!w) {
-                                announce(next, `${a.name}：「弹药耗尽，暂时退守！」`);
-                                advance(next);
-                            }
-                        }
-                    }
-                    if (w?.manualOnly) {
-                        announce(next, `${a.name} 的特殊攻击需由守密人裁定，本轮保留手动处理。`);
-                        next.mode = 'manual';
-                        w = undefined;
-                    }
-                    if (w) {
-                        announce(next, `${a.name}：「别想轻易通过这里！」`);
-                        attack(next, a, { target: enemy.key, weapon: w.slot, range: 'base', bonus: 0 });
-                    }
-                }
-            }
-            s = await write(s, next, `auto_${s.version}`, fingerprint({ combatId: s.combatId, version: s.version }));
-            if (i === 39) {
-                const n = structuredClone(s);
-                n.autoPaused = true;
-                s = await write(s, n, `pause_${s.version}`, 'pause');
-            }
-        }
-        return s;
-    }
-    app.get('/api/v1/coc7/scenarios/:id/combat/options', async (req) => {
-        const s = await room(req);
-        keeper(s, req);
-        const choices = [...s.participants.map(p => ({ kind: 'investigator', id: p.characterId, name: p.characterName })), ...(await npcs.find({ scenarioId: s._id, keeperId: s.keeperId }).toArray()).map(n => ({ kind: 'npc', id: n._id, name: n.name }))];
-        const actors = await Promise.all(choices.map(async (c, i) => { try {
-            const a = await actorFor(s, { ...c, side: 'A', weapon: 0, readyFirearm: false, attacks: 1, defense: 'dodge', ammo: [] }, i);
-            return { ...a, eligible: true };
-        }
-        catch (e) {
-            return { ...c, key: `${c.kind}:${c.id}`, eligible: false, reason: (e as Error).message };
-        } }));
-        return { data: { actors } };
+    if (
+      dex === undefined ||
+      con === undefined ||
+      hp === undefined ||
+      hpMax === undefined ||
+      hpMax <= 0
+    )
+      bad(`${name} 缺少 DEX、CON、HP 或 HP 上限，请先补齐。`);
+    const weapons: CombatWeapon[] = ws.map((w) => {
+      if (w.success == null || !Number.isFinite(w.success))
+        bad(`${name} 的「${w.name}」缺少技能成功率。`);
+      try {
+        parseDamage(w.damage, dbonus);
+      } catch (e) {
+        bad(`${name} / ${w.name}：${(e as Error).message}`);
+      }
+      const firearm = /手枪|步枪|霰弹|冲锋枪|机枪|火器|firearm|handgun|rifle|shotgun/i.test(
+          w.skill || w.name,
+        ),
+        capacity = firearm ? Number(/^\d+$/.test(w.ammo) ? w.ammo : 0) : 0;
+      if (firearm && (!capacity || capacity > 9999))
+        bad(`${name} 的枪械「${w.name}」需要数值弹容量。`);
+      const key = fingerprint({ name: w.name, skill: w.skill, damage: w.damage, capacity }),
+        prior = stored[String(w.slot)],
+        ammo = m.ammo.find((a: any) => a.slot === w.slot);
+      return {
+        slot: w.slot,
+        name: w.name,
+        skill: w.success,
+        damage: w.damage,
+        firearm,
+        manualOnly: !firearm && /弓|弩|投掷|throw|bow/i.test(w.skill || w.name),
+        impale: !!w.impale,
+        capacity,
+        rounds: ammo?.rounds ?? (prior?.key === key ? prior.rounds : capacity),
+        reserve: ammo?.reserve ?? (prior?.key === key ? prior.reserve : 0),
+        jammed: prior?.key === key && !!prior.jammed,
+        malfunction: Number(/^\d+$/.test(w.malfunction) ? w.malfunction : 100),
+        key,
+      };
     });
-    app.get('/api/v1/coc7/scenarios/:id/combat', async (req) => { const r = await room(req), s = await combats.findOne({ scenarioId: r._id }, { sort: { createdAt: -1 } }); return { data: { combat: view(s, req, r.keeperId) } }; });
-    app.post('/api/v1/coc7/scenarios/:id/combat/start', async (req) => {
-        const r = await room(req, true);
-        keeper(r, req);
-        const b = combatStartSchema.parse(req.body), hash = fingerprint(b), prior = await combats.findOne({ _id: b.operationId });
-        if (prior) {
-            if (prior.scenarioId !== r._id || prior.operations[b.operationId]?.hash !== hash)
-                bad('相同操作编号不能创建不同战斗。');
-            await flush(prior);
-            return { data: { combat: view(await drain((await combats.findOne({ _id: prior._id }))!), req, r.keeperId) } };
+    if (!weapons.length || !weapons.some((w) => w.slot === m.weapon))
+      bad(`${name} 没有选定可用武器。`);
+    for (const w of weapons)
+      if (w.rounds > w.capacity && w.firearm) bad(`${name} 当前弹药超过弹容量。`);
+    if (m.readyFirearm && !weapons.find((w) => w.slot === m.weapon)?.firearm)
+      bad(`${name} 只有已准备的火器才能获得 DEX+50。`);
+    return {
+      key: `${m.kind}:${m.id}`,
+      kind: m.kind,
+      id: m.id,
+      ownerId,
+      name,
+      side: m.side,
+      dex: dex!,
+      con: con!,
+      hp: hp!,
+      hpMax: hpMax!,
+      db: dbonus,
+      armor: m.armor ?? 0,
+      dodge,
+      aid,
+      weapons,
+      weapon: m.weapon,
+      readyFirearm: m.readyFirearm,
+      initiative: dex! + (m.readyFirearm ? 50 : 0),
+      attacks: m.attacks,
+      used: 0,
+      defenses: 0,
+      skipAttack: false,
+      condition,
+      major,
+      wound: 0,
+      aidWound: -1,
+      defense: m.defense,
+      tie,
+    };
+  }
+  const view = (s: CombatState | null, req: FastifyRequest, kp: string) =>
+    s
+      ? {
+          combatId: s.combatId,
+          version: s.version,
+          status: s.status,
+          mode: s.mode,
+          round: s.round,
+          index: s.index,
+          order: s.order,
+          autoPaused: !!s.autoPaused,
+          opening: s.openingDone ? undefined : s.opening,
+          pending: s.pending ?? null,
+          actors: s.actors.map((a) => {
+            const { ownerId, con, db, dodge, aid, weapons, ...rest } = a;
+            return {
+              ...rest,
+              ownerId,
+              ...(req.user.id === kp || req.user.id === ownerId
+                ? { con, db, dodge, aid, weapons }
+                : {}),
+            };
+          }),
+          updatedAt: s.updatedAt,
         }
-        const actors = await Promise.all(b.members.map((m, i) => actorFor(r, m, i)));
-        if (new Set(actors.map(a => a.key)).size !== actors.length || new Set(actors.map(a => a.side)).size < 2)
-            bad('至少两个不同阵营，且参战角色不能重复。');
-        const order = orderActors(actors);
-        if (b.opening) {
-            const attacker = actors.find(a => a.key === b.opening!.attacker), target = actors.find(a => a.key === b.opening!.target);
-            if (!attacker || !target || attacker.side === target.side)
-                bad('请指定不同阵营的突袭双方。');
-            order.splice(0, order.length, attacker!.key);
+      : null;
+  function announce(s: CombatState, content: string, extra: any = {}) {
+    s.outbox.push({
+      _id: randomUUID(),
+      scenarioId: s.scenarioId,
+      userId: extra.userId ?? s.keeperId,
+      author: extra.author ?? "战斗记录",
+      kind: "system",
+      content,
+      createdAt: new Date(),
+      ...extra,
+    });
+  }
+  function effect(s: CombatState, a: CombatActor, hpDelta = 0) {
+    s.effects.push({
+      id: randomUUID(),
+      kind: a.kind,
+      actorId: a.id,
+      hpDelta,
+      ammunition: Object.fromEntries(
+        a.weapons
+          .filter((w) => w.firearm)
+          .map((w) => [
+            String(w.slot),
+            { key: w.key, rounds: w.rounds, reserve: w.reserve, jammed: !!w.jammed },
+          ]),
+      ),
+      combatStatus: { condition: a.condition, major: a.major },
+      at: new Date(),
+    });
+  }
+  async function flush(s: CombatState) {
+    for (const e of s.effects) {
+      const col: any = e.kind === "investigator" ? cards : npcs;
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const c = await col.findOne({ _id: e.actorId });
+        if (!c) bad("参战人物已不存在，待完成的资源操作保留。");
+        if (c._combatApplied?.[e.id]) break;
+        const before = e.kind === "investigator" ? c.resources.hp : c.hp,
+          after = Math.max(0, before + e.hpDelta);
+        const update: any = {
+          $set: {
+            [e.kind === "investigator" ? "resources.hp" : "hp"]: after,
+            ammunition: e.ammunition,
+            combatStatus: e.combatStatus,
+            [`_combatApplied.${e.id}`]: true,
+            updatedAt: new Date(),
+          },
+          $inc: { version: 1 },
+        };
+        const changed = await col.updateOne(
+          { _id: c._id, version: c.version, [`_combatApplied.${e.id}`]: { $exists: false } },
+          update,
+        );
+        if (changed.modifiedCount) break;
+        if (attempt === 15) bad("资源正在更新，请稍后用原请求重试。");
+      }
+      await combats.updateOne({ _id: s._id }, { $pull: { effects: { id: e.id } } });
+    }
+    for (const m of s.outbox) {
+      await messages.updateOne({ _id: m._id }, { $setOnInsert: m }, { upsert: true });
+      await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
+    }
+  }
+  for await (const s of combats.find({
+    $or: [{ "effects.0": { $exists: true } }, { "outbox.0": { $exists: true } }],
+  }))
+    await flush(s);
+  async function syncResources(s: CombatState) {
+    for (const a of s.actors) {
+      const c: any = await (a.kind === "investigator" ? cards : npcs).findOne({ _id: a.id });
+      if (!c) bad("参战人物已不存在。");
+      const hp = a.kind === "investigator" ? c.resources.hp : c.hp;
+      if (hp < a.hp) a.wound++;
+      a.hp = hp;
+      a.major = !!c.combatStatus?.major;
+      a.condition = c.combatStatus?.condition ?? (hp === 0 ? "unconscious" : "normal");
+    }
+  }
+  async function write(old: CombatState, next: CombatState, op: string, hash: string) {
+    next.version = old.version + 1;
+    next.updatedAt = new Date();
+    next.operations[op] = { hash };
+    const changed = await combats.replaceOne(
+      {
+        _id: old._id,
+        version: old.version,
+        _luckReservation: { $exists: false },
+        effects: { $size: 0 },
+        outbox: { $size: 0 },
+      },
+      next,
+    );
+    if (!changed.modifiedCount)
+      bad("战斗状态已改变，请刷新；不要重新生成操作编号。", "COC_COMBAT_STALE");
+    await flush(next);
+    return (await combats.findOne({ _id: next._id }))!;
+  }
+  const eligible = (a: CombatActor) => a.hp > 0 && a.condition === "normal";
+  function completeTurn(s: CombatState, a: CombatActor) {
+    a.used++;
+    if ((s.opening && !s.openingDone) || a.used >= a.attacks || a.hp <= 0) advance(s);
+  }
+  function victory(s: CombatState) {
+    if (new Set(s.actors.filter(eligible).map((a) => a.side)).size < 2 && !s.pending) {
+      s.status = "ended";
+      announce(s, "战斗结束：已无两个阵营能够继续行动。倒地、重伤、死亡与后续救治仍由守密人确认。");
+    }
+  }
+  function roll(
+    s: CombatState,
+    a: CombatActor,
+    target: number,
+    label: string,
+    purpose: string,
+    id: string,
+  ): CombatRoll {
+    return {
+      ...rollPercentile(target, "regular", 0),
+      kind: "skill",
+      ...(a.kind === "investigator" ? { characterId: a.id } : {}),
+      characterName: a.name,
+      label,
+      purpose,
+      combatId: s.combatId,
+      attackId: id,
+    };
+  }
+  function respond(s: CombatState, choice: "dodge" | "fight_back" | "dive" | "none") {
+    const p = s.pending!,
+      attacker = s.actors.find((a) => a.key === p.attacker)!,
+      target = s.actors.find((a) => a.key === p.target)!,
+      weapon = attacker.weapons.find((w) => w.slot === p.weapon)!;
+    if (s.opening && !s.openingDone && s.opening.awareness === "unaware") choice = "none";
+    if (
+      (weapon.firearm && !["dive", "none"].includes(choice)) ||
+      (!weapon.firearm && choice === "dive")
+    )
+      bad("近战使用闪避／反击，枪击只能选择找掩体或不应对。");
+    let bonus = p.bonus;
+    if (choice !== "none") {
+      const dw = target.weapons.find((w) => w.slot === target.weapon)!;
+      if (choice === "fight_back" && (dw.firearm || dw.manualOnly))
+        bad("反击需要近战武器，请由 KP 设置或改选闪避。");
+      p.defenseRoll = roll(
+        s,
+        target,
+        choice === "fight_back" ? dw.skill : target.dodge,
+        choice === "fight_back" ? dw.name : "闪避",
+        choice === "dive" ? "卧倒寻找掩体" : choice === "dodge" ? "闪避攻击" : "近战反击",
+        p.id,
+      );
+      if (choice === "dive") {
+        target.skipAttack = true;
+        if (p.defenseRoll.success) bonus--;
+        announce(
+          s,
+          `${target.name} 卧倒找掩体，放弃下一次攻击${p.defenseRoll.success ? "，射手获得一枚惩罚骰" : "，未能取得掩体优势"}。`,
+        );
+      }
+    }
+    if (!weapon.firearm) {
+      if (target.defenses >= target.attacks) bonus++;
+      target.defenses++;
+    }
+    if (s.opening && !s.openingDone && s.opening.awareness === "unaware") {
+      if (s.opening.advantage === "bonus" || weapon.firearm) bonus++;
+      if (s.opening.advantage === "automatic" && !weapon.firearm) p.automatic = true;
+    }
+    if (weapon.firearm && p.range === "point_blank") bonus++;
+    const difficulty = p.range === "long" ? "hard" : p.range === "extreme" ? "extreme" : "regular";
+    const r = rollPercentile(weapon.skill, difficulty, Math.max(-2, Math.min(2, bonus)));
+    p.attackRoll = {
+      ...r,
+      kind: "skill",
+      ...(attacker.kind === "investigator" ? { characterId: attacker.id } : {}),
+      characterName: attacker.name,
+      label: weapon.name,
+      purpose: `攻击 ${target.name}`,
+      combatId: s.combatId,
+      attackId: p.id,
+      ...(weapon.firearm && r.value >= weapon.malfunction ? { malfunction: true } : {}),
+    };
+    if (p.attackRoll.malfunction) {
+      weapon.jammed = true;
+      p.attackRoll.success = false;
+      effect(s, attacker);
+    }
+    p.defense = choice;
+    p.phase = "luck";
+    p.confirmed = [];
+    if (s.mode === "auto") {
+      for (const a of [attacker, target]) if (a.kind === "npc") p.confirmed.push(a.key);
+    }
+    const addRoll = (a: CombatActor, r: CombatRoll) => {
+      const mid = randomUUID();
+      announce(
+        s,
+        `${a.name} · ${r.label}：${r.value}/${r.target}${r.success ? " 成功" : " 失败"}${r.malfunction ? "（火器故障）" : ""}`,
+        { _id: mid, userId: a.ownerId, author: a.name, kind: "roll", roll: r },
+      );
+      return mid;
+    };
+    p.attackMessageId = addRoll(attacker, p.attackRoll);
+    if (p.defenseRoll) p.defenseMessageId = addRoll(target, p.defenseRoll);
+  }
+  function settle(s: CombatState) {
+    const p = s.pending!,
+      attacker = s.actors.find((a) => a.key === p.attacker)!,
+      target = s.actors.find((a) => a.key === p.target)!,
+      source = calculateHit(s, p);
+    if (source !== "neither" && !p.attackRoll!.malfunction) {
+      const hitter = source === "attacker" ? attacker : target,
+        receiver = source === "attacker" ? target : attacker,
+        w = hitter.weapons.find(
+          (w) => w.slot === (source === "attacker" ? p.weapon : hitter.weapon),
+        )!;
+      const d = damageFor(
+          hitter,
+          w,
+          source === "attacker" ? p.attackRoll!.level : p.defenseRoll!.level,
+          source === "defender",
+        ),
+        loss = Math.max(0, d.total - receiver.armor);
+      const before = receiver.hp;
+      receiver.hp = Math.max(0, receiver.hp - loss);
+      if (loss) receiver.wound++;
+      if (loss >= receiver.hpMax / 2) {
+        receiver.major = true;
+        announce(
+          s,
+          `${receiver.name} 受到重伤并倒地：需要体质检定确认是否昏迷；请守密人裁定后更新战斗状态。`,
+        );
+      }
+      if (receiver.hp === 0) receiver.condition = receiver.major ? "dying" : "unconscious";
+      if (loss >= receiver.hpMax)
+        announce(
+          s,
+          `${receiver.name} 受到接近或超过最大 HP 的单次伤害，请守密人确认即时死亡规则与特殊防护。`,
+        );
+      effect(s, receiver, -loss);
+      announce(
+        s,
+        `${hitter.name} ${source === "defender" ? "反击" : "命中"} ${receiver.name}：${d.expression} = ${d.total}，护甲 ${receiver.armor}，实际伤害 ${loss}，HP ${before} → ${receiver.hp}。`,
+        {
+          kind: "roll",
+          author: hitter.name,
+          userId: hitter.ownerId,
+          roll: {
+            kind: "damage",
+            ...d,
+            characterName: hitter.name,
+            label: w.name,
+            purpose: `伤害 ${receiver.name}`,
+            combatId: s.combatId,
+          },
+        },
+      );
+    } else announce(s, `${attacker.name} 对 ${target.name} 的攻击没有造成伤害。`);
+    delete s.pending;
+    completeTurn(s, attacker);
+    victory(s);
+  }
+  function attack(s: CombatState, a: CombatActor, b: any) {
+    if (s.pending) bad("请先处理当前攻击与燃运确认。");
+    if (a.skipAttack) bad("该角色因为卧倒找掩体，必须放弃这次攻击；可执行其他动作或结束回合。");
+    const target = s.actors.find((x) => x.key === b.target);
+    if (!target || target.side === a.side || !eligible(target)) bad("请选择仍能行动的敌方目标。");
+    if (
+      s.opening &&
+      !s.openingDone &&
+      (a.key !== s.opening.attacker || target!.key !== s.opening.target)
+    )
+      bad("突袭阶段只能攻击 KP 指定的目标。");
+    const w = a.weapons.find((w) => w.slot === (b.weapon ?? a.weapon));
+    if (!w) bad("该武器不存在。");
+    if (w!.firearm && (w!.rounds < 1 || w!.jammed)) bad("枪械无弹药或发生故障。");
+    if (w!.manualOnly) bad("弓弩、投掷及特殊攻击由 KP 使用普通检定裁定，不套用近战自动应对。");
+    if (!w!.firearm && b.range && b.range !== "base") bad("距离档位仅用于火器攻击。");
+    a.weapon = w!.slot;
+    a.readyFirearm = w!.firearm;
+    a.initiative = a.dex + (w!.firearm ? 50 : 0);
+    if (w!.firearm) {
+      w!.rounds--;
+      effect(s, a);
+      announce(s, `${a.name} 使用 ${w!.name}，弹药余量 ${w!.rounds}/${w!.capacity}。`);
+    }
+    s.pending = {
+      id: randomUUID(),
+      attacker: a.key,
+      target: target!.key,
+      weapon: w!.slot,
+      range: b.range ?? "base",
+      bonus: b.bonus ?? 0,
+      phase: "response",
+      confirmed: [],
+    };
+    announce(s, `${a.name} 对 ${target!.name} 发起攻击，等待防守方选择应对。`);
+    if (s.opening && !s.openingDone && s.opening.awareness === "unaware") respond(s, "none");
+    else if (s.mode === "auto" && target!.kind === "npc")
+      respond(s, w!.firearm ? (target!.hp < target!.hpMax / 3 ? "dive" : "none") : target!.defense);
+  }
+  function reload(s: CombatState, a: CombatActor, slot?: number) {
+    const w = a.weapons.find((w) => w.slot === (slot ?? a.weapon));
+    if (!w?.firearm || w.reserve < 1) bad("没有可装填的备用弹药。");
+    const count = Math.min(w!.capacity - w!.rounds, w!.reserve);
+    if (count <= 0) bad("弹仓已满。");
+    w!.rounds += count;
+    w!.reserve -= count;
+    effect(s, a);
+    announce(
+      s,
+      `${a.name} 装填 ${count} 发，${w!.name} ${w!.rounds}/${w!.capacity}，备用 ${w!.reserve}。`,
+    );
+    advance(s);
+  }
+  function aid(s: CombatState, a: CombatActor, key?: string) {
+    const target = s.actors.find((x) => x.key === (key ?? a.key));
+    if (
+      !target ||
+      target.side !== a.side ||
+      target.condition === "dead" ||
+      target.aidWound === target.wound ||
+      target.hp >= target.hpMax ||
+      a.aid <= 0
+    )
+      bad("急救条件不满足；每次伤势只能尝试一次，需具有急救技能。");
+    target!.aidWound = target!.wound;
+    const r = roll(s, a, a.aid, "急救", `救治 ${target!.name}`, randomUUID());
+    let gain = 0;
+    if (r.success) {
+      gain = target!.hp > 0 ? 1 : 0;
+      target!.hp = Math.min(target!.hpMax, target!.hp + gain);
+      effect(s, target!, gain);
+    }
+    announce(
+      s,
+      `${a.name} 急救 ${target!.name}：${r.label} ${r.value}/${r.target}，${r.success ? "成功" : "失败"}${gain ? "，恢复 1 HP" : ""}。濒死稳定、后续医疗与时长仍需 KP 裁定。`,
+      { kind: "roll", author: a.name, userId: a.ownerId, roll: r },
+    );
+    advance(s);
+  }
+  async function drain(initial: CombatState) {
+    let s = initial;
+    for (let i = 0; i < 40 && s.status === "active" && s.mode === "auto"; i++) {
+      const next = structuredClone(s);
+      await syncResources(next);
+      const a = currentActor(next);
+      if (!a) break;
+      if (next.pending) {
+        if (
+          next.pending.phase === "luck" &&
+          [next.pending.attacker, next.pending.target].every((k) =>
+            next.pending!.confirmed.includes(k),
+          )
+        )
+          settle(next);
+        else break;
+      } else if (!eligible(a)) {
+        advance(next);
+        victory(next);
+      } else if (a.kind !== "npc") break;
+      else {
+        const enemy = next.actors
+          .filter((x) => x.side !== a.side && eligible(x))
+          .sort((x, y) => x.hp - y.hp || x.tie - y.tie)[0];
+        if (!enemy) {
+          victory(next);
+          if (next.status === "active") advance(next);
+        } else if (a.hp < a.hpMax / 3 && a.aid > 0 && a.aidWound !== a.wound) {
+          announce(next, `${a.name}：「先包扎伤口，再继续。」`);
+          aid(next, a, a.key);
+        } else {
+          let w = a.weapons.find((w) => w.slot === a.weapon);
+          if (w?.firearm && (w.rounds < 1 || w.jammed)) {
+            if (w.reserve > 0 && !w.jammed) {
+              reload(next, a, w.slot);
+              w = undefined;
+            } else {
+              w = a.weapons.find((w) => !w.firearm && !w.manualOnly);
+              if (!w) {
+                announce(next, `${a.name}：「弹药耗尽，暂时退守！」`);
+                advance(next);
+              }
+            }
+          }
+          if (w?.manualOnly) {
+            announce(next, `${a.name} 的特殊攻击需由守密人裁定，本轮保留手动处理。`);
+            next.mode = "manual";
+            w = undefined;
+          }
+          if (w) {
+            announce(next, `${a.name}：「别想轻易通过这里！」`);
+            attack(next, a, { target: enemy.key, weapon: w.slot, range: "base", bonus: 0 });
+          }
         }
-        const s: CombatState = { _id: b.operationId, scenarioId: r._id, keeperId: r.keeperId, combatId: b.operationId, activeActorKeys: actors.map(a => a.key), version: 0, status: 'active', mode: b.mode, round: 1, index: 0, order, actors, ...(b.opening ? { opening: b.opening } : {}), effects: [], outbox: [], operations: { [b.operationId]: { hash } }, createdAt: new Date(), updatedAt: new Date() };
-        announce(s, `战斗开始（${b.mode === 'auto' ? 'NPC 自律' : 'KP 手操'}）${b.opening ? '：先处理突袭，察觉结果与优势由 KP 确认' : '：按 DEX 降序，已准备火器 +50；同 DEX 比较战斗技能，再同值按 KP 列表顺序'}。`);
+      }
+      s = await write(
+        s,
+        next,
+        `auto_${s.version}`,
+        fingerprint({ combatId: s.combatId, version: s.version }),
+      );
+      if (i === 39) {
+        const n = structuredClone(s);
+        n.autoPaused = true;
+        s = await write(s, n, `pause_${s.version}`, "pause");
+      }
+    }
+    return s;
+  }
+  app.get("/api/v1/coc7/scenarios/:id/combat/options", async (req) => {
+    const s = await room(req);
+    keeper(s, req);
+    const choices = [
+      ...s.participants.map((p) => ({
+        kind: "investigator",
+        id: p.characterId,
+        name: p.characterName,
+      })),
+      ...(await npcs.find({ scenarioId: s._id, keeperId: s.keeperId }).toArray()).map((n) => ({
+        kind: "npc",
+        id: n._id,
+        name: n.name,
+      })),
+    ];
+    const actors = await Promise.all(
+      choices.map(async (c, i) => {
         try {
-            await combats.insertOne(s);
+          const a = await actorFor(
+            s,
+            {
+              ...c,
+              side: "A",
+              weapon: 0,
+              readyFirearm: false,
+              attacks: 1,
+              defense: "dodge",
+              ammo: [],
+            },
+            i,
+          );
+          return { ...a, eligible: true };
+        } catch (e) {
+          return { ...c, key: `${c.kind}:${c.id}`, eligible: false, reason: (e as Error).message };
         }
-        catch (e: any) {
-            if (e.code === 11000)
-                bad('剧本或参战人物已有活动战斗，或操作编号已使用。');
-            throw e;
+      }),
+    );
+    return { data: { actors } };
+  });
+  app.get("/api/v1/coc7/scenarios/:id/combat", async (req) => {
+    const r = await room(req),
+      s = await combats.findOne({ scenarioId: r._id }, { sort: { createdAt: -1 } });
+    return { data: { combat: view(s, req, r.keeperId) } };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/combat/start", async (req) => {
+    const r = await room(req, true);
+    keeper(r, req);
+    const b = combatStartSchema.parse(req.body),
+      hash = fingerprint(b),
+      prior = await combats.findOne({ _id: b.operationId });
+    if (prior) {
+      if (prior.scenarioId !== r._id || prior.operations[b.operationId]?.hash !== hash)
+        bad("相同操作编号不能创建不同战斗。");
+      await flush(prior);
+      return {
+        data: {
+          combat: view(await drain((await combats.findOne({ _id: prior._id }))!), req, r.keeperId),
+        },
+      };
+    }
+    const actors = await Promise.all(b.members.map((m, i) => actorFor(r, m, i)));
+    if (
+      new Set(actors.map((a) => a.key)).size !== actors.length ||
+      new Set(actors.map((a) => a.side)).size < 2
+    )
+      bad("至少两个不同阵营，且参战角色不能重复。");
+    const order = orderActors(actors);
+    if (b.opening) {
+      const attacker = actors.find((a) => a.key === b.opening!.attacker),
+        target = actors.find((a) => a.key === b.opening!.target);
+      if (!attacker || !target || attacker.side === target.side) bad("请指定不同阵营的突袭双方。");
+      order.splice(0, order.length, attacker!.key);
+    }
+    const s: CombatState = {
+      _id: b.operationId,
+      scenarioId: r._id,
+      keeperId: r.keeperId,
+      combatId: b.operationId,
+      activeActorKeys: actors.map((a) => a.key),
+      version: 0,
+      status: "active",
+      mode: b.mode,
+      round: 1,
+      index: 0,
+      order,
+      actors,
+      ...(b.opening ? { opening: b.opening } : {}),
+      effects: [],
+      outbox: [],
+      operations: { [b.operationId]: { hash } },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    announce(
+      s,
+      `战斗开始（${b.mode === "auto" ? "NPC 自律" : "KP 手操"}）${b.opening ? "：先处理突袭，察觉结果与优势由 KP 确认" : "：按 DEX 降序，已准备火器 +50；同 DEX 比较战斗技能，再同值按 KP 列表顺序"}。`,
+    );
+    try {
+      await combats.insertOne(s);
+    } catch (e: any) {
+      if (e.code === 11000) bad("剧本或参战人物已有活动战斗，或操作编号已使用。");
+      throw e;
+    }
+    await flush(s);
+    return {
+      data: {
+        combat: view(await drain((await combats.findOne({ _id: s._id }))!), req, r.keeperId),
+      },
+    };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/combat/commands", async (req) => {
+    const r = await room(req, true),
+      b = combatCommandSchema.parse(req.body),
+      hash = fingerprint({ body: b, userId: req.user.id });
+    let s = await combats.findOne({ _id: b.combatId, scenarioId: r._id });
+    if (!s) bad("战斗不存在。");
+    await flush(s!);
+    s = (await combats.findOne({ _id: s!._id }))!;
+    if (s.operations[b.operationId]) {
+      if (s.operations[b.operationId].hash !== hash) bad("原操作编号的请求内容发生变化。");
+      return { data: { combat: view(await drain(s), req, r.keeperId) } };
+    }
+    if (s.status !== "active" || s.version !== b.version)
+      bad("战斗已结束或版本改变，请刷新。", "COC_COMBAT_STALE");
+    const next = structuredClone(s);
+    await syncResources(next);
+    const a = currentActor(next)!,
+      isKeeper = r.keeperId === req.user.id;
+    const control = (who: CombatActor) => {
+      if (!isKeeper && (who.kind !== "investigator" || who.ownerId !== req.user.id))
+        bad("无权操控该角色。", "COC_COMBAT_CONTROL", 403);
+    };
+    if (["end", "mode", "next", "condition", "repair"].includes(b.action)) {
+      keeper(r, req);
+      if (b.action === "mode") {
+        if (!b.mode) bad("请选择战斗模式。");
+        next.mode = b.mode!;
+        next.autoPaused = false;
+        announce(next, `守密人切换为 ${b.mode === "auto" ? "NPC 自律" : "手操"}。`);
+      } else if (b.action === "repair") {
+        if (!b.reason) bad("解除故障必须填写裁定原因。");
+        const target = next.actors.find((a) => a.key === b.target),
+          w = target?.weapons.find((w) => w.slot === (b.weapon ?? target.weapon));
+        if (!target || !w?.firearm || !w.jammed) bad("请选择发生故障的枪械及其持有者。");
+        w!.jammed = false;
+        effect(next, target!);
+        announce(next, `守密人因「${b.reason}」确认 ${target!.name} 的 ${w!.name} 已排除故障。`);
+      } else if (b.action === "condition") {
+        if (!b.reason) bad("状态裁定必须填写原因。");
+        const target = next.actors.find((a) => a.key === b.target);
+        if (!target || !b.condition) bad("请选择参战角色和状态。");
+        target!.condition = b.condition!;
+        effect(next, target!);
+        announce(next, `守密人因「${b.reason}」将 ${target!.name} 的战斗状态设为 ${b.condition}。`);
+      } else if (b.action === "end") {
+        if (next.pending) bad("先完成当前攻击与双方确认，再结束战斗。");
+        next.status = "ended";
+        announce(next, "守密人结束战斗，返回调查模式。");
+      } else {
+        next.autoPaused = false;
+        if (!next.pending) {
+          advance(next);
+          announce(next, "守密人推进战斗回合。");
         }
-        await flush(s);
-        return { data: { combat: view(await drain((await combats.findOne({ _id: s._id }))!), req, r.keeperId) } };
-    });
-    app.post('/api/v1/coc7/scenarios/:id/combat/commands', async (req) => {
-        const r = await room(req, true), b = combatCommandSchema.parse(req.body), hash = fingerprint({ body: b, userId: req.user.id });
-        let s = await combats.findOne({ _id: b.combatId, scenarioId: r._id });
-        if (!s)
-            bad('战斗不存在。');
-        await flush(s!);
-        s = (await combats.findOne({ _id: s!._id }))!;
-        if (s.operations[b.operationId]) {
-            if (s.operations[b.operationId].hash !== hash)
-                bad('原操作编号的请求内容发生变化。');
-            return { data: { combat: view(await drain(s), req, r.keeperId) } };
-        }
-        if (s.status !== 'active' || s.version !== b.version)
-            bad('战斗已结束或版本改变，请刷新。', 'COC_COMBAT_STALE');
-        const next = structuredClone(s);
-        await syncResources(next);
-        const a = currentActor(next)!, isKeeper = r.keeperId === req.user.id;
-        const control = (who: CombatActor) => { if (!isKeeper && (who.kind !== 'investigator' || who.ownerId !== req.user.id))
-            bad('无权操控该角色。', 'COC_COMBAT_CONTROL', 403); };
-        if (['end', 'mode', 'next', 'condition', 'repair'].includes(b.action)) {
-            keeper(r, req);
-            if (b.action === 'mode') {
-                if (!b.mode)
-                    bad('请选择战斗模式。');
-                next.mode = b.mode!;
-                next.autoPaused = false;
-                announce(next, `守密人切换为 ${b.mode === 'auto' ? 'NPC 自律' : '手操'}。`);
-            }
-            else if (b.action === 'repair') {
-                if (!b.reason)
-                    bad('解除故障必须填写裁定原因。');
-                const target = next.actors.find(a => a.key === b.target), w = target?.weapons.find(w => w.slot === (b.weapon ?? target.weapon));
-                if (!target || !w?.firearm || !w.jammed)
-                    bad('请选择发生故障的枪械及其持有者。');
-                w!.jammed = false;
-                effect(next, target!);
-                announce(next, `守密人因「${b.reason}」确认 ${target!.name} 的 ${w!.name} 已排除故障。`);
-            }
-            else if (b.action === 'condition') {
-                if (!b.reason)
-                    bad('状态裁定必须填写原因。');
-                const target = next.actors.find(a => a.key === b.target);
-                if (!target || !b.condition)
-                    bad('请选择参战角色和状态。');
-                target!.condition = b.condition!;
-                effect(next, target!);
-                announce(next, `守密人因「${b.reason}」将 ${target!.name} 的战斗状态设为 ${b.condition}。`);
-            }
-            else if (b.action === 'end') {
-                if (next.pending)
-                    bad('先完成当前攻击与双方确认，再结束战斗。');
-                next.status = 'ended';
-                announce(next, '守密人结束战斗，返回调查模式。');
-            }
-            else {
-                next.autoPaused = false;
-                if (!next.pending) {
-                    advance(next);
-                    announce(next, '守密人推进战斗回合。');
-                }
-            }
-        }
-        else if (b.action === 'respond') {
-            const p = next.pending;
-            if (!p || p.phase !== 'response' || !b.defense)
-                bad('当前没有等待应对的攻击。');
-            const defender = next.actors.find(a => a.key === p!.target)!;
-            control(defender);
-            if (b.weapon !== undefined) {
-                if (!defender.weapons.some(w => w.slot === b.weapon))
-                    bad('请选择有效的应对武器。');
-                defender.weapon = b.weapon;
-            }
-            respond(next, b.defense!);
-        }
-        else if (b.action === 'confirm') {
-            const p = next.pending;
-            if (!p || p.phase !== 'luck')
-                bad('当前没有等待确认的战斗骰。');
-            for (const key of [p!.attacker, p!.target]) {
-                const who = next.actors.find(a => a.key === key)!;
-                if (isKeeper || who.ownerId === req.user.id && who.kind === 'investigator')
-                    if (!p!.confirmed.includes(key))
-                        p!.confirmed.push(key);
-            }
-            if (!isKeeper && ![p!.attacker, p!.target].some(k => next.actors.find(a => a.key === k)?.ownerId === req.user.id))
-                bad('无权确认这次攻击。', 'COC_COMBAT_CONTROL', 403);
-            if ([p!.attacker, p!.target].every(k => p!.confirmed.includes(k)))
-                settle(next);
-        }
-        else {
-            if (next.pending)
-                bad('先处理当前攻击。');
-            control(a);
-            if (!eligible(a))
-                bad('该角色无法行动。');
-            if (b.action === 'attack')
-                attack(next, a, b);
-            else if (b.action === 'reload')
-                reload(next, a, b.weapon);
-            else if (b.action === 'aid')
-                aid(next, a, b.target);
-            else {
-                announce(next, `${a.name}：${b.reason || '结束本次行动'}。`);
-                advance(next);
-            }
-            victory(next);
-        }
-        s = await write(s, next, b.operationId, hash);
-        return { data: { combat: view(await drain(s), req, r.keeperId) } };
-    });
+      }
+    } else if (b.action === "respond") {
+      const p = next.pending;
+      if (!p || p.phase !== "response" || !b.defense) bad("当前没有等待应对的攻击。");
+      const defender = next.actors.find((a) => a.key === p!.target)!;
+      control(defender);
+      if (b.weapon !== undefined) {
+        if (!defender.weapons.some((w) => w.slot === b.weapon)) bad("请选择有效的应对武器。");
+        defender.weapon = b.weapon;
+      }
+      respond(next, b.defense!);
+    } else if (b.action === "confirm") {
+      const p = next.pending;
+      if (!p || p.phase !== "luck") bad("当前没有等待确认的战斗骰。");
+      for (const key of [p!.attacker, p!.target]) {
+        const who = next.actors.find((a) => a.key === key)!;
+        if (isKeeper || (who.ownerId === req.user.id && who.kind === "investigator"))
+          if (!p!.confirmed.includes(key)) p!.confirmed.push(key);
+      }
+      if (
+        !isKeeper &&
+        ![p!.attacker, p!.target].some(
+          (k) => next.actors.find((a) => a.key === k)?.ownerId === req.user.id,
+        )
+      )
+        bad("无权确认这次攻击。", "COC_COMBAT_CONTROL", 403);
+      if ([p!.attacker, p!.target].every((k) => p!.confirmed.includes(k))) settle(next);
+    } else {
+      if (next.pending) bad("先处理当前攻击。");
+      control(a);
+      if (!eligible(a)) bad("该角色无法行动。");
+      if (b.action === "attack") attack(next, a, b);
+      else if (b.action === "reload") reload(next, a, b.weapon);
+      else if (b.action === "aid") aid(next, a, b.target);
+      else {
+        announce(next, `${a.name}：${b.reason || "结束本次行动"}。`);
+        advance(next);
+      }
+      victory(next);
+    }
+    s = await write(s, next, b.operationId, hash);
+    return { data: { combat: view(await drain(s), req, r.keeperId) } };
+  });
 }

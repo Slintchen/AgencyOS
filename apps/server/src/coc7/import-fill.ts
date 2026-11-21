@@ -70,7 +70,11 @@ const ranges = {
 } as const;
 const resourceDeps = { hp: ["CON", "SIZ"], mp: ["POW"], san: ["POW"] } as const;
 export const fieldLabel = (f: FieldKey) =>
-  f === "occupationId" ? "职业" : f in statLabels ? statLabels[f as keyof Stats] : ranges[f as keyof typeof ranges].label;
+  f === "occupationId"
+    ? "职业"
+    : f in statLabels
+      ? statLabels[f as keyof Stats]
+      : ranges[f as keyof typeof ranges].label;
 
 function integerField(field: Exclude<FieldKey, "occupationId">, invalid?: string): ImportField {
   const stat = (statKeys as string[]).includes(field);
@@ -78,7 +82,8 @@ function integerField(field: Exclude<FieldKey, "occupationId">, invalid?: string
     ? { label: statLabels[field as keyof Stats], min: 1, max: maxImportedStat }
     : ranges[field as keyof typeof ranges];
   const optional = field === "hp" || field === "mp" || field === "san";
-  const found = invalid !== undefined ? `表格为“${invalid}”，须为 ${r.min}–${r.max} 的整数` : "表格未提供";
+  const found =
+    invalid !== undefined ? `表格为“${invalid}”，须为 ${r.min}–${r.max} 的整数` : "表格未提供";
   return {
     field,
     label: r.label,
@@ -87,7 +92,9 @@ function integerField(field: Exclude<FieldKey, "occupationId">, invalid?: string
     min: r.min,
     max: r.max,
     ...(invalid !== undefined ? { sheetValue: invalid.slice(0, 40) } : {}),
-    hint: optional ? `${found}；留空则按${(r as { rule: string }).rule}计算。` : `${found}，请手动填写。`,
+    hint: optional
+      ? `${found}；留空则按${(r as { rule: string }).rule}计算。`
+      : `${found}，请手动填写。`,
   };
 }
 
@@ -150,7 +157,11 @@ export function requireSheetValues(read: SheetRead): SheetRead {
       400,
       "COC_XLSX_VALUE",
       `表格缺少以下数值：${absent
-        .map((f) => (f.sheetValue !== undefined ? `${f.label}（表格为“${f.sheetValue}”，须为 ${f.min}–${f.max}）` : `${f.label}尚未填写`))
+        .map((f) =>
+          f.sheetValue !== undefined
+            ? `${f.label}（表格为“${f.sheetValue}”，须为 ${f.min}–${f.max}）`
+            : `${f.label}尚未填写`,
+        )
         .join("、")}。请填写后在 Excel/WPS 中重新计算并保存。`,
     );
   const occupation = read.missing.find((f) => f.field === "occupationId");
@@ -173,7 +184,10 @@ export function applyValues(
   values: Partial<Record<FieldKey, number | string | null>>,
 ): ManualValues {
   const manual: ManualValues = { ...(doc.manual ?? {}) };
-  for (const [key, value] of Object.entries(values) as [FieldKey, number | string | null | undefined][]) {
+  for (const [key, value] of Object.entries(values) as [
+    FieldKey,
+    number | string | null | undefined,
+  ][]) {
     if (value === undefined) continue;
     const field = (doc.missing ?? []).find((f) => f.field === key);
     if (!field)
@@ -188,8 +202,17 @@ export function applyValues(
         throw new ApiError(400, "COC_IMPORT_FIELD", "请从平台职业表中选择职业。");
       manual[key] = value;
     } else {
-      if (typeof value !== "number" || !Number.isInteger(value) || value < field.min! || value > field.max!)
-        throw new ApiError(400, "COC_IMPORT_FIELD", `${field.label}须为 ${field.min}–${field.max} 的整数。`);
+      if (
+        typeof value !== "number" ||
+        !Number.isInteger(value) ||
+        value < field.min! ||
+        value > field.max!
+      )
+        throw new ApiError(
+          400,
+          "COC_IMPORT_FIELD",
+          `${field.label}须为 ${field.min}–${field.max} 的整数。`,
+        );
       manual[key] = value;
     }
   }
@@ -197,12 +220,14 @@ export function applyValues(
 }
 
 /** Sheet values with manual values applied, the fields still to fill, and skill checks. */
-export function resolvePreview(doc: Omit<SheetRead, "missing" | "skillNotes" | "skillMode"> & {
-  missing?: ImportField[];
-  skillNotes?: SkillCheck[];
-  skillMode?: "table" | "st";
-  manual?: ManualValues;
-}) {
+export function resolvePreview(
+  doc: Omit<SheetRead, "missing" | "skillNotes" | "skillMode"> & {
+    missing?: ImportField[];
+    skillNotes?: SkillCheck[];
+    skillMode?: "table" | "st";
+    manual?: ManualValues;
+  },
+) {
   const manual = doc.manual ?? {},
     missing = doc.missing ?? [];
   const has = (f: FieldKey) => missing.some((m) => m.field === f);

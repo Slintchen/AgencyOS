@@ -1,11 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Link,
-  NavLink,
-  Outlet,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -109,9 +103,7 @@ export function CocShell() {
         </nav>
         <div className="abyss-side-bottom">
           <b>{user?.displayName}</b>
-          <span>
-            {user?.role === "gm" ? "守密人 / KEEPER" : "调查员 / INVESTIGATOR"}
-          </span>
+          <span>{user?.role === "gm" ? "守密人 / KEEPER" : "调查员 / INVESTIGATOR"}</span>
           <Link to={user?.role === "gm" ? "/gm" : "/app"}>
             <ArrowLeft size={16} />
             返回三角机构
@@ -120,11 +112,7 @@ export function CocShell() {
       </aside>
       <div className="abyss-main">
         <header className="abyss-topbar">
-          <button
-            className="abyss-menu"
-            aria-label="切换深渊菜单"
-            onClick={() => setMenu(!menu)}
-          >
+          <button className="abyss-menu" aria-label="切换深渊菜单" onClick={() => setMenu(!menu)}>
             {menu ? <X /> : <Menu />}
           </button>
           <span>
@@ -150,14 +138,13 @@ export function CocRules({ close }: { close: () => void }) {
       <div className="abyss-rules">
         <h3>百分骰检定</h3>
         <p>
-          掷 1D100，将结果与人物卡数值比较。通常成功 ≤ 原值，困难成功 ≤
-          一半值，极难成功 ≤ 五分之一值，向下取整。01 为大成功；100
-          为大失败，检定值低于 50 时 96～100 均为大失败。
+          掷 1D100，将结果与人物卡数值比较。通常成功 ≤ 原值，困难成功 ≤ 一半值，极难成功 ≤
+          五分之一值，向下取整。01 为大成功；100 为大失败，检定值低于 50 时 96～100 均为大失败。
         </p>
         <h3>奖励与惩罚骰</h3>
         <p>
-          共用一枚个位骰，额外掷十位骰。奖励取较小的组合，惩罚取较大的组合。00
-          与 0 组成 100。界面支持至多两枚净奖励或净惩罚骰。
+          共用一枚个位骰，额外掷十位骰。奖励取较小的组合，惩罚取较大的组合。00 与 0 组成
+          100。界面支持至多两枚净奖励或净惩罚骰。
         </p>
         <h3>理智、幸运与伤害</h3>
         <p>
@@ -166,19 +153,13 @@ export function CocRules({ close }: { close: () => void }) {
         </p>
         <h3>本平台建卡约定</h3>
         <p>
-          每次生成五组：力量、体质、敏捷、外貌、意志用
-          3D6×5（15～90）；体型、智力、教育用
-          (2D6+6)×5（40～90）。选择一组保存。购点计入八项属性之和，幸运按 3D6×5
-          单独生成。
+          每次生成五组：力量、体质、敏捷、外貌、意志用 3D6×5（15～90）；体型、智力、教育用
+          (2D6+6)×5（40～90）。选择一组保存。购点计入八项属性之和，幸运按 3D6×5 单独生成。
         </p>
         <p>
           职业点按职业公式计算，兴趣点为智力×2。录入最终属性；年龄调整、职业任选项和导入卡成长由守密人核对。表格导入的随机来源为玩家声明。
         </p>
-        <a
-          href="https://www.chaosium.com/cthulhu-quickstart/"
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a href="https://www.chaosium.com/cthulhu-quickstart/" target="_blank" rel="noreferrer">
           查阅 Chaosium 官方免费快速规则 ↗
         </a>
       </div>
@@ -188,13 +169,10 @@ export function CocRules({ close }: { close: () => void }) {
 export function CocDashboard() {
   const { user } = useAuth();
   const { data: cards, error } = useCoc<Card[]>("/characters"),
-    { data: scenarios, error: scenarioError } =
-      useCoc<Scenario[]>("/scenarios");
+    { data: scenarios, error: scenarioError } = useCoc<Scenario[]>("/scenarios");
   const relevant =
     scenarios?.filter(
-      (s) =>
-        s.keeperId === user?.id ||
-        s.participants.some((p) => p.userId === user?.id),
+      (s) => s.keeperId === user?.id || s.participants.some((p) => p.userId === user?.id),
     ) ?? [];
   return (
     <>
@@ -232,17 +210,13 @@ export function CocDashboard() {
         </Link>
         <Link to="/coc/scenarios">
           <span>OPEN INVESTIGATIONS</span>
-          <strong>
-            {scenarios?.filter((s) => s.status === "recruiting").length ?? "—"}
-          </strong>
+          <strong>{scenarios?.filter((s) => s.status === "recruiting").length ?? "—"}</strong>
           <p>等待启程的调查</p>
           <FileText />
         </Link>
         <Link to="/coc/scenarios">
           <span>IN THE FIELD</span>
-          <strong>
-            {relevant.filter((s) => s.status === "active").length}
-          </strong>
+          <strong>{relevant.filter((s) => s.status === "active").length}</strong>
           <p>我的进行中调查</p>
           <Eye />
         </Link>
@@ -260,9 +234,7 @@ export function CocDashboard() {
         <div className="abyss-case-list">
           {relevant.slice(0, 6).map((s) => (
             <Link key={s.id} to={"/coc/scenarios/" + s.id}>
-              <span className={"abyss-tag " + s.status}>
-                {statusLabel[s.status]}
-              </span>
+              <span className={"abyss-tag " + s.status}>{statusLabel[s.status]}</span>
               <div>
                 <h3>{s.title}</h3>
                 <p>

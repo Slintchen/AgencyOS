@@ -68,10 +68,7 @@ export function BgmPanel({
         },
       };
     try {
-      await patch(
-        "/coc7/scenarios/" + scenarioId + "/music",
-        pending.current.body,
-      );
+      await patch("/coc7/scenarios/" + scenarioId + "/music", pending.current.body);
       pending.current = null;
       if (action === "add") {
         setInput("");
@@ -91,14 +88,12 @@ export function BgmPanel({
   function expected(m: MusicState) {
     const elapsed =
       m.playing && m.startedAt
-        ? (Date.now() + clockOffset.current - new Date(m.startedAt).getTime()) /
-          1000
+        ? (Date.now() + clockOffset.current - new Date(m.startedAt).getTime()) / 1000
         : 0;
     return Math.max(0, m.position + elapsed);
   }
   useEffect(() => {
-    if (music)
-      clockOffset.current = new Date(music.serverTime).getTime() - Date.now();
+    if (music) clockOffset.current = new Date(music.serverTime).getTime() - Date.now();
   }, [music?.serverTime]);
   useEffect(() => {
     if (audio.current) audio.current.volume = volume;
@@ -120,8 +115,7 @@ export function BgmPanel({
           const position = music.loop
             ? target % player.duration
             : Math.min(target, Math.max(0, player.duration - 0.1));
-          if (Math.abs(player.currentTime - position) > 2)
-            player.currentTime = position;
+          if (Math.abs(player.currentTime - position) > 2) player.currentTime = position;
         }
       } catch {
         /* A source may not yet have metadata. */
@@ -151,9 +145,7 @@ export function BgmPanel({
     player.pause();
     setAudioError("");
     setNotice("正在连接音乐来源…");
-    api<{ url: string }>(
-      "/coc7/scenarios/" + scenarioId + "/music/tracks/" + track.id + "/source",
-    )
+    api<{ url: string }>("/coc7/scenarios/" + scenarioId + "/music/tracks/" + track.id + "/source")
       .then((source) => {
         if (!live) return;
         currentSource.current = sourceKey;
@@ -273,9 +265,7 @@ export function BgmPanel({
                   <input
                     type="checkbox"
                     checked={music.loop}
-                    onChange={(e) =>
-                      void command("loop", { loop: e.target.checked })
-                    }
+                    onChange={(e) => void command("loop", { loop: e.target.checked })}
                     disabled={busy}
                   />
                   单曲循环
@@ -286,10 +276,7 @@ export function BgmPanel({
           {music.tracks.length > 0 && (
             <ol className="abyss-bgm-tracks">
               {music.tracks.map((t) => (
-                <li
-                  key={t.id}
-                  className={t.id === music.currentId ? "current" : ""}
-                >
+                <li key={t.id} className={t.id === music.currentId ? "current" : ""}>
                   <button
                     disabled={!keeper || !active || busy}
                     onClick={() => void command("select", { trackId: t.id })}

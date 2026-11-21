@@ -1,23 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { io } from 'socket.io-client';
-import { Mail, Megaphone, X } from 'lucide-react';
-import { SERVER_ORIGIN, api, getToken, post } from './api';
-import { useAuth } from './Auth';
-import './notifications.css';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { io } from "socket.io-client";
+import { Mail, Megaphone, X } from "lucide-react";
+import { SERVER_ORIGIN, api, getToken, post } from "./api";
+import { useAuth } from "./Auth";
+import "./notifications.css";
 
 export type AgencyNotification = {
   id: string;
-  kind: 'mail' | 'announcement';
+  kind: "mail" | "announcement";
   sourceId: string;
   title: string;
   actor: { id: string; displayName: string };
-  level: 'important' | 'normal' | null;
+  level: "important" | "normal" | null;
   createdAt: string;
 };
 /** Dispatched on window for every new notification so open mail and announcement pages can refresh. */
-export const NOTIFICATION_EVENT = 'agency:notification';
-export function onNotification(kind: AgencyNotification['kind'], handler: (n: AgencyNotification) => void) {
+export const NOTIFICATION_EVENT = "agency:notification";
+export function onNotification(
+  kind: AgencyNotification["kind"],
+  handler: (n: AgencyNotification) => void,
+) {
   const listener = (event: Event) => {
     const n = (event as CustomEvent<AgencyNotification>).detail;
     if (n.kind === kind) handler(n);
@@ -35,12 +38,13 @@ const MODAL_GRACE_MS = 1500; // players get a reminder dialog for important anno
 type Toast = AgencyNotification & { leaving: boolean };
 function modalOpen() {
   try {
-    return !!document.querySelector('dialog:modal');
+    return !!document.querySelector("dialog:modal");
   } catch {
-    return !!document.querySelector('dialog[open]');
+    return !!document.querySelector("dialog[open]");
   }
 }
-const byTime = (a: AgencyNotification, b: AgencyNotification) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+const byTime = (a: AgencyNotification, b: AgencyNotification) =>
+  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
 /**
  * Red toasts for new mail and announcements, bottom-right. Live notifications arrive over Socket.IO;
@@ -63,7 +67,7 @@ export function NotificationToasts() {
   const enqueueRef = useRef<(items: AgencyNotification[]) => void>(() => {});
   const arrivedAt = useRef(new Map<string, number>());
   const isPlayer = useRef(false);
-  isPlayer.current = user?.role === 'player';
+  isPlayer.current = user?.role === "player";
 
   const dismiss = useCallback((id: string) => {
     const timer = lifetimes.current.get(id);
@@ -76,7 +80,9 @@ export function NotificationToasts() {
 
   const fetchPending = useCallback(async () => {
     try {
-      const page = await api<{ items: AgencyNotification[]; total: number }>('/notifications/pending');
+      const page = await api<{ items: AgencyNotification[]; total: number }>(
+        "/notifications/pending",
+      );
       morePending.current = page.total > page.items.length;
       enqueueRef.current(page.items);
     } catch {
@@ -87,7 +93,8 @@ export function NotificationToasts() {
   const flushReports = useCallback(async () => {
     reportTimer.current = undefined;
     const ids = shown.current.splice(0);
-    for (let i = 0; i < ids.length; i += 50) await post('/notifications/delivered', { ids: ids.slice(i, i + 50) }).catch(() => {});
+    for (let i = 0; i < ids.length; i += 50)
+      await post("/notifications/delivered", { ids: ids.slice(i, i + 50) }).catch(() => {});
     if (morePending.current && !queue.current.length) {
       morePending.current = false;
       void fetchPending();
@@ -99,7 +106,10 @@ export function NotificationToasts() {
       while (active.current.length >= MAX_VISIBLE) dismiss(active.current[0]);
       active.current.push(n.id);
       setToasts((list) => [...list, { ...n, leaving: false }]);
-      lifetimes.current.set(n.id, window.setTimeout(() => dismiss(n.id), LIFETIME_MS));
+      lifetimes.current.set(
+        n.id,
+        window.setTimeout(() => dismiss(n.id), LIFETIME_MS),
+      );
       shown.current.push(n.id);
       reportTimer.current ??= window.setTimeout(() => void flushReports(), 300);
     },
@@ -110,11 +120,15 @@ export function NotificationToasts() {
     if (pumpTimer.current !== undefined) return;
     const step = () => {
       pumpTimer.current = undefined;
-      if (document.visibilityState === 'hidden') return; // resumes when the page becomes visible
+      if (document.visibilityState === "hidden") return; // resumes when the page becomes visible
       // A modal <dialog> (e.g. the important-announcement reminder) sits above everything; wait for it.
       const head = queue.current[0];
       const awaitingReminder =
-        head && isPlayer.current && head.kind === 'announcement' && head.level === 'important' && Date.now() - (arrivedAt.current.get(head.id) ?? 0) < MODAL_GRACE_MS;
+        head &&
+        isPlayer.current &&
+        head.kind === "announcement" &&
+        head.level === "important" &&
+        Date.now() - (arrivedAt.current.get(head.id) ?? 0) < MODAL_GRACE_MS;
       if (head && (modalOpen() || awaitingReminder)) {
         pumpTimer.current = window.setTimeout(step, awaitingReminder ? 150 : 500);
         return;
@@ -125,7 +139,10 @@ export function NotificationToasts() {
       lastShown.current = Date.now();
       if (queue.current.length) pump();
     };
-    pumpTimer.current = window.setTimeout(step, Math.max(0, lastShown.current + STAGGER_MS - Date.now()));
+    pumpTimer.current = window.setTimeout(
+      step,
+      Math.max(0, lastShown.current + STAGGER_MS - Date.now()),
+    );
   }, [show]);
 
   function enqueue(items: AgencyNotification[]) {
@@ -148,18 +165,18 @@ export function NotificationToasts() {
     const token = getToken();
     if (!token) return;
     const socket = io(SERVER_ORIGIN, { auth: { token } });
-    socket.on('connect', () => void fetchPending());
-    socket.on('notification:created', (n: AgencyNotification) => enqueueRef.current([n]));
-    socket.on('connect_error', (error) => {
-      if (error.message === 'UNAUTHENTICATED') socket.disconnect();
+    socket.on("connect", () => void fetchPending());
+    socket.on("notification:created", (n: AgencyNotification) => enqueueRef.current([n]));
+    socket.on("connect_error", (error) => {
+      if (error.message === "UNAUTHENTICATED") socket.disconnect();
     });
     const resume = () => {
-      if (document.visibilityState === 'visible') pump();
+      if (document.visibilityState === "visible") pump();
     };
-    document.addEventListener('visibilitychange', resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       socket.disconnect();
-      document.removeEventListener('visibilitychange', resume);
+      document.removeEventListener("visibilitychange", resume);
       if (pumpTimer.current !== undefined) window.clearTimeout(pumpTimer.current);
       pumpTimer.current = undefined;
     };
@@ -178,20 +195,30 @@ export function NotificationToasts() {
 
   function open(n: Toast) {
     dismiss(n.id);
-    const base = user?.role === 'gm' ? '/gm' : '/app';
-    navigate(n.kind === 'mail' ? `${base}/mail?mail=${encodeURIComponent(n.sourceId)}` : `${base}/announcements#announcement-${n.sourceId}`);
+    const base = user?.role === "gm" ? "/gm" : "/app";
+    navigate(
+      n.kind === "mail"
+        ? `${base}/mail?mail=${encodeURIComponent(n.sourceId)}`
+        : `${base}/announcements#announcement-${n.sourceId}`,
+    );
   }
 
   if (!toasts.length) return null;
   return (
     <section className="agency-toasts" aria-label="新消息通知" aria-live="polite">
       {toasts.map((t) => {
-        const label = t.kind === 'mail' ? '新邮件' : t.level === 'important' ? '重要公告' : '机构公告';
+        const label =
+          t.kind === "mail" ? "新邮件" : t.level === "important" ? "重要公告" : "机构公告";
         return (
-          <div key={t.id} className={`agency-toast ${t.leaving ? 'leaving' : ''}`}>
-            <button type="button" className="agency-toast-body" onClick={() => open(t)} disabled={t.leaving}>
+          <div key={t.id} className={`agency-toast ${t.leaving ? "leaving" : ""}`}>
+            <button
+              type="button"
+              className="agency-toast-body"
+              onClick={() => open(t)}
+              disabled={t.leaving}
+            >
               <span className="agency-toast-icon" aria-hidden="true">
-                {t.kind === 'mail' ? <Mail size={18} /> : <Megaphone size={18} />}
+                {t.kind === "mail" ? <Mail size={18} /> : <Megaphone size={18} />}
               </span>
               <span className="agency-toast-text">
                 <small>
@@ -201,7 +228,12 @@ export function NotificationToasts() {
                 <span className="agency-toast-hint">点击查看</span>
               </span>
             </button>
-            <button type="button" className="agency-toast-close" aria-label={`关闭通知：${t.title}`} onClick={() => dismiss(t.id)}>
+            <button
+              type="button"
+              className="agency-toast-close"
+              aria-label={`关闭通知：${t.title}`}
+              onClick={() => dismiss(t.id)}
+            >
               <X size={15} />
             </button>
             <span className="agency-toast-timer" aria-hidden="true" />

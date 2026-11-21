@@ -1,12 +1,7 @@
 import { SheetSections, emptySheet } from "./SheetSections";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -33,12 +28,7 @@ import {
 } from "./shared";
 import type { Card, Catalog, ImportPreview, Profile, Skill, Stats, Scenario } from "./types";
 import { cardOrigin } from "./types";
-import {
-  applyTemplate,
-  selectionFits,
-  toggleOccupation,
-  occupationVersion,
-} from "./occupation";
+import { applyTemplate, selectionFits, toggleOccupation, occupationVersion } from "./occupation";
 
 const defaultProfile = (): Profile => ({
   name: "",
@@ -106,11 +96,7 @@ export function CocCharacters() {
       </label>
       <div className="abyss-card-grid">
         {cards?.map((c) => (
-          <Link
-            className="abyss-dossier"
-            to={"/coc/characters/" + c.id}
-            key={c.id}
-          >
+          <Link className="abyss-dossier" to={"/coc/characters/" + c.id} key={c.id}>
             <div className="abyss-dossier-top">
               <span>PERSONNEL FILE</span>
               <span>{c.id.slice(0, 6).toUpperCase()}</span>
@@ -148,9 +134,7 @@ export function CocCharacters() {
               </span>
               <ArrowUpRight size={18} />
             </footer>
-            {user?.role === "gm" && (
-              <small className="abyss-owner">玩家：{c.ownerName}</small>
-            )}
+            {user?.role === "gm" && <small className="abyss-owner">玩家：{c.ownerName}</small>}
           </Link>
         ))}
         {data && cards?.length === 0 && (
@@ -176,13 +160,7 @@ export function CocCharacters() {
 function BookIcon() {
   return <UserRound size={32} />;
 }
-function ImportCard({
-  close,
-  saved,
-}: {
-  close: () => void;
-  saved: () => void;
-}) {
+function ImportCard({ close, saved }: { close: () => void; saved: () => void }) {
   const { data: catalog } = useCoc<Catalog>("/catalog");
   const [preview, setPreview] = useState<ImportPreview | null>(null),
     [draft, setDraft] = useState<Record<string, string>>({}),
@@ -232,11 +210,7 @@ function ImportCard({
       if (!f) continue;
       if (!text) out[key] = null;
       else if (f.kind === "occupation") out[key] = text;
-      else if (
-        /^\d+$/.test(text) &&
-        Number(text) >= (f.min ?? 0) &&
-        Number(text) <= (f.max ?? 999)
-      )
+      else if (/^\d+$/.test(text) && Number(text) >= (f.min ?? 0) && Number(text) <= (f.max ?? 999))
         out[key] = Number(text);
       else throw new Error(`${f.label}须为 ${f.min}–${f.max} 的整数。`);
     }
@@ -286,23 +260,16 @@ function ImportCard({
   const stats = preview?.stats;
   const statPending = (k: string) => field(k)?.value === null;
   const allocated = (preview?.profile.skills ?? []).filter(
-    (s) =>
-      s.occupation ||
-      s.personal ||
-      s.growth ||
-      !catalog?.skills.some((d) => d.id === s.id),
+    (s) => s.occupation || s.personal || s.growth || !catalog?.skills.some((d) => d.id === s.id),
   );
   const flagged = new Set(
-    (preview?.skillChecks ?? [])
-      .filter((c) => c.level === "error")
-      .flatMap((c) => c.skillIds),
+    (preview?.skillChecks ?? []).filter((c) => c.level === "error").flatMap((c) => c.skillIds),
   );
   return (
     <CocModal title="从表格导入调查员" close={close} wide>
       <p className="abyss-muted">
-        支持 COC七版半自动人物卡 v1.9.5（移动端）、规则空白卡
-        18.11.1、CY23 Plus Final、洛版 v10，以及其他带 .st
-        骰娘指令的 .xlsx 人物卡，最大 4 MB。请先在 Excel/WPS
+        支持 COC七版半自动人物卡 v1.9.5（移动端）、规则空白卡 18.11.1、CY23 Plus Final、洛版
+        v10，以及其他带 .st 骰娘指令的 .xlsx 人物卡，最大 4 MB。请先在 Excel/WPS
         中填写并重新计算保存；表格缺少的数值可以在导入时手动补填。
       </p>
       {!preview || !catalog ? (
@@ -363,7 +330,8 @@ function ImportCard({
                 </b>
               </h4>
               <p className="abyss-muted">
-                以下数值表格没有提供或无法使用，请手动填写（* 为必填）。补填的数值会注明给守密人核对。
+                以下数值表格没有提供或无法使用，请手动填写（*
+                为必填）。补填的数值会注明给守密人核对。
               </p>
               <div className="abyss-fill-grid">
                 {missing.map((f) => (
@@ -405,9 +373,7 @@ function ImportCard({
                             : `留空：${preview.resources[f.field as "hp" | "mp" | "san"] || "按属性计算"}`
                         }
                         value={draft[f.field] ?? ""}
-                        onChange={(e) =>
-                          setDraft((d) => ({ ...d, [f.field]: e.target.value }))
-                        }
+                        onChange={(e) => setDraft((d) => ({ ...d, [f.field]: e.target.value }))}
                         onBlur={() => void fill([f.field])}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
@@ -470,12 +436,7 @@ function ImportCard({
           )}
           <label>
             调查员姓名{!preview.profile.name && "（表格未填写，请输入）"}
-            <input
-              required
-              maxLength={60}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <fieldset>
             <legend>请如实声明这张人物卡的属性来源</legend>
@@ -520,7 +481,9 @@ function ImportCard({
           )}
           <button
             className="abyss-primary"
-            disabled={busy || checking || !trust || !method || pending.some((f) => !draft[f.field]?.trim())}
+            disabled={
+              busy || checking || !trust || !method || pending.some((f) => !draft[f.field]?.trim())
+            }
           >
             <Check size={17} />
             {busy ? "正在收录…" : "确认导入"}
@@ -546,17 +509,12 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
   const [searchParams] = useSearchParams();
   const [card, setCard] = useState<Card | null>(null),
     [profile, setProfile] = useState<Profile>(() =>
-      applyTemplate(
-        defaultProfile(),
-        catalog.occupations.find((o) => o.id === "occ-2")!.template,
-      ),
+      applyTemplate(defaultProfile(), catalog.occupations.find((o) => o.id === "occ-2")!.template),
     ),
     [method, setMethod] = useState<"random" | "point_buy">("random"),
     [batch, setBatch] = useState<any>(null),
     [choice, setChoice] = useState(0),
-    [manual, setManual] = useState<Stats>(
-      Object.fromEntries(catalog.statKeys.map((k) => [k, 50])),
-    ),
+    [manual, setManual] = useState<Stats>(Object.fromEntries(catalog.statKeys.map((k) => [k, 50]))),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [skillSearch, setSkillSearch] = useState(""),
@@ -591,16 +549,11 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
       live = false;
     };
   }, [id, searchParams]);
-  const stats =
-    card?.stats ?? (method === "random" ? batch?.sets[choice]?.stats : manual);
-  const occupation = catalog.occupations.find(
-    (o) => o.id === profile.occupationId,
-  )!;
+  const stats = card?.stats ?? (method === "random" ? batch?.sets[choice]?.stats : manual);
+  const occupation = catalog.occupations.find((o) => o.id === profile.occupationId)!;
   const occupationMax = stats
     ? stats.EDU * occupation.factor +
-      (occupation.secondary.length
-        ? Math.max(...occupation.secondary.map((k) => stats[k])) * 2
-        : 0)
+      (occupation.secondary.length ? Math.max(...occupation.secondary.map((k) => stats[k])) * 2 : 0)
     : 0;
   const personalMax = (stats?.INT ?? 0) * 2;
   const used = profile.skills.reduce(
@@ -613,18 +566,14 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
   const imported = card?.provenance === "xlsx_self_declared";
   const locked = !!card?.editAccess?.enrolled && user?.role !== "gm";
   const template = occupation.template;
-  const templateActive =
-    !imported && profile.occupationTemplateVersion === occupationVersion;
+  const templateActive = !imported && profile.occupationTemplateVersion === occupationVersion;
   const update = <K extends keyof Profile>(key: K, value: Profile[K]) =>
     setProfile((p) => ({ ...p, [key]: value }));
   const skillUpdate = (id: string, key: keyof Skill, value: string | number) =>
     setProfile((p) => {
       const list = [...p.skills],
         i = list.findIndex((s) => s.id === id);
-      const s =
-        i < 0
-          ? { id, specialty: "", occupation: 0, personal: 0, growth: 0 }
-          : list[i];
+      const s = i < 0 ? { id, specialty: "", occupation: 0, personal: 0, growth: 0 } : list[i];
       const changed = { ...s, [key]: value };
       if (i < 0) list.push(changed);
       else list[i] = changed;
@@ -692,9 +641,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
           <small>INVESTIGATOR DOSSIER</small>
           <h1>{card ? card.profile.name : "建立新的身份"}</h1>
           <p>
-            {card
-              ? `${cardOrigin(card)} · ${card.ownerName}`
-              : "先选择一组属性，再记录这段人生。"}
+            {card ? `${cardOrigin(card)} · ${card.ownerName}` : "先选择一组属性，再记录这段人生。"}
           </p>
         </div>
         {card && user?.role === "gm" && (
@@ -705,9 +652,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
         <div className="abyss-panel">
           <b>为《{scenario.title}》准备人物卡</b>
           <p>
-            {scenario.pointBuy
-              ? `可使用购点卡，上限 ${scenario.pointCap} 点`
-              : "仅接受随机属性卡"}{" "}
+            {scenario.pointBuy ? `可使用购点卡，上限 ${scenario.pointCap} 点` : "仅接受随机属性卡"}{" "}
             · {scenario.recommendation || "暂无加点建议"}
           </p>
         </div>
@@ -718,10 +663,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
         </p>
       )}
       <form onSubmit={save} className="abyss-character-form">
-        <fieldset
-          disabled={locked}
-          style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-        >
+        <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <section className="abyss-panel">
             <div className="abyss-section-title">
               <div>
@@ -729,11 +671,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                 <h2>属性与命运</h2>
               </div>
               {!card && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void generate()}
-                >
+                <button type="button" disabled={busy} onClick={() => void generate()}>
                   <Dices size={17} />
                   {batch ? "重新生成五组" : "生成五组属性"}
                 </button>
@@ -829,9 +767,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                       困难 {Math.floor((stats?.[k] ?? 0) / 2)} / 极难{" "}
                       {Math.floor((stats?.[k] ?? 0) / 5)}
                     </small>
-                    <small className="abyss-stat-note">
-                      {statNote(catalog, k, stats?.[k])}
-                    </small>
+                    <small className="abyss-stat-note">{statNote(catalog, k, stats?.[k])}</small>
                   </label>
                 ))}
               </div>
@@ -839,8 +775,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
             {stats && (
               <p className="abyss-total">
                 八项属性合计 <strong>{total(stats)}</strong>
-                {card &&
-                  `　幸运 ${card.resources.luck} / 初始 ${card.initialLuck}`}
+                {card && `　幸运 ${card.resources.luck} / 初始 ${card.initialLuck}`}
               </p>
             )}
             {card && (
@@ -956,9 +891,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                     setProfile((p) =>
                       applyTemplate(
                         { ...p, occupationId: e.target.value },
-                        catalog.occupations.find(
-                          (o) => o.id === e.target.value,
-                        )!.template,
+                        catalog.occupations.find((o) => o.id === e.target.value)!.template,
                         true,
                       ),
                     )
@@ -980,18 +913,14 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
               </div>
             </div>
             <p>{occupation.skills}</p>
-            {occupation.book && (
-              <p className="abyss-muted">{occupationSource(occupation)}。</p>
-            )}
+            {occupation.book && <p className="abyss-muted">{occupationSource(occupation)}。</p>}
             <p className="abyss-muted">
               职业点：{occupation.formula}，信用评级范围 {occupation.credit}
               。固定技能自动勾选；更换职业会重置职业点与本职勾选，保留兴趣点。
             </p>
             {templateActive ? (
               <div className="abyss-point-rule">
-                <p>
-                  固定本职：{template.fixed.map((r) => r.label).join("、")}。
-                </p>
+                <p>固定本职：{template.fixed.map((r) => r.label).join("、")}。</p>
                 {template.choices.map((g) => (
                   <p key={g.key}>
                     分组选项：{g.label}（最多 {g.count} 项）。
@@ -1003,9 +932,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                     : "没有额外的自由任选名额。"}{" "}
                   信用评级另行分配职业点。
                 </p>
-                {template.note && (
-                  <p className="abyss-muted">{template.note}</p>
-                )}
+                {template.note && <p className="abyss-muted">{template.note}</p>}
               </div>
             ) : (
               !imported && (
@@ -1015,9 +942,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                   </p>
                   <button
                     type="button"
-                    onClick={() =>
-                      setProfile((p) => applyTemplate(p, template, true))
-                    }
+                    onClick={() => setProfile((p) => applyTemplate(p, template, true))}
                   >
                     应用职业技能模板（重置职业点）
                   </button>
@@ -1065,8 +990,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                     .map((s) => {
                       const row = profile.skills.find((v) => v.id === s.id);
                       const branch = s.options?.find(
-                        (o) =>
-                          o.name === (row?.specialty || s.defaultSpecialty),
+                        (o) => o.name === (row?.specialty || s.defaultSpecialty),
                       );
                       const base =
                         row?.base ??
@@ -1104,20 +1028,12 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                               onChange={(e) => {
                                 if (templateActive) {
                                   setProfile((p) =>
-                                    toggleOccupation(
-                                      p,
-                                      s.id,
-                                      e.target.checked,
-                                      template,
-                                    ),
+                                    toggleOccupation(p, s.id, e.target.checked, template),
                                   );
                                   return;
                                 }
-                                const ids = profile.occupationSkills.filter(
-                                  (k) => k !== s.id,
-                                );
-                                if (e.target.checked && ids.length < 8)
-                                  ids.push(s.id);
+                                const ids = profile.occupationSkills.filter((k) => k !== s.id);
+                                if (e.target.checked && ids.length < 8) ids.push(s.id);
                                 update("occupationSkills", ids);
                               }}
                             />
@@ -1128,23 +1044,15 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                               <input
                                 aria-label={s.name + "专长"}
                                 placeholder="填写专长"
-                                list={
-                                  s.options ? "specialties-" + s.id : undefined
-                                }
-                                value={
-                                  row?.specialty ?? s.defaultSpecialty ?? ""
-                                }
+                                list={s.options ? "specialties-" + s.id : undefined}
+                                value={row?.specialty ?? s.defaultSpecialty ?? ""}
                                 disabled={
                                   imported ||
                                   (templateActive &&
-                                    template.fixed.some(
-                                      (r) => r.id === s.id && !!r.specialty,
-                                    ))
+                                    template.fixed.some((r) => r.id === s.id && !!r.specialty))
                                 }
                                 maxLength={60}
-                                onChange={(e) =>
-                                  skillUpdate(s.id, "specialty", e.target.value)
-                                }
+                                onChange={(e) => skillUpdate(s.id, "specialty", e.target.value)}
                               />
                             )}{" "}
                             {s.options && (
@@ -1168,15 +1076,10 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                               disabled={
                                 imported ||
                                 s.id === "left-26" ||
-                                (!profile.occupationSkills.includes(s.id) &&
-                                  s.id !== "left-25")
+                                (!profile.occupationSkills.includes(s.id) && s.id !== "left-25")
                               }
                               onChange={(e) =>
-                                skillUpdate(
-                                  s.id,
-                                  "occupation",
-                                  Number(e.target.value),
-                                )
+                                skillUpdate(s.id, "occupation", Number(e.target.value))
                               }
                             />
                           </td>
@@ -1187,23 +1090,13 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                               min={0}
                               max={99 - base}
                               value={row?.personal ?? 0}
-                              disabled={
-                                imported ||
-                                s.id === "left-26" ||
-                                s.id === "left-25"
-                              }
+                              disabled={imported || s.id === "left-26" || s.id === "left-25"}
                               onChange={(e) =>
-                                skillUpdate(
-                                  s.id,
-                                  "personal",
-                                  Number(e.target.value),
-                                )
+                                skillUpdate(s.id, "personal", Number(e.target.value))
                               }
                             />
                           </td>
-                          <td>
-                            {(row?.growth ?? 0) + (card?.growth?.[s.id] ?? 0)}
-                          </td>
+                          <td>{(row?.growth ?? 0) + (card?.growth?.[s.id] ?? 0)}</td>
                           <td>
                             {value}
                             <small>
@@ -1314,9 +1207,7 @@ export function ResourceEditor({
                 }
                 required
                 value={r[k]}
-                onChange={(e) =>
-                  setR((s) => ({ ...s, [k]: Number(e.target.value) }))
-                }
+                onChange={(e) => setR((s) => ({ ...s, [k]: Number(e.target.value) }))}
               />
             </label>
           ))}

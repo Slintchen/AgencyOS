@@ -24,10 +24,7 @@ const rows = [
   ["scars", "伤口／疤痕"],
   ["phobias", "恐惧症／狂躁症"],
 ];
-export function emptySheet(): Pick<
-  Profile,
-  "backpack" | "background" | "wealth"
-> {
+export function emptySheet(): Pick<Profile, "backpack" | "background" | "wealth"> {
   return {
     backpack: {
       items: Array(10).fill(null),
@@ -100,8 +97,7 @@ export function SheetSections({
     v === null
       ? "待配置"
       : typeof v === "number"
-        ? (preview?.assets.currency ?? "") +
-          v.toLocaleString("zh-CN", { maximumFractionDigits: 2 })
+        ? (preview?.assets.currency ?? "") + v.toLocaleString("zh-CN", { maximumFractionDigits: 2 })
         : v;
   return (
     <>
@@ -111,9 +107,7 @@ export function SheetSections({
             <small>FINANCES / CREDIT RATING</small>
             <h2>资产与生活</h2>
           </div>
-          <span className="abyss-tag">
-            信用评级 {preview?.assets.credit ?? "—"}
-          </span>
+          <span className="abyss-tag">信用评级 {preview?.assets.credit ?? "—"}</span>
         </div>
         <div className="abyss-form-grid">
           <label>
@@ -121,9 +115,7 @@ export function SheetSections({
             <select
               disabled={readonly}
               value={p.wealth.era}
-              onChange={(e) =>
-                change("wealth", { ...p.wealth, era: e.target.value })
-              }
+              onChange={(e) => change("wealth", { ...p.wealth, era: e.target.value })}
             >
               <option value="auto">根据人物年代自动识别</option>
               <option value="1920s">1920 年代美元</option>
@@ -138,9 +130,7 @@ export function SheetSections({
                 disabled={readonly}
                 maxLength={30}
                 value={p.wealth.currency}
-                onChange={(e) =>
-                  change("wealth", { ...p.wealth, currency: e.target.value })
-                }
+                onChange={(e) => change("wealth", { ...p.wealth, currency: e.target.value })}
                 placeholder="例如：里弗、英镑"
               />
             </label>
@@ -234,9 +224,7 @@ export function SheetSections({
             rows={3}
             maxLength={4000}
             value={p.wealth.description}
-            onChange={(e) =>
-              change("wealth", { ...p.wealth, description: e.target.value })
-            }
+            onChange={(e) => change("wealth", { ...p.wealth, description: e.target.value })}
             placeholder="具体财产、住所、存款或负债的说明"
           />
         </label>
@@ -251,9 +239,7 @@ export function SheetSections({
               背包
             </h2>
           </div>
-          <span className="abyss-tag">
-            物品 {p.backpack.items.filter(Boolean).length} / 10
-          </span>
+          <span className="abyss-tag">物品 {p.backpack.items.filter(Boolean).length} / 10</span>
         </div>
         <div className="abyss-item-grid">
           {p.backpack.items.map((v, i) => (
@@ -262,11 +248,7 @@ export function SheetSections({
               className={"abyss-item-slot " + (readonly ? "readonly" : "")}
               key={i}
               onClick={() => !readonly && setItem(i)}
-              aria-label={
-                "物品槽 " +
-                (i + 1) +
-                (v ? " " + v.name + " 数量 " + v.quantity : " 空")
-              }
+              aria-label={"物品槽 " + (i + 1) + (v ? " " + v.name + " 数量 " + v.quantity : " 空")}
             >
               <small>{String(i + 1).padStart(2, "0")}</small>
               <span className="item-icon">{v?.icon || <Plus size={25} />}</span>
@@ -308,9 +290,7 @@ export function SheetSections({
                       <span>
                         成功率
                         <b>
-                          {w?.success === null
-                            ? "待匹配技能"
-                            : (w?.success ?? "—")}
+                          {w?.success === null ? "待匹配技能" : (w?.success ?? "—")}
                           {w?.success !== null ? "%" : ""}
                         </b>
                         <small>
@@ -366,9 +346,7 @@ export function SheetSections({
                         </select>
                       </label>
                     )}
-                    <small className="abyss-muted">
-                      常见时代：{w?.eras ?? "—"}
-                    </small>
+                    <small className="abyss-muted">常见时代：{w?.eras ?? "—"}</small>
                   </>
                 ) : (
                   <p className="abyss-empty-slot">未装备</p>
@@ -489,9 +467,7 @@ export function SheetSections({
           save={(value) => {
             change("backpack", {
               ...p.backpack,
-              weapons: p.backpack.weapons.map((s, i) =>
-                i === weapon ? value : s,
-              ),
+              weapons: p.backpack.weapons.map((s, i) => (i === weapon ? value : s)),
             });
             setWeapon(null);
           }}
@@ -539,33 +515,11 @@ function ItemEditor({
       </label>
       <label>
         显示外观（Emoji）
-        <input
-          maxLength={16}
-          value={icon}
-          onChange={(e) => setIcon(e.target.value)}
-        />
+        <input maxLength={16} value={icon} onChange={(e) => setIcon(e.target.value)} />
       </label>
       <div className="abyss-emoji-picker">
-        {[
-          "📦",
-          "🔑",
-          "📖",
-          "🕯️",
-          "🔦",
-          "🧪",
-          "🩹",
-          "🧰",
-          "✉️",
-          "💰",
-          "🧭",
-          "🗡️",
-        ].map((e) => (
-          <button
-            type="button"
-            key={e}
-            aria-label={"使用图标 " + e}
-            onClick={() => setIcon(e)}
-          >
+        {["📦", "🔑", "📖", "🕯️", "🔦", "🧪", "🩹", "🧰", "✉️", "💰", "🧭", "🗡️"].map((e) => (
+          <button type="button" key={e} aria-label={"使用图标 " + e} onClick={() => setIcon(e)}>
             {e}
           </button>
         ))}
@@ -575,9 +529,7 @@ function ItemEditor({
           type="button"
           className="abyss-primary"
           disabled={!name.trim() || quantity < 1 || !Number.isInteger(quantity)}
-          onClick={() =>
-            save({ name: name.trim(), quantity, icon: icon || "📦" })
-          }
+          onClick={() => save({ name: name.trim(), quantity, icon: icon || "📦" })}
         >
           放入背包
         </button>
@@ -614,14 +566,26 @@ function WeaponEditor({
     [skillId, setSkillId] = useState(current?.skillId);
   const type = catalog.weaponTypes.find((t) => t.id === typeId);
   const isCustom = typeId === "custom" || customized;
-  const skillSuggestions = Array.from(new Set([
-    ...catalog.skills.flatMap((s) => [s.name, ...(s.options ?? []).map((o) => o.name)]),
-    ...skills.map((s) => s.specialty),
-  ].filter(Boolean)));
-  const customValid = [custom.skill, custom.damage, custom.range, custom.attacks, custom.ammo, custom.malfunction]
-    .every((value) => !!value.trim());
-  const canSave = !!(type || typeId === "custom") && (!isCustom || customValid)
-    && (typeId !== "custom" || !!name.trim());
+  const skillSuggestions = Array.from(
+    new Set(
+      [
+        ...catalog.skills.flatMap((s) => [s.name, ...(s.options ?? []).map((o) => o.name)]),
+        ...skills.map((s) => s.specialty),
+      ].filter(Boolean),
+    ),
+  );
+  const customValid = [
+    custom.skill,
+    custom.damage,
+    custom.range,
+    custom.attacks,
+    custom.ammo,
+    custom.malfunction,
+  ].every((value) => !!value.trim());
+  const canSave =
+    !!(type || typeId === "custom") &&
+    (!isCustom || customValid) &&
+    (typeId !== "custom" || !!name.trim());
   const changeCustom = (key: keyof CustomWeaponStats, value: string | boolean) => {
     setCustom((previous) => ({ ...previous, [key]: value }));
     if (key === "skill") setSkillId(undefined);
@@ -644,9 +608,7 @@ function WeaponEditor({
         >
           <option value="">请选择类型</option>
           {catalog.weaponTypes
-            .filter((t) =>
-              index === 0 ? t.id === "unarmed" : t.id !== "unarmed",
-            )
+            .filter((t) => (index === 0 ? t.id === "unarmed" : t.id !== "unarmed"))
             .map((t) => (
               <option value={t.id} key={t.id}>
                 {t.type}
@@ -667,8 +629,8 @@ function WeaponEditor({
       </label>
       {type && (
         <p className="abyss-muted">
-          模板：使用 {type.skill}；伤害 {type.damage}；射程 {type.range}；每轮{" "}
-          {type.attacks} 次；装弹量 {type.ammo}。成功率由人物技能自动计算。
+          模板：使用 {type.skill}；伤害 {type.damage}；射程 {type.range}；每轮 {type.attacks}{" "}
+          次；装弹量 {type.ammo}。成功率由人物技能自动计算。
         </p>
       )}
       {type && (
@@ -699,7 +661,9 @@ function WeaponEditor({
                 placeholder="例如：手枪、斗殴"
               />
               <datalist id="coc-weapon-skill-suggestions">
-                {skillSuggestions.map((skill) => <option key={skill} value={skill} />)}
+                {skillSuggestions.map((skill) => (
+                  <option key={skill} value={skill} />
+                ))}
               </datalist>
             </label>
             <label>
@@ -712,12 +676,14 @@ function WeaponEditor({
                 placeholder="例如：2D3+DB"
               />
             </label>
-            {([
-              ["range", "射程", "例如：15码、接触"],
-              ["attacks", "每轮攻击次数", "例如：1、1（3）"],
-              ["ammo", "装弹量", "例如：6；不适用填 —"],
-              ["malfunction", "故障值", "例如：100；不适用填 —"],
-            ] as const).map(([key, label, placeholder]) => (
+            {(
+              [
+                ["range", "射程", "例如：15码、接触"],
+                ["attacks", "每轮攻击次数", "例如：1、1（3）"],
+                ["ammo", "装弹量", "例如：6；不适用填 —"],
+                ["malfunction", "故障值", "例如：100；不适用填 —"],
+              ] as const
+            ).map(([key, label, placeholder]) => (
               <label key={key}>
                 {label}
                 <input
@@ -739,7 +705,8 @@ function WeaponEditor({
             可穿刺
           </label>
           <p className="abyss-muted">
-            DB 为调查员的伤害加值，支持大小写。成功率由对应人物技能计算；自定义参数仅作用于当前装备。
+            DB
+            为调查员的伤害加值，支持大小写。成功率由对应人物技能计算；自定义参数仅作用于当前装备。
           </p>
         </div>
       )}
@@ -748,16 +715,27 @@ function WeaponEditor({
           type="button"
           className="abyss-primary"
           disabled={!canSave}
-          onClick={() => canSave && save({
-            typeId,
-            name: name.trim() || type?.type || "自定义武器",
-            ...(skillId ? { skillId } : {}),
-            ...(isCustom ? { custom: { ...custom,
-              skill: custom.skill.trim(), damage: custom.damage.trim(),
-              range: custom.range.trim(), attacks: custom.attacks.trim(),
-              ammo: custom.ammo.trim(), malfunction: custom.malfunction.trim(),
-            } } : {}),
-          })}
+          onClick={() =>
+            canSave &&
+            save({
+              typeId,
+              name: name.trim() || type?.type || "自定义武器",
+              ...(skillId ? { skillId } : {}),
+              ...(isCustom
+                ? {
+                    custom: {
+                      ...custom,
+                      skill: custom.skill.trim(),
+                      damage: custom.damage.trim(),
+                      range: custom.range.trim(),
+                      attacks: custom.attacks.trim(),
+                      ammo: custom.ammo.trim(),
+                      malfunction: custom.malfunction.trim(),
+                    },
+                  }
+                : {}),
+            })
+          }
         >
           装备此武器
         </button>

@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import {
-  ArrowLeft,
-  Dices,
-  LockKeyhole,
-  MessageCircle,
-  Send,
-} from "lucide-react";
+import { ArrowLeft, Dices, LockKeyhole, MessageCircle, Send } from "lucide-react";
 import { api, post } from "../api";
 import { useAuth } from "../Auth";
 import { CocError, CocModal } from "./shared";
 import { RollForm, RollResult } from "./Rolls";
 import type { Card, Catalog, Message } from "./types";
 import "./whispers.css";
-import {CustomDiceDialog,LuckDialog,usePlayOperation} from "./PlayControls";
+import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
 
 export type WhisperPeer = {
   userId: string;
@@ -23,9 +17,13 @@ export type WhisperPeer = {
   unread: number;
 };
 function mergeMessages(a: Message[], b: Message[]) {
-  const map=new Map(a.map(m=>[m.id,m]));for(const m of b){const old=map.get(m.id);if(!old||(old.updatedAt??old.createdAt)<=(m.updatedAt??m.createdAt))map.set(m.id,m);}return [...map.values()].sort(
-    (x, y) =>
-      x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id),
+  const map = new Map(a.map((m) => [m.id, m]));
+  for (const m of b) {
+    const old = map.get(m.id);
+    if (!old || (old.updatedAt ?? old.createdAt) <= (m.updatedAt ?? m.createdAt)) map.set(m.id, m);
+  }
+  return [...map.values()].sort(
+    (x, y) => x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id),
   );
 }
 
@@ -49,10 +47,9 @@ export function WhisperPanel({
   const refreshPeers = useCallback(
     async (signal?: AbortSignal) => {
       try {
-        const list = await api<WhisperPeer[]>(
-          "/coc7/scenarios/" + scenarioId + "/whispers/peers",
-          { signal },
-        );
+        const list = await api<WhisperPeer[]>("/coc7/scenarios/" + scenarioId + "/whispers/peers", {
+          signal,
+        });
         if (!signal?.aborted) {
           setPeers(list);
           setLoaded(true);
@@ -102,24 +99,18 @@ export function WhisperPanel({
               onClick={() => setPeerId(p.userId)}
             >
               <span className={"abyss-whisper-avatar " + p.role}>
-                {p.role === "gm"
-                  ? "K"
-                  : (p.characterName || p.name).slice(0, 1)}
+                {p.role === "gm" ? "K" : (p.characterName || p.name).slice(0, 1)}
               </span>
               <span>
                 <b>{p.role === "gm" ? "守密人" : p.characterName || p.name}</b>
                 <small>{p.name}</small>
               </span>
               {p.unread > 0 && (
-                <em aria-label={p.unread + " 条未读私聊"}>
-                  {p.unread > 99 ? "99+" : p.unread}
-                </em>
+                <em aria-label={p.unread + " 条未读私聊"}>{p.unread > 99 ? "99+" : p.unread}</em>
               )}
             </button>
           ))}
-          {loaded && !peers.length && (
-            <p className="abyss-muted">本次调查暂无可私聊对象。</p>
-          )}
+          {loaded && !peers.length && <p className="abyss-muted">本次调查暂无可私聊对象。</p>}
           {!loaded && <p className="abyss-muted">正在读取调查成员…</p>}
         </nav>
         {peer ? (
@@ -174,9 +165,15 @@ function WhisperThread({
     [newRoll, setNewRoll] = useState(""),
     [loaded, setLoaded] = useState(false);
   const base = "/coc7/scenarios/" + scenarioId + "/whispers/" + peer.userId;
-  const [diceOpen,setDiceOpen]=useState(false),[luckMessage,setLuckMessage]=useState<Message|null>(null),[refreshKey,setRefreshKey]=useState(0);
-  const knownIds=useRef<string[]>([]);useEffect(()=>{knownIds.current=messages.map(m=>m.id);},[messages]);
-  const changed=()=>setRefreshKey(k=>k+1),op=usePlayOperation(changed);
+  const [diceOpen, setDiceOpen] = useState(false),
+    [luckMessage, setLuckMessage] = useState<Message | null>(null),
+    [refreshKey, setRefreshKey] = useState(0);
+  const knownIds = useRef<string[]>([]);
+  useEffect(() => {
+    knownIds.current = messages.map((m) => m.id);
+  }, [messages]);
+  const changed = () => setRefreshKey((k) => k + 1),
+    op = usePlayOperation(changed);
 
   const scroller = useRef<HTMLDivElement>(null),
     tail = useRef<HTMLDivElement>(null),
@@ -194,10 +191,9 @@ function WhisperThread({
       if (polling) return;
       polling = true;
       try {
-        const result = await api<{ items: Message[]; hasMore: boolean }>(
-          base + "/messages",
-          { signal: aborter.signal },
-        );
+        const result = await api<{ items: Message[]; hasMore: boolean }>(base + "/messages", {
+          signal: aborter.signal,
+        });
         if (!live) return;
         const nearBottom =
           !scroller.current ||
@@ -205,10 +201,15 @@ function WhisperThread({
             scroller.current.scrollTop -
             scroller.current.clientHeight <
             90;
-        const mutations:Message[]=[];
-        for(let i=0;i<knownIds.current.length;i+=500){const r=await post<{items:Message[]}>(base+"/messages/updates",{ids:knownIds.current.slice(i,i+500)});mutations.push(...r.items);}
-        if(!live)return;
-        setMessages((previous) => mergeMessages(previous, [...result.items,...mutations]));
+        const mutations: Message[] = [];
+        for (let i = 0; i < knownIds.current.length; i += 500) {
+          const r = await post<{ items: Message[] }>(base + "/messages/updates", {
+            ids: knownIds.current.slice(i, i + 500),
+          });
+          mutations.push(...r.items);
+        }
+        if (!live) return;
+        setMessages((previous) => mergeMessages(previous, [...result.items, ...mutations]));
         setLoaded(true);
         setLoadError("");
         if (!initialized) {
@@ -246,7 +247,7 @@ function WhisperThread({
       aborter.abort();
       clearInterval(timer);
     };
-  }, [base, onRead, user?.id,refreshKey]);
+  }, [base, onRead, user?.id, refreshKey]);
   async function older() {
     const first = messages[0];
     if (!first) return;
@@ -294,8 +295,28 @@ function WhisperThread({
   return (
     <section className="abyss-whisper-thread">
       {op.notice}
-      {diceOpen&&<CustomDiceDialog scenarioId={scenarioId} endpoint={base+'/dice'} close={()=>setDiceOpen(false)} saved={m=>{setMessages(v=>mergeMessages(v,[m]));setNewRoll(m.id);changed();}}/>}
-      {luckMessage&&<LuckDialog scenarioId={scenarioId} message={luckMessage} endpoint={base+'/rolls/'+luckMessage.id+'/luck'} luck={characters.find(c=>c.ownerId===user?.id)?.resources.luck??0} close={()=>setLuckMessage(null)} saved={changed}/>}
+      {diceOpen && (
+        <CustomDiceDialog
+          scenarioId={scenarioId}
+          endpoint={base + "/dice"}
+          close={() => setDiceOpen(false)}
+          saved={(m) => {
+            setMessages((v) => mergeMessages(v, [m]));
+            setNewRoll(m.id);
+            changed();
+          }}
+        />
+      )}
+      {luckMessage && (
+        <LuckDialog
+          scenarioId={scenarioId}
+          message={luckMessage}
+          endpoint={base + "/rolls/" + luckMessage.id + "/luck"}
+          luck={characters.find((c) => c.ownerId === user?.id)?.resources.luck ?? 0}
+          close={() => setLuckMessage(null)}
+          saved={changed}
+        />
+      )}
 
       <header>
         <button
@@ -308,9 +329,7 @@ function WhisperThread({
         </button>
         <div>
           <small>
-            {peer.role === "gm"
-              ? "KEEPER / PRIVATE LINE"
-              : "INVESTIGATOR / PRIVATE LINE"}
+            {peer.role === "gm" ? "KEEPER / PRIVATE LINE" : "INVESTIGATOR / PRIVATE LINE"}
           </small>
           <h3>
             {peer.role === "gm" ? "守密人 · " : ""}
@@ -321,11 +340,7 @@ function WhisperThread({
       </header>
       {rolling && active && catalog && characters.length ? (
         <div className="abyss-whisper-roll-form">
-          <button
-            type="button"
-            className="abyss-back"
-            onClick={() => setRolling(false)}
-          >
+          <button type="button" className="abyss-back" onClick={() => setRolling(false)}>
             <ArrowLeft size={15} />
             返回私聊
           </button>
@@ -352,11 +367,7 @@ function WhisperThread({
         </div>
       ) : (
         <>
-          <div
-            className="abyss-whisper-messages"
-            ref={scroller}
-            aria-label="私聊消息记录"
-          >
+          <div className="abyss-whisper-messages" ref={scroller} aria-label="私聊消息记录">
             {hasMore && (
               <button
                 type="button"
@@ -367,20 +378,13 @@ function WhisperThread({
                 {olderBusy ? "正在读取…" : "读取更早的私聊"}
               </button>
             )}
-            {!loaded && (
-              <p className="abyss-whisper-empty">正在接通私密线路…</p>
-            )}
+            {!loaded && <p className="abyss-whisper-empty">正在接通私密线路…</p>}
             {loaded && !messages.length && !loadError && (
-              <p className="abyss-whisper-empty">
-                这里还没有低语。写下你想单独告诉对方的事。
-              </p>
+              <p className="abyss-whisper-empty">这里还没有低语。写下你想单独告诉对方的事。</p>
             )}
             {messages.map((m) => (
               <article
-                className={
-                  "abyss-whisper-message " +
-                  (m.userId === user?.id ? "own" : "")
-                }
+                className={"abyss-whisper-message " + (m.userId === user?.id ? "own" : "")}
                 key={m.id}
               >
                 <div>
@@ -392,8 +396,37 @@ function WhisperThread({
                     })}
                   </time>
                 </div>
-                {active&&!m.retractedAt&&m.kind==='text'&&(m.userId===user?.id||user?.role==='gm')&&<button disabled={op.busy} onClick={()=>{if(window.confirm('撤回这条私聊？'))void op.run(base+'/messages/'+m.id+'/retract',{operationId:crypto.randomUUID()});}}>撤回</button>}
-                {active&&m.userId===user?.id&&m.roll&&'value' in m.roll&&['skill','attribute','weapon'].includes(m.roll.kind??'')&&!m.roll.luck&&!m.roll.malfunction&&!['critical','fumble'].includes(m.roll.level)&&m.roll.value>2&&characters.some(c=>c.ownerId===user?.id&&c.id===('characterId' in m.roll!?m.roll.characterId:undefined)&&c.resources.luck>0)&&<button onClick={()=>setLuckMessage(m)}>燃运</button>}
+                {active &&
+                  !m.retractedAt &&
+                  m.kind === "text" &&
+                  (m.userId === user?.id || user?.role === "gm") && (
+                    <button
+                      disabled={op.busy}
+                      onClick={() => {
+                        if (window.confirm("撤回这条私聊？"))
+                          void op.run(base + "/messages/" + m.id + "/retract", {
+                            operationId: crypto.randomUUID(),
+                          });
+                      }}
+                    >
+                      撤回
+                    </button>
+                  )}
+                {active &&
+                  m.userId === user?.id &&
+                  m.roll &&
+                  "value" in m.roll &&
+                  ["skill", "attribute", "weapon"].includes(m.roll.kind ?? "") &&
+                  !m.roll.luck &&
+                  !m.roll.malfunction &&
+                  !["critical", "fumble"].includes(m.roll.level) &&
+                  m.roll.value > 2 &&
+                  characters.some(
+                    (c) =>
+                      c.ownerId === user?.id &&
+                      c.id === ("characterId" in m.roll! ? m.roll.characterId : undefined) &&
+                      c.resources.luck > 0,
+                  ) && <button onClick={() => setLuckMessage(m)}>燃运</button>}
                 {m.roll ? (
                   <RollResult message={m} animate={m.id === newRoll} />
                 ) : (
@@ -415,13 +448,14 @@ function WhisperThread({
                   <Dices size={16} />
                   私聊掷骰
                 </button>
-                <button type="button" onClick={()=>setDiceOpen(true)}>自定义骰</button><small>仅对话双方可见</small>
+                <button type="button" onClick={() => setDiceOpen(true)}>
+                  自定义骰
+                </button>
+                <small>仅对话双方可见</small>
               </div>
               <div>
                 <textarea
-                  aria-label={
-                    "发送给" + (peer.characterName || peer.name) + "的私聊"
-                  }
+                  aria-label={"发送给" + (peer.characterName || peer.name) + "的私聊"}
                   maxLength={6000}
                   rows={2}
                   value={content}
@@ -429,11 +463,7 @@ function WhisperThread({
                   placeholder="把这句话留在你们之间…"
                   onChange={(e) => setContent(e.target.value)}
                   onKeyDown={(e) => {
-                    if (
-                      e.key === "Enter" &&
-                      !e.shiftKey &&
-                      !e.nativeEvent.isComposing
-                    ) {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       if (content.trim() && !busy) void send(e);
                     }
@@ -449,9 +479,7 @@ function WhisperThread({
               </div>
             </form>
           ) : (
-            <p className="abyss-whisper-closed">
-              调查已封存，这段私聊仅供查阅。
-            </p>
+            <p className="abyss-whisper-closed">调查已封存，这段私聊仅供查阅。</p>
           )}
         </>
       )}

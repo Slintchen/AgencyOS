@@ -61,10 +61,7 @@ export function applyOccupationDefaults(profile: Profile): Profile {
     occupationTemplateVersion,
     skills,
     occupationSkills: [
-      ...new Set([
-        ...template.fixed.map((r) => r.id),
-        ...profile.occupationSkills,
-      ]),
+      ...new Set([...template.fixed.map((r) => r.id), ...profile.occupationSkills]),
     ],
   };
 }
@@ -72,11 +69,7 @@ export function validateOccupation(profile: Profile) {
   const template = occupationTemplate(profile.occupationId);
   for (const fixed of template.fixed)
     if (!profile.occupationSkills.includes(fixed.id) || !match(fixed, profile))
-      throw new ApiError(
-        400,
-        "COC_OCCUPATION_FIXED",
-        "该职业的固定技能与专长不能取消或替换。",
-      );
+      throw new ApiError(400, "COC_OCCUPATION_FIXED", "该职业的固定技能与专长不能取消或替换。");
   const selected = profile.occupationSkills.filter(
     (id) => !template.fixed.some((r) => r.id === id),
   );
@@ -93,9 +86,7 @@ export function validateOccupation(profile: Profile) {
     for (let j = 0; j < template.choices.length; j++)
       if (
         caps[j] > 0 &&
-        template.choices[j].options.some(
-          (r) => r.id === id && match(r, profile),
-        )
+        template.choices[j].options.some((r) => r.id === id && match(r, profile))
       ) {
         caps[j]--;
         if (assign(index + 1, free)) return true;
@@ -104,11 +95,7 @@ export function validateOccupation(profile: Profile) {
     return free > 0 && assign(index + 1, free - 1);
   }
   if (!assign(0, template.free))
-    throw new ApiError(
-      400,
-      "COC_OCCUPATION_EXTRA",
-      "本职技能超出职业的分组选项或额外任选名额。",
-    );
+    throw new ApiError(400, "COC_OCCUPATION_EXTRA", "本职技能超出职业的分组选项或额外任选名额。");
   const all = profile.occupationSkills.map((id) => ({
     id,
     specialty: profile.skills.find((s) => s.id === id)?.specialty ?? "",
@@ -124,11 +111,7 @@ export function validateOccupation(profile: Profile) {
       .filter((s) => family.includes(s.id) && s.specialty)
       .map((s) => s.specialty.trim());
     if (new Set(values).size !== values.length)
-      throw new ApiError(
-        400,
-        "COC_OCCUPATION_SPECIALTY",
-        "同一类本职技能的多个专长必须不同。",
-      );
+      throw new ApiError(400, "COC_OCCUPATION_SPECIALTY", "同一类本职技能的多个专长必须不同。");
   }
   for (const r of [
     ...template.fixed,

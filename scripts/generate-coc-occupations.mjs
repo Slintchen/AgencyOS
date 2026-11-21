@@ -8,8 +8,17 @@ import skills from "../apps/server/src/coc7/skills.json" with { type: "json" };
 // lists, constrained choices and examples must not be split as ordinary skills.
 const version = "coc7-occupations-v1";
 const number = (s) =>
-  /[六6]/.test(s) ? 6 : /[五5]/.test(s) ? 5 :
-  /[四4]/.test(s) ? 4 : /[三3]/.test(s) ? 3 : /[两二2]/.test(s) ? 2 : 1;
+  /[六6]/.test(s)
+    ? 6
+    : /[五5]/.test(s)
+      ? 5
+      : /[四4]/.test(s)
+        ? 4
+        : /[三3]/.test(s)
+          ? 3
+          : /[两二2]/.test(s)
+            ? 2
+            : 1;
 const aliases = {
   图书馆: "图书馆使用",
   考古: "考古学",
@@ -84,11 +93,7 @@ function split(text, separators = "，、") {
   for (const c of text) {
     if ("（(".includes(c)) depth++;
     if ("）)".includes(c)) depth--;
-    if (
-      !depth &&
-      separators.includes(c) &&
-      !(c === "、" && freePattern.test(part))
-    ) {
+    if (!depth && separators.includes(c) && !(c === "、" && freePattern.test(part))) {
       if (part) parts.push(part);
       part = "";
     } else part += c;
@@ -107,13 +112,9 @@ export function build(o) {
     unknown = [];
   let free = 0;
   function ref(raw) {
-    const token = lenient
-      ? normalize(raw)
-      : raw.trim().replace(/[。；;]$/, "");
+    const token = lenient ? normalize(raw) : raw.trim().replace(/[。；;]$/, "");
     if (token === "语言") return [{ ...named("母语") }, { ...named("外语") }];
-    const match = token.match(
-      /^(技艺|科学|外语|格斗|射击|驾驶|生存|学问)(?:[（(](.*)[）)])?$/,
-    );
+    const match = token.match(/^(技艺|科学|外语|格斗|射击|驾驶|生存|学问)(?:[（(](.*)[）)])?$/);
     if (!match) return [named(token)];
     const [, family, content = ""] = match,
       ids = families[family],
@@ -124,15 +125,11 @@ export function build(o) {
     let value = content.replace(/[。；]$/, "");
     if (family === "驾驶" && value === "船") value = "船舶";
     const wildcard =
-      /任|如|等|类似|表演类|乐器/.test(value) ||
-      (lenient && /欧洲|亚洲|多种|其他/.test(value));
+      /任|如|等|类似|表演类|乐器/.test(value) || (lenient && /欧洲|亚洲|多种|其他/.test(value));
     let specialties;
     if (!wildcard && value.includes("或"))
       specialties = split(value, "或").map((x) => aliases[x] ?? x);
-    const specialty =
-      !wildcard && !specialties && value
-        ? (aliases[value] ?? value)
-        : undefined;
+    const specialty = !wildcard && !specialties && value ? (aliases[value] ?? value) : undefined;
     return [
       {
         id,
@@ -154,10 +151,7 @@ export function build(o) {
   }
   let source = o.skills.split("※")[0].replace(/[。]$/, "");
   if (o.skills.includes("※")) notes.push(o.skills.slice(o.skills.indexOf("※")));
-  source = source.replace(
-    "侦查和下面的一种个人特长：汽车驾驶或骑乘",
-    "侦查，汽车驾驶或骑乘",
-  );
+  source = source.replace("侦查和下面的一种个人特长：汽车驾驶或骑乘", "侦查，汽车驾驶或骑乘");
   if (lenient) source = source.replace(/侦[查察]和下面的一种个人特长[：:]/, "侦查，");
   const special = source.match(/^(.*?)(下面任选[一两二三四]项[：:])(.*)$/);
   const tokens = split(
@@ -176,7 +170,9 @@ export function build(o) {
         !/如|等|类/.test(token) && token.match(/^(技艺|外语|格斗|射击)（([^）]+[，、][^）]+)）$/);
       // "（攀爬、游泳）中的一种" / "以及从以下任选两种：（…）" / "以及从以下中最多选取三个：（…）"
       const inList = token.match(/^（(.+)）中的([一两二三四])种$/),
-        fromList = token.match(/^(?:以及)?从以下中?(?:任选|最多选取)([一两二三四五六])[种个项][：:]（(.+)）$/);
+        fromList = token.match(
+          /^(?:以及)?从以下中?(?:任选|最多选取)([一两二三四五六])[种个项][：:]（(.+)）$/,
+        );
       const pick = inList
         ? { list: inList[1], count: number(inList[2]) }
         : fromList
@@ -214,7 +210,11 @@ export function build(o) {
             fixed.push(...ref(`${listed[1]}（${/另?任[一意]/.test(part) ? "任一" : part}）`));
           continue;
         }
-        if (!freePattern.test(token) && /^[一两二三四]项.*技能$/.test(token) && !/社交技能/.test(token)) {
+        if (
+          !freePattern.test(token) &&
+          /^[一两二三四]项.*技能$/.test(token) &&
+          !/社交技能/.test(token)
+        ) {
           free += number(token);
           notes.push(`“${token}”按任选计。`);
           continue;
@@ -226,53 +226,47 @@ export function build(o) {
       }
     }
     try {
-    if (freePattern.test(token)) {
-      free += number(token);
-      continue;
-    }
-    if (token === "三个学习的专业") {
-      free += 3;
-      notes.push("三个学习专业由玩家选择并交守密人核对。");
-      continue;
-    }
-    if (/^任意[一两二三四]项科学专业领域/.test(token)) {
-      for (let i = 0; i < number(token); i++)
-        fixed.push(...ref("科学（任一）"));
-      continue;
-    }
-    if (/^[一两二三四]项社交技能/.test(token)) {
-      group(token, number(token), ["魅惑", "话术", "恐吓", "说服"].map(named));
-      continue;
-    }
-    if (token === "科学（化学和任意两项）") {
-      fixed.push(
-        ...ref("科学（化学）"),
-        ...ref("科学（任一）"),
-        ...ref("科学（任一）"),
-      );
-      continue;
-    }
-    if (token === "技艺（任二）") {
-      fixed.push(...ref("技艺（任一）"), ...ref("技艺（任一）"));
-      continue;
-    }
-    const multiple = token.match(/^科学（([^）]+)）$/);
-    if (multiple && /[，、]/.test(multiple[1])) {
-      for (const subject of split(multiple[1]))
-        fixed.push(...ref("科学（" + subject + "）"));
-      continue;
-    }
-    const alternatives = split(token, "或");
-    if (alternatives.length > 1) {
-      group(token, 1, alternatives.flatMap(ref));
-      continue;
-    }
-    if (token === "语言（母语或外语）" || token === "语言") {
-      group(token, 1, [named("母语"), ...ref("外语")]);
-      continue;
-    }
-    const values = ref(token);
-    fixed.push(...values);
+      if (freePattern.test(token)) {
+        free += number(token);
+        continue;
+      }
+      if (token === "三个学习的专业") {
+        free += 3;
+        notes.push("三个学习专业由玩家选择并交守密人核对。");
+        continue;
+      }
+      if (/^任意[一两二三四]项科学专业领域/.test(token)) {
+        for (let i = 0; i < number(token); i++) fixed.push(...ref("科学（任一）"));
+        continue;
+      }
+      if (/^[一两二三四]项社交技能/.test(token)) {
+        group(token, number(token), ["魅惑", "话术", "恐吓", "说服"].map(named));
+        continue;
+      }
+      if (token === "科学（化学和任意两项）") {
+        fixed.push(...ref("科学（化学）"), ...ref("科学（任一）"), ...ref("科学（任一）"));
+        continue;
+      }
+      if (token === "技艺（任二）") {
+        fixed.push(...ref("技艺（任一）"), ...ref("技艺（任一）"));
+        continue;
+      }
+      const multiple = token.match(/^科学（([^）]+)）$/);
+      if (multiple && /[，、]/.test(multiple[1])) {
+        for (const subject of split(multiple[1])) fixed.push(...ref("科学（" + subject + "）"));
+        continue;
+      }
+      const alternatives = split(token, "或");
+      if (alternatives.length > 1) {
+        group(token, 1, alternatives.flatMap(ref));
+        continue;
+      }
+      if (token === "语言（母语或外语）" || token === "语言") {
+        group(token, 1, [named("母语"), ...ref("外语")]);
+        continue;
+      }
+      const values = ref(token);
+      fixed.push(...values);
     } catch (e) {
       if (!lenient) throw e;
       free += 1;
@@ -287,8 +281,7 @@ export function build(o) {
     );
   const total = fixed.length + choices.reduce((n, c) => n + c.count, 0) + free;
   if (lenient) {
-    if (unknown.length)
-      notes.push(`平台技能表没有对应项，按任选计：${unknown.join("、")}。`);
+    if (unknown.length) notes.push(`平台技能表没有对应项，按任选计：${unknown.join("、")}。`);
     if (total > 8) {
       // The sheet lists more than eight; check against "up to eight of those listed".
       let excess = total - 8;
@@ -310,11 +303,7 @@ export function build(o) {
     } else if (total < 8) notes.push(`表格只列出 ${total} 项本职技能。`);
   } else if (total !== 8)
     throw new Error(
-      o.id +
-        " has " +
-        total +
-        " skills: " +
-        JSON.stringify({ fixed, choices, free }),
+      o.id + " has " + total + " skills: " + JSON.stringify({ fixed, choices, free }),
     );
   return {
     occupationId: o.id,
@@ -327,12 +316,12 @@ export function build(o) {
   };
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-const result = occupations.map(build);
-fs.writeFileSync(
-  new URL("../apps/server/src/coc7/occupation-templates.json", import.meta.url),
-  formatJson(result),
-);
-console.log(
-  `Generated ${result.length} templates (${result.filter((t) => t.note && /按任选计|平台按至多|只列出/.test(t.note)).length} extended ones carry parse notes).`,
-);
+  const result = occupations.map(build);
+  fs.writeFileSync(
+    new URL("../apps/server/src/coc7/occupation-templates.json", import.meta.url),
+    formatJson(result),
+  );
+  console.log(
+    `Generated ${result.length} templates (${result.filter((t) => t.note && /按任选计|平台按至多|只列出/.test(t.note)).length} extended ones carry parse notes).`,
+  );
 }

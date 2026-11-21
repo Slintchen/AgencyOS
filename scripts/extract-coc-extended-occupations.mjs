@@ -27,12 +27,27 @@ const sources = [
     book: "洛版 v10 扩展职业",
   },
 ];
-const stats = { 力量: "STR", 体质: "CON", 体型: "SIZ", 敏捷: "DEX", 外貌: "APP", 智力: "INT", 意志: "POW", 教育: "EDU" };
+const stats = {
+  力量: "STR",
+  体质: "CON",
+  体型: "SIZ",
+  敏捷: "DEX",
+  外貌: "APP",
+  智力: "INT",
+  意志: "POW",
+  教育: "EDU",
+};
 const target = new URL("../apps/server/src/coc7/occupations.json", import.meta.url);
 
 function text(cell) {
   let v = cell.master.value;
-  if (v && typeof v === "object") v = "result" in v ? v.result : v.richText ? v.richText.map((r) => r.text).join("") : (v.text ?? "");
+  if (v && typeof v === "object")
+    v =
+      "result" in v
+        ? v.result
+        : v.richText
+          ? v.richText.map((r) => r.text).join("")
+          : (v.text ?? "");
   return v === null || v === undefined ? "" : String(v).trim();
 }
 function formula(raw, id) {
@@ -45,14 +60,17 @@ function formula(raw, id) {
 
 const paths = process.argv.slice(2);
 if (paths.length !== sources.length) {
-  console.error("Usage: node scripts/extract-coc-extended-occupations.mjs <18.11.1.xlsx> <洛版v10.xlsx>");
+  console.error(
+    "Usage: node scripts/extract-coc-extended-occupations.mjs <18.11.1.xlsx> <洛版v10.xlsx>",
+  );
   process.exit(1);
 }
 const extended = [];
 for (const [i, source] of sources.entries()) {
   const buffer = fs.readFileSync(paths[i]);
   const hash = createHash("sha256").update(buffer).digest("hex");
-  if (hash !== source.sha256) throw new Error(`${paths[i]}: SHA-256 ${hash} is not the pinned ${source.key}`);
+  if (hash !== source.sha256)
+    throw new Error(`${paths[i]}: SHA-256 ${hash} is not the pinned ${source.key}`);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
   const list = workbook.getWorksheet("职业列表");
@@ -65,7 +83,8 @@ for (const [i, source] of sources.entries()) {
       raw = text(list.getCell(row, 5)),
       skills = text(list.getCell(row, 7)),
       note = text(list.getCell(row, 13)) + text(list.getCell(row, 8));
-    if (!name || !/^\d+-\d+$/.test(credit) || !skills) throw new Error(`${id} incomplete row ${row}`);
+    if (!name || !/^\d+-\d+$/.test(credit) || !skills)
+      throw new Error(`${id} incomplete row ${row}`);
     // The 18.11.1 notes read "《书名》职业，使用前请征得KP同意。"
     const book = source.book ?? note.match(/^(.*?)职业[，,]?\s*使用前请征得KP同意/)?.[1];
     if (!book) throw new Error(`${id} has no source book note`);
@@ -82,7 +101,8 @@ for (const [i, source] of sources.entries()) {
     });
   }
   const count = extended.filter((o) => Number(o.id.slice(4)) >= source.from).length;
-  if (count !== source.to - source.from + 1) throw new Error(`${source.key}: expected ${source.to - source.from + 1} rows, read ${count}`);
+  if (count !== source.to - source.from + 1)
+    throw new Error(`${source.key}: expected ${source.to - source.from + 1} rows, read ${count}`);
 }
 const current = JSON.parse(fs.readFileSync(target, "utf8"));
 const core = current.filter((o) => Number(o.id.slice(4)) <= 115);

@@ -1,4 +1,4 @@
-import {requestSchemas} from '../request-schemas.js';
+import { requestSchemas } from "../request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { randomUUID } from "node:crypto";
@@ -21,18 +21,19 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
     scenarios = db.collection<any>("coc7Scenarios"),
     messages = db.collection<any>("coc7Messages");
   await npcs.createIndex({ scenarioId: 1, createdAt: 1 });
-  const params = (req: FastifyRequest) =>
-    req.params as { id: string; npcId: string };
+  const params = (req: FastifyRequest) => req.params as { id: string; npcId: string };
   async function own(req: FastifyRequest) {
-    if (req.user.role !== "gm")
-      throw new ApiError(403, "COC_KEEPER", "NPC 档案仅限本剧本守密人。");
+    if (req.user.role !== "gm") throw new ApiError(403, "COC_KEEPER", "NPC 档案仅限本剧本守密人。");
     const s = await scenarios.findOne({ _id: params(req).id });
     if (!s) throw new ApiError(404, "COC_SCENARIO", "剧本不存在。");
     if (s.keeperId !== req.user.id)
       throw new ApiError(403, "COC_KEEPER", "只能管理自己剧本的 NPC。");
     return s;
   }
-  const view = ({ _id, ...n }: Npc) => ({ id: _id, ...Object.fromEntries(Object.entries(n).filter(([key])=>!key.startsWith("_"))) });
+  const view = ({ _id, ...n }: Npc) => ({
+    id: _id,
+    ...Object.fromEntries(Object.entries(n).filter(([key]) => !key.startsWith("_"))),
+  });
   app.get("/api/v1/coc7/scenarios/:id/npcs", async (req) => {
     await own(req);
     return {
@@ -63,8 +64,9 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
   });
   app.patch("/api/v1/coc7/scenarios/:id/npcs/:npcId", async (req) => {
     await own(req);
-    const { version, ...input } = requestSchemas["PATCH /coc7/scenarios/{id}/npcs/{npcId}"]
-      .parse(req.body);
+    const { version, ...input } = requestSchemas["PATCH /coc7/scenarios/{id}/npcs/{npcId}"].parse(
+      req.body,
+    );
     const updated = await npcs.findOneAndUpdate(
       {
         _id: params(req).npcId,
@@ -83,12 +85,7 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
       },
       { returnDocument: "after" },
     );
-    if (!updated)
-      throw new ApiError(
-        409,
-        "COC_NPC_STALE",
-        "NPC 不存在或已更新，请刷新后重试。",
-      );
+    if (!updated) throw new ApiError(409, "COC_NPC_STALE", "NPC 不存在或已更新，请刷新后重试。");
     return { data: view(updated) };
   });
   app.post("/api/v1/coc7/scenarios/:id/npcs/import-text", async (req) => {
@@ -107,15 +104,8 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
       if (!part) throw new ApiError(400, "COC_NPC_IMAGE", "请选择 NPC 图片。");
       const buffer = await part.toBuffer(),
         mime = detectImage(buffer);
-      if (
-        part.file.truncated ||
-        !["image/png", "image/jpeg"].includes(mime ?? "")
-      )
-        throw new ApiError(
-          400,
-          "COC_NPC_IMAGE",
-          "请上传 4 MB 以内的 PNG 或 JPEG 图片。",
-        );
+      if (part.file.truncated || !["image/png", "image/jpeg"].includes(mime ?? ""))
+        throw new ApiError(400, "COC_NPC_IMAGE", "请上传 4 MB 以内的 PNG 或 JPEG 图片。");
       const result = await readImageText(buffer, mime!);
       if (!result.text.trim())
         throw new ApiError(
@@ -131,99 +121,79 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
       };
     },
   );
-  app.post(
-    "/api/v1/coc7/scenarios/:id/npcs/:npcId/rolls",
-    async (req, reply) => {
-      const s = await own(req);
-      if (s.status !== "active")
-        throw new ApiError(
-          409,
-          "COC_ROOM_CLOSED",
-          "只有进行中的调查可以检定。",
-        );
-      const n = await npcs.findOne({
-        _id: params(req).npcId,
-        scenarioId: s._id,
-        keeperId: req.user.id,
-      });
-      if (!n) throw new ApiError(404, "COC_NPC", "NPC 不存在。");
-      const b = requestSchemas["POST /coc7/scenarios/{id}/npcs/{npcId}/rolls"]
-        .parse(req.body);
-      let label = "",
-        target: number | undefined,
-        roll: any;
-      if (b.kind === "attribute") {
-        target = n.stats[b.key as keyof typeof n.stats];
-        label = statNames[b.key as keyof typeof statNames] ?? b.key;
-      }
-      if (b.kind === "skill") {
-        const skill = n.skills.find((k) => k.id === b.key);
-        target = skill?.value;
-        label = skill?.name ?? "";
-      }
-      if (b.kind === "weapon" || b.kind === "damage") {
-        const weapon = n.weapons.find((w) => w.id === b.key);
-        if (!weapon)
-          throw new ApiError(400, "COC_NPC_WEAPON", "请选择 NPC 的武器。");
-        label = weapon.name;
-        if (b.kind === "damage") {
-          try {
-            roll = {
-              kind: "damage",
-              ...rollDamage(weapon.damage, n.damageBonus),
-            };
-          } catch (e) {
-            throw new ApiError(400, "COC_NPC_DAMAGE", (e as Error).message);
-          }
-        } else
-          target =
-            weapon.value ??
-            n.skills.find((k) => k.name === weapon.skill)?.value;
-      }
-      if (b.kind === "sanity") {
-        if (b.bonus || b.difficulty !== "regular")
-          throw new ApiError(
-            400,
-            "COC_SPECIAL_ROLL",
-            "理智只使用无奖励／惩罚骰的普通检定。",
-          );
-        target = n.san;
-        label = "理智";
-      }
-      if (!roll) {
-        if (target === undefined)
-          throw new ApiError(
-            400,
-            "COC_NPC_INCOMPLETE",
-            "该 NPC 尚未填写这个数值，请补全后检定。",
-          );
-        roll = {
-          ...rollPercentile(target, b.difficulty, b.bonus),
-          kind: b.kind,
-        };
-      }
-      const message = {
-        _id: randomUUID(),
-        scenarioId: s._id,
-        userId: req.user.id,
-        author: n.name,
-        authorRole: "gm",
-        npcId: n._id,
-        kind: "roll",
-        visibility: b.audience,
-        content: `${n.name} · ${label}：${b.purpose}`,
-        roll: {
-          ...roll,
-          npcId: n._id,
-          characterName: n.name,
-          label,
-          purpose: b.purpose,
-        },
-        createdAt: new Date(),
+  app.post("/api/v1/coc7/scenarios/:id/npcs/:npcId/rolls", async (req, reply) => {
+    const s = await own(req);
+    if (s.status !== "active")
+      throw new ApiError(409, "COC_ROOM_CLOSED", "只有进行中的调查可以检定。");
+    const n = await npcs.findOne({
+      _id: params(req).npcId,
+      scenarioId: s._id,
+      keeperId: req.user.id,
+    });
+    if (!n) throw new ApiError(404, "COC_NPC", "NPC 不存在。");
+    const b = requestSchemas["POST /coc7/scenarios/{id}/npcs/{npcId}/rolls"].parse(req.body);
+    let label = "",
+      target: number | undefined,
+      roll: any;
+    if (b.kind === "attribute") {
+      target = n.stats[b.key as keyof typeof n.stats];
+      label = statNames[b.key as keyof typeof statNames] ?? b.key;
+    }
+    if (b.kind === "skill") {
+      const skill = n.skills.find((k) => k.id === b.key);
+      target = skill?.value;
+      label = skill?.name ?? "";
+    }
+    if (b.kind === "weapon" || b.kind === "damage") {
+      const weapon = n.weapons.find((w) => w.id === b.key);
+      if (!weapon) throw new ApiError(400, "COC_NPC_WEAPON", "请选择 NPC 的武器。");
+      label = weapon.name;
+      if (b.kind === "damage") {
+        try {
+          roll = {
+            kind: "damage",
+            ...rollDamage(weapon.damage, n.damageBonus),
+          };
+        } catch (e) {
+          throw new ApiError(400, "COC_NPC_DAMAGE", (e as Error).message);
+        }
+      } else target = weapon.value ?? n.skills.find((k) => k.name === weapon.skill)?.value;
+    }
+    if (b.kind === "sanity") {
+      if (b.bonus || b.difficulty !== "regular")
+        throw new ApiError(400, "COC_SPECIAL_ROLL", "理智只使用无奖励／惩罚骰的普通检定。");
+      target = n.san;
+      label = "理智";
+    }
+    if (!roll) {
+      if (target === undefined)
+        throw new ApiError(400, "COC_NPC_INCOMPLETE", "该 NPC 尚未填写这个数值，请补全后检定。");
+      roll = {
+        ...rollPercentile(target, b.difficulty, b.bonus),
+        kind: b.kind,
       };
-      await messages.insertOne(message);
-      const { _id, ...rest } = message;
-      return reply.code(201).send({ data: { id: _id, ...rest } });
-    },
-  );
+    }
+    const message = {
+      _id: randomUUID(),
+      scenarioId: s._id,
+      userId: req.user.id,
+      author: n.name,
+      authorRole: "gm",
+      npcId: n._id,
+      kind: "roll",
+      visibility: b.audience,
+      content: `${n.name} · ${label}：${b.purpose}`,
+      roll: {
+        ...roll,
+        npcId: n._id,
+        characterName: n.name,
+        label,
+        purpose: b.purpose,
+      },
+      createdAt: new Date(),
+    };
+    await messages.insertOne(message);
+    const { _id, ...rest } = message;
+    return reply.code(201).send({ data: { id: _id, ...rest } });
+  });
 }

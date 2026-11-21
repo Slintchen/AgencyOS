@@ -11,22 +11,11 @@ export async function readImageText(
   mime: string,
 ): Promise<{ text: string; language: string }> {
   if (process.platform !== "win32")
-    throw new ApiError(
-      503,
-      "COC_OCR_UNAVAILABLE",
-      "本机未配置离线 OCR，请使用粘贴文本导入。",
-    );
-  const directory = fileURLToPath(
-    new URL("../../../../.runtime/coc7-ocr/", import.meta.url),
-  );
-  const script = fileURLToPath(
-    new URL("../../../../scripts/coc7-ocr.ps1", import.meta.url),
-  );
+    throw new ApiError(503, "COC_OCR_UNAVAILABLE", "本机未配置离线 OCR，请使用粘贴文本导入。");
+  const directory = fileURLToPath(new URL("../../../../.runtime/coc7-ocr/", import.meta.url));
+  const script = fileURLToPath(new URL("../../../../scripts/coc7-ocr.ps1", import.meta.url));
   await mkdir(directory, { recursive: true });
-  const file = join(
-    directory,
-    randomUUID() + (mime === "image/png" ? ".png" : ".jpg"),
-  );
+  const file = join(directory, randomUUID() + (mime === "image/png" ? ".png" : ".jpg"));
   await writeFile(file, buffer, { flag: "wx" });
   try {
     const executable = join(

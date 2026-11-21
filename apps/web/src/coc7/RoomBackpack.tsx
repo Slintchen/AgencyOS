@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import {
-  Backpack,
-  Eye,
-  Hand,
-  PackagePlus,
-  PackageMinus,
-  Swords,
-} from "lucide-react";
+import { Backpack, Eye, Hand, PackagePlus, PackageMinus, Swords } from "lucide-react";
 import { api, post } from "../api";
 import { CocError, CocModal } from "./shared";
 import type { Card } from "./types";
@@ -46,9 +39,7 @@ export function RoomBackpack({
     [busy, setBusy] = useState(false);
   const attempt = useRef<Attempt | null>(null);
   useEffect(() => {
-    setCurrent((previous) =>
-      card.version >= previous.version ? card : previous,
-    );
+    setCurrent((previous) => (card.version >= previous.version ? card : previous));
   }, [card]);
   const items = current.profile.backpack.items;
   const item = slot === null ? null : items[slot];
@@ -80,8 +71,7 @@ export function RoomBackpack({
   const occupiedConflict =
     action === "add" &&
     !!item &&
-    (name.trim() !== item.name ||
-      (icon.trim() || "📦") !== (item.icon || "📦"));
+    (name.trim() !== item.name || (icon.trim() || "📦") !== (item.icon || "📦"));
   const quantityValid =
     Number.isInteger(quantity) &&
     quantity > 0 &&
@@ -106,11 +96,7 @@ export function RoomBackpack({
     setNotice("");
     try {
       const updated = await post<Card>(
-        "/coc7/scenarios/" +
-          scenarioId +
-          "/characters/" +
-          current.id +
-          "/backpack",
+        "/coc7/scenarios/" + scenarioId + "/characters/" + current.id + "/backpack",
         request.body,
       );
       setCurrent(updated);
@@ -122,10 +108,7 @@ export function RoomBackpack({
           show: "物品已向本次调查的所有人展示。",
           use: "物品使用已记录。",
           add: "物品已放入背包，并向所有人公告。",
-          remove:
-            request.body.lossKind === "lost"
-              ? "物品遗失已记录。"
-              : "物品损坏已记录。",
+          remove: request.body.lossKind === "lost" ? "物品遗失已记录。" : "物品损坏已记录。",
         }[request.body.action as Action],
       );
     } catch (e) {
@@ -210,9 +193,7 @@ export function RoomBackpack({
             <button
               key={index}
               type="button"
-              className={
-                "abyss-item-slot " + (slot === index ? "selected" : "")
-              }
+              className={"abyss-item-slot " + (slot === index ? "selected" : "")}
               onClick={() => selectSlot(index)}
               aria-label={
                 "背包物品槽 " +
@@ -221,13 +202,9 @@ export function RoomBackpack({
               }
             >
               <small>{String(index + 1).padStart(2, "0")}</small>
-              <span className="item-icon">
-                {entry?.icon || <Backpack size={25} />}
-              </span>
+              <span className="item-icon">{entry?.icon || <Backpack size={25} />}</span>
               <b>{entry?.name || "空物品槽"}</b>
-              {entry && (
-                <span className="item-quantity">×{entry.quantity}</span>
-              )}
+              {entry && <span className="item-quantity">×{entry.quantity}</span>}
             </button>
           ))}
         </div>
@@ -258,11 +235,7 @@ export function RoomBackpack({
             </header>
             {active && (item || keeper) ? (
               <>
-                <div
-                  className="abyss-room-pack-tabs"
-                  role="group"
-                  aria-label="物品操作"
-                >
+                <div className="abyss-room-pack-tabs" role="group" aria-label="物品操作">
                   {item && (
                     <>
                       <button
@@ -383,9 +356,7 @@ export function RoomBackpack({
                         required
                         min={1}
                         max={
-                          action === "add"
-                            ? 99999 - (item?.quantity ?? 0)
-                            : (item?.quantity ?? 1)
+                          action === "add" ? 99999 - (item?.quantity ?? 0) : (item?.quantity ?? 1)
                         }
                         value={quantity}
                         onChange={(e) => {
@@ -446,19 +417,14 @@ export function RoomBackpack({
                           show: "向调查记录展示",
                           use: "确认使用并公告",
                           add: "交付物品并公告",
-                          remove:
-                            lossKind === "lost"
-                              ? "登记遗失并公告"
-                              : "登记损坏并公告",
+                          remove: lossKind === "lost" ? "登记遗失并公告" : "登记损坏并公告",
                         }[action]}
                   </button>
                 </form>
               </>
             ) : (
               <p className="abyss-muted">
-                {active
-                  ? "这里暂时没有物品。"
-                  : "调查已经结束，物品不能再使用或改动。"}
+                {active ? "这里暂时没有物品。" : "调查已经结束，物品不能再使用或改动。"}
               </p>
             )}
           </section>
@@ -471,9 +437,7 @@ export function RoomBackpack({
             <button
               type="button"
               disabled={busy}
-              onClick={() =>
-                attempt.current && void sendAttempt(attempt.current)
-              }
+              onClick={() => attempt.current && void sendAttempt(attempt.current)}
             >
               重试上次操作
             </button>
@@ -498,16 +462,16 @@ export function RoomBackpack({
             (weapon, index) =>
               weapon && (
                 <article key={index}>
-                  <b>{weapon.name}{weapon.customized && <span className="abyss-tag">自定义属性</span>}</b>
+                  <b>
+                    {weapon.name}
+                    {weapon.customized && <span className="abyss-tag">自定义属性</span>}
+                  </b>
                   <span>
-                    {weapon.skill} ·{" "}
-                    {weapon.success === null
-                      ? "待匹配技能"
-                      : weapon.success + "%"}
+                    {weapon.skill} · {weapon.success === null ? "待匹配技能" : weapon.success + "%"}
                   </span>
                   <small>
-                    伤害 {weapon.damageFormula} · 射程 {weapon.range} · 每轮{" "}
-                    {weapon.attacks} 次 · 装弹量 {weapon.ammo}
+                    伤害 {weapon.damageFormula} · 射程 {weapon.range} · 每轮 {weapon.attacks} 次 ·
+                    装弹量 {weapon.ammo}
                   </small>
                 </article>
               ),

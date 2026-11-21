@@ -1,171 +1,377 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { Db } from 'mongodb';
-import { createHash } from 'node:crypto';
-import { ApiError } from '../domain.js';
-import type { Card, Message, Scenario } from './api.js';
-import { customDice } from './dice.js';
-import { customDiceSchema, luckSchema, retractSchema, messageUpdatesSchema } from './play-schemas.js';
-import { percentileResult } from './rules.js';
-import { publicWhisper } from './whisper.js';
-import { flushCardMessages } from './operations.js';
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { Db } from "mongodb";
+import { createHash } from "node:crypto";
+import { ApiError } from "../domain.js";
+import type { Card, Message, Scenario } from "./api.js";
+import { customDice } from "./dice.js";
+import {
+  customDiceSchema,
+  luckSchema,
+  retractSchema,
+  messageUpdatesSchema,
+} from "./play-schemas.js";
+import { percentileResult } from "./rules.js";
+import { publicWhisper } from "./whisper.js";
+import { flushCardMessages } from "./operations.js";
 export type PlayAccess = {
-    loadScenario: (id: string) => Promise<Scenario>;
-    roomAccess: (s: Scenario, r: FastifyRequest) => void;
-    writable: (r: FastifyRequest) => Promise<Scenario>;
-    messageView: (m: Message, s: Scenario) => any;
-    insertMessage: (s: Scenario, r: FastifyRequest, k: Message['kind'], c: string, e?: Partial<Message>) => Promise<any>;
+  loadScenario: (id: string) => Promise<Scenario>;
+  roomAccess: (s: Scenario, r: FastifyRequest) => void;
+  writable: (r: FastifyRequest) => Promise<Scenario>;
+  messageView: (m: Message, s: Scenario) => any;
+  insertMessage: (
+    s: Scenario,
+    r: FastifyRequest,
+    k: Message["kind"],
+    c: string,
+    e?: Partial<Message>,
+  ) => Promise<any>;
 };
-const hash = (body: unknown) => createHash('sha256').update(JSON.stringify(body)).digest('hex');
+const hash = (body: unknown) => createHash("sha256").update(JSON.stringify(body)).digest("hex");
 export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) {
-    const cards = db.collection<Card>('coc7Characters');
-    for (const privateChannel of [false, true]) {
-        const prefix = '/api/v1/coc7/scenarios/:id' + (privateChannel ? '/whispers/:peerId' : ''), messages = db.collection<any>(privateChannel ? 'coc7Whispers' : 'coc7Messages');
-        const messageView = (m: any, s: Scenario) => privateChannel ? publicWhisper(m) : a.messageView(m, s);
-        const peerId = (req: FastifyRequest) => (req.params as any).peerId as string;
-        const room = async (req: FastifyRequest) => { const s = await a.loadScenario((req.params as any).id); a.roomAccess(s, req); if (privateChannel && (![s.keeperId, ...s.participants.map(p => p.userId)].includes(peerId(req)) || peerId(req) === req.user.id))
-            throw new ApiError(404, 'COC_WHISPER_PEER', '请选择本剧本另一名参与者。'); return s; };
-        const visible = (s: Scenario, req: FastifyRequest) => ({ scenarioId: s._id, ...(privateChannel ? { $or: [{ senderId: req.user.id, recipientId: peerId(req) }, { senderId: peerId(req), recipientId: req.user.id }] } : s.keeperId === req.user.id ? {} : { visibility: { $ne: 'keeper' } }) });
-        app.post(prefix + '/dice', async (req, reply) => {
-            const s = await room(req), b = customDiceSchema.parse(req.body), fingerprint = hash({ body: b, scenarioId: s._id, userId: req.user.id, ...(privateChannel ? { peerId: peerId(req) } : {}) });
-            const same = (m: any) => { if (m._requestHash !== fingerprint)
-                throw new ApiError(409, 'COC_OPERATION_CONFLICT', '操作编号已用于其他请求。'); return { data: messageView(m, s) }; };
-            const prior = await messages.findOne({ _id: b.operationId });
-            if (prior)
-                return same(prior);
-            await a.writable(req);
-            const roll = customDice(b.count, b.sides);
-            try {
-                if (privateChannel) {
-                    const self = s.participants.find(p => p.userId === req.user.id), peer = s.participants.find(p => p.userId === peerId(req));
-                    const profiles = await cards.find({ _id: { $in: [self?.characterId, peer?.characterId].filter(Boolean) as string[] } }).toArray();
-                    const currentName = (p: any) => profiles.find(c => c._id === p?.characterId)?.profile.name ?? p?.characterName ?? '守密人';
-                    const m = { _id: b.operationId, scenarioId: s._id, senderId: req.user.id, recipientId: peerId(req), author: currentName(self), recipientName: currentName(peer), authorRole: s.keeperId === req.user.id ? 'gm' : 'player', kind: 'roll', content: `${roll.expression}：${b.purpose}`, roll, createdAt: new Date(), _requestHash: fingerprint };
-                    await messages.insertOne(m);
-                    return reply.code(201).send({ data: messageView(m, s) });
-                }
-                return reply.code(201).send({ data: await a.insertMessage(s, req, 'roll', `${roll.expression}：${b.purpose}`, { _id: b.operationId, roll, _requestHash: fingerprint } as any) });
-            }
-            catch (e: any) {
-                if (e.code !== 11000)
-                    throw e;
-                return same(await messages.findOne({ _id: b.operationId }));
-            }
+  const cards = db.collection<Card>("coc7Characters");
+  for (const privateChannel of [false, true]) {
+    const prefix = "/api/v1/coc7/scenarios/:id" + (privateChannel ? "/whispers/:peerId" : ""),
+      messages = db.collection<any>(privateChannel ? "coc7Whispers" : "coc7Messages");
+    const messageView = (m: any, s: Scenario) =>
+      privateChannel ? publicWhisper(m) : a.messageView(m, s);
+    const peerId = (req: FastifyRequest) => (req.params as any).peerId as string;
+    const room = async (req: FastifyRequest) => {
+      const s = await a.loadScenario((req.params as any).id);
+      a.roomAccess(s, req);
+      if (
+        privateChannel &&
+        (![s.keeperId, ...s.participants.map((p) => p.userId)].includes(peerId(req)) ||
+          peerId(req) === req.user.id)
+      )
+        throw new ApiError(404, "COC_WHISPER_PEER", "请选择本剧本另一名参与者。");
+      return s;
+    };
+    const visible = (s: Scenario, req: FastifyRequest) => ({
+      scenarioId: s._id,
+      ...(privateChannel
+        ? {
+            $or: [
+              { senderId: req.user.id, recipientId: peerId(req) },
+              { senderId: peerId(req), recipientId: req.user.id },
+            ],
+          }
+        : s.keeperId === req.user.id
+          ? {}
+          : { visibility: { $ne: "keeper" } }),
+    });
+    app.post(prefix + "/dice", async (req, reply) => {
+      const s = await room(req),
+        b = customDiceSchema.parse(req.body),
+        fingerprint = hash({
+          body: b,
+          scenarioId: s._id,
+          userId: req.user.id,
+          ...(privateChannel ? { peerId: peerId(req) } : {}),
         });
-        app.post(prefix + '/messages/updates', async (req) => {
-            const s = await room(req), b = messageUpdatesSchema.parse(req.body);
-            const list = await messages.find({ ...visible(s, req), _id: { $in: b.ids }, updatedAt: { $exists: true } }).toArray();
-            return { data: { items: list.map(m => messageView(m, s)) } };
-        });
-        app.post(prefix + '/messages/:messageId/retract', async (req) => {
-            const s = await room(req);
-            retractSchema.parse(req.body);
-            const key = (req.params as any).messageId;
-            const m = await messages.findOne({ _id: key, ...visible(s, req) });
-            if (!m)
-                throw new ApiError(404, 'COC_MESSAGE', '消息不存在。');
-            if ((m.userId ?? m.senderId) !== req.user.id && s.keeperId !== req.user.id)
-                throw new ApiError(403, 'COC_RETRACT', '只能撤回自己的消息。');
-            if (m.retractedAt)
-                return { data: messageView(m, s) };
-            await a.writable(req);
-            if (!['text', 'image'].includes(m.kind))
-                throw new ApiError(409, 'COC_RETRACT_RESULT', '骰子和系统结算不能撤回。');
-            const at = new Date();
-            const changed = await messages.findOneAndUpdate({ _id: key, retractedAt: { $exists: false } }, { $set: { content: '消息已撤回', retractedAt: at, retractedBy: req.user.id, updatedAt: at, _retractedOriginal: { content: m.content, ...(m.image ? { image: m.image } : {}) } }, $unset: { image: '' } }, { returnDocument: 'after' });
-            return { data: messageView(changed ?? (await messages.findOne({ _id: key }))!, s) };
-        });
-        // Durable reservation on the roll + an idempotent atomic character debit. Recovery finishes interrupted commits.
-        async function finish(m: any) {
-            const op = m._luckPending;
-            if (!op)
-                return;
-            const combats = db.collection<any>('coc7Combats');
-            let combatSlot: string | undefined;
-            if (m.roll.combatId) {
-                const combat = await combats.findOne({ _id: m.roll.combatId, scenarioId: m.scenarioId });
-                combatSlot = combat?.pending?.attackMessageId === m._id ? 'attackRoll' : combat?.pending?.defenseMessageId === m._id ? 'defenseRoll' : undefined;
-                // Crash after the combat commit but before updating its chat projection: the debit is already durable.
-                const charged = await cards.findOne({ _id: op.characterId, [`_appliedCocOps.${op.operationId}`]: op.fingerprint });
-                if (!combatSlot && charged) {
-                    await flushCardMessages(db, charged);
-                    await messages.updateOne({ _id: m._id, '_luckPending.operationId': op.operationId }, { $set: { roll: op.roll, content: m.content + `（燃运 ${m.roll.value} → ${op.roll.value}）`, updatedAt: new Date() }, $unset: { _luckPending: '' } });
-                    return;
-                }
-                const already = combatSlot && combat.pending[combatSlot]?.luck?.operationId === op.operationId;
-                if (!already) {
-                    const actorKey = combatSlot === 'attackRoll' ? combat?.pending?.attacker : combat?.pending?.target;
-                    if (!combatSlot || combat?.status !== 'active' || combat.pending.phase !== 'luck' || combat.pending.confirmed.includes(actorKey)) {
-                        await messages.updateOne({ _id: m._id, '_luckPending.operationId': op.operationId }, { $unset: { _luckPending: '' } });
-                        throw new ApiError(409, 'COC_LUCK_CLOSED', '战斗检定已经确认或结算，不能燃运。');
-                    }
-                    if (combat._luckReservation && combat._luckReservation !== op.operationId)
-                        throw new ApiError(409, 'COC_LUCK_PENDING', '另一次燃运正在处理。');
-                    const reserved = await combats.updateOne({ _id: combat._id, version: combat.version, $or: [{ _luckReservation: { $exists: false } }, { _luckReservation: op.operationId }] }, { $set: { _luckReservation: op.operationId } });
-                    if (!reserved.matchedCount)
-                        throw new ApiError(409, 'COC_COMBAT_STALE', '战斗正在更新，请使用原编号重试。');
-                }
-            }
-            for (let tries = 0; tries < 12; tries++) {
-                const c = await cards.findOne({ _id: op.characterId });
-                if (!c)
-                    throw new ApiError(404, 'COC_CARD', '调查员不存在。');
-                if (c._appliedCocOps?.[op.operationId]) {
-                    if (c._appliedCocOps[op.operationId] !== op.fingerprint)
-                        throw new ApiError(409, 'COC_OPERATION_CONFLICT', '操作编号冲突。');
-                    await flushCardMessages(db, c);
-                    break;
-                }
-                if (c.resources.luck < op.amount) {
-                    await combats.updateOne({ _id: m.roll.combatId, _luckReservation: op.operationId }, { $unset: { _luckReservation: '' } });
-                    await messages.updateOne({ _id: m._id, '_luckPending.operationId': op.operationId }, { $unset: { _luckPending: '' } });
-                    throw new ApiError(409, 'COC_LUCK_BALANCE', '幸运值不足。');
-                }
-                const notice = { _id: op.operationId, scenarioId: m.scenarioId, userId: op.userId, author: c.profile.name, kind: 'system' as const, content: `${c.profile.name} 燃烧了 ${op.amount} 幸运，将「${m.roll.label}」从 ${m.roll.value} 调整为 ${op.roll.value}；此检定不获得成长标记。`, createdAt: op.at, ...(privateChannel ? { _delivery: 'whisper', senderId: op.userId, recipientId: m.recipientId, recipientName: m.recipientName, authorRole: m.authorRole } : {}) };
-                const done = await cards.findOneAndUpdate({ _id: c._id, version: c.version, [`_appliedCocOps.${op.operationId}`]: { $exists: false } }, { $inc: { 'resources.luck': -op.amount, version: 1 }, $set: { [`_appliedCocOps.${op.operationId}`]: op.fingerprint, updatedAt: new Date() }, $push: { _pendingMessages: notice as any } }, { returnDocument: 'after' });
-                if (done) {
-                    await flushCardMessages(db, done);
-                    break;
-                }
-                if (tries === 11)
-                    throw new ApiError(409, 'COC_STALE', '角色正在更新，请用原编号重试。');
-            }
-            if (combatSlot)
-                await combats.updateOne({ _id: m.roll.combatId, _luckReservation: op.operationId }, { $set: { ['pending.' + combatSlot]: op.roll, updatedAt: new Date() }, $inc: { version: 1 }, $unset: { _luckReservation: '' } });
-            await messages.updateOne({ _id: m._id, '_luckPending.operationId': op.operationId }, { $set: { roll: op.roll, content: m.content + `（燃运 ${m.roll.value} → ${op.roll.value}）`, updatedAt: new Date() }, $unset: { _luckPending: '' } });
+      const same = (m: any) => {
+        if (m._requestHash !== fingerprint)
+          throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号已用于其他请求。");
+        return { data: messageView(m, s) };
+      };
+      const prior = await messages.findOne({ _id: b.operationId });
+      if (prior) return same(prior);
+      await a.writable(req);
+      const roll = customDice(b.count, b.sides);
+      try {
+        if (privateChannel) {
+          const self = s.participants.find((p) => p.userId === req.user.id),
+            peer = s.participants.find((p) => p.userId === peerId(req));
+          const profiles = await cards
+            .find({
+              _id: { $in: [self?.characterId, peer?.characterId].filter(Boolean) as string[] },
+            })
+            .toArray();
+          const currentName = (p: any) =>
+            profiles.find((c) => c._id === p?.characterId)?.profile.name ??
+            p?.characterName ??
+            "守密人";
+          const m = {
+            _id: b.operationId,
+            scenarioId: s._id,
+            senderId: req.user.id,
+            recipientId: peerId(req),
+            author: currentName(self),
+            recipientName: currentName(peer),
+            authorRole: s.keeperId === req.user.id ? "gm" : "player",
+            kind: "roll",
+            content: `${roll.expression}：${b.purpose}`,
+            roll,
+            createdAt: new Date(),
+            _requestHash: fingerprint,
+          };
+          await messages.insertOne(m);
+          return reply.code(201).send({ data: messageView(m, s) });
         }
-        for await (const m of messages.find({ _luckPending: { $exists: true } })) {
-            try {
-                await finish(m);
-            }
-            catch (e) {
-                if (!(e instanceof ApiError && ['COC_LUCK_BALANCE', 'COC_LUCK_CLOSED'].includes(e.code)))
-                    throw e;
-            }
-        }
-        app.post(prefix + '/rolls/:messageId/luck', async (req) => {
-            const s = await room(req), b = luckSchema.parse(req.body), fingerprint = hash({ body: b, userId: req.user.id, scenarioId: s._id, messageId: (req.params as any).messageId });
-            let m = await messages.findOne({ _id: (req.params as any).messageId, ...visible(s, req) });
-            if (!m || (m.userId ?? m.senderId) !== req.user.id)
-                throw new ApiError(403, 'COC_LUCK_OWNER', '只能燃运修改自己投出的本人调查员检定。');
-            if (m.roll?.luck) {
-                if (m.roll.luck.operationId !== b.operationId || m.roll.luck.amount !== b.amount)
-                    throw new ApiError(409, 'COC_LUCK_USED', '此检定已经燃运。');
-                return { data: messageView(m, s) };
-            }
-            await a.writable(req);
-            const r = m.roll, c = await cards.findOne({ _id: r?.characterId, ownerId: req.user.id });
-            if (!c || !s.participants.some(p => p.userId === req.user.id && p.characterId === c._id) || !['skill', 'attribute', 'weapon'].includes(r?.kind) || r.pushed || r.malfunction || ['critical', 'fumble'].includes(r.level) || r.value - b.amount < 2)
-                throw new ApiError(409, 'COC_LUCK_RULE', '此检定不能燃运；不能改变大成功、大失败、故障、理智、幸运或伤害。');
-            const roll = { ...r, ...percentileResult(r.value - b.amount, r.target, r.difficulty), label: r.label, luck: { operationId: b.operationId, amount: b.amount, originalValue: r.value }, growthEligible: false };
-            if (m._luckPending && m._luckPending.fingerprint !== fingerprint)
-                throw new ApiError(409, 'COC_LUCK_PENDING', '该检定有待完成的燃运请求。');
-            if (!m._luckPending) {
-                m = await messages.findOneAndUpdate({ _id: m._id, _luckPending: { $exists: false }, 'roll.luck': { $exists: false } }, { $set: { _luckPending: { operationId: b.operationId, fingerprint, characterId: c._id, amount: b.amount, userId: req.user.id, at: new Date(), roll } } }, { returnDocument: 'after' });
-                if (!m)
-                    throw new ApiError(409, 'COC_LUCK_PENDING', '检定已更新，请刷新。');
-            }
-            await finish(m);
-            return { data: messageView((await messages.findOne({ _id: m._id }))!, s) };
+        return reply.code(201).send({
+          data: await a.insertMessage(s, req, "roll", `${roll.expression}：${b.purpose}`, {
+            _id: b.operationId,
+            roll,
+            _requestHash: fingerprint,
+          } as any),
         });
+      } catch (e: any) {
+        if (e.code !== 11000) throw e;
+        return same(await messages.findOne({ _id: b.operationId }));
+      }
+    });
+    app.post(prefix + "/messages/updates", async (req) => {
+      const s = await room(req),
+        b = messageUpdatesSchema.parse(req.body);
+      const list = await messages
+        .find({ ...visible(s, req), _id: { $in: b.ids }, updatedAt: { $exists: true } })
+        .toArray();
+      return { data: { items: list.map((m) => messageView(m, s)) } };
+    });
+    app.post(prefix + "/messages/:messageId/retract", async (req) => {
+      const s = await room(req);
+      retractSchema.parse(req.body);
+      const key = (req.params as any).messageId;
+      const m = await messages.findOne({ _id: key, ...visible(s, req) });
+      if (!m) throw new ApiError(404, "COC_MESSAGE", "消息不存在。");
+      if ((m.userId ?? m.senderId) !== req.user.id && s.keeperId !== req.user.id)
+        throw new ApiError(403, "COC_RETRACT", "只能撤回自己的消息。");
+      if (m.retractedAt) return { data: messageView(m, s) };
+      await a.writable(req);
+      if (!["text", "image"].includes(m.kind))
+        throw new ApiError(409, "COC_RETRACT_RESULT", "骰子和系统结算不能撤回。");
+      const at = new Date();
+      const changed = await messages.findOneAndUpdate(
+        { _id: key, retractedAt: { $exists: false } },
+        {
+          $set: {
+            content: "消息已撤回",
+            retractedAt: at,
+            retractedBy: req.user.id,
+            updatedAt: at,
+            _retractedOriginal: { content: m.content, ...(m.image ? { image: m.image } : {}) },
+          },
+          $unset: { image: "" },
+        },
+        { returnDocument: "after" },
+      );
+      return { data: messageView(changed ?? (await messages.findOne({ _id: key }))!, s) };
+    });
+    // Durable reservation on the roll + an idempotent atomic character debit. Recovery finishes interrupted commits.
+    async function finish(m: any) {
+      const op = m._luckPending;
+      if (!op) return;
+      const combats = db.collection<any>("coc7Combats");
+      let combatSlot: string | undefined;
+      if (m.roll.combatId) {
+        const combat = await combats.findOne({ _id: m.roll.combatId, scenarioId: m.scenarioId });
+        combatSlot =
+          combat?.pending?.attackMessageId === m._id
+            ? "attackRoll"
+            : combat?.pending?.defenseMessageId === m._id
+              ? "defenseRoll"
+              : undefined;
+        // Crash after the combat commit but before updating its chat projection: the debit is already durable.
+        const charged = await cards.findOne({
+          _id: op.characterId,
+          [`_appliedCocOps.${op.operationId}`]: op.fingerprint,
+        });
+        if (!combatSlot && charged) {
+          await flushCardMessages(db, charged);
+          await messages.updateOne(
+            { _id: m._id, "_luckPending.operationId": op.operationId },
+            {
+              $set: {
+                roll: op.roll,
+                content: m.content + `（燃运 ${m.roll.value} → ${op.roll.value}）`,
+                updatedAt: new Date(),
+              },
+              $unset: { _luckPending: "" },
+            },
+          );
+          return;
+        }
+        const already =
+          combatSlot && combat.pending[combatSlot]?.luck?.operationId === op.operationId;
+        if (!already) {
+          const actorKey =
+            combatSlot === "attackRoll" ? combat?.pending?.attacker : combat?.pending?.target;
+          if (
+            !combatSlot ||
+            combat?.status !== "active" ||
+            combat.pending.phase !== "luck" ||
+            combat.pending.confirmed.includes(actorKey)
+          ) {
+            await messages.updateOne(
+              { _id: m._id, "_luckPending.operationId": op.operationId },
+              { $unset: { _luckPending: "" } },
+            );
+            throw new ApiError(409, "COC_LUCK_CLOSED", "战斗检定已经确认或结算，不能燃运。");
+          }
+          if (combat._luckReservation && combat._luckReservation !== op.operationId)
+            throw new ApiError(409, "COC_LUCK_PENDING", "另一次燃运正在处理。");
+          const reserved = await combats.updateOne(
+            {
+              _id: combat._id,
+              version: combat.version,
+              $or: [{ _luckReservation: { $exists: false } }, { _luckReservation: op.operationId }],
+            },
+            { $set: { _luckReservation: op.operationId } },
+          );
+          if (!reserved.matchedCount)
+            throw new ApiError(409, "COC_COMBAT_STALE", "战斗正在更新，请使用原编号重试。");
+        }
+      }
+      for (let tries = 0; tries < 12; tries++) {
+        const c = await cards.findOne({ _id: op.characterId });
+        if (!c) throw new ApiError(404, "COC_CARD", "调查员不存在。");
+        if (c._appliedCocOps?.[op.operationId]) {
+          if (c._appliedCocOps[op.operationId] !== op.fingerprint)
+            throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号冲突。");
+          await flushCardMessages(db, c);
+          break;
+        }
+        if (c.resources.luck < op.amount) {
+          await combats.updateOne(
+            { _id: m.roll.combatId, _luckReservation: op.operationId },
+            { $unset: { _luckReservation: "" } },
+          );
+          await messages.updateOne(
+            { _id: m._id, "_luckPending.operationId": op.operationId },
+            { $unset: { _luckPending: "" } },
+          );
+          throw new ApiError(409, "COC_LUCK_BALANCE", "幸运值不足。");
+        }
+        const notice = {
+          _id: op.operationId,
+          scenarioId: m.scenarioId,
+          userId: op.userId,
+          author: c.profile.name,
+          kind: "system" as const,
+          content: `${c.profile.name} 燃烧了 ${op.amount} 幸运，将「${m.roll.label}」从 ${m.roll.value} 调整为 ${op.roll.value}；此检定不获得成长标记。`,
+          createdAt: op.at,
+          ...(privateChannel
+            ? {
+                _delivery: "whisper",
+                senderId: op.userId,
+                recipientId: m.recipientId,
+                recipientName: m.recipientName,
+                authorRole: m.authorRole,
+              }
+            : {}),
+        };
+        const done = await cards.findOneAndUpdate(
+          {
+            _id: c._id,
+            version: c.version,
+            [`_appliedCocOps.${op.operationId}`]: { $exists: false },
+          },
+          {
+            $inc: { "resources.luck": -op.amount, version: 1 },
+            $set: { [`_appliedCocOps.${op.operationId}`]: op.fingerprint, updatedAt: new Date() },
+            $push: { _pendingMessages: notice as any },
+          },
+          { returnDocument: "after" },
+        );
+        if (done) {
+          await flushCardMessages(db, done);
+          break;
+        }
+        if (tries === 11) throw new ApiError(409, "COC_STALE", "角色正在更新，请用原编号重试。");
+      }
+      if (combatSlot)
+        await combats.updateOne(
+          { _id: m.roll.combatId, _luckReservation: op.operationId },
+          {
+            $set: { ["pending." + combatSlot]: op.roll, updatedAt: new Date() },
+            $inc: { version: 1 },
+            $unset: { _luckReservation: "" },
+          },
+        );
+      await messages.updateOne(
+        { _id: m._id, "_luckPending.operationId": op.operationId },
+        {
+          $set: {
+            roll: op.roll,
+            content: m.content + `（燃运 ${m.roll.value} → ${op.roll.value}）`,
+            updatedAt: new Date(),
+          },
+          $unset: { _luckPending: "" },
+        },
+      );
     }
+    for await (const m of messages.find({ _luckPending: { $exists: true } })) {
+      try {
+        await finish(m);
+      } catch (e) {
+        if (!(e instanceof ApiError && ["COC_LUCK_BALANCE", "COC_LUCK_CLOSED"].includes(e.code)))
+          throw e;
+      }
+    }
+    app.post(prefix + "/rolls/:messageId/luck", async (req) => {
+      const s = await room(req),
+        b = luckSchema.parse(req.body),
+        fingerprint = hash({
+          body: b,
+          userId: req.user.id,
+          scenarioId: s._id,
+          messageId: (req.params as any).messageId,
+        });
+      let m = await messages.findOne({ _id: (req.params as any).messageId, ...visible(s, req) });
+      if (!m || (m.userId ?? m.senderId) !== req.user.id)
+        throw new ApiError(403, "COC_LUCK_OWNER", "只能燃运修改自己投出的本人调查员检定。");
+      if (m.roll?.luck) {
+        if (m.roll.luck.operationId !== b.operationId || m.roll.luck.amount !== b.amount)
+          throw new ApiError(409, "COC_LUCK_USED", "此检定已经燃运。");
+        return { data: messageView(m, s) };
+      }
+      await a.writable(req);
+      const r = m.roll,
+        c = await cards.findOne({ _id: r?.characterId, ownerId: req.user.id });
+      if (
+        !c ||
+        !s.participants.some((p) => p.userId === req.user.id && p.characterId === c._id) ||
+        !["skill", "attribute", "weapon"].includes(r?.kind) ||
+        r.pushed ||
+        r.malfunction ||
+        ["critical", "fumble"].includes(r.level) ||
+        r.value - b.amount < 2
+      )
+        throw new ApiError(
+          409,
+          "COC_LUCK_RULE",
+          "此检定不能燃运；不能改变大成功、大失败、故障、理智、幸运或伤害。",
+        );
+      const roll = {
+        ...r,
+        ...percentileResult(r.value - b.amount, r.target, r.difficulty),
+        label: r.label,
+        luck: { operationId: b.operationId, amount: b.amount, originalValue: r.value },
+        growthEligible: false,
+      };
+      if (m._luckPending && m._luckPending.fingerprint !== fingerprint)
+        throw new ApiError(409, "COC_LUCK_PENDING", "该检定有待完成的燃运请求。");
+      if (!m._luckPending) {
+        m = await messages.findOneAndUpdate(
+          { _id: m._id, _luckPending: { $exists: false }, "roll.luck": { $exists: false } },
+          {
+            $set: {
+              _luckPending: {
+                operationId: b.operationId,
+                fingerprint,
+                characterId: c._id,
+                amount: b.amount,
+                userId: req.user.id,
+                at: new Date(),
+                roll,
+              },
+            },
+          },
+          { returnDocument: "after" },
+        );
+        if (!m) throw new ApiError(409, "COC_LUCK_PENDING", "检定已更新，请刷新。");
+      }
+      await finish(m);
+      return { data: messageView((await messages.findOne({ _id: m._id }))!, s) };
+    });
+  }
 }

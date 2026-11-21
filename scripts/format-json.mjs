@@ -9,7 +9,9 @@ export function formatJson(value) {
         const flat = "[" + v.map((x) => JSON.stringify(x)).join(", ") + "]";
         if (pad.length + prefix.length + flat.length + 1 <= 80) return flat;
       }
-      return "[\n" + v.map((x) => pad + "  " + print(x, indent + 2, "")).join(",\n") + "\n" + pad + "]";
+      return (
+        "[\n" + v.map((x) => pad + "  " + print(x, indent + 2, "")).join(",\n") + "\n" + pad + "]"
+      );
     }
     if (v && typeof v === "object") {
       const keys = Object.keys(v);

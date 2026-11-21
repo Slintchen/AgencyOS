@@ -7,9 +7,7 @@ export const npcInput = z
     name: text(80).min(1),
     description: text(6000).default(""),
     notes: text(12000).default(""),
-    stats: z
-      .partialRecord(z.enum(statKeys), z.number().int().min(0).max(999))
-      .default({}),
+    stats: z.partialRecord(z.enum(statKeys), z.number().int().min(0).max(999)).default({}),
     hp: z.number().int().min(0).max(9999).optional(),
     hpMax: z.number().int().min(0).max(9999).optional(),
     san: z.number().int().min(0).max(99).optional(),
@@ -100,15 +98,10 @@ export function parseNpcText(raw: string) {
     sourceText: raw,
   };
   const warnings: string[] = [];
-  const named = source.match(
-    /(?:姓名|名称|名字|name)\s*[:：]\s*([^\n,，;；]{1,80})/i,
-  );
+  const named = source.match(/(?:姓名|名称|名字|name)\s*[:：]\s*([^\n,，;；]{1,80})/i);
   result.name =
     named?.[1]?.trim() ??
-    (lines[0] &&
-    !/\b(?:STR|CON|SIZ|DEX|POW|INT|HP)\b|力量|体质|体型|技能|武器/i.test(
-      lines[0],
-    )
+    (lines[0] && !/\b(?:STR|CON|SIZ|DEX|POW|INT|HP)\b|力量|体质|体型|技能|武器/i.test(lines[0])
       ? lines[0].split(/[,，]/)[0].slice(0, 80)
       : "");
   for (const [key, names] of Object.entries(aliases)) {
@@ -142,9 +135,7 @@ export function parseNpcText(raw: string) {
     } else if (key === "mp") result.mp = value;
     else result[key] = String(value);
   }
-  const db = source.match(
-    /(?:伤害加值|伤害加成|DB)\s*[:=]?\s*([+\-]?\s*\d+(?:\s*[dD]\s*\d+)?)/i,
-  );
+  const db = source.match(/(?:伤害加值|伤害加成|DB)\s*[:=]?\s*([+\-]?\s*\d+(?:\s*[dD]\s*\d+)?)/i);
   if (db) result.damageBonus = db[1].replace(/\s/g, "");
   const reserved = new Set(
     Object.values(aliases)
@@ -155,9 +146,7 @@ export function parseNpcText(raw: string) {
     const damage = line
       .replace(/伤害加值|伤害加成/g, "DB")
       .match(/(?:伤害|damage)\s*[:=]?\s*([^,，;；\n]+)/i);
-    const percent = [
-      ...line.matchAll(/([^\d%:：,，;；\n]{1,70}?)\s*(\d{1,3})\s*%/g),
-    ];
+    const percent = [...line.matchAll(/([^\d%:：,，;；\n]{1,70}?)\s*(\d{1,3})\s*%/g)];
     if (damage || /^(?:武器|攻击|weapon)\s*[:：]/i.test(line)) {
       const first = percent[0];
       let name = (
@@ -195,9 +184,7 @@ export function parseNpcText(raw: string) {
   if (!result.name) warnings.push("未识别姓名，请补填后保存。");
   if (Object.keys(stats).length === 0)
     warnings.push("未识别属性；允许只填写已知资料，不会自动猜测缺失属性。");
-  warnings.push(
-    "这是解析预览，尚未建立 NPC。请核对属性、技能、武器和伤害；未识别文字保留在原文。",
-  );
+  warnings.push("这是解析预览，尚未建立 NPC。请核对属性、技能、武器和伤害；未识别文字保留在原文。");
   return { draft: result as NpcInput, warnings };
 }
 

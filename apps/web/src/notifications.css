@@ -18,7 +18,9 @@
   border-radius: 6px;
   background: var(--red, #c91d2e);
   color: #fff;
-  box-shadow: 0 14px 32px #5b0a1433, 0 2px 8px #00000029;
+  box-shadow:
+    0 14px 32px #5b0a1433,
+    0 2px 8px #00000029;
   pointer-events: auto;
   animation: agency-toast-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }

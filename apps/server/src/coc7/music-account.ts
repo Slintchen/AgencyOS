@@ -1,11 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
-import {
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-  randomUUID,
-} from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../domain.js";
 
@@ -19,11 +14,7 @@ type Account = {
   reason?: string;
 };
 export type MusicCredential = { cookie: string; revision: string };
-type Request = (
-  path: string,
-  params: Record<string, string>,
-  cookie?: string,
-) => Promise<any>;
+type Request = (path: string, params: Record<string, string>, cookie?: string) => Promise<any>;
 export function musicCookieKey(input: string | undefined) {
   if (!input || !/^[A-Za-z0-9+/]{43}=$/.test(input)) return null;
   const key = Buffer.from(input, "base64");
@@ -31,8 +22,7 @@ export function musicCookieKey(input: string | undefined) {
 }
 export function explicitMusicLoginFailure(answer: any) {
   return (
-    [301, 401].includes(Number(answer?.code)) ||
-    [301, 401].includes(Number(answer?.data?.code))
+    [301, 401].includes(Number(answer?.code)) || [301, 401].includes(Number(answer?.data?.code))
   );
 }
 export function musicCredentialEcho(value: string, cookie: string) {
@@ -51,9 +41,7 @@ export function musicCredentialEcho(value: string, cookie: string) {
       /(?:MUSIC_[UA]|__csrf|NMTID)\s*=/i.test(candidate) ||
       candidate.includes(cookie) ||
       secretValues.some(
-        (v) =>
-          candidate.includes(v) ||
-          (v.length >= 12 && candidate.includes(v.slice(0, 12))),
+        (v) => candidate.includes(v) || (v.length >= 12 && candidate.includes(v.slice(0, 12))),
       ),
   );
 }
@@ -68,21 +56,14 @@ export async function registerMusicAccounts(
   },
 ) {
   const accounts = db.collection<Account>("coc7MusicAccounts"),
-    key = musicCookieKey(
-      options.cookieKey ?? process.env.COC7_MUSIC_COOKIE_KEY,
-    ),
+    key = musicCookieKey(options.cookieKey ?? process.env.COC7_MUSIC_COOKIE_KEY),
     configured = options.providerConfigured && !!key;
   const missingReason = !options.providerConfigured
-    ? (options.providerUnavailableReason ??
-      "服务端尚未配置网易云开源音乐服务。")
+    ? (options.providerUnavailableReason ?? "服务端尚未配置网易云开源音乐服务。")
     : "服务端尚未配置音乐登录加密密钥。";
   const keeper = (req: FastifyRequest) => {
     if (req.user.role !== "gm")
-      throw new ApiError(
-        403,
-        "COC_KEEPER",
-        "只有守密人可以管理自己的网易云登录。",
-      );
+      throw new ApiError(403, "COC_KEEPER", "只有守密人可以管理自己的网易云登录。");
     return req.user.id;
   };
   const load = (owner: string) => accounts.findOne({ _id: owner });
@@ -107,11 +88,7 @@ export async function registerMusicAccounts(
   }
   function decrypt(a: Account) {
     const data = a.encrypted!,
-      decipher = createDecipheriv(
-        "aes-256-gcm",
-        key!,
-        Buffer.from(data.iv, "base64"),
-      );
+      decipher = createDecipheriv("aes-256-gcm", key!, Buffer.from(data.iv, "base64"));
     decipher.setAAD(Buffer.from(a._id));
     decipher.setAuthTag(Buffer.from(data.tag, "base64"));
     return Buffer.concat([
@@ -139,22 +116,14 @@ export async function registerMusicAccounts(
       explicitMusicLoginFailure(answer) ||
       (data?.code === 200 && (!data.profile || !data.account))
     )
-      throw new ApiError(
-        401,
-        "COC_MUSIC_LOGIN_EXPIRED",
-        "网易云Cookie无效或已过期，请重新登录。",
-      );
+      throw new ApiError(401, "COC_MUSIC_LOGIN_EXPIRED", "网易云Cookie无效或已过期，请重新登录。");
     if (
       data?.code !== 200 ||
       !data.profile ||
       !data.account ||
       !(data.profile.userId || data.account.id)
     )
-      throw new ApiError(
-        503,
-        "COC_MUSIC_PROVIDER",
-        "暂时无法验证网易云登录，请稍后重试。",
-      );
+      throw new ApiError(503, "COC_MUSIC_PROVIDER", "暂时无法验证网易云登录，请稍后重试。");
     const rawNickname = String(data.profile.nickname || "网易云账号");
     const nickname = musicCredentialEcho(rawNickname, cookie)
       ? "网易云账号"
@@ -172,17 +141,10 @@ export async function registerMusicAccounts(
     try {
       cookie = decrypt(stored);
     } catch {
-      await invalidate(
-        owner,
-        stored.revision,
-        "登录信息无法读取，请重新登录网易云。",
-      );
+      await invalidate(owner, stored.revision, "登录信息无法读取，请重新登录网易云。");
       return null;
     }
-    if (
-      !stored.checkedAt ||
-      Date.now() - stored.checkedAt.getTime() > 5 * 60 * 1000
-    ) {
+    if (!stored.checkedAt || Date.now() - stored.checkedAt.getTime() > 5 * 60 * 1000) {
       try {
         const identity = await validate(cookie);
         const result = await accounts.updateOne(
@@ -193,11 +155,7 @@ export async function registerMusicAccounts(
           },
         );
         if (!result.matchedCount)
-          throw new ApiError(
-            409,
-            "COC_MUSIC_ACCOUNT_CHANGED",
-            "网易云登录已变化，请重试。",
-          );
+          throw new ApiError(409, "COC_MUSIC_ACCOUNT_CHANGED", "网易云登录已变化，请重试。");
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           await invalidate(owner, stored.revision);
@@ -212,10 +170,8 @@ export async function registerMusicAccounts(
     }
     return { cookie, revision: stored.revision };
   }
-  const revision = async (owner: string) =>
-    (await load(owner))?.revision ?? "anonymous";
-  const current = async (owner: string, expected: string) =>
-    (await revision(owner)) === expected;
+  const revision = async (owner: string) => (await load(owner))?.revision ?? "anonymous";
+  const current = async (owner: string, expected: string) => (await revision(owner)) === expected;
   function status(a: Account | null, reason?: string) {
     return {
       configured,
@@ -245,10 +201,7 @@ export async function registerMusicAccounts(
     } catch (error) {
       if (error instanceof ApiError && error.status === 503)
         reason = "音乐服务暂时不可用，已保留登录信息。";
-      else if (!(
-        error instanceof ApiError && [401, 409].includes(error.status)
-      ))
-        throw error;
+      else if (!(error instanceof ApiError && [401, 409].includes(error.status))) throw error;
     }
     return { data: status(await load(owner), reason) };
   });
@@ -257,8 +210,7 @@ export async function registerMusicAccounts(
     { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
     async (req) => {
       const owner = keeper(req);
-      if (!configured)
-        throw new ApiError(503, "COC_MUSIC_LOGIN_CONFIG", missingReason);
+      if (!configured) throw new ApiError(503, "COC_MUSIC_LOGIN_CONFIG", missingReason);
       const b = z
           .object({
             cookie: z
@@ -268,8 +220,7 @@ export async function registerMusicAccounts(
               .max(16000)
               .refine(
                 (v) =>
-                  !/[\x00-\x1f\x7f]/.test(v) &&
-                  /^[^=;\s]+=[^;]*(?:;\s*[^=;\s]+=[^;]*)*;?$/.test(v),
+                  !/[\x00-\x1f\x7f]/.test(v) && /^[^=;\s]+=[^;]*(?:;\s*[^=;\s]+=[^;]*)*;?$/.test(v),
                 "请输入浏览器中的完整Cookie字符串",
               ),
           })

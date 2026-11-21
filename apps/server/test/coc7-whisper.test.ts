@@ -14,12 +14,7 @@ test(
       dbName,
       logger: false,
     });
-    const req = (
-      method: string,
-      path: string,
-      token?: string,
-      payload?: unknown,
-    ) =>
+    const req = (method: string, path: string, token?: string, payload?: unknown) =>
       ctx.app.inject({
         method: method as any,
         url: "/api/v1" + path,
@@ -67,10 +62,7 @@ test(
         );
       const cards = [];
       for (let i = 0; i < 3; i++) {
-        const batch = data(
-          await req("POST", "/coc7/generation-batches", people[i].token),
-          201,
-        );
+        const batch = data(await req("POST", "/coc7/generation-batches", people[i].token), 201);
         cards.push(
           data(
             await req("POST", "/coc7/characters", people[i].token, {
@@ -90,10 +82,7 @@ test(
           201,
         ),
         path = "/coc7/scenarios/" + s.id;
-      assert.equal(
-        (await req("GET", path + "/whispers/peers", gm.token)).statusCode,
-        409,
-      );
+      assert.equal((await req("GET", path + "/whispers/peers", gm.token)).statusCode, 409);
       for (let i = 0; i < 3; i++) {
         data(
           await req("POST", path + "/join", people[i].token, {
@@ -109,35 +98,22 @@ test(
         );
       }
       data(await req("POST", path + "/start", gm.token));
-      const peers = data(
-        await req("GET", path + "/whispers/peers", people[0].token),
-      );
+      const peers = data(await req("GET", path + "/whispers/peers", people[0].token));
       assert.equal(peers.length, 3);
-      assert.ok(
-        peers.some((p: any) => p.userId === gm.user.id && p.role === "gm"),
-      );
+      assert.ok(peers.some((p: any) => p.userId === gm.user.id && p.role === "gm"));
       assert.equal(
         peers.some((p: any) => p.userId === people[0].user.id),
         false,
       );
       const thread = (peer: any) => path + "/whispers/" + peer.user.id;
+      assert.equal((await req("GET", path + "/whispers/peers", people[3].token)).statusCode, 403);
+      assert.equal((await req("GET", path + "/whispers/peers", other.token)).statusCode, 403);
       assert.equal(
-        (await req("GET", path + "/whispers/peers", people[3].token))
-          .statusCode,
-        403,
-      );
-      assert.equal(
-        (await req("GET", path + "/whispers/peers", other.token)).statusCode,
-        403,
-      );
-      assert.equal(
-        (await req("GET", thread(people[0]) + "/messages", people[0].token))
-          .statusCode,
+        (await req("GET", thread(people[0]) + "/messages", people[0].token)).statusCode,
         404,
       );
       assert.equal(
-        (await req("GET", thread(people[3]) + "/messages", people[0].token))
-          .statusCode,
+        (await req("GET", thread(people[3]) + "/messages", people[0].token)).statusCode,
         404,
       );
       const operationId = randomUUID(),
@@ -149,9 +125,7 @@ test(
       const ab = data(concurrent[0], 201);
       assert.deepEqual(data(concurrent[1], 201), ab);
       assert.equal(
-        await ctx.db
-          .collection("coc7Whispers")
-          .countDocuments({ _id: operationId } as any),
+        await ctx.db.collection("coc7Whispers").countDocuments({ _id: operationId } as any),
         1,
       );
       assert.equal(ab.authorRole, "player");
@@ -167,14 +141,7 @@ test(
         409,
       );
       assert.equal(
-        (
-          await req(
-            "POST",
-            thread(people[2]) + "/messages",
-            people[0].token,
-            body,
-          )
-        ).statusCode,
+        (await req("POST", thread(people[2]) + "/messages", people[0].token, body)).statusCode,
         409,
       );
       data(
@@ -213,10 +180,7 @@ test(
       const rolled = data(rolls[0], 201);
       assert.deepEqual(data(rolls[1], 201), rolled);
       assert.equal(rolled.roll.characterId, cards[0].id);
-      assert.equal(
-        rolled.roll.target,
-        cards[0].skills.find((x: any) => x.id === "right-34").value,
-      );
+      assert.equal(rolled.roll.target, cards[0].skills.find((x: any) => x.id === "right-34").value);
       assert.equal(rolled.roll.purpose, "PRIVATE_DICE");
       assert.equal(
         (
@@ -240,35 +204,28 @@ test(
         ).statusCode,
         400,
       );
-      const bThread = data(
-        await req("GET", thread(people[0]) + "/messages", people[1].token),
-      );
+      const bThread = data(await req("GET", thread(people[0]) + "/messages", people[1].token));
       assert.equal(bThread.items.length, 2);
       assert.deepEqual(
-        data(
-          await req("GET", thread(people[0]) + "/messages", gm.token),
-        ).items.map((m: any) => m.content),
+        data(await req("GET", thread(people[0]) + "/messages", gm.token)).items.map(
+          (m: any) => m.content,
+        ),
         ["PRIVATE_AK"],
       );
       assert.deepEqual(
-        data(
-          await req("GET", thread(people[1]) + "/messages", people[2].token),
-        ).items.map((m: any) => m.content),
+        data(await req("GET", thread(people[1]) + "/messages", people[2].token)).items.map(
+          (m: any) => m.content,
+        ),
         ["PRIVATE_BC"],
       );
       assert.equal(
-        (
-          await req(
-            "GET",
-            thread(people[0]) + "/messages?before=" + rolled.id,
-            gm.token,
-          )
-        ).statusCode,
+        (await req("GET", thread(people[0]) + "/messages?before=" + rolled.id, gm.token))
+          .statusCode,
         400,
       );
-      let unread = data(
-        await req("GET", path + "/whispers/peers", people[1].token),
-      ).find((p: any) => p.userId === people[0].user.id).unread;
+      let unread = data(await req("GET", path + "/whispers/peers", people[1].token)).find(
+        (p: any) => p.userId === people[0].user.id,
+      ).unread;
       assert.equal(unread, 2);
       data(
         await req("POST", thread(people[0]) + "/read", people[1].token, {
@@ -280,9 +237,9 @@ test(
           messageId: ab.id,
         }),
       );
-      unread = data(
-        await req("GET", path + "/whispers/peers", people[1].token),
-      ).find((p: any) => p.userId === people[0].user.id).unread;
+      unread = data(await req("GET", path + "/whispers/peers", people[1].token)).find(
+        (p: any) => p.userId === people[0].user.id,
+      ).unread;
       assert.equal(unread, 0);
       assert.equal(
         (
@@ -350,10 +307,7 @@ test(
         );
       }
       assert.equal((await image(gm.token, "bubble")).presentation, "bubble");
-      assert.equal(
-        (await image(people[0].token, "narration")).presentation,
-        "bubble",
-      );
+      assert.equal((await image(people[0].token, "narration")).presentation, "bubble");
       data(
         await req("PATCH", "/coc7/characters/" + cards[1].id, gm.token, {
           version: cards[1].version,
@@ -379,24 +333,16 @@ test(
         createdAt: new Date(),
       });
       assert.equal(
-        (await req("GET", path + "/images/" + secretId, people[0].token))
-          .statusCode,
+        (await req("GET", path + "/images/" + secretId, people[0].token)).statusCode,
         404,
       );
       assert.equal(
-        (await req("GET", path + "/messages?before=" + ab.id, people[0].token))
-          .statusCode,
+        (await req("GET", path + "/messages?before=" + ab.id, people[0].token)).statusCode,
         400,
       );
-      assert.equal(
-        (await req("GET", path + "/images/" + ab.id, people[0].token))
-          .statusCode,
-        404,
-      );
+      assert.equal((await req("GET", path + "/images/" + ab.id, people[0].token)).statusCode, 404);
       for (const person of [gm, ...people.slice(0, 3)]) {
-        const publicList = data(
-          await req("GET", path + "/messages", person.token),
-        );
+        const publicList = data(await req("GET", path + "/messages", person.token));
         assert.equal(
           publicList.items.some((m: any) => m.content.startsWith("PRIVATE_")),
           false,
@@ -408,9 +354,7 @@ test(
       }
       data(await req("POST", path + "/end", gm.token));
       const exports = await Promise.all(
-        [gm, ...people.slice(0, 3)].map((p) =>
-          req("GET", path + "/export", p.token),
-        ),
+        [gm, ...people.slice(0, 3)].map((p) => req("GET", path + "/export", p.token)),
       );
       for (const word of [
         "PRIVATE_AB",
@@ -431,10 +375,7 @@ test(
       assert.doesNotMatch(exports[2].body, /PRIVATE_AK|PRIVATE_CK|NPC_SECRET/);
       assert.match(exports[3].body, /PRIVATE_BC/);
       assert.match(exports[3].body, /PRIVATE_CK/);
-      assert.doesNotMatch(
-        exports[3].body,
-        /PRIVATE_AB|PRIVATE_AK|PRIVATE_DICE|NPC_SECRET/,
-      );
+      assert.doesNotMatch(exports[3].body, /PRIVATE_AB|PRIVATE_AK|PRIVATE_DICE|NPC_SECRET/);
       assert.equal(
         (
           await req("POST", thread(people[1]) + "/messages", people[0].token, {
@@ -454,14 +395,10 @@ test(
         409,
       );
       assert.equal(
-        data(await req("GET", thread(people[1]) + "/messages", people[0].token))
-          .items.length,
+        data(await req("GET", thread(people[1]) + "/messages", people[0].token)).items.length,
         2,
       );
-      assert.equal(
-        (await req("GET", path + "/export", people[3].token)).statusCode,
-        403,
-      );
+      assert.equal((await req("GET", path + "/export", people[3].token)).statusCode, 403);
       const history = Array.from({ length: 103 }, (_, i) => ({
         _id: randomUUID(),
         scenarioId: s.id,
@@ -476,9 +413,7 @@ test(
         requestHash: "history",
       }));
       await ctx.db.collection<any>("coc7Whispers").insertMany(history);
-      const latest = data(
-        await req("GET", thread(people[1]) + "/messages", people[0].token),
-      );
+      const latest = data(await req("GET", thread(people[1]) + "/messages", people[0].token));
       assert.equal(latest.hasMore, true);
       assert.equal(latest.items.length, 100);
       const older = data(
@@ -490,10 +425,7 @@ test(
       );
       assert.equal(older.items.length, 5);
       assert.equal(older.hasMore, false);
-      assert.equal(
-        new Set([...older.items, ...latest.items].map((m: any) => m.id)).size,
-        105,
-      );
+      assert.equal(new Set([...older.items, ...latest.items].map((m: any) => m.id)).size, 105);
       await ctx.app.close();
       ctx = await buildApp({
         mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
@@ -501,20 +433,11 @@ test(
         logger: false,
       });
       assert.equal(
-        data(await req("GET", thread(people[1]) + "/messages", people[0].token))
-          .items.length,
+        data(await req("GET", thread(people[1]) + "/messages", people[0].token)).items.length,
         100,
       );
       assert.equal(
-        data(
-          await req(
-            "POST",
-            thread(people[1]) + "/messages",
-            people[0].token,
-            body,
-          ),
-          201,
-        ).id,
+        data(await req("POST", thread(people[1]) + "/messages", people[0].token, body), 201).id,
         ab.id,
       );
       // Export limits must be explicit and cannot silently imply a full transcript.
@@ -528,10 +451,7 @@ test(
         createdAt: new Date(Date.now() + 1000 + i),
       }));
       await ctx.db.collection<any>("coc7Messages").insertMany(rows);
-      assert.match(
-        (await req("GET", path + "/export", gm.token)).body,
-        /导出已截断/,
-      );
+      assert.match((await req("GET", path + "/export", gm.token)).body, /导出已截断/);
     } finally {
       await ctx.db.dropDatabase();
       await ctx.app.close();
