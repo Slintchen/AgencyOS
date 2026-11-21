@@ -18,7 +18,19 @@ sources/coc7-core-v1.2.1/book.md
 sources/coc7-core-v1.2.1/*.png
 
 # Local AI-assistant instructions, planning notes and user reference material (not published)
-AGENTS.md
-CLAUDE.md
+# Match singular/plural names and casing on every development platform.
+[Aa][Gg][Ee][Nn][Tt].[Mm][Dd]
+[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
+[Aa][Gg][Ee][Nn][Tt][Ss].local.[Mm][Dd]
+[Cc][Ll][Aa][Uu][Dd][Ee].[Mm][Dd]
+[Cc][Ll][Aa][Uu][Dd][Ee].local.[Mm][Dd]
+[Mm][Ee][Mm][Oo][Rr][Yy].[Mm][Dd]
+.codex/
+.claude/
+.agents/
+.memory/
 plans/
 参考图/
+
+# Local HarmonyOS build cache (the platform itself has no HarmonyOS workspace).
+.hvigor/
