@@ -1,0 +1,29 @@
+# Dependencies, build output and local runtime data
+node_modules
+dist
+var
+.runtime
+.tools
+package-lock.json
+
+# Generated or third-party material, kept byte-for-byte
+contracts
+knowledge-base
+sources
+apps/web/public
+
+# Not part of the TypeScript workspace
+apps/windows
+apps/desktop
+examples/powershell
+
+# Prose and config formats are edited by hand
+*.md
+*.yml
+*.yaml
+*.html
+
+# Local-only notes
+plans
+参考图
+AGENTS.md

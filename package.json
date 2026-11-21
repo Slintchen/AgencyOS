@@ -26,6 +26,9 @@
     "dev:web": "npm run dev --workspace @triangle-agency/web",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspace @triangle/server && npm run build --workspace @triangle-agency/web",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "npm run test --workspace @triangle/server",
     "create-gm": "node --env-file-if-exists=.env --import tsx apps/server/src/create-gm.ts",
     "start:server": "node --env-file-if-exists=.env apps/server/dist/index.js",
@@ -41,7 +44,13 @@
     "api:check": "npm run build --workspace @triangle/server && node scripts/export-contract.mjs --check"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "ajv": "^8.20.0",
-    "ajv-formats": "^3.0.1"
+    "ajv-formats": "^3.0.1",
+    "eslint": "10.15.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript-eslint": "8.73.0"
   }
 }
