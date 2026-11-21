@@ -85,12 +85,16 @@ NPC image OCR uses installed Windows language models. It is optional and returns
 ## Build, test and change safely
 
 ```powershell
+npm run format:check
+npm run lint
 npm run typecheck
 npm run build
 npm test
 npm run kb:validate
 git diff --check
 ```
+
+Prettier owns formatting: run `npm run format` before committing. `npm run lint` runs ESLint; CI checks both. Formatting-only commits are listed in `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so `git blame` skips them locally.
 
 Tests need MongoDB; they create unique disposable databases and clean up those databases. Use a dedicated test instance if desired. Do not replace integration tests with an in-memory production store. Relevant suites are under `apps/server/test/`; the dated [CoC verification](coc7-verification.md) records manual checks.
 

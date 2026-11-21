@@ -85,12 +85,16 @@ NPC图片OCR依赖Windows已安装语言模型，是可选能力；不可用时�
 ## 构建、测试与修改流程
 
 ```powershell
+npm run format:check
+npm run lint
 npm run typecheck
 npm run build
 npm test
 npm run kb:validate
 git diff --check
 ```
+
+代码格式由 Prettier 统一，提交前运行 `npm run format` 自动排版；`npm run lint` 用 ESLint 检查，CI 会同时检查这两项。纯排版的提交记在 `.git-blame-ignore-revs` 里，本地执行 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 后，`git blame` 会跳过它们。
 
 测试需要MongoDB，会创建并清理唯一命名的临时测试库，可另配专用实例。不能用内存存储代替生产数据库。测试位于 `apps/server/test/`，人工检查见有日期的[CoC验收记录](coc7-verification.md)。
 
