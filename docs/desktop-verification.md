@@ -13,15 +13,4 @@ Date / 日期: 2026-11-15. This records implementation checks, not rulebook chan
 
 中文版：已实测 Windows 原生客户端的双模式入口、公开协议发现、玩家登录 CoC 工作台、本地图片选择与外观保存。官方桌面壳无数据库连接或私有业务通道。完整服务端回归启用实际返回校验；独立 PowerShell 客户端通过两套规则的建卡至结团流程及 30 项 JSON 返回操作检查，并实际读取文本／JSON 导出。只使用隔离本机库，测试账号不会进入线上游戏。首版未签名，本轮只验证 Windows，不包含自动更新或离线跑团。
 
-Reproduce / 复现:
-
-```powershell
-npm ci
-npm run db:start
-npm run build
-npm run test:contract
-npm run api:check
-npm run verify:independent-client
-npm run test --workspace @triangle-agency/desktop
-npm run desktop:package
-```
+[Archived Electron source](https://github.com/Slintchen/triangle-agency-platform/tree/8f689c7/apps/desktop).

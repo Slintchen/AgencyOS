@@ -4,9 +4,33 @@ import { hashPassword } from "../apps/server/dist/domain.js";
 import { openapi } from "../apps/server/dist/openapi.js";
 import { randomUUID, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import Ajv from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import assert from "node:assert/strict";
+
+const native = process.argv.includes("--csharp");
+const platform = process.cwd();
+const nativeProject = "tests/TriangleAgency.Client.Tests/TriangleAgency.Client.Tests.csproj";
+let clientRoot = platform;
+if (native) {
+  assert.ok(
+    process.env.AGENCY_WINUI_ROOT,
+    "Set AGENCY_WINUI_ROOT to the independent WinUI checkout",
+  );
+  clientRoot = resolve(process.env.AGENCY_WINUI_ROOT);
+  assert.ok(existsSync(resolve(clientRoot, nativeProject)), "WinUI test project not found");
+}
+const localDotnet = resolve(
+  ".tools/dotnet",
+  process.platform === "win32" ? "dotnet.exe" : "dotnet",
+);
+const cli = native
+  ? (process.env.DOTNET_EXE ?? (existsSync(localDotnet) ? localDotnet : "dotnet"))
+  : process.platform === "win32"
+    ? "pwsh.exe"
+    : "pwsh";
 const dbName = "triangle_contract_" + randomUUID().replaceAll("-", "");
 const ctx = await buildApp({
   mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
@@ -62,24 +86,11 @@ try {
     createdAt: new Date(),
   });
   const address = await ctx.app.listen({ port: 0, host: "127.0.0.1" });
-  const native = process.argv.includes("--csharp");
-  const cli = native
-    ? (process.env.DOTNET_EXE ?? "dotnet")
-    : process.platform === "win32"
-      ? "pwsh.exe"
-      : "pwsh";
   const argv = native
-    ? [
-        "run",
-        "--project",
-        "apps/windows/tests/TriangleAgency.Client.Tests",
-        "--no-launch-profile",
-        "--",
-        "--workflow",
-      ]
+    ? ["run", "--project", nativeProject, "--no-launch-profile", "--", "--workflow"]
     : ["-NoProfile", "-File", "examples/powershell/workflow.ps1"];
   const child = spawn(cli, argv, {
-    cwd: process.cwd(),
+    cwd: clientRoot,
     windowsHide: true,
     env: {
       ...process.env,
@@ -103,8 +114,7 @@ try {
   const code = await new Promise((resolve, reject) => {
     child.on("error", reject);
     child.on("close", resolve);
-  });
-  clearTimeout(timer);
+  }).finally(() => clearTimeout(timer));
   if (output) console.log(output.trim());
   if (errors) console.error(errors.trim());
   assert.equal(code, 0, "Independent client failed");
@@ -118,6 +128,9 @@ try {
     }),
   );
 } finally {
-  await ctx.db.dropDatabase();
-  await ctx.app.close();
+  try {
+    await ctx.db.dropDatabase();
+  } finally {
+    await ctx.app.close();
+  }
 }

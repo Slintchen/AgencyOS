@@ -1,4 +1,3 @@
-import { SERVER_ORIGIN } from "./api";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -118,7 +117,7 @@ export function FieldRoom() {
     setCursor(null);
     historyStarted.current = false;
     void history();
-    const socket = io(SERVER_ORIGIN, { auth: { token: getToken() } });
+    const socket = io({ auth: { token: getToken() } });
     socket.on("connect", () => {
       socket.emit("room:join", { roomId: id }, (result: any) => {
         setConnected(result.ok);

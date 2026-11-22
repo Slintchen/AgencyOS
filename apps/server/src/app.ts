@@ -129,7 +129,6 @@ export async function buildApp(options: AppOptions = {}) {
     .split(",")
     .map((v) => v.trim())
     .filter(Boolean);
-  origins.push("agency://app");
   await app.register(cors, {
     origin: origins,
     credentials: false,

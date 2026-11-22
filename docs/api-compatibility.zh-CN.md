@@ -40,4 +40,4 @@ CoC 当前用 REST 轮询，不接收 TA 事件。活跃时约 4～5 秒取消�
 2. `npm run test:contract` 在全部回归测试中校验真实 JSON 返回及权限投影；导出和图片字节另有测试。
 3. `npm run verify:independent-client` 使用独立 **PowerShell 7／.NET HTTP 实现**，在隔离库跑通两套规则。Node 只准备服务器与临时 GM，不执行客户端业务步骤。
 4. `npm run api:export` 生成快照，按兼容约定审核差异、更新[变更日志](api-changelog.zh-CN.md)并提交；CI 必须通过 `npm run api:check`。
-5. 新业务先有第三方可用的公开接口，再由官方客户端依赖；不能用本地平台服务代替公开业务接口。`npm run verify:csharp-client` 额外验证原生 Core 的完整业务与真实 Socket.IO，使用隔离测试库。
+5. 新业务先有第三方可用的公开接口，再由官方客户端依赖；不能用本地平台服务代替公开业务接口。使用独立客户端副本的 `npm run verify:csharp-client` 额外验证原生 Core 的完整业务与真实 Socket.IO，使用隔离测试库。

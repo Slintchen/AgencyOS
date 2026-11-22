@@ -60,7 +60,7 @@ Geometry tests cover five scaling factors and a missing monitor mathematically. 
 4. Reopen remembered-session snapshots offline; confirm no game writes, expiry hides stale data, and logout removes credentials, both module drafts and account snapshots. Closing the program retains drafts; logging out removes them.
 5. Record physical Win10/dual-monitor/DPI/visual/accessibility/endurance acceptance separately. Do not replace missing measurements with target values.
 
-See [client guide](../apps/windows/README.md) for local storage, diagnostic privacy and commands. Build archives are ignored by Git; source and these records are versioned.
+See [client guide](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) for local storage, diagnostic privacy and commands. Build archives are ignored by Git; source and these records are versioned.
 
 ## Portable artifact
 

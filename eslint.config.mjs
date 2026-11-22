@@ -15,8 +15,6 @@ export default tseslint.config(
       "contracts/**",
       "knowledge-base/**",
       "sources/**",
-      "apps/windows/**",
-      "apps/desktop/**",
       "apps/web/public/**",
       "plans/**",
     ],

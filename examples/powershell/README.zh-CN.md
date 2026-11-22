@@ -22,6 +22,6 @@ try {
 
 `workflow.ps1` 会真实执行两套规则的玩家／GM 流程，包括自定义武器、审卡、掷骰、私聊、导出，**会创建数据**。推荐运行 `npm run verify:independent-client`，自动准备随机命名的隔离数据库、服务和临时账号，结束后仅删除本次测试库，不访问线上服务器。手动连接自备隔离服务时，设置 `AGENCY_API_BASE`、`AGENCY_GM_EMAIL`、`AGENCY_GM_PASSWORD`、`AGENCY_PLAYER_EMAIL`、`AGENCY_PLAYER_PASSWORD`；玩家邮箱必须尚未注册。不要把凭据放进参数或提交仓库。
 
-流程不导入 `apps/web`、`apps/desktop` 或 JS 示例。Node 只负责测试夹具的服务启动和服务端创建 GM；登录、建卡、报名、聊天、掷骰、结束等业务全由 PowerShell 经 HTTP 完成。消息通过接收方读取并检查，文本与 JSON 导出也实际验证。单独使用 `AgencyClient.ps1` 不需要 Node。
+流程不导入 `apps/web` 或 JS 示例。Node 只负责测试夹具的服务启动和服务端创建 GM；登录、建卡、报名、聊天、掷骰、结束等业务全由 PowerShell 经 HTTP 完成。消息通过接收方读取并检查，文本与 JSON 导出也实际验证。单独使用 `AgencyClient.ps1` 不需要 Node。
 
 原创示例遵循 GPL-3.0-or-later；使用公开协议并不要求采用本示例代码。

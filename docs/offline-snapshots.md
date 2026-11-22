@@ -17,4 +17,4 @@ Expiry is the earlier of **24 hours** or the authenticating session's expiry. Ca
 
 Ordinary CoC endpoints retain `private, no-store`; this explicit endpoint is the permission to store the limited export. It does not authorize persisting any other response. Third-party clients should implement the same restrictions. Local storage is under the device user's control; server logout cannot remotely erase copies made by a noncompliant external client.
 
-Verification: `npm run test:contract`, `npm run desktop:test`, `npm run verify:csharp-client`. The latter calls both module snapshots through independent C# and checks real server responses against the public schema. [Implementation status](windows-client-status.md).
+The platform validates snapshots with `npm run test:contract`. Set `AGENCY_WINUI_ROOT` as described in the [native client guide](desktop.md), then run `npm run verify:csharp-client` to call both modules' snapshot endpoints from the standalone WinUI checkout and check the actual responses against the public schema.

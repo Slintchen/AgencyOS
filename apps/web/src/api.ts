@@ -1,5 +1,4 @@
-export const SERVER_ORIGIN = window.agencyDesktop?.config.server;
-export const API = (SERVER_ORIGIN ?? "") + "/api/v1";
+export const API = "/api/v1";
 const TOKEN_KEY = "triangle.agency.session";
 export function getToken() {
   return sessionStorage.getItem(TOKEN_KEY);

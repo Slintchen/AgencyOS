@@ -2,14 +2,15 @@
 
 [English](desktop.md) | **简体中文**
 
-当前维护入口为 **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**，其根目录 README 提供不依赖平台源码的构建／测试／打包命令。本仓库的 `apps/windows` 是迁移期兼容验证快照。
+[独立 WinUI 仓库](https://github.com/Slintchen/triangle-agency-client-winui)负责构建、Core 测试、免安装打包和 Windows CI。当前使用命令、环境要求和支持的 Windows 版本见[中文 README](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md)。客户端与第三方应用使用同一份[公开契约](api-compatibility.zh-CN.md)。
 
-官方项目客户端现采用 **C# / WinUI 3**。用户于 2026-11-15 因内存占用反馈停止推进 Electron 原型。
+联调平台变更时，先在独立目录检出要验证的 WinUI 版本。启动本机测试 MongoDB，准备 .NET SDK 10.0.404，然后在平台根目录运行：
 
-[构建、运行、打包及当前限制](../apps/windows/README.zh-CN.md) · [实施状态](windows-client-status.md)
+```powershell
+$env:AGENCY_WINUI_ROOT = "C:\path\to\triangle-agency-client-winui"
+npm run verify:csharp-client
+```
 
-仓库根目录执行 `npm run desktop:test`、`npm run desktop`、`npm run desktop:package`。需要 Windows 与 .NET 10 SDK。免安装输出在 `dist/windows/AgencyOS/`，保留完整目录后运行 `AgencyOS.exe`。
+验证脚本会启动隔离 API，让独立客户端经 HTTP 和 Socket.IO 跑业务流程，按公开契约校验实际 JSON 响应，最后清理临时库。平台 CI 逐次运行 PowerShell 独立客户端验证。两个仓库均为私有，原生联调作为单独检查运行。
 
-当前是首轮原生实现，P0 仍有待验收项目，尚未覆盖 Web 全部功能。Windows 11 主验、Windows 10 21H2 尽力兼容，P1 后续。允许可关闭的系统材质效果，正文保留实色底。全部业务与第三方使用同一公开接口。
-
-[Electron 旧说明](desktop-electron-archive.zh-CN.md)仅作历史留档，其中 Electron 命令不再代表正式构建流程。
+[WinUI 历史验收](windows-client-p0-acceptance.zh-CN.md) · [Electron 原型存档](desktop-electron-archive.zh-CN.md)

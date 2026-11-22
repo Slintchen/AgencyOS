@@ -1,4 +1,3 @@
-import { SERVER_ORIGIN } from "./api";
 import { useEffect } from "react";
 import { io } from "socket.io-client";
 import { getToken } from "./api";
@@ -8,7 +7,7 @@ export function useMissionUpdates(reload: () => Promise<void>) {
   useEffect(() => {
     const token = getToken();
     if (!token) return;
-    const socket = io(SERVER_ORIGIN, { auth: { token } });
+    const socket = io({ auth: { token } });
     const refresh = () => {
       void reload();
     };

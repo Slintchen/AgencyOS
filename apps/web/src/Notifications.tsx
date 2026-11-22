@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
 import { Mail, Megaphone, X } from "lucide-react";
-import { SERVER_ORIGIN, api, getToken, post } from "./api";
+import { api, getToken, post } from "./api";
 import { useAuth } from "./Auth";
 import "./notifications.css";
 
@@ -164,7 +164,7 @@ export function NotificationToasts() {
   useEffect(() => {
     const token = getToken();
     if (!token) return;
-    const socket = io(SERVER_ORIGIN, { auth: { token } });
+    const socket = io({ auth: { token } });
     socket.on("connect", () => void fetchPending());
     socket.on("notification:created", (n: AgencyNotification) => enqueueRef.current([n]));
     socket.on("connect_error", (error) => {

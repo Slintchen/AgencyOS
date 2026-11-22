@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## Electron prototype retirement
+
+The API no longer automatically allows the Electron-specific browser origin `agency://app`. Web calls the same origin, and the standalone WinUI client uses the public HTTP and Socket.IO contracts.
+
 ## 1.4.0 — 2026-11-20 — Mail and announcement notifications (additive)
 
 - New capability `notifications.feed-v1`. Each new mail creates one notification per recipient, and each new announcement one per user who had an account when it was published. The sender or author is never notified. Replaying a send or publish with the same operationId does not create duplicates.

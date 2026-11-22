@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## Electron 原型退役
+
+移除默认允许的 Electron 专用浏览器来源 `agency://app`。公开 HTTP 和 Socket.IO 契约不变。Web 使用同源请求，独立 WinUI 通过公开接口接入。
+
 ## 1.4.0 — 2026-11-20 — 新邮件与公告通知（兼容新增）
 
 - 新能力 `notifications.feed-v1`：新邮件为每位收件人、新公告为发布时已有账号的每位用户生成一条通知，发件人或发布者本人除外。以相同 operationId 重试发送或发布时，不会重复生成通知。

@@ -96,6 +96,8 @@ git diff --check
 
 代码格式由 Prettier 统一，提交前运行 `npm run format` 自动排版；`npm run lint` 用 ESLint 检查，CI 会同时检查这两项。纯排版的提交记在 `.git-blame-ignore-revs` 里，本地执行 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 后，`git blame` 会跳过它们。
 
+日常知识库校验读取已提交的来源快照。更新上游时，在 `sources/triangle-agency-zh` 准备独立的上游 Git 工作目录，从固定提交执行 `node scripts/kb.mjs build` 并人工复核摘要。
+
 测试需要MongoDB，会创建并清理唯一命名的临时测试库，可另配专用实例。不能用内存存储代替生产数据库。测试位于 `apps/server/test/`，人工检查见有日期的[CoC验收记录](coc7-verification.md)。
 
 新增功能时先找所属模块，再实现服务端校验与权限、客户端交互、接口与生命周期文档。状态修改应覆盖越权、旧版本、重试和重启恢复；检查玩家与GM两侧及窄屏布局，并恢复临时视口。

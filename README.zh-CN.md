@@ -4,7 +4,7 @@
 
 面向 **《三角机构》** 的非官方跑团平台，包含独立 **CoC7「直面深渊」** 模块。项目包含独立 API 服务端、Web 与开发中的 **C# / WinUI 3 原生 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
 
-原生 Windows 客户端现单独维护于 **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md)说明。平台仓库迁移期保留 Windows 兼容验证副本；独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
+原生 Windows 客户端现单独维护于 **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md)说明。独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
 
 ![企业风格首页](docs/verification/homepage.jpg)
 
@@ -49,6 +49,8 @@ Web默认 **http://localhost:5173**，API默认 **http://127.0.0.1:3001/api/v1**
 | 网易云音乐（可选） | `127.0.0.1:3004` | 不开放 |
 
 服务器上要保留整个仓库，只复制 `dist/` 不够：API 启动时会读取 `knowledge-base/data/` 和 `sources/` 下的固定版本资料。`npm run dev` 和 `vite preview` 都只用于开发，不能当作部署方式。
+
+已安装 systemd 服务的服务器可用[打包更新与回滚流程](docs/packaged-deployment.zh-CN.md)。
 
 ### 简易部署
 
@@ -350,8 +352,8 @@ sudo systemctl restart agencyos-web
 ```text
 apps/server/       Fastify、MongoDB与TA Socket.IO服务端
 apps/web/          React / TypeScript / Vite客户端
-apps/windows/      C# / WinUI 3 原生客户端、共享状态与可分离窗口
-apps/desktop/      停用的 Electron 原型，不参与正式构建
+contracts/         经审阅的 OpenAPI 和错误码快照
+examples/powershell/ 独立 PowerShell 客户端
 examples/client/   无外部依赖的HTTP示例
 docs/              开发、接入与验收文档
 knowledge-base/    规则摘要、引用与设计决策
@@ -365,7 +367,7 @@ npm test
 npm run kb:validate
 ```
 
-测试需要 MongoDB，会使用并清理独立命名的测试数据库。服务端回归基线 **50 项通过**，原生 Core 检查 **90 项通过**；独立 C# 流程校验了 64 种公开接口响应。仓库已配置 CI，当前本地结果不代表远程 CI 已运行，详见[客户端实施状态](docs/windows-client-status.md)。
+测试需要 MongoDB，会使用并清理独立命名的测试数据库。平台 CI 检查规则快照、公开 API 和独立 PowerShell 客户端。原生客户端的构建及联调入口见[客户端指南](docs/desktop.zh-CN.md)。
 
 ## 许可与署名
 
@@ -375,4 +377,4 @@ npm run kb:validate
 
 ## 官方项目客户端与接口兼容
 
-运行 `npm run desktop`；Windows 打包用 `npm run desktop:package`。参见[客户端指南](docs/desktop.zh-CN.md)、[完整公开契约](contracts/openapi-v1.json)、[兼容约定](docs/api-compatibility.zh-CN.md)、[独立 PowerShell 客户端](examples/powershell/README.zh-CN.md)。官方与第三方平等接入业务 API。
+WinUI 构建和打包在独立客户端仓库进行。参见[客户端指南](docs/desktop.zh-CN.md)、[完整公开契约](contracts/openapi-v1.json)、[兼容约定](docs/api-compatibility.zh-CN.md)、[独立 PowerShell 客户端](examples/powershell/README.zh-CN.md)。官方与第三方平等接入业务 API。

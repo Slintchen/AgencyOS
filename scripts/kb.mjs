@@ -9,7 +9,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const kb = path.join(root, "knowledge-base");
 const data = path.join(kb, "data");
 const sourceRoot = path.join(root, "sources", "triangle-agency-zh");
-const git = process.platform === "win32" ? path.join(root, ".tools/mingit/cmd/git.exe") : "git";
 const repo = "https://github.com/p33333333333333l/triangle-agency-zh";
 const books = [
   { id: "TA", name: "三角机构主规则书", relative: "最终交付_v22/triangle_agency_zh.md" },
@@ -26,13 +25,28 @@ function sourceUrl(relative, commit, start, end) {
 }
 
 function build() {
+  // Git would otherwise walk up to the platform checkout and record the wrong commit.
+  const gitAtSource = (...args) =>
+    execFileSync("git", ["-C", sourceRoot, ...args], { encoding: "utf8" }).trim();
+  if (
+    fs.realpathSync(gitAtSource("rev-parse", "--show-toplevel")) !== fs.realpathSync(sourceRoot)
+  ) {
+    throw new Error(
+      "Rebuilding the index requires an independent upstream Git checkout under sources/triangle-agency-zh.",
+    );
+  }
+  const commit = gitAtSource("rev-parse", "HEAD");
+  const commitDate = gitAtSource("show", "-s", "--format=%cI", "HEAD");
+  const bookPaths = books.map((book) => book.relative);
+  gitAtSource("ls-files", "--error-unmatch", "--", ...bookPaths);
+  try {
+    gitAtSource("diff", "--quiet", "HEAD", "--", ...bookPaths);
+  } catch {
+    throw new Error(
+      "Upstream book files differ from the pinned checkout. Restore them before rebuilding.",
+    );
+  }
   fs.mkdirSync(data, { recursive: true });
-  const commit = execFileSync(git, ["-C", sourceRoot, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-  }).trim();
-  const commitDate = execFileSync(git, ["-C", sourceRoot, "show", "-s", "--format=%cI", "HEAD"], {
-    encoding: "utf8",
-  }).trim();
   const units = [];
   const sourceBooks = [];
   for (const book of books) {
@@ -183,11 +197,6 @@ function validate() {
   const ids = new Set(index.units.map((u) => u.id));
   if (ids.size !== index.units.length) errors.push("Duplicate source IDs");
   if (manifest.commit !== index.commit) errors.push("Manifest/index commit mismatch");
-  const actualCommit = execFileSync(git, ["-C", sourceRoot, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-  }).trim();
-  if (actualCommit !== manifest.commit)
-    errors.push("Source HEAD changed; rebuild and review the knowledge base");
   for (const book of manifest.books) {
     if (sha256(fs.readFileSync(path.join(root, book.file))) !== book.sha256)
       errors.push(`Source changed: ${book.file}`);

@@ -1,4 +1,3 @@
-import { DesktopEntry, DesktopChrome, loginDestination } from "./desktop";
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from "react-router-dom";
@@ -254,6 +253,10 @@ function Shell() {
     </>
   );
 }
+function loginDestination(user: User) {
+  return user.role === "gm" ? "/gm" : "/app";
+}
+
 function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -431,10 +434,8 @@ export function App() {
   return (
     <TerminologyProvider>
       <AuthContext.Provider value={{ user, loading, login, logout }}>
-        <DesktopChrome />
         {user && <NotificationToasts key={user.id} />}
         <Routes>
-          <Route path="/desktop" element={<DesktopEntry />} />
           <Route path="/" element={<Landing />} />
           <Route path="/about" element={<About />} />
           <Route path="/register" element={<AuthPage mode="register" />} />

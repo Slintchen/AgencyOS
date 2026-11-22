@@ -26,7 +26,7 @@ The remaining P0 implementation is present. This does not certify an untested ha
 
 **0.4.1 packaging validation:** warning-as-error builds passed for the app and launcher; staged layout/required resources/runtime agreement/no-user-data checks passed. An isolated Debug payload launched through the grouped root entry point from a different working directory, repeat launch retained one instance, and loaded CoreCLR/WinUI modules came from `app/`. Release archive contents were checked. This is packaging acceptance, not a new full gameplay or OS/hardware test matrix. / **0.4.1 打包验证：**主程序与启动入口构建通过；目录、资源、运行时一致性和用户资料排除检查通过。隔离 Debug 程序通过根入口及不同工作目录启动，重复启动保留单实例，实际 CoreCLR／WinUI 模块均来自 `app/`；Release ZIP 已核对。本次不冒称重新完成游戏流程或系统硬件全矩阵验收。
 
-Reproduction and remaining physical acceptance: [English record](windows-client-p0-acceptance.md) · [中文记录](windows-client-p0-acceptance.zh-CN.md). Usage/build/privacy: [English](../apps/windows/README.md) · [中文](../apps/windows/README.zh-CN.md).
+Reproduction and remaining physical acceptance: [English record](windows-client-p0-acceptance.md) · [中文记录](windows-client-p0-acceptance.zh-CN.md). Usage/build/privacy: [English](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) · [中文](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md).
 
 No production deployment was performed. / 本轮未部署线上服务。
 

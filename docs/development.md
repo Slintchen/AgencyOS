@@ -96,6 +96,8 @@ git diff --check
 
 Prettier owns formatting: run `npm run format` before committing. `npm run lint` runs ESLint; CI checks both. Formatting-only commits are listed in `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so `git blame` skips them locally.
 
+Routine knowledge-base validation reads the committed source snapshot. When updating upstream, use a separate upstream Git checkout at `sources/triangle-agency-zh`, rebuild with `node scripts/kb.mjs build` from the pinned commit and manually review the summaries.
+
 Tests need MongoDB; they create unique disposable databases and clean up those databases. Use a dedicated test instance if desired. Do not replace integration tests with an in-memory production store. Relevant suites are under `apps/server/test/`; the dated [CoC verification](coc7-verification.md) records manual checks.
 
 For a feature: identify the owning module, update server validation and authorization, add client behavior, document the request/response and lifecycle, then run checks appropriate to the change. Test unauthorized users, stale versions, retries and restart recovery for stateful changes. Validate both player and GM views and narrow layouts; restore temporary viewport overrides.

@@ -17,10 +17,7 @@
     }
   },
   "scripts": {
-    "desktop": "pwsh -NoProfile -File scripts/windows-client.ps1 run",
-    "desktop:package": "pwsh -NoProfile -File scripts/windows-client.ps1 publish",
-    "desktop:test": "pwsh -NoProfile -File scripts/windows-client.ps1 test",
-    "verify:csharp-client": "npm run build --workspace @triangle/server && node scripts/verify-native-client.mjs",
+    "verify:csharp-client": "npm run build --workspace @triangle/server && node scripts/verify-independent-client.mjs --csharp",
     "dev": "node scripts/dev.mjs",
     "dev:server": "npm run dev --workspace @triangle/server",
     "dev:web": "npm run dev --workspace @triangle-agency/web",
@@ -39,6 +36,8 @@
     "db:status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mongodb.ps1 status",
     "kb:validate": "node scripts/kb.mjs validate",
     "test:contract": "node scripts/test-contract.mjs",
+    "test:release": "node --test scripts/release/deploy.test.mjs",
+    "release:pack": "node scripts/release/pack.mjs",
     "verify:independent-client": "npm run build --workspace @triangle/server && node scripts/verify-independent-client.mjs",
     "api:export": "npm run build --workspace @triangle/server && node scripts/export-contract.mjs",
     "api:check": "npm run build --workspace @triangle/server && node scripts/export-contract.mjs --check"

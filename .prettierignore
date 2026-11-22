@@ -13,8 +13,6 @@ sources
 apps/web/public
 
 # Not part of the TypeScript workspace
-apps/windows
-apps/desktop
 examples/powershell
 
 # Prose and config formats are edited by hand

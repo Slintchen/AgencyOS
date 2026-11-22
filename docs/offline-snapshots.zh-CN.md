@@ -17,4 +17,4 @@
 
 原 CoC 接口继续 `private, no-store`，不能据此快照权限保存其他响应。第三方客户端遵守同样约定；不合规客户端自行复制的本地文件无法由服务器远程擦除。
 
-验证命令：`npm run test:contract`、`npm run desktop:test`、`npm run verify:csharp-client`。C# 独立流程会调用两套快照，实际返回按公开契约校验。另见[客户端实施状态](windows-client-status.md)。
+平台用 `npm run test:contract` 验证快照。按[客户端联调说明](desktop.zh-CN.md)设置 `AGENCY_WINUI_ROOT` 后运行 `npm run verify:csharp-client`，用独立 WinUI 客户端调用两套快照，并按公开契约校验响应。
