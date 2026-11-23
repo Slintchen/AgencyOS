@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { MongoClient } from "mongodb";
 import { io, type Socket } from "socket.io-client";
 import { buildApp } from "../src/app.js";
 import { hashPassword, type UserDoc } from "../src/domain.js";
@@ -233,5 +235,166 @@ test(
         await app.close();
       }
     }
+  },
+);
+
+test(
+  "通知投递失败时仍可发信和发布公告，后台重试与重启补齐收件人",
+  {
+    timeout: 60000,
+  },
+  async (t) => {
+    const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
+    const dbName = `triangle_notification_retry_${randomUUID().replaceAll("-", "")}`;
+    const client = new MongoClient(mongoUri, { serverSelectionTimeoutMS: 5000 });
+    const db = client.db(dbName);
+    const options = { mongoUri, dbName, logger: false };
+    let context: Awaited<ReturnType<typeof buildApp>> | undefined;
+    t.after(async () => {
+      try {
+        await context?.app.close();
+        await db.dropDatabase();
+      } finally {
+        await client.close();
+      }
+    });
+
+    context = await buildApp(options);
+    const address = await context.app.listen({ host: "127.0.0.1", port: 0 });
+    const request = (method: "GET" | "POST", url: string, token?: string, payload?: object) =>
+      context!.app.inject({
+        method,
+        url: "/api/v1" + url,
+        headers: token ? { authorization: "Bearer " + token } : undefined,
+        payload,
+      });
+    const data = (response: Awaited<ReturnType<typeof request>>, status = 200) => {
+      assert.equal(response.statusCode, status, response.body);
+      return response.json().data;
+    };
+    async function until(description: string, done: () => Promise<boolean>) {
+      const deadline = Date.now() + 12_000;
+      do {
+        if (await done()) return;
+        await delay(25);
+      } while (Date.now() < deadline);
+      assert.fail(description);
+    }
+    const password = "notification-retry-test-2026";
+    const register = async (name: string) =>
+      data(
+        await request("POST", "/auth/register", undefined, {
+          email: name + "@notify.test",
+          displayName: name,
+          password,
+        }),
+        201,
+      );
+    const a = await register("a");
+    const b = await register("b");
+    const gmId = randomUUID();
+    const gmEmail = "gm@notify.test";
+    await db.collection<UserDoc>("users").insertOne({
+      _id: gmId,
+      email: gmEmail,
+      displayName: "通知总经理",
+      role: "gm",
+      passwordHash: await hashPassword(password),
+      createdAt: new Date(),
+    });
+    const gm = data(await request("POST", "/auth/login", undefined, { email: gmEmail, password }));
+    const pushed: Note[] = [];
+    const socket = io(address, {
+      auth: { token: a.token },
+      autoConnect: false,
+      reconnection: false,
+      transports: ["websocket"],
+    });
+    t.after(() => {
+      socket.disconnect();
+    });
+    socket.on("notification:created", (note: Note) => pushed.push(note));
+    await new Promise<void>((resolve, reject) => {
+      socket.once("connect", resolve);
+      socket.once("connect_error", reject);
+      socket.connect();
+    });
+    const setValidator = (validator: object) => db.command({ collMod: "notifications", validator });
+    await setValidator({ userId: { $ne: b.user.id } });
+    const letter = {
+      operationId: randomUUID(),
+      recipientIds: [a.user.id, b.user.id],
+      subject: "失败后补投的邮件",
+      body: "投递失败时邮件仍应可读。",
+    };
+    const announcement = {
+      operationId: randomUUID(),
+      title: "重启后补投的公告",
+      content: "投递失败时公告仍应可读。",
+      level: "important",
+    };
+    const mail = data(await request("POST", "/mail", gm.token, letter), 201);
+    const notice = data(await request("POST", "/announcements", gm.token, announcement), 201);
+    assert.equal("_notificationDueAt" in mail || "_notificationDueAt" in notice, false);
+    assert.equal(data(await request("GET", "/mail/" + mail.id, b.token)).body, letter.body);
+    assert.equal(data(await request("GET", "/announcements", b.token)).items[0].id, notice.id);
+    assert.equal(data(await request("POST", "/mail", gm.token, letter)).id, mail.id);
+    assert.equal(
+      data(await request("POST", "/announcements", gm.token, announcement)).id,
+      notice.id,
+    );
+    const late = await register("late");
+
+    await until("部分成功的记录应实时送达 A", async () => pushed.length === 2);
+    assert.deepEqual(pushed.map((note) => note.sourceId).sort(), [mail.id, notice.id].sort());
+    assert.equal(data(await request("GET", "/notifications/pending", b.token)).total, 0);
+    const notifications = db.collection("notifications");
+
+    await setValidator({ $or: [{ userId: { $ne: b.user.id } }, { kind: "mail" }] });
+    await until(
+      "无需重启即可补齐 B 的邮件通知",
+      async () =>
+        (await notifications.countDocuments({ sourceId: mail.id, userId: b.user.id })) === 1,
+    );
+    assert.equal(pushed.length, 2);
+    assert.equal(await notifications.countDocuments({ sourceId: notice.id, userId: b.user.id }), 0);
+    socket.disconnect();
+    await context.app.close();
+    context = undefined;
+    await setValidator({});
+    context = await buildApp(options);
+    await context.app.ready();
+
+    await until(
+      "重启后补齐 B 的公告通知",
+      async () =>
+        (await notifications.countDocuments({ sourceId: notice.id, userId: b.user.id })) === 1,
+    );
+    const backlog = data(await request("GET", "/notifications/pending", b.token));
+    assert.deepEqual(
+      backlog.items.map((note: Note) => note.sourceId).sort(),
+      [mail.id, notice.id].sort(),
+    );
+    assert.equal(backlog.total, 2);
+    assert.equal(data(await request("GET", "/notifications/pending", late.token)).total, 0);
+    assert.equal(data(await request("GET", "/notifications/pending", gm.token)).total, 0);
+    assert.equal(
+      await notifications.countDocuments({ sourceId: { $in: [mail.id, notice.id] } }),
+      4,
+    );
+
+    // Simulate a pre-outbox mail with a missing notification. Replaying it repairs only the gap.
+    await db
+      .collection("internalMail")
+      .updateOne({ _id: mail.id }, { $unset: { _notificationDueAt: "" } });
+    await notifications.deleteOne({ sourceId: mail.id, userId: b.user.id });
+    assert.equal(data(await request("GET", "/notifications/pending", b.token)).total, 1);
+    assert.equal(data(await request("POST", "/mail", gm.token, letter)).id, mail.id);
+    await until(
+      "重放旧版邮件时补齐缺失的通知",
+      async () =>
+        (await notifications.countDocuments({ sourceId: mail.id, userId: b.user.id })) === 1,
+    );
+    assert.equal(await notifications.countDocuments({ sourceId: mail.id }), 2);
   },
 );

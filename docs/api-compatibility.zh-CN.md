@@ -30,6 +30,8 @@
 
 三角机构使用 Socket.IO v4 客户端（Socket.IO 协议 5、Engine.IO 4），根命名空间 `/`，路径 `/socket.io`，握手 `auth:{token}`。普通 WebSocket 不兼容。`room:join({roomId}, ack)` 回 `{ok,error?}`；`room:leave({roomId})` 没有业务确认。事件为 `message:created`、`message:updated`、公开的 `mission:updated`，以及只发给本人连接的 `notification:created`（能力 `notifications.feed-v1`）。系统消息 ID 可能不是 UUID，应视作不透明字符串；TA 分页游标原样传回，不自行解析。
 
+发信或发布成功表示邮件或公告已保存。服务端另行投递收件人通知。发生投递重试时，通知可能稍后才会出现在 `GET /notifications/pending` 或 Socket.IO 事件中。
+
 断线后携带当前令牌重连、重新入房、读取有权访问的房间与 REST 历史，按消息 ID 合并；QA 修改次数较多的版本优先，不能让晚到的旧 HTTP 响应覆盖新结果。广播可能丢失或重复，不是持久投递凭证。原始骰面必须保留。会话失效／退出后断开连接并清理私有待处理状态。
 
 CoC 当前用 REST 轮询，不接收 TA 事件。活跃时约 4～5 秒取消息，后台降低频率，切换房间取消旧请求并按 ID 去重。`before` 为当前可见消息 ID，公开／私聊分页返回 `{items,hasMore}`。私聊缓存与公共流分离：调查中仅双方可读；完成后 KP 导出全部私聊，玩家仅导出本人参与的会话。媒体格式、上限与隐私范围均属于接口约定。

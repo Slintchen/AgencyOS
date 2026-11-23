@@ -1,8 +1,9 @@
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
+import { MongoBulkWriteError, type Db } from "mongodb";
 import type { Server } from "socket.io";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { NotificationOutbox } from "./notification-outbox.js";
 
 // Per-recipient notifications for new mail and announcements. A notification is pushed once over
 // Socket.IO while the recipient is online and stays pending until a client reports it shown, so
@@ -50,6 +51,7 @@ export async function registerNotifications(
   app: FastifyInstance,
   db: Db,
   io: Server,
+  outbox: NotificationOutbox,
 ): Promise<Notify> {
   const notifications = db.collection<NotificationDoc>("notifications");
   await Promise.all([
@@ -66,6 +68,8 @@ export async function registerNotifications(
       .object({ limit: z.coerce.number().int().min(1).max(50).default(50) })
       .strict()
       .parse(req.query);
+    // Allow a normal send followed immediately by a pending read to see its notification.
+    await outbox.waitForCurrentDelivery();
     const filter = { userId: req.user.id, deliveredAt: null };
     const [docs, total] = await Promise.all([
       notifications.find(filter).sort({ createdAt: 1, _id: 1 }).limit(q.limit).toArray(),
@@ -96,20 +100,28 @@ export async function registerNotifications(
         deliveredAt: null,
       }));
     if (!docs.length) return;
-    const result = await notifications.bulkWrite(
-      docs.map((doc) => ({
-        updateOne: {
-          filter: { userId: doc.userId, kind: doc.kind, sourceId: doc.sourceId },
-          update: { $setOnInsert: doc },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-    // Push only notifications created by this call, so a retried request does not pop them twice.
+    let failure: MongoBulkWriteError | undefined;
+    const result = await notifications
+      .bulkWrite(
+        docs.map((doc) => ({
+          updateOne: {
+            filter: { userId: doc.userId, kind: doc.kind, sourceId: doc.sourceId },
+            update: { $setOnInsert: doc },
+            upsert: true,
+          },
+        })),
+        { ordered: false },
+      )
+      .catch((error: unknown) => {
+        if (!(error instanceof MongoBulkWriteError)) throw error;
+        failure = error;
+        return error.result;
+      });
+    // Push successful inserts even on partial failure. Retrying only pushes new inserts.
     for (const index of Object.keys(result.upsertedIds)) {
       const doc = docs[Number(index)];
       io.to(userRoom(doc.userId)).emit("notification:created", view(doc));
     }
+    if (failure) throw failure;
   };
 }

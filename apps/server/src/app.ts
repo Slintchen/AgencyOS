@@ -16,6 +16,7 @@ import { z, ZodError } from "zod";
 import { openapi } from "./openapi.js";
 import { registerMail } from "./mail.js";
 import { registerNotifications, userRoom } from "./notifications.js";
+import { createNotificationOutbox } from "./notification-outbox.js";
 import { registerAnnouncements } from "./announcements.js";
 import { registerDashboard } from "./dashboard.js";
 import { registerArchives, type ArchiveData } from "./archives.js";
@@ -435,9 +436,10 @@ export async function buildApp(options: AppOptions = {}) {
     },
   );
   app.get("/api/v1/auth/me", async (req) => ({ data: req.user }));
-  const notify = await registerNotifications(app, db, io);
-  await registerMail(app, db, notify);
-  await registerAnnouncements(app, db, notify);
+  const notificationOutbox = createNotificationOutbox(app);
+  const notify = await registerNotifications(app, db, io, notificationOutbox);
+  await registerMail(app, db, notificationOutbox, notify);
+  await registerAnnouncements(app, db, notificationOutbox, notify);
   await registerDashboard(app, db, initialAbilities.catalog);
   await ruleDocuments.registerRoutes(app, ensureCard);
   await registerArchives(

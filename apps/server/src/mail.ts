@@ -3,6 +3,7 @@ import type { Db, Filter } from "mongodb";
 import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError, type UserDoc } from "./domain.js";
+import type { NotificationOutbox, NotificationOutboxRecord } from "./notification-outbox.js";
 import type { Notify } from "./notifications.js";
 
 export const sendMailSchema = z
@@ -15,8 +16,7 @@ export const sendMailSchema = z
   })
   .strict();
 type Contact = { id: string; displayName: string; role: "player" | "gm" };
-type MailDoc = {
-  _id: string;
+type MailDoc = NotificationOutboxRecord & {
   sender: Contact;
   recipients: Contact[];
   recipientIds: string[];
@@ -29,7 +29,12 @@ type MailDoc = {
   requestHash: string;
 };
 
-export async function registerMail(app: FastifyInstance, db: Db, notify: Notify) {
+export async function registerMail(
+  app: FastifyInstance,
+  db: Db,
+  outbox: NotificationOutbox,
+  notify: Notify,
+) {
   const mails = db.collection<MailDoc>("internalMail");
   const users = db.collection<UserDoc>("users");
   await Promise.all([
@@ -37,6 +42,18 @@ export async function registerMail(app: FastifyInstance, db: Db, notify: Notify)
     mails.createIndex({ recipientIds: 1, createdAt: -1, _id: -1 }),
     mails.createIndex({ "sender.id": 1, createdAt: -1, _id: -1 }),
   ]);
+  const delivery = await outbox.register(mails, (mail) =>
+    notify(
+      {
+        kind: "mail",
+        sourceId: mail._id,
+        title: mail.subject,
+        actor: { id: mail.sender.id, displayName: mail.sender.displayName },
+        createdAt: mail.createdAt,
+      },
+      mail.recipientIds,
+    ),
+  );
   const contact = (u: UserDoc): Contact => ({
     id: u._id,
     displayName: u.displayName,
@@ -114,18 +131,6 @@ export async function registerMail(app: FastifyInstance, db: Db, notify: Notify)
         .digest("hex");
       const prior = () =>
         mails.findOne({ "sender.id": req.user.id, operationId: body.operationId });
-      // Notifying again on a replay is idempotent and repairs a send interrupted before notifying.
-      const announce = (m: MailDoc) =>
-        notify(
-          {
-            kind: "mail",
-            sourceId: m._id,
-            title: m.subject,
-            actor: { id: m.sender.id, displayName: m.sender.displayName },
-            createdAt: m.createdAt,
-          },
-          m.recipientIds,
-        );
       const retry = async (m: MailDoc) => {
         if (m.requestHash !== requestHash)
           throw new ApiError(
@@ -133,7 +138,7 @@ export async function registerMail(app: FastifyInstance, db: Db, notify: Notify)
             "MAIL_OPERATION_CONFLICT",
             "发送请求已用于另一封邮件，请重新撰写。",
           );
-        await announce(m);
+        await delivery.replay(m);
         return { data: view(m, req.user.id, true) };
       };
       const existing = await prior();
@@ -158,6 +163,7 @@ export async function registerMail(app: FastifyInstance, db: Db, notify: Notify)
         readBy: [],
         operationId: body.operationId,
         requestHash,
+        _notificationDueAt: new Date(),
       };
       try {
         await mails.insertOne(mail);
@@ -166,7 +172,7 @@ export async function registerMail(app: FastifyInstance, db: Db, notify: Notify)
         if (saved) return retry(saved);
         throw error;
       }
-      await announce(mail);
+      delivery.wake();
       return reply.code(201).send({ data: view(mail, req.user.id, true) });
     },
   );

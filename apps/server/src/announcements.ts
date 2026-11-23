@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError, type UserDoc } from "./domain.js";
+import type { NotificationOutbox, NotificationOutboxRecord } from "./notification-outbox.js";
 import type { Notify } from "./notifications.js";
 
 export const announcementSchema = z
@@ -13,8 +14,7 @@ export const announcementSchema = z
     level: z.enum(["important", "normal"]),
   })
   .strict();
-type Announcement = {
-  _id: string;
+type Announcement = NotificationOutboxRecord & {
   title: string;
   content: string;
   level: "important" | "normal";
@@ -25,12 +25,17 @@ type Announcement = {
   requestHash: string;
 };
 type Receipt = { _id: string; announcementId: string; userId: string; acknowledgedAt: Date };
-export async function registerAnnouncements(app: FastifyInstance, db: Db, notify: Notify) {
+export async function registerAnnouncements(
+  app: FastifyInstance,
+  db: Db,
+  outbox: NotificationOutbox,
+  notify: Notify,
+) {
   const notices = db.collection<Announcement>("announcements");
   const receipts = db.collection<Receipt>("announcementReceipts");
   const users = db.collection<UserDoc>("users");
-  // Everyone who had an account when it was published, except the author. Replays are idempotent.
-  const announce = async (n: Announcement) =>
+  // Keep the publication cutoff even when delivery runs after new users register.
+  const delivery = await outbox.register(notices, async (n) =>
     notify(
       {
         kind: "announcement",
@@ -43,7 +48,8 @@ export async function registerAnnouncements(app: FastifyInstance, db: Db, notify
       (
         await users.find({ createdAt: { $lte: n.createdAt } }, { projection: { _id: 1 } }).toArray()
       ).map((u) => u._id),
-    );
+    ),
+  );
   await Promise.all([
     notices.createIndex({ priority: -1, createdAt: -1, _id: -1 }),
     notices.createIndex({ "author.id": 1, operationId: 1 }, { unique: true }),
@@ -117,7 +123,7 @@ export async function registerAnnouncements(app: FastifyInstance, db: Db, notify
     const retry = async (n: Announcement) => {
       if (n.requestHash !== requestHash)
         throw new ApiError(409, "ANNOUNCEMENT_CONFLICT", "该发布请求已用于其他公告。");
-      await announce(n);
+      await delivery.replay(n);
       return { data: view(n) };
     };
     const existing = await prior();
@@ -130,6 +136,7 @@ export async function registerAnnouncements(app: FastifyInstance, db: Db, notify
       priority: body.level === "important" ? 1 : 0,
       author: { id: req.user.id, displayName: req.user.displayName },
       createdAt: new Date(),
+      _notificationDueAt: new Date(),
     };
     try {
       await notices.insertOne(notice);
@@ -138,7 +145,7 @@ export async function registerAnnouncements(app: FastifyInstance, db: Db, notify
       if (saved) return retry(saved);
       throw error;
     }
-    await announce(notice);
+    delivery.wake();
     return reply.code(201).send({ data: view(notice) });
   });
   app.post("/api/v1/announcements/:id/acknowledge", async (req) => {
