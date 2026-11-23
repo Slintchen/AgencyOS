@@ -2,6 +2,8 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
+**Platform** `v1.0.0-rc.1` · **Public API contract** `1.4.0`
+
 A non-official **Triangle Agency** tabletop platform with a separate **Call of Cthulhu 7th Edition** module, *Face the Abyss*. Independent API server, Web client and a native **C# / WinUI 3 Windows client under development**. Third-party clients use the same versioned API. The Electron prototype has been retired.
 
 The native Windows client is maintained in **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**, with [English](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) and [简体中文](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md) guides. The separate [Qt client](https://github.com/Slintchen/triangle-agency-client-qt) has its own implementation and documentation.
