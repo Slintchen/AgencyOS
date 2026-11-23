@@ -1,0 +1,68 @@
+import type { Db } from "mongodb";
+import type { AuthUser } from "../domain.js";
+import type { Card, Scenario } from "./api.js";
+import { cardView } from "./character-view.js";
+import { cocCatalog } from "./rules.js";
+
+export function createCoc7Queries(db: Db) {
+  const cards = db.collection<Card>("coc7Characters");
+  const scenarios = db.collection<Scenario>("coc7Scenarios");
+  return {
+    catalog: cocCatalog,
+    async cardsForViewer(user: AuthUser) {
+      const rows = await cards
+        .find(user.role === "gm" ? {} : { ownerId: user.id })
+        .sort({ createdAt: -1 })
+        .limit(500)
+        .toArray();
+      return rows.map(cardView);
+    },
+    async offlineBriefs() {
+      const rows = await scenarios
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              keeperId: 1,
+              keeperName: 1,
+              title: 1,
+              summary: 1,
+              era: 1,
+              scheduledAt: 1,
+              startMode: 1,
+              scheduledFor: 1,
+              capacity: 1,
+              pointBuy: 1,
+              pointCap: 1,
+              recommendation: 1,
+              status: 1,
+              version: 1,
+            },
+          },
+        )
+        .sort({ createdAt: -1 })
+        .limit(300)
+        .toArray();
+      return rows.map((s) => ({
+        id: s._id,
+        keeperId: s.keeperId,
+        keeperName: s.keeperName,
+        title: s.title,
+        summary: s.summary,
+        era: s.era,
+        scheduledAt: s.scheduledAt,
+        startMode: s.startMode,
+        scheduledFor: s.scheduledFor,
+        capacity: s.capacity,
+        pointBuy: s.pointBuy,
+        pointCap: s.pointCap,
+        recommendation: s.recommendation,
+        status: s.status,
+        version: s.version,
+        participants: [],
+        canStart: false,
+      }));
+    },
+  };
+}

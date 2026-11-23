@@ -16,7 +16,6 @@ import {
   derived,
   fullSkills,
   validateAllocation,
-  occupationDisplay,
   text,
   type Stats,
   type Profile,
@@ -34,7 +33,9 @@ import {
   type SheetRead,
 } from "./import-fill.js";
 import { registerNpcs } from "./npc-api.js";
-import { normalizedSheet, equippedWeapons, wealthView } from "./sheet.js";
+import { equippedWeapons, wealthView } from "./sheet.js";
+import { cardView } from "./character-view.js";
+import type { createCoc7Queries } from "./queries.js";
 import { registerProgress } from "./progress.js";
 import { registerBackpack } from "./backpack.js";
 import { applyOccupationDefaults } from "./occupation.js";
@@ -166,46 +167,6 @@ const previewView = (p: ImportDoc) => {
     expiresAt: p.expiresAt,
   };
 };
-export const cardView = (c: Card) => {
-  const { _id, ...rest } = c;
-  const { _pendingMessages, _appliedCocOps, editLocks, enrollmentLocks, ...publicFields } = rest;
-  // Cards saved before occupationTitle existed read it as empty.
-  const profile = {
-    ...c.profile,
-    occupationTitle: c.profile.occupationTitle ?? "",
-    ...normalizedSheet(c.profile),
-  };
-  const skills = fullSkills(profile, c.stats, c.growth);
-  const mythos = skills.find((s: any) => s.id === "left-26")?.value ?? 0;
-  return {
-    id: _id,
-    ...Object.fromEntries(Object.entries(publicFields).filter(([key]) => !key.startsWith("_"))),
-    profile,
-    occupationDisplay: occupationDisplay(profile),
-    editAccess: {
-      enrolled: !!enrollmentLocks?.length || !!editLocks?.length,
-      scenarioIds: [
-        ...new Set([...(enrollmentLocks ?? []), ...(editLocks ?? [])].map((l) => l.scenarioId)),
-      ],
-    },
-    total: attributeTotal(c.stats),
-    generationRule:
-      c.generationRule ?? (c.provenance === "server_random" ? "legacy-uniform-5-90" : null),
-    derived: derived(c.stats, c.profile.age, mythos),
-    assets: wealthView(
-      skills.find((s) => s.id === "left-25")?.value ?? 0,
-      profile.era,
-      profile.wealth,
-    ),
-    weapons: equippedWeapons(
-      profile.backpack,
-      skills,
-      derived(c.stats, profile.age, mythos).damageBonus,
-    ),
-    skills,
-    budget: validateAllocation(profile, c.stats, c.provenance === "xlsx_self_declared"),
-  };
-};
 export function eligibility(
   s: Pick<Scenario, "pointBuy" | "pointCap">,
   c: Pick<Card, "method" | "stats">,
@@ -216,7 +177,11 @@ export function eligibility(
   return null;
 }
 
-export async function registerCoc7(app: FastifyInstance, db: Db) {
+export async function registerCoc7(
+  app: FastifyInstance,
+  db: Db,
+  queries: ReturnType<typeof createCoc7Queries>,
+) {
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.url.startsWith("/api/v1/coc7/") && !req.url.includes("/images/")) {
       reply.header("Cache-Control", "private, no-store");
@@ -486,13 +451,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     };
   });
   app.get("/api/v1/coc7/characters", async (req) => ({
-    data: (
-      await cards
-        .find(req.user.role === "gm" ? {} : { ownerId: req.user.id })
-        .sort({ createdAt: -1 })
-        .limit(500)
-        .toArray()
-    ).map(cardView),
+    data: await queries.cardsForViewer(req.user),
   }));
   app.get("/api/v1/coc7/characters/:id", async (req) => ({
     data: cardView(await loadCard(id(req), req, true)),

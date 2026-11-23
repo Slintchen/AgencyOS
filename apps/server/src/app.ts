@@ -14,16 +14,19 @@ import { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { z, ZodError } from "zod";
 import { openapi } from "./openapi.js";
-import { registerMail } from "./mail.js";
+import { createMailQueries, registerMail } from "./mail.js";
 import { registerNotifications, userRoom } from "./notifications.js";
 import { createNotificationOutbox } from "./notification-outbox.js";
-import { registerAnnouncements } from "./announcements.js";
+import { createAnnouncementQueries, registerAnnouncements } from "./announcements.js";
 import { registerDashboard } from "./dashboard.js";
+import { createCharacterQueries } from "./character-queries.js";
+import { createMissionQueries } from "./mission-queries.js";
 import { registerArchives, type ArchiveData } from "./archives.js";
 import { createRuleDocuments } from "./rule-documents.js";
 import { registerQuotes } from "./quotes.js";
 import { registerGrowth, rewardGrowth } from "./growth.js";
 import { registerCoc7 } from "./coc7/api.js";
+import { createCoc7Queries } from "./coc7/queries.js";
 import { createInitialAbilities } from "./initial-abilities.js";
 import { proxyTrust } from "./proxy.js";
 import {
@@ -119,6 +122,7 @@ export async function buildApp(options: AppOptions = {}) {
     characters.createIndex({ ownerId: 1 }, { unique: true }),
     missions.createIndex({ code: 1 }, { unique: true }),
     missions.createIndex({ status: 1, scheduledAt: 1 }),
+    missions.createIndex({ participantIds: 1, status: 1, scheduledAt: 1 }),
     messages.createIndex({ roomId: 1, createdAt: -1, _id: -1 }),
     media.createIndex({ ownerId: 1 }),
   ]);
@@ -440,7 +444,16 @@ export async function buildApp(options: AppOptions = {}) {
   const notify = await registerNotifications(app, db, io, notificationOutbox);
   await registerMail(app, db, notificationOutbox, notify);
   await registerAnnouncements(app, db, notificationOutbox, notify);
-  await registerDashboard(app, db, initialAbilities.catalog);
+  const characterQueries = createCharacterQueries(db, initialAbilities.catalog);
+  const missionQueries = createMissionQueries(db);
+  registerDashboard(app, {
+    character: characterQueries,
+    mission: missionQueries,
+    mail: createMailQueries(db),
+    announcement: createAnnouncementQueries(db),
+    employeeCount: (user) =>
+      user.role === "gm" ? users.countDocuments({ role: "player" }) : Promise.resolve(0),
+  });
   await ruleDocuments.registerRoutes(app, ensureCard);
   await registerArchives(
     app,
@@ -448,8 +461,16 @@ export async function buildApp(options: AppOptions = {}) {
     options.archiveData,
   );
   await registerGrowth(app, db, ensureCard, ruleDocuments.nextCodes);
-  await registerCoc7(app, db);
-  await registerOffline(app, db, initialAbilities.catalog);
+  const coc7Queries = createCoc7Queries(db);
+  await registerCoc7(app, db, coc7Queries);
+  registerOffline(app, {
+    taCatalog: initialAbilities.catalog,
+    character: characterQueries,
+    mission: missionQueries,
+    coc7: coc7Queries,
+    sessionExpiry: async (sessionId) =>
+      (await sessions.findOne({ _id: sessionId }, { projection: { expiresAt: 1 } }))?.expiresAt,
+  });
   app.post("/api/v1/auth/logout", async (req) => {
     await sessions.deleteOne({ _id: req.sessionId });
     for (const socket of io.sockets.sockets.values())

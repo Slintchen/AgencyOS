@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError, type UserDoc } from "./domain.js";
+import { ApiError, type AuthUser, type UserDoc } from "./domain.js";
 import type { NotificationOutbox, NotificationOutboxRecord } from "./notification-outbox.js";
 import type { Notify } from "./notifications.js";
 
@@ -25,6 +25,68 @@ type Announcement = NotificationOutboxRecord & {
   requestHash: string;
 };
 type Receipt = { _id: string; announcementId: string; userId: string; acknowledgedAt: Date };
+
+function ownReceiptLookup(userId: string) {
+  return {
+    $lookup: {
+      from: "announcementReceipts",
+      let: { noticeId: "$_id" },
+      pipeline: [
+        {
+          $match: {
+            $expr: {
+              $and: [{ $eq: ["$announcementId", "$$noticeId"] }, { $eq: ["$userId", userId] }],
+            },
+          },
+        },
+        { $limit: 1 },
+      ],
+      as: "receipts",
+    },
+  };
+}
+
+export function createAnnouncementQueries(db: Db) {
+  const notices = db.collection<Announcement>("announcements");
+  return {
+    async forDashboard(user: AuthUser, limit: number) {
+      const gm = user.role === "gm";
+      const row = await notices
+        .aggregate<{
+          count: { value: number }[];
+          items: (Pick<Announcement, "title" | "level" | "createdAt"> & {
+            id: string;
+            acknowledged: boolean;
+          })[];
+        }>([
+          ...(gm ? [] : [ownReceiptLookup(user.id)]),
+          { $set: { acknowledged: gm ? true : { $gt: [{ $size: "$receipts" }, 0] } } },
+          {
+            $facet: {
+              count: [{ $match: { level: "important", acknowledged: false } }, { $count: "value" }],
+              items: [
+                { $sort: { priority: -1, createdAt: -1, _id: -1 } },
+                { $limit: limit },
+                {
+                  $project: {
+                    _id: 0,
+                    id: "$_id",
+                    title: 1,
+                    level: 1,
+                    createdAt: 1,
+                    acknowledged: 1,
+                  },
+                },
+              ],
+            },
+          },
+        ])
+        .next();
+      return { pendingCount: row?.count[0]?.value ?? 0, items: row?.items ?? [] };
+    },
+  };
+}
+
 export async function registerAnnouncements(
   app: FastifyInstance,
   db: Db,
@@ -89,25 +151,7 @@ export async function registerAnnouncements(
       .aggregate<Announcement>([
         { $match: { level: "important" } },
         { $sort: { createdAt: -1, _id: -1 } },
-        {
-          $lookup: {
-            from: "announcementReceipts",
-            let: { noticeId: "$_id" },
-            pipeline: [
-              {
-                $match: {
-                  $expr: {
-                    $and: [
-                      { $eq: ["$announcementId", "$$noticeId"] },
-                      { $eq: ["$userId", req.user.id] },
-                    ],
-                  },
-                },
-              },
-            ],
-            as: "receipts",
-          },
-        },
+        ownReceiptLookup(req.user.id),
         { $match: { "receipts.0": { $exists: false } } },
         { $limit: 50 },
         { $project: { receipts: 0 } },

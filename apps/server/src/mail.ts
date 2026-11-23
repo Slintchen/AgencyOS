@@ -29,6 +29,38 @@ type MailDoc = NotificationOutboxRecord & {
   requestHash: string;
 };
 
+const unreadFor = (userId: string): Filter<MailDoc> => ({
+  recipientIds: userId,
+  readBy: { $ne: userId },
+});
+
+export function createMailQueries(db: Db) {
+  const mails = db.collection<MailDoc>("internalMail");
+  return {
+    async unreadPreview(userId: string, limit: number) {
+      const row = await mails
+        .aggregate<{
+          count: { value: number }[];
+          items: { id: string; subject: string; sender: Contact; createdAt: Date }[];
+        }>([
+          { $match: unreadFor(userId) },
+          {
+            $facet: {
+              count: [{ $count: "value" }],
+              items: [
+                { $sort: { createdAt: -1, _id: -1 } },
+                { $limit: limit },
+                { $project: { _id: 0, id: "$_id", subject: 1, sender: 1, createdAt: 1 } },
+              ],
+            },
+          },
+        ])
+        .next();
+      return { unreadCount: row?.count[0]?.value ?? 0, items: row?.items ?? [] };
+    },
+  };
+}
+
 export async function registerMail(
   app: FastifyInstance,
   db: Db,
@@ -93,7 +125,7 @@ export async function registerMail(
     const [docs, total, unreadCount] = await Promise.all([
       mails.find(filter).sort({ createdAt: -1, _id: -1 }).skip(q.offset).limit(q.limit).toArray(),
       mails.countDocuments(filter),
-      mails.countDocuments({ recipientIds: req.user.id, readBy: { $ne: req.user.id } }),
+      mails.countDocuments(unreadFor(req.user.id)),
     ]);
     return {
       data: {
