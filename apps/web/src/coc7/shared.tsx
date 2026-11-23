@@ -67,6 +67,39 @@ export function CocDraftNotice({
     </p>
   );
 }
+/** Fields that changed elsewhere while being edited here; saving waits for a choice. */
+export function CocConflict({
+  fields,
+  keepMine,
+  takeLatest,
+}: {
+  fields: { label: string; latest: unknown }[];
+  keepMine: () => void;
+  takeLatest: () => void;
+}) {
+  if (!fields.length) return null;
+  return (
+    <div className="abyss-conflict" role="alert">
+      <p>以下内容刚刚在别处更新，请先选择再保存：</p>
+      <ul>
+        {fields.map(({ label, latest }) => (
+          <li key={label}>
+            {label}
+            {typeof latest === "string" && `：${latest || "（空）"}`}
+          </li>
+        ))}
+      </ul>
+      <div className="abyss-actions">
+        <button type="button" onClick={takeLatest}>
+          采用最新资料
+        </button>
+        <button type="button" onClick={keepMine}>
+          保留我的修改
+        </button>
+      </div>
+    </div>
+  );
+}
 export function CocModal({
   title,
   children,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocModal, CocError, useCoc } from "./shared";
@@ -437,17 +437,21 @@ function CombatSetup({
     [target, setTarget] = useDraftState(scope, "target", ""),
     [awareness, setAwareness] = useDraftState(scope, "awareness", "unaware"),
     [advantage, setAdvantage] = useDraftState(scope, "advantage", "bonus");
+  const [checking, setChecking] = useState(false);
   const op = usePlayOperation(() => {
     clearDraft(scope);
     saved();
   });
+  const loadOptions = useCallback(
+    async () =>
+      (await api<{ actors: Actor[] }>(`/coc7/scenarios/${scenarioId}/combat/options`)).actors,
+    [scenarioId],
+  );
   useEffect(() => {
     let live = true;
-    void api<{
-      actors: Actor[];
-    }>(`/coc7/scenarios/${scenarioId}/combat/options`)
-      .then((r) => {
-        if (live) setOptions(r.actors);
+    void loadOptions()
+      .then((actors) => {
+        if (live) setOptions(actors);
       })
       .catch((e) => {
         if (live) setError(e.message);
@@ -455,7 +459,7 @@ function CombatSetup({
     return () => {
       live = false;
     };
-  }, [scenarioId]);
+  }, [loadOptions]);
   function update(key: string, patch: any) {
     setMembers((v) => ({ ...v, [key]: { ...v[key], ...patch } }));
   }
@@ -464,18 +468,40 @@ function CombatSetup({
   const ready = (a: Actor) => a.eligible && members[a.key] && sources[a.key] === JSON.stringify(a);
   const selected = options.filter(ready);
   const outdated = options.filter((a) => members[a.key] && !ready(a)).map((a) => a.name);
+  async function start() {
+    setError("");
+    setChecking(true);
+    try {
+      // Ammunition and weapons were filled in when the dialog opened: check they still hold.
+      const latest = await loadOptions();
+      setOptions(latest);
+      const changed = selected.filter(
+        (a) => sources[a.key] !== JSON.stringify(latest.find((o) => o.key === a.key)),
+      );
+      if (changed.length) {
+        setError(`${changed.map((a) => a.name).join("、")} 的资料刚刚更新，请核对后重新勾选。`);
+        return;
+      }
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    } finally {
+      setChecking(false);
+    }
+    await op.run(`/coc7/scenarios/${scenarioId}/combat/start`, {
+      operationId: crypto.randomUUID(),
+      mode,
+      members: selected.map((a) => members[a.key]),
+      ...(surprise ? { opening: { attacker, target, awareness, advantage } } : {}),
+    });
+  }
   return (
     <CocModal title="部署参战角色" close={close}>
       <form
         className="abyss-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void op.run(`/coc7/scenarios/${scenarioId}/combat/start`, {
-            operationId: crypto.randomUUID(),
-            mode,
-            members: selected.map((a) => members[a.key]),
-            ...(surprise ? { opening: { attacker, target, awareness, advantage } } : {}),
-          });
+          void start();
         }}
       >
         <CocDraftNotice scope={scope} outdated={outdated} outcome="请重新勾选" />
@@ -676,7 +702,7 @@ function CombatSetup({
             </label>
           </>
         )}
-        <button className="abyss-primary" disabled={op.busy || selected.length < 2}>
+        <button className="abyss-primary" disabled={op.busy || checking || selected.length < 2}>
           确认并开始战斗
         </button>
       </form>

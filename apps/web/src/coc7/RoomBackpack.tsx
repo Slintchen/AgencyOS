@@ -11,6 +11,9 @@ type Action = "show" | "use" | "add" | "remove";
 type Item = NonNullable<Card["profile"]["backpack"]["items"][number]>;
 type Attempt = { signature: string; body: Record<string, unknown> };
 
+const itemKey = (item: Item | null | undefined) =>
+  item ? JSON.stringify([item.name, item.icon]) : "";
+
 export function RoomBackpack({
   card,
   scenarioId,
@@ -26,11 +29,10 @@ export function RoomBackpack({
   close: () => void;
   saved: (card: Card) => void;
 }) {
-  // Slots may hold other items in a newer version, so a draft only applies to its own.
-  const [version] = useState(card.version);
-  const scope = useDraftScope(`coc-backpack:${scenarioId}:${card.id}:${version}`);
+  const scope = useDraftScope(`coc-backpack:${scenarioId}:${card.id}`);
   const [current, setCurrent] = useState(card),
-    [slot, setSlot] = useDraftState<number | null>(scope, "slot", null),
+    [chosen, setSlot] = useDraftState<number | null>(scope, "slot", null),
+    [target, setTarget] = useDraftState(scope, "target", ""),
     [action, setAction] = useDraftState<Action>(scope, "action", "show"),
     [quantity, setQuantity] = useDraftState(scope, "quantity", 1),
     [consumable, setConsumable] = useDraftState<"" | "yes" | "no">(scope, "consumable", ""),
@@ -46,6 +48,9 @@ export function RoomBackpack({
     setCurrent((previous) => (card.version >= previous.version ? card : previous));
   }, [card]);
   const items = current.profile.backpack.items;
+  // The action was prepared for one item: once its slot holds another, it no longer applies.
+  const replaced = chosen !== null && itemKey(items[chosen]) !== target;
+  const slot = replaced ? null : chosen;
   const item = slot === null ? null : items[slot];
   function edited() {
     attempt.current = null;
@@ -55,6 +60,7 @@ export function RoomBackpack({
   function selectSlot(index: number) {
     edited();
     setSlot(index);
+    setTarget(itemKey(items[index]));
     setAction(items[index] ? "show" : "add");
     setQuantity(1);
     setConsumable("");
@@ -189,7 +195,13 @@ export function RoomBackpack({
             : "选择物品，向同伴展示或记录使用。消耗品将在确认使用后扣除数量。"
           : "调查已经结束，背包仅供查看。"}
       </p>
-      <CocDraftNotice scope={scope} />
+      {replaced ? (
+        <p className="abyss-conflict" role="alert">
+          第 {chosen + 1} 格的物品已经变化，之前填写的操作不再适用，请重新选择。
+        </p>
+      ) : (
+        <CocDraftNotice scope={scope} />
+      )}
       <fieldset className="abyss-room-pack-controls" disabled={busy}>
         <div className="abyss-item-grid abyss-room-pack-grid">
           {items.map((entry, index) => (

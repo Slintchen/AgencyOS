@@ -14,7 +14,7 @@ import {
 import { useAuth } from "../Auth";
 import { patch, post } from "../api";
 import { clearDraft, useDraftEdits, useDraftScope } from "../drafts";
-import { CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
+import { CocConflict, CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { cardOrigin, statusLabel } from "./types";
 import { NpcPanel } from "./Npcs";
@@ -152,7 +152,8 @@ function ScenarioForm({
   saved: () => void;
 }) {
   const scope = useDraftScope(`coc-scenario:${scenario?.id ?? "new"}`);
-  const draft = useDraftEdits(scope, {
+  // The latest record: `version` below is sent with it, so conflicts must be judged against it.
+  const start = {
     title: scenario?.title ?? "",
     summary: scenario?.summary ?? "",
     era: scenario?.era ?? "1920年代",
@@ -164,13 +165,15 @@ function ScenarioForm({
     pointCap: scenario?.pointCap ?? 460,
     recommendation: scenario?.recommendation ?? "",
     keeperNotes: scenario?.keeperNotes ?? "",
-  });
+  };
+  const draft = useDraftEdits(scope, start);
   const form = draft.value,
     update = draft.edit;
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (draft.conflicts.length) return;
     setBusy(true);
     setError("");
     try {
@@ -318,8 +321,16 @@ function ScenarioForm({
             placeholder="仅本剧本守密人可见"
           />
         </label>
+        <CocConflict
+          fields={draft.conflicts.map((k) => ({
+            label: scenarioLabels[k] ?? k,
+            latest: k === "startMode" ? null : start[k as keyof typeof start],
+          }))}
+          keepMine={draft.keepMine}
+          takeLatest={draft.takeLatest}
+        />
         <CocError error={error} />
-        <button className="abyss-primary" disabled={busy}>
+        <button className="abyss-primary" disabled={busy || draft.conflicts.length > 0}>
           {busy ? "正在提交…" : scenario ? "保存剧本" : "发布调查启事"}
         </button>
       </form>

@@ -177,6 +177,20 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.abyss-conflict {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #a141288c;
+  background: #a141281a;
+  color: #f2ac92;
+  font-size: 13px;
+}
+.abyss-conflict ul {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
 .abyss-error {
   color: #f2ac92 !important;
   background: #a141281a;

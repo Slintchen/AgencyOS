@@ -549,8 +549,8 @@ function ChaosDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // A total typed against an older pool would undo the rolls made since: start from the new one.
-  const [base] = useState(chaos);
-  const total = value && value.from === base ? value.to : String(base);
+  const moved = value !== null && value.from !== chaos;
+  const total = value && !moved ? value.to : String(chaos);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -578,7 +578,7 @@ function ChaosDialog({
             min={0}
             max={999999}
             required
-            onChange={(e) => setValue({ from: base, to: e.target.value })}
+            onChange={(e) => setValue({ from: chaos, to: e.target.value })}
           />
         </label>
         <label>
@@ -591,9 +591,14 @@ function ChaosDialog({
             onChange={(e) => setReason(e.target.value)}
           />
         </label>
+        {moved && (
+          <Notice>
+            混沌池已由 {value.from} 变为 {chaos}，请重新填写调整后的数量。
+          </Notice>
+        )}
         {error && <Notice>{error}</Notice>}
         <div className="form-actions">
-          <button className="button primary" disabled={busy}>
+          <button className="button primary" disabled={busy || moved}>
             确认调整
           </button>
         </div>

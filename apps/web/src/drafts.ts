@@ -86,30 +86,38 @@ export function useDraftRef<T>(scope: string, field: string, initial: T): { curr
 type Edit = { from: unknown; value: unknown };
 /**
  * Draft for a form over a record others can change. Each edited field remembers the value it
- * replaced; on reopening, a field whose record value has moved on keeps the newer value and is
- * listed in `outdated`.
+ * replaced.
+ * - On opening, a field whose record value has moved on keeps the newer value (`outdated`).
+ * - While open, such a field keeps what is typed but is listed in `conflicts`; the form must
+ *   not be submitted until the person has chosen with keepMine or takeLatest.
  */
 export function useDraftEdits<T extends object>(scope: string, base: T) {
   const current = base as Record<string, unknown>;
   const edits = useSyncExternalStore(subscribe, () => drafts.get(scope)) as
     Record<string, Edit> | undefined;
-  const [stale] = useState(
-    () =>
-      new Map(
-        Object.entries(edits ?? {}).filter(([field, edit]) => !same(edit.from, current[field])),
-      ),
-  );
-  const live = Object.entries(edits ?? {}).filter(([field, edit]) => stale.get(field) !== edit);
+  const entries = Object.entries(edits ?? {});
+  const moved = ([field, edit]: [string, Edit]) => !same(edit.from, current[field]);
+  const [stale] = useState(() => new Map(entries.filter(moved)));
+  const isStale = ([field, edit]: [string, Edit]) => stale.get(field) === edit;
+  const live = entries.filter((entry) => !isStale(entry));
+  const conflicts = live.filter(moved).map(([field]) => field);
   return {
     value: {
       ...base,
       ...Object.fromEntries(live.map(([field, edit]) => [field, edit.value])),
     } as T,
-    edit: (field: string, value: unknown) =>
-      set(scope, field, { from: current[field], value }, same(value, current[field])),
-    outdated: Object.entries(edits ?? {})
-      .filter(([field, edit]) => stale.get(field) === edit)
-      .map(([field]) => field),
+    edit: (field: string, value: unknown) => {
+      const earlier = live.find(([name]) => name === field)?.[1];
+      const from = earlier ? earlier.from : current[field];
+      set(scope, field, { from, value }, same(value, from) || same(value, current[field]));
+    },
+    outdated: entries.filter(isStale).map(([field]) => field),
+    conflicts,
+    keepMine: () =>
+      conflicts.forEach((field) =>
+        set(scope, field, { from: current[field], value: edits![field].value }, false),
+      ),
+    takeLatest: () => conflicts.forEach((field) => set(scope, field, null, true)),
   };
 }
 /** Replace a form's draft with a whole set of values, as if each had been typed over `base`. */
