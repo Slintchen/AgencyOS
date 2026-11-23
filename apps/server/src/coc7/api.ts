@@ -22,6 +22,7 @@ import {
   type Profile,
 } from "./rules.js";
 import { registerCombat } from "./combat.js";
+import { createScenarioCombat, type ScenarioCombat } from "./scenario-combat.js";
 import { registerPlay } from "./play.js";
 import { readInvestigator } from "./import.js";
 import {
@@ -93,6 +94,7 @@ export type Scenario = {
   startMode?: "scheduled" | "when_full" | "unscheduled" | "legacy";
   scheduledFor?: string | null;
   startOperationId?: string;
+  _combat?: ScenarioCombat;
   capacity: number;
   pointBuy: boolean;
   pointCap: number | null;
@@ -226,6 +228,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     messages = db.collection<Message>("coc7Messages");
   const batches = db.collection<Document & { _id: string }>("coc7GenerationBatches"),
     imports = db.collection<Document & { _id: string }>("coc7ImportPreviews");
+  const scenarioCombat = createScenarioCombat(db);
   await Promise.all([
     cards.createIndex({ ownerId: 1, createdAt: -1 }),
     scenarios.createIndex({ status: 1, createdAt: -1 }),
@@ -348,7 +351,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
     if (s.status === "recruiting") fail("COC_NOT_STARTED", "守密人尚未开场。");
   };
   const scenarioView = async (s: Scenario, req: FastifyRequest) => {
-    const { _id, keeperNotes, ...rest } = s;
+    const { _id, keeperNotes, _combat, ...rest } = s;
     const current = await cards
       .find(
         { _id: { $in: s.participants.map((p) => p.characterId) } },
@@ -931,17 +934,10 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   app.post("/api/v1/coc7/scenarios/:id/end", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
-    if (await db.collection("coc7Combats").findOne({ scenarioId: s._id, status: "active" }))
-      fail("COC_COMBAT_ACTIVE", "请先结束当前战斗，再封存调查。");
-    const updated = await scenarios.findOneAndUpdate(
-      { _id: s._id, status: "active" },
-      {
-        $set: { status: "completed", updatedAt: new Date() },
-        $inc: { version: 1 },
-      },
-      { returnDocument: "after" },
-    );
-    if (!updated) fail("COC_END", "仅进行中的剧本可以结束。");
+    const closed = await scenarioCombat.close(s._id);
+    if (closed.kind === "busy") fail("COC_COMBAT_ACTIVE", "请先结束当前战斗，再封存调查。");
+    if (closed.kind !== "closed") return fail("COC_END", "仅进行中的剧本可以结束。");
+    const updated = closed.scenario;
     await cards.updateMany(
       { "enrollmentLocks.scenarioId": s._id },
       { $pull: { enrollmentLocks: { scenarioId: s._id } } },
@@ -1129,7 +1125,7 @@ export async function registerCoc7(app: FastifyInstance, db: Db) {
   });
   const playAccess = { loadScenario, roomAccess, writable, messageView, insertMessage };
   await registerPlay(app, db, playAccess);
-  await registerCombat(app, db, playAccess);
+  await registerCombat(app, db, playAccess, scenarioCombat);
   await registerWhispers(app, db);
   await registerCocMusic(app, db);
   await registerNpcs(app, db);

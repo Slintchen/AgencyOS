@@ -347,6 +347,11 @@ test("CoC7：角色发言、自定义骰、撤回、燃运、战斗回合与幂�
     };
     assert.equal((await req("POST", p + "/combat/start", player.token, start)).statusCode, 403);
     let battle = data(await req("POST", p + "/combat/start", gm.token, start)).combat;
+    const blocked = await req("POST", p + "/end", gm.token);
+    assert.equal(blocked.statusCode, 409);
+    assert.equal(blocked.json().error.code, "COC_COMBAT_ACTIVE");
+    assert.equal("_combat" in data(await req("GET", p, gm.token)), false);
+    assert.equal("_combat" in data(await req("GET", p + "/room", player.token)).scenario, false);
     assert.equal(battle.actors[0].initiative, 140);
     assert.equal(battle.order[0], "investigator:" + card.id);
     const activeSource = await ctx.db

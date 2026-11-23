@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { ApiError } from "../domain.js";
 import type { Card, Scenario } from "./api.js";
 import type { PlayAccess } from "./play.js";
+import type { ScenarioCombatLifecycle } from "./scenario-combat.js";
 import { derived, fullSkills, rollPercentile, type Stats } from "./rules.js";
 import { normalizedSheet, equippedWeapons } from "./sheet.js";
 import { parseDamage } from "./dice.js";
@@ -26,7 +27,12 @@ const fingerprint = (v: unknown) => createHash("sha256").update(JSON.stringify(v
 const bad = (message: string, code = "COC_COMBAT_RULE", status = 409): never => {
   throw new ApiError(status, code, message);
 };
-export async function registerCombat(app: FastifyInstance, db: Db, access: PlayAccess) {
+export async function registerCombat(
+  app: FastifyInstance,
+  db: Db,
+  access: PlayAccess,
+  lifecycle: ScenarioCombatLifecycle,
+) {
   const combats = db.collection<CombatState>("coc7Combats"),
     cards = db.collection<Card>("coc7Characters"),
     npcs = db.collection<any>("coc7Npcs"),
@@ -47,6 +53,7 @@ export async function registerCombat(app: FastifyInstance, db: Db, access: PlayA
     { scenarioId: 1 },
     { unique: true, partialFilterExpression: { status: "active" } },
   );
+  await lifecycle.recover();
   const room = async (req: FastifyRequest, write = false) => {
     const s = await access.loadScenario((req.params as any).id);
     access.roomAccess(s, req);
@@ -303,6 +310,7 @@ export async function registerCombat(app: FastifyInstance, db: Db, access: PlayA
       await messages.updateOne({ _id: m._id }, { $setOnInsert: m }, { upsert: true });
       await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
     }
+    await lifecycle.releaseFinished(s);
   }
   for await (const s of combats.find({
     $or: [{ "effects.0": { $exists: true } }, { "outbox.0": { $exists: true } }],
@@ -692,72 +700,69 @@ export async function registerCombat(app: FastifyInstance, db: Db, access: PlayA
   });
   app.get("/api/v1/coc7/scenarios/:id/combat", async (req) => {
     const r = await room(req),
-      s = await combats.findOne({ scenarioId: r._id }, { sort: { createdAt: -1 } });
+      s = await combats.findOne(
+        { scenarioId: r._id, status: { $in: ["active", "ended"] } },
+        { sort: { createdAt: -1 } },
+      );
     return { data: { combat: view(s, req, r.keeperId) } };
   });
   app.post("/api/v1/coc7/scenarios/:id/combat/start", async (req) => {
     const r = await room(req, true);
     keeper(r, req);
-    const b = combatStartSchema.parse(req.body),
-      hash = fingerprint(b),
-      prior = await combats.findOne({ _id: b.operationId });
-    if (prior) {
-      if (prior.scenarioId !== r._id || prior.operations[b.operationId]?.hash !== hash)
-        bad("相同操作编号不能创建不同战斗。");
-      await flush(prior);
-      return {
-        data: {
-          combat: view(await drain((await combats.findOne({ _id: prior._id }))!), req, r.keeperId),
-        },
+    const b = combatStartSchema.parse(req.body);
+    const hash = fingerprint(b);
+    const result = await lifecycle.start(r._id, b.operationId, hash, async () => {
+      const actors = await Promise.all(b.members.map((m, i) => actorFor(r, m, i)));
+      if (
+        new Set(actors.map((a) => a.key)).size !== actors.length ||
+        new Set(actors.map((a) => a.side)).size < 2
+      )
+        bad("至少两个不同阵营，且参战角色不能重复。");
+      const order = orderActors(actors);
+      if (b.opening) {
+        const attacker = actors.find((a) => a.key === b.opening!.attacker),
+          target = actors.find((a) => a.key === b.opening!.target);
+        if (!attacker || !target || attacker.side === target.side)
+          bad("请指定不同阵营的突袭双方。");
+        order.splice(0, order.length, attacker!.key);
+      }
+      const s: CombatState = {
+        _id: b.operationId,
+        scenarioId: r._id,
+        keeperId: r.keeperId,
+        combatId: b.operationId,
+        activeActorKeys: actors.map((a) => a.key),
+        version: 0,
+        status: "active",
+        mode: b.mode,
+        round: 1,
+        index: 0,
+        order,
+        actors,
+        ...(b.opening ? { opening: b.opening } : {}),
+        effects: [],
+        outbox: [],
+        operations: { [b.operationId]: { hash } },
+        createdAt: new Date(),
+        updatedAt: new Date(),
       };
-    }
-    const actors = await Promise.all(b.members.map((m, i) => actorFor(r, m, i)));
-    if (
-      new Set(actors.map((a) => a.key)).size !== actors.length ||
-      new Set(actors.map((a) => a.side)).size < 2
-    )
-      bad("至少两个不同阵营，且参战角色不能重复。");
-    const order = orderActors(actors);
-    if (b.opening) {
-      const attacker = actors.find((a) => a.key === b.opening!.attacker),
-        target = actors.find((a) => a.key === b.opening!.target);
-      if (!attacker || !target || attacker.side === target.side) bad("请指定不同阵营的突袭双方。");
-      order.splice(0, order.length, attacker!.key);
-    }
-    const s: CombatState = {
-      _id: b.operationId,
-      scenarioId: r._id,
-      keeperId: r.keeperId,
-      combatId: b.operationId,
-      activeActorKeys: actors.map((a) => a.key),
-      version: 0,
-      status: "active",
-      mode: b.mode,
-      round: 1,
-      index: 0,
-      order,
-      actors,
-      ...(b.opening ? { opening: b.opening } : {}),
-      effects: [],
-      outbox: [],
-      operations: { [b.operationId]: { hash } },
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    announce(
-      s,
-      `战斗开始（${b.mode === "auto" ? "NPC 自律" : "KP 手操"}）${b.opening ? "：先处理突袭，察觉结果与优势由 KP 确认" : "：按 DEX 降序，已准备火器 +50；同 DEX 比较战斗技能，再同值按 KP 列表顺序"}。`,
-    );
-    try {
-      await combats.insertOne(s);
-    } catch (e: any) {
-      if (e.code === 11000) bad("剧本或参战人物已有活动战斗，或操作编号已使用。");
-      throw e;
-    }
-    await flush(s);
+      announce(
+        s,
+        `战斗开始（${b.mode === "auto" ? "NPC 自律" : "KP 手操"}）${b.opening ? "：先处理突袭，察觉结果与优势由 KP 确认" : "：按 DEX 降序，已准备火器 +50；同 DEX 比较战斗技能，再同值按 KP 列表顺序"}。`,
+      );
+      return s;
+    });
+    if (result.kind === "closed") return bad("调查已结束。");
+    if (result.kind === "operationChanged") return bad("相同操作编号不能创建不同战斗。");
+    if (result.kind !== "started") return bad("剧本或参战人物已有活动战斗，或操作编号已使用。");
+    await flush(result.combat);
     return {
       data: {
-        combat: view(await drain((await combats.findOne({ _id: s._id }))!), req, r.keeperId),
+        combat: view(
+          await drain((await combats.findOne({ _id: result.combat._id }))!),
+          req,
+          r.keeperId,
+        ),
       },
     };
   });
@@ -765,7 +770,11 @@ export async function registerCombat(app: FastifyInstance, db: Db, access: PlayA
     const r = await room(req, true),
       b = combatCommandSchema.parse(req.body),
       hash = fingerprint({ body: b, userId: req.user.id });
-    let s = await combats.findOne({ _id: b.combatId, scenarioId: r._id });
+    let s = await combats.findOne({
+      _id: b.combatId,
+      scenarioId: r._id,
+      status: { $in: ["active", "ended"] },
+    });
     if (!s) bad("战斗不存在。");
     await flush(s!);
     s = (await combats.findOne({ _id: s!._id }))!;
