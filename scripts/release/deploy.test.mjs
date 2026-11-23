@@ -46,7 +46,7 @@ test("release verification waits for both rules modules and accepts legacy healt
   assert.equal(pings, 2);
 });
 
-function fixture(t) {
+function fixture(t, { compatiblePrevious = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agency-release-test-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const stage = path.join(root, "runtime", "release-" + commit);
@@ -70,6 +70,7 @@ function fixture(t) {
     write(dir, "node_modules/mongodb/marker", version);
     write(dir, "contracts/openapi-v1.json", JSON.stringify({ info: { version } }));
   }
+  if (compatiblePrevious) write(root, "apps/server/dist/coc7/scenario-combat.js", "// supported");
   for (const relative of fontPaths) {
     write(root, relative + "/font.ttf", "shared font");
     write(stage, relative + "/font.ttf", "shared font");
@@ -112,6 +113,11 @@ function fixture(t) {
       assert.equal(fs.readFileSync(path.join(root, indexPath), "utf8"), "old");
       events.push("backup");
     },
+    prepareLegacyCombat() {
+      assert.equal(running, false);
+      assert.equal(fs.readFileSync(path.join(root, indexPath), "utf8"), "old");
+      events.push("prepare-legacy-combat");
+    },
     async verify(expected) {
       assert.deepEqual(await this.inspect(), expected);
     },
@@ -136,6 +142,7 @@ test("activation verifies the new version and preserves a recoverable previous v
   assert.equal(fs.readFileSync(path.join(root, oldAsset), "utf8"), "old");
   assert.equal(fs.readFileSync(path.join(backup, "files", indexPath), "utf8"), "old");
   await release.rollback();
+  assert.deepEqual(events.slice(3), ["stop", "prepare-legacy-combat", "start"]);
   assert.equal(readJson(path.join(root, "DEPLOYMENT.json")).sourceCommit, priorCommit);
   assert.equal(fs.readFileSync(path.join(stage, indexPath), "utf8"), "new");
   assert.equal(fs.existsSync(path.join(root, newAsset)), false);
@@ -143,7 +150,7 @@ test("activation verifies the new version and preserves a recoverable previous v
 });
 
 test("health check failure restores the old program before reporting the failure", async (t) => {
-  const { root, services, release } = fixture(t);
+  const { root, events, services, release } = fixture(t);
   const verify = services.verify;
   services.verify = function (expected) {
     if (expected.contractVersion === "new") throw new Error("unhealthy candidate");
@@ -151,8 +158,43 @@ test("health check failure restores the old program before reporting the failure
   };
   await release.prepare();
   await assert.rejects(release.activate(), /unhealthy candidate/);
+  assert.deepEqual(events.slice(3), ["stop", "prepare-legacy-combat", "start"]);
   assert.equal(readJson(path.join(root, "DEPLOYMENT.json")).sourceCommit, priorCommit);
   assert.equal((await services.inspect()).contractVersion, "old");
+});
+
+test("rollback to a program with combat recovery preserves its pending starts", async (t) => {
+  const { events, release } = fixture(t, { compatiblePrevious: true });
+  await release.prepare();
+  await release.activate();
+  await release.rollback();
+  assert.deepEqual(events.slice(3), ["stop", "start"]);
+});
+
+test("a failed compatibility write keeps the legacy API stopped and allows rollback to retry", async (t) => {
+  const { events, services, release } = fixture(t);
+  const convert = services.prepareLegacyCombat;
+  services.prepareLegacyCombat = () => {
+    convert();
+    throw new Error("compatibility write failed");
+  };
+  await release.prepare();
+  await release.activate();
+  await assert.rejects(release.rollback(), /compatibility write failed/);
+  assert.deepEqual(events.slice(3), ["stop", "prepare-legacy-combat"]);
+  services.prepareLegacyCombat = convert;
+  await release.rollback();
+  assert.deepEqual(events.slice(5), ["stop", "prepare-legacy-combat", "start"]);
+});
+
+test("failure before the candidate can run restores the previous program without conversion", async (t) => {
+  const { events, services, release } = fixture(t);
+  services.backup = () => {
+    throw new Error("backup failed");
+  };
+  await release.prepare();
+  await assert.rejects(release.activate(), /backup failed/);
+  assert.deepEqual(events, ["stop", "stop", "start"]);
 });
 
 test("rollback can recover a switch interrupted between the old and new renames", async (t) => {

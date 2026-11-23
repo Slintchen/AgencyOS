@@ -22,6 +22,7 @@ const assetsPath = "apps/web/dist/assets";
 const deploymentFile = "DEPLOYMENT.json";
 const readyFile = "PREPARED.json";
 const journalFile = "SWITCH.json";
+const scenarioCombatModule = "apps/server/dist/coc7/scenario-combat.js";
 
 function replaceFile(file, content, original) {
   const temp = file + ".tmp-" + randomUUID();
@@ -87,6 +88,31 @@ export async function backupDatabase(root, uri, databaseName, backup) {
   }
 }
 
+export async function prepareLegacyCombatData(root, uri, databaseName) {
+  const { MongoClient } = createRequire(path.join(root, "package.json"))("mongodb");
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
+  try {
+    await client.connect();
+    const db = client.db(undefined, { readPreference: "primary" });
+    if (db.databaseName !== databaseName)
+      throw new Error("Unexpected database in service environment");
+
+    const scenarios = db.collection("coc7Scenarios");
+    const combats = db.collection("coc7Combats");
+    const guard = { _combat: { $exists: true } };
+    const rejected = { status: "start_rejected" };
+    const write = { writeConcern: { w: "majority" } };
+    // Legacy starts only understand materialized combat documents. A start that never
+    // reached that collection can be retried by the caller after rollback.
+    await scenarios.updateMany(guard, { $unset: { _combat: "" } }, write);
+    await combats.deleteMany(rejected, write);
+    if ((await scenarios.findOne(guard)) || (await combats.findOne(rejected)))
+      throw new Error("CoC7 still contains records that the rollback target cannot read safely");
+  } finally {
+    await client.close();
+  }
+}
+
 export function productionServices(root, environmentFile, databaseName) {
   const env = parseEnv(fs.readFileSync(environmentFile, "utf8"));
   if (!env.MONGODB_URI || !databaseName)
@@ -120,6 +146,7 @@ export function productionServices(root, environmentFile, databaseName) {
     stop: () => execFileSync("systemctl", ["stop", ...units]),
     start: () => execFileSync("systemctl", ["start", ...units]),
     backup: (directory) => backupDatabase(root, env.MONGODB_URI, databaseName, directory),
+    prepareLegacyCombat: () => prepareLegacyCombatData(root, env.MONGODB_URI, databaseName),
     async verify(expected) {
       for (let attempt = 0; attempt < 20; attempt++) {
         try {
@@ -200,6 +227,12 @@ export function openRelease(root, commit, environmentFile, services) {
   async function recover(plan) {
     await services.stop();
     restoreFiles(plan);
+    // Inspect the restored program. A newer rollback target can resume its drafts itself.
+    if (
+      plan.candidateMayHaveStarted !== false &&
+      !fs.existsSync(path.join(root, scenarioCombatModule))
+    )
+      await services.prepareLegacyCombat();
     await services.start();
     await services.verify(plan.previousHealth);
     saveJson(journal, { ...plan, rolledBack: true });
@@ -254,6 +287,7 @@ export function openRelease(root, commit, environmentFile, services) {
         ...prepared,
         metadataOwner: { uid, gid, mode: mode & 0o777 },
         originalPaths: installPaths.filter((relative) => fs.existsSync(path.join(root, relative))),
+        candidateMayHaveStarted: false,
       };
       fs.mkdirSync(backup, { mode: 0o700 });
       fs.copyFileSync(metadata, savedMetadata, fs.constants.COPYFILE_EXCL);
@@ -267,6 +301,9 @@ export function openRelease(root, commit, environmentFile, services) {
             move(target, path.join(backup, "files", relative));
           move(path.join(stage, relative), target);
         }
+        // A start can fail after one of the units has begun serving requests.
+        saveJson(journal, { ...plan, candidateMayHaveStarted: true });
+        plan.candidateMayHaveStarted = true;
         await services.start();
         await services.verify({
           contractVersion: release.contractVersion,
