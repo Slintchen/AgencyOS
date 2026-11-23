@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Backpack, Eye, Hand, PackagePlus, PackageMinus, Swords } from "lucide-react";
 import { api, post } from "../api";
-import { clearDraft, useDraftRef, useDraftState } from "../drafts";
+import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card } from "./types";
 import "./room-backpack.css";
@@ -27,7 +27,8 @@ export function RoomBackpack({
   saved: (card: Card) => void;
 }) {
   // Slots may hold other items in a newer version, so a draft only applies to its own.
-  const [scope] = useState(`coc-backpack:${scenarioId}:${card.id}:${card.version}`);
+  const [version] = useState(card.version);
+  const scope = useDraftScope(`coc-backpack:${scenarioId}:${card.id}:${version}`);
   const [current, setCurrent] = useState(card),
     [slot, setSlot] = useDraftState<number | null>(scope, "slot", null),
     [action, setAction] = useDraftState<Action>(scope, "action", "show"),

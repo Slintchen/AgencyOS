@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Dices } from "lucide-react";
 import { post } from "../api";
-import { clearDraft, useDraftRef, useDraftState } from "../drafts";
+import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card, Catalog, Message } from "./types";
 
@@ -161,7 +161,7 @@ export function RollForm({
   endpoint: string;
   rolled: (m: Message) => void;
 }) {
-  const scope = `coc-roll:${endpoint}`;
+  const scope = useDraftScope(`coc-roll:${endpoint}`);
   const [chosenId, setCharacterId] = useDraftState(scope, "characterId", characters[0].id),
     [kind, setKind] = useDraftState(scope, "kind", "skill"),
     [key, setKey] = useDraftState(scope, "key", "right-34"),

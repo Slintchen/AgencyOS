@@ -5,7 +5,7 @@ import { Megaphone, Pin, Plus, RefreshCw, ArrowLeft, ArrowRight } from "lucide-r
 import { api, dateTime, post } from "./api";
 import { useAuth } from "./Auth";
 import { Empty } from "./agency/Empty";
-import { clearDraft, useDraftRef, useDraftState } from "./drafts";
+import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
@@ -154,7 +154,7 @@ function ComposeAnnouncement({
   onClose: () => void;
   onPublished: () => void;
 }) {
-  const scope = "announcement:new";
+  const scope = useDraftScope("announcement:new");
   const [title, setTitle] = useDraftState(scope, "title", "");
   const [content, setContent] = useDraftState(scope, "content", "");
   const [level, setLevel] = useDraftState<"important" | "normal">(scope, "level", "normal");

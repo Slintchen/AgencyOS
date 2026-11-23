@@ -5,7 +5,7 @@ import { Mail, Send, RefreshCw, ArrowLeft, ArrowRight, PenLine, Reply } from "lu
 import { api, post, patch, dateTime } from "./api";
 import { useAuth } from "./Auth";
 import { Empty } from "./agency/Empty";
-import { clearDraft, useDraftRef, useDraftState } from "./drafts";
+import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
@@ -118,7 +118,7 @@ export function InternalMail() {
         </div>
         <button
           className="button primary"
-          onClick={() => setCompose({ scope: "mail:new", to: "", title: "" })}
+          onClick={() => setCompose({ name: "mail:new", to: "", title: "" })}
         >
           <PenLine size={18} />
           撰写邮件
@@ -258,7 +258,7 @@ export function InternalMail() {
                   className="button secondary"
                   onClick={() =>
                     setCompose({
-                      scope: `mail:reply:${detail.id}`,
+                      name: `mail:reply:${detail.id}`,
                       to: detail.sender.id,
                       title: detail.subject.startsWith("回复：")
                         ? detail.subject
@@ -296,9 +296,9 @@ export function InternalMail() {
   );
 }
 
-type ComposeTarget = { scope: string; to: string; title: string };
+type ComposeTarget = { name: string; to: string; title: string };
 function ComposeMail({
-  scope,
+  name,
   to,
   title,
   contacts,
@@ -313,6 +313,7 @@ function ComposeMail({
 }) {
   const { user } = useAuth();
   const gm = user?.role === "gm";
+  const scope = useDraftScope(name);
   const [recipient, setRecipient] = useDraftState(scope, "recipient", to);
   const [all, setAll] = useDraftState(scope, "all", false);
   const [subject, setSubject] = useDraftState(scope, "subject", title);

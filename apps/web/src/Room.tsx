@@ -17,7 +17,7 @@ import {
 import { api, dateTime, download, getToken, missionTypes, patch, post, upload } from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
-import { clearDraft, useDraftState } from "./drafts";
+import { clearDraft, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Logo, Modal, Notice } from "./ui";
 import { MediaImage } from "./Character";
 import { useResource } from "./useResource";
@@ -539,7 +539,7 @@ function ChaosDialog({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const scope = `chaos:${roomId}`;
+  const scope = useDraftScope(`chaos:${roomId}`);
   const [value, setValue] = useDraftState<{ from: number; to: string } | null>(
     scope,
     "value",

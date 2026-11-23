@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowLeft, Dices, LockKeyhole, MessageCircle, Send } from "lucide-react";
 import { api, post } from "../api";
-import { clearDraft, useDraftRef, useDraftState } from "../drafts";
+import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { useAuth } from "../Auth";
 import { CocError, CocModal } from "./shared";
 import { RollForm, RollResult } from "./Rolls";
@@ -156,7 +156,7 @@ function WhisperThread({
 }) {
   const { user } = useAuth();
   const base = "/coc7/scenarios/" + scenarioId + "/whispers/" + peer.userId,
-    scope = "coc-whisper:" + base;
+    scope = useDraftScope("coc-whisper:" + base);
   const [messages, setMessages] = useState<Message[]>([]),
     [hasMore, setHasMore] = useState(false),
     [content, setContent] = useDraftState(scope, "content", ""),

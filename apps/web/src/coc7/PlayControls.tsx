@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ApiError, post } from "../api";
-import { clearDraft, useDraftState } from "../drafts";
+import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Message } from "./types";
 /** Retain the exact operation after a lost receipt; a new button must not silently replace it. */
@@ -77,7 +77,7 @@ export function CustomDiceDialog({
   close: () => void;
   saved: (message: Message) => void;
 }) {
-  const scope = `coc-dice:${endpoint ?? scenarioId}`;
+  const scope = useDraftScope(`coc-dice:${endpoint ?? scenarioId}`);
   const [count, setCount] = useDraftState(scope, "count", 1),
     [sides, setSides] = useDraftState(scope, "sides", 6),
     [purpose, setPurpose] = useDraftState(scope, "purpose", "");

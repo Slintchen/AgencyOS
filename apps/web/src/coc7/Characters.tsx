@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { api, patch, post } from "../api";
-import { clearDraft, useDraftState } from "../drafts";
+import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import {
   CocDraftNotice,
   CocError,
@@ -164,11 +164,12 @@ function BookIcon() {
 }
 function ImportCard({ close, saved }: { close: () => void; saved: () => void }) {
   const { data: catalog } = useCoc<Catalog>("/catalog");
-  const scope = "coc-import";
+  const scope = useDraftScope("coc-import");
   const [preview, setPreview] = useDraftState<ImportPreview | null>(scope, "preview", null),
     [draft, setDraft] = useDraftState<Record<string, string>>(scope, "draft", {}),
     [name, setName] = useDraftState(scope, "name", ""),
     [method, setMethod] = useDraftState(scope, "method", ""),
+    latestUpload = useDraftRef(scope, "upload", ""),
     [trust, setTrust] = useState(false),
     [busy, setBusy] = useState(false),
     [checking, setChecking] = useState(false),
@@ -185,9 +186,15 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
       ),
     );
   }
+  /** A recheck only applies to the preview it was asked about. */
+  function refresh(p: ImportPreview) {
+    setPreview((previous) => (previous?.id === p.id ? p : previous));
+  }
   async function upload(file: File) {
     setBusy(true);
     setError("");
+    const id = crypto.randomUUID();
+    latestUpload.current = id;
     try {
       const data = new FormData();
       data.append("file", file);
@@ -196,11 +203,14 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
         method: "POST",
         body: data,
       });
+      // Closed and reopened meanwhile: a newer upload, or starting over, wins.
+      if (latestUpload.current !== id) return;
       show(p);
       setName(p.profile.name);
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      if (latestUpload.current === id) latestUpload.current = "";
       setBusy(false);
     }
   }
@@ -233,8 +243,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
     if (keys.every((k) => (body[k] ?? null) === (field(k)?.value ?? null))) return;
     setChecking(true);
     try {
-      const p = await patch<ImportPreview>("/coc7/imports/" + preview.id, { values: body });
-      setPreview(p);
+      refresh(await patch<ImportPreview>("/coc7/imports/" + preview.id, { values: body }));
     } catch (e) {
       setFillError((e as Error).message);
     } finally {
@@ -360,7 +369,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
                           patch<ImportPreview>("/coc7/imports/" + preview.id, {
                             values: { [f.field]: v || null },
                           })
-                            .then(setPreview)
+                            .then(refresh)
                             .catch((err) => setFillError((err as Error).message))
                             .finally(() => setChecking(false));
                         }}
@@ -1169,7 +1178,8 @@ export function ResourceEditor({
   scenarioId?: string;
 }) {
   // Values typed against an older version of the sheet would undo what happened since.
-  const [scope] = useState(`coc-resources:${card.id}:${card.version}`);
+  const [version] = useState(card.version);
+  const scope = useDraftScope(`coc-resources:${card.id}:${version}`);
   const [r, setR] = useDraftState(scope, "resources", card.resources),
     [reason, setReason] = useDraftState(scope, "reason", ""),
     [error, setError] = useState(""),

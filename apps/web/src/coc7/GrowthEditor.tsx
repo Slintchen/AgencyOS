@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { post } from "../api";
-import { clearDraft, useDraftState } from "../drafts";
+import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card } from "./types";
 
@@ -16,8 +16,8 @@ export function GrowthEditor({
   close: () => void;
   saved: () => void;
 }) {
-  const scope = `coc-growth:${scenarioId}:${card.id}`;
-  const [skillId, setSkill] = useDraftState(
+  const scope = useDraftScope(`coc-growth:${scenarioId}:${card.id}`);
+  const [chosenId, setSkill] = useDraftState(
       scope,
       "skillId",
       card.skills.find((s) => s.id === "left-30")?.id ?? card.skills[0].id,
@@ -29,7 +29,9 @@ export function GrowthEditor({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [operationId] = useState(() => crypto.randomUUID());
-  const skill = card.skills.find((s) => s.id === skillId)!,
+  // The drafted skill may be gone from the sheet.
+  const skill = card.skills.find((s) => s.id === chosenId) ?? card.skills[0],
+    skillId = skill.id,
     forbidden = ["left-25", "left-26"].includes(skillId);
   async function submit(e: FormEvent) {
     e.preventDefault();

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { clearDraft, useDraftState } from "../drafts";
+import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocModal, CocError, useCoc } from "./shared";
 import { usePlayOperation } from "./PlayControls";
 type Weapon = {
@@ -426,11 +426,12 @@ function CombatSetup({
   close: () => void;
   saved: () => void;
 }) {
-  const scope = `coc-combat:${scenarioId}`;
+  const scope = useDraftScope(`coc-combat:${scenarioId}`);
   const [options, setOptions] = useState<Actor[]>([]),
     [error, setError] = useState(""),
     [mode, setMode] = useDraftState(scope, "mode", "manual"),
     [members, setMembers] = useDraftState<Record<string, any>>(scope, "members", {}),
+    [sources, setSources] = useDraftState<Record<string, string>>(scope, "sources", {}),
     [surprise, setSurprise] = useDraftState(scope, "surprise", false),
     [attacker, setAttacker] = useDraftState(scope, "attacker", ""),
     [target, setTarget] = useDraftState(scope, "target", ""),
@@ -458,8 +459,11 @@ function CombatSetup({
   function update(key: string, patch: any) {
     setMembers((v) => ({ ...v, [key]: { ...v[key], ...patch } }));
   }
-  // A drafted fighter may have left or fallen since: only count those still eligible.
-  const selected = options.filter((a) => a.eligible && members[a.key]);
+  // A drafted fighter counts only while still eligible and unchanged since: its ammunition and
+  // weapons were filled in from the sheet at that time.
+  const ready = (a: Actor) => a.eligible && members[a.key] && sources[a.key] === JSON.stringify(a);
+  const selected = options.filter(ready);
+  const outdated = options.filter((a) => members[a.key] && !ready(a)).map((a) => a.name);
   return (
     <CocModal title="部署参战角色" close={close}>
       <form
@@ -474,7 +478,7 @@ function CombatSetup({
           });
         }}
       >
-        <CocDraftNotice scope={scope} />
+        <CocDraftNotice scope={scope} outdated={outdated} outcome="请重新勾选" />
         <CocError error={error} />
         {op.notice}
         <label>
@@ -492,10 +496,11 @@ function CombatSetup({
             <label>
               <input
                 type="checkbox"
-                checked={a.eligible && !!members[a.key]}
+                checked={!!ready(a)}
                 disabled={!a.eligible || op.busy}
                 onChange={(e) => {
-                  if (e.target.checked)
+                  if (e.target.checked) {
+                    setSources((v) => ({ ...v, [a.key]: JSON.stringify(a) }));
                     update(a.key, {
                       kind: a.kind,
                       id: a.id,
@@ -510,7 +515,7 @@ function CombatSetup({
                           .map((w) => ({ slot: w.slot, rounds: w.rounds, reserve: w.reserve })) ??
                         [],
                     });
-                  else
+                  } else
                     setMembers((v) => {
                       const n = { ...v };
                       delete n[a.key];
@@ -521,7 +526,7 @@ function CombatSetup({
               {a.name} · {a.kind === "npc" ? "NPC" : "调查员"}{" "}
               {a.eligible ? `· DEX ${a.dex} · HP ${a.hp}/${a.hpMax}` : a.reason}
             </label>
-            {a.eligible && members[a.key] && (
+            {ready(a) && (
               <>
                 <label>
                   阵营

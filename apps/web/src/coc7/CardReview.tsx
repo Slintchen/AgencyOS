@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { post } from "../api";
-import { clearDraft, useDraftState } from "../drafts";
+import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import {
   CocDraftNotice,
   CocError,
@@ -32,7 +32,9 @@ export function CardReview({
       refresh,
     } = useCoc<Card>("/characters/" + participant.characterId),
     { data: catalog } = useCoc<Catalog>("/catalog");
-  const scope = `coc-review:${scenario.id}:${participant.userId}:${participant.characterId}`;
+  const scope = useDraftScope(
+    `coc-review:${scenario.id}:${participant.userId}:${participant.characterId}`,
+  );
   const [note, setNote] = useDraftState(scope, "note", participant.review?.note ?? ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");

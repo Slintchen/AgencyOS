@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Backpack, Plus, Swords, X } from "lucide-react";
 import { post } from "../api";
-import { clearDraft, useDraftState } from "../drafts";
+import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type {
   Profile,
@@ -445,7 +445,7 @@ export function SheetSections({
       {item !== null && (
         <ItemEditor
           key={item}
-          scope={`coc-item:${card?.id ?? "new"}:${item}`}
+          draft={`coc-item:${card?.id ?? "new"}:${item}`}
           index={item}
           current={p.backpack.items[item]}
           close={() => setItem(null)}
@@ -461,7 +461,7 @@ export function SheetSections({
       {weapon !== null && (
         <WeaponEditor
           key={weapon}
-          scope={`coc-weapon:${card?.id ?? "new"}:${weapon}`}
+          draft={`coc-weapon:${card?.id ?? "new"}:${weapon}`}
           index={weapon}
           current={p.backpack.weapons[weapon]}
           catalog={catalog}
@@ -480,18 +480,20 @@ export function SheetSections({
   );
 }
 function ItemEditor({
-  scope,
+  draft,
   index,
   current,
   close,
   save,
 }: {
-  scope: string;
+  draft: string;
   index: number;
   current: Profile["backpack"]["items"][number];
   close: () => void;
   save: (v: Profile["backpack"]["items"][number]) => void;
 }) {
+  // A draft made over another item does not apply to the one now in this slot.
+  const scope = useDraftScope(draft + ":" + JSON.stringify(current));
   const [name, setName] = useDraftState(scope, "name", current?.name ?? ""),
     [quantity, setQuantity] = useDraftState(scope, "quantity", current?.quantity ?? 1),
     [icon, setIcon] = useDraftState(scope, "icon", current?.icon ?? "📦");
@@ -553,7 +555,7 @@ function ItemEditor({
   );
 }
 function WeaponEditor({
-  scope,
+  draft,
   index,
   current,
   catalog,
@@ -561,7 +563,7 @@ function WeaponEditor({
   close,
   save,
 }: {
-  scope: string;
+  draft: string;
   index: number;
   current: Profile["backpack"]["weapons"][number];
   catalog: Catalog;
@@ -569,6 +571,7 @@ function WeaponEditor({
   close: () => void;
   save: (v: Profile["backpack"]["weapons"][number]) => void;
 }) {
+  const scope = useDraftScope(draft + ":" + JSON.stringify(current));
   const [typeId, setType] = useDraftState(scope, "typeId", current?.typeId ?? ""),
     [name, setName] = useDraftState(scope, "name", current?.name ?? ""),
     [customized, setCustomized] = useDraftState(scope, "customized", !!current?.custom),

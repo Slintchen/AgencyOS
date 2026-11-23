@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { patch, post } from "../api";
-import { clearDraft, useDraftState } from "../drafts";
+import { clearDraft, useDraftEdits, useDraftScope } from "../drafts";
 import { CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { cardOrigin, statusLabel } from "./types";
@@ -130,7 +130,18 @@ export function CocScenarios() {
     </>
   );
 }
-const noEdits = {};
+const scenarioLabels: Record<string, string> = {
+  title: "剧本名称",
+  summary: "剧本简介",
+  era: "年代",
+  startMode: "开场时间",
+  localTime: "开团日期",
+  capacity: "人数上限",
+  pointBuy: "购点",
+  pointCap: "购点上限",
+  recommendation: "推荐加点",
+  keeperNotes: "私密笔记",
+};
 function ScenarioForm({
   scenario,
   close,
@@ -140,10 +151,8 @@ function ScenarioForm({
   close: () => void;
   saved: () => void;
 }) {
-  const scope = `coc-scenario:${scenario?.id ?? "new"}`;
-  // Only edited fields are kept, so a reopened form still shows current values elsewhere.
-  const [edits, setEdits] = useDraftState<Record<string, unknown>>(scope, "edits", noEdits);
-  const [start] = useState({
+  const scope = useDraftScope(`coc-scenario:${scenario?.id ?? "new"}`);
+  const draft = useDraftEdits(scope, {
     title: scenario?.title ?? "",
     summary: scenario?.summary ?? "",
     era: scenario?.era ?? "1920年代",
@@ -156,11 +165,10 @@ function ScenarioForm({
     recommendation: scenario?.recommendation ?? "",
     keeperNotes: scenario?.keeperNotes ?? "",
   });
+  const form = draft.value,
+    update = draft.edit;
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const form = { ...start, ...(edits as Partial<typeof start>) };
-  const update = (key: string, value: unknown) =>
-    setEdits((previous) => ({ ...previous, [key]: value }));
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -190,7 +198,10 @@ function ScenarioForm({
   return (
     <CocModal title={scenario ? "编辑调查启事" : "发布新的调查"} close={close} wide>
       <form onSubmit={submit}>
-        <CocDraftNotice scope={scope} />
+        <CocDraftNotice
+          scope={scope}
+          outdated={draft.outdated.map((k) => scenarioLabels[k] ?? k)}
+        />
         <label>
           剧本名称
           <input

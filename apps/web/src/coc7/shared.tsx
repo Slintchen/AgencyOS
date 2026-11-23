@@ -47,11 +47,20 @@ export function useCoc<T>(path: string) {
   return { data, error, refresh, setData };
 }
 /** Says that a dialog reopened with unsent contents, and offers a fresh start. */
-export function CocDraftNotice({ scope }: { scope: string }) {
+export function CocDraftNotice({
+  scope,
+  outdated = [],
+  outcome = "已改用最新资料",
+}: {
+  scope: string;
+  outdated?: string[];
+  outcome?: string;
+}) {
   if (!useRestoredDraft(scope)) return null;
   return (
     <p className="abyss-draft" role="status">
       已恢复上次未提交的内容。
+      {outdated.length > 0 && `其中「${outdated.join("、")}」之后有更新，${outcome}。`}
       <button type="button" onClick={() => clearDraft(scope)}>
         清空重填
       </button>

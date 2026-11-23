@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Dices } from "lucide-react";
-import { clearDraft, useDraftState } from "./drafts";
+import { clearDraft, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Modal, Notice } from "./ui";
 import { post } from "./api";
 import { useResource } from "./useResource";
@@ -44,7 +44,7 @@ function RollForm({
   reload?: () => Promise<void>;
 }) {
   const { label: termLabel } = useTerminology();
-  const scope = `roll:${roomId}`;
+  const scope = useDraftScope(`roll:${roomId}`);
   const [purpose, setPurpose] = useDraftState(scope, "purpose", gm ? "ask_the_agency" : "ability");
   const [abilityId, setAbilityId] = useDraftState(scope, "abilityId", "");
   const [quality, setQuality] = useDraftState(scope, "quality", Object.keys(qualityNames)[0]);

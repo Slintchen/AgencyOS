@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { api, ApiError, getToken, post, setToken } from "./api";
 import type { User } from "./api";
-import { clearAllDrafts } from "./drafts";
+import { startDraftSession } from "./drafts";
 import { Loading } from "./ui";
 
 type AuthState = {
@@ -63,16 +63,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   // Unsent dialog contents belong to one account.
-  const userId = user?.id;
-  useEffect(() => {
-    if (userId) return clearAllDrafts;
-  }, [userId]);
   const login = (u: User, token: string) => {
+    startDraftSession();
     setToken(token);
     setUser(u);
   };
   const logout = () => {
     post("/auth/logout").catch(() => {});
+    startDraftSession();
     setToken(null);
     setUser(null);
   };

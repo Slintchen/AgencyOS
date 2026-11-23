@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Dices, FileText, ImagePlus, Plus, Trash2, UserRound } from "lucide-react";
 import { api, patch, post } from "../api";
-import { clearDraft, setDraft, useDraftState } from "../drafts";
+import { clearDraft, fillDraftEdits, useDraftEdits, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Message } from "./types";
 
@@ -58,8 +58,35 @@ const blank = (): Npc => ({
   weapons: [],
   sourceText: "",
 });
-const noEdits = {};
-const npcScope = (path: string, id = "new") => `coc-npc:${path}:${id}`;
+const npcDraft = (path: string, id = "new") => `coc-npc:${path}:${id}`;
+const npcLabels: Record<string, string> = {
+  name: "姓名",
+  description: "描述",
+  notes: "笔记",
+  hp: "HP",
+  hpMax: "生命上限",
+  san: "SAN",
+  mp: "MP",
+  armor: "护甲",
+  move: "移动力",
+  build: "体格",
+  damageBonus: "伤害加值",
+  skills: "技能",
+  weapons: "武器",
+};
+/** One draft field per attribute, so editing STR does not carry the other attributes along. */
+const flatten = ({ stats, ...rest }: Npc) => ({
+  ...rest,
+  ...Object.fromEntries(Object.entries(stats).map(([k, v]) => ["stats." + k, v])),
+});
+function unflatten(flat: Record<string, unknown>) {
+  const npc: Record<string, unknown> = {},
+    stats: Record<string, number> = {};
+  for (const [k, v] of Object.entries(flat))
+    if (!k.startsWith("stats.")) npc[k] = v;
+    else if (v !== undefined) stats[k.slice(6)] = v as number;
+  return { ...npc, stats } as Npc;
+}
 export function NpcPanel({
   scenarioId,
   active,
@@ -78,6 +105,8 @@ export function NpcPanel({
     [warnings, setWarnings] = useState<string[]>([]),
     [notice, setNotice] = useState(""),
     [parsed, setParsed] = useState(false);
+  const newScope = useDraftScope(npcDraft(path)),
+    importScope = useDraftScope(npcDraft(path) + ":import");
   const edit = (n: Npc) => {
     setParsed(false);
     setSelected(n);
@@ -217,6 +246,7 @@ export function NpcPanel({
                 setNotice("NPC 已保存。");
                 setScreen("list");
               }}
+              failed={() => void refresh()}
             />
           )}
           {screen === "import" && (
@@ -224,8 +254,12 @@ export function NpcPanel({
               path={path}
               parsed={(draft, issues) => {
                 // The parsed card becomes the new NPC's draft, in place of any earlier one.
-                clearDraft(npcScope(path) + ":import");
-                setDraft(npcScope(path), { edits: draft });
+                clearDraft(importScope);
+                fillDraftEdits<Record<string, unknown>>(
+                  newScope,
+                  flatten(blank()),
+                  flatten({ ...blank(), ...draft }),
+                );
                 setSelected(blank());
                 setParsed(true);
                 setWarnings(issues);
@@ -252,7 +286,7 @@ export function NpcPanel({
   );
 }
 function NpcImport({ path, parsed }: { path: string; parsed: (n: Npc, w: string[]) => void }) {
-  const scope = npcScope(path) + ":import";
+  const scope = useDraftScope(npcDraft(path) + ":import");
   const [raw, setRaw] = useDraftState(scope, "raw", ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -341,6 +375,7 @@ function NpcEditor({
   warnings,
   parsed,
   saved,
+  failed,
 }: {
   npc: Npc;
   path: string;
@@ -348,19 +383,16 @@ function NpcEditor({
   /** Just filled from an import, so not a draft left from before. */
   parsed: boolean;
   saved: () => void;
+  failed: () => void;
 }) {
-  const scope = npcScope(path, npc.id);
-  // Only edited fields are kept, so HP changed in play is not overwritten by an old draft.
-  const [edits, setEdits] = useDraftState<Partial<Npc>>(scope, "edits", noEdits);
-  const n: Npc = { ...npc, ...edits };
+  const scope = useDraftScope(npcDraft(path, npc.id));
+  const draft = useDraftEdits<Record<string, unknown>>(scope, flatten(npc));
+  const n = unflatten(draft.value);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const change = (k: string, v: unknown) => setEdits((previous) => ({ ...previous, [k]: v }));
+  const change = draft.edit;
   function stat(k: string, value: string) {
-    const stats = { ...n.stats };
-    if (value === "") delete stats[k];
-    else stats[k] = Number(value);
-    change("stats", stats);
+    change("stats." + k, value === "" ? undefined : Number(value));
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -373,13 +405,19 @@ function NpcEditor({
       saved();
     } catch (e) {
       setError((e as Error).message);
+      failed();
     } finally {
       setBusy(false);
     }
   }
   return (
     <form onSubmit={submit}>
-      {!parsed && <CocDraftNotice scope={scope} />}
+      {!parsed && (
+        <CocDraftNotice
+          scope={scope}
+          outdated={draft.outdated.map((k) => npcLabels[k] ?? k.replace("stats.", ""))}
+        />
+      )}
       {warnings.map((w) => (
         <p className="abyss-muted" key={w}>
           {w}
@@ -702,7 +740,7 @@ function NpcRoll({
   path: string;
   rolled: (m: Message) => void;
 }) {
-  const scope = npcScope(path, n.id) + ":roll";
+  const scope = useDraftScope(npcDraft(path, n.id) + ":roll");
   const [kind, setKind] = useDraftState(scope, "kind", "attribute"),
     [key, setKey] = useDraftState(scope, "key", Object.keys(n.stats)[0] ?? ""),
     [purpose, setPurpose] = useDraftState(scope, "purpose", ""),

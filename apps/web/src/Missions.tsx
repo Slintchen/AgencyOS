@@ -19,7 +19,7 @@ import { api, ApiError, dateTime, missionStates, missionTypes, patch, post } fro
 import type { Mission } from "./api";
 import { useAuth } from "./Auth";
 import { Empty } from "./agency/Empty";
-import { clearDraft, useDraftState } from "./drafts";
+import { clearDraft, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Modal, Notice, PageHeading } from "./ui";
 import { useResource } from "./useResource";
 const newMission = {
@@ -32,7 +32,7 @@ const newMission = {
   gmNotes: "",
 };
 function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const scope = "mission:new";
+  const scope = useDraftScope("mission:new");
   const [form, setForm] = useDraftState(scope, "form", newMission);
   const bind = (name: keyof typeof newMission) => ({
     name,
@@ -537,7 +537,7 @@ export function Reports() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showFinalize, setShowFinalize] = useState(false);
-  const settlement = `settlement:${id}`;
+  const settlement = useDraftScope(`settlement:${id}`);
   useEffect(() => {
     setSelected(requestedPlayer);
   }, [id, requestedPlayer]);
