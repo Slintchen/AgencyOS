@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ApiError, post } from "../api";
-import { CocError, CocModal } from "./shared";
+import { clearDraft, useDraftState } from "../drafts";
+import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Message } from "./types";
 /** Retain the exact operation after a lost receipt; a new button must not silently replace it. */
 export function usePlayOperation(saved: (result: any) => void) {
@@ -76,10 +77,12 @@ export function CustomDiceDialog({
   close: () => void;
   saved: (message: Message) => void;
 }) {
-  const [count, setCount] = useState(1),
-    [sides, setSides] = useState(6),
-    [purpose, setPurpose] = useState("");
+  const scope = `coc-dice:${endpoint ?? scenarioId}`;
+  const [count, setCount] = useDraftState(scope, "count", 1),
+    [sides, setSides] = useDraftState(scope, "sides", 6),
+    [purpose, setPurpose] = useDraftState(scope, "purpose", "");
   const op = usePlayOperation((m) => {
+    clearDraft(scope);
     saved(m);
     close();
   });
@@ -97,6 +100,7 @@ export function CustomDiceDialog({
           });
         }}
       >
+        <CocDraftNotice scope={scope} />
         {op.notice}
         <label>
           骰子数量

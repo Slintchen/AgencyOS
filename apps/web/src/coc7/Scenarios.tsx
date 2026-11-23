@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { patch, post } from "../api";
-import { CocError, CocModal, useCoc } from "./shared";
+import { clearDraft, useDraftState } from "../drafts";
+import { CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { cardOrigin, statusLabel } from "./types";
 import { NpcPanel } from "./Npcs";
@@ -129,6 +130,7 @@ export function CocScenarios() {
     </>
   );
 }
+const noEdits = {};
 function ScenarioForm({
   scenario,
   close,
@@ -138,22 +140,27 @@ function ScenarioForm({
   close: () => void;
   saved: () => void;
 }) {
-  const [form, setForm] = useState({
-      title: scenario?.title ?? "",
-      summary: scenario?.summary ?? "",
-      era: scenario?.era ?? "1920年代",
-      scheduledAt: scenario?.scheduledAt ?? "",
-      startMode: scenario?.startMode ?? (scenario?.scheduledAt ? "legacy" : "unscheduled"),
-      localTime: localTime(scenario?.scheduledFor),
-      capacity: scenario?.capacity ?? 4,
-      pointBuy: scenario?.pointBuy ?? false,
-      pointCap: scenario?.pointCap ?? 460,
-      recommendation: scenario?.recommendation ?? "",
-      keeperNotes: scenario?.keeperNotes ?? "",
-    }),
-    [error, setError] = useState(""),
+  const scope = `coc-scenario:${scenario?.id ?? "new"}`;
+  // Only edited fields are kept, so a reopened form still shows current values elsewhere.
+  const [edits, setEdits] = useDraftState<Record<string, unknown>>(scope, "edits", noEdits);
+  const [start] = useState({
+    title: scenario?.title ?? "",
+    summary: scenario?.summary ?? "",
+    era: scenario?.era ?? "1920年代",
+    scheduledAt: scenario?.scheduledAt ?? "",
+    startMode: scenario?.startMode ?? (scenario?.scheduledAt ? "legacy" : "unscheduled"),
+    localTime: localTime(scenario?.scheduledFor),
+    capacity: scenario?.capacity ?? 4,
+    pointBuy: scenario?.pointBuy ?? false,
+    pointCap: scenario?.pointCap ?? 460,
+    recommendation: scenario?.recommendation ?? "",
+    keeperNotes: scenario?.keeperNotes ?? "",
+  });
+  const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const update = (key: string, value: unknown) => setForm((f) => ({ ...f, [key]: value }));
+  const form = { ...start, ...(edits as Partial<typeof start>) };
+  const update = (key: string, value: unknown) =>
+    setEdits((previous) => ({ ...previous, [key]: value }));
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -172,6 +179,7 @@ function ScenarioForm({
           version: scenario.version,
         });
       else await post("/coc7/scenarios", body);
+      clearDraft(scope);
       saved();
     } catch (e) {
       setError((e as Error).message);
@@ -182,6 +190,7 @@ function ScenarioForm({
   return (
     <CocModal title={scenario ? "编辑调查启事" : "发布新的调查"} close={close} wide>
       <form onSubmit={submit}>
+        <CocDraftNotice scope={scope} />
         <label>
           剧本名称
           <input

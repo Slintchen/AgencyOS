@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { post } from "../api";
-import { CocError, CocModal } from "./shared";
+import { clearDraft, useDraftState } from "../drafts";
+import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card } from "./types";
 
 export function GrowthEditor({
@@ -15,12 +16,15 @@ export function GrowthEditor({
   close: () => void;
   saved: () => void;
 }) {
-  const [skillId, setSkill] = useState(
+  const scope = `coc-growth:${scenarioId}:${card.id}`;
+  const [skillId, setSkill] = useDraftState(
+      scope,
+      "skillId",
       card.skills.find((s) => s.id === "left-30")?.id ?? card.skills[0].id,
     ),
-    [mode, setMode] = useState<"check" | "direct">("check"),
-    [amount, setAmount] = useState(1),
-    [reason, setReason] = useState(""),
+    [mode, setMode] = useDraftState<"check" | "direct">(scope, "mode", "check"),
+    [amount, setAmount] = useDraftState(scope, "amount", 1),
+    [reason, setReason] = useDraftState(scope, "reason", ""),
     [confirmed, setConfirmed] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -42,6 +46,7 @@ export function GrowthEditor({
         reason,
         experienceConfirmed: confirmed,
       });
+      clearDraft(scope);
       saved();
     } catch (e) {
       setError((e as Error).message);
@@ -52,6 +57,7 @@ export function GrowthEditor({
   return (
     <CocModal title={"添加成长 · " + card.profile.name} close={close}>
       <form onSubmit={submit}>
+        <CocDraftNotice scope={scope} />
         <label>
           成长技能
           <select

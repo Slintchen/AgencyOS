@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Dices, FileText, ImagePlus, Plus, Trash2, UserRound } from "lucide-react";
 import { api, patch, post } from "../api";
-import { CocError, CocModal, useCoc } from "./shared";
+import { clearDraft, setDraft, useDraftState } from "../drafts";
+import { CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Message } from "./types";
 
 const names: Record<string, string> = {
@@ -57,6 +58,8 @@ const blank = (): Npc => ({
   weapons: [],
   sourceText: "",
 });
+const noEdits = {};
+const npcScope = (path: string, id = "new") => `coc-npc:${path}:${id}`;
 export function NpcPanel({
   scenarioId,
   active,
@@ -73,8 +76,10 @@ export function NpcPanel({
   const [screen, setScreen] = useState<"list" | "edit" | "import" | "roll" | null>(null),
     [selected, setSelected] = useState<Npc | null>(null),
     [warnings, setWarnings] = useState<string[]>([]),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [parsed, setParsed] = useState(false);
   const edit = (n: Npc) => {
+    setParsed(false);
     setSelected(n);
     setWarnings([]);
     setScreen("edit");
@@ -205,6 +210,7 @@ export function NpcPanel({
               key={selected.id ?? "new"}
               npc={selected}
               warnings={warnings}
+              parsed={parsed}
               path={path}
               saved={() => {
                 void refresh();
@@ -217,7 +223,11 @@ export function NpcPanel({
             <NpcImport
               path={path}
               parsed={(draft, issues) => {
-                setSelected(draft);
+                // The parsed card becomes the new NPC's draft, in place of any earlier one.
+                clearDraft(npcScope(path) + ":import");
+                setDraft(npcScope(path), { edits: draft });
+                setSelected(blank());
+                setParsed(true);
                 setWarnings(issues);
                 setScreen("edit");
               }}
@@ -242,7 +252,8 @@ export function NpcPanel({
   );
 }
 function NpcImport({ path, parsed }: { path: string; parsed: (n: Npc, w: string[]) => void }) {
-  const [raw, setRaw] = useState(""),
+  const scope = npcScope(path) + ":import";
+  const [raw, setRaw] = useDraftState(scope, "raw", ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function parse(e: FormEvent) {
@@ -281,6 +292,7 @@ function NpcImport({ path, parsed }: { path: string; parsed: (n: Npc, w: string[
         复制剧本中的单个人物属性块，或上传清晰裁剪的 PNG/JPEG。识别后先核对，确认保存才会创建 NPC。
       </p>
       <form onSubmit={parse}>
+        <CocDraftNotice scope={scope} />
         <label>
           NPC 原文
           <textarea
@@ -327,24 +339,28 @@ function NpcEditor({
   npc,
   path,
   warnings,
+  parsed,
   saved,
 }: {
   npc: Npc;
   path: string;
   warnings: string[];
+  /** Just filled from an import, so not a draft left from before. */
+  parsed: boolean;
   saved: () => void;
 }) {
-  const [n, setN] = useState<Npc>(npc),
-    [error, setError] = useState(""),
+  const scope = npcScope(path, npc.id);
+  // Only edited fields are kept, so HP changed in play is not overwritten by an old draft.
+  const [edits, setEdits] = useDraftState<Partial<Npc>>(scope, "edits", noEdits);
+  const n: Npc = { ...npc, ...edits };
+  const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const change = (k: string, v: unknown) => setN((n) => ({ ...n, [k]: v }));
+  const change = (k: string, v: unknown) => setEdits((previous) => ({ ...previous, [k]: v }));
   function stat(k: string, value: string) {
-    setN((n) => {
-      const stats = { ...n.stats };
-      if (value === "") delete stats[k];
-      else stats[k] = Number(value);
-      return { ...n, stats };
-    });
+    const stats = { ...n.stats };
+    if (value === "") delete stats[k];
+    else stats[k] = Number(value);
+    change("stats", stats);
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -353,6 +369,7 @@ function NpcEditor({
     try {
       if (n.id) await patch("/coc7" + path + "/" + n.id, { ...n, version: n.version });
       else await post("/coc7" + path, n);
+      clearDraft(scope);
       saved();
     } catch (e) {
       setError((e as Error).message);
@@ -362,6 +379,7 @@ function NpcEditor({
   }
   return (
     <form onSubmit={submit}>
+      {!parsed && <CocDraftNotice scope={scope} />}
       {warnings.map((w) => (
         <p className="abyss-muted" key={w}>
           {w}
@@ -684,12 +702,13 @@ function NpcRoll({
   path: string;
   rolled: (m: Message) => void;
 }) {
-  const [kind, setKind] = useState("attribute"),
-    [key, setKey] = useState(Object.keys(n.stats)[0] ?? ""),
-    [purpose, setPurpose] = useState(""),
-    [audience, setAudience] = useState("keeper"),
-    [bonus, setBonus] = useState(0),
-    [difficulty, setDifficulty] = useState("regular"),
+  const scope = npcScope(path, n.id) + ":roll";
+  const [kind, setKind] = useDraftState(scope, "kind", "attribute"),
+    [key, setKey] = useDraftState(scope, "key", Object.keys(n.stats)[0] ?? ""),
+    [purpose, setPurpose] = useDraftState(scope, "purpose", ""),
+    [audience, setAudience] = useDraftState(scope, "audience", "keeper"),
+    [bonus, setBonus] = useDraftState(scope, "bonus", 0),
+    [difficulty, setDifficulty] = useDraftState(scope, "difficulty", "regular"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const options =
@@ -709,16 +728,16 @@ function NpcRoll({
     setBusy(true);
     setError("");
     try {
-      rolled(
-        await post<Message>("/coc7" + path + "/" + n.id + "/rolls", {
-          kind,
-          key,
-          purpose,
-          audience,
-          bonus: kind === "sanity" ? 0 : bonus,
-          difficulty: kind === "sanity" ? "regular" : difficulty,
-        }),
-      );
+      const message = await post<Message>("/coc7" + path + "/" + n.id + "/rolls", {
+        kind,
+        key,
+        purpose,
+        audience,
+        bonus: kind === "sanity" ? 0 : bonus,
+        difficulty: kind === "sanity" ? "regular" : difficulty,
+      });
+      clearDraft(scope);
+      rolled(message);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -727,6 +746,7 @@ function NpcRoll({
   }
   return (
     <form onSubmit={submit}>
+      <CocDraftNotice scope={scope} />
       <h3>{n.name}</h3>
       <label>
         NPC 检定类型

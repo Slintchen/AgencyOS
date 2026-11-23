@@ -15,7 +15,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { api, patch, post } from "../api";
+import { clearDraft, useDraftState } from "../drafts";
 import {
+  CocDraftNotice,
   CocError,
   CocModal,
   OccupationOptions,
@@ -162,10 +164,11 @@ function BookIcon() {
 }
 function ImportCard({ close, saved }: { close: () => void; saved: () => void }) {
   const { data: catalog } = useCoc<Catalog>("/catalog");
-  const [preview, setPreview] = useState<ImportPreview | null>(null),
-    [draft, setDraft] = useState<Record<string, string>>({}),
-    [name, setName] = useState(""),
-    [method, setMethod] = useState(""),
+  const scope = "coc-import";
+  const [preview, setPreview] = useDraftState<ImportPreview | null>(scope, "preview", null),
+    [draft, setDraft] = useDraftState<Record<string, string>>(scope, "draft", {}),
+    [name, setName] = useDraftState(scope, "name", ""),
+    [method, setMethod] = useDraftState(scope, "method", ""),
     [trust, setTrust] = useState(false),
     [busy, setBusy] = useState(false),
     [checking, setChecking] = useState(false),
@@ -250,6 +253,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
         trustDeclaration: trust,
         ...(missing.length ? { values: values(missing.map((f) => f.field)) } : {}),
       });
+      clearDraft(scope);
       saved();
     } catch (e) {
       setError((e as Error).message);
@@ -267,6 +271,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
   );
   return (
     <CocModal title="从表格导入调查员" close={close} wide>
+      <CocDraftNotice scope={scope} />
       <p className="abyss-muted">
         支持 COC七版半自动人物卡 v1.9.5（移动端）、规则空白卡 18.11.1、CY23 Plus Final、洛版
         v10，以及其他带 .st 骰娘指令的 .xlsx 人物卡，最大 4 MB。请先在 Excel/WPS
@@ -446,6 +451,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
                 required
                 name="origin"
                 value="random"
+                checked={method === "random"}
                 onChange={(e) => setMethod(e.target.value)}
               />
               随机属性卡
@@ -455,6 +461,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
                 type="radio"
                 name="origin"
                 value="point_buy"
+                checked={method === "point_buy"}
                 onChange={(e) => setMethod(e.target.value)}
               />
               购点／手动属性卡
@@ -1161,8 +1168,10 @@ export function ResourceEditor({
   saved: (c: Card) => void;
   scenarioId?: string;
 }) {
-  const [r, setR] = useState(card.resources),
-    [reason, setReason] = useState(""),
+  // Values typed against an older version of the sheet would undo what happened since.
+  const [scope] = useState(`coc-resources:${card.id}:${card.version}`);
+  const [r, setR] = useDraftState(scope, "resources", card.resources),
+    [reason, setReason] = useDraftState(scope, "reason", ""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [operationId] = useState(() => crypto.randomUUID());
@@ -1171,15 +1180,15 @@ export function ResourceEditor({
     setBusy(true);
     setError("");
     try {
-      saved(
-        await patch<Card>("/coc7/characters/" + card.id + "/resources", {
-          ...r,
-          reason,
-          version: card.version,
-          operationId,
-          scenarioId,
-        }),
-      );
+      const updated = await patch<Card>("/coc7/characters/" + card.id + "/resources", {
+        ...r,
+        reason,
+        version: card.version,
+        operationId,
+        scenarioId,
+      });
+      clearDraft(scope);
+      saved(updated);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -1189,6 +1198,7 @@ export function ResourceEditor({
   return (
     <CocModal title={"更新状态 · " + card.profile.name} close={close}>
       <form onSubmit={submit}>
+        <CocDraftNotice scope={scope} />
         <div className="abyss-form-grid">
           {(["hp", "mp", "san", "luck"] as const).map((k) => (
             <label key={k}>

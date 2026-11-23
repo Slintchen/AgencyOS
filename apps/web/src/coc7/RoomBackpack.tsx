@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Backpack, Eye, Hand, PackagePlus, PackageMinus, Swords } from "lucide-react";
 import { api, post } from "../api";
-import { CocError, CocModal } from "./shared";
+import { clearDraft, useDraftRef, useDraftState } from "../drafts";
+import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card } from "./types";
 import "./room-backpack.css";
 
@@ -25,19 +26,21 @@ export function RoomBackpack({
   close: () => void;
   saved: (card: Card) => void;
 }) {
+  // Slots may hold other items in a newer version, so a draft only applies to its own.
+  const [scope] = useState(`coc-backpack:${scenarioId}:${card.id}:${card.version}`);
   const [current, setCurrent] = useState(card),
-    [slot, setSlot] = useState<number | null>(null),
-    [action, setAction] = useState<Action>("show"),
-    [quantity, setQuantity] = useState(1),
-    [consumable, setConsumable] = useState<"" | "yes" | "no">(""),
-    [name, setName] = useState(""),
-    [icon, setIcon] = useState("📦"),
-    [reason, setReason] = useState(""),
-    [lossKind, setLossKind] = useState<"lost" | "damaged">("lost"),
+    [slot, setSlot] = useDraftState<number | null>(scope, "slot", null),
+    [action, setAction] = useDraftState<Action>(scope, "action", "show"),
+    [quantity, setQuantity] = useDraftState(scope, "quantity", 1),
+    [consumable, setConsumable] = useDraftState<"" | "yes" | "no">(scope, "consumable", ""),
+    [name, setName] = useDraftState(scope, "name", ""),
+    [icon, setIcon] = useDraftState(scope, "icon", "📦"),
+    [reason, setReason] = useDraftState(scope, "reason", ""),
+    [lossKind, setLossKind] = useDraftState<"lost" | "damaged">(scope, "lossKind", "lost"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
-  const attempt = useRef<Attempt | null>(null);
+  const attempt = useDraftRef<Attempt | null>(scope, "attempt", null);
   useEffect(() => {
     setCurrent((previous) => (card.version >= previous.version ? card : previous));
   }, [card]);
@@ -101,8 +104,7 @@ export function RoomBackpack({
       );
       setCurrent(updated);
       saved(updated);
-      attempt.current = null;
-      setSlot(null);
+      clearDraft(scope);
       setNotice(
         {
           show: "物品已向本次调查的所有人展示。",
@@ -124,8 +126,7 @@ export function RoomBackpack({
       const updated = await api<Card>("/coc7/characters/" + current.id);
       setCurrent(updated);
       saved(updated);
-      attempt.current = null;
-      setSlot(null);
+      clearDraft(scope);
       setNotice("已读取最新背包，请重新选择物品。");
     } catch (e) {
       setError((e as Error).message);
@@ -187,6 +188,7 @@ export function RoomBackpack({
             : "选择物品，向同伴展示或记录使用。消耗品将在确认使用后扣除数量。"
           : "调查已经结束，背包仅供查看。"}
       </p>
+      <CocDraftNotice scope={scope} />
       <fieldset className="abyss-room-pack-controls" disabled={busy}>
         <div className="abyss-item-grid abyss-room-pack-grid">
           {items.map((entry, index) => (
@@ -227,7 +229,7 @@ export function RoomBackpack({
                 type="button"
                 onClick={() => {
                   edited();
-                  setSlot(null);
+                  clearDraft(scope);
                 }}
               >
                 收起

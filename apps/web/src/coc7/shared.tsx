@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { api } from "../api";
+import { clearDraft, useRestoredDraft } from "../drafts";
+import { useBackdropClose } from "../ui";
 import type { Catalog, Skill, SkillCheck } from "./types";
 
 /** The sheet's description of an attribute value, from the server catalogue. */
@@ -43,6 +45,18 @@ export function useCoc<T>(path: string) {
     };
   }, [path]);
   return { data, error, refresh, setData };
+}
+/** Says that a dialog reopened with unsent contents, and offers a fresh start. */
+export function CocDraftNotice({ scope }: { scope: string }) {
+  if (!useRestoredDraft(scope)) return null;
+  return (
+    <p className="abyss-draft" role="status">
+      已恢复上次未提交的内容。
+      <button type="button" onClick={() => clearDraft(scope)}>
+        清空重填
+      </button>
+    </p>
+  );
 }
 export function CocModal({
   title,
@@ -89,13 +103,12 @@ export function CocModal({
     };
   }, []);
   return (
-    <div className="abyss-overlay" onClick={close}>
+    <div className="abyss-overlay" {...useBackdropClose(close)}>
       <section
         className={`abyss-modal ${wide ? "wide" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        onClick={(e) => e.stopPropagation()}
       >
         <header>
           <div>

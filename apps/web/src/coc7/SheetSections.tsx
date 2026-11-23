@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Backpack, Plus, Swords, X } from "lucide-react";
 import { post } from "../api";
-import { CocError, CocModal } from "./shared";
+import { clearDraft, useDraftState } from "../drafts";
+import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type {
   Profile,
   Card,
@@ -444,6 +445,7 @@ export function SheetSections({
       {item !== null && (
         <ItemEditor
           key={item}
+          scope={`coc-item:${card?.id ?? "new"}:${item}`}
           index={item}
           current={p.backpack.items[item]}
           close={() => setItem(null)}
@@ -459,6 +461,7 @@ export function SheetSections({
       {weapon !== null && (
         <WeaponEditor
           key={weapon}
+          scope={`coc-weapon:${card?.id ?? "new"}:${weapon}`}
           index={weapon}
           current={p.backpack.weapons[weapon]}
           catalog={catalog}
@@ -477,21 +480,28 @@ export function SheetSections({
   );
 }
 function ItemEditor({
+  scope,
   index,
   current,
   close,
   save,
 }: {
+  scope: string;
   index: number;
   current: Profile["backpack"]["items"][number];
   close: () => void;
   save: (v: Profile["backpack"]["items"][number]) => void;
 }) {
-  const [name, setName] = useState(current?.name ?? ""),
-    [quantity, setQuantity] = useState(current?.quantity ?? 1),
-    [icon, setIcon] = useState(current?.icon ?? "📦");
+  const [name, setName] = useDraftState(scope, "name", current?.name ?? ""),
+    [quantity, setQuantity] = useDraftState(scope, "quantity", current?.quantity ?? 1),
+    [icon, setIcon] = useDraftState(scope, "icon", current?.icon ?? "📦");
+  const finish = (value: Profile["backpack"]["items"][number]) => {
+    clearDraft(scope);
+    save(value);
+  };
   return (
     <CocModal title={"物品槽 " + (index + 1)} close={close}>
+      <CocDraftNotice scope={scope} />
       <label>
         物品名称
         <input
@@ -529,12 +539,12 @@ function ItemEditor({
           type="button"
           className="abyss-primary"
           disabled={!name.trim() || quantity < 1 || !Number.isInteger(quantity)}
-          onClick={() => save({ name: name.trim(), quantity, icon: icon || "📦" })}
+          onClick={() => finish({ name: name.trim(), quantity, icon: icon || "📦" })}
         >
           放入背包
         </button>
         {current && (
-          <button type="button" onClick={() => save(null)}>
+          <button type="button" onClick={() => finish(null)}>
             清空此槽
           </button>
         )}
@@ -543,6 +553,7 @@ function ItemEditor({
   );
 }
 function WeaponEditor({
+  scope,
   index,
   current,
   catalog,
@@ -550,6 +561,7 @@ function WeaponEditor({
   close,
   save,
 }: {
+  scope: string;
   index: number;
   current: Profile["backpack"]["weapons"][number];
   catalog: Catalog;
@@ -557,13 +569,19 @@ function WeaponEditor({
   close: () => void;
   save: (v: Profile["backpack"]["weapons"][number]) => void;
 }) {
-  const [typeId, setType] = useState(current?.typeId ?? ""),
-    [name, setName] = useState(current?.name ?? ""),
-    [customized, setCustomized] = useState(!!current?.custom),
-    [custom, setCustom] = useState<CustomWeaponStats>(
+  const [typeId, setType] = useDraftState(scope, "typeId", current?.typeId ?? ""),
+    [name, setName] = useDraftState(scope, "name", current?.name ?? ""),
+    [customized, setCustomized] = useDraftState(scope, "customized", !!current?.custom),
+    [custom, setCustom] = useDraftState<CustomWeaponStats>(
+      scope,
+      "custom",
       current?.custom ?? weaponDefaults(catalog.weaponTypes.find((t) => t.id === current?.typeId)),
     ),
-    [skillId, setSkillId] = useState(current?.skillId);
+    [skillId, setSkillId] = useDraftState(scope, "skillId", current?.skillId);
+  const finish = (value: Profile["backpack"]["weapons"][number]) => {
+    clearDraft(scope);
+    save(value);
+  };
   const type = catalog.weaponTypes.find((t) => t.id === typeId);
   const isCustom = typeId === "custom" || customized;
   const skillSuggestions = Array.from(
@@ -592,6 +610,7 @@ function WeaponEditor({
   };
   return (
     <CocModal title={"武器装备槽 " + (index + 1)} close={close}>
+      <CocDraftNotice scope={scope} />
       <label>
         武器类型
         <select
@@ -717,7 +736,7 @@ function WeaponEditor({
           disabled={!canSave}
           onClick={() =>
             canSave &&
-            save({
+            finish({
               typeId,
               name: name.trim() || type?.type || "自定义武器",
               ...(skillId ? { skillId } : {}),
@@ -740,7 +759,7 @@ function WeaponEditor({
           装备此武器
         </button>
         {index > 0 && current && (
-          <button type="button" onClick={() => save(null)}>
+          <button type="button" onClick={() => finish(null)}>
             <X size={15} />
             卸下武器
           </button>

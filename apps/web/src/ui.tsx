@@ -1,6 +1,7 @@
-import { useEffect } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { X } from "lucide-react";
+import { clearDraft, useRestoredDraft } from "./drafts";
 
 export function Logo({
   inverse = false,
@@ -46,6 +47,32 @@ export function Notice({
     </div>
   );
 }
+/** Says that a dialog reopened with unsent contents, and offers a fresh start. */
+export function DraftNotice({ scope }: { scope: string }) {
+  if (!useRestoredDraft(scope)) return null;
+  return (
+    <div className="draft-notice">
+      <Notice kind="info">
+        已恢复上次未提交的内容。
+        <button type="button" className="inline-action" onClick={() => clearDraft(scope)}>
+          清空重填
+        </button>
+      </Notice>
+    </div>
+  );
+}
+/** Close on a click that starts and ends on the backdrop, not on a text selection dragged out. */
+export function useBackdropClose(onClose: () => void) {
+  const pressed = useRef(false);
+  return {
+    onMouseDown: (e: MouseEvent) => {
+      pressed.current = e.target === e.currentTarget;
+    },
+    onClick: (e: MouseEvent) => {
+      if (pressed.current && e.target === e.currentTarget) onClose();
+    },
+  };
+}
 export function Modal({
   title,
   children,
@@ -63,14 +90,8 @@ export function Modal({
     return () => document.removeEventListener("keydown", fn);
   }, [onClose]);
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <section
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <div className="modal-backdrop" {...useBackdropClose(onClose)}>
+      <section className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <header>
           <h2>{title}</h2>
           <button className="icon-button" aria-label="关闭" onClick={onClose}>

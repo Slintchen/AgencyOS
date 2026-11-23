@@ -17,7 +17,8 @@ import {
 import { api, dateTime, download, getToken, missionTypes, patch, post, upload } from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
-import { Loading, Logo, Modal, Notice } from "./ui";
+import { clearDraft, useDraftState } from "./drafts";
+import { DraftNotice, Loading, Logo, Modal, Notice } from "./ui";
 import { MediaImage } from "./Character";
 import { useResource } from "./useResource";
 import { RollResult, settleDuration } from "./RollResult";
@@ -180,21 +181,6 @@ export function FieldRoom() {
   async function adjustRoll(rollId: string, dieIndex: number) {
     append(await post(`/rooms/${id}/rolls/${rollId}/adjust`, { dieIndex }));
     await room.reload();
-  }
-  async function setChaos(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setSending(true);
-    setError("");
-    const d = new FormData(e.currentTarget);
-    try {
-      await patch(`/rooms/${id}/chaos`, { value: Number(d.get("value")), reason: d.get("reason") });
-      await room.reload();
-      setChaosOpen(false);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSending(false);
-    }
   }
   async function exportChat(format: string) {
     setError("");
@@ -427,12 +413,7 @@ export function FieldRoom() {
                   <span>当前混沌池</span>
                   <b>{mission?.chaos ?? 0}</b>
                   {active && (
-                    <button
-                      onClick={() => {
-                        setError("");
-                        setChaosOpen(true);
-                      }}
-                    >
+                    <button onClick={() => setChaosOpen(true)}>
                       <Settings2 size={14} />
                       调整混沌池
                     </button>
@@ -521,36 +502,12 @@ export function FieldRoom() {
           />
         )}
         {chaosOpen && (
-          <Modal title="调整混沌池" onClose={() => setChaosOpen(false)}>
-            <form onSubmit={setChaos}>
-              <label>
-                调整后的数量
-                <input
-                  type="number"
-                  name="value"
-                  defaultValue={mission?.chaos ?? 0}
-                  min={0}
-                  max={999999}
-                  required
-                />
-              </label>
-              <label>
-                调整原因
-                <input
-                  name="reason"
-                  placeholder="例如：花费混沌发动效果"
-                  maxLength={300}
-                  required
-                />
-              </label>
-              {error && <Notice>{error}</Notice>}
-              <div className="form-actions">
-                <button className="button primary" disabled={sending}>
-                  确认调整
-                </button>
-              </div>
-            </form>
-          </Modal>
+          <ChaosDialog
+            roomId={id!}
+            chaos={mission?.chaos ?? 0}
+            onClose={() => setChaosOpen(false)}
+            onSaved={room.reload}
+          />
         )}
         {exportOpen && (
           <Modal title="导出本次外勤记录" onClose={() => setExportOpen(false)}>
@@ -569,6 +526,79 @@ export function FieldRoom() {
         )}
       </div>
     </FieldArrival>
+  );
+}
+function ChaosDialog({
+  roomId,
+  chaos,
+  onClose,
+  onSaved,
+}: {
+  roomId: string;
+  chaos: number;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const scope = `chaos:${roomId}`;
+  const [value, setValue] = useDraftState<{ from: number; to: string } | null>(
+    scope,
+    "value",
+    null,
+  );
+  const [reason, setReason] = useDraftState(scope, "reason", "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  // A total typed against an older pool would undo the rolls made since: start from the new one.
+  const [base] = useState(chaos);
+  const total = value && value.from === base ? value.to : String(base);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await patch(`/rooms/${roomId}/chaos`, { value: Number(total), reason });
+      clearDraft(scope);
+      await onSaved();
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="调整混沌池" onClose={onClose}>
+      <form onSubmit={submit}>
+        <DraftNotice scope={scope} />
+        <label>
+          调整后的数量
+          <input
+            type="number"
+            value={total}
+            min={0}
+            max={999999}
+            required
+            onChange={(e) => setValue({ from: base, to: e.target.value })}
+          />
+        </label>
+        <label>
+          调整原因
+          <input
+            value={reason}
+            placeholder="例如：花费混沌发动效果"
+            maxLength={300}
+            required
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </label>
+        {error && <Notice>{error}</Notice>}
+        <div className="form-actions">
+          <button className="button primary" disabled={busy}>
+            确认调整
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 function CheckArchive() {

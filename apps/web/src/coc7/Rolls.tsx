@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Dices } from "lucide-react";
 import { post } from "../api";
-import { CocError, CocModal } from "./shared";
+import { clearDraft, useDraftRef, useDraftState } from "../drafts";
+import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card, Catalog, Message } from "./types";
 
 export function RollResult({ message, animate }: { message: Message; animate: boolean }) {
@@ -160,15 +161,18 @@ export function RollForm({
   endpoint: string;
   rolled: (m: Message) => void;
 }) {
-  const [characterId, setCharacterId] = useState(characters[0].id),
-    [kind, setKind] = useState("skill"),
-    [key, setKey] = useState("right-34"),
-    [difficulty, setDifficulty] = useState("regular"),
-    [bonus, setBonus] = useState(0),
-    [purpose, setPurpose] = useState(""),
+  const scope = `coc-roll:${endpoint}`;
+  const [chosenId, setCharacterId] = useDraftState(scope, "characterId", characters[0].id),
+    [kind, setKind] = useDraftState(scope, "kind", "skill"),
+    [key, setKey] = useDraftState(scope, "key", "right-34"),
+    [difficulty, setDifficulty] = useDraftState(scope, "difficulty", "regular"),
+    [bonus, setBonus] = useDraftState(scope, "bonus", 0),
+    [purpose, setPurpose] = useDraftState(scope, "purpose", ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const c = characters.find((c) => c.id === characterId)!;
+  // The drafted investigator may have left the scenario since.
+  const c = characters.find((c) => c.id === chosenId) ?? characters[0];
+  const characterId = c.id;
   const target =
     kind === "attribute"
       ? c.stats[key]
@@ -178,10 +182,10 @@ export function RollForm({
           ? c.resources.san
           : c.resources.luck;
   const special = kind === "sanity" || kind === "luck";
-  const attempt = useRef<{
+  const attempt = useDraftRef<{
     signature: string;
     body: Record<string, unknown>;
-  } | null>(null);
+  } | null>(scope, "attempt", null);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -201,7 +205,9 @@ export function RollForm({
         body: { ...fields, operationId: crypto.randomUUID() },
       };
     try {
-      rolled(await post<Message>(endpoint, attempt.current.body));
+      const message = await post<Message>(endpoint, attempt.current!.body);
+      clearDraft(scope);
+      rolled(message);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -212,6 +218,7 @@ export function RollForm({
     <>
       <form onSubmit={submit}>
         <fieldset className="abyss-roll-form-fields" disabled={busy}>
+          <CocDraftNotice scope={scope} />
           <label>
             调查员
             <select value={characterId} onChange={(e) => setCharacterId(e.target.value)}>

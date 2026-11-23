@@ -1,6 +1,6 @@
 import { useMissionUpdates } from "./missionEvents";
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -19,26 +19,40 @@ import { api, ApiError, dateTime, missionStates, missionTypes, patch, post } fro
 import type { Mission } from "./api";
 import { useAuth } from "./Auth";
 import { Empty } from "./agency/Empty";
-import { Loading, Modal, Notice, PageHeading } from "./ui";
+import { clearDraft, useDraftState } from "./drafts";
+import { DraftNotice, Loading, Modal, Notice, PageHeading } from "./ui";
 import { useResource } from "./useResource";
+const newMission = {
+  code: "",
+  name: "",
+  type: Object.keys(missionTypes)[0],
+  scheduledAt: "",
+  summary: "",
+  capacity: "4",
+  gmNotes: "",
+};
 function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const scope = "mission:new";
+  const [form, setForm] = useDraftState(scope, "form", newMission);
+  const bind = (name: keyof typeof newMission) => ({
+    name,
+    value: form[name],
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+      setForm((previous) => ({ ...previous, [name]: e.target.value })),
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const d = new FormData(e.currentTarget);
     try {
       await post("/missions", {
-        code: d.get("code"),
-        name: d.get("name"),
-        type: d.get("type"),
-        scheduledAt: new Date(String(d.get("scheduledAt"))).toISOString(),
-        summary: d.get("summary"),
-        capacity: Number(d.get("capacity")),
-        gmNotes: d.get("gmNotes"),
+        ...form,
+        scheduledAt: new Date(form.scheduledAt).toISOString(),
+        capacity: Number(form.capacity),
       });
+      clearDraft(scope);
       onCreated();
       onClose();
     } catch (e) {
@@ -50,17 +64,20 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
   return (
     <Modal title="发布外勤任务" onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
+        <div className="span-2 draft-slot">
+          <DraftNotice scope={scope} />
+        </div>
         <label>
           任务代号
-          <input name="code" placeholder="例如：TA-001" required maxLength={40} />
+          <input {...bind("code")} placeholder="例如：TA-001" required maxLength={40} />
         </label>
         <label>
           任务名称
-          <input name="name" placeholder="为本次行动命名" required maxLength={100} />
+          <input {...bind("name")} placeholder="为本次行动命名" required maxLength={100} />
         </label>
         <label>
           任务类型
-          <select name="type">
+          <select {...bind("type")}>
             {Object.entries(missionTypes).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -70,16 +87,16 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
         </label>
         <label>
           人数上限
-          <input type="number" name="capacity" min={1} max={20} defaultValue={4} required />
+          <input type="number" {...bind("capacity")} min={1} max={20} required />
         </label>
         <label className="span-2">
           任务时间
-          <input type="datetime-local" name="scheduledAt" required />
+          <input type="datetime-local" {...bind("scheduledAt")} required />
         </label>
         <label className="span-2">
           公开任务简介
           <textarea
-            name="summary"
+            {...bind("summary")}
             rows={4}
             placeholder="向特工说明已知情况、行动地点与任务目标。"
             required
@@ -89,7 +106,7 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
         <label className="span-2">
           总经理内部备注
           <textarea
-            name="gmNotes"
+            {...bind("gmNotes")}
             rows={3}
             placeholder="仅管理层可见，不会展示在员工任务栏。"
             maxLength={10000}
@@ -477,6 +494,38 @@ function ChaosComparison({ reported, actual }: { reported?: number; actual?: num
   );
 }
 
+function DraftNumber({ scope, name, max }: { scope: string; name: string; max: number }) {
+  const [value, setValue] = useDraftState(scope, name, "0");
+  return (
+    <input
+      type="number"
+      name={name}
+      min={0}
+      max={max}
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+    />
+  );
+}
+function DraftSelect({
+  scope,
+  name,
+  initial,
+  children,
+}: {
+  scope: string;
+  name: string;
+  initial: string;
+  children: ReactNode;
+}) {
+  const [value, setValue] = useDraftState(scope, name, initial);
+  return (
+    <select name={name} value={value} onChange={(e) => setValue(e.target.value)}>
+      {children}
+    </select>
+  );
+}
+
 export function Reports() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -488,6 +537,7 @@ export function Reports() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showFinalize, setShowFinalize] = useState(false);
+  const settlement = `settlement:${id}`;
   useEffect(() => {
     setSelected(requestedPlayer);
   }, [id, requestedPlayer]);
@@ -531,6 +581,7 @@ export function Reports() {
           ),
         })),
       });
+      clearDraft(settlement);
       setShowFinalize(false);
       await mission.reload();
     } catch (e) {
@@ -720,38 +771,41 @@ export function Reports() {
       {showFinalize && (
         <Modal title="核定并归档任务" onClose={() => setShowFinalize(false)}>
           <form className="form-grid" onSubmit={finalize}>
+            <div className="span-2 draft-slot">
+              <DraftNotice scope={settlement} />
+            </div>
             <p className="span-2 muted">
               本次结算将对每名参与特工发放一次任务结果奖励与统一报告奖励。结算后任务及报告将归档。
             </p>
             <label>
               最终任务结果
-              <select name="outcome">
+              <DraftSelect scope={settlement} name="outcome" initial="captured">
                 {Object.entries(outcomes).map(([v, l]) => (
                   <option value={v} key={v}>
                     {l}
                   </option>
                 ))}
-              </select>
+              </DraftSelect>
             </label>
             <label>
               报告质量
-              <select name="reportQuality">
+              <DraftSelect scope={settlement} name="reportQuality" initial="complete">
                 <option value="complete">完整 · 每人 +3 嘉奖</option>
                 <option value="exemplary">典范 · 每人 +6 嘉奖</option>
                 <option value="incomplete">不完整 / 不准确 · +0</option>
-              </select>
+              </DraftSelect>
             </label>
             <label>
               最终评级
-              <select name="finalGrade">
+              <DraftSelect scope={settlement} name="finalGrade" initial="AAA">
                 {["AAA", "AA", "A", "B", "C", "D", "F"].map((v) => (
                   <option key={v}>{v}</option>
                 ))}
-              </select>
+              </DraftSelect>
             </label>
             <label>
               核定松散端
-              <input type="number" name="looseEnds" min={0} max={9999} defaultValue={0} />
+              <DraftNumber scope={settlement} name="looseEnds" max={9999} />
             </label>
             <div className="span-2 extra-awards">
               <h3>额外奖惩与免费成长</h3>
@@ -769,11 +823,11 @@ export function Reports() {
                   </span>
                   <label>
                     嘉奖
-                    <input type="number" name={`c-${p.id}`} defaultValue={0} min={0} max={999} />
+                    <DraftNumber scope={settlement} name={`c-${p.id}`} max={999} />
                   </label>
                   <label>
                     处分
-                    <input type="number" name={`d-${p.id}`} defaultValue={0} min={0} max={999} />
+                    <DraftNumber scope={settlement} name={`d-${p.id}`} max={999} />
                   </label>
                   {[
                     ["competency", "职能成长"],
@@ -782,13 +836,7 @@ export function Reports() {
                   ].map(([track, name]) => (
                     <label key={track}>
                       {name}
-                      <input
-                        type="number"
-                        name={`g-${track}-${p.id}`}
-                        defaultValue={0}
-                        min={0}
-                        max={30}
-                      />
+                      <DraftNumber scope={settlement} name={`g-${track}-${p.id}`} max={30} />
                     </label>
                   ))}
                 </div>

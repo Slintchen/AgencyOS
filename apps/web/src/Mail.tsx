@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Mail, Send, RefreshCw, ArrowLeft, ArrowRight, PenLine, Reply } from "lucide-react";
 import { api, post, patch, dateTime } from "./api";
 import { useAuth } from "./Auth";
 import { Empty } from "./agency/Empty";
-import { Modal, Notice } from "./ui";
+import { clearDraft, useDraftRef, useDraftState } from "./drafts";
+import { DraftNotice, Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
 type Contact = { id: string; displayName: string; role: "player" | "gm" };
@@ -22,7 +23,6 @@ type Letter = {
 type Mailbox = { items: Letter[]; total: number; unreadCount: number };
 export function InternalMail() {
   const { user } = useAuth();
-  const gm = user?.role === "gm";
   const [searchParams] = useSearchParams();
   const requestedMail = searchParams.get("mail") ?? "";
   const [box, setBox] = useState<"inbox" | "sent">("inbox");
@@ -36,15 +36,7 @@ export function InternalMail() {
   const [detailError, setDetailError] = useState("");
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [contactsError, setContactsError] = useState("");
-  const [compose, setCompose] = useState(false);
-  const [recipient, setRecipient] = useState("");
-  const [all, setAll] = useState(false);
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  const [sendError, setSendError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const operation = useRef(crypto.randomUUID());
-  const fingerprint = useRef("");
+  const [compose, setCompose] = useState<ComposeTarget | null>(null);
   useEffect(() => {
     if (!requestedMail) return;
     setBox("inbox");
@@ -116,44 +108,6 @@ export function InternalMail() {
     setSelected("");
     setList(null);
   }
-  function write(to = "", title = "") {
-    setRecipient(to);
-    setSubject(title);
-    setBody("");
-    setAll(false);
-    setSendError("");
-    setCompose(true);
-    fingerprint.current = "";
-    operation.current = crypto.randomUUID();
-  }
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setSendError("");
-    const payload = {
-      audience: all ? "all" : "selected",
-      recipientIds: all ? [] : [recipient],
-      subject,
-      body,
-    };
-    const current = JSON.stringify(payload);
-    if (current !== fingerprint.current) {
-      operation.current = crypto.randomUUID();
-      fingerprint.current = current;
-    }
-    try {
-      await post("/mail", { ...payload, operationId: operation.current });
-      setCompose(false);
-      setSuccess(all ? "全员邮件已发送。" : "邮件已发送。");
-      switchBox("sent");
-      setRefresh((n) => n + 1);
-    } catch (e) {
-      setSendError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <>
       <div className="mail-heading">
@@ -162,7 +116,10 @@ export function InternalMail() {
           <h1>内部邮件</h1>
           <p className="muted">保持联系，让每一份工作得到妥善传达。</p>
         </div>
-        <button className="button primary" onClick={() => write()}>
+        <button
+          className="button primary"
+          onClick={() => setCompose({ scope: "mail:new", to: "", title: "" })}
+        >
           <PenLine size={18} />
           撰写邮件
         </button>
@@ -300,12 +257,13 @@ export function InternalMail() {
                 <button
                   className="button secondary"
                   onClick={() =>
-                    write(
-                      detail.sender.id,
-                      detail.subject.startsWith("回复：")
+                    setCompose({
+                      scope: `mail:reply:${detail.id}`,
+                      to: detail.sender.id,
+                      title: detail.subject.startsWith("回复：")
                         ? detail.subject
                         : `回复：${detail.subject}`.slice(0, 160),
-                    )
+                    })
                   }
                 >
                   <Reply size={16} />
@@ -321,77 +279,137 @@ export function InternalMail() {
         </section>
       </div>
       {compose && (
-        <Modal
-          title="撰写内部邮件"
-          onClose={() => {
-            if (!busy) setCompose(false);
+        <ComposeMail
+          {...compose}
+          contacts={contacts}
+          contactsError={contactsError}
+          onClose={() => setCompose(null)}
+          onSent={(all) => {
+            setCompose(null);
+            setSuccess(all ? "全员邮件已发送。" : "邮件已发送。");
+            switchBox("sent");
+            setRefresh((n) => n + 1);
           }}
-        >
-          <form className="mail-compose" onSubmit={send}>
-            <fieldset disabled={busy}>
-              {gm && (
-                <label className="mail-check">
-                  <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-                  发送给全体员工
-                </label>
-              )}
-              {all ? (
-                <Notice kind="info">将投递给发送时已入职的全部玩家，不包含其他 GM。</Notice>
-              ) : (
-                <label>
-                  收件人
-                  <select required value={recipient} onChange={(e) => setRecipient(e.target.value)}>
-                    <option value="">选择机构同事</option>
-                    {contacts.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.displayName}
-                        {c.role === "gm" ? " · 总经理" : ""}
-                        {c.id === user?.id ? "（自己）" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {contactsError && <Notice>{contactsError} 可关闭后点击刷新重试。</Notice>}
-              <label>
-                主题
-                <input
-                  required
-                  maxLength={160}
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                />
-              </label>
-              <label>
-                正文
-                <textarea
-                  required
-                  rows={10}
-                  maxLength={20000}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder="请清晰传达您的工作事项。"
-                />
-              </label>
-            </fieldset>
-            {sendError && <Notice>{sendError}</Notice>}
-            <div className="form-actions">
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() => setCompose(false)}
-              >
-                取消
-              </button>
-              <button className="button primary" disabled={busy || (!all && !recipient)}>
-                <Send size={16} />
-                {busy ? "正在投递…" : all ? "发送全员邮件" : "发送邮件"}
-              </button>
-            </div>
-          </form>
-        </Modal>
+        />
       )}
     </>
+  );
+}
+
+type ComposeTarget = { scope: string; to: string; title: string };
+function ComposeMail({
+  scope,
+  to,
+  title,
+  contacts,
+  contactsError,
+  onClose,
+  onSent,
+}: ComposeTarget & {
+  contacts: Contact[];
+  contactsError: string;
+  onClose: () => void;
+  onSent: (all: boolean) => void;
+}) {
+  const { user } = useAuth();
+  const gm = user?.role === "gm";
+  const [recipient, setRecipient] = useDraftState(scope, "recipient", to);
+  const [all, setAll] = useDraftState(scope, "all", false);
+  const [subject, setSubject] = useDraftState(scope, "subject", title);
+  const [body, setBody] = useDraftState(scope, "body", "");
+  const operation = useDraftRef(scope, "operation", { id: "", content: "" });
+  const [sendError, setSendError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setSendError("");
+    const payload = {
+      audience: all ? "all" : "selected",
+      recipientIds: all ? [] : [recipient],
+      subject,
+      body,
+    };
+    const content = JSON.stringify(payload);
+    if (content !== operation.current.content)
+      operation.current = { id: crypto.randomUUID(), content };
+    try {
+      await post("/mail", { ...payload, operationId: operation.current.id });
+      clearDraft(scope);
+      onSent(all);
+    } catch (e) {
+      setSendError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title="撰写内部邮件"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <form className="mail-compose" onSubmit={send}>
+        <DraftNotice scope={scope} />
+        <fieldset disabled={busy}>
+          {gm && (
+            <label className="mail-check">
+              <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+              发送给全体员工
+            </label>
+          )}
+          {all ? (
+            <Notice kind="info">将投递给发送时已入职的全部玩家，不包含其他 GM。</Notice>
+          ) : (
+            <label>
+              收件人
+              <select required value={recipient} onChange={(e) => setRecipient(e.target.value)}>
+                <option value="">选择机构同事</option>
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.displayName}
+                    {c.role === "gm" ? " · 总经理" : ""}
+                    {c.id === user?.id ? "（自己）" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {contactsError && <Notice>{contactsError} 可关闭后点击刷新重试。</Notice>}
+          <label>
+            主题
+            <input
+              required
+              maxLength={160}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+            />
+          </label>
+          <label>
+            正文
+            <textarea
+              required
+              rows={10}
+              maxLength={20000}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="请清晰传达您的工作事项。"
+            />
+          </label>
+        </fieldset>
+        {sendError && <Notice>{sendError}</Notice>}
+        <div className="form-actions">
+          <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
+            取消
+          </button>
+          <button className="button primary" disabled={busy || (!all && !recipient)}>
+            <Send size={16} />
+            {busy ? "正在投递…" : all ? "发送全员邮件" : "发送邮件"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

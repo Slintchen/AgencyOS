@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowLeft, Dices, LockKeyhole, MessageCircle, Send } from "lucide-react";
 import { api, post } from "../api";
+import { clearDraft, useDraftRef, useDraftState } from "../drafts";
 import { useAuth } from "../Auth";
 import { CocError, CocModal } from "./shared";
 import { RollForm, RollResult } from "./Rolls";
@@ -154,9 +155,11 @@ function WhisperThread({
   back: () => void;
 }) {
   const { user } = useAuth();
+  const base = "/coc7/scenarios/" + scenarioId + "/whispers/" + peer.userId,
+    scope = "coc-whisper:" + base;
   const [messages, setMessages] = useState<Message[]>([]),
     [hasMore, setHasMore] = useState(false),
-    [content, setContent] = useState(""),
+    [content, setContent] = useDraftState(scope, "content", ""),
     [error, setError] = useState(""),
     [loadError, setLoadError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -164,7 +167,6 @@ function WhisperThread({
     [rolling, setRolling] = useState(false),
     [newRoll, setNewRoll] = useState(""),
     [loaded, setLoaded] = useState(false);
-  const base = "/coc7/scenarios/" + scenarioId + "/whispers/" + peer.userId;
   const [diceOpen, setDiceOpen] = useState(false),
     [luckMessage, setLuckMessage] = useState<Message | null>(null),
     [refreshKey, setRefreshKey] = useState(0);
@@ -178,7 +180,11 @@ function WhisperThread({
   const scroller = useRef<HTMLDivElement>(null),
     tail = useRef<HTMLDivElement>(null),
     lastRead = useRef(""),
-    sendAttempt = useRef<{ content: string; operationId: string } | null>(null);
+    sendAttempt = useDraftRef<{ content: string; operationId: string } | null>(
+      scope,
+      "attempt",
+      null,
+    );
   useEffect(() => {
     if (!active) setRolling(false);
   }, [active]);
@@ -276,8 +282,7 @@ function WhisperThread({
     try {
       const m = await post<Message>(base + "/messages", sendAttempt.current);
       setMessages((previous) => mergeMessages(previous, [m]));
-      setContent("");
-      sendAttempt.current = null;
+      clearDraft(scope);
       setTimeout(
         () =>
           tail.current?.scrollIntoView({

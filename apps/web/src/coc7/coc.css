@@ -162,6 +162,21 @@
   color: var(--abyss-muted);
   font-size: 13px;
 }
+.abyss-draft {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 14px;
+  color: var(--abyss-muted);
+  font-size: 13px;
+}
+.abyss-draft button {
+  padding: 2px 4px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .abyss-error {
   color: #f2ac92 !important;
   background: #a141281a;

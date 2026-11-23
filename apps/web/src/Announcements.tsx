@@ -5,7 +5,8 @@ import { Megaphone, Pin, Plus, RefreshCw, ArrowLeft, ArrowRight } from "lucide-r
 import { api, dateTime, post } from "./api";
 import { useAuth } from "./Auth";
 import { Empty } from "./agency/Empty";
-import { Modal, Notice } from "./ui";
+import { clearDraft, useDraftRef, useDraftState } from "./drafts";
+import { DraftNotice, Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
 type Announcement = {
@@ -26,13 +27,6 @@ export function Announcements() {
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const [compose, setCompose] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [sendError, setSendError] = useState("");
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [level, setLevel] = useState<"important" | "normal">("normal");
-  const operation = useRef(crypto.randomUUID());
-  const fingerprint = useRef("");
   useEffect(() => {
     let live = true;
     setError("");
@@ -57,28 +51,6 @@ export function Announcements() {
       scrolled.current = key;
     }
   }, [page, location.key, location.hash]);
-  async function publish(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setSendError("");
-    const body = { title, content, level };
-    const current = JSON.stringify(body);
-    if (current !== fingerprint.current) {
-      fingerprint.current = current;
-      operation.current = crypto.randomUUID();
-    }
-    try {
-      await post("/announcements", { ...body, operationId: operation.current });
-      setCompose(false);
-      setOffset(0);
-      setRefresh((n) => n + 1);
-    } catch (e) {
-      setSendError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <>
       <div className="mail-heading">
@@ -88,17 +60,7 @@ export function Announcements() {
           <p className="muted">每一项通知，都与更稳定的明天有关。</p>
         </div>
         {user?.role === "gm" && (
-          <button
-            className="button primary"
-            onClick={() => {
-              setTitle("");
-              setContent("");
-              setLevel("normal");
-              setSendError("");
-              setCompose(true);
-              fingerprint.current = "";
-            }}
-          >
+          <button className="button primary" onClick={() => setCompose(true)}>
             <Plus size={18} />
             发布公告
           </button>
@@ -172,65 +134,106 @@ export function Announcements() {
         </div>
       )}
       {compose && (
-        <Modal
-          title="发布公告"
-          onClose={() => {
-            if (!busy) setCompose(false);
+        <ComposeAnnouncement
+          onClose={() => setCompose(false)}
+          onPublished={() => {
+            setCompose(false);
+            setOffset(0);
+            setRefresh((n) => n + 1);
           }}
-        >
-          <form onSubmit={publish}>
-            <fieldset disabled={busy} className="announcement-form">
-              <label>
-                公告类型
-                <select
-                  value={level}
-                  onChange={(e) => setLevel(e.target.value as "important" | "normal")}
-                >
-                  <option value="normal">一般公告</option>
-                  <option value="important">重要公告</option>
-                </select>
-              </label>
-              {level === "important" && (
-                <Notice kind="info">重要公告将自动置顶，并提醒每位员工点击“我已了解”确认。</Notice>
-              )}
-              <label>
-                公告标题
-                <input
-                  required
-                  maxLength={160}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-              </label>
-              <label>
-                公告内容
-                <textarea
-                  required
-                  maxLength={20000}
-                  rows={9}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                />
-              </label>
-            </fieldset>
-            {sendError && <Notice>{sendError}</Notice>}
-            <div className="form-actions">
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() => setCompose(false)}
-              >
-                取消
-              </button>
-              <button className="button primary" disabled={busy}>
-                {busy ? "正在发布…" : "确认发布"}
-              </button>
-            </div>
-          </form>
-        </Modal>
+        />
       )}
     </>
+  );
+}
+
+function ComposeAnnouncement({
+  onClose,
+  onPublished,
+}: {
+  onClose: () => void;
+  onPublished: () => void;
+}) {
+  const scope = "announcement:new";
+  const [title, setTitle] = useDraftState(scope, "title", "");
+  const [content, setContent] = useDraftState(scope, "content", "");
+  const [level, setLevel] = useDraftState<"important" | "normal">(scope, "level", "normal");
+  const operation = useDraftRef(scope, "operation", { id: "", content: "" });
+  const [busy, setBusy] = useState(false);
+  const [sendError, setSendError] = useState("");
+  async function publish(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setSendError("");
+    const body = { title, content, level };
+    const current = JSON.stringify(body);
+    if (current !== operation.current.content)
+      operation.current = { id: crypto.randomUUID(), content: current };
+    try {
+      await post("/announcements", { ...body, operationId: operation.current.id });
+      clearDraft(scope);
+      onPublished();
+    } catch (e) {
+      setSendError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title="发布公告"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <form onSubmit={publish}>
+        <DraftNotice scope={scope} />
+        <fieldset disabled={busy} className="announcement-form">
+          <label>
+            公告类型
+            <select
+              value={level}
+              onChange={(e) => setLevel(e.target.value as "important" | "normal")}
+            >
+              <option value="normal">一般公告</option>
+              <option value="important">重要公告</option>
+            </select>
+          </label>
+          {level === "important" && (
+            <Notice kind="info">重要公告将自动置顶，并提醒每位员工点击“我已了解”确认。</Notice>
+          )}
+          <label>
+            公告标题
+            <input
+              required
+              maxLength={160}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <label>
+            公告内容
+            <textarea
+              required
+              maxLength={20000}
+              rows={9}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+            />
+          </label>
+        </fieldset>
+        {sendError && <Notice>{sendError}</Notice>}
+        <div className="form-actions">
+          <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
+            取消
+          </button>
+          <button className="button primary" disabled={busy}>
+            {busy ? "正在发布…" : "确认发布"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

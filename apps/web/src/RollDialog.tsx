@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Dices } from "lucide-react";
-import { Loading, Modal, Notice } from "./ui";
+import { clearDraft, useDraftState } from "./drafts";
+import { DraftNotice, Loading, Modal, Notice } from "./ui";
 import { post } from "./api";
 import { useResource } from "./useResource";
 import { purposeNames, qualityNames } from "./RollResult";
@@ -43,19 +44,21 @@ function RollForm({
   reload?: () => Promise<void>;
 }) {
   const { label: termLabel } = useTerminology();
-  const [purpose, setPurpose] = useState(gm ? "ask_the_agency" : "ability");
-  const [abilityId, setAbilityId] = useState("");
+  const scope = `roll:${roomId}`;
+  const [purpose, setPurpose] = useDraftState(scope, "purpose", gm ? "ask_the_agency" : "ability");
+  const [abilityId, setAbilityId] = useDraftState(scope, "abilityId", "");
+  const [quality, setQuality] = useDraftState(scope, "quality", Object.keys(qualityNames)[0]);
+  const [label, setLabel] = useDraftState(scope, "label", "");
+  const [burnout, setBurnout] = useDraftState(scope, "burnout", "0");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const abilities = card?.abilities ?? [];
   const selected = abilities.find((a) => a.id === abilityId);
   const ready = !!selected?.name?.trim() && !!qualityNames[selected?.quality ?? ""];
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    const fields = new FormData(event.currentTarget);
-    const label = String(fields.get("label") ?? "").trim();
-    if (purpose === "ability" && (!ready || !label)) {
+    if (purpose === "ability" && (!ready || !label.trim())) {
       setError("请选择自己的异常能力，并填写要用它达成什么。");
       return;
     }
@@ -66,11 +69,12 @@ function RollForm({
         ...(purpose === "ability"
           ? { abilityId, quality: selected!.quality }
           : purpose === "ask_the_agency"
-            ? { quality: fields.get("quality") }
+            ? { quality }
             : {}),
-        label,
-        additionalBurnout: Number(fields.get("additionalBurnout") ?? 0),
+        label: label.trim(),
+        additionalBurnout: purpose === "direct_conflict" ? 0 : Number(burnout),
       });
+      clearDraft(scope);
       onRolled(message);
       onClose();
     } catch (e) {
@@ -87,6 +91,9 @@ function RollForm({
       }}
     >
       <form onSubmit={submit} className="form-grid">
+        <div className="span-2 draft-slot">
+          <DraftNotice scope={scope} />
+        </div>
         <label>
           掷骰用途
           <select
@@ -184,7 +191,12 @@ function RollForm({
         ) : purpose === "ask_the_agency" ? (
           <label>
             相关素质
-            <select name="quality" disabled={busy}>
+            <select
+              name="quality"
+              value={quality}
+              disabled={busy}
+              onChange={(e) => setQuality(e.target.value)}
+            >
               {Object.entries(qualityNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
@@ -197,6 +209,8 @@ function RollForm({
           {purpose === "ability" ? "能力用途" : "行动说明"}
           <textarea
             name="label"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
             rows={3}
             maxLength={200}
             required={purpose === "ability"}
@@ -215,7 +229,8 @@ function RollForm({
             name="additionalBurnout"
             min={0}
             max={100}
-            defaultValue={0}
+            value={burnout}
+            onChange={(e) => setBurnout(e.target.value)}
             disabled={busy || purpose === "direct_conflict"}
           />
           <small>角色卡已有的额外力竭和空 QA 力竭会由系统计入，无需重复填写。</small>

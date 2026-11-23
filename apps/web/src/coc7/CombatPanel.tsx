@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { CocModal, CocError, useCoc } from "./shared";
+import { clearDraft, useDraftState } from "../drafts";
+import { CocDraftNotice, CocModal, CocError, useCoc } from "./shared";
 import { usePlayOperation } from "./PlayControls";
 type Weapon = {
   slot: number;
@@ -425,16 +426,20 @@ function CombatSetup({
   close: () => void;
   saved: () => void;
 }) {
+  const scope = `coc-combat:${scenarioId}`;
   const [options, setOptions] = useState<Actor[]>([]),
     [error, setError] = useState(""),
-    [mode, setMode] = useState("manual"),
-    [members, setMembers] = useState<Record<string, any>>({}),
-    [surprise, setSurprise] = useState(false),
-    [attacker, setAttacker] = useState(""),
-    [target, setTarget] = useState(""),
-    [awareness, setAwareness] = useState("unaware"),
-    [advantage, setAdvantage] = useState("bonus");
-  const op = usePlayOperation(saved);
+    [mode, setMode] = useDraftState(scope, "mode", "manual"),
+    [members, setMembers] = useDraftState<Record<string, any>>(scope, "members", {}),
+    [surprise, setSurprise] = useDraftState(scope, "surprise", false),
+    [attacker, setAttacker] = useDraftState(scope, "attacker", ""),
+    [target, setTarget] = useDraftState(scope, "target", ""),
+    [awareness, setAwareness] = useDraftState(scope, "awareness", "unaware"),
+    [advantage, setAdvantage] = useDraftState(scope, "advantage", "bonus");
+  const op = usePlayOperation(() => {
+    clearDraft(scope);
+    saved();
+  });
   useEffect(() => {
     let live = true;
     void api<{
@@ -453,7 +458,8 @@ function CombatSetup({
   function update(key: string, patch: any) {
     setMembers((v) => ({ ...v, [key]: { ...v[key], ...patch } }));
   }
-  const selected = options.filter((a) => members[a.key]);
+  // A drafted fighter may have left or fallen since: only count those still eligible.
+  const selected = options.filter((a) => a.eligible && members[a.key]);
   return (
     <CocModal title="部署参战角色" close={close}>
       <form
@@ -463,11 +469,12 @@ function CombatSetup({
           void op.run(`/coc7/scenarios/${scenarioId}/combat/start`, {
             operationId: crypto.randomUUID(),
             mode,
-            members: Object.values(members),
+            members: selected.map((a) => members[a.key]),
             ...(surprise ? { opening: { attacker, target, awareness, advantage } } : {}),
           });
         }}
       >
+        <CocDraftNotice scope={scope} />
         <CocError error={error} />
         {op.notice}
         <label>
@@ -485,7 +492,7 @@ function CombatSetup({
             <label>
               <input
                 type="checkbox"
-                checked={!!members[a.key]}
+                checked={a.eligible && !!members[a.key]}
                 disabled={!a.eligible || op.busy}
                 onChange={(e) => {
                   if (e.target.checked)
@@ -514,7 +521,7 @@ function CombatSetup({
               {a.name} · {a.kind === "npc" ? "NPC" : "调查员"}{" "}
               {a.eligible ? `· DEX ${a.dex} · HP ${a.hp}/${a.hpMax}` : a.reason}
             </label>
-            {members[a.key] && (
+            {a.eligible && members[a.key] && (
               <>
                 <label>
                   阵营

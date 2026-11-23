@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { post } from "../api";
+import { clearDraft, useDraftState } from "../drafts";
 import {
+  CocDraftNotice,
   CocError,
   CocModal,
   SkillCheckList,
@@ -30,7 +32,8 @@ export function CardReview({
       refresh,
     } = useCoc<Card>("/characters/" + participant.characterId),
     { data: catalog } = useCoc<Catalog>("/catalog");
-  const [note, setNote] = useState(participant.review?.note ?? ""),
+  const scope = `coc-review:${scenario.id}:${participant.userId}:${participant.characterId}`;
+  const [note, setNote] = useDraftState(scope, "note", participant.review?.note ?? ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const occupation = catalog?.occupations.find((o) => o.id === card?.profile.occupationId);
@@ -50,6 +53,7 @@ export function CardReview({
         decision,
         note,
       });
+      clearDraft(scope);
       saved();
     } catch (e) {
       setError((e as Error).message);
@@ -181,6 +185,7 @@ export function CardReview({
             readonly
           />
           <div className="abyss-review-decision">
+            <CocDraftNotice scope={scope} />
             <label>
               审核意见（退回时必填）
               <textarea
