@@ -1,4 +1,4 @@
-import { requestSchemas } from "./request-schemas.js";
+import { triangleRequestSchemas } from "./triangle-request-schemas.js";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { z } from "zod";
@@ -87,7 +87,7 @@ export async function registerGrowth(
     if (req.user.role !== "gm")
       throw new ApiError(403, "GM_REQUIRED", "只有总经理可以分配幕间时间。");
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = requestSchemas["POST /gm/characters/{id}/work-life/time"].parse(req.body);
+    const body = triangleRequestSchemas["POST /gm/characters/{id}/work-life/time"].parse(req.body);
     const characters = db.collection<CharacterDoc>("characters");
     const card = await characters.findOne({ _id: id });
     if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
@@ -118,7 +118,7 @@ export async function registerGrowth(
   app.post("/api/v1/characters/me/work-life/mark", async (req) => {
     if (req.user.role !== "player")
       throw new ApiError(403, "PLAYER_REQUIRED", "请从员工入口标记自己的轨道。");
-    const body = requestSchemas["POST /characters/me/work-life/mark"].parse(req.body);
+    const body = triangleRequestSchemas["POST /characters/me/work-life/mark"].parse(req.body);
     const card = await ensureCard(req.user);
     const previous = card.growthEvents?.find((event) => event.id === body.operationId);
     if (previous) {

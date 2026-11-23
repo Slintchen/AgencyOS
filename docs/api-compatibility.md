@@ -24,6 +24,8 @@ Requests are validated from the same Zod definitions used to generate their sche
 
 Ordinary successes are `{data: ...}`. Errors are `{error:{code,message,details?:[{path,message}]}}`. The OpenAPI document itself, images and file exports are exceptions: parse the advertised media type rather than unconditionally reading `data`.
 
+`GET /health` checks the shared API and MongoDB. The `X-Agency-TA-Ready` and `X-Agency-CoC7-Ready` headers report module readiness independently. When a module fails to initialize, its REST routes and its offline snapshot return the existing `503` error envelope with a message identifying the unavailable module. Accounts and the ready module remain accessible. The server rechecks module readiness on restart.
+
 401 ends the local session; there is no refresh-token protocol. Never send tokens to an image query string, export URL, log or background image service. Use bearer headers for protected binary downloads. Cache keys include server, account and rule module; clear private state when any changes.
 
 409 means re-read and reconcile. Preserve the exact original request and operation UUID while its outcome is unknown. Only documented idempotent actions may be replayed automatically, with identical content. Public chat/dice do not universally accept operation IDs: blindly retrying them can duplicate messages or reroll dice. Do not implement a generic POST retry policy. 429 requires backoff; 413 requires a smaller file.

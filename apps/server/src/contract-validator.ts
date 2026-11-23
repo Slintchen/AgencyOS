@@ -2,11 +2,11 @@
 import Ajv from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import type { FastifyInstance } from "fastify";
-import { openapi } from "./openapi.js";
+import type { PublishedContract } from "./rule-readiness.js";
 const ajv = new (Ajv as any)({ strict: false, allErrors: true });
 (addFormats as any)(ajv);
 const cache = new Map();
-export function registerContractValidator(app: FastifyInstance) {
+export function registerContractValidator(app: FastifyInstance, openapi: PublishedContract) {
   app.addHook("onSend", async (req, reply, payload) => {
     if (
       !reply.getHeader("content-type")?.toString().includes("application/json") ||

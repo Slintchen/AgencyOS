@@ -1,4 +1,4 @@
-import { requestSchemas } from "../request-schemas.js";
+import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomInt, randomUUID } from "node:crypto";
@@ -65,7 +65,7 @@ export async function registerProgress(app: FastifyInstance, db: Db, cardView: (
   }
   app.patch("/api/v1/coc7/characters/:id/resources", async (req) => {
     const c = await load(req),
-      b = requestSchemas["PATCH /coc7/characters/{id}/resources"].parse(req.body),
+      b = cocRequestSchemas["PATCH /coc7/characters/{id}/resources"].parse(req.body),
       hash = requestHash(b);
     const duplicate = await replay(c, b.operationId, hash);
     if (duplicate) return duplicate;
@@ -130,7 +130,7 @@ export async function registerProgress(app: FastifyInstance, db: Db, cardView: (
   });
   app.post("/api/v1/coc7/characters/:id/growth", async (req) => {
     const c = await load(req),
-      b = requestSchemas["POST /coc7/characters/{id}/growth"].parse(req.body),
+      b = cocRequestSchemas["POST /coc7/characters/{id}/growth"].parse(req.body),
       hash = requestHash(b);
     const duplicate = await replay(c, b.operationId, hash);
     if (duplicate) return duplicate;

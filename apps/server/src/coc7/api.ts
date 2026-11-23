@@ -1,4 +1,4 @@
-import { requestSchemas } from "../request-schemas.js";
+import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Binary, type Db, type Document } from "mongodb";
 import { randomUUID } from "node:crypto";
@@ -434,7 +434,7 @@ export async function registerCoc7(
   };
   app.get("/api/v1/coc7/catalog", async () => ({ data: cocCatalog }));
   app.post("/api/v1/coc7/sheet-preview", async (req) => {
-    const b = requestSchemas["POST /coc7/sheet-preview"].parse(req.body);
+    const b = cocRequestSchemas["POST /coc7/sheet-preview"].parse(req.body);
     const c = b.cardId ? await loadCard(b.cardId, req, true) : null;
     const stats = c?.stats ?? (b.stats as Stats);
     const skills = fullSkills(b.profile, stats, c?.growth);
@@ -486,7 +486,7 @@ export async function registerCoc7(
     },
   );
   app.post("/api/v1/coc7/characters", async (req, reply) => {
-    const b = requestSchemas["POST /coc7/characters"].parse(req.body);
+    const b = cocRequestSchemas["POST /coc7/characters"].parse(req.body);
     const batch = await batches.findOne({
       _id: b.batchId,
       ownerId: req.user.id,
@@ -559,14 +559,14 @@ export async function registerCoc7(
     return preview;
   };
   app.patch("/api/v1/coc7/imports/:id", async (req) => {
-    const b = requestSchemas["PATCH /coc7/imports/{id}"].parse(req.body);
+    const b = cocRequestSchemas["PATCH /coc7/imports/{id}"].parse(req.body);
     const preview = await ownPreview(req);
     const manual = applyValues(preview, b.values);
     await imports.updateOne({ _id: preview._id }, { $set: { manual } });
     return { data: previewView({ ...preview, manual }) };
   });
   app.post("/api/v1/coc7/imports/:id/confirm", async (req, reply) => {
-    const b = requestSchemas["POST /coc7/imports/{id}/confirm"].parse(req.body);
+    const b = cocRequestSchemas["POST /coc7/imports/{id}/confirm"].parse(req.body);
     const preview = await ownPreview(req);
     const existing = await cards.findOne({ _id: preview.characterId });
     if (existing) return { data: cardView(existing) };
@@ -612,7 +612,7 @@ export async function registerCoc7(
   });
   app.patch("/api/v1/coc7/characters/:id", async (req) => {
     const c = await loadCard(id(req), req);
-    const b = requestSchemas["PATCH /coc7/characters/{id}"].parse(req.body);
+    const b = cocRequestSchemas["PATCH /coc7/characters/{id}"].parse(req.body);
     if (c.provenance !== "xlsx_self_declared") {
       if (c.profile.occupationId !== b.profile.occupationId)
         b.profile = applyOccupationDefaults(b.profile);
@@ -656,7 +656,7 @@ export async function registerCoc7(
   }));
   app.post("/api/v1/coc7/scenarios", async (req, reply) => {
     keeper(req);
-    const b = requestSchemas["POST /coc7/scenarios"].parse(req.body);
+    const b = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);
     const s: Scenario = {
       _id: randomUUID(),
       ...b,
@@ -679,7 +679,7 @@ export async function registerCoc7(
   app.patch("/api/v1/coc7/scenarios/:id", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
-    const b = requestSchemas["PATCH /coc7/scenarios/{id}"].parse(req.body);
+    const b = cocRequestSchemas["PATCH /coc7/scenarios/{id}"].parse(req.body);
     if (s.status !== "recruiting") fail("COC_STARTED", "开场后不能修改剧本规则。");
     if (s.participants.length > b.capacity) fail("COC_CAPACITY", "人数上限不能低于当前报名人数。");
     for (const p of s.participants) {
@@ -706,7 +706,7 @@ export async function registerCoc7(
   });
   app.post("/api/v1/coc7/scenarios/:id/join", async (req) => {
     if (req.user.role !== "player") fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
-    const b = requestSchemas["POST /coc7/scenarios/{id}/join"].parse(req.body);
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/join"].parse(req.body);
     const s = await loadScenario(id(req));
     if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
     const c = await loadCard(b.characterId, req, true);
@@ -793,7 +793,7 @@ export async function registerCoc7(
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
     if (s.status !== "recruiting") fail("COC_REVIEW_CLOSED", "仅招募期间可以审核角色卡。");
-    const b = requestSchemas["POST /coc7/scenarios/{id}/reviews/{userId}"].parse(req.body);
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/reviews/{userId}"].parse(req.body);
     if (b.decision === "changes_requested" && !b.note)
       fail("COC_REVIEW_NOTE", "请填写需要修改的内容。", 400);
     const userId = (req.params as any).userId,
@@ -967,7 +967,7 @@ export async function registerCoc7(
   });
   app.post("/api/v1/coc7/scenarios/:id/messages", async (req, reply) => {
     const s = await writable(req);
-    const b = requestSchemas["POST /coc7/scenarios/{id}/messages"].parse(req.body);
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/messages"].parse(req.body);
     return reply.code(201).send({
       data: await insertMessage(s, req, "text", b.content, {
         ...(await speech(s, req, b.npcId)),
@@ -1065,7 +1065,7 @@ export async function registerCoc7(
   });
   app.post("/api/v1/coc7/scenarios/:id/rolls", async (req, reply) => {
     const s = await writable(req);
-    const b = requestSchemas["POST /coc7/scenarios/{id}/rolls"].parse(req.body);
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/rolls"].parse(req.body);
     const participant =
       req.user.role === "gm"
         ? s.participants.find((p) => p.characterId === b.characterId)

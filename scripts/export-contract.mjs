@@ -32,6 +32,12 @@ const errors = new Map(
     },
   ]),
 );
+// Shared codes have several messages. Preserve the published examples across file moves.
+const sharedErrorExamples = new Map([
+  ["GM_REQUIRED", "需要总经理权限。"],
+  ["PLAYER_REQUIRED", "总经理可直接预览文档。"],
+  ["VERSION_CONFLICT", "档案正在更新，请重试本次调阅。"],
+]);
 async function scan(folder) {
   for (const e of await fs.readdir(folder, { withFileTypes: true })) {
     const p = folder + "/" + e.name;
@@ -54,9 +60,10 @@ async function scan(folder) {
             code: code.text,
             status: status && ts.isNumericLiteral(status) ? Number(status.text) : fail ? 409 : null,
             message:
-              message && ts.isStringLiteral(message)
+              sharedErrorExamples.get(code.text) ??
+              (message && ts.isStringLiteral(message)
                 ? message.text
-                : "Server-supplied contextual message.",
+                : "Server-supplied contextual message."),
           });
       }
       ts.forEachChild(n, visit);

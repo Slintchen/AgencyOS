@@ -102,12 +102,16 @@ export function productionServices(root, environmentFile, databaseName) {
   }
 
   async function inspect() {
-    await request(api + "/api/v1/health");
+    const health = await request(api + "/api/v1/health");
+    const ta = health.headers.get("X-Agency-TA-Ready");
+    const coc7 = health.headers.get("X-Agency-CoC7-Ready");
     const protocol = await (await request(api + "/api/v1/protocol")).json();
     const index = await (await request(web + "/")).arrayBuffer();
     return {
       contractVersion: protocol.data.contractVersion,
       htmlSha256: sha256(Buffer.from(index)),
+      // Releases before module isolation have no readiness headers.
+      ...(ta !== null || coc7 !== null ? { rulesReady: ta === "true" && coc7 === "true" } : {}),
     };
   }
 
@@ -122,7 +126,9 @@ export function productionServices(root, environmentFile, databaseName) {
           const actual = await inspect();
           if (
             actual.contractVersion === expected.contractVersion &&
-            actual.htmlSha256 === expected.htmlSha256
+            actual.htmlSha256 === expected.htmlSha256 &&
+            // Activation requires both modules. Rollback can restore a previously degraded release.
+            (actual.rulesReady !== false || expected.rulesReady === false)
           )
             return;
         } catch {

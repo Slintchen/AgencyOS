@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { openRelease } from "./deploy.mjs";
+import { openRelease, productionServices } from "./deploy.mjs";
 import {
   collectFiles,
   fileHash,
@@ -17,6 +17,34 @@ const commit = "1".repeat(40);
 const priorCommit = "0".repeat(40);
 const oldAsset = "apps/web/dist/assets/app-OLD12345.js";
 const newAsset = "apps/web/dist/assets/app-NEW12345.js";
+
+test("release verification waits for both rules modules and accepts legacy health responses", async (t) => {
+  const { root } = fixture(t);
+  const environment = path.join(root, "host.env");
+  fs.writeFileSync(environment, "MONGODB_URI=mongodb://127.0.0.1:27017\n");
+  let readiness = null;
+  let pings = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.endsWith("/health")) {
+      pings++;
+      return new Response("{}", {
+        headers: readiness?.[pings - 1] ?? undefined,
+      });
+    }
+    if (url.endsWith("/protocol")) return Response.json({ data: { contractVersion: "1.4.0" } });
+    return new Response("preview");
+  });
+  const services = productionServices(root, environment, "agency_release_test");
+  const legacy = await services.inspect();
+  assert.equal(legacy.rulesReady, undefined);
+  pings = 0;
+  readiness = [
+    { "X-Agency-TA-Ready": "true", "X-Agency-CoC7-Ready": "false" },
+    { "X-Agency-TA-Ready": "true", "X-Agency-CoC7-Ready": "true" },
+  ];
+  await services.verify(legacy);
+  assert.equal(pings, 2);
+});
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agency-release-test-"));

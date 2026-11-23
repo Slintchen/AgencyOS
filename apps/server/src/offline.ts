@@ -6,11 +6,13 @@ import type { createMissionQueries } from "./mission-queries.js";
 import { offlineCocCard, offlineTaCard } from "./offline-character-fields.js";
 
 type OfflineQueries = {
-  character: Pick<ReturnType<typeof createCharacterQueries>, "offlineCards">;
-  mission: Pick<ReturnType<typeof createMissionQueries>, "offlineBriefs">;
-  coc7: ReturnType<typeof createCoc7Queries>;
+  ta: () => {
+    catalog: unknown;
+    characterQueries: Pick<ReturnType<typeof createCharacterQueries>, "offlineCards">;
+    missionQueries: Pick<ReturnType<typeof createMissionQueries>, "offlineBriefs">;
+  };
+  coc7: () => ReturnType<typeof createCoc7Queries>;
   sessionExpiry: (sessionId: string) => Promise<Date | undefined>;
-  taCatalog: unknown;
 };
 
 export function registerOffline(app: FastifyInstance, queries: OfflineQueries) {
@@ -23,23 +25,25 @@ export function registerOffline(app: FastifyInstance, queries: OfflineQueries) {
     const now = new Date();
     const resources: { path: string; value: unknown }[] = [];
     if (module === "ta") {
-      const cards = (await queries.character.offlineCards(user)).map(offlineTaCard);
+      const { catalog, characterQueries, missionQueries } = queries.ta();
+      const cards = (await characterQueries.offlineCards(user)).map(offlineTaCard);
       resources.push(
-        { path: "/catalog", value: queries.taCatalog },
+        { path: "/catalog", value: catalog },
         {
           path: user.role === "gm" ? "/gm/characters" : "/characters/me",
           value: user.role === "gm" ? cards : (cards[0] ?? null),
         },
-        { path: "/missions", value: await queries.mission.offlineBriefs(user) },
+        { path: "/missions", value: await missionQueries.offlineBriefs(user) },
       );
     } else {
+      const coc7 = queries.coc7();
       resources.push(
-        { path: "/coc7/catalog", value: queries.coc7.catalog },
+        { path: "/coc7/catalog", value: coc7.catalog },
         {
           path: "/coc7/characters",
-          value: (await queries.coc7.cardsForViewer(user)).map(offlineCocCard),
+          value: (await coc7.cardsForViewer(user)).map(offlineCocCard),
         },
-        { path: "/coc7/scenarios", value: await queries.coc7.offlineBriefs() },
+        { path: "/coc7/scenarios", value: await coc7.offlineBriefs() },
       );
     }
     const sessionExpiresAt = await queries.sessionExpiry(req.sessionId);

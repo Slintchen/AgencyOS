@@ -1,4 +1,4 @@
-import { requestSchemas } from "../request-schemas.js";
+import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
@@ -14,7 +14,7 @@ export async function registerBackpack(app: FastifyInstance, db: Db, cardView: (
     scenarios = db.collection<any>("coc7Scenarios");
   app.post("/api/v1/coc7/scenarios/:id/characters/:characterId/backpack", async (req) => {
     const p = req.params as { id: string; characterId: string },
-      b = requestSchemas["POST /coc7/scenarios/{id}/characters/{characterId}/backpack"].parse(
+      b = cocRequestSchemas["POST /coc7/scenarios/{id}/characters/{characterId}/backpack"].parse(
         req.body,
       ),
       s = await scenarios.findOne({ _id: p.id });

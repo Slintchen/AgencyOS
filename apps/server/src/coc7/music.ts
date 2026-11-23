@@ -1,4 +1,4 @@
-import { requestSchemas } from "../request-schemas.js";
+import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
@@ -205,7 +205,7 @@ export async function registerCocMusic(app: FastifyInstance, db: Db, options: Co
     const s = await access(req);
     if (req.user.role !== "gm" || s.keeperId !== req.user.id)
       throw new ApiError(403, "COC_KEEPER", "只有本剧本守密人可以控制背景音乐。");
-    const b = requestSchemas["PATCH /coc7/scenarios/{id}/music"].parse(req.body);
+    const b = cocRequestSchemas["PATCH /coc7/scenarios/{id}/music"].parse(req.body);
     await states.updateOne({ _id: s._id }, { $setOnInsert: blank(s._id) }, { upsert: true });
     const current = await load(s._id),
       hash = createHash("sha256").update(JSON.stringify(b)).digest("hex");
