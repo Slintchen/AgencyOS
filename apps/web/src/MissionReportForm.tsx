@@ -15,8 +15,8 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import type { Mission } from "./api";
-import { Loading, Notice } from "./App";
-import { useResource } from "./Missions";
+import { Loading, Notice } from "./ui";
+import { useResource } from "./useResource";
 import "./mission-report.css";
 
 const statuses = [

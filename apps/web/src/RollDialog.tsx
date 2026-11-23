@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Dices } from "lucide-react";
-import { Loading, Modal, Notice } from "./App";
+import { Loading, Modal, Notice } from "./ui";
 import { post } from "./api";
-import { useResource } from "./Missions";
+import { useResource } from "./useResource";
 import { purposeNames, qualityNames } from "./RollResult";
 import { useTerminology } from "./Terminology";
 

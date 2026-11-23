@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowRight, ArrowUpRight, Menu, ShieldCheck, X } from "lucide-react";
-import { Logo, useAuth } from "./App";
+import { useAuth } from "./Auth";
+import { Logo } from "./ui";
 const departments = [
   ["PR", "公关", "让世界相信，一切如常。", "维护声誉，管理叙事，把每一次危机变成更好的明天。"],
   ["R&D", "研发", "重新定义“可能”。", "以洞察力与创造力，探索现实的无限潜能。"],

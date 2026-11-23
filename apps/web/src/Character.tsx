@@ -14,8 +14,9 @@ import {
 import { API, api, getToken, patch, upload } from "./api";
 import type { Catalog } from "./api";
 import { useTerminology } from "./Terminology";
-import { Empty, Loading, Modal, Notice, useAuth } from "./App";
-import { PageHeading, useResource } from "./Missions";
+import { useAuth } from "./Auth";
+import { Empty, Loading, Modal, Notice, PageHeading } from "./ui";
+import { useResource } from "./useResource";
 const WorkLifeDocuments = lazy(() =>
   import("./RuleDocuments").then((module) => ({ default: module.WorkLifeDocuments })),
 );

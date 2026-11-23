@@ -18,7 +18,7 @@ import {
 import { api, download, getToken, post } from "../api";
 import { useAuth } from "../Auth";
 import { CocError, CocModal, occupationLabel, useCoc } from "./shared";
-import { CocRules } from "./CocApp";
+import { CocRules } from "./CocRules";
 import { ResourceEditor } from "./Characters";
 import { GrowthEditor } from "./GrowthEditor";
 import { RoomBackpack } from "./RoomBackpack";

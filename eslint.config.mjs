@@ -31,6 +31,19 @@ export default tseslint.config(
     },
   },
   {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: ["apps/web/src/main.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: String.raw`:matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=/(?:^|\u002F)App(?:\.[jt]sx?)?$/i]`,
+          message: "Only main.tsx may import App. Import UI and hooks from their own modules.",
+        },
+      ],
+    },
+  },
+  {
     files: ["apps/server/**/*.ts", "scripts/**/*.{mjs,cjs,js}", "examples/**/*.{mjs,js}", "*.mjs"],
     languageOptions: { globals: globals.node },
   },

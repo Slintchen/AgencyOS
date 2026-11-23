@@ -3,7 +3,8 @@ import type { FormEvent } from "react";
 import { useLocation } from "react-router-dom";
 import { Megaphone, Pin, Plus, RefreshCw, ArrowLeft, ArrowRight } from "lucide-react";
 import { api, dateTime, post } from "./api";
-import { Empty, Modal, Notice, useAuth } from "./App";
+import { useAuth } from "./Auth";
+import { Empty, Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
 type Announcement = {

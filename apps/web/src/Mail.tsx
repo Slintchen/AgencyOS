@@ -3,7 +3,8 @@ import type { FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Mail, Send, RefreshCw, ArrowLeft, ArrowRight, PenLine, Reply } from "lucide-react";
 import { api, post, patch, dateTime } from "./api";
-import { Empty, Modal, Notice, useAuth } from "./App";
+import { useAuth } from "./Auth";
+import { Empty, Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
 type Contact = { id: string; displayName: string; role: "player" | "gm" };

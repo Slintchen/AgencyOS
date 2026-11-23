@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowUpRight, BookOpen, Code2, Type } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Logo } from "./App";
+import { Logo } from "./ui";
 import "./about.css";
 
 export function About() {

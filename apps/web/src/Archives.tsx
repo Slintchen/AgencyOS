@@ -15,7 +15,8 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { Loading, Notice, useAuth } from "./App";
+import { useAuth } from "./Auth";
+import { Loading, Notice } from "./ui";
 import { api } from "./api";
 import "./archives.css";
 
