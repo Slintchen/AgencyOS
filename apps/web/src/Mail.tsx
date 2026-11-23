@@ -4,7 +4,8 @@ import { useSearchParams } from "react-router-dom";
 import { Mail, Send, RefreshCw, ArrowLeft, ArrowRight, PenLine, Reply } from "lucide-react";
 import { api, post, patch, dateTime } from "./api";
 import { useAuth } from "./Auth";
-import { Empty, Modal, Notice } from "./ui";
+import { Empty } from "./agency/Empty";
+import { Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
 type Contact = { id: string; displayName: string; role: "player" | "gm" };
@@ -157,7 +158,7 @@ export function InternalMail() {
     <>
       <div className="mail-heading">
         <div>
-          <span className="eyebrow">AGENCY POST / INTERNAL CORRESPONDENCE</span>
+          <span className="eyebrow">机构内部通讯</span>
           <h1>内部邮件</h1>
           <p className="muted">保持联系，让每一份工作得到妥善传达。</p>
         </div>
@@ -270,7 +271,7 @@ export function InternalMail() {
           ) : detail ? (
             <>
               <span className="eyebrow">
-                {detail.audience === "all" ? "MANAGEMENT CIRCULAR" : "INTERNAL MEMORANDUM"}
+                {detail.audience === "all" ? "管理层通函" : "内部便笺"}
               </span>
               <h2>{detail.subject}</h2>
               <dl>

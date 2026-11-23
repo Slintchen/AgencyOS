@@ -4,6 +4,8 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
 import { post } from "./api";
 import { loginDestination, useAuth } from "./Auth";
+import { AgencyCover } from "./agency/AgencyCover";
+import { LegalNotice } from "./agency/LegalNotice";
 import { AuthQuote } from "./AuthQuote";
 import { Logo, Notice } from "./ui";
 
@@ -37,12 +39,11 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
   return (
     <div className="auth-page">
       <section className="auth-brand-panel">
+        <AgencyCover />
         <Link to="/">
-          <Logo inverse />
+          <Logo />
         </Link>
         <AuthQuote key={mode} />
-        <small>TRIANGLE AGENCY · AGENCYOS</small>
-        <div className="auth-geometry" />
       </section>
       <section className="auth-form-panel">
         <Link className="back-link" to="/">
@@ -130,6 +131,7 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
               ? "继续即表示您愿意履行外勤职责。您的个人异常将得到机构的妥善管理。"
               : "请妥善保管登录凭证。机构不会通过聊天索取您的密码。"}
           </p>
+          <LegalNotice />
         </div>
       </section>
     </div>

@@ -13,9 +13,9 @@ import {
   MessageSquare,
   Send,
   Settings2,
-  Users,
 } from "lucide-react";
 import { api, dateTime, download, getToken, missionTypes, patch, post, upload } from "./api";
+import { AgencyIcon } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
 import { Loading, Logo, Modal, Notice } from "./ui";
 import { MediaImage } from "./Character";
@@ -25,7 +25,6 @@ import type { RollAnimation } from "./RollResult";
 import { cubeRollDuration } from "./CubeRollIntro";
 import { RollDialog } from "./RollDialog";
 import { FieldArrival } from "./FieldArrival";
-import "./archives.css";
 const QuickRules = lazy(() =>
   import("./Archives").then((module) => ({ default: module.QuickRules })),
 );
@@ -220,7 +219,7 @@ export function FieldRoom() {
           <Link to={user?.role === "gm" ? "/gm" : "/app"} className="field-brand">
             <Logo compact />
             <span>
-              AGENCY OS<small>FIELD OPERATIONS</small>
+              AgencyOS<small>外勤通讯</small>
             </span>
           </Link>
           <div className="field-mission">
@@ -435,8 +434,10 @@ export function FieldRoom() {
                 </div>
               ) : (
                 <section className="field-live-summary" aria-label="外勤实时信息">
-                  <span className="eyebrow">FIELD STATUS</span>
-                  <h2>外勤状态</h2>
+                  <h2>
+                    <AgencyIcon name="agent-anomaly" size={20} />
+                    外勤状态
+                  </h2>
                   <dl>
                     <div>
                       <dt>通讯</dt>
@@ -458,15 +459,17 @@ export function FieldRoom() {
                 </section>
               )}
               <section className="field-brief">
-                <span className="eyebrow">MISSION BRIEF</span>
-                <h3>任务简报</h3>
+                <h3>
+                  <AgencyIcon name="briefcase" size={20} />
+                  任务简报
+                </h3>
                 <span className="status-tag">{missionTypes[mission?.type] ?? "外勤行动"}</span>
                 <p>{mission?.summary}</p>
                 <small>{dateTime(mission?.scheduledAt)}</small>
               </section>
               <section className="field-roster">
                 <h3>
-                  <Users size={16} />
+                  <AgencyIcon name="participant" size={20} />
                   外勤小组 <span>{room.data?.participants?.length ?? 0}</span>
                 </h3>
                 {(room.data?.participants ?? []).map((p: any) => (

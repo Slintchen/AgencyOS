@@ -15,7 +15,8 @@ import { API, api, getToken, patch, upload } from "./api";
 import type { Catalog } from "./api";
 import { useTerminology } from "./Terminology";
 import { useAuth } from "./Auth";
-import { Empty, Loading, Modal, Notice, PageHeading } from "./ui";
+import { Empty } from "./agency/Empty";
+import { Loading, Modal, Notice, PageHeading } from "./ui";
 import { useResource } from "./useResource";
 const WorkLifeDocuments = lazy(() =>
   import("./RuleDocuments").then((module) => ({ default: module.WorkLifeDocuments })),
@@ -207,7 +208,7 @@ export function Bookshelf() {
   );
   return (
     <>
-      <PageHeading overline="PERSONNEL ARCHIVE / 02" title="每一份档案，都是一份信任。" />
+      <PageHeading overline="特工档案室" title="每一份档案，都是一份信任。" />
       <div className="shelf-toolbar">
         <span>{data?.length ?? 0} 份员工档案</span>
         <label className="search-field">
@@ -238,7 +239,6 @@ export function Bookshelf() {
             <Link className="dossier-book" to={`/gm/characters/${c.id}`} key={c.id}>
               <div className="book-spine">
                 <span>TA / {String(i + 1).padStart(3, "0")}</span>
-                <span>PERSONNEL FILE</span>
               </div>
               <div className="book-cover">
                 <div className="book-classification">
@@ -840,7 +840,7 @@ export function CharacterEditor() {
         </Link>
       )}
       <PageHeading
-        overline={`PERSONNEL FILE / ${form.codename || "待登记"}`}
+        overline={`特工档案 / ${form.codename || "待登记"}`}
         title={gm ? `${form.name}的特工档案` : "每个独特的您，只有一份档案。"}
       >
         <button className="button primary" onClick={save} disabled={busy || !dirty}>

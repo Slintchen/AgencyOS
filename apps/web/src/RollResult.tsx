@@ -97,10 +97,10 @@ function DiceFacet({
       <polygon
         className="dice-tile"
         points={points}
-        fill={`url(#${paint}-${tone === "success" ? "green" : tone === "failure" ? "yellow" : "silver"})`}
+        fill={`url(#${paint}-${tone === "success" ? "success" : tone === "failure" ? "failure" : "blank"})`}
       />
       {settleAt !== undefined && (
-        <polygon className="dice-blank" points={points} fill={`url(#${paint}-silver)`} />
+        <polygon className="dice-blank" points={points} fill={`url(#${paint}-blank)`} />
       )}
       {(tone === "neutral" || settleAt !== undefined) && (
         <text className="dice-number" x={x} y={y} textAnchor="middle" dominantBaseline="central">
@@ -158,10 +158,6 @@ export function RollResult({
     <div
       className={`roll-result dice-card ${roll.triscendence && !introducing ? "triscendence" : ""}`}
     >
-      <div className="roll-telemetry" aria-hidden="true">
-        <span>AGENCY / FIELD SYSTEM</span>
-        <span>6D4 · RESONANCE</span>
-      </div>
       <div className="roll-label">
         <Dices size={17} />
         <b>
@@ -188,20 +184,20 @@ export function RollResult({
           <clipPath id={`${paint}-frame`}>
             <rect x="-145" y="-145" width="290" height="290" />
           </clipPath>
-          <linearGradient id={`${paint}-green`} x2=".84" y2="1">
-            <stop stopColor="#87e8b4" />
-            <stop offset=".45" stopColor="#48b78b" />
-            <stop offset="1" stopColor="#22705e" />
+          <linearGradient id={`${paint}-success`} x2=".84" y2="1">
+            <stop stopColor="#e0263f" />
+            <stop offset=".45" stopColor="#c8102e" />
+            <stop offset="1" stopColor="#a30d25" />
           </linearGradient>
-          <linearGradient id={`${paint}-yellow`} x2=".84" y2="1">
-            <stop stopColor="#f4df91" />
-            <stop offset=".45" stopColor="#d8b852" />
-            <stop offset="1" stopColor="#a57935" />
+          <linearGradient id={`${paint}-failure`} x2=".84" y2="1">
+            <stop stopColor="#4a3363" />
+            <stop offset=".45" stopColor="#2e1a47" />
+            <stop offset="1" stopColor="#1c0f30" />
           </linearGradient>
-          <linearGradient id={`${paint}-silver`} x2=".84" y2="1">
-            <stop stopColor="#33494a" />
-            <stop offset=".45" stopColor="#1b2c33" />
-            <stop offset="1" stopColor="#111c24" />
+          <linearGradient id={`${paint}-blank`} x2=".84" y2="1">
+            <stop stopColor="#f6f6fa" />
+            <stop offset=".45" stopColor="#eaebf4" />
+            <stop offset="1" stopColor="#d9d8e6" />
           </linearGradient>
         </defs>
         <g className="dice-instrument" aria-hidden="true">

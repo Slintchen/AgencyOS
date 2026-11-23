@@ -16,7 +16,7 @@
   display: flex;
   overflow: hidden;
   border-radius: 6px;
-  background: var(--red, #c91d2e);
+  background: var(--red, var(--red));
   color: #fff;
   box-shadow:
     0 14px 32px #5b0a1433,
@@ -43,7 +43,7 @@
   cursor: pointer;
 }
 .agency-toast-body:hover {
-  background: var(--red-dark, #a71b2a);
+  background: var(--red-dark, var(--red));
 }
 .agency-toast-body:focus-visible,
 .agency-toast-close:focus-visible {
@@ -66,7 +66,7 @@
   gap: 3px;
 }
 .agency-toast-text small {
-  font-size: 12px;
+  font-size: 14px;
   letter-spacing: 0.04em;
   opacity: 0.88;
   overflow: hidden;
@@ -84,7 +84,7 @@
   overflow: hidden;
 }
 .agency-toast-hint {
-  font-size: 12px;
+  font-size: 14px;
   opacity: 0.75;
 }
 .agency-toast-close {

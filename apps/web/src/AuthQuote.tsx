@@ -145,7 +145,7 @@ export function AuthQuote() {
       data-phase={!quote ? "loading" : changing ? "scrambling" : "settled"}
     >
       <div className="auth-quote-label">
-        <span className="eyebrow light">AGENCY VOICES / 机构箴言</span>
+        <span className="eyebrow light">机构箴言</span>
         <span className="auth-quote-signal" aria-hidden="true">
           ▲
         </span>

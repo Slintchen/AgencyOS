@@ -115,7 +115,7 @@ export function CubeRollIntro({
               <polygon
                 className="dice-tile"
                 points={pointList(points)}
-                fill={`url(#${paint}-silver)`}
+                fill={`url(#${paint}-blank)`}
               />
             </g>
           );

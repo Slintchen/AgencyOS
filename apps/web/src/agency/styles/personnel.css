@@ -1,0 +1,280 @@
+.mini-arc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 34px;
+  padding-top: 11px;
+  background: var(--red);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  color: #fff;
+  font: 900 18px/1 var(--display);
+}
+.mini-arc.anomaly {
+  background: var(--blue);
+}
+.mini-arc.reality {
+  background: var(--yellow);
+  color: var(--ink);
+}
+.metric-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 22px 0;
+}
+.metric-inputs label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 8px 10px 8px 16px;
+  border-radius: var(--r-m);
+  background: var(--gray);
+  font: 600 15px/1.5 var(--display);
+}
+.metric-inputs input {
+  width: 92px;
+  padding: 6px;
+  border-color: transparent;
+  text-align: center;
+  color: var(--red);
+  font: 700 20px/1.3 var(--display);
+}
+.character-rules {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+.character-rules > label {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  border: 2px solid var(--yellow);
+  border-radius: var(--r-m);
+  background: var(--yellow);
+  font: 700 15px/1.5 var(--display);
+  padding: 7px 0 0;
+  text-indent: 14px;
+}
+.character-rules > label:nth-child(n + 3) {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+}
+.character-rules textarea {
+  display: block;
+  margin-top: 7px;
+  border: 0;
+  border-radius: 0;
+  text-indent: 0;
+  font:
+    400 14px/1.75 "HarmonyOS Sans SC",
+    sans-serif;
+}
+.qa-section h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 4px solid var(--red);
+  color: var(--red);
+  font-size: 24px;
+}
+.qa-section h2 > span {
+  font: 700 16px/1.5 var(--display);
+}
+.qa-section > p {
+  margin: 12px 0;
+  font-size: 13px;
+}
+.worklife-section {
+  --track-color: var(--red);
+  --track-ink: #fff;
+  min-width: 0;
+  margin-bottom: 22px;
+}
+.worklife-section.reality {
+  --track-color: var(--yellow);
+  --track-ink: var(--ink);
+}
+.worklife-section.anomaly {
+  --track-color: var(--blue);
+}
+.worklife-section header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.worklife-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 48px 8px 16px;
+  border-top-left-radius: var(--r-l);
+  background: var(--track-color);
+  clip-path: polygon(0 0, calc(100% - 27px) 0, 100% 100%, 0 100%);
+  color: var(--track-ink);
+  font-size: 18px;
+}
+.worklife-section h3 .mini-arc {
+  width: auto;
+  height: auto;
+  padding: 0;
+  background: none;
+  clip-path: none;
+  color: inherit;
+}
+.worklife-section header > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.worklife-section header ~ * {
+  margin: 0;
+  padding: 6px 16px;
+  border: solid var(--track-color);
+  border-width: 0 2px;
+}
+.worklife-section header + * {
+  padding-top: 14px;
+  border-top-width: 2px;
+  border-top-right-radius: var(--r-l);
+}
+.worklife-section > :last-child {
+  padding-bottom: 14px;
+  border-bottom-width: 2px;
+  border-radius: 0 0 var(--r-l) var(--r-l);
+}
+.worklife-section > p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.worklife-section .track-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 8px 0 0;
+  border: 2px solid var(--track-color);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font: 700 13px/1 var(--display);
+}
+.worklife-section .track-box small {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.worklife-section .track-box.track-state-marked {
+  background: var(--track-color);
+  color: var(--track-ink);
+}
+.worklife-section .track-box.track-state-struck {
+  border-color: var(--line);
+  background: var(--gray);
+  color: var(--muted);
+  font-size: 22px;
+}
+.worklife-section .track-box:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.worklife-section .track-box.track-document-readable {
+  box-shadow: inset 0 -5px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.worklife-section .track-box.track-document-readable:not(:disabled):hover {
+  background: var(--gray);
+}
+.worklife-section .track-box.track-document-readable.track-state-marked:not(:disabled):hover {
+  background: var(--ink);
+  color: #fff;
+}
+.worklife-section .track-box.track-next {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+  cursor: pointer;
+}
+.track-swatch {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--red);
+  border-radius: 3px;
+}
+.track-swatch.track-state-marked {
+  background: var(--red);
+}
+.track-swatch.track-state-struck {
+  border-color: var(--line);
+  background: linear-gradient(45deg, transparent 44%, var(--muted) 45% 55%, transparent 56%)
+    var(--gray);
+}
+.ability-card,
+.supply-card,
+.relationship-card {
+  --card: var(--blue);
+  --card-ink: #fff;
+  overflow: hidden;
+  padding: 0 20px 18px;
+  border: 2px solid var(--card);
+  border-radius: var(--r-l);
+  background: #fff;
+}
+.supply-card {
+  --card: var(--red);
+}
+.relationship-card {
+  --card: var(--yellow);
+  --card-ink: var(--ink);
+}
+.ability-card > header,
+.supply-card > header,
+.relationship-card > header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -20px 18px;
+  padding: 8px 14px 8px 18px;
+  background: var(--card);
+  color: var(--card-ink);
+}
+.ability-card > header > input,
+.supply-card > header > input,
+.relationship-card > header > input {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 700 19px/1.4 var(--display);
+}
+.ability-card > header > input::placeholder,
+.supply-card > header > input::placeholder {
+  color: inherit;
+  opacity: 0.75;
+}
+.ability-card > header .mini-arc {
+  background: #fff;
+  color: var(--blue);
+}
+:is(.ability-card, .supply-card, .relationship-card) > header .icon-button:hover {
+  background: #0002;
+}
+@media (max-width: 600px) {
+  .character-paper {
+    padding: 16px;
+  }
+  .metric-inputs {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}

@@ -1,16 +1,9 @@
-import { useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
-import {
-  Archive,
-  ArrowUpRight,
-  BookOpen,
-  BriefcaseBusiness,
-  LayoutDashboard,
-  LogOut,
-  Mail,
-  Megaphone,
-  Menu,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { ArrowUpRight, LayoutDashboard, LogOut, Mail, Menu } from "lucide-react";
+import { AgencyIcon } from "./agency/AgencyIcon";
+import { LegalNotice } from "./agency/LegalNotice";
 import { ImportantAnnouncementReminder } from "./Announcements";
 import { useAuth } from "./Auth";
 import { AbyssEntry } from "./coc7/CocApp";
@@ -20,49 +13,55 @@ export function WorkspaceShell() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const gm = user?.role === "gm";
+  const base = gm ? "/gm" : "/app";
+  const items: { path: string; label: string; icon: ReactNode }[] = [
+    { path: "", label: "工作台", icon: <LayoutDashboard size={22} /> },
+    {
+      path: "/missions",
+      label: gm ? "任务调度" : "外勤任务",
+      icon: <AgencyIcon name="briefcase" />,
+    },
+    {
+      path: gm ? "/characters" : "/character",
+      label: gm ? "特工档案室" : "我的角色卡",
+      icon: <AgencyIcon name="dossier" />,
+    },
+    { path: "/mail", label: "内部邮件", icon: <Mail size={22} /> },
+    { path: "/announcements", label: "机构公告", icon: <AgencyIcon name="agent-alert" /> },
+    { path: "/archives", label: gm ? "全部档案" : "公开档案", icon: <AgencyIcon name="manual" /> },
+  ];
+  // Page number on the spine: position of the current section in the menu.
+  const { pathname } = useLocation();
+  const folio =
+    1 +
+    Math.max(
+      0,
+      items.findIndex(({ path }) => path && pathname.startsWith(base + path)),
+    );
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [open]);
   return (
     <>
       {!gm && <ImportantAnnouncementReminder />}
       <div className="workspace">
         <aside className={`sidebar ${open ? "is-open" : ""}`}>
           <Link to="/" className="side-brand">
-            <Logo inverse />
+            <Logo />
           </Link>
-          <div className="side-system">
-            <span className="status-light" /> AGENCY OS <span>01.0</span>
-          </div>
           <div className="side-label">{gm ? "管理层工作区" : "员工工作区"}</div>
           <nav>
-            <NavLink end to={gm ? "/gm" : "/app"} onClick={() => setOpen(false)}>
-              <LayoutDashboard size={18} />
-              工作台<span>00</span>
-            </NavLink>
-            <NavLink to={gm ? "/gm/missions" : "/app/missions"} onClick={() => setOpen(false)}>
-              <BriefcaseBusiness size={18} />
-              {gm ? "任务调度" : "外勤任务"}
-              <span>01</span>
-            </NavLink>
-            <NavLink to={gm ? "/gm/characters" : "/app/character"} onClick={() => setOpen(false)}>
-              <BookOpen size={18} />
-              {gm ? "特工档案室" : "我的角色卡"}
-              <span>02</span>
-            </NavLink>
-            <NavLink to={gm ? "/gm/mail" : "/app/mail"} onClick={() => setOpen(false)}>
-              <Mail size={18} />
-              内部邮件<span>03</span>
-            </NavLink>
-            <NavLink
-              to={gm ? "/gm/announcements" : "/app/announcements"}
-              onClick={() => setOpen(false)}
-            >
-              <Megaphone size={18} />
-              机构公告<span>04</span>
-            </NavLink>
-            <NavLink to={gm ? "/gm/archives" : "/app/archives"} onClick={() => setOpen(false)}>
-              <Archive size={18} />
-              {gm ? "全部档案" : "公开档案"}
-              <span>05</span>
-            </NavLink>
+            {items.map(({ path, label, icon }) => (
+              <NavLink key={path} end={!path} to={base + path} onClick={() => setOpen(false)}>
+                {icon}
+                {label}
+              </NavLink>
+            ))}
             <AbyssEntry onNavigate={() => setOpen(false)} />
           </nav>
           <div className="sidebar-bottom">
@@ -70,26 +69,29 @@ export function WorkspaceShell() {
               <span>{user?.displayName.slice(0, 1)}</span>
               <div>
                 <b>{user?.displayName}</b>
-                <small>{gm ? "总经理 · MANAGEMENT" : "外勤特工 · PERSONNEL"}</small>
+                <small>{gm ? "总经理" : "外勤特工"}</small>
               </div>
             </div>
             <button onClick={logout}>
               <LogOut size={16} />
               安全退出
             </button>
-            <p>
-              您的每一份努力，
-              <br />
-              都让世界更加正常。
-            </p>
+          </div>
+          <div className="side-folio" aria-hidden="true">
+            <i />
+            {folio}
           </div>
         </aside>
+        {open && (
+          <button className="sidebar-scrim" aria-label="关闭菜单" onClick={() => setOpen(false)} />
+        )}
         <div className="workspace-main">
           <header className="workspace-bar">
             <button
               className="icon-button mobile-menu"
               onClick={() => setOpen(!open)}
               aria-label="切换菜单"
+              aria-expanded={open}
             >
               <Menu />
             </button>
@@ -105,8 +107,7 @@ export function WorkspaceShell() {
             <Outlet />
           </main>
           <footer className="workspace-footer">
-            <span>TRIANGLE AGENCY · INTERNAL USE ONLY</span>
-            <span>所有信息均属机构财产</span>
+            <LegalNotice />
           </footer>
         </div>
       </div>

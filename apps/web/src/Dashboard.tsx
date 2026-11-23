@@ -14,17 +14,17 @@ import {
   Mail,
   Megaphone,
   Plus,
-  Radio,
   RefreshCw,
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { AgencyIcon } from "./agency/AgencyIcon";
+import type { AgencyIconName } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
 import { Loading, Notice, PageHeading } from "./ui";
 import { dateTime, missionStates, missionTypes } from "./api";
 import { useResource } from "./useResource";
 import { useMissionUpdates } from "./missionEvents";
-import "./dashboard.css";
 
 type MissionPreview = {
   id: string;
@@ -111,14 +111,23 @@ type DashboardData = {
   };
 };
 
+/** Same pictures as the side menu: mail has no counterpart in the licensed set. */
+type DeskIconName = AgencyIconName | "mail";
+function DeskIcon({ name, size = 22 }: { name: DeskIconName; size?: number }) {
+  return name === "mail" ? (
+    <Mail className="desk-mail" size={size} aria-hidden="true" />
+  ) : (
+    <AgencyIcon name={name} size={size} />
+  );
+}
 function Panel({
-  index,
+  icon,
   title,
   total,
   link,
   children,
 }: {
-  index: string;
+  icon: DeskIconName;
   title: string;
   total?: number;
   link?: { to: string; label: string };
@@ -128,7 +137,7 @@ function Panel({
     <section className="desk-panel">
       <header className="desk-panel-header">
         <div>
-          <span>{index}</span>
+          <DeskIcon name={icon} />
           <h2>{title}</h2>
           {total !== undefined && <small>{total} 项</small>}
         </div>
@@ -146,13 +155,29 @@ function Panel({
 function Quiet({ children }: { children: ReactNode }) {
   return (
     <p className="desk-quiet">
-      <span aria-hidden="true">△</span>
+      <span aria-hidden="true">▲</span>
       {children}
     </p>
   );
 }
-function DeskLink({ to, children }: { to: string; children: ReactNode }) {
-  return to.startsWith("#") ? <a href={to}>{children}</a> : <Link to={to}>{children}</Link>;
+function DeskLink({
+  to,
+  className,
+  children,
+}: {
+  to: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return to.startsWith("#") ? (
+    <a className={className} href={to}>
+      {children}
+    </a>
+  ) : (
+    <Link className={className} to={to}>
+      {children}
+    </Link>
+  );
 }
 function MissionRows({
   items,
@@ -238,7 +263,7 @@ export function Dashboard() {
   if (!data)
     return (
       <>
-        <PageHeading overline="AGENCY OS / WORKSTATION" title="工作台" />
+        <PageHeading overline="AgencyOS" title="工作台" />
         <Notice>{resource.error || "工作台暂未就绪。"}</Notice>
         <button className="button secondary" onClick={() => void refresh()} disabled={refreshing}>
           <RefreshCw size={16} />
@@ -248,34 +273,40 @@ export function Dashboard() {
     );
   const stats = data.stats;
   const character = data.character;
-  const metrics = gm
+  const metrics: {
+    label: string;
+    value: number;
+    to: string;
+    icon: DeskIconName;
+    sub: string;
+  }[] = gm
     ? [
         {
           label: "在册员工",
           value: stats.employeeCount,
           to: "/gm/characters",
-          icon: Users,
+          icon: "participant",
           sub: "特工档案室",
         },
         {
           label: "进行中外勤",
           value: stats.activeMissions,
           to: "#desk-active",
-          icon: Radio,
+          icon: "ripple-gun",
           sub: "当前行动",
         },
         {
           label: "待审报告",
           value: stats.pendingReviews,
           to: "#desk-tasks",
-          icon: ClipboardCheck,
+          icon: "agent-question",
           sub: "等待管理层审核",
         },
         {
           label: "可结算任务",
           value: stats.readySettlements,
           to: "#desk-tasks",
-          icon: CheckCheck,
+          icon: "commendation",
           sub: "全员报告已通过",
         },
       ]
@@ -284,37 +315,34 @@ export function Dashboard() {
           label: "我的外勤",
           value: stats.activeMissions,
           to: "#desk-active",
-          icon: Radio,
+          icon: "ripple-gun",
           sub: "行动正在进行",
         },
         {
           label: "可领取任务",
           value: stats.availableMissions,
           to: "#desk-available",
-          icon: BriefcaseBusiness,
+          icon: "minor-anomaly",
           sub: "尚有空位的任务",
         },
         {
           label: "待办报告",
           value: stats.pendingReports,
           to: "#desk-tasks",
-          icon: FileText,
+          icon: "outcome",
           sub: "待提交或需要修改",
         },
         {
           label: "未读邮件",
           value: stats.unreadMail,
           to: "/app/mail",
-          icon: Mail,
+          icon: "mail",
           sub: "机构内部来信",
         },
       ];
   return (
     <div className="workbench">
-      <PageHeading
-        overline={gm ? "MANAGEMENT / WORKSTATION 00" : "PERSONNEL / WORKSTATION 00"}
-        title="工作台"
-      >
+      <PageHeading overline={gm ? "总经理管理系统" : "员工服务系统"} title="工作台">
         <button
           className="button secondary small"
           disabled={refreshing}
@@ -327,9 +355,7 @@ export function Dashboard() {
       {resource.error && <Notice>本次更新未完成：{resource.error} 当前保留上次读取的数据。</Notice>}
       <section className={`desk-welcome ${gm ? "management" : ""}`}>
         <div>
-          <span className="desk-kicker">
-            {gm ? "GENERAL MANAGER · 管理层专用" : "WELCOME BACK · 员工服务"}
-          </span>
+          <span className="desk-kicker">{gm ? "管理层专用" : "员工服务"}</span>
           <h2>
             {gm
               ? `${user?.displayName}，全局由您掌握。`
@@ -346,30 +372,18 @@ export function Dashboard() {
             <ArrowUpRight size={16} />
           </Link>
         </div>
-        <div className="desk-seal" aria-hidden="true">
-          <svg viewBox="0 0 160 146">
-            <path d="M80 3L157 139H3Z M80 38L126 120H34Z M80 76L103 116H57Z" />
-          </svg>
-          <span>TRIANGLE AGENCY</span>
-          <small>稳定现实 · 成就未来</small>
-        </div>
         <div className="desk-read-time">
           <span className="status-light" />
           更新于 {dateTime(data.generatedAt)}
         </div>
       </section>
       <div className="desk-metrics" aria-label={gm ? "管理层状态摘要" : "员工状态摘要"}>
-        {metrics.map(({ label, value, to, icon: Icon, sub }) => (
-          <DeskLink key={label} to={to}>
-            <div>
-              <span>{label}</span>
-              <Icon size={17} strokeWidth={1.4} />
-            </div>
-            <b>{String(value).padStart(2, "0")}</b>
-            <small>
-              {sub}
-              <ArrowUpRight size={13} />
-            </small>
+        {metrics.map(({ label, value, to, icon, sub }) => (
+          <DeskLink key={label} to={to} className={value ? undefined : "zero"}>
+            <DeskIcon name={icon} size={54} />
+            <b>{value}</b>
+            <span>{label}</span>
+            <small>{sub}</small>
           </DeskLink>
         ))}
       </div>
@@ -377,7 +391,7 @@ export function Dashboard() {
         <div className="desk-main">
           <div id="desk-tasks" className="desk-anchor">
             <Panel
-              index="01"
+              icon="loose-ends"
               title={gm ? "待处理事项" : "我的待办"}
               total={
                 gm
@@ -496,7 +510,7 @@ export function Dashboard() {
           </div>
           <div id="desk-active" className="desk-anchor">
             <Panel
-              index="02"
+              icon="ripple-gun"
               title={gm ? "进行中的行动" : "我的进行中外勤"}
               total={stats.activeMissions}
               link={{ to: `${base}/missions`, label: "任务栏" }}
@@ -513,7 +527,7 @@ export function Dashboard() {
             </Panel>
           </div>
           <Panel
-            index="03"
+            icon="briefcase"
             title={gm ? "待开始的任务" : "已领取 · 等待出发"}
             total={stats.upcomingMissions}
             link={{ to: `${base}/missions`, label: "全部安排" }}
@@ -531,7 +545,7 @@ export function Dashboard() {
           {!gm && (
             <div id="desk-available" className="desk-anchor">
               <Panel
-                index="04"
+                icon="minor-anomaly"
                 title="等待您的加入"
                 total={stats.availableMissions}
                 link={{ to: "/app/missions", label: "全部任务" }}
@@ -548,23 +562,28 @@ export function Dashboard() {
         <aside className="desk-aside">
           {gm ? (
             <section className="desk-identity management">
-              <span className="desk-kicker">BRANCH OPERATIONS</span>
-              <h2>分部运营概览</h2>
-              <p>每一项任务的闭环，都在维护现实的稳定。</p>
+              <header>
+                <h2>分部运营概览</h2>
+                <p>每一项任务的闭环，都在维护现实的稳定。</p>
+              </header>
               <dl>
                 <div>
+                  <AgencyIcon name="briefcase" size={30} />
                   <dt>任务总数</dt>
                   <dd>{stats.totalMissions}</dd>
                 </div>
                 <div>
+                  <AgencyIcon name="wait" size={30} />
                   <dt>等待开始</dt>
                   <dd>{stats.upcomingMissions}</dd>
                 </div>
                 <div>
+                  <AgencyIcon name="outcome" size={30} />
                   <dt>报告阶段</dt>
                   <dd>{stats.awaitingReportsMissions}</dd>
                 </div>
                 <div>
+                  <DeskIcon name="mail" size={30} />
                   <dt>未读邮件</dt>
                   <dd>{stats.unreadMail}</dd>
                 </div>
@@ -577,11 +596,12 @@ export function Dashboard() {
           ) : (
             character && (
               <section className="desk-identity">
-                <span className="desk-kicker">PERSONNEL FILE / 内部档案</span>
-                <h2>{character.name}</h2>
-                <p>
-                  {character.codename || "代号尚未登记"} · {character.agencyTitle}
-                </p>
+                <header>
+                  <h2>{character.name}</h2>
+                  <p>
+                    {character.codename || "代号尚未登记"} · {character.agencyTitle}
+                  </p>
+                </header>
                 <div className="desk-arc">
                   <span>
                     A <b>{character.anomalyName || character.anomaly || "异常待选"}</b>
@@ -595,14 +615,17 @@ export function Dashboard() {
                 </div>
                 <dl>
                   <div>
+                    <AgencyIcon name="commendation" size={30} />
                     <dt>嘉奖余额</dt>
                     <dd>{character.commendations}</dd>
                   </div>
                   <div>
+                    <AgencyIcon name="demerit" size={30} />
                     <dt>累计处分</dt>
                     <dd>{character.demerits}</dd>
                   </div>
                   <div>
+                    <AgencyIcon name="qa" size={30} />
                     <dt>可用 QA</dt>
                     <dd>
                       {character.qaCurrent}
@@ -610,6 +633,7 @@ export function Dashboard() {
                     </dd>
                   </div>
                   <div>
+                    <AgencyIcon name="wait" size={30} />
                     <dt>幕间时间</dt>
                     <dd>{character.timeRemaining}</dd>
                   </div>
@@ -626,7 +650,7 @@ export function Dashboard() {
             )
           )}
           <Panel
-            index="MAIL"
+            icon="mail"
             title="未读来信"
             total={data.mail.unreadCount}
             link={{ to: `${base}/mail`, label: "邮箱" }}
@@ -652,7 +676,7 @@ export function Dashboard() {
             )}
           </Panel>
           <Panel
-            index="NOTICE"
+            icon="agent-alert"
             title="机构公告"
             link={{ to: `${base}/announcements`, label: "全部" }}
           >
@@ -684,30 +708,31 @@ export function Dashboard() {
           <div className="desk-shortcuts">
             <h2>常用入口</h2>
             {(gm
-              ? [
-                  { to: "/gm/missions?create=1", label: "发布外勤任务", icon: Plus },
-                  { to: "/gm/characters", label: "特工档案室", icon: Users },
-                  { to: "/gm/mail", label: "内部邮件", icon: Mail },
-                  { to: "/gm/announcements", label: "公告管理", icon: Megaphone },
-                  { to: "/gm/archives", label: "全部档案", icon: BookOpen },
-                ]
-              : [
-                  { to: "/app/missions", label: "领取外勤任务", icon: BriefcaseBusiness },
-                  { to: "/app/character", label: "角色卡与成长", icon: BookOpen },
-                  { to: "/app/mail", label: "内部邮件", icon: Mail },
-                  { to: "/app/announcements", label: "机构公告", icon: Megaphone },
-                  { to: "/app/archives", label: "公开档案", icon: BookOpen },
-                ]
-            ).map(({ to, label, icon: Icon }) => (
+              ? ([
+                  { to: "/gm/missions?create=1", label: "发布外勤任务", icon: "briefcase" },
+                  { to: "/gm/characters", label: "特工档案室", icon: "dossier" },
+                  { to: "/gm/mail", label: "内部邮件", icon: "mail" },
+                  { to: "/gm/announcements", label: "公告管理", icon: "agent-alert" },
+                  { to: "/gm/archives", label: "全部档案", icon: "manual" },
+                ] as const)
+              : ([
+                  { to: "/app/missions", label: "领取外勤任务", icon: "briefcase" },
+                  { to: "/app/character", label: "角色卡与成长", icon: "dossier" },
+                  { to: "/app/mail", label: "内部邮件", icon: "mail" },
+                  { to: "/app/announcements", label: "机构公告", icon: "agent-alert" },
+                  { to: "/app/archives", label: "公开档案", icon: "manual" },
+                ] as const)
+            ).map(({ to, label, icon }) => (
               <Link key={to} to={to}>
-                <Icon size={16} />
+                <DeskIcon name={icon} size={18} />
                 {label}
                 <ArrowUpRight size={13} />
               </Link>
             ))}
           </div>
           <p className="desk-motto">
-            <span>△</span>一切正常，始于您的工作。<small>PROTECT REALITY. CONTROL YOURSELF.</small>
+            <span />
+            一切正常，始于您的工作。
           </p>
         </aside>
       </div>

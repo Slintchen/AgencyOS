@@ -4,7 +4,8 @@ import { useLocation } from "react-router-dom";
 import { Megaphone, Pin, Plus, RefreshCw, ArrowLeft, ArrowRight } from "lucide-react";
 import { api, dateTime, post } from "./api";
 import { useAuth } from "./Auth";
-import { Empty, Modal, Notice } from "./ui";
+import { Empty } from "./agency/Empty";
+import { Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
 type Announcement = {
@@ -82,7 +83,7 @@ export function Announcements() {
     <>
       <div className="mail-heading">
         <div>
-          <span className="eyebrow">AGENCY BULLETIN / OFFICIAL NOTICES</span>
+          <span className="eyebrow">机构通知</span>
           <h1>机构公告</h1>
           <p className="muted">每一项通知，都与更稳定的明天有关。</p>
         </div>

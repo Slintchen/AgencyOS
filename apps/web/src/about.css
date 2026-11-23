@@ -23,20 +23,20 @@
   font-weight: 400;
   letter-spacing: 0;
   margin-top: 25px;
-  color: #747968;
+  color: var(--muted);
 }
 .site-about-hero > p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 2;
   max-width: 610px;
-  color: #767c69;
+  color: var(--muted);
   margin: 25px 0 0;
 }
 .site-about-seal {
   position: absolute;
   right: 20px;
   top: 115px;
-  border: 1px solid #d5d5c4;
+  border: 1px solid var(--line);
   width: 180px;
   height: 180px;
   display: flex;
@@ -48,10 +48,10 @@
   line-height: 1;
 }
 .site-about-seal > span {
-  font-size: 8px;
+  font-size: 12px;
   line-height: 1.8;
-  letter-spacing: 0.18em;
-  color: #9a9e89;
+  letter-spacing: 0.03em;
+  color: var(--muted);
   text-align: center;
   margin-top: 20px;
 }
@@ -63,9 +63,9 @@
   border-bottom: 1px solid var(--line);
 }
 .site-about-number {
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  color: #959b83;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
   padding-top: 8px;
 }
 .site-about-section article > svg {
@@ -74,23 +74,23 @@
 }
 .site-about-section h2 {
   font-size: 25px;
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.5;
   margin: 0 0 20px;
 }
 .site-about-section p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 2;
-  color: #777e69;
+  color: var(--muted);
   margin: 15px 0;
 }
 .site-about-section p strong {
-  color: #3e4937;
-  font-weight: 500;
+  color: var(--red);
+  font-weight: 700;
 }
 .site-about-section .site-about-credit {
-  font-size: 10px;
-  color: #92977f;
+  font-size: 13px;
+  color: var(--muted);
   letter-spacing: 0.02em;
 }
 .site-about-links {
@@ -103,7 +103,7 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--red);
   text-decoration: none;
 }
@@ -111,23 +111,23 @@
   text-decoration: underline;
 }
 .site-about-type-sample {
-  background: #eeeee3;
+  background: var(--gray);
   padding: 27px 30px;
   margin-top: 30px;
   font-size: 28px;
   letter-spacing: 0.04em;
-  color: #424c38;
+  color: var(--red);
 }
 .site-about-type-sample small {
   display: block;
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.1em;
-  color: #959a83;
+  color: var(--muted);
   margin-top: 12px;
 }
 .site-about-license {
-  border: 1px solid #dadbcc;
-  background: #fffef8;
+  border: 1px solid var(--line);
+  background: #fff;
   padding: 22px 28px;
   margin: 28px 0;
   display: flex;
@@ -136,20 +136,20 @@
   flex-wrap: wrap;
 }
 .site-about-license > span {
-  font-size: 8px;
-  color: #9a9e87;
-  letter-spacing: 0.13em;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.03em;
 }
 .site-about-license b {
   font-size: 26px;
-  color: #c92137;
-  font-weight: 500;
+  color: var(--red);
+  font-weight: 700;
   line-height: 1.2;
 }
 .site-about-license b > span {
   display: block;
-  font-size: 9px;
-  color: #929780;
+  font-size: 12px;
+  color: var(--muted);
   letter-spacing: 0.1em;
   margin-top: 5px;
 }
@@ -158,8 +158,8 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 11px;
-  color: #596149;
+  font-size: 13px;
+  color: var(--muted);
   text-decoration: none;
 }
 .site-about-license > a:hover {
@@ -171,7 +171,7 @@
 .site-about .corporate-nav > .text-link {
   margin-left: auto;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 13px;
 }
 @media (max-width: 850px) {
   .site-about-seal {
@@ -227,14 +227,14 @@
     gap: 20px;
   }
   .site-about .corporate-nav > .text-link {
-    font-size: 10px;
+    font-size: 13px;
   }
 }
 .footer-about-links {
   display: flex;
   align-items: center;
   gap: 22px;
-  font-size: 11px;
+  font-size: 13px;
 }
 .footer-about-links a {
   white-space: nowrap;

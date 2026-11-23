@@ -1,16 +1,15 @@
 .a1-sheet {
-  --ink: #2c1b43;
-  --red: #c91b32;
-  --blue: #084aa5;
-  --rule: #c9c4d1;
-  --shade: #ebe8ee;
-  --blue-rule: #b8ccec;
-  --red-rule: #efc3c8;
+  --rule: #b5afc6;
+  --shade: var(--gray);
+  --blue-rule: var(--blue-line);
+  --red-rule: var(--red-line);
   position: relative;
   max-width: 1100px;
   padding: clamp(20px, 4vw, 60px);
   padding-top: clamp(65px, 7vw, 98px);
-  border: 1px solid var(--rule);
+  border: var(--frame);
+  border-radius: var(--r-l);
+  overflow: hidden;
   background: #fff;
   color: var(--ink);
   box-shadow: 0 8px 32px #2c1b430e;
@@ -32,7 +31,7 @@
 }
 .a1-header p {
   margin: 8px 0 0;
-  color: #655872;
+  color: var(--ink);
   font-size: 0.86rem;
 }
 .a1-code {
@@ -49,11 +48,11 @@
 }
 .a1-wordmark {
   color: var(--red);
-  font-size: clamp(13px, 2.75vw, 31px);
+  font-size: clamp(14px, 2.75vw, 31px);
   font-weight: 950;
   line-height: 0.9;
   text-align: center;
-  letter-spacing: -0.08em;
+  letter-spacing: -0.03em;
 }
 .a1-sheet fieldset {
   min-width: 0;
@@ -114,7 +113,7 @@
   cursor: default;
 }
 .a1-status-grid label:has(:checked) {
-  background: #edf3fc;
+  background: var(--blue-tint);
 }
 .a1-status-grid label:nth-child(odd) {
   border-right: 1px solid var(--blue-rule);
@@ -168,11 +167,11 @@
   border-radius: 15px;
   overflow: hidden;
   color: var(--blue);
-  background: #e8eef9;
+  background: var(--blue-tint);
 }
 .a1-sheet .a1-metric.grade {
   color: var(--red);
-  background: #fae8ea;
+  background: var(--red-tint);
   border-color: var(--red-rule);
 }
 .a1-metric strong,
@@ -187,7 +186,7 @@
   text-align: center;
 }
 .a1-metric span {
-  color: #655872;
+  color: var(--ink);
   background: white;
   text-align: center;
   font-size: 0.85rem;
@@ -202,7 +201,7 @@
   margin: 2px 0 0;
   font-size: 0.76rem;
   line-height: 1.45;
-  color: #655872;
+  color: var(--ink);
 }
 .a1-main {
   display: grid;
@@ -281,7 +280,7 @@
 }
 .a1-table-footer span {
   font-size: 0.82rem;
-  color: #655872;
+  color: var(--ink);
 }
 .a1-sheet .inline-action {
   margin: 5px 0 0;
@@ -318,14 +317,14 @@
   background: var(--shade);
 }
 .a1-awards > div:first-of-type h3 {
-  background: #fae8ea;
+  background: var(--red-tint);
   color: var(--red);
 }
 .a1-awards p {
   margin: 0;
   padding: 12px;
   font-size: 0.8rem;
-  color: #655872;
+  color: var(--ink);
 }
 .a1-objectives,
 .a1-sheet .a1-narrative {
@@ -348,7 +347,7 @@
 }
 .a1-footer p {
   margin: 0;
-  color: #655872;
+  color: var(--ink);
   font-size: 0.83rem;
 }
 
@@ -358,13 +357,13 @@
   gap: 4px 14px;
   padding: 8px 10px;
   border-radius: 6px;
-  background: #e8eef9;
-  color: #123e77;
+  background: var(--blue-tint);
+  color: var(--blue);
   font-size: 0.84rem;
 }
 .chaos-comparison.mismatch {
-  background: #fae8ea;
-  color: #9e2030;
+  background: var(--red-tint);
+  color: var(--red);
 }
 .extra-awards .chaos-comparison {
   margin-top: 5px;

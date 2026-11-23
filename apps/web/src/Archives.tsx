@@ -10,11 +10,11 @@ import {
   BookOpen,
   Check,
   FileText,
-  FolderOpen,
   Search,
   ShieldCheck,
   X,
 } from "lucide-react";
+import { AgencyIcon } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
 import { Loading, Notice } from "./ui";
 import { api } from "./api";
@@ -363,9 +363,7 @@ export function Archives() {
     <div className="archives-page">
       <div className="archives-heading">
         <div>
-          <span className="eyebrow">
-            {gm ? "ARCHIVE OFFICE / COMPLETE COLLECTION" : "ARCHIVE OFFICE / PERSONNEL ACCESS"}
-          </span>
+          <span className="eyebrow">{gm ? "全部档案" : "员工可阅"}</span>
           <h1>{gm ? "全部档案" : "公开档案"}</h1>
           <p>
             {gm
@@ -373,11 +371,8 @@ export function Archives() {
               : "公开规则与您已获阅读许可的档案，可在此随时查阅。"}
           </p>
         </div>
-        <span className="archives-stamp">
-          <FolderOpen size={22} />
-          <span>
-            档案室<small>REFERENCE LIBRARY</small>
-          </span>
+        <span className="archives-stamp" aria-hidden="true">
+          <AgencyIcon name="manual" size={44} />
         </span>
       </div>
       <div className="archives-search-bar">
@@ -497,9 +492,9 @@ export function Archives() {
           ) : (
             <div className="archives-welcome">
               <div className="archives-welcome-mark" aria-hidden="true">
-                △
+                <AgencyIcon name="dossier" size={84} />
               </div>
-              <span className="eyebrow">KEEP THE REFERENCE CLOSE</span>
+              <span className="eyebrow">档案阅读区</span>
               <h2>每一次行动，都有据可查。</h2>
               <p>
                 从左侧目录选择档案，或搜索您要查阅的规则。
@@ -592,7 +587,7 @@ export function QuickRules({ onClose }: { onClose: () => void }) {
     >
       <header>
         <div>
-          <span className="eyebrow">FIELD REFERENCE / 即时调阅</span>
+          <span className="eyebrow">即时调阅</span>
           <h2 id="quick-rules-title">
             <BookOpen size={21} />
             规则速查

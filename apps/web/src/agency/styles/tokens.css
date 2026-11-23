@@ -1,0 +1,94 @@
+/*
+ * Triangle Agency visual system, after the official Agency Document Template:
+ * page spines with a chamfered step, bold red headings over a thick rule, ink-outlined
+ * callouts with a shaded heading band, slanted tabs, triangle bullets and zebra rows.
+ * The CoC7 module keeps its own palette in coc7/coc.css.
+ */
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/poppins/poppins_medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/poppins/poppins_semibold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/poppins/poppins_bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/poppins/poppins_black.ttf") format("truetype");
+  font-weight: 800 900;
+  font-display: swap;
+}
+
+:root {
+  /* Screen values of the licensed icon set, so UI colour and icons match exactly. */
+  --red: #c8102e;
+  --red-dark: #a30d25;
+  --red-line: #e7a5ad;
+  --red-tint: #fbe4e1;
+  --ink: #2e1a47;
+  --ink-deep: #1c0f30;
+  --on-ink: #d9cfea;
+  --muted: #5c4d72;
+  --gray: #eaebf4;
+  --gray-soft: #f6f6fa;
+  --line: #d9d8e6;
+  --line-strong: #b5afc6;
+  --blue: #2b52a3;
+  --blue-line: #a9bde3;
+  --blue-tint: #e6edfa;
+  --yellow: #f0ab00;
+  --yellow-line: #efd286;
+  --yellow-tint: #fdf4dc;
+  --gold-ink: #7f5900;
+  --gold: var(--gold-ink);
+  --green: #2e7d32;
+  --green-line: #b5d7b8;
+  --green-tint: #e9f4ea;
+  --purple: var(--ink);
+  --cream: #fff;
+  --r-s: 6px;
+  --r-m: 12px;
+  --r-l: 14px;
+  --frame: 2px solid var(--ink);
+  --display: "Poppins", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: #fff;
+}
+:where(h1, h2, h3, h4):where(:not(.abyss-app *, .abyss-overlay *)) {
+  font-family: var(--display);
+  color: var(--ink);
+}
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+:is(input, select, textarea):where(:not(.abyss-app *, .abyss-overlay *)) {
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-s);
+  color: var(--ink);
+}
+:is(input, select, textarea):where(:not(.abyss-app *, .abyss-overlay *)):focus {
+  outline: 2px solid var(--red);
+  outline-offset: 0;
+  border-color: var(--red);
+}
+:is(input, select, textarea):where(:not(.abyss-app *, .abyss-overlay *)):disabled {
+  background: var(--gray-soft);
+  color: var(--muted);
+}
+::selection {
+  background: var(--red);
+  color: #fff;
+}

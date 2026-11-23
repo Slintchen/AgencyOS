@@ -18,7 +18,8 @@ import {
 import { api, ApiError, dateTime, missionStates, missionTypes, patch, post } from "./api";
 import type { Mission } from "./api";
 import { useAuth } from "./Auth";
-import { Empty, Loading, Modal, Notice, PageHeading } from "./ui";
+import { Empty } from "./agency/Empty";
+import { Loading, Modal, Notice, PageHeading } from "./ui";
 import { useResource } from "./useResource";
 function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [error, setError] = useState("");
@@ -215,7 +216,7 @@ export function Missions() {
   return (
     <>
       <PageHeading
-        overline={gm ? "MISSION CONTROL / 01" : "FIELD OPERATIONS / 01"}
+        overline={gm ? "任务调度" : "外勤任务"}
         title={gm ? "每一项任务，都在掌握之中。" : "今天，世界需要您的帮助。"}
       >
         {gm ? (
@@ -539,7 +540,7 @@ export function Reports() {
         返回任务调度
       </Link>
       <PageHeading
-        overline={`REPORT REVIEW / ${mission.data?.code ?? ""}`}
+        overline={`报告审阅 / ${mission.data?.code ?? ""}`}
         title={mission.data?.name ?? "任务报告审阅"}
       >
         {mission.data?.status === "awaiting_reports" && (

@@ -1,5 +1,7 @@
 import { ArrowLeft, ArrowUpRight, BookOpen, Code2, Type } from "lucide-react";
 import { Link } from "react-router-dom";
+import { AgencyIcon } from "./agency/AgencyIcon";
+import { LegalNotice } from "./agency/LegalNotice";
 import { Logo } from "./ui";
 import "./about.css";
 
@@ -8,7 +10,7 @@ export function About() {
     <div className="corporate-site site-about">
       <div className="utility-bar">
         <span>信息公开 · 项目说明</span>
-        <span>TRIANGLE AGENCY / AGENCYOS</span>
+        <span>AgencyOS</span>
       </div>
       <header className="corporate-nav">
         <Link to="/" aria-label="三角机构首页">
@@ -22,7 +24,7 @@ export function About() {
       <main className="site-about-main">
         <section className="site-about-hero">
           <span className="eyebrow">
-            <span className="tiny-triangle" /> ABOUT THIS PLATFORM
+            <span className="tiny-triangle" /> 信息公开
           </span>
           <h1>
             关于这个平台
@@ -37,22 +39,18 @@ export function About() {
             是非官方同人跑团平台，为《三角机构》的特工与总经理提供任务、档案与外勤协作空间，并设有独立的《克苏鲁的呼唤》第七版「直面深渊」模式。
           </p>
           <div className="site-about-seal" aria-hidden="true">
-            ▲
-            <span>
-              INFORMATION
-              <br />
-              FOR EVERYONE
-            </span>
+            <AgencyIcon name="manual" size={64} />
           </div>
         </section>
         <section className="site-about-section">
-          <div className="site-about-number">01 / TYPOGRAPHY</div>
+          <div className="site-about-number">字体</div>
           <article>
             <Type size={28} strokeWidth={1.3} />
             <h2>让每一份档案，清晰可读。</h2>
             <p>
-              本站使用 <strong>HarmonyOS Sans</strong> 字体，中文界面采用 HarmonyOS Sans
-              SC。字体由华为提供，本平台随附原始字体文件与完整许可。
+              本站中文使用 <strong>HarmonyOS Sans SC</strong>，由华为提供；英文与数字标题使用{" "}
+              <strong>Poppins</strong>，采用 SIL Open Font License
+              1.1。本平台随附原始字体文件与完整许可。
             </p>
             <p className="site-about-credit">
               Copyright 2021 Huawei Device Co., Ltd.
@@ -61,7 +59,10 @@ export function About() {
             </p>
             <div className="site-about-links">
               <a href="/fonts/harmonyos-sans/LICENSE.txt" target="_blank" rel="noreferrer">
-                阅读字体许可 <ArrowUpRight size={17} />
+                HarmonyOS Sans 许可 <ArrowUpRight size={17} />
+              </a>
+              <a href="/fonts/poppins/OFL.txt" target="_blank" rel="noreferrer">
+                Poppins 许可 <ArrowUpRight size={17} />
               </a>
               <a
                 href="https://developer.huawei.com/consumer/cn/design/resource-V1"
@@ -77,7 +78,7 @@ export function About() {
           </article>
         </section>
         <section className="site-about-section">
-          <div className="site-about-number">02 / OPEN SOURCE</div>
+          <div className="site-about-number">开源</div>
           <article>
             <Code2 size={28} strokeWidth={1.3} />
             <h2>代码共享，故事由你书写。</h2>
@@ -87,7 +88,7 @@ export function About() {
             </p>
             <p>程序按现状提供，不作担保。完整权利、条件与责任范围以 GPL 许可原文为准。</p>
             <div className="site-about-license">
-              <span>SOFTWARE LICENSE</span>
+              <span>软件许可</span>
               <b>
                 GPL 3.0<span>or later</span>
               </b>
@@ -110,13 +111,18 @@ export function About() {
           </article>
         </section>
         <section className="site-about-section site-about-rights">
-          <div className="site-about-number">03 / ORIGINAL WORKS</div>
+          <div className="site-about-number">原作与授权</div>
           <article>
             <BookOpen size={28} strokeWidth={1.3} />
             <h2>每一个故事，都有它的创作者。</h2>
             <p>
               《三角机构》原作属于 Haunted Table 及相关权利人；《克苏鲁的呼唤》属于 Chaosium
               及相关权利人。本平台与原作出版方没有官方隶属关系。
+            </p>
+            <LegalNotice />
+            <p>
+              三角机构模块的图标与兼容标识来自官方授权素材包，权利归 Haunted Table,
+              LLC，不随本项目代码再授权。平台不使用 Triangle Agency 主标识。
             </p>
             <p>
               GPL
@@ -128,15 +134,11 @@ export function About() {
       <footer className="corporate-footer">
         <div className="footer-top">
           <Logo />
-          <p>
-            三角机构
-            <br />
-            稳定现实，是我们共同的事业。
-          </p>
+          <p>非官方同人跑团平台</p>
           <Link to="/">返回机构首页 ↑</Link>
         </div>
         <div className="footer-bottom">
-          <span>AGENCYOS · 非官方同人跑团平台</span>
+          <span>AgencyOS · 非官方同人跑团平台</span>
           <span>关于平台 · 字体与开源许可</span>
         </div>
       </footer>

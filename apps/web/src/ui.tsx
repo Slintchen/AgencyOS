@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
-import { BriefcaseBusiness, X } from "lucide-react";
+import { X } from "lucide-react";
 
 export function Logo({
   inverse = false,
@@ -11,13 +11,15 @@ export function Logo({
 }) {
   return (
     <span className={`brand ${inverse ? "inverse" : ""}`}>
-      <svg viewBox="0 0 60 54" aria-hidden="true">
-        <path fill="currentColor" fillRule="evenodd" d="M30 1 59 53H1Zm0 20L18 43h24Z" />
+      <svg viewBox="0 0 28 28" aria-hidden="true">
+        <rect width="28" height="28" rx="6" fill="#2e1a47" />
+        <path d="M7 7.5 13.5 14 7 20.5" fill="none" stroke="#fff" strokeWidth="3.4" />
+        <path d="M14.5 18.5H22v3.2h-7.5z" fill="#f2344c" />
       </svg>
       {!compact && (
         <span>
-          <b>三角机构</b>
-          <small>TRIANGLE AGENCY</small>
+          <b>AgencyOS</b>
+          <small>三角机构跑团平台</small>
         </span>
       )}
     </span>
@@ -41,15 +43,6 @@ export function Notice({
   return (
     <div className={`notice ${kind}`} role={kind === "error" ? "alert" : "status"}>
       {children}
-    </div>
-  );
-}
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <div className="empty">
-      <BriefcaseBusiness size={34} strokeWidth={1.3} />
-      <h3>{title}</h3>
-      {children && <p>{children}</p>}
     </div>
   );
 }

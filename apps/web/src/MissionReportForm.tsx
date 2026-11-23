@@ -1,29 +1,19 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  Briefcase,
-  CircleHelp,
-  Crosshair,
-  DoorOpen,
-  Plus,
-  Trophy,
-  UserRound,
-  ShieldAlert,
-} from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Plus } from "lucide-react";
 import { api } from "./api";
 import type { Mission } from "./api";
-import { Loading, Notice } from "./ui";
+import { AgencyIcon } from "./agency/AgencyIcon";
+import { Loading, Logo, Notice } from "./ui";
 import { useResource } from "./useResource";
 import "./mission-report.css";
 
 const statuses = [
-  { id: "neutralized", label: "中和", detail: "不影响绩效指标", Icon: Crosshair },
-  { id: "captured", label: "捕获", detail: "每位特工 +3 嘉奖", Icon: Briefcase },
-  { id: "escaped", label: "逃脱", detail: "每位特工 +3 处分", Icon: DoorOpen },
-  { id: "other", label: "其他", detail: "请补充结果", Icon: CircleHelp },
+  { id: "neutralized", label: "中和", detail: "不影响绩效指标", icon: "ripple-gun" },
+  { id: "captured", label: "捕获", detail: "每位特工 +3 嘉奖", icon: "briefcase" },
+  { id: "escaped", label: "逃脱", detail: "每位特工 +3 处分", icon: "escape" },
+  { id: "other", label: "其他", detail: "请补充结果", icon: "agent-question" },
 ] as const;
 type Outcome = (typeof statuses)[number]["id"];
 type LooseEnd = { name: string; count: string; notes: string };
@@ -149,11 +139,9 @@ export function ReportEditor() {
               {mission.data?.code} · {mission.data?.name}
             </p>
           </div>
-          <b className="a1-wordmark">
-            TRI△NGLE
-            <br />
-            △GENCY
-          </b>
+          <span className="a1-wordmark">
+            <Logo />
+          </span>
         </header>
         {report?.reviewStatus === "changes_requested" && (
           <Notice kind="info">总经理要求修改。{report.reviewNote}</Notice>
@@ -171,9 +159,9 @@ export function ReportEditor() {
               <section className="a1-status">
                 <h2>异常体状态</h2>
                 <div className="a1-status-grid" role="radiogroup" aria-label="异常体状态">
-                  {statuses.map(({ id: status, label, detail, Icon }) => (
+                  {statuses.map(({ id: status, label, detail, icon }) => (
                     <label key={status}>
-                      <Icon aria-hidden="true" />
+                      <AgencyIcon name={icon} size={34} />
                       <span>
                         <strong>{label}</strong>
                         <small>{detail}</small>
@@ -313,14 +301,14 @@ export function ReportEditor() {
               <aside className="a1-awards">
                 <h2>奖惩名单</h2>
                 {[
-                  { label: "MVP", Icon: Trophy },
-                  { label: "观察期", Icon: ShieldAlert },
-                  { label: "重在参与", Icon: UserRound },
-                ].map(({ label, Icon }) => (
+                  { label: "MVP", icon: "mvp" as const },
+                  { label: "观察期", icon: "probation" as const },
+                  { label: "重在参与", icon: "participant" as const },
+                ].map(({ label, icon }) => (
                   <div key={label}>
                     <h3>
                       {label}
-                      <Icon size={20} aria-hidden="true" />
+                      <AgencyIcon name={icon} size={24} />
                     </h3>
                     <p>由总经理核定</p>
                   </div>

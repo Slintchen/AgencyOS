@@ -76,12 +76,12 @@ export function DiceNumberFlash({
       data-stage={elapsed >= 2000 ? "color" : step === 3 ? "pulse" : "flash"}
       aria-hidden="true"
     >
-      <polygon className="dice-tile" points={sector.points} fill={`url(#${paint}-silver)`} />
+      <polygon className="dice-tile" points={sector.points} fill={`url(#${paint}-blank)`} />
       {colored && (
         <polygon
           className="dice-tile"
           points={sector.points}
-          fill={`url(#${paint}-${tone === "success" ? "green" : "yellow"})`}
+          fill={`url(#${paint}-${tone === "success" ? "success" : "yellow"})`}
           opacity={color}
         />
       )}

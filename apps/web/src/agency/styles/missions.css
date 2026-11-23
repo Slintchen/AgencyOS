@@ -1,0 +1,240 @@
+.dashboard-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.2fr;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.dashboard-summary > div {
+  display: flex;
+  align-items: baseline;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: var(--r-m);
+  background: var(--gray);
+}
+.dashboard-summary small {
+  font: 600 14px/1.5 var(--display);
+}
+.dashboard-summary b {
+  font: 900 34px/1.2 var(--display);
+  color: var(--red);
+}
+.dashboard-summary p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 18px;
+  border: 2px solid var(--red);
+  border-radius: var(--r-m);
+  color: var(--red);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.mission-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 20px;
+}
+.mission-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 22px 20px;
+  border: var(--frame);
+  border-radius: var(--r-l);
+  background: #fff;
+  scroll-margin-top: 24px;
+}
+.mission-card:target {
+  border-color: var(--red);
+}
+.mission-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 -22px 16px;
+  padding: 10px 16px 10px 22px;
+  background: var(--gray);
+}
+.mission-code {
+  font: 700 15px/1.5 var(--display);
+  color: var(--red);
+}
+.mission-card > small {
+  font: 600 13px/1.5 var(--display);
+  color: var(--muted);
+}
+.mission-card h2 {
+  margin: 2px 0 8px;
+  font-size: 25px;
+  line-height: 1.35;
+}
+.mission-summary {
+  flex: 1;
+  margin-bottom: 18px;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.mission-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.mission-meta span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.participant-line {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.joined-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  font-size: 14px;
+  color: var(--green);
+}
+.bookshelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 24px 20px;
+}
+.dossier-book {
+  position: relative;
+  display: flex;
+  min-height: 360px;
+  overflow: hidden;
+  border: var(--frame);
+  border-radius: var(--r-l);
+  background: #fff;
+}
+.dossier-book:hover,
+.dossier-book:focus-visible {
+  background: var(--gray-soft);
+  border-color: var(--red);
+}
+.book-spine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 34px;
+  flex-shrink: 0;
+  padding: 14px 0;
+  background: var(--red);
+  color: #fff;
+}
+.book-spine span {
+  writing-mode: vertical-rl;
+  font: 600 13px/1 var(--display);
+}
+.book-spine span + span {
+  display: none;
+}
+.book-cover {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+.book-classification {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--red);
+  font: 600 13px/1.5 var(--display);
+}
+.book-classification span {
+  color: var(--red);
+}
+.book-cover > .portrait-placeholder,
+.book-cover > img {
+  width: 100%;
+  height: 160px;
+  min-height: 160px;
+  margin-top: 12px;
+  border-radius: var(--r-s);
+  object-fit: cover;
+  object-position: top;
+}
+.book-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-top: 12px;
+}
+.book-title > small {
+  font: 600 13px/1.5 var(--display);
+  color: var(--red);
+}
+.book-title h2 {
+  margin: 2px 0;
+  overflow: hidden;
+  font-size: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-title p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.book-title > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  font: 600 14px/1.5 var(--display);
+  color: var(--red);
+}
+@media (max-width: 1000px) {
+  .dashboard-summary {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .dashboard-summary > p {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .dashboard-summary {
+    gap: 8px;
+  }
+  .dashboard-summary > div {
+    flex-direction: column-reverse;
+    gap: 0;
+    padding: 10px 12px;
+  }
+  .dashboard-summary small {
+    font-size: 12px;
+  }
+  .mission-card {
+    padding: 0 16px 16px;
+  }
+  .mission-card-top {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+}
