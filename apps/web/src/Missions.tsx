@@ -359,7 +359,13 @@ export function Missions() {
                       </button>
                     )}
                     {m.status === "active" && (
-                      <button className="button secondary small" onClick={() => setEnding(m)}>
+                      <button
+                        className="button secondary small"
+                        onClick={() => {
+                          setActionError("");
+                          setEnding(m);
+                        }}
+                      >
                         结束任务
                       </button>
                     )}
@@ -485,7 +491,8 @@ export function Reports() {
   useEffect(() => {
     setSelected(requestedPlayer);
   }, [id, requestedPlayer]);
-  const report = selected ? reports.data?.find((r) => r.playerId === selected) : reports.data?.[0];
+  const selectedPlayer = selected || reports.data?.[0]?.playerId;
+  const report = reports.data?.find((r) => r.playerId === selectedPlayer);
   useEffect(() => {
     setNote(report?.reviewNote ?? "");
   }, [report?.id, report?.reviewNote]);
@@ -547,7 +554,10 @@ export function Reports() {
           <button
             className="button primary"
             disabled={approved !== (mission.data?.participantIds?.length ?? 0) || !approved}
-            onClick={() => setShowFinalize(true)}
+            onClick={() => {
+              setError("");
+              setShowFinalize(true);
+            }}
           >
             <CheckCheck size={18} />
             统一结算
@@ -582,8 +592,11 @@ export function Reports() {
                 return (
                   <button
                     key={p.id}
-                    className={report?.playerId === p.id ? "selected" : ""}
-                    onClick={() => setSelected(p.id)}
+                    className={selectedPlayer === p.id ? "selected" : ""}
+                    onClick={() => {
+                      setError("");
+                      setSelected(p.id);
+                    }}
                   >
                     <span>{p.displayName}</span>
                     <small>
@@ -697,7 +710,9 @@ export function Reports() {
                 )}
               </div>
             ) : (
-              <Empty title="尚无已提交的报告">参与特工提交报告后，将在此处显示。</Empty>
+              <Empty title={selectedPlayer ? "该特工尚未提交报告" : "尚无已提交的报告"}>
+                参与特工提交报告后，将在此处显示。
+              </Empty>
             )}
           </div>
         </>

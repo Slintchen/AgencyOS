@@ -184,6 +184,7 @@ export function FieldRoom() {
   async function setChaos(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSending(true);
+    setError("");
     const d = new FormData(e.currentTarget);
     try {
       await patch(`/rooms/${id}/chaos`, { value: Number(d.get("value")), reason: d.get("reason") });
@@ -426,7 +427,12 @@ export function FieldRoom() {
                   <span>当前混沌池</span>
                   <b>{mission?.chaos ?? 0}</b>
                   {active && (
-                    <button onClick={() => setChaosOpen(true)}>
+                    <button
+                      onClick={() => {
+                        setError("");
+                        setChaosOpen(true);
+                      }}
+                    >
                       <Settings2 size={14} />
                       调整混沌池
                     </button>
