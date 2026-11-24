@@ -1191,7 +1191,8 @@ export function ResourceEditor({
   const [r, setR] = useDraftState(scope, "resources", card.resources),
     [reason, setReason] = useDraftState(scope, "reason", ""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useDraftBusy(scope),
+    // The sheet moves on as soon as the server applies the change, before its answer arrives.
+    [busy, setBusy] = useDraftBusy(useDraftScope(`coc-resources:${card.id}`)),
     [operationId] = useState(() => crypto.randomUUID());
   async function submit(e: FormEvent) {
     e.preventDefault();
