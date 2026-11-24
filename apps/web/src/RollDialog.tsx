@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Dices } from "lucide-react";
-import { clearDraft, useDraftScope, useDraftState } from "./drafts";
+import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Modal, Notice } from "./ui";
 import { post } from "./api";
 import { useResource } from "./useResource";
@@ -50,7 +50,7 @@ function RollForm({
   const [quality, setQuality] = useDraftState(scope, "quality", Object.keys(qualityNames)[0]);
   const [label, setLabel] = useDraftState(scope, "label", "");
   const [burnout, setBurnout] = useDraftState(scope, "burnout", "0");
-  const [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useDraftBusy(scope),
     [error, setError] = useState("");
   const abilities = card?.abilities ?? [];
   const selected = abilities.find((a) => a.id === abilityId);

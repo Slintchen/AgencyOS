@@ -1,12 +1,13 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ApiError, post } from "../api";
-import { clearDraft, useDraftScope, useDraftState } from "../drafts";
+import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Message } from "./types";
 /** Retain the exact operation after a lost receipt; a new button must not silently replace it. */
-export function usePlayOperation(saved: (result: any) => void) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+export function usePlayOperation(saved: (result: any) => void, scope?: string) {
+  const own = useId();
+  const [busy, setBusy] = useDraftBusy(scope ?? own);
+  const [error, setError] = useState(""),
     [uncertain, setUncertain] = useState(false);
   const pending = useRef<{
     path: string;
@@ -85,7 +86,7 @@ export function CustomDiceDialog({
     clearDraft(scope);
     saved(m);
     close();
-  });
+  }, scope);
   return (
     <CocModal
       title="自定义掷骰"

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { patch, post } from "../api";
-import { clearDraft, useDraftEdits, useDraftScope } from "../drafts";
+import { clearDraft, useDraftBusy, useDraftEdits, useDraftScope } from "../drafts";
 import { CocConflict, CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { cardOrigin, statusLabel } from "./types";
@@ -170,7 +170,7 @@ function ScenarioForm({
   const form = draft.value,
     update = draft.edit;
   const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useDraftBusy(scope);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (draft.conflicts.length) return;

@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { api, patch, post } from "../api";
-import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "../drafts";
+import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import {
   CocDraftNotice,
   CocError,
@@ -171,7 +171,8 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
     [method, setMethod] = useDraftState(scope, "method", ""),
     latestUpload = useDraftRef(scope, "upload", ""),
     [trust, setTrust] = useState(false),
-    [busy, setBusy] = useState(false),
+    [reading, setReading] = useState(false),
+    [sending, setSending] = useDraftBusy(scope),
     [checking, setChecking] = useState(false),
     [fillError, setFillError] = useState(""),
     [error, setError] = useState("");
@@ -191,7 +192,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
     setPreview((previous) => (previous?.id === p.id ? p : previous));
   }
   async function upload(file: File) {
-    setBusy(true);
+    setReading(true);
     setError("");
     const id = crypto.randomUUID();
     latestUpload.current = id;
@@ -211,7 +212,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
       setError((e as Error).message);
     } finally {
       if (latestUpload.current === id) latestUpload.current = "";
-      setBusy(false);
+      setReading(false);
     }
   }
   /** Draft text → request values; integers are checked here, ranges on the server. */
@@ -253,7 +254,7 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
   async function confirm(e: FormEvent) {
     e.preventDefault();
     if (!preview) return;
-    setBusy(true);
+    setSending(true);
     setError("");
     try {
       await post("/coc7/imports/" + preview.id + "/confirm", {
@@ -267,11 +268,10 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      setSending(false);
     }
   }
-  // Reading a file can still be called off; confirming one cannot.
-  const sending = busy && !!preview;
+  const busy = reading || sending;
   const stats = preview?.stats;
   const statPending = (k: string) => field(k)?.value === null;
   const allocated = (preview?.profile.skills ?? []).filter(
@@ -1191,7 +1191,7 @@ export function ResourceEditor({
   const [r, setR] = useDraftState(scope, "resources", card.resources),
     [reason, setReason] = useDraftState(scope, "reason", ""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useDraftBusy(scope),
     [operationId] = useState(() => crypto.randomUUID());
   async function submit(e: FormEvent) {
     e.preventDefault();

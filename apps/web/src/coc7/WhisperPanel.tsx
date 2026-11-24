@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowLeft, Dices, LockKeyhole, MessageCircle, Send } from "lucide-react";
 import { api, post } from "../api";
-import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "../drafts";
+import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { useAuth } from "../Auth";
 import { CocError, CocModal } from "./shared";
 import { RollForm, RollResult } from "./Rolls";
@@ -162,7 +162,7 @@ function WhisperThread({
     [content, setContent] = useDraftState(scope, "content", ""),
     [error, setError] = useState(""),
     [loadError, setLoadError] = useState(""),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useDraftBusy(scope),
     [olderBusy, setOlderBusy] = useState(false),
     [rolling, setRolling] = useState(false),
     [newRoll, setNewRoll] = useState(""),

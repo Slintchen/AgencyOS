@@ -17,7 +17,7 @@ import {
 import { api, dateTime, download, getToken, missionTypes, patch, post, upload } from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
-import { clearDraft, useDraftScope, useDraftState } from "./drafts";
+import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Logo, Modal, Notice } from "./ui";
 import { MediaImage } from "./Character";
 import { useResource } from "./useResource";
@@ -546,7 +546,7 @@ function ChaosDialog({
     null,
   );
   const [reason, setReason] = useDraftState(scope, "reason", "");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useDraftBusy(scope);
   const [error, setError] = useState("");
   // A total typed against an older pool would undo the rolls made since: start from the new one.
   const moved = value !== null && value.from !== chaos;

@@ -448,7 +448,7 @@ function CombatSetup({
   const op = usePlayOperation(() => {
     clearDraft(scope);
     saved();
-  });
+  }, scope);
   const loadOptions = useCallback(
     async () =>
       (await api<{ actors: Actor[] }>(`/coc7/scenarios/${scenarioId}/combat/options`)).actors,

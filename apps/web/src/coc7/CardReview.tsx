@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { post } from "../api";
-import { clearDraft, useDraftScope, useDraftState } from "../drafts";
+import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "../drafts";
 import {
   CocDraftNotice,
   CocError,
@@ -36,7 +36,7 @@ export function CardReview({
     `coc-review:${scenario.id}:${participant.userId}:${participant.characterId}`,
   );
   const [note, setNote] = useDraftState(scope, "note", participant.review?.note ?? ""),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useDraftBusy(scope),
     [error, setError] = useState("");
   const occupation = catalog?.occupations.find((o) => o.id === card?.profile.occupationId);
   const manual = card?.importAudit?.filled.filter((f) => f.source === "manual") ?? [],

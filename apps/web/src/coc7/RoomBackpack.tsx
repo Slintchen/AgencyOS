@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Backpack, Eye, Hand, PackagePlus, PackageMinus, Swords } from "lucide-react";
 import { api, post } from "../api";
-import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "../drafts";
+import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card } from "./types";
 import "./room-backpack.css";
@@ -42,7 +42,7 @@ export function RoomBackpack({
     [lossKind, setLossKind] = useDraftState<"lost" | "damaged">(scope, "lossKind", "lost"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useDraftBusy(scope);
   const attempt = useDraftRef<Attempt | null>(scope, "attempt", null);
   useEffect(() => {
     setCurrent((previous) => (card.version >= previous.version ? card : previous));

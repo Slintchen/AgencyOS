@@ -19,7 +19,7 @@ import { api, ApiError, dateTime, missionStates, missionTypes, patch, post } fro
 import type { Mission } from "./api";
 import { useAuth } from "./Auth";
 import { Empty } from "./agency/Empty";
-import { clearDraft, useDraftScope, useDraftState } from "./drafts";
+import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Modal, Notice, PageHeading } from "./ui";
 import { useResource } from "./useResource";
 const newMission = {
@@ -41,7 +41,7 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
       setForm((previous) => ({ ...previous, [name]: e.target.value })),
   });
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useDraftBusy(scope);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -540,9 +540,9 @@ export function Reports() {
   const [selected, setSelected] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [showFinalize, setShowFinalize] = useState(false);
   const settlement = useDraftScope(`settlement:${id}`);
+  const [busy, setBusy] = useDraftBusy(settlement);
   useEffect(() => {
     setSelected(requestedPlayer);
   }, [id, requestedPlayer]);

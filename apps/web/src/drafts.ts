@@ -12,6 +12,7 @@ import type { Dispatch, SetStateAction } from "react";
  */
 let session = 0;
 const drafts = new Map<string, Record<string, unknown>>();
+const sending = new Set<string>();
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -45,6 +46,7 @@ export function clearDraft(scope: string) {
 export function startDraftSession() {
   session++;
   drafts.clear();
+  sending.clear();
   notify();
 }
 
@@ -81,6 +83,22 @@ export function useDraftRef<T>(scope: string, field: string, initial: T): { curr
       set(scope, field, value, Object.is(value, start));
     },
   };
+}
+
+/**
+ * Whether a scope's request is on its way. Kept here rather than in the dialog, so that one
+ * closed (or left with its page) and reopened meanwhile cannot send its draft a second time.
+ */
+export function useDraftBusy(scope: string): [boolean, (busy: boolean) => void] {
+  const busy = useSyncExternalStore(subscribe, () => sending.has(scope));
+  return [
+    busy,
+    (next) => {
+      if (next) sending.add(scope);
+      else sending.delete(scope);
+      notify();
+    },
+  ];
 }
 
 type Edit = { from: unknown; value: unknown };

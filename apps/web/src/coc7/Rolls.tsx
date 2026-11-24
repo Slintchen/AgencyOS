@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Dices } from "lucide-react";
 import { post } from "../api";
-import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "../drafts";
+import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card, Catalog, Message } from "./types";
 
@@ -150,6 +150,7 @@ function PercentileRollResult({
     </div>
   );
 }
+const rollDraft = (endpoint: string) => `coc-roll:${endpoint}`;
 export function RollForm({
   characters,
   catalog,
@@ -161,14 +162,14 @@ export function RollForm({
   endpoint: string;
   rolled: (m: Message) => void;
 }) {
-  const scope = useDraftScope(`coc-roll:${endpoint}`);
+  const scope = useDraftScope(rollDraft(endpoint));
   const [chosenId, setCharacterId] = useDraftState(scope, "characterId", characters[0].id),
     [kind, setKind] = useDraftState(scope, "kind", "skill"),
     [key, setKey] = useDraftState(scope, "key", "right-34"),
     [difficulty, setDifficulty] = useDraftState(scope, "difficulty", "regular"),
     [bonus, setBonus] = useDraftState(scope, "bonus", 0),
     [purpose, setPurpose] = useDraftState(scope, "purpose", ""),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useDraftBusy(scope),
     [error, setError] = useState("");
   // The drafted investigator may have left the scenario since.
   const c = characters.find((c) => c.id === chosenId) ?? characters[0];
@@ -329,9 +330,16 @@ export function RollDialog({
   close: () => void;
   rolled: (m: Message) => void;
 }) {
+  const target = endpoint ?? "/coc7/scenarios/" + scenarioId + "/rolls";
+  const [busy] = useDraftBusy(useDraftScope(rollDraft(target)));
   return (
-    <CocModal title="向未知发起检定" close={close}>
-      <RollForm {...props} endpoint={endpoint ?? "/coc7/scenarios/" + scenarioId + "/rolls"} />
+    <CocModal
+      title="向未知发起检定"
+      close={() => {
+        if (!busy) close();
+      }}
+    >
+      <RollForm {...props} endpoint={target} />
     </CocModal>
   );
 }

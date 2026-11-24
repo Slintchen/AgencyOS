@@ -2,7 +2,14 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Dices, FileText, ImagePlus, Plus, Trash2, UserRound } from "lucide-react";
 import { api, patch, post } from "../api";
-import { clearDraft, fillDraftEdits, useDraftEdits, useDraftScope, useDraftState } from "../drafts";
+import {
+  clearDraft,
+  fillDraftEdits,
+  useDraftBusy,
+  useDraftEdits,
+  useDraftScope,
+  useDraftState,
+} from "../drafts";
 import { CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Message } from "./types";
 
@@ -104,8 +111,8 @@ export function NpcPanel({
     [selected, setSelected] = useState<Npc | null>(null),
     [warnings, setWarnings] = useState<string[]>([]),
     [notice, setNotice] = useState(""),
-    [parsed, setParsed] = useState(false),
-    [busy, setBusy] = useState(false);
+    [parsed, setParsed] = useState(false);
+  const [busy, setBusy] = useDraftBusy(useDraftScope(npcDraft(path) + ":sending"));
   const newScope = useDraftScope(npcDraft(path)),
     importScope = useDraftScope(npcDraft(path) + ":import");
   const edit = (n: Npc) => {

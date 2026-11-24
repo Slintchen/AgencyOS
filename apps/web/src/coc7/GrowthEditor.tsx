@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { post } from "../api";
-import { clearDraft, useDraftScope, useDraftState } from "../drafts";
+import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card } from "./types";
 
@@ -26,7 +26,7 @@ export function GrowthEditor({
     [amount, setAmount] = useDraftState(scope, "amount", 1),
     [reason, setReason] = useDraftState(scope, "reason", ""),
     [confirmed, setConfirmed] = useState(false),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useDraftBusy(scope),
     [error, setError] = useState(""),
     [operationId] = useState(() => crypto.randomUUID());
   // The drafted skill may be gone from the sheet.

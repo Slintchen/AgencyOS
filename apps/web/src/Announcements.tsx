@@ -5,7 +5,7 @@ import { Megaphone, Pin, Plus, RefreshCw, ArrowLeft, ArrowRight } from "lucide-r
 import { api, dateTime, post } from "./api";
 import { useAuth } from "./Auth";
 import { Empty } from "./agency/Empty";
-import { clearDraft, useDraftRef, useDraftScope, useDraftState } from "./drafts";
+import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Modal, Notice } from "./ui";
 import { onNotification } from "./Notifications";
 
@@ -159,7 +159,7 @@ function ComposeAnnouncement({
   const [content, setContent] = useDraftState(scope, "content", "");
   const [level, setLevel] = useDraftState<"important" | "normal">(scope, "level", "normal");
   const operation = useDraftRef(scope, "operation", { id: "", content: "" });
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useDraftBusy(scope);
   const [sendError, setSendError] = useState("");
   async function publish(e: FormEvent) {
     e.preventDefault();
