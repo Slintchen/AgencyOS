@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocModal, CocError, useCoc } from "./shared";
@@ -438,6 +438,13 @@ function CombatSetup({
     [awareness, setAwareness] = useDraftState(scope, "awareness", "unaware"),
     [advantage, setAdvantage] = useDraftState(scope, "advantage", "bonus");
   const [checking, setChecking] = useState(false);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const op = usePlayOperation(() => {
     clearDraft(scope);
     saved();
@@ -468,12 +475,16 @@ function CombatSetup({
   const ready = (a: Actor) => a.eligible && members[a.key] && sources[a.key] === JSON.stringify(a);
   const selected = options.filter(ready);
   const outdated = options.filter((a) => members[a.key] && !ready(a)).map((a) => a.name);
+  // The form is locked from here until the request is settled, so what is shown is what is sent;
+  // closing the dialog during the check calls the start off.
+  const locked = checking || op.busy;
   async function start() {
     setError("");
     setChecking(true);
     try {
       // Ammunition and weapons were filled in when the dialog opened: check they still hold.
       const latest = await loadOptions();
+      if (!open.current) return;
       setOptions(latest);
       const changed = selected.filter(
         (a) => sources[a.key] !== JSON.stringify(latest.find((o) => o.key === a.key)),
@@ -507,204 +518,206 @@ function CombatSetup({
         <CocDraftNotice scope={scope} outdated={outdated} outcome="请重新勾选" />
         <CocError error={error} />
         {op.notice}
-        <label>
-          NPC 控制
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="manual">守密人手动控制</option>
-            <option value="auto">自律（有界固定策略）</option>
-          </select>
-        </label>
-        <p>
-          不同阵营互为敌方，同一阵营为队友。请核对每把枪的当前弹药与备用弹药；新武器默认满弹仓、零备弹，可在此更正。
-        </p>
-        {options.map((a) => (
-          <fieldset key={a.key}>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!ready(a)}
-                disabled={!a.eligible || op.busy}
-                onChange={(e) => {
-                  if (e.target.checked) {
-                    setSources((v) => ({ ...v, [a.key]: JSON.stringify(a) }));
-                    update(a.key, {
-                      kind: a.kind,
-                      id: a.id,
-                      side: a.kind === "npc" ? "B" : "A",
-                      weapon: a.weapon,
-                      readyFirearm: false,
-                      attacks: 1,
-                      defense: "dodge",
-                      ammo:
-                        a.weapons
-                          ?.filter((w) => w.firearm)
-                          .map((w) => ({ slot: w.slot, rounds: w.rounds, reserve: w.reserve })) ??
-                        [],
-                    });
-                  } else
-                    setMembers((v) => {
-                      const n = { ...v };
-                      delete n[a.key];
-                      return n;
-                    });
-                }}
-              />
-              {a.name} · {a.kind === "npc" ? "NPC" : "调查员"}{" "}
-              {a.eligible ? `· DEX ${a.dex} · HP ${a.hp}/${a.hpMax}` : a.reason}
-            </label>
-            {ready(a) && (
-              <>
-                <label>
-                  阵营
-                  <input
-                    maxLength={30}
-                    value={members[a.key].side}
-                    onChange={(e) => update(a.key, { side: e.target.value })}
-                  />
-                </label>
-                <label>
-                  初始武器
-                  <select
-                    value={members[a.key].weapon}
-                    onChange={(e) =>
-                      update(a.key, { weapon: Number(e.target.value), readyFirearm: false })
-                    }
-                  >
-                    {a.weapons?.map((w) => (
-                      <option key={w.slot} value={w.slot}>
-                        {w.name} · {w.skill}% · {w.damage}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={members[a.key].readyFirearm}
-                    onChange={(e) => update(a.key, { readyFirearm: e.target.checked })}
-                  />
-                  已准备此火器（DEX+50）
-                </label>
-                {a.kind === "npc" && (
-                  <>
-                    <label>
-                      怪物每轮攻击数
-                      <input
-                        type="number"
-                        min={1}
-                        max={10}
-                        value={members[a.key].attacks}
-                        onChange={(e) => update(a.key, { attacks: Number(e.target.value) })}
-                      />
-                    </label>
-                    <label>
-                      自律近战应对
-                      <select
-                        value={members[a.key].defense}
-                        onChange={(e) => update(a.key, { defense: e.target.value })}
-                      >
-                        <option value="dodge">闪避</option>
-                        <option value="fight_back">反击</option>
-                        <option value="none">不应对</option>
-                      </select>
-                    </label>
-                  </>
-                )}
-                {members[a.key].ammo.map((m: any, i: number) => (
-                  <div className="abyss-grid two" key={m.slot}>
-                    <label>
-                      {a.weapons?.find((w) => w.slot === m.slot)?.name} 当前弹数
-                      <input
-                        type="number"
-                        min={0}
-                        max={a.weapons?.find((w) => w.slot === m.slot)?.capacity}
-                        value={m.rounds}
-                        onChange={(e) =>
-                          update(a.key, {
-                            ammo: members[a.key].ammo.map((x: any, j: number) =>
-                              j === i ? { ...x, rounds: Number(e.target.value) } : x,
-                            ),
-                          })
-                        }
-                      />
-                    </label>
-                    <label>
-                      备用弹数
-                      <input
-                        type="number"
-                        min={0}
-                        max={99999}
-                        value={m.reserve}
-                        onChange={(e) =>
-                          update(a.key, {
-                            ammo: members[a.key].ammo.map((x: any, j: number) =>
-                              j === i ? { ...x, reserve: Number(e.target.value) } : x,
-                            ),
-                          })
-                        }
-                      />
-                    </label>
-                  </div>
-                ))}
-              </>
-            )}
-          </fieldset>
-        ))}
-        <label>
-          <input
-            type="checkbox"
-            checked={surprise}
-            onChange={(e) => setSurprise(e.target.checked)}
-          />
-          先处理一次突袭
-        </label>
-        {surprise && (
-          <>
-            <p className="abyss-muted">
-              先由 KP
-              通过侦查／聆听／心理学等确认目标是否察觉，再选择下列结果。突袭者在第一轮常规顺序末位行动。
-            </p>
-            <label>
-              突袭者
-              <select value={attacker} onChange={(e) => setAttacker(e.target.value)}>
-                <option value="">选择</option>
-                {selected.map((a) => (
-                  <option key={a.key} value={a.key}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              目标
-              <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                <option value="">选择</option>
-                {selected.map((a) => (
-                  <option key={a.key} value={a.key}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              目标察觉
-              <select value={awareness} onChange={(e) => setAwareness(e.target.value)}>
-                <option value="unaware">未察觉（不能应对）</option>
-                <option value="aware">已察觉（可正常应对）</option>
-              </select>
-            </label>
-            <label>
-              KP 判定的突袭优势
-              <select value={advantage} onChange={(e) => setAdvantage(e.target.value)}>
-                <option value="bonus">一枚奖励骰</option>
-                <option value="automatic">近战自动命中（仍保留大失败；远程仍须检定）</option>
-              </select>
-            </label>
-          </>
-        )}
-        <button className="abyss-primary" disabled={op.busy || checking || selected.length < 2}>
-          确认并开始战斗
-        </button>
+        <fieldset disabled={locked} style={{ display: "contents" }}>
+          <label>
+            NPC 控制
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="manual">守密人手动控制</option>
+              <option value="auto">自律（有界固定策略）</option>
+            </select>
+          </label>
+          <p>
+            不同阵营互为敌方，同一阵营为队友。请核对每把枪的当前弹药与备用弹药；新武器默认满弹仓、零备弹，可在此更正。
+          </p>
+          {options.map((a) => (
+            <fieldset key={a.key}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!ready(a)}
+                  disabled={!a.eligible}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setSources((v) => ({ ...v, [a.key]: JSON.stringify(a) }));
+                      update(a.key, {
+                        kind: a.kind,
+                        id: a.id,
+                        side: a.kind === "npc" ? "B" : "A",
+                        weapon: a.weapon,
+                        readyFirearm: false,
+                        attacks: 1,
+                        defense: "dodge",
+                        ammo:
+                          a.weapons
+                            ?.filter((w) => w.firearm)
+                            .map((w) => ({ slot: w.slot, rounds: w.rounds, reserve: w.reserve })) ??
+                          [],
+                      });
+                    } else
+                      setMembers((v) => {
+                        const n = { ...v };
+                        delete n[a.key];
+                        return n;
+                      });
+                  }}
+                />
+                {a.name} · {a.kind === "npc" ? "NPC" : "调查员"}{" "}
+                {a.eligible ? `· DEX ${a.dex} · HP ${a.hp}/${a.hpMax}` : a.reason}
+              </label>
+              {ready(a) && (
+                <>
+                  <label>
+                    阵营
+                    <input
+                      maxLength={30}
+                      value={members[a.key].side}
+                      onChange={(e) => update(a.key, { side: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    初始武器
+                    <select
+                      value={members[a.key].weapon}
+                      onChange={(e) =>
+                        update(a.key, { weapon: Number(e.target.value), readyFirearm: false })
+                      }
+                    >
+                      {a.weapons?.map((w) => (
+                        <option key={w.slot} value={w.slot}>
+                          {w.name} · {w.skill}% · {w.damage}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={members[a.key].readyFirearm}
+                      onChange={(e) => update(a.key, { readyFirearm: e.target.checked })}
+                    />
+                    已准备此火器（DEX+50）
+                  </label>
+                  {a.kind === "npc" && (
+                    <>
+                      <label>
+                        怪物每轮攻击数
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={members[a.key].attacks}
+                          onChange={(e) => update(a.key, { attacks: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label>
+                        自律近战应对
+                        <select
+                          value={members[a.key].defense}
+                          onChange={(e) => update(a.key, { defense: e.target.value })}
+                        >
+                          <option value="dodge">闪避</option>
+                          <option value="fight_back">反击</option>
+                          <option value="none">不应对</option>
+                        </select>
+                      </label>
+                    </>
+                  )}
+                  {members[a.key].ammo.map((m: any, i: number) => (
+                    <div className="abyss-grid two" key={m.slot}>
+                      <label>
+                        {a.weapons?.find((w) => w.slot === m.slot)?.name} 当前弹数
+                        <input
+                          type="number"
+                          min={0}
+                          max={a.weapons?.find((w) => w.slot === m.slot)?.capacity}
+                          value={m.rounds}
+                          onChange={(e) =>
+                            update(a.key, {
+                              ammo: members[a.key].ammo.map((x: any, j: number) =>
+                                j === i ? { ...x, rounds: Number(e.target.value) } : x,
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        备用弹数
+                        <input
+                          type="number"
+                          min={0}
+                          max={99999}
+                          value={m.reserve}
+                          onChange={(e) =>
+                            update(a.key, {
+                              ammo: members[a.key].ammo.map((x: any, j: number) =>
+                                j === i ? { ...x, reserve: Number(e.target.value) } : x,
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                  ))}
+                </>
+              )}
+            </fieldset>
+          ))}
+          <label>
+            <input
+              type="checkbox"
+              checked={surprise}
+              onChange={(e) => setSurprise(e.target.checked)}
+            />
+            先处理一次突袭
+          </label>
+          {surprise && (
+            <>
+              <p className="abyss-muted">
+                先由 KP
+                通过侦查／聆听／心理学等确认目标是否察觉，再选择下列结果。突袭者在第一轮常规顺序末位行动。
+              </p>
+              <label>
+                突袭者
+                <select value={attacker} onChange={(e) => setAttacker(e.target.value)}>
+                  <option value="">选择</option>
+                  {selected.map((a) => (
+                    <option key={a.key} value={a.key}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                目标
+                <select value={target} onChange={(e) => setTarget(e.target.value)}>
+                  <option value="">选择</option>
+                  {selected.map((a) => (
+                    <option key={a.key} value={a.key}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                目标察觉
+                <select value={awareness} onChange={(e) => setAwareness(e.target.value)}>
+                  <option value="unaware">未察觉（不能应对）</option>
+                  <option value="aware">已察觉（可正常应对）</option>
+                </select>
+              </label>
+              <label>
+                KP 判定的突袭优势
+                <select value={advantage} onChange={(e) => setAdvantage(e.target.value)}>
+                  <option value="bonus">一枚奖励骰</option>
+                  <option value="automatic">近战自动命中（仍保留大失败；远程仍须检定）</option>
+                </select>
+              </label>
+            </>
+          )}
+          <button className="abyss-primary" disabled={selected.length < 2}>
+            确认并开始战斗
+          </button>
+        </fieldset>
       </form>
     </CocModal>
   );

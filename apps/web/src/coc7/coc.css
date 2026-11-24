@@ -2165,6 +2165,7 @@
 .abyss-overlay select:disabled,
 .abyss-overlay input:disabled {
   opacity: 0.85;
+  background: #091718;
   color: var(--abyss-text);
   cursor: default;
 }
