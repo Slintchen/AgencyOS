@@ -65,7 +65,13 @@ export function CardReview({
     }
   }
   return (
-    <CocModal title={"角色卡合规审核 · " + participant.characterName} close={close} wide>
+    <CocModal
+      title={"角色卡合规审核 · " + participant.characterName}
+      close={() => {
+        if (!busy) close();
+      }}
+      wide
+    >
       <CocError error={loadError} />
       {card && catalog ? (
         <>
@@ -187,7 +193,7 @@ export function CardReview({
             readonly
           />
           <div className="abyss-review-decision">
-            <CocDraftNotice scope={scope} />
+            <CocDraftNotice scope={scope} locked={busy} />
             <label>
               审核意见（退回时必填）
               <textarea

@@ -87,7 +87,12 @@ export function CustomDiceDialog({
     close();
   });
   return (
-    <CocModal title="自定义掷骰" close={close}>
+    <CocModal
+      title="自定义掷骰"
+      close={() => {
+        if (!op.busy) close();
+      }}
+    >
       <form
         className="abyss-form"
         onSubmit={(e) => {
@@ -100,7 +105,7 @@ export function CustomDiceDialog({
           });
         }}
       >
-        <CocDraftNotice scope={scope} />
+        <CocDraftNotice scope={scope} locked={op.busy} />
         {op.notice}
         <label>
           骰子数量

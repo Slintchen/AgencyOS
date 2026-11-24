@@ -270,6 +270,8 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
       setBusy(false);
     }
   }
+  // Reading a file can still be called off; confirming one cannot.
+  const sending = busy && !!preview;
   const stats = preview?.stats;
   const statPending = (k: string) => field(k)?.value === null;
   const allocated = (preview?.profile.skills ?? []).filter(
@@ -279,8 +281,14 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
     (preview?.skillChecks ?? []).filter((c) => c.level === "error").flatMap((c) => c.skillIds),
   );
   return (
-    <CocModal title="从表格导入调查员" close={close} wide>
-      <CocDraftNotice scope={scope} />
+    <CocModal
+      title="从表格导入调查员"
+      close={() => {
+        if (!sending) close();
+      }}
+      wide
+    >
+      <CocDraftNotice scope={scope} locked={sending} />
       <p className="abyss-muted">
         支持 COC七版半自动人物卡 v1.9.5（移动端）、规则空白卡 18.11.1、CY23 Plus Final、洛版
         v10，以及其他带 .st 骰娘指令的 .xlsx 人物卡，最大 4 MB。请先在 Excel/WPS
@@ -1206,9 +1214,14 @@ export function ResourceEditor({
     }
   }
   return (
-    <CocModal title={"更新状态 · " + card.profile.name} close={close}>
+    <CocModal
+      title={"更新状态 · " + card.profile.name}
+      close={() => {
+        if (!busy) close();
+      }}
+    >
       <form onSubmit={submit}>
-        <CocDraftNotice scope={scope} />
+        <CocDraftNotice scope={scope} locked={busy} />
         <div className="abyss-form-grid">
           {(["hp", "mp", "san", "luck"] as const).map((k) => (
             <label key={k}>

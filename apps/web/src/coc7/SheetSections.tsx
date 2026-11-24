@@ -503,7 +503,7 @@ function ItemEditor({
   };
   return (
     <CocModal title={"物品槽 " + (index + 1)} close={close}>
-      <CocDraftNotice scope={scope} />
+      <CocDraftNotice scope={scope} locked={false} />
       <label>
         物品名称
         <input
@@ -613,7 +613,7 @@ function WeaponEditor({
   };
   return (
     <CocModal title={"武器装备槽 " + (index + 1)} close={close}>
-      <CocDraftNotice scope={scope} />
+      <CocDraftNotice scope={scope} locked={false} />
       <label>
         武器类型
         <select

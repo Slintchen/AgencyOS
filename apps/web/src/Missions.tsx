@@ -62,10 +62,15 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
     }
   }
   return (
-    <Modal title="发布外勤任务" onClose={onClose}>
+    <Modal
+      title="发布外勤任务"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
       <form className="form-grid" onSubmit={submit}>
         <div className="span-2 draft-slot">
-          <DraftNotice scope={scope} />
+          <DraftNotice scope={scope} locked={busy} />
         </div>
         <label>
           任务代号
@@ -118,7 +123,7 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
           </div>
         )}
         <div className="form-actions span-2">
-          <button type="button" className="button secondary" onClick={onClose}>
+          <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
             取消
           </button>
           <button className="button primary" disabled={busy}>
@@ -769,10 +774,15 @@ export function Reports() {
         </>
       )}
       {showFinalize && (
-        <Modal title="核定并归档任务" onClose={() => setShowFinalize(false)}>
+        <Modal
+          title="核定并归档任务"
+          onClose={() => {
+            if (!busy) setShowFinalize(false);
+          }}
+        >
           <form className="form-grid" onSubmit={finalize}>
             <div className="span-2 draft-slot">
-              <DraftNotice scope={settlement} />
+              <DraftNotice scope={settlement} locked={busy} />
             </div>
             <p className="span-2 muted">
               本次结算将对每名参与特工发放一次任务结果奖励与统一报告奖励。结算后任务及报告将归档。
@@ -851,6 +861,7 @@ export function Reports() {
               <button
                 type="button"
                 className="button secondary"
+                disabled={busy}
                 onClick={() => setShowFinalize(false)}
               >
                 取消

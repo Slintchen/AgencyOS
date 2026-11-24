@@ -567,9 +567,14 @@ function ChaosDialog({
     }
   }
   return (
-    <Modal title="调整混沌池" onClose={onClose}>
+    <Modal
+      title="调整混沌池"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
       <form onSubmit={submit}>
-        <DraftNotice scope={scope} />
+        <DraftNotice scope={scope} locked={busy} />
         <label>
           调整后的数量
           <input

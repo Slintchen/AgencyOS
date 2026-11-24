@@ -199,10 +199,17 @@ function ScenarioForm({
     }
   }
   return (
-    <CocModal title={scenario ? "编辑调查启事" : "发布新的调查"} close={close} wide>
+    <CocModal
+      title={scenario ? "编辑调查启事" : "发布新的调查"}
+      close={() => {
+        if (!busy) close();
+      }}
+      wide
+    >
       <form onSubmit={submit}>
         <CocDraftNotice
           scope={scope}
+          locked={busy}
           outdated={draft.outdated.map((k) => scenarioLabels[k] ?? k)}
         />
         <label>

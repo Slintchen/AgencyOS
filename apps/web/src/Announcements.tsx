@@ -188,7 +188,7 @@ function ComposeAnnouncement({
       }}
     >
       <form onSubmit={publish}>
-        <DraftNotice scope={scope} />
+        <DraftNotice scope={scope} locked={busy} />
         <fieldset disabled={busy} className="announcement-form">
           <label>
             公告类型

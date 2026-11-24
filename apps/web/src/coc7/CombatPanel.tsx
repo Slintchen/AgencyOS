@@ -507,7 +507,12 @@ function CombatSetup({
     });
   }
   return (
-    <CocModal title="部署参战角色" close={close}>
+    <CocModal
+      title="部署参战角色"
+      close={() => {
+        if (!op.busy) close();
+      }}
+    >
       <form
         className="abyss-form"
         onSubmit={(e) => {
@@ -515,10 +520,10 @@ function CombatSetup({
           void start();
         }}
       >
-        <CocDraftNotice scope={scope} outdated={outdated} outcome="请重新勾选" />
-        <CocError error={error} />
-        {op.notice}
         <fieldset disabled={locked} style={{ display: "contents" }}>
+          <CocDraftNotice scope={scope} locked={locked} outdated={outdated} outcome="请重新勾选" />
+          <CocError error={error} />
+          {op.notice}
           <label>
             NPC 控制
             <select value={mode} onChange={(e) => setMode(e.target.value)}>

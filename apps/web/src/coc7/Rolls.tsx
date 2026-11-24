@@ -218,7 +218,7 @@ export function RollForm({
     <>
       <form onSubmit={submit}>
         <fieldset className="abyss-roll-form-fields" disabled={busy}>
-          <CocDraftNotice scope={scope} />
+          <CocDraftNotice scope={scope} locked={busy} />
           <label>
             调查员
             <select value={characterId} onChange={(e) => setCharacterId(e.target.value)}>

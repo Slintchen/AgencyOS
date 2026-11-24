@@ -104,7 +104,8 @@ export function NpcPanel({
     [selected, setSelected] = useState<Npc | null>(null),
     [warnings, setWarnings] = useState<string[]>([]),
     [notice, setNotice] = useState(""),
-    [parsed, setParsed] = useState(false);
+    [parsed, setParsed] = useState(false),
+    [busy, setBusy] = useState(false);
   const newScope = useDraftScope(npcDraft(path)),
     importScope = useDraftScope(npcDraft(path) + ":import");
   const edit = (n: Npc) => {
@@ -211,7 +212,9 @@ export function NpcPanel({
                     ? "编辑 NPC"
                     : "建立 NPC 简卡"
           }
-          close={() => setScreen(null)}
+          close={() => {
+            if (!busy) setScreen(null);
+          }}
         >
           {screen === "list" && (
             <>
@@ -236,6 +239,8 @@ export function NpcPanel({
           )}
           {screen === "edit" && selected && (
             <NpcEditor
+              busy={busy}
+              setBusy={setBusy}
               key={selected.id ?? "new"}
               npc={selected}
               warnings={warnings}
@@ -251,6 +256,8 @@ export function NpcPanel({
           )}
           {screen === "import" && (
             <NpcImport
+              busy={busy}
+              setBusy={setBusy}
               path={path}
               parsed={(draft, issues) => {
                 // The parsed card becomes the new NPC's draft, in place of any earlier one.
@@ -269,6 +276,8 @@ export function NpcPanel({
           )}
           {screen === "roll" && selected && (
             <NpcRoll
+              busy={busy}
+              setBusy={setBusy}
               npc={selected}
               path={path}
               rolled={(m) => {
@@ -285,10 +294,15 @@ export function NpcPanel({
     </>
   );
 }
-function NpcImport({ path, parsed }: { path: string; parsed: (n: Npc, w: string[]) => void }) {
+type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
+function NpcImport({
+  path,
+  parsed,
+  busy,
+  setBusy,
+}: Busy & { path: string; parsed: (n: Npc, w: string[]) => void }) {
   const scope = useDraftScope(npcDraft(path) + ":import");
   const [raw, setRaw] = useDraftState(scope, "raw", ""),
-    [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function parse(e: FormEvent) {
     e.preventDefault();
@@ -326,7 +340,7 @@ function NpcImport({ path, parsed }: { path: string; parsed: (n: Npc, w: string[
         复制剧本中的单个人物属性块，或上传清晰裁剪的 PNG/JPEG。识别后先核对，确认保存才会创建 NPC。
       </p>
       <form onSubmit={parse}>
-        <CocDraftNotice scope={scope} />
+        <CocDraftNotice scope={scope} locked={busy} />
         <label>
           NPC 原文
           <textarea
@@ -376,7 +390,9 @@ function NpcEditor({
   parsed,
   saved,
   failed,
-}: {
+  busy,
+  setBusy,
+}: Busy & {
   npc: Npc;
   path: string;
   warnings: string[];
@@ -388,8 +404,7 @@ function NpcEditor({
   const scope = useDraftScope(npcDraft(path, npc.id));
   const draft = useDraftEdits<Record<string, unknown>>(scope, flatten(npc));
   const n = unflatten(draft.value);
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const change = draft.edit;
   function stat(k: string, value: string) {
     change("stats." + k, value === "" ? undefined : Number(value));
@@ -415,6 +430,7 @@ function NpcEditor({
       {!parsed && (
         <CocDraftNotice
           scope={scope}
+          locked={busy}
           outdated={draft.outdated.map((k) => npcLabels[k] ?? k.replace("stats.", ""))}
         />
       )}
@@ -735,7 +751,9 @@ function NpcRoll({
   npc: n,
   path,
   rolled,
-}: {
+  busy,
+  setBusy,
+}: Busy & {
   npc: Npc;
   path: string;
   rolled: (m: Message) => void;
@@ -747,8 +765,7 @@ function NpcRoll({
     [audience, setAudience] = useDraftState(scope, "audience", "keeper"),
     [bonus, setBonus] = useDraftState(scope, "bonus", 0),
     [difficulty, setDifficulty] = useDraftState(scope, "difficulty", "regular"),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [error, setError] = useState("");
   const options =
     kind === "attribute"
       ? Object.entries(n.stats).map(([id, value]) => ({
@@ -784,7 +801,7 @@ function NpcRoll({
   }
   return (
     <form onSubmit={submit}>
-      <CocDraftNotice scope={scope} />
+      <CocDraftNotice scope={scope} locked={busy} />
       <h3>{n.name}</h3>
       <label>
         NPC 检定类型

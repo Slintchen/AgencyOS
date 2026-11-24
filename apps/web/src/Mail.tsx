@@ -353,7 +353,7 @@ function ComposeMail({
       }}
     >
       <form className="mail-compose" onSubmit={send}>
-        <DraftNotice scope={scope} />
+        <DraftNotice scope={scope} locked={busy} />
         <fieldset disabled={busy}>
           {gm && (
             <label className="mail-check">

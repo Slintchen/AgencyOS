@@ -92,7 +92,7 @@ function RollForm({
     >
       <form onSubmit={submit} className="form-grid">
         <div className="span-2 draft-slot">
-          <DraftNotice scope={scope} />
+          <DraftNotice scope={scope} locked={busy} />
         </div>
         <label>
           掷骰用途

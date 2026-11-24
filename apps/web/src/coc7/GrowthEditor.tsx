@@ -57,9 +57,14 @@ export function GrowthEditor({
     }
   }
   return (
-    <CocModal title={"添加成长 · " + card.profile.name} close={close}>
+    <CocModal
+      title={"添加成长 · " + card.profile.name}
+      close={() => {
+        if (!busy) close();
+      }}
+    >
       <form onSubmit={submit}>
-        <CocDraftNotice scope={scope} />
+        <CocDraftNotice scope={scope} locked={busy} />
         <label>
           成长技能
           <select

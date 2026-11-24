@@ -200,7 +200,7 @@ export function RoomBackpack({
           第 {chosen + 1} 格的物品已经变化，之前填写的操作不再适用，请重新选择。
         </p>
       ) : (
-        <CocDraftNotice scope={scope} />
+        <CocDraftNotice scope={scope} locked={busy} />
       )}
       <fieldset className="abyss-room-pack-controls" disabled={busy}>
         <div className="abyss-item-grid abyss-room-pack-grid">

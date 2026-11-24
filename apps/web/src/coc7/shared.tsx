@@ -47,12 +47,15 @@ export function useCoc<T>(path: string) {
   return { data, error, refresh, setData };
 }
 /** Says that a dialog reopened with unsent contents, and offers a fresh start. */
+/** `locked`: what was typed is being sent, so it can no longer be taken back. */
 export function CocDraftNotice({
   scope,
+  locked,
   outdated = [],
   outcome = "已改用最新资料",
 }: {
   scope: string;
+  locked: boolean;
   outdated?: string[];
   outcome?: string;
 }) {
@@ -61,7 +64,7 @@ export function CocDraftNotice({
     <p className="abyss-draft" role="status">
       已恢复上次未提交的内容。
       {outdated.length > 0 && `其中「${outdated.join("、")}」之后有更新，${outcome}。`}
-      <button type="button" onClick={() => clearDraft(scope)}>
+      <button type="button" disabled={locked} onClick={() => clearDraft(scope)}>
         清空重填
       </button>
     </p>

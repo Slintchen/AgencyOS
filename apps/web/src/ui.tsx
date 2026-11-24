@@ -48,13 +48,19 @@ export function Notice({
   );
 }
 /** Says that a dialog reopened with unsent contents, and offers a fresh start. */
-export function DraftNotice({ scope }: { scope: string }) {
+/** `locked`: what was typed is being sent, so it can no longer be taken back. */
+export function DraftNotice({ scope, locked }: { scope: string; locked: boolean }) {
   if (!useRestoredDraft(scope)) return null;
   return (
     <div className="draft-notice">
       <Notice kind="info">
         已恢复上次未提交的内容。
-        <button type="button" className="inline-action" onClick={() => clearDraft(scope)}>
+        <button
+          type="button"
+          className="inline-action"
+          disabled={locked}
+          onClick={() => clearDraft(scope)}
+        >
           清空重填
         </button>
       </Notice>
