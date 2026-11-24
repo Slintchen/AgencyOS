@@ -2,7 +2,7 @@
 
 **English** | [简体中文](2026-11-24-agency-web.zh-CN.md)
 
-Merged: the 9 commits of `ui/agency-web` (`7624b12..bc73611`), fast-forwarded to `main` after review, without a merge commit. Public contract stays **1.4.0**, minimum **1.0.0**; application version stays `1.0.0-rc.1`. Web only: the server, contract and database are unchanged and other clients are unaffected.
+AgencyOS `v1.0.0-rc.2` ships the Web redesign and dialog drafts. The nine commits from `ui/agency-web` (`7624b12..bc73611`) were fast-forwarded to `main` after review. The public API contract remains **1.4.0**, with a minimum client contract of **1.0.0**. The update requires no server or database changes.
 
 ## Redesign (Triangle Agency module)
 
