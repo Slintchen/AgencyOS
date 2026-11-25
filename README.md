@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform** `v1.0.0-rc.2` · **Public API contract** `1.4.0`
+**Platform** `v1.0.0-rc.3` · **Public API contract** `1.4.0`
 
 A non-official **Triangle Agency** tabletop platform with a separate **Call of Cthulhu 7th Edition** module, *Face the Abyss*. Independent API server, Web client and a native **C# / WinUI 3 Windows client under development**. Third-party clients use the same versioned API. The Electron prototype has been retired.
 
