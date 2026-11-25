@@ -14,7 +14,7 @@ import { Missions, Reports } from "./Missions";
 import { NotificationToasts } from "./Notifications";
 import { FieldRoom } from "./Room";
 import { TerminologyProvider } from "./Terminology";
-import { Loading, Logo } from "./ui";
+import { FullLogo, Loading } from "./ui";
 import { WorkspaceShell } from "./WorkspaceShell";
 
 const Archives = lazy(() => import("./Archives").then((module) => ({ default: module.Archives })));
@@ -97,7 +97,7 @@ function AppRoutes() {
           path="*"
           element={
             <div className="not-found">
-              <Logo />
+              <FullLogo />
               <h1>此楼层尚未获准访问。</h1>
               <Link to="/" className="button primary">
                 返回机构首页

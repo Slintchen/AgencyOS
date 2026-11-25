@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1568 1376"
+     role="img" aria-labelledby="logo-title">
+  <title id="logo-title">AGENCY OS</title>
+
+  <defs>
+    <!-- A single 30-60-90 triangle supplies all four right-angled facets. -->
+    <path id="right-triangle-facet" fill-rule="evenodd"
+          d="M-328.276080 -513.165224V-16H-615.314556Z
+             M-358.276080 -401.203700V-46H-563.353032Z"/>
+    <g id="split-facet">
+      <use href="#right-triangle-facet"/>
+      <use href="#right-triangle-facet" transform="scale(1 -1)"/>
+    </g>
+  </defs>
+
+  <g id="hexagonal-frame" transform="translate(784 688)">
+    <path fill="#050505"
+          d="M-710 0 -355 -614.878037H355L710 0 355 614.878037H-355Z"/>
+    <path fill="#fff"
+          d="M-661.502577 0 -330.751289 -572.878037H330.751289
+             L661.502577 0 330.751289 572.878037H-330.751289Z"/>
+  </g>
+
+  <g id="navy-facets" fill="#0d194a" transform="translate(784 688)">
+    <!-- The long edge of each facet group lines up with one full red edge. -->
+    <path id="left-facet" fill-rule="evenodd"
+          d="M-328.276080 -513.165224V513.165224L-624.552160 0Z
+             M-358.276080 -401.203700V401.203700L-589.911144 0Z"/>
+    <use id="upper-facets" href="#split-facet" transform="rotate(120)"/>
+    <use id="lower-facets" href="#split-facet" transform="rotate(-120)"/>
+  </g>
+
+  <path id="red-field" fill="#e92725" transform="translate(784 688)"
+        d="M-296.276080 -513.165224 592.552160 0 -296.276080 513.165224Z"/>
+
+  <g id="agency-os-wordmark" fill="#260d1f"
+     transform="translate(487.723920 1201.165224) rotate(-30) translate(109.665224 -128) scale(1.5)">
+    <path id="letter-g"
+          d="M135 24H116C112 17 106 14 99 14 87 14 80 24 80 36
+             S87 57 99 57C108 57 114 51 117 45H96V30H137V36
+             C137 57 121 72 99 72 78 72 62 56 62 36S78 0 99 0
+             C116 0 130 10 135 24Z"/>
+    <path id="letter-e" d="M136 0H191V72H136V56H173V43H134V29H173V16H136Z"/>
+    <path id="letter-n" d="M172 0H234V72H172Z"/>
+    <path id="letter-c"
+          d="M305 27H287C284 19 277 16 270 16 258 16 250 24 250 36
+             S258 57 270 57C278 57 284 53 287 47H305
+             C301 62 287 72 270 72 249 72 233 56 233 36
+             S249 0 270 0C287 0 300 11 305 27Z"/>
+    <path id="letter-y" d="M296 0H358L335 45V72H317V45Z"/>
+    <path id="letter-o" fill-rule="evenodd"
+          d="M419 0C440 0 456 16 456 36S440 72 419 72 382 56 382 36 398 0 419 0Z
+             M419 16C407 16 399 24 399 36S407 56 419 56 439 48 439 36 431 16 419 16Z"/>
+    <path id="letter-s"
+          d="M498 0C515 0 527 9 529 23H511C509 17 504 14 497 14
+             489 14 485 17 485 22 485 27 491 29 501 31
+             520 35 530 40 530 51 530 64 517 72 497 72
+             479 72 466 63 464 49H482C484 55 490 58 498 58
+             506 58 512 55 512 51 512 46 506 44 496 42
+             479 39 467 33 467 22 467 9 480 0 498 0Z"/>
+    <path id="letter-a" fill="#fff" d="M8 72 43 0 77 72Z"/>
+    <path id="white-letter-accents" fill="#fff" d="M191 0H217V43Z M190 29V72H216Z M314 0H339L326 29Z"/>
+  </g>
+</svg>

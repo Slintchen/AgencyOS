@@ -1,22 +1,15 @@
 import { useEffect, useRef } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { X } from "lucide-react";
+import logo from "./assets/agency-os-logo.svg";
+import mark from "./assets/agency-os-mark.svg";
 import { clearDraft, useRestoredDraft } from "./drafts";
 
-export function Logo({
-  inverse = false,
-  compact = false,
-}: {
-  inverse?: boolean;
-  compact?: boolean;
-}) {
+/** The mark beside the name; its own lettering is only readable at the size of `FullLogo`. */
+export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <span className={`brand ${inverse ? "inverse" : ""}`}>
-      <svg viewBox="0 0 28 28" aria-hidden="true">
-        <rect width="28" height="28" rx="6" fill="#2e1a47" />
-        <path d="M7 7.5 13.5 14 7 20.5" fill="none" stroke="#fff" strokeWidth="3.4" />
-        <path d="M14.5 18.5H22v3.2h-7.5z" fill="#f2344c" />
-      </svg>
+    <span className="brand">
+      <img src={mark} width={44} height={39} alt="" />
       {!compact && (
         <span>
           <b>AgencyOS</b>
@@ -25,6 +18,9 @@ export function Logo({
       )}
     </span>
   );
+}
+export function FullLogo() {
+  return <img className="full-logo" src={logo} width={200} height={176} alt="AgencyOS" />;
 }
 export function Loading({ label = "正在接入 AgencyOS…" }: { label?: string }) {
   return (
