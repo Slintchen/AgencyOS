@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 /**
  * Icons from the Triangle Agency licensed asset pack. © Haunted Table, LLC; not covered by
- * this repository's GPL licence (see SOFTWARE_LICENSE.md). Use them in the Triangle Agency
+ * this repository's licences (see SOFTWARE_LICENSE.md). Use them in the Triangle Agency
  * module only: nothing shared with CoC7 (ui.tsx, Auth.tsx, api.ts) may import this folder.
  */
 const files = import.meta.glob<string>(["./assets/*.svg", "!./assets/agency-compatible.svg"], {

@@ -129,4 +129,4 @@ Set the actual allowed `WEB_ORIGIN`, use authenticated MongoDB credentials where
 | Private content missing from export | Active investigations intentionally exclude it; completed exports remain role-filtered |
 | BGM unavailable | Helper running, environment inherited after restart, valid Keeper login/account entitlement if needed, local join/play gesture |
 
-License: original code GPL-3.0-or-later; [third-party materials retain their own licenses](../SOFTWARE_LICENSE.md).
+License: original code AGPL-3.0-or-later, example clients MIT, art design CC BY-SA 4.0; [third-party materials retain their own licenses](../SOFTWARE_LICENSE.md).

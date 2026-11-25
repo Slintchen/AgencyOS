@@ -373,7 +373,7 @@ npm run kb:validate
 
 ## 许可与署名
 
-原创程序代码采用 **GPL-3.0-or-later**，见 [LICENSE](LICENSE) 与[软件和第三方材料边界](SOFTWARE_LICENSE.md)。字体、规则书、译文及第三方资产保留各自权利与许可。HarmonyOS Sans署名集中在站点「关于平台」页面，亦可查看[原始字体许可](apps/web/public/fonts/harmonyos-sans/LICENSE.txt)。
+原创程序代码采用 **AGPL-3.0-or-later**，见 [LICENSE](LICENSE)，并有关于署名、来源与名称的[附加条款](apps/web/public/licenses/AGPL-ADDITIONAL-TERMS.txt)。任何人都可以使用、制作分支并以此盈利；分发修改版，或通过网络让他人使用修改版，须向这些使用者提供完整源码。[示例客户端](examples)仍采用 [MIT 许可](examples/LICENSE)。本站美术设计（含 AgencyOS 标识）版权属于[亚楠观光团团长](https://space.bilibili.com/14678542)所有，采用 **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans)**。官方美术资源来自三角机构官方第三方资源库，权利归 Haunted Table, LLC 所有。各自范围见[软件、美术和第三方材料边界](SOFTWARE_LICENSE.md)。字体、规则书、译文及第三方资产保留各自权利与许可。HarmonyOS Sans署名集中在站点「关于平台」页面，亦可查看[原始字体许可](apps/web/public/fonts/harmonyos-sans/LICENSE.txt)。
 
 《三角机构》属于Haunted Table及相关作者，《克苏鲁的呼唤》属于Chaosium及相关权利人；项目与出版方没有官方隶属关系。来源优先级和固定版本见[知识库](knowledge-base/README.md)。不得将第三方规则改授软件协议，或向客户端公开仅供服务端使用的原稿。
 

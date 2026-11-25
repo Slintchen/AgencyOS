@@ -129,4 +129,4 @@ git diff --check
 | 导出缺私聊 | 未结束时故意排除；结束后仍按身份过滤 |
 | 音乐不可用 | 辅助服务、重启后继承环境、必要时守密人登录有效性／账号授权、用户主动加入／播放 |
 
-原创代码为GPL-3.0-or-later，[第三方材料遵循各自许可](../SOFTWARE_LICENSE.md)。
+原创代码为AGPL-3.0-or-later，示例客户端为MIT，美术设计为CC BY-SA 4.0，[第三方材料遵循各自许可](../SOFTWARE_LICENSE.md)。

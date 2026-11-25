@@ -1,0 +1,27 @@
+AgencyOS (triangle-agency-platform)
+Additional terms under section 7 of the GNU Affero General Public License,
+version 3. The English text governs; the Chinese text is for reference.
+
+1. Attribution (7(b)). You must preserve the author attributions in this
+   material and, in the Appropriate Legal Notices displayed by works
+   containing it (such as the About page), a statement that the work is based
+   on AgencyOS (triangle-agency-platform) by Slintchen and contributors, with a
+   link to https://github.com/Slintchen/triangle-agency-platform
+
+2. Origin (7(c)). You must not misrepresent the origin of this material.
+   Modified versions must be marked, in a reasonable and visible way, as
+   different from the original version.
+
+3. Names and marks (7(d), 7(e)). No right is granted to use the names of the
+   licensors or authors for publicity purposes, or to use the name or logo of
+   AgencyOS as a trademark. Modified versions must not be presented as the
+   official version or as endorsed by its authors.
+
+附加条款（GNU AGPL 第三版第 7 条）
+
+1. 署名：须保留本材料中的作者署名；并在作品展示的法律声明（例如关于页）中注明
+   “基于 Slintchen 与贡献者的 AgencyOS（triangle-agency-platform）”，附上
+   https://github.com/Slintchen/triangle-agency-platform
+2. 来源：不得歪曲本材料的来源；修改版须以合理、可见的方式标明与原版不同。
+3. 名称与标识：不授予使用许可人或作者姓名作宣传的权利，也不授予将 AgencyOS
+   名称或标识作为商标使用的权利；修改版不得自称官方版，或暗示得到作者认可。

@@ -24,4 +24,4 @@ Keep the client object and password out of logs. Add platform-protected persiste
 
 The workflow contains no imports from `apps/web` or the JS example. Node is used only by the fixture to launch the test server and create the server-side GM, as required by the platform's admin policy. All six requested stages—login, character, enrollment, chat, dice, ending—are performed by PowerShell over HTTP. Messages/files are checked through the receiving account and final exports. No Node runtime is required by `AgencyClient.ps1` itself.
 
-Original example code is licensed GPL-3.0-or-later. Protocol interoperability does not require using this sample implementation.
+Original example code is under the [MIT License](../LICENSE), separate from the repository's AGPL. Protocol interoperability does not require using this sample implementation.
