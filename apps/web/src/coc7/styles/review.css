@@ -1,0 +1,84 @@
+/* The Keeper's check of a sheet. */
+.abyss-review-intro {
+  margin-bottom: 20px;
+}
+.abyss-review-intro h3 {
+  margin: 10px 0 4px;
+}
+.abyss-overlay .abyss-review-intro p {
+  margin: 4px 0;
+}
+.abyss-review-skills {
+  max-height: 330px;
+}
+.abyss-review-skills thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.abyss-review-decision {
+  padding-top: 18px;
+  border-top: 4px double var(--rule-strong);
+}
+.abyss-review-summary {
+  padding: 11px 18px;
+  border: 1px solid var(--moss);
+  background: #68704a1a;
+  color: var(--moss-ink);
+}
+.abyss-app .abyss-review-note {
+  margin: 6px 0;
+  color: var(--blood-ink);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.abyss-attributes.review {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 18px 0;
+  border: 1px solid var(--rule-strong);
+  background: #f6f0df80;
+}
+.abyss-attributes.review > div {
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+}
+.abyss-attributes.review small {
+  color: var(--ink-soft);
+}
+.abyss-attributes.review strong {
+  display: block;
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.abyss-overlay .abyss-attributes.review p {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* Attributes above 99 (imported sheets) are flagged for the Keeper. */
+.abyss-attributes.review > div.over-limit {
+  border-color: var(--blood);
+  background: #8b302c17;
+}
+.abyss-attributes.review > div.over-limit strong,
+.abyss-attributes.review > div.over-limit em {
+  color: var(--blood-ink);
+}
+.abyss-attributes.review em {
+  display: block;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+}
+.abyss-attributes.review em.typed {
+  color: var(--brass-ink);
+}
+@media (max-width: 700px) {
+  .abyss-attributes.review {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,0 +1,463 @@
+/* The investigation: a journal on the left, files on the right. */
+.abyss-field-header {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding-bottom: 14px;
+  border-bottom: 4px double var(--rule-strong);
+}
+.abyss-field-header > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.abyss-field-header > div {
+  flex: 1;
+  min-width: 0;
+}
+.abyss-field-header small {
+  color: var(--brass-ink);
+  font-family: var(--typed);
+}
+.abyss-field-header h1 {
+  margin: 0;
+  font-size: 28px;
+  overflow-wrap: anywhere;
+}
+.abyss-field-header .abyss-tag {
+  align-self: center;
+}
+.abyss-field-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px;
+  margin-top: 20px;
+}
+.abyss-chat {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 215px);
+  min-height: 560px;
+  position: relative;
+  border: 1px solid #3a3026;
+}
+/* Mould creeping in from the frame's corners, over the journal's own paper. */
+.abyss-chat::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border: 10px solid transparent;
+  border-image: var(--journal-rim);
+  pointer-events: none;
+}
+/* The wall the notes are pinned to, lit by a lamp. */
+.abyss-messages,
+.abyss-whisper-messages,
+.abyss-whisper-welcome {
+  background:
+    radial-gradient(ellipse at 50% 35%, #2a2f2a33, #0a0c0da6 85%),
+    var(--abyss-chat-wallpaper) center / cover no-repeat #0f1213;
+  box-shadow: inset 0 0 60px #000a;
+}
+.abyss-chat > header,
+.abyss-composer,
+.abyss-chat-closed,
+.abyss-whisper-thread > header,
+.abyss-whisper-composer,
+.abyss-whisper-closed {
+  background:
+    linear-gradient(#efe7d4a6, #efe7d4a6),
+    var(--parchment) 0 0 / 420px;
+}
+.abyss-chat > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-bottom: 1px solid #17120e;
+  font-weight: 600;
+}
+.abyss-app .abyss-chat > header button {
+  padding: 5px 11px;
+  font-size: 13px;
+}
+.abyss-messages {
+  flex: 1;
+  min-height: 0;
+  padding: 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #7a6a48 #17120e;
+}
+.abyss-message {
+  max-width: 90%;
+  margin: 0 0 22px;
+  overflow-wrap: anywhere;
+}
+.abyss-message.own {
+  margin-left: auto;
+}
+.abyss-message-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 5px;
+  color: #e8dfc5;
+  font-size: 14px;
+  text-shadow: 0 1px 4px #000;
+}
+.abyss-message time {
+  color: #c9bb97;
+  font-size: 12px;
+}
+.abyss-app .abyss-message > p {
+  margin: 0;
+  padding: 11px 16px;
+  background: #f1e8d0;
+  box-shadow: 0 3px 10px #000a;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+/* Notes torn off a pad. */
+.abyss-message.bubble {
+  width: fit-content;
+  min-width: 110px;
+  max-width: min(84%, 660px);
+}
+.abyss-app .abyss-message.bubble > p {
+  position: relative;
+  padding-bottom: 15px;
+  background: linear-gradient(#f5eedb, #ece1c5);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 4px),
+    96% 100%,
+    88% calc(100% - 3px),
+    79% 100%,
+    68% calc(100% - 4px),
+    57% 100%,
+    45% calc(100% - 3px),
+    34% 100%,
+    22% calc(100% - 4px),
+    11% 100%,
+    4% calc(100% - 3px),
+    0 100%
+  );
+}
+.abyss-message.bubble > p::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid transparent;
+  border-image: var(--note-rim);
+  pointer-events: none;
+}
+.abyss-app .abyss-message.bubble.own > p {
+  background: linear-gradient(#dfd9b5, #cfcb9f);
+}
+.abyss-message.bubble.own > .abyss-message-author {
+  justify-content: flex-end;
+}
+.abyss-message.bubble > a {
+  display: block;
+  padding: 9px 9px 22px;
+  background: #f7f1e1;
+  box-shadow: 0 4px 14px #000b;
+}
+.abyss-message img {
+  display: block;
+  max-width: 100%;
+  max-height: 400px;
+  border: 8px solid #f7f1e1;
+  object-fit: contain;
+}
+.abyss-message.bubble > a img {
+  border: 0;
+}
+/* The Keeper's narration: a whole scorched page. */
+.abyss-message.narration {
+  width: 100%;
+  max-width: 100%;
+  margin-left: 0;
+}
+.abyss-app .abyss-message.narration > p {
+  padding: 14px 22px;
+  background:
+    linear-gradient(#f3eddcd9, #f3eddcd9) padding-box,
+    var(--parchment) 0 0 / 420px padding-box;
+  box-shadow: none;
+  font-size: 16px;
+  line-height: 2;
+}
+.abyss-message.narration > p::first-letter {
+  color: var(--blood-ink);
+  font-size: 1.5em;
+  font-weight: 700;
+}
+.abyss-message.narration > .abyss-message-author {
+  color: #d8bf85;
+}
+.abyss-message .abyss-keeper-label,
+.abyss-npc-secret {
+  padding: 0 7px;
+  border: 1px solid currentColor;
+  color: #d8bf85;
+  font-size: 12px;
+}
+.abyss-message .abyss-npc-secret {
+  color: #f0aaa0;
+}
+.abyss-message.system {
+  max-width: 100%;
+  text-align: center;
+}
+.abyss-app .abyss-message.system > p,
+.abyss-app .abyss-message > .abyss-muted {
+  padding: 4px 0 0;
+  background: none;
+  box-shadow: none;
+  color: #d9cba8;
+  font-size: 14px;
+  text-shadow: 0 1px 4px #000;
+}
+.abyss-message.system .abyss-message-author {
+  display: none;
+}
+.abyss-app .abyss-message > .abyss-error,
+.abyss-overlay .abyss-whisper-message > .abyss-error {
+  margin-top: 6px;
+  padding: 7px 12px;
+  background: #f3dcd2;
+  color: var(--blood-ink);
+}
+.abyss-app .abyss-retract,
+.abyss-app .abyss-luck,
+.abyss-overlay .abyss-retract,
+.abyss-overlay .abyss-luck {
+  margin: 0 6px 6px 0;
+  padding: 2px 9px;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 400;
+}
+.abyss-app .abyss-load-older {
+  display: flex;
+  margin: 0 auto 20px;
+  font-size: 13px;
+}
+.abyss-composer {
+  padding: 12px 14px;
+  border-top: 1px solid #17120e;
+}
+.abyss-composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 10px;
+}
+.abyss-app .abyss-composer-tools button,
+.abyss-app .abyss-composer .abyss-image-button {
+  padding: 6px 11px;
+  font-size: 14px;
+}
+.abyss-composer > div:last-child {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+.abyss-app .abyss-composer textarea {
+  resize: none;
+}
+.abyss-app .abyss-composer .abyss-image-button,
+.abyss-overlay .abyss-npc-image {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-light);
+  box-shadow:
+    inset 0 0 0 2px var(--paper-light),
+    inset 0 0 0 3px #b8924a8c;
+  color: var(--ink);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.abyss-app .abyss-composer .abyss-image-button:focus-within,
+.abyss-overlay .abyss-npc-image:focus-within {
+  outline: 2px solid var(--blood);
+  outline-offset: 3px;
+}
+.abyss-app .abyss-image-button input,
+.abyss-overlay .abyss-npc-image input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.abyss-private-button .unread-count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--blood);
+  color: #fff8e8;
+  font-size: 12px;
+}
+.abyss-app .abyss-presentation-picker {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 0 auto;
+  font-size: 13px;
+}
+.abyss-app .abyss-presentation-picker select {
+  width: auto;
+  padding: 4px 8px;
+  font-size: 14px;
+}
+.abyss-chat-closed {
+  padding: 10px 16px 16px;
+  border-top: 1px solid #17120e;
+  text-align: center;
+}
+/* The files beside the journal. */
+.abyss-field-sidebar .abyss-panel {
+  margin-bottom: 12px;
+  padding: 10px 12px 12px;
+}
+.abyss-app .abyss-field-sidebar h2 {
+  font-size: 20px;
+}
+.abyss-app .abyss-field-sidebar .abyss-panel > button {
+  width: 100%;
+  margin-top: 12px;
+}
+.abyss-app .abyss-field-sidebar .abyss-actions button,
+.abyss-app .abyss-field-sidebar .abyss-panel > button,
+.abyss-app .abyss-field-sidebar details button {
+  padding: 7px 10px;
+  font-size: 14px;
+}
+.abyss-field-sidebar .abyss-panel > .abyss-actions {
+  gap: 8px;
+  margin-top: 8px;
+}
+.abyss-field-sidebar .abyss-panel > .abyss-actions > button {
+  flex: 1;
+}
+.abyss-field-sidebar .abyss-panel > a {
+  font-size: 14px;
+  font-weight: 600;
+}
+.abyss-panel > small.abyss-occupation {
+  margin: -6px 0 8px;
+  font-family: var(--serif);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.abyss-mini-resources {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 10px 0 12px;
+  border: 1px solid var(--rule);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.abyss-mini-resources span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 10px;
+}
+.abyss-mini-resources span:nth-child(even) {
+  border-left: 1px solid var(--rule);
+}
+.abyss-mini-resources span:nth-child(n + 3) {
+  border-top: 1px solid var(--rule);
+}
+.abyss-mini-resources b {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+.abyss-app .abyss-field-sidebar > .abyss-rules-button,
+.abyss-app .abyss-field-sidebar > .abyss-danger {
+  width: 100%;
+  margin: 0 0 12px;
+}
+@media (min-width: 851px) {
+  .abyss-field-sidebar {
+    max-height: max(560px, calc(100dvh - 215px));
+    padding-right: 8px;
+    overflow-y: auto;
+    scrollbar-color: #8a7a5c transparent;
+  }
+}
+@media (max-width: 1150px) {
+  .abyss-field-layout {
+    grid-template-columns: minmax(0, 1fr) 236px;
+    gap: 16px;
+  }
+}
+@media (max-width: 850px) {
+  .abyss-field-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .abyss-field-header {
+    gap: 12px;
+  }
+  .abyss-field-header > a > span {
+    display: none;
+  }
+  .abyss-chat {
+    height: calc(100dvh - 160px);
+    min-height: 480px;
+  }
+  .abyss-app .abyss-presentation-picker {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+@media (max-width: 600px) {
+  .abyss-app .abyss-field-header h1 {
+    font-size: 22px;
+  }
+  .abyss-chat {
+    height: calc(100dvh - 90px);
+    min-height: 600px;
+  }
+  .abyss-messages {
+    padding: 14px 12px;
+  }
+  .abyss-message,
+  .abyss-message.bubble {
+    max-width: 94%;
+  }
+  .abyss-message.narration {
+    max-width: 100%;
+  }
+  .abyss-app .abyss-message.narration > p {
+    padding: 8px 10px;
+  }
+  .abyss-composer {
+    padding: 10px;
+  }
+}
+@media (forced-colors: active) {
+  .abyss-messages,
+  .abyss-whisper-messages,
+  .abyss-whisper-welcome {
+    background: none;
+    box-shadow: none;
+  }
+}

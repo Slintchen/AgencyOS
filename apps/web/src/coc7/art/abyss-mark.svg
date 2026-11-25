@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1568 1376"
+     role="img" aria-labelledby="logo-title">
+  <title id="logo-title">直面深渊 · 三角之眼</title>
+
+  <g transform="translate(784 688)">
+    <path id="hexagonal-frame" fill="#a18b57"
+          d="M-710 0 -355 -614.878037H355L710 0 355 614.878037H-355Z"/>
+    <path id="inner-field" fill="#211913"
+          d="M-661.502577 0 -330.751289 -572.878037H330.751289
+             L661.502577 0 330.751289 572.878037H-330.751289Z"/>
+    <path id="equilateral-triangle" fill="#a18b57"
+          d="M-296.276080 -513.165224 592.552160 0 -296.276080 513.165224Z"/>
+
+    <g id="central-eye">
+      <path id="eye-opening" fill="#211913"
+            d="M-250 0C-156 -85 -82 -125 0 -125S156 -85 250 0
+               C156 85 82 125 0 125S-156 85 -250 0Z"/>
+      <path id="vertical-pupil" fill="#e8dfc5"
+            d="M0 -81C29 -58 52 -27 52 0S29 58 0 81
+               C-29 58 -52 27 -52 0S-29 -58 0 -81Z"/>
+    </g>
+  </g>
+</svg>

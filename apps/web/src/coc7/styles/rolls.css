@@ -1,0 +1,170 @@
+/* A check, written up on a scorched card and stamped with its outcome. */
+.abyss-roll {
+  padding: 14px 18px 12px;
+  color: var(--ink);
+}
+.abyss-message.roll {
+  width: min(560px, 100%);
+}
+.abyss-roll > small {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.abyss-app .abyss-roll > p,
+.abyss-overlay .abyss-roll > p {
+  margin: 2px 0 4px;
+  overflow-wrap: anywhere;
+}
+.abyss-app .abyss-roll > p:empty,
+.abyss-overlay .abyss-roll > p:empty {
+  display: none;
+}
+.abyss-roll-display {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.abyss-roll-display > strong {
+  font-size: 60px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.abyss-roll-display > span {
+  color: var(--ink-soft);
+  font-size: 20px;
+  line-height: 1.3;
+}
+.abyss-roll-display small {
+  display: block;
+  font-size: 13px;
+}
+.abyss-roll-display > b {
+  margin-left: auto;
+  padding: 2px 14px;
+  border: 3px double currentColor;
+  border-radius: 3px;
+  color: var(--moss-ink);
+  font-family: var(--display);
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  transform: rotate(-5deg);
+}
+.abyss-roll.failure .abyss-roll-display > b {
+  color: var(--ink-soft);
+}
+.abyss-roll.fumble .abyss-roll-display > b,
+.abyss-roll.critical .abyss-roll-display > b {
+  border-width: 5px;
+  font-size: 22px;
+}
+.abyss-roll.critical .abyss-roll-display > strong {
+  color: var(--moss-ink);
+}
+.abyss-roll.fumble .abyss-roll-display > b,
+.abyss-roll.fumble .abyss-roll-display > strong {
+  color: var(--blood-ink);
+}
+.abyss-roll.success .abyss-roll-display > b,
+.abyss-roll.failure .abyss-roll-display > b {
+  animation: abyss-stamp 0.28s cubic-bezier(0.2, 1.4, 0.5, 1);
+}
+/* Still turning: the result is not stamped yet. */
+.abyss-roll.rolling .abyss-roll-display > b {
+  border: 0;
+  color: var(--brass-ink);
+  font-size: 16px;
+  transform: none;
+}
+.abyss-roll.rolling .abyss-roll-display > strong {
+  animation: abyss-ember 0.34s alternate infinite;
+}
+.abyss-roll footer {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.abyss-custom-dice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+.abyss-custom-dice li {
+  min-width: 58px;
+  padding: 5px 10px;
+  border: 1px solid var(--rule-strong);
+  background: #f8f3e4;
+  opacity: 0.4;
+  text-align: center;
+}
+.abyss-custom-dice li.revealed {
+  opacity: 1;
+  animation: abyss-die-reveal 0.3s ease-out;
+}
+.abyss-custom-dice small,
+.abyss-custom-dice strong {
+  display: block;
+}
+.abyss-custom-dice strong {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.abyss-overlay .abyss-roll-form-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+@keyframes abyss-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-5deg) scale(1.9);
+  }
+}
+@keyframes abyss-ember {
+  from {
+    color: var(--ink);
+  }
+  to {
+    color: #b4531f;
+    text-shadow: 0 0 14px #d9752e80;
+  }
+}
+@keyframes abyss-die-reveal {
+  from {
+    filter: brightness(1.4);
+    transform: translateY(-6px);
+  }
+}
+@media (max-width: 600px) {
+  .abyss-roll {
+    padding: 10px 10px 8px;
+  }
+  .abyss-roll-display {
+    gap: 10px;
+  }
+  .abyss-roll-display > strong {
+    font-size: 48px;
+  }
+  .abyss-roll-display > b,
+  .abyss-roll.fumble .abyss-roll-display > b,
+  .abyss-roll.critical .abyss-roll-display > b {
+    padding: 1px 9px;
+    font-size: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .abyss-roll.success .abyss-roll-display > b,
+  .abyss-roll.failure .abyss-roll-display > b,
+  .abyss-roll.rolling .abyss-roll-display > strong,
+  .abyss-custom-dice li.revealed {
+    animation: none;
+  }
+}

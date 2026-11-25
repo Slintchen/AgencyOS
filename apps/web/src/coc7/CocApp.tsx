@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   BookOpen,
   CircleHelp,
-  Eye,
   FileText,
   LayoutDashboard,
   Menu,
@@ -13,11 +12,12 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../Auth";
+import { AbyssMark, HeroArt } from "./art";
 import { CocRules } from "./CocRules";
-import { CocModal, CocError, Sigil, useCoc } from "./shared";
+import { CocModal, CocError, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { statusLabel } from "./types";
-import "./coc.css";
+import "./styles/index.css";
 
 export function AbyssEntry({ onNavigate }: { onNavigate?: () => void }) {
   const [open, setOpen] = useState(false);
@@ -25,13 +25,13 @@ export function AbyssEntry({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
       <button className="abyss-entry" onClick={() => setOpen(true)}>
-        <Eye size={18} />
+        <AbyssMark size={24} />
         直面深渊<span>DLC</span>
       </button>
       {open && (
         <CocModal title="你是否有直面古神的勇气？" close={() => setOpen(false)}>
           <div className="abyss-entry-body">
-            <Sigil />
+            <HeroArt />
             <p>当你凝视深渊时，深渊也在凝视你。</p>
             <p className="abyss-muted">
               进入《克苏鲁的呼唤》第七版。
@@ -76,35 +76,35 @@ export function CocShell() {
     <div className="abyss-app">
       <aside className={`abyss-sidebar ${menu ? "open" : ""}`}>
         <Link to="/coc" className="abyss-brand">
-          <Eye size={30} />
+          <AbyssMark size={92} />
           <span>
-            直面深渊<small>CALL OF CTHULHU VII</small>
+            直面深渊<small>克苏鲁的呼唤 · 第七版</small>
           </span>
         </Link>
-        <div className="abyss-divider">THE INVESTIGATOR ARCHIVE</div>
+        <div className="abyss-divider" />
         <nav>
           <NavLink end to="/coc" onClick={() => setMenu(false)}>
             <LayoutDashboard size={18} />
-            调查工作台<span>01</span>
+            调查工作台<span>I</span>
           </NavLink>
           <NavLink to="/coc/scenarios" onClick={() => setMenu(false)}>
             <FileText size={18} />
             {user?.role === "gm" ? "剧本管理" : "招募启事"}
-            <span>02</span>
+            <span>II</span>
           </NavLink>
           <NavLink to="/coc/characters" onClick={() => setMenu(false)}>
             <BookOpen size={18} />
             {user?.role === "gm" ? "调查员档案室" : "我的调查员"}
-            <span>03</span>
+            <span>III</span>
           </NavLink>
           <button onClick={() => setRules(true)}>
             <CircleHelp size={18} />
-            规则备忘<span>VII</span>
+            规则备忘<span>IV</span>
           </button>
         </nav>
         <div className="abyss-side-bottom">
           <b>{user?.displayName}</b>
-          <span>{user?.role === "gm" ? "守密人 / KEEPER" : "调查员 / INVESTIGATOR"}</span>
+          <span>{user?.role === "gm" ? "守密人" : "调查员"}</span>
           <Link to={user?.role === "gm" ? "/gm" : "/app"}>
             <ArrowLeft size={16} />
             返回三角机构
@@ -116,17 +116,16 @@ export function CocShell() {
           <button className="abyss-menu" aria-label="切换深渊菜单" onClick={() => setMenu(!menu)}>
             {menu ? <X /> : <Menu />}
           </button>
-          <span>
-            <i /> MISKATONIC · RESTRICTED FILES
-          </span>
-          <span>COC 7TH EDITION</span>
+          <span>直面深渊</span>
         </header>
         <main>
           <Outlet />
         </main>
         <footer className="abyss-footer">
-          在理智的边缘，记录不可名状之事。
-          <span>THE ABYSS · INVESTIGATION SYSTEM</span>
+          <span>在理智的边缘，记录不可名状之事。</span>
+          <span>
+            Call of Cthulhu 是 Chaosium Inc. 的商标；本平台并非其官方产品，未经其发布或认可。
+          </span>
         </footer>
       </div>
       {rules && <CocRules close={() => setRules(false)} />}
@@ -145,7 +144,7 @@ export function CocDashboard() {
     <>
       <section className="abyss-hero">
         <div>
-          <div className="abyss-eyebrow">BEYOND THE VEIL / 调查工作台</div>
+          <div className="abyss-eyebrow">调查工作台</div>
           <h1>
             有些真相，
             <br />
@@ -164,33 +163,26 @@ export function CocDashboard() {
             <ArrowUpRight size={17} />
           </Link>
         </div>
-        <Sigil />
-        <span className="abyss-hero-file">ARCHIVE NO. 000 / THE UNKNOWN</span>
+        <HeroArt />
       </section>
       <CocError error={error || scenarioError} />
       <div className="abyss-metrics">
         <Link to="/coc/characters">
-          <span>INVESTIGATORS</span>
           <strong>{cards?.length ?? "—"}</strong>
           <p>{user?.role === "gm" ? "已收录调查员" : "我的调查员档案"}</p>
-          <BookOpen />
         </Link>
         <Link to="/coc/scenarios">
-          <span>OPEN INVESTIGATIONS</span>
           <strong>{scenarios?.filter((s) => s.status === "recruiting").length ?? "—"}</strong>
           <p>等待启程的调查</p>
-          <FileText />
         </Link>
         <Link to="/coc/scenarios">
-          <span>IN THE FIELD</span>
           <strong>{relevant.filter((s) => s.status === "active").length}</strong>
           <p>我的进行中调查</p>
-          <Eye />
         </Link>
       </div>
       <div className="abyss-section-title">
         <div>
-          <small>YOUR CASE FILES</small>
+          <small>CASE FILES</small>
           <h2>我的调查</h2>
         </div>
         <Link to="/coc/scenarios">
@@ -214,7 +206,7 @@ export function CocDashboard() {
         </div>
       ) : (
         <div className="abyss-empty">
-          <Eye />
+          <AbyssMark size={56} />
           <h3>调查尚未开始</h3>
           <p>建立一位调查员，然后选择一则招募启事。</p>
           <Link to="/coc/scenarios">
@@ -223,7 +215,6 @@ export function CocDashboard() {
         </div>
       )}
       <section className="abyss-note">
-        <span>FIELD NOTE / 01</span>
         <p>每一个名字，都是一段尚未完结的故事。</p>
         <Link to="/coc/characters/new">
           <Plus size={17} />

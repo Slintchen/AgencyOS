@@ -1,0 +1,16 @@
+.abyss-hero-art {
+  position: relative;
+  aspect-ratio: 1120 / 900;
+  pointer-events: none;
+}
+/* Handwriting that keeps clear of something; it runs out towards the edges of the sheet. */
+.avoided-script {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mask-image:
+    linear-gradient(90deg, transparent 2%, #000 22%, #000 90%, transparent),
+    linear-gradient(transparent, #000 12%, #000 88%, transparent);
+  mask-composite: intersect;
+}

@@ -1,0 +1,264 @@
+/* Sheets, panels and dialogs. The border holds the ragged rim; the image reaches further in, over
+   the paper's own box, with the mould and stains. */
+.abyss-main > main,
+.abyss-modal {
+  border: solid transparent;
+  border-width: 54px 54px 29px 48px;
+  background: var(--parchment) 0 0 / 520px padding-box;
+}
+.abyss-main > main {
+  border-image: var(--sheet-rim);
+}
+.abyss-modal {
+  border-image: var(--leaf-rim);
+}
+.abyss-panel {
+  min-width: 0;
+  margin-bottom: 26px;
+  padding: 16px 18px 18px;
+  border: 9px solid transparent;
+  border-image: var(--panel-rim);
+  background: #e9e2cfeb padding-box;
+}
+.abyss-app .abyss-panel > :last-child,
+.abyss-overlay .abyss-panel > :last-child {
+  margin-bottom: 0;
+}
+.abyss-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.abyss-panel:nth-of-type(even) {
+  border-image: var(--panel-rim-b);
+}
+.abyss-panel.keeper {
+  background: #e8dcc6eb padding-box;
+  box-shadow: inset 0 0 0 1px #8b302c66;
+}
+.abyss-eyebrow,
+.abyss-page-title small,
+.abyss-section-title small,
+.abyss-panel > small,
+.abyss-modal > header small {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--brass-ink);
+  font-family: var(--typed);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.abyss-panel.keeper small,
+.abyss-panel.keeper h2 {
+  color: var(--blood-ink);
+}
+.abyss-page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px 24px;
+  margin: 4px 0 34px;
+  padding-bottom: 30px;
+  background: url("../assets/sunburst-ink.svg") center bottom / 240px 32px no-repeat;
+}
+.abyss-page-title h1 {
+  margin: 0;
+}
+.abyss-page-title p {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+}
+.abyss-section-title {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+  padding-bottom: 10px;
+  border-bottom: 4px double var(--rule-strong);
+}
+.abyss-section-title small {
+  margin-bottom: 2px;
+}
+.abyss-section-title h2,
+.abyss-section-title h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+.abyss-section-title > a,
+.abyss-back,
+.abyss-empty a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.abyss-back {
+  margin-bottom: 18px;
+}
+.abyss-empty {
+  width: 100%;
+  padding: 42px 24px;
+  border: 1px dashed var(--rule-strong);
+  color: var(--ink-soft);
+  text-align: center;
+}
+.abyss-empty > svg,
+.abyss-empty > .abyss-mark {
+  display: block;
+  margin: 0 auto 14px;
+  color: var(--brass-ink);
+}
+.abyss-empty h3 {
+  display: block;
+}
+/* Something pinned on: a smaller, rotten-edged scrap. */
+.abyss-scenario::before,
+.abyss-note,
+.abyss-roll,
+.abyss-message.narration > p {
+  border: 13px solid transparent;
+  border-image: var(--scrap-rim);
+  background:
+    linear-gradient(#f3eddcd9, #f3eddcd9) padding-box,
+    var(--parchment) 0 0 / 420px padding-box;
+}
+
+/* Dialogs. */
+.abyss-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #080b0ce6;
+}
+.abyss-modal {
+  width: min(600px, 100%);
+  max-height: 94dvh;
+  padding: 4px 12px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #8a7a5c transparent;
+}
+.abyss-modal.wide {
+  width: min(900px, 100%);
+}
+.abyss-modal > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 4px double var(--rule-strong);
+}
+.abyss-modal > header small {
+  margin: 0 0 4px;
+}
+.abyss-modal > header h2 {
+  margin: 0;
+  font-size: 24px;
+}
+.abyss-overlay .abyss-modal > header > button {
+  flex: none;
+  padding: 6px;
+  border: 1px solid var(--rule-strong);
+  background: #ebe2cbe6;
+  box-shadow: none;
+}
+.abyss-rules h3 {
+  margin: 22px 0 8px;
+  color: var(--blood-ink);
+}
+.abyss-rules p {
+  line-height: 1.95;
+}
+@media (min-width: 760px) {
+  .abyss-rules {
+    columns: 2;
+    column-gap: 34px;
+    column-rule: 1px solid var(--rule);
+  }
+  .abyss-rules h3 {
+    break-after: avoid;
+  }
+  .abyss-rules h3:first-child {
+    margin-top: 0;
+  }
+  .abyss-rules p {
+    break-inside: avoid;
+  }
+}
+@media (max-width: 850px) {
+  .abyss-main > main,
+  .abyss-modal {
+    border-width: 34px 34px 18px 30px;
+  }
+  .abyss-main > main {
+    border-image-width: 200px 181px 110px 41px;
+  }
+  .abyss-modal {
+    border-image-width: 78px 181px 26px 41px;
+  }
+}
+@media (max-width: 600px) {
+  .abyss-main > main,
+  .abyss-modal {
+    border-width: 25px 25px 14px 22px;
+  }
+  .abyss-main > main {
+    border-image-width: 148px 134px 81px 30px;
+  }
+  .abyss-modal {
+    border-image-width: 58px 134px 20px 30px;
+  }
+  .abyss-panel {
+    margin-bottom: 14px;
+    padding: 10px 10px 12px;
+  }
+  .abyss-page-title {
+    margin-bottom: 26px;
+  }
+  .abyss-page-title > .abyss-actions {
+    width: 100%;
+  }
+  .abyss-page-title > .abyss-actions > * {
+    flex: 1;
+  }
+  .abyss-section-title {
+    gap: 12px;
+  }
+  .abyss-overlay {
+    padding: 6px;
+  }
+  .abyss-modal {
+    max-height: 97dvh;
+    padding: 2px 4px 10px;
+  }
+  .abyss-modal > header h2 {
+    font-size: 21px;
+  }
+}
+@media (forced-colors: active) {
+  .abyss-main > main,
+  .abyss-modal,
+  .abyss-panel,
+  .abyss-scenario::before,
+  .abyss-note,
+  .abyss-roll,
+  .abyss-message.narration > p {
+    border: 1px solid;
+    border-image: none;
+    background: none;
+  }
+  .abyss-modal {
+    background: Canvas;
+  }
+}

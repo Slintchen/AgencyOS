@@ -1,0 +1,70 @@
+.abyss-npc-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+  margin: 20px 0 6px;
+}
+.abyss-npc-list > article {
+  min-width: 0;
+  padding: 14px 18px;
+  border: 1px solid var(--rule-strong);
+  background: #f6f0dfa6;
+}
+.abyss-npc-list header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.abyss-npc-list small {
+  display: block;
+  color: var(--ink-soft);
+}
+.abyss-app .abyss-npc-list p,
+.abyss-overlay .abyss-npc-list p {
+  margin: 8px 0 12px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.abyss-app .abyss-npc-list button,
+.abyss-overlay .abyss-npc-list button {
+  padding: 6px 11px;
+  font-size: 13px;
+}
+.abyss-npc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px 42px;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.abyss-overlay .abyss-npc-row button {
+  padding: 8px;
+}
+.abyss-npc-weapon {
+  margin: 0 0 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--rule-strong);
+  background: #f6f0df80;
+}
+.abyss-overlay .abyss-npc-image {
+  padding: 10px 16px;
+  font-size: 14px;
+}
+.abyss-npc-source {
+  padding: 14px 16px;
+  border-left: 3px solid var(--brass);
+  background: #d9ccab59;
+  color: var(--ink);
+  font-family: var(--typed);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .abyss-npc-row {
+    grid-template-columns: minmax(0, 1fr) 80px 38px;
+  }
+  .abyss-npc-weapon {
+    padding: 14px;
+  }
+}

@@ -5,7 +5,6 @@ import { api, post } from "../api";
 import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Card } from "./types";
-import "./room-backpack.css";
 
 type Action = "show" | "use" | "add" | "remove";
 type Item = NonNullable<Card["profile"]["backpack"]["items"][number]>;

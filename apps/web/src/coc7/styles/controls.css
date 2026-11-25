@@ -1,0 +1,459 @@
+/* Type, buttons, fields and tables. */
+.abyss-app *,
+.abyss-overlay * {
+  box-sizing: border-box;
+}
+.abyss-app a,
+.abyss-overlay a {
+  color: var(--blood-ink);
+  text-decoration: none;
+}
+.abyss-app h1,
+.abyss-app h2,
+.abyss-app h3,
+.abyss-app h4,
+.abyss-overlay h2,
+.abyss-overlay h3,
+.abyss-overlay h4 {
+  margin: 0 0 12px;
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+.abyss-app h1 {
+  font-size: 38px;
+}
+.abyss-app h2 {
+  font-size: 24px;
+}
+.abyss-app h3 {
+  font-size: 18px;
+}
+.abyss-app p,
+.abyss-overlay p {
+  margin: 10px 0 18px;
+}
+.abyss-app small,
+.abyss-overlay small {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.abyss-app code,
+.abyss-overlay code {
+  font-family: var(--typed);
+}
+
+/* Buttons: printed tickets, ruled inside the border. */
+.abyss-app button,
+.abyss-overlay button,
+.abyss-app .abyss-primary,
+.abyss-overlay .abyss-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 17px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 0;
+  background: var(--paper-light);
+  box-shadow:
+    inset 0 0 0 2px var(--paper-light),
+    inset 0 0 0 3px #b8924a8c;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s;
+}
+.abyss-app button:hover:not(:disabled),
+.abyss-overlay button:hover:not(:disabled) {
+  border-color: var(--blood);
+  background: #faf5e8;
+  color: var(--blood-ink);
+}
+.abyss-app .abyss-primary,
+.abyss-overlay .abyss-primary {
+  border-color: #5d1c19;
+  background: var(--blood);
+  box-shadow:
+    inset 0 0 0 2px var(--blood),
+    inset 0 0 0 3px #d4b98480;
+  color: #f7efdc;
+}
+.abyss-app .abyss-primary:hover:not(:disabled),
+.abyss-overlay .abyss-primary:hover:not(:disabled) {
+  border-color: #3d100e;
+  background: #752521;
+  color: #fff8e8;
+}
+.abyss-app button:disabled,
+.abyss-overlay button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.abyss-app .abyss-danger,
+.abyss-overlay .abyss-danger {
+  border-color: var(--blood);
+  background: #8b302c14;
+  box-shadow: none;
+  color: var(--blood-ink);
+}
+.abyss-app .abyss-danger:hover:not(:disabled),
+.abyss-overlay .abyss-danger:hover:not(:disabled) {
+  background: var(--blood);
+  color: #f7efdc;
+}
+.abyss-app button:focus-visible,
+.abyss-app a:focus-visible,
+.abyss-app summary:focus-visible,
+.abyss-overlay button:focus-visible,
+.abyss-overlay a:focus-visible,
+.abyss-overlay summary:focus-visible {
+  outline: 2px solid var(--blood);
+  outline-offset: 3px;
+}
+
+/* Fields: ruled lines on lighter paper. */
+.abyss-app label,
+.abyss-overlay label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 18px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.abyss-app label > small,
+.abyss-overlay label > small {
+  margin: 0;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+/* A tick box reads as one line with its text. */
+.abyss-app label:has(> input[type="checkbox"]),
+.abyss-app label:has(> input[type="radio"]),
+.abyss-overlay label:has(> input[type="checkbox"]),
+.abyss-overlay label:has(> input[type="radio"]) {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 400;
+}
+.abyss-app input,
+.abyss-app textarea,
+.abyss-app select,
+.abyss-overlay input,
+.abyss-overlay textarea,
+.abyss-overlay select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  border-bottom: 2px solid var(--rule-strong);
+  border-radius: 0;
+  outline: none;
+  background: #f8f3e4b8;
+  box-shadow: inset 0 1px 4px #6b58281f;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+.abyss-app input::placeholder,
+.abyss-app textarea::placeholder,
+.abyss-overlay input::placeholder,
+.abyss-overlay textarea::placeholder {
+  color: #74674f;
+  opacity: 1;
+}
+.abyss-app input:focus,
+.abyss-app textarea:focus,
+.abyss-app select:focus,
+.abyss-overlay input:focus,
+.abyss-overlay textarea:focus,
+.abyss-overlay select:focus {
+  border-color: var(--blood);
+  background: #fdf9ee;
+  box-shadow: 0 0 0 2px #8b302c2e;
+}
+.abyss-app textarea,
+.abyss-overlay textarea {
+  resize: vertical;
+}
+.abyss-app textarea:disabled,
+.abyss-app select:disabled,
+.abyss-app input:disabled,
+.abyss-overlay textarea:disabled,
+.abyss-overlay select:disabled,
+.abyss-overlay input:disabled {
+  border-style: dashed;
+  border-bottom-width: 1px;
+  background: #d9ccab66;
+  box-shadow: none;
+  color: var(--ink);
+  opacity: 0.85;
+  cursor: default;
+}
+.abyss-app input[type="checkbox"],
+.abyss-app input[type="radio"],
+.abyss-overlay input[type="checkbox"],
+.abyss-overlay input[type="radio"] {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 4px 0 0;
+  padding: 0;
+  box-shadow: none;
+  accent-color: var(--blood);
+}
+.abyss-app input[type="checkbox"]:focus-visible,
+.abyss-app input[type="radio"]:focus-visible,
+.abyss-overlay input[type="checkbox"]:focus-visible,
+.abyss-overlay input[type="radio"]:focus-visible {
+  outline: 2px solid var(--blood);
+  outline-offset: 2px;
+}
+.abyss-overlay fieldset {
+  min-width: 0;
+  margin: 20px 0;
+  padding: 18px 20px 6px;
+  border: 1px solid var(--rule);
+}
+.abyss-overlay legend {
+  padding: 0 8px;
+  color: var(--brass-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Tables: ledger pages. */
+.abyss-app table,
+.abyss-overlay table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.abyss-app td,
+.abyss-app th,
+.abyss-overlay td,
+.abyss-overlay th {
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid #b9a98199;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: center;
+}
+.abyss-app th,
+.abyss-overlay th {
+  background: #dccfad;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.abyss-app thead th,
+.abyss-overlay thead th {
+  border-top: 2px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+/* Messages. */
+.abyss-muted {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.abyss-app .abyss-error,
+.abyss-overlay .abyss-error {
+  padding: 9px 13px;
+  border-left: 3px solid var(--blood);
+  background: #8b302c17;
+  color: var(--blood-ink);
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.abyss-success {
+  color: var(--moss-ink);
+  font-weight: 600;
+}
+.abyss-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border: 1px dashed var(--brass);
+  background: #a18b571c;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.abyss-app .abyss-draft button,
+.abyss-overlay .abyss-draft button {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--blood-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.abyss-conflict {
+  margin: 0 0 16px;
+  padding: 12px 15px;
+  border: 1px solid var(--blood);
+  background: #8b302c12;
+  color: var(--blood-ink);
+  font-size: 14px;
+}
+.abyss-conflict ul {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.abyss-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.abyss-prose {
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.abyss-form {
+  display: grid;
+  gap: 2px;
+}
+.abyss-form > .abyss-actions {
+  margin-bottom: 14px;
+}
+.abyss-form > button {
+  margin-bottom: 8px;
+}
+.abyss-form-grid,
+.abyss-grid.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+/* Rubber stamps. */
+.abyss-tag {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 1px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  background: #ebe2cbd9;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.7;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.abyss-tag.recruiting {
+  color: var(--brass-ink);
+}
+.abyss-tag.active,
+.abyss-tag.review-approved {
+  color: var(--moss-ink);
+}
+.abyss-tag.review-changes_requested {
+  color: var(--blood-ink);
+}
+.abyss-search {
+  position: relative;
+  max-width: 410px;
+}
+.abyss-app .abyss-search,
+.abyss-overlay .abyss-search {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-bottom: 2px solid var(--rule-strong);
+  background: #f8f3e4b8;
+}
+.abyss-app .abyss-search:focus-within {
+  border-color: var(--blood);
+}
+.abyss-app .abyss-search input {
+  padding-left: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.abyss-search svg {
+  flex: none;
+}
+.abyss-filterbar {
+  display: flex;
+  gap: 15px;
+  margin-bottom: 28px;
+}
+.abyss-filterbar .abyss-search {
+  flex: 1;
+  margin: 0;
+}
+.abyss-filterbar > select {
+  width: auto;
+  max-width: 190px;
+}
+.abyss-app .abyss-check,
+.abyss-overlay .abyss-check {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  line-height: 1.7;
+}
+@media (max-width: 600px) {
+  .abyss-app h1 {
+    font-size: 29px;
+  }
+  .abyss-app h2 {
+    font-size: 21px;
+  }
+  .abyss-form-grid,
+  .abyss-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .abyss-filterbar {
+    gap: 10px;
+  }
+  .abyss-filterbar > select {
+    max-width: 130px;
+  }
+  /* 16px keeps phones from zooming in on focus. */
+  .abyss-app input,
+  .abyss-app textarea,
+  .abyss-app select,
+  .abyss-overlay input,
+  .abyss-overlay textarea,
+  .abyss-overlay select {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .abyss-app *,
+  .abyss-overlay * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

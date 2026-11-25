@@ -1,0 +1,282 @@
+/* The bound cover on the left, the wall all around. */
+.abyss-app {
+  min-height: 100vh;
+  background: #12171a var(--wall) 0 0 / 780px;
+}
+.abyss-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 252px;
+  padding: 30px 22px 24px;
+  overflow-y: auto;
+  border-right: 1px solid #000;
+  background:
+    url("../assets/cover-head.webp") left top / 252px auto no-repeat,
+    url("../assets/cover-foot.webp") left bottom / 252px auto no-repeat,
+    linear-gradient(90deg, #0000 92%, #00000073),
+    #29211a;
+  box-shadow: 6px 0 26px #0009;
+  scrollbar-width: thin;
+}
+/* Tooled brass frame on the cover. */
+.abyss-sidebar::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 22px solid transparent;
+  border-image: url("../assets/deco-frame-brass.svg") 60 / 40px stretch;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.abyss-sidebar > * {
+  position: relative;
+}
+.abyss-app .abyss-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 0 0;
+  color: #e8dfc5;
+  font-family: var(--display);
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-indent: 0.14em;
+}
+.abyss-mark {
+  display: block;
+  flex: none;
+  height: auto;
+}
+.abyss-brand small {
+  display: block;
+  margin-top: 2px;
+  color: var(--brass-ink);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+.abyss-divider {
+  height: 32px;
+  margin: 18px 0 14px;
+  background: url("../assets/sunburst-brass.svg") center / 190px auto no-repeat;
+}
+.abyss-sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.abyss-app .abyss-sidebar nav a,
+.abyss-app .abyss-sidebar nav button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-bottom: 1px solid #4d413180;
+  background: none;
+  box-shadow: none;
+  color: #cdbf9d;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+.abyss-sidebar nav span {
+  margin-left: auto;
+  color: var(--brass-ink);
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 400;
+}
+.abyss-app .abyss-sidebar nav a:hover,
+.abyss-app .abyss-sidebar nav button:hover:not(:disabled) {
+  background: #e8dfc512;
+  color: #f7efdc;
+}
+.abyss-app .abyss-sidebar nav a.active {
+  background: var(--blood);
+  color: #f7efdc;
+}
+.abyss-sidebar nav a.active span {
+  color: #f0d9b0;
+}
+.abyss-app .abyss-sidebar a:focus-visible,
+.abyss-app .abyss-sidebar button:focus-visible,
+.abyss-app .abyss-topbar button:focus-visible,
+.abyss-app .abyss-footer a:focus-visible {
+  outline-color: #e8dfc5;
+}
+.abyss-side-bottom {
+  display: flex;
+  flex-direction: column;
+  margin-top: auto;
+  padding: 30px 12px 10px;
+}
+.abyss-side-bottom b {
+  overflow-wrap: anywhere;
+}
+.abyss-side-bottom > span {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.abyss-app .abyss-side-bottom a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--brass-ink);
+  font-size: 14px;
+}
+.abyss-app .abyss-side-bottom a:hover {
+  color: #f7efdc;
+}
+.abyss-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin-left: 252px;
+}
+/* Only small screens need it, to reach the menu. */
+.abyss-topbar {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 4px;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.abyss-chat > header i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  background: var(--brass);
+  transform: rotate(45deg);
+}
+.abyss-app .abyss-menu {
+  padding: 7px;
+  border-color: #4d4131;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+.abyss-main > main {
+  flex: 1;
+  width: calc(100% - 16px);
+  max-width: 1540px;
+  margin: 4px auto 0;
+  padding: 4px 4px 12px 14px;
+}
+.abyss-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding: 8px 40px 20px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+/* The way in, inside the Triangle Agency menu: the only place this style sits on white. */
+.sidebar nav .abyss-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 22px;
+  padding: 13px 16px;
+  border: 1px solid #a18b57;
+  border-radius: 0;
+  background: #211913;
+  color: #e8dfc5;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar nav .abyss-entry span {
+  margin-left: auto;
+  color: #c2aa70;
+  font-size: 11px;
+}
+.sidebar nav .abyss-entry:hover {
+  background: #8b302c;
+  color: #f7efdc;
+}
+.abyss-entry-body {
+  text-align: center;
+}
+.abyss-entry-body > .abyss-hero-art {
+  width: min(340px, 100%);
+  margin: -14px auto -18px;
+}
+.abyss-entry-body > p:first-of-type {
+  margin-bottom: 4px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.abyss-entry-body > .abyss-actions {
+  justify-content: center;
+  margin: 24px 0 4px;
+}
+.abyss-entry-body > .abyss-actions button {
+  min-width: 120px;
+}
+@media (max-width: 1150px) {
+  .abyss-sidebar {
+    width: 222px;
+    padding-inline: 18px;
+  }
+  .abyss-main {
+    margin-left: 222px;
+  }
+  .abyss-main > main {
+    width: 100%;
+    padding: 2px 0 10px 6px;
+  }
+  .abyss-footer {
+    padding-inline: 26px;
+  }
+}
+@media (max-width: 850px) {
+  .abyss-sidebar {
+    width: 252px;
+    box-shadow: 20px 0 60px #000b;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform 0.25s,
+      visibility 0.25s;
+  }
+  .abyss-sidebar.open {
+    visibility: visible;
+    transform: none;
+  }
+  .abyss-main {
+    margin-left: 0;
+  }
+  .abyss-topbar {
+    display: flex;
+  }
+  .abyss-main > main {
+    width: 100%;
+    padding: 2px 0 10px;
+  }
+  .abyss-footer {
+    padding: 8px 18px 18px;
+  }
+}
+@media (max-width: 600px) {
+  .abyss-main > main {
+    padding: 0 2px 8px 6px;
+  }
+}

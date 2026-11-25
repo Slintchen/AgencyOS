@@ -157,7 +157,6 @@ export function CocModal({
       >
         <header>
           <div>
-            <small>THE ABYSS / COC VII</small>
             <h2>{title}</h2>
           </div>
           <button type="button" onClick={close} aria-label="关闭窗口">
@@ -254,26 +253,4 @@ export function CocError({ error }: { error: string }) {
       {error}
     </p>
   ) : null;
-}
-export function Sigil() {
-  return (
-    <svg className="abyss-sigil" viewBox="0 0 400 400" aria-hidden="true">
-      <defs>
-        <radialGradient id="abyss-mist">
-          <stop stopColor="#58c5ab" stopOpacity=".25" />
-          <stop offset="1" stopColor="#58c5ab" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="200" cy="200" r="190" fill="url(#abyss-mist)" />
-      <g fill="none" stroke="currentColor">
-        <circle cx="200" cy="200" r="160" strokeDasharray="2 15" />
-        <circle cx="200" cy="200" r="145" />
-        <path d="M200 55 338 280H62ZM200 345 62 120H338Z" />
-        <circle cx="200" cy="200" r="79" />
-        <path d="M120 200Q200 105 280 200Q200 295 120 200Z" />
-        <circle cx="200" cy="200" r="22" />
-        <path d="M200 178V222M178 200H222" />
-      </g>
-    </svg>
-  );
 }

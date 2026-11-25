@@ -7,7 +7,6 @@ import { useAuth } from "../Auth";
 import { CocError, CocModal } from "./shared";
 import { RollForm, RollResult } from "./Rolls";
 import type { Card, Catalog, Message } from "./types";
-import "./whispers.css";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
 
 export type WhisperPeer = {

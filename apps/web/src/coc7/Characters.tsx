@@ -28,6 +28,7 @@ import {
   statNote,
   useCoc,
 } from "./shared";
+import { Portrait } from "./ornaments";
 import type { Card, Catalog, ImportPreview, Profile, Skill, Stats, Scenario } from "./types";
 import { cardOrigin } from "./types";
 import { applyTemplate, selectionFits, toggleOccupation, occupationVersion } from "./occupation";
@@ -104,7 +105,7 @@ export function CocCharacters() {
               <span>{c.id.slice(0, 6).toUpperCase()}</span>
             </div>
             <div className="abyss-avatar">
-              <UserRound size={46} strokeWidth={1} />
+              <Portrait id={c.id} />
             </div>
             <h2>{c.profile.name}</h2>
             <p>

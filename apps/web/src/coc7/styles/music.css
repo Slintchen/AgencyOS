@@ -1,0 +1,155 @@
+.abyss-bgm h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.abyss-bgm-current {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--brass);
+  background: #a18b571c;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.abyss-bgm-current > span {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 400;
+}
+.abyss-bgm form {
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.abyss-app .abyss-bgm label {
+  margin-bottom: 10px;
+}
+.abyss-app .abyss-bgm input:not([type="checkbox"], [type="range"]) {
+  padding: 6px 9px;
+  font-size: 14px;
+}
+.abyss-app .abyss-bgm form > button,
+.abyss-app .abyss-bgm-controls > button,
+.abyss-app .abyss-bgm-listen > button,
+.abyss-app .abyss-bgm-retry {
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 10px;
+}
+.abyss-bgm-controls {
+  margin-top: 12px;
+}
+.abyss-bgm-tracks {
+  max-height: 230px;
+  margin: 14px 0;
+  padding: 0;
+  overflow: auto;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+.abyss-bgm-tracks li {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.abyss-bgm-tracks li.current {
+  background: #8b302c17;
+}
+.abyss-app .abyss-bgm-tracks li > button {
+  padding: 7px 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.abyss-app .abyss-bgm-tracks li > button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.abyss-app .abyss-bgm-tracks button:disabled {
+  opacity: 0.8;
+  cursor: default;
+}
+.abyss-bgm-listen {
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.abyss-app .abyss-bgm-listen input[type="range"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--blood);
+}
+.abyss-bgm audio {
+  width: 100%;
+  height: 34px;
+  margin-top: 10px;
+}
+.abyss-bgm audio:not([controls]) {
+  display: none;
+}
+.abyss-app .abyss-bgm-provider {
+  margin: 12px 0 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.abyss-music-account {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: #f6f0df80;
+}
+.abyss-music-account > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+.abyss-music-account > header > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--brass-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.abyss-music-account > header > small {
+  color: var(--ink-soft);
+}
+.abyss-music-account-status {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.abyss-music-account-status strong,
+.abyss-music-account-status span {
+  display: block;
+}
+.abyss-music-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.abyss-app .abyss-music-account-actions button {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.abyss-app .abyss-music-cookie-form p,
+.abyss-app .abyss-music-account .abyss-muted,
+.abyss-app .abyss-music-account .abyss-success {
+  font-size: 13px;
+}
+.abyss-app .abyss-music-cookie-form p {
+  color: var(--ink-soft);
+}
+.abyss-app .abyss-music-cookie-form input {
+  min-width: 0;
+}

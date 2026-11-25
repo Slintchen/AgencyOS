@@ -213,12 +213,12 @@
   padding: 11px 14px;
   border: 0;
   border-radius: var(--r-s);
-  background: #12302e;
-  color: #9dd8b9;
+  background: #211913;
+  color: #e8dfc5;
   font: 600 15px/1.5 var(--display);
 }
 .sidebar nav .abyss-entry:hover {
-  background: #1b4340;
+  background: #8b302c;
 }
 @media (max-width: 1200px) {
   .workspace {

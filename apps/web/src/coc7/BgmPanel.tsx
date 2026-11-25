@@ -3,7 +3,6 @@ import { Music2, Pause, Play, Plus, Volume2, X } from "lucide-react";
 import { ApiError, api, patch } from "../api";
 import { CocError, useCoc } from "./shared";
 import { MusicAccountPanel } from "./MusicAccountPanel";
-import "./bgm.css";
 
 type Track = { id: string; songId: string; title: string };
 type MusicState = {

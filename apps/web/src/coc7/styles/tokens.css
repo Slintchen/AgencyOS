@@ -1,0 +1,61 @@
+/*
+ * Old paper left somewhere damp: mould, verdigris, rust and salt, with a few burns left over,
+ * lying against a dark wet wall. Colours and typefaces of the CoC7 module are defined here only.
+ */
+.abyss-app,
+.abyss-overlay {
+  /* The five colours of the design. */
+  --paper: #e8dfc5;
+  --ink: #302b24;
+  --moss: #68704a;
+  --blood: #8b302c;
+  --brass: #a18b57;
+
+  /* Shades of them that stay readable as text on paper. */
+  --ink-soft: #5c5141;
+  --moss-ink: #4a5232;
+  --blood-ink: #7d2723;
+  --brass-ink: #665425;
+
+  --paper-light: #f3ecd9;
+  --paper-dark: #d9ccab;
+  --rule: #b9a981;
+  --rule-strong: #5c5141;
+  --char: #17120e;
+  --char-soft: #241c15;
+
+  --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  --display: "IM Fell English", var(--serif);
+  --typed: "Special Elite", "Noto Serif SC", "Courier New", monospace;
+
+  /* Rims cut from the art reference: slice / width, see scripts/coc7-art. */
+  --sheet-rim: url("../assets/sheet-edge.webp") 424 383 232 86 / 323px 292px 177px 66px round;
+  --leaf-rim: url("../assets/leaf-edge.webp") 165 383 56 86 / 126px 292px 43px 66px round;
+  --panel-rim: url("../assets/panel-edge.webp") 90 101 65 34 / 69px 77px 50px 26px round;
+  --panel-rim-b: url("../assets/panel-edge-b.webp") 90 101 65 34 / 69px 77px 50px 26px round;
+  --journal-rim: url("../assets/journal-edge.webp") 28 34 160 32 / 21px 26px 122px 24px round;
+  --scrap-rim: url("../assets/scrap-edge.webp") 52 76 46 42 / 40px 58px 35px 32px round;
+  --note-rim: url("../assets/note-rust.webp") 22 30 23 30 / 17px 23px 18px 23px round;
+  --parchment: url("../assets/parchment.webp");
+  --wall: url("../assets/wall.webp");
+  --abyss-chat-wallpaper: url("../assets/investigation-wall.jpg");
+
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.75;
+  color-scheme: light;
+  font-variant-numeric: lining-nums;
+}
+/* Areas on the boards themselves, where ink would not show. */
+.abyss-sidebar,
+.abyss-topbar,
+.abyss-footer {
+  --ink: #e8dfc5;
+  --ink-soft: #b5a888;
+  --brass-ink: #c2aa70;
+  --blood-ink: #d98a7e;
+  --rule: #4d4131;
+  color: var(--ink);
+  color-scheme: dark;
+}

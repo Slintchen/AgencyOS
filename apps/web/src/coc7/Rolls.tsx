@@ -113,7 +113,9 @@ function PercentileRollResult({
     return () => clearInterval(timer);
   }, [animate, r.value]);
   return (
-    <div className={`abyss-roll ${done ? (r.success ? "success" : "failure") : "rolling"}`}>
+    <div
+      className={`abyss-roll ${done ? `${r.success ? "success" : "failure"} ${r.level}` : "rolling"}`}
+    >
       <small>
         {r.characterName} / {r.label}
       </small>

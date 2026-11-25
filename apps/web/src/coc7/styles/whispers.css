@@ -1,0 +1,284 @@
+/* Private letters. */
+.abyss-whisper-disclosure {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: 1px solid var(--moss);
+  background: #68704a1a;
+  color: var(--moss-ink);
+  font-size: 14px;
+}
+.abyss-whisper-disclosure svg {
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+.abyss-whisper-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  height: min(62dvh, 620px);
+  min-height: 360px;
+  border: 1px solid #17120e;
+}
+.abyss-whisper-peers {
+  min-width: 0;
+  padding: 12px 10px;
+  overflow: auto;
+  border-right: 1px solid #17120e;
+  background: #e2d6b6;
+}
+.abyss-whisper-peers > small {
+  display: block;
+  padding: 0 8px 8px;
+  color: var(--ink-soft);
+}
+.abyss-overlay .abyss-whisper-peers button {
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 8px;
+  border: 1px solid transparent;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+}
+.abyss-overlay .abyss-whisper-peers button.selected {
+  border-color: var(--rule-strong);
+  background: #f6f0df;
+}
+.abyss-whisper-peers button > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.abyss-whisper-peers b,
+.abyss-whisper-peers small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.abyss-whisper-peers b {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.abyss-whisper-peers button small {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+.abyss-whisper-peers em {
+  min-width: 20px;
+  border-radius: 10px;
+  background: var(--blood);
+  color: #fff8e8;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 20px;
+  text-align: center;
+}
+/* Sealing wax. */
+.abyss-whisper-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 52% 48% 55% 45% / 48% 55% 45% 52%;
+  background: radial-gradient(circle at 38% 32%, #68704a, #454c2d 75%);
+  box-shadow:
+    inset 0 0 0 3px #00000026,
+    0 1px 3px #0006;
+  color: #f3ecd9;
+  font-size: 14px;
+  font-weight: 700;
+}
+.abyss-whisper-avatar.gm {
+  background: radial-gradient(circle at 38% 32%, #9c3d37, #6d1f1c 75%);
+}
+.abyss-whisper-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  color: #e8dfc5;
+  text-align: center;
+}
+.abyss-overlay .abyss-whisper-welcome h3 {
+  margin: 14px 0 4px;
+  color: #e8dfc5;
+}
+.abyss-whisper-welcome p {
+  max-width: 270px;
+  color: #d9cba8;
+  font-size: 14px;
+}
+.abyss-whisper-thread {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.abyss-whisper-thread > header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-bottom: 1px solid #17120e;
+}
+.abyss-whisper-thread > header > div {
+  flex: 1;
+  min-width: 0;
+}
+.abyss-overlay .abyss-whisper-thread > header small {
+  color: var(--brass-ink);
+  font-family: var(--typed);
+}
+.abyss-overlay .abyss-whisper-thread > header h3 {
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.abyss-overlay .abyss-whisper-back {
+  display: none;
+  padding: 6px;
+}
+.abyss-whisper-messages {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #7a6a48 #17120e;
+}
+.abyss-overlay .abyss-whisper-empty {
+  padding: 30px 10px;
+  color: #d9cba8;
+  text-align: center;
+}
+.abyss-whisper-message {
+  width: fit-content;
+  min-width: 120px;
+  max-width: 90%;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.abyss-whisper-message.own {
+  margin-left: auto;
+}
+.abyss-whisper-message > div:first-child:not(.abyss-roll) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  color: #e8dfc5;
+  font-size: 13px;
+  text-shadow: 0 1px 4px #000;
+}
+.abyss-whisper-message.own > div:first-child:not(.abyss-roll) {
+  justify-content: flex-end;
+}
+.abyss-whisper-message time {
+  color: #c9bb97;
+  font-size: 12px;
+}
+.abyss-overlay .abyss-whisper-message > p {
+  margin: 0;
+  padding: 9px 14px;
+  background: linear-gradient(#f5eedb, #ece1c5);
+  box-shadow: 0 3px 10px #000a;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.abyss-overlay .abyss-whisper-message.own > p {
+  background: linear-gradient(#dfd9b5, #cfcb9f);
+}
+.abyss-overlay .abyss-whisper-message > p.abyss-muted {
+  padding: 5px 0 0;
+  background: none;
+  box-shadow: none;
+  color: #d9cba8;
+}
+.abyss-whisper-message .abyss-roll-display strong {
+  font-size: 48px;
+}
+.abyss-whisper-composer {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-top: 1px solid #17120e;
+}
+.abyss-whisper-composer > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.abyss-whisper-composer small {
+  color: var(--ink-soft);
+}
+.abyss-overlay .abyss-whisper-composer > div:first-child button {
+  padding: 5px 11px;
+  font-size: 13px;
+}
+.abyss-whisper-composer > div:last-child {
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
+}
+.abyss-overlay .abyss-whisper-composer textarea {
+  min-width: 0;
+  min-height: 52px;
+  max-height: 110px;
+}
+.abyss-overlay .abyss-whisper-thread > .abyss-error {
+  flex-shrink: 0;
+  margin: 0;
+  background: #f3dcd2;
+}
+.abyss-overlay .abyss-whisper-closed {
+  margin: 0;
+  padding: 11px 16px;
+  border-top: 1px solid #17120e;
+  color: var(--ink-soft);
+  text-align: center;
+}
+.abyss-whisper-roll-form {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 18px;
+  overflow: auto;
+  background: #ece3ce;
+}
+.abyss-overlay .abyss-whisper-roll-form > .abyss-back {
+  justify-content: flex-start;
+  margin-bottom: 10px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+@media (max-width: 700px) {
+  .abyss-whisper-layout {
+    grid-template-columns: minmax(0, 1fr);
+    height: min(62dvh, 600px);
+    min-height: 340px;
+  }
+  .abyss-whisper-peers {
+    border-right: 0;
+  }
+  .abyss-whisper-layout.has-thread .abyss-whisper-peers,
+  .abyss-whisper-layout:not(.has-thread) .abyss-whisper-welcome {
+    display: none;
+  }
+  .abyss-overlay .abyss-whisper-back {
+    display: inline-flex;
+  }
+  .abyss-whisper-messages {
+    padding: 14px 11px;
+  }
+  .abyss-whisper-message {
+    max-width: 94%;
+  }
+}

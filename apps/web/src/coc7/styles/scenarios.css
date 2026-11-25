@@ -1,0 +1,196 @@
+/* Notices torn from the newspaper. */
+.abyss-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 22px;
+}
+.abyss-app .abyss-scenario {
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  position: relative;
+  padding: 32px 38px 30px;
+  color: var(--ink);
+  transition: transform 0.2s;
+}
+/* The clipping itself, turned over now and then so that no two neighbours burnt alike. */
+.abyss-scenario::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.abyss-scenario:nth-child(4n + 2)::before {
+  transform: scaleX(-1);
+}
+.abyss-scenario:nth-child(4n + 3)::before {
+  transform: scale(-1);
+}
+.abyss-scenario:nth-child(4n)::before {
+  transform: scaleY(-1);
+}
+.abyss-scenario:nth-child(3n + 1) {
+  transform: rotate(-0.5deg);
+}
+.abyss-scenario:nth-child(3n + 2) {
+  transform: rotate(0.45deg);
+}
+.abyss-app .abyss-scenario:hover {
+  transform: translateY(-3px) rotate(0deg);
+}
+.abyss-scenario header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 4px double var(--rule-strong);
+  color: var(--ink-soft);
+}
+.abyss-scenario .abyss-eyebrow {
+  margin: 0;
+  text-align: center;
+}
+.abyss-app .abyss-scenario h2 {
+  margin: 4px 0 8px;
+  font-size: 28px;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.abyss-app .abyss-scenario > p {
+  display: -webkit-box;
+  min-height: 78px;
+  margin: 0 0 12px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  text-align: justify;
+}
+.abyss-scenario-meta,
+.abyss-scenario footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule-strong);
+  font-size: 14px;
+}
+.abyss-scenario-meta {
+  margin-top: auto;
+  font-weight: 600;
+}
+.abyss-scenario-meta span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.abyss-scenario footer {
+  margin-top: 8px;
+  color: var(--ink-soft);
+}
+.abyss-scenario footer svg {
+  color: var(--blood-ink);
+}
+.abyss-scenario-header {
+  margin-bottom: 26px;
+  padding-bottom: 20px;
+  border-bottom: 4px double var(--rule-strong);
+}
+.abyss-scenario-header h1 {
+  margin: 12px 0 6px;
+  font-size: clamp(30px, 4vw, 50px);
+  overflow-wrap: anywhere;
+}
+.abyss-scenario-header > p {
+  color: var(--ink-soft);
+}
+.abyss-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px;
+}
+.abyss-detail-grid .abyss-panel:first-child > .abyss-prose::first-letter {
+  float: left;
+  margin: 6px 8px 0 0;
+  color: var(--blood-ink);
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 0.95;
+}
+.abyss-roster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+.abyss-roster > span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--ink);
+  outline: 1px solid var(--brass);
+  outline-offset: -4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+.abyss-roster > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.abyss-roster small {
+  display: block;
+  color: var(--ink-soft);
+}
+.abyss-roster .abyss-tag {
+  margin: 5px 8px 5px 0;
+}
+.abyss-app .abyss-roster button {
+  padding: 5px 11px;
+  font-size: 13px;
+}
+.abyss-roster a {
+  display: inline-block;
+  font-weight: 600;
+}
+.abyss-card-options {
+  max-height: 380px;
+  margin-bottom: 22px;
+  overflow: auto;
+}
+.abyss-overlay .abyss-card-options > label {
+  align-items: center;
+  gap: 15px;
+  margin: 0 0 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--rule-strong);
+  background: #f6f0df99;
+  cursor: pointer;
+}
+.abyss-overlay .abyss-card-options > label:has(:checked) {
+  border-color: var(--blood);
+  background: #8b302c17;
+}
+.abyss-card-options small {
+  display: block;
+  color: var(--ink-soft);
+}
+.abyss-overlay .abyss-card-options .disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+@media (max-width: 1150px) {
+  .abyss-detail-grid {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+}
+@media (max-width: 700px) {
+  .abyss-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
