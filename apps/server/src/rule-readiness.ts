@@ -1,12 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import { ApiError } from "./domain.js";
 
-export type RulesModule = "ta" | "coc7";
+// Adding a module here makes the compiler point at every per-module table and branch.
+export const rulesModules = ["ta", "coc7"] as const;
+export type RulesModule = (typeof rulesModules)[number];
 export type PublishedContract = {
   paths: Record<string, Record<string, unknown>>;
 };
 
-const labels = { ta: "三角机构", coc7: "直面深渊（CoC7）" };
+const labels: Record<RulesModule, string> = { ta: "三角机构", coc7: "直面深渊（CoC7）" };
 
 export class RulesUnavailable extends ApiError {
   constructor(module: RulesModule) {

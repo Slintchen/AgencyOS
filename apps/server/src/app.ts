@@ -97,7 +97,32 @@ export async function buildApp(options: AppOptions = {}) {
   await app.register(multipart, {
     limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 3, parts: 4 },
   });
-  await app.register(rateLimit, { max: 180, timeWindow: "1 minute" });
+  // Route limits run after authentication. Signed-in requests are counted per account and rules
+  // module, so polling in one module cannot use up another module's allowance, and players behind
+  // one network address do not share an allowance. Anonymous requests are counted per address.
+  await app.register(rateLimit, {
+    max: 180,
+    timeWindow: "1 minute",
+    keyGenerator: (req) =>
+      req.user
+        ? `user:${req.user.id}:${rulesForRoute(req.routeOptions.url) ?? "platform"}`
+        : `address:${req.ip}`,
+  });
+  // A ceiling per network address, checked before the session lookup, so floods (including ones
+  // with made-up tokens) are refused first. It leaves room for a group playing from one address.
+  const addressLimit = app.createRateLimit({
+    max: 1000,
+    timeWindow: "1 minute",
+    keyGenerator: (req) => req.ip,
+  });
+  app.addHook("onRequest", async (req, reply) => {
+    const limit = await addressLimit(req);
+    if (!limit.isAllowed && limit.isExceeded) {
+      reply.header("retry-after", limit.ttlInSeconds);
+      // The error handler answers this exactly like the route limits' own 429.
+      throw Object.assign(new Error("Too many requests from this address"), { statusCode: 429 });
+    }
+  });
   app.decorateRequest("user", null as unknown as AuthUser);
   app.decorateRequest("sessionId", "");
   const io = new Server(app.server, {

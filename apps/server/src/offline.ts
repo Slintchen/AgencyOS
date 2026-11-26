@@ -4,6 +4,7 @@ import type { createCharacterQueries } from "./character-queries.js";
 import type { createCoc7Queries } from "./coc7/queries.js";
 import type { createMissionQueries } from "./mission-queries.js";
 import { offlineCocCard, offlineTaCard } from "./offline-character-fields.js";
+import { rulesModules } from "./rule-readiness.js";
 
 type OfflineQueries = {
   ta: () => {
@@ -18,33 +19,44 @@ type OfflineQueries = {
 export function registerOffline(app: FastifyInstance, queries: OfflineQueries) {
   app.get("/api/v1/offline/snapshot", async (req, reply) => {
     const { module } = z
-      .object({ module: z.enum(["ta", "coc7"]) })
+      .object({ module: z.enum(rulesModules) })
       .strict()
       .parse(req.query);
     const user = req.user;
     const now = new Date();
     const resources: { path: string; value: unknown }[] = [];
-    if (module === "ta") {
-      const { catalog, characterQueries, missionQueries } = queries.ta();
-      const cards = (await characterQueries.offlineCards(user)).map(offlineTaCard);
-      resources.push(
-        { path: "/catalog", value: catalog },
-        {
-          path: user.role === "gm" ? "/gm/characters" : "/characters/me",
-          value: user.role === "gm" ? cards : (cards[0] ?? null),
-        },
-        { path: "/missions", value: await missionQueries.offlineBriefs(user) },
-      );
-    } else {
-      const coc7 = queries.coc7();
-      resources.push(
-        { path: "/coc7/catalog", value: coc7.catalog },
-        {
-          path: "/coc7/characters",
-          value: (await coc7.cardsForViewer(user)).map(offlineCocCard),
-        },
-        { path: "/coc7/scenarios", value: await coc7.offlineBriefs() },
-      );
+    switch (module) {
+      case "ta": {
+        const { catalog, characterQueries, missionQueries } = queries.ta();
+        const cards = (await characterQueries.offlineCards(user)).map(offlineTaCard);
+        resources.push(
+          { path: "/catalog", value: catalog },
+          {
+            path: user.role === "gm" ? "/gm/characters" : "/characters/me",
+            value: user.role === "gm" ? cards : (cards[0] ?? null),
+          },
+          { path: "/missions", value: await missionQueries.offlineBriefs(user) },
+        );
+        break;
+      }
+      case "coc7": {
+        const coc7 = queries.coc7();
+        resources.push(
+          { path: "/coc7/catalog", value: coc7.catalog },
+          {
+            path: "/coc7/characters",
+            value: (await coc7.cardsForViewer(user)).map(offlineCocCard),
+          },
+          { path: "/coc7/scenarios", value: await coc7.offlineBriefs() },
+        );
+        break;
+      }
+      default: {
+        // A module without its own case fails to compile here instead of serving another
+        // module's data.
+        const unhandled: never = module;
+        throw new Error(`No offline snapshot for rules module ${String(unhandled)}`);
+      }
     }
     const sessionExpiresAt = await queries.sessionExpiry(req.sessionId);
     const expiresAt = new Date(
