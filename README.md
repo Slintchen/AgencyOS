@@ -4,7 +4,7 @@
 
 **Platform** `v1.0.0-rc.3` · **Public API contract** `1.4.0`
 
-A non-official **Triangle Agency** tabletop platform with a separate **Call of Cthulhu 7th Edition** module, *Face the Abyss*. Independent API server, Web client and an official **Flutter Windows client in preview**. Third-party clients use the same versioned API. The Electron prototype has been retired.
+A non-official tabletop platform. It currently ships two rules modules, **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*), and is being reworked into a general platform that other developers can write rules modules for. Independent API server, Web client and an official **Flutter Windows client in preview**. Third-party clients use the same versioned API. The Electron prototype has been retired.
 
 The official Windows client is maintained in **[triangle-agency-client-flutter](https://github.com/Slintchen/triangle-agency-client-flutter)**, with [English](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) and [简体中文](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md) guides. It replaces the earlier [WinUI client](https://github.com/Slintchen/triangle-agency-client-winui), which stays available as a C# reference. The separate [Qt client](https://github.com/Slintchen/triangle-agency-client-qt) has its own implementation and documentation.
 
@@ -17,7 +17,7 @@ The official Windows client is maintained in **[triangle-agency-client-flutter](
 - Face the Abyss: multiple investigators, five attribute sets, point-buy scenarios, XLSX import, occupation templates, assets, inventory and mandatory card review before opening.
 - CoC investigations: private NPCs and local OCR, percentile dice, growth, state announcements, private conversations and private rolls, exports, selectable Keeper narration and NetEase API Enhanced BGM.
 
-The modules share accounts, **not** character resources or campaigns. Narrative and unresolved rules require GM/Keeper adjudication. This is not a generic rules engine or complete automation of either rulebook.
+The modules share accounts, **not** character resources or campaigns. The platform itself does not interpret rules; each module implements its own. Narrative and unresolved rules require GM/Keeper adjudication, and no module claims to automate a whole rulebook.
 
 ## Quick start
 

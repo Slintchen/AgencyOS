@@ -4,7 +4,7 @@
 
 **平台版本** `v1.0.0-rc.3` · **公开 API 契约** `1.4.0`
 
-面向 **《三角机构》** 的非官方跑团平台，包含独立 **CoC7「直面深渊」** 模块。项目包含独立 API 服务端、Web 与预览中的 **Flutter 官方 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
+非官方跑团平台，目前提供 **《三角机构》** 和 **CoC7「直面深渊」** 两个规则模块，正在改造为第三方也能开发规则模块的通用平台。项目包含独立 API 服务端、Web 与预览中的 **Flutter 官方 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
 
 官方 Windows 客户端单独维护于 **[triangle-agency-client-flutter](https://github.com/Slintchen/triangle-agency-client-flutter)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md)说明。它取代了早先的 [WinUI 客户端](https://github.com/Slintchen/triangle-agency-client-winui)，后者保留作 C# 参考实现。独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
 
@@ -17,7 +17,7 @@
 - 直面深渊：多调查员卡、五组属性选一、购点剧本、Excel导入、职业模板、资产、背包与开团前强制审卡。
 - CoC调查：私有NPC与本机OCR、百分骰、成长、状态公告、私聊及私骰、记录导出、KP可选消息样式及网易云API Enhanced背景音乐。
 
-两个模块共享账号，**不共享角色资源和任务数据**。叙事条件与未决规则仍由GM／守密人裁定；项目不建设通用规则引擎，也不声称自动执行整本规则书。
+两个模块共享账号，**不共享角色资源和任务数据**。平台本身不解释规则，规则由各模块实现；叙事条件与未决规则仍由GM／守密人裁定，模块也不声称自动执行整本规则书。
 
 ## 快速启动
 
