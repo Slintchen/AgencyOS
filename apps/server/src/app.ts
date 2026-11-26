@@ -21,6 +21,7 @@ import {
   registerUnavailableRoutes,
   requireRules,
   rulesForRoute,
+  rulesModules,
   RulesUnavailable,
   type PublishedContract,
 } from "./rule-readiness.js";
@@ -103,10 +104,16 @@ export async function buildApp(options: AppOptions = {}) {
   await app.register(rateLimit, {
     max: 180,
     timeWindow: "1 minute",
-    keyGenerator: (req) =>
-      req.user
-        ? `user:${req.user.id}:${rulesForRoute(req.routeOptions.url) ?? "platform"}`
-        : `address:${req.ip}`,
+    keyGenerator: (req) => {
+      if (!req.user) return `address:${req.ip}`;
+      // The offline snapshot names its rules module in the query instead of the path. A missing
+      // or unknown value counts as platform; the snapshot handler still validates the query.
+      const module =
+        req.routeOptions.url === "/api/v1/offline/snapshot"
+          ? rulesModules.find((m) => m === (req.query as { module?: unknown }).module)
+          : rulesForRoute(req.routeOptions.url);
+      return `user:${req.user.id}:${module ?? "platform"}`;
+    },
   });
   // A ceiling per network address, checked before the session lookup, so floods (including ones
   // with made-up tokens) are refused first. It leaves room for a group playing from one address.
