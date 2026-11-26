@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## Rate limits per account and rules module (compatible)
+
+- Signed-in requests are now counted per account, with a separate allowance of 180 per minute each for Triangle Agency, CoC7 and the shared platform endpoints (mail, announcements, notifications and so on). CoC7 polling no longer uses up the Triangle Agency allowance, and players behind one network address no longer share one allowance.
+- Anonymous requests are still counted per network address, 180 per minute. Each network address also has a ceiling of 1000 requests per minute. It is checked before the session lookup, so requests with invalid tokens count towards it too.
+- Exceeding a limit still returns 429 `REQUEST_ERROR` with `Retry-After`. The error format and the contract are unchanged.
+
 ## Electron prototype retirement
 
 The API no longer automatically allows the Electron-specific browser origin `agency://app`. Web calls the same origin, and the standalone WinUI client uses the public HTTP and Socket.IO contracts.
