@@ -846,6 +846,26 @@ test(
         buffer,
         Buffer.from(`\r\n--${boundary}--\r\n`),
       ]);
+      const oversized = (name: string, size: number) =>
+        Buffer.concat([
+          Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+          ),
+          Buffer.alloc(size + 1),
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]);
+      // Too large: the route's own documented error, not the multipart plugin's generic one.
+      const bigSheet = await app.inject({
+        method: "POST",
+        url: "/api/v1/coc7/imports",
+        headers: {
+          authorization: "Bearer " + a.token,
+          "content-type": "multipart/form-data; boundary=" + boundary,
+        },
+        payload: oversized("investigator.xlsx", 4 * 1024 * 1024),
+      });
+      assert.equal(bigSheet.statusCode, 413, bigSheet.body);
+      assert.equal(bigSheet.json().error.code, "COC_XLSX");
       const preview = data(
         await app.inject({
           method: "POST",
@@ -1007,6 +1027,17 @@ test(
         }),
         201,
       );
+      const bigImage = await app.inject({
+        method: "POST",
+        url: "/api/v1/coc7/scenarios/" + limited.id + "/images",
+        headers: {
+          authorization: "Bearer " + a.token,
+          "content-type": "multipart/form-data; boundary=" + boundary,
+        },
+        payload: oversized("big.png", 1024 * 1024),
+      });
+      assert.equal(bigImage.statusCode, 413);
+      assert.equal(bigImage.json().error.code, "COC_IMAGE");
       // A 200 response alone misses BSON Binary being converted to an empty Buffer.
       for (const token of [a.token, gm.token]) {
         const downloaded = await req("GET", image.imageUrl, token);

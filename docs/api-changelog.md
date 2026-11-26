@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 2026-11-27 — Too-large upload errors (compatible)
+
+- Uploads over their size limit now answer the error code the contract documents for that upload instead of the generic `REQUEST_ERROR`: `IMAGE_TOO_LARGE` for `POST /media`, `COC_XLSX` for `POST /coc7/imports`, `COC_IMAGE` for `POST /coc7/scenarios/{id}/images` and `COC_NPC_IMAGE` for `POST /coc7/scenarios/{id}/npcs/import-image`. The upload plugin used to reject the file before the route could check its size.
+- The HTTP status stays 413, so clients that only look at the status are unaffected. Size limits, endpoints and schemas are unchanged.
+
 ## Electron prototype retirement
 
 The API no longer automatically allows the Electron-specific browser origin `agency://app`. Web calls the same origin, and the standalone WinUI client uses the public HTTP and Socket.IO contracts.

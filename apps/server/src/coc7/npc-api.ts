@@ -104,7 +104,8 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
       if (!part) throw new ApiError(400, "COC_NPC_IMAGE", "请选择 NPC 图片。");
       const buffer = await part.toBuffer(),
         mime = detectImage(buffer);
-      if (part.file.truncated || !["image/png", "image/jpeg"].includes(mime ?? ""))
+      if (part.file.truncated) throw new ApiError(413, "COC_NPC_IMAGE", "NPC 图片不能超过 4 MB。");
+      if (!["image/png", "image/jpeg"].includes(mime ?? ""))
         throw new ApiError(400, "COC_NPC_IMAGE", "请上传 4 MB 以内的 PNG 或 JPEG 图片。");
       const result = await readImageText(buffer, mime!);
       if (!result.text.trim())

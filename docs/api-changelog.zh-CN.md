@@ -2,6 +2,11 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 2026-11-27 — 上传超限错误码修复（兼容）
+
+- 上传文件超过大小上限时，改为返回契约中为该上传写明的错误码，不再返回通用的 `REQUEST_ERROR`：`POST /media` 为 `IMAGE_TOO_LARGE`，`POST /coc7/imports` 为 `COC_XLSX`，`POST /coc7/scenarios/{id}/images` 为 `COC_IMAGE`，`POST /coc7/scenarios/{id}/npcs/import-image` 为 `COC_NPC_IMAGE`。此前上传插件会在接口检查大小之前就拒绝文件。
+- HTTP 状态码仍为 413，只看状态码的客户端不受影响。大小上限、接口和数据结构均不变。
+
 ## Electron 原型退役
 
 移除默认允许的 Electron 专用浏览器来源 `agency://app`。公开 HTTP 和 Socket.IO 契约不变。Web 使用同源请求，独立 WinUI 通过公开接口接入。

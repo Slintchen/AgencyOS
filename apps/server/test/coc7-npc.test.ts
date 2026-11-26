@@ -132,6 +132,25 @@ test(
         }),
       );
       assert.equal(data(await req("GET", path + "/npcs", gm.token)).length, 1);
+      // An oversized picture gets the route's documented error before any OCR runs.
+      const boundary = "----CocNpcBoundary";
+      const bigNpc = await app.inject({
+        method: "POST",
+        url: "/api/v1" + path + "/npcs/import-image",
+        headers: {
+          authorization: "Bearer " + gm.token,
+          "content-type": "multipart/form-data; boundary=" + boundary,
+        },
+        payload: Buffer.concat([
+          Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="npc.png"\r\nContent-Type: image/png\r\n\r\n`,
+          ),
+          Buffer.alloc(4 * 1024 * 1024 + 1),
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+      });
+      assert.equal(bigNpc.statusCode, 413, bigNpc.body);
+      assert.equal(bigNpc.json().error.code, "COC_NPC_IMAGE");
       const npc = data(await req("POST", path + "/npcs", gm.token, preview.draft), 201);
       assert.equal((await req("GET", path + "/npcs", player.token)).statusCode, 403);
       const batch = data(await req("POST", "/coc7/generation-batches", player.token), 201);
