@@ -1,10 +1,10 @@
-# 三角机构 · AgencyOS 跑团平台
+# AgencyOS · 跑团平台
 
 [English](README.md) | **简体中文**
 
 **平台版本** `v1.0.0-rc.3` · **公开 API 契约** `1.4.0`
 
-非官方跑团平台，目前提供 **《三角机构》** 和 **CoC7「直面深渊」** 两个规则模块，正在改造为第三方也能开发规则模块的通用平台。项目包含独立 API 服务端、Web 与预览中的 **Flutter 官方 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
+AgencyOS 是独立跑团平台，目前内置 **《三角机构》** 和 **CoC7「直面深渊」** 两个规则模块，正在改造为可接入第三方规则模块的通用平台。项目包含独立 API 服务端、Web 应用和预览中的 **Flutter 官方 Windows 客户端**。官方和第三方客户端使用同一套版本化公开 API。Electron 原型已退役。
 
 官方 Windows 客户端单独维护于 **[triangle-agency-client-flutter](https://github.com/Slintchen/triangle-agency-client-flutter)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md)说明。它取代了早先的 [WinUI 客户端](https://github.com/Slintchen/triangle-agency-client-winui)，后者保留作 C# 参考实现。独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
 

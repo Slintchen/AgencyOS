@@ -1,10 +1,10 @@
-# AgencyOS · Triangle Agency Platform
+# AgencyOS · TRPG Platform
 
 **English** | [简体中文](README.zh-CN.md)
 
 **Platform** `v1.0.0-rc.3` · **Public API contract** `1.4.0`
 
-A non-official tabletop platform. It currently ships two rules modules, **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*), and is being reworked into a general platform that other developers can write rules modules for. Independent API server, Web client and an official **Flutter Windows client in preview**. Third-party clients use the same versioned API. The Electron prototype has been retired.
+AgencyOS is an independent tabletop role-playing platform. It currently ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and is evolving into a general platform that supports third-party rules modules. The project includes an independent API server, a Web app, and an official **Flutter Windows client in preview**. Official and independent clients use the same versioned API. The Electron prototype has been retired.
 
 The official Windows client is maintained in **[triangle-agency-client-flutter](https://github.com/Slintchen/triangle-agency-client-flutter)**, with [English](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) and [简体中文](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md) guides. It replaces the earlier [WinUI client](https://github.com/Slintchen/triangle-agency-client-winui), which stays available as a C# reference. The separate [Qt client](https://github.com/Slintchen/triangle-agency-client-qt) has its own implementation and documentation.
 

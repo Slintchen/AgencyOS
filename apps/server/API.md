@@ -2,7 +2,7 @@
 
 用户新增的独立 CoC7 DLC“直面深渊”使用 `/api/v1/coc7`，详见 [COC7_API.md](COC7_API.md)。共享登录凭证，人物与剧本数据独立。
 
-服务端是三角机构专用系统。Web、Electron 和第三方客户端使用同一 `/api/v1` HTTP API 与 Socket.IO 协议。所有状态持久化于 MongoDB，图片使用 GridFS；不提供内存数据库替代生产存储。
+本文描述 AgencyOS 平台共享接口与内置《三角机构》模块。Web、Flutter 官方 Windows 客户端和第三方客户端使用同一 `/api/v1` HTTP API 与 Socket.IO 事件协议。所有状态持久化于 MongoDB，三角机构图片使用 GridFS；不提供内存数据库替代生产存储。
 
 ## 运行与环境
 
