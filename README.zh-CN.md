@@ -4,9 +4,9 @@
 
 **平台版本** `v1.0.0-rc.3` · **公开 API 契约** `1.4.0`
 
-面向 **《三角机构》** 的非官方跑团平台，包含独立 **CoC7「直面深渊」** 模块。项目包含独立 API 服务端、Web 与开发中的 **C# / WinUI 3 原生 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
+面向 **《三角机构》** 的非官方跑团平台，包含独立 **CoC7「直面深渊」** 模块。项目包含独立 API 服务端、Web 与预览中的 **Flutter 官方 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
 
-原生 Windows 客户端现单独维护于 **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md)说明。独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
+官方 Windows 客户端单独维护于 **[triangle-agency-client-flutter](https://github.com/Slintchen/triangle-agency-client-flutter)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md)说明。它取代了早先的 [WinUI 客户端](https://github.com/Slintchen/triangle-agency-client-winui)，后者保留作 C# 参考实现。独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
 
 ![企业风格首页](docs/verification/homepage.jpg)
 
@@ -379,4 +379,4 @@ npm run kb:validate
 
 ## 官方项目客户端与接口兼容
 
-WinUI 构建和打包在独立客户端仓库进行。参见[客户端指南](docs/desktop.zh-CN.md)、[完整公开契约](contracts/openapi-v1.json)、[兼容约定](docs/api-compatibility.zh-CN.md)、[独立 PowerShell 客户端](examples/powershell/README.zh-CN.md)。官方与第三方平等接入业务 API。
+官方 Windows 客户端的构建和打包在独立仓库进行。参见[客户端指南](docs/desktop.zh-CN.md)、[完整公开契约](contracts/openapi-v1.json)、[兼容约定](docs/api-compatibility.zh-CN.md)、[独立 PowerShell 客户端](examples/powershell/README.zh-CN.md)。官方与第三方平等接入业务 API。

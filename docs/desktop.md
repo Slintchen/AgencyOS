@@ -1,10 +1,14 @@
-# AgencyOS · Native Windows client
+# AgencyOS · Windows client
 
 **English** | [简体中文](desktop.zh-CN.md)
 
-Builds, Core tests, portable packaging and Windows CI live in the [standalone WinUI repository](https://github.com/Slintchen/triangle-agency-client-winui). Its [README](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) has the current commands, requirements and supported Windows versions. The app uses the same [public contract](api-compatibility.md) as third-party clients.
+The official Windows client is the [Flutter client](https://github.com/Slintchen/triangle-agency-client-flutter) (since 2026-11-26). Builds, tests, portable packaging and CI live in that repository; its [README](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) has the current commands, requirements and supported Windows versions. The app uses the same [public contract](api-compatibility.md) as third-party clients.
 
-To test the native Core against a platform change, check out the desired WinUI revision separately. With local test MongoDB running and .NET SDK 10.0.404 available, run from the platform root:
+## C# reference client
+
+The earlier [WinUI client](https://github.com/Slintchen/triangle-agency-client-winui) is no longer the official client. Its C# Core remains an independent check of the public contract.
+
+To test that Core against a platform change, check out the desired WinUI revision separately. With local test MongoDB running and .NET SDK 10.0.404 available, run from the platform root:
 
 ```powershell
 $env:AGENCY_WINUI_ROOT = "C:\path\to\triangle-agency-client-winui"
