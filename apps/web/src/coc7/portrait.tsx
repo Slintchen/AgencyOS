@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ImageUp, Trash2 } from "lucide-react";
-import { API, ApiError, api, getToken } from "../api";
+import { API, ApiError, api, getToken, onSessionChange } from "../api";
 import { Portrait } from "./ornaments";
 import { CocError } from "./shared";
 import type { Card } from "./types";
@@ -13,9 +13,29 @@ const shrinkAbove = 1.5 * 1024 * 1024;
 const maxSide = 1600;
 
 // The image needs the bearer header, so it is fetched once per portrait and kept as an object URL.
-// Each upload has a new portrait id, so a cached picture never goes stale. The cache belongs to one
-// session: when the token changes (sign-out, another account) it is emptied and its URLs released.
-const loaded = new Map<string, Promise<string>>();
+// Each upload has a new portrait id, so a cached picture never goes stale. Pictures on screen are
+// counted in `users`; of the rest only the most recently shown few are kept, and a picture that
+// was replaced on its card is released at once. Signing out or in empties the whole cache.
+type Loaded = { url: Promise<string>; users: number };
+const loaded = new Map<string, Loaded>(); // least recently shown first
+const keepOffScreen = 24;
+
+function forget(portraitId: string) {
+  const entry = loaded.get(portraitId);
+  if (!entry) return;
+  loaded.delete(portraitId);
+  entry.url.then(URL.revokeObjectURL, () => {});
+}
+function forgetIfUnused(portraitId: string) {
+  if (loaded.get(portraitId)?.users === 0) forget(portraitId);
+}
+function trim() {
+  const unused = [...loaded].filter(([, entry]) => entry.users === 0).map(([id]) => id);
+  for (const id of unused.slice(0, Math.max(0, unused.length - keepOffScreen))) forget(id);
+}
+onSessionChange(() => {
+  for (const id of [...loaded.keys()]) forget(id);
+});
 
 // A long roster would otherwise ask for every picture at once; a few downloads run at a time and
 // the rest wait. A finished download hands its turn straight to the next one in line.
@@ -33,29 +53,37 @@ async function inTurn<T>(job: () => Promise<T>) {
     else running--;
   }
 }
-let loadedFor: string | null = null;
-function portraitUrl(cardId: string, portraitId: string) {
-  if (getToken() !== loadedFor) {
-    for (const url of loaded.values()) url.then(URL.revokeObjectURL, () => {});
-    loaded.clear();
-    loadedFor = getToken();
-  }
-  let url = loaded.get(portraitId);
-  if (!url) {
+
+/** Takes the picture for display; `releasePortrait` must follow when it leaves the screen. */
+function takePortrait(cardId: string, portraitId: string) {
+  let entry = loaded.get(portraitId);
+  if (entry) loaded.delete(portraitId);
+  else {
     const token = getToken();
-    url = inTurn(() =>
-      fetch(`${API}/coc7/characters/${cardId}/portrait`, {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.blob();
-      }),
-    ).then((blob) => URL.createObjectURL(blob));
+    const created: Loaded = {
+      users: 0,
+      url: inTurn(() =>
+        fetch(`${API}/coc7/characters/${cardId}/portrait`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => {
+          if (!r.ok) throw new Error(String(r.status));
+          return r.blob();
+        }),
+      ).then((blob) => URL.createObjectURL(blob)),
+    };
     // A failed load is forgotten so that the next render can try again.
-    url.catch(() => loaded.delete(portraitId));
-    loaded.set(portraitId, url);
+    created.url.catch(() => loaded.get(portraitId) === created && loaded.delete(portraitId));
+    entry = created;
   }
-  return url;
+  loaded.set(portraitId, entry); // now the most recently shown
+  entry.users++;
+  return entry.url;
+}
+function releasePortrait(portraitId: string) {
+  const entry = loaded.get(portraitId);
+  if (!entry) return;
+  entry.users = Math.max(0, entry.users - 1);
+  trim();
 }
 
 /** The investigator's own picture, or the drawn silhouette when there is none or it cannot load. */
@@ -72,15 +100,22 @@ export function CardPortrait({
 }) {
   const portraitId = card.portrait?.id;
   const [src, setSrc] = useState("");
+  const lastShown = useRef<{ cardId: string; portraitId?: string } | null>(null);
   useEffect(() => {
+    // The same card with a different picture: the old one was replaced or removed, so it goes.
+    const last = lastShown.current;
+    if (last?.portraitId && last.cardId === card.id && last.portraitId !== portraitId)
+      forgetIfUnused(last.portraitId);
+    lastShown.current = { cardId: card.id, portraitId };
     let live = true;
     setSrc("");
-    if (portraitId && !preview && !hold)
-      portraitUrl(card.id, portraitId)
-        .then((url) => live && setSrc(url))
-        .catch(() => {});
+    if (!portraitId || preview || hold) return;
+    takePortrait(card.id, portraitId)
+      .then((url) => live && setSrc(url))
+      .catch(() => {});
     return () => {
       live = false;
+      releasePortrait(portraitId);
     };
   }, [card.id, portraitId, preview, hold]);
   const shown = preview || src;

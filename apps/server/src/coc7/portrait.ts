@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
 import { Binary, type Collection, type Db } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { ApiError, detectImage } from "../domain.js";
@@ -10,6 +10,12 @@ import type { Card } from "./api.js";
  * catalogue is read from string literals.
  */
 export const portraitMaxBytes = 4 * 1024 * 1024;
+
+/**
+ * How long a stored picture may wait for its card to name it before cleanup may remove it. An
+ * upload stores the picture first and points the card at it a moment later.
+ */
+export const settleMs = 10 * 60 * 1000;
 
 type PortraitDoc = {
   _id: string;
@@ -46,6 +52,48 @@ export async function registerPortraits(
   const accessibleCard = (req: FastifyRequest) =>
     loadCard((req.params as { id: string }).id, req, true);
 
+  /**
+   * Deletes pictures the card no longer names. The one just replaced goes at once. Older
+   * leftovers of the card, from writes whose outcome was unknown, go once they are past
+   * `settleMs`; a newer picture may still be waiting for its card update. The change itself has
+   * already taken effect, so a failure here is only logged and the next change tries again.
+   */
+  async function recycle(cardId: string, replaced: string | undefined, log: FastifyBaseLogger) {
+    try {
+      if (replaced) await portraits.deleteOne({ _id: replaced });
+      const current = await cards.findOne({ _id: cardId }, { projection: { portrait: 1 } });
+      await portraits.deleteMany({
+        cardId,
+        createdAt: { $lt: new Date(Date.now() - settleMs) },
+        ...(current?.portrait ? { _id: { $ne: current.portrait.id } } : {}),
+      });
+    } catch (error) {
+      log.warn({ err: error, cardId }, "portrait cleanup failed; the next change retries it");
+    }
+  }
+
+  // Leftovers of cards that never change again are collected once at start-up.
+  app.addHook("onReady", async () => {
+    try {
+      const named = new Set(
+        (
+          await cards
+            .find({ portrait: { $exists: true } }, { projection: { portrait: 1 } })
+            .toArray()
+        )
+          .map((c) => c.portrait?.id)
+          .filter((id) => id !== undefined),
+      );
+      const stale = await portraits
+        .find({ createdAt: { $lt: new Date(Date.now() - settleMs) } }, { projection: { _id: 1 } })
+        .toArray();
+      const orphans = stale.map((p) => p._id).filter((id) => !named.has(id));
+      if (orphans.length) await portraits.deleteMany({ _id: { $in: orphans } });
+    } catch (error) {
+      app.log.warn({ err: error }, "portrait start-up cleanup failed");
+    }
+  });
+
   app.post(
     "/api/v1/coc7/characters/:id/portrait",
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
@@ -77,30 +125,39 @@ export async function registerPortraits(
         createdAt: now,
       };
       // Store the picture before pointing the card at it, so the card never names a missing image.
-      // The picture it replaces is deleted afterwards; with two uploads at once, each deletes
-      // what it replaced and the card keeps the later one.
+      // If the insert's outcome is unknown, an unnamed picture may remain; `recycle` collects it.
       await portraits.insertOne(portrait);
-      let before: Card | null;
+      const named = { id: portrait._id, mimeType, size: buffer.length, updatedAt: now };
+      let updated: Card | null;
+      let replaced: string | undefined;
       try {
-        before = await cards.findOneAndUpdate(
+        const before = await cards.findOneAndUpdate(
           { _id: card._id },
-          {
-            $set: {
-              portrait: { id: portrait._id, mimeType, size: buffer.length, updatedAt: now },
-            },
-          },
+          { $set: { portrait: named } },
           { returnDocument: "before" },
         );
-        // The card disappeared between the access check and the update.
-        if (!before) throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
+        replaced = before?.portrait?.id;
+        updated = before && { ...before, portrait: named };
       } catch (error) {
-        // Nothing names the new picture, so it goes. If this cleanup fails too, the original
-        // error is still the one reported.
-        await portraits.deleteOne({ _id: portrait._id }).catch(() => undefined);
-        throw error;
+        // An error does not prove the update failed: the reply may have been lost after the write.
+        // Look before deleting anything. If the card cannot be read either, the picture stays
+        // for a later `recycle`, which only removes pictures the card does not name.
+        const after = await cards.findOne({ _id: card._id }).catch(() => undefined);
+        if (after === undefined) throw error;
+        if (after?.portrait?.id !== portrait._id) {
+          await portraits.deleteOne({ _id: portrait._id }).catch(() => undefined);
+          throw error;
+        }
+        // The update was applied. Which picture it replaced is unknown; `recycle` finds it.
+        updated = after;
       }
-      if (before.portrait) await portraits.deleteOne({ _id: before.portrait.id });
-      return reply.code(201).send({ data: cardView((await cards.findOne({ _id: card._id }))!) });
+      if (!updated) {
+        // The card disappeared between the access check and the update.
+        await portraits.deleteOne({ _id: portrait._id }).catch(() => undefined);
+        throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
+      }
+      await recycle(card._id, replaced, req.log);
+      return reply.code(201).send({ data: cardView(updated) });
     },
   );
 
@@ -111,8 +168,9 @@ export async function registerPortraits(
       { $unset: { portrait: "" } },
       { returnDocument: "before" },
     );
-    if (before?.portrait) await portraits.deleteOne({ _id: before.portrait.id });
-    return { data: cardView((await cards.findOne({ _id: card._id }))!) };
+    if (!before) throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
+    await recycle(card._id, before.portrait?.id, req.log);
+    return { data: cardView({ ...before, portrait: undefined }) };
   });
 
   app.get("/api/v1/coc7/characters/:id/portrait", async (req, reply) => {

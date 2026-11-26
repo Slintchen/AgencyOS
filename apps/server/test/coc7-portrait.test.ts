@@ -138,6 +138,105 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
       "and the card keeps its picture",
     );
 
+    // Replaces one method of one collection for the length of `run`.
+    type Method = "findOneAndUpdate" | "findOne" | "deleteOne";
+    type Real = (...args: unknown[]) => unknown;
+    const swap = async <T>(
+      method: Method,
+      collection: string,
+      fake: (real: Real, self: Collection, args: unknown[]) => unknown,
+      run: () => Promise<T>,
+    ) => {
+      const proto = Collection.prototype as unknown as Record<Method, Real>;
+      const real = proto[method];
+      proto[method] = function (this: Collection, ...args: unknown[]) {
+        return this.collectionName === collection ? fake(real, this, args) : real.apply(this, args);
+      };
+      try {
+        return await run();
+      } finally {
+        proto[method] = real;
+      }
+    };
+    const fail = (what: string) => () => {
+      throw new Error("injected " + what);
+    };
+    // Moves this card's pictures past the settling time that protects fresh uploads.
+    const age = () =>
+      db
+        .collection("coc7Portraits")
+        .updateMany({ cardId: card.id }, { $set: { createdAt: new Date(Date.now() - 3600000) } });
+
+    // The card update is written but its reply is lost: the upload took effect, so it succeeds and
+    // the picture the card names stays readable. The replaced picture waits for cleanup.
+    const confirmed = data(
+      await swap(
+        "findOneAndUpdate",
+        "coc7Characters",
+        async (real, self, args) => {
+          await real.apply(self, args);
+          throw new Error("injected lost reply");
+        },
+        () => upload(path, owner.token, jpeg, "portrait.jpg"),
+      ),
+      201,
+    );
+    assert.equal(confirmed.portrait.mimeType, "image/jpeg");
+    assert.deepEqual((await request("GET", path, owner.token)).rawPayload, jpeg);
+    assert.equal(await stored(), 2, "the replaced picture waits for cleanup");
+
+    // Neither the update nor the re-read answers: the new picture may be in use, so it stays.
+    let updateTried = false;
+    const unknown = await swap(
+      "findOneAndUpdate",
+      "coc7Characters",
+      () => {
+        updateTried = true;
+        throw new Error("injected update failure");
+      },
+      () =>
+        swap(
+          "findOne",
+          "coc7Characters",
+          (real, self, args) => (updateTried ? fail("read failure")() : real.apply(self, args)),
+          () => upload(path, owner.token, png),
+        ),
+    );
+    assert.equal(unknown.statusCode, 500);
+    assert.equal(await stored(), 3, "an unconfirmed picture is kept");
+
+    // Past the settling time, start-up cleanup removes every picture the card does not name.
+    await age();
+    const restarted = await buildApp({
+      mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
+      dbName,
+      logger: false,
+    });
+    await restarted.app.ready();
+    await restarted.app.close();
+    assert.equal(await stored(), 1, "start-up cleanup keeps only the named picture");
+    assert.deepEqual((await request("GET", path, owner.token)).rawPayload, jpeg);
+
+    // The change takes effect but deleting the old picture fails: still a success.
+    const swapped = data(
+      await swap("deleteOne", "coc7Portraits", fail("delete failure"), () =>
+        upload(path, owner.token, png),
+      ),
+      201,
+    );
+    assert.equal(swapped.portrait.mimeType, "image/png");
+    const cleared = data(
+      await swap("deleteOne", "coc7Portraits", fail("delete failure"), () =>
+        request("DELETE", path, owner.token),
+      ),
+    );
+    assert.equal(cleared.portrait, null);
+    assert.equal(await stored(), 2, "both pictures wait for cleanup");
+    // The next change of the card collects leftovers past the settling time.
+    await age();
+    data(await upload(path, owner.token, png), 201);
+    assert.equal(await stored(), 1, "the next change collects older leftovers");
+
     // Enrolment locks the sheet, not the picture; a keeper's approval stays valid.
     const scenario = data(
       await request("POST", "/coc7/scenarios", gm.token, {
