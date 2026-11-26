@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { Collection } from "mongodb";
 import { buildApp } from "../src/app.js";
 import { hashPassword, type UserDoc } from "../src/domain.js";
 import { statKeys } from "../src/coc7/rules.js";
@@ -116,7 +117,26 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
       Buffer.concat([png, Buffer.alloc(4 * 1024 * 1024)]),
     );
     assert.equal(tooLarge.statusCode, 413);
+    assert.equal(tooLarge.json().error.code, "COC_PORTRAIT_TOO_LARGE", "the documented code");
     assert.equal(await stored(), 1, "rejected uploads store nothing");
+
+    // A failure after the picture is stored must not leave it behind.
+    const realUpdate = Collection.prototype.findOneAndUpdate;
+    Collection.prototype.findOneAndUpdate = function (this: Collection, ...args: unknown[]) {
+      if (this.collectionName === "coc7Characters") throw new Error("injected card update failure");
+      return (realUpdate as (...a: unknown[]) => unknown).apply(this, args);
+    } as typeof realUpdate;
+    try {
+      assert.equal((await upload(path, owner.token, jpeg, "portrait.jpg")).statusCode, 500);
+    } finally {
+      Collection.prototype.findOneAndUpdate = realUpdate;
+    }
+    assert.equal(await stored(), 1, "a failed upload leaves no picture behind");
+    assert.equal(
+      data(await request("GET", "/coc7/characters/" + card.id, owner.token)).portrait.id,
+      first.portrait.id,
+      "and the card keeps its picture",
+    );
 
     // Enrolment locks the sheet, not the picture; a keeper's approval stays valid.
     const scenario = data(

@@ -16,6 +16,23 @@ const maxSide = 1600;
 // Each upload has a new portrait id, so a cached picture never goes stale. The cache belongs to one
 // session: when the token changes (sign-out, another account) it is emptied and its URLs released.
 const loaded = new Map<string, Promise<string>>();
+
+// A long roster would otherwise ask for every picture at once; a few downloads run at a time and
+// the rest wait. A finished download hands its turn straight to the next one in line.
+const parallelDownloads = 4;
+let running = 0;
+const queue: (() => void)[] = [];
+async function inTurn<T>(job: () => Promise<T>) {
+  if (running < parallelDownloads) running++;
+  else await new Promise<void>((go) => queue.push(go));
+  try {
+    return await job();
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else running--;
+  }
+}
 let loadedFor: string | null = null;
 function portraitUrl(cardId: string, portraitId: string) {
   if (getToken() !== loadedFor) {
@@ -25,14 +42,15 @@ function portraitUrl(cardId: string, portraitId: string) {
   }
   let url = loaded.get(portraitId);
   if (!url) {
-    url = fetch(`${API}/coc7/characters/${cardId}/portrait`, {
-      headers: { Authorization: `Bearer ${getToken()}` },
-    })
-      .then((r) => {
+    const token = getToken();
+    url = inTurn(() =>
+      fetch(`${API}/coc7/characters/${cardId}/portrait`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => {
         if (!r.ok) throw new Error(String(r.status));
         return r.blob();
-      })
-      .then((blob) => URL.createObjectURL(blob));
+      }),
+    ).then((blob) => URL.createObjectURL(blob));
     // A failed load is forgotten so that the next render can try again.
     url.catch(() => loaded.delete(portraitId));
     loaded.set(portraitId, url);
@@ -44,29 +62,57 @@ function portraitUrl(cardId: string, portraitId: string) {
 export function CardPortrait({
   card,
   preview,
+  hold,
 }: {
   card: Pick<Card, "id" | "portrait"> & { profile: { name: string } };
   /** A picture chosen for a card that is not saved yet. */
   preview?: string;
+  /** Show the silhouette and download nothing yet (the card is off screen). */
+  hold?: boolean;
 }) {
   const portraitId = card.portrait?.id;
   const [src, setSrc] = useState("");
   useEffect(() => {
     let live = true;
     setSrc("");
-    if (portraitId && !preview)
+    if (portraitId && !preview && !hold)
       portraitUrl(card.id, portraitId)
         .then((url) => live && setSrc(url))
         .catch(() => {});
     return () => {
       live = false;
     };
-  }, [card.id, portraitId, preview]);
+  }, [card.id, portraitId, preview, hold]);
   const shown = preview || src;
   return shown ? (
     <img src={shown} alt={`${card.profile.name || "调查员"}的立绘`} />
   ) : (
     <Portrait id={card.id} />
+  );
+}
+
+/**
+ * The photograph frame of a roster entry. Its picture is downloaded only once the entry comes near
+ * the screen, so a long roster does not fetch every full-size portrait on opening.
+ */
+export function DossierAvatar({ card }: { card: Card }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = frame.current;
+    if (near || !el) return;
+    if (typeof IntersectionObserver === "undefined") return setNear(true);
+    const watch = new IntersectionObserver(
+      (entries) => entries.some((e) => e.isIntersecting) && setNear(true),
+      { rootMargin: "300px" },
+    );
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [near]);
+  return (
+    <div className="abyss-avatar" ref={frame}>
+      <CardPortrait card={card} hold={!near} />
+    </div>
   );
 }
 
@@ -128,6 +174,8 @@ export function PortraitEditor({
   pending,
   setPending,
   changed,
+  disabled = false,
+  onBusy,
   children,
 }: {
   card: Card | null;
@@ -136,6 +184,10 @@ export function PortraitEditor({
   setPending: (image: Blob | null) => void;
   /** Receives the card with its new portrait; nothing else on it should be taken over. */
   changed: (card: Card) => void;
+  /** Set while the form saves: a picture chosen then could miss a card that is being created. */
+  disabled?: boolean;
+  /** Tells the form while a picture is being read or sent, so it does not save without it. */
+  onBusy?: (busy: boolean) => void;
   children: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -150,7 +202,9 @@ export function PortraitEditor({
     setPendingUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [pending]);
+  useEffect(() => onBusy?.(busy), [busy, onBusy]);
   const has = card ? !!card.portrait : !!pending;
+  const locked = busy || disabled;
   async function pick(file?: File) {
     if (!file) return;
     setBusy(true);
@@ -198,7 +252,7 @@ export function PortraitEditor({
             hidden
             onChange={(e) => void pick(e.target.files?.[0])}
           />
-          <button type="button" disabled={busy} onClick={() => input.current?.click()}>
+          <button type="button" disabled={locked} onClick={() => input.current?.click()}>
             <ImageUp size={16} />
             {busy ? "正在处理…" : has ? "更换立绘" : "上传立绘"}
           </button>
@@ -208,17 +262,17 @@ export function PortraitEditor({
                 <button
                   type="button"
                   className="abyss-danger"
-                  disabled={busy}
+                  disabled={locked}
                   onClick={() => void remove()}
                 >
                   确认移除
                 </button>
-                <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
+                <button type="button" disabled={locked} onClick={() => setConfirming(false)}>
                   取消
                 </button>
               </span>
             ) : (
-              <button type="button" disabled={busy} onClick={() => setConfirming(true)}>
+              <button type="button" disabled={locked} onClick={() => setConfirming(true)}>
                 <Trash2 size={16} />
                 移除立绘
               </button>

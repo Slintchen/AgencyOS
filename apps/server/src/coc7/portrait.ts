@@ -51,7 +51,13 @@ export async function registerPortraits(
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
     async (req, reply) => {
       const card = await accessibleCard(req);
-      const part = await req.file({ limits: { fileSize: portraitMaxBytes, files: 1 } });
+      // With `throwFileSizeLimit` on (the plugin default) an oversized file throws the plugin's own
+      // error, which answers REQUEST_ERROR; turned off, the file is cut short and marked
+      // `truncated`, so the documented COC_PORTRAIT_TOO_LARGE can be sent.
+      const part = await req.file({
+        limits: { fileSize: portraitMaxBytes, files: 1 },
+        throwFileSizeLimit: false,
+      });
       if (!part) throw new ApiError(400, "COC_PORTRAIT", "请选择立绘图片。");
       const buffer = await part.toBuffer();
       if (part.file.truncated)
@@ -74,19 +80,24 @@ export async function registerPortraits(
       // The picture it replaces is deleted afterwards; with two uploads at once, each deletes
       // what it replaced and the card keeps the later one.
       await portraits.insertOne(portrait);
-      const before = await cards.findOneAndUpdate(
-        { _id: card._id },
-        {
-          $set: {
-            portrait: { id: portrait._id, mimeType, size: buffer.length, updatedAt: now },
+      let before: Card | null;
+      try {
+        before = await cards.findOneAndUpdate(
+          { _id: card._id },
+          {
+            $set: {
+              portrait: { id: portrait._id, mimeType, size: buffer.length, updatedAt: now },
+            },
           },
-        },
-        { returnDocument: "before" },
-      );
-      if (!before) {
+          { returnDocument: "before" },
+        );
         // The card disappeared between the access check and the update.
-        await portraits.deleteOne({ _id: portrait._id });
-        throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
+        if (!before) throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
+      } catch (error) {
+        // Nothing names the new picture, so it goes. If this cleanup fails too, the original
+        // error is still the one reported.
+        await portraits.deleteOne({ _id: portrait._id }).catch(() => undefined);
+        throw error;
       }
       if (before.portrait) await portraits.deleteOne({ _id: before.portrait.id });
       return reply.code(201).send({ data: cardView((await cards.findOne({ _id: card._id }))!) });
