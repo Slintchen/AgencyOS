@@ -534,7 +534,7 @@ export async function registerCoc7(
         fail("COC_XLSX", "请选择 .xlsx 人物卡文件。", 400);
       const buffer = await part.toBuffer();
       // 413, the status these uploads have always answered when too large.
-      if (part.file.truncated) fail("COC_XLSX", "人物卡文件不能超过 4 MB。", 413);
+      if (part.file.truncated) fail("COC_XLSX_TOO_LARGE", "人物卡文件不能超过 4 MB。", 413);
       // Clients that can show manual-fill fields opt in; others keep the reject-on-blank behaviour.
       const allowMissing = String((req.query as Record<string, unknown>)?.allowMissing) === "true";
       const read = await readInvestigator(buffer);
@@ -997,7 +997,7 @@ export async function registerCoc7(
       .optional()
       .parse(formPresentation ?? q.presentation);
     const data = await part.toBuffer();
-    if (part.file.truncated) fail("COC_IMAGE", "图片不能超过 1 MB。", 413);
+    if (part.file.truncated) fail("COC_IMAGE_TOO_LARGE", "图片不能超过 1 MB。", 413);
     const mime = detectImage(data);
     if (!mime) fail("COC_IMAGE", "仅支持 PNG、JPEG、GIF 或 WebP 图片。", 400);
     return reply.code(201).send({

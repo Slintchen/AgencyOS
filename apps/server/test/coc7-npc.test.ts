@@ -150,7 +150,7 @@ test(
         ]),
       });
       assert.equal(bigNpc.statusCode, 413, bigNpc.body);
-      assert.equal(bigNpc.json().error.code, "COC_NPC_IMAGE");
+      assert.equal(bigNpc.json().error.code, "COC_NPC_IMAGE_TOO_LARGE");
       const npc = data(await req("POST", path + "/npcs", gm.token, preview.draft), 201);
       assert.equal((await req("GET", path + "/npcs", player.token)).statusCode, 403);
       const batch = data(await req("POST", "/coc7/generation-batches", player.token), 201);

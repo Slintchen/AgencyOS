@@ -865,7 +865,7 @@ test(
         payload: oversized("investigator.xlsx", 4 * 1024 * 1024),
       });
       assert.equal(bigSheet.statusCode, 413, bigSheet.body);
-      assert.equal(bigSheet.json().error.code, "COC_XLSX");
+      assert.equal(bigSheet.json().error.code, "COC_XLSX_TOO_LARGE");
       const preview = data(
         await app.inject({
           method: "POST",
@@ -1037,7 +1037,7 @@ test(
         payload: oversized("big.png", 1024 * 1024),
       });
       assert.equal(bigImage.statusCode, 413);
-      assert.equal(bigImage.json().error.code, "COC_IMAGE");
+      assert.equal(bigImage.json().error.code, "COC_IMAGE_TOO_LARGE");
       // A 200 response alone misses BSON Binary being converted to an empty Buffer.
       for (const token of [a.token, gm.token]) {
         const downloaded = await req("GET", image.imageUrl, token);

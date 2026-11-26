@@ -4,7 +4,8 @@
 
 ## 2026-11-27 — 上传超限错误码修复（兼容）
 
-- 上传文件超过大小上限时，改为返回契约中为该上传写明的错误码，不再返回通用的 `REQUEST_ERROR`：`POST /media` 为 `IMAGE_TOO_LARGE`，`POST /coc7/imports` 为 `COC_XLSX`，`POST /coc7/scenarios/{id}/images` 为 `COC_IMAGE`，`POST /coc7/scenarios/{id}/npcs/import-image` 为 `COC_NPC_IMAGE`。此前上传插件会在接口检查大小之前就拒绝文件。
+- 上传文件超过大小上限时，改为返回各自专用的错误码，不再返回通用的 `REQUEST_ERROR`：`POST /media` 为 `IMAGE_TOO_LARGE`；新增的错误码中，`POST /coc7/imports` 为 `COC_XLSX_TOO_LARGE`，`POST /coc7/scenarios/{id}/images` 为 `COC_IMAGE_TOO_LARGE`，`POST /coc7/scenarios/{id}/npcs/import-image` 为 `COC_NPC_IMAGE_TOO_LARGE`。此前上传插件会在接口检查大小之前就拒绝文件。
+- 三个新错误码已写入 `contracts/errors-v1.json`，状态码均为 413。`COC_XLSX`、`COC_IMAGE` 和 `COC_NPC_IMAGE` 的状态码和含义不变。不认识新错误码的客户端仍按失败处理，并显示服务端说明。
 - HTTP 状态码仍为 413，只看状态码的客户端不受影响。大小上限、接口和数据结构均不变。
 
 ## Electron 原型退役

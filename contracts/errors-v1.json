@@ -192,6 +192,11 @@
       "message": "图片不存在。"
     },
     {
+      "code": "COC_IMAGE_TOO_LARGE",
+      "status": 413,
+      "message": "图片不能超过 1 MB。"
+    },
+    {
       "code": "COC_IMPORT_EXPIRED",
       "status": 409,
       "message": "导入预览已过期，请重新上传。"
@@ -345,6 +350,11 @@
       "code": "COC_NPC_IMAGE",
       "status": 400,
       "message": "请上传 4 MB 以内的 PNG 或 JPEG 图片。"
+    },
+    {
+      "code": "COC_NPC_IMAGE_TOO_LARGE",
+      "status": 413,
+      "message": "NPC 图片不能超过 4 MB。"
     },
     {
       "code": "COC_NPC_INCOMPLETE",
@@ -565,6 +575,11 @@
       "code": "COC_XLSX_TEMPLATE",
       "status": 400,
       "message": "请使用支持列表中的人物卡模板；“人物卡”工作表超出读取范围。"
+    },
+    {
+      "code": "COC_XLSX_TOO_LARGE",
+      "status": 413,
+      "message": "人物卡文件不能超过 4 MB。"
     },
     {
       "code": "COC_XLSX_VALUE",

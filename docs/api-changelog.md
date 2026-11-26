@@ -4,7 +4,8 @@
 
 ## 2026-11-27 — Too-large upload errors (compatible)
 
-- Uploads over their size limit now answer the error code the contract documents for that upload instead of the generic `REQUEST_ERROR`: `IMAGE_TOO_LARGE` for `POST /media`, `COC_XLSX` for `POST /coc7/imports`, `COC_IMAGE` for `POST /coc7/scenarios/{id}/images` and `COC_NPC_IMAGE` for `POST /coc7/scenarios/{id}/npcs/import-image`. The upload plugin used to reject the file before the route could check its size.
+- Uploads over their size limit now answer an error code of their own instead of the generic `REQUEST_ERROR`: `IMAGE_TOO_LARGE` for `POST /media`, and the new codes `COC_XLSX_TOO_LARGE` for `POST /coc7/imports`, `COC_IMAGE_TOO_LARGE` for `POST /coc7/scenarios/{id}/images` and `COC_NPC_IMAGE_TOO_LARGE` for `POST /coc7/scenarios/{id}/npcs/import-image`. The upload plugin used to reject the file before the route could check its size.
+- The three new codes are listed in `contracts/errors-v1.json` with status 413. `COC_XLSX`, `COC_IMAGE` and `COC_NPC_IMAGE` keep their existing statuses and meanings. Clients that don't know a new code still treat it as a failure and show the server's message.
 - The HTTP status stays 413, so clients that only look at the status are unaffected. Size limits, endpoints and schemas are unchanged.
 
 ## Electron prototype retirement
