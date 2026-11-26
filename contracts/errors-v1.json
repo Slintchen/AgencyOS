@@ -422,6 +422,11 @@
       "message": "这名调查员还没有立绘。"
     },
     {
+      "code": "COC_PORTRAIT_RETRY",
+      "status": 409,
+      "message": "立绘上传耗时过长，请重新上传。"
+    },
+    {
       "code": "COC_PORTRAIT_TOO_LARGE",
       "status": 413,
       "message": "立绘不能超过 4 MB。"

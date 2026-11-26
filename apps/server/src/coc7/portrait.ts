@@ -18,10 +18,11 @@ export const portraitMaxBytes = 4 * 1024 * 1024;
 const updateTimeoutMs = 30 * 1000;
 
 /**
- * How long a stored picture may wait for its card to name it before cleanup may remove it. An
- * upload stores the picture first and points the card at it afterwards; when that update's outcome
- * is unknown, it can land late. This is far beyond `updateTimeoutMs`, so a picture still unnamed
- * after it belongs to an update that has certainly ended without naming it.
+ * How long after its last claim a picture no card names may be removed. An upload claims its
+ * picture right before pointing the card at it, and cleanup deletes only pictures whose claim is
+ * older than this, checked inside the delete itself, so a claim and a delete cannot both
+ * succeed. The time is far beyond `updateTimeoutMs`: a picture still unnamed after it belongs to
+ * an update that has ended without naming it.
  */
 export const settleMs = 10 * 60 * 1000;
 
@@ -37,6 +38,8 @@ type PortraitDoc = {
   size: number;
   data: Binary;
   createdAt: Date;
+  /** When an upload last claimed the picture for its card; see `settleMs`. */
+  claimedAt: Date;
 };
 
 /**
@@ -75,7 +78,7 @@ export async function registerPortraits(
       const current = await cards.findOne({ _id: cardId }, { projection: { portrait: 1 } });
       await portraits.deleteMany({
         cardId,
-        createdAt: { $lt: new Date(Date.now() - settleMs) },
+        claimedAt: { $lt: new Date(Date.now() - settleMs) },
         ...(current?.portrait ? { _id: { $ne: current.portrait.id } } : {}),
       });
     } catch (error) {
@@ -95,11 +98,14 @@ export async function registerPortraits(
           .map((c) => c.portrait?.id)
           .filter((id) => id !== undefined),
       );
+      const cutoff = new Date(Date.now() - settleMs);
       const stale = await portraits
-        .find({ createdAt: { $lt: new Date(Date.now() - settleMs) } }, { projection: { _id: 1 } })
+        .find({ claimedAt: { $lt: cutoff } }, { projection: { _id: 1 } })
         .toArray();
       const orphans = stale.map((p) => p._id).filter((id) => !named.has(id));
-      if (orphans.length) await portraits.deleteMany({ _id: { $in: orphans } });
+      // The claim is checked again in the delete: a picture claimed since it was listed stays.
+      if (orphans.length)
+        await portraits.deleteMany({ _id: { $in: orphans }, claimedAt: { $lt: cutoff } });
     } catch (error) {
       app.log.warn({ err: error }, "portrait cleanup failed; the next sweep retries it");
     }
@@ -141,20 +147,32 @@ export async function registerPortraits(
         size: buffer.length,
         data: new Binary(buffer),
         createdAt: now,
+        claimedAt: now,
       };
       // Store the picture before pointing the card at it, so the card never names a missing image.
-      // If the insert's outcome is unknown, an unnamed picture may remain; `recycle` collects it.
+      // If the insert's outcome is unknown, an unnamed picture may remain; cleanup collects it.
       await portraits.insertOne(portrait);
+      // Claim it again right before naming it. The insert's reply may have taken longer than
+      // `settleMs`, and cleanup may already have removed the picture; then this claim finds
+      // nothing and the card is left alone. Otherwise cleanup cannot remove it for `settleMs`.
+      const claim = await portraits.updateOne(
+        { _id: portrait._id },
+        { $set: { claimedAt: new Date() } },
+      );
+      if (claim.matchedCount === 0)
+        throw new ApiError(409, "COC_PORTRAIT_RETRY", "立绘上传耗时过长，请重新上传。");
       const named = { id: portrait._id, mimeType, size: buffer.length, updatedAt: now };
       let updated: Card | null;
       let replaced: string | undefined;
+      let previous: Card["portrait"];
       try {
         const before = await cards.findOneAndUpdate(
           { _id: card._id },
           { $set: { portrait: named } },
           { returnDocument: "before", maxTimeMS: updateTimeoutMs },
         );
-        replaced = before?.portrait?.id;
+        previous = before?.portrait;
+        replaced = previous?.id;
         updated = before && { ...before, portrait: named };
       } catch (error) {
         // An error does not say whether the update happened, or whether it still will: a write
@@ -172,6 +190,21 @@ export async function registerPortraits(
         // ever name this picture.
         await portraits.deleteOne({ _id: portrait._id }).catch(() => undefined);
         throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
+      }
+      // Only an update held up for longer than `settleMs` after the claim could find its picture
+      // removed. Then the card goes back to the picture it had (kept, as nothing was recycled
+      // yet), and only if it still names the lost one. A failed check counts as present.
+      const present = await portraits
+        .countDocuments({ _id: portrait._id }, { limit: 1 })
+        .catch(() => 1);
+      if (!present) {
+        await cards
+          .updateOne(
+            { _id: card._id, "portrait.id": portrait._id },
+            previous ? { $set: { portrait: previous } } : { $unset: { portrait: "" } },
+          )
+          .catch(() => undefined);
+        throw new ApiError(409, "COC_PORTRAIT_RETRY", "立绘上传耗时过长，请重新上传。");
       }
       await recycle(card._id, replaced, req.log);
       return reply.code(201).send({ data: cardView(updated) });

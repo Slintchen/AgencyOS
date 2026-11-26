@@ -140,7 +140,7 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     );
 
     // Replaces one method of one collection for the length of `run`.
-    type Method = "findOneAndUpdate" | "findOne" | "deleteOne";
+    type Method = "findOneAndUpdate" | "findOne" | "deleteOne" | "insertOne";
     type Real = (...args: unknown[]) => unknown;
     const swap = async <T>(
       method: Method,
@@ -166,7 +166,17 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     const age = () =>
       db
         .collection("coc7Portraits")
-        .updateMany({ cardId: card.id }, { $set: { createdAt: new Date(Date.now() - 3600000) } });
+        .updateMany({ cardId: card.id }, { $set: { claimedAt: new Date(Date.now() - 3600000) } });
+    // Runs the cleanup a starting server does.
+    const sweepNow = async () => {
+      const other = await buildApp({
+        mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
+        dbName,
+        logger: false,
+      });
+      await other.app.ready();
+      await other.app.close();
+    };
 
     // The card update is written but its reply is lost: the upload took effect, so it succeeds and
     // the picture the card names stays readable. The replaced picture waits for cleanup.
@@ -237,6 +247,43 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     assert.deepEqual(lateImage.rawPayload, png);
     assert.equal(await stored(), 2);
 
+    // The insert's reply arrives only after cleanup has run past the settling time: cleanup
+    // removed the picture, so the upload's claim finds nothing and the card is left alone.
+    const shownBefore = (await request("GET", path, owner.token)).rawPayload;
+    const slowInsert = await swap(
+      "insertOne",
+      "coc7Portraits",
+      async (real, self, args) => {
+        const result = await real.apply(self, args);
+        await age();
+        await sweepNow();
+        return result;
+      },
+      () => upload(path, owner.token, jpeg, "portrait.jpg"),
+    );
+    assert.equal(slowInsert.statusCode, 409);
+    assert.equal(slowInsert.json().error.code, "COC_PORTRAIT_RETRY");
+    assert.deepEqual((await request("GET", path, owner.token)).rawPayload, shownBefore);
+
+    // The card update is held up past the settling time after the claim and cleanup removes the
+    // picture first: the card goes back to its previous picture instead of naming a missing one.
+    const slowUpdate = await swap(
+      "findOneAndUpdate",
+      "coc7Characters",
+      async (real, self, args) => {
+        await age();
+        await sweepNow();
+        return real.apply(self, args);
+      },
+      () => upload(path, owner.token, jpeg, "portrait.jpg"),
+    );
+    assert.equal(slowUpdate.statusCode, 409);
+    assert.equal(slowUpdate.json().error.code, "COC_PORTRAIT_RETRY");
+    const shownAfter = await request("GET", path, owner.token);
+    assert.equal(shownAfter.statusCode, 200, "the card never names a missing picture");
+    assert.deepEqual(shownAfter.rawPayload, shownBefore);
+    assert.equal(await stored(), 1, "only the named picture is left");
+
     // The change takes effect but deleting the old picture fails: still a success.
     const swapped = data(
       await swap("deleteOne", "coc7Portraits", fail("delete failure"), () =>
@@ -251,7 +298,7 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
       ),
     );
     assert.equal(cleared.portrait, null);
-    assert.equal(await stored(), 3, "the unnamed pictures wait for cleanup");
+    assert.equal(await stored(), 2, "the unnamed picture waits for cleanup");
     // The next change of the card collects leftovers past the settling time.
     await age();
     data(await upload(path, owner.token, png), 201);

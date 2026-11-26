@@ -11,7 +11,7 @@
 - 新能力 `coc7.portrait-v1`。`POST /coc7/characters/{id}/portrait` 上传或更换人物卡立绘（multipart `file`，最大 4 MB，按文件签名识别 PNG、JPEG、WebP、GIF），返回 `201` 和人物卡；同一路径 `DELETE` 移除立绘并返回人物卡；`GET` 返回图片字节，媒体类型为图片本身，`Cache-Control: private, no-store`，没有立绘时返回 `404 COC_PORTRAIT_NOT_FOUND`。
 - `CocCharacter` 新增必有、可为 null 的 `portrait`（{id, mimeType, size, updatedAt}）。每次上传都会得到新的 `id`，客户端可以按它缓存图片。离线快照只带这个引用，不含图片。
 - 立绘权限与人物卡相同：只有本人和 GM 能读取或修改。更换立绘不改变人物卡 `version`，守密人已通过的审核继续有效；人物卡报名剧本期间也可以更换。
-- 新错误码：`COC_PORTRAIT`（未选择文件或不是支持的图片）、`COC_PORTRAIT_TOO_LARGE`（413）。旧客户端可忽略新字段和新接口。
+- 新错误码：`COC_PORTRAIT`（未选择文件或不是支持的图片）、`COC_PORTRAIT_TOO_LARGE`（413）、`COC_PORTRAIT_RETRY`（409：上传耗时过长，图片在角色卡引用之前已被清理；角色卡保留原来的立绘，重新上传即可）。旧客户端可忽略新字段和新接口。
 - Web：调查员档案页的相框显示立绘，可上传、更换和移除；超过 1.5 MB 或 1600 像素的照片会先在浏览器中缩小。新建调查员可以在保存前先选立绘。档案列表显示立绘，没有立绘的人物卡仍显示原来的剪影。
 
 ## 1.4.0 — 2026-11-20 — 新邮件与公告通知（兼容新增）
