@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { ImageUp, Trash2 } from "lucide-react";
+import { API, ApiError, api, getToken } from "../api";
+import { Portrait } from "./ornaments";
+import { CocError } from "./shared";
+import type { Card } from "./types";
+
+/** The server limit for `POST /coc7/characters/{id}/portrait` (`x-max-file-bytes` in the contract). */
+const maxBytes = 4 * 1024 * 1024;
+/** Photos larger than this, or wider or taller than `maxSide`, are scaled down before upload. */
+const shrinkAbove = 1.5 * 1024 * 1024;
+const maxSide = 1600;
+
+// The image needs the bearer header, so it is fetched once per portrait and kept as an object URL.
+// Each upload has a new portrait id, so a cached picture never goes stale. The cache belongs to one
+// session: when the token changes (sign-out, another account) it is emptied and its URLs released.
+const loaded = new Map<string, Promise<string>>();
+let loadedFor: string | null = null;
+function portraitUrl(cardId: string, portraitId: string) {
+  if (getToken() !== loadedFor) {
+    for (const url of loaded.values()) url.then(URL.revokeObjectURL, () => {});
+    loaded.clear();
+    loadedFor = getToken();
+  }
+  let url = loaded.get(portraitId);
+  if (!url) {
+    url = fetch(`${API}/coc7/characters/${cardId}/portrait`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.blob();
+      })
+      .then((blob) => URL.createObjectURL(blob));
+    // A failed load is forgotten so that the next render can try again.
+    url.catch(() => loaded.delete(portraitId));
+    loaded.set(portraitId, url);
+  }
+  return url;
+}
+
+/** The investigator's own picture, or the drawn silhouette when there is none or it cannot load. */
+export function CardPortrait({
+  card,
+  preview,
+}: {
+  card: Pick<Card, "id" | "portrait"> & { profile: { name: string } };
+  /** A picture chosen for a card that is not saved yet. */
+  preview?: string;
+}) {
+  const portraitId = card.portrait?.id;
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    let live = true;
+    setSrc("");
+    if (portraitId && !preview)
+      portraitUrl(card.id, portraitId)
+        .then((url) => live && setSrc(url))
+        .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [card.id, portraitId, preview]);
+  const shown = preview || src;
+  return shown ? (
+    <img src={shown} alt={`${card.profile.name || "调查员"}的立绘`} />
+  ) : (
+    <Portrait id={card.id} />
+  );
+}
+
+/** Reads the chosen file, scaling large photos down so they upload quickly and fit the limit. */
+export async function preparePortrait(file: File): Promise<Blob> {
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type))
+    throw new Error("立绘只支持 PNG、JPEG、WebP 和 GIF 图片。");
+  // Shrinking a GIF would drop its animation, so it is only checked against the limit.
+  if (file.type === "image/gif") {
+    if (file.size > maxBytes) throw new Error("GIF 立绘不能超过 4 MB。");
+    return file;
+  }
+  let image: ImageBitmap;
+  try {
+    image = await createImageBitmap(file);
+  } catch {
+    throw new Error("无法读取这张图片，请换一张试试。");
+  }
+  const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+  if (file.size <= shrinkAbove && scale === 1) {
+    image.close();
+    return file;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.88));
+  if (!blob || blob.size > maxBytes) throw new Error("图片太大，请换一张小于 4 MB 的图片。");
+  return blob;
+}
+
+export async function uploadPortrait(cardId: string, image: Blob) {
+  const body = new FormData();
+  body.append("file", image, "portrait");
+  try {
+    return await api<Card>(`/coc7/characters/${cardId}/portrait`, { method: "POST", body });
+  } catch (e) {
+    // A proxy may refuse a large body before the server can explain why.
+    if (e instanceof ApiError && e.status === 413)
+      throw new Error("立绘不能超过 4 MB。", { cause: e });
+    throw e;
+  }
+}
+
+export function removePortrait(cardId: string) {
+  return api<Card>(`/coc7/characters/${cardId}/portrait`, { method: "DELETE" });
+}
+
+/**
+ * The photograph on the editing page. A saved card uploads at once; for a new card the picture
+ * waits in `pending` until the card exists. It sits outside the sheet form, so it can still be
+ * changed while the card is enrolled. `children` is the title shown beside the photograph.
+ */
+export function PortraitEditor({
+  card,
+  name,
+  pending,
+  setPending,
+  changed,
+  children,
+}: {
+  card: Card | null;
+  name: string;
+  pending: Blob | null;
+  setPending: (image: Blob | null) => void;
+  /** Receives the card with its new portrait; nothing else on it should be taken over. */
+  changed: (card: Card) => void;
+  children: ReactNode;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [standIn] = useState(() => crypto.randomUUID()),
+    [busy, setBusy] = useState(false),
+    [confirming, setConfirming] = useState(false),
+    [error, setError] = useState(""),
+    [pendingUrl, setPendingUrl] = useState("");
+  useEffect(() => {
+    if (!pending) return setPendingUrl("");
+    const url = URL.createObjectURL(pending);
+    setPendingUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pending]);
+  const has = card ? !!card.portrait : !!pending;
+  async function pick(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    setConfirming(false);
+    try {
+      const image = await preparePortrait(file);
+      if (card) changed(await uploadPortrait(card.id, image));
+      else setPending(image);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  async function remove() {
+    setError("");
+    setConfirming(false);
+    if (!card) return setPending(null);
+    setBusy(true);
+    try {
+      changed(await removePortrait(card.id));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="abyss-dossier-head">
+      <div className="abyss-avatar">
+        <CardPortrait
+          card={card ?? { id: standIn, portrait: null, profile: { name } }}
+          preview={card ? undefined : pendingUrl}
+        />
+      </div>
+      <div>
+        {children}
+        <div className="abyss-portrait-actions">
+          <input
+            ref={input}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            hidden
+            onChange={(e) => void pick(e.target.files?.[0])}
+          />
+          <button type="button" disabled={busy} onClick={() => input.current?.click()}>
+            <ImageUp size={16} />
+            {busy ? "正在处理…" : has ? "更换立绘" : "上传立绘"}
+          </button>
+          {has &&
+            (confirming ? (
+              <span className="abyss-portrait-confirm">
+                <button
+                  type="button"
+                  className="abyss-danger"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
+                  确认移除
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
+                  取消
+                </button>
+              </span>
+            ) : (
+              <button type="button" disabled={busy} onClick={() => setConfirming(true)}>
+                <Trash2 size={16} />
+                移除立绘
+              </button>
+            ))}
+          <span className="abyss-portrait-hint">
+            {card ? "PNG、JPEG、WebP 或 GIF，最大 4 MB，大图会自动缩小。" : "保存档案时一并上传。"}
+          </span>
+        </div>
+        <CocError error={error} />
+      </div>
+    </div>
+  );
+}

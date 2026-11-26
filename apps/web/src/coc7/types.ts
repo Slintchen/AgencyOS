@@ -106,6 +106,8 @@ export type Card = {
   initialLuck: number;
   generationRule?: string | null;
   growth?: Record<string, number>;
+  /** Absent from servers older than contract 1.5.0. */
+  portrait?: { id: string; mimeType: string; size: number; updatedAt: string } | null;
   importAudit?: ImportAudit;
   /** 职业名称, or the occupation template's name when that is empty (server-computed). */
   occupationDisplay?: string;

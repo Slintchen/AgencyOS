@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { buildApp } from "../src/app.js";
+import { hashPassword, type UserDoc } from "../src/domain.js";
+import { statKeys } from "../src/coc7/rules.js";
+
+const png = Buffer.concat([
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  Buffer.from("portrait-test-png"),
+]);
+const jpeg = Buffer.concat([Buffer.from([255, 216, 255, 224]), Buffer.from("portrait-test-jpeg")]);
+
+test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡版本", { timeout: 120000 }, async () => {
+  const dbName = "triangle_coc_portrait_test_" + randomUUID().replaceAll("-", "");
+  const { app, db } = await buildApp({
+    mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
+    dbName,
+    logger: false,
+  });
+  const request = (method: string, path: string, token?: string, payload?: unknown) =>
+    app.inject({
+      method: method as any,
+      url: "/api/v1" + path,
+      headers: token ? { authorization: "Bearer " + token } : {},
+      ...(payload === undefined ? {} : { payload }),
+    });
+  const data = (r: any, status = 200) => {
+    assert.equal(r.statusCode, status, r.body);
+    return r.json().data;
+  };
+  const boundary = "----CocPortraitBoundary";
+  const upload = (path: string, token: string, file: Buffer, name = "portrait.png") =>
+    app.inject({
+      method: "POST",
+      url: "/api/v1" + path,
+      headers: {
+        authorization: "Bearer " + token,
+        "content-type": "multipart/form-data; boundary=" + boundary,
+      },
+      payload: Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+        ),
+        file,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]),
+    });
+  const password = "Coc-portrait-test-5821!";
+  try {
+    const players: any[] = [];
+    for (const name of ["立绘甲", "立绘乙"])
+      players.push(
+        data(
+          await request("POST", "/auth/register", undefined, {
+            email: randomUUID() + "@portrait.test",
+            displayName: name,
+            password,
+          }),
+          201,
+        ),
+      );
+    await db.collection<UserDoc>("users").insertOne({
+      _id: randomUUID(),
+      email: "keeper@portrait.test",
+      displayName: "keeper",
+      role: "gm",
+      passwordHash: await hashPassword(password),
+      createdAt: new Date(),
+    });
+    const gm = data(
+      await request("POST", "/auth/login", undefined, {
+        email: "keeper@portrait.test",
+        password,
+      }),
+    );
+    const [owner, stranger] = players;
+    const batch = data(await request("POST", "/coc7/generation-batches", owner.token), 201);
+    let card = data(
+      await request("POST", "/coc7/characters", owner.token, {
+        batchId: batch.id,
+        method: "point_buy",
+        stats: Object.fromEntries(statKeys.map((k) => [k, 50])),
+        profile: { name: "有照片的人", age: 25, occupationId: "occ-2" },
+      }),
+      201,
+    );
+    const path = "/coc7/characters/" + card.id + "/portrait";
+    const stored = () => db.collection("coc7Portraits").countDocuments({ cardId: card.id });
+    assert.equal(card.portrait, null);
+    assert.equal((await request("GET", path, owner.token)).statusCode, 404);
+
+    const first = data(await upload(path, owner.token, png), 201);
+    assert.equal(first.portrait.mimeType, "image/png");
+    assert.equal(first.portrait.size, png.length);
+    assert.equal(first.version, card.version, "a portrait leaves the card version alone");
+    const image = await request("GET", path, owner.token);
+    assert.equal(image.statusCode, 200);
+    assert.equal(image.headers["content-type"], "image/png");
+    assert.equal(image.headers["cache-control"], "private, no-store");
+    assert.deepEqual(image.rawPayload, png);
+    assert.equal((await request("GET", path, gm.token)).statusCode, 200);
+    assert.equal((await request("GET", path, stranger.token)).statusCode, 404);
+    assert.equal((await request("GET", path)).statusCode, 401);
+    assert.equal((await upload(path, stranger.token, png)).statusCode, 404);
+    assert.equal((await request("DELETE", path, stranger.token)).statusCode, 404);
+    const listed = data(await request("GET", "/coc7/characters", owner.token));
+    assert.equal(listed.find((c: any) => c.id === card.id).portrait.id, first.portrait.id);
+
+    const notImage = await upload(path, owner.token, Buffer.from("not an image"), "a.txt");
+    assert.equal(notImage.statusCode, 400);
+    assert.equal(notImage.json().error.code, "COC_PORTRAIT");
+    const tooLarge = await upload(
+      path,
+      owner.token,
+      Buffer.concat([png, Buffer.alloc(4 * 1024 * 1024)]),
+    );
+    assert.equal(tooLarge.statusCode, 413);
+    assert.equal(await stored(), 1, "rejected uploads store nothing");
+
+    // Enrolment locks the sheet, not the picture; a keeper's approval stays valid.
+    const scenario = data(
+      await request("POST", "/coc7/scenarios", gm.token, {
+        title: "合影",
+        capacity: 2,
+        pointBuy: true,
+        pointCap: 400,
+      }),
+      201,
+    );
+    data(
+      await request("POST", "/coc7/scenarios/" + scenario.id + "/join", owner.token, {
+        characterId: card.id,
+      }),
+    );
+    card = data(await request("GET", "/coc7/characters/" + card.id, owner.token));
+    assert.equal(card.editAccess.enrolled, true);
+    const second = data(await upload(path, owner.token, jpeg, "portrait.jpg"), 201);
+    assert.notEqual(second.portrait.id, first.portrait.id);
+    assert.equal(second.version, card.version);
+    assert.equal(await stored(), 1, "the replaced picture is deleted");
+    assert.equal((await request("GET", path, owner.token)).headers["content-type"], "image/jpeg");
+
+    const byGm = data(await upload(path, gm.token, png), 201);
+    assert.equal(byGm.portrait.mimeType, "image/png");
+    const removed = data(await request("DELETE", path, owner.token));
+    assert.equal(removed.portrait, null);
+    assert.equal(removed.version, card.version);
+    assert.equal(await stored(), 0);
+    assert.equal((await request("GET", path, owner.token)).statusCode, 404);
+    data(await request("DELETE", path, owner.token), 200);
+  } finally {
+    await db.dropDatabase();
+    await app.close();
+  }
+});

@@ -6,6 +6,14 @@
 
 The API no longer automatically allows the Electron-specific browser origin `agency://app`. Web calls the same origin, and the standalone WinUI client uses the public HTTP and Socket.IO contracts.
 
+## 1.5.0 — 2026-11-26 — CoC7 investigator portraits (additive)
+
+- New capability `coc7.portrait-v1`. `POST /coc7/characters/{id}/portrait` uploads or replaces a card's portrait (multipart `file`, at most 4 MB, PNG, JPEG, WebP or GIF checked by signature) and returns the card with `201`. `DELETE` on the same path removes it and returns the card. `GET` returns the image bytes with their own media type and `Cache-Control: private, no-store`, or `404 COC_PORTRAIT_NOT_FOUND` when there is none.
+- `CocCharacter` gains a required, nullable `portrait` ({id, mimeType, size, updatedAt}). Each upload gets a new `id`, so clients can cache the image by it. Offline snapshots carry this reference but not the image.
+- The portrait follows the card's access: only its owner and GMs can read or change it. Changing it does not change the card `version`, so a keeper's approval of the sheet stays valid, and it is allowed while the card is enrolled in a scenario.
+- New errors: `COC_PORTRAIT` (no file, or not a supported image), `COC_PORTRAIT_TOO_LARGE` (413). Older clients can ignore the field and routes.
+- Web: the investigator page shows the portrait in the photo frame, with buttons to upload, change and remove it; photos larger than 1.5 MB or 1600 px are scaled down in the browser first. A new card can choose a portrait before it is saved. The dossier list shows the portraits; cards without one keep the drawn silhouette.
+
 ## 1.4.0 — 2026-11-20 — Mail and announcement notifications (additive)
 
 - New capability `notifications.feed-v1`. Each new mail creates one notification per recipient, and each new announcement one per user who had an account when it was published. The sender or author is never notified. Replaying a send or publish with the same operationId does not create duplicates.

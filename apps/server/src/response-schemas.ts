@@ -383,6 +383,14 @@ export const responseSchemas: Record<string, Schema> = {
       method: en("random", "point_buy"),
       provenance: en("server_random", "manual", "xlsx_self_declared"),
       occupationDisplay: str,
+      portrait: nullable(
+        obj({ id: uuid, mimeType: str, size: int, updatedAt: date }, [
+          "id",
+          "mimeType",
+          "size",
+          "updatedAt",
+        ]),
+      ),
       importAudit: ref("ImportAudit"),
       generationRule: nullable(str),
       initialLuck: int,
@@ -447,6 +455,7 @@ export const responseSchemas: Record<string, Schema> = {
       "editAccess",
       "assets",
       "weapons",
+      "portrait",
     ],
   ),
   GenerationBatch: obj(

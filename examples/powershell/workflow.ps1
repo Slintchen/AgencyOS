@@ -59,8 +59,16 @@ try{
   $s='/coc7/scenarios/'+$scenario.id
   $null=Invoke-AgencyRequest $player POST "$s/join" @{characterId=$card.id}
   $null=Invoke-AgencyRequest $gm POST "$s/reviews/$playerId" @{characterId=$card.id;cardVersion=$card.version;decision='approved'}
+  # A portrait changed after approval must not invalidate the review: the start below needs it.
+  $png=[byte[]](@(137,80,78,71,13,10,26,10)+[Text.Encoding]::ASCII.GetBytes('independent-client-portrait'))
+  $pictured=Send-AgencyFile $player "/coc7/characters/$($card.id)/portrait" $png 'portrait.png'
+  Assert-Agency ($pictured.portrait.mimeType -eq 'image/png' -and $pictured.version -eq $card.version) 'Portrait upload changed the card version'
+  $bytes=Invoke-AgencyRequest $gm GET "/coc7/characters/$($card.id)/portrait" -AsBytes
+  Assert-Agency ([Convert]::ToBase64String($bytes) -eq [Convert]::ToBase64String($png)) 'Portrait bytes differ'
   $null=Invoke-AgencyRequest $gm POST "$s/start" @{}
-  $checks.Add('coc7: server random batch, character/custom weapon, join, current-card review and start')
+  $cleared=Invoke-AgencyRequest $player DELETE "/coc7/characters/$($card.id)/portrait"
+  Assert-Agency ($null -eq $cleared.portrait) 'Portrait not removed'
+  $checks.Add('coc7: server random batch, character/custom weapon, portrait upload/read/remove, join, current-card review and start')
   $message=Invoke-AgencyRequest $player POST "$s/messages" @{content='调查员的独立客户端消息'}
   $history=Invoke-AgencyRequest $gm GET "$s/messages"
   Assert-Agency ($message.id -in $history.items.id) 'CoC chat missing'

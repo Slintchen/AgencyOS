@@ -23,6 +23,8 @@ export const cardView = (c: Card) => {
     id: _id,
     ...Object.fromEntries(Object.entries(publicFields).filter(([key]) => !key.startsWith("_"))),
     profile,
+    // Always present, null without a picture, so clients need not tell "none" from "old server".
+    portrait: c.portrait ?? null,
     occupationDisplay: occupationDisplay(profile),
     editAccess: {
       enrolled: !!enrollmentLocks?.length || !!editLocks?.length,
