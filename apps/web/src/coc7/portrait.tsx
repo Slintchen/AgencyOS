@@ -127,23 +127,25 @@ export function CardPortrait({
 }
 
 /**
- * The photograph frame of a roster entry. Its picture is downloaded only once the entry comes near
- * the screen, so a long roster does not fetch every full-size portrait on opening.
+ * The photograph frame of a roster entry. Its picture is held only while the entry is on or near
+ * the screen: a long roster neither fetches every full-size portrait on opening nor keeps them
+ * all after scrolling past. A picture that leaves the screen goes back to the cache, which keeps
+ * only the most recent few.
  */
 export function DossierAvatar({ card }: { card: Card }) {
   const frame = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
     const el = frame.current;
-    if (near || !el) return;
+    if (!el) return;
     if (typeof IntersectionObserver === "undefined") return setNear(true);
     const watch = new IntersectionObserver(
-      (entries) => entries.some((e) => e.isIntersecting) && setNear(true),
+      (entries) => setNear(entries[entries.length - 1].isIntersecting),
       { rootMargin: "300px" },
     );
     watch.observe(el);
     return () => watch.disconnect();
-  }, [near]);
+  }, []);
   return (
     <div className="abyss-avatar" ref={frame}>
       <CardPortrait card={card} hold={!near} />

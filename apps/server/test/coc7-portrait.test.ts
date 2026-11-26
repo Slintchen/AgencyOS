@@ -120,7 +120,8 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     assert.equal(tooLarge.json().error.code, "COC_PORTRAIT_TOO_LARGE", "the documented code");
     assert.equal(await stored(), 1, "rejected uploads store nothing");
 
-    // A failure after the picture is stored must not leave it behind.
+    // The card update fails. Its outcome cannot be known, so the stored picture is kept for
+    // cleanup instead of being deleted, and the card keeps its picture.
     const realUpdate = Collection.prototype.findOneAndUpdate;
     Collection.prototype.findOneAndUpdate = function (this: Collection, ...args: unknown[]) {
       if (this.collectionName === "coc7Characters") throw new Error("injected card update failure");
@@ -131,7 +132,7 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     } finally {
       Collection.prototype.findOneAndUpdate = realUpdate;
     }
-    assert.equal(await stored(), 1, "a failed upload leaves no picture behind");
+    assert.equal(await stored(), 2, "the unconfirmed picture is kept for cleanup");
     assert.equal(
       data(await request("GET", "/coc7/characters/" + card.id, owner.token)).portrait.id,
       first.portrait.id,
@@ -183,7 +184,7 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     );
     assert.equal(confirmed.portrait.mimeType, "image/jpeg");
     assert.deepEqual((await request("GET", path, owner.token)).rawPayload, jpeg);
-    assert.equal(await stored(), 2, "the replaced picture waits for cleanup");
+    assert.equal(await stored(), 3, "the replaced picture waits for cleanup");
 
     // Neither the update nor the re-read answers: the new picture may be in use, so it stays.
     let updateTried = false;
@@ -203,7 +204,7 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
         ),
     );
     assert.equal(unknown.statusCode, 500);
-    assert.equal(await stored(), 3, "an unconfirmed picture is kept");
+    assert.equal(await stored(), 4, "an unconfirmed picture is kept");
 
     // Past the settling time, start-up cleanup removes every picture the card does not name.
     await age();
@@ -216,6 +217,25 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     await restarted.app.close();
     assert.equal(await stored(), 1, "start-up cleanup keeps only the named picture");
     assert.deepEqual((await request("GET", path, owner.token)).rawPayload, jpeg);
+
+    // The update reports an error, and the write lands only after the upload has answered. The
+    // picture was kept, so the card's new picture is readable once the write arrives.
+    let landed: Promise<unknown> = Promise.resolve();
+    const late = await swap(
+      "findOneAndUpdate",
+      "coc7Characters",
+      (real, self, args) => {
+        landed = new Promise((done) => setTimeout(done, 300)).then(() => real.apply(self, args));
+        throw new Error("injected connection loss");
+      },
+      () => upload(path, owner.token, png),
+    );
+    assert.equal(late.statusCode, 500);
+    await landed;
+    const lateImage = await request("GET", path, owner.token);
+    assert.equal(lateImage.statusCode, 200, "the late write names a picture that still exists");
+    assert.deepEqual(lateImage.rawPayload, png);
+    assert.equal(await stored(), 2);
 
     // The change takes effect but deleting the old picture fails: still a success.
     const swapped = data(
@@ -231,7 +251,7 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
       ),
     );
     assert.equal(cleared.portrait, null);
-    assert.equal(await stored(), 2, "both pictures wait for cleanup");
+    assert.equal(await stored(), 3, "the unnamed pictures wait for cleanup");
     // The next change of the card collects leftovers past the settling time.
     await age();
     data(await upload(path, owner.token, png), 201);

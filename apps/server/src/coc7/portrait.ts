@@ -12,10 +12,21 @@ import type { Card } from "./api.js";
 export const portraitMaxBytes = 4 * 1024 * 1024;
 
 /**
+ * The longest the database may spend on the update that points a card at a new picture. A write
+ * whose reply was lost may still be applied later, but not after this.
+ */
+const updateTimeoutMs = 30 * 1000;
+
+/**
  * How long a stored picture may wait for its card to name it before cleanup may remove it. An
- * upload stores the picture first and points the card at it a moment later.
+ * upload stores the picture first and points the card at it afterwards; when that update's outcome
+ * is unknown, it can land late. This is far beyond `updateTimeoutMs`, so a picture still unnamed
+ * after it belongs to an update that has certainly ended without naming it.
  */
 export const settleMs = 10 * 60 * 1000;
+
+/** How often cleanup looks at every card, for cards that never change again. */
+const sweepEveryMs = 60 * 60 * 1000;
 
 type PortraitDoc = {
   _id: string;
@@ -72,8 +83,8 @@ export async function registerPortraits(
     }
   }
 
-  // Leftovers of cards that never change again are collected once at start-up.
-  app.addHook("onReady", async () => {
+  // Leftovers of cards that never change again are collected at start-up and then every hour.
+  async function sweep() {
     try {
       const named = new Set(
         (
@@ -90,9 +101,16 @@ export async function registerPortraits(
       const orphans = stale.map((p) => p._id).filter((id) => !named.has(id));
       if (orphans.length) await portraits.deleteMany({ _id: { $in: orphans } });
     } catch (error) {
-      app.log.warn({ err: error }, "portrait start-up cleanup failed");
+      app.log.warn({ err: error }, "portrait cleanup failed; the next sweep retries it");
     }
+  }
+  let sweeper: NodeJS.Timeout | undefined;
+  app.addHook("onReady", async () => {
+    await sweep();
+    sweeper = setInterval(() => void sweep(), sweepEveryMs);
+    sweeper.unref();
   });
+  app.addHook("onClose", async () => clearInterval(sweeper));
 
   app.post(
     "/api/v1/coc7/characters/:id/portrait",
@@ -134,25 +152,24 @@ export async function registerPortraits(
         const before = await cards.findOneAndUpdate(
           { _id: card._id },
           { $set: { portrait: named } },
-          { returnDocument: "before" },
+          { returnDocument: "before", maxTimeMS: updateTimeoutMs },
         );
         replaced = before?.portrait?.id;
         updated = before && { ...before, portrait: named };
       } catch (error) {
-        // An error does not prove the update failed: the reply may have been lost after the write.
-        // Look before deleting anything. If the card cannot be read either, the picture stays
-        // for a later `recycle`, which only removes pictures the card does not name.
-        const after = await cards.findOne({ _id: card._id }).catch(() => undefined);
-        if (after === undefined) throw error;
-        if (after?.portrait?.id !== portrait._id) {
-          await portraits.deleteOne({ _id: portrait._id }).catch(() => undefined);
-          throw error;
-        }
-        // The update was applied. Which picture it replaced is unknown; `recycle` finds it.
+        // An error does not say whether the update happened, or whether it still will: a write
+        // sent before a lost connection can land after this point. So the picture is never
+        // deleted here. If the card already names it, the upload took effect and succeeds;
+        // otherwise the error is reported and the picture stays until cleanup finds it still
+        // unnamed after `settleMs`.
+        const after = await cards.findOne({ _id: card._id }).catch(() => null);
+        if (after?.portrait?.id !== portrait._id) throw error;
+        // Which picture the update replaced is unknown; cleanup finds it the same way.
         updated = after;
       }
       if (!updated) {
-        // The card disappeared between the access check and the update.
+        // The update matched no card (it disappeared after the access check), so nothing can
+        // ever name this picture.
         await portraits.deleteOne({ _id: portrait._id }).catch(() => undefined);
         throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
       }
