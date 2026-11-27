@@ -42,6 +42,7 @@ import { applyOccupationDefaults } from "./occupation.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
 import { registerWhispers, whisperExportFilter, whisperExportText } from "./whisper.js";
 import { registerCocMusic } from "./music.js";
+import { registerPortraits } from "./portrait.js";
 
 export type Card = {
   _id: string;
@@ -70,6 +71,8 @@ export type Card = {
   _appliedCocOps?: Record<string, string>;
   _pendingMessages?: Message[];
   masteredSkills?: string[];
+  /** Set by the portrait routes; see portrait.ts. */
+  portrait?: { id: string; mimeType: string; size: number; updatedAt: Date };
   resources: { hp: number; mp: number; san: number; luck: number };
   resourceHistory?: {
     at: Date;
@@ -646,6 +649,7 @@ export async function registerCoc7(
     if (!updated) fail("COC_STALE", "档案已被更新，请刷新后重试。");
     return { data: cardView(updated) };
   });
+  await registerPortraits(app, db, { cards, loadCard, cardView });
   await registerProgress(app, db, cardView);
   await registerBackpack(app, db, cardView);
   app.get("/api/v1/coc7/scenarios", async (req) => ({

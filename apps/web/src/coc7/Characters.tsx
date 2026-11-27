@@ -28,7 +28,7 @@ import {
   statNote,
   useCoc,
 } from "./shared";
-import { Portrait } from "./ornaments";
+import { DossierAvatar, PortraitEditor, uploadPortrait } from "./portrait";
 import type { Card, Catalog, ImportPreview, Profile, Skill, Stats, Scenario } from "./types";
 import { cardOrigin } from "./types";
 import { applyTemplate, selectionFits, toggleOccupation, occupationVersion } from "./occupation";
@@ -104,9 +104,7 @@ export function CocCharacters() {
               <span>PERSONNEL FILE</span>
               <span>{c.id.slice(0, 6).toUpperCase()}</span>
             </div>
-            <div className="abyss-avatar">
-              <Portrait id={c.id} />
-            </div>
+            <DossierAvatar card={c} />
             <h2>{c.profile.name}</h2>
             <p>
               {occupationLabel(c) && <>{occupationLabel(c)} · </>}
@@ -545,6 +543,8 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
     [skillSearch, setSkillSearch] = useState(""),
     [resourceOpen, setResourceOpen] = useState(false),
     [notice, setNotice] = useState(""),
+    [pendingPortrait, setPendingPortrait] = useState<Blob | null>(null),
+    [portraitBusy, setPortraitBusy] = useState(false),
     [scenario, setScenario] = useState<Scenario | null>(null);
   useEffect(() => {
     let live = true;
@@ -616,6 +616,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
       setBusy(false);
     }
   }
+  const waitForPortrait = !card && portraitBusy;
   async function save(e: FormEvent) {
     e.preventDefault();
     setError("");
@@ -624,9 +625,15 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
       setError("请先生成五组属性和幸运。");
       return;
     }
+    // A new card takes its picture only once that picture is ready; saving earlier would create
+    // the card without it. (A saved card's picture is sent on its own and needs no wait.)
+    if (waitForPortrait) {
+      setError("立绘还在处理，请稍候再保存。");
+      return;
+    }
     setBusy(true);
     try {
-      const c = card
+      let c = card
         ? await patch<Card>("/coc7/characters/" + card.id, {
             version: card.version,
             profile,
@@ -638,9 +645,19 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
             ...(method === "point_buy" ? { stats: manual } : {}),
             profile,
           });
+      let saved = "调查员档案已保存。";
+      // A portrait chosen before the card existed is uploaded now. The card is saved either way;
+      // a failed upload only changes the notice, and the picture can be uploaded again.
+      if (!card && pendingPortrait)
+        try {
+          c = await uploadPortrait(c.id, pendingPortrait);
+          setPendingPortrait(null);
+        } catch (e) {
+          saved = `调查员档案已保存，但立绘未能上传：${(e as Error).message}请在档案上方重新上传。`;
+        }
       setCard(c);
       setProfile(c.profile);
-      setNotice("调查员档案已保存。");
+      setNotice(saved);
       if (!id) navigate("/coc/characters/" + c.id, { replace: true });
     } catch (e) {
       setError((e as Error).message);
@@ -662,13 +679,22 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
         返回调查员档案
       </Link>
       <div className="abyss-page-title">
-        <div>
+        <PortraitEditor
+          card={card}
+          name={profile.name}
+          pending={pendingPortrait}
+          setPending={setPendingPortrait}
+          // Take only the portrait: the rest of the returned card may be newer than this form.
+          changed={(c) => setCard((current) => current && { ...current, portrait: c.portrait })}
+          disabled={busy}
+          onBusy={setPortraitBusy}
+        >
           <small>INVESTIGATOR DOSSIER</small>
           <h1>{card ? card.profile.name : "建立新的身份"}</h1>
           <p>
             {card ? `${cardOrigin(card)} · ${card.ownerName}` : "先选择一组属性，再记录这段人生。"}
           </p>
-        </div>
+        </PortraitEditor>
         {card && user?.role === "gm" && (
           <button onClick={() => setResourceOpen(true)}>更新调查员状态</button>
         )}
@@ -1154,10 +1180,10 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
             </div>
             <button
               className="abyss-primary"
-              disabled={locked || busy || (!card && !batch) || !stats}
+              disabled={locked || busy || waitForPortrait || (!card && !batch) || !stats}
             >
               <Save size={17} />
-              {busy ? "正在保存…" : "保存调查员档案"}
+              {busy ? "正在保存…" : waitForPortrait ? "正在处理立绘…" : "保存调查员档案"}
             </button>
           </div>
         </fieldset>

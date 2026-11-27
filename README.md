@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform** `v1.0.0-rc.3` · **Public API contract** `1.4.0`
+**Platform** `v1.0.0-rc.3` · **Public API contract** `1.5.0`
 
 AgencyOS is an independent tabletop role-playing platform. It currently ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and is evolving into a general platform that supports third-party rules modules. The project includes an independent API server, a Web app, and an official **Flutter Windows client in preview**. Official and independent clients use the same versioned API. The Electron prototype has been retired.
 

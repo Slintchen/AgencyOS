@@ -28,6 +28,26 @@ function Invoke-AgencyRequest {
     }finally{$response.Dispose()}
   }finally{$request.Dispose()}
 }
+function Send-AgencyFile {
+  # Multipart upload with a single "file" part, as used by image and spreadsheet routes.
+  param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][byte[]]$Bytes,[string]$FileName='upload.bin')
+  if(!$Path.StartsWith('/') -or $Path.StartsWith('//') -or $Path.Contains('://')){throw 'Use an API-relative path.'}
+  $request=[System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Post,$Client.Base+$Path)
+  try {
+    if($Client.Token){$request.Headers.Authorization=[System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer',$Client.Token)}
+    $form=[System.Net.Http.MultipartFormDataContent]::new()
+    $form.Add([System.Net.Http.ByteArrayContent]::new($Bytes),'file',$FileName)
+    $request.Content=$form
+    $response=$Client.Http.SendAsync($request).GetAwaiter().GetResult()
+    try{
+      $text=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+      if(!$response.IsSuccessStatusCode){throw "HTTP $([int]$response.StatusCode) POST $Path failed. $text"}
+      $result=ConvertFrom-Json -InputObject $text -AsHashtable
+      if($result.ContainsKey('data')){return ,$result.data}
+      return ,$result
+    }finally{$response.Dispose()}
+  }finally{$request.Dispose()}
+}
 function Connect-Agency {
   param($Client,[string]$Email,[string]$Password)
   $session=Invoke-AgencyRequest $Client POST '/auth/login' @{email=$Email;password=$Password}

@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.4.0",
+  "contractVersion": "1.5.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -420,6 +420,26 @@
       "code": "COC_PLAYER",
       "status": 403,
       "message": "守密人通过开场进入房间，无需报名。"
+    },
+    {
+      "code": "COC_PORTRAIT",
+      "status": 400,
+      "message": "立绘只支持 PNG、JPEG、WebP 和 GIF 图片。"
+    },
+    {
+      "code": "COC_PORTRAIT_NOT_FOUND",
+      "status": 404,
+      "message": "这名调查员还没有立绘。"
+    },
+    {
+      "code": "COC_PORTRAIT_RETRY",
+      "status": 409,
+      "message": "立绘上传耗时过长，请重新上传。"
+    },
+    {
+      "code": "COC_PORTRAIT_TOO_LARGE",
+      "status": 413,
+      "message": "立绘不能超过 4 MB。"
     },
     {
       "code": "COC_PROGRESS_ROOM",

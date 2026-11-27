@@ -135,6 +135,8 @@ const cocCard: Fields = {
     "createdAt",
     "updatedAt",
   ),
+  // Only the reference: the picture itself is not part of a snapshot.
+  portrait: fields("id", "mimeType", "size", "updatedAt"),
   profile: {
     ...fields(
       "name",

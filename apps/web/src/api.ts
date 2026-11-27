@@ -3,9 +3,17 @@ const TOKEN_KEY = "triangle.agency.session";
 export function getToken() {
   return sessionStorage.getItem(TOKEN_KEY);
 }
+const sessionListeners = new Set<() => void>();
+/** Calls `listener` whenever the signed-in session changes (sign-in, sign-out, another account). */
+export function onSessionChange(listener: () => void) {
+  sessionListeners.add(listener);
+  return () => void sessionListeners.delete(listener);
+}
 export function setToken(token: string | null) {
+  const changed = token !== getToken();
   if (token) sessionStorage.setItem(TOKEN_KEY, token);
   else sessionStorage.removeItem(TOKEN_KEY);
+  if (changed) for (const listener of sessionListeners) listener();
 }
 export class ApiError extends Error {
   constructor(

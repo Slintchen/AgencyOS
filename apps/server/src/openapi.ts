@@ -159,6 +159,22 @@ const entries: Entry[] = [
     summary: "CoC7：本剧本 KP 发起成长骰或直接加点，公开结算结果",
   },
   {
+    path: "/coc7/characters/{id}/portrait",
+    method: "post",
+    summary:
+      "CoC7：本人或 GM 上传／更换调查员立绘；multipart file，4 MB 上限，PNG/JPEG/WebP/GIF。不改变人物卡 version，报名中也可更换",
+  },
+  {
+    path: "/coc7/characters/{id}/portrait",
+    method: "get",
+    summary: "CoC7：读取调查员立绘图片，权限与人物卡相同；没有立绘时 404",
+  },
+  {
+    path: "/coc7/characters/{id}/portrait",
+    method: "delete",
+    summary: "CoC7：本人或 GM 移除调查员立绘，客户端改回默认剪影",
+  },
+  {
     path: "/coc7/generation-batches",
     method: "post",
     summary: "CoC7：生成五组正式 3D6／2D6+6 属性，幸运单独生成",

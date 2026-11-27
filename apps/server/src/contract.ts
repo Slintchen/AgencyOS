@@ -11,6 +11,7 @@ import {
   type Schema,
 } from "./response-schemas.js";
 import { protocolInfo } from "./protocol.js";
+import { portraitMaxBytes } from "./coc7/portrait.js";
 import { z } from "zod";
 const page = (items: Schema, extra: Record<string, Schema> = {}) =>
   obj({ items: arr(items), total: int, offset: int, limit: int, ...extra }, ["items"]);
@@ -94,6 +95,8 @@ function output(path: string, method: string): Schema {
       "weapons",
     ]);
   if (path === "/coc7/imports" || path === "/coc7/imports/{id}") return ref("ImportPreview");
+  // The portrait route serves image bytes on GET and the updated card on POST and DELETE.
+  if (path.endsWith("/portrait") && method === "GET") return { type: "string", format: "binary" };
   if (
     path.startsWith("/coc7/characters") ||
     path.endsWith("/confirm") ||
@@ -200,6 +203,7 @@ export function completeContract(document: any) {
           path.endsWith("/images") ||
           path.endsWith("/dice") ||
           path === "/coc7/characters" ||
+          path.endsWith("/portrait") ||
           path === "/coc7/imports" ||
           path.endsWith("/confirm") ||
           path === "/coc7/generation-batches" ||
@@ -222,6 +226,7 @@ export function completeContract(document: any) {
         path === "/media" ||
         path === "/coc7/imports" ||
         path.endsWith("/npcs/import-image") ||
+        path.endsWith("/portrait") ||
         path.endsWith("/images");
       if (upload && method === "post") {
         const max =
@@ -229,7 +234,9 @@ export function completeContract(document: any) {
             ? 8 * 1024 * 1024
             : path.endsWith("/images")
               ? 1024 * 1024
-              : 4 * 1024 * 1024;
+              : path.endsWith("/portrait")
+                ? portraitMaxBytes
+                : 4 * 1024 * 1024; // XLSX imports and NPC images
         op.requestBody = {
           required: true,
           content: {
@@ -250,7 +257,12 @@ export function completeContract(document: any) {
         op["x-max-file-bytes"] = max;
         delete op["x-request-body"];
       }
-      if (method === "get" && (path === "/media/{id}" || path.endsWith("/images/{messageId}"))) {
+      if (
+        method === "get" &&
+        (path === "/media/{id}" ||
+          path.endsWith("/images/{messageId}") ||
+          path.endsWith("/portrait"))
+      ) {
         op.responses["200"] = {
           description: "Authenticated image bytes; never JSON. Bearer header required.",
           content: Object.fromEntries(
