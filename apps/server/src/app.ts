@@ -95,8 +95,13 @@ export async function buildApp(options: AppOptions = {}) {
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   });
+  // An oversized file is cut short and marked `truncated` instead of throwing. Each upload route
+  // checks that flag and answers its own documented 413 error (IMAGE_TOO_LARGE,
+  // COC_XLSX_TOO_LARGE, ...); a thrown plugin error would only reach the generic REQUEST_ERROR.
+  // Every route reading a file must check it, with a code used for no other status.
   await app.register(multipart, {
     limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 3, parts: 4 },
+    throwFileSizeLimit: false,
   });
   // Route limits run after authentication. Signed-in requests are counted per account and rules
   // module, so polling in one module cannot use up another module's allowance, and players behind

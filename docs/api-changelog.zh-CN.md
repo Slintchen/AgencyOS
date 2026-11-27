@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 2026-11-27 — 上传超限错误码修复（兼容）
+
+- 上传文件超过大小上限时，改为返回各自专用的错误码，不再返回通用的 `REQUEST_ERROR`：`POST /media` 为 `IMAGE_TOO_LARGE`；新增的错误码中，`POST /coc7/imports` 为 `COC_XLSX_TOO_LARGE`，`POST /coc7/scenarios/{id}/images` 为 `COC_IMAGE_TOO_LARGE`，`POST /coc7/scenarios/{id}/npcs/import-image` 为 `COC_NPC_IMAGE_TOO_LARGE`。此前上传插件会在接口检查大小之前就拒绝文件。
+- 三个新错误码已写入 `contracts/errors-v1.json`，状态码均为 413。`COC_XLSX`、`COC_IMAGE` 和 `COC_NPC_IMAGE` 的状态码和含义不变。不认识新错误码的客户端仍按失败处理，并显示服务端说明。
+- HTTP 状态码仍为 413，只看状态码的客户端不受影响。大小上限、接口和数据结构均不变。
+
 ## 限流按账号和规则模块计数（兼容）
 
 - 已登录的请求改为按账号计数，三角机构、CoC7 和平台共享接口（邮件、公告、通知等）各有每分钟 180 次的额度。`GET /offline/snapshot` 计入 `module` 参数指定的模块。CoC7 的轮询不再占用三角机构的额度，同一网络地址下的多名玩家也不再共用一份额度。

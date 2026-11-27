@@ -240,6 +240,23 @@ test(
         payload,
       });
       const image = data(upload, 201);
+      // Too large: the route's own documented error, not the multipart plugin's generic one.
+      const big = Buffer.concat([png, Buffer.alloc(8 * 1024 * 1024)]);
+      const tooLarge = await app.inject({
+        method: "POST",
+        url: "/api/v1/media?purpose=portrait",
+        headers: {
+          authorization: `Bearer ${a.token}`,
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: Buffer.concat([
+          payload.subarray(0, payload.indexOf(png)),
+          big,
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+      });
+      assert.equal(tooLarge.statusCode, 413, tooLarge.body);
+      assert.equal(tooLarge.json().error.code, "IMAGE_TOO_LARGE");
       assert.equal((await request("GET", `/api/v1/media/${image.id}`, b.token)).statusCode, 403);
       const ownImage = await request("GET", `/api/v1/media/${image.id}`, a.token);
       assert.equal(ownImage.statusCode, 200);

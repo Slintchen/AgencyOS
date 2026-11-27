@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 2026-11-27 — Too-large upload errors (compatible)
+
+- Uploads over their size limit now answer an error code of their own instead of the generic `REQUEST_ERROR`: `IMAGE_TOO_LARGE` for `POST /media`, and the new codes `COC_XLSX_TOO_LARGE` for `POST /coc7/imports`, `COC_IMAGE_TOO_LARGE` for `POST /coc7/scenarios/{id}/images` and `COC_NPC_IMAGE_TOO_LARGE` for `POST /coc7/scenarios/{id}/npcs/import-image`. The upload plugin used to reject the file before the route could check its size.
+- The three new codes are listed in `contracts/errors-v1.json` with status 413. `COC_XLSX`, `COC_IMAGE` and `COC_NPC_IMAGE` keep their existing statuses and meanings. Clients that don't know a new code still treat it as a failure and show the server's message.
+- The HTTP status stays 413, so clients that only look at the status are unaffected. Size limits, endpoints and schemas are unchanged.
+
 ## Rate limits per account and rules module (compatible)
 
 - Signed-in requests are now counted per account, with a separate allowance of 180 per minute each for Triangle Agency, CoC7 and the shared platform endpoints (mail, announcements, notifications and so on). `GET /offline/snapshot` counts towards the module named in its `module` parameter. CoC7 polling no longer uses up the Triangle Agency allowance, and players behind one network address no longer share one allowance.
