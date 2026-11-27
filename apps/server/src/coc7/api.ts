@@ -257,7 +257,8 @@ export async function registerCoc7(
         $push: { _freeRolls: { roll: record, message } },
       } as any);
       if (!admitted.matchedCount) return false;
-      await finishFreeRolls(s._id);
+      // The roll is admitted; writing its message and record is retried rather than failed.
+      await dice.retryCommitted(`finishing free rolls of ${s._id}`, () => finishFreeRolls(s._id));
       return true;
     },
   });
@@ -273,7 +274,7 @@ export async function registerCoc7(
     { "_freeRolls.0": { $exists: true } },
     { projection: { _id: 1 } },
   ))
-    await finishFreeRolls(s._id);
+    await dice.retryCommitted(`finishing free rolls of ${s._id}`, () => finishFreeRolls(s._id));
   await dice.recover(messages);
   await dice.recover(batches);
   for await (const card of cards.find({ "editLocks.0": { $exists: true } }))
@@ -485,7 +486,8 @@ export async function registerCoc7(
     ...extra,
   });
   // A message carrying `_pendingDice` records its rolls once it is stored; if the insert loses a
-  // race on its operation id, its rolls are never recorded.
+  // race on its operation id, its rolls are never recorded. Once stored, the message is the
+  // answer: a recording failure is retried in the background, never reported as a failed roll.
   const insertMessage = async (
     s: Scenario,
     req: FastifyRequest,
@@ -495,7 +497,7 @@ export async function registerCoc7(
   ) => {
     const m = await draftMessage(s, req, kind, content, extra);
     await messages.insertOne(m);
-    if (m._pendingDice?.length) await dice.settle(messages, m._id);
+    if (m._pendingDice?.length) await dice.settleCommitted(messages, m._id);
     return messageView(m, s);
   };
   const writable = async (req: FastifyRequest) => {
@@ -559,7 +561,7 @@ export async function registerCoc7(
         createdAt: new Date(),
       };
       await batches.insertOne({ ...b, _pendingDice: rolls.drafts });
-      await dice.settle(batches, b._id);
+      await dice.settleCommitted(batches, b._id);
       return reply.code(201).send({
         data: {
           id: b._id,

@@ -290,6 +290,7 @@ export async function buildApp(options: AppOptions = {}) {
       rulesModules.includes(module as RulesModule)
         ? new RulesUnavailable(module as RulesModule)
         : new Error(`Unknown rules module ${module} used the dice service.`),
+    log: (err, message) => app.log.error({ err }, message),
   });
   registerDiceRoutes(app, dice);
   const [ta, coc7] = await Promise.all([
@@ -371,6 +372,7 @@ export async function buildApp(options: AppOptions = {}) {
     });
   });
   app.addHook("onClose", async () => {
+    dice.stop();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     await client.close();
   });

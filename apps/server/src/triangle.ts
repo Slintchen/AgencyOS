@@ -210,6 +210,8 @@ export async function registerTriangle(
   // The mission journals the intent so each document update can be resumed after interruption.
   async function finishRollAdjustment(missionId: string, pending: PendingRollAdjustment) {
     const claim = { _id: missionId, "pendingRollAdjustment.id": pending.id };
+    // The roll's record is written before QA is charged, so the change can be appended to it.
+    await dice.settle(messages, pending.rollId);
     if (!pending.unlimitedQa && !(await chargeRollQa(pending))) {
       await missions.updateOne(claim, { $unset: { pendingRollAdjustment: "" } });
       return null;
@@ -226,14 +228,17 @@ export async function registerTriangle(
     if (!message) throw new Error("Journaled roll adjustment is missing its roll.");
     // The dice record stays as rolled; the QA spend is appended to it. Replays reuse the key.
     const edit = pending.roll.adjustments.at(-1)!;
-    if (message.diceRollId)
-      await dice.adjust({
+    if (
+      message.diceRollId &&
+      !(await dice.adjust({
         rollId: message.diceRollId,
         actorId: pending.playerId,
         key: pending.id,
         purpose: "QA 改骰为 3",
         faces: [{ term: 0, index: edit.dieIndex, from: edit.from, to: edit.to }],
-      });
+      }))
+    )
+      app.log.warn({ messageId: message._id }, "QA change on a roll without a dice record");
     const mission = await missions.findOneAndUpdate(
       claim,
       {
@@ -957,7 +962,7 @@ export async function registerTriangle(
       _pendingDice: rolls.drafts,
       createdAt: new Date(),
     });
-    await dice.settle(messages, messageId);
+    await dice.settleCommitted(messages, messageId);
     await emitMission(active);
     return reply.code(201).send({ data: result });
   });

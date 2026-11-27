@@ -219,7 +219,7 @@ export async function registerNpcs(app: FastifyInstance, db: Db, dice: ModuleDic
       _pendingDice: rolls.drafts,
     };
     await messages.insertOne(message);
-    await dice.settle(messages, message._id);
+    await dice.settleCommitted(messages, message._id);
     const { _id, _diceRollIds, _pendingDice, ...rest } = message;
     return reply.code(201).send({ data: { id: _id, ...rest } });
   });

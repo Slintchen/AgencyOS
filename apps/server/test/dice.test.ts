@@ -277,6 +277,12 @@ test(
       await db
         .collection("missions")
         .updateOne({ _id: mission.id } as any, { $set: { chaos: 20 } });
+      // The roll's record is still pending (published, not yet recorded): the QA change records
+      // the roll first and appends to it.
+      await rolls.deleteOne({ _id: taRecord._id });
+      await db
+        .collection("messages")
+        .updateOne({ _id: taRoll.id } as any, { $set: { _pendingDice: [taRecord] } });
       const adjusted = data(
         await call("POST", `/rooms/${mission.id}/rolls/${taRoll.id}/adjust`, a.token, { dieIndex }),
       );
@@ -537,10 +543,13 @@ test(
       const hit = await db
         .collection<any>("coc7Messages")
         .findOne({ scenarioId: s.id, "roll.kind": "damage" });
-      if (hit?.roll.details[0].dice.length) {
+      if (hit?._diceRollIds.length) {
         const r = await rolls.findOne({ _id: hit._diceRollIds[0] });
         assert.equal(r.expression, "1d6");
         assert.deepEqual(r.terms[0].faces, hit.roll.details[0].dice);
+      } else if (hit) {
+        // An extreme success deals maximum damage: no die is rolled, so nothing is recorded.
+        assert.deepEqual(hit.roll.details[0].dice, [6]);
       }
 
       // Every record names its module; none is ever rewritten by an adjustment.
@@ -630,7 +639,8 @@ test(
           data(
             await call("POST", path + "/reviews/" + player.user.id, gm.token, {
               characterId: cards[i].id,
-              cardVersion: cards[i].version,
+              cardVersion: data(await call("GET", "/coc7/characters/" + cards[i].id, gm.token))
+                .version,
               decision: "approved",
             }),
           );
@@ -753,6 +763,127 @@ test(
       battle = data(await command("end", { reason: "测试结束" })).combat;
       assert.deepEqual(await orphans(), []);
 
+      // Luck on a combat roll published before its record was written: the record comes first,
+      // then the spend is charged and appended to it.
+      const fighter = data(await call("GET", "/coc7/characters/" + cards[0].id, a.token));
+      const fist = fighter.weapons.find((w: any) => w && w.success != null).slot;
+      const me = "investigator:" + cards[0].id,
+        foe = "npc:" + left.id;
+      battle = data(
+        await call("POST", path + "/combat/start", gm.token, {
+          operationId: randomUUID(),
+          mode: "manual",
+          members: [
+            { kind: "investigator", id: cards[0].id, side: "A", weapon: fist },
+            { kind: "npc", id: left.id, side: "B" },
+          ],
+        }),
+      ).combat;
+      const act = (token: string, action: string, extra: Record<string, unknown> = {}) =>
+        call("POST", path + "/combat/commands", token, {
+          operationId: randomUUID(),
+          combatId: battle.combatId,
+          version: battle.version,
+          action,
+          ...extra,
+        });
+      const investigatorFirst = battle.order[0] === me;
+      if (investigatorFirst) {
+        battle = data(await act(a.token, "attack", { target: foe, weapon: fist })).combat;
+        battle = data(await act(gm.token, "respond", { defense: "dodge" })).combat;
+      } else {
+        battle = data(await act(gm.token, "attack", { target: me, weapon: 0 })).combat;
+        battle = data(await act(a.token, "respond", { defense: "dodge" })).combat;
+      }
+      const side = investigatorFirst ? "attack" : "defense";
+      const combatMessageId = battle.pending[side + "MessageId"];
+      const combatMessage = await col("coc7Messages").findOne({ _id: combatMessageId });
+      const combatRecord = await col("diceRolls").findOne({ _id: combatMessage._diceRollIds[0] });
+      await col("diceRolls").deleteOne({ _id: combatRecord._id });
+      const forcedCombat = {
+        ...battle.pending[side + "Roll"],
+        value: 50,
+        target: 40,
+        level: "failure",
+        success: false,
+        malfunction: false,
+      };
+      await col("coc7Combats").updateOne(
+        { _id: battle.combatId },
+        { $set: { ["pending." + side + "Roll"]: forcedCombat } },
+      );
+      await col("coc7Messages").updateOne(
+        { _id: combatMessageId },
+        { $set: { roll: forcedCombat, _pendingDice: [combatRecord] } },
+      );
+      await col("coc7Characters").updateOne(
+        { _id: cards[0].id },
+        { $set: { "resources.luck": 60 } },
+      );
+      const combatSpend = { operationId: randomUUID(), amount: 10 };
+      const spentInCombat = data(
+        await call("POST", path + "/rolls/" + combatMessageId + "/luck", a.token, combatSpend),
+      );
+      assert.equal(spentInCombat.roll.value, 40);
+      assert.equal((await col("coc7Characters").findOne({ _id: cards[0].id })).resources.luck, 50);
+      assert.deepEqual(
+        data(await call("GET", "/dice/rolls/" + combatRecord._id, a.token)).adjustments.map(
+          (x: any) => x.result,
+        ),
+        [{ from: 50, to: 40 }],
+      );
+      battle = data(await call("GET", path + "/combat", gm.token)).combat;
+      battle = data(await act(gm.token, "confirm")).combat;
+      battle = data(await act(gm.token, "end", { reason: "测试结束" })).combat;
+
+      // A roll whose message is stored but whose record cannot be written yet still answers with
+      // the stored roll, once; the record follows when writing works again.
+      const waitFor = async (check: () => Promise<boolean>) => {
+        for (let i = 0; i < 80; i++) {
+          if (await check()) return;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        assert.fail("timed out waiting for the retried dice record");
+      };
+      await ctx!.db.command({
+        collMod: "diceRolls",
+        validator: { $expr: { $eq: [1, 0] } },
+        validationAction: "error",
+      });
+      const blocked = data(
+        await call("POST", path + "/rolls", a.token, {
+          kind: "attribute",
+          key: "STR",
+          purpose: "补记失败",
+        }),
+        201,
+      );
+      const blockedFree = data(
+        await call("POST", "/dice/rolls", a.token, {
+          expression: "1d8",
+          tableId: s.id,
+          purpose: "补记失败的自由骰",
+          visibility: "table",
+        }),
+        201,
+      );
+      const held = await col("coc7Messages").findOne({ _id: blocked.id });
+      const heldIds = [held._diceRollIds[0], blockedFree.id];
+      assert.equal(held._pendingDice.length, 1);
+      assert.equal(await col("diceRolls").countDocuments({ _id: { $in: heldIds } }), 0);
+      assert.equal(
+        await col("coc7Messages").countDocuments({ scenarioId: s.id, content: /补记失败$/ }),
+        1,
+      );
+      await ctx!.db.command({ collMod: "diceRolls", validator: {} });
+      await waitFor(
+        async () => (await col("diceRolls").countDocuments({ _id: { $in: heldIds } })) === 2,
+      );
+      assert.equal((await col("coc7Messages").findOne({ _id: blocked.id }))._pendingDice.length, 0);
+      await waitFor(
+        async () => (await col("coc7Scenarios").findOne({ _id: s.id }))._freeRolls.length === 0,
+      );
+
       // Writes interrupted after the module stored its rolls are finished on restart or replay.
       const draft = (purpose: string, face: number) => ({
         _id: randomUUID(),
@@ -815,7 +946,63 @@ test(
       data(await call("POST", path + "/dice", a.token, replayBody));
       assert.ok(await col("diceRolls").findOne({ _id: lost._id }));
 
+      // A Luck spend journaled on a roll whose record was never written: the restart records the
+      // roll, then finishes the spend, and CoC7 starts.
+      const journaled = data(
+        await call("POST", path + "/rolls", a.token, {
+          kind: "attribute",
+          key: "DEX",
+          purpose: "重启燃运",
+        }),
+        201,
+      );
+      const journaledStored = await col("coc7Messages").findOne({ _id: journaled.id });
+      const journaledRecord = await col("diceRolls").findOne({
+        _id: journaledStored._diceRollIds[0],
+      });
+      await col("diceRolls").deleteOne({ _id: journaledRecord._id });
+      await col("coc7Characters").updateOne(
+        { _id: cards[0].id },
+        { $set: { "resources.luck": 30 } },
+      );
+      const forcedCheck = { ...journaled.roll, value: 50, level: "failure", success: false };
+      const restartSpend = randomUUID();
+      await col("coc7Messages").updateOne(
+        { _id: journaled.id },
+        {
+          $set: {
+            roll: forcedCheck,
+            _pendingDice: [journaledRecord],
+            _luckPending: {
+              operationId: restartSpend,
+              fingerprint: "restart",
+              characterId: cards[0].id,
+              amount: 5,
+              userId: a.user.id,
+              at: new Date(),
+              roll: {
+                ...forcedCheck,
+                value: 45,
+                luck: { operationId: restartSpend, amount: 5, originalValue: 50 },
+                growthEligible: false,
+              },
+            },
+          },
+        },
+      );
+
       await start();
+      assert.equal((await call("GET", path + "/room", a.token)).statusCode, 200);
+      const recovered = await col("coc7Messages").findOne({ _id: journaled.id });
+      assert.equal(recovered._luckPending, undefined);
+      assert.equal(recovered.roll.value, 45);
+      assert.equal((await col("coc7Characters").findOne({ _id: cards[0].id })).resources.luck, 25);
+      assert.deepEqual(
+        data(await call("GET", "/dice/rolls/" + journaledRecord._id, a.token)).adjustments.map(
+          (x: any) => x.result,
+        ),
+        [{ from: 50, to: 45 }],
+      );
       for (const d of [inMessage, inJournal, onCard])
         assert.ok(await col("diceRolls").findOne({ _id: d._id }), d.purpose);
       assert.equal(

@@ -33,7 +33,7 @@ export async function registerProgress(
   // recorded afterwards; replays and restarts finish what an interruption left.
   const flush = async (card: Card) => {
     await flushCardMessages(db, card);
-    await dice.settle(cards, card._id);
+    await dice.settleCommitted(cards, card._id);
   };
   for await (const c of cards.find({ "_pendingMessages.0": { $exists: true } })) await flush(c);
   await dice.recover(cards);

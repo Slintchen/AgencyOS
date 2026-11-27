@@ -106,11 +106,26 @@ export type ModuleDice = {
   batch(): DiceBatch;
   /** Records drafted rolls. Idempotent: a roll already recorded is left as it is. */
   record(drafts: DiceRollDoc[]): Promise<void>;
-  /** Records the `_pendingDice` of one document and removes them from it. */
+  /**
+   * Records the `_pendingDice` of one document and removes them from it; throws if it cannot.
+   * Call it before an adjustment, so the original roll is recorded before anything is charged.
+   */
   settle(collection: PendingHolder, id: string): Promise<void>;
+  /**
+   * `settle` for a write that has already taken effect: it never throws, so the caller still
+   * answers with the committed result; a failure is logged and retried in the background, and
+   * the next start (`recover`) or the next `settle` of the document finishes it.
+   */
+  settleCommitted(collection: PendingHolder, id: string): Promise<void>;
+  /** Runs follow-up work of a committed write the same way as `settleCommitted`. */
+  retryCommitted(label: string, task: () => Promise<void>): Promise<void>;
   /** Settles every document of the collection that still has `_pendingDice`; run at startup. */
   recover(collection: PendingHolder): Promise<void>;
-  adjust(request: AdjustRequest): Promise<void>;
+  /**
+   * Appends an adjustment to a recorded roll. Returns false, recording nothing, when the roll
+   * has no record (it predates the dice service); settle the holder first.
+   */
+  adjust(request: AdjustRequest): Promise<boolean>;
 };
 
 export function diceRollView(roll: DiceRollDoc, adjustments: DiceAdjustmentDoc[] = []) {
@@ -153,9 +168,15 @@ export function facesOf(...rolls: DiceRollDoc[]): DieSource {
 
 export type DiceService = Awaited<ReturnType<typeof createDiceService>>;
 
+/** Background retries of follow-up work after a committed write. */
+const retryDelaysMs = [500, 2000, 10000, 60000, 300000];
+
 export async function createDiceService(
   db: Db,
-  options: { unavailable: (module: string) => Error },
+  options: {
+    unavailable: (module: string) => Error;
+    log: (error: unknown, message: string) => void;
+  },
 ) {
   const entries = db.collection<DiceEntryDoc>("diceRolls");
   await Promise.all([
@@ -232,10 +253,28 @@ export async function createDiceService(
       $pull: { _pendingDice: { _id: { $in: pending.map((d) => d._id) } } },
     } as any);
   }
+  const timers = new Set<NodeJS.Timeout>();
+  let stopped = false;
+  function retryCommitted(label: string, task: () => Promise<void>) {
+    const attempt = async (n: number): Promise<void> => {
+      try {
+        await task();
+      } catch (error) {
+        options.log(error, `Dice: ${label} failed (attempt ${n + 1}); it will be retried.`);
+        if (stopped || n >= retryDelaysMs.length) return;
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          void attempt(n + 1);
+        }, retryDelaysMs[n]);
+        timer.unref();
+        timers.add(timer);
+      }
+    };
+    return attempt(0);
+  }
   async function adjust(module: string, request: AdjustRequest) {
     const roll = await entries.findOne({ _id: request.rollId, kind: "roll", module });
-    if (!roll || roll.kind !== "roll")
-      throw new Error(`Dice adjustment refers to an unknown ${module} roll.`);
+    if (!roll || roll.kind !== "roll") return false;
     const faces = request.faces ?? [];
     for (const change of faces)
       if (roll.terms[change.term]?.faces[change.index] === undefined)
@@ -261,6 +300,7 @@ export async function createDiceService(
       // Two replays racing on the same key: the other one recorded it.
       if ((error as { code?: number }).code !== 11000) throw error;
     }
+    return true;
   }
   async function readable(roll: DiceRollDoc, user: AuthUser) {
     if (roll.actorId === user.id) return true;
@@ -279,12 +319,22 @@ export async function createDiceService(
         batch: () => batch(module.id),
         record: (drafts) => record(module.id, drafts),
         settle: (collection, id) => settle(module.id, collection, id),
+        settleCommitted: (collection, id) =>
+          retryCommitted(`recording ${module.id} dice of ${collection.collectionName}/${id}`, () =>
+            settle(module.id, collection, id),
+          ),
+        retryCommitted,
+        // One document that cannot be recorded is logged and retried; it never stops the module
+        // from starting.
         async recover(collection) {
           for await (const doc of collection.find(
             { "_pendingDice.0": { $exists: true } },
             { projection: { _id: 1 } },
           ))
-            await settle(module.id, collection, doc._id);
+            await retryCommitted(
+              `recovering ${module.id} dice of ${collection.collectionName}/${doc._id}`,
+              () => settle(module.id, collection, doc._id),
+            );
         },
         adjust: (request) => adjust(module.id, request),
       };
@@ -292,6 +342,12 @@ export async function createDiceService(
     /** Called by the platform once a module has finished initializing. */
     markReady(module: string) {
       ready.add(module);
+    },
+    /** Cancels scheduled retries when the server shuts down. */
+    stop() {
+      stopped = true;
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
     },
     /** Finds which module's table an id names, and how the user relates to it. */
     async findTable(tableId: string, user: AuthUser) {

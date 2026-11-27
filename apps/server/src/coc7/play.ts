@@ -78,7 +78,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
       const prior = await messages.findOne({ _id: b.operationId });
       if (prior) {
         // A replay also finishes recording the original roll if that was interrupted.
-        await a.dice.settle(messages, prior._id);
+        await a.dice.settleCommitted(messages, prior._id);
         return same(prior);
       }
       await a.writable(req);
@@ -126,7 +126,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
             _pendingDice: rolls.drafts,
           };
           await messages.insertOne(m);
-          await a.dice.settle(messages, m._id);
+          await a.dice.settleCommitted(messages, m._id);
           return reply.code(201).send({ data: messageView(m, s) });
         }
         return reply.code(201).send({
@@ -183,19 +183,25 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
     // The roll's dice record stays as rolled; the Luck spend is appended to it, once per operation.
     async function recordLuck(m: any, op: any) {
       const rollId = m._diceRollIds?.[0];
-      if (rollId)
-        await a.dice.adjust({
+      if (
+        rollId &&
+        !(await a.dice.adjust({
           rollId,
           actorId: op.userId,
           key: "luck:" + op.operationId,
           purpose: `燃运 ${op.amount}`,
           result: { from: m.roll.value, to: op.roll.value },
-        });
+        }))
+      )
+        app.log.warn({ messageId: m._id, rollId }, "Luck spend on a roll without a dice record");
     }
     // Durable reservation on the roll + an idempotent atomic character debit. Recovery finishes interrupted commits.
     async function finish(m: any) {
       const op = m._luckPending;
       if (!op) return;
+      // The roll's own record comes first (a roll message holds its dice until they are
+      // recorded), so the spend can always be appended to it, also when recovering at startup.
+      await a.dice.settle(messages, m._id);
       const combats = db.collection<any>("coc7Combats");
       let combatSlot: string | undefined;
       if (m.roll.combatId) {
@@ -337,12 +343,14 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
         },
       );
     }
+    // A spend that cannot be finished now stays journaled on its roll and is finished by a replay
+    // of the same request or the next start; it does not keep the module from starting.
     for await (const m of messages.find({ _luckPending: { $exists: true } })) {
       try {
         await finish(m);
       } catch (e) {
         if (!(e instanceof ApiError && ["COC_LUCK_BALANCE", "COC_LUCK_CLOSED"].includes(e.code)))
-          throw e;
+          app.log.error({ err: e, messageId: m._id }, "Could not finish a journaled Luck spend");
       }
     }
     app.post(prefix + "/rolls/:messageId/luck", async (req) => {
@@ -357,6 +365,9 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
       let m = await messages.findOne({ _id: (req.params as any).messageId, ...visible(s, req) });
       if (!m || (m.userId ?? m.senderId) !== req.user.id)
         throw new ApiError(403, "COC_LUCK_OWNER", "只能燃运修改自己投出的本人调查员检定。");
+      // Record the original roll before anything is reserved or charged; if that fails, the
+      // spend has not started and can simply be retried.
+      await a.dice.settle(messages, m._id);
       if (m.roll?.luck) {
         if (m.roll.luck.operationId !== b.operationId || m.roll.luck.amount !== b.amount)
           throw new ApiError(409, "COC_LUCK_USED", "此检定已经燃运。");

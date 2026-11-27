@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { ApiError } from "../platform/errors.js";
-import type { DiceBatch } from "../platform/dice/index.js";
+import type { DiceBatch, DiceRollDoc } from "../platform/dice/index.js";
 import type { Card, Scenario } from "./api.js";
 import type { PlayAccess } from "./play.js";
 import type { ScenarioCombatLifecycle } from "./scenario-combat.js";
@@ -56,9 +56,11 @@ export async function registerCombat(
     { unique: true, partialFilterExpression: { status: "active" } },
   );
   await lifecycle.recover();
-  // Each step works on a fresh copy of the combat. Its dice go into a batch tied to that copy,
-  // are stored with the version-checked write of that copy and recorded by `flush`; a step that
-  // loses the version check records nothing.
+  // Each step works on a fresh copy of the combat. Its dice go into a batch tied to that copy
+  // and travel on the roll messages of the step's outbox (`_pendingDice`), so they are stored by
+  // the version-checked write and recorded as each message is published. A step that loses the
+  // version check records nothing, and a published roll message always holds its own dice, so a
+  // Luck spend on it can record the original first.
   const stepDice = new WeakMap<CombatState, { batch: DiceBatch; actorId: string }>();
   function withDice(next: CombatState, actorId: string) {
     stepDice.set(next, { batch: access.dice.batch(), actorId });
@@ -323,17 +325,13 @@ export async function registerCombat(
     }
     for (const m of s.outbox) {
       await messages.updateOne({ _id: m._id }, { $setOnInsert: m }, { upsert: true });
+      if (m._pendingDice?.length) await access.dice.settleCommitted(messages, m._id);
       await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
     }
-    await access.dice.settle(combats, s._id);
     await lifecycle.releaseFinished(s);
   }
   for await (const s of combats.find({
-    $or: [
-      { "effects.0": { $exists: true } },
-      { "outbox.0": { $exists: true } },
-      { "_pendingDice.0": { $exists: true } },
-    ],
+    $or: [{ "effects.0": { $exists: true } }, { "outbox.0": { $exists: true } }],
   }))
     await flush(s);
   async function syncResources(s: CombatState) {
@@ -348,8 +346,11 @@ export async function registerCombat(
     }
   }
   async function write(old: CombatState, next: CombatState, op: string, hash: string) {
-    const drafts = stepDice.get(next)?.batch.drafts ?? [];
-    if (drafts.length) next._pendingDice = [...(next._pendingDice ?? []), ...drafts];
+    const carried = new Set(
+      next.outbox.flatMap((m) => (m._pendingDice ?? []).map((d: DiceRollDoc) => d._id)),
+    );
+    if (stepDice.get(next)?.batch.drafts.some((d) => !carried.has(d._id)))
+      throw new Error("A combat roll is not carried by a message of its step.");
     next.version = old.version + 1;
     next.updatedAt = new Date();
     next.operations[op] = { hash };
@@ -386,7 +387,7 @@ export async function registerCombat(
     label: string,
     purpose: string,
     id: string,
-  ): { roll: CombatRoll; diceRollIds: string[] } {
+  ): { roll: CombatRoll; records: DiceRollDoc[] } {
     const { result, records } = percentile(
       ...dice(s),
       target,
@@ -405,7 +406,7 @@ export async function registerCombat(
         combatId: s.combatId,
         attackId: id,
       },
-      diceRollIds: records.map((r) => r._id),
+      records,
     };
   }
   function respond(s: CombatState, choice: "dodge" | "fight_back" | "dive" | "none") {
@@ -420,7 +421,7 @@ export async function registerCombat(
     )
       bad("近战使用闪避／反击，枪击只能选择找掩体或不应对。");
     let bonus = p.bonus,
-      defenseDice: string[] = [];
+      defenseDice: DiceRollDoc[] = [];
     if (choice !== "none") {
       const dw = target.weapons.find((w) => w.slot === target.weapon)!;
       if (choice === "fight_back" && (dw.firearm || dw.manualOnly))
@@ -434,7 +435,7 @@ export async function registerCombat(
         p.id,
       );
       p.defenseRoll = defense.roll;
-      defenseDice = defense.diceRollIds;
+      defenseDice = defense.records;
       if (choice === "dive") {
         target.skipAttack = true;
         if (p.defenseRoll.success) bonus--;
@@ -483,7 +484,7 @@ export async function registerCombat(
     if (s.mode === "auto") {
       for (const a of [attacker, target]) if (a.kind === "npc") p.confirmed.push(a.key);
     }
-    const addRoll = (a: CombatActor, r: CombatRoll, diceRollIds: string[]) => {
+    const addRoll = (a: CombatActor, r: CombatRoll, records: DiceRollDoc[]) => {
       const mid = randomUUID();
       announce(
         s,
@@ -494,16 +495,13 @@ export async function registerCombat(
           author: a.name,
           kind: "roll",
           roll: r,
-          _diceRollIds: diceRollIds,
+          _diceRollIds: records.map((d) => d._id),
+          _pendingDice: records,
         },
       );
       return mid;
     };
-    p.attackMessageId = addRoll(
-      attacker,
-      p.attackRoll,
-      attackDice.map((d) => d._id),
-    );
+    p.attackMessageId = addRoll(attacker, p.attackRoll, attackDice);
     if (p.defenseRoll) p.defenseMessageId = addRoll(target, p.defenseRoll, defenseDice);
   }
   function settle(s: CombatState) {
@@ -562,6 +560,7 @@ export async function registerCombat(
             combatId: s.combatId,
           },
           _diceRollIds: damageDice.map((r) => r._id),
+          _pendingDice: damageDice,
         },
       );
     } else announce(s, `${attacker.name} 对 ${target.name} 的攻击没有造成伤害。`);
@@ -634,14 +633,7 @@ export async function registerCombat(
     )
       bad("急救条件不满足；每次伤势只能尝试一次，需具有急救技能。");
     target!.aidWound = target!.wound;
-    const { roll: r, diceRollIds } = roll(
-      s,
-      a,
-      a.aid,
-      "急救",
-      `救治 ${target!.name}`,
-      randomUUID(),
-    );
+    const { roll: r, records } = roll(s, a, a.aid, "急救", `救治 ${target!.name}`, randomUUID());
     let gain = 0;
     if (r.success) {
       gain = target!.hp > 0 ? 1 : 0;
@@ -651,7 +643,14 @@ export async function registerCombat(
     announce(
       s,
       `${a.name} 急救 ${target!.name}：${r.label} ${r.value}/${r.target}，${r.success ? "成功" : "失败"}${gain ? "，恢复 1 HP" : ""}。濒死稳定、后续医疗与时长仍需 KP 裁定。`,
-      { kind: "roll", author: a.name, userId: a.ownerId, roll: r, _diceRollIds: diceRollIds },
+      {
+        kind: "roll",
+        author: a.name,
+        userId: a.ownerId,
+        roll: r,
+        _diceRollIds: records.map((d) => d._id),
+        _pendingDice: records,
+      },
     );
     advance(s);
   }

@@ -224,7 +224,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db, dice: Modul
     };
     const prior = await whispers.findOne({ _id: b.operationId });
     if (prior) {
-      await dice.settle(whispers, prior._id);
+      await dice.settleCommitted(whispers, prior._id);
       return same(prior);
     }
     if (s.status !== "active")
@@ -277,7 +277,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db, dice: Modul
       return same(winner);
     }
     // Recorded only once this request's whisper is the one stored under the operation id.
-    if (drafts.length) await dice.settle(whispers, m._id);
+    if (drafts.length) await dice.settleCommitted(whispers, m._id);
     return publicWhisper(m);
   }
   app.post("/api/v1/coc7/scenarios/:id/whispers/:peerId/messages", async (req, reply) =>
