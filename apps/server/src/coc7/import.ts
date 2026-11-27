@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { createHash } from "node:crypto";
-import { ApiError } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
 import { cocCatalog, type Profile } from "./rules.js";
 import { blankBackpack, blankBackground, blankWealth } from "./sheet.js";
 import {

@@ -174,15 +174,23 @@ export function createScenarioCombat(db: Db) {
       return resume(latest, combatId, hash);
     },
 
+    // Sealing also waits for admitted free rolls (`_freeRolls`): "pending" asks the caller to
+    // finish them and try again.
     async close(scenarioId: string) {
       const scenario = await scenarios.findOneAndUpdate(
-        { _id: scenarioId, status: "active", _combat: { $exists: false } },
+        {
+          _id: scenarioId,
+          status: "active",
+          _combat: { $exists: false },
+          "_freeRolls.0": { $exists: false },
+        },
         { $set: { status: "completed", updatedAt: new Date() }, $inc: { version: 1 } },
         { returnDocument: "after" },
       );
       if (scenario) return { kind: "closed" as const, scenario };
       const active = await scenarios.findOne({ _id: scenarioId, status: "active" });
-      return { kind: active ? ("busy" as const) : ("inactive" as const) };
+      if (!active) return { kind: "inactive" as const };
+      return { kind: active._combat ? ("busy" as const) : ("pending" as const) };
     },
 
     async recover() {

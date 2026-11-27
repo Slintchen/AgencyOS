@@ -30,11 +30,13 @@ import {
   characterPatchSchema,
   qualityIds,
   rollDice,
+  standardDice,
   calculateStandard,
   type RollRecord,
   type PendingRollAdjustment,
   detectImage,
 } from "./domain.js";
+import type { DiceService } from "./platform/dice/index.js";
 
 type MediaDoc = {
   _id: string;
@@ -47,6 +49,7 @@ type MediaDoc = {
   createdAt: Date;
 };
 type TriangleOptions = {
+  dice: DiceService;
   archiveData?: ArchiveData;
   mail: ReturnType<typeof createMailQueries>;
   announcement: ReturnType<typeof createAnnouncementQueries>;
@@ -71,6 +74,23 @@ export async function registerTriangle(
   const media = db.collection<MediaDoc>("media");
   const bucket = new GridFSBucket(db, { bucketName: "images" });
   const ruleDocuments = await createRuleDocuments(db);
+  // Standard rolls are rules checks made here on the server; the rules allow no free rolls.
+  const dice = options.dice.registerModule({
+    id: "ta",
+    freeRolls: false,
+    async table(tableId, user) {
+      const mission = await missions.findOne(
+        { _id: tableId },
+        { projection: { participantIds: 1, status: 1 } },
+      );
+      if (!mission) return null;
+      return {
+        member: mission.participantIds.includes(user.id),
+        host: user.role === "gm",
+        active: mission.status === "active",
+      };
+    },
+  });
   await Promise.all([
     characters.createIndex({ ownerId: 1 }, { unique: true }),
     missions.createIndex({ code: 1 }, { unique: true }),
@@ -79,6 +99,8 @@ export async function registerTriangle(
     messages.createIndex({ roomId: 1, createdAt: -1, _id: -1 }),
     media.createIndex({ ownerId: 1 }),
   ]);
+  // Rolls whose message was stored but not yet recorded when the server stopped.
+  await dice.recover(messages);
 
   const gm = (req: FastifyRequest) => {
     if (req.user.role !== "gm") throw new ApiError(403, "GM_REQUIRED", "此操作需要总经理权限。");
@@ -188,6 +210,8 @@ export async function registerTriangle(
   // The mission journals the intent so each document update can be resumed after interruption.
   async function finishRollAdjustment(missionId: string, pending: PendingRollAdjustment) {
     const claim = { _id: missionId, "pendingRollAdjustment.id": pending.id };
+    // The roll's record is written before QA is charged, so the change can be appended to it.
+    await dice.settle(messages, pending.rollId);
     if (!pending.unlimitedQa && !(await chargeRollQa(pending))) {
       await missions.updateOne(claim, { $unset: { pendingRollAdjustment: "" } });
       return null;
@@ -202,6 +226,19 @@ export async function registerTriangle(
         { returnDocument: "after" },
       )) ?? (await messages.findOne({ _id: pending.rollId }));
     if (!message) throw new Error("Journaled roll adjustment is missing its roll.");
+    // The dice record stays as rolled; the QA spend is appended to it. Replays reuse the key.
+    const edit = pending.roll.adjustments.at(-1)!;
+    if (
+      message.diceRollId &&
+      !(await dice.adjust({
+        rollId: message.diceRollId,
+        actorId: pending.playerId,
+        key: pending.id,
+        purpose: "QA 改骰为 3",
+        faces: [{ term: 0, index: edit.dieIndex, from: edit.from, to: edit.to }],
+      }))
+    )
+      app.log.warn({ messageId: message._id }, "QA change on a roll without a dice record");
     const mission = await missions.findOneAndUpdate(
       claim,
       {
@@ -212,7 +249,7 @@ export async function registerTriangle(
       { returnDocument: "after" },
     );
     if (mission) {
-      io.to(`room:${missionId}`).emit("message:updated", publicDoc(message));
+      io.to(`room:${missionId}`).emit("message:updated", publicMessage(message));
       await emitMission(mission);
     }
     return message;
@@ -222,8 +259,12 @@ export async function registerTriangle(
     await finishRollAdjustment(mission._id, mission.pendingRollAdjustment);
     return getMission(mission._id);
   }
+  function publicMessage(message: MessageDoc) {
+    const { diceRollId: _diceRollId, _pendingDice, ...view } = publicDoc(message);
+    return view;
+  }
   function messageView(message: MessageDoc, user: AuthUser) {
-    const view = publicDoc(message);
+    const view = publicMessage(message);
     if (
       user.role !== "gm" &&
       message.kind === "system" &&
@@ -235,7 +276,7 @@ export async function registerTriangle(
   }
   async function addMessage(message: MessageDoc) {
     await messages.insertOne(message);
-    const result = publicDoc(message);
+    const result = publicMessage(message);
     io.to(`room:${message.roomId}`).emit("message:created", result);
     return result;
   }
@@ -250,7 +291,7 @@ export async function registerTriangle(
       createdAt: new Date(),
     };
     const result = await messages.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
-    if (result.upsertedCount) io.to(`room:${roomId}`).emit("message:created", publicDoc(doc));
+    if (result.upsertedCount) io.to(`room:${roomId}`).emit("message:created", publicMessage(doc));
   }
 
   app.get("/api/v1/catalog", async () => ({ data: initialAbilities.catalog }));
@@ -880,8 +921,18 @@ export async function registerTriangle(
       body.purpose === "direct_conflict"
         ? 0
         : body.additionalBurnout + (card?.additionalBurnout ?? 0) + (emptyQuality ? 1 : 0);
+    // The roll is recorded with the message that carries it, so a roll that never reaches the
+    // room leaves no record.
+    const rolls = dice.batch();
+    const record = rolls.roll({
+      tableId: mission._id,
+      actorId: req.user.id,
+      expression: standardDice,
+      purpose: body.label || body.purpose,
+      visibility: "table",
+    });
     const roll: RollRecord = {
-      ...rollDice(body.purpose, quality, body.label, burnout),
+      ...rollDice(record.terms[0].faces, body.purpose, quality, body.label, burnout),
       ...(ability
         ? {
             abilityId: ability.id,
@@ -898,16 +949,20 @@ export async function registerTriangle(
       { returnDocument: "after" },
     );
     if (!active) throw new ApiError(409, "ROOM_READ_ONLY", "任务刚刚结束，请刷新。");
+    const messageId = randomUUID();
     const result = await addMessage({
-      _id: randomUUID(),
+      _id: messageId,
       roomId: mission._id,
       senderId: req.user.id,
       senderName: req.user.displayName,
       kind: "roll",
       text: body.label,
       roll,
+      diceRollId: record._id,
+      _pendingDice: rolls.drafts,
       createdAt: new Date(),
     });
+    await dice.settleCommitted(messages, messageId);
     await emitMission(active);
     return reply.code(201).send({ data: result });
   });
@@ -930,7 +985,7 @@ export async function registerTriangle(
     if (!roll.quality || roll.purpose === "direct_conflict")
       throw new ApiError(409, "ROLL_NOT_ADJUSTABLE", "此次掷骰不使用素质保证改骰。");
     if (roll.adjustments?.some((edit) => edit.dieIndex === dieIndex))
-      return { data: publicDoc(message) };
+      return { data: publicMessage(message) };
     const from = roll.dice[dieIndex];
     if (from === 3) throw new ApiError(409, "DIE_ALREADY_THREE", "这枚骰子已经是 3。");
     const card = await ensureCard(req.user);
@@ -982,7 +1037,7 @@ export async function registerTriangle(
       );
     const updated = await finishRollAdjustment(id, pending);
     if (!updated) throw new ApiError(409, "INSUFFICIENT_QA", "该素质没有足够的 QA。");
-    return { data: publicDoc(updated) };
+    return { data: publicMessage(updated) };
   });
   app.get("/api/v1/rooms/:id/export", async (req, reply) => {
     const mission = await roomAccess(params(req).id, req.user);

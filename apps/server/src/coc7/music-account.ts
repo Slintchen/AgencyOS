@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
 
 type Account = {
   _id: string;

@@ -4,7 +4,7 @@ import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { ApiError } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
 const run = promisify(execFile);
 export async function readImageText(
   buffer: Buffer,

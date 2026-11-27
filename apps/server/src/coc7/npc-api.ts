@@ -3,9 +3,12 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError, detectImage } from "../domain.js";
-import { statNames, text, rollPercentile } from "./rules.js";
-import { npcInput, parseNpcText, rollDamage, type NpcInput } from "./npc.js";
+import { ApiError } from "../platform/errors.js";
+import { detectImage } from "../platform/media.js";
+import type { DiceRollDoc, ModuleDice } from "../platform/dice/index.js";
+import { statNames, text } from "./rules.js";
+import { npcInput, parseNpcText, type NpcInput } from "./npc.js";
+import { damage, percentile, type CocRollContext } from "./rolls.js";
 import { readImageText } from "./ocr.js";
 
 type Npc = NpcInput & {
@@ -16,7 +19,7 @@ type Npc = NpcInput & {
   createdAt: Date;
   updatedAt: Date;
 };
-export async function registerNpcs(app: FastifyInstance, db: Db) {
+export async function registerNpcs(app: FastifyInstance, db: Db, dice: ModuleDice) {
   const npcs = db.collection<Npc>("coc7Npcs"),
     scenarios = db.collection<any>("coc7Scenarios"),
     messages = db.collection<any>("coc7Messages");
@@ -136,7 +139,14 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/npcs/{npcId}/rolls"].parse(req.body);
     let label = "",
       target: number | undefined,
-      roll: any;
+      roll: any,
+      records: DiceRollDoc[] = [];
+    const rolls = dice.batch(),
+      context: CocRollContext = {
+        tableId: s._id,
+        actorId: req.user.id,
+        visibility: b.audience === "table" ? "table" : "hosts",
+      };
     if (b.kind === "attribute") {
       target = n.stats[b.key as keyof typeof n.stats];
       label = statNames[b.key as keyof typeof statNames] ?? b.key;
@@ -152,10 +162,16 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
       label = weapon.name;
       if (b.kind === "damage") {
         try {
-          roll = {
-            kind: "damage",
-            ...rollDamage(weapon.damage, n.damageBonus),
-          };
+          const rolled = damage(
+            rolls,
+            context,
+            weapon.damage,
+            n.damageBonus,
+            "normal",
+            `${n.name} · ${label}：${b.purpose}`,
+          );
+          roll = { kind: "damage", ...rolled.result };
+          records = rolled.records;
         } catch (e) {
           throw new ApiError(400, "COC_NPC_DAMAGE", (e as Error).message);
         }
@@ -170,10 +186,16 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
     if (!roll) {
       if (target === undefined)
         throw new ApiError(400, "COC_NPC_INCOMPLETE", "该 NPC 尚未填写这个数值，请补全后检定。");
-      roll = {
-        ...rollPercentile(target, b.difficulty, b.bonus),
-        kind: b.kind,
-      };
+      const rolled = percentile(
+        rolls,
+        context,
+        target,
+        b.difficulty,
+        b.bonus,
+        `${n.name} · ${label}：${b.purpose}`,
+      );
+      roll = { ...rolled.result, kind: b.kind };
+      records = rolled.records;
     }
     const message = {
       _id: randomUUID(),
@@ -193,9 +215,12 @@ export async function registerNpcs(app: FastifyInstance, db: Db) {
         purpose: b.purpose,
       },
       createdAt: new Date(),
+      _diceRollIds: records.map((r) => r._id),
+      _pendingDice: rolls.drafts,
     };
     await messages.insertOne(message);
-    const { _id, ...rest } = message;
+    await dice.settleCommitted(messages, message._id);
+    const { _id, _diceRollIds, _pendingDice, ...rest } = message;
     return reply.code(201).send({ data: { id: _id, ...rest } });
   });
 }

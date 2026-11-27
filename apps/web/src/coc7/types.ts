@@ -286,6 +286,18 @@ export type Message = {
         results: number[];
         total: number;
         expression: string;
+        // Only on a free roll made through the platform dice service (POST /dice/rolls).
+        diceRollId?: string;
+        terms?: {
+          sign: 1 | -1;
+          count: number;
+          sides: number;
+          keep: { mode: "highest" | "lowest"; count: number } | null;
+          faces: number[];
+          kept: boolean[];
+        }[];
+        modifier?: number;
+        purpose?: string;
       }
     | {
         kind?: "skill" | "attribute" | "sanity" | "luck" | "weapon";

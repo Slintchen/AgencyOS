@@ -1,7 +1,8 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
 import { Binary, type Collection, type Db, type Filter, type UpdateFilter } from "mongodb";
 import { randomUUID } from "node:crypto";
-import { ApiError, detectImage } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
+import { detectImage } from "../platform/media.js";
 import type { Card } from "./api.js";
 
 /**

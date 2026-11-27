@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { AuthUser } from "../domain.js";
+import type { AuthUser } from "../platform/accounts.js";
 import type { Card, Scenario } from "./api.js";
 import { cardView } from "./character-view.js";
 import { cocCatalog } from "./rules.js";

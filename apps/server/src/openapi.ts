@@ -3,6 +3,7 @@ import { z } from "zod";
 import { sendMailSchema } from "./mail.js";
 import { announcementSchema } from "./announcements.js";
 import { notificationDeliveredSchema } from "./notifications.js";
+import { freeRollSchema } from "./platform/dice/index.js";
 import {
   registerSchema,
   loginSchema,
@@ -460,6 +461,20 @@ const entries: Entry[] = [
     method: "post",
     summary: "报告通知已向本人展示；只影响本人的通知，重复报告幂等",
     schema: notificationDeliveredSchema,
+  },
+  {
+    path: "/dice/rolls",
+    method: "post",
+    summary:
+      "自由掷骰：只能在本人参与、已经开始的桌上掷，并计入该桌记录；由桌所属的规则模块决定是否开放",
+    description:
+      "表达式支持 XdN、khK/klK、整数常量和加减，例如 6d4、1d100、1d6+1d4+2、2d20kh1；每项最多 100 颗，面数 2–1000，最多 10 项。平台只返回骰面与总和，不判断成败。tableId 目前是任务或剧本的 id。模块不开放自由掷骰时返回 403 DICE_FREE_ROLLS_DISABLED。没有操作编号：不要自动重试，否则会重新掷骰。",
+    schema: freeRollSchema,
+  },
+  {
+    path: "/dice/rolls/{id}",
+    method: "get",
+    summary: "按可见性读取一条掷骰记录及其追加的调整条目，供核对；无权查看时与不存在一样返回 404",
   },
   { path: "/auth/logout", method: "post", summary: "撤销当前会话并断开实时连接" },
   { path: "/characters/me", method: "get", summary: "读取当前玩家唯一角色卡" },

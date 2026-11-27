@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
 import {
   registerMusicAccounts,
   explicitMusicLoginFailure,

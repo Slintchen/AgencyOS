@@ -1,0 +1,406 @@
+import { randomUUID } from "node:crypto";
+import type { FastifyRequest } from "fastify";
+import type { Collection, Db } from "mongodb";
+import type { AuthUser } from "../accounts.js";
+import { parseDiceExpression, rollParsed, type DiceTerm, type DieSource } from "./expression.js";
+
+// Every roll any module makes goes through this service and is written once to the shared
+// `diceRolls` collection. Records are never changed afterwards: a module that later changes a
+// result (a Triangle Agency QA spend, a CoC7 Luck spend) appends an adjustment entry that
+// refers to the original roll.
+
+export const diceVisibilities = ["table", "hosts", "private"] as const;
+/**
+ * Who may read a record besides the roller: `table` everyone at the table, `hosts` the table's
+ * hosts (GM or keeper), `private` nobody else. A roll outside any table is only the roller's.
+ */
+export type DiceVisibility = (typeof diceVisibilities)[number];
+
+export type DiceRollDoc = {
+  _id: string;
+  kind: "roll";
+  module: string;
+  /** The mission, scenario or other table the roll belongs to; null outside any table. */
+  tableId: string | null;
+  actorId: string;
+  expression: string;
+  terms: DiceTerm[];
+  modifier: number;
+  total: number;
+  purpose: string;
+  visibility: DiceVisibility;
+  createdAt: Date;
+};
+export type DiceFaceChange = { term: number; index: number; from: number; to: number };
+export type DiceAdjustmentDoc = {
+  _id: string;
+  kind: "adjustment";
+  module: string;
+  tableId: string | null;
+  actorId: string;
+  /** The roll this entry adjusts. */
+  adjusts: string;
+  /** The module's own idempotency key; never published. */
+  key?: string;
+  purpose: string;
+  faces: DiceFaceChange[];
+  /** A change the module made to its own reading of the roll (e.g. a CoC7 value after Luck). */
+  result: { from: number; to: number } | null;
+  visibility: DiceVisibility;
+  createdAt: Date;
+};
+type DiceEntryDoc = DiceRollDoc | DiceAdjustmentDoc;
+
+export type RollRequest = {
+  tableId: string | null;
+  actorId: string;
+  expression: string;
+  purpose?: string;
+  visibility: DiceVisibility;
+};
+export type AdjustRequest = {
+  rollId: string;
+  actorId: string;
+  /** Replaying the same key for the same roll records the adjustment only once. */
+  key: string;
+  purpose: string;
+  faces?: DiceFaceChange[];
+  result?: { from: number; to: number };
+};
+export type DiceTableAccess = {
+  /** The user plays at this table. */
+  member: boolean;
+  /** The user hosts this table (GM or keeper). */
+  host: boolean;
+  /** The table has started and has not ended. */
+  active: boolean;
+};
+export type DiceModuleOptions = {
+  id: string;
+  /** Whether players may make free rolls on this module's tables (`POST /dice/rolls`). */
+  freeRolls: boolean;
+  /** How the user relates to a table, or null when the id is not one of this module's tables. */
+  table(tableId: string, user: AuthUser): Promise<DiceTableAccess | null>;
+  /**
+   * Takes a free roll onto the table. The module must check, in the same write that admits the
+   * roll, that the table is still active (it may have ended since the access check), and record
+   * the roll with `record` once it is admitted. Returns false when the table is no longer active.
+   * Without this hook the platform records the roll itself.
+   */
+  admitFreeRoll?(roll: DiceRollDoc, req: FastifyRequest): Promise<boolean>;
+  /**
+   * A free roll this module admitted whose record is not written yet (its id was already
+   * returned to the roller), or null. Required with `admitFreeRoll`. The module must record a
+   * roll before it stops reporting it here, so a roll is always in one place or the other.
+   */
+  admittedRoll?(id: string): Promise<DiceRollDoc | null>;
+};
+/**
+ * Rolls drafted for one operation. Nothing is recorded until the module stores `drafts` with
+ * its own write (as `_pendingDice` on the document that write creates or changes) and then
+ * calls `settle`: an operation that never takes effect leaves no record, and one interrupted
+ * after its write is finished by `recover`.
+ */
+export type DiceBatch = {
+  roll(request: RollRequest): DiceRollDoc;
+  readonly drafts: DiceRollDoc[];
+};
+/** Documents that carry rolls waiting to be recorded. */
+type PendingHolder = Collection<any>;
+/** A module's handle on the service. Every record it writes carries its module id. */
+export type ModuleDice = {
+  batch(): DiceBatch;
+  /** Records drafted rolls. Idempotent: a roll already recorded is left as it is. */
+  record(drafts: DiceRollDoc[]): Promise<void>;
+  /**
+   * Records the `_pendingDice` of one document and removes them from it; throws if it cannot.
+   * Call it before an adjustment, so the original roll is recorded before anything is charged.
+   */
+  settle(collection: PendingHolder, id: string): Promise<void>;
+  /**
+   * `settle` for a write that has already taken effect: it never throws, so the caller still
+   * answers with the committed result; a failure is logged and retried in the background, and
+   * the next start (`recover`) or the next `settle` of the document finishes it.
+   */
+  settleCommitted(collection: PendingHolder, id: string): Promise<void>;
+  /** Runs follow-up work of a committed write the same way as `settleCommitted`. */
+  retryCommitted(label: string, task: () => Promise<void>): Promise<void>;
+  /** Settles every document of the collection that still has `_pendingDice`; run at startup. */
+  recover(collection: PendingHolder): Promise<void>;
+  /**
+   * Appends an adjustment to a recorded roll. Returns false, recording nothing, when the roll
+   * has no record (it predates the dice service); settle the holder first.
+   */
+  adjust(request: AdjustRequest): Promise<boolean>;
+};
+
+export function diceRollView(roll: DiceRollDoc, adjustments: DiceAdjustmentDoc[] = []) {
+  return {
+    id: roll._id,
+    module: roll.module,
+    tableId: roll.tableId,
+    actorId: roll.actorId,
+    expression: roll.expression,
+    terms: roll.terms,
+    modifier: roll.modifier,
+    total: roll.total,
+    purpose: roll.purpose,
+    visibility: roll.visibility,
+    createdAt: roll.createdAt,
+    adjustments: adjustments.map((a) => ({
+      id: a._id,
+      actorId: a.actorId,
+      purpose: a.purpose,
+      faces: a.faces,
+      result: a.result,
+      createdAt: a.createdAt,
+    })),
+  };
+}
+
+/** Hands out the faces of recorded rolls in order, for rules code written against a die source. */
+export function facesOf(...rolls: DiceRollDoc[]): DieSource {
+  const queue = rolls.flatMap((roll) =>
+    roll.terms.flatMap((term) => term.faces.map((face) => ({ face, sides: term.sides }))),
+  );
+  let next = 0;
+  return (sides) => {
+    const entry = queue[next++];
+    if (!entry || entry.sides !== sides)
+      throw new Error(`Recorded dice do not match the rules: wanted a d${sides}.`);
+    return entry.face;
+  };
+}
+
+export type DiceService = Awaited<ReturnType<typeof createDiceService>>;
+
+/** Background retries of follow-up work after a committed write. */
+const retryDelaysMs = [500, 2000, 10000, 60000, 300000];
+
+export async function createDiceService(
+  db: Db,
+  options: {
+    unavailable: (module: string) => Error;
+    log: (error: unknown, message: string) => void;
+  },
+) {
+  const entries = db.collection<DiceEntryDoc>("diceRolls");
+  await Promise.all([
+    entries.createIndex({ tableId: 1, createdAt: 1 }),
+    entries.createIndex(
+      { adjusts: 1, createdAt: 1 },
+      { partialFilterExpression: { kind: "adjustment" } },
+    ),
+    entries.createIndex(
+      { module: 1, adjusts: 1, key: 1 },
+      { unique: true, partialFilterExpression: { kind: "adjustment" } },
+    ),
+  ]);
+  const modules = new Map<string, DiceModuleOptions>();
+  // A module registers while it initializes; the public routes serve it only once it is ready.
+  const ready = new Set<string>();
+  const requireReady = (module: string) => {
+    if (!ready.has(module)) throw options.unavailable(module);
+  };
+
+  function draft(module: string, request: RollRequest): DiceRollDoc {
+    const outcome = rollParsed(parseDiceExpression(request.expression));
+    return {
+      _id: randomUUID(),
+      kind: "roll",
+      module,
+      tableId: request.tableId,
+      actorId: request.actorId,
+      expression: outcome.expression,
+      terms: outcome.terms,
+      modifier: outcome.modifier,
+      total: outcome.total,
+      purpose: (request.purpose ?? "").slice(0, 500),
+      visibility: request.visibility,
+      createdAt: new Date(),
+    };
+  }
+  function batch(module: string): DiceBatch {
+    const drafts: DiceRollDoc[] = [];
+    return {
+      drafts,
+      roll(request) {
+        const doc = draft(module, request);
+        drafts.push(doc);
+        return doc;
+      },
+    };
+  }
+  async function record(module: string, drafts: DiceRollDoc[]) {
+    if (!drafts.length) return;
+    for (const doc of drafts)
+      if (doc.module !== module || doc.kind !== "roll")
+        throw new Error(`Module ${module} cannot record this dice entry.`);
+    try {
+      await entries.bulkWrite(
+        drafts.map(({ _id, ...doc }) => ({
+          updateOne: { filter: { _id }, update: { $setOnInsert: doc }, upsert: true },
+        })),
+        { ordered: false },
+      );
+    } catch (error) {
+      // A concurrent settle of the same document inserted the same rolls first.
+      const writeErrors = (error as { writeErrors?: { code: number }[] }).writeErrors;
+      if (!writeErrors?.length || writeErrors.some((e) => e.code !== 11000)) throw error;
+    }
+  }
+  async function settle(module: string, collection: PendingHolder, id: string) {
+    const doc = await collection.findOne({ _id: id }, { projection: { _pendingDice: 1 } });
+    const pending: DiceRollDoc[] = doc?._pendingDice ?? [];
+    if (!pending.length) return;
+    await record(module, pending);
+    // Pull only what was recorded, so rolls another operation added meanwhile stay pending.
+    await collection.updateOne({ _id: id }, {
+      $pull: { _pendingDice: { _id: { $in: pending.map((d) => d._id) } } },
+    } as any);
+  }
+  const timers = new Set<NodeJS.Timeout>();
+  let stopped = false;
+  function retryCommitted(label: string, task: () => Promise<void>) {
+    const attempt = async (n: number): Promise<void> => {
+      try {
+        await task();
+      } catch (error) {
+        options.log(error, `Dice: ${label} failed (attempt ${n + 1}); it will be retried.`);
+        if (stopped || n >= retryDelaysMs.length) return;
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          void attempt(n + 1);
+        }, retryDelaysMs[n]);
+        timer.unref();
+        timers.add(timer);
+      }
+    };
+    return attempt(0);
+  }
+  async function adjust(module: string, request: AdjustRequest) {
+    const roll = await entries.findOne({ _id: request.rollId, kind: "roll", module });
+    if (!roll || roll.kind !== "roll") return false;
+    const faces = request.faces ?? [];
+    for (const change of faces)
+      if (roll.terms[change.term]?.faces[change.index] === undefined)
+        throw new Error("Dice adjustment refers to a die the roll does not have.");
+    try {
+      await entries.updateOne(
+        { kind: "adjustment", module, adjusts: roll._id, key: request.key },
+        {
+          $setOnInsert: {
+            _id: randomUUID(),
+            tableId: roll.tableId,
+            actorId: request.actorId,
+            purpose: request.purpose.slice(0, 500),
+            faces,
+            result: request.result ?? null,
+            visibility: roll.visibility,
+            createdAt: new Date(),
+          },
+        },
+        { upsert: true },
+      );
+    } catch (error) {
+      // Two replays racing on the same key: the other one recorded it.
+      if ((error as { code?: number }).code !== 11000) throw error;
+    }
+    return true;
+  }
+  async function readable(roll: DiceRollDoc, user: AuthUser) {
+    if (roll.actorId === user.id) return true;
+    if (!roll.tableId || roll.visibility === "private") return false;
+    const access = await modules.get(roll.module)?.table(roll.tableId, user);
+    if (!access) return false;
+    return roll.visibility === "table" ? access.member || access.host : access.host;
+  }
+
+  return {
+    /** Called once by each module while it registers. */
+    registerModule(module: DiceModuleOptions): ModuleDice {
+      if (modules.has(module.id)) throw new Error(`Dice module ${module.id} registered twice.`);
+      modules.set(module.id, module);
+      return {
+        batch: () => batch(module.id),
+        record: (drafts) => record(module.id, drafts),
+        settle: (collection, id) => settle(module.id, collection, id),
+        settleCommitted: (collection, id) =>
+          retryCommitted(`recording ${module.id} dice of ${collection.collectionName}/${id}`, () =>
+            settle(module.id, collection, id),
+          ),
+        retryCommitted,
+        // One document that cannot be recorded is logged and retried; it never stops the module
+        // from starting.
+        async recover(collection) {
+          for await (const doc of collection.find(
+            { "_pendingDice.0": { $exists: true } },
+            { projection: { _id: 1 } },
+          ))
+            await retryCommitted(
+              `recovering ${module.id} dice of ${collection.collectionName}/${doc._id}`,
+              () => settle(module.id, collection, doc._id),
+            );
+        },
+        adjust: (request) => adjust(module.id, request),
+      };
+    },
+    /** Called by the platform once a module has finished initializing. */
+    markReady(module: string) {
+      ready.add(module);
+    },
+    /** Cancels scheduled retries when the server shuts down. */
+    stop() {
+      stopped = true;
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+    },
+    /** Finds which module's table an id names, and how the user relates to it. */
+    async findTable(tableId: string, user: AuthUser) {
+      for (const module of modules.values()) {
+        const access = await module.table(tableId, user);
+        if (access) {
+          requireReady(module.id);
+          return { module, access };
+        }
+      }
+      return null;
+    },
+    /** A free roll: null when the table ended between the access check and the roll. */
+    async freeRoll(module: DiceModuleOptions, request: RollRequest, req: FastifyRequest) {
+      requireReady(module.id);
+      const doc = draft(module.id, request);
+      if (module.admitFreeRoll) {
+        if (!(await module.admitFreeRoll(doc, req))) return null;
+      } else await record(module.id, [doc]);
+      return doc;
+    },
+    /** The roll and its adjustments, or null when it does not exist or the user may not see it. */
+    async read(id: string, user: AuthUser) {
+      const stored = await entries.findOne({ _id: id, kind: "roll" });
+      let roll = stored?.kind === "roll" ? stored : null;
+      // A free roll the module has admitted is final even while its record is still being
+      // written; it reads the same, under the same visibility.
+      for (const module of modules.values()) {
+        if (roll) break;
+        if (!ready.has(module.id) || !module.admittedRoll) continue;
+        const admitted = await module.admittedRoll(id);
+        if (admitted?.module === module.id && admitted.kind === "roll") roll = admitted;
+      }
+      if (!roll) {
+        // The roll may have moved from the journal into the ledger between the two lookups;
+        // since it is recorded before it leaves the journal, one more look finds it.
+        const recorded = await entries.findOne({ _id: id, kind: "roll" });
+        if (recorded?.kind === "roll") roll = recorded;
+      }
+      if (!roll) return null;
+      requireReady(roll.module);
+      if (!(await readable(roll, user))) return null;
+      const adjustments = (await entries
+        .find({ kind: "adjustment", adjusts: roll._id })
+        .sort({ createdAt: 1, _id: 1 })
+        .toArray()) as DiceAdjustmentDoc[];
+      return diceRollView(roll, adjustments);
+    },
+  };
+}

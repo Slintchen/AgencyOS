@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { ApiError } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
 import type { Card } from "./api.js";
-import { cocCatalog, fullSkills, rollPercentile, statKeys, text, type Stats } from "./rules.js";
+import type { DiceBatch } from "../platform/dice/index.js";
+import { cocCatalog, fullSkills, statKeys, text, type Stats } from "./rules.js";
+import { percentile, type CocRollContext } from "./rolls.js";
 
 export const cardRollSchema = z.object({
   characterId: z.uuid().optional(),
@@ -11,7 +13,13 @@ export const cardRollSchema = z.object({
   bonus: z.number().int().min(-2).max(2).default(0),
   purpose: text(500).min(1),
 });
-export function rollForCard(c: Card, b: z.infer<typeof cardRollSchema>) {
+/** The check's dice go into `batch`; commit it before storing the returned roll. */
+export function rollForCard(
+  c: Card,
+  b: z.infer<typeof cardRollSchema>,
+  batch: DiceBatch,
+  context: CocRollContext,
+) {
   let target: number, label: string;
   if (b.kind === "attribute") {
     if (!statKeys.includes(b.key as keyof Stats))
@@ -29,13 +37,24 @@ export function rollForCard(c: Card, b: z.infer<typeof cardRollSchema>) {
     target = b.kind === "sanity" ? c.resources.san : c.resources.luck;
     label = b.kind === "sanity" ? "理智" : "幸运";
   }
+  const { result, records } = percentile(
+    batch,
+    context,
+    target,
+    b.difficulty,
+    b.bonus,
+    `${c.profile.name} · ${label}：${b.purpose}`,
+  );
   return {
-    ...rollPercentile(target, b.difficulty, b.bonus),
-    kind: b.kind,
-    key: b.key,
-    characterId: c._id,
-    characterName: c.profile.name,
-    label,
-    purpose: b.purpose,
+    roll: {
+      ...result,
+      kind: b.kind,
+      key: b.key,
+      characterId: c._id,
+      characterName: c.profile.name,
+      label,
+      purpose: b.purpose,
+    },
+    diceRollIds: records.map((r) => r._id),
   };
 }

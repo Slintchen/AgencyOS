@@ -24,9 +24,10 @@ import {
   rulesModules,
   RulesUnavailable,
   type PublishedContract,
+  type RulesModule,
 } from "./rule-readiness.js";
+import { ApiError } from "./platform/errors.js";
 import {
-  ApiError,
   type AuthUser,
   type UserDoc,
   publicUser,
@@ -35,7 +36,8 @@ import {
   tokenHash,
   registerSchema,
   loginSchema,
-} from "./domain.js";
+} from "./platform/accounts.js";
+import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -282,10 +284,20 @@ export async function buildApp(options: AppOptions = {}) {
   const notify = await registerNotifications(app, db, io, notificationOutbox);
   await registerMail(app, db, notificationOutbox, notify);
   await registerAnnouncements(app, db, notificationOutbox, notify);
+  const dice = await createDiceService(db, {
+    // A dice route touching a module that did not initialize answers like that module's routes.
+    unavailable: (module) =>
+      rulesModules.includes(module as RulesModule)
+        ? new RulesUnavailable(module as RulesModule)
+        : new Error(`Unknown rules module ${module} used the dice service.`),
+    log: (err, message) => app.log.error({ err }, message),
+  });
+  registerDiceRoutes(app, dice);
   const [ta, coc7] = await Promise.all([
     initializeRules(app, "ta", async () => {
       const { registerTriangle } = await import("./triangle.js");
       return registerTriangle(app, db, io, {
+        dice,
         archiveData: options.archiveData,
         mail: createMailQueries(db),
         announcement: createAnnouncementQueries(db),
@@ -297,12 +309,13 @@ export async function buildApp(options: AppOptions = {}) {
         import("./coc7/queries.js"),
       ]);
       const queries = createCoc7Queries(db);
-      await registerCoc7(app, db, queries);
+      await registerCoc7(app, db, queries, dice);
       return queries;
     }),
   ]);
   const rules = { ta, coc7 };
   const ready = { ta: !!ta, coc7: !!coc7 };
+  for (const module of rulesModules) if (ready[module]) dice.markReady(module);
   registerUnavailableRoutes(app, openapi, ready);
   registerOffline(app, {
     ta: () => requireRules("ta", ta),
@@ -359,8 +372,9 @@ export async function buildApp(options: AppOptions = {}) {
     });
   });
   app.addHook("onClose", async () => {
+    dice.stop();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     await client.close();
   });
-  return { app, client, db, io };
+  return { app, client, db, io, dice };
 }

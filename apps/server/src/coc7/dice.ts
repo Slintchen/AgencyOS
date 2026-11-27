@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 export type DamageTerm = {
   sign: number;
   count: number;
@@ -41,10 +40,11 @@ export function parseDamage(expression: string, damageBonus = "0"): DamageTerm[]
     return numericTerms(term);
   });
 }
+// Production dice come from the platform dice service (see rolls.ts); tests pass their own.
 export function rollDamage(
   expression: string,
-  damageBonus = "",
-  die = (s: number) => randomInt(1, s + 1),
+  damageBonus: string,
+  die: (s: number) => number,
   mode: "normal" | "maximum" | "impale" = "normal",
 ) {
   const terms = parseDamage(expression, damageBonus);
@@ -65,7 +65,7 @@ export function rollDamage(
     details,
   };
 }
-export function customDice(count: number, sides: number, die = (s: number) => randomInt(1, s + 1)) {
+export function customDice(count: number, sides: number, die: (s: number) => number) {
   if (
     !Number.isInteger(count) ||
     count < 1 ||

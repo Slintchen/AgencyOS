@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
 import type { Card, Message } from "./api.js";
 import { normalizedSheet } from "./sheet.js";
 import { text } from "./rules.js";

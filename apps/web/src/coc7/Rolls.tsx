@@ -8,7 +8,12 @@ import type { Card, Catalog, Message } from "./types";
 
 export function RollResult({ message, animate }: { message: Message; animate: boolean }) {
   const r = message.roll!;
-  if (r.kind === "custom") return <CustomRollResult roll={r} animate={animate} />;
+  if (r.kind === "custom")
+    return r.terms ? (
+      <FreeDiceResult roll={r} terms={r.terms} />
+    ) : (
+      <CustomRollResult roll={r} animate={animate} />
+    );
   if (r.kind === "damage")
     return (
       <div className="abyss-roll">
@@ -82,6 +87,40 @@ function CustomRollResult({
       </ol>
       <p>
         总计：<b>{shown === r.results.length ? r.total : "…"}</b>
+      </p>
+    </div>
+  );
+}
+// Dice that do not count (dropped by kh/kl) stay dimmed.
+function FreeDiceResult({
+  roll: r,
+  terms,
+}: {
+  roll: Extract<NonNullable<Message["roll"]>, { kind: "custom" }>;
+  terms: NonNullable<Extract<NonNullable<Message["roll"]>, { kind: "custom" }>["terms"]>;
+}) {
+  return (
+    <div className="abyss-roll">
+      <small>自由掷骰 · {r.expression}</small>
+      <ol className="abyss-custom-dice">
+        {terms.flatMap((t, ti) =>
+          t.faces.map((n, i) => (
+            <li
+              key={`${ti}-${i}`}
+              className={t.kept[i] ? "revealed" : ""}
+              title={t.kept[i] ? undefined : "未计入"}
+            >
+              <small>
+                {t.sign < 0 ? "−" : ""}D{t.sides}
+              </small>
+              <strong>{n}</strong>
+            </li>
+          )),
+        )}
+      </ol>
+      <p>
+        {r.modifier ? `常数 ${r.modifier > 0 ? "+" : ""}${r.modifier} · ` : ""}总计：
+        <b>{r.total}</b>
       </p>
     </div>
   );
