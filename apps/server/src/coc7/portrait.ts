@@ -24,9 +24,6 @@ export const settleMs = 10 * 60 * 1000;
 /** How often cleanup looks at every card, for cards that never change again. */
 const sweepEveryMs = 60 * 60 * 1000;
 
-/** How many retired picture ids a card remembers; see `retire`. */
-const retiredKept = 50;
-
 type PortraitDoc = {
   _id: string;
   cardId: string;
@@ -40,8 +37,11 @@ type PortraitDoc = {
   claimedAt: Date;
 };
 
-/** Hidden card field (the card view drops fields starting with `_`): ids the card may not name. */
-type Retiring = { _retiredPortraits?: string[] };
+/**
+ * Hidden card field (the card view drops fields starting with `_`): counts the pictures cleanup has
+ * retired from the card. It only grows; see `retire`.
+ */
+type Retiring = { _portraitEpoch?: number };
 
 /**
  * An investigator's picture. It is kept apart from the card so that card lists stay small,
@@ -71,26 +71,22 @@ export async function registerPortraits(
   /**
    * Deletes a picture its card does not name, and makes sure the card never will.
    *
-   * Naming a picture and deleting it are decided on the same card document, atomically: cleanup
-   * first adds the id to the card's retired list, with a filter that requires the card not to name
-   * it; every update that names a picture requires its id not to be retired. Whichever comes first
-   * wins, so a deleted picture can never be named, whatever the timing (paused requests, late
-   * replies, writes that land late). Returns without deleting when the card names the picture.
+   * Naming a picture and deleting it are decided on the same card document, atomically. An upload
+   * reads the card's `_portraitEpoch` before storing its picture, and its naming update requires
+   * the epoch to be unchanged. Cleanup raises the epoch, with a filter requiring the card not to
+   * name the picture, before deleting it. Whichever comes first wins: once a picture is retired,
+   * no upload that started before can name anything, however long it was paused or however many
+   * retirements followed; uploads that start later carry pictures of their own. Returns without
+   * deleting when the card names the picture.
    */
   async function retire(cardId: string, pictureId: string) {
-    const marked = await cards.updateOne(
-      { _id: cardId, "portrait.id": { $ne: pictureId }, _retiredPortraits: { $ne: pictureId } },
-      { $push: { _retiredPortraits: { $each: [pictureId], $slice: -retiredKept } } },
+    const raised = await cards.updateOne(
+      { _id: cardId, "portrait.id": { $ne: pictureId } },
+      { $inc: { _portraitEpoch: 1 } },
     );
-    if (marked.matchedCount === 0) {
-      const card = await cards.findOne(
-        { _id: cardId },
-        { projection: { portrait: 1, _retiredPortraits: 1 } },
-      );
-      // Named by the card: it stays. Otherwise it was retired before, or the card is gone.
-      if (card?.portrait?.id === pictureId) return;
-      if (card && !card._retiredPortraits?.includes(pictureId)) return;
-    }
+    // Not raised: the card names the picture, so it stays, or the card is gone.
+    if (raised.matchedCount === 0 && (await cards.countDocuments({ _id: cardId }, { limit: 1 })))
+      return;
     await portraits.deleteOne({ _id: pictureId });
   }
 
@@ -150,7 +146,9 @@ export async function registerPortraits(
     "/api/v1/coc7/characters/:id/portrait",
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
     async (req, reply) => {
-      const card = await accessibleCard(req);
+      const card: Card & Retiring = await accessibleCard(req);
+      // Read before the picture is stored: naming it later requires this to be unchanged.
+      const epoch = card._portraitEpoch ?? 0;
       // With `throwFileSizeLimit` on (the plugin default) an oversized file throws the plugin's own
       // error, which answers REQUEST_ERROR; turned off, the file is cut short and marked
       // `truncated`, so the documented COC_PORTRAIT_TOO_LARGE can be sent.
@@ -189,10 +187,11 @@ export async function registerPortraits(
       if (claim.matchedCount === 0)
         throw new ApiError(409, "COC_PORTRAIT_RETRY", "立绘上传耗时过长，请重新上传。");
       const named = { id: portrait._id, mimeType, size: buffer.length, updatedAt: now };
-      // Naming requires the picture not to be retired; see `retire`.
+      // Naming requires that nothing was retired from the card since this upload began; see
+      // `retire`. The field appears with the first retirement (`$inc` from nothing gives 1).
       const filter: Filter<Card & Retiring> = {
         _id: card._id,
-        _retiredPortraits: { $ne: portrait._id },
+        _portraitEpoch: epoch === 0 ? { $exists: false } : epoch,
       };
       const update: UpdateFilter<Card & Retiring> = { $set: { portrait: named } };
       let updated: Card | null;
@@ -215,7 +214,7 @@ export async function registerPortraits(
       }
       if (!updated) {
         const exists = await cards.countDocuments({ _id: card._id }, { limit: 1 });
-        // Retired by cleanup first: that picture can never be named, try again.
+        // Cleanup retired a picture of this card since the upload began: try again.
         if (exists) throw new ApiError(409, "COC_PORTRAIT_RETRY", "立绘上传耗时过长，请重新上传。");
         // The card disappeared after the access check, so nothing can name this picture.
         await portraits.deleteOne({ _id: portrait._id }).catch(() => undefined);

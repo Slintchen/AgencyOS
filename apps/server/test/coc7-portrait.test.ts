@@ -342,6 +342,45 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     assert.equal(resumedImage.statusCode, 200, "a picture named before its removal stays");
     assert.deepEqual(resumedImage.rawPayload, jpeg);
 
+    // An upload pauses before naming its picture. Cleanup retires and deletes that picture, then
+    // retires more than fifty other pictures of the same card. When the upload resumes, it still
+    // must not name its deleted picture, however many retirements came between.
+    const leftover = (n: number) => ({
+      _id: randomUUID() as any,
+      cardId: card.id,
+      ownerId: owner.user.id,
+      uploadedBy: owner.user.id,
+      mimeType: "image/png",
+      size: png.length,
+      data: new Binary(png),
+      createdAt: new Date(Date.now() - 3600000 - n),
+      claimedAt: new Date(Date.now() - 3600000 - n),
+    });
+    let pausedOnce = false;
+    const longPause = await swap(
+      "findOneAndUpdate",
+      "coc7Characters",
+      async (real, self, args) => {
+        if (!pausedOnce) {
+          pausedOnce = true;
+          await age();
+          await sweepNow();
+          await db
+            .collection("coc7Portraits")
+            .insertMany(Array.from({ length: 51 }, (_, n) => leftover(n)));
+          await sweepNow();
+        }
+        return real.apply(self, args);
+      },
+      () => upload(path, owner.token, png),
+    );
+    assert.equal(longPause.statusCode, 409, longPause.body);
+    assert.equal(longPause.json().error.code, "COC_PORTRAIT_RETRY");
+    const afterPause = await request("GET", path, owner.token);
+    assert.equal(afterPause.statusCode, 200, "the card never names a deleted picture");
+    assert.deepEqual(afterPause.rawPayload, jpeg);
+    assert.equal(await stored(), 1, "cleanup removed the paused upload's picture and the rest");
+
     // The change takes effect but deleting the old picture fails: still a success.
     const swapped = data(
       await swap("deleteOne", "coc7Portraits", fail("delete failure"), () =>
@@ -356,7 +395,7 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
       ),
     );
     assert.equal(cleared.portrait, null);
-    assert.equal(await stored(), 3, "the unnamed pictures wait for cleanup");
+    assert.equal(await stored(), 2, "the unnamed picture waits for cleanup");
     // The next change of the card collects leftovers past the settling time.
     await age();
     data(await upload(path, owner.token, png), 201);
