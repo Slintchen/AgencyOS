@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
-import { ApiError } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
 import type { Card, Message, Scenario } from "./api.js";
 import { customDice } from "./dice.js";
 import {

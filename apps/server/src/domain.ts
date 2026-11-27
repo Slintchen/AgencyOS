@@ -1,13 +1,23 @@
-import {
-  randomInt,
-  randomUUID,
-  randomBytes,
-  scrypt,
-  timingSafeEqual,
-  createHash,
-} from "node:crypto";
-import { promisify } from "node:util";
+import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { publicDoc } from "./platform/documents.js";
+
+// Platform infrastructure used to live in this file. It moved to platform/; these re-exports
+// keep existing imports working until the module SDK replaces them.
+export { ApiError } from "./platform/errors.js";
+export { detectImage } from "./platform/media.js";
+export { publicDoc } from "./platform/documents.js";
+export {
+  type Role,
+  type UserDoc,
+  type AuthUser,
+  registerSchema,
+  loginSchema,
+  publicUser,
+  hashPassword,
+  verifyPassword,
+  tokenHash,
+} from "./platform/accounts.js";
 
 export const qualityIds = [
   "attentiveness",
@@ -21,16 +31,6 @@ export const qualityIds = [
   "subtlety",
 ] as const;
 export type QualityId = (typeof qualityIds)[number];
-export type Role = "player" | "gm";
-export type UserDoc = {
-  _id: string;
-  email: string;
-  displayName: string;
-  role: Role;
-  passwordHash: string;
-  createdAt: Date;
-};
-export type AuthUser = { id: string; email: string; displayName: string; role: Role };
 export type MissionStatus = "published" | "active" | "awaiting_reports" | "completed";
 export type MissionDoc = {
   _id: string;
@@ -170,28 +170,6 @@ export type ReportDoc = {
   submittedAt: Date;
   reviewedAt?: Date;
 };
-export const registerSchema = z
-  .object({
-    email: z
-      .string()
-      .email()
-      .max(254)
-      .transform((v) => v.trim().toLowerCase()),
-    password: z.string().min(10).max(128),
-    displayName: z.string().trim().min(1).max(60),
-  })
-  .strict();
-export const loginSchema = z
-  .object({
-    email: z
-      .string()
-      .email()
-      .max(254)
-      .transform((v) => v.trim().toLowerCase()),
-    password: z.string().min(1).max(128),
-    role: z.enum(["player", "gm"]).optional(),
-  })
-  .strict();
 export const missionSchema = z
   .object({
     code: z.string().trim().min(1).max(40),
@@ -467,34 +445,10 @@ export function makeCharacter(ownerId: string, ownerName: string) {
     }[],
   };
 }
-export const publicUser = (user: UserDoc): AuthUser => ({
-  id: user._id,
-  email: user.email,
-  displayName: user.displayName,
-  role: user.role,
-});
-export function publicDoc<T extends { _id: unknown }>(doc: T) {
-  const { _id, ...rest } = doc;
-  return { id: String(_id), ...rest };
-}
 export function publicCharacter(doc: CharacterDoc) {
   const { settledMissionIds, qaSpendIds, ...rest } = publicDoc(doc);
   return rest;
 }
-const scryptAsync = promisify(scrypt);
-export async function hashPassword(password: string) {
-  const salt = randomBytes(16).toString("hex");
-  const key = (await scryptAsync(password, salt, 64)) as Buffer;
-  return `scrypt:${salt}:${key.toString("hex")}`;
-}
-export async function verifyPassword(password: string, encoded: string) {
-  const [, salt, key] = encoded.split(":");
-  if (!salt || !key) return false;
-  const candidate = (await scryptAsync(password, salt, 64)) as Buffer;
-  const expected = Buffer.from(key, "hex");
-  return expected.length === candidate.length && timingSafeEqual(expected, candidate);
-}
-export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 export function calculateStandard(
   dice: number[],
   burnout = 0,
@@ -540,31 +494,4 @@ export function rollDice(
     algorithm: "crypto.randomInt/standard-6d4",
     resolution: "raw_no_qa_adjustments" as const,
   };
-}
-export function detectImage(buffer: Buffer): string | null {
-  if (
-    buffer.length >= 8 &&
-    buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-  )
-    return "image/png";
-  if (buffer.length >= 3 && buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255)
-    return "image/jpeg";
-  if (
-    buffer.length >= 12 &&
-    buffer.toString("ascii", 0, 4) === "RIFF" &&
-    buffer.toString("ascii", 8, 12) === "WEBP"
-  )
-    return "image/webp";
-  if (buffer.length >= 6 && ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6)))
-    return "image/gif";
-  return null;
-}
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message: string,
-  ) {
-    super(message);
-  }
 }

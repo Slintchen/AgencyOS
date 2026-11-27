@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { ApiError } from "./domain.js";
+import { ApiError } from "./platform/errors.js";
 
 // Adding a module here makes the compiler point at every per-module table and branch.
 export const rulesModules = ["ta", "coc7"] as const;

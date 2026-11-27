@@ -2,7 +2,7 @@ import "./config.js";
 import { MongoClient } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
-import { hashPassword, registerSchema, type UserDoc } from "./domain.js";
+import { hashPassword, registerSchema, type UserDoc } from "./platform/accounts.js";
 
 const { values } = parseArgs({ options: { email: { type: "string" }, name: { type: "string" } } });
 const password = process.env.GM_PASSWORD;

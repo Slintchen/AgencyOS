@@ -3,7 +3,8 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Binary, type Db, type Document } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError, detectImage } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
+import { detectImage } from "../platform/media.js";
 import {
   statKeys,
   statsSchema,

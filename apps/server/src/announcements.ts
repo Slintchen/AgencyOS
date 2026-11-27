@@ -2,7 +2,8 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError, type AuthUser, type UserDoc } from "./domain.js";
+import { ApiError } from "./platform/errors.js";
+import type { AuthUser, UserDoc } from "./platform/accounts.js";
 import type { NotificationOutbox, NotificationOutboxRecord } from "./notification-outbox.js";
 import type { Notify } from "./notifications.js";
 

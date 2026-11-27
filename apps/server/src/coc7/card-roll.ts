@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError } from "../domain.js";
+import { ApiError } from "../platform/errors.js";
 import type { Card } from "./api.js";
 import { cocCatalog, fullSkills, rollPercentile, statKeys, text, type Stats } from "./rules.js";
 

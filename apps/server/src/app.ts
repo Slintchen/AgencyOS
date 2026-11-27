@@ -25,8 +25,8 @@ import {
   RulesUnavailable,
   type PublishedContract,
 } from "./rule-readiness.js";
+import { ApiError } from "./platform/errors.js";
 import {
-  ApiError,
   type AuthUser,
   type UserDoc,
   publicUser,
@@ -35,7 +35,7 @@ import {
   tokenHash,
   registerSchema,
   loginSchema,
-} from "./domain.js";
+} from "./platform/accounts.js";
 
 declare module "fastify" {
   interface FastifyRequest {
