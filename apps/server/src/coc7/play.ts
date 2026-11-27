@@ -343,16 +343,35 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
         },
       );
     }
-    // A spend that cannot be finished now stays journaled on its roll and is finished by a replay
-    // of the same request or the next start; it does not keep the module from starting.
-    for await (const m of messages.find({ _luckPending: { $exists: true } })) {
+    // A spend that cannot be finished now stays journaled on its roll. It is retried in the
+    // background, finished by a replay of the same request, or at the next start; it never keeps
+    // the module from starting. A balance or closed-combat refusal is a final answer.
+    const resumeLuck = (messageId: string) =>
+      a.dice.retryCommitted(`finishing the Luck spend on ${messageId}`, async () => {
+        const pending = await messages.findOne({ _id: messageId, _luckPending: { $exists: true } });
+        if (!pending) return;
+        try {
+          await finish(pending);
+        } catch (e) {
+          if (e instanceof ApiError && ["COC_LUCK_BALANCE", "COC_LUCK_CLOSED"].includes(e.code))
+            return;
+          throw e;
+        }
+      });
+    const finishOrRetry = async (m: any) => {
       try {
         await finish(m);
       } catch (e) {
-        if (!(e instanceof ApiError && ["COC_LUCK_BALANCE", "COC_LUCK_CLOSED"].includes(e.code)))
-          app.log.error({ err: e, messageId: m._id }, "Could not finish a journaled Luck spend");
+        // Not a rules answer: the spend may be half done, so keep finishing it in the background.
+        if (!(e instanceof ApiError)) void resumeLuck(m._id);
+        throw e;
       }
-    }
+    };
+    for await (const m of messages.find(
+      { _luckPending: { $exists: true } },
+      { projection: { _id: 1 } },
+    ))
+      await resumeLuck(m._id);
     app.post(prefix + "/rolls/:messageId/luck", async (req) => {
       const s = await room(req),
         b = luckSchema.parse(req.body),
@@ -372,6 +391,14 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
         if (m.roll.luck.operationId !== b.operationId || m.roll.luck.amount !== b.amount)
           throw new ApiError(409, "COC_LUCK_USED", "此检定已经燃运。");
         return { data: messageView(m, s) };
+      }
+      // A spend this request already started (its Luck may be charged) is finished even if the
+      // investigation was sealed since; only a new spend needs an open investigation.
+      if (m._luckPending) {
+        if (m._luckPending.fingerprint !== fingerprint)
+          throw new ApiError(409, "COC_LUCK_PENDING", "该检定有待完成的燃运请求。");
+        await finishOrRetry(m);
+        return { data: messageView((await messages.findOne({ _id: m._id }))!, s) };
       }
       await a.writable(req);
       const r = m.roll,
@@ -397,29 +424,25 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
         luck: { operationId: b.operationId, amount: b.amount, originalValue: r.value },
         growthEligible: false,
       };
-      if (m._luckPending && m._luckPending.fingerprint !== fingerprint)
-        throw new ApiError(409, "COC_LUCK_PENDING", "该检定有待完成的燃运请求。");
-      if (!m._luckPending) {
-        m = await messages.findOneAndUpdate(
-          { _id: m._id, _luckPending: { $exists: false }, "roll.luck": { $exists: false } },
-          {
-            $set: {
-              _luckPending: {
-                operationId: b.operationId,
-                fingerprint,
-                characterId: c._id,
-                amount: b.amount,
-                userId: req.user.id,
-                at: new Date(),
-                roll,
-              },
+      m = await messages.findOneAndUpdate(
+        { _id: m._id, _luckPending: { $exists: false }, "roll.luck": { $exists: false } },
+        {
+          $set: {
+            _luckPending: {
+              operationId: b.operationId,
+              fingerprint,
+              characterId: c._id,
+              amount: b.amount,
+              userId: req.user.id,
+              at: new Date(),
+              roll,
             },
           },
-          { returnDocument: "after" },
-        );
-        if (!m) throw new ApiError(409, "COC_LUCK_PENDING", "检定已更新，请刷新。");
-      }
-      await finish(m);
+        },
+        { returnDocument: "after" },
+      );
+      if (!m) throw new ApiError(409, "COC_LUCK_PENDING", "检定已更新，请刷新。");
+      await finishOrRetry(m);
       return { data: messageView((await messages.findOne({ _id: m._id }))!, s) };
     });
   }

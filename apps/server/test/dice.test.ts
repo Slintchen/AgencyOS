@@ -867,8 +867,35 @@ test(
         }),
         201,
       );
+      const blockedSecret = data(
+        await call("POST", "/dice/rolls", a.token, {
+          expression: "1d4",
+          tableId: s.id,
+          purpose: "补记失败的私骰",
+          visibility: "private",
+        }),
+        201,
+      );
+      // The returned id reads back before its record is written, under the same visibility.
+      assert.deepEqual(
+        data(await call("GET", `/dice/rolls/${blockedFree.id}`, a.token)),
+        blockedFree,
+      );
+      assert.deepEqual(
+        data(await call("GET", `/dice/rolls/${blockedFree.id}`, b.token)),
+        blockedFree,
+      );
+      assert.deepEqual(
+        data(await call("GET", `/dice/rolls/${blockedSecret.id}`, a.token)),
+        blockedSecret,
+      );
+      failure(
+        await call("GET", `/dice/rolls/${blockedSecret.id}`, b.token),
+        404,
+        "DICE_ROLL_NOT_FOUND",
+      );
       const held = await col("coc7Messages").findOne({ _id: blocked.id });
-      const heldIds = [held._diceRollIds[0], blockedFree.id];
+      const heldIds = [held._diceRollIds[0], blockedFree.id, blockedSecret.id];
       assert.equal(held._pendingDice.length, 1);
       assert.equal(await col("diceRolls").countDocuments({ _id: { $in: heldIds } }), 0);
       assert.equal(
@@ -877,7 +904,11 @@ test(
       );
       await ctx!.db.command({ collMod: "diceRolls", validator: {} });
       await waitFor(
-        async () => (await col("diceRolls").countDocuments({ _id: { $in: heldIds } })) === 2,
+        async () => (await col("diceRolls").countDocuments({ _id: { $in: heldIds } })) === 3,
+      );
+      assert.deepEqual(
+        data(await call("GET", `/dice/rolls/${blockedFree.id}`, b.token)),
+        blockedFree,
       );
       assert.equal((await col("coc7Messages").findOne({ _id: blocked.id }))._pendingDice.length, 0);
       await waitFor(
@@ -1100,6 +1131,64 @@ test(
       assert.ok(finished.createdAt < seal.createdAt);
       assert.ok(await col("diceRolls").findOne({ _id: admittedBeforeSeal._id }));
       assert.equal((await col("coc7Scenarios").findOne({ _id: s.id }))._freeRolls.length, 0);
+
+      // A Luck spend that charged Luck but could not record its adjustment is finished by the
+      // same request after the investigation was sealed; a new spend after sealing is refused.
+      const { path: luckPath } = await openScenario("燃运剧本");
+      const luckCheck = async (key: string, purpose: string) => {
+        const m = data(
+          await call("POST", luckPath + "/rolls", a.token, { kind: "attribute", key, purpose }),
+          201,
+        );
+        await col("coc7Messages").updateOne(
+          { _id: m.id },
+          { $set: { "roll.value": 50, "roll.level": "failure", "roll.success": false } },
+        );
+        return m;
+      };
+      const started = await luckCheck("STR", "封存前开始的燃运"),
+        lateCheck = await luckCheck("DEX", "封存后的新燃运");
+      const startedRecord = (await col("coc7Messages").findOne({ _id: started.id }))
+        ._diceRollIds[0];
+      await col("coc7Characters").updateOne(
+        { _id: cards[0].id },
+        { $set: { "resources.luck": 60 } },
+      );
+      await ctx!.db.command({
+        collMod: "diceRolls",
+        validator: { $expr: { $eq: [1, 0] } },
+        validationAction: "error",
+      });
+      const startedSpend = { operationId: randomUUID(), amount: 5 };
+      const luckUrl = luckPath + "/rolls/" + started.id + "/luck";
+      assert.equal((await call("POST", luckUrl, a.token, startedSpend)).statusCode, 500);
+      assert.equal((await col("coc7Characters").findOne({ _id: cards[0].id })).resources.luck, 55);
+      // Writing still fails when CoC7 restarts; it starts anyway and the investigation is sealed.
+      await start();
+      ctx!.dice.stop(); // no background retry: the original request has to finish the spend
+      assert.equal((await call("GET", luckPath + "/room", a.token)).statusCode, 200);
+      const stuck = await col("coc7Messages").findOne({ _id: started.id });
+      assert.equal(stuck.roll.value, 50);
+      assert.ok(stuck._luckPending);
+      data(await call("POST", luckPath + "/end", gm.token));
+      await ctx!.db.command({ collMod: "diceRolls", validator: {} });
+      const resumed = data(await call("POST", luckUrl, a.token, startedSpend));
+      assert.equal(resumed.roll.value, 45);
+      assert.equal((await col("coc7Characters").findOne({ _id: cards[0].id })).resources.luck, 55);
+      assert.deepEqual(
+        data(await call("GET", `/dice/rolls/${startedRecord}`, a.token)).adjustments.map(
+          (x: any) => x.result,
+        ),
+        [{ from: 50, to: 45 }],
+      );
+      failure(
+        await call("POST", luckPath + "/rolls/" + lateCheck.id + "/luck", a.token, {
+          operationId: randomUUID(),
+          amount: 5,
+        }),
+        409,
+        "COC_ROOM_CLOSED",
+      );
     } finally {
       await ctx?.db.dropDatabase();
       await ctx?.app.close();

@@ -136,7 +136,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 记录字段为 `{id,module,tableId,actorId,expression,terms,modifier,total,purpose,visibility,createdAt,adjustments}`。`terms` 按顺序列出骰子项 `{sign,count,sides,keep,faces,kept}`，`kept[i]` 表示 `faces[i]` 是否计入总和；`modifier` 是常数项之和。`visibility` 为 `table`（全桌）、`hosts`（总经理或守密人）或 `private`（仅本人）；掷骰者本人总能读取，无权读取时与不存在一样返回 `404 DICE_ROLL_NOT_FOUND`。不在任何桌上的记录（例如 CoC7 建卡时的属性组）只有本人能读。
 
-规则检定仍由模块在服务端发起，客户端不能指定结果或重掷。三角机构外勤的标准 6d4 同样经过掷骰服务，记录 `tableId` 为任务 id；现有房间接口的响应不变。只有使用这次掷骰的操作生效时才写入记录：模块把骰子随自己的写入一起保存，随后立即记录。记录未能立即写入时，请求仍返回已发布的掷骰，记录在后台重试，重放该操作或下次启动也会补记；QA 改骰和燃运先补齐原始记录，再扣点。记录写入后不再修改：用 QA 把骰子改为 3、CoC7 燃运等后续调整，作为追加条目列在 `adjustments` 中（`{id,actorId,purpose,faces:[{term,index,from,to}],result:{from,to}|null,createdAt}`）。
+规则检定仍由模块在服务端发起，客户端不能指定结果或重掷。三角机构外勤的标准 6d4 同样经过掷骰服务，记录 `tableId` 为任务 id；现有房间接口的响应不变。只有使用这次掷骰的操作生效时才写入记录：模块把骰子随自己的写入一起保存，随后立即记录。记录未能立即写入时，请求仍返回已发布的掷骰，记录在后台重试，重放该操作或下次启动也会补记；QA 改骰和燃运先补齐原始记录，再扣点。自由骰返回的 id 可以立即读取，记录尚在写入时也按同样的可见性返回。记录写入后不再修改：用 QA 把骰子改为 3、CoC7 燃运等后续调整，作为追加条目列在 `adjustments` 中（`{id,actorId,purpose,faces:[{term,index,from,to}],result:{from,to}|null,createdAt}`）。
 
 ## 角色卡
 

@@ -257,14 +257,23 @@ export async function registerCoc7(
         $push: { _freeRolls: { roll: record, message } },
       } as any);
       if (!admitted.matchedCount) return false;
+      // From here the roll is final: GET /dice/rolls reads it from the journal until recorded.
       // The roll is admitted; writing its message and record is retried rather than failed.
       await dice.retryCommitted(`finishing free rolls of ${s._id}`, () => finishFreeRolls(s._id));
       return true;
+    },
+    async admittedRoll(rollId) {
+      const s = await scenarios.findOne(
+        { "_freeRolls.roll._id": rollId },
+        { projection: { _freeRolls: 1 } },
+      );
+      return s?._freeRolls?.find((entry) => entry.roll._id === rollId)?.roll ?? null;
     },
   });
   await Promise.all([
     cards.createIndex({ ownerId: 1, createdAt: -1 }),
     scenarios.createIndex({ status: 1, createdAt: -1 }),
+    scenarios.createIndex({ "_freeRolls.roll._id": 1 }, { sparse: true }),
     messages.createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
     batches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     imports.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

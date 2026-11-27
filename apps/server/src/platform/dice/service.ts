@@ -88,6 +88,11 @@ export type DiceModuleOptions = {
    * Without this hook the platform records the roll itself.
    */
   admitFreeRoll?(roll: DiceRollDoc, req: FastifyRequest): Promise<boolean>;
+  /**
+   * A free roll this module admitted whose record is not written yet (its id was already
+   * returned to the roller), or null. Required with `admitFreeRoll`.
+   */
+  admittedRoll?(id: string): Promise<DiceRollDoc | null>;
 };
 /**
  * Rolls drafted for one operation. Nothing is recorded until the module stores `drafts` with
@@ -371,8 +376,17 @@ export async function createDiceService(
     },
     /** The roll and its adjustments, or null when it does not exist or the user may not see it. */
     async read(id: string, user: AuthUser) {
-      const roll = await entries.findOne({ _id: id, kind: "roll" });
-      if (!roll || roll.kind !== "roll") return null;
+      const stored = await entries.findOne({ _id: id, kind: "roll" });
+      let roll = stored?.kind === "roll" ? stored : null;
+      // A free roll the module has admitted is final even while its record is still being
+      // written; it reads the same, under the same visibility.
+      for (const module of modules.values()) {
+        if (roll) break;
+        if (!ready.has(module.id) || !module.admittedRoll) continue;
+        const admitted = await module.admittedRoll(id);
+        if (admitted?.module === module.id && admitted.kind === "roll") roll = admitted;
+      }
+      if (!roll) return null;
       requireReady(roll.module);
       if (!(await readable(roll, user))) return null;
       const adjustments = (await entries
