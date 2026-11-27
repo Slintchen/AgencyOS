@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ApiError, type AuthUser, type CharacterDoc } from "./domain.js";
+import { isPlatformGm } from "./platform/accounts.js";
 import { loadYuqueArchiveData, type ArchiveSourceInfo } from "./archives.js";
 
 type Track = "competency" | "reality" | "anomaly";
@@ -155,7 +156,16 @@ export async function createRuleDocuments(db: Db) {
   async function registerRoutes(
     app: FastifyInstance,
     ensureCard: (user: AuthUser) => Promise<CharacterDoc>,
+    findCard: (user: AuthUser) => Promise<CharacterDoc | null>,
   ) {
+    // A platform GM reads every document directly and is never charged for it. One who also
+    // keeps an employee card has that card's access list, and peeking with it is punished like
+    // any employee's; without a card there is nothing to peek with.
+    const ownCard = async (user: AuthUser, gmMessage: string) => {
+      const card = isPlatformGm(user) ? await findCard(user) : await ensureCard(user);
+      if (!card) throw new ApiError(403, "PLAYER_REQUIRED", gmMessage);
+      return card;
+    };
     app.addHook("onSend", async (req, reply, payload) => {
       if (
         req.url.startsWith("/api/v1/documents") ||
@@ -193,12 +203,12 @@ export async function createRuleDocuments(db: Db) {
       };
     }
     app.get("/api/v1/documents", async (req) => {
-      if (req.user.role !== "player")
-        throw new ApiError(403, "PLAYER_REQUIRED", "请从指定员工档案管理文档权限。");
-      return { data: accessView(await ensureCard(req.user), false) };
+      return {
+        data: accessView(await ownCard(req.user, "请从指定员工档案管理文档权限。"), false),
+      };
     });
     app.get("/api/v1/gm/characters/:id/documents", async (req) => {
-      if (req.user.role !== "gm") throw new ApiError(403, "GM_REQUIRED", "需要总经理权限。");
+      if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "需要总经理权限。");
       const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
       const card = await db.collection<CharacterDoc>("characters").findOne({ _id: id });
       if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
@@ -206,7 +216,7 @@ export async function createRuleDocuments(db: Db) {
     });
     app.get("/api/v1/documents/:code", async (req) => {
       const { code } = z.object({ code: codeSchema }).parse(req.params);
-      if (req.user.role !== "gm" && !currentCodes(await ensureCard(req.user)).includes(code))
+      if (!isPlatformGm(req.user) && !currentCodes(await ensureCard(req.user)).includes(code))
         throw new ApiError(
           403,
           "DOCUMENT_LOCKED",
@@ -222,8 +232,7 @@ export async function createRuleDocuments(db: Db) {
       return { data: { code, ...doc } };
     });
     app.post("/api/v1/documents/:code/peek", async (req) => {
-      if (req.user.role !== "player")
-        throw new ApiError(403, "PLAYER_REQUIRED", "总经理可直接预览文档。");
+      await ownCard(req.user, "总经理可直接预览文档。");
       const { code } = z.object({ code: codeSchema }).parse(req.params);
       const { operationId, expectedCount } = z
         .object({ operationId: z.string().uuid(), expectedCount: z.number().int().min(0) })

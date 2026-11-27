@@ -8,6 +8,7 @@ import type { Card, Message } from "./api.js";
 import { normalizedSheet } from "./sheet.js";
 import { text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
+import { isKeeper } from "./hosts.js";
 
 export async function registerBackpack(app: FastifyInstance, db: Db, cardView: (c: Card) => any) {
   const cards = db.collection<Card>("coc7Characters"),
@@ -19,7 +20,7 @@ export async function registerBackpack(app: FastifyInstance, db: Db, cardView: (
       ),
       s = await scenarios.findOne({ _id: p.id });
     if (!s) throw new ApiError(404, "COC_SCENARIO", "调查不存在。");
-    const keeper = req.user.role === "gm" && s.keeperId === req.user.id;
+    const keeper = isKeeper(s, req.user);
     const owner = s.participants.find(
       (m: any) => m.characterId === p.characterId && m.userId === req.user.id,
     );

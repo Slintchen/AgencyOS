@@ -43,6 +43,11 @@ export type MissionDoc = {
   capacity: number;
   participantIds: string[];
   createdBy: string;
+  /**
+   * The mission's GM (总经理). Missions from before host grants have none: their creator hosts.
+   * A "host this table" grant moves the mission to its grantee.
+   */
+  hostIds?: string[];
   gmNotes: string;
   status: MissionStatus;
   roomId: string | null;
@@ -52,6 +57,8 @@ export type MissionDoc = {
   reportData: Record<string, ReportDoc>;
   reportRevision: number;
   settlementPlan?: SettlementPlan;
+  /** The last settlement a platform GM sent back to a temporary GM, with the reason. */
+  settlementReview?: { status: "rejected"; note: string; reviewedBy: string; reviewedAt: Date };
   completedAt?: Date;
   finalizedAt?: Date;
   finalGrade?: string;
@@ -79,6 +86,17 @@ export type SettlementPlan = {
   looseEnds: number;
   awards: { playerId: string; commendations: number; demerits: number; growth?: GrowthAward }[];
   createdAt: Date;
+  /**
+   * Present when a temporary GM (a host who is not a platform GM) submitted the plan: nothing is
+   * paid until a platform GM approves it. Plans of platform GMs have none and apply at once.
+   */
+  approval?: {
+    status: "pending" | "approved";
+    submittedBy: string;
+    submittedAt: Date;
+    approvedBy?: string;
+    approvedAt?: Date;
+  };
 };
 export type CharacterDoc = ReturnType<typeof makeCharacter>;
 export type MessageDoc = {

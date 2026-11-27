@@ -110,7 +110,12 @@ test(
         (await req("POST", path + "/npcs", player.token, { name: "伪造 NPC" })).statusCode,
         403,
       );
-      assert.equal((await req("GET", path + "/npcs", other.token)).statusCode, 403);
+      // Another platform GM observes the scenario: reads its NPCs, but cannot change them.
+      assert.equal((await req("GET", path + "/npcs", other.token)).statusCode, 200);
+      assert.equal(
+        (await req("POST", path + "/npcs", other.token, { name: "旁观者的 NPC" })).statusCode,
+        403,
+      );
       const minimal = data(
         await req("POST", path + "/npcs", gm.token, { name: "未命名门卫" }),
         201,

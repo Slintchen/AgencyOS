@@ -1,0 +1,155 @@
+import type { Db } from "mongodb";
+import { isPlatformGm, type AuthUser } from "./accounts.js";
+
+// A table is any activity a rules module runs with a host, participants, a start and an end:
+// a Triangle Agency mission, a CoC7 scenario. The module keeps its own document under the same
+// id; the platform keeps this record so that hosting, grants and dice share one notion of
+// "who hosts and who plays here". Modules write it with `sync` after every change and again at
+// startup. Hosts are the module's to report (its creator, or whoever a grant moved the table
+// to); the record adds `participantHistory`, everyone who has ever played at the table.
+
+export const tableStatuses = ["recruiting", "active", "settling", "ended"] as const;
+export type TableStatus = (typeof tableStatuses)[number];
+
+/** A module's current view of one of its tables. */
+export type TableProjection = {
+  id: string;
+  module: string;
+  kind: string;
+  title: string;
+  status: TableStatus;
+  hostIds: string[];
+  participantIds: string[];
+  createdBy: string;
+  createdAt: Date;
+};
+export type TableDoc = Omit<TableProjection, "id"> & {
+  _id: string;
+  /** Everyone who has played here, including those who left. Never shrinks. */
+  participantHistory: string[];
+  updatedAt: Date;
+};
+
+/** How one user relates to one table. */
+export type TableAccess = {
+  /** Hosts the table (GM or keeper of this table). Only hosts act as GM here. */
+  host: boolean;
+  /** Plays at the table now. */
+  member: boolean;
+  /** Has played at the table at some point, now or before. */
+  played: boolean;
+  /**
+   * May read everything at the table, host-only material included: its hosts, and platform GMs
+   * who have never played there. A platform GM who plays or played here sees what players see.
+   */
+  secrets: boolean;
+  /** May read the table's records: hosts, players, and any platform GM as an observer. */
+  viewer: boolean;
+};
+
+export type TableModuleOptions = {
+  id: string;
+  /** The module's current view of a table, or null when it has no table with this id. */
+  load(tableId: string): Promise<TableProjection | null>;
+  /**
+   * Makes `user` the host of the table, replacing its current host, in the module's own
+   * document; then the module syncs the record. Must be idempotent: startup replays it for
+   * any table grant whose move did not finish.
+   */
+  transferHost(tableId: string, user: { id: string; displayName: string }): Promise<void>;
+};
+
+export type TableService = Awaited<ReturnType<typeof createTableService>>;
+
+export async function createTableService(db: Db) {
+  const tables = db.collection<TableDoc>("tables");
+  await Promise.all([
+    tables.createIndex({ module: 1, status: 1 }),
+    tables.createIndex({ hostIds: 1, status: 1 }),
+  ]);
+  const modules = new Map<string, TableModuleOptions>();
+
+  async function sync(t: TableProjection) {
+    const now = new Date();
+    const record = await tables.findOneAndUpdate(
+      { _id: t.id },
+      {
+        $set: {
+          module: t.module,
+          kind: t.kind,
+          title: t.title,
+          status: t.status,
+          hostIds: t.hostIds,
+          participantIds: t.participantIds,
+          updatedAt: now,
+        },
+        $addToSet: { participantHistory: { $each: t.participantIds } },
+        $setOnInsert: { createdBy: t.createdBy, createdAt: t.createdAt },
+      },
+      { upsert: true, returnDocument: "after" },
+    );
+    return record!;
+  }
+  /** The record for a table, created from the module's document when it has none yet. */
+  async function get(tableId: string) {
+    const record = await tables.findOne({ _id: tableId });
+    if (record) return record;
+    for (const module of modules.values()) {
+      const projection = await module.load(tableId);
+      if (projection) return sync(projection);
+    }
+    return null;
+  }
+  function accessFor(user: AuthUser, table: TableProjection, history: string[]): TableAccess {
+    const host = table.hostIds.includes(user.id);
+    const member = table.participantIds.includes(user.id);
+    const played = member || history.includes(user.id);
+    return {
+      host,
+      member,
+      played,
+      secrets: host || (isPlatformGm(user) && !played),
+      viewer: host || member || isPlatformGm(user),
+    };
+  }
+  /**
+   * Access computed from the module's document in hand (hosts and players as it has them now)
+   * and the record's participant history. The record is written when it does not exist yet.
+   */
+  async function access(user: AuthUser, table: TableProjection) {
+    const record = (await tables.findOne({ _id: table.id })) ?? (await sync(table));
+    return accessFor(user, table, record.participantHistory);
+  }
+  async function accessMany(user: AuthUser, list: TableProjection[]) {
+    const records = await tables
+      .find({ _id: { $in: list.map((t) => t.id) } }, { projection: { participantHistory: 1 } })
+      .toArray();
+    const history = new Map(records.map((r) => [r._id, r.participantHistory]));
+    const result = new Map<string, TableAccess>();
+    for (const table of list) {
+      if (!history.has(table.id)) history.set(table.id, (await sync(table)).participantHistory);
+      result.set(table.id, accessFor(user, table, history.get(table.id)!));
+    }
+    return result;
+  }
+  return {
+    registerModule(options: TableModuleOptions) {
+      modules.set(options.id, options);
+    },
+    module: (id: string) => modules.get(id),
+    sync,
+    get,
+    access,
+    accessMany,
+    /** Reads the record (not a module document): hosts as last synced. */
+    async isHost(user: AuthUser, tableId: string) {
+      return (await get(tableId))?.hostIds.includes(user.id) ?? false;
+    },
+    /** Re-reads the module's document and refreshes the record, then returns the record. */
+    async refresh(module: string, tableId: string) {
+      const projection = await modules.get(module)?.load(tableId);
+      return projection ? sync(projection) : null;
+    },
+    collection: tables,
+  };
+}

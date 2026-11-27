@@ -9,6 +9,7 @@ import type { Card, Message } from "./api.js";
 import { fullSkills, derived, text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
 import { dieByDie, type CocRollContext } from "./rolls.js";
+import { isPlatformGm } from "../platform/accounts.js";
 
 export function growthResult(
   value: number,
@@ -37,9 +38,21 @@ export async function registerProgress(
   };
   for await (const c of cards.find({ "_pendingMessages.0": { $exists: true } })) await flush(c);
   await dice.recover(cards);
+  // Platform GMs may change any investigator. A keeper who is not a platform GM changes only the
+  // investigators in a scenario they keep that is under way.
   const load = async (req: FastifyRequest) => {
-    if (req.user.role !== "gm") throw new ApiError(403, "COC_KEEPER", "此操作仅限守密人。");
     const c = await cards.findOne({ _id: (req.params as any).id });
+    if (
+      !isPlatformGm(req.user) &&
+      !(
+        c &&
+        (await scenarios.countDocuments(
+          { keeperId: req.user.id, status: "active", "participants.characterId": c._id },
+          { limit: 1 },
+        ))
+      )
+    )
+      throw new ApiError(403, "COC_KEEPER", "此操作仅限守密人。");
     if (!c) throw new ApiError(404, "COC_CARD", "调查员不存在。");
     return c;
   };

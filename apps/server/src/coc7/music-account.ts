@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
+import { isPlatformGm, type AuthUser } from "../platform/accounts.js";
 
 type Account = {
   _id: string;
@@ -53,6 +54,7 @@ export async function registerMusicAccounts(
     providerUnavailableReason?: string;
     cookieKey?: string;
     request: Request;
+    canKeepAccount?: (user: AuthUser) => Promise<boolean>;
   },
 ) {
   const accounts = db.collection<Account>("coc7MusicAccounts"),
@@ -61,8 +63,10 @@ export async function registerMusicAccounts(
   const missingReason = !options.providerConfigured
     ? (options.providerUnavailableReason ?? "服务端尚未配置网易云开源音乐服务。")
     : "服务端尚未配置音乐登录加密密钥。";
-  const keeper = (req: FastifyRequest) => {
-    if (req.user.role !== "gm")
+  // A keeper's own login: platform GMs, and players holding a CoC7 host grant in effect.
+  const canKeepAccount = options.canKeepAccount ?? (async (user: AuthUser) => isPlatformGm(user));
+  const keeper = async (req: FastifyRequest) => {
+    if (!(await canKeepAccount(req.user)))
       throw new ApiError(403, "COC_KEEPER", "只有守密人可以管理自己的网易云登录。");
     return req.user.id;
   };
@@ -194,7 +198,7 @@ export async function registerMusicAccounts(
     };
   }
   app.get("/api/v1/coc7/music/account", async (req) => {
-    const owner = keeper(req);
+    const owner = await keeper(req);
     let reason: string | undefined;
     try {
       await credential(owner);
@@ -209,7 +213,7 @@ export async function registerMusicAccounts(
     "/api/v1/coc7/music/account",
     { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
     async (req) => {
-      const owner = keeper(req);
+      const owner = await keeper(req);
       if (!configured) throw new ApiError(503, "COC_MUSIC_LOGIN_CONFIG", missingReason);
       const b = z
           .object({
@@ -258,7 +262,7 @@ export async function registerMusicAccounts(
     },
   );
   app.delete("/api/v1/coc7/music/account", async (req) => {
-    const owner = keeper(req);
+    const owner = await keeper(req);
     const a = await accounts.findOneAndUpdate(
       { _id: owner },
       {

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.6.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.7.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
 
 ## Discovery and the authoritative contract
 
@@ -18,7 +18,7 @@ Requests are validated from the same Zod definitions used to generate their sche
 - MINOR: new routes, optional request/response fields, capabilities and enum cases. Clients ignore unknown response fields, preserve unknown enum values for display and disable unsupported actions. They must not turn unknown values into a known success result.
 - MAJOR: removing/renaming a route or field, adding required request fields, narrowing valid inputs, changing response shape, ID/cursor meaning, auth requirements, event names or semantics. Publish `/api/v2`; keep v1 available during migration. A desktop release alone must not force a server protocol upgrade.
 - Deprecation must be announced in the bilingual change log and exposed with `Deprecation`, `Sunset`, and a migration `Link` on the affected route. Maintain the old route for **at least 180 days** after announcement. No v1 routes are deprecated at this baseline. A security emergency may shorten this only with an explicit incident/migration notice.
-- Fixing permission leaks is a security correction; a client must never depend on access beyond its account and scenario membership. GM/KP status does not universally grant access to all CoC rooms/private conversations.
+- Fixing permission leaks is a security correction; a client must never depend on access beyond its account and table membership. Acting as GM or keeper belongs to a table's host only: a platform GM observes other tables read-only and never reads private conversations they are not part of while an investigation is under way.
 
 ## Transport, concurrency and recovery
 

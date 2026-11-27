@@ -30,6 +30,9 @@ export const triangleRequestSchemas = {
     })
     .strict(),
   "POST /missions/{id}/finalize": finalizeSchema,
+  "POST /missions/{id}/settlement/reject": z
+    .object({ note: z.string().trim().min(1).max(2000) })
+    .strict(),
   "PATCH /rooms/{id}/chaos": z
     .object({ value: z.number().int().min(0).max(999999), reason: z.string().min(1).max(300) })
     .strict(),

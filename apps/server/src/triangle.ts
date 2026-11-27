@@ -37,6 +37,9 @@ import {
   detectImage,
 } from "./domain.js";
 import type { DiceService } from "./platform/dice/index.js";
+import { isPlatformGm } from "./platform/accounts.js";
+import type { TableAccess, TableProjection, TableService, TableStatus } from "./platform/tables.js";
+import type { GrantService } from "./platform/grants.js";
 
 type MediaDoc = {
   _id: string;
@@ -50,6 +53,8 @@ type MediaDoc = {
 };
 type TriangleOptions = {
   dice: DiceService;
+  tables: TableService;
+  grants: GrantService;
   archiveData?: ArchiveData;
   mail: ReturnType<typeof createMailQueries>;
   announcement: ReturnType<typeof createAnnouncementQueries>;
@@ -74,6 +79,46 @@ export async function registerTriangle(
   const media = db.collection<MediaDoc>("media");
   const bucket = new GridFSBucket(db, { bucketName: "images" });
   const ruleDocuments = await createRuleDocuments(db);
+  const { tables, grants } = options;
+  // Each mission is a platform table with the same id. Its GM (总经理) is its host: whoever
+  // started it, or the grantee a "host this table" grant moved it to. Other platform GMs observe.
+  const tableStatus: Record<MissionDoc["status"], TableStatus> = {
+    published: "recruiting",
+    active: "active",
+    awaiting_reports: "settling",
+    completed: "ended",
+  };
+  const hostsOf = (m: Pick<MissionDoc, "hostIds" | "createdBy">) => m.hostIds ?? [m.createdBy];
+  const projection = (m: MissionDoc): TableProjection => ({
+    id: m._id,
+    module: "ta",
+    kind: "mission",
+    title: m.name,
+    status: tableStatus[m.status],
+    hostIds: hostsOf(m),
+    participantIds: m.participantIds,
+    createdBy: m.createdBy,
+    createdAt: m.createdAt,
+  });
+  const syncTable = (m: MissionDoc) => tables.sync(projection(m));
+  const accessTo = (user: AuthUser, m: MissionDoc) => tables.access(user, projection(m));
+  tables.registerModule({
+    id: "ta",
+    async load(id) {
+      const mission = await missions.findOne({ _id: id });
+      return mission ? projection(mission) : null;
+    },
+    async transferHost(id, user) {
+      const mission = await missions.findOneAndUpdate(
+        { _id: id },
+        { $set: { hostIds: [user.id], updatedAt: new Date() } },
+        { returnDocument: "after" },
+      );
+      if (!mission) return;
+      await syncTable(mission);
+      await emitMission(mission);
+    },
+  });
   // Standard rolls are rules checks made here on the server; the rules allow no free rolls.
   const dice = options.dice.registerModule({
     id: "ta",
@@ -81,12 +126,12 @@ export async function registerTriangle(
     async table(tableId, user) {
       const mission = await missions.findOne(
         { _id: tableId },
-        { projection: { participantIds: 1, status: 1 } },
+        { projection: { participantIds: 1, status: 1, hostIds: 1, createdBy: 1 } },
       );
       if (!mission) return null;
       return {
         member: mission.participantIds.includes(user.id),
-        host: user.role === "gm",
+        host: hostsOf(mission).includes(user.id),
         active: mission.status === "active",
       };
     },
@@ -101,30 +146,42 @@ export async function registerTriangle(
   ]);
   // Rolls whose message was stored but not yet recorded when the server stopped.
   await dice.recover(messages);
+  // Table records for every mission, including those from before tables existed.
+  for await (const mission of missions.find()) await syncTable(mission);
 
-  const gm = (req: FastifyRequest) => {
-    if (req.user.role !== "gm") throw new ApiError(403, "GM_REQUIRED", "此操作需要总经理权限。");
+  // Platform-wide actions: every character card, other players' portraits, the employee count.
+  const platformGm = (req: FastifyRequest) => {
+    if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "此操作需要总经理权限。");
   };
-  const player = (req: FastifyRequest) => {
-    if (req.user.role !== "player")
-      throw new ApiError(403, "PLAYER_REQUIRED", "此操作需要外勤特工身份。");
-  };
+  // Actions inside one mission belong to its host, never to other platform GMs.
+  async function hostOf(req: FastifyRequest, mission: MissionDoc) {
+    const access = await accessTo(req.user, mission);
+    if (!access.host) throw new ApiError(403, "HOST_REQUIRED", "此操作需要本任务的总经理权限。");
+    return access;
+  }
   const params = (req: FastifyRequest) => req.params as Record<string, string>;
   async function getMission(id: string) {
     const mission = await missions.findOne({ _id: id });
     if (!mission) throw new ApiError(404, "MISSION_NOT_FOUND", "未找到任务。");
     return mission;
   }
-  function assertMember(mission: MissionDoc, user: AuthUser) {
-    if (user.role !== "gm" && !mission.participantIds.includes(user.id))
+  // Reading a mission's records: its host, its agents, and platform GMs as observers. Writing:
+  // only its host and agents.
+  async function seat(mission: MissionDoc, user: AuthUser, write = false) {
+    const access = await accessTo(user, mission);
+    if (write ? !(access.host || access.member) : !access.viewer)
       throw new ApiError(403, "ROOM_FORBIDDEN", "只有本次任务的特工和总经理能够进入外勤界面。");
+    return access;
+  }
+  async function room(id: string, user: AuthUser, write = false) {
+    const found = await getMission(id);
+    if (!found.roomId || found.status === "published")
+      throw new ApiError(404, "ROOM_NOT_STARTED", "任务尚未开始，外勤界面尚未创建。");
+    const access = await seat(found, user, write);
+    return { mission: await recoverRollAdjustment(found), access };
   }
   async function roomAccess(id: string, user: AuthUser) {
-    const mission = await getMission(id);
-    if (!mission.roomId || mission.status === "published")
-      throw new ApiError(404, "ROOM_NOT_STARTED", "任务尚未开始，外勤界面尚未创建。");
-    assertMember(mission, user);
-    return recoverRollAdjustment(mission);
+    return (await room(id, user)).mission;
   }
   async function ensureCard(user: Pick<AuthUser, "id" | "displayName">) {
     let card = await characters.findOne({ ownerId: user.id });
@@ -138,13 +195,17 @@ export async function registerTriangle(
     }
     return card!;
   }
-  async function missionView(mission: MissionDoc, user?: AuthUser) {
+  // Hidden fields go to those who may read the mission's secrets: its host, and platform GMs who
+  // never played in it. A submitted settlement also shows to every platform GM, who approve it.
+  async function missionView(mission: MissionDoc, user?: AuthUser, known?: TableAccess) {
+    const access = known ?? (user ? await accessTo(user, mission) : undefined);
     const participants = await users
       .find({ _id: { $in: mission.participantIds } }, { projection: { _id: 1, displayName: 1 } })
       .toArray();
     const {
       gmNotes,
       settlementPlan,
+      settlementReview,
       reportData,
       reportRevision,
       chaos,
@@ -153,17 +214,38 @@ export async function registerTriangle(
       rollAdjustmentRevision,
       ...view
     } = publicDoc(mission);
-    const privateFields =
-      user?.role === "gm"
+    const privateFields = access?.secrets
+      ? {
+          gmNotes,
+          chaos,
+          chaosAtEnd: chaosAtEnd ?? (mission.status === "awaiting_reports" ? chaos : null),
+        }
+      : {};
+    const reviewFields =
+      access?.secrets || (user && isPlatformGm(user))
         ? {
-            gmNotes,
-            chaos,
-            chaosAtEnd: chaosAtEnd ?? (mission.status === "awaiting_reports" ? chaos : null),
+            ...(settlementPlan?.approval && mission.status !== "completed"
+              ? {
+                  settlementApproval: {
+                    ...settlementPlan.approval,
+                    plan: {
+                      outcome: settlementPlan.outcome,
+                      reportQuality: settlementPlan.reportQuality,
+                      finalGrade: settlementPlan.finalGrade,
+                      looseEnds: settlementPlan.looseEnds,
+                      awards: settlementPlan.awards,
+                    },
+                  },
+                }
+              : {}),
+            ...(settlementReview && !settlementPlan ? { settlementReview } : {}),
           }
         : {};
     return {
       ...view,
+      hostIds: hostsOf(mission),
       ...privateFields,
+      ...reviewFields,
       participants: participants.map((p) => ({ id: p._id, displayName: p.displayName })),
       ...(mission.status === "completed" && settlementPlan
         ? {
@@ -263,13 +345,9 @@ export async function registerTriangle(
     const { diceRollId: _diceRollId, _pendingDice, ...view } = publicDoc(message);
     return view;
   }
-  function messageView(message: MessageDoc, user: AuthUser) {
+  function messageView(message: MessageDoc, secrets: boolean) {
     const view = publicMessage(message);
-    if (
-      user.role !== "gm" &&
-      message.kind === "system" &&
-      /^混沌池调整为 \d+。/.test(message.text)
-    ) {
+    if (!secrets && message.kind === "system" && /^混沌池调整为 \d+。/.test(message.text)) {
       view.text = "总经理调整过混沌池。旧记录未保存变动量。";
     }
     return view;
@@ -303,18 +381,26 @@ export async function registerTriangle(
     mail: options.mail,
     announcement: options.announcement,
     employeeCount: (user) =>
-      user.role === "gm" ? users.countDocuments({ role: "player" }) : Promise.resolve(0),
+      isPlatformGm(user) ? users.countDocuments({ role: "player" }) : Promise.resolve(0),
   });
-  await ruleDocuments.registerRoutes(app, ensureCard);
+  const findCard = (user: Pick<AuthUser, "id">) => characters.findOne({ ownerId: user.id });
+  await ruleDocuments.registerRoutes(app, ensureCard, findCard);
   await registerArchives(
     app,
-    async (user) => ruleDocuments.getUnlockedCodes(await ensureCard(user)),
+    {
+      // A platform GM without a card of their own has unlocked nothing as an employee.
+      unlockedCodes: async (user) => {
+        const card = isPlatformGm(user) ? await findCard(user) : await ensureCard(user);
+        return card ? ruleDocuments.getUnlockedCodes(card) : [];
+      },
+      canReadGmMaterial: (user) => grants.canReadGmMaterial(user, "ta"),
+    },
     options.archiveData,
   );
   await registerGrowth(app, db, ensureCard, ruleDocuments.nextCodes);
 
+  // Every player has one card; a platform GM gets theirs the first time they ask for it.
   app.get("/api/v1/characters/me", async (req) => {
-    player(req);
     return { data: publicCharacter(await ensureCard(req.user)) };
   });
   async function updateCard(req: FastifyRequest, id: string) {
@@ -338,7 +424,7 @@ export async function registerTriangle(
       !updates.abilities?.length
     )
       updates.abilities = initialAbilities.make(selectedAnomaly);
-    if (req.user.role !== "gm") {
+    if (!isPlatformGm(req.user)) {
       if (current.ownerId !== req.user.id)
         throw new ApiError(403, "CHARACTER_FORBIDDEN", "不能修改其他特工的档案。");
       const reserved = [
@@ -377,7 +463,7 @@ export async function registerTriangle(
           );
       }
     }
-    if (req.user.role === "gm") updates.unlockedCodes = ruleDocuments.nextCodes(current, updates);
+    if (isPlatformGm(req.user)) updates.unlockedCodes = ruleDocuments.nextCodes(current, updates);
     if (updates.portraitMediaId) {
       const image = await media.findOne({ _id: updates.portraitMediaId, purpose: "portrait" });
       if (!image || image.ownerId !== current.ownerId)
@@ -400,11 +486,9 @@ export async function registerTriangle(
     return { data: publicCharacter(updated) };
   }
   app.patch("/api/v1/characters/me", async (req) => {
-    player(req);
     return updateCard(req, (await ensureCard(req.user))._id);
   });
   app.post("/api/v1/characters/me/qa/spend", async (req) => {
-    player(req);
     const body = triangleRequestSchemas["POST /characters/me/qa/spend"].parse(req.body);
     const operationId = body.operationId ?? randomUUID();
     await ensureCard(req.user);
@@ -440,35 +524,43 @@ export async function registerTriangle(
     return { data: { operationId, character: publicCharacter(card), alreadyApplied: false } };
   });
   app.get("/api/v1/gm/characters", async (req) => {
-    gm(req);
+    platformGm(req);
     return {
       data: (await characters.find().sort({ updatedAt: -1 }).toArray()).map(publicCharacter),
     };
   });
   app.get("/api/v1/gm/characters/:id", async (req) => {
-    gm(req);
+    platformGm(req);
     const card = await characters.findOne({ _id: params(req).id });
     if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
     return { data: publicCharacter(card) };
   });
   app.patch("/api/v1/gm/characters/:id", async (req) => {
-    gm(req);
+    platformGm(req);
     return updateCard(req, params(req).id);
   });
 
   app.get("/api/v1/missions", async (req) => {
     const rows = await missions.find().sort({ createdAt: -1 }).limit(200).toArray();
-    return { data: await Promise.all(rows.map((row) => missionView(row, req.user))) };
+    const access = await tables.accessMany(req.user, rows.map(projection));
+    return {
+      data: await Promise.all(rows.map((row) => missionView(row, req.user, access.get(row._id)))),
+    };
   });
+  // Platform GMs start missions; anyone else needs an unused "start one" grant, which this uses.
   app.post("/api/v1/missions", async (req, reply) => {
-    gm(req);
     const body = triangleRequestSchemas["POST /missions"].parse(req.body);
+    const id = randomUUID();
+    const launch = await grants.useLaunchGrant(req.user, "ta", id);
+    if (!launch)
+      throw new ApiError(403, "GM_REQUIRED", "发布任务需要总经理权限，或平台 GM 授予的发起授权。");
     const now = new Date();
     const mission: MissionDoc = {
-      _id: randomUUID(),
+      _id: id,
       ...body,
       participantIds: [],
       createdBy: req.user.id,
+      hostIds: [req.user.id],
       status: "published",
       roomId: null,
       chaos: 0,
@@ -477,7 +569,13 @@ export async function registerTriangle(
       createdAt: now,
       updatedAt: now,
     };
-    await missions.insertOne(mission);
+    try {
+      await missions.insertOne(mission);
+    } catch (error) {
+      if (launch.needed) await grants.releaseLaunchGrant(launch.grant._id, id);
+      throw error;
+    }
+    await syncTable(mission);
     await emitMission(mission);
     return reply.code(201).send({ data: await missionView(mission, req.user) });
   });
@@ -485,8 +583,8 @@ export async function registerTriangle(
     data: await missionView(await getMission(params(req).id), req.user),
   }));
   app.patch("/api/v1/missions/:id", async (req) => {
-    gm(req);
     const current = await getMission(params(req).id);
+    const access = await hostOf(req, current);
     if (current.status !== "published")
       throw new ApiError(409, "MISSION_LOCKED", "任务开始后不能更改招募信息。");
     const body = triangleRequestSchemas["PATCH /missions/{id}"].parse(req.body);
@@ -504,11 +602,15 @@ export async function registerTriangle(
       { returnDocument: "after" },
     );
     if (!updated) throw new ApiError(409, "MISSION_CHANGED", "任务状态或人数已变化，请刷新。");
+    await syncTable(updated);
     await emitMission(updated);
-    return { data: await missionView(updated, req.user) };
+    return { data: await missionView(updated, req.user, access) };
   });
+  // Any account may play, platform GMs included, except at a mission it hosts.
   app.post("/api/v1/missions/:id/join", async (req) => {
-    player(req);
+    const target = await getMission(params(req).id);
+    if (hostsOf(target).includes(req.user.id))
+      throw new ApiError(409, "HOST_CANNOT_JOIN", "总经理主持本任务，不能同时作为特工领取。");
     await ensureCard(req.user);
     const updated = await missions.findOneAndUpdate(
       {
@@ -526,22 +628,23 @@ export async function registerTriangle(
         return { data: await missionView(current, req.user) };
       throw new ApiError(409, "MISSION_UNAVAILABLE", "任务已满员或已经开始。");
     }
+    await syncTable(updated);
     await emitMission(updated);
     return { data: await missionView(updated, req.user) };
   });
   app.post("/api/v1/missions/:id/leave", async (req) => {
-    player(req);
     const updated = await missions.findOneAndUpdate(
       { _id: params(req).id, status: "published" },
       { $pull: { participantIds: req.user.id }, $set: { updatedAt: new Date() } },
       { returnDocument: "after" },
     );
     if (!updated) throw new ApiError(409, "MISSION_LOCKED", "任务开始后不能退出。");
+    await syncTable(updated);
     await emitMission(updated);
     return { data: await missionView(updated, req.user) };
   });
   app.post("/api/v1/missions/:id/start", async (req) => {
-    gm(req);
+    const access = await hostOf(req, await getMission(params(req).id));
     let mission = await missions.findOneAndUpdate(
       { _id: params(req).id, status: "published", "participantIds.0": { $exists: true } },
       { $set: { status: "active", roomId: params(req).id, updatedAt: new Date() } },
@@ -564,13 +667,14 @@ export async function registerTriangle(
       "外勤通道已建立。请各位特工确认通讯，并遵守机构规定。",
       `start:${mission._id}`,
     );
+    await syncTable(mission);
     await emitMission(mission);
-    return { data: await missionView(mission, req.user) };
+    return { data: await missionView(mission, req.user, access) };
   });
   app.post("/api/v1/missions/:id/complete", async (req) => {
-    gm(req);
-    const current = await missions.findOne({ _id: params(req).id });
-    if (current) await recoverRollAdjustment(current);
+    const current = await getMission(params(req).id);
+    const access = await hostOf(req, current);
+    await recoverRollAdjustment(current);
     const mission = await missions.findOneAndUpdate(
       { _id: params(req).id, status: "active", pendingRollAdjustment: { $exists: false } },
       [
@@ -596,22 +700,23 @@ export async function registerTriangle(
       "任务外勤阶段结束。请每位参与特工提交任务报告，等待总经理审核。",
       `end:${mission._id}`,
     );
+    await syncTable(mission);
     await emitMission(mission);
-    return { data: await missionView(mission, req.user) };
+    return { data: await missionView(mission, req.user, access) };
   });
   app.get("/api/v1/missions/:id/reports", async (req) => {
     const mission = await getMission(params(req).id);
-    assertMember(mission, req.user);
+    const access = await seat(mission, req.user);
     return {
       data: Object.values(mission.reportData ?? {})
-        .filter((r) => req.user.role === "gm" || r.playerId === req.user.id)
+        .filter((r) => access.secrets || r.playerId === req.user.id)
         .map(publicDoc),
     };
   });
   app.put("/api/v1/missions/:id/reports/me", async (req) => {
-    player(req);
     const mission = await getMission(params(req).id);
-    assertMember(mission, req.user);
+    if (!(await seat(mission, req.user, true)).member)
+      throw new ApiError(403, "PLAYER_REQUIRED", "只有本次任务的参与特工可以提交报告。");
     const body = triangleRequestSchemas["PUT /missions/{id}/reports/me"].parse(req.body);
     const report: ReportDoc = {
       _id: mission.reportData?.[req.user.id]?._id ?? randomUUID(),
@@ -635,8 +740,8 @@ export async function registerTriangle(
     return { data: publicDoc(saved.reportData[req.user.id]) };
   });
   app.patch("/api/v1/missions/:id/reports/:playerId/review", async (req) => {
-    gm(req);
     const { id, playerId } = params(req);
+    await hostOf(req, await getMission(id));
     if (!/^[a-f\d-]{36}$/i.test(playerId))
       throw new ApiError(400, "INVALID_PLAYER", "玩家编号不正确。");
     const body = triangleRequestSchemas["PATCH /missions/{id}/reports/{playerId}/review"].parse(
@@ -665,10 +770,13 @@ export async function registerTriangle(
     if (!updated) throw new ApiError(409, "REPORT_LOCKED", "报告尚未提交或任务已进入结算。");
     return { data: publicDoc(updated.reportData[playerId]) };
   });
-  app.post("/api/v1/missions/:id/finalize", async (req) => {
-    gm(req);
+  // A platform GM's settlement applies at once. A temporary GM's settlement changes other
+  // players' cards, so it waits (202) until a platform GM approves it.
+  app.post("/api/v1/missions/:id/finalize", async (req, reply) => {
     let mission = await getMission(params(req).id);
-    if (mission.status === "completed") return { data: await missionView(mission, req.user) };
+    const access = await hostOf(req, mission);
+    if (mission.status === "completed")
+      return { data: await missionView(mission, req.user, access) };
     if (mission.status !== "awaiting_reports")
       throw new ApiError(409, "CANNOT_FINALIZE", "请先结束任务并收齐报告。");
     if (!mission.settlementPlan) {
@@ -689,7 +797,7 @@ export async function registerTriangle(
         rewardGrowth(await ensureCard(publicUser(user)), extra.growth, req.user.id, mission._id);
       }
       const reportBonus = { exemplary: 6, complete: 3, incomplete: 0 }[body.reportQuality];
-      const plan = {
+      const plan: NonNullable<MissionDoc["settlementPlan"]> = {
         outcome: body.outcome,
         reportQuality: body.reportQuality,
         finalGrade: body.finalGrade,
@@ -705,6 +813,15 @@ export async function registerTriangle(
           };
         }),
         createdAt: new Date(),
+        ...(isPlatformGm(req.user)
+          ? {}
+          : {
+              approval: {
+                status: "pending" as const,
+                submittedBy: req.user.id,
+                submittedAt: new Date(),
+              },
+            }),
       };
       const locked = await missions.findOneAndUpdate(
         {
@@ -713,14 +830,97 @@ export async function registerTriangle(
           reportRevision: mission.reportRevision,
           settlementPlan: { $exists: false },
         },
-        { $set: { settlementPlan: plan } },
+        { $set: { settlementPlan: plan }, $unset: { settlementReview: "" } },
         { returnDocument: "after" },
       );
       mission = locked ?? (await getMission(mission._id));
       if (!mission.settlementPlan)
         throw new ApiError(409, "REPORTS_CHANGED", "报告在结算确认期间发生变化，请重新审核。");
+      if (locked) await emitMission(locked);
     }
-    // Each character update is atomic and keyed by mission. Retrying after a crash resumes without paying twice.
+    if (mission.settlementPlan!.approval?.status === "pending")
+      return reply.code(202).send({ data: await missionView(mission, req.user, access) });
+    const final = await applySettlement(
+      mission,
+      mission.settlementPlan!.approval?.approvedBy ?? req.user.id,
+    );
+    return { data: await missionView(final, req.user, access) };
+  });
+  app.post("/api/v1/missions/:id/settlement/approve", async (req) => {
+    platformGm(req);
+    let mission = await getMission(params(req).id);
+    if (mission.status === "completed") return { data: await missionView(mission, req.user) };
+    const notPending = () =>
+      new ApiError(409, "SETTLEMENT_NOT_PENDING", "这个任务没有等待确认的结算。");
+    if (mission.status !== "awaiting_reports" || !mission.settlementPlan?.approval)
+      throw notPending();
+    if (mission.settlementPlan.approval.status === "pending") {
+      const approved = await missions.findOneAndUpdate(
+        { _id: mission._id, "settlementPlan.approval.status": "pending" },
+        {
+          $set: {
+            "settlementPlan.approval.status": "approved",
+            "settlementPlan.approval.approvedBy": req.user.id,
+            "settlementPlan.approval.approvedAt": new Date(),
+            updatedAt: new Date(),
+          },
+        },
+        { returnDocument: "after" },
+      );
+      mission = approved ?? (await getMission(mission._id));
+      if (mission.status === "completed") return { data: await missionView(mission, req.user) };
+      if (mission.settlementPlan?.approval?.status !== "approved") throw notPending();
+      if (approved)
+        await db.collection("auditLogs").insertOne({
+          actorId: req.user.id,
+          action: "settlement.approve",
+          targetId: mission._id,
+          submittedBy: mission.settlementPlan.approval.submittedBy,
+          createdAt: new Date(),
+        });
+    }
+    const final = await applySettlement(mission, mission.settlementPlan!.approval!.approvedBy!);
+    return { data: await missionView(final, req.user) };
+  });
+  app.post("/api/v1/missions/:id/settlement/reject", async (req) => {
+    platformGm(req);
+    const body = triangleRequestSchemas["POST /missions/{id}/settlement/reject"].parse(req.body);
+    const updated = await missions.findOneAndUpdate(
+      {
+        _id: params(req).id,
+        status: "awaiting_reports",
+        "settlementPlan.approval.status": "pending",
+      },
+      {
+        $unset: { settlementPlan: "" },
+        $set: {
+          settlementReview: {
+            status: "rejected",
+            note: body.note,
+            reviewedBy: req.user.id,
+            reviewedAt: new Date(),
+          },
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after" },
+    );
+    if (!updated) {
+      await getMission(params(req).id);
+      throw new ApiError(409, "SETTLEMENT_NOT_PENDING", "这个任务没有等待确认的结算。");
+    }
+    await db.collection("auditLogs").insertOne({
+      actorId: req.user.id,
+      action: "settlement.reject",
+      targetId: updated._id,
+      createdAt: new Date(),
+    });
+    await emitMission(updated);
+    return { data: await missionView(updated, req.user) };
+  });
+  // Pays a locked plan. Each character update is atomic and keyed by mission, so retrying after
+  // a crash resumes without paying twice. `actorId` is recorded as the one who awarded growth.
+  async function applySettlement(mission: MissionDoc, actorId: string) {
     for (const award of mission.settlementPlan!.awards) {
       const user = await users.findOne({ _id: award.playerId });
       if (!user) throw new ApiError(409, "PARTICIPANT_MISSING", "参与者档案缺失，请联系管理员。");
@@ -728,7 +928,7 @@ export async function registerTriangle(
       for (let attempt = 0; ; attempt++) {
         const card = (await characters.findOne({ ownerId: award.playerId }))!;
         if (card.settledMissionIds.includes(mission._id)) break;
-        const next = rewardGrowth(card, award.growth, req.user.id, mission._id);
+        const next = rewardGrowth(card, award.growth, actorId, mission._id);
         const saved = await characters.updateOne(
           { _id: card._id, version: card.version, settledMissionIds: { $ne: mission._id } },
           {
@@ -771,16 +971,16 @@ export async function registerTriangle(
       "任务报告已归档，嘉奖与处分已记入个人档案。感谢您稳定现实。",
       `settled:${mission._id}`,
     );
+    await syncTable(final!);
     await emitMission(final!);
-    return { data: await missionView(final!, req.user) };
-  });
+    return final!;
+  }
 
   app.get("/api/v1/rooms/:id", async (req) => {
-    const mission = await roomAccess(params(req).id, req.user);
-    const view = await missionView(mission, req.user);
+    const { mission, access } = await room(params(req).id, req.user);
+    const view = await missionView(mission, req.user, access);
     const rollCount = await messages.countDocuments({ roomId: mission._id, kind: "roll" });
-    const card =
-      req.user.role === "player" && mission.status === "active" ? await ensureCard(req.user) : null;
+    const card = access.member && mission.status === "active" ? await ensureCard(req.user) : null;
     const qaRemaining = card
       ? Object.fromEntries(qualityIds.map((id) => [id, card.qualities[id].current]))
       : undefined;
@@ -797,8 +997,8 @@ export async function registerTriangle(
     };
   });
   app.patch("/api/v1/rooms/:id/chaos", async (req) => {
-    gm(req);
-    const current = await roomAccess(params(req).id, req.user);
+    const { mission: current, access } = await room(params(req).id, req.user);
+    if (!access.host) throw new ApiError(403, "HOST_REQUIRED", "此操作需要本任务的总经理权限。");
     const body = triangleRequestSchemas["PATCH /rooms/{id}/chaos"].parse(req.body);
     const before = await missions.findOneAndUpdate(
       { _id: current._id, status: "active", pendingRollAdjustment: { $exists: false } },
@@ -814,10 +1014,10 @@ export async function registerTriangle(
     );
     const mission = await getMission(current._id);
     await emitMission(mission);
-    return { data: await missionView(mission, req.user) };
+    return { data: await missionView(mission, req.user, access) };
   });
   app.get("/api/v1/rooms/:id/messages", async (req) => {
-    await roomAccess(params(req).id, req.user);
+    const { access } = await room(params(req).id, req.user);
     const query = z
       .object({
         before: z.string().max(300).optional(),
@@ -848,7 +1048,7 @@ export async function registerTriangle(
     const oldest = items.at(-1);
     return {
       data: {
-        items: items.reverse().map((message) => messageView(message, req.user)),
+        items: items.reverse().map((message) => messageView(message, access.secrets)),
         cursor:
           hasMore && oldest
             ? Buffer.from(
@@ -859,7 +1059,7 @@ export async function registerTriangle(
     };
   });
   app.post("/api/v1/rooms/:id/messages", async (req, reply) => {
-    const mission = await roomAccess(params(req).id, req.user);
+    const { mission } = await room(params(req).id, req.user, true);
     if (mission.status !== "active")
       throw new ApiError(409, "ROOM_READ_ONLY", "外勤阶段已结束，聊天记录已归档。");
     const body = triangleRequestSchemas["POST /rooms/{id}/messages"].parse(req.body);
@@ -884,10 +1084,11 @@ export async function registerTriangle(
     });
   });
   app.post("/api/v1/rooms/:id/rolls", async (req, reply) => {
-    const mission = await roomAccess(params(req).id, req.user);
+    const { mission, access } = await room(params(req).id, req.user, true);
     if (mission.status !== "active") throw new ApiError(409, "ROOM_READ_ONLY", "外勤阶段已结束。");
     const body = triangleRequestSchemas["POST /rooms/{id}/rolls"].parse(req.body);
-    const card = req.user.role === "player" ? await ensureCard(req.user) : null;
+    // Agents roll with their own card; the mission's GM rolls without one.
+    const card = access.member ? await ensureCard(req.user) : null;
     let quality = body.purpose === "direct_conflict" ? undefined : body.quality;
     let ability: CharacterDoc["abilities"][number] | undefined;
     if (body.purpose === "ability") {
@@ -967,14 +1168,15 @@ export async function registerTriangle(
     return reply.code(201).send({ data: result });
   });
   app.post("/api/v1/rooms/:id/rolls/:rollId/adjust", async (req) => {
-    player(req);
     const { id, rollId } = z
       .object({ id: z.string().uuid(), rollId: z.string().uuid() })
       .parse(req.params);
     const { dieIndex } = triangleRequestSchemas["POST /rooms/{id}/rolls/{rollId}/adjust"].parse(
       req.body,
     );
-    const mission = await roomAccess(id, req.user);
+    const { mission, access } = await room(id, req.user, true);
+    if (!access.member)
+      throw new ApiError(403, "PLAYER_REQUIRED", "只有本次任务的特工可以用 QA 改骰。");
     if (mission.status !== "active")
       throw new ApiError(409, "ROOM_READ_ONLY", "外勤已结束，骰面已归档。");
     const message = await messages.findOne({ _id: rollId, roomId: id, kind: "roll" });
@@ -1040,7 +1242,7 @@ export async function registerTriangle(
     return { data: publicMessage(updated) };
   });
   app.get("/api/v1/rooms/:id/export", async (req, reply) => {
-    const mission = await roomAccess(params(req).id, req.user);
+    const { mission, access } = await room(params(req).id, req.user);
     const { format } = z
       .object({ format: z.enum(["json", "txt"]).default("txt") })
       .parse(req.query);
@@ -1062,11 +1264,11 @@ export async function registerTriangle(
       let first = true;
       for await (const message of cursor) {
         if (format === "json") {
-          yield (first ? "" : ",") + JSON.stringify(messageView(message, req.user));
+          yield (first ? "" : ",") + JSON.stringify(messageView(message, access.secrets));
           first = false;
           continue;
         }
-        let detail = messageView(message, req.user).text;
+        let detail = messageView(message, access.secrets).text;
         if (message.kind === "image") detail = `[图片 media:${message.mediaId}] ${message.text}`;
         if (message.roll) {
           const roll = message.roll;
@@ -1104,14 +1306,14 @@ export async function registerTriangle(
       .parse(req.query);
     let ownerId = req.user.id;
     if (query.ownerId && query.ownerId !== req.user.id) {
-      gm(req);
-      const owner = await users.findOne({ _id: query.ownerId, role: "player" });
+      platformGm(req);
+      const owner = await users.findOne({ _id: query.ownerId });
       if (!owner) throw new ApiError(404, "PLAYER_NOT_FOUND", "未找到特工。");
       ownerId = owner._id;
     }
     if (query.purpose === "chat") {
       if (!query.roomId) throw new ApiError(400, "ROOM_REQUIRED", "图片需要关联外勤界面。");
-      const mission = await roomAccess(query.roomId, req.user);
+      const { mission } = await room(query.roomId, req.user, true);
       if (mission.status !== "active") throw new ApiError(409, "ROOM_READ_ONLY", "外勤已结束。");
     }
     const part = await req.file();
@@ -1150,7 +1352,7 @@ export async function registerTriangle(
   app.get("/api/v1/media/:id", async (req, reply) => {
     const image = await media.findOne({ _id: params(req).id });
     if (!image) throw new ApiError(404, "MEDIA_NOT_FOUND", "未找到图片。");
-    if (req.user.role !== "gm" && image.ownerId !== req.user.id) {
+    if (!isPlatformGm(req.user) && image.ownerId !== req.user.id) {
       if (image.purpose !== "chat" || !image.roomId)
         throw new ApiError(403, "MEDIA_FORBIDDEN", "无权读取此立绘。");
       await roomAccess(image.roomId, req.user);

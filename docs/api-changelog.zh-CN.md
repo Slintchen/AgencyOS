@@ -2,6 +2,23 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.7.0 — 2026-11-27 — 身份与主持授权（兼容新增，含权限变化）
+
+- 新能力 `grants.v1`。凡是有主持人和玩家的活动（三角机构任务、CoC7 剧本）现在都是平台的一张**桌**，id 与任务或剧本相同。桌有主持人（总经理或守密人）和玩家；平台还记录所有曾在这张桌上当过玩家的人。
+- **平台 GM**（`role: "gm"`）拥有全部身份。全平台动作（管理全部角色卡、公告、全员邮件、主持授权、确认结算）不变，但在某张桌上只有主持这张桌时才是总经理或守密人。不主持的桌只能旁观：可以读取其中的记录（三角机构的任务、外勤界面、聊天、报告、导出；CoC7 的剧本、房间、聊天、图片、导出和 NPC）；从未在这张桌当过玩家的，看到的与主持人相同，正在或曾经当过玩家的，只能看到玩家能看到的内容。既不主持也不参加的桌不能写入。
+- 平台 GM 也可以当玩家：可以拥有一张自己的三角机构角色卡（第一次调用 `GET /characters/me` 时创建；登录时仍只为玩家建卡），可以有 CoC7 调查员，可以加入别人主持的桌。主持人不能以玩家身份加入自己主持的桌。
+- **主持授权**，仅平台 GM：`POST /grants` `{userId, module, tableId?, expiresAt?, operationId?}`、`GET /grants?userId=&module=&state=`、`DELETE /grants/{id}`。不带 `tableId` 的授权允许对方在该模块发起一张新桌：在他第一次 `POST /missions` 或 `POST /coc7/scenarios` 时用掉，可设 `expiresAt`，用掉之前可以撤销。带 `tableId` 的授权把这张桌交给对方主持：授予即算用掉，并替换这张桌原来的主持人。已经用于某张桌的授权持续到这张桌结束，不能再撤销（`409 GRANT_IN_USE`），也不会到期。被授权者只主持这一张桌。授权生效期间，持有人可以读取该模块只给总经理或守密人看的规则资料；三角机构指档案库中 GM 可见的条目（Playwall 条目和机密文档仍按他自己角色卡的解锁进度）。读过的内容收不回来。在这张桌当过玩家的人不能被授权主持它。每次检查都读取当前的授权，撤销和到期在下一次请求即生效。
+- 新的 `Grant` 结构含 id、userId、userName、module、tableId、grantedBy、createdAt、expiresAt、revokedAt、usedTableId、usedAt、tableTitle 和 `state`（`available`、`active`、`ended`、`expired`、`revoked`；只有 `available` 和 `active` 生效）。`GET /auth/me` 除账号外还返回 `grants`（本人生效中的授权）和 `canLaunch`（本人现在可以发起新桌的规则模块）。登录和注册的响应不变。公开注册仍拿不到任何主持权限。
+- 发起新桌：`POST /missions` 与 `POST /coc7/scenarios` 接受平台 GM 和持有该模块未用授权的人；其他人仍返回 `403`（`GM_REQUIRED` / `COC_KEEPER`）。
+- **临时总经理的结算要等平台 GM 确认。**任务主持人不是平台 GM 时，`POST /missions/{id}/finalize` 锁定结算方案并返回 `202`，任务仍为 `awaiting_reports`，新字段 `settlementApproval` 为 `status: "pending"`（含 submittedBy、submittedAt 和含奖励的 plan），角色卡不变。平台 GM 用 `POST /missions/{id}/settlement/approve` 确认后才发奖归档，与 GM 结算完全相同，重试安全；用 `POST /missions/{id}/settlement/reject` `{note}` 退回（`settlementReview` 含退回理由），主持人修改后可重新提交。平台 GM 主持时仍立即结算。`settlementApproval` 和 `settlementReview` 只给本任务主持人和平台 GM 看。CoC7 守密人对调查员的改动（成长、状态、物品）立即生效，临时守密人也一样。
+- `Mission` 新增 `hostIds`。`Dashboard` 新增 `stats.pendingApprovals` 和 `tasks.approvals`（等待平台 GM 确认的结算，只给平台 GM）；审核和结算待办只统计本人主持的任务，平台 GM 也能看到自己可以领取的任务。
+- **权限变化。**以下原来成功的请求现在返回 `403`：
+  - 平台 GM 对不由他主持的三角机构任务执行任务动作（修改、开始、结束、调整混沌、审核报告、结算）：`403 HOST_REQUIRED`。现有任务一律由创建它的账号主持，所以只有一位 GM 的服务器上，这位 GM 不受影响。
+  - CoC7 守密人动作原本就只限本剧本守密人；现在不再要求 `gm` 身份，临时守密人也能使用。
+  以下原来失败的请求现在成功：平台 GM 读取不由他主持的 CoC7 剧本的记录（原为 `403`）；平台 GM 加入桌、拥有三角机构角色卡、用它偷看文档（与员工一样受处罚）、标记本人的成长轨道（原为 `403 PLAYER_REQUIRED`）。临时守密人在授权生效期间也可以管理本人的网易云登录。
+- 新错误码：`GRANT_MODULE`（400）、`GRANT_EXPIRY`（400）、`GRANT_USER_NOT_FOUND`（404）、`GRANT_TABLE_NOT_FOUND`（404）、`GRANT_NOT_FOUND`（404）、`GRANT_CONFLICT`（409）、`GRANT_NOT_NEEDED`（409）、`GRANT_TABLE_ENDED`（409）、`GRANT_TABLE_PLAYER`（409）、`GRANT_TABLE_HOSTED`（409）、`GRANT_IN_USE`（409）、`HOST_REQUIRED`（403）、`HOST_CANNOT_JOIN`（409）、`SETTLEMENT_NOT_PENDING`（409）。旧客户端继续可用：它们忽略新字段、新接口和新能力；临时总经理用旧客户端结算时，会看到任务仍在等待报告。
+- 客户端：Web、Flutter、Android 和 HarmonyOS 仍按身份显示 GM 操作；按主持人、旁观者和授权调整界面留待后续版本。
+
 ## 1.6.0 — 2026-11-27 — 平台掷骰服务（兼容新增）
 
 - 新能力 `dice.v1`。掷骰成为平台服务：请求按 `XdN` 说明掷什么骰，平台只返回骰面和总和，不判断成败。表达式支持 `XdN`、`khK` / `klK`（保留最高或最低的 K 颗）、整数常量和加减，例如 `6d4`、`1d100`、`1d6+1d4+2`、`2d20kh1`。上限：每项最多 100 颗，面数 2–1000，最多 10 项。

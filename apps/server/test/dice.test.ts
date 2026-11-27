@@ -198,7 +198,9 @@ test(
       );
       const protocol = data(await call("GET", "/protocol"));
       assert.ok(protocol.capabilities.includes("dice.v1"));
-      assert.equal(protocol.contractVersion, "1.6.0");
+      // dice.v1 arrived in 1.6.0; later minor versions keep it.
+      const [major, minor] = protocol.contractVersion.split(".").map(Number);
+      assert.ok(major === 1 && minor >= 6, protocol.contractVersion);
 
       // Triangle Agency: standard 6d4 through the service, no free rolls.
       const mission = data(

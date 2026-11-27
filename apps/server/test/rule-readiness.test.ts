@@ -68,7 +68,11 @@ test("单个规则模块启动失败时，平台和另一套规则继续服务",
             password: registerBody.password,
           }),
         );
-        assert.deepEqual(data(await request("GET", "/auth/me", session.token)), registered.user);
+        assert.deepEqual(data(await request("GET", "/auth/me", session.token)), {
+          ...registered.user,
+          grants: [],
+          canLaunch: [],
+        });
         return session;
       },
       async checkUnavailable(

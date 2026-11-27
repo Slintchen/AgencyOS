@@ -4,6 +4,8 @@ import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
+import type { AuthUser } from "../platform/accounts.js";
+import { isKeeper } from "./hosts.js";
 import {
   registerMusicAccounts,
   explicitMusicLoginFailure,
@@ -23,7 +25,16 @@ type Music = {
   updatedAt: Date;
   _ops?: Record<string, string>;
 };
-type Config = { apiUrl?: string; fetcher?: typeof fetch; cookieKey?: string };
+type Config = {
+  apiUrl?: string;
+  fetcher?: typeof fetch;
+  cookieKey?: string;
+  /**
+   * Who may keep a keeper's own music login: platform GMs, and holders of a CoC7 host grant in
+   * effect. Defaults to platform GMs.
+   */
+  canKeepAccount?: (user: AuthUser) => Promise<boolean>;
+};
 export function neteaseSongId(value: string) {
   const input = value.trim();
   if (/^\d{1,18}$/.test(input)) return input;
@@ -157,6 +168,7 @@ export async function registerCocMusic(app: FastifyInstance, db: Db, options: Co
     providerUnavailableReason: base ? "Cookie登录需要HTTPS或本机音乐服务。" : undefined,
     cookieKey: options.cookieKey,
     request,
+    canKeepAccount: options.canKeepAccount,
   });
   async function access(req: FastifyRequest) {
     const s = await scenarios.findOne({ _id: (req.params as any).id });
@@ -203,7 +215,7 @@ export async function registerCocMusic(app: FastifyInstance, db: Db, options: Co
   });
   app.patch("/api/v1/coc7/scenarios/:id/music", async (req) => {
     const s = await access(req);
-    if (req.user.role !== "gm" || s.keeperId !== req.user.id)
+    if (!isKeeper(s, req.user))
       throw new ApiError(403, "COC_KEEPER", "只有本剧本守密人可以控制背景音乐。");
     const b = cocRequestSchemas["PATCH /coc7/scenarios/{id}/music"].parse(req.body);
     await states.updateOne({ _id: s._id }, { $setOnInsert: blank(s._id) }, { upsert: true });

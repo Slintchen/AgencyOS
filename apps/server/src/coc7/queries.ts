@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { AuthUser } from "../platform/accounts.js";
+import { isPlatformGm, type AuthUser } from "../platform/accounts.js";
 import type { Card, Scenario } from "./api.js";
 import { cardView } from "./character-view.js";
 import { cocCatalog } from "./rules.js";
@@ -11,7 +11,7 @@ export function createCoc7Queries(db: Db) {
     catalog: cocCatalog,
     async cardsForViewer(user: AuthUser) {
       const rows = await cards
-        .find(user.role === "gm" ? {} : { ownerId: user.id })
+        .find(isPlatformGm(user) ? {} : { ownerId: user.id })
         .sort({ createdAt: -1 })
         .limit(500)
         .toArray();

@@ -5,6 +5,7 @@ import type { createCoc7Queries } from "./coc7/queries.js";
 import type { createMissionQueries } from "./mission-queries.js";
 import { offlineCocCard, offlineTaCard } from "./offline-character-fields.js";
 import { rulesModules } from "./rule-readiness.js";
+import { isPlatformGm } from "./platform/accounts.js";
 
 type OfflineQueries = {
   ta: () => {
@@ -32,8 +33,8 @@ export function registerOffline(app: FastifyInstance, queries: OfflineQueries) {
         resources.push(
           { path: "/catalog", value: catalog },
           {
-            path: user.role === "gm" ? "/gm/characters" : "/characters/me",
-            value: user.role === "gm" ? cards : (cards[0] ?? null),
+            path: isPlatformGm(user) ? "/gm/characters" : "/characters/me",
+            value: isPlatformGm(user) ? cards : (cards[0] ?? null),
           },
           { path: "/missions", value: await missionQueries.offlineBriefs(user) },
         );
