@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.5.0",
+  "contractVersion": "1.6.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -605,6 +605,31 @@
       "code": "COC_XLSX_VALUE",
       "status": 400,
       "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "DICE_EXPRESSION",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "DICE_FREE_ROLLS_DISABLED",
+      "status": 403,
+      "message": "这张桌所属的规则不开放自由掷骰。"
+    },
+    {
+      "code": "DICE_ROLL_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到这条掷骰记录，或你无权查看。"
+    },
+    {
+      "code": "DICE_TABLE_NOT_ACTIVE",
+      "status": 409,
+      "message": "这张桌尚未开始或已经结束，不能掷骰。"
+    },
+    {
+      "code": "DICE_TABLE_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到你参与的这张桌。"
     },
     {
       "code": "DIE_ALREADY_THREE",

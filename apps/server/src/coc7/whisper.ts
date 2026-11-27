@@ -4,6 +4,7 @@ import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
+import type { ModuleDice } from "../platform/dice/index.js";
 import type { Card, Scenario } from "./api.js";
 import { text } from "./rules.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
@@ -21,6 +22,8 @@ type Whisper = {
   roll?: any;
   createdAt: Date;
   requestHash: string;
+  /** Platform dice records behind `roll`. Internal: views drop keys starting with "_". */
+  _diceRollIds?: string[];
 };
 type ReadCursor = { _id: string; at: Date; messageId: string };
 export function publicWhisper(m: Whisper) {
@@ -46,7 +49,7 @@ export function whisperExportFilter(scenarioId: string, userId: string, keeper: 
   };
 }
 
-export async function registerWhispers(app: FastifyInstance, db: Db) {
+export async function registerWhispers(app: FastifyInstance, db: Db, dice: ModuleDice) {
   const whispers = db.collection<Whisper>("coc7Whispers"),
     reads = db.collection<ReadCursor>("coc7WhisperReads"),
     scenarios = db.collection<Scenario>("coc7Scenarios"),
@@ -220,7 +223,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
     if (prior) return same(prior);
     if (s.status !== "active")
       throw new ApiError(409, "COC_ROOM_CLOSED", "调查已经结束，私聊记录仅供查看。");
-    let roll: any, content: string;
+    let roll: any, content: string, diceRollIds: string[] | undefined;
     if (kind === "text") content = (b as { content: string }).content;
     else {
       const input = b as z.infer<typeof cardRollSchema>,
@@ -231,7 +234,14 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
       if (!p) throw new ApiError(400, "COC_ROLL_CHARACTER", "请选择本剧本的调查员。");
       const c = await cards.findOne({ _id: p.characterId });
       if (!c) throw new ApiError(404, "COC_CARD", "调查员不存在。");
-      roll = rollForCard(c, input);
+      // Only the two parties read a private thread, so only the roller reads the record.
+      const rolls = dice.batch();
+      ({ roll, diceRollIds } = rollForCard(c, input, rolls, {
+        tableId: s._id,
+        actorId: req.user.id,
+        visibility: "private",
+      }));
+      await rolls.commit();
       content = `${c.profile.name} · ${roll.label}：${input.purpose}`;
     }
     const self = list.find((p) => p.userId === req.user.id)!;
@@ -245,7 +255,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db) {
       authorRole: self.role,
       kind,
       content,
-      ...(roll ? { roll } : {}),
+      ...(roll ? { roll, _diceRollIds: diceRollIds } : {}),
       createdAt: new Date(),
       requestHash: hash,
     };

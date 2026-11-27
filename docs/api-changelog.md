@@ -2,6 +2,16 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.6.0 — 2026-11-27 — Platform dice service (additive)
+
+- New capability `dice.v1`. Dice are now a platform service: a request names dice as `XdN` and the platform returns only the faces and the total, never success or failure. Expressions support `XdN`, `khK` / `klK` (keep the K highest or lowest dice), integer constants and `+` / `-`, for example `6d4`, `1d100`, `1d6+1d4+2`, `2d20kh1`. Limits: at most 100 dice per term, 2 to 1000 sides, at most 10 terms.
+- `POST /dice/rolls` with `{expression, tableId, purpose?, visibility}` makes a free roll. It is allowed only at a table the caller plays at or hosts and that has started and not ended; for now `tableId` is a mission id or a scenario id. Whether free rolls are open is up to the table's rules module: Triangle Agency does not allow them (`403 DICE_FREE_ROLLS_DISABLED`); CoC7 allows them during an investigation. `visibility` is `table` (everyone at the table), `hosts` (the GM or keeper) or `private` (only the roller). A CoC7 free roll with `table` visibility also appears in the scenario chat as a roll message whose `roll.kind` is the new `dice` (`CocFreeDice`: diceRollId, expression, terms, modifier, total, purpose). The request has no operation id: do not retry it automatically, or the dice are rolled again.
+- `GET /dice/rolls/{id}` returns one record (`DiceRoll`: id, module, tableId, actorId, expression, terms `[{sign, count, sides, keep, faces, kept}]`, modifier, total, purpose, visibility, createdAt, adjustments). The roller can always read it; others only as its visibility allows. A record the caller may not read answers `404 DICE_ROLL_NOT_FOUND`, the same as a missing one.
+- Every roll either module makes now goes through the service and is recorded once in the shared `diceRolls` collection: Triangle Agency's standard 6d4, and CoC7's checks (bonus and penalty dice are extra tens d10s chosen by the module), damage, custom dice, growth checks, sanity recovery and attribute generation. Records are never changed. A later change, a Triangle Agency QA spend or a CoC7 Luck spend, is appended as an entry in the record's `adjustments`. Rules checks are still made by the modules on the server; a client cannot choose a result or reroll.
+- Existing endpoints answer exactly as before. Faces are still drawn with `crypto.randomInt`, and Triangle Agency rolls keep `algorithm: "crypto.randomInt/standard-6d4"`.
+- New errors: `DICE_EXPRESSION` (400), `DICE_TABLE_NOT_FOUND` (404), `DICE_FREE_ROLLS_DISABLED` (403), `DICE_TABLE_NOT_ACTIVE` (409), `DICE_ROLL_NOT_FOUND` (404). Older clients can ignore the new routes; as the 1.2.0 note asks, clients should tolerate a `roll.kind` they do not know.
+- Web: the CoC7 chat shows a free roll's dice by term, with dice dropped by `kh` / `kl` dimmed.
+
 ## 2026-11-27 — Too-large upload errors (compatible)
 
 - Uploads over their size limit now answer an error code of their own instead of the generic `REQUEST_ERROR`: `IMAGE_TOO_LARGE` for `POST /media`, and the new codes `COC_XLSX_TOO_LARGE` for `POST /coc7/imports`, `COC_IMAGE_TOO_LARGE` for `POST /coc7/scenarios/{id}/images` and `COC_NPC_IMAGE_TOO_LARGE` for `POST /coc7/scenarios/{id}/npcs/import-image`. The upload plugin used to reject the file before the route could check its size.

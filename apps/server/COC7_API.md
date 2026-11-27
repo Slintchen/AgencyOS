@@ -100,6 +100,8 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 | GET `/scenarios/:id/images/:messageId` | 仅本房间成员读取保护图片 |
 | GET `/scenarios/:id/export` | 纯文本导出，含检定明细；最多 20000 条，图片保留引用说明 |
 
+本模块的所有掷骰（检定、奖励／惩罚骰、伤害、自定义骰、成长、理智恢复、属性生成）都由平台掷骰服务完成并记录，见 [API.md 的掷骰服务](API.md#掷骰服务)。奖励骰和惩罚骰是模块额外掷的十位 d10，d10 掷出 10 读作数字 0。调查进行中，参与者和本剧本守密人也可以用平台的 `POST /dice/rolls` 自由掷骰（`tableId` 为剧本 id）；可见性为 `table` 的自由骰同时出现在剧本聊天中，消息的 `roll.kind` 为 `dice`，含 `diceRollId`、`expression`、`terms`、`modifier`、`total`、`purpose`。
+
 ### 调查私聊
 
 私聊保存在独立的 `coc7Whispers` 集合，已读游标保存在 `coc7WhisperReads`。只有本剧本的两名对话者能在页面/API读取该会话；KP在调查期间不能通过私聊API旁观玩家之间的对话。公共列表、分页游标、图片路径都不会返回私聊。招募期不可用，调查结束后双方仍可读，禁止新发文字或掷骰。

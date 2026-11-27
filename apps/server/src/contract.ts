@@ -38,6 +38,7 @@ function output(path: string, method: string): Schema {
   if (path === "/auth/me") return ref("User");
   if (path === "/auth/logout") return obj({ loggedOut: bool }, ["loggedOut"]);
   if (path === "/catalog") return ref("Catalog");
+  if (path === "/dice/rolls" || path === "/dice/rolls/{id}") return ref("DiceRoll");
   if (path === "/auth/quotes") return ref("QuoteCatalog");
   if (path === "/auth/quotes/random") return ref("RandomQuote");
   if (path === "/dashboard") return ref("Dashboard");

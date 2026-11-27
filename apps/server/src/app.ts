@@ -36,6 +36,7 @@ import {
   registerSchema,
   loginSchema,
 } from "./platform/accounts.js";
+import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -282,10 +283,13 @@ export async function buildApp(options: AppOptions = {}) {
   const notify = await registerNotifications(app, db, io, notificationOutbox);
   await registerMail(app, db, notificationOutbox, notify);
   await registerAnnouncements(app, db, notificationOutbox, notify);
+  const dice = await createDiceService(db);
+  registerDiceRoutes(app, dice);
   const [ta, coc7] = await Promise.all([
     initializeRules(app, "ta", async () => {
       const { registerTriangle } = await import("./triangle.js");
       return registerTriangle(app, db, io, {
+        dice,
         archiveData: options.archiveData,
         mail: createMailQueries(db),
         announcement: createAnnouncementQueries(db),
@@ -297,7 +301,7 @@ export async function buildApp(options: AppOptions = {}) {
         import("./coc7/queries.js"),
       ]);
       const queries = createCoc7Queries(db);
-      await registerCoc7(app, db, queries);
+      await registerCoc7(app, db, queries, dice);
       return queries;
     }),
   ]);

@@ -288,6 +288,23 @@ export type Message = {
         expression: string;
       }
     | {
+        // A free roll made through the platform dice service (POST /dice/rolls).
+        kind: "dice";
+        diceRollId: string;
+        expression: string;
+        terms: {
+          sign: 1 | -1;
+          count: number;
+          sides: number;
+          keep: { mode: "highest" | "lowest"; count: number } | null;
+          faces: number[];
+          kept: boolean[];
+        }[];
+        modifier: number;
+        total: number;
+        purpose: string;
+      }
+    | {
         kind?: "skill" | "attribute" | "sanity" | "luck" | "weapon";
         characterId?: string;
         combatId?: string;

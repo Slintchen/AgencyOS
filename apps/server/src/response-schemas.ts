@@ -80,7 +80,74 @@ const rotation = obj({ intervalMs: int, transitionMs: int, effect: str }, [
   "effect",
 ]);
 const initial = await createInitialAbilities();
+const diceTerm: Schema = obj(
+  {
+    sign: { type: "integer", enum: [1, -1] },
+    count: int,
+    sides: int,
+    keep: nullable(obj({ mode: en("highest", "lowest"), count: int }, ["mode", "count"])),
+    faces: arr(int),
+    kept: arr(bool),
+  },
+  ["sign", "count", "sides", "keep", "faces", "kept"],
+);
 export const responseSchemas: Record<string, Schema> = {
+  DiceTerm: diceTerm,
+  DiceAdjustment: obj(
+    {
+      id: uuid,
+      actorId: str,
+      purpose: str,
+      faces: arr(
+        obj({ term: int, index: int, from: int, to: int }, ["term", "index", "from", "to"]),
+      ),
+      result: nullable(obj({ from: int, to: int }, ["from", "to"])),
+      createdAt: date,
+    },
+    ["id", "actorId", "purpose", "faces", "result", "createdAt"],
+  ),
+  DiceRoll: obj(
+    {
+      id: uuid,
+      module: str,
+      tableId: nullable(str),
+      actorId: str,
+      expression: str,
+      terms: arr(ref("DiceTerm")),
+      modifier: int,
+      total: int,
+      purpose: str,
+      visibility: en("table", "hosts", "private"),
+      createdAt: date,
+      adjustments: arr(ref("DiceAdjustment")),
+    },
+    [
+      "id",
+      "module",
+      "tableId",
+      "actorId",
+      "expression",
+      "terms",
+      "modifier",
+      "total",
+      "purpose",
+      "visibility",
+      "createdAt",
+      "adjustments",
+    ],
+  ),
+  CocFreeDice: obj(
+    {
+      kind: { const: "dice" },
+      diceRollId: uuid,
+      expression: str,
+      terms: arr(ref("DiceTerm")),
+      modifier: int,
+      total: int,
+      purpose: str,
+    },
+    ["kind", "diceRollId", "expression", "terms", "modifier", "total", "purpose"],
+  ),
   JsonValue: {
     description:
       "Explicit recursive JSON value for user-defined dictionaries / rule data. No executable code.",
@@ -754,7 +821,9 @@ export const responseSchemas: Record<string, Schema> = {
       kind: en("text", "roll", "image", "system"),
       content: str,
       createdAt: date,
-      roll: { anyOf: [ref("PercentileRoll"), ref("DamageRoll"), ref("CustomDice")] },
+      roll: {
+        anyOf: [ref("PercentileRoll"), ref("DamageRoll"), ref("CustomDice"), ref("CocFreeDice")],
+      },
       visibility: { type: "string", enum: ["keeper", "table"] },
       mimeType: str,
       imageUrl: str,

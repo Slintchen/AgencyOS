@@ -1,25 +1,32 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
-import { createHash, randomInt, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
+import type { ModuleDice } from "../platform/dice/index.js";
 import type { Card, Message } from "./api.js";
 import { fullSkills, derived, text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
+import { dieByDie, type CocRollContext } from "./rolls.js";
 
 export function growthResult(
   value: number,
   mode: "direct" | "check",
   amount: number,
-  die = (s: number) => randomInt(1, s + 1),
+  die: (s: number) => number,
 ) {
   const check = mode === "check" ? die(100) : null,
     success = mode === "direct" || (check !== null && (check > value || check > 95));
   const gain = success ? (mode === "direct" ? amount : die(10)) : 0;
   return { mode, check, success, gain, before: value, after: value + gain };
 }
-export async function registerProgress(app: FastifyInstance, db: Db, cardView: (c: Card) => any) {
+export async function registerProgress(
+  app: FastifyInstance,
+  db: Db,
+  cardView: (c: Card) => any,
+  dice: ModuleDice,
+) {
   const cards = db.collection<Card>("coc7Characters"),
     scenarios = db.collection<any>("coc7Scenarios");
   const flush = (card: Card) => flushCardMessages(db, card);
@@ -148,7 +155,22 @@ export async function registerProgress(app: FastifyInstance, db: Db, cardView: (
       );
     if (b.mode === "direct" && !b.amount)
       throw new ApiError(400, "COC_GROWTH_AMOUNT", "请填写增加点数。");
-    const result = growthResult(skill.value, b.mode, b.amount ?? 0);
+    // The growth check, its 1D10 and any sanity recovery are each recorded; the D10 depends on
+    // the D100, so every die is its own roll. They belong to the scenario the keeper named, or
+    // to the only one the investigator is in.
+    const rolls = dice.batch(),
+      tableId = b.scenarioId ?? (targets.length === 1 ? targets[0]._id : null),
+      context: CocRollContext = {
+        tableId,
+        actorId: req.user.id,
+        visibility: tableId ? "table" : "private",
+      };
+    const result = growthResult(
+      skill.value,
+      b.mode,
+      b.amount ?? 0,
+      dieByDie(rolls, context, `${c.profile.name} · ${skill.name} 成长`),
+    );
     if (result.after > (["left-25", "left-26"].includes(b.skillId) ? 99 : 999))
       throw new ApiError(400, "COC_GROWTH_CAP", "本次成长超出该技能支持的范围。");
     const newGrowth = {
@@ -163,8 +185,10 @@ export async function registerProgress(app: FastifyInstance, db: Db, cardView: (
       result.after >= 90 &&
       !c.masteredSkills?.includes(b.skillId) &&
       !["left-25", "left-26"].includes(b.skillId)
-        ? [randomInt(1, 7), randomInt(1, 7)]
+        ? rolls.roll({ ...context, expression: "2d6", purpose: `${c.profile.name} · 理智恢复` })
+            .terms[0].faces
         : [];
+    await rolls.commit();
     const san = Math.min(sanMax, c.resources.san + sanDice.reduce((a, b) => a + b, 0));
     const outcome =
       b.mode === "check"

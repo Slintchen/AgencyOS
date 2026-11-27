@@ -5,14 +5,13 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
 import { detectImage } from "../platform/media.js";
+import type { DiceService, ModuleDice } from "../platform/dice/index.js";
 import {
   statKeys,
   statsSchema,
   profileSchema,
   attributeTotal,
-  randomSet,
   generationRule,
-  randomLuck,
   cocCatalog,
   derived,
   fullSkills,
@@ -44,6 +43,7 @@ import { cardRollSchema, rollForCard } from "./card-roll.js";
 import { registerWhispers, whisperExportFilter, whisperExportText } from "./whisper.js";
 import { registerCocMusic } from "./music.js";
 import { registerPortraits } from "./portrait.js";
+import { attributeSet, freeRollMessage, luck } from "./rolls.js";
 
 export type Card = {
   _id: string;
@@ -138,6 +138,8 @@ export type Message = {
   npcId?: string;
   characterId?: string;
   createdAt: Date;
+  /** Platform dice records behind `roll`. Internal: views drop keys starting with "_". */
+  _diceRollIds?: string[];
 };
 
 const id = (req: FastifyRequest) => (req.params as { id: string }).id;
@@ -185,6 +187,7 @@ export async function registerCoc7(
   app: FastifyInstance,
   db: Db,
   queries: ReturnType<typeof createCoc7Queries>,
+  diceService: DiceService,
 ) {
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.url.startsWith("/api/v1/coc7/") && !req.url.includes("/images/")) {
@@ -198,6 +201,32 @@ export async function registerCoc7(
   const batches = db.collection<Document & { _id: string }>("coc7GenerationBatches"),
     imports = db.collection<Document & { _id: string }>("coc7ImportPreviews");
   const scenarioCombat = createScenarioCombat(db);
+  // Rules checks are rolled here on the server. Players may also make free rolls during an
+  // investigation; public ones appear in the scenario chat like the module's own custom dice.
+  const dice: ModuleDice = diceService.registerModule({
+    id: "coc7",
+    freeRolls: true,
+    async table(tableId, user) {
+      const s = await scenarios.findOne(
+        { _id: tableId },
+        { projection: { keeperId: 1, participants: 1, status: 1 } },
+      );
+      if (!s) return null;
+      return {
+        member: s.participants.some((p) => p.userId === user.id),
+        host: s.keeperId === user.id,
+        active: s.status === "active",
+      };
+    },
+    async recordFreeRoll(record, req) {
+      if (record.visibility !== "table" || !record.tableId) return;
+      const s = await loadScenario(record.tableId);
+      await insertMessage(s, req, "roll", `${record.expression}：${record.purpose || "自由掷骰"}`, {
+        roll: freeRollMessage(record),
+        _diceRollIds: [record._id],
+      });
+    },
+  });
   await Promise.all([
     cards.createIndex({ ownerId: 1, createdAt: -1 }),
     scenarios.createIndex({ status: 1, createdAt: -1 }),
@@ -464,16 +493,20 @@ export async function registerCoc7(
     "/api/v1/coc7/generation-batches",
     { config: { rateLimit: { max: 15, timeWindow: "1 minute" } } },
     async (req, reply) => {
+      // Attribute sets are rolled before the investigator joins any scenario.
+      const rolls = dice.batch(),
+        context = { tableId: null, actorId: req.user.id, visibility: "private" as const };
       const b = {
         _id: randomUUID(),
         ownerId: req.user.id,
-        sets: Array.from({ length: 5 }, () => randomSet()),
+        sets: Array.from({ length: 5 }, () => attributeSet(rolls, context)),
         generationRule,
-        luck: randomLuck(),
+        luck: luck(rolls, context),
         characterId: randomUUID(),
         expiresAt: new Date(Date.now() + 7 * 86400000),
         createdAt: new Date(),
       };
+      await rolls.commit();
       await batches.insertOne(b);
       return reply.code(201).send({
         data: {
@@ -651,7 +684,7 @@ export async function registerCoc7(
     return { data: cardView(updated) };
   });
   await registerPortraits(app, db, { cards, loadCard, cardView });
-  await registerProgress(app, db, cardView);
+  await registerProgress(app, db, cardView, dice);
   await registerBackpack(app, db, cardView);
   app.get("/api/v1/coc7/scenarios", async (req) => ({
     data: await Promise.all(
@@ -1079,19 +1112,26 @@ export async function registerCoc7(
     if (!participant) fail("COC_ROLL_CHARACTER", "请选择本剧本的调查员。", 400);
     const c = await cards.findOne({ _id: participant.characterId });
     if (!c) fail("COC_CARD", "调查员不存在。", 404);
-    const roll = rollForCard(c, b);
+    const rolls = dice.batch();
+    const { roll, diceRollIds } = rollForCard(c, b, rolls, {
+      tableId: s._id,
+      actorId: req.user.id,
+      visibility: "table",
+    });
+    await rolls.commit();
     return reply.code(201).send({
       data: await insertMessage(s, req, "roll", `${c.profile.name} · ${roll.label}：${b.purpose}`, {
         roll,
         author: c.profile.name,
         characterId: c._id,
+        _diceRollIds: diceRollIds,
       }),
     });
   });
-  const playAccess = { loadScenario, roomAccess, writable, messageView, insertMessage };
+  const playAccess = { loadScenario, roomAccess, writable, messageView, insertMessage, dice };
   await registerPlay(app, db, playAccess);
   await registerCombat(app, db, playAccess, scenarioCombat);
-  await registerWhispers(app, db);
+  await registerWhispers(app, db, dice);
   await registerCocMusic(app, db);
-  await registerNpcs(app, db);
+  await registerNpcs(app, db, dice);
 }

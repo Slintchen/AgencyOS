@@ -2,6 +2,16 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.6.0 — 2026-11-27 — 平台掷骰服务（兼容新增）
+
+- 新能力 `dice.v1`。掷骰成为平台服务：请求按 `XdN` 说明掷什么骰，平台只返回骰面和总和，不判断成败。表达式支持 `XdN`、`khK` / `klK`（保留最高或最低的 K 颗）、整数常量和加减，例如 `6d4`、`1d100`、`1d6+1d4+2`、`2d20kh1`。上限：每项最多 100 颗，面数 2–1000，最多 10 项。
+- `POST /dice/rolls`，请求体 `{expression, tableId, purpose?, visibility}`，用于自由掷骰。只能在调用者参与或主持、已经开始且尚未结束的桌上掷；目前 `tableId` 就是任务 id 或剧本 id。是否开放自由掷骰由桌所属的规则模块决定：三角机构按规则不开放（返回 `403 DICE_FREE_ROLLS_DISABLED`），CoC7 在调查进行中开放。`visibility` 取 `table`（全桌可见）、`hosts`（总经理或守密人可见）或 `private`（仅本人）。CoC7 中可见性为 `table` 的自由骰同时作为一条掷骰消息出现在剧本聊天里，`roll.kind` 为新增的 `dice`（`CocFreeDice`：diceRollId、expression、terms、modifier、total、purpose）。该请求没有操作编号，不要自动重试，否则会重新掷骰。
+- `GET /dice/rolls/{id}` 读取一条记录（`DiceRoll`：id、module、tableId、actorId、expression、terms `[{sign, count, sides, keep, faces, kept}]`、modifier、total、purpose、visibility、createdAt、adjustments）。掷骰者本人总能读取，其他人按可见性读取；无权读取时与不存在一样返回 `404 DICE_ROLL_NOT_FOUND`。
+- 两个模块的所有掷骰都改由掷骰服务完成，并在共享集合 `diceRolls` 中记录一次：三角机构的标准 6d4；CoC7 的检定（奖励骰和惩罚骰是模块额外掷的十位 d10）、伤害、自定义骰、成长检定、理智恢复和属性生成。记录写入后不再修改。之后的调整（三角机构用 QA 改骰、CoC7 燃运）作为追加条目出现在该记录的 `adjustments` 中。规则检定仍由模块在服务端发起，客户端不能指定结果，也不能重掷。
+- 现有接口的响应完全不变。骰面仍由 `crypto.randomInt` 产生，三角机构掷骰的 `algorithm` 仍为 `"crypto.randomInt/standard-6d4"`。
+- 新错误码：`DICE_EXPRESSION`（400）、`DICE_TABLE_NOT_FOUND`（404）、`DICE_FREE_ROLLS_DISABLED`（403）、`DICE_TABLE_NOT_ACTIVE`（409）、`DICE_ROLL_NOT_FOUND`（404）。旧客户端可以忽略新接口；按 1.2.0 的要求，客户端应能容忍不认识的 `roll.kind`。
+- Web：CoC7 聊天按项显示自由骰的每颗骰面，被 `kh` / `kl` 舍去的骰子显示为浅色。
+
 ## 2026-11-27 — 上传超限错误码修复（兼容）
 
 - 上传文件超过大小上限时，改为返回各自专用的错误码，不再返回通用的 `REQUEST_ERROR`：`POST /media` 为 `IMAGE_TOO_LARGE`；新增的错误码中，`POST /coc7/imports` 为 `COC_XLSX_TOO_LARGE`，`POST /coc7/scenarios/{id}/images` 为 `COC_IMAGE_TOO_LARGE`，`POST /coc7/scenarios/{id}/npcs/import-image` 为 `COC_NPC_IMAGE_TOO_LARGE`。此前上传插件会在接口检查大小之前就拒绝文件。

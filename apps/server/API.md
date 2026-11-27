@@ -123,6 +123,21 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 在线时，服务端通过 Socket.IO 事件 `notification:created(Notification)` 只推送到该用户自己的连接，连接建立后自动加入，无需发送事件。推送最多一次，不代表已经展示。客户端应在每次连接（含重连）后读取 `/notifications/pending`，与推送按 `id` 合并去重，真正展示后再报告 `delivered`，这样离线期间积压的通知可以在上线时按顺序显示。Web 端在页面可见时依次弹出提示，同时最多显示三条，每条最多停留五秒。
 
+## 掷骰服务
+
+能力 `dice.v1`。掷骰是平台服务：按 `XdN` 说明掷什么骰，平台只返回骰面和总和，不判断成败；成败由规则模块判断。表达式支持 `XdN`、`khK`／`klK`（保留最高或最低的 K 颗）、整数常量和加减，例如 `6d4`、`1d100`、`1d6+1d4+2`、`2d20kh1`，大小写和空格不限。每项最多 100 颗，面数 2–1000，最多 10 项。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/dice/rolls` | 自由掷骰：`{expression,tableId,purpose?,visibility}`，返回 `201` 和记录 |
+| GET | `/dice/rolls/:id` | 按可见性读取一条记录及其调整条目 |
+
+自由掷骰只能在本人参与或主持、已经开始且尚未结束的桌上掷；目前 `tableId` 是任务 id 或剧本 id。是否开放由桌所属的规则模块决定：三角机构按规则不开放（`403 DICE_FREE_ROLLS_DISABLED`），CoC7 在调查进行中开放。找不到本人参与的桌返回 `404 DICE_TABLE_NOT_FOUND`，桌尚未开始或已结束返回 `409 DICE_TABLE_NOT_ACTIVE`，表达式不合法返回 `400 DICE_EXPRESSION`。该请求没有操作编号，不要自动重试。
+
+记录字段为 `{id,module,tableId,actorId,expression,terms,modifier,total,purpose,visibility,createdAt,adjustments}`。`terms` 按顺序列出骰子项 `{sign,count,sides,keep,faces,kept}`，`kept[i]` 表示 `faces[i]` 是否计入总和；`modifier` 是常数项之和。`visibility` 为 `table`（全桌）、`hosts`（总经理或守密人）或 `private`（仅本人）；掷骰者本人总能读取，无权读取时与不存在一样返回 `404 DICE_ROLL_NOT_FOUND`。不在任何桌上的记录（例如 CoC7 建卡时的属性组）只有本人能读。
+
+规则检定仍由模块在服务端发起，客户端不能指定结果或重掷。三角机构外勤的标准 6d4 同样经过掷骰服务，记录 `tableId` 为任务 id；现有房间接口的响应不变。记录写入后不再修改：用 QA 把骰子改为 3、CoC7 燃运等后续调整，作为追加条目列在 `adjustments` 中（`{id,actorId,purpose,faces:[{term,index,from,to}],result:{from,to}|null,createdAt}`）。
+
 ## 角色卡
 
 注册创建唯一玩家档案；`ownerId` 数据库唯一索引保证一人一张。重试读取可补齐注册中断时的空卡。GM 不自动创建玩家卡。

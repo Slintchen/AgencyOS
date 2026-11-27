@@ -231,16 +231,18 @@ export function calculateHit(s: CombatState, p: CombatPending) {
   if (weapon.firearm) return p.attackRoll!.success ? "attacker" : "neither";
   return meleeOutcome(p.attackRoll!, p.defenseRoll, p.defense ?? "none", p.automatic);
 }
+/** An extreme success (not a counter-attack) impales or deals maximum damage. */
+export function damageMode(weapon: CombatWeapon, level: string, counter = false) {
+  return !counter && combatRank(level) >= 3 ? (weapon.impale ? "impale" : "maximum") : "normal";
+}
 export function damageFor(
   actor: CombatActor,
   weapon: CombatWeapon,
   level: string,
-  counter = false,
-  die?: (s: number) => number,
+  counter: boolean,
+  die: (s: number) => number,
 ) {
-  const mode =
-    !counter && combatRank(level) >= 3 ? (weapon.impale ? "impale" : "maximum") : "normal";
-  return rollDamage(weapon.damage, actor.db, die, mode);
+  return rollDamage(weapon.damage, actor.db, die, damageMode(weapon, level, counter));
 }
 export function adjustedRoll(r: CombatRoll, amount: number, operationId: string): CombatRoll {
   if (r.luck || r.malfunction || ["critical", "fumble"].includes(r.level) || r.value - amount < 2)

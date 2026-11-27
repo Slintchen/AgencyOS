@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { publicDoc } from "./platform/documents.js";
 
@@ -90,6 +90,8 @@ export type MessageDoc = {
   mediaId?: string;
   createdAt: Date;
   roll?: RollRecord;
+  /** The platform dice record behind `roll`. Internal; message views leave it out. */
+  diceRollId?: string;
 };
 type RollAdjustment = { dieIndex: number; from: number; to: 3; chaosDelta: number; at: Date };
 export type RollRecord = Omit<ReturnType<typeof rollDice>, "resolution"> & {
@@ -478,19 +480,25 @@ export function calculateStandard(
     burnout,
   };
 }
+/** The standard roll: six four-sided dice, rolled by the platform dice service. */
+export const standardDice = "6d4";
+/** Reads a standard roll from its six faces. */
 export function rollDice(
+  dice: number[],
   purpose: "ability" | "ask_the_agency" | "direct_conflict",
   quality: QualityId | undefined,
   label: string,
   burnout: number,
 ) {
-  const dice = Array.from({ length: 6 }, () => randomInt(1, 5));
+  if (dice.length !== 6 || dice.some((face) => !Number.isInteger(face) || face < 1 || face > 4))
+    throw new Error("A standard roll needs six d4 faces.");
   return {
     dice,
     ...calculateStandard(dice, burnout, purpose),
     purpose,
     quality: quality ?? null,
     label,
+    // The service draws every face with crypto.randomInt, so the published value stays true.
     algorithm: "crypto.randomInt/standard-6d4",
     resolution: "raw_no_qa_adjustments" as const,
   };

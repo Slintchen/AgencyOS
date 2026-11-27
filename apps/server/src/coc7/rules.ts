@@ -69,6 +69,8 @@ export const profileSchema = z.object({
 });
 export type Profile = z.infer<typeof profileSchema>;
 export const generationRule = "coc7-core-3d6-v1";
+// The module rolls attributes through the platform dice service (rolls.ts); the default die is
+// only for tests that check the ranges.
 export function randomSet(d6 = () => randomInt(1, 7)) {
   return Object.fromEntries(
     statKeys.map((k) => {
@@ -77,8 +79,8 @@ export function randomSet(d6 = () => randomInt(1, 7)) {
     }),
   ) as Stats;
 }
-export function randomLuck() {
-  return (randomInt(1, 7) + randomInt(1, 7) + randomInt(1, 7)) * 5;
+export function randomLuck(d6: () => number) {
+  return (d6() + d6() + d6()) * 5;
 }
 export function attributeTotal(stats: Stats) {
   return statKeys.reduce((n, k) => n + stats[k], 0);
@@ -276,7 +278,7 @@ export function rollPercentile(
   target: number,
   difficulty: keyof typeof difficulties,
   bonus: number,
-  random = (max: number) => randomInt(max),
+  random: (max: number) => number,
 ) {
   const units = random(10),
     tens = Array.from({ length: Math.abs(bonus) + 1 }, () => random(10));

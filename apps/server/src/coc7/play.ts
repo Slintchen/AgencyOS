@@ -2,8 +2,9 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
 import { ApiError } from "../platform/errors.js";
+import type { ModuleDice } from "../platform/dice/index.js";
 import type { Card, Message, Scenario } from "./api.js";
-import { customDice } from "./dice.js";
+import { custom } from "./rolls.js";
 import {
   customDiceSchema,
   luckSchema,
@@ -25,6 +26,7 @@ export type PlayAccess = {
     c: string,
     e?: Partial<Message>,
   ) => Promise<any>;
+  dice: ModuleDice;
 };
 const hash = (body: unknown) => createHash("sha256").update(JSON.stringify(body)).digest("hex");
 export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) {
@@ -76,7 +78,21 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
       const prior = await messages.findOne({ _id: b.operationId });
       if (prior) return same(prior);
       await a.writable(req);
-      const roll = customDice(b.count, b.sides);
+      const rolls = a.dice.batch();
+      const { result: roll, records } = custom(
+        rolls,
+        {
+          tableId: s._id,
+          actorId: req.user.id,
+          visibility: privateChannel ? "private" : "table",
+        },
+        b.count,
+        b.sides,
+        b.purpose,
+      );
+      // A replay racing this one may win the insert; its own roll is then the recorded one.
+      await rolls.commit();
+      const diceRollIds = records.map((r) => r._id);
       try {
         if (privateChannel) {
           const self = s.participants.find((p) => p.userId === req.user.id),
@@ -103,6 +119,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
             roll,
             createdAt: new Date(),
             _requestHash: fingerprint,
+            _diceRollIds: diceRollIds,
           };
           await messages.insertOne(m);
           return reply.code(201).send({ data: messageView(m, s) });
@@ -112,6 +129,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
             _id: b.operationId,
             roll,
             _requestHash: fingerprint,
+            _diceRollIds: diceRollIds,
           } as any),
         });
       } catch (e: any) {
@@ -156,6 +174,18 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
       );
       return { data: messageView(changed ?? (await messages.findOne({ _id: key }))!, s) };
     });
+    // The roll's dice record stays as rolled; the Luck spend is appended to it, once per operation.
+    async function recordLuck(m: any, op: any) {
+      const rollId = m._diceRollIds?.[0];
+      if (rollId)
+        await a.dice.adjust({
+          rollId,
+          actorId: op.userId,
+          key: "luck:" + op.operationId,
+          purpose: `燃运 ${op.amount}`,
+          result: { from: m.roll.value, to: op.roll.value },
+        });
+    }
     // Durable reservation on the roll + an idempotent atomic character debit. Recovery finishes interrupted commits.
     async function finish(m: any) {
       const op = m._luckPending;
@@ -177,6 +207,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
         });
         if (!combatSlot && charged) {
           await flushCardMessages(db, charged);
+          await recordLuck(m, op);
           await messages.updateOne(
             { _id: m._id, "_luckPending.operationId": op.operationId },
             {
@@ -287,6 +318,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
             $unset: { _luckReservation: "" },
           },
         );
+      await recordLuck(m, op);
       await messages.updateOne(
         { _id: m._id, "_luckPending.operationId": op.operationId },
         {
