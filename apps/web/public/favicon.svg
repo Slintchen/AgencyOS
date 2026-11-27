@@ -3,33 +3,25 @@
   <title id="logo-title">AGENCY OS</title>
 
   <defs>
-    <!-- A single 30-60-90 triangle supplies all four right-angled facets. -->
-    <path id="right-triangle-facet" fill-rule="evenodd"
-          d="M-328.276080 -513.165224V-16H-615.314556Z
-             M-358.276080 -401.203700V-46H-563.353032Z"/>
-    <g id="split-facet">
-      <use href="#right-triangle-facet"/>
-      <use href="#right-triangle-facet" transform="scale(1 -1)"/>
-    </g>
+    <!-- All four right-angled facets share this 30-60-90 triangle. -->
+    <polygon id="right-triangle-facet" points="-328.276080,-513.165224 -328.276080,-16 -615.314556,-16"/>
   </defs>
 
-  <g id="hexagonal-frame" transform="translate(784 688)">
-    <path fill="#050505"
-          d="M-710 0 -355 -614.878037H355L710 0 355 614.878037H-355Z"/>
-    <path fill="#fff"
-          d="M-661.502577 0 -330.751289 -572.878037H330.751289
+  <!-- The logo without its lettering; the space between the shapes is transparent. -->
+  <g transform="translate(784 688)">
+    <path id="hexagonal-frame" fill="#010101" fill-rule="evenodd"
+          d="M-710 0 -355 -614.878037H355L710 0 355 614.878037H-355Z
+             M-661.502577 0 -330.751289 -572.878037H330.751289
              L661.502577 0 330.751289 572.878037H-330.751289Z"/>
-  </g>
 
-  <g id="navy-facets" fill="#0d194a" transform="translate(784 688)">
-    <!-- The long edge of each facet group lines up with one full red edge. -->
-    <path id="left-facet" fill-rule="evenodd"
-          d="M-328.276080 -513.165224V513.165224L-624.552160 0Z
-             M-358.276080 -401.203700V401.203700L-589.911144 0Z"/>
-    <use id="upper-facets" href="#split-facet" transform="rotate(120)"/>
-    <use id="lower-facets" href="#split-facet" transform="rotate(-120)"/>
-  </g>
+    <g id="navy-facets" fill="#0a1f58">
+      <polygon id="left-facet" points="-328.276080,-513.165224 -328.276080,513.165224 -624.552160,0"/>
+      <use id="top-facet" href="#right-triangle-facet" transform="rotate(120) scale(1 -1)"/>
+      <use id="upper-right-facet" href="#right-triangle-facet" transform="rotate(120)"/>
+      <use id="lower-right-facet" href="#right-triangle-facet" transform="rotate(-120) scale(1 -1)"/>
+      <use id="bottom-facet" href="#right-triangle-facet" transform="rotate(-120)"/>
+    </g>
 
-  <path id="red-field" fill="#e92725" transform="translate(784 688)"
-        d="M-296.276080 -513.165224 592.552160 0 -296.276080 513.165224Z"/>
+    <polygon id="red-field" fill="#e01a1b" points="-296.276080,-513.165224 592.552160,0 -296.276080,513.165224"/>
+  </g>
 </svg>
