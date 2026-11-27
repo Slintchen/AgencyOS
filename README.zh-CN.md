@@ -1,12 +1,12 @@
-# 三角机构 · AgencyOS 跑团平台
+# AgencyOS · 跑团平台
 
 [English](README.md) | **简体中文**
 
 **平台版本** `v1.0.0-rc.3` · **公开 API 契约** `1.4.0`
 
-面向 **《三角机构》** 的非官方跑团平台，包含独立 **CoC7「直面深渊」** 模块。项目包含独立 API 服务端、Web 与开发中的 **C# / WinUI 3 原生 Windows 客户端**；第三方客户端使用同一套版本化接口。Electron 原型已停止推进。
+AgencyOS 是独立跑团平台，目前内置 **《三角机构》** 和 **CoC7「直面深渊」** 两个规则模块，正在改造为可接入第三方规则模块的通用平台。项目包含独立 API 服务端、Web 应用和预览中的 **Flutter 官方 Windows 客户端**。官方和第三方客户端使用同一套版本化公开 API。Electron 原型已退役。
 
-原生 Windows 客户端现单独维护于 **[triangle-agency-client-winui](https://github.com/Slintchen/triangle-agency-client-winui)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-winui/blob/main/README.zh-CN.md)说明。独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
+官方 Windows 客户端单独维护于 **[triangle-agency-client-flutter](https://github.com/Slintchen/triangle-agency-client-flutter)**，提供 [English](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) 与[简体中文](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md)说明。它取代了早先的 [WinUI 客户端](https://github.com/Slintchen/triangle-agency-client-winui)，后者保留作 C# 参考实现。独立的 [Qt 客户端](https://github.com/Slintchen/triangle-agency-client-qt)有自己的实现和文档。
 
 ![企业风格首页](docs/verification/homepage.jpg)
 
@@ -17,7 +17,7 @@
 - 直面深渊：多调查员卡、五组属性选一、购点剧本、Excel导入、职业模板、资产、背包与开团前强制审卡。
 - CoC调查：私有NPC与本机OCR、百分骰、成长、状态公告、私聊及私骰、记录导出、KP可选消息样式及网易云API Enhanced背景音乐。
 
-两个模块共享账号，**不共享角色资源和任务数据**。叙事条件与未决规则仍由GM／守密人裁定；项目不建设通用规则引擎，也不声称自动执行整本规则书。
+两个模块共享账号，**不共享角色资源和任务数据**。平台本身不解释规则，规则由各模块实现；叙事条件与未决规则仍由GM／守密人裁定，模块也不声称自动执行整本规则书。
 
 ## 快速启动
 
@@ -379,4 +379,4 @@ npm run kb:validate
 
 ## 官方项目客户端与接口兼容
 
-WinUI 构建和打包在独立客户端仓库进行。参见[客户端指南](docs/desktop.zh-CN.md)、[完整公开契约](contracts/openapi-v1.json)、[兼容约定](docs/api-compatibility.zh-CN.md)、[独立 PowerShell 客户端](examples/powershell/README.zh-CN.md)。官方与第三方平等接入业务 API。
+官方 Windows 客户端的构建和打包在独立仓库进行。参见[客户端指南](docs/desktop.zh-CN.md)、[完整公开契约](contracts/openapi-v1.json)、[兼容约定](docs/api-compatibility.zh-CN.md)、[独立 PowerShell 客户端](examples/powershell/README.zh-CN.md)。官方与第三方平等接入业务 API。
