@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { Collection } from "mongodb";
+import { Binary, Collection } from "mongodb";
 import { buildApp } from "../src/app.js";
 import { hashPassword, type UserDoc } from "../src/domain.js";
 import { statKeys } from "../src/coc7/rules.js";
@@ -140,7 +140,8 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     );
 
     // Replaces one method of one collection for the length of `run`.
-    type Method = "findOneAndUpdate" | "findOne" | "deleteOne" | "insertOne";
+    type Method =
+      "findOneAndUpdate" | "findOne" | "deleteOne" | "insertOne" | "updateOne" | "deleteMany";
     type Real = (...args: unknown[]) => unknown;
     const swap = async <T>(
       method: Method,
@@ -284,6 +285,63 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
     assert.deepEqual(shownAfter.rawPayload, shownBefore);
     assert.equal(await stored(), 1, "only the named picture is left");
 
+    // Cleanup has already picked an unnamed picture (a paused upload, its claim expired) when the
+    // upload resumes and names it, and only then cleanup goes on to remove it. The picture is in
+    // use by then, so it must stay.
+    const paused = randomUUID();
+    await db.collection("coc7Portraits").insertOne({
+      _id: paused as any,
+      cardId: card.id,
+      ownerId: owner.user.id,
+      uploadedBy: owner.user.id,
+      mimeType: "image/jpeg",
+      size: jpeg.length,
+      data: new Binary(jpeg),
+      createdAt: new Date(Date.now() - 3600000),
+      claimedAt: new Date(Date.now() - 3600000),
+    });
+    let resumed = false;
+    // The upload's naming lands right before cleanup's first write, whichever write that is.
+    const resume = async () => {
+      if (resumed) return;
+      resumed = true;
+      await db.collection("coc7Characters").findOneAndUpdate(
+        { _id: card.id as any },
+        {
+          $set: {
+            portrait: {
+              id: paused,
+              mimeType: "image/jpeg",
+              size: jpeg.length,
+              updatedAt: new Date(),
+            },
+          },
+        },
+      );
+    };
+    await swap(
+      "updateOne",
+      "coc7Characters",
+      async (real, self, args) => {
+        await resume();
+        return real.apply(self, args);
+      },
+      () =>
+        swap(
+          "deleteMany",
+          "coc7Portraits",
+          async (real, self, args) => {
+            await resume();
+            return real.apply(self, args);
+          },
+          sweepNow,
+        ),
+    );
+    assert.equal(resumed, true, "cleanup reached the paused picture");
+    const resumedImage = await request("GET", path, owner.token);
+    assert.equal(resumedImage.statusCode, 200, "a picture named before its removal stays");
+    assert.deepEqual(resumedImage.rawPayload, jpeg);
+
     // The change takes effect but deleting the old picture fails: still a success.
     const swapped = data(
       await swap("deleteOne", "coc7Portraits", fail("delete failure"), () =>
@@ -298,7 +356,7 @@ test("CoC7：立绘上传、更换、移除与读取权限，不改变人物卡�
       ),
     );
     assert.equal(cleared.portrait, null);
-    assert.equal(await stored(), 2, "the unnamed picture waits for cleanup");
+    assert.equal(await stored(), 3, "the unnamed pictures wait for cleanup");
     // The next change of the card collects leftovers past the settling time.
     await age();
     data(await upload(path, owner.token, png), 201);
