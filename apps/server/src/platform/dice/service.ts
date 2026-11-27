@@ -90,7 +90,8 @@ export type DiceModuleOptions = {
   admitFreeRoll?(roll: DiceRollDoc, req: FastifyRequest): Promise<boolean>;
   /**
    * A free roll this module admitted whose record is not written yet (its id was already
-   * returned to the roller), or null. Required with `admitFreeRoll`.
+   * returned to the roller), or null. Required with `admitFreeRoll`. The module must record a
+   * roll before it stops reporting it here, so a roll is always in one place or the other.
    */
   admittedRoll?(id: string): Promise<DiceRollDoc | null>;
 };
@@ -385,6 +386,12 @@ export async function createDiceService(
         if (!ready.has(module.id) || !module.admittedRoll) continue;
         const admitted = await module.admittedRoll(id);
         if (admitted?.module === module.id && admitted.kind === "roll") roll = admitted;
+      }
+      if (!roll) {
+        // The roll may have moved from the journal into the ledger between the two lookups;
+        // since it is recorded before it leaves the journal, one more look finds it.
+        const recorded = await entries.findOne({ _id: id, kind: "roll" });
+        if (recorded?.kind === "roll") roll = recorded;
       }
       if (!roll) return null;
       requireReady(roll.module);

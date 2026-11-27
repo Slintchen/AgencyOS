@@ -1189,6 +1189,51 @@ test(
         409,
         "COC_ROOM_CLOSED",
       );
+
+      // A free roll moving from the journal into the ledger between GET's two lookups still
+      // reads back. (Background retries are stopped above, so the roll stays in the journal.)
+      const { s: moving } = await openScenario("转存剧本");
+      await ctx!.db.command({
+        collMod: "diceRolls",
+        validator: { $expr: { $eq: [1, 0] } },
+        validationAction: "error",
+      });
+      const inTransit = data(
+        await call("POST", "/dice/rolls", a.token, {
+          expression: "1d12",
+          tableId: moving.id,
+          purpose: "转存中",
+          visibility: "table",
+        }),
+        201,
+      );
+      await ctx!.db.command({ collMod: "diceRolls", validator: {} });
+      assert.equal(await col("diceRolls").countDocuments({ _id: inTransit.id }), 0);
+      const coc7 = (await ctx!.dice.findTable(moving.id, a.user))!.module;
+      const journalLookup = coc7.admittedRoll!;
+      coc7.admittedRoll = async (rollId) => {
+        // The module finishes the roll right after GET missed it in the ledger.
+        const entry = (await col("coc7Scenarios").findOne({ _id: moving.id }))._freeRolls.find(
+          (e: any) => e.roll._id === rollId,
+        );
+        if (entry) {
+          await col("diceRolls").insertOne(entry.roll);
+          await col("coc7Scenarios").updateOne(
+            { _id: moving.id },
+            { $pull: { _freeRolls: { "roll._id": rollId } } },
+          );
+        }
+        return journalLookup(rollId);
+      };
+      try {
+        assert.deepEqual(
+          data(await call("GET", `/dice/rolls/${inTransit.id}`, b.token)),
+          inTransit,
+        );
+      } finally {
+        coc7.admittedRoll = journalLookup;
+      }
+      assert.deepEqual(data(await call("GET", `/dice/rolls/${inTransit.id}`, b.token)), inTransit);
     } finally {
       await ctx?.db.dropDatabase();
       await ctx?.app.close();
