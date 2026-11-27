@@ -56,8 +56,9 @@ export async function registerCombat(
     { unique: true, partialFilterExpression: { status: "active" } },
   );
   await lifecycle.recover();
-  // Each step works on a fresh copy of the combat. Its dice go into a batch tied to that copy and
-  // are recorded just before the copy is written; a step that is not written records nothing.
+  // Each step works on a fresh copy of the combat. Its dice go into a batch tied to that copy,
+  // are stored with the version-checked write of that copy and recorded by `flush`; a step that
+  // loses the version check records nothing.
   const stepDice = new WeakMap<CombatState, { batch: DiceBatch; actorId: string }>();
   function withDice(next: CombatState, actorId: string) {
     stepDice.set(next, { batch: access.dice.batch(), actorId });
@@ -324,10 +325,15 @@ export async function registerCombat(
       await messages.updateOne({ _id: m._id }, { $setOnInsert: m }, { upsert: true });
       await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
     }
+    await access.dice.settle(combats, s._id);
     await lifecycle.releaseFinished(s);
   }
   for await (const s of combats.find({
-    $or: [{ "effects.0": { $exists: true } }, { "outbox.0": { $exists: true } }],
+    $or: [
+      { "effects.0": { $exists: true } },
+      { "outbox.0": { $exists: true } },
+      { "_pendingDice.0": { $exists: true } },
+    ],
   }))
     await flush(s);
   async function syncResources(s: CombatState) {
@@ -342,7 +348,8 @@ export async function registerCombat(
     }
   }
   async function write(old: CombatState, next: CombatState, op: string, hash: string) {
-    await stepDice.get(next)?.batch.commit();
+    const drafts = stepDice.get(next)?.batch.drafts ?? [];
+    if (drafts.length) next._pendingDice = [...(next._pendingDice ?? []), ...drafts];
     next.version = old.version + 1;
     next.updatedAt = new Date();
     next.operations[op] = { hash };

@@ -32,8 +32,9 @@ export function registerDiceRoutes(app: FastifyInstance, dice: DiceService) {
       throw new ApiError(404, "DICE_TABLE_NOT_FOUND", "没有找到你参与的这张桌。");
     if (!table.module.freeRolls)
       throw new ApiError(403, "DICE_FREE_ROLLS_DISABLED", "这张桌所属的规则不开放自由掷骰。");
-    if (!table.access.active)
-      throw new ApiError(409, "DICE_TABLE_NOT_ACTIVE", "这张桌尚未开始或已经结束，不能掷骰。");
+    const closed = () =>
+      new ApiError(409, "DICE_TABLE_NOT_ACTIVE", "这张桌尚未开始或已经结束，不能掷骰。");
+    if (!table.access.active) throw closed();
     const roll = await dice.freeRoll(
       table.module,
       {
@@ -45,6 +46,8 @@ export function registerDiceRoutes(app: FastifyInstance, dice: DiceService) {
       },
       req,
     );
+    // The table ended after the check above; the module refused the roll and nothing was recorded.
+    if (!roll) throw closed();
     return reply.code(201).send({ data: diceRollView(roll) });
   });
   app.get("/api/v1/dice/rolls/:id", async (req) => {

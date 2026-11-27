@@ -76,7 +76,11 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
         return { data: messageView(m, s) };
       };
       const prior = await messages.findOne({ _id: b.operationId });
-      if (prior) return same(prior);
+      if (prior) {
+        // A replay also finishes recording the original roll if that was interrupted.
+        await a.dice.settle(messages, prior._id);
+        return same(prior);
+      }
       await a.writable(req);
       const rolls = a.dice.batch();
       const { result: roll, records } = custom(
@@ -90,8 +94,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
         b.sides,
         b.purpose,
       );
-      // A replay racing this one may win the insert; its own roll is then the recorded one.
-      await rolls.commit();
+      // The roll is recorded only by the request whose message insert wins the operation id.
       const diceRollIds = records.map((r) => r._id);
       try {
         if (privateChannel) {
@@ -120,8 +123,10 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
             createdAt: new Date(),
             _requestHash: fingerprint,
             _diceRollIds: diceRollIds,
+            _pendingDice: rolls.drafts,
           };
           await messages.insertOne(m);
+          await a.dice.settle(messages, m._id);
           return reply.code(201).send({ data: messageView(m, s) });
         }
         return reply.code(201).send({
@@ -130,6 +135,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
             roll,
             _requestHash: fingerprint,
             _diceRollIds: diceRollIds,
+            _pendingDice: rolls.drafts,
           } as any),
         });
       } catch (e: any) {

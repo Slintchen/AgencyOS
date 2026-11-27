@@ -8,8 +8,12 @@ import type { Card, Catalog, Message } from "./types";
 
 export function RollResult({ message, animate }: { message: Message; animate: boolean }) {
   const r = message.roll!;
-  if (r.kind === "custom") return <CustomRollResult roll={r} animate={animate} />;
-  if (r.kind === "dice") return <FreeDiceResult roll={r} />;
+  if (r.kind === "custom")
+    return r.terms ? (
+      <FreeDiceResult roll={r} terms={r.terms} />
+    ) : (
+      <CustomRollResult roll={r} animate={animate} />
+    );
   if (r.kind === "damage")
     return (
       <div className="abyss-roll">
@@ -90,14 +94,16 @@ function CustomRollResult({
 // Dice that do not count (dropped by kh/kl) stay dimmed.
 function FreeDiceResult({
   roll: r,
+  terms,
 }: {
-  roll: Extract<NonNullable<Message["roll"]>, { kind: "dice" }>;
+  roll: Extract<NonNullable<Message["roll"]>, { kind: "custom" }>;
+  terms: NonNullable<Extract<NonNullable<Message["roll"]>, { kind: "custom" }>["terms"]>;
 }) {
   return (
     <div className="abyss-roll">
       <small>自由掷骰 · {r.expression}</small>
       <ol className="abyss-custom-dice">
-        {r.terms.flatMap((t, ti) =>
+        {terms.flatMap((t, ti) =>
           t.faces.map((n, i) => (
             <li
               key={`${ti}-${i}`}

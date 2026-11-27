@@ -76,6 +76,7 @@ test("掷骰表达式：XdN、加减、常数与 kh/kl，规范化并检查上�
 function fakeBatch(faces: number[]) {
   const rolls: DiceRollDoc[] = [];
   const batch: DiceBatch = {
+    drafts: rolls,
     roll(request) {
       const outcome = rollExpression(request.expression, fixed(faces));
       const doc: DiceRollDoc = {
@@ -95,7 +96,6 @@ function fakeBatch(faces: number[]) {
       rolls.push(doc);
       return doc;
     },
-    async commit() {},
   };
   return { batch, rolls };
 }
@@ -387,8 +387,15 @@ test(
       const posted = chat.find((m: any) => m.roll?.diceRollId === open.id);
       assert.ok(posted, "a public free roll appears in the scenario chat");
       assert.equal(posted.kind, "roll");
-      assert.equal(posted.roll.kind, "dice");
+      // The existing custom-dice shape, which older clients already render.
+      assert.equal(posted.roll.kind, "custom");
+      assert.equal(posted.roll.expression, "2d20kh1+3");
+      assert.deepEqual(posted.roll.results, open.terms[0].faces);
+      assert.equal(posted.roll.count, 2);
+      assert.equal(posted.roll.sides, 20);
       assert.equal(posted.roll.total, open.total);
+      assert.deepEqual(posted.roll.terms, open.terms);
+      assert.equal(posted.roll.modifier, 3);
       assert.equal(posted.content, "2d20kh1+3：潜行");
       assert.equal(posted.userId, a.user.id);
       assert.ok(chat.every((m: any) => !("_diceRollIds" in m)));
@@ -542,6 +549,373 @@ test(
     } finally {
       await db.dropDatabase();
       await app.close();
+    }
+  },
+);
+
+test(
+  "掷骰记录只随生效的写入出现一次，中断后可恢复；封存后或模块未就绪时不写自由骰",
+  { timeout: 180000 },
+  async () => {
+    const dbName = "triangle_dice_ledger_" + randomUUID().replaceAll("-", "");
+    const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
+    let ctx: Awaited<ReturnType<typeof buildApp>> | undefined;
+    const start = async () => {
+      if (ctx) await ctx.app.close();
+      ctx = await buildApp({ mongoUri, dbName, logger: false });
+    };
+    const call = (method: string, path: string, token?: string, payload?: unknown) =>
+      ctx!.app.inject({
+        method: method as any,
+        url: "/api/v1" + path,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+        ...(payload === undefined ? {} : { payload: payload as any }),
+      });
+    const data = (r: any, status = 200) => {
+      assert.equal(r.statusCode, status, r.body);
+      return r.json().data;
+    };
+    const failure = (r: any, status: number, code: string) => {
+      assert.equal(r.statusCode, status, r.body);
+      assert.equal(r.json().error.code, code);
+    };
+    const col = (name: string) => ctx!.db.collection<any>(name);
+    await start();
+    try {
+      const password = "dice-ledger-test-2026";
+      const register = async (name: string) =>
+        data(
+          await call("POST", "/auth/register", undefined, {
+            email: `${name}@ledger.test`,
+            password,
+            displayName: name,
+          }),
+          201,
+        );
+      const a = await register("a"),
+        b = await register("b");
+      await col("users").insertOne({
+        _id: randomUUID(),
+        email: "gm@ledger.test",
+        displayName: "GM",
+        role: "gm",
+        passwordHash: await hashPassword(password),
+        createdAt: new Date(),
+      });
+      const gm = data(
+        await call("POST", "/auth/login", undefined, { email: "gm@ledger.test", password }),
+      );
+      const cards: any[] = [];
+      for (const player of [a, b]) {
+        const batch = data(await call("POST", "/coc7/generation-batches", player.token), 201);
+        cards.push(
+          data(
+            await call("POST", "/coc7/characters", player.token, {
+              batchId: batch.id,
+              method: "random",
+              profile: { name: "调查员" + player.user.displayName, age: 25, occupationId: "occ-2" },
+            }),
+            201,
+          ),
+        );
+      }
+      const openScenario = async (title: string) => {
+        const s = data(
+          await call("POST", "/coc7/scenarios", gm.token, { title, capacity: 2 }),
+          201,
+        );
+        const path = "/coc7/scenarios/" + s.id;
+        for (const [i, player] of [a, b].entries()) {
+          data(await call("POST", path + "/join", player.token, { characterId: cards[i].id }));
+          data(
+            await call("POST", path + "/reviews/" + player.user.id, gm.token, {
+              characterId: cards[i].id,
+              cardVersion: cards[i].version,
+              decision: "approved",
+            }),
+          );
+        }
+        data(await call("POST", path + "/start", gm.token));
+        return { s, path };
+      };
+      const { s, path } = await openScenario("账本剧本");
+      const referenced = async () =>
+        new Set(
+          (await col("coc7Messages").find({ scenarioId: s.id }).toArray()).flatMap(
+            (m) => m._diceRollIds ?? [],
+          ),
+        );
+      // Every record of this scenario's chat and combat rolls is referenced by the chat.
+      const orphans = async () => {
+        const used = await referenced();
+        return (
+          await col("diceRolls")
+            .find({ tableId: s.id, kind: "roll", visibility: { $ne: "private" } })
+            .toArray()
+        ).filter((r) => !used.has(r._id));
+      };
+
+      // Concurrent replays of one operation: one message, one record.
+      for (let i = 0; i < 5; i++) {
+        const body = { operationId: randomUUID(), count: 2, sides: 10, purpose: "并发重试" + i };
+        const replies = await Promise.all([
+          call("POST", path + "/dice", a.token, body),
+          call("POST", path + "/dice", a.token, body),
+        ]);
+        for (const r of replies) assert.ok([200, 201].includes(r.statusCode), r.body);
+        assert.deepEqual(replies[0].json().data, replies[1].json().data);
+        const stored = await col("coc7Messages").findOne({ _id: body.operationId });
+        assert.equal(stored._pendingDice?.length ?? 0, 0);
+        const records = await col("diceRolls").find({ purpose: body.purpose }).toArray();
+        assert.deepEqual(
+          records.map((r) => r._id),
+          stored._diceRollIds,
+        );
+        assert.deepEqual(records[0].terms[0].faces, stored.roll.results);
+      }
+      const whisper = path + "/whispers/" + b.user.id + "/rolls";
+      for (let i = 0; i < 3; i++) {
+        const body = {
+          operationId: randomUUID(),
+          kind: "attribute",
+          key: "POW",
+          purpose: "私语并发" + i,
+        };
+        const replies = await Promise.all([
+          call("POST", whisper, a.token, body),
+          call("POST", whisper, a.token, body),
+        ]);
+        for (const r of replies) assert.equal(r.statusCode, 201, r.body);
+        const stored = await col("coc7Whispers").findOne({ _id: body.operationId });
+        const records = await col("diceRolls")
+          .find({ purpose: { $regex: "私语并发" + i + "$" } })
+          .toArray();
+        assert.deepEqual(
+          records.map((r) => r._id),
+          stored._diceRollIds,
+        );
+      }
+
+      // Two combat steps on one version: the losing step records nothing.
+      const npc = async (name: string) =>
+        data(
+          await call("POST", path + "/npcs", gm.token, {
+            name,
+            stats: { STR: 50, CON: 60, SIZ: 60, DEX: 30 },
+            hp: 12,
+            hpMax: 12,
+            damageBonus: "0",
+            skills: [{ name: "闪避", value: 30 }],
+            weapons: [{ name: "棍棒", skill: "斗殴", value: 40, damage: "1D6" }],
+          }),
+          201,
+        );
+      const [left, right] = [await npc("左"), await npc("右")];
+      let battle = data(
+        await call("POST", path + "/combat/start", gm.token, {
+          operationId: randomUUID(),
+          mode: "manual",
+          members: [
+            { kind: "npc", id: left.id, side: "A" },
+            { kind: "npc", id: right.id, side: "B" },
+          ],
+        }),
+      ).combat;
+      const command = (action: string, extra: Record<string, unknown> = {}) =>
+        call("POST", path + "/combat/commands", gm.token, {
+          operationId: randomUUID(),
+          combatId: battle.combatId,
+          version: battle.version,
+          action,
+          ...extra,
+        });
+      const defender = battle.actors.find((x: any) => x.key !== battle.order[0]).key;
+      battle = data(await command("attack", { target: defender, weapon: 0 })).combat;
+      const before = await col("diceRolls").countDocuments({ tableId: s.id });
+      const raced = await Promise.all([
+        command("respond", { defense: "dodge" }),
+        command("respond", { defense: "dodge" }),
+      ]);
+      const won = raced.filter((r) => r.statusCode === 200);
+      assert.equal(won.length, 1, raced.map((r) => r.body).join("\n"));
+      failure(
+        raced.find((r) => r.statusCode !== 200),
+        409,
+        "COC_COMBAT_STALE",
+      );
+      battle = won[0].json().data.combat;
+      assert.equal(await col("diceRolls").countDocuments({ tableId: s.id }), before + 2);
+      assert.equal(
+        (await col("coc7Combats").findOne({ _id: battle.combatId }))._pendingDice?.length ?? 0,
+        0,
+      );
+      battle = data(await command("confirm")).combat;
+      battle = data(await command("end", { reason: "测试结束" })).combat;
+      assert.deepEqual(await orphans(), []);
+
+      // Writes interrupted after the module stored its rolls are finished on restart or replay.
+      const draft = (purpose: string, face: number) => ({
+        _id: randomUUID(),
+        kind: "roll",
+        module: "coc7",
+        tableId: s.id,
+        actorId: a.user.id,
+        expression: "1d6",
+        terms: [{ sign: 1, count: 1, sides: 6, keep: null, faces: [face], kept: [true] }],
+        modifier: 0,
+        total: face,
+        purpose,
+        visibility: "table",
+        createdAt: new Date(),
+      });
+      const inMessage = draft("中断的消息", 4),
+        inJournal = draft("中断的自由骰", 5),
+        onCard = draft("中断的成长", 6);
+      await col("coc7Messages").insertOne({
+        _id: randomUUID(),
+        scenarioId: s.id,
+        userId: a.user.id,
+        author: "调查员a",
+        kind: "roll",
+        content: "1D6：中断的消息",
+        roll: { kind: "custom", count: 1, sides: 6, results: [4], total: 4, expression: "1D6" },
+        createdAt: new Date(),
+        _diceRollIds: [inMessage._id],
+        _pendingDice: [inMessage],
+      });
+      const journalMessage = {
+        _id: randomUUID(),
+        scenarioId: s.id,
+        userId: a.user.id,
+        author: "调查员a",
+        kind: "roll",
+        content: "1d6：中断的自由骰",
+        roll: { kind: "custom", count: 1, sides: 6, results: [5], total: 5, expression: "1d6" },
+        createdAt: new Date(),
+        _diceRollIds: [inJournal._id],
+      };
+      await col("coc7Scenarios").updateOne(
+        { _id: s.id },
+        { $push: { _freeRolls: { roll: inJournal, message: journalMessage } } },
+      );
+      await col("coc7Characters").updateOne(
+        { _id: cards[0].id },
+        { $push: { _pendingDice: onCard } },
+      );
+      // A replay finds its stored message and records the roll the interruption lost.
+      const replayBody = { operationId: randomUUID(), count: 1, sides: 6, purpose: "重放补记" };
+      data(await call("POST", path + "/dice", a.token, replayBody), 201);
+      const replayed = await col("coc7Messages").findOne({ _id: replayBody.operationId });
+      const lost = await col("diceRolls").findOne({ _id: replayed._diceRollIds[0] });
+      await col("diceRolls").deleteOne({ _id: lost._id });
+      await col("coc7Messages").updateOne(
+        { _id: replayBody.operationId },
+        { $set: { _pendingDice: [lost] } },
+      );
+      data(await call("POST", path + "/dice", a.token, replayBody));
+      assert.ok(await col("diceRolls").findOne({ _id: lost._id }));
+
+      await start();
+      for (const d of [inMessage, inJournal, onCard])
+        assert.ok(await col("diceRolls").findOne({ _id: d._id }), d.purpose);
+      assert.equal(
+        await col("coc7Messages").countDocuments({ "_pendingDice.0": { $exists: true } }),
+        0,
+      );
+      assert.equal(
+        await col("coc7Characters").countDocuments({ "_pendingDice.0": { $exists: true } }),
+        0,
+      );
+      assert.equal((await col("coc7Scenarios").findOne({ _id: s.id }))._freeRolls.length, 0);
+      assert.ok(await col("coc7Messages").findOne({ _id: journalMessage._id }));
+      const view = data(await call("GET", path, gm.token));
+      assert.equal("_freeRolls" in view, false);
+
+      // A module that did not initialize answers 503 on the platform dice routes too.
+      const { s: other, path: otherPath } = await openScenario("故障剧本");
+      const kept = data(
+        await call("POST", "/dice/rolls", a.token, {
+          expression: "1d6",
+          tableId: other.id,
+          visibility: "table",
+        }),
+        201,
+      );
+      // Two live combats for one scenario make CoC7's startup index fail, as in rule-readiness.
+      const broken = randomUUID();
+      await col("coc7Combats").dropIndex("scenarioId_1");
+      await col("coc7Combats").insertMany(
+        [0, 1].map((index) => ({
+          scenarioId: broken,
+          status: "active",
+          activeActorKeys: ["npc:" + index],
+        })),
+      );
+      await start();
+      assert.equal((await call("GET", otherPath + "/room", a.token)).statusCode, 503);
+      const chatBefore = await col("coc7Messages").countDocuments({ scenarioId: other.id });
+      const refused = await call("POST", "/dice/rolls", a.token, {
+        expression: "1d6",
+        tableId: other.id,
+        visibility: "table",
+      });
+      assert.equal(refused.statusCode, 503, refused.body);
+      assert.match(refused.json().error.message, /CoC7/);
+      assert.equal((await call("GET", `/dice/rolls/${kept.id}`, a.token)).statusCode, 503);
+      assert.equal(await col("coc7Messages").countDocuments({ scenarioId: other.id }), chatBefore);
+      await col("coc7Combats").deleteMany({ scenarioId: broken });
+      await start();
+      data(await call("GET", `/dice/rolls/${kept.id}`, a.token));
+
+      // A free roll whose request passed the access check before sealing is refused after it.
+      const table = await ctx!.dice.findTable(s.id, a.user);
+      assert.ok(table?.access.active);
+      const admittedBeforeSeal = draft("封存前已接受", 3);
+      const sealedMessage = {
+        ...journalMessage,
+        _id: randomUUID(),
+        _diceRollIds: [admittedBeforeSeal._id],
+      };
+      await col("coc7Scenarios").updateOne(
+        { _id: s.id },
+        { $push: { _freeRolls: { roll: admittedBeforeSeal, message: sealedMessage } } },
+      );
+      data(await call("POST", path + "/end", gm.token));
+      const late = await ctx!.dice.freeRoll(
+        table!.module,
+        {
+          tableId: s.id,
+          actorId: a.user.id,
+          expression: "1d20",
+          purpose: "封存之后",
+          visibility: "table",
+        },
+        { user: a.user } as any,
+      );
+      assert.equal(late, null);
+      assert.equal(await col("diceRolls").countDocuments({ purpose: "封存之后" }), 0);
+      assert.equal(await col("coc7Messages").countDocuments({ content: /封存之后/ }), 0);
+      failure(
+        await call("POST", "/dice/rolls", a.token, {
+          expression: "1d20",
+          tableId: s.id,
+          visibility: "table",
+        }),
+        409,
+        "DICE_TABLE_NOT_ACTIVE",
+      );
+      // The roll admitted before sealing was finished first and sits before the seal notice.
+      const seal = await col("coc7Messages").findOne({
+        scenarioId: s.id,
+        content: "本次调查已结束。记录封存。",
+      });
+      const finished = await col("coc7Messages").findOne({ _id: sealedMessage._id });
+      assert.ok(finished.createdAt < seal.createdAt);
+      assert.ok(await col("diceRolls").findOne({ _id: admittedBeforeSeal._id }));
+      assert.equal((await col("coc7Scenarios").findOne({ _id: s.id }))._freeRolls.length, 0);
+    } finally {
+      await ctx?.db.dropDatabase();
+      await ctx?.app.close();
     }
   },
 );

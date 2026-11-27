@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { DiceRollDoc } from "../platform/dice/index.js";
 import { percentileResult, rollPercentile } from "./rules.js";
 import { rollDamage } from "./dice.js";
 export const combatMember = z
@@ -169,6 +170,8 @@ export type CombatState = {
     }
   >;
   autoPaused?: boolean;
+  /** Rolls of the last written step until `flush` records them. Internal. */
+  _pendingDice?: DiceRollDoc[];
   createdAt: Date;
   updatedAt: Date;
 };

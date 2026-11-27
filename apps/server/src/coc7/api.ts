@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
 import { detectImage } from "../platform/media.js";
-import type { DiceService, ModuleDice } from "../platform/dice/index.js";
+import type { DiceRollDoc, DiceService, ModuleDice } from "../platform/dice/index.js";
 import {
   statKeys,
   statsSchema,
@@ -100,6 +100,11 @@ export type Scenario = {
   scheduledFor?: string | null;
   startOperationId?: string;
   _combat?: ScenarioCombat;
+  /**
+   * Free rolls admitted while the investigation was open, kept here until their chat message and
+   * dice record are written. Sealing waits until this is empty. Internal.
+   */
+  _freeRolls?: { roll: DiceRollDoc; message: Message | null }[];
   capacity: number;
   pointBuy: boolean;
   pointCap: number | null;
@@ -140,6 +145,8 @@ export type Message = {
   createdAt: Date;
   /** Platform dice records behind `roll`. Internal: views drop keys starting with "_". */
   _diceRollIds?: string[];
+  /** Those records until they are written to the dice service. Internal. */
+  _pendingDice?: DiceRollDoc[];
 };
 
 const id = (req: FastifyRequest) => (req.params as { id: string }).id;
@@ -203,6 +210,21 @@ export async function registerCoc7(
   const scenarioCombat = createScenarioCombat(db);
   // Rules checks are rolled here on the server. Players may also make free rolls during an
   // investigation; public ones appear in the scenario chat like the module's own custom dice.
+  // A free roll is admitted onto the scenario document under the same condition sealing uses
+  // (status active), so none is written after the investigation is sealed.
+  const finishFreeRolls = async (scenarioId: string) => {
+    const s = await scenarios.findOne({ _id: scenarioId }, { projection: { _freeRolls: 1 } });
+    for (const entry of s?._freeRolls ?? []) {
+      if (entry.message) {
+        const { _id, ...message } = entry.message;
+        await messages.updateOne({ _id }, { $setOnInsert: message }, { upsert: true });
+      }
+      await dice.record([entry.roll]);
+      await scenarios.updateOne({ _id: scenarioId }, {
+        $pull: { _freeRolls: { "roll._id": entry.roll._id } },
+      } as any);
+    }
+  };
   const dice: ModuleDice = diceService.registerModule({
     id: "coc7",
     freeRolls: true,
@@ -218,13 +240,25 @@ export async function registerCoc7(
         active: s.status === "active",
       };
     },
-    async recordFreeRoll(record, req) {
-      if (record.visibility !== "table" || !record.tableId) return;
-      const s = await loadScenario(record.tableId);
-      await insertMessage(s, req, "roll", `${record.expression}：${record.purpose || "自由掷骰"}`, {
-        roll: freeRollMessage(record),
-        _diceRollIds: [record._id],
-      });
+    async admitFreeRoll(record, req) {
+      const s = record.tableId ? await scenarios.findOne({ _id: record.tableId }) : null;
+      if (!s) return false;
+      const message =
+        record.visibility === "table"
+          ? await draftMessage(
+              s,
+              req,
+              "roll",
+              `${record.expression}：${record.purpose || "自由掷骰"}`,
+              { roll: freeRollMessage(record), _diceRollIds: [record._id] },
+            )
+          : null;
+      const admitted = await scenarios.updateOne({ _id: s._id, status: "active" }, {
+        $push: { _freeRolls: { roll: record, message } },
+      } as any);
+      if (!admitted.matchedCount) return false;
+      await finishFreeRolls(s._id);
+      return true;
     },
   });
   await Promise.all([
@@ -234,6 +268,14 @@ export async function registerCoc7(
     batches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     imports.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
+  // Finish rolls that were admitted or stored but not yet recorded when the server stopped.
+  for await (const s of scenarios.find(
+    { "_freeRolls.0": { $exists: true } },
+    { projection: { _id: 1 } },
+  ))
+    await finishFreeRolls(s._id);
+  await dice.recover(messages);
+  await dice.recover(batches);
   for await (const card of cards.find({ "editLocks.0": { $exists: true } }))
     for (const lock of card.editLocks ?? []) {
       const s = await scenarios.findOne({ _id: lock.scenarioId });
@@ -349,7 +391,7 @@ export async function registerCoc7(
     if (s.status === "recruiting") fail("COC_NOT_STARTED", "守密人尚未开场。");
   };
   const scenarioView = async (s: Scenario, req: FastifyRequest) => {
-    const { _id, keeperNotes, _combat, ...rest } = s;
+    const { _id, keeperNotes, _combat, _freeRolls, ...rest } = s;
     const current = await cards
       .find(
         { _id: { $in: s.participants.map((p) => p.characterId) } },
@@ -414,6 +456,36 @@ export async function registerCoc7(
     scenarioId: s._id,
     ...(s.keeperId === req.user.id ? {} : { visibility: { $ne: "keeper" as const } }),
   });
+  const draftMessage = async (
+    s: Scenario,
+    req: FastifyRequest,
+    kind: Message["kind"],
+    content: string,
+    extra: Partial<Message> = {},
+  ): Promise<Message> => ({
+    _id: randomUUID(),
+    scenarioId: s._id,
+    userId: req.user.id,
+    author:
+      req.user.id === s.keeperId
+        ? "守密人"
+        : ((
+            await cards.findOne({
+              _id: s.participants.find((p) => p.userId === req.user.id)?.characterId,
+            })
+          )?.profile.name ?? req.user.displayName),
+    ...(req.user.id !== s.keeperId
+      ? { characterId: s.participants.find((p) => p.userId === req.user.id)?.characterId }
+      : {}),
+    kind,
+    content,
+    authorRole: req.user.role,
+    presentation: req.user.id === s.keeperId ? "narration" : "bubble",
+    createdAt: new Date(),
+    ...extra,
+  });
+  // A message carrying `_pendingDice` records its rolls once it is stored; if the insert loses a
+  // race on its operation id, its rolls are never recorded.
   const insertMessage = async (
     s: Scenario,
     req: FastifyRequest,
@@ -421,29 +493,9 @@ export async function registerCoc7(
     content: string,
     extra: Partial<Message> = {},
   ) => {
-    const m: Message = {
-      _id: randomUUID(),
-      scenarioId: s._id,
-      userId: req.user.id,
-      author:
-        req.user.id === s.keeperId
-          ? "守密人"
-          : ((
-              await cards.findOne({
-                _id: s.participants.find((p) => p.userId === req.user.id)?.characterId,
-              })
-            )?.profile.name ?? req.user.displayName),
-      ...(req.user.id !== s.keeperId
-        ? { characterId: s.participants.find((p) => p.userId === req.user.id)?.characterId }
-        : {}),
-      kind,
-      content,
-      authorRole: req.user.role,
-      presentation: req.user.id === s.keeperId ? "narration" : "bubble",
-      createdAt: new Date(),
-      ...extra,
-    };
+    const m = await draftMessage(s, req, kind, content, extra);
     await messages.insertOne(m);
+    if (m._pendingDice?.length) await dice.settle(messages, m._id);
     return messageView(m, s);
   };
   const writable = async (req: FastifyRequest) => {
@@ -506,8 +558,8 @@ export async function registerCoc7(
         expiresAt: new Date(Date.now() + 7 * 86400000),
         createdAt: new Date(),
       };
-      await rolls.commit();
-      await batches.insertOne(b);
+      await batches.insertOne({ ...b, _pendingDice: rolls.drafts });
+      await dice.settle(batches, b._id);
       return reply.code(201).send({
         data: {
           id: b._id,
@@ -932,7 +984,14 @@ export async function registerCoc7(
   app.post("/api/v1/coc7/scenarios/:id/end", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
-    const closed = await scenarioCombat.close(s._id);
+    // Free rolls admitted before sealing are finished first; one admitted meanwhile makes the
+    // close attempt report "pending", and it is finished and tried again.
+    let closed = await scenarioCombat.close(s._id);
+    for (let attempt = 0; closed.kind === "pending" && attempt < 5; attempt++) {
+      await finishFreeRolls(s._id);
+      closed = await scenarioCombat.close(s._id);
+    }
+    if (closed.kind === "pending") fail("COC_END_PENDING", "有掷骰正在写入记录，请稍后再封存。");
     if (closed.kind === "busy") fail("COC_COMBAT_ACTIVE", "请先结束当前战斗，再封存调查。");
     if (closed.kind !== "closed") return fail("COC_END", "仅进行中的剧本可以结束。");
     const updated = closed.scenario;
@@ -1118,13 +1177,13 @@ export async function registerCoc7(
       actorId: req.user.id,
       visibility: "table",
     });
-    await rolls.commit();
     return reply.code(201).send({
       data: await insertMessage(s, req, "roll", `${c.profile.name} · ${roll.label}：${b.purpose}`, {
         roll,
         author: c.profile.name,
         characterId: c._id,
         _diceRollIds: diceRollIds,
+        _pendingDice: rolls.drafts,
       }),
     });
   });

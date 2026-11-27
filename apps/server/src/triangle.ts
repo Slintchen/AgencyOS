@@ -99,6 +99,8 @@ export async function registerTriangle(
     messages.createIndex({ roomId: 1, createdAt: -1, _id: -1 }),
     media.createIndex({ ownerId: 1 }),
   ]);
+  // Rolls whose message was stored but not yet recorded when the server stopped.
+  await dice.recover(messages);
 
   const gm = (req: FastifyRequest) => {
     if (req.user.role !== "gm") throw new ApiError(403, "GM_REQUIRED", "此操作需要总经理权限。");
@@ -253,7 +255,7 @@ export async function registerTriangle(
     return getMission(mission._id);
   }
   function publicMessage(message: MessageDoc) {
-    const { diceRollId: _diceRollId, ...view } = publicDoc(message);
+    const { diceRollId: _diceRollId, _pendingDice, ...view } = publicDoc(message);
     return view;
   }
   function messageView(message: MessageDoc, user: AuthUser) {
@@ -914,7 +916,10 @@ export async function registerTriangle(
       body.purpose === "direct_conflict"
         ? 0
         : body.additionalBurnout + (card?.additionalBurnout ?? 0) + (emptyQuality ? 1 : 0);
-    const record = await dice.roll({
+    // The roll is recorded with the message that carries it, so a roll that never reaches the
+    // room leaves no record.
+    const rolls = dice.batch();
+    const record = rolls.roll({
       tableId: mission._id,
       actorId: req.user.id,
       expression: standardDice,
@@ -939,8 +944,9 @@ export async function registerTriangle(
       { returnDocument: "after" },
     );
     if (!active) throw new ApiError(409, "ROOM_READ_ONLY", "任务刚刚结束，请刷新。");
+    const messageId = randomUUID();
     const result = await addMessage({
-      _id: randomUUID(),
+      _id: messageId,
       roomId: mission._id,
       senderId: req.user.id,
       senderName: req.user.displayName,
@@ -948,8 +954,10 @@ export async function registerTriangle(
       text: body.label,
       roll,
       diceRollId: record._id,
+      _pendingDice: rolls.drafts,
       createdAt: new Date(),
     });
+    await dice.settle(messages, messageId);
     await emitMission(active);
     return reply.code(201).send({ data: result });
   });

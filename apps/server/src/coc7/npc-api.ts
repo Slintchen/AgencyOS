@@ -197,7 +197,6 @@ export async function registerNpcs(app: FastifyInstance, db: Db, dice: ModuleDic
       roll = { ...rolled.result, kind: b.kind };
       records = rolled.records;
     }
-    await rolls.commit();
     const message = {
       _id: randomUUID(),
       scenarioId: s._id,
@@ -217,9 +216,11 @@ export async function registerNpcs(app: FastifyInstance, db: Db, dice: ModuleDic
       },
       createdAt: new Date(),
       _diceRollIds: records.map((r) => r._id),
+      _pendingDice: rolls.drafts,
     };
     await messages.insertOne(message);
-    const { _id, _diceRollIds, ...rest } = message;
+    await dice.settle(messages, message._id);
+    const { _id, _diceRollIds, _pendingDice, ...rest } = message;
     return reply.code(201).send({ data: { id: _id, ...rest } });
   });
 }

@@ -157,6 +157,11 @@
       "message": "仅进行中的剧本可以结束。"
     },
     {
+      "code": "COC_END_PENDING",
+      "status": 409,
+      "message": "有掷骰正在写入记录，请稍后再封存。"
+    },
+    {
       "code": "COC_EXISTING_CARD",
       "status": 409,
       "message": "新规则与已报名调查员不兼容，请先处理报名。"

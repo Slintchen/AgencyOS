@@ -29,8 +29,14 @@ export async function registerProgress(
 ) {
   const cards = db.collection<Card>("coc7Characters"),
     scenarios = db.collection<any>("coc7Scenarios");
-  const flush = (card: Card) => flushCardMessages(db, card);
+  // A growth roll is stored on the card (`_pendingDice`) by the update that applies it and is
+  // recorded afterwards; replays and restarts finish what an interruption left.
+  const flush = async (card: Card) => {
+    await flushCardMessages(db, card);
+    await dice.settle(cards, card._id);
+  };
   for await (const c of cards.find({ "_pendingMessages.0": { $exists: true } })) await flush(c);
+  await dice.recover(cards);
   const load = async (req: FastifyRequest) => {
     if (req.user.role !== "gm") throw new ApiError(403, "COC_KEEPER", "此操作仅限守密人。");
     const c = await cards.findOne({ _id: (req.params as any).id });
@@ -188,7 +194,6 @@ export async function registerProgress(
         ? rolls.roll({ ...context, expression: "2d6", purpose: `${c.profile.name} · 理智恢复` })
             .terms[0].faces
         : [];
-    await rolls.commit();
     const san = Math.min(sanMax, c.resources.san + sanDice.reduce((a, b) => a + b, 0));
     const outcome =
       b.mode === "check"
@@ -219,7 +224,10 @@ export async function registerProgress(
             : {}),
           [`_appliedCocOps.${b.operationId}`]: hash,
         },
-        $push: { _pendingMessages: { $each: events } },
+        $push: {
+          _pendingMessages: { $each: events },
+          _pendingDice: { $each: rolls.drafts },
+        } as any,
         $inc: { version: 1 },
       },
       { returnDocument: "after" },

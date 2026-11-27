@@ -132,11 +132,11 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 | POST | `/dice/rolls` | 自由掷骰：`{expression,tableId,purpose?,visibility}`，返回 `201` 和记录 |
 | GET | `/dice/rolls/:id` | 按可见性读取一条记录及其调整条目 |
 
-自由掷骰只能在本人参与或主持、已经开始且尚未结束的桌上掷；目前 `tableId` 是任务 id 或剧本 id。是否开放由桌所属的规则模块决定：三角机构按规则不开放（`403 DICE_FREE_ROLLS_DISABLED`），CoC7 在调查进行中开放。找不到本人参与的桌返回 `404 DICE_TABLE_NOT_FOUND`，桌尚未开始或已结束返回 `409 DICE_TABLE_NOT_ACTIVE`，表达式不合法返回 `400 DICE_EXPRESSION`。该请求没有操作编号，不要自动重试。
+自由掷骰只能在本人参与或主持、已经开始且尚未结束的桌上掷；目前 `tableId` 是任务 id 或剧本 id。是否开放由桌所属的规则模块决定：三角机构按规则不开放（`403 DICE_FREE_ROLLS_DISABLED`），CoC7 在调查进行中开放。找不到本人参与的桌返回 `404 DICE_TABLE_NOT_FOUND`，桌尚未开始或已结束返回 `409 DICE_TABLE_NOT_ACTIVE`，表达式不合法返回 `400 DICE_EXPRESSION`；桌所属的规则模块不可用时返回 `503`，与该模块自己的接口一致。该请求没有操作编号，不要自动重试。
 
 记录字段为 `{id,module,tableId,actorId,expression,terms,modifier,total,purpose,visibility,createdAt,adjustments}`。`terms` 按顺序列出骰子项 `{sign,count,sides,keep,faces,kept}`，`kept[i]` 表示 `faces[i]` 是否计入总和；`modifier` 是常数项之和。`visibility` 为 `table`（全桌）、`hosts`（总经理或守密人）或 `private`（仅本人）；掷骰者本人总能读取，无权读取时与不存在一样返回 `404 DICE_ROLL_NOT_FOUND`。不在任何桌上的记录（例如 CoC7 建卡时的属性组）只有本人能读。
 
-规则检定仍由模块在服务端发起，客户端不能指定结果或重掷。三角机构外勤的标准 6d4 同样经过掷骰服务，记录 `tableId` 为任务 id；现有房间接口的响应不变。记录写入后不再修改：用 QA 把骰子改为 3、CoC7 燃运等后续调整，作为追加条目列在 `adjustments` 中（`{id,actorId,purpose,faces:[{term,index,from,to}],result:{from,to}|null,createdAt}`）。
+规则检定仍由模块在服务端发起，客户端不能指定结果或重掷。三角机构外勤的标准 6d4 同样经过掷骰服务，记录 `tableId` 为任务 id；现有房间接口的响应不变。只有使用这次掷骰的操作生效时才写入记录：模块把骰子随自己的写入一起保存，随后立即记录；中途停止时，重放该操作或下次启动会补记。记录写入后不再修改：用 QA 把骰子改为 3、CoC7 燃运等后续调整，作为追加条目列在 `adjustments` 中（`{id,actorId,purpose,faces:[{term,index,from,to}],result:{from,to}|null,createdAt}`）。
 
 ## 角色卡
 

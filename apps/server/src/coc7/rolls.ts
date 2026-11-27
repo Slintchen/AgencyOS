@@ -9,7 +9,7 @@ import { randomLuck, randomSet, rollPercentile, statKeys } from "./rules.js";
 
 // CoC7 asks the platform dice service for plain dice and reads them by its own rules. Bonus and
 // penalty dice are extra tens dice, never platform syntax. Every function here rolls into a
-// batch; the caller commits the batch before it stores anything that uses the result.
+// batch; the caller stores `batch.drafts` with the write that uses the result, then settles it.
 
 /** Where a roll is recorded: the scenario (or null outside one), who rolled, who may read it. */
 export type CocRollContext = {
@@ -106,15 +106,26 @@ export function dieByDie(batch: DiceBatch, context: CocRollContext, purpose: str
   return (sides: number) => roll(batch, context, `1d${sides}`, purpose).terms[0].faces[0];
 }
 
-/** What a free roll on a scenario looks like in the scenario's chat. */
+/**
+ * A free roll in the scenario chat. It keeps the shape of the module's own custom dice
+ * (`kind: "custom"`, count, sides, results, total, expression), which every existing client
+ * already renders: all faces in order, the total and the expression. The extra fields tell newer
+ * clients which dice count (`terms[].kept`), the constant part (`modifier`) and the platform
+ * record. `sides` is 0 when the dice are not all the same size.
+ */
 export function freeRollMessage(record: DiceRollDoc) {
+  const results = record.terms.flatMap((t) => t.faces);
+  const sizes = new Set(record.terms.map((t) => t.sides));
   return {
-    kind: "dice" as const,
-    diceRollId: record._id,
+    kind: "custom" as const,
+    count: results.length,
+    sides: sizes.size === 1 ? record.terms[0].sides : 0,
+    results,
+    total: record.total,
     expression: record.expression,
+    diceRollId: record._id,
     terms: record.terms,
     modifier: record.modifier,
-    total: record.total,
     purpose: record.purpose,
   };
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { publicDoc } from "./platform/documents.js";
+import type { DiceRollDoc } from "./platform/dice/index.js";
 
 // Platform infrastructure used to live in this file. It moved to platform/; these re-exports
 // keep existing imports working until the module SDK replaces them.
@@ -92,6 +93,8 @@ export type MessageDoc = {
   roll?: RollRecord;
   /** The platform dice record behind `roll`. Internal; message views leave it out. */
   diceRollId?: string;
+  /** The roll's dice record until it is written to the dice service. Internal. */
+  _pendingDice?: DiceRollDoc[];
 };
 type RollAdjustment = { dieIndex: number; from: number; to: 3; chaosDelta: number; at: Date };
 export type RollRecord = Omit<ReturnType<typeof rollDice>, "resolution"> & {

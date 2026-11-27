@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyRequest } from "fastify";
-import type { Db } from "mongodb";
+import type { Collection, Db } from "mongodb";
 import type { AuthUser } from "../accounts.js";
 import { parseDiceExpression, rollParsed, type DiceTerm, type DieSource } from "./expression.js";
 
@@ -81,18 +81,35 @@ export type DiceModuleOptions = {
   freeRolls: boolean;
   /** How the user relates to a table, or null when the id is not one of this module's tables. */
   table(tableId: string, user: AuthUser): Promise<DiceTableAccess | null>;
-  /** Puts a recorded free roll into the table's own log, if the module keeps one. */
-  recordFreeRoll?(roll: DiceRollDoc, req: FastifyRequest): Promise<void>;
+  /**
+   * Takes a free roll onto the table. The module must check, in the same write that admits the
+   * roll, that the table is still active (it may have ended since the access check), and record
+   * the roll with `record` once it is admitted. Returns false when the table is no longer active.
+   * Without this hook the platform records the roll itself.
+   */
+  admitFreeRoll?(roll: DiceRollDoc, req: FastifyRequest): Promise<boolean>;
 };
-/** Rolls made now and written together by `commit`, for rules code that cannot wait. */
+/**
+ * Rolls drafted for one operation. Nothing is recorded until the module stores `drafts` with
+ * its own write (as `_pendingDice` on the document that write creates or changes) and then
+ * calls `settle`: an operation that never takes effect leaves no record, and one interrupted
+ * after its write is finished by `recover`.
+ */
 export type DiceBatch = {
   roll(request: RollRequest): DiceRollDoc;
-  commit(): Promise<void>;
+  readonly drafts: DiceRollDoc[];
 };
+/** Documents that carry rolls waiting to be recorded. */
+type PendingHolder = Collection<any>;
 /** A module's handle on the service. Every record it writes carries its module id. */
 export type ModuleDice = {
-  roll(request: RollRequest): Promise<DiceRollDoc>;
   batch(): DiceBatch;
+  /** Records drafted rolls. Idempotent: a roll already recorded is left as it is. */
+  record(drafts: DiceRollDoc[]): Promise<void>;
+  /** Records the `_pendingDice` of one document and removes them from it. */
+  settle(collection: PendingHolder, id: string): Promise<void>;
+  /** Settles every document of the collection that still has `_pendingDice`; run at startup. */
+  recover(collection: PendingHolder): Promise<void>;
   adjust(request: AdjustRequest): Promise<void>;
 };
 
@@ -136,7 +153,10 @@ export function facesOf(...rolls: DiceRollDoc[]): DieSource {
 
 export type DiceService = Awaited<ReturnType<typeof createDiceService>>;
 
-export async function createDiceService(db: Db) {
+export async function createDiceService(
+  db: Db,
+  options: { unavailable: (module: string) => Error },
+) {
   const entries = db.collection<DiceEntryDoc>("diceRolls");
   await Promise.all([
     entries.createIndex({ tableId: 1, createdAt: 1 }),
@@ -150,6 +170,11 @@ export async function createDiceService(db: Db) {
     ),
   ]);
   const modules = new Map<string, DiceModuleOptions>();
+  // A module registers while it initializes; the public routes serve it only once it is ready.
+  const ready = new Set<string>();
+  const requireReady = (module: string) => {
+    if (!ready.has(module)) throw options.unavailable(module);
+  };
 
   function draft(module: string, request: RollRequest): DiceRollDoc {
     const outcome = rollParsed(parseDiceExpression(request.expression));
@@ -169,18 +194,43 @@ export async function createDiceService(db: Db) {
     };
   }
   function batch(module: string): DiceBatch {
-    const pending: DiceRollDoc[] = [];
+    const drafts: DiceRollDoc[] = [];
     return {
+      drafts,
       roll(request) {
         const doc = draft(module, request);
-        pending.push(doc);
+        drafts.push(doc);
         return doc;
       },
-      async commit() {
-        const docs = pending.splice(0);
-        if (docs.length) await entries.insertMany(docs);
-      },
     };
+  }
+  async function record(module: string, drafts: DiceRollDoc[]) {
+    if (!drafts.length) return;
+    for (const doc of drafts)
+      if (doc.module !== module || doc.kind !== "roll")
+        throw new Error(`Module ${module} cannot record this dice entry.`);
+    try {
+      await entries.bulkWrite(
+        drafts.map(({ _id, ...doc }) => ({
+          updateOne: { filter: { _id }, update: { $setOnInsert: doc }, upsert: true },
+        })),
+        { ordered: false },
+      );
+    } catch (error) {
+      // A concurrent settle of the same document inserted the same rolls first.
+      const writeErrors = (error as { writeErrors?: { code: number }[] }).writeErrors;
+      if (!writeErrors?.length || writeErrors.some((e) => e.code !== 11000)) throw error;
+    }
+  }
+  async function settle(module: string, collection: PendingHolder, id: string) {
+    const doc = await collection.findOne({ _id: id }, { projection: { _pendingDice: 1 } });
+    const pending: DiceRollDoc[] = doc?._pendingDice ?? [];
+    if (!pending.length) return;
+    await record(module, pending);
+    // Pull only what was recorded, so rolls another operation added meanwhile stay pending.
+    await collection.updateOne({ _id: id }, {
+      $pull: { _pendingDice: { _id: { $in: pending.map((d) => d._id) } } },
+    } as any);
   }
   async function adjust(module: string, request: AdjustRequest) {
     const roll = await entries.findOne({ _id: request.rollId, kind: "roll", module });
@@ -222,39 +272,53 @@ export async function createDiceService(db: Db) {
 
   return {
     /** Called once by each module while it registers. */
-    registerModule(options: DiceModuleOptions): ModuleDice {
-      if (modules.has(options.id)) throw new Error(`Dice module ${options.id} registered twice.`);
-      modules.set(options.id, options);
+    registerModule(module: DiceModuleOptions): ModuleDice {
+      if (modules.has(module.id)) throw new Error(`Dice module ${module.id} registered twice.`);
+      modules.set(module.id, module);
       return {
-        async roll(request) {
-          const one = batch(options.id);
-          const doc = one.roll(request);
-          await one.commit();
-          return doc;
+        batch: () => batch(module.id),
+        record: (drafts) => record(module.id, drafts),
+        settle: (collection, id) => settle(module.id, collection, id),
+        async recover(collection) {
+          for await (const doc of collection.find(
+            { "_pendingDice.0": { $exists: true } },
+            { projection: { _id: 1 } },
+          ))
+            await settle(module.id, collection, doc._id);
         },
-        batch: () => batch(options.id),
-        adjust: (request) => adjust(options.id, request),
+        adjust: (request) => adjust(module.id, request),
       };
+    },
+    /** Called by the platform once a module has finished initializing. */
+    markReady(module: string) {
+      ready.add(module);
     },
     /** Finds which module's table an id names, and how the user relates to it. */
     async findTable(tableId: string, user: AuthUser) {
       for (const module of modules.values()) {
         const access = await module.table(tableId, user);
-        if (access) return { module, access };
+        if (access) {
+          requireReady(module.id);
+          return { module, access };
+        }
       }
       return null;
     },
+    /** A free roll: null when the table ended between the access check and the roll. */
     async freeRoll(module: DiceModuleOptions, request: RollRequest, req: FastifyRequest) {
-      const one = batch(module.id);
-      const doc = one.roll(request);
-      await one.commit();
-      await module.recordFreeRoll?.(doc, req);
+      requireReady(module.id);
+      const doc = draft(module.id, request);
+      if (module.admitFreeRoll) {
+        if (!(await module.admitFreeRoll(doc, req))) return null;
+      } else await record(module.id, [doc]);
       return doc;
     },
     /** The roll and its adjustments, or null when it does not exist or the user may not see it. */
     async read(id: string, user: AuthUser) {
       const roll = await entries.findOne({ _id: id, kind: "roll" });
-      if (!roll || roll.kind !== "roll" || !(await readable(roll, user))) return null;
+      if (!roll || roll.kind !== "roll") return null;
+      requireReady(roll.module);
+      if (!(await readable(roll, user))) return null;
       const adjustments = (await entries
         .find({ kind: "adjustment", adjusts: roll._id })
         .sort({ createdAt: 1, _id: 1 })

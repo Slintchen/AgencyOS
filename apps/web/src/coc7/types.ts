@@ -286,13 +286,9 @@ export type Message = {
         results: number[];
         total: number;
         expression: string;
-      }
-    | {
-        // A free roll made through the platform dice service (POST /dice/rolls).
-        kind: "dice";
-        diceRollId: string;
-        expression: string;
-        terms: {
+        // Only on a free roll made through the platform dice service (POST /dice/rolls).
+        diceRollId?: string;
+        terms?: {
           sign: 1 | -1;
           count: number;
           sides: number;
@@ -300,9 +296,8 @@ export type Message = {
           faces: number[];
           kept: boolean[];
         }[];
-        modifier: number;
-        total: number;
-        purpose: string;
+        modifier?: number;
+        purpose?: string;
       }
     | {
         kind?: "skill" | "attribute" | "sanity" | "luck" | "weapon";

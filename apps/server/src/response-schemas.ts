@@ -136,18 +136,6 @@ export const responseSchemas: Record<string, Schema> = {
       "adjustments",
     ],
   ),
-  CocFreeDice: obj(
-    {
-      kind: { const: "dice" },
-      diceRollId: uuid,
-      expression: str,
-      terms: arr(ref("DiceTerm")),
-      modifier: int,
-      total: int,
-      purpose: str,
-    },
-    ["kind", "diceRollId", "expression", "terms", "modifier", "total", "purpose"],
-  ),
   JsonValue: {
     description:
       "Explicit recursive JSON value for user-defined dictionaries / rule data. No executable code.",
@@ -675,6 +663,12 @@ export const responseSchemas: Record<string, Schema> = {
       results: arr(int),
       total: int,
       expression: str,
+      // Only on a free roll (POST /dice/rolls): the platform record, how each die counts and the
+      // constant part. `sides` is then 0 when the dice differ in size.
+      diceRollId: uuid,
+      terms: arr(ref("DiceTerm")),
+      modifier: int,
+      purpose: str,
     },
     ["kind", "count", "sides", "results", "total", "expression"],
   ),
@@ -821,9 +815,7 @@ export const responseSchemas: Record<string, Schema> = {
       kind: en("text", "roll", "image", "system"),
       content: str,
       createdAt: date,
-      roll: {
-        anyOf: [ref("PercentileRoll"), ref("DamageRoll"), ref("CustomDice"), ref("CocFreeDice")],
-      },
+      roll: { anyOf: [ref("PercentileRoll"), ref("DamageRoll"), ref("CustomDice")] },
       visibility: { type: "string", enum: ["keeper", "table"] },
       mimeType: str,
       imageUrl: str,

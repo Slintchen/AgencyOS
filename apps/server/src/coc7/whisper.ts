@@ -4,7 +4,7 @@ import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
-import type { ModuleDice } from "../platform/dice/index.js";
+import type { DiceRollDoc, ModuleDice } from "../platform/dice/index.js";
 import type { Card, Scenario } from "./api.js";
 import { text } from "./rules.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
@@ -24,6 +24,8 @@ type Whisper = {
   requestHash: string;
   /** Platform dice records behind `roll`. Internal: views drop keys starting with "_". */
   _diceRollIds?: string[];
+  /** Those records until they are written to the dice service. Internal. */
+  _pendingDice?: DiceRollDoc[];
 };
 type ReadCursor = { _id: string; at: Date; messageId: string };
 export function publicWhisper(m: Whisper) {
@@ -61,6 +63,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db, dice: Modul
     createdAt: -1,
     _id: -1,
   });
+  await dice.recover(whispers);
   const members = (s: Scenario) => [
     { userId: s.keeperId, name: s.keeperName, role: "gm" as const },
     ...s.participants.map((p) => ({
@@ -220,10 +223,16 @@ export async function registerWhispers(app: FastifyInstance, db: Db, dice: Modul
       return publicWhisper(m);
     };
     const prior = await whispers.findOne({ _id: b.operationId });
-    if (prior) return same(prior);
+    if (prior) {
+      await dice.settle(whispers, prior._id);
+      return same(prior);
+    }
     if (s.status !== "active")
       throw new ApiError(409, "COC_ROOM_CLOSED", "调查已经结束，私聊记录仅供查看。");
-    let roll: any, content: string, diceRollIds: string[] | undefined;
+    let roll: any,
+      content: string,
+      diceRollIds: string[] | undefined,
+      drafts: DiceRollDoc[] = [];
     if (kind === "text") content = (b as { content: string }).content;
     else {
       const input = b as z.infer<typeof cardRollSchema>,
@@ -241,7 +250,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db, dice: Modul
         actorId: req.user.id,
         visibility: "private",
       }));
-      await rolls.commit();
+      drafts = rolls.drafts;
       content = `${c.profile.name} · ${roll.label}：${input.purpose}`;
     }
     const self = list.find((p) => p.userId === req.user.id)!;
@@ -255,7 +264,7 @@ export async function registerWhispers(app: FastifyInstance, db: Db, dice: Modul
       authorRole: self.role,
       kind,
       content,
-      ...(roll ? { roll, _diceRollIds: diceRollIds } : {}),
+      ...(roll ? { roll, _diceRollIds: diceRollIds, _pendingDice: drafts } : {}),
       createdAt: new Date(),
       requestHash: hash,
     };
@@ -267,6 +276,8 @@ export async function registerWhispers(app: FastifyInstance, db: Db, dice: Modul
       if (!winner) throw error;
       return same(winner);
     }
+    // Recorded only once this request's whisper is the one stored under the operation id.
+    if (drafts.length) await dice.settle(whispers, m._id);
     return publicWhisper(m);
   }
   app.post("/api/v1/coc7/scenarios/:id/whispers/:peerId/messages", async (req, reply) =>

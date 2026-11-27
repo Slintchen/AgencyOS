@@ -281,46 +281,6 @@
         ],
         "additionalProperties": true
       },
-      "CocFreeDice": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "const": "dice"
-          },
-          "diceRollId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "expression": {
-            "type": "string"
-          },
-          "terms": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DiceTerm"
-            }
-          },
-          "modifier": {
-            "type": "integer"
-          },
-          "total": {
-            "type": "integer"
-          },
-          "purpose": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "diceRollId",
-          "expression",
-          "terms",
-          "modifier",
-          "total",
-          "purpose"
-        ],
-        "additionalProperties": true
-      },
       "JsonValue": {
         "description": "Explicit recursive JSON value for user-defined dictionaries / rule data. No executable code.",
         "anyOf": [
@@ -29812,6 +29772,22 @@
           },
           "expression": {
             "type": "string"
+          },
+          "diceRollId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiceTerm"
+            }
+          },
+          "modifier": {
+            "type": "integer"
+          },
+          "purpose": {
+            "type": "string"
           }
         },
         "required": [
@@ -30281,9 +30257,6 @@
               },
               {
                 "$ref": "#/components/schemas/CustomDice"
-              },
-              {
-                "$ref": "#/components/schemas/CocFreeDice"
               }
             ]
           },
