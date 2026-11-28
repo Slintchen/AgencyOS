@@ -8,6 +8,7 @@ import { isPlatformGm, type AuthUser } from "./accounts.js";
 // startup. Hosts are the module's to report (its creator, or whoever a grant moved the table
 // to); the record adds `participantHistory`, everyone who has ever played at the table.
 
+/** In order: a table's status never moves back. */
 export const tableStatuses = ["recruiting", "active", "settling", "ended"] as const;
 export type TableStatus = (typeof tableStatuses)[number];
 
@@ -86,27 +87,45 @@ export async function createTableService(db: Db) {
   ]);
   const modules = new Map<string, TableModuleOptions>();
 
+  // A table's status only moves forward (recruiting, active, settling, ended), so a sync that
+  // carries an older view, written after a newer one, never brings an ended table back. The
+  // record is a projection for listing and history; decisions read the module's documents.
   async function sync(t: TableProjection) {
-    const now = new Date();
+    const literal = (value: unknown) => ({ $literal: value });
     const record = await tables.findOneAndUpdate(
       { _id: t.id },
-      {
-        $set: {
-          module: t.module,
-          kind: t.kind,
-          title: t.title,
-          status: t.status,
-          hostIds: t.hostIds,
-          participantIds: t.participantIds,
-          updatedAt: now,
-        },
-        $addToSet: {
-          participantHistory: {
-            $each: [...new Set([...t.participantIds, ...(t.playedIds ?? [])])],
+      [
+        {
+          $set: {
+            module: literal(t.module),
+            kind: literal(t.kind),
+            title: literal(t.title),
+            status: {
+              $cond: [
+                {
+                  $gte: [
+                    tableStatuses.indexOf(t.status),
+                    { $indexOfArray: [literal(tableStatuses), "$status"] },
+                  ],
+                },
+                literal(t.status),
+                "$status",
+              ],
+            },
+            hostIds: literal(t.hostIds),
+            participantIds: literal(t.participantIds),
+            participantHistory: {
+              $setUnion: [
+                { $ifNull: ["$participantHistory", []] },
+                literal([...new Set([...t.participantIds, ...(t.playedIds ?? [])])]),
+              ],
+            },
+            createdBy: { $ifNull: ["$createdBy", literal(t.createdBy)] },
+            createdAt: { $ifNull: ["$createdAt", literal(t.createdAt)] },
+            updatedAt: "$$NOW",
           },
         },
-        $setOnInsert: { createdBy: t.createdBy, createdAt: t.createdAt },
-      },
+      ],
       { upsert: true, returnDocument: "after" },
     );
     return record!;
@@ -162,9 +181,12 @@ export async function createTableService(db: Db) {
     get,
     access,
     accessMany,
-    /** Reads the record (not a module document): hosts as last synced. */
+    /** Hosts as the table's module has them now; the record only while the module is down. */
     async isHost(user: AuthUser, tableId: string) {
-      return (await get(tableId))?.hostIds.includes(user.id) ?? false;
+      const record = await get(tableId);
+      const module = record && modules.get(record.module);
+      const current = module ? await module.load(tableId) : record;
+      return current?.hostIds.includes(user.id) ?? false;
     },
     /** Re-reads the module's document and refreshes the record, then returns the record. */
     async refresh(module: string, tableId: string) {

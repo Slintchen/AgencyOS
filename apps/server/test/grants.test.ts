@@ -339,6 +339,27 @@ test(
         ["ended"],
       );
       assert.deepEqual(await archiveTitles(host.token), ["公开规则"]);
+      // The grant follows the mission itself, not the platform record: a record left behind
+      // (a failed sync, or an older view written last) does not bring the grant back.
+      const record = ctx.tables.collection;
+      await record.updateOne({ _id: mission.id }, { $set: { status: "active" } });
+      assert.deepEqual((await me(host.token)).grants, []);
+      assert.deepEqual(await archiveTitles(host.token), ["公开规则"]);
+      // And the record never moves back: an older view synced late leaves it ended.
+      await record.updateOne({ _id: mission.id }, { $set: { status: "ended" } });
+      const stale = (await record.findOne({ _id: mission.id }))!;
+      await ctx.tables.sync({
+        id: mission.id,
+        module: "ta",
+        kind: "mission",
+        title: stale.title,
+        status: "active",
+        hostIds: stale.hostIds,
+        participantIds: stale.participantIds,
+        createdBy: stale.createdBy,
+        createdAt: stale.createdAt,
+      });
+      assert.equal((await record.findOne({ _id: mission.id }))!.status, "ended");
 
       // Another mission and the platform-wide GM routes stay closed to the temporary GM.
       const other = data(await request("POST", "/missions", gm.token, missionInput("GM-OWN")), 201);
@@ -1018,15 +1039,42 @@ test(
         [landed, undefined],
       );
 
-      // At startup a pending grant whose table never appeared is given back, once it is old
-      // enough that no write sent before the restart can still land; a recent one waits.
+      // Not finding the table, however long after, proves nothing about a write that went
+      // missing: a restart never hands an unclear grant back, it stays used and pending.
       await ctx.db
         .collection("hostGrants")
-        .updateOne({ _id: unclear.id }, { $set: { usedAt: new Date(Date.now() - 120000) } });
+        .updateOne({ _id: unclear.id }, { $set: { usedAt: new Date(Date.now() - 86400000) } });
       await restart();
-      assert.equal((await grantDoc(unclear.id)).usedTableId, undefined);
-      assert.equal((await grantDoc(unknown.id)).pending, true);
-      assert.deepEqual((await me(player.token)).canLaunch, ["ta"]);
+      assert.deepEqual(
+        [(await grantDoc(unclear.id)).usedTableId, (await grantDoc(unclear.id)).pending],
+        [lost, true],
+      );
+      assert.deepEqual((await me(player.token)).canLaunch, []);
+      const pendingView = data(
+        await request("GET", "/grants?userId=" + player.user.id, gm.token),
+      ).find((g: any) => g.id === unclear.id);
+      assert.deepEqual([pendingView.state, pendingView.pending], ["active", true]);
+      // The write lands late: the table exists, and the grant it used is confirmed for it.
+      await ctx.db.collection<any>("missions").insertOne({
+        ...missionInput("LATE-LANDING"),
+        _id: lost,
+        participantIds: [],
+        createdBy: player.user.id,
+        hostIds: [player.user.id],
+        status: "published",
+        roomId: null,
+        chaos: 0,
+        reportData: {},
+        reportRevision: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await restart();
+      assert.deepEqual(
+        [(await grantDoc(unclear.id)).usedTableId, (await grantDoc(unclear.id)).pending],
+        [lost, undefined],
+      );
+      assert.deepEqual((await me(player.token)).canLaunch, []);
 
       // A CoC7 hand-over cut short after the scenario moved but before its NPCs did. The
       // table record already names the new keeper; startup still finishes the move.

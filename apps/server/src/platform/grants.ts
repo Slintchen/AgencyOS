@@ -32,8 +32,9 @@ export type GrantDoc = {
   usedTableId?: string;
   usedAt?: Date;
   /**
-   * A "start one" grant taken for a table whose write is not confirmed yet. It is given back
-   * only once it is certain the table was never written; meanwhile it counts as used.
+   * A "start one" grant taken for a table whose write is not confirmed. It counts as used. It
+   * is confirmed when the table turns up and given back only when the database refused the
+   * write; an unclear outcome keeps it pending.
    */
   pending?: true;
   /** A "host this table" grant: when the table, and everything the module moves with it, moved. */
@@ -84,14 +85,24 @@ export async function createGrantService(
     $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
   });
 
+  /**
+   * The tables used grants are on, as their modules have them now. Whether a grant has ended is
+   * read from the module's own document, never from the platform record: a module writes the
+   * record after its own change, so the record can lag behind or miss an end. Only while a
+   * module is not running is its last record used instead.
+   */
   async function statusOf(list: GrantDoc[]) {
-    const ids = list.flatMap((g) => (g.usedTableId ? [g.usedTableId] : []));
-    const records = ids.length
-      ? await tables.collection
-          .find({ _id: { $in: ids } }, { projection: { status: 1, title: 1 } })
-          .toArray()
-      : [];
-    return new Map(records.map((r) => [r._id, r]));
+    const used = new Map(list.flatMap((g) => (g.usedTableId ? [[g.usedTableId, g.module]] : [])));
+    const found = await Promise.all(
+      [...used].map(async ([id, moduleId]) => {
+        const module = tables.module(moduleId);
+        const table = module
+          ? await module.load(id)
+          : await tables.collection.findOne({ _id: id }, { projection: { status: 1, title: 1 } });
+        return table ? ([id, { status: table.status, title: table.title }] as const) : null;
+      }),
+    );
+    return new Map(found.filter((entry) => entry !== null));
   }
   function state(g: GrantDoc, tableStatus: string | undefined, now = new Date()): GrantState {
     if (g.revokedAt) return "revoked";
@@ -123,6 +134,7 @@ export async function createGrantService(
         revokedAt: g.revokedAt ?? null,
         usedTableId: g.usedTableId ?? null,
         usedAt: g.usedAt ?? null,
+        pending: !!g.pending,
         ...(table ? { tableTitle: table.title } : {}),
         state: state(g, table?.status, now),
       };
@@ -300,11 +312,11 @@ export async function createGrantService(
      * advance; `written` tells whether a document with that id exists. Returns false, writing
      * nothing, when the user may not start a table in this module. Platform GMs, and everyone
      * under open hosting, need no grant. Anyone else uses one unused "start one" grant, taken
-     * before the write. If the write fails, the grant is given back only when that is certain
-     * to be right: the database refused the write and no table with the id exists. When the
-     * outcome is unclear (a dropped connection, a timeout, an unconfirmed write) the grant stays
-     * taken and pending, and the next startup settles it against the table. A write that failed
-     * although the table exists counts as done.
+     * before the write. If the write fails, the grant is given back only when the outcome is
+     * certain: the database answered the write with a refusal (so it will never apply) and no
+     * table with the id exists. When the outcome is unclear (a dropped connection, a timeout,
+     * an unconfirmed write) the grant stays taken and pending for good, and is confirmed if the
+     * table turns up. A write that failed although the table exists counts as done.
      */
     async startTable(
       user: AuthUser,
@@ -371,13 +383,12 @@ export async function createGrantService(
     },
     /**
      * After the modules start, before requests are served: finishes moving tables to grantees
-     * where a move did not complete, and settles pending "start one" grants against their
-     * tables: confirmed when the table exists, given back when it does not. A grant taken less
-     * than a minute ago is left pending (a write sent just before a restart may still land) and
-     * settled at a later start.
+     * where a move did not complete, and confirms pending "start one" grants whose table now
+     * exists. A pending grant whose table is still missing stays pending: not finding the table
+     * does not prove that the write which went missing will never land, so the grant is never
+     * given back on that evidence. It keeps counting as used; a platform GM can grant again.
      */
     async reconcile(log: (err: unknown, message: string) => void) {
-      const settled = new Date(Date.now() - 60000);
       for await (const g of grants.find({
         usedTableId: { $exists: true },
         revokedAt: { $exists: false },
@@ -388,7 +399,6 @@ export async function createGrantService(
           if (g.tableId) await finishMove(g);
           else if (await tables.refresh(g.module, g.usedTableId!))
             await confirmLaunchGrant(g._id, g.usedTableId!);
-          else if (g.usedAt! < settled) await releaseLaunchGrant(g._id, g.usedTableId!);
         } catch (err) {
           log(err, `Could not reconcile host grant ${g._id}`);
         }
