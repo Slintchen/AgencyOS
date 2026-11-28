@@ -1,3 +1,17 @@
+import {
+  arr,
+  bool,
+  date,
+  en,
+  int,
+  nullable,
+  num,
+  obj,
+  ref,
+  str,
+  uuid,
+  type Schema,
+} from "./sdk/schema.js";
 import { z } from "zod";
 import { characterPatchSchema, reportSchema, qualityIds } from "./domain.js";
 import { profileSchema, statsSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
@@ -19,23 +33,6 @@ const importFieldKeys = [
   "occupationId",
 ];
 import { createInitialAbilities } from "./initial-abilities.js";
-export type Schema = Record<string, any>;
-export const str: Schema = { type: "string" },
-  num: Schema = { type: "number" },
-  int: Schema = { type: "integer" },
-  bool: Schema = { type: "boolean" };
-export const date: Schema = { type: "string", format: "date-time" },
-  uuid: Schema = { type: "string", format: "uuid" };
-export const ref = (n: string): Schema => ({ $ref: "#/components/schemas/" + n });
-export const arr = (items: Schema): Schema => ({ type: "array", items });
-export const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({
-  type: "object",
-  properties,
-  ...(required.length ? { required } : {}),
-  additionalProperties: true,
-});
-export const nullable = (s: Schema): Schema => ({ anyOf: [s, { type: "null" }] });
-export const en = (...values: string[]): Schema => ({ type: "string", enum: values });
 const map = (s: Schema): Schema => ({ type: "object", additionalProperties: s });
 const json = (s: z.ZodType): Schema => z.toJSONSchema(s, { io: "output", unrepresentable: "any" });
 // Older stored NPCs and import previews may omit these newly introduced defaults.
@@ -91,7 +88,7 @@ const diceTerm: Schema = obj(
   },
   ["sign", "count", "sides", "keep", "faces", "kept"],
 );
-export const responseSchemas: Record<string, Schema> = {
+const responseSchemas: Record<string, Schema> = {
   DiceTerm: diceTerm,
   DiceAdjustment: obj(
     {
@@ -1073,49 +1070,49 @@ const preview = obj({
   roomId: nullable(uuid),
   joined: bool,
 });
-responseSchemas.OfflineSnapshot = obj(
-  {
-    schemaVersion: { const: 1 },
-    module: en("ta", "coc7"),
-    account: ref("User"),
-    generatedAt: date,
-    expiresAt: date,
-    resources: arr(
-      obj(
-        {
-          path: en(
-            "/catalog",
-            "/coc7/catalog",
-            "/characters/me",
-            "/gm/characters",
-            "/missions",
-            "/coc7/characters",
-            "/coc7/scenarios",
-          ),
-          value: {
-            anyOf: [
-              ref("Catalog"),
-              ref("CocCatalog"),
-              ref("Character"),
-              arr(ref("Character")),
-              arr(ref("CocCharacter")),
-              arr(ref("OfflineBrief")),
-              { type: "null" },
-            ],
+const offlineSnapshot = (modules: readonly string[]) =>
+  obj(
+    {
+      schemaVersion: { const: 1 },
+      module: en(...modules),
+      account: ref("User"),
+      generatedAt: date,
+      expiresAt: date,
+      resources: arr(
+        obj(
+          {
+            path: en(
+              "/catalog",
+              "/coc7/catalog",
+              "/characters/me",
+              "/gm/characters",
+              "/missions",
+              "/coc7/characters",
+              "/coc7/scenarios",
+            ),
+            value: {
+              anyOf: [
+                ref("Catalog"),
+                ref("CocCatalog"),
+                ref("Character"),
+                arr(ref("Character")),
+                arr(ref("CocCharacter")),
+                arr(ref("OfflineBrief")),
+                { type: "null" },
+              ],
+            },
           },
-        },
-        ["path", "value"],
+          ["path", "value"],
+        ),
       ),
-    ),
-    policy: obj({ readOnly: { const: true }, clearOnLogout: { const: true }, excluded: arr(str) }, [
-      "readOnly",
-      "clearOnLogout",
-      "excluded",
-    ]),
-  },
-  ["schemaVersion", "module", "account", "generatedAt", "expiresAt", "resources", "policy"],
-);
-responseSchemas.OfflineBrief = obj(
+      policy: obj(
+        { readOnly: { const: true }, clearOnLogout: { const: true }, excluded: arr(str) },
+        ["readOnly", "clearOnLogout", "excluded"],
+      ),
+    },
+    ["schemaVersion", "module", "account", "generatedAt", "expiresAt", "resources", "policy"],
+  );
+const offlineBrief = obj(
   {
     id: uuid,
     ...fields([
@@ -1143,7 +1140,7 @@ responseSchemas.OfflineBrief = obj(
   },
   ["id", "status", "summary"],
 );
-responseSchemas.Dashboard = obj(
+const dashboard = obj(
   {
     role: en("player", "gm"),
     generatedAt: date,
@@ -1208,3 +1205,14 @@ responseSchemas.Dashboard = obj(
   },
   ["role", "generatedAt", "stats", "character", "mail", "announcements", "missions", "tasks"],
 );
+
+/**
+ * The named response schemas, for a server where `offlineModules` are the modules offering an
+ * offline snapshot.
+ */
+export const responseSchemasFor = (offlineModules: readonly string[]): Record<string, Schema> => ({
+  ...responseSchemas,
+  OfflineSnapshot: offlineSnapshot(offlineModules),
+  OfflineBrief: offlineBrief,
+  Dashboard: dashboard,
+});

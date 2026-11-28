@@ -1,4 +1,4 @@
-import { protocolInfo } from "./protocol.js";
+import { protocolFor } from "./protocol.js";
 import { registerOffline } from "./offline.js";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
@@ -13,18 +13,13 @@ import { createMailQueries, registerMail } from "./mail.js";
 import { registerNotifications, userRoom } from "./notifications.js";
 import { createNotificationOutbox } from "./notification-outbox.js";
 import { createAnnouncementQueries, registerAnnouncements } from "./announcements.js";
-import type { ArchiveData } from "./archives.js";
 import { registerQuotes } from "./quotes.js";
 import { proxyTrust } from "./proxy.js";
 import {
-  initializeRules,
   registerUnavailableRoutes,
-  requireRules,
-  rulesForRoute,
-  rulesModules,
   RulesUnavailable,
+  startedModules,
   type PublishedContract,
-  type RulesModule,
 } from "./rule-readiness.js";
 import { ApiError } from "./platform/errors.js";
 import {
@@ -40,6 +35,8 @@ import {
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 import { createTableService } from "./platform/tables.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
+import { bundledModules } from "./modules.js";
+import { createModuleRegistry, type AnyModule, type ModuleContext } from "./sdk/index.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -49,25 +46,33 @@ declare module "fastify" {
 }
 type SessionDoc = { _id: string; userId: string; expiresAt: Date; createdAt: Date };
 
-export type AppOptions = {
+// Modules add their own options here (declaration merging), as Triangle Agency does.
+export interface AppOptions {
   mongoUri?: string;
   dbName?: string;
   webOrigin?: string;
   logger?: boolean;
   sessionDays?: number;
-  archiveData?: ArchiveData;
   /**
    * Open hosting (multi-GM mode): every signed-in user may start tables in modules that support
    * it and hosts only their own. Defaults to OPEN_HOSTING=true in the environment; off otherwise.
    */
   openHosting?: boolean;
-};
+  /** The rules modules to run, in order. Defaults to the registry in modules.ts. */
+  modules?: readonly AnyModule[];
+}
 
 export async function buildApp(options: AppOptions = {}) {
-  // The build verifies the published contract. Serving it does not load either rules module.
-  const openapi: PublishedContract = JSON.parse(
+  const registry = createModuleRegistry(options.modules ?? bundledModules);
+  const started = startedModules();
+  // The build verifies the published contract, which covers the bundled modules; serving it
+  // loads no module. Only a server running other modules generates its contract at startup.
+  const published: PublishedContract = JSON.parse(
     await readFile(new URL("../../../contracts/openapi-v1.json", import.meta.url), "utf8"),
   );
+  const openapi: PublishedContract = registry.modules.every((m) => bundledModules.includes(m))
+    ? published
+    : await (await import("./openapi.js")).buildContract(registry.modules);
   const app = Fastify({
     logger: options.logger ?? true,
     bodyLimit: 128 * 1024,
@@ -124,9 +129,9 @@ export async function buildApp(options: AppOptions = {}) {
       // or unknown value counts as platform; the snapshot handler still validates the query.
       const module =
         req.routeOptions.url === "/api/v1/offline/snapshot"
-          ? rulesModules.find((m) => m === (req.query as { module?: unknown }).module)
-          : rulesForRoute(req.routeOptions.url);
-      return `user:${req.user.id}:${module ?? "platform"}`;
+          ? registry.get((req.query as { module?: unknown }).module)
+          : registry.forRoute(req.routeOptions.url);
+      return `user:${req.user.id}:${module?.id ?? "platform"}`;
     },
   });
   // A ceiling per network address, checked before the session lookup, so floods (including ones
@@ -172,6 +177,7 @@ export async function buildApp(options: AppOptions = {}) {
     "/api/v1/auth/login",
     "/api/v1/auth/quotes",
     "/api/v1/auth/quotes/random",
+    ...registry.modules.flatMap((m) => m.publicRoutes ?? []),
   ]);
   app.addHook("onRequest", async (req) => {
     if (req.method === "OPTIONS") return;
@@ -181,8 +187,8 @@ export async function buildApp(options: AppOptions = {}) {
       req.user = auth.user;
       req.sessionId = auth.session._id;
     }
-    const module = rulesForRoute(req.routeOptions.url);
-    if (module) requireRules(module, rules[module]);
+    const module = registry.forRoute(req.routeOptions.url);
+    if (module) started.require(module);
   });
   app.setErrorHandler((error, req, reply) => {
     if (error instanceof RulesUnavailable) reply.header("Cache-Control", "private, no-store");
@@ -230,27 +236,29 @@ export async function buildApp(options: AppOptions = {}) {
     return { token, user: publicUser(user), expiresAt };
   }
 
-  // Every player gets their one Triangle Agency card when they sign in. A platform GM may also
-  // have one, but only asks for it (GET /characters/me creates it), so GMs who never play keep
-  // an empty card shelf of their own.
-  async function ensurePlayerCard(user: UserDoc) {
-    if (user.role !== "player" || !ta) return;
-    try {
-      await ta.ensureCard(publicUser(user));
-    } catch (err) {
-      app.log.error(
-        { errorType: err instanceof Error ? err.name : typeof err },
-        "TA could not provision a card during authentication",
-      );
+  // Modules that set up accounts (Triangle Agency gives every player a card) do it here, after
+  // registration and every sign-in. A module that is down catches up itself when it starts.
+  async function signedIn(user: UserDoc) {
+    for (const module of registry.modules) {
+      if (!module.signedIn || !started.ready(module)) continue;
+      try {
+        await module.signedIn(started.require(module), publicUser(user));
+      } catch (err) {
+        app.log.error(
+          { module: module.id, errorType: err instanceof Error ? err.name : typeof err },
+          "Rules module could not prepare the account during authentication",
+        );
+      }
     }
   }
 
-  app.get("/api/v1/protocol", async () => ({ data: protocolInfo }));
+  const protocol = protocolFor(registry.modules);
+  app.get("/api/v1/protocol", async () => ({ data: protocol }));
   app.get("/api/v1/health", async (_req, reply) => {
     await db.command({ ping: 1 });
     reply.header("Cache-Control", "no-store");
-    reply.header("X-Agency-TA-Ready", String(ready.ta));
-    reply.header("X-Agency-CoC7-Ready", String(ready.coc7));
+    for (const module of registry.modules)
+      reply.header(registry.readyHeader(module), String(started.ready(module)));
     return { data: { status: "ok", database: "mongodb", apiVersion: "v1" } };
   });
   await registerQuotes(app, db);
@@ -269,7 +277,7 @@ export async function buildApp(options: AppOptions = {}) {
         createdAt: new Date(),
       };
       await users.insertOne(user);
-      await ensurePlayerCard(user);
+      await signedIn(user);
       return reply.code(201).send({ data: await sessionFor(user) });
     },
   );
@@ -285,7 +293,7 @@ export async function buildApp(options: AppOptions = {}) {
       );
       if (!user || !valid || (body.role && body.role !== user.role))
         throw new ApiError(401, "INVALID_CREDENTIALS", "邮箱、密码或登录入口不匹配。");
-      await ensurePlayerCard(user);
+      await signedIn(user);
       return { data: await sessionFor(user) };
     },
   );
@@ -295,10 +303,12 @@ export async function buildApp(options: AppOptions = {}) {
   await registerAnnouncements(app, db, notificationOutbox, notify);
   const dice = await createDiceService(db, {
     // A dice route touching a module that did not initialize answers like that module's routes.
-    unavailable: (module) =>
-      rulesModules.includes(module as RulesModule)
-        ? new RulesUnavailable(module as RulesModule)
-        : new Error(`Unknown rules module ${module} used the dice service.`),
+    unavailable: (id) => {
+      const module = registry.get(id);
+      return module
+        ? new RulesUnavailable(module)
+        : new Error(`Unknown rules module ${id} used the dice service.`);
+    },
     log: (err, message) => app.log.error({ err }, message),
   });
   registerDiceRoutes(app, dice);
@@ -313,39 +323,49 @@ export async function buildApp(options: AppOptions = {}) {
     data: {
       ...req.user,
       grants: await grants.views(await grants.effective(req.user.id)),
-      canLaunch: await grants.launchModules(req.user, rulesModules),
+      canLaunch: await grants.launchModules(
+        req.user,
+        registry.modules.map((m) => m.id),
+      ),
     },
   }));
-  const [ta, coc7] = await Promise.all([
-    initializeRules(app, "ta", async () => {
-      const { registerTriangle } = await import("./triangle.js");
-      return registerTriangle(app, db, io, {
-        dice,
-        tables,
-        grants,
-        archiveData: options.archiveData,
-        mail: createMailQueries(db),
-        announcement: createAnnouncementQueries(db),
-      });
-    }),
-    initializeRules(app, "coc7", async () => {
-      const [{ registerCoc7 }, { createCoc7Queries }] = await Promise.all([
-        import("./coc7/api.js"),
-        import("./coc7/queries.js"),
-      ]);
-      const queries = createCoc7Queries(db);
-      await registerCoc7(app, db, queries, { dice, tables, grants });
-      return queries;
-    }),
-  ]);
-  const rules = { ta, coc7 };
-  const ready = { ta: !!ta, coc7: !!coc7 };
-  for (const module of rulesModules) if (ready[module]) dice.markReady(module);
+  const mail = createMailQueries(db);
+  const announcements = createAnnouncementQueries(db);
+  // Every module starts at once. Its context fills in what its manifest declares.
+  const contextFor = (module: AnyModule): ModuleContext => ({
+    module,
+    app,
+    db,
+    io,
+    options,
+    dice: {
+      registerModule: (adapter) =>
+        dice.registerModule({ ...adapter, id: module.id, freeRolls: module.dice.freeRolls }),
+    },
+    tables: {
+      ...tables,
+      registerModule: (adapter) =>
+        tables.registerModule({
+          ...adapter,
+          id: module.id,
+          openHosting: module.tables.openHosting,
+        }),
+    },
+    grants,
+    mail,
+    announcements,
+  });
+  await Promise.all(
+    registry.modules.map((module) =>
+      started.start(app, module, () => module.register(contextFor(module))),
+    ),
+  );
+  for (const module of registry.modules) if (started.ready(module)) dice.markReady(module.id);
   await grants.reconcile((err, message) => app.log.error({ err }, message));
-  registerUnavailableRoutes(app, openapi, ready);
+  registerUnavailableRoutes(app, openapi, registry, started.ready);
   registerOffline(app, {
-    ta: () => requireRules("ta", ta),
-    coc7: () => requireRules("coc7", coc7),
+    registry,
+    instance: (module) => started.require(module),
     sessionExpiry: async (sessionId) =>
       (await sessions.findOne({ _id: sessionId }, { projection: { expiresAt: 1 } }))?.expiresAt,
   });
@@ -374,6 +394,21 @@ export async function buildApp(options: AppOptions = {}) {
       next(new Error("UNAUTHENTICATED"));
     }
   });
+  // Socket.IO rooms come from the modules that serve them (today Triangle Agency's mission
+  // rooms): the first that admits the user decides; otherwise the first refusal answers.
+  const roomModules = registry.modules.filter((m) => m.realtime);
+  async function joinableRoom(roomId: string, user: AuthUser) {
+    let refusal: unknown;
+    for (const module of roomModules) {
+      try {
+        await module.realtime!.roomAccess(started.require(module), roomId, user);
+        return;
+      } catch (error) {
+        refusal ??= error;
+      }
+    }
+    throw refusal ?? new Error("No rules module serves rooms");
+  }
   io.on("connection", (socket) => {
     void socket.join(userRoom(socket.data.user.id));
     socket.on("room:join", async (payload: unknown, ack?: unknown) => {
@@ -385,7 +420,7 @@ export async function buildApp(options: AppOptions = {}) {
           expiresAt: { $gt: new Date() },
         });
         if (!session) throw new ApiError(401, "SESSION_EXPIRED", "登录已失效。");
-        await requireRules("ta", ta).roomAccess(roomId, socket.data.user);
+        await joinableRoom(roomId, socket.data.user);
         await socket.join(`room:${roomId}`);
         respond({ ok: true });
       } catch (error) {

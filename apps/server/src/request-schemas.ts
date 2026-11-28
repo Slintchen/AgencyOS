@@ -1,15 +1,29 @@
-// Compose the shared and module-specific validators for the OpenAPI generator.
+// Request body validators for the contract generator: the platform's own and each module's.
+import type { ZodType } from "zod";
 import { loginSchema, registerSchema } from "./platform/accounts.js";
-import { cocRequestSchemas } from "./coc7/request-schemas.js";
-import { triangleRequestSchemas } from "./triangle-request-schemas.js";
 import { diceRequestSchemas } from "./platform/dice/index.js";
 import { grantRequestSchemas } from "./platform/grants.js";
+import { bundledModules } from "./modules.js";
+import type { ModuleContract } from "./sdk/index.js";
 
-export const requestSchemas = {
+const platformRequestSchemas: Record<string, ZodType> = {
   "POST /auth/register": registerSchema,
   "POST /auth/login": loginSchema,
   ...diceRequestSchemas,
   ...grantRequestSchemas,
-  ...triangleRequestSchemas,
-  ...cocRequestSchemas,
 };
+
+/** The platform's validators and those the given module contracts declare. */
+export function requestSchemasOf(contracts: readonly ModuleContract[]): Record<string, ZodType> {
+  const schemas = { ...platformRequestSchemas };
+  for (const contract of contracts)
+    for (const [key, schema] of Object.entries(contract.requestSchemas ?? {})) {
+      if (Object.hasOwn(schemas, key)) throw new Error("Request schema declared twice: " + key);
+      schemas[key] = schema;
+    }
+  return schemas;
+}
+
+export const requestSchemas = requestSchemasOf(
+  await Promise.all(bundledModules.map(async (m) => (await m.contract?.()) ?? {})),
+);

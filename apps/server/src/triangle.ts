@@ -36,9 +36,9 @@ import {
   type PendingRollAdjustment,
   detectImage,
 } from "./domain.js";
-import type { DiceService } from "./platform/dice/index.js";
 import { isPlatformGm } from "./platform/accounts.js";
-import type { TableAccess, TableProjection, TableService, TableStatus } from "./platform/tables.js";
+import type { TableAccess, TableProjection, TableStatus } from "./platform/tables.js";
+import type { ModuleContext } from "./sdk/index.js";
 import type { GrantService } from "./platform/grants.js";
 
 type MediaDoc = {
@@ -52,8 +52,8 @@ type MediaDoc = {
   createdAt: Date;
 };
 type TriangleOptions = {
-  dice: DiceService;
-  tables: TableService;
+  dice: ModuleContext["dice"];
+  tables: ModuleContext["tables"];
   grants: GrantService;
   archiveData?: ArchiveData;
   mail: ReturnType<typeof createMailQueries>;
@@ -107,10 +107,8 @@ export async function registerTriangle(
   });
   const syncTable = (m: MissionDoc) => tables.sync(projection(m));
   const accessTo = (user: AuthUser, m: MissionDoc) => tables.access(user, projection(m));
+  // Whether the mode of open hosting applies is declared in the manifest (triangle-module.ts).
   tables.registerModule({
-    id: "ta",
-    // Missions are started by platform GMs and grant holders only, also under open hosting.
-    openHosting: false,
     async load(id) {
       const mission = await missions.findOne({ _id: id });
       return mission ? projection(mission) : null;
@@ -139,8 +137,6 @@ export async function registerTriangle(
   });
   // Standard rolls are rules checks made here on the server; the rules allow no free rolls.
   const dice = options.dice.registerModule({
-    id: "ta",
-    freeRolls: false,
     async table(tableId, user) {
       const mission = await missions.findOne(
         { _id: tableId },
