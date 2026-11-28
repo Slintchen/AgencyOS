@@ -1,29 +1,25 @@
-export const protocolInfo = {
+import { bundledModules } from "./modules.js";
+import { offlineModules } from "./offline.js";
+import type { AnyModule } from "./sdk/index.js";
+
+// Capabilities of the platform itself; each module adds its own from its manifest. Offline
+// snapshots are offered only while a module provides one.
+const platformCapabilities = (modules: readonly AnyModule[]) => [
+  "public-client-parity",
+  ...(offlineModules(modules).length ? ["offline.snapshot-v1"] : []),
+  "notifications.feed-v1",
+  "dice.v1",
+  "grants.v1",
+];
+
+/** `GET /protocol` for a server running `modules`. */
+export const protocolFor = (modules: readonly AnyModule[]) => ({
   apiVersion: "v1",
   contractVersion: "1.7.0",
   minimumClientContract: "1.0.0",
-  capabilities: [
-    "coc7.custom-dice",
-    "coc7.luck",
-    "coc7.retract",
-    "coc7.combat-v1",
-    "coc7.npc-speech",
-    "triangle-agency",
-    "coc7",
-    "coc7.custom-weapons",
-    "coc7.whispers",
-    "coc7.music",
-    "triangle.socketio-v4",
-    "public-client-parity",
-    "offline.snapshot-v1",
-    "coc7.xlsx-multi-template",
-    "coc7.import-manual-fill",
-    "notifications.feed-v1",
-    "coc7.portrait-v1",
-    "dice.v1",
-    "grants.v1",
-    "coc7.private-scenarios",
-  ],
+  capabilities: [...platformCapabilities(modules), ...modules.flatMap((m) => m.capabilities)],
   socketIo: { path: "/socket.io", protocolVersion: 5, engineIoVersion: 4 },
   deprecationPolicy: "docs/api-compatibility.md",
-};
+});
+
+export const protocolInfo = protocolFor(bundledModules);

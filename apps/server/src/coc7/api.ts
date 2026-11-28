@@ -5,10 +5,10 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
 import { detectImage } from "../platform/media.js";
-import type { DiceRollDoc, DiceService, ModuleDice } from "../platform/dice/index.js";
+import type { DiceRollDoc, ModuleDice } from "../platform/dice/index.js";
 import { hashPassword, isPlatformGm, verifyPassword } from "../platform/accounts.js";
-import type { TableAccess, TableProjection, TableService } from "../platform/tables.js";
-import type { GrantService } from "../platform/grants.js";
+import type { TableAccess, TableProjection } from "../platform/tables.js";
+import type { ModuleContext } from "../sdk/index.js";
 import { isKeeper } from "./hosts.js";
 import {
   statKeys,
@@ -203,7 +203,7 @@ export async function registerCoc7(
   app: FastifyInstance,
   db: Db,
   queries: ReturnType<typeof createCoc7Queries>,
-  platform: { dice: DiceService; tables: TableService; grants: GrantService },
+  platform: Pick<ModuleContext, "dice" | "tables" | "grants">,
 ) {
   const { dice: diceService, tables, grants } = platform;
   app.addHook("onSend", async (req, reply, payload) => {
@@ -234,10 +234,8 @@ export async function registerCoc7(
   const syncTable = (s: Scenario) => tables.sync(projection(s));
   /** The keeper, players, and platform GMs as observers; see TableAccess. */
   const seat = (s: Scenario, req: FastifyRequest) => tables.access(req.user, projection(s));
+  // Whether the mode of open hosting applies is declared in the manifest (module.ts).
   tables.registerModule({
-    id: "coc7",
-    // Under open hosting every user may start scenarios; each keeps only their own.
-    openHosting: true,
     async load(tableId) {
       const s = await scenarios.findOne({ _id: tableId });
       return s ? projection(s) : null;
@@ -302,8 +300,6 @@ export async function registerCoc7(
     }
   };
   const dice: ModuleDice = diceService.registerModule({
-    id: "coc7",
-    freeRolls: true,
     async table(tableId, user) {
       const s = await scenarios.findOne(
         { _id: tableId },
