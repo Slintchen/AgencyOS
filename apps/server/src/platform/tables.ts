@@ -79,13 +79,23 @@ export type TransferResult = "moved" | "played" | "ended" | "missing";
 
 export type TableService = Awaited<ReturnType<typeof createTableService>>;
 
-export async function createTableService(db: Db) {
+export async function createTableService(
+  db: Db,
+  options: {
+    /**
+     * Whether a module is running. A module that registered but is not running (it failed to
+     * start) is treated like one that is not installed: its last records stand in for it.
+     */
+    ready?: (module: string) => boolean;
+  } = {},
+) {
   const tables = db.collection<TableDoc>("tables");
   await Promise.all([
     tables.createIndex({ module: 1, status: 1 }),
     tables.createIndex({ hostIds: 1, status: 1 }),
   ]);
   const modules = new Map<string, TableModuleOptions>();
+  const running = (id: string) => ((options.ready?.(id) ?? true) ? modules.get(id) : undefined);
 
   // A table's status only moves forward (recruiting, active, settling, ended), so a sync that
   // carries an older view, written after a newer one, never brings an ended table back. The
@@ -135,6 +145,7 @@ export async function createTableService(db: Db) {
     const record = await tables.findOne({ _id: tableId });
     if (record) return record;
     for (const module of modules.values()) {
+      if (!running(module.id)) continue;
       const projection = await module.load(tableId);
       if (projection) return sync(projection);
     }
@@ -178,7 +189,8 @@ export async function createTableService(db: Db) {
     registerModule(options: TableModuleOptions) {
       modules.set(options.id, options);
     },
-    module: (id: string) => modules.get(id),
+    /** The module's adapter while the module is running. */
+    module: running,
     sync,
     get,
     access,
@@ -186,13 +198,13 @@ export async function createTableService(db: Db) {
     /** Hosts as the table's module has them now; the record only while the module is down. */
     async isHost(user: AuthUser, tableId: string) {
       const record = await get(tableId);
-      const module = record && modules.get(record.module);
+      const module = record && running(record.module);
       const current = module ? await module.load(tableId) : record;
       return current?.hostIds.includes(user.id) ?? false;
     },
     /** Re-reads the module's document and refreshes the record, then returns the record. */
     async refresh(module: string, tableId: string) {
-      const projection = await modules.get(module)?.load(tableId);
+      const projection = await running(module)?.load(tableId);
       return projection ? sync(projection) : null;
     },
     collection: tables,

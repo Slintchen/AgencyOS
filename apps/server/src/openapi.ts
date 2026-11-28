@@ -1,4 +1,4 @@
-import { completeContract } from "./contract.js";
+import { completeContract, contractFor, operationOf } from "./contract.js";
 import { z } from "zod";
 import { sendMailSchema } from "./mail.js";
 import { announcementSchema } from "./announcements.js";
@@ -28,21 +28,13 @@ import {
   int,
   nullable,
   obj,
-  ownsPath,
   ref,
   str,
   type AnyModule,
-  type ModuleContract,
   type RouteContract,
   type Schema,
 } from "./sdk/index.js";
 
-const jsonSchema = (schema: z.ZodType) =>
-  z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
-const body = (schema: z.ZodType) => ({
-  required: true,
-  content: { "application/json": { schema: jsonSchema(schema) } },
-});
 const page = (items: Schema, extra: Record<string, Schema> = {}) =>
   obj({ items: arr(items), total: int, offset: int, limit: int, ...extra }, ["items"]);
 const imageBytes = {
@@ -1051,118 +1043,83 @@ const entries: RouteContract[] = [
     response: ref("Document"),
   },
 ];
-/**
- * The public contract for a server running `modules`: the operations above, plus each module's
- * own routes and response schemas. A module's routes must lie under its route prefixes.
- */
-export async function buildContract(modules: readonly AnyModule[]) {
-  const contracts: ModuleContract[] = await Promise.all(
-    modules.map(async (m) => (await m.contract?.()) ?? {}),
-  );
-  const routes = new Map<string, RouteContract>();
-  const declare = (route: RouteContract) => {
-    const key = route.method.toUpperCase() + " " + route.path;
-    if (routes.has(key)) throw new Error("Operation declared twice: " + key);
-    routes.set(key, route);
-  };
-  entries.forEach(declare);
-  const schemas = responseSchemasFor(offlineModules(modules));
-  modules.forEach((m, i) => {
-    for (const route of contracts[i].routes ?? []) {
-      if (!ownsPath(m, route.path))
-        throw new Error(`Module ${m.id} declares ${route.path} outside its route prefixes`);
-      declare(route);
-    }
-    for (const [name, schema] of Object.entries(contracts[i].schemas ?? {})) {
-      if (Object.hasOwn(schemas, name))
-        throw new Error(`Module ${m.id} redeclares the response schema ${name}`);
-      schemas[name] = schema;
-    }
-  });
-  const paths: Record<string, Record<string, unknown>> = {};
-  for (const entry of routes.values()) {
-    const parameters = [...entry.path.matchAll(/\{(\w+)\}/g)].map((match) => ({
-      name: match[1],
-      in: "path",
-      required: true,
-      schema: { type: "string" },
-    }));
-    const operation: Record<string, unknown> = {
-      summary: entry.summary,
-      description: entry.description,
-      security: entry.public ? [] : [{ bearerAuth: [] }],
-      parameters: [...parameters, ...(entry.parameters ?? [])],
-      responses: {},
-    };
-    if (entry.schema) operation.requestBody = body(entry.schema);
-    if (entry.requestBody) operation.requestBody = entry.requestBody;
-    (paths[entry.path] ??= {})[entry.method] = operation;
-  }
-  return completeContract(
-    {
-      openapi: "3.1.0",
-      info: {
-        title: "三角机构 AgencyOS API",
-        version: "0.1.0",
-        description:
-          "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。",
-      },
-      servers: [{ url: "/api/v1" }],
-      components: {
-        securitySchemes: {
-          bearerAuth: {
-            type: "http",
-            scheme: "bearer",
-            description: "登录取得的 opaque token，仅哈希存于数据库。",
-          },
+// The bundled modules' contracts add only request schemas so far; their operations are listed
+// above. Other modules' operations are added by contractFor.
+const contracts = await Promise.all(bundledModules.map(async (m) => (await m.contract?.()) ?? {}));
+const routes = new Map<string, RouteContract>();
+for (const route of entries) {
+  const key = route.method.toUpperCase() + " " + route.path;
+  if (routes.has(key)) throw new Error("Operation declared twice: " + key);
+  routes.set(key, route);
+}
+const paths: Record<string, Record<string, unknown>> = {};
+for (const route of entries) (paths[route.path] ??= {})[route.method] = operationOf(route);
+
+/** The published contract: the platform's and the bundled modules' operations. */
+export const openapi = completeContract(
+  {
+    openapi: "3.1.0",
+    info: {
+      title: "三角机构 AgencyOS API",
+      version: "0.1.0",
+      description:
+        "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。",
+    },
+    servers: [{ url: "/api/v1" }],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          description: "登录取得的 opaque token，仅哈希存于数据库。",
         },
-        schemas: {
-          SuccessEnvelope: { type: "object", required: ["data"], properties: { data: {} } },
-          ErrorEnvelope: {
-            type: "object",
-            required: ["error"],
-            properties: {
-              error: {
-                type: "object",
-                required: ["code", "message"],
-                properties: {
-                  code: { type: "string" },
-                  message: { type: "string" },
-                  details: { type: "array", items: { type: "object" } },
-                },
+      },
+      schemas: {
+        SuccessEnvelope: { type: "object", required: ["data"], properties: { data: {} } },
+        ErrorEnvelope: {
+          type: "object",
+          required: ["error"],
+          properties: {
+            error: {
+              type: "object",
+              required: ["code", "message"],
+              properties: {
+                code: { type: "string" },
+                message: { type: "string" },
+                details: { type: "array", items: { type: "object" } },
               },
             },
           },
         },
-        responses: {
-          Error: {
-            description: "请求、认证、权限或状态冲突错误",
-            content: {
-              "application/json": { schema: { $ref: "#/components/schemas/ErrorEnvelope" } },
-            },
+      },
+      responses: {
+        Error: {
+          description: "请求、认证、权限或状态冲突错误",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ErrorEnvelope" } },
           },
         },
       },
-      paths,
-      "x-socket-io": {
-        path: "/socket.io",
-        authentication: "auth: { token }",
-        clientEvents: { "room:join": "{roomId}, ack -> {ok,error?}", "room:leave": "{roomId}" },
-        serverEvents: {
-          "message:created": "Message",
-          "message:updated": "Message with committed QA adjustments",
-          "mission:updated": "Mission; no GM notes or personal reports",
-          "notification:created": "Notification; only to the recipient's own connections",
-        },
+    },
+    paths,
+    "x-socket-io": {
+      path: "/socket.io",
+      authentication: "auth: { token }",
+      clientEvents: { "room:join": "{roomId}, ack -> {ok,error?}", "room:leave": "{roomId}" },
+      serverEvents: {
+        "message:created": "Message",
+        "message:updated": "Message with committed QA adjustments",
+        "mission:updated": "Mission; no GM notes or personal reports",
+        "notification:created": "Notification; only to the recipient's own connections",
       },
     },
-    {
-      routes,
-      requestSchemas: requestSchemasOf(contracts),
-      schemas,
-      offlineModules: offlineModules(modules),
-    },
-  );
-}
-
-export const openapi = await buildContract(bundledModules);
+  },
+  {
+    routes,
+    requestSchemas: requestSchemasOf(contracts),
+    schemas: responseSchemasFor(offlineModules(bundledModules)),
+    offlineModules: offlineModules(bundledModules),
+  },
+);
+/** The contract for a server running `modules` instead of the bundled ones. */
+export const buildContract = (modules: readonly AnyModule[]) => contractFor(openapi, modules);

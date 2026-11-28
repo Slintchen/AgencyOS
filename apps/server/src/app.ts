@@ -1,6 +1,6 @@
 import { protocolFor } from "./protocol.js";
 import { registerOffline } from "./offline.js";
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
@@ -36,6 +36,7 @@ import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js"
 import { createTableService } from "./platform/tables.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
 import { bundledModules } from "./modules.js";
+import { contractFor } from "./contract.js";
 import { createModuleRegistry, type AnyModule, type ModuleContext } from "./sdk/index.js";
 
 declare module "fastify" {
@@ -64,20 +65,27 @@ export interface AppOptions {
 
 export async function buildApp(options: AppOptions = {}) {
   const registry = createModuleRegistry(options.modules ?? bundledModules);
-  const started = startedModules();
-  // The build verifies the published contract, which covers the bundled modules; serving it
-  // loads no module. Only a server running other modules generates its contract at startup.
+  // The build verifies the published contract, made for the bundled modules. A server running
+  // exactly those serves it as it is; any other server drops what its missing bundled modules
+  // serve and adds what its other modules declare. Neither loads module code or rules data.
   const published: PublishedContract = JSON.parse(
     await readFile(new URL("../../../contracts/openapi-v1.json", import.meta.url), "utf8"),
   );
-  const openapi: PublishedContract = registry.modules.every((m) => bundledModules.includes(m))
-    ? published
-    : await (await import("./openapi.js")).buildContract(registry.modules);
+  const openapi: PublishedContract =
+    registry.modules.length === bundledModules.length &&
+    registry.modules.every((m, i) => m === bundledModules[i])
+      ? published
+      : await contractFor(published, registry.modules);
   const app = Fastify({
     logger: options.logger ?? true,
     bodyLimit: 128 * 1024,
     trustProxy: proxyTrust(process.env.TRUST_PROXY),
   });
+  const started = startedModules(app);
+  const ready = (id: string) => {
+    const module = registry.get(id);
+    return !!module && started.ready(module);
+  };
   if (process.env.AGENCY_VALIDATE_CONTRACT === "1" && process.env.NODE_ENV !== "production")
     (await import("./contract-validator.js")).registerContractValidator(app, openapi);
   const client = new MongoClient(
@@ -168,20 +176,29 @@ export async function buildApp(options: AppOptions = {}) {
     if (!user) throw new ApiError(401, "UNAUTHENTICATED", "员工档案不存在。");
     return { user: publicUser(user), session };
   }
-  const publicRoutes = new Set([
-    "/api/v1/health",
-    "/api/v1/protocol",
-    "/api/v1/openapi.json",
-    "/api/v1/catalog",
-    "/api/v1/auth/register",
-    "/api/v1/auth/login",
-    "/api/v1/auth/quotes",
-    "/api/v1/auth/quotes/random",
-    ...registry.modules.flatMap((m) => m.publicRoutes ?? []),
-  ]);
+  // Operations served without sign-in, by method and route, exactly as the contract declares
+  // them (`security: []`). HEAD is answered by the GET route. A request no route serves is
+  // answered 404 without sign-in where its path is public for some method, 401 otherwise.
+  const publicOperations = new Set<string>();
+  const publicPaths: RegExp[] = [];
+  for (const [path, operations] of Object.entries(openapi.paths)) {
+    const open = Object.entries(operations).filter(
+      ([, op]) => (op as { security?: unknown[] }).security?.length === 0,
+    );
+    if (!open.length) continue;
+    const route = "/api/v1" + path.replace(/\{([^}]+)\}/g, ":$1");
+    for (const [method] of open) publicOperations.add(method.toUpperCase() + " " + route);
+    const pattern = ("/api/v1" + path).replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+    publicPaths.push(new RegExp("^" + pattern.replace(/\{[^}]+\}/g, "[^/]+") + "$"));
+  }
+  const isPublic = (req: FastifyRequest) => {
+    const route = req.routeOptions.url;
+    if (route === undefined) return publicPaths.some((p) => p.test(req.url.split("?")[0]));
+    return publicOperations.has((req.method === "HEAD" ? "GET" : req.method) + " " + route);
+  };
   app.addHook("onRequest", async (req) => {
     if (req.method === "OPTIONS") return;
-    if (!publicRoutes.has(req.url.split("?")[0])) {
+    if (!isPublic(req)) {
       const match = req.headers.authorization?.match(/^Bearer (\S+)$/);
       const auth = await authenticate(match?.[1]);
       req.user = auth.user;
@@ -309,10 +326,11 @@ export async function buildApp(options: AppOptions = {}) {
         ? new RulesUnavailable(module)
         : new Error(`Unknown rules module ${id} used the dice service.`);
     },
+    ready,
     log: (err, message) => app.log.error({ err }, message),
   });
   registerDiceRoutes(app, dice);
-  const tables = await createTableService(db);
+  const tables = await createTableService(db, { ready });
   const grants = await createGrantService(db, tables, {
     openHosting:
       options.openHosting ?? ["1", "true"].includes((process.env.OPEN_HOSTING ?? "").toLowerCase()),
@@ -331,10 +349,11 @@ export async function buildApp(options: AppOptions = {}) {
   }));
   const mail = createMailQueries(db);
   const announcements = createAnnouncementQueries(db);
-  // Every module starts at once. Its context fills in what its manifest declares.
+  // Every module starts at once. Its context fills in what its manifest declares; the dice and
+  // table services serve a module only while it is ready.
   const contextFor = (module: AnyModule): ModuleContext => ({
     module,
-    app,
+    app: started.appFor(module),
     db,
     io,
     options,
@@ -355,12 +374,7 @@ export async function buildApp(options: AppOptions = {}) {
     mail,
     announcements,
   });
-  await Promise.all(
-    registry.modules.map((module) =>
-      started.start(app, module, () => module.register(contextFor(module))),
-    ),
-  );
-  for (const module of registry.modules) if (started.ready(module)) dice.markReady(module.id);
+  await started.start(registry.modules, (module) => module.register(contextFor(module)));
   await grants.reconcile((err, message) => app.log.error({ err }, message));
   registerUnavailableRoutes(app, openapi, registry, started.ready);
   registerOffline(app, {

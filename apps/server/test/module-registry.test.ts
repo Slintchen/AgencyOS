@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { z } from "zod";
 import { buildApp } from "../src/app.js";
+import { coc7Module } from "../src/coc7/module.js";
 import { bundledModules } from "../src/modules.js";
 import { buildContract, openapi } from "../src/openapi.js";
 import { protocolInfo } from "../src/protocol.js";
@@ -19,10 +24,13 @@ import {
 
 const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
 
-// A module that exists only in this test: a manifest and three routes, nothing in the platform
-// core. Its tables are in memory. `failAfterFirstRoute` makes it stop half way through starting.
+type Failure = "register" | "plugin" | "onReady";
+
+// A module that exists only in this test: a manifest, a few routes (some in a plugin of its
+// own), an offline snapshot, nothing in the platform core. Its tables are in memory. `fail`
+// makes it stop in its register, in a nested plugin, or in an onReady hook.
 const tableSchema = z.object({ title: z.string().trim().min(1).max(40) }).strict();
-function sampleModule(options: { failAfterFirstRoute?: boolean } = {}) {
+function sampleModule(options: { fail?: Failure } = {}) {
   return defineModule({
     id: "sample",
     name: "样例模块",
@@ -37,6 +45,13 @@ function sampleModule(options: { failAfterFirstRoute?: boolean } = {}) {
       routes: [
         {
           path: "/sample/tables",
+          method: "get",
+          summary: "Sample: list all tables, signed in or not",
+          public: true,
+          response: arr(ref("SampleTable")),
+        },
+        {
+          path: "/sample/tables",
           method: "post",
           summary: "Sample: start a table hosted and played by the caller",
           response: ref("SampleTable"),
@@ -47,6 +62,12 @@ function sampleModule(options: { failAfterFirstRoute?: boolean } = {}) {
           method: "get",
           summary: "Sample: read a table",
           response: ref("SampleTable"),
+        },
+        {
+          path: "/sample/plugin",
+          method: "get",
+          summary: "Sample: served by a nested plugin",
+          response: str,
         },
         {
           path: "/sample/broken",
@@ -62,22 +83,11 @@ function sampleModule(options: { failAfterFirstRoute?: boolean } = {}) {
           "playerIds",
         ]),
       },
+      offline: [{ path: "/sample/tables", value: arr(ref("SampleTable")) }],
     }),
     async register(ctx) {
       const tables = new Map<string, { id: string; title: string; playerIds: string[] }>();
-      ctx.app.get("/api/v1/sample/tables/:id", async (req) => {
-        const table = tables.get((req.params as { id: string }).id);
-        if (!table) throw Object.assign(new Error("No such table"), { statusCode: 404 });
-        return { data: table };
-      });
-      if (options.failAfterFirstRoute) throw new Error("Fixture: sample module stops");
-      ctx.app.post("/api/v1/sample/tables", async (req, reply) => {
-        const body = tableSchema.parse(req.body);
-        const table = { id: randomUUID(), title: body.title, playerIds: [req.user.id] };
-        tables.set(table.id, table);
-        return reply.code(201).send({ data: table });
-      });
-      ctx.app.get("/api/v1/sample/broken", async () => ({ data: { id: 42 } }));
+      // Adapters first: a module that fails later must not stay visible through them.
       ctx.tables.registerModule({
         async load(id) {
           const table = tables.get(id);
@@ -103,18 +113,60 @@ function sampleModule(options: { failAfterFirstRoute?: boolean } = {}) {
           return { member: table.playerIds.includes(user.id), host: false, active: true };
         },
       });
+      ctx.app.get("/api/v1/sample/tables", async () => ({ data: [...tables.values()] }));
+      ctx.app.get("/api/v1/sample/tables/:id", async (req) => {
+        const table = tables.get((req.params as { id: string }).id);
+        if (!table) throw Object.assign(new Error("No such table"), { statusCode: 404 });
+        return { data: table };
+      });
+      if (options.fail === "register") throw new Error("Fixture: sample register stops");
+      // A fastify-plugin style plugin: its decorator must reach the app, as without the guard.
+      ctx.app.register(
+        Object.assign(async (app: typeof ctx.app) => void app.decorate("sampleFlag", true), {
+          [Symbol.for("skip-override")]: true,
+        }),
+      );
+      ctx.app.register(async (scope) => {
+        scope.post("/api/v1/sample/tables", async (req, reply) => {
+          const body = tableSchema.parse(req.body);
+          const table = { id: randomUUID(), title: body.title, playerIds: [req.user.id] };
+          tables.set(table.id, table);
+          return reply.code(201).send({ data: table });
+        });
+        scope.get("/api/v1/sample/broken", async () => ({ data: { id: 42 } }));
+        await scope.register(async (inner) => {
+          if (options.fail === "plugin") throw new Error("Fixture: sample plugin stops");
+          inner.get("/api/v1/sample/plugin", async () => ({ data: "from a plugin" }));
+        });
+      });
+      if (options.fail === "onReady")
+        ctx.app.addHook("onReady", async () => {
+          throw new Error("Fixture: sample onReady stops");
+        });
       return { tables };
+    },
+    async offline(sample, user) {
+      const mine = [...sample.tables.values()].filter((t) => t.playerIds.includes(user.id));
+      return [{ path: "/sample/tables", value: mine }];
     },
   });
 }
 
-async function start(modules: readonly AnyModule[], extra: { openHosting?: boolean } = {}) {
+async function start(
+  modules: readonly AnyModule[],
+  extra: { openHosting?: boolean; validate?: boolean } = {},
+) {
+  const validating = process.env.AGENCY_VALIDATE_CONTRACT;
+  if (extra.validate) process.env.AGENCY_VALIDATE_CONTRACT = "1";
   const ctx = await buildApp({
     mongoUri,
     dbName: "triangle_modules_" + randomUUID().replaceAll("-", ""),
     logger: false,
     modules,
-    ...extra,
+    openHosting: extra.openHosting,
+  }).finally(() => {
+    if (validating === undefined) delete process.env.AGENCY_VALIDATE_CONTRACT;
+    else process.env.AGENCY_VALIDATE_CONTRACT = validating;
   });
   const request = (method: string, path: string, token?: string, payload?: object) =>
     ctx.app.inject({
@@ -152,7 +204,6 @@ test("模块注册表拒绝冲突或不兼容的清单", () => {
     [{ routePrefixes: ["/coc7/sample"] }, /overlaps coc7/],
     [{ routePrefixes: ["/missions"] }, /overlaps ta/],
     [{ routePrefixes: [] }, /no route prefix/],
-    [{ publicRoutes: ["/api/v1/catalog"] }, /outside its prefixes/],
     [{ capabilities: ["dice.v1", "coc7"] }, /Capability coc7 is declared twice/],
     [{ sdk: "1.0.0" }, /needs SDK 1\.0\.0/],
     [{ sdk: "0.2.0" }, /needs SDK 0\.2\.0/],
@@ -161,13 +212,13 @@ test("模块注册表拒绝冲突或不兼容的清单", () => {
     assert.throws(() => createModuleRegistry([...bundledModules, { ...sample, ...change }]), error);
 });
 
-test("样例模块的契约只靠清单生成，不改动已发布的部分", async () => {
+test("契约按实际运行的模块生成：样例模块只靠清单加入，缺席的内置模块不再公布", async () => {
   const contract = await buildContract([...bundledModules, sampleModule()]);
-  // Everything published stays exactly as it is.
+  // Everything published stays as it is, except the snapshot lists that name modules.
   for (const [path, operations] of Object.entries(openapi.paths))
-    assert.deepEqual(contract.paths[path], operations, path);
+    if (path !== "/offline/snapshot") assert.deepEqual(contract.paths[path], operations, path);
   for (const [name, schema] of Object.entries(openapi.components.schemas))
-    assert.deepEqual(contract.components.schemas[name], schema, name);
+    if (name !== "OfflineSnapshot") assert.deepEqual(contract.components.schemas[name], schema);
   // The module's operations go through the same rules as everyone else's.
   const create = contract.paths["/sample/tables"].post;
   assert.equal(create.operationId, "post_sample_tables");
@@ -179,52 +230,62 @@ test("样例模块的契约只靠清单生成，不改动已发布的部分", as
   for (const code of ["400", "401", "404", "429", "503"]) assert.ok(create.responses[code], code);
   assert.deepEqual(create.requestBody.content["application/json"].schema.required, ["title"]);
   assert.deepEqual(create.security, [{ bearerAuth: [] }]);
+  assert.deepEqual(contract.paths["/sample/tables"].get.security, []);
   assert.deepEqual(contract.paths["/sample/tables/{id}"].get.parameters[0].name, "id");
   assert.ok(contract.components.schemas.SampleTable);
-  // The snapshot route only lists modules that offer one.
+  // Its offline snapshot is part of the contract like the bundled ones.
+  const snapshot = contract.components.schemas.OfflineSnapshot.properties;
+  const published = openapi.components.schemas.OfflineSnapshot.properties;
+  assert.deepEqual(snapshot.module.enum, ["ta", "coc7", "sample"]);
   assert.deepEqual(contract.paths["/offline/snapshot"].get.parameters[0].schema.enum, [
     "ta",
     "coc7",
+    "sample",
   ]);
+  const resource = snapshot.resources.items.properties;
+  assert.deepEqual(resource.path.enum, [
+    ...published.resources.items.properties.path.enum,
+    "/sample/tables",
+  ]);
+  assert.deepEqual(resource.value.anyOf.at(-1), arr(ref("SampleTable")));
 
-  const broken = async (change: (m: AnyModule) => AnyModule, error: RegExp) => {
-    const base = sampleModule();
-    await assert.rejects(buildContract([...bundledModules, change(base)]), error);
-  };
-  const withRoutes = (m: AnyModule, routes: unknown[]) => ({
-    ...m,
-    contract: async () => ({ routes: routes as never }),
-  });
-  await broken(
-    (m) => withRoutes(m, [{ path: "/coc7/sample", method: "get", summary: "x", response: str }]),
-    /outside its route prefixes/,
+  // A server without Triangle Agency publishes none of its operations or snapshot resources.
+  const coc7Only = await buildContract([coc7Module]);
+  for (const path of ["/catalog", "/missions", "/rooms/{id}", "/media", "/characters/me"])
+    assert.equal(coc7Only.paths[path], undefined, path);
+  for (const path of ["/coc7/catalog", "/auth/login", "/dice/rolls", "/grants"])
+    assert.ok(coc7Only.paths[path], path);
+  assert.deepEqual(coc7Only.components.schemas.OfflineSnapshot.properties.module.enum, ["coc7"]);
+  assert.deepEqual(
+    coc7Only.components.schemas.OfflineSnapshot.properties.resources.items.properties.path.enum,
+    ["/coc7/catalog", "/coc7/characters", "/coc7/scenarios"],
   );
-  await broken(
-    (m) => withRoutes(m, [{ path: "/sample/none", method: "get", summary: "x" }]),
-    /Missing response contract GET \/sample\/none/,
+
+  const refused = async (contractOf: () => Promise<object>, error: RegExp, change = {}) =>
+    assert.rejects(
+      buildContract([...bundledModules, { ...sampleModule(), ...change, contract: contractOf }]),
+      error,
+    );
+  const route = (p: string, extra = {}) => ({ path: p, method: "get", summary: "x", ...extra });
+  await refused(async () => ({ routes: [route("/coc7/sample", { response: str })] }), /outside/);
+  await refused(async () => ({ routes: [route("/sample/none")] }), /Missing response contract/);
+  await refused(async () => ({ schemas: { Mission: str } }), /redeclares the response schema/);
+  await refused(
+    async () => ({ requestSchemas: { "POST /auth/login": z.object({}) } }),
+    /request schema for POST \/auth\/login, which it does not declare/,
   );
-  await broken(
-    (m) => ({ ...m, contract: async () => ({ schemas: { Mission: str } }) }),
-    /redeclares the response schema Mission/,
-  );
-  await broken(
-    (m) => ({
-      ...m,
-      contract: async () => ({ requestSchemas: { "POST /auth/login": z.object({}) } }),
-    }),
-    /Request schema declared twice: POST \/auth\/login/,
+  await refused(async () => ({}), /offers an offline snapshot but declares no resources/);
+  await refused(
+    async () => ({ offline: [{ path: "/catalog", value: str }] }),
+    /offline resource \/catalog it cannot serve/,
   );
 });
 
-test("样例模块挂上后受登录、就绪头、契约检查、限流分桶与平台掷骰约束", async (t) => {
-  const validating = process.env.AGENCY_VALIDATE_CONTRACT;
-  process.env.AGENCY_VALIDATE_CONTRACT = "1";
-  const app = await start([...bundledModules, sampleModule()], { openHosting: true }).finally(
-    () => {
-      if (validating === undefined) delete process.env.AGENCY_VALIDATE_CONTRACT;
-      else process.env.AGENCY_VALIDATE_CONTRACT = validating;
-    },
-  );
+test("样例模块挂上后受登录、就绪头、契约检查、限流分桶、离线快照与平台掷骰约束", async (t) => {
+  const app = await start([...bundledModules, sampleModule()], {
+    openHosting: true,
+    validate: true,
+  });
   t.after(() => app.close());
   const health = await app.request("GET", "/health");
   assert.equal(health.headers["x-agency-sample-ready"], "true");
@@ -234,9 +295,16 @@ test("样例模块挂上后受登录、就绪头、契约检查、限流分桶�
   assert.deepEqual(protocol.capabilities, [...protocolInfo.capabilities, "sample.v1"]);
   const served = (await app.request("GET", "/openapi.json")).json();
   assert.ok(served.paths["/sample/tables"].post);
+  // Its plugins ran inside the module's boundary and kept fastify-plugin's encapsulation rule.
+  assert.equal(app.app.hasDecorator("sampleFlag"), true);
 
-  const { token, user } = await app.register("sampler");
+  // One path, two rules, both taken from the contract: the list is public, creating is not.
+  assert.equal((await app.request("GET", "/sample/tables")).statusCode, 200);
   assert.equal((await app.request("POST", "/sample/tables", undefined, {})).statusCode, 401);
+  // A method the path does not serve is simply not found, as on every public path.
+  assert.equal((await app.request("DELETE", "/sample/tables")).statusCode, 404);
+  assert.equal((await app.request("HEAD", "/sample/tables")).statusCode, 200);
+  const { token, user } = await app.register("sampler");
   assert.equal(
     (await app.request("POST", "/sample/tables", token, { title: "" })).json().error.code,
     "VALIDATION_ERROR",
@@ -245,9 +313,14 @@ test("样例模块挂上后受登录、就绪头、契约检查、限流分桶�
   assert.equal(created.statusCode, 201, created.body);
   const table = created.json().data;
   assert.deepEqual(table.playerIds, [user.id]);
+  assert.equal((await app.request("GET", "/sample/plugin", token)).json().data, "from a plugin");
   // The contract check validates the module's answers like any other route's.
   const broken = await app.request("GET", "/sample/broken", token);
   assert.equal(broken.statusCode, 500, broken.body);
+  // Its snapshot passes the same check.
+  const snapshot = await app.request("GET", "/offline/snapshot?module=sample", token);
+  assert.equal(snapshot.statusCode, 200, snapshot.body);
+  assert.deepEqual(snapshot.json().data.resources, [{ path: "/sample/tables", value: [table] }]);
 
   // Its manifest flags reach the platform: open hosting lets a player start a sample table,
   // and free rolls are on, recorded by the platform dice service under the module's id.
@@ -276,34 +349,102 @@ test("样例模块挂上后受登录、就绪头、契约检查、限流分桶�
   assert.equal((await app.request("GET", "/sample/tables/" + table.id, token)).statusCode, 200);
 });
 
-test("样例模块启动失败时只有它返回 503，平台和其他模块照常服务", async (t) => {
-  const app = await start([...bundledModules, sampleModule({ failAfterFirstRoute: true })]);
-  t.after(() => app.close());
-  const health = await app.request("GET", "/health");
-  assert.equal(health.headers["x-agency-sample-ready"], "false");
-  assert.equal(health.headers["x-agency-coc7-ready"], "true");
-  const { token } = await app.register("waiting");
-  for (const [method, path] of [
-    ["GET", "/sample/tables/" + randomUUID()], // attached before the failure
-    ["POST", "/sample/tables"], // never attached: answered from the contract
-  ]) {
-    const res = await app.request(
-      method,
-      path,
-      token,
-      method === "POST" ? { title: "x" } : undefined,
+for (const fail of ["register", "plugin", "onReady"] as const)
+  test(`样例模块在 ${fail} 失败时只有它返回 503，平台和其他模块照常服务`, async (t) => {
+    const app = await start([...bundledModules, sampleModule({ fail })], { openHosting: true });
+    t.after(() => app.close());
+    await app.app.ready();
+    const health = await app.request("GET", "/health");
+    assert.equal(health.headers["x-agency-sample-ready"], "false");
+    assert.equal(health.headers["x-agency-ta-ready"], "true");
+    assert.equal(health.headers["x-agency-coc7-ready"], "true");
+    const { token } = await app.register("waiting");
+    for (const [method, path, signedIn] of [
+      ["GET", "/sample/tables", false], // public, attached before any failure point
+      ["GET", "/sample/tables/" + randomUUID(), true],
+      ["POST", "/sample/tables", true], // attached by its plugin unless register stopped first
+      ["GET", "/sample/plugin", true], // attached by the nested plugin unless it failed
+    ] as const) {
+      const body = method === "POST" ? { title: "x" } : undefined;
+      const res = await app.request(method, path, signedIn ? token : undefined, body);
+      assert.equal(res.statusCode, 503, `${method} ${path}: ${res.body}`);
+      assert.equal(res.json().error.code, "INTERNAL_ERROR");
+      assert.match(res.json().error.message, /样例模块暂不可用/);
+      assert.equal(res.headers["cache-control"], "private, no-store");
+    }
+    assert.equal((await app.request("GET", "/sample/tables/" + randomUUID())).statusCode, 401);
+    assert.equal((await app.request("GET", "/catalog")).statusCode, 200);
+    assert.equal((await app.request("GET", "/coc7/catalog", token)).statusCode, 200);
+    assert.equal(
+      (await app.request("GET", "/offline/snapshot?module=sample", token)).statusCode,
+      503,
     );
-    assert.equal(res.statusCode, 503, res.body);
-    assert.equal(res.json().error.code, "INTERNAL_ERROR");
-    assert.match(res.json().error.message, /样例模块暂不可用/);
-    assert.equal(res.headers["cache-control"], "private, no-store");
-  }
-  assert.equal((await app.request("GET", "/sample/tables/" + randomUUID())).statusCode, 401);
-  assert.equal((await app.request("GET", "/catalog")).statusCode, 200);
+    // Its table adapter was registered before it failed; the platform no longer offers it.
+    assert.deepEqual((await app.request("GET", "/auth/me", token)).json().data.canLaunch, ["coc7"]);
+  });
+
+test("只运行 CoC7 的实例不公布也不服务三角机构的接口", async (t) => {
+  const app = await start([coc7Module], { validate: true });
+  t.after(() => app.close());
+  const served = (await app.request("GET", "/openapi.json")).json();
+  assert.equal(served.paths["/catalog"], undefined);
+  assert.equal(served.paths["/missions"], undefined);
+  assert.ok(served.paths["/coc7/catalog"]);
+  const health = await app.request("GET", "/health");
+  assert.equal(health.headers["x-agency-ta-ready"], undefined);
+  assert.equal(health.headers["x-agency-coc7-ready"], "true");
+  const protocol = (await app.request("GET", "/protocol")).json().data;
+  assert.ok(!protocol.capabilities.includes("triangle-agency"));
+  assert.ok(protocol.capabilities.includes("coc7"));
+  // The catalog is no longer a public operation here, so it needs sign-in, then is not found.
+  assert.equal((await app.request("GET", "/catalog")).statusCode, 401);
+  const { token } = await app.register("investigator");
+  assert.equal((await app.request("GET", "/catalog", token)).statusCode, 404);
   assert.equal((await app.request("GET", "/coc7/catalog", token)).statusCode, 200);
   assert.equal(
-    (await app.request("GET", "/offline/snapshot?module=sample", token)).json().error.code,
+    (await app.request("GET", "/offline/snapshot?module=ta", token)).json().error.code,
     "VALIDATION_ERROR",
   );
-  assert.deepEqual((await app.request("GET", "/auth/me", token)).json().data.canLaunch, []);
+  const snapshot = await app.request("GET", "/offline/snapshot?module=coc7", token);
+  assert.equal(snapshot.statusCode, 200, snapshot.body);
+});
+
+test("服务端启动时不加载契约生成器、响应结构或任何规则模块的代码与资料", () => {
+  const src = fileURLToPath(new URL("../src/", import.meta.url));
+  const loaded = new Set<string>();
+  const queue = [path.join(src, "app.ts")];
+  while (queue.length) {
+    const file = queue.pop()!;
+    if (loaded.has(file)) continue;
+    loaded.add(file);
+    const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+    for (const statement of sf.statements) {
+      let specifier: ts.Expression | undefined;
+      if (ts.isImportDeclaration(statement)) {
+        const clause = statement.importClause;
+        const typeOnly =
+          clause?.isTypeOnly ||
+          (clause &&
+            !clause.name &&
+            clause.namedBindings &&
+            ts.isNamedImports(clause.namedBindings) &&
+            clause.namedBindings.elements.every((e) => e.isTypeOnly));
+        if (!typeOnly) specifier = statement.moduleSpecifier;
+      } else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
+        specifier = statement.moduleSpecifier;
+      if (specifier && ts.isStringLiteral(specifier) && specifier.text.startsWith("."))
+        queue.push(path.resolve(path.dirname(file), specifier.text.replace(/\.js$/, ".ts")));
+    }
+  }
+  const names = [...loaded].map((f) => path.relative(src, f).replaceAll("\\", "/"));
+  for (const file of [
+    "openapi.ts",
+    "response-schemas.ts",
+    "initial-abilities.ts",
+    "triangle.ts",
+    "coc7/api.ts",
+    "coc7/rules.ts",
+  ])
+    assert.ok(!names.includes(file), `app.ts loads ${file} at startup`);
+  assert.ok(names.includes("contract.ts") && names.includes("modules.ts"));
 });

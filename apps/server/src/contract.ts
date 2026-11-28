@@ -1,7 +1,29 @@
+// Turns declared routes into the public contract. Free of module code and rules data, so the
+// server can fit the published contract to the modules it runs without loading either.
 import type { ZodType } from "zod";
-import { ref, obj, str, bool, type RouteContract, type Schema } from "./sdk/index.js";
-import { protocolInfo } from "./protocol.js";
 import { z } from "zod";
+import { bundledModules } from "./modules.js";
+import { offlineModules } from "./offline.js";
+import { protocolInfo } from "./protocol.js";
+import {
+  bool,
+  obj,
+  ownsPath,
+  ref,
+  str,
+  type AnyModule,
+  type ModuleContract,
+  type RouteContract,
+  type Schema,
+} from "./sdk/index.js";
+const jsonBody = (schema: ZodType) => ({
+  required: true,
+  content: {
+    "application/json": {
+      schema: z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }),
+    },
+  },
+});
 const data = (schema: Schema) => ({
   description: "Successful response. Fields depend on authenticated viewer permissions.",
   content: { "application/json": { schema: obj({ data: schema }, ["data"]) } },
@@ -29,6 +51,82 @@ const platformRoutes: Record<string, Partial<RouteContract>> = {
     },
   },
 };
+
+/** A route's operation as declared, before `complete` adds what every operation gets. */
+export function operationOf(route: RouteContract) {
+  const parameters = [...route.path.matchAll(/\{(\w+)\}/g)].map((match) => ({
+    name: match[1],
+    in: "path",
+    required: true,
+    schema: { type: "string" },
+  }));
+  const operation: Record<string, unknown> = {
+    summary: route.summary,
+    description: route.description,
+    security: route.public ? [] : [{ bearerAuth: [] }],
+    parameters: [...parameters, ...(route.parameters ?? [])],
+    responses: {},
+  };
+  if (route.schema) operation.requestBody = jsonBody(route.schema);
+  if (route.requestBody) operation.requestBody = route.requestBody;
+  return operation;
+}
+
+/**
+ * Completes one operation from what its route declares: request body (`request` validates it,
+ * if any), operation id, retry advice, success and error responses, upload limits.
+ */
+function complete(
+  path: string,
+  method: string,
+  op: any,
+  route: Partial<RouteContract> | undefined,
+  request: ZodType | undefined,
+) {
+  const key = method.toUpperCase() + " " + path;
+  if (!route || !route.response === !route.rawResponse)
+    throw new Error("Missing response contract " + key);
+  if (request) op.requestBody = jsonBody(request);
+  op.operationId =
+    method +
+    "_" +
+    path
+      .replace(/[{}]/g, "")
+      .replace(/[^a-zA-Z0-9]+/g, "_")
+      .replace(/^_|_$/g, "");
+  op["x-request-idempotency"] = /operationId/.test(JSON.stringify(op.requestBody))
+    ? "operationId; replay identical body only"
+    : "No generic automatic retry; reconcile server state first";
+  if (!op.requestBody && ["post", "put", "patch"].includes(method)) op["x-request-body"] = "none";
+  const success = route.rawResponse ?? data(route.response!);
+  op.responses = Object.fromEntries((route.status ?? ["200"]).map((code) => [code, success]));
+  for (const code of ["400", "401", "403", "404", "409", "413", "415", "429", "500", "503"])
+    op.responses[code] = { $ref: "#/components/responses/Error" };
+  const max = route.upload;
+  if (max) {
+    op.requestBody = {
+      required: true,
+      content: {
+        "multipart/form-data": {
+          schema: obj(
+            {
+              file: {
+                type: "string",
+                format: "binary",
+                description: `Maximum ${max} bytes; file signature checked.`,
+              },
+            },
+            ["file"],
+          ),
+        },
+      },
+    };
+    op["x-max-file-bytes"] = max;
+    delete op["x-request-body"];
+  }
+  return op;
+}
+
 /**
  * Completes a contract document: every operation's request body, statuses and responses come
  * from what its route declares, and `offlineModules` are the modules offering a snapshot.
@@ -73,63 +171,17 @@ export function completeContract(
   document.paths["/openapi.json"] = {
     get: { summary: "Complete OpenAPI 3.1 contract", security: [], responses: {} },
   };
-  for (const [path, methods] of Object.entries(document.paths) as [string, Record<string, any>][]) {
+  for (const [path, methods] of Object.entries(document.paths) as [string, Record<string, any>][])
     for (const [method, op] of Object.entries(methods)) {
       const key = method.toUpperCase() + " " + path;
-      const route: Partial<RouteContract> | undefined =
-        parts.routes.get(key) ?? platformRoutes[key];
-      if (!route || !route.response === !route.rawResponse)
-        throw new Error("Missing response contract " + key);
-      const request = parts.requestSchemas[key];
-      if (request)
-        op.requestBody = {
-          required: true,
-          content: {
-            "application/json": {
-              schema: z.toJSONSchema(request, { io: "input", unrepresentable: "any" }),
-            },
-          },
-        };
-      op.operationId =
-        method +
-        "_" +
-        path
-          .replace(/[{}]/g, "")
-          .replace(/[^a-zA-Z0-9]+/g, "_")
-          .replace(/^_|_$/g, "");
-      op["x-request-idempotency"] = /operationId/.test(JSON.stringify(op.requestBody))
-        ? "operationId; replay identical body only"
-        : "No generic automatic retry; reconcile server state first";
-      if (!op.requestBody && ["post", "put", "patch"].includes(method))
-        op["x-request-body"] = "none";
-      const success = route.rawResponse ?? data(route.response!);
-      op.responses = Object.fromEntries((route.status ?? ["200"]).map((code) => [code, success]));
-      for (const code of ["400", "401", "403", "404", "409", "413", "415", "429", "500", "503"])
-        op.responses[code] = { $ref: "#/components/responses/Error" };
-      const max = route.upload;
-      if (max) {
-        op.requestBody = {
-          required: true,
-          content: {
-            "multipart/form-data": {
-              schema: obj(
-                {
-                  file: {
-                    type: "string",
-                    format: "binary",
-                    description: `Maximum ${max} bytes; file signature checked.`,
-                  },
-                },
-                ["file"],
-              ),
-            },
-          },
-        };
-        op["x-max-file-bytes"] = max;
-        delete op["x-request-body"];
-      }
+      complete(
+        path,
+        method,
+        op,
+        parts.routes.get(key) ?? platformRoutes[key],
+        parts.requestSchemas[key],
+      );
     }
-  }
   document["x-socket-io"] = {
     path: "/socket.io",
     namespace: "/",
@@ -159,18 +211,80 @@ export function completeContract(
     unknownEnumValues: "show as unknown and disable unsupported action",
     clientSpecificBusinessRoutes: false,
   };
-  function stable(value: any): any {
-    if (Array.isArray(value)) return value.map(stable);
-    if (value && typeof value === "object")
-      return Object.fromEntries(
-        Object.entries(value)
-          .filter(
-            ([k, v]) =>
-              !(k === "default" && typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(v)),
-          )
-          .map(([k, v]) => [k, stable(v)]),
-      );
-    return value;
-  }
   return stable(document);
+}
+
+// Generated example UUIDs would change on every build; they are left out.
+function stable(value: any): any {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(
+          ([k, v]) =>
+            !(k === "default" && typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(v)),
+        )
+        .map(([k, v]) => [k, stable(v)]),
+    );
+  return value;
+}
+
+/**
+ * The contract for a server running `modules`, from `base`, the one built for the bundled
+ * modules: drops the operations of bundled modules that are not running and adds what the other
+ * modules declare. Loads no module code except those other modules' `contract()`.
+ */
+export async function contractFor(
+  base: any,
+  modules: readonly AnyModule[],
+  bundled: readonly AnyModule[] = bundledModules,
+) {
+  const document = structuredClone(base);
+  const absent = bundled.filter((m) => !modules.includes(m));
+  const ownedByAbsent = (path: string) => absent.some((m) => ownsPath(m, path));
+  for (const path of Object.keys(document.paths))
+    if (ownedByAbsent(path)) delete document.paths[path];
+  const snapshot = document.components.schemas.OfflineSnapshot.properties;
+  const resource = snapshot.resources.items.properties;
+  resource.path.enum = resource.path.enum.filter((path: string) => !ownedByAbsent(path));
+  const offline = offlineModules(modules);
+  snapshot.module.enum = offline;
+  document.paths["/offline/snapshot"].get.parameters[0].schema.enum = offline;
+  for (const module of modules)
+    if (!bundled.includes(module)) addModule(document, module, (await module.contract?.()) ?? {});
+  return document;
+}
+
+/** Adds one module's own operations, response schemas and offline resources to a contract. */
+export function addModule(document: any, module: AnyModule, contract: ModuleContract) {
+  const requests = new Map(Object.entries(contract.requestSchemas ?? {}));
+  for (const route of contract.routes ?? []) {
+    const key = route.method.toUpperCase() + " " + route.path;
+    if (!ownsPath(module, route.path))
+      throw new Error(`Module ${module.id} declares ${route.path} outside its route prefixes`);
+    if (document.paths[route.path]?.[route.method])
+      throw new Error("Operation declared twice: " + key);
+    const op = complete(route.path, route.method, operationOf(route), route, requests.get(key));
+    (document.paths[route.path] ??= {})[route.method] = stable(op);
+    requests.delete(key);
+  }
+  for (const key of requests.keys())
+    throw new Error(
+      `Module ${module.id} has a request schema for ${key}, which it does not declare`,
+    );
+  for (const [name, schema] of Object.entries(contract.schemas ?? {})) {
+    if (Object.hasOwn(document.components.schemas, name))
+      throw new Error(`Module ${module.id} redeclares the response schema ${name}`);
+    document.components.schemas[name] = stable(schema);
+  }
+  const resources = contract.offline ?? [];
+  if (module.offline && !resources.length)
+    throw new Error(`Module ${module.id} offers an offline snapshot but declares no resources`);
+  const resource = document.components.schemas.OfflineSnapshot.properties.resources.items;
+  for (const { path, value } of resources) {
+    if (!module.offline || !ownsPath(module, path))
+      throw new Error(`Module ${module.id} declares the offline resource ${path} it cannot serve`);
+    resource.properties.path.enum.push(path);
+    resource.properties.value.anyOf.push(stable(value));
+  }
 }

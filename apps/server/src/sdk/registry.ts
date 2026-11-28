@@ -63,9 +63,6 @@ export function createModuleRegistry(manifests: readonly AnyModule[]) {
       if (clash) throw new Error(`Module ${m.id} route prefix ${prefix} overlaps ${clash}`);
       prefixes.push({ prefix, module: m });
     }
-    for (const route of m.publicRoutes ?? [])
-      if (!m.routePrefixes.some((p) => under(route, "/api/v1" + p)))
-        throw new Error(`Module ${m.id} public route ${route} is outside its prefixes`);
     for (const capability of m.capabilities) {
       if (capabilities.has(capability))
         throw new Error(`Capability ${capability} is declared twice (module ${m.id})`);

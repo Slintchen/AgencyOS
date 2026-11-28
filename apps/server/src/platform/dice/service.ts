@@ -181,6 +181,8 @@ export async function createDiceService(
   db: Db,
   options: {
     unavailable: (module: string) => Error;
+    /** Whether a module is running; the public routes serve only modules that are. */
+    ready: (module: string) => boolean;
     log: (error: unknown, message: string) => void;
   },
 ) {
@@ -197,10 +199,9 @@ export async function createDiceService(
     ),
   ]);
   const modules = new Map<string, DiceModuleOptions>();
-  // A module registers while it initializes; the public routes serve it only once it is ready.
-  const ready = new Set<string>();
+  // A module registers while it initializes; the public routes serve it only while it is ready.
   const requireReady = (module: string) => {
-    if (!ready.has(module)) throw options.unavailable(module);
+    if (!options.ready(module)) throw options.unavailable(module);
   };
 
   function draft(module: string, request: RollRequest): DiceRollDoc {
@@ -345,10 +346,6 @@ export async function createDiceService(
         adjust: (request) => adjust(module.id, request),
       };
     },
-    /** Called by the platform once a module has finished initializing. */
-    markReady(module: string) {
-      ready.add(module);
-    },
     /** Cancels scheduled retries when the server shuts down. */
     stop() {
       stopped = true;
@@ -383,7 +380,7 @@ export async function createDiceService(
       // written; it reads the same, under the same visibility.
       for (const module of modules.values()) {
         if (roll) break;
-        if (!ready.has(module.id) || !module.admittedRoll) continue;
+        if (!options.ready(module.id) || !module.admittedRoll) continue;
         const admitted = await module.admittedRoll(id);
         if (admitted?.module === module.id && admitted.kind === "roll") roll = admitted;
       }

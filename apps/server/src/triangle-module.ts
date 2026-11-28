@@ -32,7 +32,6 @@ export const triangleModule = defineModule<Triangle>({
     "/rooms",
     "/media",
   ],
-  publicRoutes: ["/api/v1/catalog"],
   readyHeader: "X-Agency-TA-Ready",
   capabilities: ["triangle-agency", "triangle.socketio-v4"],
   // Missions are started by platform GMs and grant holders only, also under open hosting.

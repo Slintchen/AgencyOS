@@ -29,7 +29,7 @@ export type RouteContract = {
   method: HttpMethod;
   summary: string;
   description?: string;
-  /** Served without sign-in. */
+  /** Served without sign-in. The server reads this from the contract for each method. */
   public?: boolean;
   /** Validates the JSON request body; a module may instead list it in `requestSchemas`. */
   schema?: ZodType;
@@ -58,6 +58,11 @@ export type ModuleContract = {
   routes?: readonly RouteContract[];
   /** Named response schemas the routes refer to with `ref(name)`. */
   schemas?: Record<string, Schema>;
+  /**
+   * What the module's offline snapshot contains: for each resource the GET path it mirrors
+   * (under the module's prefixes) and the schema of its value. Required with `offline`.
+   */
+  offline?: readonly { path: string; value: Schema }[];
 };
 
 /** One resource of an offline snapshot: the GET path it mirrors and the value it returned. */
@@ -110,8 +115,6 @@ export interface ModuleManifest<Instance = unknown> {
    * module uses only `/{id}`.
    */
   routePrefixes: readonly string[];
-  /** Its routes that need no sign-in, as full paths such as `/api/v1/catalog`. */
-  publicRoutes?: readonly string[];
   /** The header `GET /health` reports readiness in. Defaults to `X-Agency-{id}-Ready`. */
   readyHeader?: string;
   /** Capabilities `GET /protocol` lists while the module is installed. */
@@ -121,13 +124,14 @@ export interface ModuleManifest<Instance = unknown> {
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };
   /**
-   * The module's part of the public contract. Loaded only to build the contract, so starting
-   * the server does not load it.
+   * The module's part of the public contract. A server running only bundled modules serves the
+   * published contract and never loads this.
    */
   contract?: () => Promise<ModuleContract>;
   /**
    * Starts the module: attaches its routes and registers with platform services. If it throws,
-   * the module stays unavailable (its routes answer 503) and everything else keeps serving.
+   * or a plugin it registers or one of its onReady hooks fails, the module stays unavailable
+   * (its routes answer 503) and everything else keeps serving.
    */
   register(ctx: ModuleContext): Promise<Instance>;
   /** Provides `GET /offline/snapshot?module={id}`. Without it the module has no snapshot. */
