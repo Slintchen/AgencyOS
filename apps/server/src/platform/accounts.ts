@@ -35,6 +35,12 @@ export const loginSchema = z
     role: z.enum(["player", "gm"]).optional(),
   })
   .strict();
+/**
+ * A platform GM holds every identity (GM, keeper, employee, investigator) and the platform-wide
+ * actions: managing every character, announcements, grants, confirming settlements. At a table
+ * they act as GM only when they host it; elsewhere they observe or play.
+ */
+export const isPlatformGm = (user: Pick<AuthUser, "role">) => user.role === "gm";
 export const publicUser = (user: UserDoc): AuthUser => ({
   id: user._id,
   email: user.email,

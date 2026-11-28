@@ -48,6 +48,7 @@ The setup script verifies the downloaded package hash, installs under `.tools/`,
 | `HOST`, `PORT` | API `127.0.0.1:3001` |
 | `WEB_ORIGIN` | Comma-separated allowed browser origins; defaults in `.env.example` |
 | `SESSION_TTL_DAYS` | 7; tokens stored hashed on the server |
+| `OPEN_HOSTING` | Off by default. `true` turns on multi-GM mode: every signed-in user may start tables in rules modules that support it (CoC7, not Triangle Agency) and hosts only their own |
 | `API_TARGET` | Optional Vite proxy target; otherwise derived from `PORT` |
 | `TEST_MONGODB_URI` | Dedicated test MongoDB, if supplied |
 | `COC7_NETEASE_API_URL` | Optional trusted music service base URL; not a player-controlled URL |

@@ -6,13 +6,15 @@ import {
   ArrowUpRight,
   CalendarDays,
   FileText,
+  Lock,
   Play,
   Plus,
   Search,
   Users,
 } from "lucide-react";
 import { useAuth } from "../Auth";
-import { patch, post } from "../api";
+import { api, patch, post } from "../api";
+import type { Me } from "../api";
 import { clearDraft, useDraftBusy, useDraftEdits, useDraftScope } from "../drafts";
 import { CocConflict, CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
@@ -41,8 +43,27 @@ function localTime(iso?: string | null) {
     : "";
 }
 
+// Platform GMs start scenarios; so do players with a grant, or everyone when the server runs
+// in multi-GM (open hosting) mode. The server says which through `canLaunch`.
+function useCanLaunch() {
+  const { user } = useAuth();
+  const [canLaunch, setCanLaunch] = useState(user?.role === "gm");
+  useEffect(() => {
+    let live = true;
+    api<Me>("/auth/me")
+      .then((me) => {
+        if (live) setCanLaunch(me.canLaunch ? me.canLaunch.includes("coc7") : me.role === "gm");
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [user?.id]);
+  return canLaunch;
+}
 export function CocScenarios() {
   const { user } = useAuth();
+  const canLaunch = useCanLaunch();
   const { data, error, refresh } = useCoc<Scenario[]>("/scenarios");
   useEffect(() => {
     const timer = setInterval(() => void refresh(), 12000);
@@ -59,7 +80,7 @@ export function CocScenarios() {
           <h1>{user?.role === "gm" ? "剧本管理" : "招募启事"}</h1>
           <p>选择一位调查员，与其他人一同踏入未知。</p>
         </div>
-        {user?.role === "gm" && (
+        {canLaunch && (
           <button className="abyss-primary" onClick={() => setCreate(true)}>
             <Plus size={18} />
             发布剧本
@@ -90,6 +111,11 @@ export function CocScenarios() {
             <Link className="abyss-scenario" key={s.id} to={"/coc/scenarios/" + s.id}>
               <header>
                 <span className={"abyss-tag " + s.status}>{statusLabel[s.status]}</span>
+                {s.private && (
+                  <span className="abyss-tag" title="报名需要守密人给的房间密码">
+                    <Lock size={12} /> 私人
+                  </span>
+                )}
                 <FileText size={22} />
               </header>
               <span className="abyss-eyebrow">
@@ -171,6 +197,9 @@ function ScenarioForm({
     update = draft.edit;
   const [error, setError] = useState(""),
     [busy, setBusy] = useDraftBusy(scope);
+  // Kept out of the saved draft on purpose: a room password never goes to local storage.
+  const [password, setPassword] = useState(""),
+    [makePublic, setMakePublic] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (draft.conflicts.length) return;
@@ -183,6 +212,7 @@ function ScenarioForm({
         scheduledFor:
           form.startMode === "scheduled" ? new Date(time + ":00+08:00").toISOString() : null,
         pointCap: form.pointBuy ? form.pointCap : null,
+        ...(makePublic ? { password: null } : password ? { password } : {}),
       };
       if (scenario)
         await patch("/coc7/scenarios/" + scenario.id, {
@@ -328,6 +358,29 @@ function ScenarioForm({
             placeholder="仅本剧本守密人可见"
           />
         </label>
+        <label>
+          {scenario?.private ? "新的房间密码（留空则保持不变）" : "房间密码（选填）"}
+          <input
+            type="password"
+            autoComplete="new-password"
+            minLength={4}
+            maxLength={64}
+            value={password}
+            disabled={makePublic}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="设置后为私人剧本，玩家报名时需输入"
+          />
+        </label>
+        {scenario?.private && (
+          <label className="abyss-check">
+            <input
+              type="checkbox"
+              checked={makePublic}
+              onChange={(e) => setMakePublic(e.target.checked)}
+            />
+            取消密码，改为公开剧本
+          </label>
+        )}
         <CocConflict
           fields={draft.conflicts.map((k) => ({
             label: scenarioLabels[k] ?? k,
@@ -358,6 +411,7 @@ export function CocScenarioDetail() {
     [review, setReview] = useState<Scenario["participants"][number] | null>(null),
     [join, setJoin] = useState(false),
     [selected, setSelected] = useState(""),
+    [roomPassword, setRoomPassword] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   if (!s) return <CocError error={loadError} />;
@@ -404,7 +458,7 @@ export function CocScenarioDetail() {
               </button>
             </>
           )}
-          {user?.role === "player" &&
+          {!own &&
             s.status === "recruiting" &&
             (participant ? (
               <button disabled={busy} onClick={() => void action("leave")}>
@@ -448,7 +502,7 @@ export function CocScenarioDetail() {
               </span>
             </p>
             <p className="abyss-prose">{s.recommendation || "守密人尚未指定加点建议。"}</p>
-            {user?.role === "player" && s.status === "recruiting" && (
+            {!own && s.status === "recruiting" && (
               <Link to={"/coc/characters/new?scenario=" + s.id}>
                 为本剧本创建新人物 <ArrowUpRight size={15} />
               </Link>
@@ -565,11 +619,29 @@ export function CocScenarioDetail() {
           {!cards?.length && (
             <Link to={"/coc/characters/new?scenario=" + s.id}>先创建一位调查员 →</Link>
           )}
+          {s.private && (
+            <label>
+              房间密码
+              <input
+                type="password"
+                autoComplete="off"
+                maxLength={64}
+                value={roomPassword}
+                onChange={(e) => setRoomPassword(e.target.value)}
+                placeholder="私人剧本，请输入守密人给你的密码"
+              />
+            </label>
+          )}
           <CocError error={error} />
           <button
             className="abyss-primary"
-            disabled={!selected || busy}
-            onClick={() => void action("join", { characterId: selected })}
+            disabled={!selected || busy || (s.private && !roomPassword)}
+            onClick={() =>
+              void action("join", {
+                characterId: selected,
+                ...(s.private ? { password: roomPassword } : {}),
+              })
+            }
           >
             {busy ? "正在报名…" : "以此身份加入调查"}
           </button>

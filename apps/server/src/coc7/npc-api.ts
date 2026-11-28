@@ -10,6 +10,7 @@ import { statNames, text } from "./rules.js";
 import { npcInput, parseNpcText, type NpcInput } from "./npc.js";
 import { damage, percentile, type CocRollContext } from "./rolls.js";
 import { readImageText } from "./ocr.js";
+import { isKeeper } from "./hosts.js";
 
 type Npc = NpcInput & {
   _id: string;
@@ -19,17 +20,22 @@ type Npc = NpcInput & {
   createdAt: Date;
   updatedAt: Date;
 };
-export async function registerNpcs(app: FastifyInstance, db: Db, dice: ModuleDice) {
+export async function registerNpcs(
+  app: FastifyInstance,
+  db: Db,
+  dice: ModuleDice,
+  /** Who may read the scenario's secrets: its keeper, and platform GMs who never played in it. */
+  readsSecrets: (s: any, req: FastifyRequest) => Promise<boolean>,
+) {
   const npcs = db.collection<Npc>("coc7Npcs"),
     scenarios = db.collection<any>("coc7Scenarios"),
     messages = db.collection<any>("coc7Messages");
   await npcs.createIndex({ scenarioId: 1, createdAt: 1 });
   const params = (req: FastifyRequest) => req.params as { id: string; npcId: string };
-  async function own(req: FastifyRequest) {
-    if (req.user.role !== "gm") throw new ApiError(403, "COC_KEEPER", "NPC 档案仅限本剧本守密人。");
+  async function own(req: FastifyRequest, read = false) {
     const s = await scenarios.findOne({ _id: params(req).id });
     if (!s) throw new ApiError(404, "COC_SCENARIO", "剧本不存在。");
-    if (s.keeperId !== req.user.id)
+    if (!isKeeper(s, req.user) && !(read && (await readsSecrets(s, req))))
       throw new ApiError(403, "COC_KEEPER", "只能管理自己剧本的 NPC。");
     return s;
   }
@@ -38,7 +44,7 @@ export async function registerNpcs(app: FastifyInstance, db: Db, dice: ModuleDic
     ...Object.fromEntries(Object.entries(n).filter(([key]) => !key.startsWith("_"))),
   });
   app.get("/api/v1/coc7/scenarios/:id/npcs", async (req) => {
-    await own(req);
+    await own(req, true);
     return {
       data: (
         await npcs

@@ -4,6 +4,7 @@ import { sendMailSchema } from "./mail.js";
 import { announcementSchema } from "./announcements.js";
 import { notificationDeliveredSchema } from "./notifications.js";
 import { freeRollSchema } from "./platform/dice/index.js";
+import { grantSchema, grantStates } from "./platform/grants.js";
 import {
   registerSchema,
   loginSchema,
@@ -424,7 +425,34 @@ const entries: Entry[] = [
     public: true,
     schema: loginSchema,
   },
-  { path: "/auth/me", method: "get", summary: "当前登录账号" },
+  {
+    path: "/auth/me",
+    method: "get",
+    summary: "当前登录账号，及本人正在生效的主持授权与可以发起新桌的规则模块",
+  },
+  {
+    path: "/grants",
+    method: "post",
+    summary: "平台 GM：授权某位用户主持一张已有的桌，或允许他在某个模块发起一张新桌",
+    description:
+      "tableId 为空表示“发起一张”：用一次即用掉，可设到期时间，用掉之前可以撤销。指定 tableId 表示把这张桌交给他主持：授予即算用掉，原主持人不再主持；授权持续到这张桌结束，不能撤销也不会到期。被授权者只在这张桌上是总经理或守密人，授权生效期间可读该模块只给总经理或守密人看的规则资料（读过的内容收不回来）。以玩家身份参加过这张桌的人不能被授权主持它。operationId 可选，重放同一请求返回原授权。",
+    schema: grantSchema,
+  },
+  {
+    path: "/grants",
+    method: "get",
+    summary: "平台 GM：列出主持授权（最多 500 条，新的在前），可按用户、模块和状态筛选",
+    parameters: [
+      { name: "userId", in: "query", schema: { type: "string", format: "uuid" } },
+      { name: "module", in: "query", schema: { type: "string" } },
+      { name: "state", in: "query", schema: { type: "string", enum: [...grantStates] } },
+    ],
+  },
+  {
+    path: "/grants/{id}",
+    method: "delete",
+    summary: "平台 GM：撤销一项尚未用掉的“发起一张”授权，立即生效；已用于某张桌的授权不能撤销",
+  },
   {
     path: "/mail/contacts",
     method: "get",
@@ -547,10 +575,21 @@ const entries: Entry[] = [
   {
     path: "/missions/{id}/finalize",
     method: "post",
-    summary: "总经理：统一结果与报告质量，一次结算全员并归档",
+    summary: "本任务总经理：统一结果与报告质量，一次结算全员并归档",
     schema: finalizeSchema,
     description:
-      "全员已提交且审核通过后才能锁定计划。报告变化会导致 409。重复请求或服务器中断后重试不会重复发奖。",
+      "全员已提交且审核通过后才能锁定计划。报告变化会导致 409。重复请求或服务器中断后重试不会重复发奖。平台 GM 主持时立即结算（200）；临时总经理提交的结算返回 202，任务仍为 awaiting_reports，settlementApproval.status 为 pending，平台 GM 确认后才发奖归档。",
+  },
+  {
+    path: "/missions/{id}/settlement/approve",
+    method: "post",
+    summary: "平台 GM：确认临时总经理提交的结算，发放嘉奖、处分与成长并归档；重试不会重复发奖",
+  },
+  {
+    path: "/missions/{id}/settlement/reject",
+    method: "post",
+    summary: "平台 GM：退回临时总经理提交的结算并说明原因，任务回到待结算，可修改后重新提交",
+    schema: z.object({ note: z.string().min(1).max(2000) }),
   },
   { path: "/rooms/{id}", method: "get", summary: "读取当前成员有权进入的外勤界面" },
   {

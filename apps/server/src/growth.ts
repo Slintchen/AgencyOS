@@ -2,6 +2,7 @@ import { triangleRequestSchemas } from "./triangle-request-schemas.js";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { z } from "zod";
+import { isPlatformGm } from "./platform/accounts.js";
 import {
   ApiError,
   publicCharacter,
@@ -84,7 +85,7 @@ export async function registerGrowth(
   nextCodes: (card: CharacterDoc, updates: { workLife?: unknown }) => string[],
 ) {
   app.post("/api/v1/gm/characters/:id/work-life/time", async (req) => {
-    if (req.user.role !== "gm")
+    if (!isPlatformGm(req.user))
       throw new ApiError(403, "GM_REQUIRED", "只有总经理可以分配幕间时间。");
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const body = triangleRequestSchemas["POST /gm/characters/{id}/work-life/time"].parse(req.body);
@@ -115,9 +116,8 @@ export async function registerGrowth(
     });
     return { data: publicCharacter(saved) };
   });
+  // Marks the caller's own card, a platform GM's included once they keep one.
   app.post("/api/v1/characters/me/work-life/mark", async (req) => {
-    if (req.user.role !== "player")
-      throw new ApiError(403, "PLAYER_REQUIRED", "请从员工入口标记自己的轨道。");
     const body = triangleRequestSchemas["POST /characters/me/work-life/mark"].parse(req.body);
     const card = await ensureCard(req.user);
     const previous = card.growthEvents?.find((event) => event.id === body.operationId);

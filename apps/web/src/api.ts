@@ -75,6 +75,11 @@ export async function download(path: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export type User = { id: string; email: string; displayName: string; role: "player" | "gm" };
+/** `GET /auth/me`: the account, its host grants in effect and where it may start a table. */
+export type Me = User & {
+  grants?: { id: string; module: string; state: string }[];
+  canLaunch?: string[];
+};
 export type Mission = {
   id: string;
   code: string;

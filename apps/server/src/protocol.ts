@@ -1,6 +1,6 @@
 export const protocolInfo = {
   apiVersion: "v1",
-  contractVersion: "1.6.0",
+  contractVersion: "1.7.0",
   minimumClientContract: "1.0.0",
   capabilities: [
     "coc7.custom-dice",
@@ -21,6 +21,8 @@ export const protocolInfo = {
     "notifications.feed-v1",
     "coc7.portrait-v1",
     "dice.v1",
+    "grants.v1",
+    "coc7.private-scenarios",
   ],
   socketIo: { path: "/socket.io", protocolVersion: 5, engineIoVersion: 4 },
   deprecationPolicy: "docs/api-compatibility.md",

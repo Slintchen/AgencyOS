@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "./domain.js";
 import { ApiError } from "./domain.js";
+import { isPlatformGm } from "./platform/accounts.js";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -292,7 +293,11 @@ function excerpt(text: string, terms: string[]) {
 
 export async function registerArchives(
   app: FastifyInstance,
-  getUnlockedCodes: (user: AuthUser) => Promise<string[]>,
+  access: {
+    unlockedCodes: (user: AuthUser) => Promise<string[]>;
+    /** Platform GMs, and holders of a Triangle Agency host grant in effect. */
+    canReadGmMaterial: (user: AuthUser) => Promise<boolean>;
+  },
   provided?: ArchiveData,
 ) {
   const data = provided ?? (await loadArchiveData());
@@ -316,12 +321,18 @@ export async function registerArchives(
       limit: z.coerce.number().int().min(1).max(50).default(20),
     })
     .strip();
+  // Platform GMs read everything. A temporary GM also reads the GM-only entries while the grant
+  // is in effect; Playwall entries still follow their own card, like any employee's.
   async function visible(user: AuthUser) {
-    if (user.role === "gm") return indexed;
-    const granted = new Set(await getUnlockedCodes(user));
+    if (isPlatformGm(user)) return indexed;
+    const [granted, gmMaterial] = await Promise.all([
+      access.unlockedCodes(user).then((codes) => new Set(codes)),
+      access.canReadGmMaterial(user),
+    ]);
     return indexed.filter(
       (doc) =>
         (doc.source === "yuque" && doc.visibility === "public") ||
+        (gmMaterial && doc.visibility === "gm") ||
         (doc.visibility === "playwall" &&
           !!doc.code &&
           granted.has(doc.code) &&
@@ -336,7 +347,12 @@ export async function registerArchives(
       categoryLabel: doc.categoryLabel,
       path: doc.path,
       source: doc.source,
-      visibility: doc.visibility === "public" ? "public" : user.role === "gm" ? "gm" : "authorized",
+      visibility:
+        doc.visibility === "public"
+          ? "public"
+          : isPlatformGm(user) || doc.visibility === "gm"
+            ? "gm"
+            : "authorized",
       code: doc.code,
       recommendedAfterFirstMission: doc.recommendedAfterFirstMission,
     };

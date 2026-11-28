@@ -35,7 +35,9 @@ function output(path: string, method: string): Schema {
   if (path === "/health") return ref("Health");
   if (path === "/offline/snapshot") return ref("OfflineSnapshot");
   if (["/auth/login", "/auth/register"].includes(path)) return ref("Session");
-  if (path === "/auth/me") return ref("User");
+  if (path === "/auth/me") return ref("Me");
+  if (path === "/grants") return method === "GET" ? arr(ref("Grant")) : ref("Grant");
+  if (path === "/grants/{id}") return ref("Grant");
   if (path === "/auth/logout") return obj({ loggedOut: bool }, ["loggedOut"]);
   if (path === "/catalog") return ref("Catalog");
   if (path === "/dice/rolls" || path === "/dice/rolls/{id}") return ref("DiceRoll");
@@ -209,13 +211,17 @@ export function completeContract(document: any) {
           path.endsWith("/confirm") ||
           path === "/coc7/generation-batches" ||
           path === "/coc7/scenarios" ||
+          path === "/grants" ||
           path.endsWith("/npcs"));
       op.responses = { [create ? "201" : "200"]: data(result) };
       if (
         create &&
-        (["/announcements", "/mail", "/coc7/characters"].includes(path) || path.endsWith("/dice"))
+        (["/announcements", "/mail", "/coc7/characters", "/grants"].includes(path) ||
+          path.endsWith("/dice"))
       )
         op.responses["200"] = data(result);
+      // A temporary GM's settlement is accepted but waits for a platform GM.
+      if (path === "/missions/{id}/finalize") op.responses["202"] = data(result);
       if (path === "/openapi.json")
         op.responses["200"] = {
           description: "OpenAPI document without data envelope",

@@ -38,6 +38,8 @@ import {
   loginSchema,
 } from "./platform/accounts.js";
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
+import { createTableService } from "./platform/tables.js";
+import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -54,6 +56,11 @@ export type AppOptions = {
   logger?: boolean;
   sessionDays?: number;
   archiveData?: ArchiveData;
+  /**
+   * Open hosting (multi-GM mode): every signed-in user may start tables in modules that support
+   * it and hosts only their own. Defaults to OPEN_HOSTING=true in the environment; off otherwise.
+   */
+  openHosting?: boolean;
 };
 
 export async function buildApp(options: AppOptions = {}) {
@@ -223,6 +230,9 @@ export async function buildApp(options: AppOptions = {}) {
     return { token, user: publicUser(user), expiresAt };
   }
 
+  // Every player gets their one Triangle Agency card when they sign in. A platform GM may also
+  // have one, but only asks for it (GET /characters/me creates it), so GMs who never play keep
+  // an empty card shelf of their own.
   async function ensurePlayerCard(user: UserDoc) {
     if (user.role !== "player" || !ta) return;
     try {
@@ -279,7 +289,6 @@ export async function buildApp(options: AppOptions = {}) {
       return { data: await sessionFor(user) };
     },
   );
-  app.get("/api/v1/auth/me", async (req) => ({ data: req.user }));
   const notificationOutbox = createNotificationOutbox(app);
   const notify = await registerNotifications(app, db, io, notificationOutbox);
   await registerMail(app, db, notificationOutbox, notify);
@@ -293,11 +302,27 @@ export async function buildApp(options: AppOptions = {}) {
     log: (err, message) => app.log.error({ err }, message),
   });
   registerDiceRoutes(app, dice);
+  const tables = await createTableService(db);
+  const grants = await createGrantService(db, tables, {
+    openHosting:
+      options.openHosting ?? ["1", "true"].includes((process.env.OPEN_HOSTING ?? "").toLowerCase()),
+  });
+  registerGrantRoutes(app, grants);
+  // The account, its host grants in effect, and the modules where it may start a table now.
+  app.get("/api/v1/auth/me", async (req) => ({
+    data: {
+      ...req.user,
+      grants: await grants.views(await grants.effective(req.user.id)),
+      canLaunch: await grants.launchModules(req.user, rulesModules),
+    },
+  }));
   const [ta, coc7] = await Promise.all([
     initializeRules(app, "ta", async () => {
       const { registerTriangle } = await import("./triangle.js");
       return registerTriangle(app, db, io, {
         dice,
+        tables,
+        grants,
         archiveData: options.archiveData,
         mail: createMailQueries(db),
         announcement: createAnnouncementQueries(db),
@@ -309,13 +334,14 @@ export async function buildApp(options: AppOptions = {}) {
         import("./coc7/queries.js"),
       ]);
       const queries = createCoc7Queries(db);
-      await registerCoc7(app, db, queries, dice);
+      await registerCoc7(app, db, queries, { dice, tables, grants });
       return queries;
     }),
   ]);
   const rules = { ta, coc7 };
   const ready = { ta: !!ta, coc7: !!coc7 };
   for (const module of rulesModules) if (ready[module]) dice.markReady(module);
+  await grants.reconcile((err, message) => app.log.error({ err }, message));
   registerUnavailableRoutes(app, openapi, ready);
   registerOffline(app, {
     ta: () => requireRules("ta", ta),
@@ -376,5 +402,5 @@ export async function buildApp(options: AppOptions = {}) {
     await new Promise<void>((resolve) => io.close(() => resolve()));
     await client.close();
   });
-  return { app, client, db, io, dice };
+  return { app, client, db, io, dice, tables, grants };
 }

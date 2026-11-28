@@ -48,6 +48,7 @@ npm run db:status
 | `HOST`、`PORT` | API `127.0.0.1:3001` |
 | `WEB_ORIGIN` | 逗号分隔的浏览器来源白名单，默认值见 `.env.example` |
 | `SESSION_TTL_DAYS` | 7；服务端只存令牌哈希 |
+| `OPEN_HOSTING` | 默认关闭。设为 `true` 开启多 GM 模式：所有已登录用户都可以在支持该模式的规则模块（CoC7，三角机构不支持）发起新桌，只能管理自己发起的桌 |
 | `API_TARGET` | 可选Vite代理目标，否则由 `PORT` 推导 |
 | `TEST_MONGODB_URI` | 可选的独立测试数据库实例 |
 | `COC7_NETEASE_API_URL` | 可选可信音乐服务基址，不允许由玩家提交任意地址 |

@@ -34,6 +34,9 @@ const scenarioInput = z
     pointBuy: z.boolean().default(false),
     pointCap: z.number().int().min(40).max(720).nullable().default(null),
     recommendation: text(6000).default(""),
+    // A private scenario asks players for this password when they join. On update, null makes
+    // the scenario public again and leaving it out keeps the current password.
+    password: z.string().min(4).max(64).nullable().optional(),
   })
   .superRefine((s, ctx) => {
     if (s.startMode === "scheduled" && !s.scheduledFor)
@@ -120,7 +123,10 @@ export const cocRequestSchemas = {
   "PATCH /coc7/characters/{id}": z.object({ version: z.number().int(), profile: profileSchema }),
   "POST /coc7/scenarios": scenarioInput,
   "PATCH /coc7/scenarios/{id}": scenarioInput.extend({ version: z.number().int() }),
-  "POST /coc7/scenarios/{id}/join": z.object({ characterId: z.uuid() }),
+  "POST /coc7/scenarios/{id}/join": z.object({
+    characterId: z.uuid(),
+    password: z.string().max(64).optional(),
+  }),
   "POST /coc7/scenarios/{id}/reviews/{userId}": z.object({
     characterId: z.uuid(),
     cardVersion: z.number().int().min(0),

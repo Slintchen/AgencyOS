@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "./platform/errors.js";
-import type { AuthUser, UserDoc } from "./platform/accounts.js";
+import { isPlatformGm, type AuthUser, type UserDoc } from "./platform/accounts.js";
 import type { NotificationOutbox, NotificationOutboxRecord } from "./notification-outbox.js";
 import type { Notify } from "./notifications.js";
 
@@ -51,7 +51,7 @@ export function createAnnouncementQueries(db: Db) {
   const notices = db.collection<Announcement>("announcements");
   return {
     async forDashboard(user: AuthUser, limit: number) {
-      const gm = user.role === "gm";
+      const gm = isPlatformGm(user);
       const row = await notices
         .aggregate<{
           count: { value: number }[];
@@ -161,7 +161,7 @@ export async function registerAnnouncements(
     return { data: { items: docs.map(view) } };
   });
   app.post("/api/v1/announcements", async (req, reply) => {
-    if (req.user.role !== "gm") throw new ApiError(403, "GM_REQUIRED", "只有总经理可以发布公告。");
+    if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "只有总经理可以发布公告。");
     const { operationId, ...body } = announcementSchema.parse(req.body);
     const requestHash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
     const prior = () => notices.findOne({ "author.id": req.user.id, operationId });

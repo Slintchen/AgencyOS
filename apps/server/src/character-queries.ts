@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import { publicCharacter, type AuthUser, type CharacterDoc } from "./domain.js";
+import { isPlatformGm } from "./platform/accounts.js";
 
 type ArcEntry = { id: string; zh: string };
 type CharacterCatalog = { anomalies: ArcEntry[]; realities: ArcEntry[]; competencies: ArcEntry[] };
@@ -7,8 +8,8 @@ type CharacterCatalog = { anomalies: ArcEntry[]; realities: ArcEntry[]; competen
 export function createCharacterQueries(db: Db, catalog: CharacterCatalog) {
   const characters = db.collection<CharacterDoc>("characters");
   return {
+    // The caller's own card; null for a platform GM who keeps none.
     async forDashboard(user: AuthUser) {
-      if (user.role === "gm") return null;
       const card = await characters.findOne(
         { ownerId: user.id },
         {
@@ -56,7 +57,7 @@ export function createCharacterQueries(db: Db, catalog: CharacterCatalog) {
 
     async offlineCards(user: AuthUser) {
       const cards = await characters
-        .find(user.role === "gm" ? {} : { ownerId: user.id })
+        .find(isPlatformGm(user) ? {} : { ownerId: user.id })
         .limit(500)
         .toArray();
       return cards.map(publicCharacter);

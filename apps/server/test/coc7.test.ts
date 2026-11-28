@@ -689,9 +689,11 @@ test(
         "keeperNotes" in data(await req("GET", "/coc7/scenarios/" + s.id, a.token)),
         false,
       );
+      // Another platform GM who never played here observes with the keeper's view, but does
+      // not keep the scenario (start is refused below).
       assert.equal(
         "keeperNotes" in data(await req("GET", "/coc7/scenarios/" + s.id, other.token)),
-        false,
+        true,
       );
       assert.equal(
         (
@@ -1048,7 +1050,8 @@ test(
         assert.deepEqual(downloaded.rawPayload, png);
       }
       assert.equal((await req("GET", image.imageUrl, b.token)).statusCode, 403);
-      assert.equal((await req("GET", image.imageUrl, other.token)).statusCode, 403);
+      // Another platform GM observes the scenario's records, images included.
+      assert.equal((await req("GET", image.imageUrl, other.token)).statusCode, 200);
       const before = await req(
         "GET",
         "/coc7/scenarios/" + limited.id + "/messages?before=" + image.id,

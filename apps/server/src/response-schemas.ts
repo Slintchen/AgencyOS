@@ -151,6 +151,63 @@ export const responseSchemas: Record<string, Schema> = {
     required: ["id", "displayName", "role", "email"],
   },
   Contact: contact,
+  Grant: obj(
+    {
+      id: str,
+      userId: uuid,
+      userName: str,
+      module: str,
+      tableId: {
+        ...nullable(uuid),
+        description: "The table to host; null for a grant to start one new table.",
+      },
+      grantedBy: uuid,
+      createdAt: date,
+      expiresAt: { ...nullable(date), description: "Only for unused grants to start one table." },
+      revokedAt: nullable(date),
+      usedTableId: {
+        ...nullable(uuid),
+        description: "The table the grant is used on. Set when a table grant is given.",
+      },
+      usedAt: nullable(date),
+      tableTitle: str,
+      state: {
+        ...en("available", "pending", "active", "ended", "expired", "revoked"),
+        description:
+          "available: unused and valid; pending: used for a table whose write had an unclear outcome and which does not exist (it can start nothing else, gives no rights, and becomes active if the table turns up; it is never given back automatically); active: used on a table that exists and has not ended; ended: that table ended; expired / revoked: unused and no longer valid. Only available and active grants are in effect. Table state is read from its rules module's current state.",
+      },
+    },
+    [
+      "id",
+      "userId",
+      "module",
+      "tableId",
+      "grantedBy",
+      "createdAt",
+      "expiresAt",
+      "revokedAt",
+      "usedTableId",
+      "usedAt",
+      "state",
+    ],
+  ),
+  Me: {
+    ...contact,
+    properties: {
+      ...contact.properties,
+      email: { type: "string", format: "email" },
+      grants: {
+        ...arr(ref("Grant")),
+        description: "The caller's host grants in effect (available or active).",
+      },
+      canLaunch: {
+        ...arr(str),
+        description:
+          "Rules modules where the caller may start a table now: every module for a platform GM; otherwise modules where the caller holds an available grant.",
+      },
+    },
+    required: ["id", "displayName", "role", "email", "grants", "canLaunch"],
+  },
   Session: obj(
     {
       token: {
@@ -247,6 +304,47 @@ export const responseSchemas: Record<string, Schema> = {
       chaos: { ...int, description: "GM REST projection only." },
       chaosAtEnd: nullable(int),
       settlement: obj({ outcome: str, reportQuality: str, finalGrade: str, looseEnds: int }),
+      hostIds: {
+        ...arr(uuid),
+        description:
+          "The mission's GM (总经理): its creator, or the grantee it was handed to. Only hosts act as GM on the mission; other platform GMs observe.",
+      },
+      settlementApproval: {
+        ...obj(
+          {
+            status: en("pending", "approved"),
+            submittedBy: uuid,
+            submittedAt: date,
+            approvedBy: uuid,
+            approvedAt: date,
+            plan: obj({
+              outcome: str,
+              reportQuality: str,
+              finalGrade: str,
+              looseEnds: int,
+              awards: arr(
+                obj({
+                  playerId: uuid,
+                  commendations: int,
+                  demerits: int,
+                  growth: ref("JsonValue"),
+                }),
+              ),
+            }),
+          },
+          ["status", "submittedBy", "submittedAt", "plan"],
+        ),
+        description:
+          "A settlement a temporary GM submitted, until it is paid. Shown to the mission's host and to platform GMs.",
+      },
+      settlementReview: {
+        ...obj({ status: en("rejected"), note: str, reviewedBy: uuid, reviewedAt: date }, [
+          "status",
+          "note",
+        ]),
+        description:
+          "The last submitted settlement a platform GM sent back, while none is pending.",
+      },
     },
     ["id", "status", "participantIds", "participants", "roomId"],
   ),
@@ -603,6 +701,10 @@ export const responseSchemas: Record<string, Schema> = {
       updatedAt: date,
       startedAt: date,
       endedAt: date,
+      private: {
+        ...bool,
+        description: "Joining asks for the keeper's room password. The password is never returned.",
+      },
       canStart: bool,
       participants: arr(
         obj({
@@ -1057,6 +1159,7 @@ responseSchemas.Dashboard = obj(
           "pendingReviews",
           "readySettlements",
           "awaitingReportsMissions",
+          "pendingApprovals",
           "unreadMail",
           "pendingAnnouncements",
           "employeeCount",
@@ -1096,6 +1199,11 @@ responseSchemas.Dashboard = obj(
       reports: arr(obj({ mission: preview, reviewStatus: str })),
       reviews: arr(obj({ mission: preview, playerId: uuid, playerName: str, submittedAt: date })),
       settlements: arr(preview),
+      approvals: {
+        ...arr(preview),
+        description:
+          "Platform GMs: settlements temporary GMs submitted that wait for a platform GM's approval.",
+      },
     }),
   },
   ["role", "generatedAt", "stats", "character", "mail", "announcements", "missions", "tasks"],

@@ -3,7 +3,7 @@ import type { Db, Filter } from "mongodb";
 import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "./platform/errors.js";
-import type { UserDoc } from "./platform/accounts.js";
+import { isPlatformGm, type UserDoc } from "./platform/accounts.js";
 import type { NotificationOutbox, NotificationOutboxRecord } from "./notification-outbox.js";
 import type { Notify } from "./notifications.js";
 
@@ -143,14 +143,14 @@ export async function registerMail(
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
     async (req, reply) => {
       const body = sendMailSchema.parse(req.body);
-      if (body.audience === "all" && req.user.role !== "gm")
+      if (body.audience === "all" && !isPlatformGm(req.user))
         throw new ApiError(403, "GM_REQUIRED", "只有总经理可以向全体员工发信。");
       if (body.audience === "all" && body.recipientIds.length)
         throw new ApiError(400, "INVALID_RECIPIENTS", "全员邮件无需指定收件人。");
       const ids = [...new Set(body.recipientIds)].sort();
       if (
         body.audience === "selected" &&
-        (!ids.length || (req.user.role === "player" && ids.length !== 1))
+        (!ids.length || (!isPlatformGm(req.user) && ids.length !== 1))
       )
         throw new ApiError(
           400,

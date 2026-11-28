@@ -15,6 +15,7 @@
 | `PORT` | `3001` |
 | `WEB_ORIGIN` | `http://localhost:5173,http://127.0.0.1:5173`，逗号分隔 |
 | `SESSION_TTL_DAYS` | `7` |
+| `OPEN_HOSTING` | 默认关闭；`true` 开启多 GM 模式，见“身份与主持授权” |
 
 ```powershell
 npm run dev
@@ -138,6 +139,24 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 规则检定仍由模块在服务端发起，客户端不能指定结果或重掷。三角机构外勤的标准 6d4 同样经过掷骰服务，记录 `tableId` 为任务 id；现有房间接口的响应不变。只有使用这次掷骰的操作生效时才写入记录：模块把骰子随自己的写入一起保存，随后立即记录。记录未能立即写入时，请求仍返回已发布的掷骰，记录在后台重试，重放该操作或下次启动也会补记；QA 改骰和燃运先补齐原始记录，再扣点。自由骰返回的 id 可以立即读取，记录尚在写入时也按同样的可见性返回。记录写入后不再修改：用 QA 把骰子改为 3、CoC7 燃运等后续调整，作为追加条目列在 `adjustments` 中（`{id,actorId,purpose,faces:[{term,index,from,to}],result:{from,to}|null,createdAt}`）。
 
+## 身份与主持授权
+
+能力 `grants.v1`。任务和剧本都是平台的**桌**，id 与任务或剧本相同。桌有主持人和玩家，平台还记录曾在这张桌当过玩家的人。
+
+- **平台 GM**（`role: "gm"`）拥有全部身份，负责全平台动作：管理全部角色卡、公告、全员邮件、主持授权、确认结算。在一张桌上，只有主持这张桌时才是总经理；不主持的桌只能旁观：可读任务、外勤界面、聊天、报告和导出，不能写入。从未在这张桌当过玩家的平台 GM 看到的与主持人相同（GM 笔记、混沌池、全部报告）；正在或曾经当过玩家的，只看到玩家能看到的内容。
+- 平台 GM 也可以当玩家：第一次调用 `GET /characters/me` 时创建他自己的角色卡（每人仍最多一张），之后可以领取别人主持的任务、提交报告、用 QA 改骰、标记成长轨道；用这张卡偷看文档与员工一样受处罚，直接阅读文档不受影响。主持人不能领取自己主持的任务（`409 HOST_CANNOT_JOIN`）。
+- 授权接口仅平台 GM 可用：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/grants` | `{userId,module,tableId?,expiresAt?,operationId?}`，返回 `201` 和授权；同一 `operationId` 重放返回原授权 |
+| GET | `/grants` | 最多 500 条，可按 `userId`、`module`、`state` 筛选 |
+| DELETE | `/grants/:id` | 撤销尚未用掉的“发起一张”授权，已用于某张桌的返回 `409 GRANT_IN_USE` |
+
+`tableId` 为空表示允许对方在该模块发起一张新桌：他第一次发布任务（或剧本）时用掉，可设到期时间，用掉之前可撤销。带 `tableId` 表示把这张桌交给他主持：授予即算用掉，并替换原主持人。用于某张桌的授权持续到这张桌结束，不能撤销也不会到期。被授权者只在这张桌上是总经理，授权生效期间还能读档案库中 GM 可见的条目（Playwall 条目和机密文档仍按他自己卡的解锁进度）。在这张桌当过玩家的人不能被授权主持它。`state` 为 `available`（未用且有效）、`pending`（已用于一张写入结果不明、目前不存在的桌：不能再发起别的桌，也不带来权限，桌出现后变为 `active`）、`active`（已用于存在且未结束的桌）、`ended`、`expired` 或 `revoked`。`GET /auth/me` 另返回 `grants`（本人生效中的授权）和 `canLaunch`（本人现在可以发起新桌的规则模块）。公开注册拿不到任何主持权限。
+
+**多 GM 模式**（可选，默认关闭，部署时设 `OPEN_HOSTING=true` 开启）：所有已登录用户都可以在支持该模式的规则模块里发起新桌，并且只能管理自己发起的桌；是否支持由模块声明，CoC7 支持，三角机构不支持（仍然只有平台 GM 和被授权者能发布任务）。这种模式下 `canLaunch` 对每个人都包含 `coc7`，不需要也不消耗授权。
+
 ## 角色卡
 
 注册创建唯一玩家档案；`ownerId` 数据库唯一索引保证一人一张。重试读取可补齐注册中断时的空卡。GM 不自动创建玩家卡。
@@ -190,13 +209,13 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 ## 任务与报告
 
-任务字段 `id,code,name,type,scheduledAt,summary,capacity,participantIds,participants,createdBy,status,roomId,chaos,createdAt,updatedAt`。GM 响应另有 `gmNotes`；普通响应及广播不含该字段，也不含他人报告。
+任务字段 `id,code,name,type,scheduledAt,summary,capacity,participantIds,participants,createdBy,hostIds,status,roomId,chaos,createdAt,updatedAt`。`hostIds` 是本任务的总经理：创建者，或经授权接手的人。下文的“GM”指本任务的总经理。本任务总经理和从未参加过本任务的平台 GM 的响应另有 `gmNotes`、混沌池；普通响应及广播不含这些字段，也不含他人报告。
 
 类型：`retrieval|cleanup|disruption`。状态：`published → active → awaiting_reports → completed`。
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| GET/POST | `/missions` | 任务栏／GM 发布任务 |
+| GET/POST | `/missions` | 任务栏／平台 GM 或持“发起一张”授权的人发布任务，发布者成为总经理 |
 | GET/PATCH | `/missions/:id` | 详情／GM 修改未开始任务 |
 | POST | `/missions/:id/join` | 玩家原子领取，容量与状态在同次数据库更新校验 |
 | POST | `/missions/:id/leave` | 开始前退出 |
@@ -205,7 +224,9 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 | GET | `/missions/:id/reports` | 玩家仅自己的报告数组，GM 查看全员 |
 | PUT | `/missions/:id/reports/me` | 每名参与者提交／改写一份报告 |
 | PATCH | `/missions/:id/reports/:playerId/review` | GM `{status:'approved'|'changes_requested',note?}` |
-| POST | `/missions/:id/finalize` | GM 锁定共同结果及报告质量，统一结算 |
+| POST | `/missions/:id/finalize` | GM 锁定共同结果及报告质量，统一结算；临时总经理提交时返回 `202`，待平台 GM 确认 |
+| POST | `/missions/:id/settlement/approve` | 平台 GM 确认临时总经理提交的结算，发奖并归档，重试不重复发奖 |
+| POST | `/missions/:id/settlement/reject` | 平台 GM 退回结算 `{note}`，主持人修改后可重新提交 |
 
 报告请求含 `outcome:captured|neutralized|escaped|other,alias,behavior,focus,domain,reportedChaos,looseEnds,objectives:string[],narrative`，可另提交 `otherOutcome`、`looseEndEntries: {name,count,notes}[]` 和 `objectiveEntries: {objective,reward,agent}[]`。
 
@@ -224,6 +245,8 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 ```
 
 `reportQuality` 为 `exemplary|complete|incomplete`，分别每人 +6／+3／0；收容每人 +3 嘉奖，中和无额外，逃脱每人 +3 处分。每人各交一份报告不意味着把该奖金重复发给全组。`additionalAwards` 可按 `{playerId,commendations,demerits,growth?:{competency?:number,reality?:number,anomaly?:number}}` 记录个别调整。成长格数各为 0–30，只顺序标记目标轨空格，不划其他轨，不消耗 `timeBudget`／`timeSpent`；空间不足返回 409，不静默丢失奖励。奖励收益选择仍由 GM 核定。
+
+临时总经理（不是平台 GM 的主持人）提交的结算会永久改动其他玩家的角色卡，所以只锁定方案、不发奖：返回 `202`，任务仍为 `awaiting_reports`，`settlementApproval` 为 `{status:"pending",submittedBy,submittedAt,plan}`。平台 GM 确认后才按同样的方式发奖归档（成长记录的操作人为确认的平台 GM）；退回时方案清除，`settlementReview` 记录理由，报告重新开放修改。工作台为平台 GM 列出 `tasks.approvals`。
 
 报告写入与结算计划通过同一 Mongo 文档及 `reportRevision` CAS 互斥。锁定后不可修改报告；逐玩家奖惩和成长在同一次角色更新中用 `settledMissionIds` 原子去重，服务中断后重试可续做。QA 在结算后恢复至上限；混沌池归零。MVP／观察期和复杂成长的具体收益仍由 GM 核定，不把未核实规则静默自动化。
 

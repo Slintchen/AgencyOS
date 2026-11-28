@@ -48,7 +48,7 @@ test("工作台：身份隔离、精确计数、有限预览与报告状态更�
     assert.equal(summary.role, "player");
     assert.equal(summary.character.needsSetup, true);
     assert.equal(summary.stats.totalMissions, 0);
-    assert.deepEqual(summary.tasks, { reports: [], reviews: [], settlements: [] });
+    assert.deepEqual(summary.tasks, { reports: [], reviews: [], settlements: [], approvals: [] });
     const mission = (
       code: string,
       status: MissionDoc["status"],

@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.6.0",
+  "contractVersion": "1.7.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -512,6 +512,11 @@
       "message": "调查已经结束，私聊记录仅供查看。"
     },
     {
+      "code": "COC_ROOM_PASSWORD",
+      "status": 403,
+      "message": "这是私人剧本，请输入正确的房间密码。"
+    },
+    {
       "code": "COC_SCENARIO",
       "status": 404,
       "message": "调查不存在。"
@@ -665,6 +670,71 @@
       "code": "GM_REQUIRED",
       "status": 403,
       "message": "需要总经理权限。"
+    },
+    {
+      "code": "GRANT_CONFLICT",
+      "status": 409,
+      "message": "该操作编号已用于另一项授权。"
+    },
+    {
+      "code": "GRANT_EXPIRY",
+      "status": 400,
+      "message": "主持已有桌的授权持续到这张桌结束，不能设置到期时间。"
+    },
+    {
+      "code": "GRANT_IN_USE",
+      "status": 409,
+      "message": "这项授权已经用于一张桌，持续到这张桌结束，不能撤销。"
+    },
+    {
+      "code": "GRANT_MODULE",
+      "status": 400,
+      "message": "没有这个规则模块，或它暂不可用。"
+    },
+    {
+      "code": "GRANT_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到这项授权。"
+    },
+    {
+      "code": "GRANT_NOT_NEEDED",
+      "status": 409,
+      "message": "平台 GM 可以直接发起新桌，无需授权。"
+    },
+    {
+      "code": "GRANT_TABLE_ENDED",
+      "status": 409,
+      "message": "这张桌已经结束，不能再授权主持。"
+    },
+    {
+      "code": "GRANT_TABLE_HOSTED",
+      "status": 409,
+      "message": "这张桌已经由授权的主持人主持，授权持续到桌结束。"
+    },
+    {
+      "code": "GRANT_TABLE_NOT_FOUND",
+      "status": 404,
+      "message": "这个模块里没有这张桌。"
+    },
+    {
+      "code": "GRANT_TABLE_PLAYER",
+      "status": 409,
+      "message": "这位用户以玩家身份参加过这张桌，不能主持它。"
+    },
+    {
+      "code": "GRANT_USER_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到这位用户。"
+    },
+    {
+      "code": "HOST_CANNOT_JOIN",
+      "status": 409,
+      "message": "总经理主持本任务，不能同时作为特工领取。"
+    },
+    {
+      "code": "HOST_REQUIRED",
+      "status": 403,
+      "message": "此操作需要本任务的总经理权限。"
     },
     {
       "code": "IMAGE_REQUIRED",
@@ -875,6 +945,11 @@
       "code": "SESSION_EXPIRED",
       "status": 401,
       "message": "登录已失效。"
+    },
+    {
+      "code": "SETTLEMENT_NOT_PENDING",
+      "status": 409,
+      "message": "这个任务没有等待确认的结算。"
     },
     {
       "code": "TIME_EXHAUSTED",
