@@ -170,16 +170,11 @@ export const responseSchemas: Record<string, Schema> = {
         description: "The table the grant is used on. Set when a table grant is given.",
       },
       usedAt: nullable(date),
-      pending: {
-        ...bool,
-        description:
-          "A grant to start one table whose table write had an unclear outcome. It stays used and is confirmed if the table turns up; it is never given back automatically.",
-      },
       tableTitle: str,
       state: {
-        ...en("available", "active", "ended", "expired", "revoked"),
+        ...en("available", "pending", "active", "ended", "expired", "revoked"),
         description:
-          "available: unused and valid; active: used on a table that has not ended; ended: that table ended; expired / revoked: unused and no longer valid. Only available and active grants are in effect. Whether a table has ended is read from its rules module's current state.",
+          "available: unused and valid; pending: used for a table whose write had an unclear outcome and which does not exist (it can start nothing else, gives no rights, and becomes active if the table turns up; it is never given back automatically); active: used on a table that exists and has not ended; ended: that table ended; expired / revoked: unused and no longer valid. Only available and active grants are in effect. Table state is read from its rules module's current state.",
       },
     },
     [

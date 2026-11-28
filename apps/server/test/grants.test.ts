@@ -1020,6 +1020,20 @@ test(
       );
       assert.equal((await grantDoc(unknown.id)).pending, true);
       // The write reported an error but the table is there: it counts as written.
+      const missionDoc = (id: string, c: string) => ({
+        ...missionInput(c),
+        _id: id,
+        participantIds: [],
+        createdBy: player.user.id,
+        hostIds: [player.user.id],
+        status: "published",
+        roomId: null,
+        chaos: 0,
+        reportData: {},
+        reportRevision: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
       const late = await grantFor();
       const landed = randomUUID();
       assert.equal(
@@ -1028,9 +1042,10 @@ test(
           "ta",
           landed,
           async () => {
+            await ctx.db.collection<any>("missions").insertOne(missionDoc(landed, "LANDED"));
             throw new Error("socket closed after the insert");
           },
-          async () => true,
+          async () => (await ctx.db.collection("missions").countDocuments({ _id: landed })) > 0,
         ),
         true,
       );
@@ -1053,28 +1068,54 @@ test(
       const pendingView = data(
         await request("GET", "/grants?userId=" + player.user.id, gm.token),
       ).find((g: any) => g.id === unclear.id);
-      assert.deepEqual([pendingView.state, pendingView.pending], ["active", true]);
-      // The write lands late: the table exists, and the grant it used is confirmed for it.
-      await ctx.db.collection<any>("missions").insertOne({
-        ...missionInput("LATE-LANDING"),
-        _id: lost,
-        participantIds: [],
-        createdBy: player.user.id,
-        hostIds: [player.user.id],
-        status: "published",
-        roomId: null,
-        chaos: 0,
-        reportData: {},
-        reportRevision: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
+      // Used, but without a table it gives no rights: only the grant whose table exists is in
+      // effect for the holder.
+      assert.equal(pendingView.state, "pending");
+      const inEffect = async (token: string) =>
+        ((await me(token)).grants as any[]).map((g) => g.id).sort();
+      assert.deepEqual(await inEffect(player.token), [late.id]);
+      // The write lands late: the table exists, so the grant is in effect for it at once, and
+      // the next start confirms it.
+      await ctx.db.collection<any>("missions").insertOne(missionDoc(lost, "LATE-LANDING"));
+      assert.deepEqual(await inEffect(player.token), [late.id, unclear.id].sort());
       await restart();
       assert.deepEqual(
         [(await grantDoc(unclear.id)).usedTableId, (await grantDoc(unclear.id)).pending],
         [lost, undefined],
       );
       assert.deepEqual((await me(player.token)).canLaunch, []);
+
+      // A holder whose only grant went to an unclear write: no GM material, no launch, until
+      // the table turns up.
+      const reader = await register("只有待确认授权的人");
+      const readerGrant = data(
+        await request("POST", "/grants", gm.token, { userId: reader.user.id, module: "ta" }),
+        201,
+      );
+      const readerTable = randomUUID();
+      await assert.rejects(
+        ctx.grants.startTable(
+          await me(reader.token),
+          "ta",
+          readerTable,
+          async () => {
+            throw new Error("connection reset");
+          },
+          async () => false,
+        ),
+      );
+      const titles = async (token: string) =>
+        (data(await request("GET", "/archives", token)).items as any[]).map((d) => d.title);
+      assert.deepEqual(await titles(reader.token), ["公开规则"]);
+      assert.deepEqual((await me(reader.token)).grants, []);
+      assert.deepEqual((await me(reader.token)).canLaunch, []);
+      await ctx.db.collection<any>("missions").insertOne({
+        ...missionDoc(readerTable, "READER"),
+        createdBy: reader.user.id,
+        hostIds: [reader.user.id],
+      });
+      assert.deepEqual(await titles(reader.token), ["公开规则", "总经理手册"]);
+      assert.deepEqual(await inEffect(reader.token), [readerGrant.id]);
 
       // A CoC7 hand-over cut short after the scenario moved but before its NPCs did. The
       // table record already names the new keeper; startup still finishes the move.
@@ -1207,6 +1248,61 @@ test(
         else code(grant, 409, "GRANT_TABLE_PLAYER");
         if (join.statusCode !== 200) code(join, 409, "HOST_CANNOT_JOIN");
       }
+
+      // Having played is read from the module as well: a platform GM who joined and left keeps
+      // the player's view even when the platform record has lost that history.
+      const visitor = await platformGm("参加过的平台 GM");
+      const observer = await platformGm("从未参加的平台 GM");
+      const visited = await mission("RACE-VISITED");
+      data(await request("POST", "/missions/" + visited.id + "/join", visitor.token));
+      data(await request("POST", "/missions/" + visited.id + "/leave", visitor.token));
+      const forget = (id: string) =>
+        ctx.tables.collection.updateOne(
+          { _id: id },
+          { $set: { participantHistory: [], participantIds: [] } },
+        );
+      await forget(visited.id);
+      assert.equal(
+        "gmNotes" in data(await request("GET", "/missions/" + visited.id, visitor.token)),
+        false,
+      );
+      assert.equal(
+        data(await request("GET", "/missions/" + visited.id, observer.token)).gmNotes,
+        missionInput("x").gmNotes,
+      );
+      const visitedScenario = data(
+        await request("POST", "/coc7/scenarios", gm.token, {
+          title: "到访过的剧本",
+          capacity: 2,
+          pointBuy: true,
+          pointCap: 400,
+          keeperNotes: "真相",
+        }),
+        201,
+      );
+      const visitorBatch = data(
+        await request("POST", "/coc7/generation-batches", visitor.token),
+        201,
+      );
+      const visitorCard = data(
+        await request("POST", "/coc7/characters", visitor.token, {
+          batchId: visitorBatch.id,
+          method: "point_buy",
+          stats: Object.fromEntries(statKeys.map((k) => [k, 50])),
+          profile: { name: "到访者", age: 40, occupationId: "occ-2" },
+        }),
+        201,
+      );
+      const scenarioPath = "/coc7/scenarios/" + visitedScenario.id;
+      data(
+        await request("POST", scenarioPath + "/join", visitor.token, {
+          characterId: visitorCard.id,
+        }),
+      );
+      data(await request("POST", scenarioPath + "/leave", visitor.token));
+      await forget(visitedScenario.id);
+      assert.equal("keeperNotes" in data(await request("GET", scenarioPath, visitor.token)), false);
+      assert.equal(data(await request("GET", scenarioPath, observer.token)).keeperNotes, "真相");
 
       // The same holds for CoC7 scenarios.
       const coc = ctx.tables.module("coc7")!;

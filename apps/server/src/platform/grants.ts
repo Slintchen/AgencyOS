@@ -43,7 +43,14 @@ export type GrantDoc = {
   voidReason?: Exclude<TransferResult, "moved">;
   requestHash: string;
 };
-export const grantStates = ["available", "active", "ended", "expired", "revoked"] as const;
+export const grantStates = [
+  "available",
+  "pending",
+  "active",
+  "ended",
+  "expired",
+  "revoked",
+] as const;
 export type GrantState = (typeof grantStates)[number];
 
 export const grantSchema = z
@@ -104,9 +111,17 @@ export async function createGrantService(
     );
     return new Map(found.filter((entry) => entry !== null));
   }
+  /**
+   * Using up a grant and having rights from it are told apart. A grant taken for a table is used
+   * whether or not the table exists, so it can never start a second one. It gives rights (GM
+   * material, a keeper's own music login) only as `available`, or as `active`: its table exists
+   * and has not ended. `pending`, used for a table that is not there (an unclear write), gives
+   * none until the table turns up.
+   */
   function state(g: GrantDoc, tableStatus: string | undefined, now = new Date()): GrantState {
     if (g.revokedAt) return "revoked";
     if (!g.usedTableId) return g.expiresAt && g.expiresAt <= now ? "expired" : "available";
+    if (tableStatus === undefined) return "pending";
     return tableStatus === "ended" ? "ended" : "active";
   }
   async function views(list: GrantDoc[]) {
@@ -134,13 +149,15 @@ export async function createGrantService(
         revokedAt: g.revokedAt ?? null,
         usedTableId: g.usedTableId ?? null,
         usedAt: g.usedAt ?? null,
-        pending: !!g.pending,
         ...(table ? { tableTitle: table.title } : {}),
         state: state(g, table?.status, now),
       };
     });
   }
-  /** Grants of this user in effect now: unused and still valid, or used on a table not ended. */
+  /**
+   * Grants of this user in effect now: unused and still valid, or used on a table that exists
+   * and has not ended.
+   */
   async function effective(userId: string, module?: string) {
     const now = new Date();
     const list = await grants

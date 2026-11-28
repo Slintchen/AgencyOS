@@ -140,10 +140,12 @@ export async function createTableService(db: Db) {
     }
     return null;
   }
+  // Having played counts from the module's document as well as the record: the module's own
+  // history (`playedIds`) is current even when the record's lags behind.
   function accessFor(user: AuthUser, table: TableProjection, history: string[]): TableAccess {
     const host = table.hostIds.includes(user.id);
     const member = table.participantIds.includes(user.id);
-    const played = member || history.includes(user.id);
+    const played = member || !!table.playedIds?.includes(user.id) || history.includes(user.id);
     return {
       host,
       member,
