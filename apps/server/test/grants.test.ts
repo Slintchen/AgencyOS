@@ -42,13 +42,19 @@ const archiveData: ArchiveData = {
 };
 
 async function setup(name: string, extra: { openHosting?: boolean } = {}) {
-  const ctx = await buildApp({
+  const options = {
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName: `triangle_${name}_test_` + randomUUID().replaceAll("-", ""),
     logger: false,
     archiveData,
     openHosting: extra.openHosting ?? false,
-  });
+  };
+  // `ctx` is replaced in place by `restart`, so earlier references keep working.
+  const ctx = await buildApp(options);
+  const restart = async () => {
+    await ctx.app.close();
+    Object.assign(ctx, await buildApp(options));
+  };
   const request = (method: string, path: string, token?: string, payload?: unknown) =>
     ctx.app.inject({
       method: method as any,
@@ -64,12 +70,16 @@ async function setup(name: string, extra: { openHosting?: boolean } = {}) {
     assert.equal(r.statusCode, status, r.body);
     if (errorCode) assert.equal(r.json().error.code, errorCode, r.body);
   };
+  // Each registration comes from its own address, so the per-address limit of ten a minute
+  // does not cut a long test short.
+  let registrations = 0;
   const register = async (displayName: string) =>
     data(
-      await request("POST", "/auth/register", undefined, {
-        email: randomUUID() + "@grants.test",
-        displayName,
-        password,
+      await ctx.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        remoteAddress: `10.0.${Math.floor(++registrations / 200)}.${registrations % 200}`,
+        payload: { email: randomUUID() + "@grants.test", displayName, password },
       }),
       201,
     ) as { token: string; user: { id: string; displayName: string } };
@@ -89,7 +99,7 @@ async function setup(name: string, extra: { openHosting?: boolean } = {}) {
     };
   };
   const me = async (token: string) => data(await request("GET", "/auth/me", token));
-  return { ctx, request, data, code, register, platformGm, me };
+  return { ctx, restart, request, data, code, register, platformGm, me };
 }
 
 const missionInput = (code: string) => ({
@@ -696,6 +706,27 @@ test(
         "keeperNotes" in data(await request("GET", "/coc7/scenarios/" + own.id, keeper.token)),
         false,
       );
+      // Reading a card enrolled in one's scenario is not owning it: nobody enrols someone
+      // else's investigator, and only its owner and platform GMs change its portrait.
+      code(
+        await request("POST", "/coc7/scenarios/" + own.id + "/join", keeper.token, {
+          characterId: card.id,
+        }),
+        404,
+        "COC_CARD",
+      );
+      code(
+        await request("POST", "/coc7/scenarios/" + own.id + "/join", gm2.token, {
+          characterId: card.id,
+        }),
+        404,
+        "COC_CARD",
+      );
+      const portrait = "/coc7/characters/" + card.id + "/portrait";
+      code(await request("GET", portrait, keeper.token), 404, "COC_PORTRAIT_NOT_FOUND");
+      code(await request("POST", portrait, keeper.token), 404, "COC_CARD");
+      code(await request("DELETE", portrait, keeper.token), 404, "COC_CARD");
+      data(await request("DELETE", portrait, gm.token));
       code(
         await request("PATCH", "/coc7/scenarios/" + own.id, keeper.token, {
           ...scenarioInput,
@@ -904,6 +935,276 @@ test(
         ),
       );
       data(await request("POST", "/coc7/scenarios/" + secret.id + "/start", alice.token));
+    } finally {
+      await ctx.db.dropDatabase();
+      await ctx.app.close();
+    }
+  },
+);
+
+test(
+  "主持授权：建桌结果不明时授权保持占用，确认未建成才退回；中断的交接在重启后补齐",
+  { timeout: 120000 },
+  async () => {
+    const { ctx, restart, request, data, register, platformGm, me } =
+      await setup("grants_recovery");
+    try {
+      const gm = await platformGm("平台 GM");
+      const player = await register("候选主持人");
+      const grantFor = async () =>
+        data(
+          await request("POST", "/grants", gm.token, { userId: player.user.id, module: "ta" }),
+          201,
+        );
+      const account = await me(player.token);
+      const grantDoc = (id: string) => ctx.db.collection<any>("hostGrants").findOne({ _id: id });
+
+      // The write failed without the database saying so (a dropped connection): the grant
+      // stays taken and pending, never handed back while the table might exist.
+      const unclear = await grantFor();
+      const lost = randomUUID();
+      await assert.rejects(
+        ctx.grants.startTable(
+          account,
+          "ta",
+          lost,
+          async () => {
+            throw new Error("connection reset");
+          },
+          async () => false,
+        ),
+        /connection reset/,
+      );
+      assert.deepEqual(
+        [(await grantDoc(unclear.id)).usedTableId, (await grantDoc(unclear.id)).pending],
+        [lost, true],
+      );
+      assert.deepEqual((await me(player.token)).canLaunch, []);
+      // Not even able to check whether the table exists: still pending.
+      const unknown = await grantFor();
+      const unchecked = randomUUID();
+      await assert.rejects(
+        ctx.grants.startTable(
+          account,
+          "ta",
+          unchecked,
+          async () => {
+            throw new Error("timeout");
+          },
+          async () => {
+            throw new Error("still offline");
+          },
+        ),
+        /timeout/,
+      );
+      assert.equal((await grantDoc(unknown.id)).pending, true);
+      // The write reported an error but the table is there: it counts as written.
+      const late = await grantFor();
+      const landed = randomUUID();
+      assert.equal(
+        await ctx.grants.startTable(
+          account,
+          "ta",
+          landed,
+          async () => {
+            throw new Error("socket closed after the insert");
+          },
+          async () => true,
+        ),
+        true,
+      );
+      assert.deepEqual(
+        [(await grantDoc(late.id)).usedTableId, (await grantDoc(late.id)).pending],
+        [landed, undefined],
+      );
+
+      // At startup a pending grant whose table never appeared is given back, once it is old
+      // enough that no write sent before the restart can still land; a recent one waits.
+      await ctx.db
+        .collection("hostGrants")
+        .updateOne({ _id: unclear.id }, { $set: { usedAt: new Date(Date.now() - 120000) } });
+      await restart();
+      assert.equal((await grantDoc(unclear.id)).usedTableId, undefined);
+      assert.equal((await grantDoc(unknown.id)).pending, true);
+      assert.deepEqual((await me(player.token)).canLaunch, ["ta"]);
+
+      // A CoC7 hand-over cut short after the scenario moved but before its NPCs did. The
+      // table record already names the new keeper; startup still finishes the move.
+      const successor = await register("接手的守密人");
+      const s = data(
+        await request("POST", "/coc7/scenarios", gm.token, {
+          title: "未完成的交接",
+          capacity: 2,
+          pointBuy: false,
+        }),
+        201,
+      );
+      const npc = data(
+        await request("POST", "/coc7/scenarios/" + s.id + "/npcs", gm.token, { name: "旧档案" }),
+        201,
+      );
+      const grantId = randomUUID();
+      await ctx.db.collection<any>("hostGrants").insertOne({
+        _id: grantId,
+        userId: successor.user.id,
+        module: "coc7",
+        tableId: s.id,
+        grantedBy: gm.user.id,
+        createdAt: new Date(),
+        usedTableId: s.id,
+        usedAt: new Date(),
+        requestHash: "{}",
+      });
+      await ctx.db
+        .collection<any>("coc7Scenarios")
+        .updateOne(
+          { _id: s.id },
+          { $set: { keeperId: successor.user.id, keeperName: successor.user.displayName } },
+        );
+      await restart();
+      assert.ok((await grantDoc(grantId)).movedAt);
+      assert.equal(
+        (await ctx.db.collection<any>("coc7Npcs").findOne({ _id: npc.id })).keeperId,
+        successor.user.id,
+      );
+      assert.deepEqual((await ctx.tables.collection.findOne({ _id: s.id }))!.hostIds, [
+        successor.user.id,
+      ]);
+      const edited = data(
+        await request("PATCH", `/coc7/scenarios/${s.id}/npcs/${npc.id}`, successor.token, {
+          ...npc,
+          name: "新档案",
+        }),
+      );
+      assert.equal(edited.name, "新档案");
+    } finally {
+      await ctx.db.dropDatabase();
+      await ctx.app.close();
+    }
+  },
+);
+
+test(
+  "主持授权：同一人不会同时是一张桌的主持人和玩家，报名与交接并发时也一样",
+  { timeout: 120000 },
+  async () => {
+    const { ctx, request, data, code, register, platformGm } = await setup("grants_race");
+    try {
+      const gm = await platformGm("平台 GM");
+      const mission = async (c: string) =>
+        data(await request("POST", "/missions", gm.token, missionInput(c)), 201);
+      const ta = ctx.tables.module("ta")!;
+
+      // The move itself refuses someone who plays or played here, even when the grant's own
+      // earlier check read a table without them.
+      const agent = await register("已报名的特工");
+      const joined = await mission("RACE-JOINED");
+      data(await request("POST", "/missions/" + joined.id + "/join", agent.token));
+      assert.equal(await ta.transferHost(joined.id, agent.user), "played");
+      const quitter = await register("退出过的特工");
+      const left = await mission("RACE-LEFT");
+      data(await request("POST", "/missions/" + left.id + "/join", quitter.token));
+      data(await request("POST", "/missions/" + left.id + "/leave", quitter.token));
+      assert.equal(await ta.transferHost(left.id, quitter.user), "played");
+      const refresh = ctx.tables.refresh;
+      ctx.tables.refresh = async (module, id) => {
+        const record = await refresh(module, id);
+        return record && { ...record, participantIds: [], participantHistory: [] };
+      };
+      try {
+        code(
+          await request("POST", "/grants", gm.token, {
+            userId: agent.user.id,
+            module: "ta",
+            tableId: joined.id,
+          }),
+          409,
+          "GRANT_TABLE_PLAYER",
+        );
+      } finally {
+        ctx.tables.refresh = refresh;
+      }
+      const voided = await ctx.db
+        .collection<any>("hostGrants")
+        .findOne({ userId: agent.user.id, tableId: joined.id });
+      assert.equal(voided.voidReason, "played");
+      assert.equal(voided.usedTableId, undefined);
+      assert.deepEqual(data(await request("GET", "/missions/" + joined.id, gm.token)).hostIds, [
+        gm.user.id,
+      ]);
+
+      // Joining and being handed the table at the same moment: at most one of them wins, and
+      // nobody ends up in both seats.
+      for (let i = 0; i < 6; i++) {
+        const target = await mission("RACE-" + i);
+        const racer = await register("并发特工" + i);
+        const [join, grant] = await Promise.all([
+          request("POST", "/missions/" + target.id + "/join", racer.token),
+          request("POST", "/grants", gm.token, {
+            userId: racer.user.id,
+            module: "ta",
+            tableId: target.id,
+          }),
+        ]);
+        assert.ok(
+          !(join.statusCode === 200 && grant.statusCode === 201),
+          `join ${join.body} grant ${grant.body}`,
+        );
+        const after = data(await request("GET", "/missions/" + target.id, gm.token));
+        assert.ok(
+          !(after.hostIds.includes(racer.user.id) && after.participantIds.includes(racer.user.id)),
+          JSON.stringify(after),
+        );
+        if (grant.statusCode === 201) assert.deepEqual(after.hostIds, [racer.user.id]);
+        else code(grant, 409, "GRANT_TABLE_PLAYER");
+        if (join.statusCode !== 200) code(join, 409, "HOST_CANNOT_JOIN");
+      }
+
+      // The same holds for CoC7 scenarios.
+      const coc = ctx.tables.module("coc7")!;
+      for (let i = 0; i < 4; i++) {
+        const s = data(
+          await request("POST", "/coc7/scenarios", gm.token, {
+            title: "并发剧本" + i,
+            capacity: 3,
+            pointBuy: true,
+            pointCap: 400,
+          }),
+          201,
+        );
+        const racer = await register("并发调查员" + i);
+        const batch = data(await request("POST", "/coc7/generation-batches", racer.token), 201);
+        const card = data(
+          await request("POST", "/coc7/characters", racer.token, {
+            batchId: batch.id,
+            method: "point_buy",
+            stats: Object.fromEntries(statKeys.map((k) => [k, 50])),
+            profile: { name: "并发" + i, age: 25, occupationId: "occ-2" },
+          }),
+          201,
+        );
+        const [join, grant] = await Promise.all([
+          request("POST", "/coc7/scenarios/" + s.id + "/join", racer.token, {
+            characterId: card.id,
+          }),
+          request("POST", "/grants", gm.token, {
+            userId: racer.user.id,
+            module: "coc7",
+            tableId: s.id,
+          }),
+        ]);
+        assert.ok(!(join.statusCode === 200 && grant.statusCode === 201));
+        const after = data(await request("GET", "/coc7/scenarios/" + s.id, gm.token));
+        assert.ok(
+          !(
+            after.keeperId === racer.user.id &&
+            after.participants.some((p: any) => p.userId === racer.user.id)
+          ),
+          JSON.stringify(after),
+        );
+        if (join.statusCode === 200)
+          assert.equal(await coc.transferHost(s.id, racer.user), "played");
+      }
     } finally {
       await ctx.db.dropDatabase();
       await ctx.app.close();

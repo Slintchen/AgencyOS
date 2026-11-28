@@ -48,6 +48,8 @@ export type MissionDoc = {
    * A "host this table" grant moves the mission to its grantee.
    */
   hostIds?: string[];
+  /** Everyone who has joined as an agent, including those who left. Internal. */
+  playedBy?: string[];
   gmNotes: string;
   status: MissionStatus;
   roomId: string | null;

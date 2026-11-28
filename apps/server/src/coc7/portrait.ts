@@ -3,7 +3,7 @@ import { Binary, type Collection, type Db, type Filter, type UpdateFilter } from
 import { randomUUID } from "node:crypto";
 import { ApiError } from "../platform/errors.js";
 import { detectImage } from "../platform/media.js";
-import type { Card } from "./api.js";
+import type { Card, CardUse } from "./api.js";
 
 /**
  * Largest accepted portrait; the contract publishes it as `x-max-file-bytes`. Clients should
@@ -47,7 +47,7 @@ type Retiring = { _portraitEpoch?: number };
 /**
  * An investigator's picture. It is kept apart from the card so that card lists stay small,
  * and changing it leaves the card version alone: a keeper's approval of the sheet still holds.
- * Anyone who can read the card can read its portrait; its owner and GMs can change it,
+ * Anyone who can read the card can read its portrait; its owner and platform GMs can change it,
  * also while the card is enrolled, because the picture does not affect play.
  */
 export async function registerPortraits(
@@ -55,7 +55,7 @@ export async function registerPortraits(
   db: Db,
   options: {
     cards: Collection<Card>;
-    loadCard: (id: string, req: FastifyRequest, readOnly?: boolean) => Promise<Card>;
+    loadCard: (id: string, req: FastifyRequest, use?: CardUse) => Promise<Card>;
     cardView: (card: Card) => unknown;
   },
 ) {
@@ -63,11 +63,11 @@ export async function registerPortraits(
   const cards = options.cards as unknown as Collection<Card & Retiring>;
   const portraits = db.collection<PortraitDoc>("coc7Portraits");
   await portraits.createIndex({ cardId: 1 });
-  // Every route allows exactly the people who may read the card: its owner and GMs. The third
-  // argument of `loadCard` skips the enrolment lock that guards sheet edits, which a picture
-  // does not need.
-  const accessibleCard = (req: FastifyRequest) =>
-    loadCard((req.params as { id: string }).id, req, true);
+  // Reading follows the card: its owner, platform GMs, and the keeper of a scenario it is in.
+  // Changing is for its owner and platform GMs; `change` skips the enrolment lock that guards
+  // sheet edits, which a picture does not need.
+  const accessibleCard = (req: FastifyRequest, use: "read" | "change") =>
+    loadCard((req.params as { id: string }).id, req, use);
 
   /**
    * Deletes a picture its card does not name, and makes sure the card never will.
@@ -147,7 +147,7 @@ export async function registerPortraits(
     "/api/v1/coc7/characters/:id/portrait",
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
     async (req, reply) => {
-      const card: Card & Retiring = await accessibleCard(req);
+      const card: Card & Retiring = await accessibleCard(req, "change");
       // Read before the picture is stored: naming it later requires this to be unchanged.
       const epoch = card._portraitEpoch ?? 0;
       // With `throwFileSizeLimit` on (the plugin default) an oversized file throws the plugin's own
@@ -227,7 +227,7 @@ export async function registerPortraits(
   );
 
   app.delete("/api/v1/coc7/characters/:id/portrait", async (req) => {
-    const card = await accessibleCard(req);
+    const card = await accessibleCard(req, "change");
     const before = await cards.findOneAndUpdate(
       { _id: card._id },
       { $unset: { portrait: "" } },
@@ -239,7 +239,7 @@ export async function registerPortraits(
   });
 
   app.get("/api/v1/coc7/characters/:id/portrait", async (req, reply) => {
-    const card = await accessibleCard(req);
+    const card = await accessibleCard(req, "read");
     const image = card.portrait && (await portraits.findOne({ _id: card.portrait.id }));
     // Bytes, not the JSON envelope: clients read the media type, as for room images.
     if (!image) throw new ApiError(404, "COC_PORTRAIT_NOT_FOUND", "这名调查员还没有立绘。");

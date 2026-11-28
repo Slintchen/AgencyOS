@@ -97,8 +97,13 @@ export async function registerTriangle(
     status: tableStatus[m.status],
     hostIds: hostsOf(m),
     participantIds: m.participantIds,
+    playedIds: m.playedBy,
     createdBy: m.createdBy,
     createdAt: m.createdAt,
+  });
+  // Never hosted by `userId`: the condition joining checks in the write that joins.
+  const notHostedBy = (userId: string) => ({
+    $nor: [{ hostIds: userId }, { hostIds: { $exists: false }, createdBy: userId }],
   });
   const syncTable = (m: MissionDoc) => tables.sync(projection(m));
   const accessTo = (user: AuthUser, m: MissionDoc) => tables.access(user, projection(m));
@@ -110,15 +115,26 @@ export async function registerTriangle(
       const mission = await missions.findOne({ _id: id });
       return mission ? projection(mission) : null;
     },
+    // The host changes only in a write that requires the grantee never to have joined, the
+    // condition joining's own write excludes the other way round.
     async transferHost(id, user) {
-      const mission = await missions.findOneAndUpdate(
-        { _id: id },
-        { $set: { hostIds: [user.id], updatedAt: new Date() } },
-        { returnDocument: "after" },
-      );
-      if (!mission) return;
+      const mission =
+        (await missions.findOneAndUpdate(
+          {
+            _id: id,
+            status: { $ne: "completed" },
+            participantIds: { $ne: user.id },
+            playedBy: { $ne: user.id },
+          },
+          { $set: { hostIds: [user.id], updatedAt: new Date() } },
+          { returnDocument: "after" },
+        )) ?? (await missions.findOne({ _id: id }));
+      if (!mission) return "missing";
+      if (!hostsOf(mission).includes(user.id))
+        return mission.status === "completed" ? "ended" : "played";
       await syncTable(mission);
       await emitMission(mission);
+      return "moved";
     },
   });
   // Standard rolls are rules checks made here on the server; the rules allow no free rolls.
@@ -208,6 +224,7 @@ export async function registerTriangle(
       gmNotes,
       settlementPlan,
       settlementReview,
+      playedBy: _playedBy,
       reportData,
       reportRevision,
       chaos,
@@ -553,9 +570,6 @@ export async function registerTriangle(
   app.post("/api/v1/missions", async (req, reply) => {
     const body = triangleRequestSchemas["POST /missions"].parse(req.body);
     const id = randomUUID();
-    const launch = await grants.useLaunchGrant(req.user, "ta", id);
-    if (!launch)
-      throw new ApiError(403, "GM_REQUIRED", "发布任务需要总经理权限，或平台 GM 授予的发起授权。");
     const now = new Date();
     const mission: MissionDoc = {
       _id: id,
@@ -571,12 +585,15 @@ export async function registerTriangle(
       createdAt: now,
       updatedAt: now,
     };
-    try {
-      await missions.insertOne(mission);
-    } catch (error) {
-      if (launch.needed) await grants.releaseLaunchGrant(launch.grant._id, id);
-      throw error;
-    }
+    const started = await grants.startTable(
+      req.user,
+      "ta",
+      id,
+      () => missions.insertOne(mission),
+      async () => (await missions.countDocuments({ _id: id }, { limit: 1 })) > 0,
+    );
+    if (!started)
+      throw new ApiError(403, "GM_REQUIRED", "发布任务需要总经理权限，或平台 GM 授予的发起授权。");
     await syncTable(mission);
     await emitMission(mission);
     return reply.code(201).send({ data: await missionView(mission, req.user) });
@@ -614,20 +631,29 @@ export async function registerTriangle(
     if (hostsOf(target).includes(req.user.id))
       throw new ApiError(409, "HOST_CANNOT_JOIN", "总经理主持本任务，不能同时作为特工领取。");
     await ensureCard(req.user);
+    // The host is checked again in the write itself, so a grant moving the mission to this user
+    // at the same moment cannot also leave them an agent here.
     const updated = await missions.findOneAndUpdate(
       {
         _id: params(req).id,
         status: "published",
         participantIds: { $ne: req.user.id },
+        ...notHostedBy(req.user.id),
         $expr: { $lt: [{ $size: "$participantIds" }, "$capacity"] },
       },
-      { $push: { participantIds: req.user.id }, $set: { updatedAt: new Date() } },
+      {
+        $push: { participantIds: req.user.id },
+        $addToSet: { playedBy: req.user.id },
+        $set: { updatedAt: new Date() },
+      },
       { returnDocument: "after" },
     );
     if (!updated) {
       const current = await getMission(params(req).id);
       if (current.participantIds.includes(req.user.id))
         return { data: await missionView(current, req.user) };
+      if (hostsOf(current).includes(req.user.id))
+        throw new ApiError(409, "HOST_CANNOT_JOIN", "总经理主持本任务，不能同时作为特工领取。");
       throw new ApiError(409, "MISSION_UNAVAILABLE", "任务已满员或已经开始。");
     }
     await syncTable(updated);

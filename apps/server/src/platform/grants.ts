@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
+import { MongoServerError, MongoWriteConcernError, type Db } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "./errors.js";
 import { isPlatformGm, type AuthUser, type UserDoc } from "./accounts.js";
-import type { TableService } from "./tables.js";
+import type { TableService, TransferResult } from "./tables.js";
 
 // A platform GM can let another user host: either one existing table ("host this table"), or
 // one new table in a module ("start one table"). A grant never makes anyone a platform GM; the
@@ -31,6 +31,15 @@ export type GrantDoc = {
   /** The table the grant was used on; for a "host this table" grant, that table. */
   usedTableId?: string;
   usedAt?: Date;
+  /**
+   * A "start one" grant taken for a table whose write is not confirmed yet. It is given back
+   * only once it is certain the table was never written; meanwhile it counts as used.
+   */
+  pending?: true;
+  /** A "host this table" grant: when the table, and everything the module moves with it, moved. */
+  movedAt?: Date;
+  /** Why the platform voided a grant (the move was refused); set with `revokedAt`. */
+  voidReason?: Exclude<TransferResult, "moved">;
   requestHash: string;
 };
 export const grantStates = ["available", "active", "ended", "expired", "revoked"] as const;
@@ -148,8 +157,7 @@ export async function createGrantService(
       if (prior.requestHash !== requestHash || prior.grantedBy !== actor.id)
         throw new ApiError(409, "GRANT_CONFLICT", "该操作编号已用于另一项授权。");
       // A replay finishes moving the table if the first request stopped before it did.
-      if (prior.tableId) await finishMove(prior);
-      return { grant: prior, replayed: true };
+      return { grant: await finishMove(prior), replayed: true };
     }
     const module = moduleOf(body.module);
     const user = await users.findOne({ _id: body.userId });
@@ -203,17 +211,70 @@ export async function createGrantService(
         "这张桌已经由授权的主持人主持，授权持续到桌结束。",
       );
     }
-    await module.transferHost(table._id, { id: user._id, displayName: user.displayName });
-    return { grant, replayed: false };
+    const moved = await finishMove(grant);
+    // The checks above read the table before the grant existed. The module's move checks again
+    // in the same write that moves the table, so a player who joined meanwhile is never made its
+    // host as well; the grant is then void.
+    if (moved.voidReason === "played")
+      throw new ApiError(409, "GRANT_TABLE_PLAYER", "这位用户以玩家身份参加过这张桌，不能主持它。");
+    if (moved.voidReason === "ended")
+      throw new ApiError(409, "GRANT_TABLE_ENDED", "这张桌已经结束，不能再授权主持。");
+    if (moved.voidReason)
+      throw new ApiError(404, "GRANT_TABLE_NOT_FOUND", "这个模块里没有这张桌。");
+    return { grant: moved, replayed: false };
   }
-  /** Moves a "host this table" grant's table to its grantee unless that is done or moot. */
-  async function finishMove(g: GrantDoc) {
+  /**
+   * Moves a "host this table" grant's table to its grantee and records when the move is done.
+   * The module's move is idempotent and is run until it reports `moved`, so a move cut short
+   * part way (a scenario moved but not yet its NPCs) is completed by a replay or at startup,
+   * whatever the table record already says. A move the module refuses voids the grant, which
+   * frees the table for another grant.
+   */
+  async function finishMove(g: GrantDoc): Promise<GrantDoc> {
+    if (!g.tableId || g.movedAt || g.revokedAt) return g;
     const module = tables.module(g.module);
-    if (!module || !g.usedTableId) return;
-    const table = await tables.refresh(g.module, g.usedTableId);
-    if (!table || table.status === "ended" || table.hostIds.includes(g.userId)) return;
+    // The module is not running; its next start finishes the move.
+    if (!module) return g;
     const user = await users.findOne({ _id: g.userId });
-    if (user) await module.transferHost(table._id, { id: user._id, displayName: user.displayName });
+    const result: TransferResult = user
+      ? await module.transferHost(g.tableId, { id: user._id, displayName: user.displayName })
+      : "missing";
+    if (result === "moved")
+      return (
+        (await grants.findOneAndUpdate(
+          { _id: g._id },
+          { $set: { movedAt: new Date() } },
+          { returnDocument: "after" },
+        )) ?? g
+      );
+    return (
+      (await grants.findOneAndUpdate(
+        { _id: g._id, movedAt: { $exists: false } },
+        {
+          $set: { revokedAt: new Date(), revokedBy: "platform", voidReason: result },
+          $unset: { usedTableId: "", usedAt: "" },
+        },
+        { returnDocument: "after" },
+      )) ?? g
+    );
+  }
+  /** Takes one unused "start one" grant for a table about to be written, marked pending. */
+  async function takeLaunchGrant(user: AuthUser, module: string, tableId: string) {
+    const now = new Date();
+    return grants.findOneAndUpdate(
+      { userId: user.id, module, ...unused(now) },
+      { $set: { usedTableId: tableId, usedAt: now, pending: true } },
+      { sort: { createdAt: 1 }, returnDocument: "after" },
+    );
+  }
+  async function confirmLaunchGrant(grantId: string, tableId: string) {
+    await grants.updateOne({ _id: grantId, usedTableId: tableId }, { $unset: { pending: "" } });
+  }
+  async function releaseLaunchGrant(grantId: string, tableId: string) {
+    await grants.updateOne(
+      { _id: grantId, tableId: null, usedTableId: tableId },
+      { $unset: { usedTableId: "", usedAt: "", pending: "" } },
+    );
   }
 
   return {
@@ -235,26 +296,41 @@ export async function createGrantService(
       return result;
     },
     /**
-     * How a non-GM starts a table: takes one unused "start one" grant for the new table's id
-     * before the table is written. Returns null when the user holds none. Platform GMs, and
-     * everyone under open hosting, need no grant and use none.
+     * Starts a table for `user`: `write` stores it under `tableId`, chosen by the module in
+     * advance; `written` tells whether a document with that id exists. Returns false, writing
+     * nothing, when the user may not start a table in this module. Platform GMs, and everyone
+     * under open hosting, need no grant. Anyone else uses one unused "start one" grant, taken
+     * before the write. If the write fails, the grant is given back only when that is certain
+     * to be right: the database refused the write and no table with the id exists. When the
+     * outcome is unclear (a dropped connection, a timeout, an unconfirmed write) the grant stays
+     * taken and pending, and the next startup settles it against the table. A write that failed
+     * although the table exists counts as done.
      */
-    async useLaunchGrant(user: AuthUser, module: string, tableId: string) {
-      if (isPlatformGm(user) || openIn(module)) return { needed: false as const };
-      const now = new Date();
-      const used = await grants.findOneAndUpdate(
-        { userId: user.id, module, ...unused(now) },
-        { $set: { usedTableId: tableId, usedAt: now } },
-        { sort: { createdAt: 1 }, returnDocument: "after" },
-      );
-      return used ? { needed: true as const, grant: used } : null;
-    },
-    /** Gives back a grant whose table could not be written. */
-    async releaseLaunchGrant(grantId: string, tableId: string) {
-      await grants.updateOne(
-        { _id: grantId, tableId: null, usedTableId: tableId },
-        { $unset: { usedTableId: "", usedAt: "" } },
-      );
+    async startTable(
+      user: AuthUser,
+      module: string,
+      tableId: string,
+      write: () => Promise<unknown>,
+      written: () => Promise<boolean>,
+    ) {
+      const needed = !(isPlatformGm(user) || openIn(module));
+      const grant = needed ? await takeLaunchGrant(user, module, tableId) : null;
+      if (needed && !grant) return false;
+      try {
+        await write();
+      } catch (error) {
+        if (!grant) throw error;
+        const present = await written().catch(() => undefined);
+        if (!present) {
+          const refused =
+            error instanceof MongoServerError && !(error instanceof MongoWriteConcernError);
+          if (present === false && refused) await releaseLaunchGrant(grant._id, tableId);
+          throw error;
+        }
+      }
+      // A table is written. Its grant stays pending if this fails; startup confirms it then.
+      if (grant) await confirmLaunchGrant(grant._id, tableId).catch(() => {});
+      return true;
     },
     /** Platform GMs, and holders of a grant in effect in this module. */
     async canReadGmMaterial(user: AuthUser, module: string) {
@@ -294,17 +370,25 @@ export async function createGrantService(
       return grant;
     },
     /**
-     * After the modules start: gives back "start one" grants whose table was never written, and
-     * finishes moving tables to grantees where a restart interrupted the move.
+     * After the modules start, before requests are served: finishes moving tables to grantees
+     * where a move did not complete, and settles pending "start one" grants against their
+     * tables: confirmed when the table exists, given back when it does not. A grant taken less
+     * than a minute ago is left pending (a write sent just before a restart may still land) and
+     * settled at a later start.
      */
     async reconcile(log: (err: unknown, message: string) => void) {
-      for await (const g of grants.find({ usedTableId: { $exists: true } })) {
-        const module = tables.module(g.module);
-        if (!module) continue;
+      const settled = new Date(Date.now() - 60000);
+      for await (const g of grants.find({
+        usedTableId: { $exists: true },
+        revokedAt: { $exists: false },
+        $or: [{ tableId: { $ne: null }, movedAt: { $exists: false } }, { pending: true }],
+      })) {
+        if (!tables.module(g.module)) continue;
         try {
           if (g.tableId) await finishMove(g);
-          else if (!(await tables.refresh(g.module, g.usedTableId!)))
-            await this.releaseLaunchGrant(g._id, g.usedTableId!);
+          else if (await tables.refresh(g.module, g.usedTableId!))
+            await confirmLaunchGrant(g._id, g.usedTableId!);
+          else if (g.usedAt! < settled) await releaseLaunchGrant(g._id, g.usedTableId!);
         } catch (err) {
           log(err, `Could not reconcile host grant ${g._id}`);
         }

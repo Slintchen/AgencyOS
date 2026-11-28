@@ -99,6 +99,8 @@ export type Scenario = {
   createdBy?: string;
   /** A private scenario's join password (scrypt). Never returned. */
   passwordHash?: string;
+  /** Everyone who has joined, including those who left. Internal. */
+  playedBy?: string[];
   keeperName: string;
   title: string;
   summary: string;
@@ -136,6 +138,7 @@ export type Scenario = {
   createdAt: Date;
   updatedAt: Date;
 };
+export type CardUse = "read" | "change" | "edit" | "play";
 export type Message = {
   _id: string;
   scenarioId: string;
@@ -224,6 +227,7 @@ export async function registerCoc7(
     status: s.status === "completed" ? "ended" : s.status,
     hostIds: [s.keeperId],
     participantIds: (s.participants ?? []).map((p) => p.userId),
+    playedIds: s.playedBy,
     createdBy: s.createdBy ?? s.keeperId,
     createdAt: s.createdAt ?? new Date(),
   });
@@ -238,24 +242,46 @@ export async function registerCoc7(
       const s = await scenarios.findOne({ _id: tableId });
       return s ? projection(s) : null;
     },
-    // The scenario, its NPCs and a combat under way follow the new keeper.
+    // The scenario, its NPCs and a combat under way follow the new keeper. The keeper changes
+    // only in a write requiring the grantee never to have joined, the condition joining's own
+    // write excludes the other way round. Run again after an interruption, it skips what moved
+    // and moves the rest, so "moved" means every part follows the new keeper.
     async transferHost(tableId, user) {
-      const s = await scenarios.findOneAndUpdate(
-        { _id: tableId },
-        {
-          $set: { keeperId: user.id, keeperName: user.displayName, updatedAt: new Date() },
-          $inc: { version: 1 },
-        },
-        { returnDocument: "after" },
-      );
-      if (!s) return;
+      let s = await scenarios.findOne({ _id: tableId });
+      if (!s) return "missing";
+      if (s.keeperId !== user.id) {
+        s =
+          (await scenarios.findOneAndUpdate(
+            {
+              _id: tableId,
+              keeperId: s.keeperId,
+              status: { $ne: "completed" },
+              "participants.userId": { $ne: user.id },
+              playedBy: { $ne: user.id },
+            },
+            {
+              $set: { keeperId: user.id, keeperName: user.displayName, updatedAt: new Date() },
+              $inc: { version: 1 },
+            },
+            { returnDocument: "after" },
+          )) ?? (await scenarios.findOne({ _id: tableId }));
+        if (!s) return "missing";
+        if (s.keeperId !== user.id) return s.status === "completed" ? "ended" : "played";
+      }
       await db
         .collection("coc7Npcs")
-        .updateMany({ scenarioId: tableId }, { $set: { keeperId: user.id } });
+        .updateMany(
+          { scenarioId: tableId, keeperId: { $ne: user.id } },
+          { $set: { keeperId: user.id } },
+        );
       await db
         .collection("coc7Combats")
-        .updateMany({ scenarioId: tableId, status: "active" }, { $set: { keeperId: user.id } });
+        .updateMany(
+          { scenarioId: tableId, status: "active", keeperId: { $ne: user.id } },
+          { $set: { keeperId: user.id } },
+        );
       await syncTable(s);
+      return "moved";
     },
   });
   // Rules checks are rolled here on the server. Players may also make free rolls during an
@@ -417,25 +443,36 @@ export async function registerCoc7(
               : "",
     };
   };
-  // Owners and platform GMs. A keeper may also read the cards enrolled in a scenario they keep.
-  const loadCard = async (cid: string, req: FastifyRequest, readOnly = false) => {
+  /**
+   * What the caller does with a card decides who may:
+   * - `read`: its owner, platform GMs, and the keeper of a recruiting or active scenario it is
+   *   enrolled in (to review and run it);
+   * - `change`: its owner and platform GMs, also while it is enrolled (the portrait);
+   * - `edit`: the same, but the owner only while it is not enrolled (the sheet);
+   * - `play`: its owner only (enrolling it in a scenario).
+   * Anyone else is told the card does not exist.
+   */
+  const loadCard = async (cid: string, req: FastifyRequest, use: CardUse = "edit") => {
     const c = await cards.findOne({ _id: cid });
+    const owner = !!c && c.ownerId === req.user.id;
     const allowed =
       !!c &&
-      (c.ownerId === req.user.id ||
-        isPlatformGm(req.user) ||
-        (readOnly &&
-          (await scenarios.countDocuments(
-            {
-              keeperId: req.user.id,
-              status: { $in: ["recruiting", "active"] },
-              "participants.characterId": cid,
-            },
-            { limit: 1 },
-          )) > 0));
+      (use === "play"
+        ? owner
+        : owner ||
+          isPlatformGm(req.user) ||
+          (use === "read" &&
+            (await scenarios.countDocuments(
+              {
+                keeperId: req.user.id,
+                status: { $in: ["recruiting", "active"] },
+                "participants.characterId": cid,
+              },
+              { limit: 1 },
+            )) > 0));
     if (!c || !allowed) return fail("COC_CARD", "调查员档案不存在。", 404);
     if (
-      !readOnly &&
+      use === "edit" &&
       !isPlatformGm(req.user) &&
       (await scenarios.countDocuments(
         {
@@ -474,7 +511,7 @@ export async function registerCoc7(
   };
   const scenarioView = async (s: Scenario, req: FastifyRequest, known?: TableAccess) => {
     const secrets = (known ?? (await seat(s, req))).secrets;
-    const { _id, keeperNotes, _combat, _freeRolls, passwordHash, ...rest } = s;
+    const { _id, keeperNotes, _combat, _freeRolls, passwordHash, playedBy: _playedBy, ...rest } = s;
     const current = await cards
       .find(
         { _id: { $in: s.participants.map((p) => p.characterId) } },
@@ -603,7 +640,7 @@ export async function registerCoc7(
   app.get("/api/v1/coc7/catalog", async () => ({ data: cocCatalog }));
   app.post("/api/v1/coc7/sheet-preview", async (req) => {
     const b = cocRequestSchemas["POST /coc7/sheet-preview"].parse(req.body);
-    const c = b.cardId ? await loadCard(b.cardId, req, true) : null;
+    const c = b.cardId ? await loadCard(b.cardId, req, "read") : null;
     const stats = c?.stats ?? (b.stats as Stats);
     const skills = fullSkills(b.profile, stats, c?.growth);
     const d = derived(stats, b.profile.age);
@@ -622,7 +659,7 @@ export async function registerCoc7(
     data: await queries.cardsForViewer(req.user),
   }));
   app.get("/api/v1/coc7/characters/:id", async (req) => ({
-    data: cardView(await loadCard(id(req), req, true)),
+    data: cardView(await loadCard(id(req), req, "read")),
   }));
   app.post(
     "/api/v1/coc7/generation-batches",
@@ -830,8 +867,6 @@ export async function registerCoc7(
   app.post("/api/v1/coc7/scenarios", async (req, reply) => {
     const { password, ...b } = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);
     const sid = randomUUID();
-    const launch = await grants.useLaunchGrant(req.user, "coc7", sid);
-    if (!launch) fail("COC_KEEPER", "发布剧本需要平台 GM 权限，或平台 GM 授予的发起授权。", 403);
     const s: Scenario = {
       _id: sid,
       ...b,
@@ -847,12 +882,14 @@ export async function registerCoc7(
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    try {
-      await scenarios.insertOne(s);
-    } catch (error) {
-      if (launch.needed) await grants.releaseLaunchGrant(launch.grant._id, sid);
-      throw error;
-    }
+    const started = await grants.startTable(
+      req.user,
+      "coc7",
+      sid,
+      () => scenarios.insertOne(s),
+      async () => (await scenarios.countDocuments({ _id: sid }, { limit: 1 })) > 0,
+    );
+    if (!started) fail("COC_KEEPER", "发布剧本需要平台 GM 权限，或平台 GM 授予的发起授权。", 403);
     await syncTable(s);
     return reply.code(201).send({ data: await scenarioView(s, req) });
   });
@@ -899,7 +936,7 @@ export async function registerCoc7(
     if (s.passwordHash && !(await verifyPassword(b.password ?? "", s.passwordHash)))
       fail("COC_ROOM_PASSWORD", "这是私人剧本，请输入正确的房间密码。", 403);
     if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
-    const c = await loadCard(b.characterId, req, true);
+    const c = await loadCard(b.characterId, req, "play");
     const problem = eligibility(s, c);
     if (problem) fail("COC_CARD_INELIGIBLE", problem);
     const operationId = randomUUID();
@@ -927,6 +964,9 @@ export async function registerCoc7(
           _id: s._id,
           status: "recruiting",
           version: s.version,
+          // Checked again in this write: a grant moving the scenario to this user at the same
+          // moment cannot also leave them an investigator here.
+          keeperId: { $ne: req.user.id },
           "participants.userId": { $ne: req.user.id },
           $expr: { $lt: [{ $size: "$participants" }, "$capacity"] },
         },
@@ -939,6 +979,7 @@ export async function registerCoc7(
               characterName: c.profile.name,
             },
           },
+          $addToSet: { playedBy: req.user.id },
           $inc: { version: 1 },
           $set: { updatedAt: new Date() },
         },

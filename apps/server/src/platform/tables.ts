@@ -20,10 +20,12 @@ export type TableProjection = {
   status: TableStatus;
   hostIds: string[];
   participantIds: string[];
+  /** Everyone the module has seen join, including those who left; added to the history. */
+  playedIds?: string[];
   createdBy: string;
   createdAt: Date;
 };
-export type TableDoc = Omit<TableProjection, "id"> & {
+export type TableDoc = Omit<TableProjection, "id" | "playedIds"> & {
   _id: string;
   /** Everyone who has played here, including those who left. Never shrinks. */
   participantHistory: string[];
@@ -59,11 +61,20 @@ export type TableModuleOptions = {
   load(tableId: string): Promise<TableProjection | null>;
   /**
    * Makes `user` the host of the table, replacing its current host, in the module's own
-   * document; then the module syncs the record. Must be idempotent: startup replays it for
-   * any table grant whose move did not finish.
+   * documents (and whatever else the module keeps per host), then syncs the record. The write
+   * that changes the host must itself require that `user` has never played at the table and
+   * that it has not ended, and joining must require that the joiner does not host it, so the
+   * two can never both succeed for one person. Must be idempotent: a replay or the next
+   * startup runs it again, whatever state an interrupted run left, until it returns `moved`.
    */
-  transferHost(tableId: string, user: { id: string; displayName: string }): Promise<void>;
+  transferHost(tableId: string, user: { id: string; displayName: string }): Promise<TransferResult>;
 };
+/**
+ * `moved`: the user hosts the table and everything that follows its host has followed.
+ * `played`: refused, the user plays or played there. `ended`: refused, the table ended first.
+ * `missing`: there is no such table (or user).
+ */
+export type TransferResult = "moved" | "played" | "ended" | "missing";
 
 export type TableService = Awaited<ReturnType<typeof createTableService>>;
 
@@ -89,7 +100,11 @@ export async function createTableService(db: Db) {
           participantIds: t.participantIds,
           updatedAt: now,
         },
-        $addToSet: { participantHistory: { $each: t.participantIds } },
+        $addToSet: {
+          participantHistory: {
+            $each: [...new Set([...t.participantIds, ...(t.playedIds ?? [])])],
+          },
+        },
         $setOnInsert: { createdBy: t.createdBy, createdAt: t.createdAt },
       },
       { upsert: true, returnDocument: "after" },
