@@ -41,12 +41,13 @@ const archiveData: ArchiveData = {
   source: { title: "固定测试译本", url: "https://www.yuque.com/example", capturedAt: "2026" },
 };
 
-async function setup(name: string) {
+async function setup(name: string, extra: { openHosting?: boolean } = {}) {
   const ctx = await buildApp({
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName: `triangle_${name}_test_` + randomUUID().replaceAll("-", ""),
     logger: false,
     archiveData,
+    openHosting: extra.openHosting ?? false,
   });
   const request = (method: string, path: string, token?: string, payload?: unknown) =>
     ctx.app.inject({
@@ -786,6 +787,123 @@ test(
         }),
       );
       data(await request("POST", "/coc7/scenarios/" + own.id + "/start", successor.token));
+    } finally {
+      await ctx.db.dropDatabase();
+      await ctx.app.close();
+    }
+  },
+);
+
+test(
+  "多 GM 模式：开启后人人可在 CoC7 开剧本并只管理自己的剧本，可设房间密码；三角机构不开放",
+  { timeout: 120000 },
+  async () => {
+    const { ctx, request, data, code, register, platformGm, me } = await setup("open_hosting", {
+      openHosting: true,
+    });
+    try {
+      const gm = await platformGm("平台 GM");
+      const alice = await register("开团的玩家");
+      const bob = await register("报名的玩家");
+      const carol = await register("另一位开团玩家");
+      // The module decides: CoC7 supports open hosting, Triangle Agency does not.
+      assert.deepEqual((await me(alice.token)).canLaunch, ["coc7"]);
+      assert.deepEqual((await me(alice.token)).grants, []);
+      code(
+        await request("POST", "/missions", alice.token, missionInput("OPEN")),
+        403,
+        "GM_REQUIRED",
+      );
+      const base = { capacity: 2, pointBuy: true, pointCap: 400, keeperNotes: "幕后黑手是房东。" };
+      const secret = data(
+        await request("POST", "/coc7/scenarios", alice.token, {
+          ...base,
+          title: "私人剧本",
+          password: "雾港1923",
+        }),
+        201,
+      );
+      assert.equal(secret.private, true);
+      assert.equal(secret.keeperId, alice.user.id);
+      assert.equal(JSON.stringify(secret).includes("passwordHash"), false);
+      const open = data(
+        await request("POST", "/coc7/scenarios", carol.token, { ...base, title: "公开剧本" }),
+        201,
+      );
+      assert.equal(open.private, false);
+      // Everyone sees both in the list; only each keeper sees their own notes.
+      const listed = data(await request("GET", "/coc7/scenarios", bob.token));
+      assert.deepEqual(listed.map((s: any) => [s.title, s.private, "keeperNotes" in s]).sort(), [
+        ["公开剧本", false, false],
+        ["私人剧本", true, false],
+      ]);
+      assert.equal(JSON.stringify(listed).includes("passwordHash"), false);
+      // A user keeps only the scenarios they started.
+      code(
+        await request("PATCH", "/coc7/scenarios/" + open.id, alice.token, {
+          ...base,
+          title: "改别人的剧本",
+          version: open.version,
+        }),
+        403,
+        "COC_KEEPER",
+      );
+      code(await request("GET", "/coc7/scenarios/" + open.id + "/npcs", alice.token), 403);
+      const batch = data(await request("POST", "/coc7/generation-batches", bob.token), 201);
+      const card = data(
+        await request("POST", "/coc7/characters", bob.token, {
+          batchId: batch.id,
+          method: "point_buy",
+          stats: Object.fromEntries(statKeys.map((k) => [k, 50])),
+          profile: { name: "报名者", age: 30, occupationId: "occ-2" },
+        }),
+        201,
+      );
+      const joinPath = "/coc7/scenarios/" + secret.id + "/join";
+      code(
+        await request("POST", joinPath, bob.token, { characterId: card.id }),
+        403,
+        "COC_ROOM_PASSWORD",
+      );
+      code(
+        await request("POST", joinPath, bob.token, { characterId: card.id, password: "wrong" }),
+        403,
+        "COC_ROOM_PASSWORD",
+      );
+      data(
+        await request("POST", joinPath, bob.token, { characterId: card.id, password: "雾港1923" }),
+      );
+      // The keeper may make the room public again; the password is no longer asked for.
+      const current = data(await request("GET", "/coc7/scenarios/" + secret.id, alice.token));
+      const opened = data(
+        await request("PATCH", "/coc7/scenarios/" + secret.id, alice.token, {
+          ...base,
+          title: "私人剧本",
+          version: current.version,
+          password: null,
+        }),
+      );
+      assert.equal(opened.private, false);
+      // The platform GM observes, and a player-keeper is no platform GM.
+      assert.equal(
+        data(await request("GET", "/coc7/scenarios/" + secret.id, gm.token)).keeperNotes,
+        base.keeperNotes,
+      );
+      code(await request("GET", "/gm/characters", alice.token), 403, "GM_REQUIRED");
+      code(await request("GET", "/grants", alice.token), 403);
+      data(
+        await request(
+          "POST",
+          "/coc7/scenarios/" + secret.id + "/reviews/" + bob.user.id,
+          alice.token,
+          {
+            characterId: card.id,
+            cardVersion: card.version,
+            decision: "approved",
+          },
+        ),
+      );
+      data(await request("POST", "/coc7/scenarios/" + secret.id + "/start", alice.token));
     } finally {
       await ctx.db.dropDatabase();
       await ctx.app.close();

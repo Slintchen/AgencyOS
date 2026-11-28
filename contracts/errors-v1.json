@@ -512,6 +512,11 @@
       "message": "调查已经结束，私聊记录仅供查看。"
     },
     {
+      "code": "COC_ROOM_PASSWORD",
+      "status": 403,
+      "message": "这是私人剧本，请输入正确的房间密码。"
+    },
+    {
       "code": "COC_SCENARIO",
       "status": 404,
       "message": "调查不存在。"

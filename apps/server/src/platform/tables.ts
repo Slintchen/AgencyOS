@@ -49,6 +49,12 @@ export type TableAccess = {
 
 export type TableModuleOptions = {
   id: string;
+  /**
+   * Whether the module supports the optional open-hosting (multi-GM) mode. When a deployment
+   * turns the mode on, every signed-in user may start tables in such a module and hosts only
+   * the tables they start. Off by default.
+   */
+  openHosting?: boolean;
   /** The module's current view of a table, or null when it has no table with this id. */
   load(tableId: string): Promise<TableProjection | null>;
   /**

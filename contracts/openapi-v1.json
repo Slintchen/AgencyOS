@@ -29825,6 +29825,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "private": {
+            "type": "boolean",
+            "description": "Joining asks for the keeper's room password. The password is never returned."
+          },
           "canStart": {
             "type": "boolean"
           },
@@ -38338,6 +38342,18 @@
                     "default": "",
                     "type": "string",
                     "maxLength": 6000
+                  },
+                  "password": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 4,
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -38573,6 +38589,18 @@
                     "type": "string",
                     "maxLength": 6000
                   },
+                  "password": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 4,
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "version": {
                     "type": "integer",
                     "minimum": -9007199254740991,
@@ -38673,6 +38701,10 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 64
                   }
                 },
                 "required": [

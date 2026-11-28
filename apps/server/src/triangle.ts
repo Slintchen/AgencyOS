@@ -104,6 +104,8 @@ export async function registerTriangle(
   const accessTo = (user: AuthUser, m: MissionDoc) => tables.access(user, projection(m));
   tables.registerModule({
     id: "ta",
+    // Missions are started by platform GMs and grant holders only, also under open hosting.
+    openHosting: false,
     async load(id) {
       const mission = await missions.findOne({ _id: id });
       return mission ? projection(mission) : null;

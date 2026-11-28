@@ -16,7 +16,8 @@
   - 平台 GM 对不由他主持的三角机构任务执行任务动作（修改、开始、结束、调整混沌、审核报告、结算）：`403 HOST_REQUIRED`。现有任务一律由创建它的账号主持，所以只有一位 GM 的服务器上，这位 GM 不受影响。
   - CoC7 守密人动作原本就只限本剧本守密人；现在不再要求 `gm` 身份，临时守密人也能使用。
   以下原来失败的请求现在成功：平台 GM 读取不由他主持的 CoC7 剧本的记录（原为 `403`）；平台 GM 加入桌、拥有三角机构角色卡、用它偷看文档（与员工一样受处罚）、标记本人的成长轨道（原为 `403 PLAYER_REQUIRED`）。临时守密人在授权生效期间也可以管理本人的网易云登录。
-- 新错误码：`GRANT_MODULE`（400）、`GRANT_EXPIRY`（400）、`GRANT_USER_NOT_FOUND`（404）、`GRANT_TABLE_NOT_FOUND`（404）、`GRANT_NOT_FOUND`（404）、`GRANT_CONFLICT`（409）、`GRANT_NOT_NEEDED`（409）、`GRANT_TABLE_ENDED`（409）、`GRANT_TABLE_PLAYER`（409）、`GRANT_TABLE_HOSTED`（409）、`GRANT_IN_USE`（409）、`HOST_REQUIRED`（403）、`HOST_CANNOT_JOIN`（409）、`SETTLEMENT_NOT_PENDING`（409）。旧客户端继续可用：它们忽略新字段、新接口和新能力；临时总经理用旧客户端结算时，会看到任务仍在等待报告。
+- **多 GM 模式（可选，默认关闭）。**服务端环境设 `OPEN_HOSTING=true` 后，所有已登录用户都可以在支持该模式的规则模块里发起新桌，只能管理自己发起的桌；不需要也不消耗授权，`canLaunch` 对每个人都列出这些模块。是否支持由模块声明：CoC7 支持；三角机构不支持，仍然只有平台 GM 和被授权者能发布任务。新能力 `coc7.private-scenarios`：`POST /coc7/scenarios` 和 `PATCH /coc7/scenarios/{id}` 接受可选的 `password`（4–64 字；修改时 `null` 改回公开，不传则保持不变），`Scenario` 新增 `private`，报名私人剧本需要提交 `{password}`，否则返回 `403 COC_ROOM_PASSWORD`。密码只存哈希，从不返回。Web：有权发起剧本的人都能看到“发布剧本”，列表标出私人剧本，报名时要求输入密码；守密人不再看到自己剧本上的报名按钮。Flutter、Android 和 HarmonyOS 客户端暂不支持该模式。
+- 新错误码：`GRANT_MODULE`（400）、`GRANT_EXPIRY`（400）、`GRANT_USER_NOT_FOUND`（404）、`GRANT_TABLE_NOT_FOUND`（404）、`GRANT_NOT_FOUND`（404）、`GRANT_CONFLICT`（409）、`GRANT_NOT_NEEDED`（409）、`GRANT_TABLE_ENDED`（409）、`GRANT_TABLE_PLAYER`（409）、`GRANT_TABLE_HOSTED`（409）、`GRANT_IN_USE`（409）、`HOST_REQUIRED`（403）、`HOST_CANNOT_JOIN`（409）、`SETTLEMENT_NOT_PENDING`（409）、`COC_ROOM_PASSWORD`（403）。旧客户端继续可用：它们忽略新字段、新接口和新能力；临时总经理用旧客户端结算时，会看到任务仍在等待报告。
 - 客户端：Web、Flutter、Android 和 HarmonyOS 仍按身份显示 GM 操作；按主持人、旁观者和授权调整界面留待后续版本。
 
 ## 1.6.0 — 2026-11-27 — 平台掷骰服务（兼容新增）

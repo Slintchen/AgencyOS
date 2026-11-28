@@ -143,6 +143,8 @@ export type Scenario = {
   scheduledAt: string;
   startMode?: "scheduled" | "when_full" | "unscheduled" | "legacy";
   scheduledFor?: string | null;
+  /** Joining asks for the keeper's room password. */
+  private?: boolean;
   canStart?: boolean;
   capacity: number;
   pointBuy: boolean;

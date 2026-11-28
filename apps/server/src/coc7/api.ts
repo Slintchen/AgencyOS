@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ApiError } from "../platform/errors.js";
 import { detectImage } from "../platform/media.js";
 import type { DiceRollDoc, DiceService, ModuleDice } from "../platform/dice/index.js";
-import { isPlatformGm } from "../platform/accounts.js";
+import { hashPassword, isPlatformGm, verifyPassword } from "../platform/accounts.js";
 import type { TableAccess, TableProjection, TableService } from "../platform/tables.js";
 import type { GrantService } from "../platform/grants.js";
 import { isKeeper } from "./hosts.js";
@@ -97,6 +97,8 @@ export type Scenario = {
   keeperId: string;
   /** Who started the scenario. Older scenarios have none; their keeper started them. */
   createdBy?: string;
+  /** A private scenario's join password (scrypt). Never returned. */
+  passwordHash?: string;
   keeperName: string;
   title: string;
   summary: string;
@@ -230,6 +232,8 @@ export async function registerCoc7(
   const seat = (s: Scenario, req: FastifyRequest) => tables.access(req.user, projection(s));
   tables.registerModule({
     id: "coc7",
+    // Under open hosting every user may start scenarios; each keeps only their own.
+    openHosting: true,
     async load(tableId) {
       const s = await scenarios.findOne({ _id: tableId });
       return s ? projection(s) : null;
@@ -470,7 +474,7 @@ export async function registerCoc7(
   };
   const scenarioView = async (s: Scenario, req: FastifyRequest, known?: TableAccess) => {
     const secrets = (known ?? (await seat(s, req))).secrets;
-    const { _id, keeperNotes, _combat, _freeRolls, ...rest } = s;
+    const { _id, keeperNotes, _combat, _freeRolls, passwordHash, ...rest } = s;
     const current = await cards
       .find(
         { _id: { $in: s.participants.map((p) => p.characterId) } },
@@ -503,6 +507,7 @@ export async function registerCoc7(
       id: _id,
       ...rest,
       participants,
+      private: !!passwordHash,
       canStart:
         s.status === "recruiting" &&
         participants.length > 0 &&
@@ -823,7 +828,7 @@ export async function registerCoc7(
   });
   // Platform GMs start scenarios; anyone else needs an unused "start one" grant, which this uses.
   app.post("/api/v1/coc7/scenarios", async (req, reply) => {
-    const b = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);
+    const { password, ...b } = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);
     const sid = randomUUID();
     const launch = await grants.useLaunchGrant(req.user, "coc7", sid);
     if (!launch) fail("COC_KEEPER", "发布剧本需要平台 GM 权限，或平台 GM 授予的发起授权。", 403);
@@ -835,6 +840,7 @@ export async function registerCoc7(
       keeperId: req.user.id,
       keeperName: req.user.displayName,
       createdBy: req.user.id,
+      ...(password ? { passwordHash: await hashPassword(password) } : {}),
       status: "recruiting",
       participants: [],
       version: 0,
@@ -864,7 +870,8 @@ export async function registerCoc7(
       if (!c || eligibility(b, c))
         fail("COC_EXISTING_CARD", "新规则与已报名调查员不兼容，请先处理报名。");
     }
-    const { version, ...fields } = b;
+    // `password`: a string sets it, null makes the scenario public, absent keeps it as it is.
+    const { version, password, ...fields } = b;
     const updated = await scenarios.findOneAndUpdate(
       { _id: s._id, version, status: "recruiting" },
       {
@@ -872,8 +879,10 @@ export async function registerCoc7(
           ...fields,
           ...scheduleFields(fields),
           pointCap: b.pointBuy ? b.pointCap : null,
+          ...(password ? { passwordHash: await hashPassword(password) } : {}),
           updatedAt: new Date(),
         },
+        ...(password === null ? { $unset: { passwordHash: "" } } : {}),
         $inc: { version: 1 },
       },
       { returnDocument: "after" },
@@ -887,6 +896,8 @@ export async function registerCoc7(
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/join"].parse(req.body);
     const s = await loadScenario(id(req));
     if (isKeeper(s, req.user)) fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
+    if (s.passwordHash && !(await verifyPassword(b.password ?? "", s.passwordHash)))
+      fail("COC_ROOM_PASSWORD", "这是私人剧本，请输入正确的房间密码。", 403);
     if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
     const c = await loadCard(b.characterId, req, true);
     const problem = eligibility(s, c);

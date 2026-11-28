@@ -56,6 +56,11 @@ export type AppOptions = {
   logger?: boolean;
   sessionDays?: number;
   archiveData?: ArchiveData;
+  /**
+   * Open hosting (multi-GM mode): every signed-in user may start tables in modules that support
+   * it and hosts only their own. Defaults to OPEN_HOSTING=true in the environment; off otherwise.
+   */
+  openHosting?: boolean;
 };
 
 export async function buildApp(options: AppOptions = {}) {
@@ -298,7 +303,10 @@ export async function buildApp(options: AppOptions = {}) {
   });
   registerDiceRoutes(app, dice);
   const tables = await createTableService(db);
-  const grants = await createGrantService(db, tables);
+  const grants = await createGrantService(db, tables, {
+    openHosting:
+      options.openHosting ?? ["1", "true"].includes((process.env.OPEN_HOSTING ?? "").toLowerCase()),
+  });
   registerGrantRoutes(app, grants);
   // The account, its host grants in effect, and the modules where it may start a table now.
   app.get("/api/v1/auth/me", async (req) => ({

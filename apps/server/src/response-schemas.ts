@@ -701,6 +701,10 @@ export const responseSchemas: Record<string, Schema> = {
       updatedAt: date,
       startedAt: date,
       endedAt: date,
+      private: {
+        ...bool,
+        description: "Joining asks for the keeper's room password. The password is never returned.",
+      },
       canStart: bool,
       participants: arr(
         obj({

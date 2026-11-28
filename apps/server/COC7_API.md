@@ -74,10 +74,10 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 | 方法及路径 | 行为 |
 | --- | --- |
 | GET `/scenarios` | 最近 300 项，私密笔记只给本剧本守密人和从未参加过的平台 GM |
-| POST `/scenarios` | 平台 GM，或持 CoC7“发起一张”授权的人发布，发布者成为守密人 |
+| POST `/scenarios` | 平台 GM，或持 CoC7“发起一张”授权的人发布，发布者成为守密人；多 GM 模式下所有已登录用户都能发布。可选 `password`（4–64 字）设为私人剧本 |
 | GET `/scenarios/:id` | 按身份投影详情 |
 | PATCH `/scenarios/:id` | 发布守密人修改招募中的剧本，附 version，新规则不能使已报名卡失效 |
-| POST `/scenarios/:id/join` | 玩家 `{characterId}`，本人卡，每人一席，原子检查人数／状态 |
+| POST `/scenarios/:id/join` | `{characterId,password?}`，本人卡，每人一席，原子检查人数／状态；平台 GM 也可报名别人的剧本，守密人不能报名自己的剧本。私人剧本（`private: true`）需要正确的 `password`，否则 `403 COC_ROOM_PASSWORD`；修改剧本时 `password: null` 改回公开，不传则保持不变，密码从不返回 |
 | POST `/scenarios/:id/leave` | 开场前本人退出 |
 | POST `/scenarios/:id/reviews/:userId` | 本剧本 KP 审核 `{characterId,cardVersion,decision:'approved'|'changes_requested',note?}`；退回须写意见 |
 | POST `/scenarios/:id/start` | KP 手动开场，至少一人，重查资格且全员当前版本审核通过 |

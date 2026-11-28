@@ -56,7 +56,11 @@ export const grantRequestSchemas = { "POST /grants": grantSchema };
 
 export type GrantService = Awaited<ReturnType<typeof createGrantService>>;
 
-export async function createGrantService(db: Db, tables: TableService) {
+export async function createGrantService(
+  db: Db,
+  tables: TableService,
+  options: { openHosting?: boolean } = {},
+) {
   const grants = db.collection<GrantDoc>("hostGrants");
   const users = db.collection<UserDoc>("users");
   await Promise.all([
@@ -127,6 +131,8 @@ export async function createGrantService(db: Db, tables: TableService) {
       return s === "available" || s === "active";
     });
   }
+  /** Open hosting is on for this deployment and the module supports it. */
+  const openIn = (module: string) => !!options.openHosting && !!tables.module(module)?.openHosting;
   function moduleOf(id: string) {
     const module = tables.module(id);
     if (!module) throw new ApiError(400, "GRANT_MODULE", "没有这个规则模块，或它暂不可用。");
@@ -214,9 +220,12 @@ export async function createGrantService(db: Db, tables: TableService) {
     collection: grants,
     views,
     effective,
-    /** Platform GMs, and holders of an unused "start one" grant in this module. */
+    /**
+     * Platform GMs; holders of an unused "start one" grant in this module; and, with open
+     * hosting on, everyone in a module that supports it.
+     */
     async canLaunch(user: AuthUser, module: string) {
-      if (isPlatformGm(user)) return true;
+      if (isPlatformGm(user) || openIn(module)) return true;
       return !!(await grants.findOne({ userId: user.id, module, ...unused(new Date()) }));
     },
     async launchModules(user: AuthUser, modules: readonly string[]) {
@@ -227,11 +236,11 @@ export async function createGrantService(db: Db, tables: TableService) {
     },
     /**
      * How a non-GM starts a table: takes one unused "start one" grant for the new table's id
-     * before the table is written. Returns null when the user holds none. Platform GMs need no
-     * grant and use none.
+     * before the table is written. Returns null when the user holds none. Platform GMs, and
+     * everyone under open hosting, need no grant and use none.
      */
     async useLaunchGrant(user: AuthUser, module: string, tableId: string) {
-      if (isPlatformGm(user)) return { needed: false as const };
+      if (isPlatformGm(user) || openIn(module)) return { needed: false as const };
       const now = new Date();
       const used = await grants.findOneAndUpdate(
         { userId: user.id, module, ...unused(now) },
@@ -253,7 +262,7 @@ export async function createGrantService(db: Db, tables: TableService) {
     },
     /** May act as a host somewhere in this module (e.g. keep a keeper's own music login). */
     async canHostIn(user: AuthUser, module: string) {
-      return isPlatformGm(user) || (await effective(user.id, module)).length > 0;
+      return isPlatformGm(user) || openIn(module) || (await effective(user.id, module)).length > 0;
     },
     create,
     async list(query: z.infer<typeof grantQuerySchema>) {
