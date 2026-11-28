@@ -244,18 +244,54 @@ export async function contractFor(
   const ownedByAbsent = (path: string) => absent.some((m) => ownsPath(m, path));
   for (const path of Object.keys(document.paths))
     if (ownedByAbsent(path)) delete document.paths[path];
-  const snapshot = document.components.schemas.OfflineSnapshot.properties;
-  const resource = snapshot.resources.items.properties;
+  const snapshots: Schema[] = [];
+  for (const module of modules) {
+    if (bundled.includes(module)) continue;
+    const contract = (await module.contract?.()) ?? {};
+    addModule(document, module, contract);
+    if (module.offline) snapshots.push(offlineSnapshotOf(document, module, contract.offline!));
+  }
+  // The published snapshot schema covers the bundled modules that run, the others each have
+  // their own: a snapshot names one module and holds only that module's resources.
+  const published = document.components.schemas.OfflineSnapshot;
+  const resource = published.properties.resources.items.properties;
   resource.path.enum = resource.path.enum.filter((path: string) => !ownedByAbsent(path));
-  const offline = offlineModules(modules);
-  snapshot.module.enum = offline;
-  document.paths["/offline/snapshot"].get.parameters[0].schema.enum = offline;
-  for (const module of modules)
-    if (!bundled.includes(module)) addModule(document, module, (await module.contract?.()) ?? {});
+  published.properties.module.enum = offlineModules(modules.filter((m) => bundled.includes(m)));
+  if (published.properties.module.enum.length) snapshots.unshift(published);
+  if (!snapshots.length) {
+    // No module offers a snapshot: the server has no snapshot route either.
+    delete document.paths["/offline/snapshot"];
+    delete document.components.schemas.OfflineSnapshot;
+  } else {
+    document.components.schemas.OfflineSnapshot =
+      snapshots.length === 1 ? snapshots[0] : { anyOf: snapshots };
+    document.paths["/offline/snapshot"].get.parameters[0].schema.enum = offlineModules(modules);
+  }
   return document;
 }
 
-/** Adds one module's own operations, response schemas and offline resources to a contract. */
+/**
+ * The snapshot of one module that is not bundled: the published envelope, the module's id, and
+ * each of its resources with the value schema it declared for that path.
+ */
+function offlineSnapshotOf(
+  document: any,
+  module: AnyModule,
+  resources: NonNullable<ModuleContract["offline"]>,
+) {
+  const snapshot = structuredClone(document.components.schemas.OfflineSnapshot);
+  const items = resources.map(({ path, value }) =>
+    obj({ path: { const: path }, value: stable(value) }, ["path", "value"]),
+  );
+  snapshot.properties.module = { type: "string", enum: [module.id] };
+  snapshot.properties.resources = {
+    type: "array",
+    items: items.length === 1 ? items[0] : { anyOf: items },
+  };
+  return snapshot;
+}
+
+/** Adds one module's own operations and response schemas to a contract. */
 export function addModule(document: any, module: AnyModule, contract: ModuleContract) {
   const requests = new Map(Object.entries(contract.requestSchemas ?? {}));
   for (const route of contract.routes ?? []) {
@@ -280,11 +316,7 @@ export function addModule(document: any, module: AnyModule, contract: ModuleCont
   const resources = contract.offline ?? [];
   if (module.offline && !resources.length)
     throw new Error(`Module ${module.id} offers an offline snapshot but declares no resources`);
-  const resource = document.components.schemas.OfflineSnapshot.properties.resources.items;
-  for (const { path, value } of resources) {
+  for (const { path } of resources)
     if (!module.offline || !ownsPath(module, path))
       throw new Error(`Module ${module.id} declares the offline resource ${path} it cannot serve`);
-    resource.properties.path.enum.push(path);
-    resource.properties.value.anyOf.push(stable(value));
-  }
 }

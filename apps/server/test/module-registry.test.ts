@@ -4,6 +4,9 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import Ajv from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+import { MongoClient, type Db } from "mongodb";
 import ts from "typescript";
 import { z } from "zod";
 import { buildApp } from "../src/app.js";
@@ -15,6 +18,7 @@ import {
   arr,
   createModuleRegistry,
   defineModule,
+  int,
   obj,
   ref,
   str,
@@ -24,14 +28,27 @@ import {
 
 const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
 
-type Failure = "register" | "plugin" | "onReady";
+type Failure = "register" | "route" | "setter" | "loader" | "plugin" | "onReady" | "pluginOnReady";
+type SampleOptions = {
+  fail?: Failure;
+  /** Without an offline snapshot when false. */
+  offline?: boolean;
+  /** What GET /sample/plugin answers (and declares). */
+  pluginAnswer?: "text" | "number";
+  /** Called whenever the platform moves a sample table to a new host. */
+  onTransfer?: () => void;
+};
+type SampleTable = { id: string; title: string; playerIds: string[] };
 
 // A module that exists only in this test: a manifest, a few routes (some in a plugin of its
-// own), an offline snapshot, nothing in the platform core. Its tables are in memory. `fail`
-// makes it stop in its register, in a nested plugin, or in an onReady hook.
+// own), hooks, an offline snapshot, nothing in the platform core. Its tables are in memory.
+// `fail` makes it stop in its register, on a route outside its prefixes, on an app-wide setting,
+// in Fastify's plugin checks, in a nested plugin, or in an onReady hook.
 const tableSchema = z.object({ title: z.string().trim().min(1).max(40) }).strict();
-function sampleModule(options: { fail?: Failure } = {}) {
-  return defineModule({
+function sampleModule(options: SampleOptions = {}) {
+  const offline = options.offline !== false;
+  const number = options.pluginAnswer === "number";
+  return defineModule<{ tables: Map<string, SampleTable> }>({
     id: "sample",
     name: "样例模块",
     version: "0.1.0",
@@ -67,7 +84,7 @@ function sampleModule(options: { fail?: Failure } = {}) {
           path: "/sample/plugin",
           method: "get",
           summary: "Sample: served by a nested plugin",
-          response: str,
+          response: number ? int : str,
         },
         {
           path: "/sample/broken",
@@ -83,10 +100,17 @@ function sampleModule(options: { fail?: Failure } = {}) {
           "playerIds",
         ]),
       },
-      offline: [{ path: "/sample/tables", value: arr(ref("SampleTable")) }],
+      ...(offline ? { offline: [{ path: "/sample/tables", value: arr(ref("SampleTable")) }] } : {}),
     }),
     async register(ctx) {
-      const tables = new Map<string, { id: string; title: string; playerIds: string[] }>();
+      const tables = new Map<string, SampleTable>();
+      // A failing module leaves a broken hook behind; it must reach nothing once it has failed.
+      if (options.fail)
+        ctx.app.addHook("onSend", async () => {
+          throw new Error("Fixture: hook left behind");
+        });
+      // Its own hooks see only its own requests.
+      ctx.app.addHook("onRequest", async (_req, reply) => void reply.header("x-sample", "seen"));
       // Adapters first: a module that fails later must not stay visible through them.
       ctx.tables.registerModule({
         async load(id) {
@@ -104,7 +128,10 @@ function sampleModule(options: { fail?: Failure } = {}) {
             createdAt: new Date(),
           };
         },
-        transferHost: async () => "missing",
+        async transferHost() {
+          options.onTransfer?.();
+          return "missing";
+        },
       });
       ctx.dice.registerModule({
         async table(id, user) {
@@ -120,10 +147,20 @@ function sampleModule(options: { fail?: Failure } = {}) {
         return { data: table };
       });
       if (options.fail === "register") throw new Error("Fixture: sample register stops");
+      if (options.fail === "route") ctx.app.get("/api/v1/health/sample", async () => "taken");
+      if (options.fail === "setter") ctx.app.setNotFoundHandler(async () => "everyone's 404");
+      // Fails Fastify's own check of the plugin's metadata, before the plugin runs.
+      if (options.fail === "loader")
+        ctx.app.register(
+          Object.assign(async () => {}, {
+            [Symbol.for("plugin-meta")]: { name: "sample-legacy", fastify: "1.x" },
+          }),
+        );
       // A fastify-plugin style plugin: its decorator must reach the app, as without the guard.
       ctx.app.register(
         Object.assign(async (app: typeof ctx.app) => void app.decorate("sampleFlag", true), {
           [Symbol.for("skip-override")]: true,
+          [Symbol.for("plugin-meta")]: { name: "sample-flag", fastify: "5.x" },
         }),
       );
       ctx.app.register(async (scope) => {
@@ -134,9 +171,13 @@ function sampleModule(options: { fail?: Failure } = {}) {
           return reply.code(201).send({ data: table });
         });
         scope.get("/api/v1/sample/broken", async () => ({ data: { id: 42 } }));
+        if (options.fail === "pluginOnReady")
+          scope.addHook("onReady", async () => {
+            throw new Error("Fixture: sample plugin's onReady stops");
+          });
         await scope.register(async (inner) => {
           if (options.fail === "plugin") throw new Error("Fixture: sample plugin stops");
-          inner.get("/api/v1/sample/plugin", async () => ({ data: "from a plugin" }));
+          inner.get("/api/v1/sample/plugin", async () => ({ data: number ? 7 : "from a plugin" }));
         });
       });
       if (options.fail === "onReady")
@@ -145,22 +186,31 @@ function sampleModule(options: { fail?: Failure } = {}) {
         });
       return { tables };
     },
-    async offline(sample, user) {
-      const mine = [...sample.tables.values()].filter((t) => t.playerIds.includes(user.id));
-      return [{ path: "/sample/tables", value: mine }];
-    },
+    ...(offline
+      ? {
+          async offline(sample: { tables: Map<string, SampleTable> }, user: { id: string }) {
+            const mine = [...sample.tables.values()].filter((t) => t.playerIds.includes(user.id));
+            return [{ path: "/sample/tables", value: mine }];
+          },
+        }
+      : {}),
   });
 }
 
 async function start(
   modules: readonly AnyModule[],
-  extra: { openHosting?: boolean; validate?: boolean } = {},
+  extra: { openHosting?: boolean; validate?: boolean; seed?: (db: Db) => Promise<void> } = {},
 ) {
+  const dbName = "triangle_modules_" + randomUUID().replaceAll("-", "");
+  if (extra.seed) {
+    const client = await MongoClient.connect(mongoUri);
+    await extra.seed(client.db(dbName)).finally(() => client.close());
+  }
   const validating = process.env.AGENCY_VALIDATE_CONTRACT;
   if (extra.validate) process.env.AGENCY_VALIDATE_CONTRACT = "1";
   const ctx = await buildApp({
     mongoUri,
-    dbName: "triangle_modules_" + randomUUID().replaceAll("-", ""),
+    dbName,
     logger: false,
     modules,
     openHosting: extra.openHosting,
@@ -189,6 +239,24 @@ async function start(
     await ctx.app.close();
   };
   return { ...ctx, request, register, close };
+}
+
+/** Compiles every JSON response schema of a contract, as the contract check does. */
+function compileAll(contract: any) {
+  const ajv = new (Ajv as any)({ strict: false, allErrors: true });
+  (addFormats as any)(ajv);
+  for (const [path, operations] of Object.entries(contract.paths) as [string, any][])
+    for (const [method, op] of Object.entries(operations) as [string, any][])
+      for (const [code, response] of Object.entries(op.responses) as [string, any][]) {
+        const schema = response.content?.["application/json"]?.schema;
+        if (schema)
+          assert.doesNotThrow(
+            () => ajv.compile({ ...schema, components: contract.components }),
+            `${method} ${path} ${code}`,
+          );
+      }
+  return (schema: unknown) =>
+    ajv.compile({ ...(schema as object), components: contract.components });
 }
 
 test("模块注册表拒绝冲突或不兼容的清单", () => {
@@ -233,21 +301,30 @@ test("契约按实际运行的模块生成：样例模块只靠清单加入，�
   assert.deepEqual(contract.paths["/sample/tables"].get.security, []);
   assert.deepEqual(contract.paths["/sample/tables/{id}"].get.parameters[0].name, "id");
   assert.ok(contract.components.schemas.SampleTable);
-  // Its offline snapshot is part of the contract like the bundled ones.
-  const snapshot = contract.components.schemas.OfflineSnapshot.properties;
-  const published = openapi.components.schemas.OfflineSnapshot.properties;
-  assert.deepEqual(snapshot.module.enum, ["ta", "coc7", "sample"]);
+  // Its offline snapshot is part of the contract like the bundled ones, bound to its module and
+  // each resource path to the value declared for it.
   assert.deepEqual(contract.paths["/offline/snapshot"].get.parameters[0].schema.enum, [
     "ta",
     "coc7",
     "sample",
   ]);
-  const resource = snapshot.resources.items.properties;
-  assert.deepEqual(resource.path.enum, [
-    ...published.resources.items.properties.path.enum,
-    "/sample/tables",
-  ]);
-  assert.deepEqual(resource.value.anyOf.at(-1), arr(ref("SampleTable")));
+  const check = compileAll(contract)(contract.components.schemas.OfflineSnapshot);
+  const envelope = {
+    schemaVersion: 1,
+    account: { id: randomUUID(), displayName: "x", role: "player", email: "x@modules.invalid" },
+    generatedAt: new Date().toISOString(),
+    expiresAt: new Date().toISOString(),
+    policy: { readOnly: true, clearOnLogout: true, excluded: [] },
+  };
+  const table = { id: randomUUID(), title: "t", playerIds: [] };
+  const snapshot = (module: string, path: string, value: unknown) =>
+    check({ ...envelope, module, resources: [{ path, value }] });
+  assert.equal(snapshot("sample", "/sample/tables", [table]), true);
+  assert.equal(snapshot("sample", "/sample/tables", null), false, "null is not a sample value");
+  assert.equal(snapshot("sample", "/sample/tables", [{ id: 42 }]), false);
+  assert.equal(snapshot("sample", "/characters/me", null), false, "not a sample resource");
+  assert.equal(snapshot("ta", "/sample/tables", [table]), false, "not a TA resource");
+  assert.equal(snapshot("ta", "/characters/me", null), true, "the published rule still holds");
 
   // A server without Triangle Agency publishes none of its operations or snapshot resources.
   const coc7Only = await buildContract([coc7Module]);
@@ -260,6 +337,12 @@ test("契约按实际运行的模块生成：样例模块只靠清单加入，�
     coc7Only.components.schemas.OfflineSnapshot.properties.resources.items.properties.path.enum,
     ["/coc7/catalog", "/coc7/characters", "/coc7/scenarios"],
   );
+  compileAll(coc7Only);
+  // With no module offering a snapshot there is no snapshot operation or schema at all.
+  const none = await buildContract([sampleModule({ offline: false })]);
+  assert.equal(none.paths["/offline/snapshot"], undefined);
+  assert.equal(none.components.schemas.OfflineSnapshot, undefined);
+  compileAll(none);
 
   const refused = async (contractOf: () => Promise<object>, error: RegExp, change = {}) =>
     assert.rejects(
@@ -297,6 +380,10 @@ test("样例模块挂上后受登录、就绪头、契约检查、限流分桶�
   assert.ok(served.paths["/sample/tables"].post);
   // Its plugins ran inside the module's boundary and kept fastify-plugin's encapsulation rule.
   assert.equal(app.app.hasDecorator("sampleFlag"), true);
+  // Its hooks run for its own requests only.
+  assert.equal(health.headers["x-sample"], undefined);
+  assert.equal((await app.request("GET", "/catalog")).headers["x-sample"], undefined);
+  assert.equal((await app.request("GET", "/sample/tables")).headers["x-sample"], "seen");
 
   // One path, two rules, both taken from the contract: the list is public, creating is not.
   assert.equal((await app.request("GET", "/sample/tables")).statusCode, 200);
@@ -349,12 +436,22 @@ test("样例模块挂上后受登录、就绪头、契约检查、限流分桶�
   assert.equal((await app.request("GET", "/sample/tables/" + table.id, token)).statusCode, 200);
 });
 
-for (const fail of ["register", "plugin", "onReady"] as const)
+for (const fail of [
+  "register",
+  "route",
+  "setter",
+  "loader",
+  "plugin",
+  "onReady",
+  "pluginOnReady",
+] as const)
   test(`样例模块在 ${fail} 失败时只有它返回 503，平台和其他模块照常服务`, async (t) => {
     const app = await start([...bundledModules, sampleModule({ fail })], { openHosting: true });
     t.after(() => app.close());
     await app.app.ready();
+    // The broken onSend hook it left behind no longer runs: these would answer 500.
     const health = await app.request("GET", "/health");
+    assert.equal(health.statusCode, 200, health.body);
     assert.equal(health.headers["x-agency-sample-ready"], "false");
     assert.equal(health.headers["x-agency-ta-ready"], "true");
     assert.equal(health.headers["x-agency-coc7-ready"], "true");
@@ -362,7 +459,7 @@ for (const fail of ["register", "plugin", "onReady"] as const)
     for (const [method, path, signedIn] of [
       ["GET", "/sample/tables", false], // public, attached before any failure point
       ["GET", "/sample/tables/" + randomUUID(), true],
-      ["POST", "/sample/tables", true], // attached by its plugin unless register stopped first
+      ["POST", "/sample/tables", true], // attached by its plugin unless it stopped first
       ["GET", "/sample/plugin", true], // attached by the nested plugin unless it failed
     ] as const) {
       const body = method === "POST" ? { title: "x" } : undefined;
@@ -371,10 +468,15 @@ for (const fail of ["register", "plugin", "onReady"] as const)
       assert.equal(res.json().error.code, "INTERNAL_ERROR");
       assert.match(res.json().error.message, /样例模块暂不可用/);
       assert.equal(res.headers["cache-control"], "private, no-store");
+      assert.equal(res.headers["x-sample"], undefined);
     }
     assert.equal((await app.request("GET", "/sample/tables/" + randomUUID())).statusCode, 401);
     assert.equal((await app.request("GET", "/catalog")).statusCode, 200);
     assert.equal((await app.request("GET", "/coc7/catalog", token)).statusCode, 200);
+    // It could take no route outside its prefixes and no app-wide setting.
+    const outside = await app.request("GET", "/health/sample", token);
+    assert.equal(outside.statusCode, 404);
+    assert.equal(outside.json().error, "Not Found");
     assert.equal(
       (await app.request("GET", "/offline/snapshot?module=sample", token)).statusCode,
       503,
@@ -382,6 +484,77 @@ for (const fail of ["register", "plugin", "onReady"] as const)
     // Its table adapter was registered before it failed; the platform no longer offers it.
     assert.deepEqual((await app.request("GET", "/auth/me", token)).json().data.canLaunch, ["coc7"]);
   });
+
+test("主持授权的恢复只交给通过 onReady 的模块", async () => {
+  // A "host this table" grant on a sample table whose move was interrupted.
+  const userId = randomUUID();
+  const seed = async (db: Db) => {
+    await db.collection("users").insertOne({
+      _id: userId as never,
+      email: "grantee@modules.invalid",
+      displayName: "grantee",
+      role: "player",
+      passwordHash: "-",
+      createdAt: new Date(),
+    });
+    const tableId = randomUUID();
+    await db.collection("hostGrants").insertOne({
+      _id: randomUUID() as never,
+      userId,
+      module: "sample",
+      tableId,
+      grantedBy: randomUUID(),
+      createdAt: new Date(),
+      usedTableId: tableId,
+      usedAt: new Date(),
+      requestHash: "-",
+    });
+  };
+  for (const [fail, expected] of [
+    ["onReady", 0],
+    ["pluginOnReady", 0],
+    [undefined, 1],
+  ] as const) {
+    let moves = 0;
+    const module = sampleModule({ fail, onTransfer: () => moves++ });
+    const app = await start([...bundledModules, module], { seed });
+    await app.app.ready();
+    await app.close();
+    assert.equal(moves, expected, `fail: ${fail}`);
+  }
+});
+
+test("同一进程里配置不同模块的实例各按自己的契约校验", async (t) => {
+  const text = await start([...bundledModules, sampleModule()], { validate: true });
+  t.after(() => text.close());
+  const number = await start([...bundledModules, sampleModule({ pluginAnswer: "number" })], {
+    validate: true,
+  });
+  t.after(() => number.close());
+  const a = await text.register("text");
+  const b = await number.register("number");
+  const first = await text.request("GET", "/sample/plugin", a.token);
+  assert.equal(first.statusCode, 200, first.body);
+  const second = await number.request("GET", "/sample/plugin", b.token);
+  assert.equal(second.statusCode, 200, second.body);
+  assert.equal(second.json().data, 7);
+});
+
+test("没有模块提供离线快照的实例不提供快照接口", async (t) => {
+  const app = await start([sampleModule({ offline: false })], { validate: true });
+  t.after(() => app.close());
+  const served = (await app.request("GET", "/openapi.json")).json();
+  assert.equal(served.paths["/offline/snapshot"], undefined);
+  compileAll(served);
+  const protocol = (await app.request("GET", "/protocol")).json().data;
+  assert.ok(!protocol.capabilities.includes("offline.snapshot-v1"));
+  const { token } = await app.register("offline");
+  assert.equal(
+    (await app.request("GET", "/offline/snapshot?module=sample", token)).statusCode,
+    404,
+  );
+  assert.equal((await app.request("GET", "/sample/plugin", token)).statusCode, 200);
+});
 
 test("只运行 CoC7 的实例不公布也不服务三角机构的接口", async (t) => {
   const app = await start([coc7Module], { validate: true });

@@ -375,6 +375,8 @@ export async function buildApp(options: AppOptions = {}) {
     announcements,
   });
   await started.start(registry.modules, (module) => module.register(contextFor(module)));
+  // Only now, with every module through its onReady hooks, do host grants reach module adapters:
+  // a module that failed on the way is not running and is left out.
   await grants.reconcile((err, message) => app.log.error({ err }, message));
   registerUnavailableRoutes(app, openapi, registry, started.ready);
   registerOffline(app, {

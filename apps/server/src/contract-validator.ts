@@ -5,8 +5,9 @@ import type { FastifyInstance } from "fastify";
 import type { PublishedContract } from "./rule-readiness.js";
 const ajv = new (Ajv as any)({ strict: false, allErrors: true });
 (addFormats as any)(ajv);
-const cache = new Map();
 export function registerContractValidator(app: FastifyInstance, openapi: PublishedContract) {
+  // Per server: servers with other modules check the same route against other contracts.
+  const cache = new Map();
   app.addHook("onSend", async (req, reply, payload) => {
     if (
       !reply.getHeader("content-type")?.toString().includes("application/json") ||

@@ -129,9 +129,12 @@ export interface ModuleManifest<Instance = unknown> {
    */
   contract?: () => Promise<ModuleContract>;
   /**
-   * Starts the module: attaches its routes and registers with platform services. If it throws,
-   * or a plugin it registers or one of its onReady hooks fails, the module stays unavailable
-   * (its routes answer 503) and everything else keeps serving.
+   * Starts the module: attaches its routes and registers with platform services. `ctx.app` keeps
+   * what the module adds inside its boundary: routes only under its prefixes, request hooks only
+   * for its own requests, app-wide settings only inside its own plugins. Its onReady hooks run
+   * as the last step of its start, after its plugins have loaded and before the server serves.
+   * If anything on the way fails, the module stays unavailable (its routes answer 503) and
+   * everything else keeps serving.
    */
   register(ctx: ModuleContext): Promise<Instance>;
   /** Provides `GET /offline/snapshot?module={id}`. Without it the module has no snapshot. */

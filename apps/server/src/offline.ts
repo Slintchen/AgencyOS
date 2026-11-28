@@ -15,6 +15,8 @@ type OfflineOptions = {
 
 export function registerOffline(app: FastifyInstance, options: OfflineOptions) {
   const modules = offlineModules(options.registry.modules) as [string, ...string[]];
+  // Without a module offering one there is no snapshot route, as in the contract.
+  if (!modules.length) return;
   app.get("/api/v1/offline/snapshot", async (req, reply) => {
     const query = z
       .object({ module: z.enum(modules) })
