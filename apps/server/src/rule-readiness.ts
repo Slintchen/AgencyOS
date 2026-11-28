@@ -82,6 +82,15 @@ async function within(run: Promise<unknown>, ms: number, message: string) {
     clearTimeout(timer);
   }
 }
+const isPromiseLike = (value: any): value is PromiseLike<unknown> =>
+  !!value && typeof value.then === "function";
+// Fastify takes `{ default: plugin }` (a bundled or compiled module) as the plugin itself.
+const unbundle = (plugin: any) =>
+  plugin && typeof plugin === "object" && typeof plugin.default === "function"
+    ? plugin.default
+    : plugin;
+// Calls that start or stop the server are the platform's alone.
+const serverControl = new Set(["ready", "listen", "close"]);
 const callback = (run: (done: (err?: unknown, value?: unknown) => void) => unknown) =>
   new Promise<unknown>((resolve, reject) => {
     const result = run((err, value) => (err ? reject(err) : resolve(value))) as
@@ -96,7 +105,10 @@ const callback = (run: (done: (err?: unknown, value?: unknown) => void) => unkno
  *   `ready()` for the whole app, even when the register was awaited and caught);
  * - routes must lie under its prefixes; request hooks run only for requests under them; any of
  *   its hooks stops running once the module has failed (close hooks still run, to clean up);
- * - settings that would apply to every route are refused on the platform's app.
+ * - settings that would apply to every route are refused on the platform's app;
+ * - its `after` callbacks and function-form plugin options run inside the boundary too, a plugin
+ *   given as an import() promise is encapsulated as Fastify would encapsulate it, and it may
+ *   not start or stop the server.
  */
 function isolate(target: any, boundary: Boundary): any {
   const { module, fail, failed } = boundary;
@@ -108,8 +120,7 @@ function isolate(target: any, boundary: Boundary): any {
     const guarded = async (instance: unknown, opts: unknown) => {
       if (failed()) return;
       try {
-        const fn =
-          typeof plugin === "function" ? plugin : ((await plugin).default ?? (await plugin));
+        const fn = plugin;
         registerPlugin.call(parent, fn);
         const scoped = isolate(instance, boundary);
         const run = fn.length >= 3 ? callback((done) => fn(scoped, opts, done)) : fn(scoped, opts);
@@ -183,6 +194,65 @@ function isolate(target: any, boundary: Boundary): any {
       };
     return hook;
   };
+  // Fastify evaluates function-form options (with the plugin's instance) before the plugin runs.
+  const guardOptions = (opts: unknown) =>
+    typeof opts !== "function"
+      ? opts
+      : (instance: unknown) => {
+          if (failed()) return {};
+          try {
+            return opts(isolate(instance, boundary));
+          } catch (err) {
+            fail(err);
+            return {};
+          }
+        };
+  // Fastify resolves an import() promise and only then reads the plugin's encapsulation marker.
+  // This loader shares its parent's context (skip-override), so the plugin it registers there
+  // keeps exactly the encapsulation it would have had.
+  const importLoader = (pending: PromiseLike<unknown>, opts: unknown) => {
+    // Handled from now on: a failed import is reported when the loader awaits it.
+    pending.then(undefined, () => {});
+    const loader = async (instance: any) => {
+      if (failed()) return;
+      try {
+        const load = async () => {
+          const fn = unbundle(await pending);
+          if (!failed()) await instance.register(guardPlugin(fn, instance), opts);
+        };
+        await within(
+          load(),
+          boundary.pluginTimeoutMs,
+          `A plugin of ${module.id} did not load in time`,
+        );
+      } catch (err) {
+        fail(err);
+      }
+    };
+    return Object.assign(loader, {
+      [Symbol.for("skip-override")]: true,
+      [Symbol.for("fastify.display-name")]: `${module.id} import()`,
+    });
+  };
+  const guardAfter = (func: any) => async (err: unknown) => {
+    if (err) throw err; // not this module's: its own plugins never pass errors on
+    if (failed()) return;
+    try {
+      const run =
+        func.length >= 3
+          ? callback((done) => func(null, proxy, done))
+          : func.length === 2
+            ? callback((done) => func(null, done))
+            : func(null);
+      await within(
+        Promise.resolve(run),
+        boundary.pluginTimeoutMs,
+        `An after callback of ${module.id} timed out`,
+      );
+    } catch (error) {
+      fail(error);
+    }
+  };
   const checkRoute = (url: unknown) => {
     const full = String(target.prefix ?? "") + String(url ?? "");
     if (!owns(full)) throw new Error(`Module ${module.id} may not serve ${full}`);
@@ -191,8 +261,21 @@ function isolate(target: any, boundary: Boundary): any {
     get(t, prop) {
       if (prop === "register")
         return (plugin: unknown, opts?: unknown) => {
-          const result = t.register(guardPlugin(plugin, t), opts);
+          const options = guardOptions(opts);
+          const result = isPromiseLike(plugin)
+            ? t.register(importLoader(plugin, options))
+            : t.register(guardPlugin(unbundle(plugin), t), options);
           return result === t ? proxy : result;
+        };
+      if (prop === "after")
+        return (func?: unknown) => {
+          if (typeof func !== "function") return t.after();
+          t.after(guardAfter(func));
+          return proxy;
+        };
+      if (typeof prop === "string" && serverControl.has(prop))
+        return () => {
+          throw new Error(`Module ${module.id} may not call ${prop}: the platform runs the server`);
         };
       if (prop === "addHook")
         return (name: string, hook: unknown) => {

@@ -28,7 +28,18 @@ import {
 
 const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
 
-type Failure = "register" | "route" | "setter" | "loader" | "plugin" | "onReady" | "pluginOnReady";
+type Failure =
+  | "register"
+  | "route"
+  | "setter"
+  | "server"
+  | "loader"
+  | "options"
+  | "import"
+  | "after"
+  | "plugin"
+  | "onReady"
+  | "pluginOnReady";
 type SampleOptions = {
   fail?: Failure;
   /** Without an offline snapshot when false. */
@@ -92,6 +103,18 @@ function sampleModule(options: SampleOptions = {}) {
           summary: "Sample: answers outside its own contract",
           response: arr(ref("SampleTable")),
         },
+        {
+          path: "/sample/imported",
+          method: "get",
+          summary: "Sample: sees a decorator of a plugin registered as an import() promise",
+          response: str,
+        },
+        {
+          path: "/sample/options",
+          method: "get",
+          summary: "Sample: served by a plugin with function-form options",
+          response: str,
+        },
       ],
       schemas: {
         SampleTable: obj({ id: uuid, title: str, playerIds: arr(uuid) }, [
@@ -149,6 +172,45 @@ function sampleModule(options: SampleOptions = {}) {
       if (options.fail === "register") throw new Error("Fixture: sample register stops");
       if (options.fail === "route") ctx.app.get("/api/v1/health/sample", async () => "taken");
       if (options.fail === "setter") ctx.app.setNotFoundHandler(async () => "everyone's 404");
+      if (options.fail === "server") await ctx.app.ready();
+      // The forms Fastify accepts besides a plain function, each failing inside the boundary.
+      ctx.app.register(
+        async (scope, opts: { flag?: string }) =>
+          void scope.get("/api/v1/sample/options", async () => ({ data: opts.flag })),
+        () => {
+          if (options.fail === "options") throw new Error("Fixture: sample options fail");
+          return { flag: "from options" };
+        },
+      );
+      ctx.app.after((_err: unknown, done: () => void) => {
+        if (options.fail === "after") throw new Error("Fixture: sample after fails");
+        ctx.app.decorate("sampleAfter", true);
+        done();
+      });
+      ctx.app.register(
+        options.fail === "import"
+          ? Promise.reject(new Error("Fixture: sample import fails"))
+          : Promise.resolve({
+              default: Object.assign(
+                async (app: typeof ctx.app) => void app.decorate("sampleImported", "visible"),
+                { [Symbol.for("skip-override")]: true },
+              ),
+            }),
+      );
+      ctx.app.register({
+        default: Object.assign(
+          async (app: typeof ctx.app) => void app.decorate("sampleBundled", 1),
+          {
+            [Symbol.for("skip-override")]: true,
+          },
+        ),
+      });
+      // A sibling registered after the import() plugin reads its decorator, as natively.
+      ctx.app.register(async (scope) => {
+        scope.get("/api/v1/sample/imported", async () => ({
+          data: String((scope as unknown as { sampleImported?: string }).sampleImported),
+        }));
+      });
       // Fails Fastify's own check of the plugin's metadata, before the plugin runs.
       if (options.fail === "loader")
         ctx.app.register(
@@ -378,8 +440,10 @@ test("样例模块挂上后受登录、就绪头、契约检查、限流分桶�
   assert.deepEqual(protocol.capabilities, [...protocolInfo.capabilities, "sample.v1"]);
   const served = (await app.request("GET", "/openapi.json")).json();
   assert.ok(served.paths["/sample/tables"].post);
-  // Its plugins ran inside the module's boundary and kept fastify-plugin's encapsulation rule.
-  assert.equal(app.app.hasDecorator("sampleFlag"), true);
+  // Its plugins ran inside the module's boundary and kept fastify-plugin's encapsulation rule,
+  // whether given as a function, an import() promise or a bundled module; its after callback ran.
+  for (const decorator of ["sampleFlag", "sampleImported", "sampleBundled", "sampleAfter"])
+    assert.equal(app.app.hasDecorator(decorator), true, decorator);
   // Its hooks run for its own requests only.
   assert.equal(health.headers["x-sample"], undefined);
   assert.equal((await app.request("GET", "/catalog")).headers["x-sample"], undefined);
@@ -401,6 +465,8 @@ test("样例模块挂上后受登录、就绪头、契约检查、限流分桶�
   const table = created.json().data;
   assert.deepEqual(table.playerIds, [user.id]);
   assert.equal((await app.request("GET", "/sample/plugin", token)).json().data, "from a plugin");
+  assert.equal((await app.request("GET", "/sample/imported", token)).json().data, "visible");
+  assert.equal((await app.request("GET", "/sample/options", token)).json().data, "from options");
   // The contract check validates the module's answers like any other route's.
   const broken = await app.request("GET", "/sample/broken", token);
   assert.equal(broken.statusCode, 500, broken.body);
@@ -440,7 +506,11 @@ for (const fail of [
   "register",
   "route",
   "setter",
+  "server",
   "loader",
+  "options",
+  "import",
+  "after",
   "plugin",
   "onReady",
   "pluginOnReady",
