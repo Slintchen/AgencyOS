@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { createRequire } from "node:module";
 import { ApiError } from "./platform/errors.js";
-import { ownsPath, type AnyModule, type ModuleRegistry } from "./sdk/index.js";
+import { isOldPath, ownsPath, type AnyModule, type ModuleRegistry } from "./sdk/index.js";
 
 export type PublishedContract = {
   paths: Record<string, Record<string, unknown>>;
@@ -36,6 +36,21 @@ const requestHooks: Record<string, number> = {
 };
 const payloadHooks = new Set(["preParsing", "preSerialization", "onSend"]);
 const routeMethods = new Set(["get", "head", "post", "put", "delete", "options", "patch", "all"]);
+// What `all` registers, as far as an alias is concerned.
+const allMethods = ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"];
+/** The methods, URL and options of a route call: `route(options)` or `get(url, [options,] handler)`. */
+function routeCall(prop: string, args: any[]) {
+  if (prop === "route") {
+    const { url, path, method, ...options } = args[0] ?? {};
+    return { methods: [method].flat().map(String), url: url ?? path, options };
+  }
+  const [url, second, third] = args;
+  const options =
+    typeof second === "function"
+      ? { handler: second }
+      : { ...second, ...(typeof third === "function" ? { handler: third } : {}) };
+  return { methods: prop === "all" ? allMethods : [prop.toUpperCase()], url, options };
+}
 // Settings that would apply to every route if a module set them on the app itself.
 const appWide = new Set([
   "setErrorHandler",
@@ -63,6 +78,11 @@ type Boundary = {
    * the module is ready only once they have passed. Hooks added later go to Fastify.
    */
   startup: { open: boolean; onReady: (() => Promise<unknown>)[] };
+  /**
+   * For a route the module adds (a method and its full URL), the old URL the platform also
+   * serves it at as a deprecated alias, if the module moved there from it.
+   */
+  oldUrl: (method: string, url: string) => string | undefined;
 };
 
 const apiPath = (url: string) => {
@@ -256,6 +276,30 @@ function isolate(target: any, boundary: Boundary): any {
   const checkRoute = (url: unknown) => {
     const full = String(target.prefix ?? "") + String(url ?? "");
     if (!owns(full)) throw new Error(`Module ${module.id} may not serve ${full}`);
+    // A module that moved serves its old paths only as aliases of the new ones, which the
+    // platform adds; so an old path never answers differently from its new one.
+    if (isOldPath(module, apiPath(full)!))
+      throw new Error(`Module ${module.id} serves ${full} only as a deprecated alias`);
+  };
+  // The deprecated alias at the old path of a route the module just added, on the same
+  // instance, with the same options and handler.
+  const addAlias = (prop: string, args: any[]) => {
+    const { methods, url, options } = routeCall(prop, args);
+    const prefix = String(target.prefix ?? "");
+    const full = prefix + String(url ?? "");
+    const kept = methods.flatMap((method) => {
+      const old = boundary.oldUrl(method, full);
+      return old ? [{ method, old }] : [];
+    });
+    if (!kept.length) return;
+    const old = kept[0].old;
+    if (!old.startsWith(prefix))
+      throw new Error(`Module ${module.id}: the alias ${old} of ${full} lies outside ${prefix}`);
+    target.route({
+      ...options,
+      method: kept.map((k) => k.method),
+      url: old.slice(prefix.length),
+    });
   };
   const proxy: any = new Proxy(target, {
     get(t, prop) {
@@ -290,9 +334,11 @@ function isolate(target: any, boundary: Boundary): any {
       const value = Reflect.get(t, prop, t);
       if (typeof value !== "function") return value;
       return (...args: any[]) => {
+        const route = prop === "route" || (typeof prop === "string" && routeMethods.has(prop));
         if (prop === "route") checkRoute(args[0]?.url ?? args[0]?.path);
-        else if (typeof prop === "string" && routeMethods.has(prop)) checkRoute(args[0]);
+        else if (route) checkRoute(args[0]);
         const result = value.apply(t, args);
+        if (route) addAlias(prop as string, args);
         return result === t ? proxy : result;
       };
     },
@@ -305,7 +351,10 @@ function isolate(target: any, boundary: Boundary): any {
  * registered have loaded and its onReady hooks have passed; any failure on the way leaves the
  * platform and the other modules running and this module unavailable (503).
  */
-export function startedModules(app: FastifyInstance) {
+export function startedModules(
+  app: FastifyInstance,
+  oldUrl: (module: AnyModule, method: string, url: string) => string | undefined = () => undefined,
+) {
   const started = new Map<string, unknown>();
   const failed = new Set<string>();
   const startups = new Map<string, Boundary["startup"]>();
@@ -334,6 +383,7 @@ export function startedModules(app: FastifyInstance) {
         failed: () => failed.has(module.id),
         pluginTimeoutMs,
         startup,
+        oldUrl: (method, url) => oldUrl(module, method, url),
       });
     },
     /** Starts the modules at once: register, plugins, onReady hooks; then marks each ready. */

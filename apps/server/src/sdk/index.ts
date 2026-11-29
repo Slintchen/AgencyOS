@@ -227,8 +227,8 @@ export interface ModuleManifest<Instance = unknown> {
   sdk: string;
   /**
    * Path prefixes under /api/v1 the module's routes live under. Requests there wait until the
-   * module is ready (503 otherwise) and count in the module's own rate-limit bucket. A new
-   * module uses only `/{id}`.
+   * module is ready (503 otherwise) and count in the module's own rate-limit bucket. A module
+   * uses only `/{id}` (one older than the SDK keeps its old paths for a while, see `legacy`).
    */
   routePrefixes: readonly string[];
   /** The header `GET /health` reports readiness in. Defaults to `X-Agency-{id}-Ready`. */
@@ -252,6 +252,21 @@ export interface ModuleManifest<Instance = unknown> {
      * (`images.files` and `images.chunks` for the bucket `images`).
      */
     collections?: readonly string[];
+    /**
+     * Paths it served before `/{id}`, under these prefixes (`/missions`). Its routes are now at
+     * `/{id}` plus the old path (`/{id}/missions`), and it serves only those. For each operation
+     * the contract lists at an old path, which it marks deprecated, the platform serves the old
+     * path as an alias of the new route with `Deprecation`, `Sunset` and a `Link` to the new
+     * path (docs/api-compatibility.md). Requests to either path wait for the module and count
+     * in its rate-limit bucket.
+     */
+    routes?: {
+      prefixes: readonly string[];
+      /** The day the move was announced in the change log, `YYYY-MM-DD`. */
+      deprecated: string;
+      /** The first day the old paths may be gone, at least 180 days later, `YYYY-MM-DD`. */
+      sunset: string;
+    };
   };
   /**
    * The module's part of the public contract. A server running only bundled modules serves the
@@ -283,6 +298,9 @@ export const defineModule = <Instance>(manifest: ModuleManifest<Instance>) => ma
 
 export {
   createModuleRegistry,
+  dayOf,
+  isOldPath,
+  oldPathOf,
   ownsPath,
   platformRoutePrefixes,
   type ModuleRegistry,

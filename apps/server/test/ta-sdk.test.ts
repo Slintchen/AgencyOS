@@ -9,6 +9,7 @@ import { buildApp } from "../src/app.js";
 import { bundledModules } from "../src/modules.js";
 import { legacyCollections, moduleStorage } from "../src/platform/storage.js";
 import {
+  createModuleRegistry,
   hashPassword,
   sdkVersion,
   type AnyModule,
@@ -150,10 +151,275 @@ test("三角机构只用清单声明的上下文：集合只经 ctx.storage，�
       await app.close();
     }
   });
-  const flow = await missionFlow(app, db, "");
+  const flow = await missionFlow(app, db, "/ta");
   assert.equal(flow.health.headers["x-agency-ta-ready"], "true");
   assert.deepEqual([...taken].sort(), [...allowed].sort());
   assert.deepEqual([...asked].sort(), [...taCollections].sort());
+});
+
+// The deprecation the old paths announce (docs/api-changelog.md, 1.8.0).
+const deprecation = "@1795910400"; // 2026-11-29T00:00:00Z
+const sunset = "Tue, 01 Jun 2027 00:00:00 GMT";
+const successor = (url: string) =>
+  `</api/v1/ta${url.slice("/api/v1".length)}>; rel="successor-version"`;
+
+test("旧路径与 /api/v1/ta 新路径行为相同，旧路径带 Deprecation、Sunset 与迁移 Link", async (t) => {
+  const dbName = "triangle_ta_paths_" + randomUUID().replaceAll("-", "");
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+  t.after(async () => {
+    try {
+      await db.dropDatabase();
+    } finally {
+      await app.close();
+    }
+  });
+  const flow = await missionFlow(app, db, "/ta");
+  const { a, b, gm } = flow.tokens;
+  const call = (method: string, url: string, token?: string, payload?: unknown) =>
+    app.inject({
+      method: method as "GET",
+      url,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      ...(payload === undefined ? {} : { payload: payload as object }),
+    });
+  // The same request at both paths: the same status and body; the old one is marked.
+  const both = async (method: string, path: string, token?: string, payload?: unknown) => {
+    const fresh = await call(method, "/api/v1/ta" + path, token, payload);
+    const old = await call(method, "/api/v1" + path, token, payload);
+    assert.equal(old.statusCode, fresh.statusCode, `${method} ${path}: ${old.body}`);
+    for (const header of ["deprecation", "sunset", "link"])
+      assert.equal(fresh.headers[header], undefined, `${header} on /ta${path}`);
+    assert.equal(old.headers.deprecation, deprecation, path);
+    assert.equal(old.headers.sunset, sunset, path);
+    assert.equal(old.headers.link, successor("/api/v1" + path), path);
+    for (const header of ["content-type", "cache-control", "vary"])
+      assert.equal(old.headers[header], fresh.headers[header], `${header} ${path}`);
+    return { fresh, old };
+  };
+  const same = async (path: string, token: string, ignore: string[] = []) => {
+    const { fresh, old } = await both("GET", path, token);
+    const body = (res: typeof fresh) => {
+      const data = res.json().data;
+      for (const key of ignore) delete data[key];
+      return data;
+    };
+    assert.deepEqual(body(old), body(fresh), path);
+    return body(fresh);
+  };
+  const mission = flow.mission;
+  await same("/catalog", a);
+  await same("/characters/me", a);
+  await same("/gm/characters", gm);
+  await same("/missions", b);
+  await same(`/missions/${mission}`, gm);
+  await same(`/missions/${mission}/reports`, gm);
+  await same(`/rooms/${mission}`, a);
+  await same(`/rooms/${mission}/messages`, b);
+  await same("/dashboard", gm, ["generatedAt"]);
+  await same("/documents", a);
+  await same("/archives?limit=5", a);
+  const exported = await both("GET", `/rooms/${mission}/export?format=json`, gm);
+  assert.deepEqual(exported.old.json(), exported.fresh.json());
+  // Failures answer alike: not found, forbidden, invalid input, and no sign-in (401 comes
+  // before the route runs, and still carries the deprecation).
+  const missing = await both("GET", `/missions/${randomUUID()}`, a);
+  assert.equal(missing.old.json().error.code, "MISSION_NOT_FOUND");
+  assert.equal((await both("GET", "/gm/characters", a)).old.statusCode, 403);
+  assert.equal((await both("POST", "/missions", gm, { code: "" })).old.statusCode, 400);
+  assert.equal((await both("GET", "/missions")).old.statusCode, 401);
+  // Writes through the old path land where the new path reads them, and the other way round.
+  const card = (await call("GET", "/api/v1/ta/characters/me", b)).json().data;
+  const patched = await call("PATCH", "/api/v1/characters/me", b, {
+    version: card.version,
+    notes: "经旧路径写入",
+  });
+  assert.equal(patched.statusCode, 200, patched.body);
+  assert.equal(patched.headers.deprecation, deprecation);
+  const reread = (await call("GET", "/api/v1/ta/characters/me", b)).json().data;
+  assert.equal(reread.notes, "经旧路径写入");
+  const created = await call("POST", "/api/v1/missions", gm, {
+    code: "SDK-OLD",
+    name: "旧路径发布的任务",
+    type: "cleanup",
+    scheduledAt: new Date().toISOString(),
+    summary: "旧路径",
+    capacity: 1,
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  assert.equal(created.headers.link, successor("/api/v1/missions"));
+  const id = created.json().data.id;
+  assert.equal((await call("POST", `/api/v1/ta/missions/${id}/join`, a)).statusCode, 200);
+  assert.deepEqual((await call("GET", `/api/v1/missions/${id}`, a)).json().data.participantIds, [
+    flow.users.a,
+  ]);
+  // The query string is kept in the Link, and the old media path keeps its old URLs.
+  const query = await call("GET", "/api/v1/archives?q=%E4%BB%BB%E5%8A%A1&limit=1", a);
+  assert.equal(query.headers.link, successor("/api/v1/archives?q=%E4%BB%BB%E5%8A%A1&limit=1"));
+  const boundary = "ta-sdk-old-media";
+  const upload = await app.inject({
+    method: "POST",
+    url: "/api/v1/media?purpose=portrait",
+    headers: {
+      authorization: `Bearer ${a}`,
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+    },
+    payload: Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="x.png"\r\nContent-Type: image/png\r\n\r\n`,
+      ),
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8B8AAAAASUVORK5CYII=",
+        "base64",
+      ),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]),
+  });
+  assert.equal(upload.statusCode, 201, upload.body);
+  assert.equal(upload.headers.deprecation, deprecation);
+  const portrait = upload.json().data;
+  assert.equal(portrait.url, `/api/v1/media/${portrait.id}`);
+  assert.equal((await both("GET", `/media/${portrait.id}`, a)).old.statusCode, 200);
+  // Every operation the contract keeps at an old path is served there and at its new path.
+  const contract = (await call("GET", "/api/v1/openapi.json")).json();
+  const oldOperations: string[] = [];
+  for (const [path, operations] of Object.entries(contract.paths) as [string, any][])
+    for (const [method, op] of Object.entries(operations) as [string, any][]) {
+      if (!op.deprecated) continue;
+      for (const served of [path, "/ta" + path]) {
+        const url = "/api/v1" + served.replace(/[{]([^}]+)[}]/g, ":$1");
+        assert.ok(app.hasRoute({ method: method.toUpperCase() as "GET", url }), `${method} ${url}`);
+      }
+      oldOperations.push(`${method} ${path}`);
+      assert.equal(op["x-successor"], "/ta" + path);
+      assert.equal(op["x-sunset"], "2027-06-01");
+      assert.ok(contract.paths["/ta" + path]?.[method], `/ta${path}`);
+    }
+  assert.equal(oldOperations.length, 40);
+  const protocol = (await call("GET", "/api/v1/protocol")).json().data;
+  assert.equal(protocol.contractVersion, "1.8.0");
+  assert.ok(protocol.capabilities.includes("ta.prefixed-routes"));
+});
+
+test("旧路径与新路径都等三角机构就绪，并计入同一个限流桶", async (t) => {
+  const dbName = "triangle_ta_gate_" + randomUUID().replaceAll("-", "");
+  const register = triangleModule.register;
+  let fail = false;
+  triangleModule.register = async (ctx: ModuleContext) => {
+    if (fail) throw new Error("TA does not start in this test");
+    return register.call(triangleModule, ctx);
+  };
+  t.after(() => {
+    triangleModule.register = register;
+  });
+  const signUp = async (app: Awaited<ReturnType<typeof buildApp>>["app"]) =>
+    (
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: { email: "gate@ta-sdk.invalid", displayName: "限流", password: "ta-sdk-password" },
+      })
+    ).json().data.token as string;
+  // TA running: signed-in requests to both paths count in one TA bucket, apart from CoC7's
+  // and the platform's. (The catalog is public, and public requests count per address.)
+  {
+    const { app } = await buildApp({ mongoUri, dbName, logger: false });
+    try {
+      const token = await signUp(app);
+      const remaining = async (url: string) => {
+        const res = await app.inject({ url, headers: { authorization: `Bearer ${token}` } });
+        assert.equal(res.statusCode, 200, `${url}: ${res.body}`);
+        return Number(res.headers["x-ratelimit-remaining"]);
+      };
+      const first = await remaining("/api/v1/ta/characters/me");
+      assert.equal(await remaining("/api/v1/characters/me"), first - 1);
+      assert.equal(await remaining("/api/v1/missions"), first - 2);
+      assert.equal(await remaining("/api/v1/ta/missions"), first - 3);
+      assert.equal(await remaining("/api/v1/coc7/characters"), first);
+      assert.equal(await remaining("/api/v1/auth/me"), first);
+    } finally {
+      await app.close();
+    }
+  }
+  // TA failing to start: both paths answer 503 naming it; the old one still says it moved.
+  fail = true;
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+  t.after(async () => {
+    try {
+      await db.dropDatabase();
+    } finally {
+      await app.close();
+    }
+  });
+  const login = await app.inject({
+    method: "POST",
+    url: "/api/v1/auth/login",
+    payload: { email: "gate@ta-sdk.invalid", password: "ta-sdk-password" },
+  });
+  const token = login.json().data.token;
+  for (const url of ["/api/v1/ta/missions", "/api/v1/missions", "/api/v1/media/" + randomUUID()]) {
+    const res = await app.inject({ url, headers: { authorization: `Bearer ${token}` } });
+    assert.equal(res.statusCode, 503, url);
+    assert.match(res.json().error.message, /三角机构暂不可用/);
+    assert.equal(res.headers.deprecation, url.startsWith("/api/v1/ta/") ? undefined : deprecation);
+  }
+  const coc7 = await app.inject({
+    url: "/api/v1/coc7/catalog",
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(coc7.statusCode, 200);
+});
+
+test("别名只给契约列为弃用的旧路径；模块不能自己注册旧路径", async (t) => {
+  const register = triangleModule.register;
+  let extra: (ctx: ModuleContext) => void = () => {};
+  triangleModule.register = async (ctx: ModuleContext) => {
+    const ta = await register.call(triangleModule, ctx);
+    extra(ctx);
+    return ta;
+  };
+  t.after(() => {
+    triangleModule.register = register;
+  });
+  const start = async () => {
+    const dbName = "triangle_ta_alias_" + randomUUID().replaceAll("-", "");
+    const built = await buildApp({ mongoUri, dbName, logger: false });
+    t.after(async () => {
+      try {
+        await built.db.dropDatabase();
+      } finally {
+        await built.app.close();
+      }
+    });
+    return built.app;
+  };
+  // A route under /ta whose old path the contract does not keep gets no alias.
+  extra = (ctx) => ctx.app.get("/api/v1/ta/missions/:id/probe", async () => ({ data: true }));
+  let app = await start();
+  assert.ok(app.hasRoute({ method: "GET", url: "/api/v1/ta/missions/:id/probe" }));
+  assert.ok(!app.hasRoute({ method: "GET", url: "/api/v1/missions/:id/probe" }));
+  // A module may not serve an old path itself: TA would not start.
+  extra = (ctx) => ctx.app.get("/api/v1/missions/:id/probe", async () => ({ data: true }));
+  app = await start();
+  const health = await app.inject({ url: "/api/v1/health" });
+  assert.equal(health.headers["x-agency-ta-ready"], "false");
+});
+
+test("清单的旧路径声明：弃用期不少于 180 天，日期须有效，旧前缀也不许别的模块占用", () => {
+  const routes = triangleModule.legacy!.routes!;
+  const withRoutes = (change: Partial<typeof routes>): AnyModule => ({
+    ...triangleModule,
+    legacy: { ...triangleModule.legacy, routes: { ...routes, ...change } },
+  });
+  const registry = (modules: AnyModule[]) => createModuleRegistry(modules, { bundled: modules });
+  assert.equal(registry([triangleModule]).oldRoute("/api/v1/missions/:id")?.module.id, "ta");
+  assert.equal(registry([triangleModule]).oldRoute("/api/v1/ta/missions/:id"), undefined);
+  assert.equal(registry([triangleModule]).forRoute("/api/v1/missions/:id")?.id, "ta");
+  assert.throws(() => registry([withRoutes({ sunset: "2027-05-27" })]), /179 days/);
+  assert.doesNotThrow(() => registry([withRoutes({ sunset: "2027-05-28" })]));
+  assert.throws(() => registry([withRoutes({ sunset: "2027-02-30" })]), /Invalid day/);
+  assert.throws(() => registry([withRoutes({ prefixes: [] })]), /no old route prefix/);
+  assert.throws(() => registry([withRoutes({ prefixes: ["/ta/missions"] })]), /overlaps ta/);
+  assert.throws(() => registry([withRoutes({ prefixes: ["/dice"] })]), /overlaps \/dice/);
 });
 
 /**
@@ -350,5 +616,6 @@ async function missionFlow(
     health: await request("GET", "/api/v1/health"),
     request,
     tokens: { a: a.token, b: b.token, gm: gm.token },
+    users: { a: a.user.id, b: b.user.id },
   };
 }

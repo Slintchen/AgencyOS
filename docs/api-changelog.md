@@ -2,6 +2,14 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.8.0 — 2026-11-29 — Triangle Agency under /api/v1/ta (additive, with deprecations)
+
+- New capability `ta.prefixed-routes`. Every Triangle Agency operation is now also served under `/api/v1/ta/`, at `/ta` plus its old path: `/ta/catalog`, `/ta/dashboard`, `/ta/archives…`, `/ta/documents…`, `/ta/characters/me…`, `/ta/gm/characters…`, `/ta/missions…`, `/ta/rooms…`, `/ta/media…` (40 operations). Requests, responses, sign-in, permissions, errors, rate limits and readiness are the same as at the old path. New rules modules already live under `/api/v1/{module id}/` (CoC7 at `/coc7`); Triangle Agency now does too.
+- **Deprecated: the 40 old, unprefixed Triangle Agency paths**, announced today and served until at least **2027-06-01**. They keep working exactly as before. Every response from an old path, errors included, carries `Deprecation: @1795910400` (2026-11-29, RFC 9745), `Sunset: Tue, 01 Jun 2027 00:00:00 GMT` (RFC 8594) and `Link: </api/v1/ta/…>; rel="successor-version"`, the same request (query included) at its new path. In the contract each old operation has `deprecated: true`, `x-successor` (its new path) and `x-sunset`; the new operations follow the old ones, as one block, with their own operation ids (`get_ta_missions`, …), while the old ones keep theirs. To migrate, call `/api/v1/ta/…` when `GET /protocol` lists `ta.prefixed-routes`, and the old paths otherwise (older servers).
+- `/media` is Triangle Agency's: it holds the portraits of its cards and the images of its mission rooms, and who may read one follows those cards and rooms. It moves to `/ta/media` with the rest. `POST /ta/media` returns `url` as `/api/v1/ta/media/{id}`; `POST /media` still returns `/api/v1/media/{id}`. CoC7 keeps its own image routes under `/coc7`.
+- Unchanged: Socket.IO events, rooms and `room:join`; `X-Agency-TA-Ready`; the offline snapshot, whose Triangle Agency resources keep their `path` values (`/catalog`, `/characters/me`, `/gm/characters`, `/missions`): they name what a resource mirrors, and clients look resources up by them. No error code is new or changed; `contracts/errors-v1.json` differs only in its contract version.
+- Clients: the Web, Flutter, Android and HarmonyOS clients still use the old paths, which keep working until the sunset; they move to the new paths in a later release.
+
 ## 1.7.0 — 2026-11-27 — Identity and host grants (additive, with permission changes)
 
 - New capability `grants.v1`. Every activity with a host and players (a Triangle Agency mission, a CoC7 scenario) is now a platform **table** with the same id. A table has hosts (its GM or keeper) and players; the platform also remembers everyone who has ever played at it.

@@ -19,20 +19,10 @@ export const triangleModule = defineModule<Triangle>({
   name: "三角机构",
   version: "1.7.0",
   sdk: "0.2.0",
-  // These routes predate the `/{id}` rule and keep their unprefixed paths.
-  routePrefixes: [
-    "/catalog",
-    "/dashboard",
-    "/archives",
-    "/documents",
-    "/characters",
-    "/gm/characters",
-    "/missions",
-    "/rooms",
-    "/media",
-  ],
+  routePrefixes: ["/ta"],
   readyHeader: "X-Agency-TA-Ready",
-  capabilities: ["triangle-agency", "triangle.socketio-v4"],
+  // `ta.prefixed-routes`: every route below is served under /api/v1/ta (contract 1.8.0).
+  capabilities: ["triangle-agency", "triangle.socketio-v4", "ta.prefixed-routes"],
   // Missions are started by platform GMs and grant holders only, also under open hosting.
   tables: { openHosting: false },
   // The rules have no free rolls; every roll is a rules check the module makes.
@@ -40,6 +30,23 @@ export const triangleModule = defineModule<Triangle>({
   legacy: {
     // Deployed before the `{id}Name` rule; renaming them would need a migration of that data.
     // `images` is the GridFS bucket of portraits and room images.
+    // Before the `/{id}` rule TA served its routes without a prefix. Those paths stay, deprecated,
+    // until the sunset announced in docs/api-changelog.md (at least 180 days, as the policy asks).
+    routes: {
+      prefixes: [
+        "/catalog",
+        "/dashboard",
+        "/archives",
+        "/documents",
+        "/characters",
+        "/gm/characters",
+        "/missions",
+        "/rooms",
+        "/media",
+      ],
+      deprecated: "2026-11-29",
+      sunset: "2027-06-01",
+    },
     collections: [
       "characters",
       "missions",

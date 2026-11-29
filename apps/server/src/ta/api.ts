@@ -387,7 +387,7 @@ export async function registerTriangle(ctx: TaContext) {
     if (result.upsertedCount) realtime.toRoom(roomId, "message:created", publicMessage(doc));
   }
 
-  app.get("/api/v1/catalog", async () => ({ data: initialAbilities.catalog }));
+  app.get("/api/v1/ta/catalog", async () => ({ data: initialAbilities.catalog }));
   const characterQueries = createCharacterQueries(storage, initialAbilities.catalog);
   const missionQueries = createMissionQueries(storage);
   registerDashboard(app, {
@@ -414,7 +414,7 @@ export async function registerTriangle(ctx: TaContext) {
   await registerGrowth(app, storage, ensureCard, ruleDocuments.nextCodes);
 
   // Every player has one card; a platform GM gets theirs the first time they ask for it.
-  app.get("/api/v1/characters/me", async (req) => {
+  app.get("/api/v1/ta/characters/me", async (req) => {
     return { data: publicCharacter(await ensureCard(req.user)) };
   });
   async function updateCard(req: FastifyRequest, id: string) {
@@ -499,10 +499,10 @@ export async function registerTriangle(ctx: TaContext) {
     });
     return { data: publicCharacter(updated) };
   }
-  app.patch("/api/v1/characters/me", async (req) => {
+  app.patch("/api/v1/ta/characters/me", async (req) => {
     return updateCard(req, (await ensureCard(req.user))._id);
   });
-  app.post("/api/v1/characters/me/qa/spend", async (req) => {
+  app.post("/api/v1/ta/characters/me/qa/spend", async (req) => {
     const body = triangleRequestSchemas["POST /characters/me/qa/spend"].parse(req.body);
     const operationId = body.operationId ?? randomUUID();
     await ensureCard(req.user);
@@ -537,24 +537,24 @@ export async function registerTriangle(ctx: TaContext) {
     });
     return { data: { operationId, character: publicCharacter(card), alreadyApplied: false } };
   });
-  app.get("/api/v1/gm/characters", async (req) => {
+  app.get("/api/v1/ta/gm/characters", async (req) => {
     platformGm(req);
     return {
       data: (await characters.find().sort({ updatedAt: -1 }).toArray()).map(publicCharacter),
     };
   });
-  app.get("/api/v1/gm/characters/:id", async (req) => {
+  app.get("/api/v1/ta/gm/characters/:id", async (req) => {
     platformGm(req);
     const card = await characters.findOne({ _id: params(req).id });
     if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
     return { data: publicCharacter(card) };
   });
-  app.patch("/api/v1/gm/characters/:id", async (req) => {
+  app.patch("/api/v1/ta/gm/characters/:id", async (req) => {
     platformGm(req);
     return updateCard(req, params(req).id);
   });
 
-  app.get("/api/v1/missions", async (req) => {
+  app.get("/api/v1/ta/missions", async (req) => {
     const rows = await missions.find().sort({ createdAt: -1 }).limit(200).toArray();
     const access = await tables.accessMany(req.user, rows.map(projection));
     return {
@@ -562,7 +562,7 @@ export async function registerTriangle(ctx: TaContext) {
     };
   });
   // Platform GMs start missions; anyone else needs an unused "start one" grant, which this uses.
-  app.post("/api/v1/missions", async (req, reply) => {
+  app.post("/api/v1/ta/missions", async (req, reply) => {
     const body = triangleRequestSchemas["POST /missions"].parse(req.body);
     const id = randomUUID();
     const now = new Date();
@@ -593,10 +593,10 @@ export async function registerTriangle(ctx: TaContext) {
     await emitMission(mission);
     return reply.code(201).send({ data: await missionView(mission, req.user) });
   });
-  app.get("/api/v1/missions/:id", async (req) => ({
+  app.get("/api/v1/ta/missions/:id", async (req) => ({
     data: await missionView(await getMission(params(req).id), req.user),
   }));
-  app.patch("/api/v1/missions/:id", async (req) => {
+  app.patch("/api/v1/ta/missions/:id", async (req) => {
     const current = await getMission(params(req).id);
     const access = await hostOf(req, current);
     if (current.status !== "published")
@@ -621,7 +621,7 @@ export async function registerTriangle(ctx: TaContext) {
     return { data: await missionView(updated, req.user, access) };
   });
   // Any account may play, platform GMs included, except at a mission it hosts.
-  app.post("/api/v1/missions/:id/join", async (req) => {
+  app.post("/api/v1/ta/missions/:id/join", async (req) => {
     const target = await getMission(params(req).id);
     if (hostsOf(target).includes(req.user.id))
       throw new ApiError(409, "HOST_CANNOT_JOIN", "总经理主持本任务，不能同时作为特工领取。");
@@ -655,7 +655,7 @@ export async function registerTriangle(ctx: TaContext) {
     await emitMission(updated);
     return { data: await missionView(updated, req.user) };
   });
-  app.post("/api/v1/missions/:id/leave", async (req) => {
+  app.post("/api/v1/ta/missions/:id/leave", async (req) => {
     const updated = await missions.findOneAndUpdate(
       { _id: params(req).id, status: "published" },
       { $pull: { participantIds: req.user.id }, $set: { updatedAt: new Date() } },
@@ -666,7 +666,7 @@ export async function registerTriangle(ctx: TaContext) {
     await emitMission(updated);
     return { data: await missionView(updated, req.user) };
   });
-  app.post("/api/v1/missions/:id/start", async (req) => {
+  app.post("/api/v1/ta/missions/:id/start", async (req) => {
     const access = await hostOf(req, await getMission(params(req).id));
     let mission = await missions.findOneAndUpdate(
       { _id: params(req).id, status: "published", "participantIds.0": { $exists: true } },
@@ -694,7 +694,7 @@ export async function registerTriangle(ctx: TaContext) {
     await emitMission(mission);
     return { data: await missionView(mission, req.user, access) };
   });
-  app.post("/api/v1/missions/:id/complete", async (req) => {
+  app.post("/api/v1/ta/missions/:id/complete", async (req) => {
     const current = await getMission(params(req).id);
     const access = await hostOf(req, current);
     await recoverRollAdjustment(current);
@@ -727,7 +727,7 @@ export async function registerTriangle(ctx: TaContext) {
     await emitMission(mission);
     return { data: await missionView(mission, req.user, access) };
   });
-  app.get("/api/v1/missions/:id/reports", async (req) => {
+  app.get("/api/v1/ta/missions/:id/reports", async (req) => {
     const mission = await getMission(params(req).id);
     const access = await seat(mission, req.user);
     return {
@@ -736,7 +736,7 @@ export async function registerTriangle(ctx: TaContext) {
         .map(publicDoc),
     };
   });
-  app.put("/api/v1/missions/:id/reports/me", async (req) => {
+  app.put("/api/v1/ta/missions/:id/reports/me", async (req) => {
     const mission = await getMission(params(req).id);
     if (!(await seat(mission, req.user, true)).member)
       throw new ApiError(403, "PLAYER_REQUIRED", "只有本次任务的参与特工可以提交报告。");
@@ -762,7 +762,7 @@ export async function registerTriangle(ctx: TaContext) {
     if (!saved) throw new ApiError(409, "REPORT_LOCKED", "当前任务不接受报告修改。");
     return { data: publicDoc(saved.reportData[req.user.id]) };
   });
-  app.patch("/api/v1/missions/:id/reports/:playerId/review", async (req) => {
+  app.patch("/api/v1/ta/missions/:id/reports/:playerId/review", async (req) => {
     const { id, playerId } = params(req);
     await hostOf(req, await getMission(id));
     if (!/^[a-f\d-]{36}$/i.test(playerId))
@@ -795,7 +795,7 @@ export async function registerTriangle(ctx: TaContext) {
   });
   // A platform GM's settlement applies at once. A temporary GM's settlement changes other
   // players' cards, so it waits (202) until a platform GM approves it.
-  app.post("/api/v1/missions/:id/finalize", async (req, reply) => {
+  app.post("/api/v1/ta/missions/:id/finalize", async (req, reply) => {
     let mission = await getMission(params(req).id);
     const access = await hostOf(req, mission);
     if (mission.status === "completed")
@@ -869,7 +869,7 @@ export async function registerTriangle(ctx: TaContext) {
     );
     return { data: await missionView(final, req.user, access) };
   });
-  app.post("/api/v1/missions/:id/settlement/approve", async (req) => {
+  app.post("/api/v1/ta/missions/:id/settlement/approve", async (req) => {
     platformGm(req);
     let mission = await getMission(params(req).id);
     if (mission.status === "completed") return { data: await missionView(mission, req.user) };
@@ -905,7 +905,7 @@ export async function registerTriangle(ctx: TaContext) {
     const final = await applySettlement(mission, mission.settlementPlan!.approval!.approvedBy!);
     return { data: await missionView(final, req.user) };
   });
-  app.post("/api/v1/missions/:id/settlement/reject", async (req) => {
+  app.post("/api/v1/ta/missions/:id/settlement/reject", async (req) => {
     platformGm(req);
     const body = triangleRequestSchemas["POST /missions/{id}/settlement/reject"].parse(req.body);
     const updated = await missions.findOneAndUpdate(
@@ -999,7 +999,7 @@ export async function registerTriangle(ctx: TaContext) {
     return final!;
   }
 
-  app.get("/api/v1/rooms/:id", async (req) => {
+  app.get("/api/v1/ta/rooms/:id", async (req) => {
     const { mission, access } = await room(params(req).id, req.user);
     const view = await missionView(mission, req.user, access);
     const rollCount = await messages.countDocuments({ roomId: mission._id, kind: "roll" });
@@ -1019,7 +1019,7 @@ export async function registerTriangle(ctx: TaContext) {
       },
     };
   });
-  app.patch("/api/v1/rooms/:id/chaos", async (req) => {
+  app.patch("/api/v1/ta/rooms/:id/chaos", async (req) => {
     const { mission: current, access } = await room(params(req).id, req.user);
     if (!access.host) throw new ApiError(403, "HOST_REQUIRED", "此操作需要本任务的总经理权限。");
     const body = triangleRequestSchemas["PATCH /rooms/{id}/chaos"].parse(req.body);
@@ -1039,7 +1039,7 @@ export async function registerTriangle(ctx: TaContext) {
     await emitMission(mission);
     return { data: await missionView(mission, req.user, access) };
   });
-  app.get("/api/v1/rooms/:id/messages", async (req) => {
+  app.get("/api/v1/ta/rooms/:id/messages", async (req) => {
     const { access } = await room(params(req).id, req.user);
     const query = z
       .object({
@@ -1081,7 +1081,7 @@ export async function registerTriangle(ctx: TaContext) {
       },
     };
   });
-  app.post("/api/v1/rooms/:id/messages", async (req, reply) => {
+  app.post("/api/v1/ta/rooms/:id/messages", async (req, reply) => {
     const { mission } = await room(params(req).id, req.user, true);
     if (mission.status !== "active")
       throw new ApiError(409, "ROOM_READ_ONLY", "外勤阶段已结束，聊天记录已归档。");
@@ -1106,7 +1106,7 @@ export async function registerTriangle(ctx: TaContext) {
       }),
     });
   });
-  app.post("/api/v1/rooms/:id/rolls", async (req, reply) => {
+  app.post("/api/v1/ta/rooms/:id/rolls", async (req, reply) => {
     const { mission, access } = await room(params(req).id, req.user, true);
     if (mission.status !== "active") throw new ApiError(409, "ROOM_READ_ONLY", "外勤阶段已结束。");
     const body = triangleRequestSchemas["POST /rooms/{id}/rolls"].parse(req.body);
@@ -1190,7 +1190,7 @@ export async function registerTriangle(ctx: TaContext) {
     await emitMission(active);
     return reply.code(201).send({ data: result });
   });
-  app.post("/api/v1/rooms/:id/rolls/:rollId/adjust", async (req) => {
+  app.post("/api/v1/ta/rooms/:id/rolls/:rollId/adjust", async (req) => {
     const { id, rollId } = z
       .object({ id: z.string().uuid(), rollId: z.string().uuid() })
       .parse(req.params);
@@ -1264,7 +1264,7 @@ export async function registerTriangle(ctx: TaContext) {
     if (!updated) throw new ApiError(409, "INSUFFICIENT_QA", "该素质没有足够的 QA。");
     return { data: publicMessage(updated) };
   });
-  app.get("/api/v1/rooms/:id/export", async (req, reply) => {
+  app.get("/api/v1/ta/rooms/:id/export", async (req, reply) => {
     const { mission, access } = await room(params(req).id, req.user);
     const { format } = z
       .object({ format: z.enum(["json", "txt"]).default("txt") })
@@ -1318,7 +1318,7 @@ export async function registerTriangle(ctx: TaContext) {
     return reply.send(Readable.from(output()));
   });
 
-  app.post("/api/v1/media", async (req, reply) => {
+  app.post("/api/v1/ta/media", async (req, reply) => {
     const query = z
       .object({
         purpose: z.enum(["portrait", "chat"]).default("portrait"),
@@ -1368,11 +1368,11 @@ export async function registerTriangle(ctx: TaContext) {
       await bucket.delete(upload.id);
       throw error;
     }
-    return reply
-      .code(201)
-      .send({ data: { id, mimeType, size: buffer.length, url: `/api/v1/media/${id}` } });
+    // Under the path the upload came through: the deprecated /media alias keeps its old URLs.
+    const url = `${req.routeOptions.url}/${id}`;
+    return reply.code(201).send({ data: { id, mimeType, size: buffer.length, url } });
   });
-  app.get("/api/v1/media/:id", async (req, reply) => {
+  app.get("/api/v1/ta/media/:id", async (req, reply) => {
     const image = await media.findOne({ _id: params(req).id });
     if (!image) throw new ApiError(404, "MEDIA_NOT_FOUND", "未找到图片。");
     if (!isPlatformGm(req.user) && image.ownerId !== req.user.id) {

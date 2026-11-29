@@ -166,10 +166,8 @@ export async function createRuleDocuments(storage: ModuleStorage) {
       return card;
     };
     app.addHook("onSend", async (req, reply, payload) => {
-      if (
-        req.url.startsWith("/api/v1/documents") ||
-        /^\/api\/v1\/gm\/characters\/[^/]+\/documents/.test(req.url)
-      )
+      // Also at the old paths, deprecated aliases.
+      if (/^\/api\/v1(?:\/ta)?\/(?:documents|gm\/characters\/[^/]+\/documents)/.test(req.url))
         reply.header("Cache-Control", "private, no-store").header("Vary", "Authorization");
       return payload;
     });
@@ -201,19 +199,19 @@ export async function createRuleDocuments(storage: ModuleStorage) {
         })),
       };
     }
-    app.get("/api/v1/documents", async (req) => {
+    app.get("/api/v1/ta/documents", async (req) => {
       return {
         data: accessView(await ownCard(req.user, "请从指定员工档案管理文档权限。"), false),
       };
     });
-    app.get("/api/v1/gm/characters/:id/documents", async (req) => {
+    app.get("/api/v1/ta/gm/characters/:id/documents", async (req) => {
       if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "需要总经理权限。");
       const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
       const card = await storage.collection<CharacterDoc>("characters").findOne({ _id: id });
       if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
       return { data: accessView(card, true) };
     });
-    app.get("/api/v1/documents/:code", async (req) => {
+    app.get("/api/v1/ta/documents/:code", async (req) => {
       const { code } = z.object({ code: codeSchema }).parse(req.params);
       if (!isPlatformGm(req.user) && !currentCodes(await ensureCard(req.user)).includes(code))
         throw new ApiError(
@@ -230,7 +228,7 @@ export async function createRuleDocuments(storage: ModuleStorage) {
       if (!doc) throw new ApiError(404, "DOCUMENT_NOT_FOUND", "未找到该文档。");
       return { data: { code, ...doc } };
     });
-    app.post("/api/v1/documents/:code/peek", async (req) => {
+    app.post("/api/v1/ta/documents/:code/peek", async (req) => {
       await ownCard(req.user, "总经理可直接预览文档。");
       const { code } = z.object({ code: codeSchema }).parse(req.params);
       const { operationId, expectedCount } = z

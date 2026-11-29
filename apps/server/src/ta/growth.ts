@@ -81,7 +81,7 @@ export async function registerGrowth(
   ensureCard: (user: AuthUser) => Promise<CharacterDoc>,
   nextCodes: (card: CharacterDoc, updates: { workLife?: unknown }) => string[],
 ) {
-  app.post("/api/v1/gm/characters/:id/work-life/time", async (req) => {
+  app.post("/api/v1/ta/gm/characters/:id/work-life/time", async (req) => {
     if (!isPlatformGm(req.user))
       throw new ApiError(403, "GM_REQUIRED", "只有总经理可以分配幕间时间。");
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
@@ -114,7 +114,7 @@ export async function registerGrowth(
     return { data: publicCharacter(saved) };
   });
   // Marks the caller's own card, a platform GM's included once they keep one.
-  app.post("/api/v1/characters/me/work-life/mark", async (req) => {
+  app.post("/api/v1/ta/characters/me/work-life/mark", async (req) => {
     const body = triangleRequestSchemas["POST /characters/me/work-life/mark"].parse(req.body);
     const card = await ensureCard(req.user);
     const previous = card.growthEvents?.find((event) => event.id === body.operationId);

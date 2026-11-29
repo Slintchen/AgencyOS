@@ -1,4 +1,4 @@
-import { completeContract, contractFor, operationOf } from "./contract.js";
+import { completeContract, contractFor, movedTo, operationOf } from "./contract.js";
 import { z } from "zod";
 import { sendMailSchema } from "./mail.js";
 import { announcementSchema } from "./announcements.js";
@@ -989,14 +989,32 @@ const entries: RouteContract[] = [
 // The bundled modules' contracts add only request schemas so far; their operations are listed
 // above. Other modules' operations are added by contractFor.
 const contracts = await Promise.all(bundledModules.map(async (m) => (await m.contract?.()) ?? {}));
-const routes = new Map<string, RouteContract>();
+const requestSchemas = requestSchemasOf(contracts);
+// Triangle Agency's routes moved under /ta (contract 1.8.0). Each stays listed above at its
+// old path, published deprecated until its sunset, and is published again at its new path
+// after all the others, with the same declaration and request body.
+const successors: RouteContract[] = [];
 for (const route of entries) {
+  const moved = movedTo(bundledModules, route.path);
+  if (!moved) continue;
+  successors.push({ ...route, path: moved.path });
+  const old = route.method.toUpperCase() + " " + route.path;
+  if (requestSchemas[old])
+    requestSchemas[route.method.toUpperCase() + " " + moved.path] = requestSchemas[old];
+}
+const routes = new Map<string, RouteContract>();
+for (const route of [...entries, ...successors]) {
   const key = route.method.toUpperCase() + " " + route.path;
   if (routes.has(key)) throw new Error("Operation declared twice: " + key);
   routes.set(key, route);
 }
 const paths: Record<string, Record<string, unknown>> = {};
-for (const route of entries) (paths[route.path] ??= {})[route.method] = operationOf(route);
+for (const route of entries)
+  (paths[route.path] ??= {})[route.method] = operationOf(
+    route,
+    movedTo(bundledModules, route.path),
+  );
+for (const route of successors) (paths[route.path] ??= {})[route.method] = operationOf(route);
 
 /** The published contract: the platform's and the bundled modules' operations. */
 export const openapi = completeContract(
@@ -1059,7 +1077,7 @@ export const openapi = completeContract(
   },
   {
     routes,
-    requestSchemas: requestSchemasOf(contracts),
+    requestSchemas,
     schemas: responseSchemasFor(offlineModules(bundledModules)),
     offlineModules: offlineModules(bundledModules),
   },

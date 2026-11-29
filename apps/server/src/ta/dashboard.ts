@@ -14,7 +14,7 @@ type DashboardQueries = {
 const previewLimit = 5;
 
 export function registerDashboard(app: FastifyInstance, queries: DashboardQueries) {
-  app.get("/api/v1/dashboard", async (req, reply) => {
+  app.get("/api/v1/ta/dashboard", async (req, reply) => {
     reply.header("Cache-Control", "private, no-store");
     const user = req.user;
     const [mission, mail, announcements, employeeCount, character] = await Promise.all([
