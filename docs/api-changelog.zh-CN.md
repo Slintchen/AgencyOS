@@ -2,6 +2,14 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.9.0 — 2026-11-29 — 对外视图改为字段白名单（兼容新增，含文档更正）
+
+- **对外视图改为字段白名单。**每个响应都按明确列出的字段（包括嵌套部分）生成，不再是存储文档去掉若干字段。存储里新增的字段，除非视图列出，否则不会发给客户端。运行 `npm run test:contract` 时，每个响应都按“对象不允许多余字段”的方式核对结构，契约没有描述的字段会让测试失败；公开的结构仍然是开放的（`unknownResponseFields: ignore`）。
+- 原来发送但未写入契约、现已补上说明的字段：档案列表的 `categories[].count`；`Scenario.createdBy`；`ImportPreview.sourceHash`；`PercentileRoll.npcId`（守密人为 NPC 检定）；`DamageRoll.combatId`（战斗中的伤害）；`OfflineBrief.startMode` 和 `scheduledFor`（CoC7 剧本）；`CombatOption`：可参战的成员就是开战时的参战者（`dex`、`hp`、`hpMax`、`weapon` 等 `CombatActor` 字段，仅守密人可见）；`GET /openapi.json` 的顶层字段。
+- 不再发送（从未写入契约）：CoC7 剧本的 `startOperationId`（内部日志键）；`POST /coc7/characters/{id}/growth` 响应中 `data` 旁边的 `growth` 对象（结果照旧写在剧本聊天里，响应按契约是人物卡）；视图过去整体复制的嵌套部分中的内部字段。
+- 文档更正：`Dashboard.tasks.reports` 的条目是 `{mission, status, reviewNote}`，`status` 为 `missing`、`submitted`、`approved` 或 `changes_requested`。契约原来写的是 `reviewStatus`，服务端从未发送过这个字段。
+- 接口、请求、错误码和权限都没有变化。
+
 ## 1.8.0 — 2026-11-29 — 三角机构接口移到 /api/v1/ta（兼容新增，含弃用）
 
 - 新能力 `ta.prefixed-routes`。三角机构的每个接口现在也在 `/api/v1/ta/` 下提供，路径为 `/ta` 加原路径：`/ta/catalog`、`/ta/dashboard`、`/ta/archives…`、`/ta/documents…`、`/ta/characters/me…`、`/ta/gm/characters…`、`/ta/missions…`、`/ta/rooms…`、`/ta/media…`（共 40 个接口）。请求、响应、登录、权限、错误、限流和就绪状态都与原路径相同。新规则模块本来就在 `/api/v1/{模块 id}/` 下（CoC7 在 `/coc7`），现在三角机构也一样。

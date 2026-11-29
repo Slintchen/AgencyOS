@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { publicDoc, type DiceRollDoc } from "../sdk/index.js";
+import type { DiceRollDoc } from "../sdk/index.js";
 
 // Triangle Agency's own model: missions, cards, rolls and reports.
 
@@ -453,10 +453,6 @@ export function makeCharacter(ownerId: string, ownerName: string) {
       at: Date;
     }[],
   };
-}
-export function publicCharacter(doc: CharacterDoc) {
-  const { settledMissionIds, qaSpendIds, ...rest } = publicDoc(doc);
-  return rest;
 }
 export function calculateStandard(
   dice: number[],

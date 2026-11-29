@@ -41,9 +41,12 @@ const platformRoutes: Record<string, Partial<RouteContract>> = {
           schema: obj(
             {
               openapi: str,
-              info: obj({ title: str, version: str }),
+              info: obj({ title: str, version: str, description: str }),
+              servers: ref("JsonValue"),
               paths: { type: "object", additionalProperties: ref("JsonValue") },
               components: ref("JsonValue"),
+              "x-socket-io": ref("JsonValue"),
+              "x-compatibility": ref("JsonValue"),
             },
             ["openapi", "paths", "components"],
           ),

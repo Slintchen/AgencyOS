@@ -249,6 +249,7 @@ export async function registerProgress(
       throw new ApiError(409, "COC_STALE", "档案已更新或正在开场，请刷新后重试。");
     }
     await flush(updated);
-    return { data: cardView(updated), growth: result };
+    // The result is public in the scenario chat; the response carries the card, as documented.
+    return { data: cardView(updated) };
   });
 }

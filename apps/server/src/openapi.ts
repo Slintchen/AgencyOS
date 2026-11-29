@@ -494,7 +494,10 @@ const entries: RouteContract[] = [
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 50 } },
     ],
     response: page(ref("ArchivePreview"), {
-      categories: arr(obj({ id: str, label: str })),
+      categories: {
+        ...arr(obj({ id: str, label: str, count: int })),
+        description: "Categories with at least one match, and how many entries each has.",
+      },
       source: ref("JsonValue"),
       query: str,
     }),

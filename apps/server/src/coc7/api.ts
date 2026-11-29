@@ -8,6 +8,8 @@ import {
   detectImage,
   hashPassword,
   isPlatformGm,
+  pick,
+  project,
   verifyPassword,
   type DiceRollDoc,
   type ModuleDice,
@@ -54,6 +56,7 @@ import { registerWhispers, whisperExportFilter, whisperExportText } from "./whis
 import { registerCocMusic } from "./music.js";
 import { registerPortraits } from "./portrait.js";
 import { attributeSet, freeRollMessage, luck } from "./rolls.js";
+import { messageFields, participantFields, rollFields, scenarioFields } from "./views.js";
 
 export type Card = {
   _id: string;
@@ -158,6 +161,9 @@ export type Message = {
   visibility?: "keeper" | "table";
   image?: { data: Buffer; mime: string };
   retractedAt?: Date;
+  retractedBy?: string;
+  /** Set when a message changes after it was posted (retracted, luck spent on its roll). */
+  updatedAt?: Date;
   npcId?: string;
   characterId?: string;
   createdAt: Date;
@@ -514,7 +520,6 @@ export async function registerCoc7(
   };
   const scenarioView = async (s: Scenario, req: FastifyRequest, known?: TableAccess) => {
     const secrets = (known ?? (await seat(s, req))).secrets;
-    const { _id, keeperNotes, _combat, _freeRolls, passwordHash, playedBy: _playedBy, ...rest } = s;
     const current = await cards
       .find(
         { _id: { $in: s.participants.map((p) => p.characterId) } },
@@ -528,7 +533,7 @@ export async function registerCoc7(
           ? p.review.status
           : "pending";
       return {
-        ...p,
+        ...pick(p, participantFields),
         characterName: c?.profile.name ?? p.characterName,
         currentCardVersion: c?.version,
         review: {
@@ -544,34 +549,31 @@ export async function registerCoc7(
       };
     });
     return {
-      id: _id,
-      ...rest,
+      id: s._id,
+      ...pick(s, scenarioFields),
       participants,
-      private: !!passwordHash,
+      private: !!s.passwordHash,
       canStart:
         s.status === "recruiting" &&
         participants.length > 0 &&
         participants.every((p) => p.review.status === "approved"),
-      ...(secrets ? { keeperNotes } : {}),
+      ...(secrets ? { keeperNotes: s.keeperNotes } : {}),
     };
   };
   const messageView = (m: Message, s: Scenario) => {
-    const { _id, image } = m;
-    const rest = Object.fromEntries(
-      Object.entries(m).filter(([key]) => key !== "image" && !key.startsWith("_")),
-    );
     const historicalName =
       m.kind !== "system" && !m.characterId && !m.npcId && m.userId !== s.keeperId
         ? (m.roll?.characterName ??
           s.participants.find((p) => p.userId === m.userId)?.characterName)
         : undefined;
     return {
-      id: _id,
-      ...rest,
+      id: m._id,
+      ...pick(m, messageFields),
+      ...(m.roll ? { roll: project(m.roll, rollFields) } : {}),
       author: historicalName ?? m.author,
       authorRole: m.authorRole ?? (m.userId === s.keeperId ? "gm" : "player"),
       presentation: m.presentation ?? (m.userId === s.keeperId ? "narration" : "bubble"),
-      ...(image ? { imageUrl: `/coc7/scenarios/${m.scenarioId}/images/${_id}` } : {}),
+      ...(m.image ? { imageUrl: `/coc7/scenarios/${m.scenarioId}/images/${m._id}` } : {}),
     };
   };
   const visibleMessages = (s: Scenario, secrets: boolean) => ({
@@ -1287,7 +1289,7 @@ export async function registerCoc7(
       ...list.map((m) => ({
         at: m.createdAt,
         id: m._id,
-        body: `[${m.createdAt.toISOString()}] ${m.author}：${m.content}${m.roll ? "\n" + JSON.stringify(m.roll) : ""}${m.image ? " [图片保存在房间中]" : ""}`,
+        body: `[${m.createdAt.toISOString()}] ${m.author}：${m.content}${m.roll ? "\n" + JSON.stringify(project(m.roll, rollFields)) : ""}${m.image ? " [图片保存在房间中]" : ""}`,
       })),
       ...privateList.map((m) => ({
         at: m.createdAt,

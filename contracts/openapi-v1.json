@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -29491,6 +29491,9 @@
           "template": {
             "type": "string"
           },
+          "sourceHash": {
+            "type": "string"
+          },
           "profile": {
             "$ref": "#/components/schemas/Profile"
           },
@@ -29744,6 +29747,11 @@
           },
           "keeperName": {
             "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who started the scenario. Older scenarios have none; their keeper started them."
           },
           "title": {
             "type": "string"
@@ -30012,6 +30020,11 @@
           "characterName": {
             "type": "string"
           },
+          "npcId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The NPC who rolled, on a keeper's NPC check."
+          },
           "purpose": {
             "type": "string"
           }
@@ -30244,10 +30257,6 @@
           "key": {
             "type": "string"
           },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
           "kind": {
             "type": "string",
             "enum": [
@@ -30258,17 +30267,91 @@
           "name": {
             "type": "string"
           },
-          "eligible": {
+          "side": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "db": {
+            "type": "string"
+          },
+          "defense": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dex": {
+            "type": "integer"
+          },
+          "con": {
+            "type": "integer"
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "hpMax": {
+            "type": "integer"
+          },
+          "armor": {
+            "type": "integer"
+          },
+          "dodge": {
+            "type": "integer"
+          },
+          "aid": {
+            "type": "integer"
+          },
+          "weapon": {
+            "type": "integer"
+          },
+          "initiative": {
+            "type": "integer"
+          },
+          "attacks": {
+            "type": "integer"
+          },
+          "used": {
+            "type": "integer"
+          },
+          "defenses": {
+            "type": "integer"
+          },
+          "wound": {
+            "type": "integer"
+          },
+          "aidWound": {
+            "type": "integer"
+          },
+          "tie": {
+            "type": "integer"
+          },
+          "readyFirearm": {
             "type": "boolean"
           },
-          "reason": {
-            "type": "string"
+          "skipAttack": {
+            "type": "boolean"
+          },
+          "major": {
+            "type": "boolean"
           },
           "weapons": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CombatWeapon"
             }
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
           }
         },
         "required": [
@@ -30278,7 +30361,8 @@
           "name",
           "eligible"
         ],
-        "additionalProperties": true
+        "additionalProperties": true,
+        "description": "An eligible member is the actor the combat would start with (keeper only); an ineligible one has only key, id, kind, name and reason."
       },
       "Combat": {
         "type": "object",
@@ -30691,6 +30775,11 @@
           },
           "purpose": {
             "type": "string"
+          },
+          "combatId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The combat whose attack this damage belongs to."
           }
         },
         "required": [
@@ -31771,6 +31860,26 @@
               }
             ]
           },
+          "startMode": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "when_full",
+              "unscheduled",
+              "legacy"
+            ]
+          },
+          "scheduledFor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capacity": {
             "type": "integer"
           },
@@ -32228,7 +32337,16 @@
                       },
                       "additionalProperties": true
                     },
-                    "reviewStatus": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "missing",
+                        "submitted",
+                        "approved",
+                        "changes_requested"
+                      ]
+                    },
+                    "reviewNote": {
                       "type": "string"
                     }
                   },
@@ -41064,10 +41182,14 @@
                               },
                               "label": {
                                 "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
                               }
                             },
                             "additionalProperties": true
-                          }
+                          },
+                          "description": "Categories with at least one match, and how many entries each has."
                         },
                         "source": {
                           "$ref": "#/components/schemas/JsonValue"
@@ -48362,10 +48484,14 @@
                               },
                               "label": {
                                 "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
                               }
                             },
                             "additionalProperties": true
-                          }
+                          },
+                          "description": "Categories with at least one match, and how many entries each has."
                         },
                         "source": {
                           "$ref": "#/components/schemas/JsonValue"
@@ -53573,9 +53699,15 @@
                         },
                         "version": {
                           "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
                         }
                       },
                       "additionalProperties": true
+                    },
+                    "servers": {
+                      "$ref": "#/components/schemas/JsonValue"
                     },
                     "paths": {
                       "type": "object",
@@ -53584,6 +53716,12 @@
                       }
                     },
                     "components": {
+                      "$ref": "#/components/schemas/JsonValue"
+                    },
+                    "x-socket-io": {
+                      "$ref": "#/components/schemas/JsonValue"
+                    },
+                    "x-compatibility": {
                       "$ref": "#/components/schemas/JsonValue"
                     }
                   },
@@ -53707,7 +53845,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. CoC uses REST polling instead. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered."
   },
   "x-compatibility": {
-    "contractVersion": "1.8.0",
+    "contractVersion": "1.9.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

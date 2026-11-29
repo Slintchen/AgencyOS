@@ -2,8 +2,8 @@ import { triangleRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError, isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { publicCharacter } from "./views.js";
 import {
-  publicCharacter,
   trackIds,
   type CharacterDoc,
   type GrowthAward,

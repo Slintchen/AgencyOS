@@ -2,7 +2,8 @@ import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { ApiError, project, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { musicFields } from "./views.js";
 import { isKeeper } from "./hosts.js";
 import {
   registerMusicAccounts,
@@ -195,10 +196,9 @@ export async function registerCocMusic(
     return (await states.findOne({ _id: id })) ?? blank(id);
   }
   async function view(state: Music, keeperId: string) {
-    const { _id, _ops, ...rest } = state;
     return {
-      ...rest,
-      scenarioId: _id,
+      ...(project(state, musicFields) as Record<string, unknown>),
+      scenarioId: state._id,
       serverTime: new Date(),
       provider,
       providerConfigured: !!base,

@@ -1,5 +1,6 @@
 import { isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
-import { publicCharacter, type CharacterDoc } from "./domain.js";
+import type { CharacterDoc } from "./domain.js";
+import { publicCharacter } from "./views.js";
 
 type ArcEntry = { id: string; zh: string };
 type CharacterCatalog = { anomalies: ArcEntry[]; realities: ArcEntry[]; competencies: ArcEntry[] };

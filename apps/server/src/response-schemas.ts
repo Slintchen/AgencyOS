@@ -88,6 +88,38 @@ const diceTerm: Schema = obj(
   },
   ["sign", "count", "sides", "keep", "faces", "kept"],
 );
+const combatActor = obj(
+  {
+    ...fields(["key", "kind", "name", "side", "condition", "db", "defense"]),
+    id: uuid,
+    ownerId: uuid,
+    ...fields(
+      [
+        "dex",
+        "con",
+        "hp",
+        "hpMax",
+        "armor",
+        "dodge",
+        "aid",
+        "weapon",
+        "initiative",
+        "attacks",
+        "used",
+        "defenses",
+        "wound",
+        "aidWound",
+        "tie",
+      ],
+      int,
+    ),
+    readyFirearm: bool,
+    skipAttack: bool,
+    major: bool,
+    weapons: arr(ref("CombatWeapon")),
+  },
+  ["key", "kind", "id", "ownerId", "name", "side", "dex", "hp", "hpMax", "initiative", "condition"],
+);
 const responseSchemas: Record<string, Schema> = {
   DiceTerm: diceTerm,
   DiceAdjustment: obj(
@@ -626,6 +658,7 @@ const responseSchemas: Record<string, Schema> = {
     {
       id: uuid,
       template: str,
+      sourceHash: str,
       profile: ref("Profile"),
       stats: ref("Stats"),
       luck: int,
@@ -686,6 +719,11 @@ const responseSchemas: Record<string, Schema> = {
       id: uuid,
       keeperId: uuid,
       keeperName: str,
+      createdBy: {
+        ...uuid,
+        description:
+          "Who started the scenario. Older scenarios have none; their keeper started them.",
+      },
       ...fields(["title", "summary", "keeperNotes", "era", "scheduledAt", "recommendation"]),
       startMode: en("scheduled", "when_full", "unscheduled", "legacy"),
       scheduledFor: nullable(date),
@@ -750,6 +788,7 @@ const responseSchemas: Record<string, Schema> = {
       key: str,
       characterId: uuid,
       characterName: str,
+      npcId: { ...uuid, description: "The NPC who rolled, on a keeper's NPC check." },
       purpose: str,
     },
     ["value", "target", "success", "level"],
@@ -789,62 +828,20 @@ const responseSchemas: Record<string, Schema> = {
     },
     ["slot", "name", "skill", "damage", "firearm", "capacity", "rounds", "reserve"],
   ),
-  CombatActor: obj(
-    {
-      ...fields(["key", "kind", "name", "side", "condition", "db", "defense"]),
-      id: uuid,
-      ownerId: uuid,
-      ...fields(
-        [
-          "dex",
-          "con",
-          "hp",
-          "hpMax",
-          "armor",
-          "dodge",
-          "aid",
-          "weapon",
-          "initiative",
-          "attacks",
-          "used",
-          "defenses",
-          "wound",
-          "aidWound",
-          "tie",
-        ],
-        int,
-      ),
-      readyFirearm: bool,
-      skipAttack: bool,
-      major: bool,
-      weapons: arr(ref("CombatWeapon")),
-    },
-    [
-      "key",
-      "kind",
-      "id",
-      "ownerId",
-      "name",
-      "side",
-      "dex",
-      "hp",
-      "hpMax",
-      "initiative",
-      "condition",
-    ],
-  ),
-  CombatOption: obj(
-    {
-      key: str,
-      id: uuid,
-      kind: en("investigator", "npc"),
-      name: str,
-      eligible: bool,
-      reason: str,
-      weapons: arr(ref("CombatWeapon")),
-    },
-    ["key", "id", "kind", "name", "eligible"],
-  ),
+  CombatActor: combatActor,
+  CombatOption: {
+    ...obj(
+      {
+        ...combatActor.properties,
+        kind: en("investigator", "npc"),
+        eligible: bool,
+        reason: str,
+      },
+      ["key", "id", "kind", "name", "eligible"],
+    ),
+    description:
+      "An eligible member is the actor the combat would start with (keeper only); an ineligible one has only key, id, kind, name and reason.",
+  },
   Combat: obj(
     {
       combatId: uuid,
@@ -953,6 +950,7 @@ const responseSchemas: Record<string, Schema> = {
       characterName: str,
       label: str,
       purpose: str,
+      combatId: { ...uuid, description: "The combat whose attack this damage belongs to." },
     },
     ["kind", "expression", "total", "details"],
   ),
@@ -1129,6 +1127,8 @@ const offlineBrief = obj(
       "recommendation",
     ]),
     roomId: nullable(uuid),
+    startMode: en("scheduled", "when_full", "unscheduled", "legacy"),
+    scheduledFor: nullable(date),
     capacity: int,
     participantCount: int,
     joined: bool,
@@ -1193,7 +1193,13 @@ const dashboard = obj(
     }),
     missions: obj({ active: arr(preview), upcoming: arr(preview), available: arr(preview) }),
     tasks: obj({
-      reports: arr(obj({ mission: preview, reviewStatus: str })),
+      reports: arr(
+        obj({
+          mission: preview,
+          status: en("missing", "submitted", "approved", "changes_requested"),
+          reviewNote: str,
+        }),
+      ),
       reviews: arr(obj({ mission: preview, playerId: uuid, playerName: str, submittedAt: date })),
       settlements: arr(preview),
       approvals: {

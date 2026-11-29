@@ -5,7 +5,13 @@ import { z } from "zod";
 import {
   ApiError,
   detectImage,
+  dictionary,
+  fields,
+  pick,
+  project,
+  shapeOf,
   type DiceRollDoc,
+  type Fields,
   type ModuleDice,
   type ModuleStorage,
 } from "../sdk/index.js";
@@ -14,6 +20,8 @@ import { npcInput, parseNpcText, type NpcInput } from "./npc.js";
 import { damage, percentile, type CocRollContext } from "./rolls.js";
 import { readImageText } from "./ocr.js";
 import { isKeeper } from "./hosts.js";
+import { messageFields, rollFields } from "./views.js";
+import type { Message } from "./api.js";
 
 type Npc = NpcInput & {
   _id: string;
@@ -22,6 +30,14 @@ type Npc = NpcInput & {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+};
+// An NPC as its keeper reads it: the sheet as its request schema describes it, plus what the
+// server keeps (owner, version, combat state). Nothing else stored on it is handed out.
+const npcFields: Fields = {
+  ...(shapeOf(npcInput) as Fields),
+  ...fields("scenarioId", "keeperId", "version", "createdAt", "updatedAt"),
+  ammunition: dictionary(fields("key", "rounds", "reserve", "jammed")),
+  combatStatus: fields("condition", "major"),
 };
 export async function registerNpcs(
   app: FastifyInstance,
@@ -42,10 +58,7 @@ export async function registerNpcs(
       throw new ApiError(403, "COC_KEEPER", "只能管理自己剧本的 NPC。");
     return s;
   }
-  const view = ({ _id, ...n }: Npc) => ({
-    id: _id,
-    ...Object.fromEntries(Object.entries(n).filter(([key]) => !key.startsWith("_"))),
-  });
+  const view = (n: Npc) => ({ id: n._id, ...(project(n, npcFields) as Record<string, unknown>) });
   app.get("/api/v1/coc7/scenarios/:id/npcs", async (req) => {
     await own(req, true);
     return {
@@ -206,7 +219,7 @@ export async function registerNpcs(
       roll = { ...rolled.result, kind: b.kind };
       records = rolled.records;
     }
-    const message = {
+    const message: Message = {
       _id: randomUUID(),
       scenarioId: s._id,
       userId: req.user.id,
@@ -229,7 +242,12 @@ export async function registerNpcs(
     };
     await messages.insertOne(message);
     await dice.settleCommitted(messages, message._id);
-    const { _id, _diceRollIds, _pendingDice, ...rest } = message;
-    return reply.code(201).send({ data: { id: _id, ...rest } });
+    return reply.code(201).send({
+      data: {
+        id: message._id,
+        ...pick(message, messageFields),
+        roll: project(message.roll, rollFields),
+      },
+    });
   });
 }

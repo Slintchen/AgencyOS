@@ -2,6 +2,14 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.9.0 — 2026-11-29 — Whitelisted views (additive, with documentation fixes)
+
+- **Views are field whitelists.** Every response is now built from an explicit list of fields, nested parts included, instead of the stored document minus some fields. A field added to stored data no longer reaches clients unless a view lists it. Under `npm run test:contract` every response is checked against its schema with objects closed, so a field the contract does not describe fails the build's tests; the published schemas stay open (`unknownResponseFields: ignore`).
+- Fields that were sent but not documented, now documented: archive list `categories[].count`; `Scenario.createdBy`; `ImportPreview.sourceHash`; `PercentileRoll.npcId` (a keeper's NPC check); `DamageRoll.combatId` (damage in combat); `OfflineBrief.startMode` and `scheduledFor` (CoC7 scenarios); `CombatOption`, whose eligible members are the combat actor the combat would start with (`dex`, `hp`, `hpMax`, `weapon` and the other `CombatActor` fields; keeper only); the top-level keys of `GET /openapi.json`.
+- No longer sent, never documented: `startOperationId` on CoC7 scenarios (an internal journal key); the `growth` object beside `data` in `POST /coc7/characters/{id}/growth` (the outcome is in the scenario chat as before, and the response is the card, as documented); internal fields of nested parts that views used to copy whole.
+- Documentation fix: the items of `Dashboard.tasks.reports` are `{mission, status, reviewNote}`, where `status` is `missing`, `submitted`, `approved` or `changes_requested`. The contract listed `reviewStatus`, which was never sent.
+- No route, request, error code or permission changed.
+
 ## 1.8.0 — 2026-11-29 — Triangle Agency under /api/v1/ta (additive, with deprecations)
 
 - New capability `ta.prefixed-routes`. Every Triangle Agency operation is now also served under `/api/v1/ta/`, at `/ta` plus its old path: `/ta/catalog`, `/ta/dashboard`, `/ta/archives…`, `/ta/documents…`, `/ta/characters/me…`, `/ta/gm/characters…`, `/ta/missions…`, `/ta/rooms…`, `/ta/media…` (40 operations). Requests, responses, sign-in, permissions, errors, rate limits and readiness are the same as at the old path. New rules modules already live under `/api/v1/{module id}/` (CoC7 at `/coc7`); Triangle Agency now does too.

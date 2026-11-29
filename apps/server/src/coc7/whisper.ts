@@ -2,7 +2,15 @@ import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ApiError, type DiceRollDoc, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
+import {
+  ApiError,
+  pick,
+  project,
+  type DiceRollDoc,
+  type ModuleDice,
+  type ModuleStorage,
+} from "../sdk/index.js";
+import { rollFields, whisperFields } from "./views.js";
 import type { Card, Scenario } from "./api.js";
 import { text } from "./rules.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
@@ -20,6 +28,9 @@ type Whisper = {
   roll?: any;
   createdAt: Date;
   requestHash: string;
+  updatedAt?: Date;
+  retractedAt?: Date;
+  retractedBy?: string;
   /** Platform dice records behind `roll`. Internal: views drop keys starting with "_". */
   _diceRollIds?: string[];
   /** Those records until they are written to the dice service. Internal. */
@@ -27,20 +38,17 @@ type Whisper = {
 };
 type ReadCursor = { _id: string; at: Date; messageId: string };
 export function publicWhisper(m: Whisper) {
-  const { _id, requestHash } = m;
-  const rest = Object.fromEntries(
-    Object.entries(m).filter(([k]) => !k.startsWith("_") && k !== "requestHash"),
-  );
   return {
-    id: _id,
-    ...rest,
+    id: m._id,
+    ...pick(m, whisperFields),
+    ...(m.roll ? { roll: project(m.roll, rollFields) } : {}),
     userId: m.senderId,
     presentation: "bubble" as const,
     channel: "whisper" as const,
   };
 }
 export function whisperExportText(m: Whisper) {
-  return `[${m.createdAt.toISOString()}] [私聊 ${m.author} → ${m.recipientName}] ${m.content}${m.roll ? "\n" + JSON.stringify(m.roll) : ""}`;
+  return `[${m.createdAt.toISOString()}] [私聊 ${m.author} → ${m.recipientName}] ${m.content}${m.roll ? "\n" + JSON.stringify(project(m.roll, rollFields)) : ""}`;
 }
 export function whisperExportFilter(scenarioId: string, userId: string, keeper: boolean) {
   return {
