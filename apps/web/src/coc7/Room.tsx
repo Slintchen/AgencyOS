@@ -28,6 +28,7 @@ import { WhisperPanel } from "./WhisperPanel";
 import type { WhisperPeer } from "./WhisperPanel";
 import { BgmPanel } from "./BgmPanel";
 import type { Card, Catalog, Message, Scenario } from "./types";
+import { useTableRefresh } from "./tableEvents";
 
 function mergeRoomMessages(rows: Message[]) {
   const map = new Map<string, Message>();
@@ -70,7 +71,8 @@ export function CocRoom() {
     [npcs, setNpcs] = useState<{ id: string; name: string }[]>([]);
   const [combatLuckIds, setCombatLuckIds] = useState<string[]>([]);
   const loadedIds = useRef<string[]>([]),
-    pollNow = useRef<() => void>(() => {});
+    pollNow = useRef<() => void>(() => {}),
+    whispersNow = useRef<() => void>(() => {});
   const retractOp = usePlayOperation(() => pollNow.current());
   useEffect(() => {
     loadedIds.current = [...new Set([...older, ...messages].map((m) => m.id))];
@@ -146,17 +148,17 @@ export function CocRoom() {
         })
         .catch(() => {});
     };
+    whispersNow.current = pollWhispers;
     pollWhispers();
-    const interval = setInterval(() => {
-      void poll();
-      void refresh();
-      pollWhispers();
-    }, 4500);
     return () => {
       live = false;
-      clearInterval(interval);
     };
-  }, [id, refresh]);
+  }, [id]);
+  // The chat, the room (scenario and cards) and the unread whisper count follow the table's
+  // push notices; without push they are polled as before.
+  useTableRefresh(id, ["chat"], () => pollNow.current(), 4500);
+  useTableRefresh(id, ["room", "scenario"], () => void refresh(), 4500);
+  useTableRefresh(id, ["whispers"], () => whispersNow.current(), 4500);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!content.trim()) return;
