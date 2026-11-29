@@ -9,6 +9,7 @@ import {
   detectImage,
   isPlatformGm,
   publicDoc,
+  type Account,
   type AuthUser,
   type ModuleContext,
   type TableAccess,
@@ -66,6 +67,9 @@ export type TaContext = Pick<
   | "mail"
   | "announcements"
 >;
+
+/** Players checked per query when cards are recovered at startup. */
+const recoveryBatch = 500;
 
 export async function registerTriangle(ctx: TaContext) {
   const { app, storage, tables, grants, accounts, realtime } = ctx;
@@ -1389,10 +1393,25 @@ export async function registerTriangle(ctx: TaContext) {
     return reply.send(bucket.openDownloadStream(image.fileId));
   });
 
-  // A session created during a rules outage still gets its one card when TA recovers.
-  const owners = new Set<string>(await characters.distinct("ownerId"));
-  for await (const player of accounts.players())
-    if (!owners.has(player.id)) await ensureCard(player);
+  // A session created during a rules outage still gets its one card when TA recovers. Players
+  // are read from a cursor and checked a batch at a time against their cards (by the unique
+  // ownerId index), so no list of every player or card is held or returned at once.
+  let batch: Account[] = [];
+  const recover = async () => {
+    const ids = batch.map((player) => player.id);
+    const found = characters.find(
+      { ownerId: { $in: ids } },
+      { projection: { _id: 0, ownerId: 1 } },
+    );
+    const owners = new Set((await found.toArray()).map((card) => card.ownerId));
+    for (const player of batch) if (!owners.has(player.id)) await ensureCard(player);
+    batch = [];
+  };
+  for await (const player of accounts.players()) {
+    batch.push(player);
+    if (batch.length === recoveryBatch) await recover();
+  }
+  if (batch.length) await recover();
 
   return {
     ensureCard,

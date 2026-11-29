@@ -175,6 +175,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     credentials: false,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    // A page on an allowed origin may read that a route is deprecated (the onSend hook below).
+    exposedHeaders: ["Deprecation", "Sunset", "Link"],
   });
   // An oversized file is cut short and marked `truncated` instead of throwing. Each upload route
   // checks that flag and answers its own documented 413 error (IMAGE_TOO_LARGE,
@@ -444,7 +446,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const contextFor = (module: AnyModule): ModuleContext => ({
     module,
     app: started.appFor(module),
-    storage: moduleStorage(db, module.id, legacy),
+    storage: moduleStorage(db, module, legacy),
     options,
     dice: {
       registerModule: (adapter) =>

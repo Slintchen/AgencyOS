@@ -37,7 +37,7 @@ test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t
   const client = new MongoClient(mongoUri);
   t.after(() => client.close());
   const db = client.db("triangle_storage_" + randomUUID().replaceAll("-", ""));
-  const coc7 = moduleStorage(db, "coc7");
+  const coc7 = moduleStorage(db, { id: "coc7" });
   for (const name of coc7Collections) assert.equal(coc7.collection(name).collectionName, name);
   for (const name of [
     "users",
@@ -53,13 +53,19 @@ test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t
   ])
     assert.throws(() => coc7.collection(name), /cannot use the collection/, name);
   // Another module's names are never coc7's, nor coc7's another's.
-  assert.equal(moduleStorage(db, "coc7x").collection("coc7xCards").collectionName, "coc7xCards");
-  assert.throws(() => moduleStorage(db, "coc7x").collection("coc7Characters"));
-  assert.throws(() => moduleStorage(db, "ta").collection("coc7Characters"));
+  assert.equal(
+    moduleStorage(db, { id: "coc7x" }).collection("coc7xCards").collectionName,
+    "coc7xCards",
+  );
+  assert.throws(() => moduleStorage(db, { id: "coc7x" }).collection("coc7Characters"));
+  assert.throws(() => moduleStorage(db, { id: "ta" }).collection("coc7Characters"));
   // Platform names that would pass for a module's are refused by name.
-  assert.throws(() => moduleStorage(db, "dice").collection("diceRolls"));
-  assert.throws(() => moduleStorage(db, "host").collection("hostGrants"));
-  assert.equal(moduleStorage(db, "dice").collection("diceTables").collectionName, "diceTables");
+  assert.throws(() => moduleStorage(db, { id: "dice" }).collection("diceRolls"));
+  assert.throws(() => moduleStorage(db, { id: "host" }).collection("hostGrants"));
+  assert.equal(
+    moduleStorage(db, { id: "dice" }).collection("diceTables").collectionName,
+    "diceTables",
+  );
 });
 
 test("ctx.storage：平台用到的每个集合都在平台名单里", async () => {

@@ -10,6 +10,7 @@ import { bundledModules } from "../src/modules.js";
 import { legacyCollections, moduleStorage } from "../src/platform/storage.js";
 import {
   createModuleRegistry,
+  defineModule,
   hashPassword,
   sdkVersion,
   type AnyModule,
@@ -42,8 +43,8 @@ test("ctx.storage：三角机构保留清单声明的旧集合名，其他模块
   const db = client.db("triangle_ta_storage_" + randomUUID().replaceAll("-", ""));
   const legacy = legacyCollections(bundledModules);
   assert.deepEqual([...legacy.keys()].sort(), [...taCollections].sort());
-  assert.ok([...legacy.values()].every((owner) => owner === "ta"));
-  const ta = moduleStorage(db, "ta", legacy);
+  assert.ok([...legacy.values()].every((owner) => owner === triangleModule));
+  const ta = moduleStorage(db, triangleModule, legacy);
   for (const name of taCollections.filter((n) => !n.includes(".")))
     assert.equal(ta.collection(name).collectionName, name);
   assert.equal(bucketName(ta.bucket("images")), "images");
@@ -62,9 +63,25 @@ test("ctx.storage：三角机构保留清单声明的旧集合名，其他模块
     ["coc7", "characters"],
     ["sample", "missions"],
   ])
-    assert.throws(() => moduleStorage(db, module, legacy).collection(name), /cannot use/, name);
-  assert.throws(() => moduleStorage(db, "coc7", legacy).bucket("images"), /cannot use the bucket/);
-  assert.throws(() => moduleStorage(db, "ta", new Map()).collection("missions"), /cannot use/);
+    assert.throws(
+      () => moduleStorage(db, { id: module }, legacy).collection(name),
+      /cannot use/,
+      name,
+    );
+  assert.throws(
+    () => moduleStorage(db, { id: "coc7" }, legacy).bucket("images"),
+    /cannot use the bucket/,
+  );
+  // The names belong to the bundled manifest itself, not to its id: another manifest called
+  // `ta` (a replacement on a server that does not run the bundled one) gets none of them, even
+  // a copy of the bundled one.
+  for (const other of [{ id: "ta" }, { ...triangleModule }]) {
+    const storage = moduleStorage(db, other, legacy);
+    assert.throws(() => storage.collection("missions"), /cannot use the collection/);
+    assert.throws(() => storage.bucket("images"), /cannot use the bucket/);
+    assert.equal(storage.collection("taNotes").collectionName, "taNotes");
+  }
+  assert.throws(() => moduleStorage(db, triangleModule).collection("missions"), /cannot use/);
   // A legacy declaration may not take a platform name, nor one another module keeps.
   const declaring = (id: string, collections: string[]) =>
     ({ id, legacy: { collections } }) as unknown as AnyModule;
@@ -91,6 +108,101 @@ test("三角机构清单的旧集合名正好是它代码里用到的那些", as
   assert.deepEqual([...(triangleModule.legacy?.collections ?? [])].sort(), [...named].sort());
   assert.equal(triangleModule.sdk, sdkVersion);
 });
+
+test("同 ID 的替代模块拿不到三角机构的旧集合", async (t) => {
+  // A server that runs its own module called `ta` instead of the bundled one. It may not
+  // declare legacy names (the registry refuses), and storage gives it none of the bundled
+  // module's either.
+  const tried: Record<string, string> = {};
+  const attempt = (name: string, use: () => unknown) => {
+    try {
+      use();
+      tried[name] = "allowed";
+    } catch (error) {
+      tried[name] = String(error);
+    }
+  };
+  const replacement = defineModule({
+    id: "ta",
+    name: "替代模块",
+    version: "0.1.0",
+    sdk: sdkVersion,
+    routePrefixes: ["/ta"],
+    capabilities: [],
+    tables: { openHosting: false },
+    dice: { freeRolls: false },
+    async register(ctx) {
+      for (const name of ["missions", "characters", "auditLogs"])
+        attempt(name, () => ctx.storage.collection(name));
+      attempt("images", () => ctx.storage.bucket("images"));
+      attempt("taCards", () => ctx.storage.collection("taCards"));
+      return {};
+    },
+  });
+  const dbName = "triangle_ta_replacement_" + randomUUID().replaceAll("-", "");
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, modules: [replacement] });
+  t.after(async () => {
+    try {
+      await db.dropDatabase();
+    } finally {
+      await app.close();
+    }
+  });
+  assert.equal((await app.inject({ url: "/api/v1/health" })).headers["x-agency-ta-ready"], "true");
+  for (const name of ["missions", "characters", "auditLogs"])
+    assert.match(tried[name], /cannot use the collection/, name);
+  assert.match(tried.images, /cannot use the bucket/);
+  assert.equal(tried.taCards, "allowed");
+});
+
+test(
+  "启动补卡分批核对：卡主 ID 合计超过一次响应上限时三角机构仍能就绪",
+  { timeout: 120000 },
+  async (t) => {
+    // 90,000 cards whose owner ids add up to more than 16 MB, MongoDB's limit for one response
+    // (a single `distinct` over them fails), and 1,001 players, three of whom have no card: the
+    // first, one at a batch boundary, and the last.
+    const dbName = "triangle_ta_recovery_" + randomUUID().replaceAll("-", "");
+    const client = new MongoClient(mongoUri);
+    await client.connect();
+    const seeded = client.db(dbName);
+    t.after(async () => {
+      try {
+        await seeded.dropDatabase();
+      } finally {
+        await client.close();
+      }
+    });
+    const pad = "x".repeat(200);
+    for (let start = 0; start < 90_000; start += 10_000)
+      await seeded.collection("characters").insertMany(
+        Array.from({ length: 10_000 }, (_, i) => ({ ownerId: `${pad}${start + i}` })),
+        { ordered: false },
+      );
+    const players = Array.from({ length: 1001 }, (_, i) => ({
+      _id: randomUUID(),
+      email: `player-${i}@ta-sdk.invalid`,
+      displayName: `特工${i}`,
+      role: "player",
+      passwordHash: "scrypt:00:00",
+      createdAt: new Date(),
+    }));
+    await seeded.collection("users").insertMany(players as any[]);
+    const missing = [players[0], players[500], players[1000]].map((p) => p._id);
+    await seeded
+      .collection("characters")
+      .insertMany(players.filter((p) => !missing.includes(p._id)).map((p) => ({ ownerId: p._id })));
+    const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+    t.after(() => app.close());
+    assert.equal(
+      (await app.inject({ url: "/api/v1/health" })).headers["x-agency-ta-ready"],
+      "true",
+    );
+    const cards = db.collection("characters");
+    assert.equal(await cards.countDocuments({ ownerId: { $in: missing } }), 3);
+    assert.equal(await cards.countDocuments(), 90_000 + 1001);
+  },
+);
 
 /** A player account, its token and id. */
 type Session = { token: string; user: { id: string; displayName: string } };
@@ -298,6 +410,53 @@ test("旧路径与 /api/v1/ta 新路径行为相同，旧路径带 Deprecation�
   const protocol = (await call("GET", "/api/v1/protocol")).json().data;
   assert.equal(protocol.contractVersion, "1.8.0");
   assert.ok(protocol.capabilities.includes("ta.prefixed-routes"));
+});
+
+test("跨源页面能读到旧路径的 Deprecation、Sunset 与 Link", async (t) => {
+  const origin = "https://agency.example";
+  const dbName = "triangle_ta_cors_" + randomUUID().replaceAll("-", "");
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, webOrigin: origin });
+  t.after(async () => {
+    try {
+      await db.dropDatabase();
+    } finally {
+      await app.close();
+    }
+  });
+  const registered = await app.inject({
+    method: "POST",
+    url: "/api/v1/auth/register",
+    payload: { email: "cors@ta-sdk.invalid", displayName: "跨源", password: "ta-sdk-password" },
+  });
+  const token = registered.json().data.token;
+  const exposed = (res: { headers: Record<string, unknown> }) =>
+    String(res.headers["access-control-expose-headers"] ?? "")
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .sort();
+  // A success, a 404 from the route and a 401 before it: the browser may read all three.
+  for (const [url, auth, status] of [
+    ["/api/v1/missions", true, 200],
+    [`/api/v1/missions/${randomUUID()}`, true, 404],
+    ["/api/v1/missions", false, 401],
+  ] as const) {
+    const res = await app.inject({
+      url,
+      headers: { origin, ...(auth ? { authorization: `Bearer ${token}` } : {}) },
+    });
+    assert.equal(res.statusCode, status, url);
+    assert.equal(res.headers["access-control-allow-origin"], origin, url);
+    assert.deepEqual(exposed(res), ["Deprecation", "Link", "Sunset"], url);
+    assert.equal(res.headers.deprecation, deprecation, url);
+    assert.equal(res.headers.link, successor(url), url);
+  }
+  // An origin that is not allowed is still told nothing.
+  const other = await app.inject({
+    url: "/api/v1/missions",
+    headers: { origin: "https://elsewhere.example", authorization: `Bearer ${token}` },
+  });
+  assert.equal(other.headers["access-control-allow-origin"], undefined);
 });
 
 test("旧路径与新路径都等三角机构就绪，并计入同一个限流桶", async (t) => {

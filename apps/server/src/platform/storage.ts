@@ -26,11 +26,11 @@ const legacyName = /^[A-Za-z][A-Za-z0-9]*(?:\.(?:files|chunks))?$/;
 
 /**
  * The legacy collections the given bundled modules declare (`legacy.collections`), each with
- * the module that keeps it. Refuses a platform collection, a name two modules declare, and a
+ * the manifest that keeps it. Refuses a platform collection, a name two modules declare, and a
  * name that is not a plain collection (or one of a bucket's two).
  */
-export function legacyCollections(bundled: readonly AnyModule[]): ReadonlyMap<string, string> {
-  const owners = new Map<string, string>();
+export function legacyCollections(bundled: readonly AnyModule[]): ReadonlyMap<string, AnyModule> {
+  const owners = new Map<string, AnyModule>();
   for (const module of bundled)
     for (const name of module.legacy?.collections ?? []) {
       if (!legacyName.test(name))
@@ -38,8 +38,8 @@ export function legacyCollections(bundled: readonly AnyModule[]): ReadonlyMap<st
       if (platformCollections.has(name))
         throw new Error(`Module ${module.id} declares the platform's collection ${name}`);
       const owner = owners.get(name);
-      if (owner) throw new Error(`Modules ${owner} and ${module.id} both declare ${name}`);
-      owners.set(name, module.id);
+      if (owner) throw new Error(`Modules ${owner.id} and ${module.id} both declare ${name}`);
+      owners.set(name, module);
     }
   return owners;
 }
@@ -51,7 +51,7 @@ export function legacyCollections(bundled: readonly AnyModule[]): ReadonlyMap<st
 export const ownsCollection = (
   moduleId: string,
   name: string,
-  legacy: ReadonlyMap<string, string> = new Map(),
+  legacy: ReadonlyMap<string, unknown> = new Map(),
 ) =>
   name.startsWith(moduleId) &&
   /^[A-Z][A-Za-z0-9]*$/.test(name.slice(moduleId.length)) &&
@@ -59,17 +59,20 @@ export const ownsCollection = (
   !legacy.has(name);
 
 /**
- * The storage of the module `moduleId`. `legacy` holds every bundled module's legacy names
- * (`legacyCollections(bundledModules)`, whichever modules run): the module keeping a name may
- * use it, every other module is refused it.
+ * The storage of `module`. `legacy` holds every bundled module's legacy names
+ * (`legacyCollections(bundledModules)`, whichever modules run). Only the manifest that declared
+ * a name may use it, matched by identity as the registry matches bundled modules: another
+ * manifest with the same id (a replacement for a bundled module the server does not run) is
+ * refused it like every other module.
  */
 export function moduleStorage(
   db: Db,
-  moduleId: string,
-  legacy: ReadonlyMap<string, string> = new Map(),
+  module: Pick<AnyModule, "id">,
+  legacy: ReadonlyMap<string, object> = new Map(),
 ): ModuleStorage {
-  const allowed = (name: string) =>
-    legacy.get(name) === moduleId || ownsCollection(moduleId, name, legacy);
+  const moduleId = module.id;
+  const keeps = (name: string) => legacy.get(name) === module;
+  const allowed = (name: string) => keeps(name) || ownsCollection(moduleId, name, legacy);
   const refuse = (what: string, name: string) =>
     new Error(
       `Module ${moduleId} cannot use the ${what} ${name}: a module's collections are named ${moduleId}Something.`,
@@ -82,7 +85,7 @@ export function moduleStorage(
     bucket(name: string) {
       const files = `${name}.files`;
       const chunks = `${name}.chunks`;
-      const kept = legacy.get(files) === moduleId && legacy.get(chunks) === moduleId;
+      const kept = keeps(files) && keeps(chunks);
       const own =
         ownsCollection(moduleId, name, legacy) && !legacy.has(files) && !legacy.has(chunks);
       if (!kept && !own) throw refuse("bucket", name);
