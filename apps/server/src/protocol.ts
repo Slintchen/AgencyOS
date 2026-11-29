@@ -10,6 +10,7 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
   "notifications.feed-v1",
   "dice.v1",
   "grants.v1",
+  "tables.push-v1",
 ];
 
 /** `GET /protocol` for a server running `modules`. */

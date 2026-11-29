@@ -57,6 +57,7 @@ import { registerCocMusic } from "./music.js";
 import { registerPortraits } from "./portrait.js";
 import { attributeSet, freeRollMessage, luck } from "./rolls.js";
 import { messageFields, participantFields, rollFields, scenarioFields } from "./views.js";
+import { createCoc7Push } from "./push.js";
 
 export type Card = {
   _id: string;
@@ -211,14 +212,21 @@ export function eligibility(
   return null;
 }
 
-/** What CoC7 takes from the platform: its routes, its collections, dice, tables and grants. */
-export type Coc7Context = Pick<ModuleContext, "app" | "storage" | "dice" | "tables" | "grants">;
+/**
+ * What CoC7 takes from the platform: its routes, its collections, dice, tables, grants, and
+ * realtime push to its scenarios' table channels.
+ */
+export type Coc7Context = Pick<
+  ModuleContext,
+  "app" | "storage" | "dice" | "tables" | "grants" | "realtime"
+>;
 
 export async function registerCoc7(
   ctx: Coc7Context,
   queries: ReturnType<typeof createCoc7Queries>,
 ) {
   const { app, storage, dice: diceService, tables, grants } = ctx;
+  const push = createCoc7Push(ctx.realtime);
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.url.startsWith("/api/v1/coc7/") && !req.url.includes("/images/")) {
       reply.header("Cache-Control", "private, no-store");
@@ -292,6 +300,7 @@ export async function registerCoc7(
           { $set: { keeperId: user.id } },
         );
       await syncTable(s);
+      push.listed(tableId);
       return "moved";
     },
   });
@@ -304,7 +313,12 @@ export async function registerCoc7(
     for (const entry of s?._freeRolls ?? []) {
       if (entry.message) {
         const { _id, ...message } = entry.message;
-        await messages.updateOne({ _id }, { $setOnInsert: message }, { upsert: true });
+        const written = await messages.updateOne(
+          { _id },
+          { $setOnInsert: message },
+          { upsert: true },
+        );
+        if (written.upsertedCount) push.chat(scenarioId, message.visibility);
       }
       await dice.record([entry.roll]);
       await scenarios.updateOne({ _id: scenarioId }, {
@@ -497,6 +511,14 @@ export async function registerCoc7(
       );
     return c;
   };
+  /** Tells the tables a card plays at that their room view changed. */
+  const cardChanged = async (cardId: string) => {
+    for await (const s of scenarios.find(
+      { "participants.characterId": cardId, status: { $in: ["recruiting", "active"] } },
+      { projection: { _id: 1 } },
+    ))
+      push.changed(s._id, "room");
+  };
   const loadScenario = async (sid: string) => {
     const s = await scenarios.findOne({ _id: sid });
     if (!s) return fail("COC_SCENARIO", "剧本不存在。", 404);
@@ -620,6 +642,7 @@ export async function registerCoc7(
   ) => {
     const m = await draftMessage(s, req, kind, content, extra);
     await messages.insertOne(m);
+    push.chat(s._id, m.visibility);
     if (m._pendingDice?.length) await dice.settleCommitted(messages, m._id);
     return messageView(m, s);
   };
@@ -858,11 +881,12 @@ export async function registerCoc7(
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_STALE", "档案已被更新，请刷新后重试。");
+    await cardChanged(updated._id);
     return { data: cardView(updated) };
   });
-  await registerPortraits(app, storage, { cards, loadCard, cardView });
-  await registerProgress(app, storage, cardView, dice);
-  await registerBackpack(app, storage, cardView);
+  await registerPortraits(app, storage, { cards, loadCard, cardView, cardChanged });
+  await registerProgress(app, storage, cardView, dice, push, cardChanged);
+  await registerBackpack(app, storage, cardView, push, cardChanged);
   app.get("/api/v1/coc7/scenarios", async (req) => {
     const list = await scenarios.find({}).sort({ createdAt: -1 }).limit(300).toArray();
     const access = await tables.accessMany(req.user, list.map(projection));
@@ -896,6 +920,7 @@ export async function registerCoc7(
     );
     if (!started) fail("COC_KEEPER", "发布剧本需要平台 GM 权限，或平台 GM 授予的发起授权。", 403);
     await syncTable(s);
+    push.listed(s._id);
     return reply.code(201).send({ data: await scenarioView(s, req) });
   });
   app.get("/api/v1/coc7/scenarios/:id", async (req) => ({
@@ -931,6 +956,7 @@ export async function registerCoc7(
     );
     if (!updated) fail("COC_STALE", "剧本已被更新，请刷新。");
     await syncTable(updated);
+    push.listed(updated._id);
     return { data: await scenarioView(updated, req) };
   });
   // Anyone may play, platform GMs included, except at a scenario they keep.
@@ -999,6 +1025,7 @@ export async function registerCoc7(
         { arrayFilters: [{ "lock.operationId": operationId }] },
       );
       await syncTable(updated);
+      push.listed(updated._id);
       return { data: await scenarioView(updated, req) };
     } finally {
       if (!joined)
@@ -1025,6 +1052,7 @@ export async function registerCoc7(
         { $pull: { enrollmentLocks: { scenarioId: s._id } } },
       );
     await syncTable(updated);
+    push.listed(updated._id);
     return { data: await scenarioView(updated, req) };
   });
   app.post("/api/v1/coc7/scenarios/:id/reviews/:userId", async (req) => {
@@ -1065,6 +1093,7 @@ export async function registerCoc7(
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_REVIEW_STALE", "参与名单或审核信息已变化，请刷新。");
+    push.listed(updated._id);
     return { data: await scenarioView(updated, req) };
   });
   app.post("/api/v1/coc7/scenarios/:id/start", async (req) => {
@@ -1120,6 +1149,8 @@ export async function registerCoc7(
         "角色卡审核完成。守密人已手动开场，调查记录自此开始。",
       );
       await syncTable(updated);
+      push.listed(updated._id);
+      push.changed(updated._id, "room");
       return { data: await scenarioView(updated, req) };
     } finally {
       if (!started)
@@ -1153,6 +1184,7 @@ export async function registerCoc7(
     );
     await insertMessage(updated, req, "system", "本次调查已结束。记录封存。");
     await syncTable(updated);
+    push.listed(updated._id);
     return { data: await scenarioView(updated, req) };
   });
   app.get("/api/v1/coc7/scenarios/:id/room", async (req) => {
@@ -1334,12 +1366,22 @@ export async function registerCoc7(
       }),
     });
   });
-  const playAccess = { loadScenario, roomAccess, writable, messageView, insertMessage, dice };
+  const playAccess = {
+    loadScenario,
+    roomAccess,
+    writable,
+    messageView,
+    insertMessage,
+    dice,
+    push,
+    cardChanged,
+  };
   await registerPlay(app, storage, playAccess);
   await registerCombat(app, storage, playAccess, scenarioCombat);
-  await registerWhispers(app, storage, dice);
+  await registerWhispers(app, storage, dice, push);
   await registerCocMusic(app, storage, {
     canKeepAccount: (user) => grants.canHostIn(user, "coc7"),
+    push,
   });
-  await registerNpcs(app, storage, dice, async (s, req) => (await seat(s, req)).secrets);
+  await registerNpcs(app, storage, dice, async (s, req) => (await seat(s, req)).secrets, push);
 }

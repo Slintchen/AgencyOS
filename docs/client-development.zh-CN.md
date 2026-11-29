@@ -40,7 +40,7 @@ const me = await client.request('/auth/me');
 | 角色 | `/characters/me`，每人一张 | `/coc7/characters`，允许多张 |
 | 招募 | `/missions` | `/coc7/scenarios` |
 | 房间ID | 服务端返回的任务／房间ID | 剧本ID |
-| 更新 | TA Socket.IO，加REST恢复 | REST轮询，没有CoC Socket.IO协议 |
+| 更新 | TA Socket.IO，加REST恢复 | 按桌推送通知（`table:join`、`coc7:changed`），收到后读REST；不连Socket时REST轮询 |
 | 规则 | ARC、QA、6d4、报告 | 百分骰、调查员技能和KP裁定 |
 
 不要跨模块转换资源。缓存键应包含服务端、账号和模块；退出或换账号时清除私有缓存。
@@ -93,7 +93,7 @@ await client.request(`/coc7/scenarios/${scenarioId}/characters/${cardId}/backpac
 
 ## 6. CoC公共消息与私聊
 
-- 公共 `/coc7/scenarios/:id/messages` GET返回 `{items,hasMore}`，before为消息UUID。约4～5秒轮询，后台减少无效请求；切换房间取消旧请求，按消息ID去重，以createdAt再id排序，向前加载保持滚动位置。
+- 公共 `/coc7/scenarios/:id/messages` GET返回 `{items,hasMore}`，before为消息UUID。服务端有 `tables.push-v1` 能力时加入剧本的桌频道，收到 `coc7:changed` 再读取（见下文）；否则或Socket断开期间约4～5秒轮询，后台减少无效请求；切换房间取消旧请求，按消息ID去重，以createdAt再id排序，向前加载保持滚动位置。
 - 发送公共文字 `{content,presentation?}`；玩家固定气泡，KP默认narration，可选bubble。使用服务端返回的authorRole／presentation，不把“全局GM身份”误当成其他剧本的读取权限。
 - 私聊先GET `/whispers/peers`，再GET／POST `/whispers/:peerId/messages`；发送 `{content,operationId}`。私骰调用 `/whispers/:peerId/rolls`，传普通CoC掷骰参数加operationId。私聊状态与公共流彻底分开，切换对象立即清空旧会话显示。
 - 只有双方能读私聊，KP调查期间不能旁观玩家互聊。完成后 `/export` 对KP包含全部私聊，对玩家只含本人参与的会话；未结束时完全排除私聊。发送前应说明该政策，不能等导出时才告知。
@@ -120,7 +120,9 @@ socket.on('notification:created', showNotificationOnce); // also GET /notificati
 // 离开：socket.emit('room:leave', { roomId }); socket.disconnect();
 ```
 
-请在自己的项目安装socket.io-client，示例中的UI回调由接入方实现。重连后重新加入并取历史，广播不是持久投递确认；事件可能重复或早于HTTP响应。REST是恢复依据，不把这些事件用于CoC。
+请在自己的项目安装socket.io-client，示例中的UI回调由接入方实现。重连后重新加入并取历史，广播不是持久投递确认；事件可能重复或早于HTTP响应。REST是恢复依据。
+
+CoC7（能力 `tables.push-v1` 与 `coc7.push-v1`）：`socket.emit('table:join', { tableId: scenarioId }, ack)` 接纳剧本的守密人、调查员和旁观的平台 GM，回执与房间相同为 `{ok, error?}`。之后服务端在剧本相应部分变化时发送 `coc7:changed {tableId, topic}`（`chat`、`room`、`scenario`、`whispers`、`combat`、`music`、`npcs`），只发给有权读取的人；剧本列表状态变化时向所有客户端发送 `coc7:scenarios {tableId}`。通知不含内容，请读取它指明的REST视图。每次加入和重连后都完整读取一次；保留慢速的兜底轮询（Web 为一分钟），忽略不认识的 topic。从不连接Socket的客户端照旧轮询。
 
 ## 8. 文件、档案与音乐
 

@@ -952,6 +952,21 @@
       "message": "这个任务没有等待确认的结算。"
     },
     {
+      "code": "TABLE_FORBIDDEN",
+      "status": 403,
+      "message": "只有这张桌的主持人和玩家可以接收它的推送。"
+    },
+    {
+      "code": "TABLE_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到这张桌。"
+    },
+    {
+      "code": "TABLE_UNAVAILABLE",
+      "status": 503,
+      "message": "这张桌所属的规则模块暂不可用。"
+    },
+    {
       "code": "TIME_EXHAUSTED",
       "status": 409,
       "message": "分配额度不能超过剩余生涯时间。"

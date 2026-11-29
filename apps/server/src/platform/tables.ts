@@ -185,10 +185,26 @@ export async function createTableService(
     }
     return result;
   }
+  /**
+   * How anyone relates to a table now: from its module's current document and the record's
+   * participant history, both read once. Null when there is no such table or its module is not
+   * running.
+   */
+  async function seats(tableId: string) {
+    const record = await get(tableId);
+    const adapter = record && running(record.module);
+    const table = adapter ? await adapter.load(tableId) : null;
+    if (!record || !table) return null;
+    return {
+      module: record.module,
+      of: (user: AuthUser) => accessFor(user, table, record.participantHistory),
+    };
+  }
   return {
     registerModule(options: TableModuleOptions) {
       modules.set(options.id, options);
     },
+    seats,
     /** The module's adapter while the module is running. */
     module: running,
     sync,

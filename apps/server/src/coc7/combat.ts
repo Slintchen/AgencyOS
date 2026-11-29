@@ -368,6 +368,7 @@ export async function registerCombat(
     });
   }
   async function flush(s: CombatState) {
+    const hadEffects = s.effects.length > 0;
     for (const e of s.effects) {
       const col: any = e.kind === "investigator" ? cards : npcs;
       for (let attempt = 0; attempt < 16; attempt++) {
@@ -396,11 +397,19 @@ export async function registerCombat(
       await combats.updateOne({ _id: s._id }, { $pull: { effects: { id: e.id } } });
     }
     for (const m of s.outbox) {
-      await messages.updateOne({ _id: m._id }, { $setOnInsert: m }, { upsert: true });
+      const written = await messages.updateOne(
+        { _id: m._id },
+        { $setOnInsert: m },
+        { upsert: true },
+      );
+      if (written.upsertedCount) access.push.chat(s.scenarioId, m.visibility);
       if (m._pendingDice?.length) await access.dice.settleCommitted(messages, m._id);
       await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
     }
     await lifecycle.releaseFinished(s);
+    // The combat moved on; investigators' HP and ammunition may have changed with it.
+    access.push.changed(s.scenarioId, "combat");
+    if (hadEffects) access.push.changed(s.scenarioId, "room");
   }
   for await (const s of combats.find({
     $or: [{ "effects.0": { $exists: true } }, { "outbox.0": { $exists: true } }],

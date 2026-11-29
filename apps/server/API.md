@@ -273,6 +273,8 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（公开任务视图，省略混沌池总额和结束快照），以及只发给本人的 `notification:created(Notification)`（见[新消息通知](#新消息通知)）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。
 
+按桌推送（契约 1.9.0，能力 `tables.push-v1`）：任何规则模块的桌都可用 `table:join({tableId},ack)`／`table:leave({tableId})` 加入或离开推送频道。接纳该桌的主持人、玩家，以及模块允许时的旁观者（既不主持也不参加的平台 GM；CoC7 允许，三角机构不允许）；错误码 `INVALID_TABLE`、`SESSION_EXPIRED`、`TABLE_NOT_FOUND`、`TABLE_UNAVAILABLE`、`TABLE_FORBIDDEN`。模块推送时为每个事件指定受众：全桌、能读秘密的人（主持人和从未在本桌当过玩家的平台 GM；当过玩家的人，包括已退出的平台 GM，永远收不到），或指定账号。受众在发送时按当前权限判断，已不在桌上的连接会被移出频道。三角机构暂不使用桌频道，任务房间的 `room:join` 与上述事件不变。
+
 ## 工作台聚合
 
 `GET /api/v1/dashboard` 要求登录，以当前会话身份生成响应；不接受切换用户或提升身份的参数。响应头为 `Cache-Control: private, no-store`，适用于 Web 与后续桌面端。该接口只读，不确认公告、不将邮件标为已读、不消耗幕间时间。

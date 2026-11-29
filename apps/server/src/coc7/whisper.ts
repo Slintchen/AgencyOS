@@ -11,6 +11,7 @@ import {
   type ModuleStorage,
 } from "../sdk/index.js";
 import { rollFields, whisperFields } from "./views.js";
+import { noPush, type Coc7Push } from "./push.js";
 import type { Card, Scenario } from "./api.js";
 import { text } from "./rules.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
@@ -61,6 +62,7 @@ export async function registerWhispers(
   app: FastifyInstance,
   storage: ModuleStorage,
   dice: ModuleDice,
+  push: Coc7Push = noPush,
 ) {
   const whispers = storage.collection<Whisper>("coc7Whispers"),
     reads = storage.collection<ReadCursor>("coc7WhisperReads"),
@@ -208,6 +210,8 @@ export async function registerWhispers(
       },
       { $set: { at: m.createdAt, messageId: m._id } },
     );
+    // The reader's other windows update their unread count.
+    push.changed(s._id, "whispers", { users: [req.user.id] });
     return { data: { read: true } };
   });
   async function send(req: FastifyRequest, kind: "text" | "roll") {
@@ -286,6 +290,7 @@ export async function registerWhispers(
       if (!winner) throw error;
       return same(winner);
     }
+    push.changed(s._id, "whispers", { users: [m.senderId, m.recipientId] });
     // Recorded only once this request's whisper is the one stored under the operation id.
     if (drafts.length) await dice.settleCommitted(whispers, m._id);
     return publicWhisper(m);

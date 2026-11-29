@@ -16,6 +16,7 @@ import type { createMailQueries } from "../mail.js";
 import type { AuthUser } from "../platform/accounts.js";
 import type { DiceModuleOptions, ModuleDice } from "../platform/dice/index.js";
 import type { GrantService } from "../platform/grants.js";
+import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
 import type { Schema } from "./schema.js";
 
@@ -58,6 +59,8 @@ export {
 } from "../platform/dice/service.js";
 /** A module's view of one of its tables, and how a user relates to it (`ctx.tables`). */
 export type { TableAccess, TableProjection, TableStatus } from "../platform/tables.js";
+/** Who receives an event a module pushes to one of its tables (`ctx.realtime.toTable`). */
+export type { TableAudience } from "../platform/realtime.js";
 /** A stored document's view: MongoDB's `_id` becomes `id`, as every public view calls it. */
 export { publicDoc } from "../platform/documents.js";
 
@@ -104,6 +107,12 @@ export type ModuleContract = {
    * (under the module's prefixes) and the schema of its value. Required with `offline`.
    */
   offline?: readonly { path: string; value: Schema }[];
+  /**
+   * The Socket.IO events the module pushes, named `{id}:event`, with the schema of each
+   * payload; say who receives it in the schema's description. A module pushes only events the
+   * served contract lists.
+   */
+  events?: Record<string, Schema>;
 };
 
 /** One resource of an offline snapshot: the GET path it mirrors and the value it returned. */
@@ -158,15 +167,36 @@ export type ModuleAccounts = {
 };
 
 /**
- * Realtime push over the platform's Socket.IO server. Clients join a room with
- * `room:join({roomId})`, which the module admits through its manifest's `realtime.roomAccess`.
- * Delivery is at most once: clients fetch REST history after reconnecting.
+ * Realtime push over the platform's Socket.IO server. Delivery is at most once: clients fetch
+ * REST history after reconnecting. Every event a module pushes must be listed in the served
+ * contract (`contract().events`; the bundled modules' are published), or the push throws.
  */
 export type ModuleRealtime = {
   /** Sends `event` to every connected client. Only for what every account may read. */
   broadcast(event: string, payload: unknown): void;
-  /** Sends `event` to the clients that joined the room `roomId`. */
+  /**
+   * Sends `event` to the clients that joined the room `roomId` with `room:join({roomId})`,
+   * admitted by the manifest's `realtime.roomAccess` when they joined.
+   */
   toRoom(roomId: string, event: string, payload: unknown): void;
+  /**
+   * Sends `event` (named `{id}:…`) to the clients in the channel of one of the module's own
+   * tables (`table:join({tableId})`, admitted by the table's access: hosts, players, and
+   * observers where `realtime.spectators` allows). Each client is checked against `audience`
+   * by its access when the event is sent, not when it joined:
+   * - `"table"`: everyone in the channel;
+   * - `"secrets"`: those who may read the table's secrets, its hosts and platform GMs who have
+   *   never played there, the same readers REST shows host-only material to. Someone who plays
+   *   or ever played at the table (a platform GM included) is never one of them;
+   * - `{ users }`: only these accounts, for whispers and private rolls.
+   *
+   * Someone no longer at the table is dropped from its channel. Events of one table go out in
+   * the order they were sent. The payload goes as it is to every recipient, so send what every
+   * recipient may read: a view of it, or a notice that tells clients what to fetch again. Never
+   * rejects; resolves once the event is sent (a failure is logged). Throws at once for an
+   * event the contract does not list or one without the module's prefix.
+   */
+  toTable(tableId: string, audience: TableAudience, event: string, payload: unknown): Promise<void>;
 };
 
 /** A user's internal mail, as a module's dashboard previews it. */
@@ -284,8 +314,15 @@ export interface ModuleManifest<Instance = unknown> {
   register(ctx: ModuleContext): Promise<Instance>;
   /** Provides `GET /offline/snapshot?module={id}`. Without it the module has no snapshot. */
   offline?: (instance: Instance, user: AuthUser) => Promise<OfflineResource[]>;
-  /** Socket.IO rooms the module serves: resolves when `user` may join, throws an ApiError when not. */
-  realtime?: { roomAccess(instance: Instance, roomId: string, user: AuthUser): Promise<unknown> };
+  realtime?: {
+    /** Socket.IO rooms the module serves: resolves when `user` may join, throws an ApiError when not. */
+    roomAccess?(instance: Instance, roomId: string, user: AuthUser): Promise<unknown>;
+    /**
+     * Whether observers (platform GMs who neither host nor play at a table) may join the
+     * module's table channels (`table:join`). Hosts and players always may. Defaults to false.
+     */
+    spectators?: boolean;
+  };
   /** Runs after each registration and sign-in. A failure is logged; the sign-in still succeeds. */
   signedIn?: (instance: Instance, user: AuthUser) => Promise<void>;
 }

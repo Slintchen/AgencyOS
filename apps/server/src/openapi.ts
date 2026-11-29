@@ -993,6 +993,15 @@ const entries: RouteContract[] = [
 // above. Other modules' operations are added by contractFor.
 const contracts = await Promise.all(bundledModules.map(async (m) => (await m.contract?.()) ?? {}));
 const requestSchemas = requestSchemasOf(contracts);
+// Their Socket.IO events, each named {id}:… after its module.
+const events: Record<string, Schema> = {};
+bundledModules.forEach((module, i) => {
+  for (const [name, schema] of Object.entries(contracts[i].events ?? {})) {
+    if (!name.startsWith(module.id + ":") || Object.hasOwn(events, name))
+      throw new Error(`Module ${module.id} declares the event ${name} twice or unprefixed`);
+    events[name] = schema;
+  }
+});
 // Triangle Agency's routes moved under /ta (contract 1.8.0). Each stays listed above at its
 // old path, published deprecated until its sunset, and is published again at its new path
 // after all the others, with the same declaration and request body.
@@ -1083,6 +1092,7 @@ export const openapi = completeContract(
     requestSchemas,
     schemas: responseSchemasFor(offlineModules(bundledModules)),
     offlineModules: offlineModules(bundledModules),
+    events,
   },
 );
 /** The contract for a server running `modules` instead of the bundled ones. */

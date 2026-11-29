@@ -12,7 +12,7 @@ const ajv = new (Ajv as any)({ strict: false, allErrors: false });
 /**
  * The published schemas leave objects open (`additionalProperties: true`) so that clients ignore
  * fields added later. Checked here, every object that lists its properties is closed instead: a
- * response carrying a field its schema does not describe fails, so every view
+ * response or pushed event carrying a field its schema does not describe fails, so every view
  * hands out only what the contract documents.
  */
 export function closed(schema: any): any {
@@ -69,4 +69,25 @@ export function registerContractValidator(app: FastifyInstance, openapi: Publish
     if (!validate(JSON.parse(String(payload)))) mismatch(key, validate.errors);
     return payload;
   });
+}
+
+/**
+ * Checks a pushed Socket.IO event against its schema in the served contract's `x-socket-io`,
+ * closed like responses. Throws (in the caller, so the route that pushed fails) on an event the
+ * contract does not list or a payload it does not describe.
+ */
+export function eventValidator(openapi: PublishedContract) {
+  const cache = new Map();
+  const components = closed((openapi as any).components);
+  const events = (openapi as any)["x-socket-io"]?.serverEvents ?? {};
+  return (event: string, payload: unknown) => {
+    if (!Object.hasOwn(events, event)) throw new Error("Undocumented Socket.IO event " + event);
+    let validate = cache.get(event);
+    if (!validate) {
+      validate = ajv.compile({ ...closed(events[event]), components });
+      cache.set(event, validate);
+    }
+    // Dates and other values reach clients as JSON.
+    if (!validate(JSON.parse(JSON.stringify(payload)))) mismatch("event " + event, validate.errors);
+  };
 }

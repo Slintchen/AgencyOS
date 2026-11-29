@@ -7,12 +7,15 @@ import type { Card, Message } from "./api.js";
 import { normalizedSheet } from "./sheet.js";
 import { text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
+import { noPush, type Coc7Push } from "./push.js";
 import { isKeeper } from "./hosts.js";
 
 export async function registerBackpack(
   app: FastifyInstance,
   storage: ModuleStorage,
   cardView: (c: Card) => any,
+  push: Coc7Push = noPush,
+  cardChanged: (cardId: string) => Promise<void> = async () => {},
 ) {
   const cards = storage.collection<Card>("coc7Characters"),
     scenarios = storage.collection<any>("coc7Scenarios");
@@ -47,7 +50,7 @@ export async function registerBackpack(
       if (!prior) return null;
       if (prior !== hash)
         throw new ApiError(409, "COC_OPERATION_CONFLICT", "同一操作编号不能用于不同的变更。");
-      await flushCardMessages(storage, card);
+      await flushCardMessages(storage, card, push);
       return { data: cardView((await cards.findOne({ _id: card._id }))!) };
     };
     const duplicate = await replay(c);
@@ -125,7 +128,8 @@ export async function registerBackpack(
       if (repeated) return repeated;
       throw new ApiError(409, "COC_STALE", "背包或角色状态已更新，请刷新后重试。");
     }
-    await flushCardMessages(storage, updated);
+    await flushCardMessages(storage, updated, push);
+    await cardChanged(updated._id);
     return { data: cardView(updated) };
   });
 }

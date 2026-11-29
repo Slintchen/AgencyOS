@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { ApiError, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message, Scenario } from "./api.js";
+import type { Coc7Push } from "./push.js";
 import { custom } from "./rolls.js";
 import {
   customDiceSchema,
@@ -25,6 +26,9 @@ export type PlayAccess = {
     e?: Partial<Message>,
   ) => Promise<any>;
   dice: ModuleDice;
+  push: Coc7Push;
+  /** Tells the tables a card plays at that their room view changed. */
+  cardChanged: (cardId: string) => Promise<void>;
 };
 const hash = (body: unknown) => createHash("sha256").update(JSON.stringify(body)).digest("hex");
 export async function registerPlay(app: FastifyInstance, storage: ModuleStorage, a: PlayAccess) {
@@ -35,6 +39,12 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
     const messageView = (m: any, s: Scenario) =>
       privateChannel ? publicWhisper(m) : a.messageView(m, s);
     const peerId = (req: FastifyRequest) => (req.params as any).peerId as string;
+    // A changed message is announced to those who may read it: the whisper's two people, or the
+    // scenario chat's readers.
+    const changed = (m: any) =>
+      privateChannel
+        ? a.push.changed(m.scenarioId, "whispers", { users: [m.senderId, m.recipientId] })
+        : a.push.chat(m.scenarioId, m.visibility);
     const room = async (req: FastifyRequest) => {
       const s = await a.loadScenario((req.params as any).id);
       a.roomAccess(s, req);
@@ -124,6 +134,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
             _pendingDice: rolls.drafts,
           };
           await messages.insertOne(m);
+          changed(m);
           await a.dice.settleCommitted(messages, m._id);
           return reply.code(201).send({ data: messageView(m, s) });
         }
@@ -162,7 +173,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
       if (!["text", "image"].includes(m.kind))
         throw new ApiError(409, "COC_RETRACT_RESULT", "骰子和系统结算不能撤回。");
       const at = new Date();
-      const changed = await messages.findOneAndUpdate(
+      const retracted = await messages.findOneAndUpdate(
         { _id: key, retractedAt: { $exists: false } },
         {
           $set: {
@@ -176,7 +187,8 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         },
         { returnDocument: "after" },
       );
-      return { data: messageView(changed ?? (await messages.findOne({ _id: key }))!, s) };
+      if (retracted) changed(retracted);
+      return { data: messageView(retracted ?? (await messages.findOne({ _id: key }))!, s) };
     });
     // The roll's dice record stays as rolled; the Luck spend is appended to it, once per operation.
     async function recordLuck(m: any, op: any) {
@@ -329,7 +341,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           },
         );
       await recordLuck(m, op);
-      await messages.updateOne(
+      const spent = await messages.updateOne(
         { _id: m._id, "_luckPending.operationId": op.operationId },
         {
           $set: {
@@ -340,6 +352,11 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           $unset: { _luckPending: "" },
         },
       );
+      if (spent.modifiedCount) {
+        changed(m);
+        if (combatSlot) a.push.changed(m.scenarioId, "combat");
+        await a.cardChanged(op.characterId);
+      }
     }
     // A spend that cannot be finished now stays journaled on its roll. It is retried in the
     // background, finished by a replay of the same request, or at the next start; it never keeps

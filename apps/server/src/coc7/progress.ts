@@ -6,6 +6,7 @@ import { ApiError, isPlatformGm, type ModuleDice, type ModuleStorage } from "../
 import type { Card, Message } from "./api.js";
 import { fullSkills, derived, text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
+import { noPush, type Coc7Push } from "./push.js";
 import { dieByDie, type CocRollContext } from "./rolls.js";
 
 export function growthResult(
@@ -24,14 +25,17 @@ export async function registerProgress(
   storage: ModuleStorage,
   cardView: (c: Card) => any,
   dice: ModuleDice,
+  push: Coc7Push = noPush,
+  cardChanged: (cardId: string) => Promise<void> = async () => {},
 ) {
   const cards = storage.collection<Card>("coc7Characters"),
     scenarios = storage.collection<any>("coc7Scenarios");
   // A growth roll is stored on the card (`_pendingDice`) by the update that applies it and is
   // recorded afterwards; replays and restarts finish what an interruption left.
   const flush = async (card: Card) => {
-    await flushCardMessages(storage, card);
+    await flushCardMessages(storage, card, push);
     await dice.settleCommitted(cards, card._id);
+    await cardChanged(card._id);
   };
   for await (const c of cards.find({ "_pendingMessages.0": { $exists: true } })) await flush(c);
   await dice.recover(cards);

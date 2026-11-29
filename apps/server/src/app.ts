@@ -35,6 +35,7 @@ import {
 } from "./platform/accounts.js";
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 import { createTableService } from "./platform/tables.js";
+import { createTableChannel, tableRoom } from "./platform/realtime.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
 import { legacyCollections, moduleStorage } from "./platform/storage.js";
 import { bundledModules } from "./modules.js";
@@ -144,8 +145,24 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     const module = registry.get(id);
     return !!module && started.ready(module);
   };
-  if (process.env.AGENCY_VALIDATE_CONTRACT === "1" && process.env.NODE_ENV !== "production")
-    (await import("./contract-validator.js")).registerContractValidator(app, openapi);
+  // Every event pushed to clients is one the served contract lists; under contract validation
+  // its payload is also checked against the listed schema.
+  const servedEvents = new Set(
+    Object.keys(
+      (openapi as { "x-socket-io"?: { serverEvents?: object } })["x-socket-io"]?.serverEvents ?? {},
+    ),
+  );
+  let checkEvent: ((event: string, payload: unknown) => void) | undefined;
+  if (process.env.AGENCY_VALIDATE_CONTRACT === "1" && process.env.NODE_ENV !== "production") {
+    const validator = await import("./contract-validator.js");
+    validator.registerContractValidator(app, openapi);
+    checkEvent = validator.eventValidator(openapi);
+  }
+  const pushed = (event: string, payload: unknown) => {
+    if (!servedEvents.has(event))
+      throw new Error(`The Socket.IO event ${event} is not in the served contract`);
+    checkEvent?.(event, payload);
+  };
   const client = new MongoClient(
     options.mongoUri ?? process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/triangle_agency",
     { serverSelectionTimeoutMS: 5000 },
@@ -437,10 +454,33 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const mail = createMailQueries(db);
   const announcements = createAnnouncementQueries(db);
   const accounts = accountDirectory(users);
-  const realtime: ModuleContext["realtime"] = {
-    broadcast: (event, payload) => void io.emit(event, payload),
-    toRoom: (roomId, event, payload) => void io.to(roomOf(roomId)).emit(event, payload),
-  };
+  // A table's channel admits by the table service's access; each module says whether observers
+  // may join its tables. A module that is not running has no channels.
+  const tableChannel = createTableChannel(io, tables, {
+    spectators: (id) => {
+      const module = registry.get(id);
+      return module && started.ready(module) ? !!module.realtime?.spectators : undefined;
+    },
+    log: (err, message) => app.log.error({ err }, message),
+  });
+  const realtimeFor = (module: AnyModule): ModuleContext["realtime"] => ({
+    broadcast: (event, payload) => {
+      pushed(event, payload);
+      io.emit(event, payload);
+    },
+    toRoom: (roomId, event, payload) => {
+      pushed(event, payload);
+      io.to(roomOf(roomId)).emit(event, payload);
+    },
+    toTable: (tableId, audience, event, payload) => {
+      if (!event.startsWith(module.id + ":"))
+        throw new Error(
+          `Module ${module.id} may push only events named ${module.id}:…, not ${event}`,
+        );
+      pushed(event, payload);
+      return tableChannel.emit(module.id, tableId, audience, event, payload);
+    },
+  });
   // Every module starts at once. Its context fills in what its manifest declares; the dice and
   // table services serve a module only while it is ready.
   const contextFor = (module: AnyModule): ModuleContext => ({
@@ -463,7 +503,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     },
     grants,
     accounts,
-    realtime,
+    realtime: realtimeFor(module),
     mail,
     announcements,
   });
@@ -505,12 +545,12 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   // Socket.IO rooms come from the modules that serve them (today Triangle Agency's mission
   // rooms): the first that admits the user decides; otherwise the first refusal answers.
-  const roomModules = registry.modules.filter((m) => m.realtime);
+  const roomModules = registry.modules.filter((m) => m.realtime?.roomAccess);
   async function joinableRoom(roomId: string, user: AuthUser) {
     let refusal: unknown;
     for (const module of roomModules) {
       try {
-        await module.realtime!.roomAccess(started.require(module), roomId, user);
+        await module.realtime!.roomAccess!(started.require(module), roomId, user);
         return;
       } catch (error) {
         refusal ??= error;
@@ -539,6 +579,27 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     socket.on("room:leave", async (payload: unknown) => {
       const body = z.object({ roomId: z.string().uuid() }).safeParse(payload);
       if (body.success) await socket.leave(roomOf(body.data.roomId));
+    });
+    // A table's channel, for any module: admitted as its hosts, players and, where the module
+    // allows, observers; what each receives is decided again for every event.
+    socket.on("table:join", async (payload: unknown, ack?: unknown) => {
+      const respond = typeof ack === "function" ? ack : () => {};
+      try {
+        const { tableId } = z.object({ tableId: z.uuid() }).parse(payload);
+        const session = await sessions.findOne({
+          _id: socket.data.sessionId,
+          expiresAt: { $gt: new Date() },
+        });
+        if (!session) throw new ApiError(401, "SESSION_EXPIRED", "登录已失效。");
+        await tableChannel.join(socket, tableId);
+        respond({ ok: true });
+      } catch (error) {
+        respond({ ok: false, error: error instanceof ApiError ? error.code : "INVALID_TABLE" });
+      }
+    });
+    socket.on("table:leave", async (payload: unknown) => {
+      const body = z.object({ tableId: z.uuid() }).safeParse(payload);
+      if (body.success) await socket.leave(tableRoom(body.data.tableId));
     });
   });
   app.addHook("onClose", async () => {
