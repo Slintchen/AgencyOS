@@ -1,6 +1,6 @@
 import { protocolFor } from "./protocol.js";
 import { registerOffline } from "./offline.js";
-import Fastify, { type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
@@ -35,6 +35,7 @@ import {
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 import { createTableService } from "./platform/tables.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
+import { moduleStorage } from "./platform/storage.js";
 import { bundledModules } from "./modules.js";
 import { contractFor } from "./contract.js";
 import { createModuleRegistry, type AnyModule, type ModuleContext } from "./sdk/index.js";
@@ -63,7 +64,40 @@ export interface AppOptions {
   modules?: readonly AnyModule[];
 }
 
+/** What a start has opened so far; closed again when the start fails part-way. */
+type Opened = {
+  app?: FastifyInstance;
+  client?: MongoClient;
+  io?: Server;
+  dice?: { stop(): void };
+};
+
 export async function buildApp(options: AppOptions = {}) {
+  const opened: Opened = {};
+  try {
+    return await assembleApp(options, opened);
+  } catch (error) {
+    // A start that fails after connecting would otherwise leave the database client (and the
+    // Socket.IO server) open, and the process would never exit. The app is closed first, so the
+    // hooks added so far (a module's own cleanup) run while the database is still there. Each
+    // step runs even when an earlier one fails; the start's own error is the one reported.
+    const steps = [
+      () => opened.app?.close(),
+      () => opened.dice?.stop(),
+      () => opened.io?.close(),
+      () => opened.client?.close(),
+    ];
+    for (const step of steps)
+      try {
+        await step();
+      } catch {
+        // Close the rest all the same.
+      }
+    throw error;
+  }
+}
+
+async function assembleApp(options: AppOptions, opened: Opened) {
   const registry = createModuleRegistry(options.modules ?? bundledModules);
   // The build verifies the published contract, made for the bundled modules. A server running
   // exactly those serves it as it is; any other server drops what its missing bundled modules
@@ -81,6 +115,7 @@ export async function buildApp(options: AppOptions = {}) {
     bodyLimit: 128 * 1024,
     trustProxy: proxyTrust(process.env.TRUST_PROXY),
   });
+  opened.app = app;
   const started = startedModules(app);
   const ready = (id: string) => {
     const module = registry.get(id);
@@ -92,6 +127,7 @@ export async function buildApp(options: AppOptions = {}) {
     options.mongoUri ?? process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/triangle_agency",
     { serverSelectionTimeoutMS: 5000 },
   );
+  opened.client = client;
   await client.connect();
   const db = client.db(options.dbName);
 
@@ -163,6 +199,7 @@ export async function buildApp(options: AppOptions = {}) {
     cors: { origin: origins, credentials: false },
     maxHttpBufferSize: 16 * 1024,
   });
+  opened.io = io;
 
   async function authenticate(token: string | undefined) {
     if (!token || !/^[A-Za-z0-9_-]{40,100}$/.test(token))
@@ -329,6 +366,7 @@ export async function buildApp(options: AppOptions = {}) {
     ready,
     log: (err, message) => app.log.error({ err }, message),
   });
+  opened.dice = dice;
   registerDiceRoutes(app, dice);
   const tables = await createTableService(db, { ready });
   const grants = await createGrantService(db, tables, {
@@ -354,6 +392,7 @@ export async function buildApp(options: AppOptions = {}) {
   const contextFor = (module: AnyModule): ModuleContext => ({
     module,
     app: started.appFor(module),
+    storage: moduleStorage(db, module.id),
     db,
     io,
     options,

@@ -1,10 +1,8 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
-import type { DiceRollDoc, ModuleDice } from "../platform/dice/index.js";
+import { ApiError, type DiceRollDoc, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Scenario } from "./api.js";
 import { text } from "./rules.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
@@ -51,11 +49,15 @@ export function whisperExportFilter(scenarioId: string, userId: string, keeper: 
   };
 }
 
-export async function registerWhispers(app: FastifyInstance, db: Db, dice: ModuleDice) {
-  const whispers = db.collection<Whisper>("coc7Whispers"),
-    reads = db.collection<ReadCursor>("coc7WhisperReads"),
-    scenarios = db.collection<Scenario>("coc7Scenarios"),
-    cards = db.collection<Card>("coc7Characters");
+export async function registerWhispers(
+  app: FastifyInstance,
+  storage: ModuleStorage,
+  dice: ModuleDice,
+) {
+  const whispers = storage.collection<Whisper>("coc7Whispers"),
+    reads = storage.collection<ReadCursor>("coc7WhisperReads"),
+    scenarios = storage.collection<Scenario>("coc7Scenarios"),
+    cards = storage.collection<Card>("coc7Characters");
   await whispers.createIndex({
     scenarioId: 1,
     senderId: 1,

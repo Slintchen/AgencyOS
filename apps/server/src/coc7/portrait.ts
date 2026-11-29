@@ -1,8 +1,7 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
-import { Binary, type Collection, type Db, type Filter, type UpdateFilter } from "mongodb";
+import { Binary, type Collection, type Filter, type UpdateFilter } from "mongodb";
 import { randomUUID } from "node:crypto";
-import { ApiError } from "../platform/errors.js";
-import { detectImage } from "../platform/media.js";
+import { ApiError, detectImage, type ModuleStorage } from "../sdk/index.js";
 import type { Card, CardUse } from "./api.js";
 
 /**
@@ -52,7 +51,7 @@ type Retiring = { _portraitEpoch?: number };
  */
 export async function registerPortraits(
   app: FastifyInstance,
-  db: Db,
+  storage: ModuleStorage,
   options: {
     cards: Collection<Card>;
     loadCard: (id: string, req: FastifyRequest, use?: CardUse) => Promise<Card>;
@@ -61,7 +60,7 @@ export async function registerPortraits(
 ) {
   const { loadCard, cardView } = options;
   const cards = options.cards as unknown as Collection<Card & Retiring>;
-  const portraits = db.collection<PortraitDoc>("coc7Portraits");
+  const portraits = storage.collection<PortraitDoc>("coc7Portraits");
   await portraits.createIndex({ cardId: 1 });
   // Reading follows the card: its owner, platform GMs, and the keeper of a scenario it is in.
   // Changing is for its owner and platform GMs; `change` skips the enrolment lock that guards

@@ -1,10 +1,8 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
-import type { AuthUser } from "../platform/accounts.js";
+import { ApiError, type AuthUser, type ModuleStorage } from "../sdk/index.js";
 import { isKeeper } from "./hosts.js";
 import {
   registerMusicAccounts,
@@ -82,9 +80,13 @@ export function musicPosition(
       (state.playing && state.startedAt ? (now - new Date(state.startedAt).getTime()) / 1000 : 0),
   );
 }
-export async function registerCocMusic(app: FastifyInstance, db: Db, options: Config = {}) {
-  const states = db.collection<Music>("coc7Music"),
-    scenarios = db.collection<any>("coc7Scenarios"),
+export async function registerCocMusic(
+  app: FastifyInstance,
+  storage: ModuleStorage,
+  options: Config = {},
+) {
+  const states = storage.collection<Music>("coc7Music"),
+    scenarios = storage.collection<any>("coc7Scenarios"),
     fetcher = options.fetcher ?? fetch;
   const raw = options.apiUrl ?? process.env.COC7_NETEASE_API_URL;
   let base: URL | null = null;
@@ -163,7 +165,7 @@ export async function registerCocMusic(app: FastifyInstance, db: Db, options: Co
       throw new ApiError(503, "COC_MUSIC_PROVIDER", "音乐服务暂时不可用，请稍后重试。");
     }
   }
-  const accounts = await registerMusicAccounts(app, db, {
+  const accounts = await registerMusicAccounts(app, storage, {
     providerConfigured: !!base && secureCookieTransport,
     providerUnavailableReason: base ? "Cookie登录需要HTTPS或本机音乐服务。" : undefined,
     cookieKey: options.cookieKey,

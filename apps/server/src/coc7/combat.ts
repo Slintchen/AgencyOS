@@ -1,8 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
-import { ApiError } from "../platform/errors.js";
-import type { DiceBatch, DiceRollDoc } from "../platform/dice/index.js";
+import { ApiError, type DiceBatch, type DiceRollDoc, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Scenario } from "./api.js";
 import type { PlayAccess } from "./play.js";
 import type { ScenarioCombatLifecycle } from "./scenario-combat.js";
@@ -31,14 +29,14 @@ const bad = (message: string, code = "COC_COMBAT_RULE", status = 409): never => 
 };
 export async function registerCombat(
   app: FastifyInstance,
-  db: Db,
+  storage: ModuleStorage,
   access: PlayAccess,
   lifecycle: ScenarioCombatLifecycle,
 ) {
-  const combats = db.collection<CombatState>("coc7Combats"),
-    cards = db.collection<Card>("coc7Characters"),
-    npcs = db.collection<any>("coc7Npcs"),
-    messages = db.collection<any>("coc7Messages");
+  const combats = storage.collection<CombatState>("coc7Combats"),
+    cards = storage.collection<Card>("coc7Characters"),
+    npcs = storage.collection<any>("coc7Npcs"),
+    messages = storage.collection<any>("coc7Messages");
   // A shared card cannot spend the same ammunition in two simultaneous rooms.
   for await (const c of combats.find({
     status: "active",

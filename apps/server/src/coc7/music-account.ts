@@ -1,9 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Db } from "mongodb";
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
-import { isPlatformGm, type AuthUser } from "../platform/accounts.js";
+import { ApiError, isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
 
 type Account = {
   _id: string;
@@ -48,7 +46,7 @@ export function musicCredentialEcho(value: string, cookie: string) {
 }
 export async function registerMusicAccounts(
   app: FastifyInstance,
-  db: Db,
+  storage: ModuleStorage,
   options: {
     providerConfigured: boolean;
     providerUnavailableReason?: string;
@@ -57,7 +55,7 @@ export async function registerMusicAccounts(
     canKeepAccount?: (user: AuthUser) => Promise<boolean>;
   },
 ) {
-  const accounts = db.collection<Account>("coc7MusicAccounts"),
+  const accounts = storage.collection<Account>("coc7MusicAccounts"),
     key = musicCookieKey(options.cookieKey ?? process.env.COC7_MUSIC_COOKIE_KEY),
     configured = options.providerConfigured && !!key;
   const missingReason = !options.providerConfigured

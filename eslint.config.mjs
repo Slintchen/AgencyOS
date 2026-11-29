@@ -48,6 +48,40 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
+    // CoC7 reaches the platform only through the module SDK: of everything outside its folder
+    // it imports apps/server/src/sdk/index.ts alone (packages such as fastify are fine), and it
+    // keeps its data in ctx.storage, never ctx.db. Triangle Agency is not held to this yet.
+    files: ["apps/server/src/coc7/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: String.raw`^\.\./(?!sdk/index\.js$)`,
+              message: "CoC7 uses the platform only through the module SDK (../sdk/index.js).",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: String.raw`ImportExpression[source.value=/^\.\.\u002F(?!sdk\u002Findex\.js$)/]`,
+          message: "CoC7 uses the platform only through the module SDK (../sdk/index.js).",
+        },
+        {
+          selector: String.raw`TSImportType[argument.literal.value=/^\.\.\u002F(?!sdk\u002Findex\.js$)/]`,
+          message: "CoC7 uses the platform only through the module SDK (../sdk/index.js).",
+        },
+      ],
+      "no-restricted-properties": [
+        "error",
+        { object: "ctx", property: "db", message: "CoC7 keeps its data in ctx.storage." },
+      ],
+    },
+  },
+  {
     rules: {
       // The API layer deliberately handles loosely typed JSON in places.
       "@typescript-eslint/no-explicit-any": "off",

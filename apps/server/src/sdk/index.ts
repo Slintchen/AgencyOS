@@ -3,10 +3,14 @@
 // module itself. A module runs in the server process with the platform's own rights, so only
 // modules the deployer trusts belong in the registry.
 //
-// This is the first cut. Modules still reach some platform files directly; moving them onto
-// the context alone, and splitting this folder into its own package, are later steps.
+// A module imports nothing from the platform but this file (CoC7 does so, checked by ESLint).
+// Services that need the platform's state (dice, tables, grants, the module's collections)
+// come on the context; stateless helpers every module may call (the error to throw, platform
+// GM checks, image recognition, password hashing) are exported here. Triangle Agency still
+// reaches platform files directly until it moves; splitting this folder into its own package
+// is a later step.
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
+import type { Collection, Db, Document } from "mongodb";
 import type { Server } from "socket.io";
 import type { ZodType } from "zod";
 import type { AppOptions } from "../app.js";
@@ -19,6 +23,44 @@ import type { TableModuleOptions, TableService } from "../platform/tables.js";
 import type { Schema } from "./schema.js";
 
 export { sdkVersion } from "./version.js";
+
+/**
+ * The error a module throws for a documented failure. The platform answers it as
+ * `{error: {code, message}}` with its status, and the contract export collects every
+ * `new ApiError(status, code, message)` (and `fail(code, message, status)`) it finds in the
+ * server's code into contracts/errors-v1.json, so write the code and message as literals.
+ */
+export { ApiError } from "../platform/errors.js";
+/**
+ * A platform GM: holds every identity and the platform-wide actions (managing every character,
+ * among others). At a table they host only what they started or were granted (see
+ * `tables.access`); elsewhere they observe or play. A module never reads `role` itself.
+ */
+export { isPlatformGm, type AuthUser } from "../platform/accounts.js";
+/**
+ * Hashing for a secret a module keeps, such as a private table's join password: the
+ * platform's own scheme for account passwords (salted scrypt). Store the hash, never the
+ * password, and never return either.
+ */
+export { hashPassword, verifyPassword } from "../platform/accounts.js";
+/**
+ * The media type of an uploaded image in a format the platform accepts (PNG, JPEG, GIF, WebP),
+ * recognised by its signature, never by its name or declared type; null for anything else.
+ */
+export { detectImage } from "../platform/media.js";
+/**
+ * The dice service's records, and `facesOf`, which hands out their faces in order to rules code
+ * written against a die source. A module rolls through `ctx.dice` only.
+ */
+export {
+  facesOf,
+  type DiceBatch,
+  type DiceRollDoc,
+  type DiceVisibility,
+  type ModuleDice,
+} from "../platform/dice/service.js";
+/** A module's view of one of its tables, and how a user relates to it (`ctx.tables`). */
+export type { TableAccess, TableProjection } from "../platform/tables.js";
 
 export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
 export type SuccessStatus = "200" | "201" | "202";
@@ -75,11 +117,32 @@ export type ModuleTables = Omit<TableService, "registerModule"> & {
   registerModule(adapter: TableAdapter): void;
 };
 
+/** The module's own collections, where it keeps everything it stores. */
+export type ModuleStorage = {
+  /**
+   * The collection `name`: the module id followed by a capitalised name, such as
+   * `coc7Characters` for the module `coc7`. Throws for any other name, and for the names the
+   * platform and the modules older than the SDK use. Module ids have no capitals, so one
+   * module's names are never another's (`coc7` cannot name `coc7xCards`).
+   *
+   * The check keeps modules to their own names; it is not a sandbox. The collection is
+   * MongoDB's own, and an aggregation stage that names another collection (`$lookup`, `$out`,
+   * `$merge`) is not checked. A module never names collections there.
+   */
+  collection<T extends Document = Document>(name: string): Collection<T>;
+};
+
 /** What the platform hands a module while it starts. */
 export type ModuleContext = {
   /** The manifest being started. */
   module: AnyModule;
   app: FastifyInstance;
+  /** The module's own collections. */
+  storage: ModuleStorage;
+  /**
+   * The whole database. Only for modules older than the SDK (Triangle Agency, until it moves);
+   * a module keeps its data in `storage`.
+   */
   db: Db;
   io: Server;
   /** The options the server was built with. Modules may add their own to `AppOptions`. */
@@ -107,7 +170,10 @@ export interface ModuleManifest<Instance = unknown> {
   name: string;
   /** The module's own version. */
   version: string;
-  /** The SDK version the module was written against (major.minor must be supported). */
+  /**
+   * The SDK version the module was written against. The server runs it on the same major
+   * version, never on an older SDK; before 1.0 only on the same minor version.
+   */
   sdk: string;
   /**
    * Path prefixes under /api/v1 the module's routes live under. Requests there wait until the

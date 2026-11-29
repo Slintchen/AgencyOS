@@ -18,17 +18,22 @@ export const platformRoutePrefixes = [
 export type ModuleRegistry = ReturnType<typeof createModuleRegistry>;
 
 const version = (v: string) => {
-  const match = /^(\d+)\.(\d+)\.\d+$/.exec(v);
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
   if (!match) throw new Error(`Invalid version ${v}`);
-  return [Number(match[1]), Number(match[2])] as const;
+  return [Number(match[1]), Number(match[2]), Number(match[3])] as const;
 };
 
-/** Whether the SDK this server has can run a module written against `wanted`. */
+/**
+ * Whether the SDK this server has can run a module written against `wanted`: the same major
+ * version, and nothing newer than this SDK. Before 1.0 every minor version may break modules,
+ * so the minor must match and a patch version adds without breaking (as npm reads `^0.1.1`).
+ */
 function supported(wanted: string) {
-  const [major, minor] = version(wanted);
-  const [ourMajor, ourMinor] = version(sdkVersion);
-  // Before 1.0 every minor version may break modules.
-  return major === ourMajor && (ourMajor === 0 ? minor === ourMinor : minor <= ourMinor);
+  const [major, minor, patch] = version(wanted);
+  const [ourMajor, ourMinor, ourPatch] = version(sdkVersion);
+  if (major !== ourMajor) return false;
+  if (ourMajor === 0) return minor === ourMinor && patch <= ourPatch;
+  return minor < ourMinor || (minor === ourMinor && patch <= ourPatch);
 }
 
 /** `path` (under /api/v1) is `prefix` or lies below it. */

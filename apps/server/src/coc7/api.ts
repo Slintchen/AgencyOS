@@ -1,14 +1,20 @@
 import { cocRequestSchemas } from "./request-schemas.js";
-import type { FastifyInstance, FastifyRequest } from "fastify";
-import { Binary, type Db, type Document } from "mongodb";
+import type { FastifyRequest } from "fastify";
+import { Binary, type Document } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
-import { detectImage } from "../platform/media.js";
-import type { DiceRollDoc, ModuleDice } from "../platform/dice/index.js";
-import { hashPassword, isPlatformGm, verifyPassword } from "../platform/accounts.js";
-import type { TableAccess, TableProjection } from "../platform/tables.js";
-import type { ModuleContext } from "../sdk/index.js";
+import {
+  ApiError,
+  detectImage,
+  hashPassword,
+  isPlatformGm,
+  verifyPassword,
+  type DiceRollDoc,
+  type ModuleDice,
+  type TableAccess,
+  type TableProjection,
+  type ModuleContext,
+} from "../sdk/index.js";
 import { isKeeper } from "./hosts.js";
 import {
   statKeys,
@@ -199,25 +205,26 @@ export function eligibility(
   return null;
 }
 
+/** What CoC7 takes from the platform: its routes, its collections, dice, tables and grants. */
+export type Coc7Context = Pick<ModuleContext, "app" | "storage" | "dice" | "tables" | "grants">;
+
 export async function registerCoc7(
-  app: FastifyInstance,
-  db: Db,
+  ctx: Coc7Context,
   queries: ReturnType<typeof createCoc7Queries>,
-  platform: Pick<ModuleContext, "dice" | "tables" | "grants">,
 ) {
-  const { dice: diceService, tables, grants } = platform;
+  const { app, storage, dice: diceService, tables, grants } = ctx;
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.url.startsWith("/api/v1/coc7/") && !req.url.includes("/images/")) {
       reply.header("Cache-Control", "private, no-store");
     }
     return payload;
   });
-  const cards = db.collection<Card>("coc7Characters"),
-    scenarios = db.collection<Scenario>("coc7Scenarios"),
-    messages = db.collection<Message>("coc7Messages");
-  const batches = db.collection<Document & { _id: string }>("coc7GenerationBatches"),
-    imports = db.collection<Document & { _id: string }>("coc7ImportPreviews");
-  const scenarioCombat = createScenarioCombat(db);
+  const cards = storage.collection<Card>("coc7Characters"),
+    scenarios = storage.collection<Scenario>("coc7Scenarios"),
+    messages = storage.collection<Message>("coc7Messages");
+  const batches = storage.collection<Document & { _id: string }>("coc7GenerationBatches"),
+    imports = storage.collection<Document & { _id: string }>("coc7ImportPreviews");
+  const scenarioCombat = createScenarioCombat(storage);
   // Each scenario is a platform table with the same id, hosted by its keeper.
   const projection = (s: Scenario): TableProjection => ({
     id: s._id,
@@ -266,13 +273,13 @@ export async function registerCoc7(
         if (!s) return "missing";
         if (s.keeperId !== user.id) return s.status === "completed" ? "ended" : "played";
       }
-      await db
+      await storage
         .collection("coc7Npcs")
         .updateMany(
           { scenarioId: tableId, keeperId: { $ne: user.id } },
           { $set: { keeperId: user.id } },
         );
-      await db
+      await storage
         .collection("coc7Combats")
         .updateMany(
           { scenarioId: tableId, status: "active", keeperId: { $ne: user.id } },
@@ -627,7 +634,7 @@ export async function registerCoc7(
   ): Promise<Partial<Message>> => {
     if (!npcId) return {};
     ownedScenario(s, req);
-    const npc = await db
+    const npc = await storage
       .collection<any>("coc7Npcs")
       .findOne({ _id: npcId, scenarioId: s._id, keeperId: req.user.id });
     if (!npc) fail("COC_NPC", "NPC 不属于本剧本。", 404);
@@ -851,9 +858,9 @@ export async function registerCoc7(
     if (!updated) fail("COC_STALE", "档案已被更新，请刷新后重试。");
     return { data: cardView(updated) };
   });
-  await registerPortraits(app, db, { cards, loadCard, cardView });
-  await registerProgress(app, db, cardView, dice);
-  await registerBackpack(app, db, cardView);
+  await registerPortraits(app, storage, { cards, loadCard, cardView });
+  await registerProgress(app, storage, cardView, dice);
+  await registerBackpack(app, storage, cardView);
   app.get("/api/v1/coc7/scenarios", async (req) => {
     const list = await scenarios.find({}).sort({ createdAt: -1 }).limit(300).toArray();
     const access = await tables.accessMany(req.user, list.map(projection));
@@ -1269,7 +1276,7 @@ export async function registerCoc7(
       .toArray();
     const privateList =
       s.status === "completed"
-        ? await db
+        ? await storage
             .collection<any>("coc7Whispers")
             .find(whisperExportFilter(s._id, req.user.id, secrets))
             .sort({ createdAt: 1, _id: 1 })
@@ -1326,9 +1333,11 @@ export async function registerCoc7(
     });
   });
   const playAccess = { loadScenario, roomAccess, writable, messageView, insertMessage, dice };
-  await registerPlay(app, db, playAccess);
-  await registerCombat(app, db, playAccess, scenarioCombat);
-  await registerWhispers(app, db, dice);
-  await registerCocMusic(app, db, { canKeepAccount: (user) => grants.canHostIn(user, "coc7") });
-  await registerNpcs(app, db, dice, async (s, req) => (await seat(s, req)).secrets);
+  await registerPlay(app, storage, playAccess);
+  await registerCombat(app, storage, playAccess, scenarioCombat);
+  await registerWhispers(app, storage, dice);
+  await registerCocMusic(app, storage, {
+    canKeepAccount: (user) => grants.canHostIn(user, "coc7"),
+  });
+  await registerNpcs(app, storage, dice, async (s, req) => (await seat(s, req)).secrets);
 }

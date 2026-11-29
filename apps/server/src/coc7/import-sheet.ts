@@ -6,7 +6,7 @@
 //   3. text labels such as 姓名、年龄、职业 next to their values.
 // Only cached formula results are read; nothing in the workbook is evaluated.
 import type ExcelJS from "exceljs";
-import { ApiError } from "../platform/errors.js";
+import { ApiError } from "../sdk/index.js";
 import { baseSkill, cocCatalog, statKeys, type Profile, type Stats } from "./rules.js";
 import { blankBackground, blankBackpack, blankWealth } from "./sheet.js";
 import { skillCheck, type SkillCheck } from "./import-check.js";

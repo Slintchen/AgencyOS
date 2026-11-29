@@ -6,7 +6,7 @@
 // of the preview goes through `resolvePreview`, which applies the manual values and
 // re-runs the skill checks, so clients always see checks for the values they entered.
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
+import { ApiError } from "../sdk/index.js";
 import {
   baseSkill,
   cocCatalog,

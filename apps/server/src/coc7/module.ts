@@ -8,7 +8,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
   version: "1.7.0",
-  sdk: "0.1.0",
+  sdk: "0.1.1",
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",
   capabilities: [
@@ -38,12 +38,9 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
       import("./api.js"),
       import("./queries.js"),
     ]);
-    const queries = createCoc7Queries(ctx.db);
-    await registerCoc7(ctx.app, ctx.db, queries, {
-      dice: ctx.dice,
-      tables: ctx.tables,
-      grants: ctx.grants,
-    });
+    // Everything CoC7 keeps is in its own collections (`ctx.storage`); it never takes `ctx.db`.
+    const queries = createCoc7Queries(ctx.storage);
+    await registerCoc7(ctx, queries);
     return queries;
   },
   async offline(coc7, user) {

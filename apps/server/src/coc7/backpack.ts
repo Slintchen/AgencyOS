@@ -1,18 +1,21 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
+import { ApiError, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message } from "./api.js";
 import { normalizedSheet } from "./sheet.js";
 import { text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
 import { isKeeper } from "./hosts.js";
 
-export async function registerBackpack(app: FastifyInstance, db: Db, cardView: (c: Card) => any) {
-  const cards = db.collection<Card>("coc7Characters"),
-    scenarios = db.collection<any>("coc7Scenarios");
+export async function registerBackpack(
+  app: FastifyInstance,
+  storage: ModuleStorage,
+  cardView: (c: Card) => any,
+) {
+  const cards = storage.collection<Card>("coc7Characters"),
+    scenarios = storage.collection<any>("coc7Scenarios");
   app.post("/api/v1/coc7/scenarios/:id/characters/:characterId/backpack", async (req) => {
     const p = req.params as { id: string; characterId: string },
       b = cocRequestSchemas["POST /coc7/scenarios/{id}/characters/{characterId}/backpack"].parse(
@@ -44,7 +47,7 @@ export async function registerBackpack(app: FastifyInstance, db: Db, cardView: (
       if (!prior) return null;
       if (prior !== hash)
         throw new ApiError(409, "COC_OPERATION_CONFLICT", "同一操作编号不能用于不同的变更。");
-      await flushCardMessages(db, card);
+      await flushCardMessages(storage, card);
       return { data: cardView((await cards.findOne({ _id: card._id }))!) };
     };
     const duplicate = await replay(c);
@@ -122,7 +125,7 @@ export async function registerBackpack(app: FastifyInstance, db: Db, cardView: (
       if (repeated) return repeated;
       throw new ApiError(409, "COC_STALE", "背包或角色状态已更新，请刷新后重试。");
     }
-    await flushCardMessages(db, updated);
+    await flushCardMessages(storage, updated);
     return { data: cardView(updated) };
   });
 }
