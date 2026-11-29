@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { hashPassword, tokenHash } from "../src/domain.js";
+import { hashPassword, tokenHash } from "../src/platform/accounts.js";
 test("公开离线快照：按账号和规则隔离，剔除秘密内容，并受会话期限约束", async () => {
   const ctx = await buildApp({
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import { MongoClient } from "mongodb";
 import { ZodError } from "zod";
-import { ApiError } from "../src/domain.js";
+import { ApiError } from "../src/platform/errors.js";
 import {
   allowedMusicSource,
   musicPosition,

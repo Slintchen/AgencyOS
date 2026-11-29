@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import { MongoClient } from "mongodb";
 import { ZodError } from "zod";
-import { ApiError } from "../src/domain.js";
+import { ApiError } from "../src/platform/errors.js";
 import { registerCocMusic } from "../src/coc7/music.js";
 
 test("CoC7音乐账户：加密隔离、会员音源、过期处理与安全传输", { timeout: 120000 }, async () => {

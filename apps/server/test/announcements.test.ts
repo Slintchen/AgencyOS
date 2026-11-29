@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { hashPassword, type UserDoc } from "../src/domain.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 
 test(
   "公告：GM 发布、重要置顶、员工独立确认、重试去重、分页与重启恢复",

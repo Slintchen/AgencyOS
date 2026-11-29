@@ -24,7 +24,7 @@ type DisplayCatalog = {
 /** A display vocabulary. Stable IDs, raw source text and saved history are never rewritten. */
 export async function createTerminology() {
   const file = fileURLToPath(
-    new URL("../../../knowledge-base/data/terminology.json", import.meta.url),
+    new URL("../../../../knowledge-base/data/terminology.json", import.meta.url),
   );
   const data = JSON.parse(await readFile(file, "utf8")) as {
     source: { title: string; url: string };

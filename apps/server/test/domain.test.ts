@@ -1,14 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import {
-  calculateStandard,
-  detectImage,
-  hashPassword,
-  verifyPassword,
-  characterPatchSchema,
-  makeCharacter,
-} from "../src/domain.js";
+import { calculateStandard, characterPatchSchema, makeCharacter } from "../src/ta/domain.js";
+import { hashPassword, verifyPassword } from "../src/platform/accounts.js";
+import { detectImage } from "../src/platform/media.js";
 
 const source = JSON.parse(
   await readFile(

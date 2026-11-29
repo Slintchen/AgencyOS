@@ -1,14 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "./domain.js";
 import { ApiError } from "./domain.js";
-import { isPlatformGm } from "./platform/accounts.js";
+import { isPlatformGm } from "../platform/accounts.js";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { pinyin } from "pinyin-pro";
 import { z } from "zod";
 
-const rootFile = (path: string) => fileURLToPath(new URL("../../../" + path, import.meta.url));
+const rootFile = (path: string) => fileURLToPath(new URL("../../../../" + path, import.meta.url));
 const sha = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const normalize = (value: string) =>
   value

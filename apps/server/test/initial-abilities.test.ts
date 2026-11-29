@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { createInitialAbilities } from "../src/initial-abilities.js";
-import { createTerminology } from "../src/terminology.js";
+import { createInitialAbilities } from "../src/ta/initial-abilities.js";
+import { createTerminology } from "../src/ta/terminology.js";
 
 test("27 项初始能力的完整正文、答案格数与来源边界", async () => {
   const source = await createInitialAbilities();

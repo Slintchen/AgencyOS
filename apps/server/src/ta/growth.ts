@@ -1,8 +1,8 @@
-import { triangleRequestSchemas } from "./triangle-request-schemas.js";
+import { triangleRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { z } from "zod";
-import { isPlatformGm } from "./platform/accounts.js";
+import { isPlatformGm } from "../platform/accounts.js";
 import {
   ApiError,
   publicCharacter,

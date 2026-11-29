@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { publicDoc } from "./platform/documents.js";
-import type { DiceRollDoc } from "./platform/dice/index.js";
+import { publicDoc } from "../platform/documents.js";
+import type { DiceRollDoc } from "../platform/dice/index.js";
 
 // Platform infrastructure used to live in this file. It moved to platform/; these re-exports
 // keep existing imports working until the module SDK replaces them.
-export { ApiError } from "./platform/errors.js";
-export { detectImage } from "./platform/media.js";
-export { publicDoc } from "./platform/documents.js";
+export { ApiError } from "../platform/errors.js";
+export { detectImage } from "../platform/media.js";
+export { publicDoc } from "../platform/documents.js";
 export {
   type Role,
   type UserDoc,
@@ -18,7 +18,7 @@ export {
   hashPassword,
   verifyPassword,
   tokenHash,
-} from "./platform/accounts.js";
+} from "../platform/accounts.js";
 
 export const qualityIds = [
   "attentiveness",

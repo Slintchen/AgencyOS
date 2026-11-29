@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { publicCharacter, type AuthUser, type CharacterDoc } from "./domain.js";
-import { isPlatformGm } from "./platform/accounts.js";
+import { isPlatformGm } from "../platform/accounts.js";
 
 type ArcEntry = { id: string; zh: string };
 type CharacterCatalog = { anomalies: ArcEntry[]; realities: ArcEntry[]; competencies: ArcEntry[] };

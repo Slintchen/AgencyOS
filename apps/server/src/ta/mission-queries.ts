@@ -1,6 +1,6 @@
 import type { Db, Document, Filter } from "mongodb";
 import type { AuthUser, MissionDoc, ReportDoc } from "./domain.js";
-import { isPlatformGm } from "./platform/accounts.js";
+import { isPlatformGm } from "../platform/accounts.js";
 
 const count = (condition: unknown) => ({ $sum: { $cond: [condition, 1, 0] } });
 const and = (...conditions: unknown[]) => ({ $and: conditions });

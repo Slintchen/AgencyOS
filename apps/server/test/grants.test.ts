@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import type { ArchiveData, ArchiveRecord } from "../src/archives.js";
-import { hashPassword, type UserDoc } from "../src/domain.js";
+import type { ArchiveData, ArchiveRecord } from "../src/ta/archives.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 import { statKeys } from "../src/coc7/rules.js";
 
 const password = "Host-grant-test-5813!";

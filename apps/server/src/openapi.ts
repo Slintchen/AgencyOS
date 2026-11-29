@@ -16,7 +16,7 @@ import {
   qualityIds,
   adjustRollSchema,
   rollSchema,
-} from "./domain.js";
+} from "./ta/domain.js";
 import { portraitMaxBytes } from "./coc7/portrait.js";
 import { bundledModules } from "./modules.js";
 import { offlineModules } from "./offline.js";

@@ -5,16 +5,16 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { z } from "zod";
-import type { createAnnouncementQueries } from "./announcements.js";
+import type { createAnnouncementQueries } from "../announcements.js";
 import { registerArchives, type ArchiveData } from "./archives.js";
 import { createCharacterQueries } from "./character-queries.js";
 import { registerDashboard } from "./dashboard.js";
 import { registerGrowth, rewardGrowth } from "./growth.js";
 import { createInitialAbilities } from "./initial-abilities.js";
-import type { createMailQueries } from "./mail.js";
+import type { createMailQueries } from "../mail.js";
 import { createMissionQueries } from "./mission-queries.js";
 import { createRuleDocuments } from "./rule-documents.js";
-import { triangleRequestSchemas } from "./triangle-request-schemas.js";
+import { triangleRequestSchemas } from "./request-schemas.js";
 import {
   ApiError,
   type AuthUser,
@@ -36,10 +36,10 @@ import {
   type PendingRollAdjustment,
   detectImage,
 } from "./domain.js";
-import { isPlatformGm } from "./platform/accounts.js";
-import type { TableAccess, TableProjection, TableStatus } from "./platform/tables.js";
-import type { ModuleContext } from "./sdk/index.js";
-import type { GrantService } from "./platform/grants.js";
+import { isPlatformGm } from "../platform/accounts.js";
+import type { TableAccess, TableProjection, TableStatus } from "../platform/tables.js";
+import type { ModuleContext } from "../sdk/index.js";
+import type { GrantService } from "../platform/grants.js";
 
 type MediaDoc = {
   _id: string;
@@ -107,7 +107,7 @@ export async function registerTriangle(
   });
   const syncTable = (m: MissionDoc) => tables.sync(projection(m));
   const accessTo = (user: AuthUser, m: MissionDoc) => tables.access(user, projection(m));
-  // Whether the mode of open hosting applies is declared in the manifest (triangle-module.ts).
+  // Whether the mode of open hosting applies is declared in the manifest (module.ts).
   tables.registerModule({
     async load(id) {
       const mission = await missions.findOne({ _id: id });

@@ -13,7 +13,7 @@ import {
   type Schema,
 } from "./sdk/schema.js";
 import { z } from "zod";
-import { characterPatchSchema, reportSchema, qualityIds } from "./domain.js";
+import { characterPatchSchema, reportSchema, qualityIds } from "./ta/domain.js";
 import { profileSchema, statsSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
 import { npcInput } from "./coc7/npc.js";
 const importFieldKeys = [
@@ -32,7 +32,7 @@ const importFieldKeys = [
   "san",
   "occupationId",
 ];
-import { createInitialAbilities } from "./initial-abilities.js";
+import { createInitialAbilities } from "./ta/initial-abilities.js";
 const map = (s: Schema): Schema => ({ type: "object", additionalProperties: s });
 const json = (s: z.ZodType): Schema => z.toJSONSchema(s, { io: "output", unrepresentable: "any" });
 // Older stored NPCs and import previews may omit these newly introduced defaults.

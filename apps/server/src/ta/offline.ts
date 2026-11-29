@@ -1,6 +1,6 @@
 // Fields of a Triangle Agency card that an offline snapshot carries. Reviewed on their own, apart
 // from the online views and response schemas.
-import { dictionary, fields, project, type Fields } from "./sdk/index.js";
+import { dictionary, fields, project, type Fields } from "../sdk/index.js";
 
 const taCard: Fields = {
   ...fields(

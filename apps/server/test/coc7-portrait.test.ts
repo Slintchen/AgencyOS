@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Binary, Collection } from "mongodb";
 import { buildApp } from "../src/app.js";
-import { hashPassword, type UserDoc } from "../src/domain.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 import { statKeys } from "../src/coc7/rules.js";
 
 const png = Buffer.concat([

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { calculateStandard, hashPassword, type UserDoc } from "../src/domain.js";
+import { calculateStandard } from "../src/ta/domain.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 
 test("异常能力掷骰：本人能力、绑定素质、必填用途、快照与导出", { timeout: 60000 }, async () => {
   const dbName = "triangle_ability_rolls_" + randomUUID().replaceAll("-", "");

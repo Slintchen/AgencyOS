@@ -683,8 +683,8 @@ test("服务端启动时不加载契约生成器、响应结构或任何规则�
   for (const file of [
     "openapi.ts",
     "response-schemas.ts",
-    "initial-abilities.ts",
-    "triangle.ts",
+    "ta/initial-abilities.ts",
+    "ta/api.ts",
     "coc7/api.ts",
     "coc7/rules.ts",
   ])

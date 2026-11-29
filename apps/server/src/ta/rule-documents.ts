@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ApiError, type AuthUser, type CharacterDoc } from "./domain.js";
-import { isPlatformGm } from "./platform/accounts.js";
+import { isPlatformGm } from "../platform/accounts.js";
 import { loadYuqueArchiveData, type ArchiveSourceInfo } from "./archives.js";
 
 type Track = "competency" | "reality" | "anomaly";
@@ -32,7 +32,7 @@ const trackNames: Record<Track, string> = {
   anomaly: "异常共鸣",
 };
 const rootFile = (relative: string) =>
-  fileURLToPath(new URL("../../../" + relative, import.meta.url));
+  fileURLToPath(new URL("../../../../" + relative, import.meta.url));
 const codeSchema = z.string().regex(/^[A-Z]\d{1,2}$/);
 export function peekPenalty(count: number) {
   const demerits = count >= 3 ? 2 ** (count - 3) : 0;

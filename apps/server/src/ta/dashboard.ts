@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import type { createAnnouncementQueries } from "./announcements.js";
+import type { createAnnouncementQueries } from "../announcements.js";
 import type { createCharacterQueries } from "./character-queries.js";
 import type { AuthUser } from "./domain.js";
-import type { createMailQueries } from "./mail.js";
+import type { createMailQueries } from "../mail.js";
 import type { createMissionQueries } from "./mission-queries.js";
 
 type DashboardQueries = {

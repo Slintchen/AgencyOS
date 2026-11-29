@@ -1,12 +1,12 @@
 // The Triangle Agency (《三角机构》) rules module as the platform sees it. Its code is loaded
 // only when the module starts.
 import type { ArchiveData } from "./archives.js";
-import { isPlatformGm } from "./platform/accounts.js";
-import { defineModule } from "./sdk/index.js";
-import type { registerTriangle } from "./triangle.js";
-import { offlineTaCard } from "./triangle-offline.js";
+import { isPlatformGm } from "../platform/accounts.js";
+import { defineModule } from "../sdk/index.js";
+import type { registerTriangle } from "./api.js";
+import { offlineTaCard } from "./offline.js";
 
-declare module "./app.js" {
+declare module "../app.js" {
   interface AppOptions {
     /** Triangle Agency's archive records. Tests supply fixtures; defaults to the bundled archive. */
     archiveData?: ArchiveData;
@@ -39,10 +39,10 @@ export const triangleModule = defineModule<Triangle>({
   // The rules have no free rolls; every roll is a rules check the module makes.
   dice: { freeRolls: false },
   contract: async () => ({
-    requestSchemas: (await import("./triangle-request-schemas.js")).triangleRequestSchemas,
+    requestSchemas: (await import("./request-schemas.js")).triangleRequestSchemas,
   }),
   async register(ctx) {
-    const { registerTriangle } = await import("./triangle.js");
+    const { registerTriangle } = await import("./api.js");
     return registerTriangle(ctx.app, ctx.db, ctx.io, {
       dice: ctx.dice,
       tables: ctx.tables,

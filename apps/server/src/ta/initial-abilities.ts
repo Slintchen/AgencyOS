@@ -25,7 +25,7 @@ type Ability = {
   template?: AbilityTemplate;
 };
 type Anomaly = { id: string; sources: string[]; abilities: Ability[] };
-const root = (path: string) => fileURLToPath(new URL("../../../" + path, import.meta.url));
+const root = (path: string) => fileURLToPath(new URL("../../../../" + path, import.meta.url));
 const plain = (text: string) => text.replace(/\*\*|`/g, "").trim();
 const english = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");
 

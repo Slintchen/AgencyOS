@@ -64,13 +64,14 @@ test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t
 
 test("ctx.storage：平台与三角机构用到的每个集合都在保留名单里", async () => {
   // Every collection the platform (src/platform/ and the files directly in src/) and Triangle
-  // Agency (files directly in src/, older than the SDK) name. A module on the SDK lives in its own
-  // folder and is not scanned: its collections are its own, and listing them would lock it out.
+  // Agency (src/ta/, older than the SDK) name. A module on the SDK lives in its own folder and is
+  // not scanned: its collections are its own, and listing them would lock it out.
   const src = fileURLToPath(new URL("../src/", import.meta.url));
   const named = new Set<string>();
   for (const [folder, recursive] of [
     [src, false],
     [join(src, "platform"), true],
+    [join(src, "ta"), true],
   ] as const)
     for (const entry of await readdir(folder, { recursive, withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import type { ArchiveData, ArchiveRecord } from "../src/archives.js";
-import { hashPassword, type UserDoc } from "../src/domain.js";
+import type { ArchiveData, ArchiveRecord } from "../src/ta/archives.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 
 test("档案：权限前置、本人代码授权、模糊检索与分页计数", { timeout: 60000 }, async () => {
   const make = (
