@@ -8,7 +8,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
   version: "1.7.0",
-  sdk: "0.1.1",
+  sdk: "0.2.0",
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",
   capabilities: [
@@ -38,7 +38,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
       import("./api.js"),
       import("./queries.js"),
     ]);
-    // Everything CoC7 keeps is in its own collections (`ctx.storage`); it never takes `ctx.db`.
+    // Everything CoC7 keeps is in its own collections (`ctx.storage`).
     const queries = createCoc7Queries(ctx.storage);
     await registerCoc7(ctx, queries);
     return queries;

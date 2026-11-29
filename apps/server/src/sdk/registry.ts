@@ -46,8 +46,12 @@ export const ownsPath = (module: AnyModule, path: string) =>
 /**
  * The modules this server runs, in order. Refuses a list that would make two modules, or a
  * module and the platform, answer the same routes, so a bad list stops the server at startup.
+ * `bundled` are the modules shipped with the server: only they may declare `legacy`.
  */
-export function createModuleRegistry(manifests: readonly AnyModule[]) {
+export function createModuleRegistry(
+  manifests: readonly AnyModule[],
+  { bundled = [] }: { bundled?: readonly AnyModule[] } = {},
+) {
   const ids = new Set<string>();
   const prefixes: { prefix: string; module: AnyModule }[] = [];
   const capabilities = new Set<string>();
@@ -55,6 +59,8 @@ export function createModuleRegistry(manifests: readonly AnyModule[]) {
     if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(m.id)) throw new Error(`Invalid module id ${m.id}`);
     if (ids.has(m.id)) throw new Error(`Module ${m.id} is registered twice`);
     ids.add(m.id);
+    if (m.legacy && !bundled.includes(m))
+      throw new Error(`Module ${m.id} declares legacy names; only a bundled module may`);
     if (!supported(m.sdk))
       throw new Error(`Module ${m.id} needs SDK ${m.sdk}; this server has ${sdkVersion}`);
     version(m.version);

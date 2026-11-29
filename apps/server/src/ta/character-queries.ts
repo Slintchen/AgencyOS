@@ -1,12 +1,11 @@
-import type { Db } from "mongodb";
-import { publicCharacter, type AuthUser, type CharacterDoc } from "./domain.js";
-import { isPlatformGm } from "../platform/accounts.js";
+import { isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { publicCharacter, type CharacterDoc } from "./domain.js";
 
 type ArcEntry = { id: string; zh: string };
 type CharacterCatalog = { anomalies: ArcEntry[]; realities: ArcEntry[]; competencies: ArcEntry[] };
 
-export function createCharacterQueries(db: Db, catalog: CharacterCatalog) {
-  const characters = db.collection<CharacterDoc>("characters");
+export function createCharacterQueries(storage: ModuleStorage, catalog: CharacterCatalog) {
+  const characters = storage.collection<CharacterDoc>("characters");
   return {
     // The caller's own card; null for a platform GM who keeps none.
     async forDashboard(user: AuthUser) {

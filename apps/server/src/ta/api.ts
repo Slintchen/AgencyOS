@@ -1,31 +1,34 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
-import { GridFSBucket, type Db, type ObjectId } from "mongodb";
-import type { Server } from "socket.io";
+import type { FastifyRequest } from "fastify";
+import type { ObjectId } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { z } from "zod";
-import type { createAnnouncementQueries } from "../announcements.js";
-import { registerArchives, type ArchiveData } from "./archives.js";
+import {
+  ApiError,
+  detectImage,
+  isPlatformGm,
+  publicDoc,
+  type AuthUser,
+  type ModuleContext,
+  type TableAccess,
+  type TableProjection,
+  type TableStatus,
+} from "../sdk/index.js";
+import { registerArchives } from "./archives.js";
 import { createCharacterQueries } from "./character-queries.js";
 import { registerDashboard } from "./dashboard.js";
 import { registerGrowth, rewardGrowth } from "./growth.js";
 import { createInitialAbilities } from "./initial-abilities.js";
-import type { createMailQueries } from "../mail.js";
 import { createMissionQueries } from "./mission-queries.js";
 import { createRuleDocuments } from "./rule-documents.js";
 import { triangleRequestSchemas } from "./request-schemas.js";
 import {
-  ApiError,
-  type AuthUser,
-  type UserDoc,
   type MissionDoc,
   type CharacterDoc,
   type MessageDoc,
   type ReportDoc,
   makeCharacter,
-  publicUser,
-  publicDoc,
   publicCharacter,
   characterPatchSchema,
   qualityIds,
@@ -34,12 +37,7 @@ import {
   calculateStandard,
   type RollRecord,
   type PendingRollAdjustment,
-  detectImage,
 } from "./domain.js";
-import { isPlatformGm } from "../platform/accounts.js";
-import type { TableAccess, TableProjection, TableStatus } from "../platform/tables.js";
-import type { ModuleContext } from "../sdk/index.js";
-import type { GrantService } from "../platform/grants.js";
 
 type MediaDoc = {
   _id: string;
@@ -51,35 +49,39 @@ type MediaDoc = {
   size: number;
   createdAt: Date;
 };
-type TriangleOptions = {
-  dice: ModuleContext["dice"];
-  tables: ModuleContext["tables"];
-  grants: GrantService;
-  archiveData?: ArchiveData;
-  mail: ReturnType<typeof createMailQueries>;
-  announcement: ReturnType<typeof createAnnouncementQueries>;
-};
+/**
+ * What Triangle Agency takes from its context. Its data is in its own (legacy) collections,
+ * through `storage`; it never reaches the database or Socket.IO server itself.
+ */
+export type TaContext = Pick<
+  ModuleContext,
+  | "app"
+  | "storage"
+  | "options"
+  | "dice"
+  | "tables"
+  | "grants"
+  | "accounts"
+  | "realtime"
+  | "mail"
+  | "announcements"
+>;
 
-export async function registerTriangle(
-  app: FastifyInstance,
-  db: Db,
-  io: Server,
-  options: TriangleOptions,
-) {
+export async function registerTriangle(ctx: TaContext) {
+  const { app, storage, tables, grants, accounts, realtime } = ctx;
   const initialAbilities = await createInitialAbilities();
-  const demoUnlimitedQaEmail = db.databaseName.startsWith("triangle_dice_play_")
+  const demoUnlimitedQaEmail = storage.databaseName.startsWith("triangle_dice_play_")
     ? process.env.DEMO_UNLIMITED_QA_EMAIL?.trim().toLowerCase()
     : undefined;
   const hasUnlimitedQa = (user: AuthUser) =>
     user.role === "player" && user.email === demoUnlimitedQaEmail;
-  const users = db.collection<UserDoc>("users");
-  const characters = db.collection<CharacterDoc>("characters");
-  const missions = db.collection<MissionDoc>("missions");
-  const messages = db.collection<MessageDoc>("messages");
-  const media = db.collection<MediaDoc>("media");
-  const bucket = new GridFSBucket(db, { bucketName: "images" });
-  const ruleDocuments = await createRuleDocuments(db);
-  const { tables, grants } = options;
+  const characters = storage.collection<CharacterDoc>("characters");
+  const missions = storage.collection<MissionDoc>("missions");
+  const messages = storage.collection<MessageDoc>("messages");
+  const media = storage.collection<MediaDoc>("media");
+  const auditLogs = storage.collection("auditLogs");
+  const bucket = storage.bucket("images");
+  const ruleDocuments = await createRuleDocuments(storage);
   // Each mission is a platform table with the same id. Its GM (总经理) is its host: whoever
   // started it, or the grantee a "host this table" grant moved it to. Other platform GMs observe.
   const tableStatus: Record<MissionDoc["status"], TableStatus> = {
@@ -136,7 +138,7 @@ export async function registerTriangle(
     },
   });
   // Standard rolls are rules checks made here on the server; the rules allow no free rolls.
-  const dice = options.dice.registerModule({
+  const dice = ctx.dice.registerModule({
     async table(tableId, user) {
       const mission = await missions.findOne(
         { _id: tableId },
@@ -213,9 +215,7 @@ export async function registerTriangle(
   // never played in it. A submitted settlement also shows to every platform GM, who approve it.
   async function missionView(mission: MissionDoc, user?: AuthUser, known?: TableAccess) {
     const access = known ?? (user ? await accessTo(user, mission) : undefined);
-    const participants = await users
-      .find({ _id: { $in: mission.participantIds } }, { projection: { _id: 1, displayName: 1 } })
-      .toArray();
+    const participants = await accounts.find(mission.participantIds);
     const {
       gmNotes,
       settlementPlan,
@@ -261,7 +261,7 @@ export async function registerTriangle(
       hostIds: hostsOf(mission),
       ...privateFields,
       ...reviewFields,
-      participants: participants.map((p) => ({ id: p._id, displayName: p.displayName })),
+      participants: participants.map((p) => ({ id: p.id, displayName: p.displayName })),
       ...(mission.status === "completed" && settlementPlan
         ? {
             settlement: {
@@ -275,7 +275,7 @@ export async function registerTriangle(
     };
   }
   async function emitMission(mission: MissionDoc) {
-    io.emit("mission:updated", await missionView(mission));
+    realtime.broadcast("mission:updated", await missionView(mission));
   }
   async function chargeRollQa(pending: PendingRollAdjustment) {
     const charged = `roll-qa:${pending.id}:charged`;
@@ -346,7 +346,7 @@ export async function registerTriangle(
       { returnDocument: "after" },
     );
     if (mission) {
-      io.to(`room:${missionId}`).emit("message:updated", publicMessage(message));
+      realtime.toRoom(missionId, "message:updated", publicMessage(message));
       await emitMission(mission);
     }
     return message;
@@ -370,7 +370,7 @@ export async function registerTriangle(
   async function addMessage(message: MessageDoc) {
     await messages.insertOne(message);
     const result = publicMessage(message);
-    io.to(`room:${message.roomId}`).emit("message:created", result);
+    realtime.toRoom(message.roomId, "message:created", result);
     return result;
   }
   async function systemMessage(roomId: string, text: string, id: string = randomUUID()) {
@@ -384,19 +384,18 @@ export async function registerTriangle(
       createdAt: new Date(),
     };
     const result = await messages.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
-    if (result.upsertedCount) io.to(`room:${roomId}`).emit("message:created", publicMessage(doc));
+    if (result.upsertedCount) realtime.toRoom(roomId, "message:created", publicMessage(doc));
   }
 
   app.get("/api/v1/catalog", async () => ({ data: initialAbilities.catalog }));
-  const characterQueries = createCharacterQueries(db, initialAbilities.catalog);
-  const missionQueries = createMissionQueries(db);
+  const characterQueries = createCharacterQueries(storage, initialAbilities.catalog);
+  const missionQueries = createMissionQueries(storage);
   registerDashboard(app, {
     character: characterQueries,
     mission: missionQueries,
-    mail: options.mail,
-    announcement: options.announcement,
-    employeeCount: (user) =>
-      isPlatformGm(user) ? users.countDocuments({ role: "player" }) : Promise.resolve(0),
+    mail: ctx.mail,
+    announcement: ctx.announcements,
+    employeeCount: (user) => (isPlatformGm(user) ? accounts.countPlayers() : Promise.resolve(0)),
   });
   const findCard = (user: Pick<AuthUser, "id">) => characters.findOne({ ownerId: user.id });
   await ruleDocuments.registerRoutes(app, ensureCard, findCard);
@@ -410,9 +409,9 @@ export async function registerTriangle(
       },
       canReadGmMaterial: (user) => grants.canReadGmMaterial(user, "ta"),
     },
-    options.archiveData,
+    ctx.options.archiveData,
   );
-  await registerGrowth(app, db, ensureCard, ruleDocuments.nextCodes);
+  await registerGrowth(app, storage, ensureCard, ruleDocuments.nextCodes);
 
   // Every player has one card; a platform GM gets theirs the first time they ask for it.
   app.get("/api/v1/characters/me", async (req) => {
@@ -491,7 +490,7 @@ export async function registerTriangle(
     );
     if (!updated)
       throw new ApiError(409, "VERSION_CONFLICT", "档案已被其他操作更新，请刷新后重试。");
-    await db.collection("auditLogs").insertOne({
+    await auditLogs.insertOne({
       actorId: req.user.id,
       action: "character.update",
       targetId: id,
@@ -526,7 +525,7 @@ export async function registerTriangle(
         return { data: { operationId, character: publicCharacter(current), alreadyApplied: true } };
       throw new ApiError(409, "INSUFFICIENT_QA", "该素质没有足够的 QA。");
     }
-    await db.collection("auditLogs").insertOne({
+    await auditLogs.insertOne({
       actorId: req.user.id,
       action: "qa.spend",
       targetId: card._id,
@@ -679,7 +678,7 @@ export async function registerTriangle(
       if (mission.status !== "active")
         throw new ApiError(409, "CANNOT_START", "请至少招募一名特工，且任务必须处于待开始状态。");
     }
-    await db
+    await storage
       .collection("rooms")
       .updateOne(
         { _id: mission._id as any },
@@ -816,9 +815,9 @@ export async function registerTriangle(
       )
         throw new ApiError(400, "INVALID_AWARDS", "奖励调整必须对应本次任务的不同参与特工。");
       for (const extra of body.additionalAwards) {
-        const user = await users.findOne({ _id: extra.playerId });
+        const user = await accounts.get(extra.playerId);
         if (!user) throw new ApiError(409, "PARTICIPANT_MISSING", "参与者档案缺失。");
-        rewardGrowth(await ensureCard(publicUser(user)), extra.growth, req.user.id, mission._id);
+        rewardGrowth(await ensureCard(user), extra.growth, req.user.id, mission._id);
       }
       const reportBonus = { exemplary: 6, complete: 3, incomplete: 0 }[body.reportQuality];
       const plan: NonNullable<MissionDoc["settlementPlan"]> = {
@@ -895,7 +894,7 @@ export async function registerTriangle(
       if (mission.status === "completed") return { data: await missionView(mission, req.user) };
       if (mission.settlementPlan?.approval?.status !== "approved") throw notPending();
       if (approved)
-        await db.collection("auditLogs").insertOne({
+        await auditLogs.insertOne({
           actorId: req.user.id,
           action: "settlement.approve",
           targetId: mission._id,
@@ -933,7 +932,7 @@ export async function registerTriangle(
       await getMission(params(req).id);
       throw new ApiError(409, "SETTLEMENT_NOT_PENDING", "这个任务没有等待确认的结算。");
     }
-    await db.collection("auditLogs").insertOne({
+    await auditLogs.insertOne({
       actorId: req.user.id,
       action: "settlement.reject",
       targetId: updated._id,
@@ -946,9 +945,9 @@ export async function registerTriangle(
   // a crash resumes without paying twice. `actorId` is recorded as the one who awarded growth.
   async function applySettlement(mission: MissionDoc, actorId: string) {
     for (const award of mission.settlementPlan!.awards) {
-      const user = await users.findOne({ _id: award.playerId });
+      const user = await accounts.get(award.playerId);
       if (!user) throw new ApiError(409, "PARTICIPANT_MISSING", "参与者档案缺失，请联系管理员。");
-      await ensureCard(publicUser(user));
+      await ensureCard(user);
       for (let attempt = 0; ; attempt++) {
         const card = (await characters.findOne({ ownerId: award.playerId }))!;
         if (card.settledMissionIds.includes(mission._id)) break;
@@ -1331,9 +1330,9 @@ export async function registerTriangle(
     let ownerId = req.user.id;
     if (query.ownerId && query.ownerId !== req.user.id) {
       platformGm(req);
-      const owner = await users.findOne({ _id: query.ownerId });
+      const owner = await accounts.get(query.ownerId);
       if (!owner) throw new ApiError(404, "PLAYER_NOT_FOUND", "未找到特工。");
-      ownerId = owner._id;
+      ownerId = owner.id;
     }
     if (query.purpose === "chat") {
       if (!query.roomId) throw new ApiError(400, "ROOM_REQUIRED", "图片需要关联外勤界面。");
@@ -1391,22 +1390,9 @@ export async function registerTriangle(
   });
 
   // A session created during a rules outage still gets its one card when TA recovers.
-  const missingCards = users.aggregate<Pick<UserDoc, "_id" | "displayName">>([
-    { $match: { role: "player" } },
-    {
-      $lookup: {
-        from: characters.collectionName,
-        localField: "_id",
-        foreignField: "ownerId",
-        pipeline: [{ $project: { _id: 1 } }, { $limit: 1 }],
-        as: "cards",
-      },
-    },
-    { $match: { "cards.0": { $exists: false } } },
-    { $project: { _id: 1, displayName: 1 } },
-  ]);
-  for await (const user of missingCards)
-    await ensureCard({ id: user._id, displayName: user.displayName });
+  const owners = new Set<string>(await characters.distinct("ownerId"));
+  for await (const player of accounts.players())
+    if (!owners.has(player.id)) await ensureCard(player);
 
   return {
     ensureCard,

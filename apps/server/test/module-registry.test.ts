@@ -63,7 +63,7 @@ function sampleModule(options: SampleOptions = {}) {
     id: "sample",
     name: "样例模块",
     version: "0.1.0",
-    sdk: "0.1.0",
+    sdk: "0.2.0",
     routePrefixes: ["/sample"],
     capabilities: ["sample.v1"],
     tables: { openHosting: true },
@@ -323,8 +323,10 @@ function compileAll(contract: any) {
 
 test("模块注册表拒绝冲突或不兼容的清单", () => {
   const sample = sampleModule();
+  const registry = (modules: readonly AnyModule[]) =>
+    createModuleRegistry(modules, { bundled: bundledModules });
   assert.deepEqual(
-    createModuleRegistry([...bundledModules, sample]).modules.map((m) => m.id),
+    registry([...bundledModules, sample]).modules.map((m) => m.id),
     ["ta", "coc7", "sample"],
   );
   const refused: [Partial<AnyModule>, RegExp][] = [
@@ -336,10 +338,15 @@ test("模块注册表拒绝冲突或不兼容的清单", () => {
     [{ routePrefixes: [] }, /no route prefix/],
     [{ capabilities: ["dice.v1", "coc7"] }, /Capability coc7 is declared twice/],
     [{ sdk: "1.0.0" }, /needs SDK 1\.0\.0/],
-    [{ sdk: "0.2.0" }, /needs SDK 0\.2\.0/],
+    [{ sdk: "0.3.0" }, /needs SDK 0\.3\.0/],
+    [{ sdk: "0.1.1" }, /needs SDK 0\.1\.1/],
+    // Legacy names are for the bundled modules older than the SDK only.
+    [{ legacy: { collections: ["sampleCards"] } }, /only a bundled module may/],
   ];
   for (const [change, error] of refused)
-    assert.throws(() => createModuleRegistry([...bundledModules, { ...sample, ...change }]), error);
+    assert.throws(() => registry([...bundledModules, { ...sample, ...change }]), error);
+  // Without the bundled list nobody may declare them, Triangle Agency included.
+  assert.throws(() => createModuleRegistry(bundledModules), /ta declares legacy names/);
 });
 
 test("契约按实际运行的模块生成：样例模块只靠清单加入，缺席的内置模块不再公布", async () => {

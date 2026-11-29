@@ -1,7 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { AuthUser } from "./domain.js";
-import { ApiError } from "./domain.js";
-import { isPlatformGm } from "../platform/accounts.js";
+import { ApiError, isPlatformGm, type AuthUser } from "../sdk/index.js";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";

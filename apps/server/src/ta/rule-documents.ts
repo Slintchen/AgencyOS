@@ -1,11 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { ApiError, type AuthUser, type CharacterDoc } from "./domain.js";
-import { isPlatformGm } from "../platform/accounts.js";
+import { ApiError, isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import type { CharacterDoc } from "./domain.js";
 import { loadYuqueArchiveData, type ArchiveSourceInfo } from "./archives.js";
 
 type Track = "competency" | "reality" | "anomaly";
@@ -52,7 +51,7 @@ export function peekPenalty(count: number) {
   return { count, commendations, demerits, message };
 }
 
-export async function createRuleDocuments(db: Db) {
+export async function createRuleDocuments(storage: ModuleStorage) {
   // Development sources stay on the server. Neither the index nor the complete book is a public asset.
   const [indexText, manifestText, rulesText, book] = await Promise.all([
     readFile(rootFile("knowledge-base/data/source-index.json"), "utf8"),
@@ -120,7 +119,7 @@ export async function createRuleDocuments(db: Db) {
       sections: [{ sourceId: doc.id, printedPages: null, markdown: doc.markdown }],
     });
   }
-  const collection = db.collection<RuleDocument>("ruleDocuments");
+  const collection = storage.collection<RuleDocument>("ruleDocuments");
   await collection.bulkWrite(
     [...imported.values()].map((doc) => ({
       replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true },
@@ -210,7 +209,7 @@ export async function createRuleDocuments(db: Db) {
     app.get("/api/v1/gm/characters/:id/documents", async (req) => {
       if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "需要总经理权限。");
       const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-      const card = await db.collection<CharacterDoc>("characters").findOne({ _id: id });
+      const card = await storage.collection<CharacterDoc>("characters").findOne({ _id: id });
       if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
       return { data: accessView(card, true) };
     });
@@ -266,7 +265,7 @@ export async function createRuleDocuments(db: Db) {
             "PENALTY_LIMIT",
             "累计处分已超出可精确记录的范围，请联系总经理。",
           );
-        const saved = await db.collection<CharacterDoc>("characters").updateOne(
+        const saved = await storage.collection<CharacterDoc>("characters").updateOne(
           { _id: card._id, version: card.version },
           {
             $set: { peekCount: penalty.count, updatedAt: new Date() },

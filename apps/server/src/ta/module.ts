@@ -1,13 +1,12 @@
 // The Triangle Agency (《三角机构》) rules module as the platform sees it. Its code is loaded
 // only when the module starts.
-import type { ArchiveData } from "./archives.js";
-import { isPlatformGm } from "../platform/accounts.js";
-import { defineModule } from "../sdk/index.js";
+import { defineModule, isPlatformGm } from "../sdk/index.js";
 import type { registerTriangle } from "./api.js";
+import type { ArchiveData } from "./archives.js";
 import { offlineTaCard } from "./offline.js";
 
-declare module "../app.js" {
-  interface AppOptions {
+declare module "../sdk/index.js" {
+  interface ModuleOptions {
     /** Triangle Agency's archive records. Tests supply fixtures; defaults to the bundled archive. */
     archiveData?: ArchiveData;
   }
@@ -19,7 +18,7 @@ export const triangleModule = defineModule<Triangle>({
   id: "ta",
   name: "三角机构",
   version: "1.7.0",
-  sdk: "0.1.0",
+  sdk: "0.2.0",
   // These routes predate the `/{id}` rule and keep their unprefixed paths.
   routePrefixes: [
     "/catalog",
@@ -38,19 +37,28 @@ export const triangleModule = defineModule<Triangle>({
   tables: { openHosting: false },
   // The rules have no free rolls; every roll is a rules check the module makes.
   dice: { freeRolls: false },
+  legacy: {
+    // Deployed before the `{id}Name` rule; renaming them would need a migration of that data.
+    // `images` is the GridFS bucket of portraits and room images.
+    collections: [
+      "characters",
+      "missions",
+      "rooms",
+      "messages",
+      "media",
+      "auditLogs",
+      "ruleDocuments",
+      "images.files",
+      "images.chunks",
+    ],
+  },
   contract: async () => ({
     requestSchemas: (await import("./request-schemas.js")).triangleRequestSchemas,
   }),
   async register(ctx) {
     const { registerTriangle } = await import("./api.js");
-    return registerTriangle(ctx.app, ctx.db, ctx.io, {
-      dice: ctx.dice,
-      tables: ctx.tables,
-      grants: ctx.grants,
-      archiveData: ctx.options.archiveData,
-      mail: ctx.mail,
-      announcement: ctx.announcements,
-    });
+    // Everything TA keeps is in its own (legacy) collections, through `ctx.storage`.
+    return registerTriangle(ctx);
   },
   async offline(ta, user) {
     const cards = (await ta.characterQueries.offlineCards(user)).map(offlineTaCard);

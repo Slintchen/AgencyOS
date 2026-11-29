@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
-import { ApiError, type QualityId } from "./domain.js";
+import { ApiError } from "../sdk/index.js";
+import type { QualityId } from "./domain.js";
 import { createTerminology } from "./terminology.js";
 
 type AbilityTemplate = {
