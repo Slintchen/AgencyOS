@@ -1,8 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
-import { ApiError } from "../platform/errors.js";
-import type { ModuleDice } from "../platform/dice/index.js";
+import { ApiError, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message, Scenario } from "./api.js";
 import { custom } from "./rolls.js";
 import {
@@ -29,11 +27,11 @@ export type PlayAccess = {
   dice: ModuleDice;
 };
 const hash = (body: unknown) => createHash("sha256").update(JSON.stringify(body)).digest("hex");
-export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) {
-  const cards = db.collection<Card>("coc7Characters");
+export async function registerPlay(app: FastifyInstance, storage: ModuleStorage, a: PlayAccess) {
+  const cards = storage.collection<Card>("coc7Characters");
   for (const privateChannel of [false, true]) {
     const prefix = "/api/v1/coc7/scenarios/:id" + (privateChannel ? "/whispers/:peerId" : ""),
-      messages = db.collection<any>(privateChannel ? "coc7Whispers" : "coc7Messages");
+      messages = storage.collection<any>(privateChannel ? "coc7Whispers" : "coc7Messages");
     const messageView = (m: any, s: Scenario) =>
       privateChannel ? publicWhisper(m) : a.messageView(m, s);
     const peerId = (req: FastifyRequest) => (req.params as any).peerId as string;
@@ -202,7 +200,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
       // The roll's own record comes first (a roll message holds its dice until they are
       // recorded), so the spend can always be appended to it, also when recovering at startup.
       await a.dice.settle(messages, m._id);
-      const combats = db.collection<any>("coc7Combats");
+      const combats = storage.collection<any>("coc7Combats");
       let combatSlot: string | undefined;
       if (m.roll.combatId) {
         const combat = await combats.findOne({ _id: m.roll.combatId, scenarioId: m.scenarioId });
@@ -218,7 +216,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
           [`_appliedCocOps.${op.operationId}`]: op.fingerprint,
         });
         if (!combatSlot && charged) {
-          await flushCardMessages(db, charged);
+          await flushCardMessages(storage, charged);
           await recordLuck(m, op);
           await messages.updateOne(
             { _id: m._id, "_luckPending.operationId": op.operationId },
@@ -270,7 +268,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
         if (c._appliedCocOps?.[op.operationId]) {
           if (c._appliedCocOps[op.operationId] !== op.fingerprint)
             throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号冲突。");
-          await flushCardMessages(db, c);
+          await flushCardMessages(storage, c);
           break;
         }
         if (c.resources.luck < op.amount) {
@@ -316,7 +314,7 @@ export async function registerPlay(app: FastifyInstance, db: Db, a: PlayAccess) 
           { returnDocument: "after" },
         );
         if (done) {
-          await flushCardMessages(db, done);
+          await flushCardMessages(storage, done);
           break;
         }
         if (tries === 11) throw new ApiError(409, "COC_STALE", "角色正在更新，请用原编号重试。");

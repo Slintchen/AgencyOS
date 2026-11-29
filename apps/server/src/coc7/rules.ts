@@ -3,7 +3,7 @@ import { z } from "zod";
 import occupations from "./occupations.json" with { type: "json" };
 import skillDefinitions from "./skills.json" with { type: "json" };
 import statDescriptions from "./stat-descriptions.json" with { type: "json" };
-import { ApiError } from "../platform/errors.js";
+import { ApiError } from "../sdk/index.js";
 import { sheetShape, sheetCatalog, equippedWeapons } from "./sheet.js";
 import { occupationTemplate, occupationTemplateVersion, validateOccupation } from "./occupation.js";
 

@@ -1,11 +1,14 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Db } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
-import { detectImage } from "../platform/media.js";
-import type { DiceRollDoc, ModuleDice } from "../platform/dice/index.js";
+import {
+  ApiError,
+  detectImage,
+  type DiceRollDoc,
+  type ModuleDice,
+  type ModuleStorage,
+} from "../sdk/index.js";
 import { statNames, text } from "./rules.js";
 import { npcInput, parseNpcText, type NpcInput } from "./npc.js";
 import { damage, percentile, type CocRollContext } from "./rolls.js";
@@ -22,14 +25,14 @@ type Npc = NpcInput & {
 };
 export async function registerNpcs(
   app: FastifyInstance,
-  db: Db,
+  storage: ModuleStorage,
   dice: ModuleDice,
   /** Who may read the scenario's secrets: its keeper, and platform GMs who never played in it. */
   readsSecrets: (s: any, req: FastifyRequest) => Promise<boolean>,
 ) {
-  const npcs = db.collection<Npc>("coc7Npcs"),
-    scenarios = db.collection<any>("coc7Scenarios"),
-    messages = db.collection<any>("coc7Messages");
+  const npcs = storage.collection<Npc>("coc7Npcs"),
+    scenarios = storage.collection<any>("coc7Scenarios"),
+    messages = storage.collection<any>("coc7Messages");
   await npcs.createIndex({ scenarioId: 1, createdAt: 1 });
   const params = (req: FastifyRequest) => req.params as { id: string; npcId: string };
   async function own(req: FastifyRequest, read = false) {

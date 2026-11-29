@@ -1,12 +1,11 @@
-import type { Db } from "mongodb";
-import { isPlatformGm, type AuthUser } from "../platform/accounts.js";
+import { isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Scenario } from "./api.js";
 import { cardView } from "./character-view.js";
 import { cocCatalog } from "./rules.js";
 
-export function createCoc7Queries(db: Db) {
-  const cards = db.collection<Card>("coc7Characters");
-  const scenarios = db.collection<Scenario>("coc7Scenarios");
+export function createCoc7Queries(storage: ModuleStorage) {
+  const cards = storage.collection<Card>("coc7Characters");
+  const scenarios = storage.collection<Scenario>("coc7Scenarios");
   return {
     catalog: cocCatalog,
     async cardsForViewer(user: AuthUser) {

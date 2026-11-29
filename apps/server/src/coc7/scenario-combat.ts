@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { MongoServerError, type Db } from "mongodb";
+import { MongoServerError } from "mongodb";
+import type { ModuleStorage } from "../sdk/index.js";
 import type { Scenario } from "./api.js";
 import type { CombatState } from "./combat-rules.js";
 
@@ -24,9 +25,9 @@ type StartResult =
 
 const duplicateKey = (error: unknown) => error instanceof MongoServerError && error.code === 11000;
 
-export function createScenarioCombat(db: Db) {
-  const scenarios = db.collection<Scenario>("coc7Scenarios");
-  const combats = db.collection<CombatRecord>("coc7Combats");
+export function createScenarioCombat(storage: ModuleStorage) {
+  const scenarios = storage.collection<Scenario>("coc7Scenarios");
+  const combats = storage.collection<CombatRecord>("coc7Combats");
 
   function matchesAttempt(reservation: CombatStart) {
     return {

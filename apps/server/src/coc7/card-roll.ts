@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
+import { ApiError, type DiceBatch } from "../sdk/index.js";
 import type { Card } from "./api.js";
-import type { DiceBatch } from "../platform/dice/index.js";
 import { cocCatalog, fullSkills, statKeys, text, type Stats } from "./rules.js";
 import { percentile, type CocRollContext } from "./rolls.js";
 

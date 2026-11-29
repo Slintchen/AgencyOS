@@ -1,5 +1,5 @@
 import templates from "./occupation-templates.json" with { type: "json" };
-import { ApiError } from "../platform/errors.js";
+import { ApiError } from "../sdk/index.js";
 import type { Profile } from "./rules.js";
 
 export const occupationTemplateVersion = "coc7-occupations-v1";

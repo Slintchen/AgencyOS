@@ -1,15 +1,12 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError } from "../platform/errors.js";
-import type { ModuleDice } from "../platform/dice/index.js";
+import { ApiError, isPlatformGm, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message } from "./api.js";
 import { fullSkills, derived, text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
 import { dieByDie, type CocRollContext } from "./rolls.js";
-import { isPlatformGm } from "../platform/accounts.js";
 
 export function growthResult(
   value: number,
@@ -24,16 +21,16 @@ export function growthResult(
 }
 export async function registerProgress(
   app: FastifyInstance,
-  db: Db,
+  storage: ModuleStorage,
   cardView: (c: Card) => any,
   dice: ModuleDice,
 ) {
-  const cards = db.collection<Card>("coc7Characters"),
-    scenarios = db.collection<any>("coc7Scenarios");
+  const cards = storage.collection<Card>("coc7Characters"),
+    scenarios = storage.collection<any>("coc7Scenarios");
   // A growth roll is stored on the card (`_pendingDice`) by the update that applies it and is
   // recorded afterwards; replays and restarts finish what an interruption left.
   const flush = async (card: Card) => {
-    await flushCardMessages(db, card);
+    await flushCardMessages(storage, card);
     await dice.settleCommitted(cards, card._id);
   };
   for await (const c of cards.find({ "_pendingMessages.0": { $exists: true } })) await flush(c);

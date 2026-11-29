@@ -35,6 +35,7 @@ import {
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 import { createTableService } from "./platform/tables.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
+import { moduleStorage } from "./platform/storage.js";
 import { bundledModules } from "./modules.js";
 import { contractFor } from "./contract.js";
 import { createModuleRegistry, type AnyModule, type ModuleContext } from "./sdk/index.js";
@@ -391,6 +392,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const contextFor = (module: AnyModule): ModuleContext => ({
     module,
     app: started.appFor(module),
+    storage: moduleStorage(db, module.id),
     db,
     io,
     options,

@@ -1,9 +1,4 @@
-import {
-  facesOf,
-  type DiceBatch,
-  type DiceRollDoc,
-  type DiceVisibility,
-} from "../platform/dice/index.js";
+import { facesOf, type DiceBatch, type DiceRollDoc, type DiceVisibility } from "../sdk/index.js";
 import { customDice, parseDamage, rollDamage } from "./dice.js";
 import { randomLuck, randomSet, rollPercentile, statKeys } from "./rules.js";
 
