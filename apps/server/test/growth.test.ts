@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { hashPassword, type UserDoc } from "../src/domain.js";
-import { loadYuqueArchiveData } from "../src/archives.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
+import { loadYuqueArchiveData } from "../src/ta/archives.js";
 
 test("幕间时间、顺序成长、免费奖励、特许与指数偷看处分", { timeout: 60000 }, async () => {
   const dbName = "triangle_growth_test_" + randomUUID().replaceAll("-", "");

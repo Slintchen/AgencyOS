@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { hashPassword, type UserDoc } from "../src/domain.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 
 test(
   "CoC7：私聊双方隔离、私骰幂等、只在完成后按权限导出及权威消息样式",

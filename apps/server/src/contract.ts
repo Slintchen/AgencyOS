@@ -7,6 +7,7 @@ import { offlineModules } from "./offline.js";
 import { protocolInfo } from "./protocol.js";
 import {
   bool,
+  isOldPath,
   obj,
   ownsPath,
   ref,
@@ -52,8 +53,21 @@ const platformRoutes: Record<string, Partial<RouteContract>> = {
   },
 };
 
-/** A route's operation as declared, before `complete` adds what every operation gets. */
-export function operationOf(route: RouteContract) {
+/**
+ * Where an operation at an old path of a module that moved (`legacy.routes`) is published
+ * now: `/{id}` plus the old path, and the day the old path may be gone.
+ */
+export function movedTo(modules: readonly AnyModule[], path: string) {
+  const module = modules.find((m) => isOldPath(m, path));
+  const sunset = module?.legacy?.routes?.sunset;
+  return module && sunset ? { path: "/" + module.id + path, sunset } : undefined;
+}
+
+/**
+ * A route's operation as declared, before `complete` adds what every operation gets. An
+ * operation at an old path (`moved`) is deprecated and names its successor and sunset.
+ */
+export function operationOf(route: RouteContract, moved?: { path: string; sunset: string }) {
   const parameters = [...route.path.matchAll(/\{(\w+)\}/g)].map((match) => ({
     name: match[1],
     in: "path",
@@ -63,6 +77,7 @@ export function operationOf(route: RouteContract) {
   const operation: Record<string, unknown> = {
     summary: route.summary,
     description: route.description,
+    ...(moved ? { deprecated: true, "x-successor": moved.path, "x-sunset": moved.sunset } : {}),
     security: route.public ? [] : [{ bearerAuth: [] }],
     parameters: [...parameters, ...(route.parameters ?? [])],
     responses: {},

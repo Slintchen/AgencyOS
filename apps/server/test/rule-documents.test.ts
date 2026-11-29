@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { buildApp } from "../src/app.js";
-import { hashPassword, type UserDoc } from "../src/domain.js";
-import { loadYuqueArchiveData } from "../src/archives.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
+import { loadYuqueArchiveData } from "../src/ta/archives.js";
 
 test(
   "规则文档：精确代码格、私人授权、完整片段、撤销纠错和重启恢复",

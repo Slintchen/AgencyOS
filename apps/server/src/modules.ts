@@ -2,6 +2,6 @@
 // folder with its manifest and one line here. This is the one platform file that names modules.
 import { coc7Module } from "./coc7/module.js";
 import type { AnyModule } from "./sdk/index.js";
-import { triangleModule } from "./triangle-module.js";
+import { triangleModule } from "./ta/module.js";
 
 export const bundledModules: readonly AnyModule[] = [triangleModule, coc7Module];

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { hashPassword, type UserDoc } from "../src/domain.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 import { statKeys } from "../src/coc7/rules.js";
 
 test("CoC7：报名锁定、调查背包权限、消耗、物资公告与重试恢复", { timeout: 120000 }, async () => {

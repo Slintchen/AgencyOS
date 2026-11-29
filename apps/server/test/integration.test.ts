@@ -4,11 +4,11 @@ import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
 import {
   calculateStandard,
-  hashPassword,
   qualityIds,
   type MessageDoc,
   type MissionDoc,
-} from "../src/domain.js";
+} from "../src/ta/domain.js";
+import { hashPassword } from "../src/platform/accounts.js";
 
 test(
   "MongoDB 集成：权限、唯一角色、原子领取、房间、媒体、报告、幂等结算与重启恢复",

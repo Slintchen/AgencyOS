@@ -48,10 +48,11 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    // CoC7 reaches the platform only through the module SDK: of everything outside its folder
-    // it imports apps/server/src/sdk/index.ts alone (packages such as fastify are fine), and it
-    // keeps its data in ctx.storage, never ctx.db. Triangle Agency is not held to this yet.
-    files: ["apps/server/src/coc7/**/*.ts"],
+    // The rules modules (CoC7, Triangle Agency) reach the platform only through the module SDK:
+    // of everything outside their folder they import apps/server/src/sdk/index.ts alone
+    // (packages such as fastify are fine), and they add declarations to no other platform file.
+    // Their data is in ctx.storage; the context has no database handle to reach for.
+    files: ["apps/server/src/coc7/**/*.ts", "apps/server/src/ta/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -59,7 +60,8 @@ export default tseslint.config(
           patterns: [
             {
               regex: String.raw`^\.\./(?!sdk/index\.js$)`,
-              message: "CoC7 uses the platform only through the module SDK (../sdk/index.js).",
+              message:
+                "A rules module uses the platform only through the module SDK (../sdk/index.js).",
             },
           ],
         },
@@ -68,16 +70,18 @@ export default tseslint.config(
         "error",
         {
           selector: String.raw`ImportExpression[source.value=/^\.\.\u002F(?!sdk\u002Findex\.js$)/]`,
-          message: "CoC7 uses the platform only through the module SDK (../sdk/index.js).",
+          message:
+            "A rules module uses the platform only through the module SDK (../sdk/index.js).",
         },
         {
           selector: String.raw`TSImportType[argument.literal.value=/^\.\.\u002F(?!sdk\u002Findex\.js$)/]`,
-          message: "CoC7 uses the platform only through the module SDK (../sdk/index.js).",
+          message:
+            "A rules module uses the platform only through the module SDK (../sdk/index.js).",
         },
-      ],
-      "no-restricted-properties": [
-        "error",
-        { object: "ctx", property: "db", message: "CoC7 keeps its data in ctx.storage." },
+        {
+          selector: String.raw`TSModuleDeclaration[id.value=/^\.\.\u002F(?!sdk\u002Findex\.js$)/]`,
+          message: "A rules module adds declarations only to the module SDK (../sdk/index.js).",
+        },
       ],
     },
   },

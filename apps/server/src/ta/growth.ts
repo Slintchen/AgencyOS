@@ -1,13 +1,10 @@
-import { triangleRequestSchemas } from "./triangle-request-schemas.js";
+import { triangleRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
 import { z } from "zod";
-import { isPlatformGm } from "./platform/accounts.js";
+import { ApiError, isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
 import {
-  ApiError,
   publicCharacter,
   trackIds,
-  type AuthUser,
   type CharacterDoc,
   type GrowthAward,
   type GrowthEvent,
@@ -80,16 +77,16 @@ export function rewardGrowth(
 
 export async function registerGrowth(
   app: FastifyInstance,
-  db: Db,
+  storage: ModuleStorage,
   ensureCard: (user: AuthUser) => Promise<CharacterDoc>,
   nextCodes: (card: CharacterDoc, updates: { workLife?: unknown }) => string[],
 ) {
-  app.post("/api/v1/gm/characters/:id/work-life/time", async (req) => {
+  app.post("/api/v1/ta/gm/characters/:id/work-life/time", async (req) => {
     if (!isPlatformGm(req.user))
       throw new ApiError(403, "GM_REQUIRED", "只有总经理可以分配幕间时间。");
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const body = triangleRequestSchemas["POST /gm/characters/{id}/work-life/time"].parse(req.body);
-    const characters = db.collection<CharacterDoc>("characters");
+    const characters = storage.collection<CharacterDoc>("characters");
     const card = await characters.findOne({ _id: id });
     if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
     if (card.timeAllocationIds?.includes(body.operationId)) return { data: publicCharacter(card) };
@@ -105,7 +102,7 @@ export async function registerGrowth(
       { returnDocument: "after" },
     );
     if (!saved) throw new ApiError(409, "VERSION_CONFLICT", "档案已更新，请刷新后重试。");
-    await db.collection("auditLogs").insertOne({
+    await storage.collection("auditLogs").insertOne({
       actorId: req.user.id,
       action: "growth.allocate-time",
       targetId: id,
@@ -117,7 +114,7 @@ export async function registerGrowth(
     return { data: publicCharacter(saved) };
   });
   // Marks the caller's own card, a platform GM's included once they keep one.
-  app.post("/api/v1/characters/me/work-life/mark", async (req) => {
+  app.post("/api/v1/ta/characters/me/work-life/mark", async (req) => {
     const body = triangleRequestSchemas["POST /characters/me/work-life/mark"].parse(req.body);
     const card = await ensureCard(req.user);
     const previous = card.growthEvents?.find((event) => event.id === body.operationId);
@@ -139,7 +136,7 @@ export async function registerGrowth(
         "TRACK_ORDER",
         "只能标记该轨道最前面的空格，不能跳格或撤销已标记格。",
       );
-    const saved = await db.collection<CharacterDoc>("characters").findOneAndUpdate(
+    const saved = await storage.collection<CharacterDoc>("characters").findOneAndUpdate(
       { _id: card._id, version: card.version },
       {
         $set: {

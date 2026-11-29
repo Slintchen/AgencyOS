@@ -31,14 +31,21 @@ import {
   tokenHash,
   registerSchema,
   loginSchema,
+  accountDirectory,
 } from "./platform/accounts.js";
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 import { createTableService } from "./platform/tables.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
-import { moduleStorage } from "./platform/storage.js";
+import { legacyCollections, moduleStorage } from "./platform/storage.js";
 import { bundledModules } from "./modules.js";
 import { contractFor } from "./contract.js";
-import { createModuleRegistry, type AnyModule, type ModuleContext } from "./sdk/index.js";
+import {
+  createModuleRegistry,
+  oldPathOf,
+  type AnyModule,
+  type ModuleContext,
+  type ModuleOptions,
+} from "./sdk/index.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -48,8 +55,8 @@ declare module "fastify" {
 }
 type SessionDoc = { _id: string; userId: string; expiresAt: Date; createdAt: Date };
 
-// Modules add their own options here (declaration merging), as Triangle Agency does.
-export interface AppOptions {
+// Modules add their own options to ModuleOptions (declaration merging), as Triangle Agency does.
+export interface AppOptions extends ModuleOptions {
   mongoUri?: string;
   dbName?: string;
   webOrigin?: string;
@@ -98,7 +105,12 @@ export async function buildApp(options: AppOptions = {}) {
 }
 
 async function assembleApp(options: AppOptions, opened: Opened) {
-  const registry = createModuleRegistry(options.modules ?? bundledModules);
+  const registry = createModuleRegistry(options.modules ?? bundledModules, {
+    bundled: bundledModules,
+  });
+  // Names the bundled modules older than the SDK keep, refused to every other module also when
+  // the module keeping them does not run.
+  const legacy = legacyCollections(bundledModules);
   // The build verifies the published contract, made for the bundled modules. A server running
   // exactly those serves it as it is; any other server drops what its missing bundled modules
   // serve and adds what its other modules declare. Neither loads module code or rules data.
@@ -116,7 +128,18 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     trustProxy: proxyTrust(process.env.TRUST_PROXY),
   });
   opened.app = app;
-  const started = startedModules(app);
+  // A module that moved under /{id} keeps its old paths for exactly the operations the served
+  // contract lists there as deprecated: each is an alias of the route at its new path.
+  const deprecated = new Set<string>();
+  for (const [path, operations] of Object.entries(openapi.paths))
+    for (const [method, op] of Object.entries(operations))
+      if ((op as { deprecated?: boolean }).deprecated) deprecated.add(method + " " + path);
+  const started = startedModules(app, (module, method, url) => {
+    if (!url.startsWith("/api/v1/")) return undefined;
+    const old = oldPathOf(module, url.slice("/api/v1".length));
+    const path = old?.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
+    return path && deprecated.has(method.toLowerCase() + " " + path) ? "/api/v1" + old : undefined;
+  });
   const ready = (id: string) => {
     const module = registry.get(id);
     return !!module && started.ready(module);
@@ -152,6 +175,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     credentials: false,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    // A page on an allowed origin may read that a route is deprecated (the onSend hook below).
+    exposedHeaders: ["Deprecation", "Sunset", "Link"],
   });
   // An oversized file is cut short and marked `truncated` instead of throwing. Each upload route
   // checks that flag and answers its own documented 413 error (IMAGE_TOO_LARGE,
@@ -193,8 +218,32 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       throw Object.assign(new Error("Too many requests from this address"), { statusCode: 429 });
     }
   });
+  // The old path of a module that moved answers as its new path does and says it is deprecated
+  // (docs/api-compatibility.md): since when (RFC 9745), until when it stays (RFC 8594), and the
+  // path to use instead. Also on its errors, 401 and 503 included.
+  app.addHook("onSend", async (req, reply, payload) => {
+    const old = registry.oldRoute(req.routeOptions.url);
+    if (old) {
+      // The same request at the new path. A Link target holds no spaces, quotes or angle
+      // brackets and only ASCII; anything else in the request URL is percent-encoded.
+      const successor = `/api/v1/${old.module.id}${req.url.slice("/api/v1".length)}`.replace(
+        /[^!-~]|[<>"]/g,
+        (c) =>
+          [...Buffer.from(c)]
+            .map((b) => "%" + b.toString(16).toUpperCase().padStart(2, "0"))
+            .join(""),
+      );
+      reply
+        .header("Deprecation", `@${old.deprecated.getTime() / 1000}`)
+        .header("Sunset", old.sunset.toUTCString())
+        .header("Link", `<${successor}>; rel="successor-version"`);
+    }
+    return payload;
+  });
   app.decorateRequest("user", null as unknown as AuthUser);
   app.decorateRequest("sessionId", "");
+  // A module's Socket.IO room, joined with room:join once the module admits the user.
+  const roomOf = (roomId: string) => `room:${roomId}`;
   const io = new Server(app.server, {
     cors: { origin: origins, credentials: false },
     maxHttpBufferSize: 16 * 1024,
@@ -387,14 +436,17 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   }));
   const mail = createMailQueries(db);
   const announcements = createAnnouncementQueries(db);
+  const accounts = accountDirectory(users);
+  const realtime: ModuleContext["realtime"] = {
+    broadcast: (event, payload) => void io.emit(event, payload),
+    toRoom: (roomId, event, payload) => void io.to(roomOf(roomId)).emit(event, payload),
+  };
   // Every module starts at once. Its context fills in what its manifest declares; the dice and
   // table services serve a module only while it is ready.
   const contextFor = (module: AnyModule): ModuleContext => ({
     module,
     app: started.appFor(module),
-    storage: moduleStorage(db, module.id),
-    db,
-    io,
+    storage: moduleStorage(db, module, legacy),
     options,
     dice: {
       registerModule: (adapter) =>
@@ -410,6 +462,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
         }),
     },
     grants,
+    accounts,
+    realtime,
     mail,
     announcements,
   });
@@ -476,7 +530,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
         });
         if (!session) throw new ApiError(401, "SESSION_EXPIRED", "登录已失效。");
         await joinableRoom(roomId, socket.data.user);
-        await socket.join(`room:${roomId}`);
+        await socket.join(roomOf(roomId));
         respond({ ok: true });
       } catch (error) {
         respond({ ok: false, error: error instanceof ApiError ? error.code : "INVALID_ROOM" });
@@ -484,7 +538,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     });
     socket.on("room:leave", async (payload: unknown) => {
       const body = z.object({ roomId: z.string().uuid() }).safeParse(payload);
-      if (body.success) await socket.leave(`room:${body.data.roomId}`);
+      if (body.success) await socket.leave(roomOf(body.data.roomId));
     });
   });
   app.addHook("onClose", async () => {

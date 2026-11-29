@@ -1,14 +1,12 @@
 import type { FastifyInstance } from "fastify";
-import type { AuthUser } from "./domain.js";
-import { ApiError } from "./domain.js";
-import { isPlatformGm } from "./platform/accounts.js";
+import { ApiError, isPlatformGm, type AuthUser } from "../sdk/index.js";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { pinyin } from "pinyin-pro";
 import { z } from "zod";
 
-const rootFile = (path: string) => fileURLToPath(new URL("../../../" + path, import.meta.url));
+const rootFile = (path: string) => fileURLToPath(new URL("../../../../" + path, import.meta.url));
 const sha = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const normalize = (value: string) =>
   value
@@ -437,11 +435,12 @@ export async function registerArchives(
       );
   }
   app.addHook("onSend", async (req, reply, payload) => {
-    if (req.url.startsWith("/api/v1/archives"))
+    // Also at the old path, a deprecated alias.
+    if (/^\/api\/v1(?:\/ta)?\/archives/.test(req.url))
       reply.header("Cache-Control", "private, no-store").header("Vary", "Authorization");
     return payload;
   });
-  app.get("/api/v1/archives", async (req) => {
+  app.get("/api/v1/ta/archives", async (req) => {
     const query = querySchema.parse(req.query);
     const allowed = await visible(req.user);
     const matches = search(allowed, query.q);
@@ -469,7 +468,7 @@ export async function registerArchives(
       },
     };
   });
-  app.get("/api/v1/archives/search", async (req) => {
+  app.get("/api/v1/ta/archives/search", async (req) => {
     const query = querySchema
       .extend({ limit: z.coerce.number().int().min(1).max(20).default(20) })
       .parse(req.query);
@@ -490,7 +489,7 @@ export async function registerArchives(
       },
     };
   });
-  app.get("/api/v1/archives/:id", async (req) => {
+  app.get("/api/v1/ta/archives/:id", async (req) => {
     const { id } = z
       .object({ id: z.string().regex(/^(?:YQ|TA|VAULT)\.\d+[a-z]?$/) })
       .parse(req.params);

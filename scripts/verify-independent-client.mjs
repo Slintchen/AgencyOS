@@ -1,6 +1,6 @@
 // Test fixture only. Business actions run in an independent PowerShell or C# process.
 import { buildApp } from "../apps/server/dist/app.js";
-import { hashPassword } from "../apps/server/dist/domain.js";
+import { hashPassword } from "../apps/server/dist/platform/accounts.js";
 import { openapi } from "../apps/server/dist/openapi.js";
 import { randomUUID, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";

@@ -1,11 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { ApiError, type AuthUser, type CharacterDoc } from "./domain.js";
-import { isPlatformGm } from "./platform/accounts.js";
+import { ApiError, isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import type { CharacterDoc } from "./domain.js";
 import { loadYuqueArchiveData, type ArchiveSourceInfo } from "./archives.js";
 
 type Track = "competency" | "reality" | "anomaly";
@@ -32,7 +31,7 @@ const trackNames: Record<Track, string> = {
   anomaly: "异常共鸣",
 };
 const rootFile = (relative: string) =>
-  fileURLToPath(new URL("../../../" + relative, import.meta.url));
+  fileURLToPath(new URL("../../../../" + relative, import.meta.url));
 const codeSchema = z.string().regex(/^[A-Z]\d{1,2}$/);
 export function peekPenalty(count: number) {
   const demerits = count >= 3 ? 2 ** (count - 3) : 0;
@@ -52,7 +51,7 @@ export function peekPenalty(count: number) {
   return { count, commendations, demerits, message };
 }
 
-export async function createRuleDocuments(db: Db) {
+export async function createRuleDocuments(storage: ModuleStorage) {
   // Development sources stay on the server. Neither the index nor the complete book is a public asset.
   const [indexText, manifestText, rulesText, book] = await Promise.all([
     readFile(rootFile("knowledge-base/data/source-index.json"), "utf8"),
@@ -120,7 +119,7 @@ export async function createRuleDocuments(db: Db) {
       sections: [{ sourceId: doc.id, printedPages: null, markdown: doc.markdown }],
     });
   }
-  const collection = db.collection<RuleDocument>("ruleDocuments");
+  const collection = storage.collection<RuleDocument>("ruleDocuments");
   await collection.bulkWrite(
     [...imported.values()].map((doc) => ({
       replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true },
@@ -167,10 +166,8 @@ export async function createRuleDocuments(db: Db) {
       return card;
     };
     app.addHook("onSend", async (req, reply, payload) => {
-      if (
-        req.url.startsWith("/api/v1/documents") ||
-        /^\/api\/v1\/gm\/characters\/[^/]+\/documents/.test(req.url)
-      )
+      // Also at the old paths, deprecated aliases.
+      if (/^\/api\/v1(?:\/ta)?\/(?:documents|gm\/characters\/[^/]+\/documents)/.test(req.url))
         reply.header("Cache-Control", "private, no-store").header("Vary", "Authorization");
       return payload;
     });
@@ -202,19 +199,19 @@ export async function createRuleDocuments(db: Db) {
         })),
       };
     }
-    app.get("/api/v1/documents", async (req) => {
+    app.get("/api/v1/ta/documents", async (req) => {
       return {
         data: accessView(await ownCard(req.user, "请从指定员工档案管理文档权限。"), false),
       };
     });
-    app.get("/api/v1/gm/characters/:id/documents", async (req) => {
+    app.get("/api/v1/ta/gm/characters/:id/documents", async (req) => {
       if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "需要总经理权限。");
       const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-      const card = await db.collection<CharacterDoc>("characters").findOne({ _id: id });
+      const card = await storage.collection<CharacterDoc>("characters").findOne({ _id: id });
       if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
       return { data: accessView(card, true) };
     });
-    app.get("/api/v1/documents/:code", async (req) => {
+    app.get("/api/v1/ta/documents/:code", async (req) => {
       const { code } = z.object({ code: codeSchema }).parse(req.params);
       if (!isPlatformGm(req.user) && !currentCodes(await ensureCard(req.user)).includes(code))
         throw new ApiError(
@@ -231,7 +228,7 @@ export async function createRuleDocuments(db: Db) {
       if (!doc) throw new ApiError(404, "DOCUMENT_NOT_FOUND", "未找到该文档。");
       return { data: { code, ...doc } };
     });
-    app.post("/api/v1/documents/:code/peek", async (req) => {
+    app.post("/api/v1/ta/documents/:code/peek", async (req) => {
       await ownCard(req.user, "总经理可直接预览文档。");
       const { code } = z.object({ code: codeSchema }).parse(req.params);
       const { operationId, expectedCount } = z
@@ -266,7 +263,7 @@ export async function createRuleDocuments(db: Db) {
             "PENALTY_LIMIT",
             "累计处分已超出可精确记录的范围，请联系总经理。",
           );
-        const saved = await db.collection<CharacterDoc>("characters").updateOne(
+        const saved = await storage.collection<CharacterDoc>("characters").updateOne(
           { _id: card._id, version: card.version },
           {
             $set: { peekCount: penalty.count, updatedAt: new Date() },

@@ -1,6 +1,8 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
+import type { Collection } from "mongodb";
 import { z } from "zod";
+import type { Account, ModuleAccounts } from "../sdk/index.js";
 
 // Accounts, passwords and session tokens are platform services shared by every rules module.
 export type Role = "player" | "gm";
@@ -47,6 +49,30 @@ export const publicUser = (user: UserDoc): AuthUser => ({
   displayName: user.displayName,
   role: user.role,
 });
+// What modules may read of accounts (`ctx.accounts`): never an email or a password hash.
+const accountFields = { _id: 1, displayName: 1, role: 1 } as const;
+const account = (user: Pick<UserDoc, "_id" | "displayName" | "role">): Account => ({
+  id: user._id,
+  displayName: user.displayName,
+  role: user.role,
+});
+export function accountDirectory(users: Collection<UserDoc>): ModuleAccounts {
+  return {
+    async find(ids) {
+      const found = await users.find({ _id: { $in: [...ids] } }, { projection: accountFields });
+      return (await found.toArray()).map(account);
+    },
+    async get(id) {
+      const user = await users.findOne({ _id: id }, { projection: accountFields });
+      return user ? account(user) : null;
+    },
+    countPlayers: () => users.countDocuments({ role: "player" }),
+    async *players() {
+      for await (const user of users.find({ role: "player" }, { projection: accountFields }))
+        yield account(user);
+    },
+  };
+}
 const scryptAsync = promisify(scrypt);
 export async function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");

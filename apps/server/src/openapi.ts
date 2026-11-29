@@ -1,22 +1,11 @@
-import { completeContract, contractFor, operationOf } from "./contract.js";
+import { completeContract, contractFor, movedTo, operationOf } from "./contract.js";
 import { z } from "zod";
 import { sendMailSchema } from "./mail.js";
 import { announcementSchema } from "./announcements.js";
 import { notificationDeliveredSchema } from "./notifications.js";
 import { freeRollSchema } from "./platform/dice/index.js";
 import { grantSchema, grantStates } from "./platform/grants.js";
-import {
-  registerSchema,
-  loginSchema,
-  missionSchema,
-  missionPatchSchema,
-  characterPatchSchema,
-  reportSchema,
-  finalizeSchema,
-  qualityIds,
-  adjustRollSchema,
-  rollSchema,
-} from "./domain.js";
+import { loginSchema, registerSchema } from "./platform/accounts.js";
 import { portraitMaxBytes } from "./coc7/portrait.js";
 import { bundledModules } from "./modules.js";
 import { offlineModules } from "./offline.js";
@@ -759,19 +748,12 @@ const entries: RouteContract[] = [
     path: "/characters/me",
     method: "patch",
     summary: "更新当前玩家角色卡；保留总经理字段，version CAS",
-    schema: characterPatchSchema,
     response: ref("Character"),
   },
   {
     path: "/characters/me/qa/spend",
     method: "post",
     summary: "玩家原子消耗 QA；operationId 支持幂等重试",
-    schema: z.object({
-      quality: z.enum(qualityIds),
-      amount: z.number().int().min(1).max(9),
-      reason: z.string().min(1).max(300),
-      operationId: z.string().uuid().optional(),
-    }),
     response: ref("QaSpend"),
   },
   {
@@ -790,7 +772,6 @@ const entries: RouteContract[] = [
     path: "/gm/characters/{id}",
     method: "patch",
     summary: "总经理：修改指定档案及资源，version CAS",
-    schema: characterPatchSchema,
     response: ref("Character"),
   },
   {
@@ -803,7 +784,6 @@ const entries: RouteContract[] = [
     path: "/missions",
     method: "post",
     summary: "总经理：发布任务",
-    schema: missionSchema,
     response: ref("Mission"),
     status: ["201"],
   },
@@ -817,7 +797,6 @@ const entries: RouteContract[] = [
     path: "/missions/{id}",
     method: "patch",
     summary: "总经理：修改未开始任务",
-    schema: missionPatchSchema,
     response: ref("Mission"),
   },
   {
@@ -854,24 +833,18 @@ const entries: RouteContract[] = [
     path: "/missions/{id}/reports/me",
     method: "put",
     summary: "当前参与玩家提交或更新唯一任务报告",
-    schema: reportSchema,
     response: ref("Report"),
   },
   {
     path: "/missions/{id}/reports/{playerId}/review",
     method: "patch",
     summary: "总经理：审核指定参与者报告",
-    schema: z.object({
-      status: z.enum(["approved", "changes_requested"]),
-      note: z.string().max(5000).optional(),
-    }),
     response: ref("Report"),
   },
   {
     path: "/missions/{id}/finalize",
     method: "post",
     summary: "本任务总经理：统一结果与报告质量，一次结算全员并归档",
-    schema: finalizeSchema,
     description:
       "全员已提交且审核通过后才能锁定计划。报告变化会导致 409。重复请求或服务器中断后重试不会重复发奖。平台 GM 主持时立即结算（200）；临时总经理提交的结算返回 202，任务仍为 awaiting_reports，settlementApproval.status 为 pending，平台 GM 确认后才发奖归档。",
     response: ref("Mission"),
@@ -887,7 +860,6 @@ const entries: RouteContract[] = [
     path: "/missions/{id}/settlement/reject",
     method: "post",
     summary: "平台 GM：退回临时总经理提交的结算并说明原因，任务回到待结算，可修改后重新提交",
-    schema: z.object({ note: z.string().min(1).max(2000) }),
     response: ref("Mission"),
   },
   {
@@ -900,10 +872,6 @@ const entries: RouteContract[] = [
     path: "/rooms/{id}/chaos",
     method: "patch",
     summary: "总经理：调整混沌池，向外勤频道记录变动量与理由",
-    schema: z.object({
-      value: z.number().int().min(0).max(999999),
-      reason: z.string().min(1).max(300),
-    }),
     response: ref("Mission"),
   },
   {
@@ -924,14 +892,6 @@ const entries: RouteContract[] = [
     path: "/rooms/{id}/messages",
     method: "post",
     summary: "在进行中的外勤发送文字或已上传图片",
-    schema: z.union([
-      z.object({ kind: z.literal("text"), text: z.string().min(1).max(5000) }),
-      z.object({
-        kind: z.literal("image"),
-        mediaId: z.string().uuid(),
-        text: z.string().max(1000).optional(),
-      }),
-    ]),
     response: ref("Message"),
     status: ["201"],
   },
@@ -939,7 +899,6 @@ const entries: RouteContract[] = [
     path: "/rooms/{id}/rolls",
     method: "post",
     summary: "服务端安全随机 6d4，记录原始结果与基础力竭",
-    schema: rollSchema,
     description:
       "异常能力用途必须选择本人的 abilityId 并填写非空 label；相关素质从当前角色卡读取，可附 quality 进行变更校验。记录保存能力名称、素质和用途快照。现实改写请求须选择 quality；直接冲突不使用素质。相关素质零 QA、角色额外力竭和本次确认力竭会计入。",
     response: ref("Message"),
@@ -949,7 +908,6 @@ const entries: RouteContract[] = [
     path: "/rooms/{id}/rolls/{rollId}/adjust",
     method: "post",
     summary: "掷骰特工消耗 1 点相关素质 QA，将一枚非 3 骰改为 3",
-    schema: adjustRollSchema,
     description:
       "dieIndex 从顶部顺时针，从 0 开始。只允许进行中的外勤和本人普通掷骰。重复提交已调整的骰位会返回当前结果。",
     response: ref("Message"),
@@ -1008,27 +966,12 @@ const entries: RouteContract[] = [
     path: "/characters/me/work-life/mark",
     method: "post",
     summary: "员工花费幕间时间，顺序标记并划去另外两轨末格",
-    schema: z
-      .object({
-        track: z.enum(["competency", "reality", "anomaly"]),
-        position: z.number().int().min(1).max(30),
-        version: z.number().int().min(0),
-        operationId: z.string().uuid(),
-      })
-      .strict(),
     response: ref("Character"),
   },
   {
     path: "/gm/characters/{id}/work-life/time",
     method: "post",
     summary: "总经理分配员工当前可花幕间时间",
-    schema: z
-      .object({
-        version: z.number().int().min(0),
-        availableTime: z.number().int().min(0).max(30),
-        operationId: z.string().uuid(),
-      })
-      .strict(),
     response: ref("Character"),
   },
   {
@@ -1046,14 +989,32 @@ const entries: RouteContract[] = [
 // The bundled modules' contracts add only request schemas so far; their operations are listed
 // above. Other modules' operations are added by contractFor.
 const contracts = await Promise.all(bundledModules.map(async (m) => (await m.contract?.()) ?? {}));
-const routes = new Map<string, RouteContract>();
+const requestSchemas = requestSchemasOf(contracts);
+// Triangle Agency's routes moved under /ta (contract 1.8.0). Each stays listed above at its
+// old path, published deprecated until its sunset, and is published again at its new path
+// after all the others, with the same declaration and request body.
+const successors: RouteContract[] = [];
 for (const route of entries) {
+  const moved = movedTo(bundledModules, route.path);
+  if (!moved) continue;
+  successors.push({ ...route, path: moved.path });
+  const old = route.method.toUpperCase() + " " + route.path;
+  if (requestSchemas[old])
+    requestSchemas[route.method.toUpperCase() + " " + moved.path] = requestSchemas[old];
+}
+const routes = new Map<string, RouteContract>();
+for (const route of [...entries, ...successors]) {
   const key = route.method.toUpperCase() + " " + route.path;
   if (routes.has(key)) throw new Error("Operation declared twice: " + key);
   routes.set(key, route);
 }
 const paths: Record<string, Record<string, unknown>> = {};
-for (const route of entries) (paths[route.path] ??= {})[route.method] = operationOf(route);
+for (const route of entries)
+  (paths[route.path] ??= {})[route.method] = operationOf(
+    route,
+    movedTo(bundledModules, route.path),
+  );
+for (const route of successors) (paths[route.path] ??= {})[route.method] = operationOf(route);
 
 /** The published contract: the platform's and the bundled modules' operations. */
 export const openapi = completeContract(
@@ -1116,7 +1077,7 @@ export const openapi = completeContract(
   },
   {
     routes,
-    requestSchemas: requestSchemasOf(contracts),
+    requestSchemas,
     schemas: responseSchemasFor(offlineModules(bundledModules)),
     offlineModules: offlineModules(bundledModules),
   },

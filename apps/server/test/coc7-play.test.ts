@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { hashPassword } from "../src/domain.js";
+import { hashPassword } from "../src/platform/accounts.js";
 import { customDice, parseDamage, rollDamage } from "../src/coc7/dice.js";
 import { meleeOutcome, orderActors, damageFor, advance } from "../src/coc7/combat-rules.js";
 test("CoC7：通用骰、受限伤害语法、穿刺及近战胜负", () => {

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
-import { hashPassword, type MissionDoc, type ReportDoc, type UserDoc } from "../src/domain.js";
+import { type MissionDoc, type ReportDoc } from "../src/ta/domain.js";
+import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 
 test("工作台：身份隔离、精确计数、有限预览与报告状态更新", { timeout: 60000 }, async () => {
   const dbName = `triangle_dashboard_test_${randomUUID().replaceAll("-", "")}`;

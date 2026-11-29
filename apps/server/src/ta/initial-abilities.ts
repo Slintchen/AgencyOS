@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
-import { ApiError, type QualityId } from "./domain.js";
+import { ApiError } from "../sdk/index.js";
+import type { QualityId } from "./domain.js";
 import { createTerminology } from "./terminology.js";
 
 type AbilityTemplate = {
@@ -25,7 +26,7 @@ type Ability = {
   template?: AbilityTemplate;
 };
 type Anomaly = { id: string; sources: string[]; abilities: Ability[] };
-const root = (path: string) => fileURLToPath(new URL("../../../" + path, import.meta.url));
+const root = (path: string) => fileURLToPath(new URL("../../../../" + path, import.meta.url));
 const plain = (text: string) => text.replace(/\*\*|`/g, "").trim();
 const english = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");
 

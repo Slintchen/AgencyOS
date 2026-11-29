@@ -1,17 +1,15 @@
-import type { Db, Document } from "mongodb";
-import type { ModuleStorage } from "../sdk/index.js";
+import { GridFSBucket, type Db, type Document } from "mongodb";
+import type { AnyModule, ModuleStorage } from "../sdk/index.js";
 
-// A module's collections (`ctx.storage`): only names made of its id and a capitalised name.
+// A module's collections (`ctx.storage`): only names made of its id and a capitalised name, and
+// for a bundled module older than the SDK the legacy names its manifest declares.
 
 /**
- * Collections of the platform and of Triangle Agency, a module older than the SDK whose
- * collections have no prefix. Some of them would pass for a module's name (`diceRolls` for a
- * module `dice`), so they are refused by name. Keep in step with new platform collections:
+ * Collections of the platform. Some would pass for a module's name (`diceRolls` for a module
+ * `dice`), so they are refused by name. Keep in step with new platform collections:
  * coc7-sdk.test.ts checks every name used in src/platform/ and the files directly in src/.
- * A module's own folder is not checked; its collections are its own.
  */
-export const reservedCollections: ReadonlySet<string> = new Set([
-  // Platform
+export const platformCollections: ReadonlySet<string> = new Set([
   "users",
   "sessions",
   "tables",
@@ -22,30 +20,79 @@ export const reservedCollections: ReadonlySet<string> = new Set([
   "announcements",
   "announcementReceipts",
   "agencyQuotes",
-  // Triangle Agency
-  "characters",
-  "missions",
-  "rooms",
-  "messages",
-  "media",
-  "auditLogs",
-  "ruleDocuments",
 ]);
 
-/** Whether `name` is one of the module's collections: its id, then a capital (`coc7Characters`). */
-export const ownsCollection = (moduleId: string, name: string) =>
+const legacyName = /^[A-Za-z][A-Za-z0-9]*(?:\.(?:files|chunks))?$/;
+
+/**
+ * The legacy collections the given bundled modules declare (`legacy.collections`), each with
+ * the manifest that keeps it. Refuses a platform collection, a name two modules declare, and a
+ * name that is not a plain collection (or one of a bucket's two).
+ */
+export function legacyCollections(bundled: readonly AnyModule[]): ReadonlyMap<string, AnyModule> {
+  const owners = new Map<string, AnyModule>();
+  for (const module of bundled)
+    for (const name of module.legacy?.collections ?? []) {
+      if (!legacyName.test(name))
+        throw new Error(`Module ${module.id} declares an invalid legacy collection ${name}`);
+      if (platformCollections.has(name))
+        throw new Error(`Module ${module.id} declares the platform's collection ${name}`);
+      const owner = owners.get(name);
+      if (owner) throw new Error(`Modules ${owner.id} and ${module.id} both declare ${name}`);
+      owners.set(name, module);
+    }
+  return owners;
+}
+
+/**
+ * Whether `name` is one of the module's own collections: its id, then a capital
+ * (`coc7Characters`), and neither the platform's nor kept by a module older than the SDK.
+ */
+export const ownsCollection = (
+  moduleId: string,
+  name: string,
+  legacy: ReadonlyMap<string, unknown> = new Map(),
+) =>
   name.startsWith(moduleId) &&
   /^[A-Z][A-Za-z0-9]*$/.test(name.slice(moduleId.length)) &&
-  !reservedCollections.has(name);
+  !platformCollections.has(name) &&
+  !legacy.has(name);
 
-export function moduleStorage(db: Db, moduleId: string): ModuleStorage {
+/**
+ * The storage of `module`. `legacy` holds every bundled module's legacy names
+ * (`legacyCollections(bundledModules)`, whichever modules run). Only the manifest that declared
+ * a name may use it, matched by identity as the registry matches bundled modules: another
+ * manifest with the same id (a replacement for a bundled module the server does not run) is
+ * refused it like every other module.
+ */
+export function moduleStorage(
+  db: Db,
+  module: Pick<AnyModule, "id">,
+  legacy: ReadonlyMap<string, object> = new Map(),
+): ModuleStorage {
+  const moduleId = module.id;
+  const keeps = (name: string) => legacy.get(name) === module;
+  const allowed = (name: string) => keeps(name) || ownsCollection(moduleId, name, legacy);
+  const refuse = (what: string, name: string) =>
+    new Error(
+      `Module ${moduleId} cannot use the ${what} ${name}: a module's collections are named ${moduleId}Something.`,
+    );
   return {
     collection<T extends Document = Document>(name: string) {
-      if (!ownsCollection(moduleId, name))
-        throw new Error(
-          `Module ${moduleId} cannot use the collection ${name}: a module's collections are named ${moduleId}Something.`,
-        );
+      if (!allowed(name)) throw refuse("collection", name);
       return db.collection<T>(name);
+    },
+    bucket(name: string) {
+      const files = `${name}.files`;
+      const chunks = `${name}.chunks`;
+      const kept = keeps(files) && keeps(chunks);
+      const own =
+        ownsCollection(moduleId, name, legacy) && !legacy.has(files) && !legacy.has(chunks);
+      if (!kept && !own) throw refuse("bucket", name);
+      return new GridFSBucket(db, { bucketName: name });
+    },
+    get databaseName() {
+      return db.databaseName;
     },
   };
 }

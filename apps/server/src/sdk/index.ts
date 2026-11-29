@@ -3,17 +3,14 @@
 // module itself. A module runs in the server process with the platform's own rights, so only
 // modules the deployer trusts belong in the registry.
 //
-// A module imports nothing from the platform but this file (CoC7 does so, checked by ESLint).
-// Services that need the platform's state (dice, tables, grants, the module's collections)
-// come on the context; stateless helpers every module may call (the error to throw, platform
-// GM checks, image recognition, password hashing) are exported here. Triangle Agency still
-// reaches platform files directly until it moves; splitting this folder into its own package
-// is a later step.
+// A module imports nothing from the platform but this file (CoC7 and Triangle Agency do so,
+// checked by ESLint). Services that need the platform's state (dice, tables, grants, accounts,
+// realtime push, the module's collections) come on the context; stateless helpers every module
+// may call (the error to throw, platform GM checks, image recognition, password hashing) are
+// exported here. Splitting this folder into its own package is a later step.
 import type { FastifyInstance } from "fastify";
-import type { Collection, Db, Document } from "mongodb";
-import type { Server } from "socket.io";
+import type { Collection, Document, GridFSBucket } from "mongodb";
 import type { ZodType } from "zod";
-import type { AppOptions } from "../app.js";
 import type { createAnnouncementQueries } from "../announcements.js";
 import type { createMailQueries } from "../mail.js";
 import type { AuthUser } from "../platform/accounts.js";
@@ -60,7 +57,9 @@ export {
   type ModuleDice,
 } from "../platform/dice/service.js";
 /** A module's view of one of its tables, and how a user relates to it (`ctx.tables`). */
-export type { TableAccess, TableProjection } from "../platform/tables.js";
+export type { TableAccess, TableProjection, TableStatus } from "../platform/tables.js";
+/** A stored document's view: MongoDB's `_id` becomes `id`, as every public view calls it. */
+export { publicDoc } from "../platform/documents.js";
 
 export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
 export type SuccessStatus = "200" | "201" | "202";
@@ -130,7 +129,61 @@ export type ModuleStorage = {
    * `$merge`) is not checked. A module never names collections there.
    */
   collection<T extends Document = Document>(name: string): Collection<T>;
+  /**
+   * The GridFS bucket `name`, for files: named like a collection (`coc7Images`); it keeps its
+   * files in the two collections `name.files` and `name.chunks`.
+   */
+  bucket(name: string): GridFSBucket;
+  /**
+   * The database's name, for a setting a module applies only in some deployments (Triangle
+   * Agency's unlimited QA for one demo account works only in a demo database). Never a reason to
+   * reach another collection.
+   */
+  readonly databaseName: string;
 };
+
+/** An account as a module may look it up: never its email or password. */
+export type Account = Pick<AuthUser, "id" | "displayName" | "role">;
+
+/** The platform's accounts, read-only. A module learns of the signed-in one from `req.user`. */
+export type ModuleAccounts = {
+  /** The accounts among `ids` that exist, in no particular order; missing ids are left out. */
+  find(ids: readonly string[]): Promise<Account[]>;
+  /** One account, or null when there is none with this id. */
+  get(id: string): Promise<Account | null>;
+  /** The number of player accounts (platform GMs not counted). */
+  countPlayers(): Promise<number>;
+  /** Every player account, for set-up a module does for each (Triangle Agency's one card). */
+  players(): AsyncIterable<Account>;
+};
+
+/**
+ * Realtime push over the platform's Socket.IO server. Clients join a room with
+ * `room:join({roomId})`, which the module admits through its manifest's `realtime.roomAccess`.
+ * Delivery is at most once: clients fetch REST history after reconnecting.
+ */
+export type ModuleRealtime = {
+  /** Sends `event` to every connected client. Only for what every account may read. */
+  broadcast(event: string, payload: unknown): void;
+  /** Sends `event` to the clients that joined the room `roomId`. */
+  toRoom(roomId: string, event: string, payload: unknown): void;
+};
+
+/** A user's internal mail, as a module's dashboard previews it. */
+export type ModuleMail = Pick<ReturnType<typeof createMailQueries>, "unreadPreview">;
+/** The announcements a user has to read, as a module's dashboard previews them. */
+export type ModuleAnnouncements = Pick<
+  ReturnType<typeof createAnnouncementQueries>,
+  "forDashboard"
+>;
+
+/**
+ * Settings a module takes from the server's build options (`buildApp(options)`). A module adds
+ * its own by declaration merging, from its manifest:
+ * `declare module "../sdk/index.js" { interface ModuleOptions { mySetting?: string } }`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- filled by declaration merging
+export interface ModuleOptions {}
 
 /** What the platform hands a module while it starts. */
 export type ModuleContext = {
@@ -139,21 +192,17 @@ export type ModuleContext = {
   app: FastifyInstance;
   /** The module's own collections. */
   storage: ModuleStorage;
-  /**
-   * The whole database. Only for modules older than the SDK (Triangle Agency, until it moves);
-   * a module keeps its data in `storage`.
-   */
-  db: Db;
-  io: Server;
-  /** The options the server was built with. Modules may add their own to `AppOptions`. */
-  options: Readonly<AppOptions>;
+  /** The module settings the server was built with (see `ModuleOptions`). */
+  options: Readonly<ModuleOptions>;
   /** Registers the module's tables with the dice service; `freeRolls` comes from the manifest. */
   dice: { registerModule(adapter: DiceAdapter): ModuleDice };
   /** The table service; `openHosting` comes from the manifest. */
   tables: ModuleTables;
   grants: GrantService;
-  mail: ReturnType<typeof createMailQueries>;
-  announcements: ReturnType<typeof createAnnouncementQueries>;
+  accounts: ModuleAccounts;
+  realtime: ModuleRealtime;
+  mail: ModuleMail;
+  announcements: ModuleAnnouncements;
 };
 
 /**
@@ -163,7 +212,8 @@ export type ModuleContext = {
 export interface ModuleManifest<Instance = unknown> {
   /**
    * Stable id. It names the module's tables, grants, dice records and rate-limit bucket, and
-   * prefixes its collections (a module older than the SDK may keep unprefixed ones).
+   * prefixes its collections (a module older than the SDK may keep unprefixed ones, see
+   * `legacy`).
    */
   id: string;
   /** Display name, used in messages such as "…暂不可用". */
@@ -177,8 +227,8 @@ export interface ModuleManifest<Instance = unknown> {
   sdk: string;
   /**
    * Path prefixes under /api/v1 the module's routes live under. Requests there wait until the
-   * module is ready (503 otherwise) and count in the module's own rate-limit bucket. A new
-   * module uses only `/{id}`.
+   * module is ready (503 otherwise) and count in the module's own rate-limit bucket. A module
+   * uses only `/{id}` (one older than the SDK keeps its old paths for a while, see `legacy`).
    */
   routePrefixes: readonly string[];
   /** The header `GET /health` reports readiness in. Defaults to `X-Agency-{id}-Ready`. */
@@ -189,6 +239,35 @@ export interface ModuleManifest<Instance = unknown> {
   tables: { openHosting: boolean };
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };
+  /**
+   * What a module older than the SDK (Triangle Agency) keeps from before the SDK's rules. Only a
+   * module bundled with the server may declare it; the server refuses to start with any other
+   * module that does. A new module never needs it.
+   */
+  legacy?: {
+    /**
+     * Collections it keeps under names without its id: data already deployed under them, which
+     * renaming would have to migrate. Its `storage` serves these besides its `{id}Name` ones,
+     * and no other module may use them. A GridFS bucket counts as its two collections
+     * (`images.files` and `images.chunks` for the bucket `images`).
+     */
+    collections?: readonly string[];
+    /**
+     * Paths it served before `/{id}`, under these prefixes (`/missions`). Its routes are now at
+     * `/{id}` plus the old path (`/{id}/missions`), and it serves only those. For each operation
+     * the contract lists at an old path, which it marks deprecated, the platform serves the old
+     * path as an alias of the new route with `Deprecation`, `Sunset` and a `Link` to the new
+     * path (docs/api-compatibility.md). Requests to either path wait for the module and count
+     * in its rate-limit bucket.
+     */
+    routes?: {
+      prefixes: readonly string[];
+      /** The day the move was announced in the change log, `YYYY-MM-DD`. */
+      deprecated: string;
+      /** The first day the old paths may be gone, at least 180 days later, `YYYY-MM-DD`. */
+      sunset: string;
+    };
+  };
   /**
    * The module's part of the public contract. A server running only bundled modules serves the
    * published contract and never loads this.
@@ -219,6 +298,9 @@ export const defineModule = <Instance>(manifest: ModuleManifest<Instance>) => ma
 
 export {
   createModuleRegistry,
+  dayOf,
+  isOldPath,
+  oldPathOf,
   ownsPath,
   platformRoutePrefixes,
   type ModuleRegistry,

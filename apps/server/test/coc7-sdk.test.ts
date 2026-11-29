@@ -8,7 +8,7 @@ import { MongoClient } from "mongodb";
 import { buildApp } from "../src/app.js";
 import { coc7Module } from "../src/coc7/module.js";
 import { statKeys } from "../src/coc7/rules.js";
-import { moduleStorage, ownsCollection, reservedCollections } from "../src/platform/storage.js";
+import { moduleStorage, ownsCollection, platformCollections } from "../src/platform/storage.js";
 import {
   createModuleRegistry,
   hashPassword,
@@ -37,7 +37,7 @@ test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t
   const client = new MongoClient(mongoUri);
   t.after(() => client.close());
   const db = client.db("triangle_storage_" + randomUUID().replaceAll("-", ""));
-  const coc7 = moduleStorage(db, "coc7");
+  const coc7 = moduleStorage(db, { id: "coc7" });
   for (const name of coc7Collections) assert.equal(coc7.collection(name).collectionName, name);
   for (const name of [
     "users",
@@ -53,19 +53,25 @@ test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t
   ])
     assert.throws(() => coc7.collection(name), /cannot use the collection/, name);
   // Another module's names are never coc7's, nor coc7's another's.
-  assert.equal(moduleStorage(db, "coc7x").collection("coc7xCards").collectionName, "coc7xCards");
-  assert.throws(() => moduleStorage(db, "coc7x").collection("coc7Characters"));
-  assert.throws(() => moduleStorage(db, "ta").collection("coc7Characters"));
+  assert.equal(
+    moduleStorage(db, { id: "coc7x" }).collection("coc7xCards").collectionName,
+    "coc7xCards",
+  );
+  assert.throws(() => moduleStorage(db, { id: "coc7x" }).collection("coc7Characters"));
+  assert.throws(() => moduleStorage(db, { id: "ta" }).collection("coc7Characters"));
   // Platform names that would pass for a module's are refused by name.
-  assert.throws(() => moduleStorage(db, "dice").collection("diceRolls"));
-  assert.throws(() => moduleStorage(db, "host").collection("hostGrants"));
-  assert.equal(moduleStorage(db, "dice").collection("diceTables").collectionName, "diceTables");
+  assert.throws(() => moduleStorage(db, { id: "dice" }).collection("diceRolls"));
+  assert.throws(() => moduleStorage(db, { id: "host" }).collection("hostGrants"));
+  assert.equal(
+    moduleStorage(db, { id: "dice" }).collection("diceTables").collectionName,
+    "diceTables",
+  );
 });
 
-test("ctx.storage：平台与三角机构用到的每个集合都在保留名单里", async () => {
-  // Every collection the platform (src/platform/ and the files directly in src/) and Triangle
-  // Agency (files directly in src/, older than the SDK) name. A module on the SDK lives in its own
-  // folder and is not scanned: its collections are its own, and listing them would lock it out.
+test("ctx.storage：平台用到的每个集合都在平台名单里", async () => {
+  // Every collection the platform (src/platform/ and the files directly in src/) names. A module
+  // lives in its own folder and is not scanned: its collections are its own, and listing them
+  // would lock it out. Triangle Agency's legacy names are its manifest's (ta-sdk.test.ts).
   const src = fileURLToPath(new URL("../src/", import.meta.url));
   const named = new Set<string>();
   for (const [folder, recursive] of [
@@ -79,9 +85,9 @@ test("ctx.storage：平台与三角机构用到的每个集合都在保留名单
       ))
         named.add(m[1]);
     }
-  assert.ok(named.has("users") && named.has("diceRolls") && named.has("missions"));
-  assert.ok(!named.has("coc7Characters"));
-  for (const name of named) assert.ok(reservedCollections.has(name), name);
+  assert.ok(named.has("users") && named.has("diceRolls") && named.has("agencyQuotes"));
+  assert.ok(!named.has("coc7Characters") && !named.has("missions"));
+  for (const name of named) assert.ok(platformCollections.has(name), name);
   for (const name of coc7Collections) assert.ok(ownsCollection("coc7", name), name);
 });
 
@@ -113,7 +119,7 @@ test("SDK 版本：同一 minor 内向下兼容，模块需要的补丁版本更
   assert.equal(accepts(`${major}.${minor + 1}.0`), false);
   assert.equal(accepts(`${major + 1}.0.0`), false);
   if (major === 0 && minor > 0) assert.equal(accepts(`0.${minor - 1}.0`), false);
-  // CoC7 asks for this SDK, which has ctx.storage.
+  // CoC7 asks for this SDK, which has ctx.storage and no ctx.db.
   assert.equal(coc7Module.sdk, sdkVersion);
 });
 

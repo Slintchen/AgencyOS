@@ -1,6 +1,6 @@
-import type { Db, Document, Filter } from "mongodb";
-import type { AuthUser, MissionDoc, ReportDoc } from "./domain.js";
-import { isPlatformGm } from "./platform/accounts.js";
+import type { Document, Filter } from "mongodb";
+import { isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import type { MissionDoc, ReportDoc } from "./domain.js";
 
 const count = (condition: unknown) => ({ $sum: { $cond: [condition, 1, 0] } });
 const and = (...conditions: unknown[]) => ({ $and: conditions });
@@ -50,8 +50,8 @@ type MissionOverview = {
   approvals: MissionPreview[];
 };
 
-export function createMissionQueries(db: Db) {
-  const missions = db.collection<MissionDoc>("missions");
+export function createMissionQueries(storage: ModuleStorage) {
+  const missions = storage.collection<MissionDoc>("missions");
 
   return {
     // Host work (reviews, settlements) counts only missions the user hosts; a platform GM also

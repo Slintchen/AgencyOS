@@ -2,6 +2,14 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.8.0 — 2026-11-29 — 三角机构接口移到 /api/v1/ta（兼容新增，含弃用）
+
+- 新能力 `ta.prefixed-routes`。三角机构的每个接口现在也在 `/api/v1/ta/` 下提供，路径为 `/ta` 加原路径：`/ta/catalog`、`/ta/dashboard`、`/ta/archives…`、`/ta/documents…`、`/ta/characters/me…`、`/ta/gm/characters…`、`/ta/missions…`、`/ta/rooms…`、`/ta/media…`（共 40 个接口）。请求、响应、登录、权限、错误、限流和就绪状态都与原路径相同。新规则模块本来就在 `/api/v1/{模块 id}/` 下（CoC7 在 `/coc7`），现在三角机构也一样。
+- **弃用：三角机构原有的 40 个无前缀路径**，今天公告，至少保留到 **2027-06-01**，在此之前行为完全不变。原路径的每个响应（包括错误）都带 `Deprecation: @1795910400`（2026-11-29，RFC 9745）、`Sunset: Tue, 01 Jun 2027 00:00:00 GMT`（RFC 8594）和 `Link: </api/v1/ta/…>; rel="successor-version"`，即同一请求（含查询参数）的新路径。契约中每个旧接口标有 `deprecated: true`、`x-successor`（新路径）和 `x-sunset`；新接口作为一整块排在原有接口之后，有各自的 operationId（`get_ta_missions` 等），旧接口的 operationId 不变。迁移方法：`GET /protocol` 列出 `ta.prefixed-routes` 时调用 `/api/v1/ta/…`，否则（旧服务端）继续用原路径。
+- `/media` 属于三角机构：它保存三角机构角色卡的立绘和任务外勤界面的图片，谁能读取取决于这些角色卡和外勤界面。它随其他接口一起移到 `/ta/media`。`POST /ta/media` 返回的 `url` 为 `/api/v1/ta/media/{id}`；`POST /media` 仍返回 `/api/v1/media/{id}`。CoC7 的图片接口仍在 `/coc7` 下。
+- 不变：Socket.IO 事件、房间和 `room:join`；`X-Agency-TA-Ready`；离线快照，其中三角机构资源的 `path`（`/catalog`、`/characters/me`、`/gm/characters`、`/missions`）保持原值：它说明资源对应哪个接口，客户端按它查找资源。没有新增或改动的错误码；`contracts/errors-v1.json` 只有契约版本不同。
+- 客户端：Web、Flutter、Android 和 HarmonyOS 客户端仍使用原路径，在弃用期结束前都可以继续使用；改用新路径留待后续版本。
+
 ## 1.7.0 — 2026-11-27 — 身份与主持授权（兼容新增，含权限变化）
 
 - 新能力 `grants.v1`。凡是有主持人和玩家的活动（三角机构任务、CoC7 剧本）现在都是平台的一张**桌**，id 与任务或剧本相同。桌有主持人（总经理或守密人）和玩家；平台还记录所有曾在这张桌上当过玩家的人。

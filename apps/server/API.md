@@ -41,7 +41,9 @@ npm run create-gm -- --email gm@example.com --name 总经理
 
 资源公开 ID 均是字符串，业务 ID 为 UUID；客户端不依赖 Mongo `_id` 或 GridFS 的内部 ObjectId。日期响应是 ISO 字符串，任务排期请求需 ISO 8601 带偏移。
 
-`GET /health` 校验 Mongo 连通性。`GET /openapi.json` 返回 OpenAPI 3.1 文档。`GET /catalog` 仅返回初始 ARC 玩家目录，不公开知识库的总经理、全书索引或 Playwall 正文。
+三角机构的接口从契约 1.8.0 起位于 `/api/v1/ta/` 下，本文写作 `/ta/…`。原来不带 `/ta` 的路径（如 `/missions/:id`）是弃用别名，行为相同，至少保留到 2027-06-01；它们的响应带 `Deprecation`、`Sunset` 和指向新路径的 `Link`。客户端在 `GET /protocol` 列出 `ta.prefixed-routes` 时使用新路径。Socket.IO 事件不变。
+
+`GET /health` 校验 Mongo 连通性。`GET /openapi.json` 返回 OpenAPI 3.1 文档。`GET /ta/catalog` 仅返回初始 ARC 玩家目录，不公开知识库的总经理、全书索引或 Playwall 正文。
 
 ## 登录页机构箴言（公共 API）
 
@@ -60,15 +62,15 @@ Web 获取一次目录后随机首条，每 8 秒选择不同于当前的一条�
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| GET | `/documents` | 员工自己的授权目录、三轨解锁门槛，不接受其他员工 ID |
-| GET | `/documents/:code` | 按代码读取正文；GM 可预览，员工须本人已获授权 |
-| GET | `/gm/characters/:id/documents` | GM 查看指定角色的授权目录和门槛 |
+| GET | `/ta/documents` | 员工自己的授权目录、三轨解锁门槛，不接受其他员工 ID |
+| GET | `/ta/documents/:code` | 按代码读取正文；GM 可预览，员工须本人已获授权 |
+| GET | `/ta/gm/characters/:id/documents` | GM 查看指定角色的授权目录和门槛 |
 
 目录返回 `{characterId,version,unlockedCodes,documents:[{code,title}],tracks:[{id,name,milestones:[{position,code,unlocked,title?}]}]}`。员工未解锁的门槛只含代码、格序和锁定状态，不含标题或正文。GM 响应可含未解锁标题，预览不改变授权。
 
 正文返回 `{code,title,sourceCommit,sections:[{sourceId,printedPages,markdown}]}`。同一代码的所有来源片段合并，例如 D4 含 TA.152 和 TA.153，不携带邻项。Markdown 仅作为文本数据；Web 禁用原始 HTML、远程图片和原稿外链跳转，阅读器不会执行原书的叙事指令。接口回复 `private, no-store` 并按 Authorization 区分，未解锁返回 403，不能通过其他角色 ID 借用权限。
 
-依据 TA.016／TA.069／TA.115，A1 初始开放。GM 通过原有 `PATCH /gm/characters/:id` 保存 `workLife`，同一次版本 CAS 写入将所有“已标记”代码格加入 `unlockedCodes`；划去不解锁，也不能用标记总数推断。已有卡的已标记代码格即时可读，无须重新建卡。具体 27 个格位与证据见 `docs/reference-fields.md` 及知识库规则数据。
+依据 TA.016／TA.069／TA.115，A1 初始开放。GM 通过原有 `PATCH /ta/gm/characters/:id` 保存 `workLife`，同一次版本 CAS 写入将所有“已标记”代码格加入 `unlockedCodes`；划去不解锁，也不能用标记总数推断。已有卡的已标记代码格即时可读，无须重新建卡。具体 27 个格位与证据见 `docs/reference-fields.md` 及知识库规则数据。
 
 既有授权默认持续保留。GM 明确提交 `unlockedCodes` 时可纠错或授权其他条件文档，但 A1 与当前仍已标记的代码格会保留；要撤销误授的轨道文档，先取消对应标记并提交修正后的授权列表。未知代码返回 400，普通玩家不能写 `workLife` 或 `unlockedCodes`。授权不会自动发放文档内的收益、执行退休、或根据提到的其他代码递归解锁。
 
@@ -144,7 +146,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 能力 `grants.v1`。任务和剧本都是平台的**桌**，id 与任务或剧本相同。桌有主持人和玩家，平台还记录曾在这张桌当过玩家的人。
 
 - **平台 GM**（`role: "gm"`）拥有全部身份，负责全平台动作：管理全部角色卡、公告、全员邮件、主持授权、确认结算。在一张桌上，只有主持这张桌时才是总经理；不主持的桌只能旁观：可读任务、外勤界面、聊天、报告和导出，不能写入。从未在这张桌当过玩家的平台 GM 看到的与主持人相同（GM 笔记、混沌池、全部报告）；正在或曾经当过玩家的，只看到玩家能看到的内容。
-- 平台 GM 也可以当玩家：第一次调用 `GET /characters/me` 时创建他自己的角色卡（每人仍最多一张），之后可以领取别人主持的任务、提交报告、用 QA 改骰、标记成长轨道；用这张卡偷看文档与员工一样受处罚，直接阅读文档不受影响。主持人不能领取自己主持的任务（`409 HOST_CANNOT_JOIN`）。
+- 平台 GM 也可以当玩家：第一次调用 `GET /ta/characters/me` 时创建他自己的角色卡（每人仍最多一张），之后可以领取别人主持的任务、提交报告、用 QA 改骰、标记成长轨道；用这张卡偷看文档与员工一样受处罚，直接阅读文档不受影响。主持人不能领取自己主持的任务（`409 HOST_CANNOT_JOIN`）。
 - 授权接口仅平台 GM 可用：
 
 | 方法 | 路径 | 说明 |
@@ -163,11 +165,11 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| GET | `/characters/me` | 玩家自己的卡 |
-| PATCH | `/characters/me` | 玩家修改自己的身份、ARC、故事、能力、关系等 |
-| POST | `/characters/me/qa/spend` | 仅减少当前 QA，记录理由，支持 `operationId` 幂等重试 |
-| GET | `/gm/characters` | GM 全部玩家档案书架 |
-| GET/PATCH | `/gm/characters/:id` | GM 查看／修改指定卡 |
+| GET | `/ta/characters/me` | 玩家自己的卡 |
+| PATCH | `/ta/characters/me` | 玩家修改自己的身份、ARC、故事、能力、关系等 |
+| POST | `/ta/characters/me/qa/spend` | 仅减少当前 QA，记录理由，支持 `operationId` 幂等重试 |
+| GET | `/ta/gm/characters` | GM 全部玩家档案书架 |
+| GET/PATCH | `/ta/gm/characters/:id` | GM 查看／修改指定卡 |
 
 PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改。服务端不接收任意字段或 `$` 更新操作。
 
@@ -175,7 +177,7 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 ### 选定异常共鸣后自动填入初始能力
 
-`GET /catalog` 的 `anomalies[].abilities[]` 新增 `template`：包含 `name,trigger,quality,onSuccess,onFailure,extraCondition,extraEffect,sourceReference,practiced,question,answers`。正文仅来自锁定提交的 TA.038–TA.046，共 9 种异常、27 项初始能力；不包含答案代码对应的 Playwall 正文。答案初始进度为 0，格数按原文保存（例如成长“眼睛”的 R7 为 1 格）。
+`GET /ta/catalog` 的 `anomalies[].abilities[]` 新增 `template`：包含 `name,trigger,quality,onSuccess,onFailure,extraCondition,extraEffect,sourceReference,practiced,question,answers`。正文仅来自锁定提交的 TA.038–TA.046，共 9 种异常、27 项初始能力；不包含答案代码对应的 Playwall 正文。答案初始进度为 0，格数按原文保存（例如成长“眼睛”的 R7 为 1 格）。
 
 创建时选择异常，Web 立即创建三份带独立 UUID 的能力卡，可编辑后保存。API 调用只提交 `{version,anomaly}` 也会自动创建对应三项完整能力；空能力的旧卡在保存时可补入。正常保存已有能力时保留内容、ID、练习与问答进度，不无条件重建。
 
@@ -192,16 +194,16 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 ### 幕间时间、轨道成长与特许
 
 - 角色新增 `timeBudget`（当前可花额度，旧卡默认为 0）、`timeSpent`（已花普通生涯时间）、`growthEvents`（普通／奖励成长及实际划格历史）。不重写旧卡的轨道或原有授权。
-- GM `POST /gm/characters/:id/work-life/time`：`{version,availableTime,operationId}`。将当前可花额度设为 `availableTime`，须满足 `timeSpent + availableTime ≤ 30`。
-- 员工 `POST /characters/me/work-life/mark`：`{version,track,position,operationId}`。`track` 为 `competency|reality|anomaly`；`position` 为 1–30，只能是所选轨道首个 `empty`。原子扣 1 额度、标记该格、划去另两轨最后的 `empty`，解锁标中代码。不覆盖已标／已划格。额度不足、跳格或过期版本返回 409。
+- GM `POST /ta/gm/characters/:id/work-life/time`：`{version,availableTime,operationId}`。将当前可花额度设为 `availableTime`，须满足 `timeSpent + availableTime ≤ 30`。
+- 员工 `POST /ta/characters/me/work-life/mark`：`{version,track,position,operationId}`。`track` 为 `competency|reality|anomaly`；`position` 为 1–30，只能是所选轨道首个 `empty`。原子扣 1 额度、标记该格、划去另两轨最后的 `empty`，解锁标中代码。不覆盖已标／已划格。额度不足、跳格或过期版本返回 409。
 - 两接口返回更新后的角色，`operationId` 支持重试。员工不能撤销轨道；GM 档案编辑仍保留管理层纠错入口。
-- GM 档案 PATCH 的 `unlockedCodes` 同时用于**特许**：指定有效代码即可阅读，无需标记。`GET /documents` 的 `documents[].access` 区分 `initial|track|privilege`。文档阅读本身不自动授予能力或执行退休。
+- GM 档案 PATCH 的 `unlockedCodes` 同时用于**特许**：指定有效代码即可阅读，无需标记。`GET /ta/documents` 的 `documents[].access` 区分 `initial|track|privilege`。文档阅读本身不自动授予能力或执行退休。
 
 ### 偷看（本桌规则）
 
-`GET /documents` 另返回仅含 Playwall 代码的 `peekableCodes`、该员工的 `peekCount` 与 `nextPeek`（兼容字段，客户端不提前展示累计次数或处罚预览）。未解锁标题和正文不会批量发布。
+`GET /ta/documents` 另返回仅含 Playwall 代码的 `peekableCodes`、该员工的 `peekCount` 与 `nextPeek`（兼容字段，客户端不提前展示累计次数或处罚预览）。未解锁标题和正文不会批量发布。
 
-员工点击尝试偷看后 `POST /documents/:code/peek`：`{operationId,expectedCount}`。返回正文及 `accessMode:'peek'`、`penalty:{count,commendations,demerits,message}`。所有代码共用员工累计次数；重复打开同一未解锁代码也是新一次偷看。首次谴责，第二次警告并扣 1 嘉奖，第三次起加处分 `2^(count-3)`。次数与奖惩在同一角色更新中原子写入。已授权代码不计罚，缺失文档不计罚；相同请求重试不重复计罚，编号不能跨文档复用。若 `expectedCount` 已变化，返回 409，要求重新确认；极端处分超过安全整数范围时拒绝继续扣账，交 GM 处理。
+员工点击尝试偷看后 `POST /ta/documents/:code/peek`：`{operationId,expectedCount}`。返回正文及 `accessMode:'peek'`、`penalty:{count,commendations,demerits,message}`。所有代码共用员工累计次数；重复打开同一未解锁代码也是新一次偷看。首次谴责，第二次警告并扣 1 嘉奖，第三次起加处分 `2^(count-3)`。次数与奖惩在同一角色更新中原子写入。已授权代码不计罚，缺失文档不计罚；相同请求重试不重复计罚，编号不能跨文档复用。若 `expectedCount` 已变化，返回 409，要求重新确认；极端处分超过安全整数范围时拒绝继续扣账，交 GM 处理。
 
 员工界面只在成功返回 `accessMode:'peek'` 后弹出此次通知：第一次谴责；第二次告知扣除 1 点嘉奖，并警告“禁止再次偷看，否则会有恐怖的事情发生”；第三次及以后统一使用“由于你的偷看行为，经机构研究决定，对你进行 N 次处分。”，N 为本次实际处分数。不在通知中透露累计次数或后续翻倍规律。已授权读取没有 `penalty`，不触发处罚弹框。
 
@@ -215,18 +217,18 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| GET/POST | `/missions` | 任务栏／平台 GM 或持“发起一张”授权的人发布任务，发布者成为总经理 |
-| GET/PATCH | `/missions/:id` | 详情／GM 修改未开始任务 |
-| POST | `/missions/:id/join` | 玩家原子领取，容量与状态在同次数据库更新校验 |
-| POST | `/missions/:id/leave` | 开始前退出 |
-| POST | `/missions/:id/start` | GM 开始，唯一外勤房间 ID 为任务 ID，重复开始幂等 |
-| POST | `/missions/:id/complete` | GM 结束外勤并关闭聊天写入 |
-| GET | `/missions/:id/reports` | 玩家仅自己的报告数组，GM 查看全员 |
-| PUT | `/missions/:id/reports/me` | 每名参与者提交／改写一份报告 |
-| PATCH | `/missions/:id/reports/:playerId/review` | GM `{status:'approved'|'changes_requested',note?}` |
-| POST | `/missions/:id/finalize` | GM 锁定共同结果及报告质量，统一结算；临时总经理提交时返回 `202`，待平台 GM 确认 |
-| POST | `/missions/:id/settlement/approve` | 平台 GM 确认临时总经理提交的结算，发奖并归档，重试不重复发奖 |
-| POST | `/missions/:id/settlement/reject` | 平台 GM 退回结算 `{note}`，主持人修改后可重新提交 |
+| GET/POST | `/ta/missions` | 任务栏／平台 GM 或持“发起一张”授权的人发布任务，发布者成为总经理 |
+| GET/PATCH | `/ta/missions/:id` | 详情／GM 修改未开始任务 |
+| POST | `/ta/missions/:id/join` | 玩家原子领取，容量与状态在同次数据库更新校验 |
+| POST | `/ta/missions/:id/leave` | 开始前退出 |
+| POST | `/ta/missions/:id/start` | GM 开始，唯一外勤房间 ID 为任务 ID，重复开始幂等 |
+| POST | `/ta/missions/:id/complete` | GM 结束外勤并关闭聊天写入 |
+| GET | `/ta/missions/:id/reports` | 玩家仅自己的报告数组，GM 查看全员 |
+| PUT | `/ta/missions/:id/reports/me` | 每名参与者提交／改写一份报告 |
+| PATCH | `/ta/missions/:id/reports/:playerId/review` | GM `{status:'approved'|'changes_requested',note?}` |
+| POST | `/ta/missions/:id/finalize` | GM 锁定共同结果及报告质量，统一结算；临时总经理提交时返回 `202`，待平台 GM 确认 |
+| POST | `/ta/missions/:id/settlement/approve` | 平台 GM 确认临时总经理提交的结算，发奖并归档，重试不重复发奖 |
+| POST | `/ta/missions/:id/settlement/reject` | 平台 GM 退回结算 `{note}`，主持人修改后可重新提交 |
 
 报告请求含 `outcome:captured|neutralized|escaped|other,alias,behavior,focus,domain,reportedChaos,looseEnds,objectives:string[],narrative`，可另提交 `otherOutcome`、`looseEndEntries: {name,count,notes}[]` 和 `objectiveEntries: {objective,reward,agent}[]`。
 
@@ -252,14 +254,14 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 ## 外勤、实时消息与媒体
 
-`GET /rooms/:id` 返回 `{id,mission,participants,rollCount}`，仅参与者和 GM 可读。外勤中的员工还能读取本人 `qaRemaining`（素质 ID 到剩余点数的映射）。任务和房间的 `chaos`、`chaosAtEnd` 仅通过 GM 的鉴权 HTTP 请求返回。已结束任务可读历史，不可继续发消息或掷骰。
+`GET /ta/rooms/:id` 返回 `{id,mission,participants,rollCount}`，仅参与者和 GM 可读。外勤中的员工还能读取本人 `qaRemaining`（素质 ID 到剩余点数的映射）。任务和房间的 `chaos`、`chaosAtEnd` 仅通过 GM 的鉴权 HTTP 请求返回。已结束任务可读历史，不可继续发消息或掷骰。
 
-- `GET /rooms/:id/messages?before=<cursor>&limit=50` 返回 `{items,cursor}`；items 按时间升序，cursor 用于加载更早消息。
-- `POST /rooms/:id/messages`：`{kind:'text',text}` 或 `{kind:'image',mediaId,text?}`。
-- `POST /rooms/:id/rolls`：`{purpose:'ability'|'ask_the_agency'|'direct_conflict',abilityId?,quality?,label?,additionalBurnout?}`。异常能力用途须提供本人的 `abilityId` 与非空 `label`（如何使用、想达成什么，最多 200 字）；服务端从当前角色卡核定能力和素质。可附 `quality` 检测打开表单后素质是否变化，不符返回 409。现实改写请求须提供 `quality`；直接冲突不使用素质，不需 `abilityId`。
-- `POST /rooms/:id/rolls/:rollId/adjust` 接收 `{dieIndex}`（从顶部顺时针，0–5），只允许掷骰特工在外勤中花 1 点相关素质 QA 将本人一枚非 3 的普通骰改为 3。同一骰位重复提交只返回已确认结果。
-- `PATCH /rooms/:id/chaos`：GM `{value,reason}`，系统消息公开变动量与理由。员工读取和导出的早期调整记录会隐藏当时的池总额。
-- `GET /rooms/:id/export?format=txt|json`：流式导出所有历史，包括每次掷骰原始骰面、结果、发送者与时间；图片导出媒体 ID，不生成公开图片链接。
+- `GET /ta/rooms/:id/messages?before=<cursor>&limit=50` 返回 `{items,cursor}`；items 按时间升序，cursor 用于加载更早消息。
+- `POST /ta/rooms/:id/messages`：`{kind:'text',text}` 或 `{kind:'image',mediaId,text?}`。
+- `POST /ta/rooms/:id/rolls`：`{purpose:'ability'|'ask_the_agency'|'direct_conflict',abilityId?,quality?,label?,additionalBurnout?}`。异常能力用途须提供本人的 `abilityId` 与非空 `label`（如何使用、想达成什么，最多 200 字）；服务端从当前角色卡核定能力和素质。可附 `quality` 检测打开表单后素质是否变化，不符返回 409。现实改写请求须提供 `quality`；直接冲突不使用素质，不需 `abilityId`。
+- `POST /ta/rooms/:id/rolls/:rollId/adjust` 接收 `{dieIndex}`（从顶部顺时针，0–5），只允许掷骰特工在外勤中花 1 点相关素质 QA 将本人一枚非 3 的普通骰改为 3。同一骰位重复提交只返回已确认结果。
+- `PATCH /ta/rooms/:id/chaos`：GM `{value,reason}`，系统消息公开变动量与理由。员工读取和导出的早期调整记录会隐藏当时的池总额。
+- `GET /ta/rooms/:id/export?format=txt|json`：流式导出所有历史，包括每次掷骰原始骰面、结果、发送者与时间；图片导出媒体 ID，不生成公开图片链接。
 
 骰子用服务端 `crypto.randomInt`，客户端不能提交骰面。记录含 `dice,threes,effectiveThrees,chaos,triscendence,success,burnout,purpose,quality,label,resolution`。新异常能力记录另存当时的 `abilityId,abilityName,abilitySourceReference?`，使用角色卡已有能力，包括后续获得或定制的能力，不从初始目录替代员工能力列表。未知／他人／重复编号的能力不允许掷骰，未填写有效素质的能力须先完善。GM 没有个人员工卡，不能以该用途冒用员工能力。
 
@@ -267,7 +269,7 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 异常能力记录另含 `extraThrees = max(0,effectiveThrees-1)`、`abilityExtraCondition` 与 `abilityExtraEffect`。前者按扣除力竭后的有效 3 计算，QA 修改后同步重算；后两者保存掷骰时角色卡上的额外效果条件与全文，不随之后改卡变化。现实改写请求与直接冲突的 `extraThrees` 为 0，不套用能力奖励。Web 区分展示“每个额外的 3”“每第三个 3”“六个或以上”等原有条件，不自动把数量兑换成奖励，也未记录效果花费。旧记录缺少这些字段时，Web 可计算数量并提示查阅能力档案，不用当前能力内容改写历史。文本与 JSON 导出均保留额外效果及数量（旧 JSON 记录可能缺少新增字段）。
 
-媒体：`POST /media?purpose=portrait` 或 `?purpose=chat&roomId=<id>`，multipart 的文件字段名 `file`。GM 代上传立绘可加 `ownerId`。仅接受 PNG、JPEG、WebP、GIF，最大 8MB，校验文件签名字节并拒绝 SVG。返回 `{id,mimeType,size,url}`。读取 `GET /media/:id` 必须 Bearer 鉴权；图片响应 `private,no-store`，不会生成未鉴权静态路径。
+媒体：`POST /ta/media?purpose=portrait` 或 `?purpose=chat&roomId=<id>`，multipart 的文件字段名 `file`。GM 代上传立绘可加 `ownerId`。仅接受 PNG、JPEG、WebP、GIF，最大 8MB，校验文件签名字节并拒绝 SVG。返回 `{id,mimeType,size,url}`。读取 `GET /ta/media/:id` 必须 Bearer 鉴权；图片响应 `private,no-store`，不会生成未鉴权静态路径。
 
 Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（公开任务视图，省略混沌池总额和结束快照），以及只发给本人的 `notification:created(Notification)`（见[新消息通知](#新消息通知)）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。
 
@@ -313,9 +315,9 @@ Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`
 
 ## 档案与外勤规则速查
 
-- `GET /archives?q=&category=&offset=&limit=`：目录及模糊搜索。q 最多100字符，offset默认0，limit默认20、最多50。返回 `{ items, total, offset, limit, categories, source }`；分类的 `{id,label,count}` 基于同一查询在当前账号可读范围内统计，未选择分类时列全部，选择分类后total为该分类命中数。
-- `GET /archives/search?q=&category=&limit=`：外勤速查，最多20项，每篇返回最匹配的正文段落。响应 `{items,total,query,limit}`，item在目录摘要之外有 `heading,excerpt,matchedTerms`。空查询返回可读目录的首段，搜索支持标题／正文、分词词序、标题拼音／首字母、标题短查询1至2字编辑距离，以及术语表旧译别名。
-- `GET /archives/:id`：读取完整正文。仅接受 YQ.xxx、TA.xxx 或 VAULT.xxx 来源编号；不存在与未授权都返回404。
+- `GET /ta/archives?q=&category=&offset=&limit=`：目录及模糊搜索。q 最多100字符，offset默认0，limit默认20、最多50。返回 `{ items, total, offset, limit, categories, source }`；分类的 `{id,label,count}` 基于同一查询在当前账号可读范围内统计，未选择分类时列全部，选择分类后total为该分类命中数。
+- `GET /ta/archives/search?q=&category=&limit=`：外勤速查，最多20项，每篇返回最匹配的正文段落。响应 `{items,total,query,limit}`，item在目录摘要之外有 `heading,excerpt,matchedTerms`。空查询返回可读目录的首段，搜索支持标题／正文、分词词序、标题拼音／首字母、标题短查询1至2字编辑距离，以及术语表旧译别名。
+- `GET /ta/archives/:id`：读取完整正文。仅接受 YQ.xxx、TA.xxx 或 VAULT.xxx 来源编号；不存在与未授权都返回404。
 
 目录摘要字段：`id,title,category,categoryLabel,path,source,visibility,code,recommendedAfterFirstMission`，查询时增加 `excerpt`。source为yuque或legacy，visibility为public、authorized、gm；目录不返回正文。
 
