@@ -28,6 +28,17 @@ try {
   console.log(JSON.stringify({ failed: error.codeName ?? error.message, ioClosed }));
 }
 `;
+// Runs the real entry point. It takes its database from MONGODB_URI, which stays as the tests
+// were given it (rewriting its path would change the authentication database, and a URI with
+// several hosts is no URL). The database the entry asks for without a name is the test's own.
+const entry = `
+const { MongoClient } = await import("mongodb");
+const db = MongoClient.prototype.db;
+MongoClient.prototype.db = function (name, options) {
+  return db.call(this, name ?? process.env.START_DB, options);
+};
+await import("./src/index.ts");
+`;
 
 /** Runs node in the server folder until it exits, or kills it after `timeoutMs`. */
 function run(args: string[], env: Record<string, string>, timeoutMs = 60_000) {
@@ -111,14 +122,16 @@ test("服务入口：端口已被占用时关闭已构建的服务，进程以�
       await client.close();
     }
   });
-  const uri = new URL(mongoUri);
-  uri.pathname = "/" + dbName;
   // Set explicitly: a .env next to the repository never overrides what the environment has.
-  const result = await run(["--import", "tsx", "src/index.ts"], {
-    MONGODB_URI: uri.href,
+  const result = await run(["--import", "tsx", "--input-type=module", "--eval", entry], {
+    MONGODB_URI: mongoUri,
+    START_DB: dbName,
     HOST: "127.0.0.1",
     PORT: String((holder.address() as AddressInfo).port),
   });
+  // The server was built (in the test's database) before listening failed.
+  const built = await client.db(dbName).listCollections({ name: "users" }).toArray();
+  assert.equal(built.length, 1, "the entry point did not build in the test database");
   assert.ok(result.exited, "the server is still running after listening failed:\n" + result.stderr);
   assert.equal(result.code, 1, result.stderr);
   assert.match(result.stderr, /EADDRINUSE/);
