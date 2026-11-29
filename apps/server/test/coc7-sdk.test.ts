@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { MongoClient } from "mongodb";
 import { buildApp } from "../src/app.js";
@@ -61,19 +63,24 @@ test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t
 });
 
 test("ctx.storage：平台与三角机构用到的每个集合都在保留名单里", async () => {
-  // Every collection the server names outside the modules that use ctx.storage.
-  const src = new URL("../src/", import.meta.url);
+  // Every collection the platform (src/platform/ and the files directly in src/) and Triangle
+  // Agency (files directly in src/, older than the SDK) name. A module on the SDK lives in its own
+  // folder and is not scanned: its collections are its own, and listing them would lock it out.
+  const src = fileURLToPath(new URL("../src/", import.meta.url));
   const named = new Set<string>();
-  for (const entry of await readdir(src, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
-    const file = entry.parentPath + "/" + entry.name;
-    if (/[\\/]coc7$/.test(entry.parentPath)) continue;
-    for (const m of (await readFile(file, "utf8")).matchAll(
-      /\.collection(?:<[^>]*>)?\(\s*"([A-Za-z0-9_]+)"/g,
-    ))
-      named.add(m[1]);
-  }
+  for (const [folder, recursive] of [
+    [src, false],
+    [join(src, "platform"), true],
+  ] as const)
+    for (const entry of await readdir(folder, { recursive, withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
+      for (const m of (await readFile(join(entry.parentPath, entry.name), "utf8")).matchAll(
+        /[.]collection(?:<[^>]*>)?[(]\s*"([A-Za-z0-9_]+)"/g,
+      ))
+        named.add(m[1]);
+    }
   assert.ok(named.has("users") && named.has("diceRolls") && named.has("missions"));
+  assert.ok(!named.has("coc7Characters"));
   for (const name of named) assert.ok(reservedCollections.has(name), name);
   for (const name of coc7Collections) assert.ok(ownsCollection("coc7", name), name);
 });

@@ -6,7 +6,9 @@ import type { ModuleStorage } from "../sdk/index.js";
 /**
  * Collections of the platform and of Triangle Agency, a module older than the SDK whose
  * collections have no prefix. Some of them would pass for a module's name (`diceRolls` for a
- * module `dice`), so they are refused by name. Keep in step with new platform collections.
+ * module `dice`), so they are refused by name. Keep in step with new platform collections:
+ * coc7-sdk.test.ts checks every name used in src/platform/ and the files directly in src/.
+ * A module's own folder is not checked; its collections are its own.
  */
 export const reservedCollections: ReadonlySet<string> = new Set([
   // Platform

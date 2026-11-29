@@ -3,10 +3,17 @@ import { buildApp } from "./app.js";
 
 try {
   const { app } = await buildApp();
-  await app.listen({
-    port: Number(process.env.PORT ?? 3001),
-    host: process.env.HOST ?? "127.0.0.1",
-  });
+  try {
+    await app.listen({
+      port: Number(process.env.PORT ?? 3001),
+      host: process.env.HOST ?? "127.0.0.1",
+    });
+  } catch (error) {
+    // The app is built, so its database client and Socket.IO server are open: close it, or the
+    // process keeps running after reporting the failure (a port in use, say).
+    await app.close().catch(() => {});
+    throw error;
+  }
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.once(signal, () => {
       void app.close().then(() => process.exit(0));

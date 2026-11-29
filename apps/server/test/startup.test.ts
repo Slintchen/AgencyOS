@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { MongoClient } from "mongodb";
@@ -28,14 +29,14 @@ try {
 }
 `;
 
-function build(dbName: string, timeoutMs = 60_000) {
+/** Runs node in the server folder until it exits, or kills it after `timeoutMs`. */
+function run(args: string[], env: Record<string, string>, timeoutMs = 60_000) {
   return new Promise<{ exited: boolean; code: number | null; stdout: string; stderr: string }>(
     (resolve) => {
-      const proc = spawn(
-        process.execPath,
-        ["--import", "tsx", "--input-type=module", "--eval", child],
-        { cwd: serverDir, env: { ...process.env, START_URI: mongoUri, START_DB: dbName } },
-      );
+      const proc = spawn(process.execPath, args, {
+        cwd: serverDir,
+        env: { ...process.env, ...env },
+      });
       let stdout = "",
         stderr = "";
       proc.stdout.on("data", (chunk) => (stdout += chunk));
@@ -51,6 +52,11 @@ function build(dbName: string, timeoutMs = 60_000) {
     },
   );
 }
+const build = (dbName: string) =>
+  run(["--import", "tsx", "--input-type=module", "--eval", child], {
+    START_URI: mongoUri,
+    START_DB: dbName,
+  });
 
 test("启动在连上数据库之后失败时，关闭连接与 Socket.IO，进程可以退出", async (t) => {
   const client = new MongoClient(mongoUri);
@@ -89,4 +95,31 @@ test("启动在连上数据库之后失败时，关闭连接与 Socket.IO，进�
       assert.match(report.failed, /^Index(?:Options|KeySpecs)Conflict$/);
       assert.equal(report.ioClosed, c.ioClosed);
     });
+});
+
+test("服务入口：端口已被占用时关闭已构建的服务，进程以失败退出", async (t) => {
+  const client = new MongoClient(mongoUri);
+  const dbName = "triangle_startup_" + randomUUID().replaceAll("-", "");
+  // Another server holds the port, so the entry point builds the app and then fails to listen.
+  const holder = createServer();
+  await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    await new Promise((resolve) => holder.close(resolve));
+    try {
+      await client.db(dbName).dropDatabase();
+    } finally {
+      await client.close();
+    }
+  });
+  const uri = new URL(mongoUri);
+  uri.pathname = "/" + dbName;
+  // Set explicitly: a .env next to the repository never overrides what the environment has.
+  const result = await run(["--import", "tsx", "src/index.ts"], {
+    MONGODB_URI: uri.href,
+    HOST: "127.0.0.1",
+    PORT: String((holder.address() as AddressInfo).port),
+  });
+  assert.ok(result.exited, "the server is still running after listening failed:\n" + result.stderr);
+  assert.equal(result.code, 1, result.stderr);
+  assert.match(result.stderr, /EADDRINUSE/);
 });
