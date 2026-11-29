@@ -45,8 +45,24 @@ export function createTableChannel(
   // Events of one table go out in the order they were sent, although each is checked on its own.
   const queues = new Map<string, Promise<void>>();
 
-  /** Admits `socket` to the table's channel, or throws the ApiError that says why not. */
-  async function join(socket: Socket, tableId: string) {
+  // A socket's latest table:join or table:leave for a table decides. A join is checked
+  // asynchronously; when a later request for the same table arrives meanwhile, the join does
+  // not complete, so a leave is never undone by the join it followed.
+  const intents = (socket: Socket) =>
+    (socket.data.tableIntents ??= new Map<string, symbol>()) as Map<string, symbol>;
+
+  /**
+   * Admits `socket` to the table's channel, after `check` (the session), or throws the
+   * ApiError that says why not.
+   */
+  async function join(
+    socket: Socket,
+    tableId: string,
+    check: () => Promise<void> = async () => {},
+  ) {
+    const intent = Symbol("join");
+    intents(socket).set(tableId, intent);
+    await check();
     const record = await tables.get(tableId);
     if (!record) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
     const spectators = options.spectators(record.module);
@@ -56,7 +72,19 @@ export function createTableChannel(
     if (!seats) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
     if (!admitted(seats.of(socket.data.user as AuthUser), spectators))
       throw new ApiError(403, "TABLE_FORBIDDEN", "只有这张桌的主持人和玩家可以接收它的推送。");
+    if (intents(socket).get(tableId) !== intent)
+      throw new ApiError(
+        409,
+        "TABLE_JOIN_SUPERSEDED",
+        "加入完成前，这个连接又对同一张桌发出了加入或离开请求，以后者为准。",
+      );
     await socket.join(tableRoom(tableId));
+  }
+
+  /** Takes `socket` out of the table's channel, also when a join of it is still being checked. */
+  function leave(socket: Socket, tableId: string) {
+    intents(socket).set(tableId, Symbol("leave"));
+    return socket.leave(tableRoom(tableId));
   }
 
   async function deliver(
@@ -106,5 +134,5 @@ export function createTableChannel(
     return next;
   }
 
-  return { join, emit };
+  return { join, leave, emit };
 }

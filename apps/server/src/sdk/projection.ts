@@ -30,7 +30,7 @@ export function project(value: unknown, rule: Rule): unknown {
 
 /** A user-defined dictionary: every key is kept, each value projected with `rule`. */
 export function dictionary(rule: true | Fields) {
-  return (value: unknown) => {
+  const projectEach = (value: unknown) => {
     if (value === null || typeof value !== "object") return value;
     return Object.fromEntries(
       Object.entries(value)
@@ -38,7 +38,12 @@ export function dictionary(rule: true | Fields) {
         .filter(([, item]) => item !== undefined),
     );
   };
+  // Kept so that the rules of two union branches can be merged (`shapeOf`).
+  return Object.assign(projectEach, { values: rule });
 }
+type Dictionary = ReturnType<typeof dictionary>;
+const isDictionary = (rule: Rule): rule is Dictionary =>
+  typeof rule === "function" && "values" in rule;
 
 /**
  * The fields `keys` of a stored document that it has (and that are not undefined), and nothing
@@ -102,11 +107,23 @@ export function shapeOf(schema: ZodType): Rule {
   }
 }
 
-/** The keys any of `schemas` declares; scalars pass any object rule (`project`). */
+/**
+ * What any of `schemas` declares, merged at every depth: two branches declaring the same
+ * object with different fields keep both sets. Scalars pass any object rule (`project`). This
+ * keeps the union of what the branches allow; it does not pick the branch a value matches.
+ */
 function merged(schemas: readonly ZodType[]): Rule {
-  const rules = schemas.map(shapeOf);
-  const objects = rules.filter((rule): rule is Fields => typeof rule === "object");
-  if (rules.some((rule) => typeof rule === "function"))
-    throw new Error("shapeOf: a union of dictionaries has no single projection");
-  return objects.length ? Object.assign({}, ...objects) : true;
+  return schemas.map(shapeOf).reduce(mergeRules, true as Rule);
+}
+function mergeRules(a: Rule, b: Rule): Rule {
+  if (a === true) return b;
+  if (b === true) return a;
+  if (isDictionary(a) && isDictionary(b))
+    return dictionary(mergeRules(a.values, b.values) as true | Fields);
+  if (typeof a === "function" || typeof b === "function")
+    throw new Error("shapeOf: a union of a dictionary and an object has no single projection");
+  const out: Fields = { ...a };
+  for (const [key, rule] of Object.entries(b))
+    out[key] = Object.hasOwn(out, key) ? mergeRules(out[key], rule) : rule;
+  return out;
 }

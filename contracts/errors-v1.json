@@ -957,6 +957,11 @@
       "message": "只有这张桌的主持人和玩家可以接收它的推送。"
     },
     {
+      "code": "TABLE_JOIN_SUPERSEDED",
+      "status": 409,
+      "message": "加入完成前，这个连接又对同一张桌发出了加入或离开请求，以后者为准。"
+    },
+    {
       "code": "TABLE_NOT_FOUND",
       "status": 404,
       "message": "没有找到这张桌。"

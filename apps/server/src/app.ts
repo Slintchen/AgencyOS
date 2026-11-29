@@ -35,7 +35,7 @@ import {
 } from "./platform/accounts.js";
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 import { createTableService } from "./platform/tables.js";
-import { createTableChannel, tableRoom } from "./platform/realtime.js";
+import { createTableChannel } from "./platform/realtime.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
 import { legacyCollections, moduleStorage } from "./platform/storage.js";
 import { bundledModules } from "./modules.js";
@@ -586,12 +586,13 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       const respond = typeof ack === "function" ? ack : () => {};
       try {
         const { tableId } = z.object({ tableId: z.uuid() }).parse(payload);
-        const session = await sessions.findOne({
-          _id: socket.data.sessionId,
-          expiresAt: { $gt: new Date() },
+        await tableChannel.join(socket, tableId, async () => {
+          const session = await sessions.findOne({
+            _id: socket.data.sessionId,
+            expiresAt: { $gt: new Date() },
+          });
+          if (!session) throw new ApiError(401, "SESSION_EXPIRED", "登录已失效。");
         });
-        if (!session) throw new ApiError(401, "SESSION_EXPIRED", "登录已失效。");
-        await tableChannel.join(socket, tableId);
         respond({ ok: true });
       } catch (error) {
         respond({ ok: false, error: error instanceof ApiError ? error.code : "INVALID_TABLE" });
@@ -599,7 +600,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     });
     socket.on("table:leave", async (payload: unknown) => {
       const body = z.object({ tableId: z.uuid() }).safeParse(payload);
-      if (body.success) await socket.leave(tableRoom(body.data.tableId));
+      if (body.success) await tableChannel.leave(socket, body.data.tableId);
     });
   });
   app.addHook("onClose", async () => {

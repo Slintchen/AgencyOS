@@ -7,9 +7,11 @@ import {
   ApiError,
   detectImage,
   hashPassword,
+  fields,
   isPlatformGm,
   pick,
   project,
+  shapeOf,
   verifyPassword,
   type DiceRollDoc,
   type ModuleDice,
@@ -56,7 +58,14 @@ import { registerWhispers, whisperExportFilter, whisperExportText } from "./whis
 import { registerCocMusic } from "./music.js";
 import { registerPortraits } from "./portrait.js";
 import { attributeSet, freeRollMessage, luck } from "./rolls.js";
-import { messageFields, participantFields, rollFields, scenarioFields } from "./views.js";
+import {
+  importFieldFields,
+  messageFields,
+  participantFields,
+  rollFields,
+  scenarioFields,
+  skillCheckFields,
+} from "./views.js";
 import { createCoc7Push } from "./push.js";
 
 export type Card = {
@@ -185,23 +194,30 @@ type ImportDoc = SheetRead & {
   manual?: ManualValues;
   expiresAt: Date;
 };
-/** Preview as returned to clients: manual values applied and skill checks re-run. */
+/**
+ * Preview as returned to clients: manual values applied and skill checks re-run. The rules
+ * spread the stored preview's parts into their result, so each part is projected as the
+ * ImportPreview contract describes it.
+ */
 const previewView = (p: ImportDoc) => {
   const r = resolvePreview(p);
   return {
     id: p._id,
     template: p.template,
     sourceHash: p.sourceHash,
-    profile: r.profile,
-    stats: r.stats,
+    profile: project(r.profile, previewProfile),
+    stats: project(r.stats, previewStats),
     luck: r.luck,
-    resources: r.resources,
-    warnings: r.warnings,
-    missing: r.missing,
-    skillChecks: r.skillChecks,
+    resources: project(r.resources, previewResources),
+    warnings: project(r.warnings, true),
+    missing: project(r.missing, importFieldFields),
+    skillChecks: project(r.skillChecks, skillCheckFields),
     expiresAt: p.expiresAt,
   };
 };
+const previewProfile = shapeOf(profileSchema),
+  previewStats = shapeOf(statsSchema),
+  previewResources = fields("hp", "mp", "san", "luck");
 export function eligibility(
   s: Pick<Scenario, "pointBuy" | "pointCap">,
   c: Pick<Card, "method" | "stats">,
@@ -511,13 +527,24 @@ export async function registerCoc7(
       );
     return c;
   };
-  /** Tells the tables a card plays at that their room view changed. */
+  /**
+   * Tells the scenarios a card plays in that their views changed: the room, and the scenario
+   * itself, whose review status and canStart follow the card's version (so the list and the
+   * scenario page hear it too). It runs after the card was saved and never fails that write:
+   * if the announcement cannot be made, it is logged and clients catch up on their next poll.
+   */
   const cardChanged = async (cardId: string) => {
-    for await (const s of scenarios.find(
-      { "participants.characterId": cardId, status: { $in: ["recruiting", "active"] } },
-      { projection: { _id: 1 } },
-    ))
-      push.changed(s._id, "room");
+    try {
+      for await (const s of scenarios.find(
+        { "participants.characterId": cardId, status: { $in: ["recruiting", "active"] } },
+        { projection: { _id: 1 } },
+      )) {
+        push.changed(s._id, "room");
+        push.listed(s._id);
+      }
+    } catch (err) {
+      app.log.warn({ err, cardId }, "Could not announce a card change to its scenarios");
+    }
   };
   const loadScenario = async (sid: string) => {
     const s = await scenarios.findOne({ _id: sid });

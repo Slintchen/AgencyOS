@@ -392,6 +392,19 @@ test(
 
     // Access is read when each event is sent. A never-played observer receives the secrets of a
     // second scenario until they join it as a player; a player who leaves is dropped.
+    // A join still being checked when the same connection leaves does not put it back.
+    K.socket.emit("table:leave", { tableId: s1.id });
+    const racing = join(K.socket, s1.id);
+    K.socket.emit("table:leave", { tableId: s1.id });
+    assert.deepEqual(await racing, { ok: false, error: "TABLE_JOIN_SUPERSEDED" });
+    const raceFrom = Object.fromEntries(
+      Object.entries(everyone).map(([k, v]) => [k, v.notices.length]),
+    );
+    data(await req("POST", p1 + "/messages", keeper.token, { content: "离开后" }), 201);
+    await waitUntil(() => since("P", raceFrom, s1.id, "chat") === 1, "the player's chat");
+    assert.equal(since("K", raceFrom, s1.id, "chat"), 0, "the leave was not undone by the join");
+    assert.deepEqual(await join(K.socket, s1.id), { ok: true });
+
     const s2 = await scenario("推送剧本二"),
       p2 = `/coc7/scenarios/${s2.id}`;
     data(await req("POST", p2 + "/join", late.token, { characterId: cards.late.id }));
@@ -409,6 +422,26 @@ test(
       "npcs",
     );
     assert.equal(count("L", from, "npcs"), 0);
+    // A card change is a change of the scenarios it is enrolled in: review status and canStart
+    // follow its version. The room, the scenario at the table, and the list all hear it.
+    from = Object.fromEntries(Object.entries(everyone).map(([k, v]) => [k, v.notices.length]));
+    const listedBefore = K.listed.length;
+    const lateCard = data(await req("GET", "/coc7/characters/" + cards.late.id, keeper.token));
+    data(
+      await req("PATCH", "/coc7/characters/" + cards.late.id, keeper.token, {
+        version: lateCard.version,
+        profile: lateCard.profile,
+      }),
+    );
+    await waitUntil(
+      () =>
+        (["K", "GO", "L"] as Who[]).every(
+          (k) => count(k, from, "room") === 1 && count(k, from, "scenario") === 1,
+        ) && K.listed.slice(listedBefore).some((n) => n.tableId === s2.id),
+      "the card change at the scenario",
+    );
+    assert.equal(data(await req("GET", p2, keeper.token)).participants[0].review.status, "pending");
+
     // The observer joins as a player (scenario A); a secret follows; the late player leaves
     // (scenario B); the observer leaves again (scenario C).
     from = Object.fromEntries(Object.entries(everyone).map(([k, v]) => [k, v.notices.length]));
@@ -468,3 +501,154 @@ test(
     assert.deepEqual(poked, [], "no module pushes to another module's table");
   },
 );
+
+test("通知失败不影响已保存的修改；成长响应带本次结果", { timeout: 120000 }, async (t) => {
+  // CoC7 runs on storage whose scenario lookups for card announcements fail on demand. The
+  // bundled manifest object itself is wrapped, so the server still serves the published contract.
+  const register = coc7Module.register;
+  let failing = false;
+  coc7Module.register = (ctx) =>
+    register.call(coc7Module, {
+      ...ctx,
+      storage: {
+        ...ctx.storage,
+        databaseName: ctx.storage.databaseName,
+        bucket: (name) => ctx.storage.bucket(name),
+        collection: (name) => {
+          const collection = ctx.storage.collection(name);
+          if (name !== "coc7Scenarios") return collection;
+          return new Proxy(collection, {
+            get(target, property) {
+              if (property === "find")
+                return (filter: Record<string, unknown>, ...rest: never[]) => {
+                  // Only the announcement's lookup; the routes' own lookups name the keeper.
+                  if (
+                    failing &&
+                    filter &&
+                    "participants.characterId" in filter &&
+                    !("keeperId" in filter)
+                  )
+                    throw new Error("the announcement lookup failed");
+                  return (target.find as any)(filter, ...rest);
+                };
+              const value = Reflect.get(target, property, target);
+              return typeof value === "function" ? value.bind(target) : value;
+            },
+          }) as typeof collection;
+        },
+      },
+    });
+  t.after(() => {
+    coc7Module.register = register;
+  });
+  const dbName = "triangle_push_fail_" + randomUUID().replaceAll("-", "");
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+  t.after(async () => {
+    try {
+      assert.match(db.databaseName, /^triangle_push_fail_[a-f0-9]{32}$/);
+      await db.dropDatabase();
+    } finally {
+      await app.close();
+    }
+  });
+  const req = (method: string, path: string, token?: string, payload?: unknown) =>
+    app.inject({
+      method: method as "GET",
+      url: "/api/v1" + path,
+      headers: token ? { authorization: "Bearer " + token } : {},
+      ...(payload === undefined ? {} : { payload: payload as object }),
+    });
+  const data = (r: Awaited<ReturnType<typeof req>>, status = 200) => {
+    assert.equal(r.statusCode, status, r.body);
+    return r.json();
+  };
+  const password = "push-fail-password";
+  await db.collection("users").insertOne({
+    _id: randomUUID() as any,
+    email: "gm@pushfail.test",
+    displayName: "GM",
+    role: "gm",
+    passwordHash: await hashPassword(password),
+    createdAt: new Date(),
+  });
+  const gm = data(
+    await req("POST", "/auth/login", undefined, { email: "gm@pushfail.test", password }),
+  ).data;
+  const player = data(
+    await req("POST", "/auth/register", undefined, {
+      email: "player@pushfail.test",
+      displayName: "调查员",
+      password,
+    }),
+    201,
+  ).data;
+  const batch = data(await req("POST", "/coc7/generation-batches", player.token), 201).data;
+  const card = data(
+    await req("POST", "/coc7/characters", player.token, {
+      batchId: batch.id,
+      choice: 0,
+      method: "random",
+      profile: { name: "受伤调查员", age: 30, occupationId: "occ-2" },
+    }),
+    201,
+  ).data;
+  const scenario = data(
+    await req("POST", "/coc7/scenarios", gm.token, {
+      title: "通知失败",
+      summary: "",
+      keeperNotes: "",
+      era: "1920s",
+      scheduledAt: "",
+      capacity: 2,
+      pointBuy: false,
+      pointCap: null,
+      recommendation: "",
+    }),
+    201,
+  ).data;
+  const sp = "/coc7/scenarios/" + scenario.id;
+  data(await req("POST", sp + "/join", player.token, { characterId: card.id }));
+  data(
+    await req("POST", `${sp}/reviews/${player.user.id}`, gm.token, {
+      decision: "approved",
+      characterId: card.id,
+      cardVersion: card.version,
+      note: "",
+    }),
+  );
+  data(await req("POST", sp + "/start", gm.token));
+
+  failing = true;
+  // The keeper's changes are saved; the failed announcements are only logged.
+  const before = data(await req("GET", "/coc7/characters/" + card.id, gm.token)).data;
+  const edited = data(
+    await req("PATCH", "/coc7/characters/" + card.id, gm.token, {
+      version: before.version,
+      profile: before.profile,
+    }),
+  ).data;
+  assert.equal(edited.version, before.version + 1);
+  // The growth answers with its result as well as the card.
+  const skill = edited.skills.find((s: { value: number }) => s.value < 90);
+  const grown = data(
+    await req("POST", `/coc7/characters/${card.id}/growth`, gm.token, {
+      version: edited.version,
+      operationId: randomUUID(),
+      reason: "训练",
+      scenarioId: scenario.id,
+      skillId: skill.id,
+      mode: "direct",
+      amount: 3,
+    }),
+  );
+  assert.deepEqual(grown.growth, {
+    mode: "direct",
+    check: null,
+    success: true,
+    gain: 3,
+    before: skill.value,
+    after: skill.value + 3,
+  });
+  assert.equal(grown.data.version, edited.version + 1);
+  failing = false;
+});

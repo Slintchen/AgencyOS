@@ -4,14 +4,15 @@
 
 ## 1.9.0 — 2026-11-29 — 对外视图改为字段白名单，按桌推送（兼容新增，含文档更正）
 
-- **按桌推送**，新能力 `tables.push-v1`。Socket 用 `table:join({tableId}, ack)` 加入任何规则模块的桌的推送频道，用 `table:leave({tableId})` 离开；回执与 `room:join` 一样为 `{ok, error?}`。接纳该桌的主持人和玩家，以及模块允许时的旁观者（既不主持也不参加的平台 GM）：CoC7 允许，三角机构不允许。错误码：`INVALID_TABLE`、`SESSION_EXPIRED`、`TABLE_NOT_FOUND`、`TABLE_UNAVAILABLE`（所属模块未运行）、`TABLE_FORBIDDEN`。模块为每个推送事件指定受众：频道中的所有人；能读这张桌秘密的人（主持人，以及从未在这张桌当过玩家的平台 GM；正在或曾经当过玩家的人，包括平台 GM，永远收不到）；或指定的账号。每个连接在事件发送时按当前权限核对受众，已经不在桌上的账号的连接会被移出频道。`x-socket-io` 列出新的客户端事件、每个服务端事件的受众（`audiences`）和频道规则（`tables`）。
-- **CoC7 改用推送**，新能力 `coc7.push-v1`。剧本的聊天、房间（桌上的人物卡）、剧本本身、私聊、战斗、BGM 或 NPC 变化时，CoC7 向该剧本的频道发送 `coc7:changed {tableId, topic}`（`topic` 为 `chat`、`room`、`scenario`、`whispers`、`combat`、`music`、`npcs`；不认识的请忽略）；剧本列表状态变化时向所有在线客户端发送 `coc7:scenarios {tableId}`。通知不含内容，请读取它指明的 REST 视图，所有可见性规则都在 REST 中执行。守密人专属的消息和 NPC 变化只发给能读剧本秘密的人；私聊和暗投只发给双方。掷骰以 `chat`（公开检定、守密人暗骰）或 `whispers`（私聊检定）通知。REST 接口不变，不连接 Socket 的客户端照旧轮询。
-- Web：CoC7 房间、私聊、战斗、BGM、剧本列表和剧本详情收到通知后刷新，并每分钟兜底读取一次；Socket 断开或服务端不支持该能力时，按原来的间隔（4～12 秒）轮询。
-- 不变：三角机构的 Socket.IO 事件、`room:join` 和 `room:leave`。`contracts/errors-v1.json` 新增 `TABLE_NOT_FOUND`（404）、`TABLE_UNAVAILABLE`（503）、`TABLE_FORBIDDEN`（403），用于 `table:join` 回执。
+- **按桌推送**，新能力 `tables.push-v1`。Socket 用 `table:join({tableId}, ack)` 加入任何规则模块的桌的推送频道，用 `table:leave({tableId})` 离开；回执与 `room:join` 一样为 `{ok, error?}`。接纳该桌的主持人和玩家，以及模块允许时的旁观者（既不主持也不参加的平台 GM）：CoC7 允许，三角机构不允许。错误码：`INVALID_TABLE`、`SESSION_EXPIRED`、`TABLE_NOT_FOUND`、`TABLE_UNAVAILABLE`（所属模块未运行）、`TABLE_FORBIDDEN`、`TABLE_JOIN_SUPERSEDED`（这次加入核对完成前，同一连接又对同一张桌发出了加入或离开请求，以后者为准）。模块为每个推送事件指定受众：频道中的所有人；能读这张桌秘密的人（主持人，以及从未在这张桌当过玩家的平台 GM；正在或曾经当过玩家的人，包括平台 GM，永远收不到）；或指定的账号。每个连接在事件发送时按当前权限核对受众，已经不在桌上的账号的连接会被移出频道。`x-socket-io` 列出新的客户端事件、每个服务端事件的受众（`audiences`）和频道规则（`tables`）。
+- **CoC7 改用推送**，新能力 `coc7.push-v1`。剧本的聊天、房间（桌上的人物卡）、剧本本身、私聊、战斗、BGM 或 NPC 变化时（人物卡变化也算剧本变化，并发送 `coc7:scenarios`：审核状态和 `canStart` 取决于人物卡版本），CoC7 向该剧本的频道发送 `coc7:changed {tableId, topic}`（`topic` 为 `chat`、`room`、`scenario`、`whispers`、`combat`、`music`、`npcs`；不认识的请忽略）；剧本列表状态变化时向所有在线客户端发送 `coc7:scenarios {tableId}`。通知不含内容，请读取它指明的 REST 视图，所有可见性规则都在 REST 中执行。守密人专属的消息和 NPC 变化只发给能读剧本秘密的人；私聊和暗投只发给双方。掷骰以 `chat`（公开检定、守密人暗骰）或 `whispers`（私聊检定）通知。REST 接口不变，不连接 Socket 的客户端照旧轮询。
+- Web：CoC7 房间、私聊、战斗、BGM、剧本列表和剧本详情收到通知后刷新，并每分钟兜底读取一次；Socket 断开或服务端的 `GET /protocol` 未列出 `coc7.push-v1` 时，按原来的间隔（4～12 秒）轮询。
+- 不变：三角机构的 Socket.IO 事件、`room:join` 和 `room:leave`。`contracts/errors-v1.json` 新增 `TABLE_NOT_FOUND`（404）、`TABLE_UNAVAILABLE`（503）、`TABLE_FORBIDDEN`（403）、`TABLE_JOIN_SUPERSEDED`（409），用于 `table:join` 回执。
 
 - **对外视图改为字段白名单。**每个响应都按明确列出的字段（包括嵌套部分）生成，不再是存储文档去掉若干字段。存储里新增的字段，除非视图列出，否则不会发给客户端。运行 `npm run test:contract` 时，每个响应都按“对象不允许多余字段”的方式核对结构，契约没有描述的字段会让测试失败；公开的结构仍然是开放的（`unknownResponseFields: ignore`）。
 - 原来发送但未写入契约、现已补上说明的字段：档案列表的 `categories[].count`；`Scenario.createdBy`；`ImportPreview.sourceHash`；`PercentileRoll.npcId`（守密人为 NPC 检定）；`DamageRoll.combatId`（战斗中的伤害）；`OfflineBrief.startMode` 和 `scheduledFor`（CoC7 剧本）；`CombatOption`：可参战的成员就是开战时的参战者（`dex`、`hp`、`hpMax`、`weapon` 等 `CombatActor` 字段，仅守密人可见）；`GET /openapi.json` 的顶层字段。
-- 不再发送（从未写入契约）：CoC7 剧本的 `startOperationId`（内部日志键）；`POST /coc7/characters/{id}/growth` 响应中 `data` 旁边的 `growth` 对象（结果照旧写在剧本聊天里，响应按契约是人物卡）；视图过去整体复制的嵌套部分中的内部字段。
+- 不再发送（从未写入契约）：CoC7 剧本的 `startOperationId`（内部日志键）；视图过去整体复制的嵌套部分中的内部字段。
+- `POST /coc7/characters/{id}/growth` 保留 `data` 旁边的 `growth` 对象，现已写入契约，结构为 `CocGrowth`（`mode`、`check`、`success`、`gain`、`before`、`after`）。重复已生效的请求时没有该对象。结果照旧也公告在剧本聊天里。
 - 文档更正：`Dashboard.tasks.reports` 的条目是 `{mission, status, reviewNote}`，`status` 为 `missing`、`submitted`、`approved` 或 `changes_requested`。契约原来写的是 `reviewStatus`，服务端从未发送过这个字段。
 - 视图的改动不涉及接口、请求、错误码和权限。
 

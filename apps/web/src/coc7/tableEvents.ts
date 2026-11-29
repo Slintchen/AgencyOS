@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
-import { getToken, onSessionChange } from "../api";
+import { api, getToken, onSessionChange } from "../api";
 
 // The CoC7 pages refresh when the server says something changed instead of polling every few
 // seconds. Notices carry no content (`coc7:changed {tableId, topic}`, `coc7:scenarios {tableId}`):
@@ -8,7 +8,8 @@ import { getToken, onSessionChange } from "../api";
 // shared by every page and panel and joins each table a mounted component watches
 // (`table:join`). While the socket is down, the join is refused, or the server is too old to
 // answer it, pages poll at their old pace; while a table is live they still poll slowly, so a
-// lost notice is caught up within a minute.
+// lost notice is caught up within a minute. Push counts only once the server lists
+// `coc7.push-v1` in GET /protocol: an older server accepts the socket but sends no notices.
 
 export type Coc7Topic = "chat" | "room" | "scenario" | "whispers" | "combat" | "music" | "npcs";
 /** A watcher hears a topic, or "*" when it may have missed notices (after a join or reconnect). */
@@ -21,8 +22,24 @@ const joined = new Set<string>();
 const listWatchers = new Set<(tableId: string) => void>();
 const liveWatchers = new Set<() => void>();
 
+// Whether this server sends CoC7 notices: unknown (null) until GET /protocol answers.
+let pushed: boolean | null = null;
+let asking: Promise<void> | null = null;
+function askServer() {
+  if (pushed !== null || asking) return;
+  asking = api<{ capabilities?: string[] }>("/protocol")
+    .then((protocol) => {
+      pushed = !!protocol.capabilities?.includes("coc7.push-v1");
+      liveChanged();
+    })
+    .catch(() => {})
+    .finally(() => {
+      asking = null;
+    });
+}
+
 const isLive = (tableId?: string) =>
-  !!socket?.connected && (tableId === undefined || joined.has(tableId));
+  pushed === true && !!socket?.connected && (tableId === undefined || joined.has(tableId));
 const liveChanged = () => liveWatchers.forEach((watch) => watch());
 
 function join(tableId: string) {
@@ -49,8 +66,10 @@ function ensureSocket() {
   joined.clear();
   socketToken = token;
   if (!token || (!watchers.size && !listWatchers.size)) return liveChanged();
+  askServer();
   const next = io({ auth: { token } });
   next.on("connect", () => {
+    askServer();
     for (const tableId of watchers.keys()) join(tableId);
     listWatchers.forEach((watch) => watch(""));
     liveChanged();

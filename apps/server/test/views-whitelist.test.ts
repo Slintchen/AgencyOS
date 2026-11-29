@@ -4,6 +4,45 @@ import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
 import { qualityIds } from "../src/ta/domain.js";
+import ExcelJS from "exceljs";
+
+/** A CoC7 sheet in the layout the importer reads, without APP, occupation and Luck. */
+async function sheetWithGaps() {
+  const w = new ExcelJS.Workbook(),
+    s = w.addWorksheet("人物卡");
+  for (const [cell, value] of Object.entries({
+    B3: "姓名",
+    I3: "力量\nSTR",
+    L3: "敏捷\nDEX",
+    C3: "艾达·怀特",
+    C5: "星空侦探",
+    C6: 25,
+    F6: "女",
+    F4: "1920年代",
+    C7: "阿卡姆",
+    C8: "波士顿",
+    J3: 50,
+    J5: 60,
+    J7: 60,
+    M3: 50,
+    M7: 70,
+    P3: 60,
+    P5: 70,
+    D10: 12,
+    Q10: 12,
+    H10: 60,
+    D15: "会计",
+    F15: 5,
+    H15: 45,
+    J15: { formula: "SUM(F15:I15)", result: 50 },
+    D25: "信用评级",
+    F25: 0,
+    H25: 40,
+    J25: 40,
+  }))
+    s.getCell(cell).value = value as any;
+  return Buffer.from(await w.xlsx.writeBuffer());
+}
 
 // Views are field whitelists (R3): a field added to a stored document reaches no client until a
 // view lists it. After full flows in both modules and the platform, every stored document (and
@@ -40,6 +79,7 @@ const nested: Record<string, string[]> = {
   coc7Messages: ["roll"],
   coc7Whispers: [],
   coc7Npcs: ["skills.$[]", "weapons.$[]"],
+  coc7ImportPreviews: ["profile", "profile.skills.$[]", "stats", "missing.$[]"],
   coc7Combats: ["actors.$[]", "actors.$[].weapons.$[]"],
   internalMail: ["sender", "recipients.$[]"],
   announcements: ["author"],
@@ -380,6 +420,28 @@ test(
       }),
     ).combat;
 
+    // An import preview with values the sheet lacks.
+    const xlsx = await sheetWithGaps();
+    const preview = data(
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/coc7/imports?allowMissing=true",
+        headers: {
+          authorization: "Bearer " + a.token,
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: Buffer.concat([
+          Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="sheet.xlsx"\r\nContent-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n`,
+          ),
+          xlsx,
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+      }),
+      201,
+    );
+    assert.ok(preview.missing.length > 0);
+
     // Platform: mail, an announcement, a grant.
     const mail = data(
       await req("POST", "/mail", gm.token, {
@@ -518,6 +580,7 @@ test(
       await req("PATCH", "/ta/characters/me", a.token, { version: own.version, notes: "改" }),
       await req("PATCH", "/ta/gm/characters/" + own.id, gm.token, { version: own.version + 1 }),
       await req("POST", sp + "/messages", gm.token, { content: "继续" }),
+      await req("PATCH", "/coc7/imports/" + preview.id, a.token, { values: { APP: 55 } }),
       await req("POST", sp + "/combat/commands", gm.token, {
         operationId: randomUUID(),
         combatId: combat.combatId,

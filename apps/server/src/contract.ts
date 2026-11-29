@@ -217,7 +217,7 @@ export function completeContract(
       "room:leave": { payload: obj({ roomId: str }, ["roomId"]) },
       "table:join": {
         description:
-          "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 does, Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN. Requires capability tables.push-v1.",
+          "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 does, Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
         payload: obj({ tableId: uuid }, ["tableId"]),
         ack: obj({ ok: bool, error: str }, ["ok"]),
       },

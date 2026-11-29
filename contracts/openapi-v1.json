@@ -29434,6 +29434,50 @@
         ],
         "additionalProperties": true
       },
+      "CocGrowth": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "check"
+            ]
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The D100 of a growth check; null when added directly."
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "gain": {
+            "type": "integer"
+          },
+          "before": {
+            "type": "integer"
+          },
+          "after": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "check",
+          "success",
+          "gain",
+          "before",
+          "after"
+        ],
+        "additionalProperties": true
+      },
       "GenerationBatch": {
         "type": "object",
         "properties": {
@@ -37187,7 +37231,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "description": "The card after the growth, and the growth's own result beside it. The result is also announced in the chat of the scenario named in the request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -37195,6 +37239,10 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/CocCharacter"
+                    },
+                    "growth": {
+                      "$ref": "#/components/schemas/CocGrowth",
+                      "description": "This request's result. Absent when the request repeats one already applied (same operationId): the card is returned as it is now."
                     }
                   },
                   "required": [
@@ -53828,7 +53876,7 @@
         }
       },
       "table:join": {
-        "description": "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 does, Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN. Requires capability tables.push-v1.",
+        "description": "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 does, Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
         "payload": {
           "type": "object",
           "properties": {

@@ -240,7 +240,25 @@ const entries: RouteContract[] = [
     path: "/coc7/characters/{id}/growth",
     method: "post",
     summary: "CoC7：本剧本 KP 发起成长骰或直接加点，公开结算结果",
-    response: ref("CocCharacter"),
+    rawResponse: {
+      description:
+        "The card after the growth, and the growth's own result beside it. The result is also announced in the chat of the scenario named in the request.",
+      content: {
+        "application/json": {
+          schema: obj(
+            {
+              data: ref("CocCharacter"),
+              growth: {
+                ...ref("CocGrowth"),
+                description:
+                  "This request's result. Absent when the request repeats one already applied (same operationId): the card is returned as it is now.",
+              },
+            },
+            ["data"],
+          ),
+        },
+      },
+    },
   },
   {
     path: "/coc7/characters/{id}/portrait",

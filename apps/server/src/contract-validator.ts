@@ -9,23 +9,43 @@ import type { PublishedContract } from "./rule-readiness.js";
 const ajv = new (Ajv as any)({ strict: false, allErrors: false });
 (addFormats as any)(ajv);
 
+const open = (s: any) => s.additionalProperties === true || s.additionalProperties === undefined;
+const lists = (s: any) =>
+  !!s.properties && typeof s.properties === "object" && Object.keys(s.properties).length > 0;
+
 /**
  * The published schemas leave objects open (`additionalProperties: true`) so that clients ignore
  * fields added later. Checked here, every object that lists its properties is closed instead: a
  * response or pushed event carrying a field its schema does not describe fails, so every view
  * hands out only what the contract documents.
+ *
+ * An `allOf` is closed at its boundary: its parts stay open at their top level, and the
+ * composition gets `unevaluatedProperties: false`, which accepts what any part declares. A part
+ * that is a `$ref` to `components` is inlined for this; the shared component stays closed
+ * where it is used on its own.
  */
-export function closed(schema: any): any {
-  if (Array.isArray(schema)) return schema.map(closed);
+export function closed(schema: any, components?: any, part = false, seen = new Set<string>()): any {
+  if (Array.isArray(schema)) return schema.map((s) => closed(s, components));
   if (!schema || typeof schema !== "object") return schema;
-  const out = Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, closed(v)]));
-  if (
-    schema.properties &&
-    typeof schema.properties === "object" &&
-    Object.keys(schema.properties).length &&
-    (schema.additionalProperties === true || schema.additionalProperties === undefined)
-  )
-    out.additionalProperties = false;
+  if (part && typeof schema.$ref === "string") {
+    const prefix = "#/components/schemas/";
+    const name = schema.$ref.startsWith(prefix) ? schema.$ref.slice(prefix.length) : undefined;
+    if (name && components?.schemas?.[name] && !seen.has(name))
+      return closed(components.schemas[name], components, true, new Set([...seen, name]));
+  }
+  const out: any = {};
+  for (const [k, v] of Object.entries(schema))
+    out[k] =
+      k === "allOf" && Array.isArray(v)
+        ? v.map((p) => closed(p, components, true, seen))
+        : closed(v, components);
+  if (Array.isArray(out.allOf)) {
+    if (open(schema)) delete out.additionalProperties;
+    if (!part) out.unevaluatedProperties = false;
+  } else if (lists(schema) && open(schema)) {
+    if (part) delete out.additionalProperties;
+    else out.additionalProperties = false;
+  }
   return out;
 }
 
@@ -43,7 +63,7 @@ function mismatch(key: string, errors: unknown[] | null | undefined) {
 export function registerContractValidator(app: FastifyInstance, openapi: PublishedContract) {
   // Per server: servers with other modules check the same route against other contracts.
   const cache = new Map();
-  const components = closed((openapi as any).components);
+  const components = closed((openapi as any).components, (openapi as any).components);
   app.addHook("onSend", async (req, reply, payload) => {
     if (
       !reply.getHeader("content-type")?.toString().includes("application/json") ||
@@ -63,7 +83,7 @@ export function registerContractValidator(app: FastifyInstance, openapi: Publish
     if (!schema) throw new Error("Undocumented status " + key);
     let validate = cache.get(key);
     if (!validate) {
-      validate = ajv.compile({ ...closed(schema), components });
+      validate = ajv.compile({ ...closed(schema, (openapi as any).components), components });
       cache.set(key, validate);
     }
     if (!validate(JSON.parse(String(payload)))) mismatch(key, validate.errors);
@@ -78,13 +98,13 @@ export function registerContractValidator(app: FastifyInstance, openapi: Publish
  */
 export function eventValidator(openapi: PublishedContract) {
   const cache = new Map();
-  const components = closed((openapi as any).components);
+  const components = closed((openapi as any).components, (openapi as any).components);
   const events = (openapi as any)["x-socket-io"]?.serverEvents ?? {};
   return (event: string, payload: unknown) => {
     if (!Object.hasOwn(events, event)) throw new Error("Undocumented Socket.IO event " + event);
     let validate = cache.get(event);
     if (!validate) {
-      validate = ajv.compile({ ...closed(events[event]), components });
+      validate = ajv.compile({ ...closed(events[event], (openapi as any).components), components });
       cache.set(event, validate);
     }
     // Dates and other values reach clients as JSON.

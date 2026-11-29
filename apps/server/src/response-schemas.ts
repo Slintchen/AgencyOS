@@ -640,6 +640,20 @@ const responseSchemas: Record<string, Schema> = {
       "portrait",
     ],
   ),
+  CocGrowth: obj(
+    {
+      mode: en("direct", "check"),
+      check: {
+        ...nullable(int),
+        description: "The D100 of a growth check; null when added directly.",
+      },
+      success: bool,
+      gain: int,
+      before: int,
+      after: int,
+    },
+    ["mode", "check", "success", "gain", "before", "after"],
+  ),
   GenerationBatch: obj(
     {
       id: uuid,

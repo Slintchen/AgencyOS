@@ -97,6 +97,20 @@ export const scenarioFields = [
 ] as const;
 export const participantFields = ["userId", "displayName", "characterId", "characterName"] as const;
 
+/** A value an imported sheet lacks, and a skill check on an import (preview and audit). */
+export const importFieldFields = fields(
+  "field",
+  "label",
+  "kind",
+  "required",
+  "min",
+  "max",
+  "sheetValue",
+  "hint",
+  "value",
+);
+export const skillCheckFields = fields("level", "code", "message", "skillIds");
+
 /** BGM state as the scenario's room reads it. */
 export const musicFields: Fields = {
   ...fields("version", "currentId", "playing", "loop", "position", "startedAt", "updatedAt"),
