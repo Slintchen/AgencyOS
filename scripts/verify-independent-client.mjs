@@ -32,10 +32,14 @@ const cli = native
     ? "pwsh.exe"
     : "pwsh";
 const dbName = "triangle_contract_" + randomUUID().replaceAll("-", "");
+// The sample rules module on the generic table flow, installed as a deployer installs a module,
+// so the independent client also plays a module it has no code for.
+const genericModule = "dice-chat";
 const ctx = await buildApp({
   mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
   dbName,
   logger: false,
+  installed: ["./examples/modules/dice-chat/index.ts"],
 });
 const ajv = new Ajv({ strict: false, allErrors: true, validateFormats: true });
 addFormats(ajv);
@@ -99,6 +103,7 @@ try {
       AGENCY_GM_PASSWORD: password,
       AGENCY_PLAYER_EMAIL: "player-" + randomUUID() + "@contract.test",
       AGENCY_PLAYER_PASSWORD: password,
+      AGENCY_GENERIC_MODULE: native ? "" : genericModule,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

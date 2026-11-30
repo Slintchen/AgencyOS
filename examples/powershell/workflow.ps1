@@ -81,6 +81,44 @@ try{
   $export=Invoke-AgencyRequest $player GET "$s/export" -AsText
   Assert-Agency ($export.Contains('只发给守密人')) 'Completed CoC private export missing'
   $checks.Add('coc7: public chat, server percentile dice, whisper, end and permitted private export')
+  # Generic tables: a rules module this client knows nothing about, played through platform
+  # routes only. AGENCY_GENERIC_MODULE names the module to require; otherwise any running module
+  # on the generic table flow with free rolls is used, and the stage is skipped if there is none.
+  $modules=Invoke-AgencyRequest $player GET '/modules'
+  $generic=@($modules.modules|Where-Object{$_.state -eq 'running' -and $_.tables.generic -and $_.dice.freeRolls -and (!$env:AGENCY_GENERIC_MODULE -or $_.id -eq $env:AGENCY_GENERIC_MODULE)})
+  if($env:AGENCY_GENERIC_MODULE){Assert-Agency ($generic.Count -eq 1) "Generic module $($env:AGENCY_GENERIC_MODULE) is not running"}
+  if($generic.Count -gt 0){
+    $moduleId=$generic[0].id
+    Assert-Agency ($protocol.capabilities -contains 'tables.generic-v1' -and $protocol.capabilities -contains 'tables.chat-v1') 'Generic table capabilities missing'
+    $table=Invoke-AgencyRequest $gm POST '/tables' @{module=$moduleId;title='跨语言通用桌';summary='独立客户端发起';password='independent-pw';operationId=[Guid]::NewGuid().ToString()}
+    Assert-Agency ($table.status -eq 'recruiting' -and $table.private -and $table.access.host) 'Generic table not created'
+    $t='/tables/'+$table.id
+    $listed=@((Invoke-AgencyRequest $player GET "/tables?module=$moduleId")|Where-Object{$_.id -eq $table.id})
+    Assert-Agency ($listed.Count -eq 1 -and !$listed[0].access.member) 'Generic table not listed'
+    $refused=$false
+    try{$null=Invoke-AgencyRequest $player POST "$t/join" @{password='wrong-password'}}catch{$refused=$_.Exception.Message.Contains('TABLE_PASSWORD')}
+    Assert-Agency $refused 'Private table admitted a wrong password'
+    $joined=Invoke-AgencyRequest $player POST "$t/join" @{password='independent-pw'}
+    Assert-Agency ($joined.access.member -and $joined.players.id -contains $playerId) 'Generic join failed'
+    $started=Invoke-AgencyRequest $gm POST "$t/start" @{}
+    Assert-Agency ($started.status -eq 'active') 'Generic table not started'
+    $said=Invoke-AgencyRequest $player POST "$t/messages" @{text='通用桌上的独立客户端消息';operationId=[Guid]::NewGuid().ToString()}
+    $open=Invoke-AgencyRequest $player POST '/dice/rolls' @{expression='2d6+1';tableId=$table.id;visibility='table';purpose='通用桌自由掷骰'}
+    Assert-Agency ($open.total -ge 3 -and $open.total -le 13 -and $open.terms[0].faces.Count -eq 2) 'Generic free roll shape failed'
+    $hidden=Invoke-AgencyRequest $player POST '/dice/rolls' @{expression='1d20';tableId=$table.id;visibility='hosts'}
+    $chat=Invoke-AgencyRequest $gm GET "$t/messages"
+    Assert-Agency ($said.id -in $chat.items.id -and $open.id -in $chat.items.roll.id -and $hidden.id -in $chat.items.roll.id) 'Generic chat missing message or rolls'
+    $log=Invoke-AgencyRequest $gm GET "$t/rolls"
+    Assert-Agency ($open.id -in $log.items.id -and $hidden.id -in $log.items.id) 'Generic roll log incomplete'
+    $read=Invoke-AgencyRequest $gm GET "/dice/rolls/$($hidden.id)"
+    Assert-Agency ($read.visibility -eq 'hosts' -and $read.total -eq $hidden.total) 'Hosts roll not readable by the host'
+    $ended=Invoke-AgencyRequest $gm POST "$t/end" @{}
+    Assert-Agency ($ended.status -eq 'ended') 'Generic table not ended'
+    $closed=$false
+    try{$null=Invoke-AgencyRequest $player POST "$t/messages" @{text='结束后'}}catch{$closed=$_.Exception.Message.Contains('TABLE_ENDED')}
+    Assert-Agency $closed 'Ended generic table still takes messages'
+    $checks.Add("generic tables ($moduleId): module list, private table, join with password, start, chat, free rolls (table, hosts) in chat and roll log, end")
+  }else{Write-Output 'SKIP generic tables: no running module uses the platform table flow'}
   $checks|ForEach-Object{Write-Output "PASS $_"}
   Write-Output ('RESULT '+(@{passed=$checks.Count;language='PowerShell 7';businessTransport='HTTP JSON; no official frontend imports'}|ConvertTo-Json -Compress))
 }finally{Disconnect-Agency $player;Disconnect-Agency $gm}
