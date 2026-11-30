@@ -86,6 +86,49 @@ const resourceKeywords = [
   "$recursiveRef",
 ];
 
+// Where a schema holds subschemas: one, a list of them, or a map from names to them. Anything
+// else (`examples`, `default`, `const`, `enum`, extensions) is data, never a schema.
+const oneSubschema = [
+  "items",
+  "additionalItems",
+  "additionalProperties",
+  "unevaluatedProperties",
+  "unevaluatedItems",
+  "contains",
+  "propertyNames",
+  "not",
+  "if",
+  "then",
+  "else",
+];
+const listsOfSubschemas = ["allOf", "anyOf", "oneOf", "prefixItems", "items"];
+const mapsOfSubschemas = [
+  "properties",
+  "patternProperties",
+  "$defs",
+  "definitions",
+  "dependentSchemas",
+];
+
+/**
+ * Calls `visit` on `schema` and each subschema in it, depth first, stopping once `visit` returns
+ * true. Only positions that hold schemas are visited.
+ */
+function eachSubschema(schema: any, visit: (subschema: any) => boolean): boolean {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return false;
+  if (visit(schema)) return true;
+  for (const k of oneSubschema)
+    if (schema[k] && typeof schema[k] === "object" && !Array.isArray(schema[k]))
+      if (eachSubschema(schema[k], visit)) return true;
+  for (const k of listsOfSubschemas)
+    if (Array.isArray(schema[k]))
+      for (const item of schema[k]) if (eachSubschema(item, visit)) return true;
+  for (const k of mapsOfSubschemas)
+    if (schema[k] && typeof schema[k] === "object" && !Array.isArray(schema[k]))
+      for (const item of Object.values(schema[k])) if (eachSubschema(item, visit)) return true;
+  return false;
+}
+
 /** The schema a local reference (`#/a/b`) names inside `doc`, or undefined. */
 function resolveLocal(doc: any, ref: string) {
   if (!ref.startsWith("#/")) return undefined;
@@ -175,23 +218,31 @@ export function contractCloser(components: any) {
     return out;
   }
 
-  // Whether a schema, or a component it uses, relies on what closing does not follow.
-  const unsupportedComponents = new Map<string, boolean>();
-  function unsupported(node: any, seen = new Set<string>()): boolean {
-    if (Array.isArray(node)) return node.some((n) => unsupported(n, seen));
-    if (!node || typeof node !== "object") return false;
-    if (resourceKeywords.some((k) => typeof node[k] === "string")) return true;
-    if (typeof node.$ref === "string") {
-      if (!node.$ref.startsWith("#/")) return true;
-      const name = node.$ref.startsWith(prefix) ? node.$ref.slice(prefix.length) : undefined;
-      if (name && Object.hasOwn(source, name) && !seen.has(name)) {
-        seen.add(name);
-        if (!unsupportedComponents.has(name))
-          unsupportedComponents.set(name, unsupported(source[name], seen));
-        if (unsupportedComponents.get(name)) return true;
-      }
-    }
-    return Object.values(node).some((v) => unsupported(v, seen));
+  /**
+   * Whether `schema` relies on what closing does not follow, itself or through anything it
+   * refers to: every reference is followed to its actual target (a component, a definition
+   * inside one, the schema's own `$defs`), each target once. Nothing is cached across schemas,
+   * so the answer never depends on which schema was compiled first.
+   */
+  function unsupported(schema: any): boolean {
+    const doc = { ...schema, components };
+    const followed = new Set<string>();
+    const pending: any[] = [schema];
+    let found = false;
+    const visit = (node: any) =>
+      eachSubschema(node, (sub) => {
+        if (resourceKeywords.some((k) => typeof sub[k] === "string")) return (found = true);
+        if (typeof sub.$ref !== "string") return false;
+        if (!sub.$ref.startsWith("#/")) return (found = true);
+        if (!followed.has(sub.$ref)) {
+          followed.add(sub.$ref);
+          const target = resolveLocal(doc, sub.$ref);
+          if (target) pending.push(target);
+        }
+        return false;
+      });
+    while (pending.length && !found) visit(pending.pop());
+    return found;
   }
 
   return {

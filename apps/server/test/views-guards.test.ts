@@ -317,3 +317,49 @@ test("闭合校验：$ref 旁的 unevaluatedProperties 决定其余字段；用�
   assert.equal(plain({ item: { id: "a" } }), true);
   assert.equal(plain({ item: { id: "a", x: 1 } }), false);
 });
+
+test("闭合校验：按引用的实际目标判断是否回退，与编译顺序无关；示例数据不算子模式", () => {
+  const components = {
+    schemas: {
+      // A refers to B before its anchored field; B refers back to A. Both use an anchor.
+      A: obj({ b: ref("B"), mark: { $anchor: "mark", type: "integer" } }),
+      B: obj({ a: ref("A") }),
+      // A component whose own definition uses an anchor.
+      C: {
+        ...obj({ x: str }),
+        $defs: { Inner: { $anchor: "inner", ...obj({ p: int }, ["p"]) } },
+      },
+      Named: obj({ id: str }, ["id"]),
+    },
+  };
+  const routeA = ref("A"),
+    routeB = ref("B");
+  for (const order of [
+    [routeA, routeB],
+    [routeB, routeA],
+  ]) {
+    const closer = contractCloser(components);
+    const checks = new Map(
+      order.map((schema) => [schema, closedCheck(components, schema, closer)]),
+    );
+    // Checked as published (open) whichever is compiled first.
+    assert.equal(checks.get(routeB)!({ a: { mark: 1 }, extra: 1 }), true, "B, either order");
+    assert.equal(checks.get(routeA)!({ b: {}, extra: 1 }), true, "A, either order");
+  }
+  // A reference into a component's own $defs is followed too.
+  const inner = closedCheck(components, { $ref: "#/components/schemas/C/$defs/Inner" });
+  assert.equal(inner({ p: 1, extra: 1 }), true, "checked as published");
+  assert.equal(inner({}), false);
+  // Data in examples is not a schema: a field named $id there changes nothing.
+  const exampled = closedCheck(components, {
+    ...ref("Named"),
+    examples: [{ $id: "not-a-resource", id: "a" }],
+  });
+  assert.equal(exampled({ id: "a" }), true);
+  assert.equal(exampled({ id: "a", extra: 1 }), false, "still closed");
+  const defaulted = closedCheck(components, {
+    ...obj({ item: ref("Named") }),
+    default: { $id: "data" },
+  });
+  assert.equal(defaulted({ item: { id: "a", extra: 1 } }), false, "still closed");
+});
