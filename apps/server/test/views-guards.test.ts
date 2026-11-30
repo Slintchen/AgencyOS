@@ -5,13 +5,8 @@ import { z } from "zod";
 import { contractCloser } from "../src/contract-validator.js";
 
 /** A validator of `schema` closed as test:contract closes it, against `components`. */
-function closedCheck(components: any, schema: unknown) {
-  const closer = contractCloser(components);
-  const closed = closer.schema(schema);
-  return new (Ajv as any)({ strict: false }).compile({
-    ...closed,
-    components: closer.components(),
-  });
+function closedCheck(components: any, schema: unknown, closer = contractCloser(components)) {
+  return new (Ajv as any)({ strict: false }).compile(closer.root(schema));
 }
 import { int, obj, project, ref, shapeOf, str } from "../src/sdk/index.js";
 
@@ -190,4 +185,65 @@ test("字典数组投影：数组仍是数组，逐项按字典投影", () => {
   const out = project({ rows: [{ k: { a: 1, leak: 2 } }] }, shapeOf(objects)) as any;
   assert.ok(Array.isArray(out.rows));
   assert.deepEqual(out, { rows: [{ k: { a: 1 } }] });
+});
+
+test("闭合校验：变体与公开组件互不覆盖、显式 unevaluatedProperties 保留、$ref 旁的 $defs 仍可解析", () => {
+  // A module may declare a component whose name looks like a variant's.
+  const components = {
+    schemas: {
+      Named: obj({ id: str }, ["id"]),
+      Named__open: obj({ other: int }, ["other"]),
+    },
+  };
+  const usesVariant = { allOf: [ref("Named"), obj({ title: str })] };
+  const usesDeclared = ref("Named__open");
+  for (const order of [
+    [usesVariant, usesDeclared],
+    [usesDeclared, usesVariant],
+  ]) {
+    // One closer per server compiles every route, in whatever order requests come.
+    const closer = contractCloser(components);
+    const [first, second] = order.map((schema) => closedCheck(components, schema, closer));
+    const declared = order[0] === usesDeclared ? first : second;
+    const variant = order[0] === usesDeclared ? second : first;
+    assert.equal(declared({ other: 1 }), true, "the declared component, in either order");
+    assert.equal(declared({ id: "a" }), false);
+    assert.equal(variant({ id: "a", title: "b" }), true, "the variant, in either order");
+    assert.equal(variant({ id: "a", title: "b", other: 1 }), false);
+  }
+  // An author's explicit unevaluatedProperties is kept, at a composition and on an object.
+  const opened = closedCheck(components, {
+    allOf: [ref("Named"), obj({ title: str })],
+    unevaluatedProperties: true,
+  });
+  assert.equal(opened({ id: "a", title: "b", anything: 1 }), true);
+  // (Not built with obj(), whose additionalProperties: true would evaluate every field.)
+  const typed = closedCheck(components, {
+    type: "object",
+    properties: { id: str },
+    unevaluatedProperties: { type: "integer" },
+  });
+  assert.equal(typed({ id: "a", n: 1 }), true);
+  assert.equal(typed({ id: "a", n: "x" }), false);
+  // A $ref and the $defs it points into, on one node: it compiles, and the reference's fields
+  // and the node's own are both accepted.
+  const local = closedCheck(components, {
+    $ref: "#/$defs/Base",
+    properties: { extra: int, nested: { $ref: "#/$defs/Base" } },
+    required: ["extra"],
+    $defs: { Base: obj({ base: str }, ["base"]) },
+  });
+  assert.equal(local({ base: "a", extra: 1 }), true);
+  assert.equal(local({ base: "a", extra: 1, nested: { base: "b" } }), true, "another reference");
+  assert.equal(local({ base: "a", extra: 1, nested: { base: "b", more: 1 } }), false);
+  assert.equal(local({ base: "a" }), false, "the node's own required field");
+  assert.equal(local({ extra: 1 }), false, "the definition's required field");
+  assert.equal(local({ base: "a", extra: 1, more: 2 }), false);
+  // A local definition used on its own stays closed.
+  const plain = closedCheck(components, {
+    $ref: "#/$defs/Base",
+    $defs: { Base: obj({ base: str }, ["base"]) },
+  });
+  assert.equal(plain({ base: "a" }), true);
+  assert.equal(plain({ base: "a", more: 1 }), false);
 });

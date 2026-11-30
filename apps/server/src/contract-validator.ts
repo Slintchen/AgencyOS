@@ -28,6 +28,21 @@ const untouched = new Set([
 ]);
 // Siblings of a `$ref` that only describe it.
 const notes = new Set(["description", "title", "examples", "deprecated", "$comment", "default"]);
+// Siblings of a `$ref` that set the scope references resolve in; they stay on the node.
+const scope = new Set([
+  "$id",
+  "$anchor",
+  "$dynamicAnchor",
+  "$schema",
+  "$vocabulary",
+  "$defs",
+  "definitions",
+]);
+// Where the open variants live in a compiled root: apart from the components, so no name a
+// contract declares can collide with one.
+const OPEN = "x-agency-open";
+const pointer = (name: string) =>
+  encodeURIComponent(name.replaceAll("~", "~0").replaceAll("/", "~1"));
 
 const isOpen = (s: any) => s.additionalProperties === true || s.additionalProperties === undefined;
 const lists = (s: any) =>
@@ -43,72 +58,117 @@ const lists = (s: any) =>
  * - A composition (`allOf`, `anyOf`, `oneOf`, also nested inside one another) is closed at its
  *   own boundary with `unevaluatedProperties: false`, which accepts a field any matching member
  *   declares; its members stay open. A member that is a `$ref` points to an open variant of the
- *   component (`{name}__open`), made once, so a recursive component is never expanded twice and
- *   the shared component stays closed where it is used on its own.
+ *   component, made once and kept apart from the components (`#/x-agency-open/{name}`), so a
+ *   recursive component is never expanded twice, no declared name is ever replaced, and the
+ *   shared component stays closed where it is used on its own.
  * - A `$ref` with constraints beside it (`properties`, `required`, …) is a composition of the
- *   reference and those constraints; `unevaluated*` keywords stay at its boundary.
- * - What the author closed, mapped (`additionalProperties` as a schema) or opened on purpose with
- *   `unevaluatedProperties` is kept.
+ *   reference and those constraints; `unevaluated*` keywords and scope keywords (`$defs`, `$id`,
+ *   …) stay on the node.
+ * - Whatever the author wrote as `unevaluatedProperties` (`true`, `false` or a schema) is kept;
+ *   `false` is only added where there is none. An author's `additionalProperties: false` or map
+ *   (`additionalProperties` as a schema) is kept too. `additionalProperties: true` is not taken
+ *   as a choice: the schema builders write it on every object.
  */
+/** The schema a local reference (`#/a/b`) names inside `doc`, or undefined. */
+function resolveLocal(doc: any, ref: string) {
+  if (!ref.startsWith("#/")) return undefined;
+  let node = doc;
+  for (const part of ref.slice(2).split("/")) {
+    const key = decodeURIComponent(part).replaceAll("~1", "/").replaceAll("~0", "~");
+    if (!node || typeof node !== "object" || !Object.hasOwn(node, key)) return undefined;
+    node = node[key];
+  }
+  return node && typeof node === "object" ? node : undefined;
+}
+
+/** The schema being compiled, and the open variants made for its own local references. */
+type Doc = { root: any; local: Record<string, any> };
+
 export function contractCloser(components: any) {
   const source: Record<string, any> = components?.schemas ?? {};
   const variants: Record<string, any> = {};
   let schemas: Record<string, any> | undefined;
 
+  // An open variant of a component, shared by every schema this closer compiles.
   function openVariant(name: string) {
-    const key = name + "__open";
-    if (!Object.hasOwn(variants, key)) {
-      variants[key] = {}; // While a recursive component is being closed, it refers to itself.
-      variants[key] = close(source[name], true);
+    if (!Object.hasOwn(variants, name)) {
+      variants[name] = {}; // While a recursive component is being closed, it refers to itself.
+      variants[name] = close(source[name], true);
     }
-    return { $ref: prefix + key };
+    return { $ref: `#/${OPEN}/components/${pointer(name)}` };
+  }
+  // An open variant of a schema the compiled document holds itself (its `$defs`).
+  function localVariant(doc: Doc, ref: string, target: any) {
+    if (!Object.hasOwn(doc.local, ref)) {
+      doc.local[ref] = {};
+      doc.local[ref] = close(target, true, doc);
+    }
+    return { $ref: `#/${OPEN}/local/${pointer(ref)}` };
   }
 
-  function close(schema: any, member: boolean): any {
-    if (Array.isArray(schema)) return schema.map((s) => close(s, false));
+  function close(schema: any, member: boolean, doc?: Doc): any {
+    if (Array.isArray(schema)) return schema.map((s) => close(s, false, doc));
     if (!schema || typeof schema !== "object") return schema;
     if (typeof schema.$ref === "string") {
       const { $ref, ...rest } = schema;
       const constraints = Object.keys(rest).filter(
-        (k) => !notes.has(k) && !k.startsWith("x-") && !k.startsWith("unevaluated"),
+        (k) =>
+          !notes.has(k) && !scope.has(k) && !k.startsWith("x-") && !k.startsWith("unevaluated"),
       );
       if (constraints.length) {
         const kept = Object.entries(rest).filter(([k]) => !constraints.includes(k));
         const own = Object.fromEntries(constraints.map((k) => [k, rest[k]]));
-        return close({ ...Object.fromEntries(kept), allOf: [{ $ref }, own] }, member);
+        return close({ ...Object.fromEntries(kept), allOf: [{ $ref }, own] }, member, doc);
       }
-      const name = $ref.startsWith(prefix) ? $ref.slice(prefix.length) : undefined;
-      if (member && name && Object.hasOwn(source, name)) return { ...rest, ...openVariant(name) };
-      return { ...schema };
+      const kept = Object.fromEntries(
+        Object.entries(rest).map(([k, v]) => [
+          k,
+          maps.has(k) ? close({ properties: v }, false, doc).properties : v,
+        ]),
+      );
+      if (member) {
+        const name = $ref.startsWith(prefix) ? $ref.slice(prefix.length) : undefined;
+        if (name && Object.hasOwn(source, name)) return { ...kept, ...openVariant(name) };
+        const target = doc && !name ? resolveLocal(doc.root, $ref) : undefined;
+        if (target) return { ...kept, ...localVariant(doc!, $ref, target) };
+      }
+      return { ...kept, $ref };
     }
     const composite = Object.keys(schema).some(
       (k) => compositions.has(k) && Array.isArray(schema[k]),
     );
     const out: any = {};
     for (const [k, v] of Object.entries(schema)) {
-      if (compositions.has(k) && Array.isArray(v)) out[k] = v.map((m) => close(m, true));
+      if (compositions.has(k) && Array.isArray(v)) out[k] = v.map((m) => close(m, true, doc));
       else if (maps.has(k) && v && typeof v === "object")
-        out[k] = Object.fromEntries(Object.entries(v).map(([n, s]) => [n, close(s, false)]));
+        out[k] = Object.fromEntries(Object.entries(v).map(([n, s]) => [n, close(s, false, doc)]));
       else if (untouched.has(k)) out[k] = v;
-      else out[k] = close(v, false);
+      else out[k] = close(v, false, doc);
     }
     if (composite || member) {
       // Within a composition the boundary decides: open members, one closing at the top.
       if (schema.additionalProperties === true) delete out.additionalProperties;
-      if (schema.unevaluatedProperties === true) delete out.unevaluatedProperties;
-      if (composite && !member && out.unevaluatedProperties === undefined)
+      if (composite && !member && schema.unevaluatedProperties === undefined)
         out.unevaluatedProperties = false;
-    } else if (lists(schema) && isOpen(schema)) out.additionalProperties = false;
+    } else if (lists(schema) && isOpen(schema) && schema.unevaluatedProperties === undefined)
+      out.additionalProperties = false;
     return out;
   }
 
   return {
-    /** `schema`, closed. Its open variants join `components()`. */
-    schema: (schema: any) => close(schema, false),
-    /** The components, closed, with every open variant made so far. */
-    components() {
+    /**
+     * The root to compile for `schema`: the schema closed, the closed components, and the open
+     * variants it uses (of components, shared; of its own `$defs`, its own).
+     */
+    root(schema: any) {
+      const doc: Doc = { root: schema, local: {} };
+      const closed = close(schema, false, doc);
       schemas ??= Object.fromEntries(Object.entries(source).map(([n, s]) => [n, close(s, false)]));
-      return { ...components, schemas: { ...schemas, ...variants } };
+      return {
+        ...closed,
+        components: { ...components, schemas },
+        [OPEN]: { components: { ...variants }, local: doc.local },
+      };
     },
   };
 }
@@ -147,8 +207,7 @@ export function registerContractValidator(app: FastifyInstance, openapi: Publish
     if (!schema) throw new Error("Undocumented status " + key);
     let validate = cache.get(key);
     if (!validate) {
-      const closed = closer.schema(schema);
-      validate = ajv.compile({ ...closed, components: closer.components() });
+      validate = ajv.compile(closer.root(schema));
       cache.set(key, validate);
     }
     if (!validate(JSON.parse(String(payload)))) mismatch(key, validate.errors);
@@ -169,8 +228,7 @@ export function eventValidator(openapi: PublishedContract) {
     if (!Object.hasOwn(events, event)) throw new Error("Undocumented Socket.IO event " + event);
     let validate = cache.get(event);
     if (!validate) {
-      const closed = closer.schema(events[event]);
-      validate = ajv.compile({ ...closed, components: closer.components() });
+      validate = ajv.compile(closer.root(events[event]));
       cache.set(event, validate);
     }
     // Dates and other values reach clients as JSON.
