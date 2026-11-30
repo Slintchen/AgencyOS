@@ -65,10 +65,27 @@ const lists = (s: any) =>
  *   reference and those constraints; `unevaluated*` keywords and scope keywords (`$defs`, `$id`,
  *   …) stay on the node.
  * - Whatever the author wrote as `unevaluatedProperties` (`true`, `false` or a schema) is kept;
- *   `false` is only added where there is none. An author's `additionalProperties: false` or map
+ *   `false` is only added where there is none. Beside a `$ref` it makes the reference a member,
+ *   so the node's policy, not the closed component, decides about further fields.
+ * - A schema using nested resources (`$id`), anchors or references outside the document, itself
+ *   or through a component it uses, is not closed: it is checked exactly as published. Closing
+ *   would have to resolve references as JSON Schema resources do; leaving it open can only miss
+ *   an undeclared field, never refuse what the contract accepts. An author's `additionalProperties: false` or map
  *   (`additionalProperties` as a schema) is kept too. `additionalProperties: true` is not taken
  *   as a choice: the schema builders write it on every object.
  */
+// What the closing does not follow: a nested resource (`$id`) or an anchor changes where a
+// reference resolves, and a reference outside the document (`https://…`, `#name`) names
+// something closing cannot open. A schema using any of them is checked as published instead.
+const resourceKeywords = [
+  "$id",
+  "$anchor",
+  "$dynamicAnchor",
+  "$dynamicRef",
+  "$recursiveAnchor",
+  "$recursiveRef",
+];
+
 /** The schema a local reference (`#/a/b`) names inside `doc`, or undefined. */
 function resolveLocal(doc: any, ref: string) {
   if (!ref.startsWith("#/")) return undefined;
@@ -115,7 +132,10 @@ export function contractCloser(components: any) {
         (k) =>
           !notes.has(k) && !scope.has(k) && !k.startsWith("x-") && !k.startsWith("unevaluated"),
       );
-      if (constraints.length) {
+      // A policy for further fields beside the reference (unevaluatedProperties) applies to what
+      // the reference declares, so the reference is a member then too, and the policy decides.
+      const policy = Object.keys(rest).some((k) => k.startsWith("unevaluated"));
+      if (constraints.length || policy) {
         const kept = Object.entries(rest).filter(([k]) => !constraints.includes(k));
         const own = Object.fromEntries(constraints.map((k) => [k, rest[k]]));
         return close({ ...Object.fromEntries(kept), allOf: [{ $ref }, own] }, member, doc);
@@ -155,12 +175,34 @@ export function contractCloser(components: any) {
     return out;
   }
 
+  // Whether a schema, or a component it uses, relies on what closing does not follow.
+  const unsupportedComponents = new Map<string, boolean>();
+  function unsupported(node: any, seen = new Set<string>()): boolean {
+    if (Array.isArray(node)) return node.some((n) => unsupported(n, seen));
+    if (!node || typeof node !== "object") return false;
+    if (resourceKeywords.some((k) => typeof node[k] === "string")) return true;
+    if (typeof node.$ref === "string") {
+      if (!node.$ref.startsWith("#/")) return true;
+      const name = node.$ref.startsWith(prefix) ? node.$ref.slice(prefix.length) : undefined;
+      if (name && Object.hasOwn(source, name) && !seen.has(name)) {
+        seen.add(name);
+        if (!unsupportedComponents.has(name))
+          unsupportedComponents.set(name, unsupported(source[name], seen));
+        if (unsupportedComponents.get(name)) return true;
+      }
+    }
+    return Object.values(node).some((v) => unsupported(v, seen));
+  }
+
   return {
     /**
      * The root to compile for `schema`: the schema closed, the closed components, and the open
-     * variants it uses (of components, shared; of its own `$defs`, its own).
+     * variants it uses (of components, shared; of its own `$defs`, its own). A schema that uses
+     * resources, anchors or references outside the document, itself or through a component, is
+     * returned as published with the published components: it is checked, but not closed.
      */
     root(schema: any) {
+      if (unsupported(schema)) return { ...schema, components };
       const doc: Doc = { root: schema, local: {} };
       const closed = close(schema, false, doc);
       schemas ??= Object.fromEntries(Object.entries(source).map(([n, s]) => [n, close(s, false)]));

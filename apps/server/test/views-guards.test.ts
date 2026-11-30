@@ -247,3 +247,73 @@ test("闭合校验：变体与公开组件互不覆盖、显式 unevaluatedPrope
   assert.equal(plain({ base: "a" }), true);
   assert.equal(plain({ base: "a", more: 1 }), false);
 });
+
+test("闭合校验：$ref 旁的 unevaluatedProperties 决定其余字段；用到 $id 等资源特性的模式按原样校验", () => {
+  const components = {
+    schemas: {
+      Named: obj({ id: str }, ["id"]),
+    },
+  };
+  const check = (schema: unknown) => closedCheck(components, schema);
+  // The node's policy decides about fields the reference does not declare.
+  const opened = check({ $ref: "#/components/schemas/Named", unevaluatedProperties: true });
+  assert.equal(opened({ id: "a", anything: 1 }), true);
+  assert.equal(opened({ anything: 1 }), false, "the reference's required field");
+  const typed = check({
+    $ref: "#/components/schemas/Named",
+    unevaluatedProperties: { type: "integer" },
+  });
+  assert.equal(typed({ id: "a", n: 1 }), true);
+  assert.equal(typed({ id: "a", n: "x" }), false);
+  const closedPolicy = check({ $ref: "#/components/schemas/Named", unevaluatedProperties: false });
+  assert.equal(closedPolicy({ id: "a" }), true);
+  assert.equal(closedPolicy({ id: "a", n: 1 }), false);
+  // A nested resource with its own $defs, beside an outer definition of the same name: it
+  // compiles, and the reference inside it resolves inside the resource, as published. Such a
+  // schema is checked as published, so an undeclared field passes there. (The reference sits
+  // below the resource's root: Ajv overflows on a $ref next to its own $id, closed or not.)
+  const nested = check({
+    ...obj({
+      inner: {
+        $id: "https://agency.test/inner",
+        $defs: { A: obj({ a: int }, ["a"]) },
+        ...obj({ value: { $ref: "#/$defs/A" } }),
+      },
+    }),
+    $defs: { A: obj({ other: str }, ["other"]) },
+  });
+  assert.equal(nested({ inner: { value: { a: 1 } } }), true);
+  assert.equal(nested({ inner: { value: { other: "x" } } }), false, "the inner definition applies");
+  assert.equal(nested({ inner: { value: { a: 1 }, extra: 1 } }), true, "not closed");
+  // A composition inside the resource whose member refers to the resource's own definition,
+  // while the outer document has another one under the same name.
+  const member = check({
+    ...obj({
+      inner: {
+        $id: "https://agency.test/member",
+        $defs: { A: obj({ a: int }, ["a"]) },
+        ...obj({ value: { allOf: [{ $ref: "#/$defs/A" }, obj({ b: int })] } }),
+      },
+    }),
+    $defs: { A: obj({ other: str }, ["other"]) },
+  });
+  assert.equal(member({ inner: { value: { a: 1, b: 2 } } }), true);
+  assert.equal(member({ inner: { value: { other: "x", b: 2 } } }), false, "inner A applies");
+  // A resource using an anchor is checked as published too. (Inline: Ajv cannot follow a
+  // JSON pointer into an embedded resource, published or closed.)
+  const anchored = check(
+    obj({
+      part: {
+        $id: "https://agency.test/anchored",
+        $defs: { Part: { $anchor: "part", ...obj({ p: int }, ["p"]) } },
+        $ref: "#part",
+      },
+    }),
+  );
+  assert.equal(anchored({ part: { p: 1 } }), true);
+  assert.equal(anchored({ part: {} }), false, "still checked against the published schema");
+  // Schemas without such features are still closed by the same closer.
+  const plain = check(obj({ item: ref("Named") }));
+  assert.equal(plain({ item: { id: "a" } }), true);
+  assert.equal(plain({ item: { id: "a", x: 1 } }), false);
+});
