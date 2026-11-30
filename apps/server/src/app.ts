@@ -553,6 +553,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       pushed("tables:changed", notice);
       io.emit("tables:changed", notice);
     },
+    // The chat is made just below; nothing is admitted before the server serves.
+    publish: (message) => late.chat!.publish(message),
     log: (err, message) => app.log.error({ err }, message),
   });
   registerGenericTableRoutes(app, generic);
@@ -566,25 +568,13 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       return chatOf(module) ? "on" : "off";
     },
     push: pushToTable,
+    admit: generic.admitMessage,
+    settle: generic.settleMessages,
+    admitted: generic.admittedMessage,
     log: (err, message) => app.log.error({ err }, message),
   });
   late.chat = tableChat;
   registerTableChatRoutes(app, tableChat);
-  // A module that runs its own tables but uses the platform's chat reads rolls as the chat does:
-  // its dice adapter is given the table's `viewer` and `secrets` (see DiceTableAccess).
-  const withTableAccess = (
-    module: AnyModule,
-    table: NonNullable<Parameters<ModuleContext["dice"]["registerModule"]>[0]>["table"],
-  ): typeof table => {
-    if (!chatOf(module)) return table;
-    return async (tableId, user) => {
-      const access = await table(tableId, user);
-      if (!access) return null;
-      const seats = await tables.seats(tableId);
-      const seat = seats?.module === module.id ? seats.of(user) : undefined;
-      return { ...access, viewer: seat?.viewer ?? false, secrets: seat?.secrets ?? false };
-    };
-  };
   const realtimeFor = (module: AnyModule): ModuleContext["realtime"] => ({
     broadcast: (event, payload) => {
       pushed(event, payload);
@@ -627,7 +617,6 @@ async function assembleApp(options: AppOptions, opened: Opened) {
           if (!adapter) throw new Error(`Module ${module.id} registers its tables with an adapter`);
           return dice.registerModule({
             ...adapter,
-            table: withTableAccess(module, adapter.table),
             id: module.id,
             freeRolls: module.dice.freeRolls,
           });

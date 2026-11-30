@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { Collection } from "mongodb";
 import { io, type Socket } from "socket.io-client";
 import { buildApp, type AppOptions } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
@@ -677,7 +678,7 @@ test("多 GM 模式开与关：谁能发起通用桌", { timeout: 120000 }, asyn
 });
 
 test(
-  "通用桌的权限：主持授权、别的模块的桌、模块只能在自己的桌上发系统消息；自带桌流程的模块也能用平台聊天",
+  "通用桌的权限：主持授权、别的模块的桌、模块只能在自己的桌上发系统消息；自带桌流程的模块没有平台聊天",
   { timeout: 180000 },
   async (t) => {
     let otherChat: ModuleChat | undefined;
@@ -689,13 +690,13 @@ test(
         return {};
       },
     });
-    // A module that runs its own tables in memory, with the platform's chat. Its dice adapter
-    // reports only member, host and active: the platform adds viewer and secrets.
+    // A module that runs its own tables in memory. The platform's chat is only at generic tables;
+    // its rolls are read by its own adapter's rule (players and hosts, hosts for hosts' rolls).
     type Own = { id: string; hostId: string; playerIds: string[]; status: "active" | "ended" };
     const own = new Map<string, Own>();
     let ownCtx: ModuleContext | undefined;
     const ownChat = testModule("own-chat", {
-      tables: { openHosting: false, chat: true },
+      tables: { openHosting: false },
       dice: { freeRolls: true },
       realtime: { spectators: true },
       async register(ctx: ModuleContext) {
@@ -869,7 +870,7 @@ test(
       !data(await req("GET", at + "/messages", gm.token)).items.some((x: any) => x.text === "越界"),
     );
 
-    // A module with its own tables and the platform's chat.
+    // A module with its own tables: no platform chat or roll log there.
     const board = {
       id: randomUUID(),
       hostId: gm.user.id,
@@ -880,35 +881,24 @@ test(
     await ownCtx!.tables.sync((await ownCtx!.tables.module("own-chat")!.load(board.id))!);
     const bt = "/tables/" + board.id;
     fails(await req("GET", bt, p1.token), 404, "TABLE_NOT_FOUND"); // not a generic table
-    data(await req("POST", bt + "/messages", p1.token, { text: "自带的桌" }), 201);
     fails(
-      await req("POST", bt + "/messages", outsider.token, { text: "x" }),
-      403,
-      "TABLE_CHAT_FORBIDDEN",
+      await req("POST", bt + "/messages", p1.token, { text: "自带的桌" }),
+      404,
+      "TABLE_CHAT_UNSUPPORTED",
     );
-    const roll = async (visibility: string) =>
-      data(
-        await req("POST", "/dice/rolls", p1.token, {
-          expression: "1d10",
-          tableId: board.id,
-          visibility,
-        }),
-        201,
-      ).id as string;
-    const tableRoll = await roll("table"),
-      hostsRoll = await roll("hosts");
-    // The observing platform GM reads like a viewer and secrets reader, also by id.
+    fails(await req("GET", bt + "/rolls", gm.token), 404, "TABLE_CHAT_UNSUPPORTED");
+    const boardRoll = data(
+      await req("POST", "/dice/rolls", p1.token, {
+        expression: "1d10",
+        tableId: board.id,
+        visibility: "table",
+      }),
+      201,
+    ).id as string;
+    // Read by its adapter's rule: its host and players; an observing platform GM does not.
     const observer = await account("perm-observer", "gm");
-    for (const id of [tableRoll, hostsRoll])
-      assert.equal((await req("GET", "/dice/rolls/" + id, observer.token)).statusCode, 200);
-    assert.equal((await req("GET", "/dice/rolls/" + hostsRoll, outsider.token)).statusCode, 404);
-    assert.deepEqual(
-      data(await req("GET", bt + "/rolls", observer.token)).items.map((x: any) => x.id),
-      [tableRoll, hostsRoll],
-    );
-    fails(await req("GET", bt + "/rolls", outsider.token), 403, "TABLE_READ_FORBIDDEN");
-    board.status = "ended" as any;
-    fails(await req("POST", bt + "/messages", p1.token, { text: "结束后" }), 409, "TABLE_ENDED");
+    assert.equal((await req("GET", "/dice/rolls/" + boardRoll, gm.token)).statusCode, 200);
+    assert.equal((await req("GET", "/dice/rolls/" + boardRoll, observer.token)).statusCode, 404);
     // Its free rolls and chat stay apart from the CoC7 module's.
     void ApiError;
   },
@@ -1003,6 +993,36 @@ function gate() {
   return { closed, open };
 }
 
+/**
+ * Changes the next call of a driver method on one collection whose arguments match: holds it
+ * until `open()` (or makes it fail, with `fail`). Every other call passes. The driver's classes are
+ * shared by the whole test process, so the change is undone after the test.
+ */
+function driverStep(
+  t: test.TestContext,
+  method: "insertOne" | "updateOne" | "deleteOne",
+  collection: string,
+  options: { match?: (args: any[]) => boolean; fail?: boolean } = {},
+) {
+  const proto = Collection.prototype as any;
+  const original = proto[method];
+  const hold = gate();
+  let reached = false;
+  proto[method] = function (this: Collection, ...args: any[]) {
+    if (!reached && this.collectionName === collection && (options.match?.(args) ?? true)) {
+      reached = true;
+      if (options.fail) return Promise.reject(new Error("Fixture: the database did not answer"));
+      return hold.closed.then(() => original.apply(this, args));
+    }
+    return original.apply(this, args);
+  };
+  const restore = () => {
+    proto[method] = original;
+  };
+  t.after(restore);
+  return { open: hold.open, reached: () => reached, restore };
+}
+
 test(
   "发起通用桌的副本：第一份占用授权后、写入前到达的副本等它完成；换一个密码算另一项请求",
   { timeout: 120000 },
@@ -1020,21 +1040,29 @@ test(
     // Each copy that reaches the write of its table is held there until its gate opens.
     const original = grants.startTable;
     const holds: ReturnType<typeof gate>[] = [];
-    let writes = 0;
-    grants.startTable = (user, module, tableId, write, written) =>
-      original.call(
+    let writes = 0,
+      starts = 0,
+      failNextWrite = false;
+    grants.startTable = (user, module, tableId, write, written) => {
+      starts++;
+      return original.call(
         grants,
         user,
         module,
         tableId,
         async () => {
           writes++;
+          if (failNextWrite) {
+            failNextWrite = false;
+            throw new Error("Fixture: the write's outcome is unknown");
+          }
           const hold = holds.shift();
           if (hold) await hold.closed;
           return write();
         },
         written,
       );
+    };
     t.after(() => {
       grants.startTable = original;
     });
@@ -1079,35 +1107,60 @@ test(
     slowHold.open();
     assert.equal((await slow).statusCode, 201);
     assert.equal(data(await req("POST", "/tables", gm.token, slowBody)).title, "慢");
+
+    // A write whose outcome is unknown keeps the operation's table id and the grant taken for it:
+    // the retry writes that table with that grant, and the holder's other grant stays unused.
+    for (let i = 0; i < 2; i++)
+      data(
+        await req("POST", "/grants", gm.token, { userId: holder.user.id, module: "dice-chat" }),
+        201,
+      );
+    const unclear = { module: "dice-chat", title: "不明", operationId: randomUUID() };
+    failNextWrite = true;
+    fails(await create(unclear), 500, "INTERNAL_ERROR");
+    const retried = data(await create(unclear), 201);
+    const holderGrants = data(await req("GET", `/grants?userId=${holder.user.id}`, gm.token));
+    assert.deepEqual(holderGrants.map((g: any) => g.state).sort(), [
+      "active",
+      "active",
+      "available",
+    ]);
+    assert.ok(holderGrants.some((g: any) => g.usedTableId === retried.id && g.state === "active"));
+
+    // An earlier attempt that finishes between a copy's look for its table and the copy's claim:
+    // the copy looks again once it holds the claim, and starts nothing.
+    const between = { module: "dice-chat", title: "之间", operationId: randomUUID() };
+    const claiming = driverStep(t, "insertOne", "tableLaunches");
+    const late = create(between);
+    await waitUntil(claiming.reached, "the copy at its claim");
+    const startsBefore = starts;
+    const first2 = data(await create(between), 201);
+    claiming.open();
+    const late2 = await late;
+    assert.equal(late2.statusCode, 200, late2.body);
+    assert.equal(late2.json().data.id, first2.id);
+    assert.equal(starts, startsBefore + 1, "only the first attempt started a table");
+    claiming.restore();
+
+    // Giving back the claim fails: the table is created all the same, and a replay reads it.
+    const cleanup = { module: "dice-chat", title: "清理", operationId: randomUUID() };
+    driverStep(t, "deleteOne", "tableLaunches", { fail: true });
+    const cleaned = data(await req("POST", "/tables", gm.token, cleanup), 201);
+    assert.equal(data(await req("POST", "/tables", gm.token, cleanup)).id, cleaned.id);
   },
 );
 
 test(
-  "发言被结束、退出或换主持人赶上时撤回：不会被读到，也不推送；掷骰在换主持人后不被接受",
+  "发言只在桌未结束、发言人仍在座时被接受，结束前已接受的先公开；结束后可重放；掷骰在换主持人后不被接受",
   { timeout: 120000 },
   async (t) => {
-    const { req, data, fails, account, tables, dice, db } = await serve(t, {
+    const { req, data, fails, account, dice, db } = await serve(t, {
       modules: [],
       installed: [diceChat],
     });
     const gm = await account("race-gm", "gm");
     const player = await account("race-player");
     const heir = await account("race-heir"); // is granted the third table
-    // A post checks the seat, stores its message, then checks the seat again. The second check
-    // of the armed table is held, so something else can happen in between.
-    const original = tables.seats;
-    let armed: { tableId: string; calls: number; hold: ReturnType<typeof gate> } | null = null;
-    let reached = false;
-    tables.seats = async (tableId: string) => {
-      if (armed?.tableId === tableId && ++armed.calls === 2) {
-        reached = true;
-        await armed.hold.closed;
-      }
-      return original(tableId);
-    };
-    t.after(() => {
-      tables.seats = original;
-    });
     const table = async (title: string, start: boolean) => {
       const created = data(
         await req("POST", "/tables", gm.token, { module: "dice-chat", title }),
@@ -1117,30 +1170,31 @@ test(
       if (start) data(await req("POST", `/tables/${created.id}/start`, gm.token));
       return "/tables/" + created.id;
     };
+    const admitting = ([, update]: any[]) => !!update?.$push?._messages;
+    // A post checks the table, then is admitted on it in one write requiring it still open and
+    // its author still seated. That write is held while something else happens.
     const overtaken = async (
       at: string,
       who: Account,
       text: string,
       meanwhile: () => Promise<unknown>,
     ) => {
-      armed = { tableId: at.slice("/tables/".length), calls: 0, hold: gate() };
-      reached = false;
+      const admission = driverStep(t, "updateOne", "genericTables", { match: admitting });
       const post = req("POST", at + "/messages", who.token, { text });
-      await waitUntil(() => reached, "the post between storing and accepting");
-      // Stored but not accepted: nobody reads it yet.
-      const read = data(await req("GET", at + "/messages", gm.token)).items;
-      assert.ok(!read.some((m: any) => m.text === text));
+      await waitUntil(admission.reached, "the post before its admission");
       await meanwhile();
-      armed.hold.open();
+      admission.open();
       const answer = await post;
-      armed = null;
+      admission.restore();
       assert.equal(await db.collection("tableMessages").countDocuments({ text }), 0);
+      const doc = await db.collection("genericTables").findOne({ _id: at.slice(8) as any });
+      assert.deepEqual(doc?._messages ?? [], []);
       return answer;
     };
 
     const ended = await table("结束", true);
     fails(
-      await overtaken(ended, player, "结束后才落库", async () =>
+      await overtaken(ended, player, "结束后才接受", async () =>
         data(await req("POST", ended + "/end", gm.token)),
       ),
       409,
@@ -1148,7 +1202,7 @@ test(
     );
     const recruiting = await table("退出", false);
     fails(
-      await overtaken(recruiting, player, "退出后才落库", async () =>
+      await overtaken(recruiting, player, "退出后才接受", async () =>
         data(await req("POST", recruiting + "/leave", player.token)),
       ),
       403,
@@ -1164,9 +1218,66 @@ test(
         }),
         201,
       );
-    fails(await overtaken(handed, gm, "交出去后才落库", handOver), 403, "TABLE_CHAT_FORBIDDEN");
+    fails(await overtaken(handed, gm, "交出去后才接受", handOver), 403, "TABLE_CHAT_FORBIDDEN");
     // Nothing overtaken: the post is accepted as usual.
     data(await req("POST", handed + "/messages", heir.token, { text: "新主持人" }), 201);
+
+    // Admitted, then the table ends before the post publishes it: the end publishes it first, so
+    // the history read right after the end already has it, and nothing appears after that.
+    const closing = await table("结束前已接受", true);
+    const operationId = randomUUID();
+    const posted = { text: "结束前接受的发言", operationId };
+    const publishing = driverStep(t, "updateOne", "tableMessages");
+    const post = req("POST", closing + "/messages", player.token, posted);
+    await waitUntil(publishing.reached, "the post between admission and publication");
+    data(await req("POST", closing + "/end", gm.token));
+    const afterEnd = data(await req("GET", closing + "/messages", gm.token)).items;
+    assert.ok(
+      afterEnd.some((m: any) => m.text === posted.text),
+      "published by the end",
+    );
+    publishing.open();
+    const answer = await post;
+    assert.equal(answer.statusCode, 201, answer.body);
+    publishing.restore();
+    assert.deepEqual(
+      data(await req("GET", closing + "/messages", gm.token)).items.map((m: any) => m.id),
+      afterEnd.map((m: any) => m.id),
+    );
+    assert.equal(await db.collection("tableMessages").countDocuments({ text: posted.text }), 1);
+    // A replay after the end answers with the message (the sender still reads the table); other
+    // text under the same operation is refused.
+    const replayed = data(await req("POST", closing + "/messages", player.token, posted));
+    assert.equal(replayed.id, answer.json().data.id);
+    fails(
+      await req("POST", closing + "/messages", player.token, { ...posted, text: "改过" }),
+      409,
+      "TABLE_OPERATION_CONFLICT",
+    );
+    // Two copies of a post: the second, held before its admission, is admitted only after the
+    // first was published. It adds nothing and answers with the first copy's message.
+    const twice = await table("两份", true);
+    const copy = { text: "只出现一次", operationId: randomUUID() };
+    const secondAdmission = driverStep(t, "updateOne", "genericTables", { match: admitting });
+    const second = req("POST", twice + "/messages", player.token, copy);
+    await waitUntil(secondAdmission.reached, "the second copy before its admission");
+    const firstCopy = data(await req("POST", twice + "/messages", player.token, copy), 201);
+    secondAdmission.open();
+    const secondCopy = await second;
+    secondAdmission.restore();
+    assert.equal(secondCopy.statusCode, 200, secondCopy.body);
+    assert.deepEqual(secondCopy.json().data, firstCopy);
+    assert.equal(await db.collection("tableMessages").countDocuments({ text: copy.text }), 1);
+    // Someone who no longer reads the table gets no replay.
+    const left = await table("退出后重放", false);
+    const leftPost = { text: "走之前说的", operationId: randomUUID() };
+    data(await req("POST", left + "/messages", player.token, leftPost), 201);
+    data(await req("POST", left + "/leave", player.token));
+    fails(
+      await req("POST", left + "/messages", player.token, leftPost),
+      403,
+      "TABLE_CHAT_FORBIDDEN",
+    );
 
     // A free roll whose roller loses their seat between the check and the roll is not taken.
     const fourth = await table("掷骰交接", true);
@@ -1204,6 +1315,7 @@ test(
   { timeout: 120000 },
   async (t) => {
     const calls: string[] = [];
+    const seen: Record<string, GenericTableView> = {};
     let slowStart: Promise<void> | null = null;
     const ordered = testModule("ordered", {
       tables: {
@@ -1215,9 +1327,11 @@ test(
               await slowStart;
             }
             calls.push("started " + table.title);
+            seen["started " + table.title] = table;
           },
           async ended(_module: unknown, table: GenericTableView) {
             calls.push("ended " + table.title);
+            seen["ended " + table.title] = table;
           },
         },
       },
@@ -1252,6 +1366,11 @@ test(
     hold.open();
     assert.equal((await start).statusCode, 200);
     assert.deepEqual(calls, ["started 顺序", "ended 顺序"]);
+    // Each hook is told about the table as its own step left it.
+    const { status, endedAt, version } = seen["started 顺序"];
+    assert.deepEqual({ status, endedAt, version }, { status: "active", endedAt: null, version: 1 });
+    assert.equal(seen["ended 顺序"].status, "ended");
+    assert.equal(seen["ended 顺序"].version, 2);
 
     // A slow started hook: the end's hook waits for it.
     const slow = data(

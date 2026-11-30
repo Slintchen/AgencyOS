@@ -45,19 +45,53 @@ export type GenericTableDoc = {
   requestHash?: string;
   /** Free rolls admitted while the table was active and not yet recorded. */
   _freeRolls?: DiceRollDoc[];
+  /**
+   * Chat messages admitted while the table was open and their author seated, not yet in the
+   * chat. Admitting them here, in the table's own document, makes admission and the end one
+   * atomic state: the end publishes what was admitted before it takes effect.
+   */
+  _messages?: AdmittedMessage[];
+  /** Hosts, players and version as the start left them, for the `started` hook. */
+  startedAs?: { hostIds: string[]; participantIds: string[]; playedBy: string[]; version: number };
   /** The lifecycle steps whose module hook has been claimed (run at most once each). */
   reacted?: LifecycleStep[];
 };
+
+/** A player's or host's chat message, as the table admits it (see `_messages`). */
+export type AdmittedMessage = {
+  _id: string;
+  tableId: string;
+  module: string;
+  authorId: string;
+  kind: "text";
+  text: string;
+  operationId?: string;
+  createdAt: Date;
+};
+
+/** What reads of a table leave out: the journals, and the start's snapshot. */
+const hidden = { _freeRolls: 0, _messages: 0, startedAs: 0 } as const;
 
 const lifecycleSteps = ["started", "ended"] as const;
 type LifecycleStep = (typeof lifecycleSteps)[number];
 
 /**
- * An operation of `POST /tables` in progress: claimed by its first copy before it takes a grant,
- * so copies arriving meanwhile wait for its table instead of competing for the grant. Given back
- * when the attempt ends; a claim left by a stop expires.
+ * An operation of `POST /tables` (one creator's `operationId`), claimed by its first attempt
+ * before it takes a grant, with the table id it creates. An attempt holds the claim for a lease;
+ * copies arriving meanwhile wait for its table instead of competing for a grant. The claim goes
+ * when the outcome is certain (the table exists, or nothing was taken). When it is unclear (a
+ * write that may or may not have landed) the claim stays with its table id, and the next attempt
+ * takes it over: it writes the same table, with the grant the first attempt took for it.
  */
-type TableLaunchDoc = { _id: string; tableId: string; requestHash: string; createdAt: Date };
+type TableLaunchDoc = {
+  _id: string;
+  tableId: string;
+  requestHash: string;
+  /** The attempt holding the claim, and until when. */
+  owner: string;
+  lease: Date;
+  expiresAt: Date;
+};
 
 /** A generic table as a module's hooks see it. */
 export type GenericTable = {
@@ -109,6 +143,9 @@ const attempts = 5;
 /** How long a copy of a table creation waits for the first copy: 50 × 100 ms. */
 const claimWaitSteps = 50;
 const claimWaitMs = 100;
+/** How long an attempt holds its claim; a claim left with an unclear outcome is kept 30 days. */
+const claimLeaseMs = 30_000;
+const claimKeepMs = 30 * 86_400_000;
 
 const projection = (t: GenericTableDoc): TableProjection => ({
   id: t._id,
@@ -139,6 +176,24 @@ const hookView = (t: GenericTableDoc): GenericTable => ({
   endedAt: t.endedAt ?? null,
   version: t.version,
 });
+/**
+ * The table a lifecycle hook is told about: for `started`, the table as the start left it, also
+ * when the hook runs only after an end overtook it; for `ended`, the table as it is (an ended
+ * table no longer changes).
+ */
+const stepView = (t: GenericTableDoc, step: LifecycleStep): GenericTable => {
+  const view = hookView(t);
+  if (step === "ended" || !t.startedAs) return view;
+  return {
+    ...view,
+    status: "active",
+    endedAt: null,
+    hostIds: [...t.startedAs.hostIds],
+    participantIds: [...t.startedAs.participantIds],
+    playedIds: [...t.startedAs.playedBy],
+    version: t.startedAs.version,
+  };
+};
 const person = (names: Map<string, string>) => (id: string) => ({
   id,
   displayName: names.get(id) ?? "",
@@ -194,13 +249,16 @@ export async function createGenericTables(
     instance(module: AnyModule): unknown;
     /** A generic table changed (created, joined, left, started, ended, handed over). */
     changed(table: { id: string; module: string }): void;
+    /** Puts an admitted message into the table's chat; idempotent (the chat's `publish`). */
+    publish(message: AdmittedMessage): Promise<void>;
     log(err: unknown, message: string): void;
   },
 ) {
   const col = db.collection<GenericTableDoc>("genericTables");
   const launches = db.collection<TableLaunchDoc>("tableLaunches");
   await Promise.all([
-    launches.createIndex({ createdAt: 1 }, { expireAfterSeconds: 600 }),
+    launches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    col.createIndex({ "_messages._id": 1 }, { sparse: true }),
     col.createIndex({ module: 1, status: 1, createdAt: -1 }),
     col.createIndex({ createdAt: -1, _id: -1 }),
     col.createIndex(
@@ -235,7 +293,7 @@ export async function createGenericTables(
 
   /** A table and its running module; 404 or 503 otherwise. */
   async function load(id: string) {
-    const doc = await col.findOne({ _id: id }, { projection: { _freeRolls: 0 } });
+    const doc = await col.findOne({ _id: id }, { projection: hidden });
     if (!doc) throw notFound();
     const module = genericModule(doc.module);
     if (!module || !deps.ready(module)) throw unavailable();
@@ -255,6 +313,21 @@ export async function createGenericTables(
     await col.updateOne(
       { _id: tableId },
       { $pull: { _freeRolls: { _id: { $in: pending.map((r) => r._id) } } } },
+    );
+  }
+
+  /**
+   * Publishes the chat messages the table admitted and takes them off it; each is in the chat
+   * before it leaves the table, so it is always in one place or the other.
+   */
+  async function settleMessages(tableId: string) {
+    const doc = await col.findOne({ _id: tableId }, { projection: { _messages: 1 } });
+    const admitted = doc?._messages ?? [];
+    if (!admitted.length) return;
+    for (const message of admitted) await deps.publish(message);
+    await col.updateOne(
+      { _id: tableId },
+      { $pull: { _messages: { _id: { $in: admitted.map((m) => m._id) } } } },
     );
   }
 
@@ -383,12 +456,12 @@ export async function createGenericTables(
           const claimed = await col.findOneAndUpdate(
             { _id: tableId, reacted: { $ne: step } },
             { $addToSet: { reacted: step } },
-            { returnDocument: "after", projection: { _freeRolls: 0 } },
+            { returnDocument: "after", projection: { _freeRolls: 0, _messages: 0 } },
           );
           const hook = module.tables.generic?.[step];
           if (!claimed || !hook) continue;
           try {
-            await hook(deps.instance(module), hookView(claimed));
+            await hook(deps.instance(module), stepView(claimed, step));
           } catch (err) {
             deps.log(err, `Rules module ${module.id} failed reacting to a table being ${step}`);
           }
@@ -415,7 +488,7 @@ export async function createGenericTables(
         async load(tableId) {
           const doc = await col.findOne(
             { _id: tableId, module: module.id },
-            { projection: { _freeRolls: 0 } },
+            { projection: hidden },
           );
           return doc ? projection(doc) : null;
         },
@@ -427,7 +500,7 @@ export async function createGenericTables(
         async table(tableId, user) {
           const doc = await col.findOne(
             { _id: tableId, module: module.id },
-            { projection: { _freeRolls: 0 } },
+            { projection: hidden },
           );
           if (!doc) return null;
           const access = await deps.tables.access(user, projection(doc));
@@ -480,6 +553,13 @@ export async function createGenericTables(
         await handle.retryCommitted(`recovering free rolls of table ${doc._id}`, () =>
           finishFreeRolls(doc._id),
         );
+      for await (const doc of col.find(
+        { module: module.id, "_messages.0": { $exists: true } },
+        { projection: { _id: 1 } },
+      ))
+        await handle.retryCommitted(`recovering chat messages of table ${doc._id}`, () =>
+          settleMessages(doc._id),
+        );
       // Hooks of a start or an end the stop came between the write and the hook's claim.
       for await (const doc of col.find(
         {
@@ -501,7 +581,7 @@ export async function createGenericTables(
       const docs = await col
         .find(
           { module: { $in: modules }, ...(query.status ? { status: query.status } : {}) },
-          { projection: { _freeRolls: 0 } },
+          { projection: hidden },
         )
         .sort({ createdAt: -1, _id: -1 })
         .limit(tableListLimit)
@@ -538,29 +618,87 @@ export async function createGenericTables(
       const launch = (tableId: string) =>
         launchTable(user, module, tableId, body, requestHash, replay);
       if (!operationId) return launch(randomUUID());
-      // Copies of one operation: the first claims it (before it takes a grant), the others wait
-      // for its table. A copy finding the claim gone (the first failed) claims it in turn.
       const claimId = `${user.id}:${operationId}`;
+      const owner = randomUUID();
+      const lease = () => new Date(Date.now() + claimLeaseMs);
       for (let step = 0; step < claimWaitSteps; step++) {
         const prior = await replay();
         if (prior) return prior;
-        const tableId = randomUUID();
+        let claim: TableLaunchDoc | null = {
+          _id: claimId,
+          tableId: randomUUID(),
+          requestHash,
+          owner,
+          lease: lease(),
+          expiresAt: new Date(Date.now() + claimKeepMs),
+        };
         try {
-          await launches.insertOne({ _id: claimId, tableId, requestHash, createdAt: new Date() });
+          await launches.insertOne(claim);
         } catch (error) {
           if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
-          const claim = await launches.findOne({ _id: claimId });
-          if (claim && claim.requestHash !== requestHash) throw conflict();
-          await new Promise((resolve) => setTimeout(resolve, claimWaitMs));
-          continue;
+          // Another attempt has it: one still in flight (wait for its table), or one that left
+          // an unclear outcome (take it over, with its table id).
+          claim = await launches.findOneAndUpdate(
+            { _id: claimId, requestHash, lease: { $lte: new Date() } },
+            { $set: { owner, lease: lease() } },
+            { returnDocument: "after" },
+          );
+          if (!claim) {
+            const held = await launches.findOne({ _id: claimId });
+            if (held && held.requestHash !== requestHash) throw conflict();
+            await new Promise((resolve) => setTimeout(resolve, claimWaitMs));
+            continue;
+          }
         }
+        // An earlier attempt may have finished between the look above and the claim.
+        let certain = false;
         try {
-          return await launch(tableId);
+          const finished = await replay();
+          certain = true;
+          if (finished) return finished;
+          certain = false;
+          const result = await launch(claim.tableId);
+          certain = true;
+          return result;
+        } catch (error) {
+          // Refused before anything was taken: nothing to keep the claim for.
+          if (error instanceof ApiError && error.status < 500) certain = true;
+          throw error;
         } finally {
-          await launches.deleteOne({ _id: claimId, tableId });
+          // A failure here must not change the answer: the claim then expires or is taken over.
+          const done = certain
+            ? launches.deleteOne({ _id: claimId, owner })
+            : launches.updateOne({ _id: claimId, owner }, { $set: { lease: new Date(0) } });
+          await done.catch((err) => deps.log(err, `Could not give back the claim ${claimId}`));
         }
       }
       throw busy();
+    },
+    /**
+     * Admits a message to the table's chat: only while the table has not ended and `authorId`
+     * hosts or plays there, in one write on the table, and once per message id. False when not.
+     */
+    async admitMessage(message: AdmittedMessage) {
+      const admitted = await col.updateOne(
+        {
+          _id: message.tableId,
+          status: { $ne: "ended" },
+          $or: [{ hostIds: message.authorId }, { participantIds: message.authorId }],
+          "_messages._id": { $ne: message._id },
+        },
+        { $push: { _messages: message } },
+      );
+      return admitted.matchedCount > 0;
+    },
+    /** Publishes the table's admitted messages (see `settleMessages`). */
+    settleMessages,
+    /** An admitted message not yet published, by id. */
+    async admittedMessage(tableId: string, id: string) {
+      const doc = await col.findOne(
+        { _id: tableId, "_messages._id": id },
+        { projection: { _messages: 1 } },
+      );
+      return doc?._messages?.find((m) => m._id === id) ?? null;
     },
     async join(user: AuthUser, id: string, password: string | undefined) {
       const loaded = await load(id);
@@ -599,7 +737,7 @@ export async function createGenericTables(
             $set: { updatedAt: new Date() },
             $inc: { version: 1 },
           },
-          { returnDocument: "after", projection: { _freeRolls: 0 } },
+          { returnDocument: "after", projection: hidden },
         );
         if (joined) {
           await sync(joined);
@@ -621,7 +759,7 @@ export async function createGenericTables(
           $set: { updatedAt: new Date() },
           $inc: { version: 1 },
         },
-        { returnDocument: "after", projection: { _freeRolls: 0 } },
+        { returnDocument: "after", projection: hidden },
       );
       if (left) {
         await sync(left);
@@ -634,13 +772,30 @@ export async function createGenericTables(
     async start(user: AuthUser, id: string) {
       const { doc, module } = await load(id);
       if (!doc.hostIds.includes(user.id)) throw hostRequired();
+      const now = new Date();
       const started = await col.findOneAndUpdate(
         { _id: id, status: "recruiting", hostIds: user.id },
-        {
-          $set: { status: "active", startedAt: new Date(), updatedAt: new Date() },
-          $inc: { version: 1 },
-        },
-        { returnDocument: "after", projection: { _freeRolls: 0 } },
+        [
+          {
+            $set: {
+              status: "active",
+              startedAt: { $literal: now },
+              updatedAt: { $literal: now },
+              version: { $add: ["$version", 1] },
+            },
+          },
+          {
+            $set: {
+              startedAs: {
+                hostIds: "$hostIds",
+                participantIds: "$participantIds",
+                playedBy: "$playedBy",
+                version: "$version",
+              },
+            },
+          },
+        ],
+        { returnDocument: "after", projection: hidden },
       );
       if (!started) {
         const now = (await load(id)).doc;
@@ -654,20 +809,23 @@ export async function createGenericTables(
       const { doc, module } = await load(id);
       if (!doc.hostIds.includes(user.id)) throw hostRequired();
       for (let attempt = 0; attempt < attempts; attempt++) {
-        // Free rolls admitted before the end are recorded first; the end waits for none left.
+        // Free rolls and chat messages admitted before the end are recorded and published first;
+        // the end waits for none left, so nothing admitted appears after it.
         await finishFreeRolls(id);
+        await settleMessages(id);
         const ended = await col.findOneAndUpdate(
           {
             _id: id,
             status: { $in: ["recruiting", "active"] },
             hostIds: user.id,
             "_freeRolls.0": { $exists: false },
+            "_messages.0": { $exists: false },
           },
           {
             $set: { status: "ended", endedAt: new Date(), updatedAt: new Date() },
             $inc: { version: 1 },
           },
-          { returnDocument: "after", projection: { _freeRolls: 0 } },
+          { returnDocument: "after", projection: hidden },
         );
         if (ended) {
           await sync(ended);

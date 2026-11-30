@@ -148,8 +148,8 @@ export type ModuleTables = Omit<TableService, "registerModule"> & {
 };
 
 /**
- * The platform's table chat at the module's own tables, where it is on (the generic flow, or
- * `tables.chat`). Players and hosts post there through REST; a module posts as itself.
+ * The platform's table chat at the module's own tables, which have it with the generic flow.
+ * Players and hosts post there through REST; a module posts as itself.
  */
 export type ModuleChat = {
   /**
@@ -346,13 +346,6 @@ export interface ModuleManifest<Instance = unknown> {
      * the module creates and runs its own tables (`ctx.tables.registerModule`).
      */
     generic?: GenericTableFlow<Instance>;
-    /**
-     * The platform's table chat and roll log (`/tables/{id}/messages`, `/tables/{id}/rolls`) at
-     * the module's own tables, for a module that runs its own tables. Always on with `generic`.
-     * The chat and the log show every roll recorded at the table by its dice visibility, so
-     * record each roll with the visibility its readers should have.
-     */
-    chat?: boolean;
   };
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };

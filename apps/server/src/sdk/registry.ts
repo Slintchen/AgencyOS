@@ -138,8 +138,6 @@ function shapeProblem(m: unknown): string | null {
   const tables = m.tables;
   if (!isObject(tables) || typeof tables.openHosting !== "boolean")
     return "has no tables.openHosting";
-  if (tables.chat !== undefined && typeof tables.chat !== "boolean")
-    return "has a tables.chat that is not a boolean";
   if (tables.generic !== undefined) {
     const generic = tables.generic;
     if (!isObject(generic)) return "has a tables.generic that is not an object";

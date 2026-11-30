@@ -58,7 +58,7 @@ export const spectatorsOf = (module: AnyModule) =>
   module.realtime?.spectators ?? !!module.tables.generic;
 
 /** Whether the module's tables have the platform's chat and roll log. */
-export const chatOf = (module: AnyModule) => !!module.tables.generic || !!module.tables.chat;
+export const chatOf = (module: AnyModule) => !!module.tables.generic;
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 

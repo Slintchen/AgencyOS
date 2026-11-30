@@ -1266,7 +1266,11 @@ const platformTableSchemas: Record<string, Schema> = {
         description: "The platform runs the module's tables: use /tables and the generic table UI.",
       },
       kind: { ...nullable(str), description: "What a generic table is called in this module." },
-      chat: { ...bool, description: "Its tables have the platform's chat and roll log." },
+      chat: {
+        ...bool,
+        description:
+          "Its tables have the platform's chat and roll log: the modules on the generic flow.",
+      },
       spectators: {
         ...bool,
         description: "Platform GMs who neither host nor play may join its tables' push channels.",

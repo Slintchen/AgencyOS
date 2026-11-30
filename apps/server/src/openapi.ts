@@ -826,7 +826,7 @@ const entries: RouteContract[] = [
     summary:
       "桌内聊天：文字、系统消息和本桌的掷骰按时间合在一起，旧的在前，按掷骰的可见性过滤；主持人、玩家和旁观的平台 GM 可读",
     description:
-      "只用于使用平台聊天的规则模块的桌（通用桌流程，或模块声明 tables.chat）；其他模块的桌返回 404 TABLE_CHAT_UNSUPPORTED。掷骰的可见性：table 能读这张桌记录的人；hosts 能看秘密的人（主持人和从未在本桌当过玩家的平台 GM）；private 只有掷骰者本人；本人总能看到自己的掷骰。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。按 createdAt、再按 id 排序。需要能力 tables.chat-v1。",
+      "只用于通用桌（使用平台通用桌流程的规则模块的桌）；其他模块的桌返回 404 TABLE_CHAT_UNSUPPORTED。掷骰的可见性：table 能读这张桌记录的人；hosts 能看秘密的人（主持人和从未在本桌当过玩家的平台 GM）；private 只有掷骰者本人；本人总能看到自己的掷骰。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。按 createdAt、再按 id 排序。需要能力 tables.chat-v1。",
     parameters: [
       { name: "before", in: "query", schema: { type: "string", format: "uuid" } },
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
@@ -838,7 +838,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "主持人或玩家在桌上发言（桌结束前）；operationId 可选，重放返回原消息",
     description:
-      "消息先保存，保存后桌仍未结束、发言人仍是主持人或玩家才被接受并推送；被结束、退出或换主持人赶上的发言撤回并返回 409 TABLE_ENDED 或 403 TABLE_CHAT_FORBIDDEN，不会被读到。",
+      "消息在桌上被接受：同一次写入要求桌未结束、发言人仍是主持人或玩家，之后才进入聊天并推送；被结束、退出或换主持人赶上的发言返回 409 TABLE_ENDED 或 403 TABLE_CHAT_FORBIDDEN，不会被读到。结束会先公开已接受的发言，结束后不会再出现玩家的新消息。同一 operationId 的副本返回第一份的消息，桌结束后仍能读这张桌的人也可以重放。",
     response: ref("TableMessage"),
     status: ["201", "200"],
   },
@@ -847,7 +847,7 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "本桌掷骰记录，旧的在前，可见性规则与桌内聊天和 GET /dice/rolls/{id} 相同",
     description:
-      "只用于使用平台聊天的规则模块的桌。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。需要能力 tables.chat-v1。",
+      "只用于通用桌。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。需要能力 tables.chat-v1。",
     parameters: [
       { name: "before", in: "query", schema: { type: "string", format: "uuid" } },
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },

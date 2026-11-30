@@ -343,7 +343,18 @@ export async function createGrantService(
       written: () => Promise<boolean>,
     ) {
       const needed = !(isPlatformGm(user) || openIn(module));
-      const grant = needed ? await takeLaunchGrant(user, module, tableId) : null;
+      // A grant an earlier attempt took for this very table, whose write had an unclear
+      // outcome: a retry writing the same table uses it again instead of a second grant.
+      // (Table ids are made by the server, so only a retry can name one a grant is used on.)
+      const grant = needed
+        ? ((await grants.findOne({
+            userId: user.id,
+            module,
+            tableId: null,
+            usedTableId: tableId,
+            revokedAt: { $exists: false },
+          })) ?? (await takeLaunchGrant(user, module, tableId)))
+        : null;
       if (needed && !grant) return false;
       try {
         await write();
