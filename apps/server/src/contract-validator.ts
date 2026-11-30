@@ -22,11 +22,28 @@ const lists = (s: any) =>
  * An `allOf` is closed at its boundary: its parts stay open at their top level, and the
  * composition gets `unevaluatedProperties: false`, which accepts what any part declares. A part
  * that is a `$ref` to `components` is inlined for this; the shared component stays closed
- * where it is used on its own.
+ * where it is used on its own. A `$ref` with its own constraints beside it (`properties`,
+ * `required`, …) is such a composition too: the reference and its siblings are its parts.
  */
 export function closed(schema: any, components?: any, part = false, seen = new Set<string>()): any {
   if (Array.isArray(schema)) return schema.map((s) => closed(s, components));
   if (!schema || typeof schema !== "object") return schema;
+  if (typeof schema.$ref === "string") {
+    // Siblings that constrain the value make a composition of the reference and themselves.
+    const { $ref, ...rest } = schema;
+    const notes = ["description", "title", "examples", "deprecated", "$comment"];
+    const constraints = Object.keys(rest).filter((k) => !notes.includes(k) && !k.startsWith("x-"));
+    if (constraints.length)
+      return closed(
+        {
+          ...Object.fromEntries(Object.entries(rest).filter(([k]) => !constraints.includes(k))),
+          allOf: [{ $ref }, Object.fromEntries(constraints.map((k) => [k, rest[k]]))],
+        },
+        components,
+        part,
+        seen,
+      );
+  }
   if (part && typeof schema.$ref === "string") {
     const prefix = "#/components/schemas/";
     const name = schema.$ref.startsWith(prefix) ? schema.$ref.slice(prefix.length) : undefined;

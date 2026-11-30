@@ -28,8 +28,11 @@ export function project(value: unknown, rule: Rule): unknown {
   );
 }
 
-/** A user-defined dictionary: every key is kept, each value projected with `rule`. */
-export function dictionary(rule: true | Fields) {
+/**
+ * A user-defined dictionary: every key is kept, each value projected with `rule`, which may
+ * itself be a dictionary (a record of records).
+ */
+export function dictionary(rule: Rule) {
   const projectEach = (value: unknown) => {
     if (value === null || typeof value !== "object") return value;
     return Object.fromEntries(
@@ -80,10 +83,8 @@ export function shapeOf(schema: ZodType): Rule {
       );
     case "array":
       return shapeOf(def.element);
-    case "record": {
-      const value = shapeOf(def.valueType);
-      return dictionary(typeof value === "function" ? true : value);
-    }
+    case "record":
+      return dictionary(shapeOf(def.valueType));
     case "optional":
     case "nullable":
     case "default":
@@ -118,8 +119,7 @@ function merged(schemas: readonly ZodType[]): Rule {
 function mergeRules(a: Rule, b: Rule): Rule {
   if (a === true) return b;
   if (b === true) return a;
-  if (isDictionary(a) && isDictionary(b))
-    return dictionary(mergeRules(a.values, b.values) as true | Fields);
+  if (isDictionary(a) && isDictionary(b)) return dictionary(mergeRules(a.values, b.values));
   if (typeof a === "function" || typeof b === "function")
     throw new Error("shapeOf: a union of a dictionary and an object has no single projection");
   const out: Fields = { ...a };

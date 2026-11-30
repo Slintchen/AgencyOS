@@ -37,7 +37,11 @@ test(
   { timeout: 180000 },
   async (t) => {
     const dbName = "triangle_push_" + randomUUID().replaceAll("-", "");
-    const { app, db } = await buildApp({
+    const {
+      app,
+      db,
+      io: server,
+    } = await buildApp({
       mongoUri,
       dbName,
       logger: false,
@@ -466,6 +470,42 @@ test(
     // The player who left is no longer admitted.
     assert.deepEqual(await join(L.socket, s2.id), { ok: false, error: "TABLE_FORBIDDEN" });
 
+    // A combat that changes a card voids its review in another scenario, which hears it.
+    const s3 = await scenario("推送剧本三"),
+      p3 = `/coc7/scenarios/${s3.id}`;
+    const enrolled = data(await req("GET", "/coc7/characters/" + cards.player.id, player.token));
+    data(await req("POST", p3 + "/join", player.token, { characterId: cards.player.id }));
+    data(
+      await req("POST", `${p3}/reviews/${player.user.id}`, keeper.token, {
+        decision: "approved",
+        characterId: cards.player.id,
+        cardVersion: enrolled.version,
+        note: "",
+      }),
+    );
+    assert.equal(
+      data(await req("GET", p3, keeper.token)).participants[0].review.status,
+      "approved",
+    );
+    const listed3 = K.listed.length;
+    const fight = data(await req("GET", p1 + "/combat", keeper.token)).combat;
+    data(
+      await req("POST", p1 + "/combat/commands", keeper.token, {
+        operationId: randomUUID(),
+        combatId: fight.combatId,
+        version: fight.version,
+        action: "condition",
+        target: "investigator:" + cards.player.id,
+        condition: "normal",
+        reason: "裁定",
+      }),
+    );
+    await waitUntil(
+      () => K.listed.slice(listed3).some((n) => n.tableId === s3.id),
+      "the other scenario's notice",
+    );
+    assert.equal(data(await req("GET", p3, keeper.token)).participants[0].review.status, "pending");
+
     // Every signed-in socket hears that a scenario's listed state changed, outsiders included.
     const listedFrom = Object.fromEntries(
       Object.entries(everyone).map(([k, v]) => [k, v.listed.length]),
@@ -485,6 +525,10 @@ test(
         if (Date.now() > until) throw new Error(`${k} did not hear coc7:scenarios`);
         await new Promise((r) => setTimeout(r, 20));
       }
+
+    // Answered joins and leaves leave no records on the connections.
+    for (const socket of await server.fetchSockets())
+      assert.equal(socket.data.pendingTableJoins?.size ?? 0, 0, "pending joins of a socket");
 
     // A module pushes only to its own tables, only events named after it and listed.
     assert.ok(sampleRealtime);

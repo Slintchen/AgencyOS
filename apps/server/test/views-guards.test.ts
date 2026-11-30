@@ -75,3 +75,52 @@ test("联合类型投影：同名嵌套对象保留各分支声明的字段，�
   assert.equal(project("plain", shapeOf(either)), "plain");
   assert.deepEqual(project({ id: "x", leak: 1 }, shapeOf(either)), { id: "x" });
 });
+
+test("闭合校验：$ref 旁边的 properties 与 required 照样生效", () => {
+  const components = { schemas: { Named: obj({ id: str }, ["id"]) } };
+  const check = (schema: unknown) =>
+    new (Ajv as any)({ strict: false }).compile({
+      ...closed(schema, components),
+      components: closed(components, components),
+    });
+  const titled = {
+    $ref: "#/components/schemas/Named",
+    properties: { title: str },
+    required: ["title"],
+  };
+  for (const [name, schema] of [
+    ["a reference with constraints", titled],
+    ["the same inside allOf", { allOf: [titled, obj({ note: str })] }],
+    ["the same as a property", obj({ item: titled })],
+  ] as [string, unknown][]) {
+    const validate = check(schema);
+    const wrap = (v: object) =>
+      name.includes("property") ? { item: v } : name.includes("allOf") ? { ...v, note: "n" } : v;
+    assert.equal(validate(wrap({ id: "a", title: "b" })), true, name + ": valid");
+    assert.equal(validate(wrap({ id: "a" })), false, name + ": title is required");
+    assert.equal(validate(wrap({ title: "b" })), false, name + ": id is required");
+    assert.equal(validate(wrap({ id: "a", title: "b", extra: 1 })), false, name + ": extra");
+  }
+  // Notes beside a reference change nothing: the component stays closed.
+  const described = check({ $ref: "#/components/schemas/Named", description: "说明" });
+  assert.equal(described({ id: "a" }), true);
+  assert.equal(described({ id: "a", title: "b" }), false);
+});
+
+test("字典投影：值本身是字典时逐层投影，不会清空", () => {
+  const nested = z.record(z.string(), z.record(z.string(), z.object({ a: z.number() })));
+  assert.deepEqual(project({ k: { j: { a: 1, b: 2 } }, m: {} }, shapeOf(nested)), {
+    k: { j: { a: 1 } },
+    m: {},
+  });
+  const scalars = z.record(z.string(), z.record(z.string(), z.number()));
+  assert.deepEqual(project({ k: { j: 3 } }, shapeOf(scalars)), { k: { j: 3 } });
+  // Two branches of nested dictionaries merge their innermost rules.
+  const union = z.union([
+    z.record(z.string(), z.record(z.string(), z.object({ a: z.number() }))),
+    z.record(z.string(), z.record(z.string(), z.object({ b: z.number() }))),
+  ]);
+  assert.deepEqual(project({ k: { j: { a: 1, b: 2, c: 3 } } }, shapeOf(union)), {
+    k: { j: { a: 1, b: 2 } },
+  });
+});

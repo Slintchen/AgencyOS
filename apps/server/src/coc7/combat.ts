@@ -368,7 +368,9 @@ export async function registerCombat(
     });
   }
   async function flush(s: CombatState) {
-    const hadEffects = s.effects.length > 0;
+    // Investigators whose card this flush changed, and whether an NPC changed.
+    const changedCards = new Set<string>();
+    let changedNpcs = false;
     for (const e of s.effects) {
       const col: any = e.kind === "investigator" ? cards : npcs;
       for (let attempt = 0; attempt < 16; attempt++) {
@@ -391,7 +393,11 @@ export async function registerCombat(
           { _id: c._id, version: c.version, [`_combatApplied.${e.id}`]: { $exists: false } },
           update,
         );
-        if (changed.modifiedCount) break;
+        if (changed.modifiedCount) {
+          if (e.kind === "investigator") changedCards.add(c._id);
+          else changedNpcs = true;
+          break;
+        }
         if (attempt === 15) bad("资源正在更新，请稍后用原请求重试。");
       }
       await combats.updateOne({ _id: s._id }, { $pull: { effects: { id: e.id } } });
@@ -407,9 +413,12 @@ export async function registerCombat(
       await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
     }
     await lifecycle.releaseFinished(s);
-    // The combat moved on; investigators' HP and ammunition may have changed with it.
+    // The combat moved on. A changed card is announced to every scenario it plays in or is
+    // enrolled in (its new version voids reviews elsewhere too); a changed NPC to those who may
+    // read the keeper's NPCs.
     access.push.changed(s.scenarioId, "combat");
-    if (hadEffects) access.push.changed(s.scenarioId, "room");
+    for (const id of changedCards) await access.cardChanged(id);
+    if (changedNpcs) access.push.changed(s.scenarioId, "npcs", "secrets");
   }
   for await (const s of combats.find({
     $or: [{ "effects.0": { $exists: true } }, { "outbox.0": { $exists: true } }],

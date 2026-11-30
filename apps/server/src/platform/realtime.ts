@@ -45,11 +45,12 @@ export function createTableChannel(
   // Events of one table go out in the order they were sent, although each is checked on its own.
   const queues = new Map<string, Promise<void>>();
 
-  // A socket's latest table:join or table:leave for a table decides. A join is checked
-  // asynchronously; when a later request for the same table arrives meanwhile, the join does
-  // not complete, so a leave is never undone by the join it followed.
-  const intents = (socket: Socket) =>
-    (socket.data.tableIntents ??= new Map<string, symbol>()) as Map<string, symbol>;
+  // A socket's latest table:join or table:leave for a table decides. Only joins still being
+  // checked are recorded: a later join replaces the token, a leave deletes it, and a join that
+  // finds its token gone or replaced does not complete. So a leave is never undone by the join
+  // it followed, and nothing is kept once a request is answered.
+  const pending = (socket: Socket) =>
+    (socket.data.pendingTableJoins ??= new Map<string, symbol>()) as Map<string, symbol>;
 
   /**
    * Admits `socket` to the table's channel, after `check` (the session), or throws the
@@ -60,30 +61,35 @@ export function createTableChannel(
     tableId: string,
     check: () => Promise<void> = async () => {},
   ) {
-    const intent = Symbol("join");
-    intents(socket).set(tableId, intent);
-    await check();
-    const record = await tables.get(tableId);
-    if (!record) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
-    const spectators = options.spectators(record.module);
-    if (spectators === undefined)
-      throw new ApiError(503, "TABLE_UNAVAILABLE", "这张桌所属的规则模块暂不可用。");
-    const seats = await tables.seats(tableId);
-    if (!seats) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
-    if (!admitted(seats.of(socket.data.user as AuthUser), spectators))
-      throw new ApiError(403, "TABLE_FORBIDDEN", "只有这张桌的主持人和玩家可以接收它的推送。");
-    if (intents(socket).get(tableId) !== intent)
-      throw new ApiError(
-        409,
-        "TABLE_JOIN_SUPERSEDED",
-        "加入完成前，这个连接又对同一张桌发出了加入或离开请求，以后者为准。",
-      );
-    await socket.join(tableRoom(tableId));
+    const token = Symbol("join");
+    pending(socket).set(tableId, token);
+    try {
+      await check();
+      const record = await tables.get(tableId);
+      if (!record) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+      const spectators = options.spectators(record.module);
+      if (spectators === undefined)
+        throw new ApiError(503, "TABLE_UNAVAILABLE", "这张桌所属的规则模块暂不可用。");
+      const seats = await tables.seats(tableId);
+      if (!seats) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+      if (!admitted(seats.of(socket.data.user as AuthUser), spectators))
+        throw new ApiError(403, "TABLE_FORBIDDEN", "只有这张桌的主持人和玩家可以接收它的推送。");
+      if (pending(socket).get(tableId) !== token)
+        throw new ApiError(
+          409,
+          "TABLE_JOIN_SUPERSEDED",
+          "加入完成前，这个连接又对同一张桌发出了加入或离开请求，以后者为准。",
+        );
+      await socket.join(tableRoom(tableId));
+    } finally {
+      // Only its own token: a later join's stays until that join is answered.
+      if (pending(socket).get(tableId) === token) pending(socket).delete(tableId);
+    }
   }
 
   /** Takes `socket` out of the table's channel, also when a join of it is still being checked. */
   function leave(socket: Socket, tableId: string) {
-    intents(socket).set(tableId, Symbol("leave"));
+    pending(socket).delete(tableId);
     return socket.leave(tableRoom(tableId));
   }
 

@@ -9,7 +9,8 @@ import { api, getToken, onSessionChange } from "../api";
 // (`table:join`). While the socket is down, the join is refused, or the server is too old to
 // answer it, pages poll at their old pace; while a table is live they still poll slowly, so a
 // lost notice is caught up within a minute. Push counts only once the server lists
-// `coc7.push-v1` in GET /protocol: an older server accepts the socket but sends no notices.
+// `coc7.push-v1` in GET /protocol: an older server accepts the socket but sends no notices. The
+// server is asked again on every (re)connect, since it may have been replaced meanwhile.
 
 export type Coc7Topic = "chat" | "room" | "scenario" | "whispers" | "combat" | "music" | "npcs";
 /** A watcher hears a topic, or "*" when it may have missed notices (after a join or reconnect). */
@@ -22,20 +23,20 @@ const joined = new Set<string>();
 const listWatchers = new Set<(tableId: string) => void>();
 const liveWatchers = new Set<() => void>();
 
-// Whether this server sends CoC7 notices: unknown (null) until GET /protocol answers.
+// Whether the server this socket is connected to sends CoC7 notices: unknown (null) from each
+// (re)connect until GET /protocol answers; only the answer to the latest question counts.
 let pushed: boolean | null = null;
-let asking: Promise<void> | null = null;
+let question = 0;
 function askServer() {
-  if (pushed !== null || asking) return;
-  asking = api<{ capabilities?: string[] }>("/protocol")
+  const asked = ++question;
+  pushed = null;
+  void api<{ capabilities?: string[] }>("/protocol")
     .then((protocol) => {
+      if (asked !== question) return;
       pushed = !!protocol.capabilities?.includes("coc7.push-v1");
       liveChanged();
     })
-    .catch(() => {})
-    .finally(() => {
-      asking = null;
-    });
+    .catch(() => {});
 }
 
 const isLive = (tableId?: string) =>
@@ -66,7 +67,6 @@ function ensureSocket() {
   joined.clear();
   socketToken = token;
   if (!token || (!watchers.size && !listWatchers.size)) return liveChanged();
-  askServer();
   const next = io({ auth: { token } });
   next.on("connect", () => {
     askServer();
@@ -76,6 +76,7 @@ function ensureSocket() {
   });
   next.on("disconnect", () => {
     joined.clear();
+    pushed = null;
     liveChanged();
   });
   next.on("connect_error", (error) => {
