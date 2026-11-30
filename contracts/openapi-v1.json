@@ -44445,7 +44445,7 @@
       },
       "post": {
         "summary": "发起一张通用桌：平台 GM、持有该模块“发起一张”授权的人，或多 GM 模式开启且模块支持时的所有人；可设密码作为私人桌",
-        "description": "module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200），内容不同返回 409 TABLE_OPERATION_CONFLICT。",
+        "description": "module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
         "security": [
           {
             "bearerAuth": []
@@ -45064,6 +45064,7 @@
       },
       "post": {
         "summary": "主持人或玩家在桌上发言（桌结束前）；operationId 可选，重放返回原消息",
+        "description": "消息先保存，保存后桌仍未结束、发言人仍是主持人或玩家才被接受并推送；被结束、退出或换主持人赶上的发言撤回并返回 409 TABLE_ENDED 或 403 TABLE_CHAT_FORBIDDEN，不会被读到。",
         "security": [
           {
             "bearerAuth": []

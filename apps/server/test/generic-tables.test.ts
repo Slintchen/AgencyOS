@@ -10,6 +10,7 @@ import {
   defineModule,
   sdkVersion,
   type AnyModule,
+  type GenericTable as GenericTableView,
   type ModuleChat,
   type ModuleContext,
 } from "../src/sdk/index.js";
@@ -162,6 +163,11 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
           ],
         }),
       }),
+      // Values of the wrong type, which a check of the value's text alone would let through.
+      testModule("kind-list", {
+        tables: { openHosting: false, generic: { kind: ["session"] as unknown as string } },
+      }),
+      testModule("spectating", { realtime: { spectators: "false" as unknown as boolean } }),
     ],
   });
   fails(await req("GET", "/modules"), 401, "UNAUTHENTICATED");
@@ -180,6 +186,8 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     ["borrower", "refused", "MODULE_CONFLICT"],
     ["shapeless", "refused", "MODULE_INVALID"],
     ["outside", "refused", "MODULE_INVALID"],
+    ["kind-list", "refused", "MODULE_INVALID"],
+    ["spectating", "refused", "MODULE_INVALID"],
   ]);
   const [coc7, sample, broken, refusedSdk, unloadable] = list.modules;
   assert.deepEqual(
@@ -223,6 +231,8 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
   assert.ok(!JSON.stringify(list).includes("no-such-module"));
   assert.match(list.modules[6].reason.message, /capability dice\.v1/);
   assert.match(list.modules[8].reason.message, /\/elsewhere outside its route prefixes/);
+  assert.match(list.modules[9].reason.message, /invalid tables\.generic\.kind/);
+  assert.match(list.modules[10].reason.message, /realtime\.spectators that is not a boolean/);
   // Only running modules negotiate and may be launched in.
   const protocol = data(await req("GET", "/protocol"));
   for (const capability of ["modules.v1", "tables.generic-v1", "tables.chat-v1", "dice-chat"])
@@ -983,5 +993,311 @@ test(
     }
     void app;
     void fails;
+  },
+);
+
+/** A promise and the function that settles it, to hold a request at a chosen step. */
+function gate() {
+  let open!: () => void;
+  const closed = new Promise<void>((resolve) => (open = resolve));
+  return { closed, open };
+}
+
+test(
+  "发起通用桌的副本：第一份占用授权后、写入前到达的副本等它完成；换一个密码算另一项请求",
+  { timeout: 120000 },
+  async (t) => {
+    const { req, data, fails, account, grants } = await serve(t, {
+      modules: [],
+      installed: [diceChat],
+    });
+    const gm = await account("claim-gm", "gm");
+    const holder = await account("claim-holder"); // holds one grant to start a table
+    data(
+      await req("POST", "/grants", gm.token, { userId: holder.user.id, module: "dice-chat" }),
+      201,
+    );
+    // Each copy that reaches the write of its table is held there until its gate opens.
+    const original = grants.startTable;
+    const holds: ReturnType<typeof gate>[] = [];
+    let writes = 0;
+    grants.startTable = (user, module, tableId, write, written) =>
+      original.call(
+        grants,
+        user,
+        module,
+        tableId,
+        async () => {
+          writes++;
+          const hold = holds.shift();
+          if (hold) await hold.closed;
+          return write();
+        },
+        written,
+      );
+    t.after(() => {
+      grants.startTable = original;
+    });
+    const body = {
+      module: "dice-chat",
+      title: "副本",
+      password: "copy-pw-1",
+      operationId: randomUUID(),
+    };
+    const create = (payload: object) => req("POST", "/tables", holder.token, payload);
+
+    // The first copy has used the grant and not written its table yet.
+    const firstHold = gate();
+    holds.push(firstHold);
+    const first = create(body);
+    await waitUntil(() => writes === 1, "the first copy at its write");
+    const second = create(body);
+    // A copy with other content is refused at once, while the first is in flight.
+    fails(await create({ ...body, title: "别的桌" }), 409, "TABLE_OPERATION_CONFLICT");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    firstHold.open();
+    const [a, b] = await Promise.all([first, second]);
+    assert.equal(a.statusCode, 201, a.body);
+    assert.equal(b.statusCode, 200, b.body);
+    assert.equal(b.json().data.id, a.json().data.id);
+    assert.equal(writes, 1, "the waiting copy never wrote a table");
+    // Replays: the same password answers with the table; another password, or none, is another
+    // request.
+    assert.equal(data(await create(body)).id, a.json().data.id);
+    fails(await create({ ...body, password: "copy-pw-2" }), 409, "TABLE_OPERATION_CONFLICT");
+    const { password: _password, ...withoutPassword } = body;
+    fails(await create(withoutPassword), 409, "TABLE_OPERATION_CONFLICT");
+
+    // A first copy that takes longer than a copy waits: the copy answers TABLE_BUSY, the first
+    // still completes. (A platform GM needs no grant; the claim works the same.)
+    const slowHold = gate();
+    holds.push(slowHold);
+    const slowBody = { module: "dice-chat", title: "慢", operationId: randomUUID() };
+    const slow = req("POST", "/tables", gm.token, slowBody);
+    await waitUntil(() => writes === 2, "the slow copy at its write");
+    fails(await req("POST", "/tables", gm.token, slowBody), 409, "TABLE_BUSY");
+    slowHold.open();
+    assert.equal((await slow).statusCode, 201);
+    assert.equal(data(await req("POST", "/tables", gm.token, slowBody)).title, "慢");
+  },
+);
+
+test(
+  "发言被结束、退出或换主持人赶上时撤回：不会被读到，也不推送；掷骰在换主持人后不被接受",
+  { timeout: 120000 },
+  async (t) => {
+    const { req, data, fails, account, tables, dice, db } = await serve(t, {
+      modules: [],
+      installed: [diceChat],
+    });
+    const gm = await account("race-gm", "gm");
+    const player = await account("race-player");
+    const heir = await account("race-heir"); // is granted the third table
+    // A post checks the seat, stores its message, then checks the seat again. The second check
+    // of the armed table is held, so something else can happen in between.
+    const original = tables.seats;
+    let armed: { tableId: string; calls: number; hold: ReturnType<typeof gate> } | null = null;
+    let reached = false;
+    tables.seats = async (tableId: string) => {
+      if (armed?.tableId === tableId && ++armed.calls === 2) {
+        reached = true;
+        await armed.hold.closed;
+      }
+      return original(tableId);
+    };
+    t.after(() => {
+      tables.seats = original;
+    });
+    const table = async (title: string, start: boolean) => {
+      const created = data(
+        await req("POST", "/tables", gm.token, { module: "dice-chat", title }),
+        201,
+      );
+      data(await req("POST", `/tables/${created.id}/join`, player.token, {}));
+      if (start) data(await req("POST", `/tables/${created.id}/start`, gm.token));
+      return "/tables/" + created.id;
+    };
+    const overtaken = async (
+      at: string,
+      who: Account,
+      text: string,
+      meanwhile: () => Promise<unknown>,
+    ) => {
+      armed = { tableId: at.slice("/tables/".length), calls: 0, hold: gate() };
+      reached = false;
+      const post = req("POST", at + "/messages", who.token, { text });
+      await waitUntil(() => reached, "the post between storing and accepting");
+      // Stored but not accepted: nobody reads it yet.
+      const read = data(await req("GET", at + "/messages", gm.token)).items;
+      assert.ok(!read.some((m: any) => m.text === text));
+      await meanwhile();
+      armed.hold.open();
+      const answer = await post;
+      armed = null;
+      assert.equal(await db.collection("tableMessages").countDocuments({ text }), 0);
+      return answer;
+    };
+
+    const ended = await table("结束", true);
+    fails(
+      await overtaken(ended, player, "结束后才落库", async () =>
+        data(await req("POST", ended + "/end", gm.token)),
+      ),
+      409,
+      "TABLE_ENDED",
+    );
+    const recruiting = await table("退出", false);
+    fails(
+      await overtaken(recruiting, player, "退出后才落库", async () =>
+        data(await req("POST", recruiting + "/leave", player.token)),
+      ),
+      403,
+      "TABLE_CHAT_FORBIDDEN",
+    );
+    const handed = await table("交接", true);
+    const handOver = async () =>
+      data(
+        await req("POST", "/grants", gm.token, {
+          userId: heir.user.id,
+          module: "dice-chat",
+          tableId: handed.slice("/tables/".length),
+        }),
+        201,
+      );
+    fails(await overtaken(handed, gm, "交出去后才落库", handOver), 403, "TABLE_CHAT_FORBIDDEN");
+    // Nothing overtaken: the post is accepted as usual.
+    data(await req("POST", handed + "/messages", heir.token, { text: "新主持人" }), 201);
+
+    // A free roll whose roller loses their seat between the check and the roll is not taken.
+    const fourth = await table("掷骰交接", true);
+    const fourthId = fourth.slice("/tables/".length);
+    const freeRoll = dice.freeRoll;
+    dice.freeRoll = async (module, request, r) => {
+      dice.freeRoll = freeRoll;
+      data(
+        await req("POST", "/grants", gm.token, {
+          userId: heir.user.id,
+          module: "dice-chat",
+          tableId: fourthId,
+        }),
+        201,
+      );
+      return freeRoll(module, request, r);
+    };
+    fails(
+      await req("POST", "/dice/rolls", gm.token, {
+        expression: "1d6",
+        tableId: fourthId,
+        visibility: "table",
+      }),
+      404,
+      "DICE_TABLE_NOT_FOUND",
+    );
+    assert.equal(await db.collection("diceRolls").countDocuments({ tableId: fourthId }), 0);
+    const doc = await db.collection("genericTables").findOne({ _id: fourthId as any });
+    assert.deepEqual(doc?._freeRolls ?? [], []);
+  },
+);
+
+test(
+  "开始与结束的钩子按顺序、各执行一次；停机时没认领的钩子在下次启动补上",
+  { timeout: 120000 },
+  async (t) => {
+    const calls: string[] = [];
+    let slowStart: Promise<void> | null = null;
+    const ordered = testModule("ordered", {
+      tables: {
+        openHosting: false,
+        generic: {
+          async started(_module: unknown, table: GenericTableView) {
+            if (slowStart) {
+              calls.push("starting " + table.title);
+              await slowStart;
+            }
+            calls.push("started " + table.title);
+          },
+          async ended(_module: unknown, table: GenericTableView) {
+            calls.push("ended " + table.title);
+          },
+        },
+      },
+    });
+    const { req, data, account, tables, db } = await serve(t, {
+      modules: [],
+      installed: [ordered],
+    });
+    const gm = await account("order-gm", "gm");
+    const created = data(
+      await req("POST", "/tables", gm.token, { module: "ordered", title: "顺序" }),
+      201,
+    );
+    const at = "/tables/" + created.id;
+    // The start's record update is held, so the end completes first.
+    const sync = tables.sync;
+    const hold = gate();
+    let held = false;
+    tables.sync = async (projection) => {
+      if (!held && projection.id === created.id && projection.status === "active") {
+        held = true;
+        await hold.closed;
+      }
+      return sync(projection);
+    };
+    t.after(() => {
+      tables.sync = sync;
+    });
+    const start = req("POST", at + "/start", gm.token);
+    await waitUntil(() => held, "the start's record update");
+    data(await req("POST", at + "/end", gm.token));
+    hold.open();
+    assert.equal((await start).statusCode, 200);
+    assert.deepEqual(calls, ["started 顺序", "ended 顺序"]);
+
+    // A slow started hook: the end's hook waits for it.
+    const slow = data(
+      await req("POST", "/tables", gm.token, { module: "ordered", title: "慢钩子" }),
+      201,
+    );
+    const hookHold = gate();
+    slowStart = hookHold.closed;
+    const slowStartRequest = req("POST", `/tables/${slow.id}/start`, gm.token);
+    await waitUntil(() => calls.includes("starting 慢钩子"), "the slow started hook");
+    slowStart = null;
+    const endRequest = req("POST", `/tables/${slow.id}/end`, gm.token);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.ok(!calls.includes("ended 慢钩子"), "the ended hook waits for the started hook");
+    hookHold.open();
+    assert.equal((await slowStartRequest).statusCode, 200);
+    assert.equal((await endRequest).statusCode, 200);
+    assert.deepEqual(calls.slice(2), ["starting 慢钩子", "started 慢钩子", "ended 慢钩子"]);
+    calls.length = 0;
+
+    // A start the server stopped after writing and before claiming its hook: the next start of
+    // the server runs the hook, once.
+    const second = data(
+      await req("POST", "/tables", gm.token, { module: "ordered", title: "补上" }),
+      201,
+    );
+    data(await req("POST", `/tables/${second.id}/start`, gm.token));
+    await db
+      .collection("genericTables")
+      .updateOne({ _id: second.id as any }, { $pull: { reacted: "started" } as any });
+    const restarted = await buildApp({
+      mongoUri,
+      dbName: db.databaseName,
+      logger: false,
+      modules: [],
+      installed: [ordered],
+    });
+    try {
+      await waitUntil(
+        () => calls.filter((c) => c === "started 补上").length === 2,
+        "the hook claimed at the next start",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.deepEqual(calls, ["started 补上", "started 补上"]);
+    } finally {
+      await restarted.app.close();
+    }
   },
 );

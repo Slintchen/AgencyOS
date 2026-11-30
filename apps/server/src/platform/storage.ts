@@ -21,6 +21,7 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "announcementReceipts",
   "agencyQuotes",
   "genericTables",
+  "tableLaunches",
   "tableMessages",
 ]);
 

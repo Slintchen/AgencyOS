@@ -84,8 +84,9 @@ try{
   # Generic tables: a rules module this client knows nothing about, played through platform
   # routes only. AGENCY_GENERIC_MODULE names the module to require; otherwise any running module
   # on the generic table flow with free rolls is used, and the stage is skipped if there is none.
-  $modules=Invoke-AgencyRequest $player GET '/modules'
-  $generic=@($modules.modules|Where-Object{$_.state -eq 'running' -and $_.tables.generic -and $_.dice.freeRolls -and (!$env:AGENCY_GENERIC_MODULE -or $_.id -eq $env:AGENCY_GENERIC_MODULE)})
+  # A server before contract 1.10.0 has no /modules: the stage is skipped there (or fails when required).
+  $generic=@()
+  if($protocol.capabilities -contains 'modules.v1'){$generic=@((Invoke-AgencyRequest $player GET '/modules').modules|Where-Object{$_.state -eq 'running' -and $_.tables.generic -and $_.dice.freeRolls -and (!$env:AGENCY_GENERIC_MODULE -or $_.id -eq $env:AGENCY_GENERIC_MODULE)})}
   if($env:AGENCY_GENERIC_MODULE){Assert-Agency ($generic.Count -eq 1) "Generic module $($env:AGENCY_GENERIC_MODULE) is not running"}
   if($generic.Count -gt 0){
     $moduleId=$generic[0].id

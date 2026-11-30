@@ -143,7 +143,10 @@ function shapeProblem(m: unknown): string | null {
   if (tables.generic !== undefined) {
     const generic = tables.generic;
     if (!isObject(generic)) return "has a tables.generic that is not an object";
-    if (generic.kind !== undefined && !/^[a-z][a-z0-9-]{0,31}$/.test(String(generic.kind)))
+    if (
+      generic.kind !== undefined &&
+      (typeof generic.kind !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(generic.kind))
+    )
       return "has an invalid tables.generic.kind";
     for (const hook of ["join", "started", "ended"])
       if (!optionalFunction(generic[hook]))
@@ -153,7 +156,13 @@ function shapeProblem(m: unknown): string | null {
   if (typeof m.register !== "function") return "has no register function";
   for (const hook of ["contract", "offline", "signedIn"])
     if (!optionalFunction(m[hook])) return `has a ${hook} that is no function`;
-  if (m.realtime !== undefined && !isObject(m.realtime)) return "has a realtime that is no object";
+  if (m.realtime !== undefined) {
+    if (!isObject(m.realtime)) return "has a realtime that is no object";
+    if (m.realtime.spectators !== undefined && typeof m.realtime.spectators !== "boolean")
+      return "has a realtime.spectators that is not a boolean";
+    if (!optionalFunction(m.realtime.roomAccess))
+      return "has a realtime.roomAccess that is no function";
+  }
   if (m.readyHeader !== undefined && typeof m.readyHeader !== "string")
     return "has a readyHeader that is no string";
   if (m.client !== undefined) {

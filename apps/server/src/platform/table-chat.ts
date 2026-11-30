@@ -7,7 +7,7 @@ import type { AuthUser } from "./accounts.js";
 import type { DiceRollDoc, DiceService, TableLogReader } from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import type { TableAudience } from "./realtime.js";
-import type { TableService } from "./tables.js";
+import type { TableAccess, TableService } from "./tables.js";
 
 // The platform's table chat and roll log, for the tables of modules that use them (the generic
 // flow, or `tables.chat`). Messages are kept in `tableMessages`; rolls stay where the dice service
@@ -33,6 +33,11 @@ export type TableMessageDoc = {
   /** The author's operation id, for replays of the post. */
   operationId?: string;
   createdAt: Date;
+  /**
+   * Set while a post is stored but not yet accepted: nobody reads it until the post has seen the
+   * table still open and its author still seated. One a stop left behind expires.
+   */
+  pendingAt?: Date;
 };
 
 export const postMessageSchema = z
@@ -106,6 +111,7 @@ export async function createTableChat(
   const messages = db.collection<TableMessageDoc>("tableMessages");
   await Promise.all([
     messages.createIndex({ tableId: 1, createdAt: -1, _id: -1 }),
+    messages.createIndex({ pendingAt: 1 }, { expireAfterSeconds: 600 }),
     messages.createIndex(
       { tableId: 1, authorId: 1, operationId: 1 },
       { unique: true, partialFilterExpression: { operationId: { $exists: true } } },
@@ -187,7 +193,11 @@ export async function createTableChat(
       const { module, reader } = await readerAt(tableId, user);
       let before: { createdAt: Date; id: string } | undefined;
       if (page.before) {
-        const message = await messages.findOne({ _id: page.before, tableId });
+        const message = await messages.findOne({
+          _id: page.before,
+          tableId,
+          pendingAt: { $exists: false },
+        });
         const roll = message
           ? null
           : await deps.dice
@@ -201,6 +211,7 @@ export async function createTableChat(
         messages
           .find({
             tableId,
+            pendingAt: { $exists: false },
             ...(before
               ? {
                   $or: [
@@ -247,38 +258,53 @@ export async function createTableChat(
       const log = await deps.dice.tableLog(module, tableId, reader, { before, limit: page.limit });
       return { items: log.rolls.reverse(), more: log.more };
     },
-    /** Posts a player's or host's message while the table has not ended. */
+    /**
+     * Posts a host's or player's message while the table has not ended. The message is stored
+     * first and accepted only if, once stored, the table is still open and its author still hosts
+     * or plays there: a post that an end, a leave or a hand-over overtook is withdrawn and refused,
+     * never read or pushed.
+     */
     async post(tableId: string, user: AuthUser, body: z.infer<typeof postMessageSchema>) {
       const { module, table, access } = await seat(tableId, user);
-      if (!access.host && !access.member)
-        throw new ApiError(403, "TABLE_CHAT_FORBIDDEN", "只有这张桌的主持人和玩家可以发言。");
-      if (table.status === "ended") throw new ApiError(409, "TABLE_ENDED", "这张桌已经结束。");
+      const refusal = (status: string, at: TableAccess | null) =>
+        !at || (!at.host && !at.member)
+          ? new ApiError(403, "TABLE_CHAT_FORBIDDEN", "只有这张桌的主持人和玩家可以发言。")
+          : status === "ended"
+            ? new ApiError(409, "TABLE_ENDED", "这张桌已经结束。")
+            : null;
+      const refused = refusal(table.status, access);
+      if (refused) throw refused;
+      const names = new Map([[user.id, user.displayName]]);
+      // A copy of this post: its first copy's message, once that one is accepted.
       const replay = async () => {
-        const prior =
-          body.operationId &&
-          (await messages.findOne({ tableId, authorId: user.id, operationId: body.operationId }));
-        if (!prior) return null;
-        if (prior.text !== body.text)
-          throw new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
-        return { view: messageView(prior, new Map([[user.id, user.displayName]])), created: false };
+        for (let step = 0; step < 30; step++) {
+          const prior =
+            body.operationId &&
+            (await messages.findOne({ tableId, authorId: user.id, operationId: body.operationId }));
+          if (!prior) return null;
+          if (prior.text !== body.text)
+            throw new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
+          if (!prior.pendingAt) return { view: messageView(prior, names), created: false };
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        throw new ApiError(409, "TABLE_BUSY", "这张桌正在变化，请稍后重试。");
       };
       const prior = await replay();
       if (prior) return prior;
+      const now = new Date();
+      const doc: TableMessageDoc = {
+        _id: randomUUID(),
+        tableId,
+        module,
+        authorId: user.id,
+        kind: "text",
+        text: body.text,
+        ...(body.operationId ? { operationId: body.operationId } : {}),
+        createdAt: now,
+        pendingAt: now,
+      };
       try {
-        const view = await insert(
-          {
-            _id: randomUUID(),
-            tableId,
-            module,
-            authorId: user.id,
-            kind: "text",
-            text: body.text,
-            ...(body.operationId ? { operationId: body.operationId } : {}),
-            createdAt: new Date(),
-          },
-          user,
-        );
-        return { view, created: true };
+        await messages.insertOne(doc);
       } catch (error) {
         if (body.operationId && error instanceof MongoServerError && error.code === 11000) {
           const replayed = await replay();
@@ -286,6 +312,23 @@ export async function createTableChat(
         }
         throw error;
       }
+      let accepted = false;
+      try {
+        const seats = await deps.tables.seats(tableId);
+        const at = seats?.module === module ? seats.of(user) : null;
+        const late = refusal(seats?.table.status ?? "ended", at);
+        if (late) throw late;
+        await messages.updateOne({ _id: doc._id }, { $unset: { pendingAt: "" } });
+        accepted = true;
+      } finally {
+        if (!accepted) await messages.deleteOne({ _id: doc._id, pendingAt: { $exists: true } });
+      }
+      const { pendingAt: _pending, ...stored } = doc;
+      const view = messageView(stored, names);
+      void announce(module, tableId, view).catch((err) =>
+        deps.log(err, "Could not push a table message"),
+      );
+      return { view, created: true };
     },
     /** A module's own system message at one of its tables (`ctx.chat.system`). */
     async system(moduleId: string, tableId: string, text: string) {

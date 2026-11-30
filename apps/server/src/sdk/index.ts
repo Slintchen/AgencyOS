@@ -181,8 +181,12 @@ export type GenericTableFlow<Instance = unknown> = {
    */
   join?(instance: Instance, table: GenericTable, user: AuthUser): Promise<void>;
   /**
-   * Runs after a host started the table. A failure is logged and the start stands; the hook is
-   * not run again, so build anything the module needs for the table so it can catch up later.
+   * Runs after a host started the table, with the table as it is then. Each table's hooks run
+   * one at a time and in order (`started` before `ended`, also when an end overtakes a slow
+   * start), and each at most once: the step is claimed in the table before the hook runs, and a
+   * start or end the server stopped before claiming is claimed at its next start. A failure is
+   * logged and the start stands; the hook is not run again, so build anything the module needs
+   * for the table so it can catch up later.
    */
   started?(instance: Instance, table: GenericTable): Promise<void>;
   /** Runs after a host ended the table (also one still recruiting), like `started`. */

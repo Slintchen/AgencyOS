@@ -45,7 +45,19 @@ export type GenericTableDoc = {
   requestHash?: string;
   /** Free rolls admitted while the table was active and not yet recorded. */
   _freeRolls?: DiceRollDoc[];
+  /** The lifecycle steps whose module hook has been claimed (run at most once each). */
+  reacted?: LifecycleStep[];
 };
+
+const lifecycleSteps = ["started", "ended"] as const;
+type LifecycleStep = (typeof lifecycleSteps)[number];
+
+/**
+ * An operation of `POST /tables` in progress: claimed by its first copy before it takes a grant,
+ * so copies arriving meanwhile wait for its table instead of competing for the grant. Given back
+ * when the attempt ends; a claim left by a stop expires.
+ */
+type TableLaunchDoc = { _id: string; tableId: string; requestHash: string; createdAt: Date };
 
 /** A generic table as a module's hooks see it. */
 export type GenericTable = {
@@ -94,6 +106,9 @@ export const genericTableRequestSchemas = {
 export const tableListLimit = 200;
 /** How often a write that lost a race is tried again with the table as it is now. */
 const attempts = 5;
+/** How long a copy of a table creation waits for the first copy: 50 × 100 ms. */
+const claimWaitSteps = 50;
+const claimWaitMs = 100;
 
 const projection = (t: GenericTableDoc): TableProjection => ({
   id: t._id,
@@ -183,7 +198,9 @@ export async function createGenericTables(
   },
 ) {
   const col = db.collection<GenericTableDoc>("genericTables");
+  const launches = db.collection<TableLaunchDoc>("tableLaunches");
   await Promise.all([
+    launches.createIndex({ createdAt: 1 }, { expireAfterSeconds: 600 }),
     col.createIndex({ module: 1, status: 1, createdAt: -1 }),
     col.createIndex({ createdAt: -1, _id: -1 }),
     col.createIndex(
@@ -241,17 +258,6 @@ export async function createGenericTables(
     );
   }
 
-  /** Runs a hook that reacts to a change already made: its failure is logged, never answered. */
-  async function react(module: AnyModule, step: "started" | "ended", t: GenericTableDoc) {
-    const hook = module.tables.generic?.[step];
-    if (!hook) return;
-    try {
-      await hook(deps.instance(module), hookView(t));
-    } catch (err) {
-      deps.log(err, `Rules module ${module.id} failed reacting to a table being ${step}`);
-    }
-  }
-
   /**
    * Makes `user` the only host of one of the module's tables, for a host grant. The write
    * requires that `user` has never played there and that the table has not ended, and joining
@@ -291,6 +297,111 @@ export async function createGenericTables(
     throw busy();
   }
 
+  /**
+   * Starts the table `tableId` for `user`, using up a grant where one is needed. `replay` finds
+   * the table an earlier copy of the same operation created, for the copy that loses a race the
+   * claim did not prevent (the claim had just been given back).
+   */
+  async function launchTable(
+    user: AuthUser,
+    module: AnyModule,
+    tableId: string,
+    body: z.infer<typeof createTableSchema>,
+    requestHash: string,
+    replay: () => Promise<{
+      view: Awaited<ReturnType<typeof views>>[number];
+      created: boolean;
+    } | null>,
+  ) {
+    const { operationId, password } = body;
+    const now = new Date();
+    const doc: GenericTableDoc = {
+      _id: tableId,
+      module: module.id,
+      kind: module.tables.generic?.kind ?? "table",
+      title: body.title,
+      summary: body.summary,
+      status: "recruiting",
+      hostIds: [user.id],
+      participantIds: [],
+      playedBy: [],
+      ...(password ? { passwordHash: await hashPassword(password) } : {}),
+      createdBy: user.id,
+      createdAt: now,
+      updatedAt: now,
+      version: 0,
+      ...(operationId ? { operationId, requestHash } : {}),
+    };
+    let started: boolean;
+    try {
+      started = await deps.grants.startTable(
+        user,
+        module.id,
+        doc._id,
+        () => col.insertOne(doc),
+        async () => (await col.countDocuments({ _id: doc._id }, { limit: 1 })) > 0,
+      );
+    } catch (error) {
+      if (operationId && error instanceof MongoServerError && error.code === 11000) {
+        const replayed = await replay();
+        if (replayed) return replayed;
+      }
+      throw error;
+    }
+    if (!started) {
+      const replayed = await replay();
+      if (replayed) return replayed;
+      throw new ApiError(
+        403,
+        "TABLE_LAUNCH_FORBIDDEN",
+        "发起新桌需要平台 GM 权限、平台 GM 授予的发起授权，或部署开启了多 GM 模式。",
+      );
+    }
+    await sync(doc);
+    return { view: (await views(user, [doc]))[0], created: true };
+  }
+
+  /**
+   * Runs the module's `started` and `ended` hooks for the table, in that order and each once:
+   * a step is claimed in the table document (`reacted`) before its hook runs. Runs one at a time
+   * per table, so an end that overtakes a slow start still has the `started` hook run first.
+   */
+  const reactions = new Map<string, Promise<void>>();
+  function react(module: AnyModule, tableId: string) {
+    const next = (reactions.get(tableId) ?? Promise.resolve())
+      .then(async () => {
+        for (const step of lifecycleSteps) {
+          const due = await col.findOne(
+            {
+              _id: tableId,
+              reacted: { $ne: step },
+              ...(step === "started" ? { startedAt: { $exists: true } } : { status: "ended" }),
+            },
+            { projection: { _id: 1 } },
+          );
+          if (!due) continue;
+          const claimed = await col.findOneAndUpdate(
+            { _id: tableId, reacted: { $ne: step } },
+            { $addToSet: { reacted: step } },
+            { returnDocument: "after", projection: { _freeRolls: 0 } },
+          );
+          const hook = module.tables.generic?.[step];
+          if (!claimed || !hook) continue;
+          try {
+            await hook(deps.instance(module), hookView(claimed));
+          } catch (err) {
+            deps.log(err, `Rules module ${module.id} failed reacting to a table being ${step}`);
+          }
+        }
+      })
+      .catch((err) => deps.log(err, `Could not run the hooks of table ${tableId}`));
+    reactions.set(tableId, next);
+    void next.then(() => {
+      if (reactions.get(tableId) === next) reactions.delete(tableId);
+    });
+    return next;
+  }
+
   return {
     collection: col,
     /**
@@ -328,11 +439,17 @@ export async function createGenericTables(
             secrets: access.secrets,
           };
         },
-        // Admitted onto the table only while it is active, in one write: a table that ended
-        // after the access check takes no more rolls. Ending records what was admitted first.
+        // Admitted onto the table only while it is active and the roller still hosts or plays
+        // there, in one write: a table that ended, or a seat lost to a host grant, after the
+        // access check takes no more rolls. Ending records what was admitted first.
         async admitFreeRoll(roll) {
           const admitted = await col.updateOne(
-            { _id: roll.tableId!, module: module.id, status: "active" },
+            {
+              _id: roll.tableId!,
+              module: module.id,
+              status: "active",
+              $or: [{ hostIds: roll.actorId }, { participantIds: roll.actorId }],
+            },
             { $push: { _freeRolls: roll } },
           );
           if (!admitted.matchedCount) return false;
@@ -363,6 +480,18 @@ export async function createGenericTables(
         await handle.retryCommitted(`recovering free rolls of table ${doc._id}`, () =>
           finishFreeRolls(doc._id),
         );
+      // Hooks of a start or an end the stop came between the write and the hook's claim.
+      for await (const doc of col.find(
+        {
+          module: module.id,
+          $or: [
+            { startedAt: { $exists: true }, reacted: { $ne: "started" } },
+            { status: "ended", reacted: { $ne: "ended" } },
+          ],
+        },
+        { projection: { _id: 1 } },
+      ))
+        void react(module, doc._id);
     },
     async list(user: AuthUser, query: z.infer<typeof tableQuerySchema>) {
       const modules = [...handles.keys()].filter((id) => {
@@ -389,66 +518,49 @@ export async function createGenericTables(
         throw new ApiError(400, "TABLE_MODULE", "没有这个使用平台通用桌流程的规则模块。");
       if (!deps.ready(module)) throw unavailable();
       const { operationId, password, ...fields } = body;
-      // The password itself is never part of the stored request hash.
+      // The password itself is never part of the stored request hash; a replay is checked
+      // against the table's salted hash instead.
       const requestHash = createHash("sha256")
         .update(JSON.stringify({ ...fields, private: !!password }))
         .digest("hex");
+      const conflict = () =>
+        new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
       const replay = async () => {
         const prior = operationId && (await col.findOne({ createdBy: user.id, operationId }));
         if (!prior) return null;
-        if (prior.requestHash !== requestHash)
-          throw new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
+        if (prior.requestHash !== requestHash) throw conflict();
+        const samePassword = prior.passwordHash
+          ? !!password && (await verifyPassword(password, prior.passwordHash))
+          : !password;
+        if (!samePassword) throw conflict();
         return { view: (await views(user, [prior]))[0], created: false };
       };
-      const prior = await replay();
-      if (prior) return prior;
-      const now = new Date();
-      const doc: GenericTableDoc = {
-        _id: randomUUID(),
-        module: module.id,
-        kind: module.tables.generic?.kind ?? "table",
-        title: fields.title,
-        summary: fields.summary,
-        status: "recruiting",
-        hostIds: [user.id],
-        participantIds: [],
-        playedBy: [],
-        ...(password ? { passwordHash: await hashPassword(password) } : {}),
-        createdBy: user.id,
-        createdAt: now,
-        updatedAt: now,
-        version: 0,
-        ...(operationId ? { operationId, requestHash } : {}),
-      };
-      let started: boolean;
-      try {
-        started = await deps.grants.startTable(
-          user,
-          module.id,
-          doc._id,
-          () => col.insertOne(doc),
-          async () => (await col.countDocuments({ _id: doc._id }, { limit: 1 })) > 0,
-        );
-      } catch (error) {
-        // The same operation, sent twice at once: the other request created the table.
-        if (operationId && error instanceof MongoServerError && error.code === 11000) {
-          const replayed = await replay();
-          if (replayed) return replayed;
+      const launch = (tableId: string) =>
+        launchTable(user, module, tableId, body, requestHash, replay);
+      if (!operationId) return launch(randomUUID());
+      // Copies of one operation: the first claims it (before it takes a grant), the others wait
+      // for its table. A copy finding the claim gone (the first failed) claims it in turn.
+      const claimId = `${user.id}:${operationId}`;
+      for (let step = 0; step < claimWaitSteps; step++) {
+        const prior = await replay();
+        if (prior) return prior;
+        const tableId = randomUUID();
+        try {
+          await launches.insertOne({ _id: claimId, tableId, requestHash, createdAt: new Date() });
+        } catch (error) {
+          if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
+          const claim = await launches.findOne({ _id: claimId });
+          if (claim && claim.requestHash !== requestHash) throw conflict();
+          await new Promise((resolve) => setTimeout(resolve, claimWaitMs));
+          continue;
         }
-        throw error;
+        try {
+          return await launch(tableId);
+        } finally {
+          await launches.deleteOne({ _id: claimId, tableId });
+        }
       }
-      if (!started) {
-        // A second copy of a request whose first copy used the grant: answer with its table.
-        const replayed = await replay();
-        if (replayed) return replayed;
-        throw new ApiError(
-          403,
-          "TABLE_LAUNCH_FORBIDDEN",
-          "发起新桌需要平台 GM 权限、平台 GM 授予的发起授权，或部署开启了多 GM 模式。",
-        );
-      }
-      await sync(doc);
-      return { view: (await views(user, [doc]))[0], created: true };
+      throw busy();
     },
     async join(user: AuthUser, id: string, password: string | undefined) {
       const loaded = await load(id);
@@ -535,7 +647,7 @@ export async function createGenericTables(
         throw now.hostIds.includes(user.id) ? wrongStatus() : hostRequired();
       }
       await sync(started);
-      await react(module, "started", started);
+      await react(module, id);
       return (await views(user, [started]))[0];
     },
     async end(user: AuthUser, id: string) {
@@ -559,7 +671,7 @@ export async function createGenericTables(
         );
         if (ended) {
           await sync(ended);
-          await react(module, "ended", ended);
+          await react(module, id);
           return (await views(user, [ended]))[0];
         }
         const now = (await load(id)).doc;
