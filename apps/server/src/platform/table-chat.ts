@@ -114,7 +114,7 @@ export async function createTableChat(
      * Publishes the table's admitted messages (generic-tables.ts `settleMessagesSoon`): never
      * throws; a failure is retried in the background.
      */
-    settle(tableId: string): Promise<void>;
+    settle(module: string, tableId: string): Promise<void>;
     /** An admitted message not published yet. */
     admitted(tableId: string, id: string): Promise<AdmittedMessage | null>;
     push(
@@ -292,12 +292,19 @@ export async function createTableChat(
         new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
       // The message of this post's operation as the chat has it: published, or admitted and not
       // published yet, which is published first so the history has what the answer says.
+      // A message is put into the chat before it leaves the table, so a look at the chat, then
+      // the table, then the chat again finds it wherever it is just then.
+      const look = async () =>
+        (await messages.findOne({ _id: id })) ??
+        (await deps.admitted(tableId, id)) ??
+        (await messages.findOne({ _id: id }));
       const final = async () => {
         const stored = await messages.findOne({ _id: id });
         if (stored) return stored;
-        if (!(await deps.admitted(tableId, id))) return null;
-        await deps.settle(tableId);
-        return (await messages.findOne({ _id: id })) ?? (await deps.admitted(tableId, id));
+        // Not on the table either: published between the two looks.
+        if (!(await deps.admitted(tableId, id))) return messages.findOne({ _id: id });
+        await deps.settle(module, tableId);
+        return look();
       };
       const replay = async () => {
         if (!body.operationId) return null;
@@ -338,7 +345,7 @@ export async function createTableChat(
       // Admitted, so final: published now, or else by a retry, the end, the next post or the
       // next start. Which copy's message the chat keeps decides the answer: this post's (201),
       // another copy's with the same text (200), or another copy's with other text (409).
-      await deps.settle(tableId);
+      await deps.settle(module, tableId);
       const kept = await final();
       if (!kept || kept.attempt === message.attempt)
         return { view: messageView(message, names), created: true };

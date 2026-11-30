@@ -392,8 +392,6 @@ export async function createGenericTables(
     claim: {
       /** The password's hash as the operation's claim keeps it. */
       passwordHash?: string;
-      /** Whether this attempt may give back a grant it took (see `grants.startTable`). */
-      soleWriter?: () => Promise<boolean>;
     } = {},
   ) {
     const { operationId, password } = body;
@@ -425,7 +423,6 @@ export async function createGenericTables(
         doc._id,
         () => col.insertOne(doc),
         async () => (await col.countDocuments({ _id: doc._id }, { limit: 1 })) > 0,
-        { soleWriter: claim.soleWriter },
       );
     } catch (error) {
       if (operationId && error instanceof MongoServerError && error.code === 11000) {
@@ -653,7 +650,6 @@ export async function createGenericTables(
           expiresAt: new Date(Date.now() + claimKeepMs),
           ...(claimPassword ? { passwordHash: claimPassword } : {}),
         };
-        let tookOver = false;
         try {
           await launches.insertOne(claim);
         } catch (error) {
@@ -673,7 +669,6 @@ export async function createGenericTables(
             await new Promise((resolve) => setTimeout(resolve, claimWaitMs));
             continue;
           }
-          tookOver = true;
         }
         // An earlier attempt may have finished between the look above and the claim.
         let certain = false;
@@ -684,14 +679,6 @@ export async function createGenericTables(
           certain = false;
           const result = await launchTable(user, module, claim.tableId, body, requestHash, replay, {
             passwordHash: claim.passwordHash,
-            // An attempt that took over may share the table with an earlier one still writing;
-            // the first attempt is the sole writer while nobody took its claim over, and keeps
-            // it so (a fresh lease) before a grant goes back.
-            soleWriter: tookOver
-              ? async () => false
-              : async () =>
-                  (await launches.updateOne({ _id: claimId, owner }, { $set: { lease: lease() } }))
-                    .matchedCount > 0,
           });
           certain = true;
           return result;
@@ -731,10 +718,9 @@ export async function createGenericTables(
      * `settleMessages` that never throws: a failure is logged and retried in the background (and
      * the end, the next post or the next start publishes them in any case).
      */
-    async settleMessagesSoon(tableId: string) {
-      const doc = await col.findOne({ _id: tableId }, { projection: { module: 1 } });
-      const handle = doc && handles.get(doc.module);
-      if (!handle) return;
+    async settleMessagesSoon(moduleId: string, tableId: string) {
+      const handle = handles.get(moduleId);
+      if (!handle) return settleMessages(tableId);
       await handle.retryCommitted(`publishing the chat messages of table ${tableId}`, () =>
         settleMessages(tableId),
       );

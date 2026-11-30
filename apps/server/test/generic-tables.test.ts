@@ -1000,7 +1000,7 @@ function gate() {
  */
 function driverStep(
   t: test.TestContext,
-  method: "insertOne" | "updateOne" | "deleteOne",
+  method: "insertOne" | "updateOne" | "deleteOne" | "findOne",
   collection: string,
   options: { match?: (args: any[]) => boolean; fail?: boolean } = {},
 ) {
@@ -1509,6 +1509,47 @@ test(
     assert.equal((await late).statusCode, 201);
     assert.equal(await available(), 0);
 
+    // The first attempt is refused, and its give-back arrives only after an attempt that took its
+    // claim over has written the table and confirmed the grant: the late give-back matches
+    // nothing, because the grant record names the attempt that holds it.
+    data(await grant(), 201);
+    steps.push({ fail: "refused" }, {});
+    const body3 = { module: "dice-chat", title: "迟到的返还", operationId: randomUUID() };
+    const giveBack = driverStep(t, "updateOne", "hostGrants", {
+      match: ([, update]) => "usedTableId" in (update?.$unset ?? {}),
+    });
+    const refusedRequest = create(body3);
+    await waitUntil(giveBack.reached, "the first attempt's give-back");
+    await expire(body3.operationId);
+    const taken = data(await create(body3), 201);
+    giveBack.open();
+    assert.equal((await refusedRequest).statusCode, 500);
+    giveBack.restore();
+    assert.equal(await available(), 0, "the late give-back changed nothing");
+    const holderGrants = data(await req("GET", `/grants?userId=${holder.user.id}`, gm.token));
+    assert.ok(holderGrants.some((g: any) => g.usedTableId === taken.id && g.state === "active"));
+
+    // The same, with the late give-back arriving while the takeover is still writing (its grant
+    // taken over, not yet confirmed): it still matches nothing, and the takeover's table keeps it.
+    data(await grant(), 201);
+    const stillWriting: Step = { hold: gate() };
+    steps.push({ fail: "refused" }, stillWriting);
+    const body4 = { module: "dice-chat", title: "接管中", operationId: randomUUID() };
+    const giveBack2 = driverStep(t, "updateOne", "hostGrants", {
+      match: ([, update]) => "usedTableId" in (update?.$unset ?? {}),
+    });
+    const refused2 = create(body4);
+    await waitUntil(giveBack2.reached, "the first attempt's give-back");
+    await expire(body4.operationId);
+    const takeover2 = create(body4);
+    await waitUntil(() => !!stillWriting.reached, "the takeover at its write");
+    giveBack2.open();
+    assert.equal((await refused2).statusCode, 500);
+    giveBack2.restore();
+    stillWriting.hold!.open();
+    assert.equal((await takeover2).statusCode, 201);
+    assert.equal(await available(), 0, "the give-back did not free the takeover's grant");
+
     // The grant service on its own, for callers that do not say who else may write: a retry
     // refused by the database never gives back the grant an earlier attempt took for its table.
     data(await grant(), 201);
@@ -1600,6 +1641,31 @@ test(
     );
     assert.equal(firstCopy.text, "甲");
 
+    // A copy whose admission fails because the first copy was admitted meanwhile, and whose look
+    // at the table comes just after the first copy was published: it looks in the chat again.
+    const raced = { text: "同一句", operationId: randomUUID() };
+    const copyAdmission = driverStep(t, "updateOne", "genericTables", {
+      match: ([, update]) => !!update?.$push?._messages,
+    });
+    const copyRequest = say(raced);
+    await waitUntil(copyAdmission.reached, "the copy before its admission");
+    const firstPublication = driverStep(t, "updateOne", "tableMessages");
+    const firstRequest = say(raced);
+    await waitUntil(firstPublication.reached, "the first copy before its publication");
+    const copyLook = driverStep(t, "findOne", "genericTables", {
+      match: ([filter]) => !!filter?.["_messages._id"],
+    });
+    copyAdmission.open();
+    await waitUntil(copyLook.reached, "the copy looking at the table");
+    firstPublication.open();
+    const firstAnswer = await firstRequest;
+    assert.equal(firstAnswer.statusCode, 201, firstAnswer.body);
+    copyLook.open();
+    const copyAnswer = await copyRequest;
+    assert.equal(copyAnswer.statusCode, 200, copyAnswer.body);
+    assert.equal(copyAnswer.json().data.id, firstAnswer.json().data.id);
+    for (const step of [copyAdmission, firstPublication, copyLook]) step.restore();
+
     // Admitted while the chat's store fails: the post answers 201, the history lacks it until
     // the store is back, and a replay then publishes it.
     const proto = Collection.prototype as any;
@@ -1622,5 +1688,48 @@ test(
     assert.equal(data(await say(pending)).id, posted.id);
     assert.ok((await history()).includes("暂存"), "the replay published it");
     assert.equal(await db.collection("tableMessages").countDocuments({ text: "暂存" }), 1);
+
+    // The post's own publication hits two short failures reading the table: it is retried in the
+    // background and appears without any replay. (On a table of its own: the retries scheduled
+    // above publish whatever their table still holds.)
+    const quiet = data(
+      await req("POST", "/tables", gm.token, { module: "dice-chat", title: "后台补发" }),
+      201,
+    );
+    data(await req("POST", `/tables/${quiet.id}/join`, player.token, {}));
+    data(await req("POST", `/tables/${quiet.id}/start`, gm.token));
+    const quietHistory = async () =>
+      data(await req("GET", `/tables/${quiet.id}/messages?limit=100`, gm.token)).items.map(
+        (m: any) => m.text,
+      );
+    const findOne = proto.findOne;
+    let hiccups = 2;
+    proto.findOne = function (this: Collection, ...args: any[]) {
+      const [filter, options] = args;
+      const projection = options?.projection ?? {};
+      if (
+        hiccups > 0 &&
+        this.collectionName === "genericTables" &&
+        !filter?.["_messages._id"] &&
+        (projection._messages === 1 || projection.module === 1)
+      ) {
+        hiccups--;
+        return Promise.reject(new Error("Fixture: a short failure"));
+      }
+      return findOne.apply(this, args);
+    };
+    t.after(() => {
+      proto.findOne = findOne;
+    });
+    data(
+      await req("POST", `/tables/${quiet.id}/messages`, player.token, { text: "稍后出现" }),
+      201,
+    );
+    const until = Date.now() + 8000;
+    while (!(await quietHistory()).includes("稍后出现")) {
+      if (Date.now() > until) throw new Error("timed out waiting for the background publication");
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    assert.equal(hiccups, 0);
   },
 );
