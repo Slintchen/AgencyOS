@@ -21,6 +21,7 @@ export {
   type DiceBatch,
   type DiceModuleOptions,
   type DiceTableAccess,
+  type TableLogReader,
   type ModuleDice,
   type RollRequest,
   type AdjustRequest,

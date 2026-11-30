@@ -217,7 +217,7 @@ export function completeContract(
       "room:leave": { payload: obj({ roomId: str }, ["roomId"]) },
       "table:join": {
         description:
-          "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 does, Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
+          "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario, a generic table: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 and modules using the generic table flow do (GET /modules: tables.spectators), Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
         payload: obj({ tableId: uuid }, ["tableId"]),
         ack: obj({ ok: bool, error: str }, ["ok"]),
       },
@@ -228,6 +228,8 @@ export function completeContract(
       "message:updated": ref("Message"),
       "mission:updated": ref("Mission"),
       "notification:created": ref("Notification"),
+      "table:message": ref("TableMessage"),
+      "tables:changed": obj({ tableId: uuid, module: str }, ["tableId", "module"]),
       ...parts.events,
     },
     audiences: {
@@ -235,6 +237,10 @@ export function completeContract(
       "message:updated": "Sockets that joined the mission room (room:join).",
       "mission:updated": "Every connected socket; the view without GM notes, chaos or settlement.",
       "notification:created": "Only the recipient's own connections, joined automatically.",
+      "table:message":
+        "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Texts, system messages and table rolls: the whole channel; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
+      "tables:changed":
+        "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
       ...Object.fromEntries(
         Object.entries(parts.events ?? {}).map(([name, schema]) => [name, schema.description]),
       ),
@@ -251,7 +257,7 @@ export function completeContract(
         "Each socket is checked against an event's audience by its access when the event is sent, not when it joined. A socket whose account is no longer at the table (left, or no longer hosts it) is dropped from the channel. Events of one table are delivered in the order they were sent.",
     },
     recovery:
-      "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead.",
+      "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch.",
   };
   document["x-compatibility"] = {
     contractVersion: protocolInfo.contractVersion,

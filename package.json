@@ -6,7 +6,8 @@
   "type": "module",
   "workspaces": [
     "apps/server",
-    "apps/web"
+    "apps/web",
+    "packages/module-sdk"
   ],
   "engines": {
     "node": ">=22.0.0"
@@ -21,8 +22,8 @@
     "dev": "node scripts/dev.mjs",
     "dev:server": "npm run dev --workspace @triangle/server",
     "dev:web": "npm run dev --workspace @triangle-agency/web",
-    "build": "npm run build --workspaces",
-    "typecheck": "npm run typecheck --workspace @triangle/server && npm run build --workspace @triangle-agency/web",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspace @triangle/server && tsc -p examples/modules/tsconfig.json && npm run build --workspace @triangle-agency/web",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

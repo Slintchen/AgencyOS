@@ -15,12 +15,22 @@ import type { createAnnouncementQueries } from "../announcements.js";
 import type { createMailQueries } from "../mail.js";
 import type { AuthUser } from "../platform/accounts.js";
 import type { DiceModuleOptions, ModuleDice } from "../platform/dice/index.js";
+import type { GenericTable } from "../platform/generic-tables.js";
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
 import type { Schema } from "./schema.js";
 
 export { sdkVersion } from "./version.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    /** The signed-in account, on every route that is not public. */
+    user: AuthUser;
+    /** The id of the caller's session. */
+    sessionId: string;
+  }
+}
 
 /**
  * The error a module throws for a documented failure. The platform answers it as
@@ -59,6 +69,8 @@ export {
 } from "../platform/dice/service.js";
 /** A module's view of one of its tables, and how a user relates to it (`ctx.tables`). */
 export type { TableAccess, TableProjection, TableStatus } from "../platform/tables.js";
+/** A table the platform runs for a module that uses its generic table flow (`tables.generic`). */
+export type { GenericTable } from "../platform/generic-tables.js";
 /** Who receives an event a module pushes to one of its tables (`ctx.realtime.toTable`). */
 export type { TableAudience } from "../platform/realtime.js";
 /** A stored document's view: MongoDB's `_id` becomes `id`, as every public view calls it. */
@@ -119,10 +131,62 @@ export type ModuleContract = {
 export type OfflineResource = { path: string; value: unknown };
 
 export type DiceAdapter = Omit<DiceModuleOptions, "id" | "freeRolls">;
+/**
+ * The dice service for a module. A module that runs its own tables registers them with an
+ * adapter. A module that uses the platform's generic table flow (`tables.generic`) passes none:
+ * the platform has registered its tables already, and this returns the module's handle for the
+ * rolls it makes itself (rules checks), which then appear in the table's roll log and chat.
+ */
+export type ModuleDiceService = { registerModule(adapter?: DiceAdapter): ModuleDice };
 export type TableAdapter = Omit<TableModuleOptions, "id" | "openHosting">;
-/** The table service, with registration filled in from the manifest. */
+/**
+ * The table service, with registration filled in from the manifest. A module that uses the
+ * platform's generic table flow does not register: the platform does, and `registerModule` throws.
+ */
 export type ModuleTables = Omit<TableService, "registerModule"> & {
   registerModule(adapter: TableAdapter): void;
+};
+
+/**
+ * The platform's table chat at the module's own tables, where it is on (the generic flow, or
+ * `tables.chat`). Players and hosts post there through REST; a module posts as itself.
+ */
+export type ModuleChat = {
+  /**
+   * Posts a system message (no author: it speaks for the module) to the chat of one of the
+   * module's own tables, and pushes it to everyone at the table. Everyone who may read the
+   * table's chat reads it, so never post what only hosts may know. Throws for a table of another
+   * module, or when the module has no platform chat.
+   */
+  system(tableId: string, text: string): Promise<void>;
+};
+
+/**
+ * Hooks of a module into the platform's generic table flow. The platform keeps the tables (create,
+ * list, join and leave while recruiting, start and end by hosts, table chat and roll log) and
+ * calls these at the steps they name. The module keeps whatever rules data it has for a table in
+ * its own collections, under the table's id.
+ */
+export type GenericTableFlow<Instance = unknown> = {
+  /**
+   * What a table is called in this module, for clients (`session`, `adventure`): lowercase
+   * letters, digits and dashes, at most 32. Defaults to `table`.
+   */
+  kind?: string;
+  /**
+   * Runs before `user` joins `table` (recruiting, a password checked, `user` neither hosts it
+   * nor plays there yet). Throw an ApiError to refuse. The join is written only if the table is
+   * still as this hook saw it; otherwise the hook runs again with the table as it is now, so a
+   * decision based on the table (the seats it has left, say) holds.
+   */
+  join?(instance: Instance, table: GenericTable, user: AuthUser): Promise<void>;
+  /**
+   * Runs after a host started the table. A failure is logged and the start stands; the hook is
+   * not run again, so build anything the module needs for the table so it can catch up later.
+   */
+  started?(instance: Instance, table: GenericTable): Promise<void>;
+  /** Runs after a host ended the table (also one still recruiting), like `started`. */
+  ended?(instance: Instance, table: GenericTable): Promise<void>;
 };
 
 /** The module's own collections, where it keeps everything it stores. */
@@ -225,9 +289,11 @@ export type ModuleContext = {
   /** The module settings the server was built with (see `ModuleOptions`). */
   options: Readonly<ModuleOptions>;
   /** Registers the module's tables with the dice service; `freeRolls` comes from the manifest. */
-  dice: { registerModule(adapter: DiceAdapter): ModuleDice };
+  dice: ModuleDiceService;
   /** The table service; `openHosting` comes from the manifest. */
   tables: ModuleTables;
+  /** The platform's table chat at the module's tables, where the manifest turns it on. */
+  chat: ModuleChat;
   grants: GrantService;
   accounts: ModuleAccounts;
   realtime: ModuleRealtime;
@@ -265,10 +331,33 @@ export interface ModuleManifest<Instance = unknown> {
   readyHeader?: string;
   /** Capabilities `GET /protocol` lists while the module is installed. */
   capabilities: readonly string[];
-  /** Table service settings: whether the module supports the optional open-hosting mode. */
-  tables: { openHosting: boolean };
+  /** Table settings. */
+  tables: {
+    /** Whether the module supports the optional open-hosting (multi-GM) mode. */
+    openHosting: boolean;
+    /**
+     * The platform runs the module's tables with its generic table flow (`/tables`): clients
+     * that do not know the module can list, join, start and end its tables, chat there and roll.
+     * The module may hook into the flow here, and registers no tables of its own. Without it
+     * the module creates and runs its own tables (`ctx.tables.registerModule`).
+     */
+    generic?: GenericTableFlow<Instance>;
+    /**
+     * The platform's table chat and roll log (`/tables/{id}/messages`, `/tables/{id}/rolls`) at
+     * the module's own tables, for a module that runs its own tables. Always on with `generic`.
+     * The chat and the log show every roll recorded at the table by its dice visibility, so
+     * record each roll with the visibility its readers should have.
+     */
+    chat?: boolean;
+  };
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };
+  /**
+   * Where clients open the module. `web`: the path of the module's own page in the official Web
+   * client, if it has one (`/coc`). A client without a page of its own for the module uses its
+   * generic table pages when the module uses the generic flow (`tables.generic`).
+   */
+  client?: { web?: string };
   /**
    * What a module older than the SDK (Triangle Agency) keeps from before the SDK's rules. Only a
    * module bundled with the server may declare it; the server refuses to start with any other
@@ -337,10 +426,15 @@ export {
   createModuleRegistry,
   dayOf,
   isOldPath,
+  moduleRefusalCodes,
+  ModuleRefused,
   oldPathOf,
   ownsPath,
   platformRoutePrefixes,
+  type InstalledModule,
+  type ModuleRefusalCode,
   type ModuleRegistry,
+  type RefusedModule,
 } from "./registry.js";
 export * from "./projection.js";
 export * from "./schema.js";

@@ -74,6 +74,17 @@ export type DiceTableAccess = {
   host: boolean;
   /** The table has started and has not ended. */
   active: boolean;
+  /**
+   * May read the table's records (`TableAccess.viewer`: hosts, players, platform GMs observing).
+   * When given, a `table` roll is readable by viewers instead of by players and hosts only.
+   */
+  viewer?: boolean;
+  /**
+   * May read the table's secrets (`TableAccess.secrets`: hosts, and platform GMs who never played
+   * there). When given, a `hosts` roll is readable by these instead of by hosts only. The
+   * platform's table chat and roll log read rolls this way; it fills both in for their modules.
+   */
+  secrets?: boolean;
 };
 export type DiceModuleOptions = {
   id: string;
@@ -191,6 +202,11 @@ export async function createDiceService(
     /** Whether a module is running; the public routes serve only modules that are. */
     ready: (module: string) => boolean;
     log: (error: unknown, message: string) => void;
+    /**
+     * Told of rolls once they are recorded (the platform pushes those at tables with its chat).
+     * A roll recorded again (a replay, a recovery) may be told again. Must not throw.
+     */
+    recorded?: (rolls: readonly DiceRollDoc[]) => void;
   },
 ) {
   const entries = db.collection<DiceEntryDoc>("diceRolls");
@@ -244,18 +260,30 @@ export async function createDiceService(
     for (const doc of drafts)
       if (doc.module !== module || doc.kind !== "roll")
         throw new Error(`Module ${module} cannot record this dice entry.`);
+    let inserted: Record<number, unknown> = {};
     try {
-      await entries.bulkWrite(
+      const result = await entries.bulkWrite(
         drafts.map(({ _id, ...doc }) => ({
           updateOne: { filter: { _id }, update: { $setOnInsert: doc }, upsert: true },
         })),
         { ordered: false },
       );
+      inserted = result.upsertedIds;
     } catch (error) {
       // A concurrent settle of the same document inserted the same rolls first.
       const writeErrors = (error as { writeErrors?: { code: number }[] }).writeErrors;
       if (!writeErrors?.length || writeErrors.some((e) => e.code !== 11000)) throw error;
+      inserted =
+        (error as { result?: { upsertedIds?: Record<number, unknown> } }).result?.upsertedIds ?? {};
     }
+    // Only the rolls this call wrote: one already recorded was told when it was written.
+    const written = drafts.filter((_, i) => Object.hasOwn(inserted, i));
+    if (written.length && options.recorded)
+      try {
+        options.recorded(written);
+      } catch (error) {
+        options.log(error, "Dice: could not announce recorded rolls");
+      }
   }
   async function settle(module: string, collection: PendingHolder, id: string) {
     const doc = await collection.findOne({ _id: id }, { projection: { _pendingDice: 1 } });
@@ -321,8 +349,30 @@ export async function createDiceService(
     if (!roll.tableId || roll.visibility === "private") return false;
     const access = await modules.get(roll.module)?.table(roll.tableId, user);
     if (!access) return false;
-    return roll.visibility === "table" ? access.member || access.host : access.host;
+    return roll.visibility === "table"
+      ? (access.viewer ?? (access.member || access.host))
+      : (access.secrets ?? access.host);
   }
+  /**
+   * `readable` as a query, for a reader whose access gives `viewer` and `secrets` (the tables of
+   * the platform's chat): their own rolls, `table` rolls for viewers, `hosts` rolls for those who
+   * may read secrets, and nobody else's `private` rolls.
+   */
+  const visibleTo = (reader: TableLogReader) => [
+    { actorId: reader.id },
+    ...(reader.viewer ? [{ visibility: "table" as const }] : []),
+    ...(reader.secrets ? [{ visibility: "hosts" as const }] : []),
+  ];
+  /** A page position: rolls before this one (by time, then id) come next. */
+  const before = (at: { createdAt: Date; id: string } | undefined) =>
+    at
+      ? {
+          $or: [
+            { createdAt: { $lt: at.createdAt } },
+            { createdAt: at.createdAt, _id: { $lt: at.id } },
+          ],
+        }
+      : {};
 
   return {
     /** Called once by each module while it registers. */
@@ -406,5 +456,52 @@ export async function createDiceService(
         .toArray()) as DiceAdjustmentDoc[];
       return diceRollView(roll, adjustments);
     },
+    /** A recorded roll of the module at the table, for a page position; null if there is none. */
+    async tableRoll(module: string, tableId: string, id: string) {
+      const roll = await entries.findOne({ _id: id, kind: "roll", module, tableId });
+      return roll?.kind === "roll" ? roll : null;
+    },
+    /**
+     * A page of the rolls the module recorded at the table that `reader` may read (as `read`
+     * decides for a module whose access gives `viewer` and `secrets`), newest first, older than
+     * `page.before` when given. `more` tells whether older ones follow.
+     */
+    async tableLog(
+      module: string,
+      tableId: string,
+      reader: TableLogReader,
+      page: { before?: { createdAt: Date; id: string }; limit: number },
+    ) {
+      const found = (await entries
+        .find({
+          kind: "roll",
+          module,
+          tableId,
+          $and: [{ $or: visibleTo(reader) }, before(page.before)],
+        })
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(page.limit + 1)
+        .toArray()) as DiceRollDoc[];
+      const rolls = found.slice(0, page.limit);
+      return { rolls: await this.views(rolls), more: found.length > page.limit };
+    },
+    /** The public views of recorded rolls, each with its adjustments. */
+    async views(rolls: readonly DiceRollDoc[]) {
+      const adjustments = rolls.length
+        ? ((await entries
+            .find({ kind: "adjustment", adjusts: { $in: rolls.map((r) => r._id) } })
+            .sort({ createdAt: 1, _id: 1 })
+            .toArray()) as DiceAdjustmentDoc[])
+        : [];
+      return rolls.map((roll) =>
+        diceRollView(
+          roll,
+          adjustments.filter((a) => a.adjusts === roll._id),
+        ),
+      );
+    },
   };
 }
+
+/** Who reads a table's roll log, as the table's access has them. */
+export type TableLogReader = { id: string; viewer: boolean; secrets: boolean };

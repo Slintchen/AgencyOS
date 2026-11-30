@@ -37,6 +37,15 @@ import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js"
 import { createTableService } from "./platform/tables.js";
 import { createTableChannel } from "./platform/realtime.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
+import { createGenericTables, registerGenericTableRoutes } from "./platform/generic-tables.js";
+import {
+  chatOf,
+  installedFromEnvironment,
+  loadInstalledModules,
+  moduleList,
+  spectatorsOf,
+} from "./platform/modules.js";
+import { createTableChat, registerTableChatRoutes, type TableChat } from "./platform/table-chat.js";
 import { legacyCollections, moduleStorage } from "./platform/storage.js";
 import { bundledModules } from "./modules.js";
 import { contractFor } from "./contract.js";
@@ -45,15 +54,11 @@ import {
   oldPathOf,
   type AnyModule,
   type ModuleContext,
+  type ModuleDice,
   type ModuleOptions,
 } from "./sdk/index.js";
 
-declare module "fastify" {
-  interface FastifyRequest {
-    user: AuthUser;
-    sessionId: string;
-  }
-}
+// `req.user` and `req.sessionId` are declared with the module SDK, for module routes as well.
 type SessionDoc = { _id: string; userId: string; expiresAt: Date; createdAt: Date };
 
 // Modules add their own options to ModuleOptions (declaration merging), as Triangle Agency does.
@@ -70,6 +75,14 @@ export interface AppOptions extends ModuleOptions {
   openHosting?: boolean;
   /** The rules modules to run, in order. Defaults to the registry in modules.ts. */
   modules?: readonly AnyModule[];
+  /**
+   * Modules the deployer installs besides `modules`, run after them: entry files (relative to the
+   * platform's root folder) or package names to import, or manifests. Defaults to the
+   * comma-separated AGENCY_MODULES in the environment. One that cannot be loaded, or that fails
+   * a check (its SDK version, a clash with another module), is refused and listed with the
+   * reason by `GET /modules`; the server runs without it.
+   */
+  installed?: readonly (string | AnyModule)[];
 }
 
 /** What a start has opened so far; closed again when the start fails part-way. */
@@ -106,9 +119,9 @@ export async function buildApp(options: AppOptions = {}) {
 }
 
 async function assembleApp(options: AppOptions, opened: Opened) {
-  const registry = createModuleRegistry(options.modules ?? bundledModules, {
-    bundled: bundledModules,
-  });
+  const built = options.modules ?? bundledModules;
+  let installed = await loadInstalledModules(options.installed ?? installedFromEnvironment());
+  let registry = createModuleRegistry(built, { bundled: bundledModules, installed });
   // Names the bundled modules older than the SDK keep, refused to every other module also when
   // the module keeping them does not run.
   const legacy = legacyCollections(bundledModules);
@@ -118,6 +131,39 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const published: PublishedContract = JSON.parse(
     await readFile(new URL("../../../contracts/openapi-v1.json", import.meta.url), "utf8"),
   );
+  // An installed module whose contract cannot join the others' (a route outside its prefixes,
+  // a schema or event another module declares, a contract() that throws) is refused too. Refusing
+  // one may let another installed module pass the registry (an id or prefix it no longer
+  // shares), whose contract is then checked in turn, until nothing changes.
+  for (;;) {
+    const accepted = [...built];
+    const refusals = new Map<number, string>();
+    for (const entry of installed) {
+      const module = registry.modules.find((m) => m === entry.manifest);
+      if (!module || !registry.installed(module)) continue;
+      try {
+        await contractFor(published, [...accepted, module]);
+        accepted.push(module);
+      } catch (error) {
+        refusals.set(
+          entry.index,
+          `Module ${module.id} declares a contract the server cannot publish: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+    if (!refusals.size) break;
+    installed = installed.map((entry) =>
+      refusals.has(entry.index)
+        ? {
+            ...entry,
+            refusal: { code: "MODULE_INVALID" as const, message: refusals.get(entry.index)! },
+          }
+        : entry,
+    );
+    registry = createModuleRegistry(built, { bundled: bundledModules, installed });
+  }
   const openapi: PublishedContract =
     registry.modules.length === bundledModules.length &&
     registry.modules.every((m, i) => m === bundledModules[i])
@@ -129,6 +175,18 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     trustProxy: proxyTrust(process.env.TRUST_PROXY),
   });
   opened.app = app;
+  // Installed modules the server does not run: why, for the deployer (`GET /modules` says it too).
+  for (const entry of installed)
+    if (entry.loadError !== undefined)
+      app.log.error(
+        { err: entry.loadError, installed: entry.index + 1 },
+        "An installed rules module could not be loaded",
+      );
+  for (const refused of registry.refused)
+    app.log.error(
+      { installed: refused.index + 1, code: refused.code },
+      `Installed rules module refused: ${refused.message}`,
+    );
   // A module that moved under /{id} keeps its old paths for exactly the operations the served
   // contract lists there as deprecated: each is an alias of the route at its new path.
   const deprecated = new Set<string>();
@@ -421,6 +479,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const notify = await registerNotifications(app, db, io, notificationOutbox);
   await registerMail(app, db, notificationOutbox, notify);
   await registerAnnouncements(app, db, notificationOutbox, notify);
+  // The table chat, made below once the services it reads exist; no roll is recorded before.
+  const late: { chat?: TableChat } = {};
   const dice = await createDiceService(db, {
     // A dice route touching a module that did not initialize answers like that module's routes.
     unavailable: (id) => {
@@ -431,15 +491,20 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     },
     ready,
     log: (err, message) => app.log.error({ err }, message),
+    // Rolls recorded at tables with the platform's chat reach their readers there.
+    recorded: (rolls) => late.chat?.rollsRecorded(rolls),
   });
   opened.dice = dice;
   registerDiceRoutes(app, dice);
   const tables = await createTableService(db, { ready });
-  const grants = await createGrantService(db, tables, {
-    openHosting:
-      options.openHosting ?? ["1", "true"].includes((process.env.OPEN_HOSTING ?? "").toLowerCase()),
-  });
+  const openHosting =
+    options.openHosting ?? ["1", "true"].includes((process.env.OPEN_HOSTING ?? "").toLowerCase());
+  const grants = await createGrantService(db, tables, { openHosting });
   registerGrantRoutes(app, grants);
+  // The modules this server was asked to run: running, failed to start, or refused (installed).
+  app.get("/api/v1/modules", async () => ({
+    data: moduleList(registry, { ready: started.ready, openHosting }),
+  }));
   // The account, its host grants in effect, and the modules where it may start a table now.
   app.get("/api/v1/auth/me", async (req) => ({
     data: {
@@ -459,10 +524,67 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const tableChannel = createTableChannel(io, tables, {
     spectators: (id) => {
       const module = registry.get(id);
-      return module && started.ready(module) ? !!module.realtime?.spectators : undefined;
+      return module && started.ready(module) ? spectatorsOf(module) : undefined;
     },
     log: (err, message) => app.log.error({ err }, message),
   });
+  // The platform's own table events: views of chat messages and rolls on a table's channel, and
+  // a notice to everyone when a generic table changed (every signed-in user may list them).
+  const pushToTable: Parameters<typeof createTableChat>[1]["push"] = (
+    module,
+    tableId,
+    audience,
+    event,
+    payload,
+  ) => {
+    pushed(event, payload);
+    return tableChannel.emit(module, tableId, audience, event, payload);
+  };
+  const generic = await createGenericTables(db, {
+    tables,
+    dice,
+    grants,
+    accounts,
+    manifest: (id) => registry.get(id),
+    ready: started.ready,
+    instance: (module) => started.require(module),
+    changed: (table) => {
+      const notice = { tableId: table.id, module: table.module };
+      pushed("tables:changed", notice);
+      io.emit("tables:changed", notice);
+    },
+    log: (err, message) => app.log.error({ err }, message),
+  });
+  registerGenericTableRoutes(app, generic);
+  const tableChat = await createTableChat(db, {
+    tables,
+    dice,
+    accounts,
+    chat: (id) => {
+      const module = registry.get(id);
+      if (!module || !started.ready(module)) return "down";
+      return chatOf(module) ? "on" : "off";
+    },
+    push: pushToTable,
+    log: (err, message) => app.log.error({ err }, message),
+  });
+  late.chat = tableChat;
+  registerTableChatRoutes(app, tableChat);
+  // A module that runs its own tables but uses the platform's chat reads rolls as the chat does:
+  // its dice adapter is given the table's `viewer` and `secrets` (see DiceTableAccess).
+  const withTableAccess = (
+    module: AnyModule,
+    table: NonNullable<Parameters<ModuleContext["dice"]["registerModule"]>[0]>["table"],
+  ): typeof table => {
+    if (!chatOf(module)) return table;
+    return async (tableId, user) => {
+      const access = await table(tableId, user);
+      if (!access) return null;
+      const seats = await tables.seats(tableId);
+      const seat = seats?.module === module.id ? seats.of(user) : undefined;
+      return { ...access, viewer: seat?.viewer ?? false, secrets: seat?.secrets ?? false };
+    };
+  };
   const realtimeFor = (module: AnyModule): ModuleContext["realtime"] => ({
     broadcast: (event, payload) => {
       pushed(event, payload);
@@ -482,35 +604,64 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     },
   });
   // Every module starts at once. Its context fills in what its manifest declares; the dice and
-  // table services serve a module only while it is ready.
-  const contextFor = (module: AnyModule): ModuleContext => ({
-    module,
-    app: started.appFor(module),
-    storage: moduleStorage(db, module, legacy),
-    options,
-    dice: {
-      registerModule: (adapter) =>
-        dice.registerModule({ ...adapter, id: module.id, freeRolls: module.dice.freeRolls }),
-    },
-    tables: {
-      ...tables,
-      registerModule: (adapter) =>
-        tables.registerModule({
-          ...adapter,
-          id: module.id,
-          openHosting: module.tables.openHosting,
-        }),
-    },
-    grants,
-    accounts,
-    realtime: realtimeFor(module),
-    mail,
-    announcements,
-  });
+  // table services serve a module only while it is ready. The platform registers the tables of
+  // a module that uses its generic flow itself, before the module starts.
+  const contextFor = (module: AnyModule): ModuleContext => {
+    const genericDice: ModuleDice | undefined = module.tables.generic
+      ? generic.register(module)
+      : undefined;
+    return {
+      module,
+      app: started.appFor(module),
+      storage: moduleStorage(db, module, legacy),
+      options,
+      dice: {
+        registerModule: (adapter) => {
+          if (genericDice) {
+            if (adapter)
+              throw new Error(
+                `Module ${module.id} uses the platform's table flow; its tables are registered with the dice service already`,
+              );
+            return genericDice;
+          }
+          if (!adapter) throw new Error(`Module ${module.id} registers its tables with an adapter`);
+          return dice.registerModule({
+            ...adapter,
+            table: withTableAccess(module, adapter.table),
+            id: module.id,
+            freeRolls: module.dice.freeRolls,
+          });
+        },
+      },
+      tables: {
+        ...tables,
+        registerModule: (adapter) => {
+          if (genericDice)
+            throw new Error(
+              `Module ${module.id} uses the platform's table flow, which registers its tables`,
+            );
+          tables.registerModule({
+            ...adapter,
+            id: module.id,
+            openHosting: module.tables.openHosting,
+          });
+        },
+      },
+      chat: { system: (tableId, text) => tableChat.system(module.id, tableId, text) },
+      grants,
+      accounts,
+      realtime: realtimeFor(module),
+      mail,
+      announcements,
+    };
+  };
   await started.start(registry.modules, (module) => module.register(contextFor(module)));
   // Only now, with every module through its onReady hooks, do host grants reach module adapters:
   // a module that failed on the way is not running and is left out.
   await grants.reconcile((err, message) => app.log.error({ err }, message));
+  // Free rolls a stop left on generic tables are recorded (in the background, retried).
+  for (const module of registry.modules)
+    if (module.tables.generic && started.ready(module)) await generic.recover(module);
   registerUnavailableRoutes(app, openapi, registry, started.ready);
   registerOffline(app, {
     registry,

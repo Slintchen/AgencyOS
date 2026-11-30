@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.9.0",
+  "contractVersion": "1.10.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -952,9 +952,44 @@
       "message": "这个任务没有等待确认的结算。"
     },
     {
+      "code": "TABLE_BUSY",
+      "status": 409,
+      "message": "这张桌正在变化，请稍后重试。"
+    },
+    {
+      "code": "TABLE_CHAT_FORBIDDEN",
+      "status": 403,
+      "message": "只有这张桌的主持人和玩家可以发言。"
+    },
+    {
+      "code": "TABLE_CHAT_UNSUPPORTED",
+      "status": 404,
+      "message": "这张桌所属的规则模块使用自己的聊天，不使用平台的桌内聊天。"
+    },
+    {
+      "code": "TABLE_CURSOR",
+      "status": 400,
+      "message": "翻页位置不是这张桌上你能看到的记录。"
+    },
+    {
+      "code": "TABLE_ENDED",
+      "status": 409,
+      "message": "这张桌已经结束。"
+    },
+    {
       "code": "TABLE_FORBIDDEN",
       "status": 403,
       "message": "只有这张桌的主持人和玩家可以接收它的推送。"
+    },
+    {
+      "code": "TABLE_HOST_CANNOT_JOIN",
+      "status": 409,
+      "message": "主持人不能以玩家身份加入自己主持的桌。"
+    },
+    {
+      "code": "TABLE_HOST_REQUIRED",
+      "status": 403,
+      "message": "只有这张桌的主持人可以这样做。"
     },
     {
       "code": "TABLE_JOIN_SUPERSEDED",
@@ -962,9 +997,44 @@
       "message": "加入完成前，这个连接又对同一张桌发出了加入或离开请求，以后者为准。"
     },
     {
+      "code": "TABLE_LAUNCH_FORBIDDEN",
+      "status": 403,
+      "message": "发起新桌需要平台 GM 权限、平台 GM 授予的发起授权，或部署开启了多 GM 模式。"
+    },
+    {
+      "code": "TABLE_MODULE",
+      "status": 400,
+      "message": "没有这个使用平台通用桌流程的规则模块。"
+    },
+    {
       "code": "TABLE_NOT_FOUND",
       "status": 404,
       "message": "没有找到这张桌。"
+    },
+    {
+      "code": "TABLE_NOT_RECRUITING",
+      "status": 409,
+      "message": "这张桌已经停止招募。"
+    },
+    {
+      "code": "TABLE_OPERATION_CONFLICT",
+      "status": 409,
+      "message": "该操作编号已用于另一项请求。"
+    },
+    {
+      "code": "TABLE_PASSWORD",
+      "status": 403,
+      "message": "这是私人桌，请输入正确的密码。"
+    },
+    {
+      "code": "TABLE_READ_FORBIDDEN",
+      "status": 403,
+      "message": "只有这张桌的主持人、玩家和旁观的平台 GM 可以查看它的记录。"
+    },
+    {
+      "code": "TABLE_STATUS",
+      "status": 409,
+      "message": "这张桌当前的状态不能这样操作。"
     },
     {
       "code": "TABLE_UNAVAILABLE",

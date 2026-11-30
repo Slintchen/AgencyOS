@@ -1,0 +1,602 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import { MongoServerError, type Db } from "mongodb";
+import { z } from "zod";
+import type { AnyModule, ModuleAccounts } from "../sdk/index.js";
+import { hashPassword, verifyPassword, type AuthUser } from "./accounts.js";
+import type { DiceRollDoc, DiceService, ModuleDice } from "./dice/index.js";
+import { ApiError } from "./errors.js";
+import type { GrantService } from "./grants.js";
+import type { TableAccess, TableProjection, TableService, TransferResult } from "./tables.js";
+
+// The platform's generic table flow, for rules modules that do not run their own tables
+// (`tables.generic` in the manifest). The platform keeps these tables in `genericTables` and is
+// their module's table adapter and dice adapter: hosting, grants, open hosting, the table
+// channel and free rolls work as for any module's tables. A table is created by whoever may start
+// one (platform GMs, holders of a "start one" grant, everyone under open hosting), is joined and
+// left while it recruits, and is started and ended by its hosts. The module only hooks in
+// (validate a join, react to start and end); it never sees the platform's collection.
+
+export const genericTableStatuses = ["recruiting", "active", "ended"] as const;
+export type GenericTableStatus = (typeof genericTableStatuses)[number];
+
+export type GenericTableDoc = {
+  _id: string;
+  module: string;
+  kind: string;
+  title: string;
+  summary: string;
+  status: GenericTableStatus;
+  hostIds: string[];
+  participantIds: string[];
+  /** Everyone who has ever joined, including those who left. Never shrinks. */
+  playedBy: string[];
+  /** A private table's join password (scrypt). Never returned. */
+  passwordHash?: string;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+  startedAt?: Date;
+  endedAt?: Date;
+  /** Bumped by every change of hosts, players or status. */
+  version: number;
+  /** The creator's operation id, for replays of the create request. */
+  operationId?: string;
+  requestHash?: string;
+  /** Free rolls admitted while the table was active and not yet recorded. */
+  _freeRolls?: DiceRollDoc[];
+};
+
+/** A generic table as a module's hooks see it. */
+export type GenericTable = {
+  id: string;
+  module: string;
+  kind: string;
+  title: string;
+  summary: string;
+  status: GenericTableStatus;
+  hostIds: string[];
+  participantIds: string[];
+  /** Everyone who has ever joined, including those who left. */
+  playedIds: string[];
+  /** Joining needs a password. */
+  private: boolean;
+  createdBy: string;
+  createdAt: Date;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  version: number;
+};
+
+export const createTableSchema = z
+  .object({
+    module: z.string().trim().min(1).max(40),
+    title: z.string().trim().min(1).max(80),
+    summary: z.string().trim().max(2000).default(""),
+    // A private table asks players for this password when they join.
+    password: z.string().min(4).max(64).optional(),
+    operationId: z.uuid().optional(),
+  })
+  .strict();
+export const joinTableSchema = z.object({ password: z.string().max(64).optional() }).strict();
+export const tableQuerySchema = z
+  .object({
+    module: z.string().trim().min(1).max(40).optional(),
+    status: z.enum(genericTableStatuses).optional(),
+  })
+  .strict();
+export const genericTableRequestSchemas = {
+  "POST /tables": createTableSchema,
+  "POST /tables/{id}/join": joinTableSchema,
+};
+
+/** The most tables `GET /tables` lists, newest first. */
+export const tableListLimit = 200;
+/** How often a write that lost a race is tried again with the table as it is now. */
+const attempts = 5;
+
+const projection = (t: GenericTableDoc): TableProjection => ({
+  id: t._id,
+  module: t.module,
+  kind: t.kind,
+  title: t.title,
+  status: t.status,
+  hostIds: t.hostIds,
+  participantIds: t.participantIds,
+  playedIds: t.playedBy,
+  createdBy: t.createdBy,
+  createdAt: t.createdAt,
+});
+const hookView = (t: GenericTableDoc): GenericTable => ({
+  id: t._id,
+  module: t.module,
+  kind: t.kind,
+  title: t.title,
+  summary: t.summary,
+  status: t.status,
+  hostIds: [...t.hostIds],
+  participantIds: [...t.participantIds],
+  playedIds: [...t.playedBy],
+  private: !!t.passwordHash,
+  createdBy: t.createdBy,
+  createdAt: t.createdAt,
+  startedAt: t.startedAt ?? null,
+  endedAt: t.endedAt ?? null,
+  version: t.version,
+});
+const person = (names: Map<string, string>) => (id: string) => ({
+  id,
+  displayName: names.get(id) ?? "",
+});
+/** The public view of a table, with how the reader relates to it. */
+function tableView(t: GenericTableDoc, access: TableAccess, names: Map<string, string>) {
+  return {
+    id: t._id,
+    module: t.module,
+    kind: t.kind,
+    title: t.title,
+    summary: t.summary,
+    status: t.status,
+    private: !!t.passwordHash,
+    hosts: t.hostIds.map(person(names)),
+    players: t.participantIds.map(person(names)),
+    createdBy: t.createdBy,
+    createdAt: t.createdAt,
+    startedAt: t.startedAt ?? null,
+    endedAt: t.endedAt ?? null,
+    version: t.version,
+    access: {
+      host: access.host,
+      member: access.member,
+      played: access.played,
+      secrets: access.secrets,
+      viewer: access.viewer,
+    },
+  };
+}
+
+const notFound = () => new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+const unavailable = () => new ApiError(503, "TABLE_UNAVAILABLE", "这张桌所属的规则模块暂不可用。");
+const hostRequired = () =>
+  new ApiError(403, "TABLE_HOST_REQUIRED", "只有这张桌的主持人可以这样做。");
+const wrongStatus = () => new ApiError(409, "TABLE_STATUS", "这张桌当前的状态不能这样操作。");
+const busy = () => new ApiError(409, "TABLE_BUSY", "这张桌正在变化，请稍后重试。");
+
+export type GenericTables = Awaited<ReturnType<typeof createGenericTables>>;
+
+export async function createGenericTables(
+  db: Db,
+  deps: {
+    tables: TableService;
+    dice: DiceService;
+    grants: GrantService;
+    accounts: ModuleAccounts;
+    /** A module the server has (running or not), by id. */
+    manifest(id: string): AnyModule | undefined;
+    /** Whether a module is running. */
+    ready(module: AnyModule): boolean;
+    /** A running module's instance, for its hooks; a 503 when it is not running. */
+    instance(module: AnyModule): unknown;
+    /** A generic table changed (created, joined, left, started, ended, handed over). */
+    changed(table: { id: string; module: string }): void;
+    log(err: unknown, message: string): void;
+  },
+) {
+  const col = db.collection<GenericTableDoc>("genericTables");
+  await Promise.all([
+    col.createIndex({ module: 1, status: 1, createdAt: -1 }),
+    col.createIndex({ createdAt: -1, _id: -1 }),
+    col.createIndex(
+      { createdBy: 1, operationId: 1 },
+      { unique: true, partialFilterExpression: { operationId: { $exists: true } } },
+    ),
+    col.createIndex({ "_freeRolls._id": 1 }, { sparse: true }),
+  ]);
+  /** Each generic module's dice handle, once registered. */
+  const handles = new Map<string, ModuleDice>();
+  const genericModule = (id: string) => {
+    const module = deps.manifest(id);
+    return module?.tables.generic ? module : undefined;
+  };
+
+  async function sync(t: GenericTableDoc) {
+    await deps.tables.sync(projection(t));
+    deps.changed({ id: t._id, module: t.module });
+  }
+  async function names(list: GenericTableDoc[]) {
+    const ids = [...new Set(list.flatMap((t) => [...t.hostIds, ...t.participantIds]))];
+    const accounts = ids.length ? await deps.accounts.find(ids) : [];
+    return new Map(accounts.map((a) => [a.id, a.displayName]));
+  }
+  async function views(user: AuthUser, list: GenericTableDoc[]) {
+    const [access, people] = await Promise.all([
+      deps.tables.accessMany(user, list.map(projection)),
+      names(list),
+    ]);
+    return list.map((t) => tableView(t, access.get(t._id)!, people));
+  }
+
+  /** A table and its running module; 404 or 503 otherwise. */
+  async function load(id: string) {
+    const doc = await col.findOne({ _id: id }, { projection: { _freeRolls: 0 } });
+    if (!doc) throw notFound();
+    const module = genericModule(doc.module);
+    if (!module || !deps.ready(module)) throw unavailable();
+    return { doc, module };
+  }
+
+  /**
+   * Records the free rolls admitted at the table and takes them off it. Admitted rolls are
+   * final; each is recorded before it leaves the table, so it is always in one place or the other.
+   */
+  async function finishFreeRolls(tableId: string) {
+    const doc = await col.findOne({ _id: tableId }, { projection: { _freeRolls: 1, module: 1 } });
+    const pending = doc?._freeRolls ?? [];
+    const handle = doc && handles.get(doc.module);
+    if (!pending.length || !handle) return;
+    await handle.record(pending);
+    await col.updateOne(
+      { _id: tableId },
+      { $pull: { _freeRolls: { _id: { $in: pending.map((r) => r._id) } } } },
+    );
+  }
+
+  /** Runs a hook that reacts to a change already made: its failure is logged, never answered. */
+  async function react(module: AnyModule, step: "started" | "ended", t: GenericTableDoc) {
+    const hook = module.tables.generic?.[step];
+    if (!hook) return;
+    try {
+      await hook(deps.instance(module), hookView(t));
+    } catch (err) {
+      deps.log(err, `Rules module ${module.id} failed reacting to a table being ${step}`);
+    }
+  }
+
+  /**
+   * Makes `user` the only host of one of the module's tables, for a host grant. The write
+   * requires that `user` has never played there and that the table has not ended, and joining
+   * requires the joiner not to host it, so the two never both succeed for one person.
+   */
+  async function transferHost(
+    moduleId: string,
+    tableId: string,
+    user: { id: string },
+  ): Promise<TransferResult> {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const doc = await col.findOne({ _id: tableId, module: moduleId });
+      if (!doc) return "missing";
+      if (doc.hostIds.includes(user.id)) {
+        // Already moved (a replay, or the next startup): only the record may lag behind.
+        await sync(doc);
+        return "moved";
+      }
+      if (doc.status === "ended") return "ended";
+      if (doc.participantIds.includes(user.id) || doc.playedBy.includes(user.id)) return "played";
+      const moved = await col.findOneAndUpdate(
+        {
+          _id: tableId,
+          version: doc.version,
+          status: { $ne: "ended" },
+          participantIds: { $ne: user.id },
+          playedBy: { $ne: user.id },
+        },
+        { $set: { hostIds: [user.id], updatedAt: new Date() }, $inc: { version: 1 } },
+        { returnDocument: "after" },
+      );
+      if (moved) {
+        await sync(moved);
+        return "moved";
+      }
+    }
+    throw busy();
+  }
+
+  return {
+    collection: col,
+    /**
+     * Registers a module that uses the generic flow with the table and dice services, before it
+     * starts, and returns its dice handle (the module's `ctx.dice.registerModule()`).
+     */
+    register(module: AnyModule): ModuleDice {
+      deps.tables.registerModule({
+        id: module.id,
+        openHosting: module.tables.openHosting,
+        async load(tableId) {
+          const doc = await col.findOne(
+            { _id: tableId, module: module.id },
+            { projection: { _freeRolls: 0 } },
+          );
+          return doc ? projection(doc) : null;
+        },
+        transferHost: (tableId, user) => transferHost(module.id, tableId, user),
+      });
+      const handle = deps.dice.registerModule({
+        id: module.id,
+        freeRolls: module.dice.freeRolls,
+        async table(tableId, user) {
+          const doc = await col.findOne(
+            { _id: tableId, module: module.id },
+            { projection: { _freeRolls: 0 } },
+          );
+          if (!doc) return null;
+          const access = await deps.tables.access(user, projection(doc));
+          return {
+            member: access.member,
+            host: access.host,
+            active: doc.status === "active",
+            viewer: access.viewer,
+            secrets: access.secrets,
+          };
+        },
+        // Admitted onto the table only while it is active, in one write: a table that ended
+        // after the access check takes no more rolls. Ending records what was admitted first.
+        async admitFreeRoll(roll) {
+          const admitted = await col.updateOne(
+            { _id: roll.tableId!, module: module.id, status: "active" },
+            { $push: { _freeRolls: roll } },
+          );
+          if (!admitted.matchedCount) return false;
+          await handle.retryCommitted(`finishing free rolls of table ${roll.tableId}`, () =>
+            finishFreeRolls(roll.tableId!),
+          );
+          return true;
+        },
+        async admittedRoll(rollId) {
+          const doc = await col.findOne(
+            { "_freeRolls._id": rollId, module: module.id },
+            { projection: { _freeRolls: 1 } },
+          );
+          return doc?._freeRolls?.find((roll) => roll._id === rollId) ?? null;
+        },
+      });
+      handles.set(module.id, handle);
+      return handle;
+    },
+    /** Records the free rolls a stop left on the module's tables; run once it is running. */
+    async recover(module: AnyModule) {
+      const handle = handles.get(module.id);
+      if (!handle) return;
+      for await (const doc of col.find(
+        { module: module.id, "_freeRolls.0": { $exists: true } },
+        { projection: { _id: 1 } },
+      ))
+        await handle.retryCommitted(`recovering free rolls of table ${doc._id}`, () =>
+          finishFreeRolls(doc._id),
+        );
+    },
+    async list(user: AuthUser, query: z.infer<typeof tableQuerySchema>) {
+      const modules = [...handles.keys()].filter((id) => {
+        const module = genericModule(id);
+        return !!module && deps.ready(module) && (!query.module || query.module === id);
+      });
+      const docs = await col
+        .find(
+          { module: { $in: modules }, ...(query.status ? { status: query.status } : {}) },
+          { projection: { _freeRolls: 0 } },
+        )
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(tableListLimit)
+        .toArray();
+      return views(user, docs);
+    },
+    async read(user: AuthUser, id: string) {
+      const { doc } = await load(id);
+      return (await views(user, [doc]))[0];
+    },
+    async create(user: AuthUser, body: z.infer<typeof createTableSchema>) {
+      const module = genericModule(body.module);
+      if (!module)
+        throw new ApiError(400, "TABLE_MODULE", "没有这个使用平台通用桌流程的规则模块。");
+      if (!deps.ready(module)) throw unavailable();
+      const { operationId, password, ...fields } = body;
+      // The password itself is never part of the stored request hash.
+      const requestHash = createHash("sha256")
+        .update(JSON.stringify({ ...fields, private: !!password }))
+        .digest("hex");
+      const replay = async () => {
+        const prior = operationId && (await col.findOne({ createdBy: user.id, operationId }));
+        if (!prior) return null;
+        if (prior.requestHash !== requestHash)
+          throw new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
+        return { view: (await views(user, [prior]))[0], created: false };
+      };
+      const prior = await replay();
+      if (prior) return prior;
+      const now = new Date();
+      const doc: GenericTableDoc = {
+        _id: randomUUID(),
+        module: module.id,
+        kind: module.tables.generic?.kind ?? "table",
+        title: fields.title,
+        summary: fields.summary,
+        status: "recruiting",
+        hostIds: [user.id],
+        participantIds: [],
+        playedBy: [],
+        ...(password ? { passwordHash: await hashPassword(password) } : {}),
+        createdBy: user.id,
+        createdAt: now,
+        updatedAt: now,
+        version: 0,
+        ...(operationId ? { operationId, requestHash } : {}),
+      };
+      let started: boolean;
+      try {
+        started = await deps.grants.startTable(
+          user,
+          module.id,
+          doc._id,
+          () => col.insertOne(doc),
+          async () => (await col.countDocuments({ _id: doc._id }, { limit: 1 })) > 0,
+        );
+      } catch (error) {
+        // The same operation, sent twice at once: the other request created the table.
+        if (operationId && error instanceof MongoServerError && error.code === 11000) {
+          const replayed = await replay();
+          if (replayed) return replayed;
+        }
+        throw error;
+      }
+      if (!started)
+        throw new ApiError(
+          403,
+          "TABLE_LAUNCH_FORBIDDEN",
+          "发起新桌需要平台 GM 权限、平台 GM 授予的发起授权，或部署开启了多 GM 模式。",
+        );
+      await sync(doc);
+      return { view: (await views(user, [doc]))[0], created: true };
+    },
+    async join(user: AuthUser, id: string, password: string | undefined) {
+      const loaded = await load(id);
+      const module = loaded.module;
+      let doc = loaded.doc;
+      const check = (t: GenericTableDoc) => {
+        if (t.hostIds.includes(user.id))
+          throw new ApiError(
+            409,
+            "TABLE_HOST_CANNOT_JOIN",
+            "主持人不能以玩家身份加入自己主持的桌。",
+          );
+        if (t.participantIds.includes(user.id)) return false;
+        if (t.status !== "recruiting")
+          throw new ApiError(409, "TABLE_NOT_RECRUITING", "这张桌已经停止招募。");
+        return true;
+      };
+      if (!check(doc)) return (await views(user, [doc]))[0];
+      if (doc.passwordHash && !(await verifyPassword(password ?? "", doc.passwordHash)))
+        throw new ApiError(403, "TABLE_PASSWORD", "这是私人桌，请输入正确的密码。");
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        // The module may refuse. Its decision holds only for the table it saw: the write
+        // requires the same version, and a table that changed meanwhile is shown to it again.
+        await module.tables.generic?.join?.(deps.instance(module), hookView(doc), user);
+        const joined = await col.findOneAndUpdate(
+          {
+            _id: id,
+            version: doc.version,
+            status: "recruiting",
+            hostIds: { $ne: user.id },
+            participantIds: { $ne: user.id },
+          },
+          {
+            $push: { participantIds: user.id },
+            $addToSet: { playedBy: user.id },
+            $set: { updatedAt: new Date() },
+            $inc: { version: 1 },
+          },
+          { returnDocument: "after", projection: { _freeRolls: 0 } },
+        );
+        if (joined) {
+          await sync(joined);
+          return (await views(user, [joined]))[0];
+        }
+        doc = (await load(id)).doc;
+        if (!check(doc)) return (await views(user, [doc]))[0];
+      }
+      throw busy();
+    },
+    async leave(user: AuthUser, id: string) {
+      const { doc } = await load(id);
+      if (!doc.participantIds.includes(user.id)) return (await views(user, [doc]))[0];
+      if (doc.status !== "recruiting") throw wrongStatus();
+      const left = await col.findOneAndUpdate(
+        { _id: id, status: "recruiting", participantIds: user.id },
+        {
+          $pull: { participantIds: user.id },
+          $set: { updatedAt: new Date() },
+          $inc: { version: 1 },
+        },
+        { returnDocument: "after", projection: { _freeRolls: 0 } },
+      );
+      if (left) {
+        await sync(left);
+        return (await views(user, [left]))[0];
+      }
+      const now = (await load(id)).doc;
+      if (now.participantIds.includes(user.id)) throw wrongStatus();
+      return (await views(user, [now]))[0];
+    },
+    async start(user: AuthUser, id: string) {
+      const { doc, module } = await load(id);
+      if (!doc.hostIds.includes(user.id)) throw hostRequired();
+      const started = await col.findOneAndUpdate(
+        { _id: id, status: "recruiting", hostIds: user.id },
+        {
+          $set: { status: "active", startedAt: new Date(), updatedAt: new Date() },
+          $inc: { version: 1 },
+        },
+        { returnDocument: "after", projection: { _freeRolls: 0 } },
+      );
+      if (!started) {
+        const now = (await load(id)).doc;
+        throw now.hostIds.includes(user.id) ? wrongStatus() : hostRequired();
+      }
+      await sync(started);
+      await react(module, "started", started);
+      return (await views(user, [started]))[0];
+    },
+    async end(user: AuthUser, id: string) {
+      const { doc, module } = await load(id);
+      if (!doc.hostIds.includes(user.id)) throw hostRequired();
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        // Free rolls admitted before the end are recorded first; the end waits for none left.
+        await finishFreeRolls(id);
+        const ended = await col.findOneAndUpdate(
+          {
+            _id: id,
+            status: { $in: ["recruiting", "active"] },
+            hostIds: user.id,
+            "_freeRolls.0": { $exists: false },
+          },
+          {
+            $set: { status: "ended", endedAt: new Date(), updatedAt: new Date() },
+            $inc: { version: 1 },
+          },
+          { returnDocument: "after", projection: { _freeRolls: 0 } },
+        );
+        if (ended) {
+          await sync(ended);
+          await react(module, "ended", ended);
+          return (await views(user, [ended]))[0];
+        }
+        const now = (await load(id)).doc;
+        if (!now.hostIds.includes(user.id)) throw hostRequired();
+        if (now.status === "ended") throw wrongStatus();
+      }
+      throw busy();
+    },
+  };
+}
+
+/** The table id of a route, or a 404 for anything that is no table id. */
+const tableId = (params: unknown) => {
+  const parsed = z.object({ id: z.uuid() }).safeParse(params);
+  if (!parsed.success) throw notFound();
+  return parsed.data.id;
+};
+
+export function registerGenericTableRoutes(app: FastifyInstance, generic: GenericTables) {
+  app.get("/api/v1/tables", async (req) => ({
+    data: await generic.list(req.user, tableQuerySchema.parse(req.query ?? {})),
+  }));
+  app.post("/api/v1/tables", async (req, reply) => {
+    const { view, created } = await generic.create(req.user, createTableSchema.parse(req.body));
+    return reply.code(created ? 201 : 200).send({ data: view });
+  });
+  app.get("/api/v1/tables/:id", async (req) => ({
+    data: await generic.read(req.user, tableId(req.params)),
+  }));
+  app.post("/api/v1/tables/:id/join", async (req) => {
+    const id = tableId(req.params);
+    const body = joinTableSchema.parse(req.body ?? {});
+    return { data: await generic.join(req.user, id, body.password) };
+  });
+  app.post("/api/v1/tables/:id/leave", async (req) => ({
+    data: await generic.leave(req.user, tableId(req.params)),
+  }));
+  app.post("/api/v1/tables/:id/start", async (req) => ({
+    data: await generic.start(req.user, tableId(req.params)),
+  }));
+  app.post("/api/v1/tables/:id/end", async (req) => ({
+    data: await generic.end(req.user, tableId(req.params)),
+  }));
+}

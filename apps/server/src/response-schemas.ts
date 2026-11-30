@@ -1226,6 +1226,103 @@ const dashboard = obj(
   ["role", "generatedAt", "stats", "character", "mail", "announcements", "missions", "tasks"],
 );
 
+// The rules modules of a server (GET /modules), and the platform's generic tables and chat.
+const required = (properties: Record<string, Schema>) => obj(properties, Object.keys(properties));
+const tablePerson = required({ id: uuid, displayName: str });
+const platformTableSchemas: Record<string, Schema> = {
+  RulesModule: required({
+    id: {
+      ...nullable(str),
+      description: "Null only for an installed module that could not be loaded.",
+    },
+    name: nullable(str),
+    version: nullable(str),
+    sdk: { ...nullable(str), description: "The SDK version the module was written against." },
+    bundled: {
+      ...bool,
+      description: "Shipped with the server; false for modules the deployer installed.",
+    },
+    state: {
+      ...en("running", "failed", "refused"),
+      description:
+        "running: serving. failed: it did not start; its routes answer 503. refused: an installed module the server did not load; see reason.",
+    },
+    reason: nullable(
+      required({
+        code: en(
+          "MODULE_START_FAILED",
+          "MODULE_LOAD_FAILED",
+          "MODULE_INVALID",
+          "MODULE_SDK_UNSUPPORTED",
+          "MODULE_CONFLICT",
+        ),
+        message: str,
+      }),
+    ),
+    capabilities: arr(str),
+    tables: required({
+      generic: {
+        ...bool,
+        description: "The platform runs the module's tables: use /tables and the generic table UI.",
+      },
+      kind: { ...nullable(str), description: "What a generic table is called in this module." },
+      chat: { ...bool, description: "Its tables have the platform's chat and roll log." },
+      spectators: {
+        ...bool,
+        description: "Platform GMs who neither host nor play may join its tables' push channels.",
+      },
+      openHosting: required({ supported: bool, enabled: bool }),
+    }),
+    dice: required({ freeRolls: bool }),
+    offline: { ...bool, description: "GET /offline/snapshot?module={id} is available." },
+    entry: required({
+      api: { ...nullable(str), description: "The module's own routes, under /api/v1." },
+      web: {
+        ...nullable(str),
+        description: "The module's own page in the official Web client, if it has one.",
+      },
+    }),
+  }),
+  ModuleList: required({
+    sdk: { ...str, description: "The module SDK version this server runs." },
+    modules: arr(ref("RulesModule")),
+  }),
+  Table: required({
+    id: uuid,
+    module: str,
+    kind: str,
+    title: str,
+    summary: str,
+    status: en("recruiting", "active", "ended"),
+    private: { ...bool, description: "Joining needs the table's password." },
+    hosts: arr(tablePerson),
+    players: arr(tablePerson),
+    createdBy: uuid,
+    createdAt: date,
+    startedAt: nullable(date),
+    endedAt: nullable(date),
+    version: int,
+    access: {
+      ...required({ host: bool, member: bool, played: bool, secrets: bool, viewer: bool }),
+      description:
+        "How the caller relates to the table: host; member (plays now); played (now or before, also after leaving); secrets (may read host-only material: hosts, and platform GMs who never played here); viewer (may read its chat and roll log: hosts, players, platform GMs observing).",
+    },
+  }),
+  TableMessage: required({
+    id: uuid,
+    tableId: uuid,
+    kind: {
+      ...en("text", "system", "roll"),
+      description: "text: a host or player; system: the table's rules module; roll: a dice roll.",
+    },
+    authorId: { ...nullable(str), description: "Null for a system message; the roller of a roll." },
+    authorName: nullable(str),
+    text: { ...nullable(str), description: "Null for a roll." },
+    roll: { ...nullable(ref("DiceRoll")), description: "The roll, for kind roll." },
+    createdAt: date,
+  }),
+};
+
 /**
  * The named response schemas, for a server where `offlineModules` are the modules offering an
  * offline snapshot.
@@ -1235,4 +1332,5 @@ export const responseSchemasFor = (offlineModules: readonly string[]): Record<st
   OfflineSnapshot: offlineSnapshot(offlineModules),
   OfflineBrief: offlineBrief,
   Dashboard: dashboard,
+  ...platformTableSchemas,
 });

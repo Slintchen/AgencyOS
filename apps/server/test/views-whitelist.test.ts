@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
+import diceChat from "../../../examples/modules/dice-chat/index.js";
 import { hashPassword } from "../src/platform/accounts.js";
 import { qualityIds } from "../src/ta/domain.js";
 import ExcelJS from "exceljs";
@@ -99,7 +100,8 @@ test(
   { timeout: 180000 },
   async (t) => {
     const dbName = "triangle_views_" + randomUUID().replaceAll("-", "");
-    const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+    // With a module on the platform's generic table flow installed, for its table views.
+    const { app, db } = await buildApp({ mongoUri, dbName, logger: false, installed: [diceChat] });
     t.after(async () => {
       try {
         assert.match(db.databaseName, /^triangle_views_[a-f0-9]{32}$/);
@@ -463,6 +465,33 @@ test(
     );
     data(await req("POST", "/grants", gm.token, { userId: b.user.id, module: "coc7" }), 201);
 
+    // A generic table: a player, a message, a system message and rolls of each visibility.
+    const generic = data(
+      await req("POST", "/tables", gm.token, {
+        module: "dice-chat",
+        title: "通用桌",
+        password: "pw-1234",
+      }),
+      201,
+    );
+    const gt = "/tables/" + generic.id;
+    data(await req("POST", gt + "/join", a.token, { password: "pw-1234" }));
+    data(await req("POST", gt + "/start", gm.token));
+    data(await req("POST", gt + "/messages", a.token, { text: "通用桌发言" }), 201);
+    for (const [who, visibility] of [
+      [a, "table"],
+      [a, "hosts"],
+      [gm, "private"],
+    ] as const)
+      data(
+        await req("POST", "/dice/rolls", who.token, {
+          expression: "2d6",
+          tableId: generic.id,
+          visibility,
+        }),
+        201,
+      );
+
     // Every stored document, and the nested parts views project, gain a field no view lists.
     const collections = (await db.listCollections({}, { nameOnly: true }).toArray()).map(
       (c) => c.name,
@@ -491,6 +520,12 @@ test(
     const seen = new Set<string>();
     const visits: [string, string][] = [
       ["/protocol", "/protocol"],
+      ["/modules", "/modules"],
+      ["/tables", "/tables"],
+      ["/tables?module=dice-chat&status=active", "/tables"],
+      [gt, "/tables/{id}"],
+      [gt + "/messages", "/tables/{id}/messages"],
+      [gt + "/rolls", "/tables/{id}/rolls"],
       ["/health", "/health"],
       ["/openapi.json", "/openapi.json"],
       ["/auth/me", "/auth/me"],
@@ -580,6 +615,9 @@ test(
       await req("PATCH", "/ta/characters/me", a.token, { version: own.version, notes: "改" }),
       await req("PATCH", "/ta/gm/characters/" + own.id, gm.token, { version: own.version + 1 }),
       await req("POST", sp + "/messages", gm.token, { content: "继续" }),
+      await req("POST", gt + "/messages", a.token, { text: "又一句" }),
+      await req("POST", gt + "/join", a.token, {}),
+      await req("POST", gt + "/end", gm.token),
       await req("PATCH", "/coc7/imports/" + preview.id, a.token, { values: { APP: 55 } }),
       await req("POST", sp + "/combat/commands", gm.token, {
         operationId: randomUUID(),

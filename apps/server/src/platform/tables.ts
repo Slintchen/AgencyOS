@@ -197,6 +197,8 @@ export async function createTableService(
     if (!record || !table) return null;
     return {
       module: record.module,
+      /** The module's current view of the table. */
+      table,
       of: (user: AuthUser) => accessFor(user, table, record.participantHistory),
     };
   }

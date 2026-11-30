@@ -2,6 +2,16 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.10.0 — 2026-11-30 — 规则模块列表、通用桌、桌内聊天（兼容新增）
+
+- **规则模块**，新能力 `modules.v1`。`GET /modules`（需要登录）返回 `{sdk, modules}`：本服务器的模块 SDK 版本，以及要求运行的每个规则模块：`state`（`running`、启动失败 `failed`、拒绝加载 `refused`）、`reason`（`{code, message}`：`MODULE_START_FAILED`、`MODULE_LOAD_FAILED`、`MODULE_INVALID`、`MODULE_SDK_UNSUPPORTED`、`MODULE_CONFLICT`）、`capabilities`、`tables`（`generic`、`kind`、`chat`、`spectators`、`openHosting.supported`／`enabled`）、`dice.freeRolls`、`offline` 和 `entry`（`api` 模块自己的路由，`web` 官方 Web 中模块自己的页面）。它不公开：其中的部署状态（失败和被拒绝的模块、是否开启多 GM 模式）登录后才用得到；登录前的协商仍是公开的 `GET /protocol`。客户端遇到不认识、`tables.generic` 为 true 的运行中模块，用通用桌页面显示。
+- **安装模块。**部署者用 `AGENCY_MODULES` 在内置模块之外安装规则模块（逗号分隔的入口文件，相对平台根目录，或包名）。无法导入、清单无效、需要本服务器不能运行的 SDK、与平台或其他模块冲突（id、路由前缀、能力、契约）的模块不会加载；服务端照常启动，`GET /modules` 列出原因。安装的模块的能力以模块 id 命名（`{id}` 或 `{id}.…`）。模块在服务端进程内运行、权限与平台相同：只安装你信任的模块。
+- **通用桌**，新能力 `tables.generic-v1`。对选用平台桌流程的模块，平台替它管理桌：`GET /tables`（`module`、`status` 筛选；新的在前，最多 200 张；所有登录用户可读）、`POST /tables`（`{module, title, summary?, password?, operationId?}`：平台 GM、持有该模块“发起一张”授权的人，以及多 GM 模式开启且模块支持时的所有人）、`GET /tables/{id}`、招募中的 `POST /tables/{id}/join`（`{}` 或 `{password}`；模块可以拒绝）与 `/leave`，主持人的 `/start` 与 `/end`。视图 `Table` 含 `hosts`、`players`、`private` 和调用者的 `access`（`host`、`member`、`played`、`secrets`、`viewer`）。主持授权和桌的推送频道与其他模块的桌相同。
+- **桌内聊天与掷骰记录**，新能力 `tables.chat-v1`，用于通用桌和声明使用平台聊天的模块的桌：`GET /tables/{id}/messages`（文字、模块的系统消息和本桌掷骰合在一个列表里，旧的在前，`before`、`limit` 翻页，`{items, more}`）、`POST /tables/{id}/messages`（主持人和玩家，桌结束前；`operationId` 可重放）、`GET /tables/{id}/rolls`。可读：主持人、玩家和旁观的平台 GM。每个掷骰按它的可见性，在聊天、记录、`GET /dice/rolls/{id}` 和推送中一致：`table` 能读这张桌的人，`hosts` 能看秘密的人（主持人和从未在本桌当过玩家的平台 GM），`private` 只有掷骰者。三角机构和 CoC7 仍用各自的聊天，它们的桌返回 `404 TABLE_CHAT_UNSUPPORTED`。
+- **推送：**`table:message`（`TableMessage` 视图）在桌的频道里只发给有权读取这条消息或掷骰的人；通用桌发起、报名、退出、开始、结束或换主持人时，所有在线客户端收到 `tables:changed {tableId, module}`。通用桌允许旁观的平台 GM 加入频道。
+- 新结构 `RulesModule`、`ModuleList`、`Table`、`TableMessage`；新错误码 `TABLE_MODULE`（400）、`TABLE_LAUNCH_FORBIDDEN`（403）、`TABLE_HOST_REQUIRED`（403）、`TABLE_PASSWORD`（403）、`TABLE_READ_FORBIDDEN`（403）、`TABLE_CHAT_FORBIDDEN`（403）、`TABLE_CHAT_UNSUPPORTED`（404）、`TABLE_HOST_CANNOT_JOIN`（409）、`TABLE_NOT_RECRUITING`（409）、`TABLE_STATUS`（409）、`TABLE_BUSY`（409）、`TABLE_OPERATION_CONFLICT`（409）、`TABLE_ENDED`（409）、`TABLE_CURSOR`（400）。现有内容不变：三角机构、CoC7 和平台的路由、字段、错误码和事件都没有改动；`table:join` 的说明和推送恢复说明提到了新事件。
+- 模块 SDK 0.2.2（兼容新增）：清单可以声明 `tables.generic`（钩子 `join`、`started`、`ended` 和 `kind`）、`tables.chat` 和 `client.web`；上下文新增 `chat.system(tableId, text)`；使用通用桌流程的模块调用 `ctx.dice.registerModule()` 时不传适配器。规则模块以 `@agencyos/module-sdk` 导入 SDK。示例模块：`examples/modules/dice-chat`（MIT）。
+
 ## 1.9.0 — 2026-11-29 — 对外视图改为字段白名单，按桌推送（兼容新增，含文档更正）
 
 - **按桌推送**，新能力 `tables.push-v1`。Socket 用 `table:join({tableId}, ack)` 加入任何规则模块的桌的推送频道，用 `table:leave({tableId})` 离开；回执与 `room:join` 一样为 `{ok, error?}`。接纳该桌的主持人和玩家，以及模块允许时的旁观者（既不主持也不参加的平台 GM）：CoC7 允许，三角机构不允许。错误码：`INVALID_TABLE`、`SESSION_EXPIRED`、`TABLE_NOT_FOUND`、`TABLE_UNAVAILABLE`（所属模块未运行）、`TABLE_FORBIDDEN`、`TABLE_JOIN_SUPERSEDED`（这次加入核对完成前，同一连接又对同一张桌发出了加入或离开请求，以后者为准）。模块为每个推送事件指定受众：频道中的所有人；能读这张桌秘密的人（主持人，以及从未在这张桌当过玩家的平台 GM；正在或曾经当过玩家的人，包括平台 GM，永远收不到）；或指定的账号。每个连接在事件发送时按当前权限核对受众，已经不在桌上的账号的连接会被移出频道。`x-socket-io` 列出新的客户端事件、每个服务端事件的受众（`audiences`）和频道规则（`tables`）。

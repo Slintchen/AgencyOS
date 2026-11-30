@@ -18,7 +18,7 @@ export const triangleModule = defineModule<Triangle>({
   id: "ta",
   name: "三角机构",
   version: "1.7.0",
-  sdk: "0.2.1",
+  sdk: "0.2.2",
   routePrefixes: ["/ta"],
   readyHeader: "X-Agency-TA-Ready",
   // `ta.prefixed-routes`: every route below is served under /api/v1/ta (contract 1.8.0).
@@ -27,6 +27,8 @@ export const triangleModule = defineModule<Triangle>({
   tables: { openHosting: false },
   // The rules have no free rolls; every roll is a rules check the module makes.
   dice: { freeRolls: false },
+  // Players reach their work area at /app, platform GMs at /gm.
+  client: { web: "/app" },
   legacy: {
     // Deployed before the `{id}Name` rule; renaming them would need a migration of that data.
     // `images` is the GridFS bucket of portraits and room images.
