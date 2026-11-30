@@ -9,14 +9,19 @@ export interface Fields {
   [name: string]: Rule;
 }
 
+/**
+ * A field's rule: `true` keeps a scalar (or a list of scalars), `Fields` an object with those
+ * fields, a function (such as `dictionary`) projects one value itself. A list is projected item
+ * by item with the same rule, whatever the rule is.
+ */
 export type Rule = true | Fields | ((value: unknown) => unknown);
 
 export const fields = (...names: string[]): Fields =>
   Object.fromEntries(names.map((name) => [name, true]));
 
 export function project(value: unknown, rule: Rule): unknown {
-  if (typeof rule === "function") return rule(value);
   if (Array.isArray(value)) return value.map((item) => project(item, rule));
+  if (typeof rule === "function") return rule(value);
   if (value === null || typeof value !== "object" || value instanceof Date) return value;
   if (rule === true) return undefined;
 
