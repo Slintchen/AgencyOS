@@ -437,12 +437,16 @@ export async function createGenericTables(
         }
         throw error;
       }
-      if (!started)
+      if (!started) {
+        // A second copy of a request whose first copy used the grant: answer with its table.
+        const replayed = await replay();
+        if (replayed) return replayed;
         throw new ApiError(
           403,
           "TABLE_LAUNCH_FORBIDDEN",
           "发起新桌需要平台 GM 权限、平台 GM 授予的发起授权，或部署开启了多 GM 模式。",
         );
+      }
       await sync(doc);
       return { view: (await views(user, [doc]))[0], created: true };
     },

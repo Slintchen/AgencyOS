@@ -275,9 +275,16 @@ test(
       201,
     );
     assert.deepEqual(data(await req("GET", "/auth/me", launcher.token)).canLaunch, ["dice-chat"]);
-    const granted = data(await create(launcher, { title: "授权桌" }), 201);
+    const launch = { title: "授权桌", operationId: randomUUID() };
+    // Two copies of one request at once: one table, one grant used, both answer with the table.
+    const [first, second] = await Promise.all([create(launcher, launch), create(launcher, launch)]);
+    assert.deepEqual([first.statusCode, second.statusCode].sort(), [200, 201], second.body);
+    const granted = first.json().data;
+    assert.equal(second.json().data.id, granted.id);
     assert.deepEqual(granted.hosts, [{ id: launcher.user.id, displayName: "launcher" }]);
     assert.equal(granted.access.host, true);
+    // A replay after the grant is used still answers with the table.
+    assert.equal(data(await create(launcher, launch)).id, granted.id);
     fails(await create(launcher, { title: "第二张" }), 403, "TABLE_LAUNCH_FORBIDDEN");
     const grants = data(await req("GET", "/grants?module=dice-chat", host.token));
     assert.deepEqual(
