@@ -51,7 +51,17 @@ export function createMailQueries(db: Db) {
               items: [
                 { $sort: { createdAt: -1, _id: -1 } },
                 { $limit: limit },
-                { $project: { _id: 0, id: "$_id", subject: 1, sender: 1, createdAt: 1 } },
+                {
+                  $project: {
+                    _id: 0,
+                    id: "$_id",
+                    subject: 1,
+                    "sender.id": 1,
+                    "sender.displayName": 1,
+                    "sender.role": 1,
+                    createdAt: 1,
+                  },
+                },
               ],
             },
           },
@@ -92,11 +102,16 @@ export async function registerMail(
     displayName: u.displayName,
     role: u.role,
   });
+  const contactOf = (c: Contact): Contact => ({
+    id: c.id,
+    displayName: c.displayName,
+    role: c.role,
+  });
   function view(mail: MailDoc, userId: string, detail = false) {
     return {
       id: mail._id,
-      sender: mail.sender,
-      recipients: mail.recipients,
+      sender: contactOf(mail.sender),
+      recipients: mail.recipients.map(contactOf),
       audience: mail.audience,
       subject: mail.subject,
       createdAt: mail.createdAt,

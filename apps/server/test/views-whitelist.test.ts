@@ -1,0 +1,602 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { buildApp } from "../src/app.js";
+import { hashPassword } from "../src/platform/accounts.js";
+import { qualityIds } from "../src/ta/domain.js";
+import ExcelJS from "exceljs";
+
+/** A CoC7 sheet in the layout the importer reads, without APP, occupation and Luck. */
+async function sheetWithGaps() {
+  const w = new ExcelJS.Workbook(),
+    s = w.addWorksheet("人物卡");
+  for (const [cell, value] of Object.entries({
+    B3: "姓名",
+    I3: "力量\nSTR",
+    L3: "敏捷\nDEX",
+    C3: "艾达·怀特",
+    C5: "星空侦探",
+    C6: 25,
+    F6: "女",
+    F4: "1920年代",
+    C7: "阿卡姆",
+    C8: "波士顿",
+    J3: 50,
+    J5: 60,
+    J7: 60,
+    M3: 50,
+    M7: 70,
+    P3: 60,
+    P5: 70,
+    D10: 12,
+    Q10: 12,
+    H10: 60,
+    D15: "会计",
+    F15: 5,
+    H15: 45,
+    J15: { formula: "SUM(F15:I15)", result: 50 },
+    D25: "信用评级",
+    F25: 0,
+    H25: 40,
+    J25: 40,
+  }))
+    s.getCell(cell).value = value as any;
+  return Buffer.from(await w.xlsx.writeBuffer());
+}
+
+// Views are field whitelists (R3): a field added to a stored document reaches no client until a
+// view lists it. After full flows in both modules and the platform, every stored document (and
+// every nested part a view projects) gains a field no view lists; then every GET route the
+// served contract publishes is read, by every kind of reader, and the field must never appear.
+const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017/triangle_agency";
+const TOKEN = "zzLeakCanary";
+
+/** Nested parts of stored documents that views project; `$[]` marks every item of a list. */
+const nested: Record<string, string[]> = {
+  characters: [
+    "qualities.empathy",
+    "abilities.$[]",
+    "growthEvents.$[]",
+    "peekReads.$[]",
+    "workLife",
+  ],
+  missions: [
+    "settlementPlan",
+    "settlementPlan.approval",
+    "settlementPlan.awards.$[]",
+    "settlementReview",
+  ],
+  messages: ["roll", "roll.adjustments.$[]"],
+  coc7Characters: [
+    "profile",
+    "profile.skills.$[]",
+    "stats",
+    "resources",
+    "resourceHistory.$[]",
+    "portrait",
+  ],
+  coc7Scenarios: ["participants.$[]", "participants.$[].review"],
+  coc7Messages: ["roll"],
+  coc7Whispers: [],
+  coc7Npcs: ["skills.$[]", "weapons.$[]"],
+  coc7ImportPreviews: ["profile", "profile.skills.$[]", "stats", "missing.$[]"],
+  coc7Combats: ["actors.$[]", "actors.$[].weapons.$[]"],
+  internalMail: ["sender", "recipients.$[]"],
+  announcements: ["author"],
+  notifications: ["actor"],
+  diceRolls: ["terms.$[]", "faces.$[]"],
+};
+/** GET routes that hand out no JSON view of stored documents, and why. */
+const exempt: Record<string, string> = {
+  "/coc7/characters/{id}/portrait": "image bytes",
+  "/coc7/scenarios/{id}/images/{messageId}": "image bytes",
+  "/ta/media/{id}": "image bytes",
+  "/coc7/scenarios/{id}/music/tracks/{trackId}/source": "asks the external music provider",
+};
+
+test(
+  "对外视图是字段白名单：存储里新增的字段不会出现在任何读取接口",
+  { timeout: 180000 },
+  async (t) => {
+    const dbName = "triangle_views_" + randomUUID().replaceAll("-", "");
+    const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+    t.after(async () => {
+      try {
+        assert.match(db.databaseName, /^triangle_views_[a-f0-9]{32}$/);
+        await db.dropDatabase();
+      } finally {
+        await app.close();
+      }
+    });
+    const req = (method: string, path: string, token?: string, payload?: unknown) =>
+      app.inject({
+        method: method as "GET",
+        url: "/api/v1" + path,
+        headers: token ? { authorization: "Bearer " + token } : {},
+        ...(payload === undefined ? {} : { payload: payload as object }),
+      });
+    const data = (r: Awaited<ReturnType<typeof req>>, status = 200) => {
+      assert.equal(r.statusCode, status, r.body);
+      return r.json().data;
+    };
+
+    // Accounts: a platform GM (TA GM, CoC7 keeper) and two players.
+    const password = "views-whitelist-password";
+    await db.collection("users").insertOne({
+      _id: randomUUID() as any,
+      email: "gm@views.test",
+      displayName: "白名单总经理",
+      role: "gm",
+      passwordHash: await hashPassword(password),
+      createdAt: new Date(),
+    });
+    const gm = data(
+      await req("POST", "/auth/login", undefined, { email: "gm@views.test", password }),
+    );
+    const [a, b] = await Promise.all(
+      ["a", "b"].map(async (n) =>
+        data(
+          await req("POST", "/auth/register", undefined, {
+            email: n + "@views.test",
+            displayName: "特工" + n,
+            password,
+          }),
+          201,
+        ),
+      ),
+    );
+
+    // Triangle Agency: cards, one mission settled with reports, one under way with a room.
+    const qualities = Object.fromEntries(
+      qualityIds.map((id) => {
+        const value = ["empathy", "presence", "attentiveness"].includes(id) ? 3 : 0;
+        return [id, { current: value, max: value }];
+      }),
+    );
+    for (const agent of [a, b]) {
+      const card = data(await req("GET", "/ta/characters/me", agent.token));
+      data(
+        await req("PATCH", "/ta/characters/me", agent.token, {
+          version: card.version,
+          anomaly: "whisper",
+          reality: "caretaker",
+          competency: "pr",
+          qualities,
+        }),
+      );
+    }
+    // Growth on the work-life track and a penalised peek leave their records on the card.
+    const before = data(await req("GET", "/ta/characters/me", a.token));
+    data(
+      await req("POST", `/ta/gm/characters/${before.id}/work-life/time`, gm.token, {
+        version: before.version,
+        availableTime: 1,
+        operationId: randomUUID(),
+      }),
+    );
+    data(
+      await req("POST", "/ta/characters/me/work-life/mark", a.token, {
+        track: "anomaly",
+        position: 1,
+        version: before.version + 1,
+        operationId: randomUUID(),
+      }),
+    );
+    data(
+      await req("POST", "/ta/documents/D4/peek", a.token, {
+        operationId: randomUUID(),
+        expectedCount: 0,
+      }),
+    );
+    const mission = async (code: string) =>
+      data(
+        await req("POST", "/ta/missions", gm.token, {
+          code,
+          name: "白名单任务 " + code,
+          type: "retrieval",
+          scheduledAt: new Date().toISOString(),
+          summary: "视图白名单验证",
+          capacity: 2,
+          gmNotes: "总经理备注",
+        }),
+        201,
+      );
+    const settled = await mission("VIEWS-001"),
+      running = await mission("VIEWS-002");
+    for (const m of [settled, running]) {
+      for (const agent of [a, b]) data(await req("POST", `/ta/missions/${m.id}/join`, agent.token));
+      data(await req("POST", `/ta/missions/${m.id}/start`, gm.token));
+      data(
+        await req("POST", `/ta/rooms/${m.id}/messages`, a.token, { kind: "text", text: "收到" }),
+        201,
+      );
+      const card = data(await req("GET", "/ta/characters/me", a.token));
+      const ability = card.abilities.find((x: { quality: string }) => x.quality === "empathy");
+      const roll = data(
+        await req("POST", `/ta/rooms/${m.id}/rolls`, a.token, {
+          purpose: "ability",
+          abilityId: ability.id,
+          label: "白名单检定",
+        }),
+        201,
+      );
+      const die = roll.roll.dice.findIndex((face: number) => face !== 3);
+      if (die >= 0)
+        data(
+          await req("POST", `/ta/rooms/${m.id}/rolls/${roll.id}/adjust`, a.token, {
+            dieIndex: die,
+          }),
+        );
+      data(await req("PATCH", `/ta/rooms/${m.id}/chaos`, gm.token, { value: 4, reason: "验证" }));
+    }
+    data(await req("POST", `/ta/missions/${settled.id}/complete`, gm.token));
+    for (const agent of [a, b])
+      data(
+        await req("PUT", `/ta/missions/${settled.id}/reports/me`, agent.token, {
+          outcome: "captured",
+          alias: "白名单",
+          behavior: "行为",
+          focus: "焦点",
+          domain: "域界",
+          reportedChaos: 4,
+          looseEnds: 0,
+          objectives: [],
+          narrative: "记录",
+        }),
+      );
+    for (const agent of [a, b])
+      data(
+        await req("PATCH", `/ta/missions/${settled.id}/reports/${agent.user.id}/review`, gm.token, {
+          status: "approved",
+        }),
+      );
+    data(
+      await req("POST", `/ta/missions/${settled.id}/finalize`, gm.token, {
+        outcome: "captured",
+        reportQuality: "complete",
+        finalGrade: "A",
+        additionalAwards: [],
+      }),
+    );
+    // A settlement a temporary GM submitted, and one a platform GM sent back, as stored.
+    const missions = db.collection<any>("missions");
+    const paid = await missions.findOne({ _id: settled.id });
+    const pending = {
+      ...paid,
+      _id: randomUUID(),
+      code: "VIEWS-003",
+      status: "awaiting_reports",
+      settlementPlan: {
+        ...paid.settlementPlan,
+        approval: { status: "pending", submittedBy: a.user.id, submittedAt: new Date() },
+      },
+    };
+    await missions.insertOne(pending);
+    await missions.updateOne(
+      { _id: running.id },
+      {
+        $set: {
+          settlementReview: {
+            status: "rejected",
+            note: "退回",
+            reviewedBy: gm.user.id,
+            reviewedAt: new Date(),
+          },
+        },
+      },
+    );
+    const boundary = "views-boundary";
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8B8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    const multipart = (field = "file") =>
+      Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename="x.png"\r\nContent-Type: image/png\r\n\r\n`,
+        ),
+        png,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+    const upload = (url: string, token: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/v1" + url,
+        headers: {
+          authorization: "Bearer " + token,
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: multipart(),
+      });
+    const media = data(await upload(`/ta/media?purpose=chat&roomId=${running.id}`, a.token), 201);
+    data(
+      await req("POST", `/ta/rooms/${running.id}/messages`, a.token, {
+        kind: "image",
+        mediaId: media.id,
+        text: "",
+      }),
+      201,
+    );
+
+    // CoC7: an investigator in a running scenario with chat, rolls, an NPC, a whisper, combat.
+    const batch = data(await req("POST", "/coc7/generation-batches", a.token), 201);
+    const card = data(
+      await req("POST", "/coc7/characters", a.token, {
+        batchId: batch.id,
+        choice: 0,
+        method: "random",
+        profile: { name: "白名单调查员", age: 27, occupationId: "occ-2" },
+      }),
+      201,
+    );
+    data(await upload(`/coc7/characters/${card.id}/portrait`, a.token), 201);
+    const scenario = data(
+      await req("POST", "/coc7/scenarios", gm.token, {
+        title: "白名单剧本",
+        summary: "",
+        keeperNotes: "守密人真相",
+        era: "1920s",
+        scheduledAt: "",
+        capacity: 2,
+        pointBuy: false,
+        pointCap: null,
+        recommendation: "",
+      }),
+      201,
+    );
+    const sp = `/coc7/scenarios/${scenario.id}`;
+    data(await req("POST", sp + "/join", a.token, { characterId: card.id }));
+    data(
+      await req("POST", `${sp}/reviews/${a.user.id}`, gm.token, {
+        decision: "approved",
+        characterId: card.id,
+        cardVersion: (await req("GET", "/coc7/characters/" + card.id, a.token)).json().data.version,
+        note: "",
+      }),
+    );
+    data(await req("POST", sp + "/start", gm.token));
+    data(await req("POST", sp + "/messages", a.token, { content: "出发" }), 201);
+    data(await upload(sp + "/images", a.token), 201);
+    data(
+      await req("POST", sp + "/rolls", a.token, { kind: "attribute", key: "STR", purpose: "推门" }),
+      201,
+    );
+    const free = data(
+      await req("POST", "/dice/rolls", a.token, {
+        tableId: scenario.id,
+        expression: "1d100",
+        purpose: "侦查",
+        visibility: "table",
+      }),
+      201,
+    );
+    const npc = data(
+      await req("POST", sp + "/npcs", gm.token, {
+        name: "管家",
+        stats: { STR: 50, CON: 60, SIZ: 60, DEX: 30 },
+        hp: 12,
+        hpMax: 12,
+        damageBonus: "0",
+        skills: [{ name: "闪避", value: 30 }],
+        weapons: [{ name: "棍棒", skill: "斗殴", value: 40, damage: "1D6" }],
+      }),
+      201,
+    );
+    data(
+      await req("POST", `${sp}/npcs/${npc.id}/rolls`, gm.token, {
+        kind: "attribute",
+        key: "STR",
+        purpose: "暗骰",
+      }),
+      201,
+    );
+    data(
+      await req("POST", `${sp}/whispers/${gm.user.id}/messages`, a.token, {
+        operationId: randomUUID(),
+        content: "私下说",
+      }),
+      201,
+    );
+    const latest = data(await req("GET", "/coc7/characters/" + card.id, a.token));
+    data(
+      await req("PATCH", `/coc7/characters/${card.id}/resources`, gm.token, {
+        version: latest.version,
+        reason: "受伤",
+        scenarioId: scenario.id,
+        hp: Math.max(0, latest.resources.hp - 1),
+        mp: latest.resources.mp,
+        san: latest.resources.san,
+        luck: latest.resources.luck,
+      }),
+    );
+    const combat = data(
+      await req("POST", sp + "/combat/start", gm.token, {
+        operationId: randomUUID(),
+        mode: "manual",
+        members: [
+          { kind: "investigator", id: card.id, side: "A" },
+          { kind: "npc", id: npc.id, side: "B" },
+        ],
+      }),
+    ).combat;
+
+    // An import preview with values the sheet lacks.
+    const xlsx = await sheetWithGaps();
+    const preview = data(
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/coc7/imports?allowMissing=true",
+        headers: {
+          authorization: "Bearer " + a.token,
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: Buffer.concat([
+          Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="sheet.xlsx"\r\nContent-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n`,
+          ),
+          xlsx,
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+      }),
+      201,
+    );
+    assert.ok(preview.missing.length > 0);
+
+    // Platform: mail, an announcement, a grant.
+    const mail = data(
+      await req("POST", "/mail", gm.token, {
+        operationId: randomUUID(),
+        recipientIds: [a.user.id],
+        subject: "白名单",
+        body: "正文",
+      }),
+      201,
+    );
+    data(
+      await req("POST", "/announcements", gm.token, {
+        operationId: randomUUID(),
+        title: "公告",
+        content: "内容",
+        level: "important",
+      }),
+      201,
+    );
+    data(await req("POST", "/grants", gm.token, { userId: b.user.id, module: "coc7" }), 201);
+
+    // Every stored document, and the nested parts views project, gain a field no view lists.
+    const collections = (await db.listCollections({}, { nameOnly: true }).toArray()).map(
+      (c) => c.name,
+    );
+    for (const name of collections) {
+      const collection = db.collection(name);
+      await collection.updateMany({}, { $set: { [TOKEN]: TOKEN } });
+      for (const path of nested[name] ?? [])
+        await collection.updateMany(
+          { [path.replaceAll(".$[]", "")]: { $type: "object" } },
+          { $set: { [`${path}.${TOKEN}`]: TOKEN } },
+        );
+    }
+    for (const [name, paths] of Object.entries(nested))
+      for (const path of paths)
+        assert.ok(
+          await db
+            .collection(name)
+            .countDocuments({ [`${path.replaceAll(".$[]", "")}.${TOKEN}`]: TOKEN }, { limit: 1 }),
+          `the flow left nothing at ${name}.${path} to check`,
+        );
+
+    // Read everything, as every kind of reader.
+    const archive = data(await req("GET", "/ta/archives", gm.token)).items[0];
+    const readers = [gm, a, b];
+    const seen = new Set<string>();
+    const visits: [string, string][] = [
+      ["/protocol", "/protocol"],
+      ["/health", "/health"],
+      ["/openapi.json", "/openapi.json"],
+      ["/auth/me", "/auth/me"],
+      ["/auth/quotes", "/auth/quotes"],
+      ["/auth/quotes/random", "/auth/quotes/random"],
+      ["/announcements", "/announcements"],
+      ["/announcements/pending", "/announcements/pending"],
+      ["/grants", "/grants"],
+      ["/mail/contacts", "/mail/contacts"],
+      ["/mail", "/mail"],
+      ["/mail?box=sent", "/mail"],
+      [`/mail/${mail.id}`, "/mail/{id}"],
+      ["/notifications/pending", "/notifications/pending"],
+      [`/dice/rolls/${free.id}`, "/dice/rolls/{id}"],
+      ["/offline/snapshot?module=ta", "/offline/snapshot"],
+      ["/offline/snapshot?module=coc7", "/offline/snapshot"],
+      ["/ta/catalog", "/ta/catalog"],
+      ["/ta/characters/me", "/ta/characters/me"],
+      ["/ta/gm/characters", "/ta/gm/characters"],
+      ["/ta/dashboard", "/ta/dashboard"],
+      ["/ta/documents", "/ta/documents"],
+      ["/ta/documents/A1", "/ta/documents/{code}"],
+      ["/ta/archives", "/ta/archives"],
+      ["/ta/archives/search?q=任务", "/ta/archives/search"],
+      [`/ta/archives/${archive.id}`, "/ta/archives/{id}"],
+      ["/ta/missions", "/ta/missions"],
+      [`/ta/missions/${pending._id}`, "/ta/missions/{id}"],
+      ...[settled, running].flatMap((m): [string, string][] => [
+        [`/ta/missions/${m.id}`, "/ta/missions/{id}"],
+        [`/ta/missions/${m.id}/reports`, "/ta/missions/{id}/reports"],
+        [`/ta/rooms/${m.id}`, "/ta/rooms/{id}"],
+        [`/ta/rooms/${m.id}/messages`, "/ta/rooms/{id}/messages"],
+        [`/ta/rooms/${m.id}/export`, "/ta/rooms/{id}/export"],
+        [`/ta/rooms/${m.id}/export?format=json`, "/ta/rooms/{id}/export"],
+      ]),
+      ["/coc7/catalog", "/coc7/catalog"],
+      ["/coc7/characters", "/coc7/characters"],
+      [`/coc7/characters/${card.id}`, "/coc7/characters/{id}"],
+      ["/coc7/music/account", "/coc7/music/account"],
+      ["/coc7/scenarios", "/coc7/scenarios"],
+      [sp, "/coc7/scenarios/{id}"],
+      [sp + "/room", "/coc7/scenarios/{id}/room"],
+      [sp + "/messages", "/coc7/scenarios/{id}/messages"],
+      [sp + "/whispers/peers", "/coc7/scenarios/{id}/whispers/peers"],
+      [sp + "/music", "/coc7/scenarios/{id}/music"],
+      [sp + "/npcs", "/coc7/scenarios/{id}/npcs"],
+      [sp + "/combat", "/coc7/scenarios/{id}/combat"],
+      [sp + "/combat/options", "/coc7/scenarios/{id}/combat/options"],
+      [sp + "/export", "/coc7/scenarios/{id}/export"],
+    ];
+    for (const reader of readers) {
+      const cardId = (await req("GET", "/ta/characters/me", reader.token)).json().data?.id;
+      for (const [url, template] of [
+        ...visits,
+        ...(cardId
+          ? ([
+              [`/ta/gm/characters/${cardId}`, "/ta/gm/characters/{id}"],
+              [`/ta/gm/characters/${cardId}/documents`, "/ta/gm/characters/{id}/documents"],
+            ] as [string, string][])
+          : []),
+        ...(reader !== gm
+          ? ([
+              [
+                `${sp}/whispers/${gm.user.id}/messages`,
+                "/coc7/scenarios/{id}/whispers/{peerId}/messages",
+              ],
+            ] as [string, string][])
+          : ([
+              [
+                `${sp}/whispers/${a.user.id}/messages`,
+                "/coc7/scenarios/{id}/whispers/{peerId}/messages",
+              ],
+            ] as [string, string][])),
+      ]) {
+        const response = await req("GET", url, reader.token);
+        assert.ok(response.statusCode < 500, `${url}: ${response.statusCode} ${response.body}`);
+        assert.ok(
+          !response.body.includes(TOKEN),
+          `${url} as ${reader.user.displayName}: ${response.body}`,
+        );
+        if (response.statusCode === 200) seen.add(template);
+      }
+    }
+    // Writes answer with views of the same documents.
+    const own = data(await req("GET", "/ta/characters/me", a.token));
+    for (const r of [
+      await req("PATCH", "/ta/characters/me", a.token, { version: own.version, notes: "改" }),
+      await req("PATCH", "/ta/gm/characters/" + own.id, gm.token, { version: own.version + 1 }),
+      await req("POST", sp + "/messages", gm.token, { content: "继续" }),
+      await req("PATCH", "/coc7/imports/" + preview.id, a.token, { values: { APP: 55 } }),
+      await req("POST", sp + "/combat/commands", gm.token, {
+        operationId: randomUUID(),
+        combatId: combat.combatId,
+        version: combat.version,
+        action: "next",
+      }),
+    ]) {
+      assert.ok(r.statusCode < 300, r.body);
+      assert.ok(!r.body.includes(TOKEN), r.body);
+    }
+
+    // Every GET route the contract publishes was read with success, or has a reason not to be.
+    const contract = (await req("GET", "/openapi.json")).json();
+    const missing = Object.entries(contract.paths as Record<string, Record<string, any>>)
+      .filter(([path, ops]) => ops.get && !ops.get.deprecated && !seen.has(path) && !exempt[path])
+      .map(([path]) => path);
+    assert.deepEqual(missing, []);
+  },
+);

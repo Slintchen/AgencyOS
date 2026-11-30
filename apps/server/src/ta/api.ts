@@ -8,7 +8,7 @@ import {
   ApiError,
   detectImage,
   isPlatformGm,
-  publicDoc,
+  project,
   type Account,
   type AuthUser,
   type ModuleContext,
@@ -30,7 +30,6 @@ import {
   type MessageDoc,
   type ReportDoc,
   makeCharacter,
-  publicCharacter,
   characterPatchSchema,
   qualityIds,
   rollDice,
@@ -39,6 +38,15 @@ import {
   type RollRecord,
   type PendingRollAdjustment,
 } from "./domain.js";
+import {
+  approvalFields,
+  awardFields,
+  missionBase,
+  publicCharacter,
+  publicMessage,
+  publicReport,
+  settlementReviewFields,
+} from "./views.js";
 
 type MediaDoc = {
   _id: string;
@@ -220,19 +228,8 @@ export async function registerTriangle(ctx: TaContext) {
   async function missionView(mission: MissionDoc, user?: AuthUser, known?: TableAccess) {
     const access = known ?? (user ? await accessTo(user, mission) : undefined);
     const participants = await accounts.find(mission.participantIds);
-    const {
-      gmNotes,
-      settlementPlan,
-      settlementReview,
-      playedBy: _playedBy,
-      reportData,
-      reportRevision,
-      chaos,
-      chaosAtEnd,
-      pendingRollAdjustment,
-      rollAdjustmentRevision,
-      ...view
-    } = publicDoc(mission);
+    const { gmNotes, settlementPlan, settlementReview, chaos, chaosAtEnd } = mission;
+    const view = missionBase(mission);
     const privateFields = access?.secrets
       ? {
           gmNotes,
@@ -246,18 +243,20 @@ export async function registerTriangle(ctx: TaContext) {
             ...(settlementPlan?.approval && mission.status !== "completed"
               ? {
                   settlementApproval: {
-                    ...settlementPlan.approval,
+                    ...(project(settlementPlan.approval, approvalFields) as object),
                     plan: {
                       outcome: settlementPlan.outcome,
                       reportQuality: settlementPlan.reportQuality,
                       finalGrade: settlementPlan.finalGrade,
                       looseEnds: settlementPlan.looseEnds,
-                      awards: settlementPlan.awards,
+                      awards: project(settlementPlan.awards, awardFields),
                     },
                   },
                 }
               : {}),
-            ...(settlementReview && !settlementPlan ? { settlementReview } : {}),
+            ...(settlementReview && !settlementPlan
+              ? { settlementReview: project(settlementReview, settlementReviewFields) }
+              : {}),
           }
         : {};
     return {
@@ -359,10 +358,6 @@ export async function registerTriangle(ctx: TaContext) {
     if (!mission.pendingRollAdjustment) return mission;
     await finishRollAdjustment(mission._id, mission.pendingRollAdjustment);
     return getMission(mission._id);
-  }
-  function publicMessage(message: MessageDoc) {
-    const { diceRollId: _diceRollId, _pendingDice, ...view } = publicDoc(message);
-    return view;
   }
   function messageView(message: MessageDoc, secrets: boolean) {
     const view = publicMessage(message);
@@ -737,7 +732,7 @@ export async function registerTriangle(ctx: TaContext) {
     return {
       data: Object.values(mission.reportData ?? {})
         .filter((r) => access.secrets || r.playerId === req.user.id)
-        .map(publicDoc),
+        .map(publicReport),
     };
   });
   app.put("/api/v1/ta/missions/:id/reports/me", async (req) => {
@@ -764,7 +759,7 @@ export async function registerTriangle(ctx: TaContext) {
       { returnDocument: "after" },
     );
     if (!saved) throw new ApiError(409, "REPORT_LOCKED", "当前任务不接受报告修改。");
-    return { data: publicDoc(saved.reportData[req.user.id]) };
+    return { data: publicReport(saved.reportData[req.user.id]) };
   });
   app.patch("/api/v1/ta/missions/:id/reports/:playerId/review", async (req) => {
     const { id, playerId } = params(req);
@@ -795,7 +790,7 @@ export async function registerTriangle(ctx: TaContext) {
       { returnDocument: "after" },
     );
     if (!updated) throw new ApiError(409, "REPORT_LOCKED", "报告尚未提交或任务已进入结算。");
-    return { data: publicDoc(updated.reportData[playerId]) };
+    return { data: publicReport(updated.reportData[playerId]) };
   });
   // A platform GM's settlement applies at once. A temporary GM's settlement changes other
   // players' cards, so it waits (202) until a platform GM approves it.

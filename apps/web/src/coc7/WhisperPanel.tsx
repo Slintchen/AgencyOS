@@ -8,6 +8,7 @@ import { CocError, CocModal } from "./shared";
 import { RollForm, RollResult } from "./Rolls";
 import type { Card, Catalog, Message } from "./types";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
+import { useTableRefresh } from "./tableEvents";
 
 export type WhisperPeer = {
   userId: string;
@@ -70,12 +71,9 @@ export function WhisperPanel({
   useEffect(() => {
     const aborter = new AbortController();
     void refreshPeers(aborter.signal);
-    const timer = setInterval(() => void refreshPeers(aborter.signal), 4500);
-    return () => {
-      aborter.abort();
-      clearInterval(timer);
-    };
+    return () => aborter.abort();
   }, [refreshPeers]);
+  useTableRefresh(scenarioId, ["whispers"], () => void refreshPeers(), 4500);
   const peer = peers.find((p) => p.userId === peerId);
   return (
     <CocModal title="私聊 · 幕后的低语" close={close} wide>
@@ -169,7 +167,8 @@ function WhisperThread({
   const [diceOpen, setDiceOpen] = useState(false),
     [luckMessage, setLuckMessage] = useState<Message | null>(null),
     [refreshKey, setRefreshKey] = useState(0);
-  const knownIds = useRef<string[]>([]);
+  const knownIds = useRef<string[]>([]),
+    pollThread = useRef<() => void>(() => {});
   useEffect(() => {
     knownIds.current = messages.map((m) => m.id);
   }, [messages]);
@@ -246,13 +245,14 @@ function WhisperThread({
       }
     }
     void poll();
-    const timer = setInterval(() => void poll(), 3000);
+    pollThread.current = () => void poll();
     return () => {
       live = false;
       aborter.abort();
-      clearInterval(timer);
+      pollThread.current = () => {};
     };
   }, [base, onRead, user?.id, refreshKey]);
+  useTableRefresh(scenarioId, ["whispers"], () => pollThread.current(), 3000);
   async function older() {
     const first = messages[0];
     if (!first) return;

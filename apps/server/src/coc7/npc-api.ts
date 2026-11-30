@@ -5,7 +5,13 @@ import { z } from "zod";
 import {
   ApiError,
   detectImage,
+  dictionary,
+  fields,
+  pick,
+  project,
+  shapeOf,
   type DiceRollDoc,
+  type Fields,
   type ModuleDice,
   type ModuleStorage,
 } from "../sdk/index.js";
@@ -14,6 +20,9 @@ import { npcInput, parseNpcText, type NpcInput } from "./npc.js";
 import { damage, percentile, type CocRollContext } from "./rolls.js";
 import { readImageText } from "./ocr.js";
 import { isKeeper } from "./hosts.js";
+import { messageFields, rollFields } from "./views.js";
+import type { Message } from "./api.js";
+import { noPush, type Coc7Push } from "./push.js";
 
 type Npc = NpcInput & {
   _id: string;
@@ -23,12 +32,21 @@ type Npc = NpcInput & {
   createdAt: Date;
   updatedAt: Date;
 };
+// An NPC as its keeper reads it: the sheet as its request schema describes it, plus what the
+// server keeps (owner, version, combat state). Nothing else stored on it is handed out.
+const npcFields: Fields = {
+  ...(shapeOf(npcInput) as Fields),
+  ...fields("scenarioId", "keeperId", "version", "createdAt", "updatedAt"),
+  ammunition: dictionary(fields("key", "rounds", "reserve", "jammed")),
+  combatStatus: fields("condition", "major"),
+};
 export async function registerNpcs(
   app: FastifyInstance,
   storage: ModuleStorage,
   dice: ModuleDice,
   /** Who may read the scenario's secrets: its keeper, and platform GMs who never played in it. */
   readsSecrets: (s: any, req: FastifyRequest) => Promise<boolean>,
+  push: Coc7Push = noPush,
 ) {
   const npcs = storage.collection<Npc>("coc7Npcs"),
     scenarios = storage.collection<any>("coc7Scenarios"),
@@ -42,10 +60,7 @@ export async function registerNpcs(
       throw new ApiError(403, "COC_KEEPER", "只能管理自己剧本的 NPC。");
     return s;
   }
-  const view = ({ _id, ...n }: Npc) => ({
-    id: _id,
-    ...Object.fromEntries(Object.entries(n).filter(([key]) => !key.startsWith("_"))),
-  });
+  const view = (n: Npc) => ({ id: n._id, ...(project(n, npcFields) as Record<string, unknown>) });
   app.get("/api/v1/coc7/scenarios/:id/npcs", async (req) => {
     await own(req, true);
     return {
@@ -72,6 +87,7 @@ export async function registerNpcs(
       updatedAt: now,
     };
     await npcs.insertOne(n);
+    push.changed(n.scenarioId, "npcs", "secrets");
     return reply.code(201).send({ data: view(n) });
   });
   app.patch("/api/v1/coc7/scenarios/:id/npcs/:npcId", async (req) => {
@@ -98,6 +114,7 @@ export async function registerNpcs(
       { returnDocument: "after" },
     );
     if (!updated) throw new ApiError(409, "COC_NPC_STALE", "NPC 不存在或已更新，请刷新后重试。");
+    push.changed(updated.scenarioId, "npcs", "secrets");
     return { data: view(updated) };
   });
   app.post("/api/v1/coc7/scenarios/:id/npcs/import-text", async (req) => {
@@ -206,7 +223,7 @@ export async function registerNpcs(
       roll = { ...rolled.result, kind: b.kind };
       records = rolled.records;
     }
-    const message = {
+    const message: Message = {
       _id: randomUUID(),
       scenarioId: s._id,
       userId: req.user.id,
@@ -228,8 +245,14 @@ export async function registerNpcs(
       _pendingDice: rolls.drafts,
     };
     await messages.insertOne(message);
+    push.chat(s._id, message.visibility);
     await dice.settleCommitted(messages, message._id);
-    const { _id, _diceRollIds, _pendingDice, ...rest } = message;
-    return reply.code(201).send({ data: { id: _id, ...rest } });
+    return reply.code(201).send({
+      data: {
+        id: message._id,
+        ...pick(message, messageFields),
+        roll: project(message.roll, rollFields),
+      },
+    });
   });
 }

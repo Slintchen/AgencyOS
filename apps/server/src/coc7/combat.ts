@@ -1,6 +1,16 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
-import { ApiError, type DiceBatch, type DiceRollDoc, type ModuleStorage } from "../sdk/index.js";
+import {
+  ApiError,
+  fields,
+  pick,
+  project,
+  type DiceBatch,
+  type DiceRollDoc,
+  type Fields,
+  type ModuleStorage,
+} from "../sdk/index.js";
+import { rollFields } from "./views.js";
 import type { Card, Scenario } from "./api.js";
 import type { PlayAccess } from "./play.js";
 import type { ScenarioCombatLifecycle } from "./scenario-combat.js";
@@ -26,6 +36,76 @@ import {
 const fingerprint = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const bad = (message: string, code = "COC_COMBAT_RULE", status = 409): never => {
   throw new ApiError(status, code, message);
+};
+// What a combat view hands out of the stored combat state; operations, effects, the outbox and
+// anything added later stay inside.
+const actorFields = [
+  "key",
+  "kind",
+  "id",
+  "ownerId",
+  "name",
+  "side",
+  "dex",
+  "hp",
+  "hpMax",
+  "armor",
+  "weapon",
+  "readyFirearm",
+  "initiative",
+  "attacks",
+  "used",
+  "defenses",
+  "skipAttack",
+  "condition",
+  "major",
+  "wound",
+  "aidWound",
+  "defense",
+  "tie",
+] as const;
+const weaponFields = fields(
+  "slot",
+  "name",
+  "skill",
+  "damage",
+  "firearm",
+  "manualOnly",
+  "impale",
+  "capacity",
+  "rounds",
+  "reserve",
+  "malfunction",
+  "key",
+  "jammed",
+);
+const openingFields = fields("attacker", "target", "awareness", "advantage");
+/** An actor as a combat view shows it; `sheet` adds what only its keeper and owner read. */
+function actorView(a: CombatActor, sheet: boolean) {
+  return {
+    ...pick(a, actorFields),
+    ...(sheet
+      ? { ...pick(a, ["con", "db", "dodge", "aid"]), weapons: project(a.weapons, weaponFields) }
+      : {}),
+  };
+}
+const pendingFields: Fields = {
+  ...fields(
+    "id",
+    "attacker",
+    "target",
+    "weapon",
+    "range",
+    "bonus",
+    "phase",
+    "defense",
+    "attackMessageId",
+    "defenseMessageId",
+    "confirmed",
+    "automatic",
+  ),
+  attackRoll: rollFields,
+  defenseRoll: rollFields,
 };
 export async function registerCombat(
   app: FastifyInstance,
@@ -248,18 +328,12 @@ export async function registerCombat(
           index: s.index,
           order: s.order,
           autoPaused: !!s.autoPaused,
-          opening: s.openingDone ? undefined : s.opening,
-          pending: s.pending ?? null,
-          actors: s.actors.map((a) => {
-            const { ownerId, con, db, dodge, aid, weapons, ...rest } = a;
-            return {
-              ...rest,
-              ownerId,
-              ...(req.user.id === kp || req.user.id === ownerId
-                ? { con, db, dodge, aid, weapons }
-                : {}),
-            };
-          }),
+          opening: s.openingDone || !s.opening ? undefined : project(s.opening, openingFields),
+          pending: s.pending ? project(s.pending, pendingFields) : null,
+          // The sheet behind an actor only for its keeper and its owner.
+          actors: s.actors.map((a) =>
+            actorView(a, req.user.id === kp || req.user.id === a.ownerId),
+          ),
           updatedAt: s.updatedAt,
         }
       : null;
@@ -294,6 +368,9 @@ export async function registerCombat(
     });
   }
   async function flush(s: CombatState) {
+    // Investigators whose card this flush changed, and whether an NPC changed.
+    const changedCards = new Set<string>();
+    let changedNpcs = false;
     for (const e of s.effects) {
       const col: any = e.kind === "investigator" ? cards : npcs;
       for (let attempt = 0; attempt < 16; attempt++) {
@@ -316,17 +393,32 @@ export async function registerCombat(
           { _id: c._id, version: c.version, [`_combatApplied.${e.id}`]: { $exists: false } },
           update,
         );
-        if (changed.modifiedCount) break;
+        if (changed.modifiedCount) {
+          if (e.kind === "investigator") changedCards.add(c._id);
+          else changedNpcs = true;
+          break;
+        }
         if (attempt === 15) bad("资源正在更新，请稍后用原请求重试。");
       }
       await combats.updateOne({ _id: s._id }, { $pull: { effects: { id: e.id } } });
     }
     for (const m of s.outbox) {
-      await messages.updateOne({ _id: m._id }, { $setOnInsert: m }, { upsert: true });
+      const written = await messages.updateOne(
+        { _id: m._id },
+        { $setOnInsert: m },
+        { upsert: true },
+      );
+      if (written.upsertedCount) access.push.chat(s.scenarioId, m.visibility);
       if (m._pendingDice?.length) await access.dice.settleCommitted(messages, m._id);
       await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
     }
     await lifecycle.releaseFinished(s);
+    // The combat moved on. A changed card is announced to every scenario it plays in or is
+    // enrolled in (its new version voids reviews elsewhere too); a changed NPC to those who may
+    // read the keeper's NPCs.
+    access.push.changed(s.scenarioId, "combat");
+    for (const id of changedCards) await access.cardChanged(id);
+    if (changedNpcs) access.push.changed(s.scenarioId, "npcs", "secrets");
   }
   for await (const s of combats.find({
     $or: [{ "effects.0": { $exists: true } }, { "outbox.0": { $exists: true } }],
@@ -752,7 +844,7 @@ export async function registerCombat(
             },
             i,
           );
-          return { ...a, eligible: true };
+          return { ...actorView(a, true), eligible: true };
         } catch (e) {
           return { ...c, key: `${c.kind}:${c.id}`, eligible: false, reason: (e as Error).message };
         }

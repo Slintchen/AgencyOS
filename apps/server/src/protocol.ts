@@ -10,12 +10,13 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
   "notifications.feed-v1",
   "dice.v1",
   "grants.v1",
+  "tables.push-v1",
 ];
 
 /** `GET /protocol` for a server running `modules`. */
 export const protocolFor = (modules: readonly AnyModule[]) => ({
   apiVersion: "v1",
-  contractVersion: "1.8.0",
+  contractVersion: "1.9.0",
   minimumClientContract: "1.0.0",
   capabilities: [...platformCapabilities(modules), ...modules.flatMap((m) => m.capabilities)],
   socketIo: { path: "/socket.io", protocolVersion: 5, engineIoVersion: 4 },

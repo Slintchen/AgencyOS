@@ -240,7 +240,25 @@ const entries: RouteContract[] = [
     path: "/coc7/characters/{id}/growth",
     method: "post",
     summary: "CoC7：本剧本 KP 发起成长骰或直接加点，公开结算结果",
-    response: ref("CocCharacter"),
+    rawResponse: {
+      description:
+        "The card after the growth, and the growth's own result beside it. The result is also announced in the chat of the scenario named in the request.",
+      content: {
+        "application/json": {
+          schema: obj(
+            {
+              data: ref("CocCharacter"),
+              growth: {
+                ...ref("CocGrowth"),
+                description:
+                  "This request's result. Absent when the request repeats one already applied (same operationId): the card is returned as it is now.",
+              },
+            },
+            ["data"],
+          ),
+        },
+      },
+    },
   },
   {
     path: "/coc7/characters/{id}/portrait",
@@ -494,7 +512,10 @@ const entries: RouteContract[] = [
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 50 } },
     ],
     response: page(ref("ArchivePreview"), {
-      categories: arr(obj({ id: str, label: str })),
+      categories: {
+        ...arr(obj({ id: str, label: str, count: int })),
+        description: "Categories with at least one match, and how many entries each has.",
+      },
       source: ref("JsonValue"),
       query: str,
     }),
@@ -990,6 +1011,15 @@ const entries: RouteContract[] = [
 // above. Other modules' operations are added by contractFor.
 const contracts = await Promise.all(bundledModules.map(async (m) => (await m.contract?.()) ?? {}));
 const requestSchemas = requestSchemasOf(contracts);
+// Their Socket.IO events, each named {id}:… after its module.
+const events: Record<string, Schema> = {};
+bundledModules.forEach((module, i) => {
+  for (const [name, schema] of Object.entries(contracts[i].events ?? {})) {
+    if (!name.startsWith(module.id + ":") || Object.hasOwn(events, name))
+      throw new Error(`Module ${module.id} declares the event ${name} twice or unprefixed`);
+    events[name] = schema;
+  }
+});
 // Triangle Agency's routes moved under /ta (contract 1.8.0). Each stays listed above at its
 // old path, published deprecated until its sunset, and is published again at its new path
 // after all the others, with the same declaration and request body.
@@ -1080,6 +1110,7 @@ export const openapi = completeContract(
     requestSchemas,
     schemas: responseSchemasFor(offlineModules(bundledModules)),
     offlineModules: offlineModules(bundledModules),
+    events,
   },
 );
 /** The contract for a server running `modules` instead of the bundled ones. */

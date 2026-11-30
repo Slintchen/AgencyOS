@@ -56,9 +56,12 @@ export async function registerPortraits(
     cards: Collection<Card>;
     loadCard: (id: string, req: FastifyRequest, use?: CardUse) => Promise<Card>;
     cardView: (card: Card) => unknown;
+    /** Tells the tables a card plays at that their room view changed. */
+    cardChanged?: (cardId: string) => Promise<void>;
   },
 ) {
   const { loadCard, cardView } = options;
+  const cardChanged = options.cardChanged ?? (async () => {});
   const cards = options.cards as unknown as Collection<Card & Retiring>;
   const portraits = storage.collection<PortraitDoc>("coc7Portraits");
   await portraits.createIndex({ cardId: 1 });
@@ -221,6 +224,7 @@ export async function registerPortraits(
         throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
       }
       await recycle(card._id, replaced, req.log);
+      await cardChanged(updated._id);
       return reply.code(201).send({ data: cardView(updated) });
     },
   );
@@ -234,6 +238,7 @@ export async function registerPortraits(
     );
     if (!before) throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
     await recycle(card._id, before.portrait?.id, req.log);
+    await cardChanged(before._id);
     return { data: cardView({ ...before, portrait: undefined }) };
   });
 

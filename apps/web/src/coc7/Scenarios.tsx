@@ -21,6 +21,7 @@ import type { Card, Scenario } from "./types";
 import { cardOrigin, statusLabel } from "./types";
 import { NpcPanel } from "./Npcs";
 import { CardReview } from "./CardReview";
+import { useScenarioListRefresh } from "./tableEvents";
 
 const reviewLabel = {
   pending: "待审核",
@@ -65,10 +66,7 @@ export function CocScenarios() {
   const { user } = useAuth();
   const canLaunch = useCanLaunch();
   const { data, error, refresh } = useCoc<Scenario[]>("/scenarios");
-  useEffect(() => {
-    const timer = setInterval(() => void refresh(), 12000);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  useScenarioListRefresh(() => void refresh(), 12000);
   const [create, setCreate] = useState(false),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState("all");
@@ -403,10 +401,7 @@ export function CocScenarioDetail() {
     navigate = useNavigate();
   const { data: s, error: loadError, refresh } = useCoc<Scenario>("/scenarios/" + id);
   const { data: cards } = useCoc<Card[]>("/characters");
-  useEffect(() => {
-    const timer = setInterval(() => void refresh(), 4000);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  useScenarioListRefresh(() => void refresh(), 4000, id);
   const [edit, setEdit] = useState(false),
     [review, setReview] = useState<Scenario["participants"][number] | null>(null),
     [join, setJoin] = useState(false),

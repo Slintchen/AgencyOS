@@ -12,6 +12,7 @@ import {
   ownsPath,
   ref,
   str,
+  uuid,
   type AnyModule,
   type ModuleContract,
   type RouteContract,
@@ -41,9 +42,12 @@ const platformRoutes: Record<string, Partial<RouteContract>> = {
           schema: obj(
             {
               openapi: str,
-              info: obj({ title: str, version: str }),
+              info: obj({ title: str, version: str, description: str }),
+              servers: ref("JsonValue"),
               paths: { type: "object", additionalProperties: ref("JsonValue") },
               components: ref("JsonValue"),
+              "x-socket-io": ref("JsonValue"),
+              "x-compatibility": ref("JsonValue"),
             },
             ["openapi", "paths", "components"],
           ),
@@ -153,6 +157,8 @@ export function completeContract(
     requestSchemas: Record<string, ZodType>;
     schemas: Record<string, Schema>;
     offlineModules: readonly string[];
+    /** The bundled modules' own Socket.IO events (`contract().events`), after the platform's. */
+    events?: Record<string, Schema>;
   },
 ) {
   delete document.components.schemas.SuccessEnvelope;
@@ -209,15 +215,43 @@ export function completeContract(
         ack: obj({ ok: bool, error: str }, ["ok"]),
       },
       "room:leave": { payload: obj({ roomId: str }, ["roomId"]) },
+      "table:join": {
+        description:
+          "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 does, Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
+        payload: obj({ tableId: uuid }, ["tableId"]),
+        ack: obj({ ok: bool, error: str }, ["ok"]),
+      },
+      "table:leave": { payload: obj({ tableId: uuid }, ["tableId"]) },
     },
     serverEvents: {
       "message:created": ref("Message"),
       "message:updated": ref("Message"),
       "mission:updated": ref("Mission"),
       "notification:created": ref("Notification"),
+      ...parts.events,
+    },
+    audiences: {
+      "message:created": "Sockets that joined the mission room (room:join).",
+      "message:updated": "Sockets that joined the mission room (room:join).",
+      "mission:updated": "Every connected socket; the view without GM notes, chaos or settlement.",
+      "notification:created": "Only the recipient's own connections, joined automatically.",
+      ...Object.fromEntries(
+        Object.entries(parts.events ?? {}).map(([name, schema]) => [name, schema.description]),
+      ),
+    },
+    tables: {
+      channel: "Joined with table:join({tableId}); admission as described there.",
+      audiences: {
+        table: "Everyone in the table's channel.",
+        secrets:
+          "Those who may read the table's secrets: its hosts, and platform GMs who have never played there. Someone who plays or ever played at the table, a platform GM included, never receives these.",
+        users: "Only the named accounts at the table: whispers and private rolls.",
+      },
+      checks:
+        "Each socket is checked against an event's audience by its access when the event is sent, not when it joined. A socket whose account is no longer at the table (left, or no longer hosts it) is dropped from the channel. Events of one table are delivered in the order they were sent.",
     },
     recovery:
-      "Reconnect, re-authenticate, rejoin, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. CoC uses REST polling instead. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered.",
+      "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead.",
   };
   document["x-compatibility"] = {
     contractVersion: protocolInfo.contractVersion,
@@ -257,6 +291,13 @@ export async function contractFor(
   const document = structuredClone(base);
   const absent = bundled.filter((m) => !modules.includes(m));
   const ownedByAbsent = (path: string) => absent.some((m) => ownsPath(m, path));
+  // A module's own events are named {id}:…; those of bundled modules that do not run go.
+  const socket = document["x-socket-io"];
+  for (const name of Object.keys(socket.serverEvents))
+    if (absent.some((m) => name.startsWith(m.id + ":"))) {
+      delete socket.serverEvents[name];
+      delete socket.audiences[name];
+    }
   for (const path of Object.keys(document.paths))
     if (ownedByAbsent(path)) delete document.paths[path];
   const snapshots: Schema[] = [];
@@ -327,6 +368,15 @@ export function addModule(document: any, module: AnyModule, contract: ModuleCont
     if (Object.hasOwn(document.components.schemas, name))
       throw new Error(`Module ${module.id} redeclares the response schema ${name}`);
     document.components.schemas[name] = stable(schema);
+  }
+  for (const [name, schema] of Object.entries(contract.events ?? {})) {
+    if (!name.startsWith(module.id + ":"))
+      throw new Error(`Module ${module.id} declares the event ${name}, not named ${module.id}:…`);
+    const socket = document["x-socket-io"];
+    if (Object.hasOwn(socket.serverEvents, name))
+      throw new Error(`Module ${module.id} redeclares the event ${name}`);
+    socket.serverEvents[name] = stable(schema);
+    socket.audiences[name] = schema.description;
   }
   const resources = contract.offline ?? [];
   if (module.offline && !resources.length)

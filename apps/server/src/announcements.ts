@@ -123,7 +123,7 @@ export async function registerAnnouncements(
     title: n.title,
     content: n.content,
     level: n.level,
-    author: n.author,
+    author: { id: n.author.id, displayName: n.author.displayName },
     createdAt: n.createdAt,
   });
   app.get("/api/v1/announcements", async (req) => {

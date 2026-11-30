@@ -2,7 +2,16 @@ import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ApiError, type DiceRollDoc, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
+import {
+  ApiError,
+  pick,
+  project,
+  type DiceRollDoc,
+  type ModuleDice,
+  type ModuleStorage,
+} from "../sdk/index.js";
+import { rollFields, whisperFields } from "./views.js";
+import { noPush, type Coc7Push } from "./push.js";
 import type { Card, Scenario } from "./api.js";
 import { text } from "./rules.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
@@ -20,6 +29,9 @@ type Whisper = {
   roll?: any;
   createdAt: Date;
   requestHash: string;
+  updatedAt?: Date;
+  retractedAt?: Date;
+  retractedBy?: string;
   /** Platform dice records behind `roll`. Internal: views drop keys starting with "_". */
   _diceRollIds?: string[];
   /** Those records until they are written to the dice service. Internal. */
@@ -27,20 +39,17 @@ type Whisper = {
 };
 type ReadCursor = { _id: string; at: Date; messageId: string };
 export function publicWhisper(m: Whisper) {
-  const { _id, requestHash } = m;
-  const rest = Object.fromEntries(
-    Object.entries(m).filter(([k]) => !k.startsWith("_") && k !== "requestHash"),
-  );
   return {
-    id: _id,
-    ...rest,
+    id: m._id,
+    ...pick(m, whisperFields),
+    ...(m.roll ? { roll: project(m.roll, rollFields) } : {}),
     userId: m.senderId,
     presentation: "bubble" as const,
     channel: "whisper" as const,
   };
 }
 export function whisperExportText(m: Whisper) {
-  return `[${m.createdAt.toISOString()}] [私聊 ${m.author} → ${m.recipientName}] ${m.content}${m.roll ? "\n" + JSON.stringify(m.roll) : ""}`;
+  return `[${m.createdAt.toISOString()}] [私聊 ${m.author} → ${m.recipientName}] ${m.content}${m.roll ? "\n" + JSON.stringify(project(m.roll, rollFields)) : ""}`;
 }
 export function whisperExportFilter(scenarioId: string, userId: string, keeper: boolean) {
   return {
@@ -53,6 +62,7 @@ export async function registerWhispers(
   app: FastifyInstance,
   storage: ModuleStorage,
   dice: ModuleDice,
+  push: Coc7Push = noPush,
 ) {
   const whispers = storage.collection<Whisper>("coc7Whispers"),
     reads = storage.collection<ReadCursor>("coc7WhisperReads"),
@@ -200,6 +210,8 @@ export async function registerWhispers(
       },
       { $set: { at: m.createdAt, messageId: m._id } },
     );
+    // The reader's other windows update their unread count.
+    push.changed(s._id, "whispers", { users: [req.user.id] });
     return { data: { read: true } };
   });
   async function send(req: FastifyRequest, kind: "text" | "roll") {
@@ -278,6 +290,7 @@ export async function registerWhispers(
       if (!winner) throw error;
       return same(winner);
     }
+    push.changed(s._id, "whispers", { users: [m.senderId, m.recipientId] });
     // Recorded only once this request's whisper is the one stored under the operation id.
     if (drafts.length) await dice.settleCommitted(whispers, m._id);
     return publicWhisper(m);

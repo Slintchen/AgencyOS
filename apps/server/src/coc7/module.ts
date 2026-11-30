@@ -8,7 +8,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
   version: "1.7.0",
-  sdk: "0.2.0",
+  sdk: "0.2.1",
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",
   capabilities: [
@@ -25,13 +25,17 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.import-manual-fill",
     "coc7.portrait-v1",
     "coc7.private-scenarios",
+    "coc7.push-v1",
   ],
   // Under open hosting every user may start scenarios; each keeps only their own.
   tables: { openHosting: true },
   // Players may make free rolls during an investigation; they go into the scenario's record.
   dice: { freeRolls: true },
+  // Platform GMs observing a scenario read its records (REST), so they may join its channel too.
+  realtime: { spectators: true },
   contract: async () => ({
     requestSchemas: (await import("./request-schemas.js")).cocRequestSchemas,
+    events: (await import("./push.js")).coc7Events,
   }),
   async register(ctx) {
     const [{ registerCoc7 }, { createCoc7Queries }] = await Promise.all([

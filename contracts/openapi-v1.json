@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -29434,6 +29434,50 @@
         ],
         "additionalProperties": true
       },
+      "CocGrowth": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "check"
+            ]
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The D100 of a growth check; null when added directly."
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "gain": {
+            "type": "integer"
+          },
+          "before": {
+            "type": "integer"
+          },
+          "after": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "check",
+          "success",
+          "gain",
+          "before",
+          "after"
+        ],
+        "additionalProperties": true
+      },
       "GenerationBatch": {
         "type": "object",
         "properties": {
@@ -29489,6 +29533,9 @@
             "format": "uuid"
           },
           "template": {
+            "type": "string"
+          },
+          "sourceHash": {
             "type": "string"
           },
           "profile": {
@@ -29744,6 +29791,11 @@
           },
           "keeperName": {
             "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who started the scenario. Older scenarios have none; their keeper started them."
           },
           "title": {
             "type": "string"
@@ -30012,6 +30064,11 @@
           "characterName": {
             "type": "string"
           },
+          "npcId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The NPC who rolled, on a keeper's NPC check."
+          },
           "purpose": {
             "type": "string"
           }
@@ -30244,10 +30301,6 @@
           "key": {
             "type": "string"
           },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
           "kind": {
             "type": "string",
             "enum": [
@@ -30258,17 +30311,91 @@
           "name": {
             "type": "string"
           },
-          "eligible": {
+          "side": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "db": {
+            "type": "string"
+          },
+          "defense": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dex": {
+            "type": "integer"
+          },
+          "con": {
+            "type": "integer"
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "hpMax": {
+            "type": "integer"
+          },
+          "armor": {
+            "type": "integer"
+          },
+          "dodge": {
+            "type": "integer"
+          },
+          "aid": {
+            "type": "integer"
+          },
+          "weapon": {
+            "type": "integer"
+          },
+          "initiative": {
+            "type": "integer"
+          },
+          "attacks": {
+            "type": "integer"
+          },
+          "used": {
+            "type": "integer"
+          },
+          "defenses": {
+            "type": "integer"
+          },
+          "wound": {
+            "type": "integer"
+          },
+          "aidWound": {
+            "type": "integer"
+          },
+          "tie": {
+            "type": "integer"
+          },
+          "readyFirearm": {
             "type": "boolean"
           },
-          "reason": {
-            "type": "string"
+          "skipAttack": {
+            "type": "boolean"
+          },
+          "major": {
+            "type": "boolean"
           },
           "weapons": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CombatWeapon"
             }
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
           }
         },
         "required": [
@@ -30278,7 +30405,8 @@
           "name",
           "eligible"
         ],
-        "additionalProperties": true
+        "additionalProperties": true,
+        "description": "An eligible member is the actor the combat would start with (keeper only); an ineligible one has only key, id, kind, name and reason."
       },
       "Combat": {
         "type": "object",
@@ -30691,6 +30819,11 @@
           },
           "purpose": {
             "type": "string"
+          },
+          "combatId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The combat whose attack this damage belongs to."
           }
         },
         "required": [
@@ -31771,6 +31904,26 @@
               }
             ]
           },
+          "startMode": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "when_full",
+              "unscheduled",
+              "legacy"
+            ]
+          },
+          "scheduledFor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capacity": {
             "type": "integer"
           },
@@ -32228,7 +32381,16 @@
                       },
                       "additionalProperties": true
                     },
-                    "reviewStatus": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "missing",
+                        "submitted",
+                        "approved",
+                        "changes_requested"
+                      ]
+                    },
+                    "reviewNote": {
                       "type": "string"
                     }
                   },
@@ -37069,7 +37231,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "description": "The card after the growth, and the growth's own result beside it. The result is also announced in the chat of the scenario named in the request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -37077,6 +37239,10 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/CocCharacter"
+                    },
+                    "growth": {
+                      "$ref": "#/components/schemas/CocGrowth",
+                      "description": "This request's result. Absent when the request repeats one already applied (same operationId): the card is returned as it is now."
                     }
                   },
                   "required": [
@@ -41064,10 +41230,14 @@
                               },
                               "label": {
                                 "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
                               }
                             },
                             "additionalProperties": true
-                          }
+                          },
+                          "description": "Categories with at least one match, and how many entries each has."
                         },
                         "source": {
                           "$ref": "#/components/schemas/JsonValue"
@@ -48362,10 +48532,14 @@
                               },
                               "label": {
                                 "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
                               }
                             },
                             "additionalProperties": true
-                          }
+                          },
+                          "description": "Categories with at least one match, and how many entries each has."
                         },
                         "source": {
                           "$ref": "#/components/schemas/JsonValue"
@@ -53573,9 +53747,15 @@
                         },
                         "version": {
                           "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
                         }
                       },
                       "additionalProperties": true
+                    },
+                    "servers": {
+                      "$ref": "#/components/schemas/JsonValue"
                     },
                     "paths": {
                       "type": "object",
@@ -53584,6 +53764,12 @@
                       }
                     },
                     "components": {
+                      "$ref": "#/components/schemas/JsonValue"
+                    },
+                    "x-socket-io": {
+                      "$ref": "#/components/schemas/JsonValue"
+                    },
+                    "x-compatibility": {
                       "$ref": "#/components/schemas/JsonValue"
                     }
                   },
@@ -53688,6 +53874,52 @@
           ],
           "additionalProperties": true
         }
+      },
+      "table:join": {
+        "description": "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 does, Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "tableId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "tableId"
+          ],
+          "additionalProperties": true
+        },
+        "ack": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "table:leave": {
+        "payload": {
+          "type": "object",
+          "properties": {
+            "tableId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "tableId"
+          ],
+          "additionalProperties": true
+        }
       }
     },
     "serverEvents": {
@@ -53702,12 +53934,70 @@
       },
       "notification:created": {
         "$ref": "#/components/schemas/Notification"
+      },
+      "coc7:changed": {
+        "type": "object",
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "room",
+              "scenario",
+              "whispers",
+              "combat",
+              "music",
+              "npcs"
+            ]
+          }
+        },
+        "required": [
+          "tableId",
+          "topic"
+        ],
+        "additionalProperties": true,
+        "description": "Table channel of the CoC7 scenario tableId: its topic changed; fetch that view again (chat: GET /coc7/scenarios/{id}/messages and /messages/updates; room and scenario: GET /coc7/scenarios/{id}/room or /coc7/scenarios/{id}; whispers: /whispers/peers and the open thread; combat: /combat; music: /music; npcs: /npcs). Audience: table; secrets for keeper-only messages and NPCs; the two people of a whisper. Unknown topics may be added: ignore them."
+      },
+      "coc7:scenarios": {
+        "type": "object",
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "tableId"
+        ],
+        "additionalProperties": true,
+        "description": "Every connected socket: the listed state of the CoC7 scenario tableId changed (published, edited, joined, left, reviewed, started, ended, handed over); fetch GET /coc7/scenarios (or that scenario) again."
       }
     },
-    "recovery": "Reconnect, re-authenticate, rejoin, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. CoC uses REST polling instead. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered."
+    "audiences": {
+      "message:created": "Sockets that joined the mission room (room:join).",
+      "message:updated": "Sockets that joined the mission room (room:join).",
+      "mission:updated": "Every connected socket; the view without GM notes, chaos or settlement.",
+      "notification:created": "Only the recipient's own connections, joined automatically.",
+      "coc7:changed": "Table channel of the CoC7 scenario tableId: its topic changed; fetch that view again (chat: GET /coc7/scenarios/{id}/messages and /messages/updates; room and scenario: GET /coc7/scenarios/{id}/room or /coc7/scenarios/{id}; whispers: /whispers/peers and the open thread; combat: /combat; music: /music; npcs: /npcs). Audience: table; secrets for keeper-only messages and NPCs; the two people of a whisper. Unknown topics may be added: ignore them.",
+      "coc7:scenarios": "Every connected socket: the listed state of the CoC7 scenario tableId changed (published, edited, joined, left, reviewed, started, ended, handed over); fetch GET /coc7/scenarios (or that scenario) again."
+    },
+    "tables": {
+      "channel": "Joined with table:join({tableId}); admission as described there.",
+      "audiences": {
+        "table": "Everyone in the table's channel.",
+        "secrets": "Those who may read the table's secrets: its hosts, and platform GMs who have never played there. Someone who plays or ever played at the table, a platform GM included, never receives these.",
+        "users": "Only the named accounts at the table: whispers and private rolls."
+      },
+      "checks": "Each socket is checked against an event's audience by its access when the event is sent, not when it joined. A socket whose account is no longer at the table (left, or no longer hosts it) is dropped from the channel. Events of one table are delivered in the order they were sent."
+    },
+    "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead."
   },
   "x-compatibility": {
-    "contractVersion": "1.8.0",
+    "contractVersion": "1.9.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

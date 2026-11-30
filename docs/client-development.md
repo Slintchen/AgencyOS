@@ -40,7 +40,7 @@ Browser clients need an allowed `WEB_ORIGIN` or same-origin proxy. Native client
 | Cards | `GET /characters/me`; one per player | `GET /coc7/characters`; several per player |
 | Recruitment | `/missions` | `/coc7/scenarios` |
 | Room ID | Mission/room ID returned by server | Scenario ID |
-| Live updates | TA Socket.IO + REST recovery | REST polling; no CoC Socket.IO protocol |
+| Live updates | TA Socket.IO + REST recovery | Table push notices (`table:join`, `coc7:changed`) + REST refetch; REST polling without a socket |
 | Rules | ARC, QA, 6d4, reports | Percentile checks, investigator skills and Keeper rulings |
 
 Never translate resources between modules. Cache keys must include account, server and module. Clear private caches on logout/account changes.
@@ -93,7 +93,7 @@ This example assumes slot 0 really contains a consumable; show the item and ask 
 
 ## 6. Public and private CoC messages
 
-- Public: `/coc7/scenarios/:id/messages`, GET gives `{items,hasMore}`, `before` is a message UUID. Poll roughly every 4–5 seconds, pause unnecessary background polling, cancel old requests when switching rooms, merge by message ID and order by `createdAt` then `id`. Prepending history should preserve scroll position.
+- Public: `/coc7/scenarios/:id/messages`, GET gives `{items,hasMore}`, `before` is a message UUID. With capability `tables.push-v1`, join the scenario's table channel and refetch on `coc7:changed` (see below); otherwise, or while the socket is down, poll roughly every 4–5 seconds. Pause unnecessary background polling, cancel old requests when switching rooms, merge by message ID and order by `createdAt` then `id`. Prepending history should preserve scroll position.
 - POST public text `{content,presentation?}`. Players get bubbles; KP defaults to `narration` and may select `bubble`. Trust returned `authorRole`/`presentation`; do not infer a global GM role grants access to another scenario.
 - Private: GET `/whispers/peers`, then GET/POST `/whispers/:peerId/messages`. Send `{content,operationId}`. Private rolls use `/whispers/:peerId/rolls` with the normal CoC roll parameters plus `operationId`. Keep private state separate from public messages and clear it immediately when changing peers.
 - Both parties can read their conversation. KP cannot inspect player-to-player threads during play. After completion, `/export` includes all private conversations for KP, but only the current player's conversations for a player. Before completion it contains no private chat. Display this policy before sending, not only at export time.
@@ -120,7 +120,9 @@ socket.on('notification:created', showNotificationOnce); // also GET /notificati
 // On leaving: socket.emit('room:leave', { roomId }); socket.disconnect();
 ```
 
-Install `socket.io-client` in your own client project; the illustrative UI callbacks above are yours to implement. Rejoin after reconnect and refetch history: broadcasts are not durable delivery acknowledgements. Events may be duplicated or precede your HTTP response. Keep HTTP as the authoritative recovery path. Do not use these events for CoC.
+Install `socket.io-client` in your own client project; the illustrative UI callbacks above are yours to implement. Rejoin after reconnect and refetch history: broadcasts are not durable delivery acknowledgements. Events may be duplicated or precede your HTTP response. Keep HTTP as the authoritative recovery path.
+
+CoC7 (capability `tables.push-v1` with `coc7.push-v1`): `socket.emit('table:join', { tableId: scenarioId }, ack)` admits the scenario's keeper and investigators, and platform GMs observing it; the ack is `{ok, error?}` as for rooms. The server then sends `coc7:changed {tableId, topic}` when that part of the scenario changes (`chat`, `room`, `scenario`, `whispers`, `combat`, `music`, `npcs`), only to those who may read it, and `coc7:scenarios {tableId}` to every client when a scenario's listed state changes. Notices carry no content: fetch the REST view they name. After every join and reconnect, fetch everything once. Keep a slow fallback poll (the Web uses one minute) and ignore unknown topics. Clients that never connect a socket keep polling as before.
 
 ## 8. Uploads, archives and music
 

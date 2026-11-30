@@ -42,7 +42,7 @@ const view = (n: NotificationDoc) => ({
   kind: n.kind,
   sourceId: n.sourceId,
   title: n.title,
-  actor: n.actor,
+  actor: { id: n.actor.id, displayName: n.actor.displayName },
   level: n.level,
   createdAt: n.createdAt,
 });

@@ -2,7 +2,9 @@ import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ApiError, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { ApiError, project, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { musicFields } from "./views.js";
+import type { Coc7Push } from "./push.js";
 import { isKeeper } from "./hosts.js";
 import {
   registerMusicAccounts,
@@ -32,6 +34,8 @@ type Config = {
    * effect. Defaults to platform GMs.
    */
   canKeepAccount?: (user: AuthUser) => Promise<boolean>;
+  /** Tells the scenario's table that its BGM changed. */
+  push?: Coc7Push;
 };
 export function neteaseSongId(value: string) {
   const input = value.trim();
@@ -195,10 +199,9 @@ export async function registerCocMusic(
     return (await states.findOne({ _id: id })) ?? blank(id);
   }
   async function view(state: Music, keeperId: string) {
-    const { _id, _ops, ...rest } = state;
     return {
-      ...rest,
-      scenarioId: _id,
+      ...(project(state, musicFields) as Record<string, unknown>),
+      scenarioId: state._id,
       serverTime: new Date(),
       provider,
       providerConfigured: !!base,
@@ -308,6 +311,7 @@ export async function registerCocMusic(
       if (retry) return retry;
       throw new ApiError(409, "COC_STALE", "音乐列表已更新，请刷新后重试。");
     }
+    options.push?.changed(s._id, "music");
     return { data: await view(updated, s.keeperId) };
   });
   app.get("/api/v1/coc7/scenarios/:id/music/tracks/:trackId/source", async (req) => {

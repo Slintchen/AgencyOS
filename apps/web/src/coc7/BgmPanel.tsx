@@ -3,6 +3,7 @@ import { Music2, Pause, Play, Plus, Volume2, X } from "lucide-react";
 import { ApiError, api, patch } from "../api";
 import { CocError, useCoc } from "./shared";
 import { MusicAccountPanel } from "./MusicAccountPanel";
+import { useTableRefresh } from "./tableEvents";
 
 type Track = { id: string; songId: string; title: string };
 type MusicState = {
@@ -46,10 +47,7 @@ export function BgmPanel({
     localPlaying = useRef(false),
     pending = useRef<{ signature: string; body: any } | null>(null),
     clockOffset = useRef(0);
-  useEffect(() => {
-    const timer = setInterval(() => void refresh(), 4000);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  useTableRefresh(scenarioId, ["music"], () => void refresh(), 4000);
   const track = music?.tracks.find((t) => t.id === music.currentId);
   async function command(action: string, fields: Record<string, unknown> = {}) {
     if (!music) return;

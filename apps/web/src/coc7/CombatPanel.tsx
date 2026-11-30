@@ -3,6 +3,7 @@ import { api } from "../api";
 import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocModal, CocError, useCoc } from "./shared";
 import { usePlayOperation } from "./PlayControls";
+import { useTableRefresh } from "./tableEvents";
 type Weapon = {
   slot: number;
   name: string;
@@ -113,10 +114,7 @@ export function CombatPanel({
           ids.push(id);
     onLuckAvailable?.(ids);
   }, [s, userId, onLuckAvailable]);
-  useEffect(() => {
-    const t = setInterval(() => void refresh(), 4500);
-    return () => clearInterval(t);
-  }, [refresh]);
+  useTableRefresh(scenarioId, ["combat"], () => void refresh(), 4500);
   const current = s?.actors.find((a) => a.key === s.order[s.index]),
     defender = s?.actors.find((a) => a.key === s.pending?.target),
     controller = s?.pending?.phase === "response" ? defender : current;
