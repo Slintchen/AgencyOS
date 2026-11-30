@@ -36,6 +36,8 @@ export type TableMessageDoc = {
   /** The author's operation id, for replays of the post. */
   operationId?: string;
   createdAt: Date;
+  /** The post that admitted it (see `AdmittedMessage.attempt`). Never returned. */
+  attempt?: string;
 };
 
 /**
@@ -108,7 +110,10 @@ export async function createTableChat(
     chat(module: string): "on" | "off" | "down";
     /** Admits a message on its table (generic-tables.ts `admitMessage`). */
     admit(message: AdmittedMessage): Promise<boolean>;
-    /** Publishes the table's admitted messages (generic-tables.ts `settleMessages`). */
+    /**
+     * Publishes the table's admitted messages (generic-tables.ts `settleMessagesSoon`): never
+     * throws; a failure is retried in the background.
+     */
     settle(tableId: string): Promise<void>;
     /** An admitted message not published yet. */
     admitted(tableId: string, id: string): Promise<AdmittedMessage | null>;
@@ -283,12 +288,22 @@ export async function createTableChat(
             ? new ApiError(409, "TABLE_ENDED", "这张桌已经结束。")
             : null;
       const id = body.operationId ? messageIdOf(tableId, user.id, body.operationId) : randomUUID();
+      const conflict = () =>
+        new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
+      // The message of this post's operation as the chat has it: published, or admitted and not
+      // published yet, which is published first so the history has what the answer says.
+      const final = async () => {
+        const stored = await messages.findOne({ _id: id });
+        if (stored) return stored;
+        if (!(await deps.admitted(tableId, id))) return null;
+        await deps.settle(tableId);
+        return (await messages.findOne({ _id: id })) ?? (await deps.admitted(tableId, id));
+      };
       const replay = async () => {
         if (!body.operationId) return null;
-        const prior = (await messages.findOne({ _id: id })) ?? (await deps.admitted(tableId, id));
+        const prior = await final();
         if (!prior) return null;
-        if (prior.text !== body.text)
-          throw new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
+        if (prior.text !== body.text) throw conflict();
         return { view: messageView(prior, names), created: false };
       };
       if (access.viewer) {
@@ -306,6 +321,7 @@ export async function createTableChat(
         text: body.text,
         ...(body.operationId ? { operationId: body.operationId } : {}),
         createdAt: new Date(),
+        attempt: randomUUID(),
       };
       if (!(await deps.admit(message))) {
         // A copy was admitted first, or the table ended or the author lost the seat meanwhile.
@@ -319,15 +335,15 @@ export async function createTableChat(
           ) ?? new ApiError(409, "TABLE_BUSY", "这张桌正在变化，请稍后重试。")
         );
       }
-      // Admitted, so final: published now, or else by the end, the next post or the next start.
-      await deps
-        .settle(tableId)
-        .catch((err) => deps.log(err, `Could not publish the chat messages of table ${tableId}`));
-      // A copy admitted after the first was already published adds nothing: answer with the first.
-      const stored = await messages.findOne({ _id: id });
-      if (stored && stored.createdAt.getTime() !== message.createdAt.getTime())
-        return { view: messageView(stored, names), created: false };
-      return { view: messageView(message, names), created: true };
+      // Admitted, so final: published now, or else by a retry, the end, the next post or the
+      // next start. Which copy's message the chat keeps decides the answer: this post's (201),
+      // another copy's with the same text (200), or another copy's with other text (409).
+      await deps.settle(tableId);
+      const kept = await final();
+      if (!kept || kept.attempt === message.attempt)
+        return { view: messageView(message, names), created: true };
+      if (kept.text !== body.text) throw conflict();
+      return { view: messageView(kept, names), created: false };
     },
     /**
      * Puts an admitted message into the chat and pushes it, once: a message already there is left

@@ -569,7 +569,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     },
     push: pushToTable,
     admit: generic.admitMessage,
-    settle: generic.settleMessages,
+    settle: (tableId) =>
+      generic
+        .settleMessagesSoon(tableId)
+        .catch((err) => app.log.error({ err }, `Could not publish the chat of table ${tableId}`)),
     admitted: generic.admittedMessage,
     log: (err, message) => app.log.error({ err }, message),
   });

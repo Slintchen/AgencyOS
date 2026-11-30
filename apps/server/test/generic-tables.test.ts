@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { Collection } from "mongodb";
+import { Collection, MongoServerError } from "mongodb";
 import { io, type Socket } from "socket.io-client";
 import { buildApp, type AppOptions } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
@@ -1418,5 +1418,209 @@ test(
     } finally {
       await restarted.app.close();
     }
+  },
+);
+
+test(
+  "接管建桌：同一张桌可能还有别的写入时不退回授权；私人桌的重试必须带原密码",
+  { timeout: 120000 },
+  async (t) => {
+    const { req, data, fails, account, grants, db } = await serve(t, {
+      modules: [],
+      installed: [diceChat],
+    });
+    const gm = await account("takeover-gm", "gm");
+    const holder = await account("takeover-holder");
+    const grant = () =>
+      req("POST", "/grants", gm.token, { userId: holder.user.id, module: "dice-chat" });
+    // Each call of startTable takes the next step: held until its gate opens, then the write
+    // fails as refused by the database (`refused`), with an unknown outcome (`unknown`), or runs.
+    type Step = { hold?: ReturnType<typeof gate>; fail?: "refused" | "unknown"; reached?: boolean };
+    const steps: Step[] = [];
+    const original = grants.startTable;
+    grants.startTable = (user, module, tableId, write, written, options) => {
+      const step = steps.shift() ?? {};
+      return original.call(
+        grants,
+        user,
+        module,
+        tableId,
+        async () => {
+          step.reached = true;
+          if (step.hold) await step.hold.closed;
+          if (step.fail === "refused")
+            throw new MongoServerError({ message: "Fixture: refused", code: 121 });
+          if (step.fail === "unknown") throw new Error("Fixture: the write's outcome is unknown");
+          return write();
+        },
+        written,
+        options,
+      );
+    };
+    t.after(() => {
+      grants.startTable = original;
+    });
+    const create = (payload: object) => req("POST", "/tables", holder.token, payload);
+    // The first attempt's lease runs out (it is slow): another attempt may take its claim over.
+    const expire = (operationId: string) =>
+      db
+        .collection("tableLaunches")
+        .updateOne(
+          { _id: `${holder.user.id}:${operationId}` as any },
+          { $set: { lease: new Date(0) } },
+        );
+    const available = async () =>
+      data(await req("GET", `/grants?userId=${holder.user.id}`, gm.token)).filter(
+        (g: any) => g.state === "available",
+      ).length;
+
+    // The attempt that took over is refused while the first attempt's write of the same table
+    // is still under way: the grant is not given back, and the first attempt's table keeps it.
+    data(await grant(), 201);
+    const first: Step = { hold: gate() },
+      second: Step = { fail: "refused" };
+    steps.push(first, second);
+    const body = { module: "dice-chat", title: "接管一", operationId: randomUUID() };
+    const slow = create(body);
+    await waitUntil(() => !!first.reached, "the first attempt at its write");
+    await expire(body.operationId);
+    assert.equal((await create(body)).statusCode, 500);
+    first.hold!.open();
+    const made = await slow;
+    assert.equal(made.statusCode, 201, made.body);
+    assert.equal(await available(), 0, "the one grant stays with the table");
+    fails(await create({ module: "dice-chat", title: "白拿" }), 403, "TABLE_LAUNCH_FORBIDDEN");
+
+    // The first attempt is refused while the attempt that took over is still writing: the first
+    // is no longer the sole writer, so it does not give the grant back either.
+    data(await grant(), 201);
+    const firstAgain: Step = { hold: gate(), fail: "refused" },
+      secondAgain: Step = { hold: gate() };
+    steps.push(firstAgain, secondAgain);
+    const body2 = { module: "dice-chat", title: "接管二", operationId: randomUUID() };
+    const early = create(body2);
+    await waitUntil(() => !!firstAgain.reached, "the first attempt at its write");
+    await expire(body2.operationId);
+    const late = create(body2);
+    await waitUntil(() => !!secondAgain.reached, "the attempt that took over at its write");
+    firstAgain.hold!.open();
+    assert.equal((await early).statusCode, 500);
+    secondAgain.hold!.open();
+    assert.equal((await late).statusCode, 201);
+    assert.equal(await available(), 0);
+
+    // The grant service on its own, for callers that do not say who else may write: a retry
+    // refused by the database never gives back the grant an earlier attempt took for its table.
+    data(await grant(), 201);
+    const tableId = randomUUID();
+    const user = { ...holder.user, email: "takeover-holder@generic.test", role: "player" as const };
+    const noTable = async () => false;
+    await assert.rejects(
+      original.call(
+        grants,
+        user,
+        "dice-chat",
+        tableId,
+        async () => {
+          throw new Error("Fixture: unknown outcome");
+        },
+        noTable,
+      ),
+    );
+    await assert.rejects(
+      original.call(
+        grants,
+        user,
+        "dice-chat",
+        tableId,
+        async () => {
+          throw new MongoServerError({ message: "Fixture: refused", code: 121 });
+        },
+        noTable,
+      ),
+    );
+    assert.equal(await available(), 0, "the earlier attempt's grant stays taken");
+
+    // An unknown outcome on a private table: the retry must bring the same password.
+    data(await grant(), 201);
+    steps.push({ fail: "unknown" });
+    const secret = {
+      module: "dice-chat",
+      title: "私人",
+      password: "first-pw",
+      operationId: randomUUID(),
+    };
+    assert.equal((await create(secret)).statusCode, 500);
+    fails(await create({ ...secret, password: "other-pw" }), 409, "TABLE_OPERATION_CONFLICT");
+    const { password: _password, ...noPassword } = secret;
+    fails(await create(noPassword), 409, "TABLE_OPERATION_CONFLICT");
+    const kept = data(await create(secret), 201);
+    data(await req("POST", `/tables/${kept.id}/join`, gm.token, { password: "first-pw" }));
+    assert.equal(await available(), 0);
+  },
+);
+
+test(
+  "同编号的两份发言正文不同时冲突；获准但未公开的消息在重放时补发",
+  { timeout: 120000 },
+  async (t) => {
+    const { req, data, fails, account, db } = await serve(t, {
+      modules: [],
+      installed: [diceChat],
+    });
+    const gm = await account("copy-gm", "gm");
+    const player = await account("copy-player");
+    const created = data(
+      await req("POST", "/tables", gm.token, { module: "dice-chat", title: "副本发言" }),
+      201,
+    );
+    const at = "/tables/" + created.id;
+    data(await req("POST", at + "/join", player.token, {}));
+    data(await req("POST", at + "/start", gm.token));
+    const say = (payload: object) => req("POST", at + "/messages", player.token, payload);
+    const history = async () =>
+      data(await req("GET", at + "/messages?limit=100", gm.token)).items.map((m: any) => m.text);
+
+    // Two copies with other text, both past their first look: the one held before its admission
+    // is admitted only after the other was published, and is refused, not answered 200.
+    const operationId = randomUUID();
+    const held = driverStep(t, "updateOne", "genericTables", {
+      match: ([, update]) => !!update?.$push?._messages,
+    });
+    const second = say({ text: "乙", operationId });
+    await waitUntil(held.reached, "the second copy before its admission");
+    const firstCopy = data(await say({ text: "甲", operationId }), 201);
+    held.open();
+    const answer = await second;
+    held.restore();
+    fails(answer, 409, "TABLE_OPERATION_CONFLICT");
+    assert.deepEqual(
+      (await history()).filter((text: string) => text === "甲" || text === "乙"),
+      ["甲"],
+    );
+    assert.equal(firstCopy.text, "甲");
+
+    // Admitted while the chat's store fails: the post answers 201, the history lacks it until
+    // the store is back, and a replay then publishes it.
+    const proto = Collection.prototype as any;
+    const updateOne = proto.updateOne;
+    let failing = true;
+    proto.updateOne = function (this: Collection, ...args: any[]) {
+      if (failing && this.collectionName === "tableMessages")
+        return Promise.reject(new Error("Fixture: the chat's store is down"));
+      return updateOne.apply(this, args);
+    };
+    t.after(() => {
+      proto.updateOne = updateOne;
+    });
+    const pending = { text: "暂存", operationId: randomUUID() };
+    const posted = data(await say(pending), 201);
+    assert.ok(!(await history()).includes("暂存"));
+    assert.equal(data(await say(pending)).id, posted.id, "a replay while the store is down");
+    assert.ok(!(await history()).includes("暂存"));
+    failing = false;
+    assert.equal(data(await say(pending)).id, posted.id);
+    assert.ok((await history()).includes("暂存"), "the replay published it");
+    assert.equal(await db.collection("tableMessages").countDocuments({ text: "暂存" }), 1);
   },
 );

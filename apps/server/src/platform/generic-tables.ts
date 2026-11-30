@@ -67,6 +67,8 @@ export type AdmittedMessage = {
   text: string;
   operationId?: string;
   createdAt: Date;
+  /** The post that admitted it: copies of one post share the id, never this. Never returned. */
+  attempt: string;
 };
 
 /** What reads of a table leave out: the journals, and the start's snapshot. */
@@ -91,6 +93,8 @@ type TableLaunchDoc = {
   owner: string;
   lease: Date;
   expiresAt: Date;
+  /** The salted hash of the operation's password: a retry must bring the same one. */
+  passwordHash?: string;
 };
 
 /** A generic table as a module's hooks see it. */
@@ -385,8 +389,16 @@ export async function createGenericTables(
       view: Awaited<ReturnType<typeof views>>[number];
       created: boolean;
     } | null>,
+    claim: {
+      /** The password's hash as the operation's claim keeps it. */
+      passwordHash?: string;
+      /** Whether this attempt may give back a grant it took (see `grants.startTable`). */
+      soleWriter?: () => Promise<boolean>;
+    } = {},
   ) {
     const { operationId, password } = body;
+    const passwordHash =
+      claim.passwordHash ?? (password ? await hashPassword(password) : undefined);
     const now = new Date();
     const doc: GenericTableDoc = {
       _id: tableId,
@@ -398,7 +410,7 @@ export async function createGenericTables(
       hostIds: [user.id],
       participantIds: [],
       playedBy: [],
-      ...(password ? { passwordHash: await hashPassword(password) } : {}),
+      ...(passwordHash ? { passwordHash } : {}),
       createdBy: user.id,
       createdAt: now,
       updatedAt: now,
@@ -413,6 +425,7 @@ export async function createGenericTables(
         doc._id,
         () => col.insertOne(doc),
         async () => (await col.countDocuments({ _id: doc._id }, { limit: 1 })) > 0,
+        { soleWriter: claim.soleWriter },
       );
     } catch (error) {
       if (operationId && error instanceof MongoServerError && error.code === 11000) {
@@ -621,6 +634,13 @@ export async function createGenericTables(
       const claimId = `${user.id}:${operationId}`;
       const owner = randomUUID();
       const lease = () => new Date(Date.now() + claimLeaseMs);
+      const claimPassword = password ? await hashPassword(password) : undefined;
+      // The same request as a claim's: the same fields, and the same password (or none).
+      const sameRequest = async (held: TableLaunchDoc) =>
+        held.requestHash === requestHash &&
+        (held.passwordHash
+          ? !!password && (await verifyPassword(password, held.passwordHash))
+          : !password);
       for (let step = 0; step < claimWaitSteps; step++) {
         const prior = await replay();
         if (prior) return prior;
@@ -631,24 +651,29 @@ export async function createGenericTables(
           owner,
           lease: lease(),
           expiresAt: new Date(Date.now() + claimKeepMs),
+          ...(claimPassword ? { passwordHash: claimPassword } : {}),
         };
+        let tookOver = false;
         try {
           await launches.insertOne(claim);
         } catch (error) {
           if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
           // Another attempt has it: one still in flight (wait for its table), or one that left
-          // an unclear outcome (take it over, with its table id).
-          claim = await launches.findOneAndUpdate(
-            { _id: claimId, requestHash, lease: { $lte: new Date() } },
-            { $set: { owner, lease: lease() } },
-            { returnDocument: "after" },
-          );
+          // an unclear outcome (take it over, with its table id and password).
+          const held = await launches.findOne({ _id: claimId });
+          if (held && !(await sameRequest(held))) throw conflict();
+          claim =
+            held &&
+            (await launches.findOneAndUpdate(
+              { _id: claimId, owner: held.owner, lease: { $lte: new Date() } },
+              { $set: { owner, lease: lease() } },
+              { returnDocument: "after" },
+            ));
           if (!claim) {
-            const held = await launches.findOne({ _id: claimId });
-            if (held && held.requestHash !== requestHash) throw conflict();
             await new Promise((resolve) => setTimeout(resolve, claimWaitMs));
             continue;
           }
+          tookOver = true;
         }
         // An earlier attempt may have finished between the look above and the claim.
         let certain = false;
@@ -657,7 +682,17 @@ export async function createGenericTables(
           certain = true;
           if (finished) return finished;
           certain = false;
-          const result = await launch(claim.tableId);
+          const result = await launchTable(user, module, claim.tableId, body, requestHash, replay, {
+            passwordHash: claim.passwordHash,
+            // An attempt that took over may share the table with an earlier one still writing;
+            // the first attempt is the sole writer while nobody took its claim over, and keeps
+            // it so (a fresh lease) before a grant goes back.
+            soleWriter: tookOver
+              ? async () => false
+              : async () =>
+                  (await launches.updateOne({ _id: claimId, owner }, { $set: { lease: lease() } }))
+                    .matchedCount > 0,
+          });
           certain = true;
           return result;
         } catch (error) {
@@ -692,6 +727,18 @@ export async function createGenericTables(
     },
     /** Publishes the table's admitted messages (see `settleMessages`). */
     settleMessages,
+    /**
+     * `settleMessages` that never throws: a failure is logged and retried in the background (and
+     * the end, the next post or the next start publishes them in any case).
+     */
+    async settleMessagesSoon(tableId: string) {
+      const doc = await col.findOne({ _id: tableId }, { projection: { module: 1 } });
+      const handle = doc && handles.get(doc.module);
+      if (!handle) return;
+      await handle.retryCommitted(`publishing the chat messages of table ${tableId}`, () =>
+        settleMessages(tableId),
+      );
+    },
     /** An admitted message not yet published, by id. */
     async admittedMessage(tableId: string, id: string) {
       const doc = await col.findOne(
