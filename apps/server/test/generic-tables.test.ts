@@ -1576,6 +1576,26 @@ test(
     assert.deepEqual(record?.participantIds, [gm.user.id]);
     assert.equal(await available(), 0);
 
+    // A creation whose table is written, paused before its record is synced (at confirming its
+    // grant), while a player joins: the creation's late sync of version 0 does not replace the
+    // record of version 1.
+    data(await grant(), 201);
+    const confirming = driverStep(t, "updateOne", "hostGrants", {
+      match: ([, update]) =>
+        "pending" in (update?.$unset ?? {}) && !("usedTableId" in (update?.$unset ?? {})),
+    });
+    const pausedRequest = create({ module: "dice-chat", title: "迟到的同步" });
+    await waitUntil(confirming.reached, "the creation at confirming its grant");
+    const pausedId = (await db.collection("genericTables").findOne({ title: "迟到的同步" }))
+      ?._id as unknown as string;
+    data(await req("POST", `/tables/${pausedId}/join`, gm.token, {}));
+    confirming.open();
+    assert.equal((await pausedRequest).statusCode, 201);
+    confirming.restore();
+    const synced = await db.collection("tables").findOne({ _id: pausedId as any });
+    assert.deepEqual(synced?.participantIds, [gm.user.id]);
+    assert.equal(synced?.sourceVersion, 1);
+
     // The grant service on its own, for callers that do not say who else may write: a retry
     // refused by the database never gives back the grant an earlier attempt took for its table.
     data(await grant(), 201);

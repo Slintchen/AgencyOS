@@ -164,6 +164,7 @@ const projection = (t: GenericTableDoc): TableProjection => ({
   playedIds: t.playedBy,
   createdBy: t.createdBy,
   createdAt: t.createdAt,
+  version: t.version,
 });
 const hookView = (t: GenericTableDoc): GenericTable => ({
   id: t._id,
