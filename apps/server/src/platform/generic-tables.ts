@@ -997,11 +997,24 @@ export async function createGenericTables(
           let cleared = !fenced;
           if (fenced) {
             try {
-              // Confirm every sheet token is gone before removing the table entry; when the work
-              // did not finish cleanly (or a grant failed), revoke for good. If clearing fails,
-              // keep the entry so the next wait retries revoking the tokens first.
-              const ids = [...context.sheetIds];
-              await (completed && !context.uncertain
+              // First forbid the entry from adding more sheets (or rolls/messages), then read its
+              // full sheet list from the database so a parallel `extendWork` whose write landed
+              // before its reply reached this process is revoked too. Confirm every sheet token is
+              // gone before removing the table entry; on failure, keep the entry for retry.
+              await col.updateOne(
+                { _id: tableId, "_actions._id": entry._id },
+                { $set: { "_actions.$.revoked": true } },
+              );
+              const now = await col.findOne(
+                { _id: tableId, "_actions._id": entry._id },
+                { projection: { _actions: { $elemMatch: { _id: entry._id } } } },
+              );
+              const ids = [
+                ...new Set([...context.sheetIds, ...(now?._actions?.[0]?.sheetIds ?? [])]),
+              ];
+              const clean =
+                completed && !context.uncertain && ids.every((id) => context.granted.has(id));
+              await (clean
                 ? deps.fence.release(entry._id, ids)
                 : deps.fence.revoke(entry._id, ids));
               cleared = true;

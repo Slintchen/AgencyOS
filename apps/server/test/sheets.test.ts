@@ -412,6 +412,8 @@ type KitControl = {
   compute?: ReturnType<typeof hold>;
   /** Makes compute fail or return something else. */
   computeWith?: (values: Record<string, unknown>) => unknown;
+  /** Overrides `run` for a test-specific scenario. */
+  runWith?: (module: { sheets: ModuleSheets }, call: SheetActionCall) => Promise<void>;
   calls: SheetActionCall[];
   /** The module's `ctx.sheets`, once it started. */
   sheets?: ModuleSheets;
@@ -537,6 +539,7 @@ function kitModule(control: KitControl, version = "0.1.0", id = "kit") {
         held.enter();
         await held.released;
       }
+      if (control.runWith) return control.runWith(module, call);
       switch (call.action) {
         case "check": {
           const mode = call.params.mode as string;
@@ -2274,5 +2277,160 @@ test(
     const last = await serve(t, { installed: [kitModule({ calls: [] })] }, { dbName: s.dbName });
     const runners = await last.db.collection<any>("workRunners").find().toArray();
     assert.equal(runners.filter((r) => r.stoppedAt).length, 1, JSON.stringify(runners));
+  },
+);
+
+test(
+  "并行改卡失败或遗留未等分支时：先禁止新增目标再按数据库完整卡列表撤令牌，迟到写入越不过桌结束",
+  { timeout: 120000 },
+  async (t) => {
+    const control: KitControl = { calls: [] };
+    const s = await serve(t, { installed: [kitModule(control)] });
+    const { req, data, fails, db } = s;
+    const k = await kitTable(s);
+    const { host, owner, ownerSheet, playerSheet, table } = k;
+    const tables = db.collection<any>("genericTables");
+    const sheets = db.collection<any>("sheets");
+    data(await req("POST", k.t + "/start", host.token));
+    const before = await sheets.findOne({ _id: playerSheet.id });
+
+    /** Lets the matching `updateOne` on `genericTables` land in MongoDB, then holds its reply. */
+    const holdReply = (match: (args: any[]) => boolean) => {
+      const proto = Collection.prototype as any;
+      const original = proto.updateOne;
+      const landed = hold();
+      const reply = hold();
+      let taken = false;
+      proto.updateOne = async function (this: Collection, ...args: any[]) {
+        if (!taken && this.collectionName === "genericTables" && match(args)) {
+          taken = true;
+          const result = await original.apply(this, args);
+          landed.enter();
+          await reply.released;
+          return result;
+        }
+        return original.apply(this, args);
+      };
+      const restore = () => {
+        proto.updateOne = original;
+      };
+      t.after(() => {
+        reply.open();
+        restore();
+      });
+      return { landed, reply, restore };
+    };
+
+    // Case 1: Promise.all rejects while a sibling `extendWork` already wrote `playerSheet.id` into
+    // `_actions.$.sheetIds` in MongoDB, with its reply not yet returned to this process.
+    const ext = holdReply((args) => args[1]?.$addToSet?.["_actions.$.sheetIds"] === playerSheet.id);
+    let sibling!: Promise<unknown>;
+    control.runWith = async (module) => {
+      const failing = (async () => {
+        await ext.landed.reached;
+        throw new ApiError(409, "KIT_REFUSED", "并行分支失败。");
+      })();
+      sibling = module.sheets.update(playerSheet.id, { mark: 42 });
+      await Promise.all([failing, sibling]);
+    };
+    fails(
+      await req("POST", `/sheets/${ownerSheet.id}/actions/check`, owner.token, {
+        tableId: table.id,
+      }),
+      409,
+      "KIT_REFUSED",
+    );
+    control.runWith = undefined;
+    ext.restore();
+    // Cleanup read the full sheet list from DB, revoked `playerSheet` too, and removed `_actions`.
+    assert.deepEqual((await tables.findOne({ _id: table.id }))?._actions ?? [], []);
+    assert.equal(data(await req("POST", k.t + "/end", host.token)).status, "ended");
+    // Now the held reply returns: granting the token on `playerSheet` must be refused.
+    ext.reply.open();
+    await assert.rejects(sibling, { code: "TABLE_BUSY" });
+    const after1 = await sheets.findOne({ _id: playerSheet.id });
+    assert.equal(after1.version, before.version);
+    assert.equal(after1.values.mark, before.values.mark);
+    assert.deepEqual(after1.works ?? [], []);
+    assert.ok((after1.revokedWorks ?? []).length >= 1);
+
+    // Case 2: Promise.all rejects while a sibling update has not yet called `extendWork` (held in
+    // `compute`); even if `extendWork` arrives before `_actions` is pulled, `revoked: true` stops
+    // it from adding a new target or acquiring a token.
+    const second = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "并行第二桌" }),
+      201,
+    );
+    data(await req("POST", `/tables/${second.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    data(await req("POST", `/tables/${second.id}/start`, host.token));
+    const computeHold = (control.compute = hold());
+    const pullHold = holdWrite(
+      t,
+      "updateOne",
+      (args) => typeof args[1]?.$pull?._actions?._id === "string",
+    );
+    t.after(() => {
+      computeHold.open();
+      pullHold.open();
+    });
+    let lateSibling!: Promise<unknown>;
+    control.runWith = async (module) => {
+      const failing = (async () => {
+        await computeHold.reached;
+        throw new ApiError(409, "KIT_REFUSED", "另一分支先失败。");
+      })();
+      lateSibling = module.sheets.update(playerSheet.id, { mark: 99 });
+      await Promise.all([failing, lateSibling]);
+    };
+    const act2 = req("POST", `/sheets/${ownerSheet.id}/actions/check`, owner.token, {
+      tableId: second.id,
+    });
+    await pullHold.reached;
+    // `_actions` is still present on the table, but already marked `revoked: true`.
+    computeHold.open();
+    control.compute = undefined;
+    await assert.rejects(lateSibling, { code: "TABLE_BUSY" });
+    pullHold.open();
+    pullHold.restore();
+    fails(await act2, 409, "KIT_REFUSED");
+    control.runWith = undefined;
+    assert.equal(data(await req("POST", `/tables/${second.id}/end`, host.token)).status, "ended");
+    const after2 = await sheets.findOne({ _id: playerSheet.id });
+    assert.equal(after2.version, before.version);
+    assert.equal(after2.values.mark, before.values.mark);
+
+    // Case 3: even when the action returns normally, an unawaited `ctx.sheets.update` whose
+    // `extendWork` landed in DB before its reply arrived is revoked instead of only released.
+    const third = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "遗留分支桌" }),
+      201,
+    );
+    data(await req("POST", `/tables/${third.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    data(await req("POST", `/tables/${third.id}/start`, host.token));
+    const ext3 = holdReply(
+      (args) => args[1]?.$addToSet?.["_actions.$.sheetIds"] === playerSheet.id,
+    );
+    let stray!: Promise<unknown>;
+    control.runWith = async (module) => {
+      stray = module.sheets.update(playerSheet.id, { mark: 55 });
+      await ext3.landed.reached;
+      // Returns cleanly without awaiting `stray`.
+    };
+    assert.equal(
+      (
+        await req("POST", `/sheets/${ownerSheet.id}/actions/check`, owner.token, {
+          tableId: third.id,
+        })
+      ).statusCode,
+      201,
+    );
+    control.runWith = undefined;
+    ext3.restore();
+    assert.equal(data(await req("POST", `/tables/${third.id}/end`, host.token)).status, "ended");
+    ext3.reply.open();
+    await assert.rejects(stray, { code: "TABLE_BUSY" });
+    const after3 = await sheets.findOne({ _id: playerSheet.id });
+    assert.equal(after3.version, before.version);
+    assert.equal(after3.values.mark, before.values.mark);
   },
 );
