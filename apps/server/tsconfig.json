@@ -8,7 +8,10 @@
     "skipLibCheck": true,
     "outDir": "dist",
     "rootDir": "src",
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": {
+      "@agencyos/module-sdk": ["./src/sdk/index.ts"]
+    }
   },
   "include": ["src/**/*.ts"]
 }

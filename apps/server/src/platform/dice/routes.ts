@@ -46,8 +46,14 @@ export function registerDiceRoutes(app: FastifyInstance, dice: DiceService) {
       },
       req,
     );
-    // The table ended after the check above; the module refused the roll and nothing was recorded.
-    if (!roll) throw closed();
+    // The module refused the roll and nothing was recorded: the table ended after the check
+    // above, or the roller no longer plays or hosts there (a host grant moved the table).
+    if (!roll) {
+      const now = await dice.findTable(body.tableId, req.user);
+      if (!now || !(now.access.member || now.access.host))
+        throw new ApiError(404, "DICE_TABLE_NOT_FOUND", "没有找到你参与的这张桌。");
+      throw closed();
+    }
     return reply.code(201).send({ data: diceRollView(roll) });
   });
   app.get("/api/v1/dice/rolls/:id", async (req) => {

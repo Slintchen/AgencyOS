@@ -45,6 +45,14 @@ Browser clients need an allowed `WEB_ORIGIN` or same-origin proxy. Native client
 
 Never translate resources between modules. Cache keys must include account, server and module. Clear private caches on logout/account changes.
 
+**Modules you do not know** (contract 1.10.0, capability `modules.v1`). After sign-in, `GET /modules` lists the server's rules modules: `state` (`running`, `failed`, `refused` with a `reason`), `capabilities`, `tables` (`generic`, `kind`, `chat`, `spectators`, `openHosting`), `dice.freeRolls` and `entry` (`api`, `web`). Show TA and CoC7 with their own pages. Show any other running module whose `tables.generic` is true with generic table pages, which need no knowledge of its rules (capabilities `tables.generic-v1`, `tables.chat-v1`):
+
+- list tables with `GET /tables?module={id}` (and `status`), read one with `GET /tables/{id}`; offer "start a table" when `/auth/me` `canLaunch` contains the module (`POST /tables`, optional `password`);
+- join with `POST /tables/{id}/join` (`{password}` for a `private` table), leave with `/leave` while `status` is `recruiting`; a module may refuse a join with its own error code: show its message;
+- show host actions (`/start`, `/end`) only where `access.host` is true; observers (`access.viewer` without `host` or `member`) read but do not write;
+- the chat is `GET /tables/{id}/messages` (texts, the module's system messages and rolls in one list, oldest first, paged with `before`) and `POST /tables/{id}/messages`; the roll log is `GET /tables/{id}/rolls`; free rolls go through `POST /dice/rolls` with the table's id once it is `active`, when `dice.freeRolls` is true. Render a roll from its `terms` (faces, kept) and `total`; the platform never says what a roll means, and a client must not either;
+- join the table's channel (`table:join`) and merge `table:message` views by id (order by `createdAt`, then `id`); refetch a table, or the list, on `tables:changed`. Without a socket, poll.
+
 ## 4. Implement the lifecycles
 
 ```mermaid

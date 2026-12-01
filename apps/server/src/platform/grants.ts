@@ -37,6 +37,12 @@ export type GrantDoc = {
    * write; an unclear outcome keeps it pending.
    */
   pending?: true;
+  /**
+   * The attempt that took the pending grant last (a retry of the same table takes it over). Only
+   * that attempt may give it back, and only while it is pending: a give-back that arrives late,
+   * after another attempt took the grant over or the table was confirmed, matches nothing.
+   */
+  attempt?: string;
   /** A "host this table" grant: when the table, and everything the module moves with it, moved. */
   movedAt?: Date;
   /** Why the platform voided a grant (the move was refused); set with `revokedAt`. */
@@ -288,21 +294,24 @@ export async function createGrantService(
     );
   }
   /** Takes one unused "start one" grant for a table about to be written, marked pending. */
-  async function takeLaunchGrant(user: AuthUser, module: string, tableId: string) {
+  async function takeLaunchGrant(user: AuthUser, module: string, tableId: string, attempt: string) {
     const now = new Date();
     return grants.findOneAndUpdate(
       { userId: user.id, module, ...unused(now) },
-      { $set: { usedTableId: tableId, usedAt: now, pending: true } },
+      { $set: { usedTableId: tableId, usedAt: now, pending: true, attempt } },
       { sort: { createdAt: 1 }, returnDocument: "after" },
     );
   }
   async function confirmLaunchGrant(grantId: string, tableId: string) {
-    await grants.updateOne({ _id: grantId, usedTableId: tableId }, { $unset: { pending: "" } });
-  }
-  async function releaseLaunchGrant(grantId: string, tableId: string) {
     await grants.updateOne(
-      { _id: grantId, tableId: null, usedTableId: tableId },
-      { $unset: { usedTableId: "", usedAt: "", pending: "" } },
+      { _id: grantId, usedTableId: tableId },
+      { $unset: { pending: "", attempt: "" } },
+    );
+  }
+  async function releaseLaunchGrant(grantId: string, tableId: string, attempt: string) {
+    await grants.updateOne(
+      { _id: grantId, tableId: null, usedTableId: tableId, pending: true, attempt },
+      { $unset: { usedTableId: "", usedAt: "", pending: "", attempt: "" } },
     );
   }
 
@@ -333,7 +342,10 @@ export async function createGrantService(
      * certain: the database answered the write with a refusal (so it will never apply) and no
      * table with the id exists. When the outcome is unclear (a dropped connection, a timeout,
      * an unconfirmed write) the grant stays taken and pending for good, and is confirmed if the
-     * table turns up. A write that failed although the table exists counts as done.
+     * table turns up. A write that failed although the table exists counts as done. A retry that
+     * writes the same table id takes over the grant the earlier attempt took and never gives it
+     * back (the earlier write may still land); the earlier attempt then cannot give it back
+     * either (see `GrantDoc.attempt`).
      */
     async startTable(
       user: AuthUser,
@@ -343,7 +355,26 @@ export async function createGrantService(
       written: () => Promise<boolean>,
     ) {
       const needed = !(isPlatformGm(user) || openIn(module));
-      const grant = needed ? await takeLaunchGrant(user, module, tableId) : null;
+      const attempt = randomUUID();
+      // A grant an earlier attempt took for this very table, whose write had an unclear
+      // outcome: a retry writing the same table takes it over (in the grant record itself)
+      // instead of a second grant. (Table ids are made by the server, so only a retry can name
+      // one a grant is used on.)
+      const reused = needed
+        ? await grants.findOneAndUpdate(
+            {
+              userId: user.id,
+              module,
+              tableId: null,
+              usedTableId: tableId,
+              revokedAt: { $exists: false },
+            },
+            { $set: { attempt } },
+            { returnDocument: "after" },
+          )
+        : null;
+      const grant =
+        reused ?? (needed ? await takeLaunchGrant(user, module, tableId, attempt) : null);
       if (needed && !grant) return false;
       try {
         await write();
@@ -353,7 +384,11 @@ export async function createGrantService(
         if (!present) {
           const refused =
             error instanceof MongoServerError && !(error instanceof MongoWriteConcernError);
-          if (present === false && refused) await releaseLaunchGrant(grant._id, tableId);
+          // A grant an earlier attempt took is never given back here: that attempt's write of the
+          // same table may still land. One this attempt took goes back only while the grant record
+          // still names this attempt and is pending (see `attempt`).
+          if (present === false && refused && !reused)
+            await releaseLaunchGrant(grant._id, tableId, attempt);
           throw error;
         }
       }

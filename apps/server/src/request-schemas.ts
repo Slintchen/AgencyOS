@@ -3,6 +3,8 @@ import type { ZodType } from "zod";
 import { loginSchema, registerSchema } from "./platform/accounts.js";
 import { diceRequestSchemas } from "./platform/dice/index.js";
 import { grantRequestSchemas } from "./platform/grants.js";
+import { genericTableRequestSchemas } from "./platform/generic-tables.js";
+import { tableChatRequestSchemas } from "./platform/table-chat.js";
 import { bundledModules } from "./modules.js";
 import type { ModuleContract } from "./sdk/index.js";
 
@@ -11,6 +13,8 @@ const platformRequestSchemas: Record<string, ZodType> = {
   "POST /auth/login": loginSchema,
   ...diceRequestSchemas,
   ...grantRequestSchemas,
+  ...genericTableRequestSchemas,
+  ...tableChatRequestSchemas,
 };
 
 /** The platform's validators and those the given module contracts declare. */

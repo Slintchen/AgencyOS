@@ -754,6 +754,107 @@ const entries: RouteContract[] = [
     response: ref("DiceRoll"),
   },
   {
+    path: "/modules",
+    method: "get",
+    summary:
+      "本服务器的规则模块：运行中、启动失败或被拒绝加载（附原因），以及能力、桌流程、自由掷骰、多 GM 模式和客户端入口",
+    description:
+      "需要登录。按注册表顺序列出内置模块和部署者安装的模块（AGENCY_MODULES），再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
+    response: ref("ModuleList"),
+  },
+  {
+    path: "/tables",
+    method: "get",
+    summary: "通用桌列表：使用平台桌流程、正在运行的规则模块的桌，新的在前，最多 200 张",
+    description:
+      "所有已登录用户都能读取（私人桌标为 private）。access 是调用者与这张桌的关系：host 主持；member 正在参加；played 参加过（含已退出）；secrets 能看秘密（主持人和从未在这张桌当过玩家的平台 GM）；viewer 能读这张桌的记录（主持人、玩家和旁观的平台 GM）。需要能力 tables.generic-v1。",
+    parameters: [
+      { name: "module", in: "query", schema: { type: "string" } },
+      {
+        name: "status",
+        in: "query",
+        schema: { type: "string", enum: ["recruiting", "active", "ended"] },
+      },
+    ],
+    response: arr(ref("Table")),
+  },
+  {
+    path: "/tables",
+    method: "post",
+    summary:
+      "发起一张通用桌：平台 GM、持有该模块“发起一张”授权的人，或多 GM 模式开启且模块支持时的所有人；可设密码作为私人桌",
+    description:
+      "module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
+    response: ref("Table"),
+    status: ["201", "200"],
+  },
+  {
+    path: "/tables/{id}",
+    method: "get",
+    summary: "读取一张通用桌；所有已登录用户都能读取",
+    response: ref("Table"),
+  },
+  {
+    path: "/tables/{id}/join",
+    method: "post",
+    summary: "招募中报名为玩家；私人桌需要密码，模块可以拒绝；主持人不能报名自己的桌",
+    description:
+      "请求体为 {} 或 {password}。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
+    response: ref("Table"),
+  },
+  {
+    path: "/tables/{id}/leave",
+    method: "post",
+    summary: "招募中退出；没有报名时原样返回，开始后不能退出（409 TABLE_STATUS）",
+    response: ref("Table"),
+  },
+  {
+    path: "/tables/{id}/start",
+    method: "post",
+    summary: "主持人开始招募中的桌（403 TABLE_HOST_REQUIRED，409 TABLE_STATUS）",
+    response: ref("Table"),
+  },
+  {
+    path: "/tables/{id}/end",
+    method: "post",
+    summary: "主持人结束招募中或进行中的桌；已经接受的自由掷骰先记入记录",
+    response: ref("Table"),
+  },
+  {
+    path: "/tables/{id}/messages",
+    method: "get",
+    summary:
+      "桌内聊天：文字、系统消息和本桌的掷骰按时间合在一起，旧的在前，按掷骰的可见性过滤；主持人、玩家和旁观的平台 GM 可读",
+    description:
+      "只用于通用桌（使用平台通用桌流程的规则模块的桌）；其他模块的桌返回 404 TABLE_CHAT_UNSUPPORTED。掷骰的可见性：table 能读这张桌记录的人；hosts 能看秘密的人（主持人和从未在本桌当过玩家的平台 GM）；private 只有掷骰者本人；本人总能看到自己的掷骰。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。按 createdAt、再按 id 排序。需要能力 tables.chat-v1。",
+    parameters: [
+      { name: "before", in: "query", schema: { type: "string", format: "uuid" } },
+      { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
+    ],
+    response: obj({ items: arr(ref("TableMessage")), more: bool }, ["items", "more"]),
+  },
+  {
+    path: "/tables/{id}/messages",
+    method: "post",
+    summary: "主持人或玩家在桌上发言（桌结束前）；operationId 可选，重放返回原消息",
+    description:
+      "消息在桌上被接受：同一次写入要求桌未结束、发言人仍是主持人或玩家，之后才进入聊天并推送；被结束、退出或换主持人赶上的发言返回 409 TABLE_ENDED 或 403 TABLE_CHAT_FORBIDDEN，不会被读到。结束会先公开已接受的发言，结束后不会再出现玩家的新消息。同一 operationId 的副本返回第一份的消息，桌结束后仍能读这张桌的人也可以重放。",
+    response: ref("TableMessage"),
+    status: ["201", "200"],
+  },
+  {
+    path: "/tables/{id}/rolls",
+    method: "get",
+    summary: "本桌掷骰记录，旧的在前，可见性规则与桌内聊天和 GET /dice/rolls/{id} 相同",
+    description:
+      "只用于通用桌。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。需要能力 tables.chat-v1。",
+    parameters: [
+      { name: "before", in: "query", schema: { type: "string", format: "uuid" } },
+      { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
+    ],
+    response: obj({ items: arr(ref("DiceRoll")), more: bool }, ["items", "more"]),
+  },
+  {
     path: "/auth/logout",
     method: "post",
     summary: "撤销当前会话并断开实时连接",

@@ -17,6 +17,7 @@ export const releasePaths = [
   "docs",
   "examples",
   "knowledge-base",
+  "packages",
   "scripts",
   "sources",
 ];

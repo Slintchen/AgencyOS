@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import { MongoServerError, type Db } from "mongodb";
 import { isPlatformGm, type AuthUser } from "./accounts.js";
 
 // A table is any activity a rules module runs with a host, participants, a start and an end:
@@ -25,9 +25,17 @@ export type TableProjection = {
   playedIds?: string[];
   createdBy: string;
   createdAt: Date;
+  /**
+   * The module's version of the table, if it keeps one that grows with every change. A sync
+   * carrying an older version than the record's last one is ignored, so a view that arrives late
+   * never replaces a newer one.
+   */
+  version?: number;
 };
-export type TableDoc = Omit<TableProjection, "id" | "playedIds"> & {
+export type TableDoc = Omit<TableProjection, "id" | "playedIds" | "version"> & {
   _id: string;
+  /** The version of the module's view the record was last synced from, when it has versions. */
+  sourceVersion?: number;
   /** Everyone who has played here, including those who left. Never shrinks. */
   participantHistory: string[];
   updatedAt: Date;
@@ -98,47 +106,76 @@ export async function createTableService(
   const running = (id: string) => ((options.ready?.(id) ?? true) ? modules.get(id) : undefined);
 
   // A table's status only moves forward (recruiting, active, settling, ended), so a sync that
-  // carries an older view, written after a newer one, never brings an ended table back. The
-  // record is a projection for listing and history; decisions read the module's documents.
-  async function sync(t: TableProjection) {
+  // carries an older view, written after a newer one, never brings an ended table back. A view
+  // with a version sets the table's current state (title, hosts, players, status) only over a
+  // record from the same version or an older one; a later record keeps its state. Everyone a
+  // view lists as having played is added to the history whatever its version: the history only
+  // grows, and a late view may be the only one that saw someone. Both are decided in one write
+  // matched by id, so concurrent syncs, a record's first ones included, cannot undo each other.
+  // The record is a projection for listing and history; decisions read the module's documents.
+  async function sync(t: TableProjection): Promise<TableDoc> {
     const literal = (value: unknown) => ({ $literal: value });
-    const record = await tables.findOneAndUpdate(
-      { _id: t.id },
-      [
-        {
-          $set: {
-            module: literal(t.module),
-            kind: literal(t.kind),
-            title: literal(t.title),
-            status: {
-              $cond: [
-                {
-                  $gte: [
-                    tableStatuses.indexOf(t.status),
-                    { $indexOfArray: [literal(tableStatuses), "$status"] },
-                  ],
-                },
-                literal(t.status),
-                "$status",
-              ],
-            },
-            hostIds: literal(t.hostIds),
-            participantIds: literal(t.participantIds),
-            participantHistory: {
-              $setUnion: [
-                { $ifNull: ["$participantHistory", []] },
-                literal([...new Set([...t.participantIds, ...(t.playedIds ?? [])])]),
-              ],
-            },
-            createdBy: { $ifNull: ["$createdBy", literal(t.createdBy)] },
-            createdAt: { $ifNull: ["$createdAt", literal(t.createdAt)] },
-            updatedAt: "$$NOW",
+    const versioned = t.version !== undefined;
+    // Whether this view may set the current state: no version to compare, a record without one
+    // (or no record yet), or a record from this version or an older one.
+    const current = versioned
+      ? {
+          $or: [
+            { $eq: [{ $type: "$sourceVersion" }, "missing"] },
+            { $lte: ["$sourceVersion", literal(t.version)] },
+          ],
+        }
+      : true;
+    const state = (field: string, value: unknown) => ({
+      $cond: [current, literal(value), "$" + field],
+    });
+    const update = [
+      {
+        $set: {
+          module: state("module", t.module),
+          kind: state("kind", t.kind),
+          title: state("title", t.title),
+          status: {
+            $cond: [
+              {
+                $and: [
+                  current,
+                  {
+                    $gte: [
+                      tableStatuses.indexOf(t.status),
+                      { $indexOfArray: [literal(tableStatuses), "$status"] },
+                    ],
+                  },
+                ],
+              },
+              literal(t.status),
+              "$status",
+            ],
           },
+          hostIds: state("hostIds", t.hostIds),
+          participantIds: state("participantIds", t.participantIds),
+          participantHistory: {
+            $setUnion: [
+              { $ifNull: ["$participantHistory", []] },
+              literal([...new Set([...t.participantIds, ...(t.playedIds ?? [])])]),
+            ],
+          },
+          createdBy: { $ifNull: ["$createdBy", literal(t.createdBy)] },
+          createdAt: { $ifNull: ["$createdAt", literal(t.createdAt)] },
+          ...(versioned ? { sourceVersion: state("sourceVersion", t.version) } : {}),
+          updatedAt: "$$NOW",
         },
-      ],
-      { upsert: true, returnDocument: "after" },
-    );
-    return record!;
+      },
+    ];
+    const write = () =>
+      tables.findOneAndUpdate({ _id: t.id }, update, { upsert: true, returnDocument: "after" });
+    try {
+      return (await write())!;
+    } catch (error) {
+      // Two first syncs inserting at once: the one that lost updates the record the other made.
+      if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
+      return (await write())!;
+    }
   }
   /** The record for a table, created from the module's document when it has none yet. */
   async function get(tableId: string) {
@@ -197,6 +234,8 @@ export async function createTableService(
     if (!record || !table) return null;
     return {
       module: record.module,
+      /** The module's current view of the table. */
+      table,
       of: (user: AuthUser) => accessFor(user, table, record.participantHistory),
     };
   }

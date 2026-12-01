@@ -16,6 +16,7 @@
 | `WEB_ORIGIN` | `http://localhost:5173,http://127.0.0.1:5173`，逗号分隔 |
 | `SESSION_TTL_DAYS` | `7` |
 | `OPEN_HOSTING` | 默认关闭；`true` 开启多 GM 模式，见“身份与主持授权” |
+| `AGENCY_MODULES` | 空。要额外安装的规则模块，逗号分隔的入口文件（相对平台根目录）或包名，见“规则模块与通用桌” |
 
 ```powershell
 npm run dev
@@ -159,6 +160,47 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 **多 GM 模式**（可选，默认关闭，部署时设 `OPEN_HOSTING=true` 开启）：所有已登录用户都可以在支持该模式的规则模块里发起新桌，并且只能管理自己发起的桌；是否支持由模块声明，CoC7 支持，三角机构不支持（仍然只有平台 GM 和被授权者能发布任务）。这种模式下 `canLaunch` 对每个人都包含 `coc7`，不需要也不消耗授权。
 
+## 规则模块与通用桌
+
+能力 `modules.v1`、`tables.generic-v1`、`tables.chat-v1`（契约 1.10.0）。
+
+**模块列表。**`GET /modules`（需要登录）返回 `{sdk, modules}`：本服务器的模块 SDK 版本，以及按注册表顺序列出的内置模块和部署者安装的模块，最后是被拒绝加载的安装模块。每项含 `id`、`name`、`version`、`sdk`、`bundled`、`state`（`running`、`failed` 启动失败、`refused` 拒绝加载）、`reason`（`{code,message}`：`MODULE_START_FAILED`、`MODULE_LOAD_FAILED`、`MODULE_INVALID`、`MODULE_SDK_UNSUPPORTED`、`MODULE_CONFLICT`）、`capabilities`、`tables`（`generic` 是否使用平台通用桌流程，`kind` 桌的叫法，`chat` 是否有平台聊天与掷骰记录，`spectators` 平台 GM 能否旁观推送频道，`openHosting.supported`／`enabled`）、`dice.freeRolls`、`offline`、`entry`（`api` 模块自己的路由前缀，`web` 官方 Web 里模块自己的页面）。客户端遇到不认识、`tables.generic` 为 true 的模块，用通用桌界面进入。列表不公开（登录后才能读）：它包含部署状态（哪些模块失败、为何被拒、是否开启多 GM 模式），登录前用不到；登录前的能力协商仍用公开的 `GET /protocol`。
+
+**安装模块。**部署者在 `AGENCY_MODULES` 里写要额外装入的模块，例如 `AGENCY_MODULES=./examples/modules/dice-chat/index.ts`：逗号分隔，相对路径按平台根目录（`.env` 所在目录）解析，也可以写已安装的包名。服务端启动时导入每一项的默认导出（清单）。导入失败、清单无效、需要本服务器不能运行的 SDK 版本、与平台或其他模块的 id、路由前缀、能力、契约冲突的模块不会加载，服务端照常启动，`GET /modules` 标出原因，详细错误写入服务端日志。安装的模块的能力必须以模块 id 命名（`{id}` 或 `{id}.…`）。**进程内模块与平台权限相同**：它运行在服务端进程中，能做平台能做的一切，平台不对它做沙箱隔离。只安装你信任的模块。
+
+**通用桌**（模块在清单中声明 `tables.generic`）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/tables` | 运行中的通用桌模块的桌，新的在前，最多 200 张；`module`、`status`（`recruiting`、`active`、`ended`）可筛选；所有登录用户可读 |
+| POST | `/tables` | `{module,title,summary?,password?,operationId?}`，返回 `201`；同一发起者重放同一 `operationId` 返回原桌（`200`），同时到达的副本等第一份完成后返回同一张桌，内容或密码不同返回 `409 TABLE_OPERATION_CONFLICT` |
+| GET | `/tables/:id` | 读取一张通用桌 |
+| POST | `/tables/:id/join` | `{}` 或 `{password}`，招募中报名 |
+| POST | `/tables/:id/leave` | 招募中退出 |
+| POST | `/tables/:id/start` | 主持人开始 |
+| POST | `/tables/:id/end` | 主持人结束（招募中或进行中） |
+
+桌视图为 `{id,module,kind,title,summary,status,private,hosts,players,createdBy,createdAt,startedAt,endedAt,version,access}`，`hosts`／`players` 为 `{id,displayName}`，`access` 是调用者与这张桌的关系：`host`、`member`、`played`（参加过，含已退出）、`secrets`（能看秘密：主持人和从未在这张桌当过玩家的平台 GM）、`viewer`（能读聊天和掷骰记录：主持人、玩家和旁观的平台 GM）。密码只存哈希，从不返回。
+
+- 发起：平台 GM、持有该模块“发起一张”授权的人（用掉授权），或多 GM 模式开启且模块支持时的所有人；否则 `403 TABLE_LAUNCH_FORBIDDEN`。`module` 不是运行中的通用桌模块时 `400 TABLE_MODULE` 或 `503 TABLE_UNAVAILABLE`。发起者是这张桌的主持人；“主持这张桌”的授权可以把桌交给从未在桌上当过玩家的人，与其他模块的桌相同。
+- 报名：只在招募中（`409 TABLE_NOT_RECRUITING`），主持人不能报名（`409 TABLE_HOST_CANNOT_JOIN`），私人桌需要密码（`403 TABLE_PASSWORD`），已报名时原样返回。模块可以拒绝报名（错误码由模块定义）：平台只在桌与模块看到的一样时写入报名，否则让模块按新的桌重新判断，所以座位上限之类的判断不会被同时报名的人越过。平台 GM 也可以报名当玩家，此后在这张桌上看不到秘密。退出只在招募中（`409 TABLE_STATUS`）。
+- 开始与结束只有主持人能做（`403 TABLE_HOST_REQUIRED`，状态不对 `409 TABLE_STATUS`）。结束前，已经接受的自由掷骰先记入记录。模块可以在开始和结束后做出反应（例如发系统消息）：同一张桌的钩子依次执行、各一次，开始的钩子总在结束的之前；失败只记日志。
+- 自由掷骰只在桌进行中、且掷骰者仍是这张桌的主持人或玩家时被接受（同一次写入核对）；检查之后被换下的原主持人得到 `404 DICE_TABLE_NOT_FOUND`。
+
+**桌内聊天与掷骰记录**（只在通用桌；三角机构、CoC7 等自带桌流程的模块用各自的聊天，它们的桌返回 `404 TABLE_CHAT_UNSUPPORTED`）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/tables/:id/messages?before=&limit=` | 文字、系统消息和本桌掷骰按时间合在一起，返回 `{items,more}`，旧的在前；`before` 为上一页最早一条的 id，`limit` 1–100（默认 50） |
+| POST | `/tables/:id/messages` | `{text,operationId?}`，主持人和玩家在桌结束前发言（`403 TABLE_CHAT_FORBIDDEN`，`409 TABLE_ENDED`），返回 `201`；重放同一 `operationId` 返回原消息（桌结束后仍能读这张桌的人也可以重放）。消息在桌上被接受：同一次写入要求桌未结束、发言人仍是主持人或玩家，被结束、退出或换主持人赶上的发言照样报错、不会被读到或推送；结束前已接受的发言先进入聊天，桌结束后不会再出现玩家的新消息 |
+| GET | `/tables/:id/rolls?before=&limit=` | 本桌掷骰记录 `{items,more}`，旧的在前 |
+
+消息为 `{id,tableId,kind,authorId,authorName,text,roll,createdAt}`：`kind` 为 `text`、`system`（规则模块发的，`authorId` 为 null）或 `roll`（`roll` 为掷骰记录，`authorId` 是掷骰者）。按 `createdAt`、再按 `id` 排序。只有主持人、玩家和旁观的平台 GM 能读（`403 TABLE_READ_FORBIDDEN`）；退出的玩家不能再读，退出的平台 GM 按旁观者读。掷骰按可见性过滤，聊天、掷骰记录、`GET /dice/rolls/:id` 和推送一致：`table` 能读这张桌记录的人，`hosts` 能看秘密的人，`private` 只有掷骰者；本人总能看到自己的掷骰。
+
+推送：加入这张桌的频道（`table:join`）后，新的消息和掷骰以 `table:message`（与列表中的条目相同的视图）发给有权读取的人：文字、系统消息和 `table` 掷骰发给整个频道，`hosts` 掷骰发给能看秘密的人和掷骰者，`private` 掷骰只发给掷骰者。通用桌发起、报名、退出、开始、结束或换主持人时，所有连接收到 `tables:changed {tableId,module}`（不含内容，请重新读取）。重连后重新读取最新一页并按 id 合并；掷骰的调整条目在下次读取时出现。
+
+示例模块 [`examples/modules/dice-chat`](../../examples/modules/dice-chat/README.zh-CN.md)（MIT）只用这些平台功能：没有自己的规则、路由和页面。
+
 ## 角色卡
 
 注册创建唯一玩家档案；`ownerId` 数据库唯一索引保证一人一张。重试读取可补齐注册中断时的空卡。GM 不自动创建玩家卡。
@@ -273,7 +315,7 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（公开任务视图，省略混沌池总额和结束快照），以及只发给本人的 `notification:created(Notification)`（见[新消息通知](#新消息通知)）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。
 
-按桌推送（契约 1.9.0，能力 `tables.push-v1`）：任何规则模块的桌都可用 `table:join({tableId},ack)`／`table:leave({tableId})` 加入或离开推送频道。接纳该桌的主持人、玩家，以及模块允许时的旁观者（既不主持也不参加的平台 GM；CoC7 允许，三角机构不允许）；错误码 `INVALID_TABLE`、`SESSION_EXPIRED`、`TABLE_NOT_FOUND`、`TABLE_UNAVAILABLE`、`TABLE_FORBIDDEN`、`TABLE_JOIN_SUPERSEDED`（加入核对完成前同一连接又对这张桌发出加入或离开，以后者为准）。模块推送时为每个事件指定受众：全桌、能读秘密的人（主持人和从未在本桌当过玩家的平台 GM；当过玩家的人，包括已退出的平台 GM，永远收不到），或指定账号。受众在发送时按当前权限判断，已不在桌上的连接会被移出频道。三角机构暂不使用桌频道，任务房间的 `room:join` 与上述事件不变。
+按桌推送（契约 1.9.0，能力 `tables.push-v1`）：任何规则模块的桌（包括通用桌）都可用 `table:join({tableId},ack)`／`table:leave({tableId})` 加入或离开推送频道。接纳该桌的主持人、玩家，以及模块允许时的旁观者（既不主持也不参加的平台 GM；CoC7 允许，通用桌模块默认允许，三角机构不允许）；错误码 `INVALID_TABLE`、`SESSION_EXPIRED`、`TABLE_NOT_FOUND`、`TABLE_UNAVAILABLE`、`TABLE_FORBIDDEN`、`TABLE_JOIN_SUPERSEDED`（加入核对完成前同一连接又对这张桌发出加入或离开，以后者为准）。模块推送时为每个事件指定受众：全桌、能读秘密的人（主持人和从未在本桌当过玩家的平台 GM；当过玩家的人，包括已退出的平台 GM，永远收不到），或指定账号。受众在发送时按当前权限判断，已不在桌上的连接会被移出频道。三角机构暂不使用桌频道，任务房间的 `room:join` 与上述事件不变。
 
 ## 工作台聚合
 

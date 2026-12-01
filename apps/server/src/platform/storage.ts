@@ -20,6 +20,9 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "announcements",
   "announcementReceipts",
   "agencyQuotes",
+  "genericTables",
+  "tableLaunches",
+  "tableMessages",
 ]);
 
 const legacyName = /^[A-Za-z][A-Za-z0-9]*(?:\.(?:files|chunks))?$/;

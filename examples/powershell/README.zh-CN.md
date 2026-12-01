@@ -22,6 +22,8 @@ try {
 
 `workflow.ps1` 会真实执行两套规则的玩家／GM 流程，包括自定义武器、审卡、掷骰、私聊、导出，**会创建数据**。推荐运行 `npm run verify:independent-client`，自动准备随机命名的隔离数据库、服务和临时账号，结束后仅删除本次测试库，不访问线上服务器。手动连接自备隔离服务时，设置 `AGENCY_API_BASE`、`AGENCY_GM_EMAIL`、`AGENCY_GM_PASSWORD`、`AGENCY_PLAYER_EMAIL`、`AGENCY_PLAYER_PASSWORD`；玩家邮箱必须尚未注册。不要把凭据放进参数或提交仓库。
 
+工作流还会玩一个它没有任何专门代码的规则模块：`GET /modules` 列出运行中、使用平台通用桌流程的模块时（验证脚本会安装 [`examples/modules/dice-chat`](../modules/dice-chat/README.zh-CN.md)），只通过 `/tables` 和 `/dice/rolls` 发起一张私人桌、用密码报名、开始、聊天、以两种可见性自由掷骰并在聊天和掷骰记录中核对、最后结束。`AGENCY_GENERIC_MODULE` 指定必须存在的模块；不设置时使用任意一个这样的模块，没有就跳过这一段。
+
 流程不导入 `apps/web` 或 JS 示例。Node 只负责测试夹具的服务启动和服务端创建 GM；登录、建卡、报名、聊天、掷骰、结束等业务全由 PowerShell 经 HTTP 完成。消息通过接收方读取并检查，文本与 JSON 导出也实际验证。单独使用 `AgencyClient.ps1` 不需要 Node。
 
 原创示例遵循 [MIT 许可](../LICENSE)，不适用仓库的 AGPL；使用公开协议并不要求采用本示例代码。

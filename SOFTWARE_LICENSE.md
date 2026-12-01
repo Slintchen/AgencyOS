@@ -12,6 +12,8 @@ Copyright (c) 2026 triangle-agency-platform contributors.
 
 `examples/` 中的示例客户端采用 **MIT License**，见 [examples/LICENSE](examples/LICENSE)，不适用 AGPL 及其附加条款。仅通过公开 API 通信的独立客户端不因此受 AGPL 约束。
 
+`examples/modules/` 中的示例规则模块同样采用 MIT。`packages/module-sdk/` 中把包名 `@agencyos/module-sdk` 转到服务端 SDK 的几个文件采用 MIT，见其 [LICENSE](packages/module-sdk/LICENSE)；它们转到的 `apps/server/src/sdk/` 仍是服务端代码，按上文授权，直到 SDK 单独发布（改造计划阶段 5）。
+
 ### 附加条款（AGPL 第 7 条）
 
 全文见 [AGPL-ADDITIONAL-TERMS.txt](apps/web/public/licenses/AGPL-ADDITIONAL-TERMS.txt)，以英文为准：

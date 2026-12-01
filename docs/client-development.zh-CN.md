@@ -45,6 +45,14 @@ const me = await client.request('/auth/me');
 
 不要跨模块转换资源。缓存键应包含服务端、账号和模块；退出或换账号时清除私有缓存。
 
+**不认识的模块**（契约 1.10.0，能力 `modules.v1`）。登录后 `GET /modules` 列出服务端的规则模块：`state`（`running`、`failed`、`refused`，后两者附 `reason`）、`capabilities`、`tables`（`generic`、`kind`、`chat`、`spectators`、`openHosting`）、`dice.freeRolls` 和 `entry`（`api`、`web`）。三角机构和 CoC7 用各自的页面；其他运行中、`tables.generic` 为 true 的模块用通用桌页面，不需要知道它的规则（能力 `tables.generic-v1`、`tables.chat-v1`）：
+
+- 用 `GET /tables?module={id}`（可加 `status`）列桌，`GET /tables/{id}` 读一张；`/auth/me` 的 `canLaunch` 包含该模块时显示“发起新桌”（`POST /tables`，可设 `password`）；
+- `status` 为 `recruiting` 时用 `POST /tables/{id}/join` 报名（`private` 的桌提交 `{password}`），`/leave` 退出；模块可以用自己的错误码拒绝报名，显示其 message 即可；
+- 只在 `access.host` 为 true 时显示主持动作（`/start`、`/end`）；旁观者（`access.viewer` 但既不是 `host` 也不是 `member`）只读；
+- 聊天是 `GET /tables/{id}/messages`（文字、模块的系统消息和掷骰合在一个列表里，旧的在前，用 `before` 翻页）和 `POST /tables/{id}/messages`；掷骰记录是 `GET /tables/{id}/rolls`；`dice.freeRolls` 为 true 时，桌 `active` 后用 `POST /dice/rolls` 带桌 id 自由掷骰。按 `terms`（骰面、是否计入）和 `total` 显示掷骰；平台从不解释掷骰的含义，客户端也不要解释；
+- 加入桌的推送频道（`table:join`），按 id 合并 `table:message` 视图（按 `createdAt`、再按 `id` 排序）；收到 `tables:changed` 后重新读取那张桌或列表。不连 Socket 时轮询。
+
 ## 4. 完成业务流程
 
 ```mermaid

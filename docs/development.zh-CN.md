@@ -49,6 +49,7 @@ npm run db:status
 | `WEB_ORIGIN` | 逗号分隔的浏览器来源白名单，默认值见 `.env.example` |
 | `SESSION_TTL_DAYS` | 7；服务端只存令牌哈希 |
 | `OPEN_HOSTING` | 默认关闭。设为 `true` 开启多 GM 模式：所有已登录用户都可以在支持该模式的规则模块（CoC7，三角机构不支持）发起新桌，只能管理自己发起的桌 |
+| `AGENCY_MODULES` | 空。内置模块之外要安装的规则模块：逗号分隔的入口文件（相对仓库根目录）或包名，例如 `./examples/modules/dice-chat/index.ts`。无法加载或与本服务器不兼容的模块不会加载，`GET /api/v1/modules` 标出原因。模块在服务端进程内运行、权限与平台相同：只安装你信任的模块 |
 | `API_TARGET` | 可选Vite代理目标，否则由 `PORT` 推导 |
 | `TEST_MONGODB_URI` | 可选的独立测试数据库实例 |
 | `COC7_NETEASE_API_URL` | 可选可信音乐服务基址，不允许由玩家提交任意地址 |
