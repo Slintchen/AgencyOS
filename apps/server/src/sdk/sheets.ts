@@ -209,9 +209,13 @@ export type SheetDeclaration<Instance = unknown> = {
   ): Record<string, unknown> | Promise<Record<string, unknown>>;
   /**
    * Runs an action: decides what to roll (`call.roll`) and what it means (`call.say`), and may
-   * change the sheet (`ctx.sheets.update`). Throw an ApiError to refuse. The table's end, the
+   * change sheets (`ctx.sheets.update`). Throw an ApiError to refuse. The table's end, the
    * player's leave and a hand-over wait for an action that has started, however long it takes
-   * (until a stop), so keep it short. Required when a kind declares actions.
+   * (until a stop), so keep it short. These three writes are fenced: if the action's server is
+   * taken for stopped and its work taken over meanwhile, they are refused (`409 TABLE_BUSY`) and
+   * nothing lands after the table moved on. Writes a module makes otherwise (its own collections,
+   * `ctx.chat.system`, its own dice handle) are not; inside an action use the three above.
+   * Required when a kind declares actions.
    */
   run?(instance: Instance, call: SheetActionCall): Promise<void>;
 };

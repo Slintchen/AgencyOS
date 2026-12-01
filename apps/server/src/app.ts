@@ -561,6 +561,12 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     // The chat is made just below; nothing is admitted before the server serves.
     publish: (message) => late.chat!.publish(message),
     seat: (user, module, sheetId) => late.sheets!.seat(user, module, sheetId),
+    // The sheets are made below; no work is admitted before the server serves.
+    fence: {
+      grant: (workId, sheetId) => late.sheets!.fence.grant(workId, sheetId),
+      revoke: (workId, sheetIds) => late.sheets!.fence.revoke(workId, sheetIds),
+      release: (workId, sheetIds) => late.sheets!.fence.release(workId, sheetIds),
+    },
     log: (err, message) => app.log.error({ err }, message),
   });
   opened.generic = generic;
@@ -595,7 +601,6 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     generic,
     accounts,
     dice: (module) => genericDice.get(module.id),
-    say: (module, tableId, text) => tableChat.system(module, tableId, text),
     // A notice, not the sheet: each reader sees other fields. To the owner's own connections, and
     // to everyone in the channels of the tables the sheet is at.
     changed: (sheet, tableIds) => {

@@ -498,6 +498,12 @@ function kitModule(control: KitControl, version = "0.1.0", id = "kit") {
           { id: "both", label: "谁都行", run: "both" },
           { id: "attack", label: "攻击", list: "gear" },
           { id: "spend", label: "花费" },
+          // Changes another sheet through ctx.sheets (`target`: its id).
+          {
+            id: "poke",
+            label: "戳",
+            params: [{ id: "target", type: "text", label: "目标", maxLength: 40 }],
+          },
           { id: "refuse", label: "拒绝" },
           { id: "crash", label: "出错" },
         ],
@@ -564,6 +570,9 @@ function kitModule(control: KitControl, version = "0.1.0", id = "kit") {
           );
           return;
         }
+        case "poke":
+          await module.sheets.update(call.params.target as string, { mark: 1 });
+          return;
         case "refuse":
           throw new ApiError(409, "KIT_REFUSED", "不行。");
         case "crash":
@@ -1538,7 +1547,7 @@ test("样例模块：卡、入座、掷骰动作和用掉物品，全部只经�
  */
 function holdWrite(
   t: test.TestContext,
-  method: "updateOne" | "findOneAndUpdate",
+  method: "updateOne" | "findOneAndUpdate" | "findOne",
   match: (args: any[]) => boolean,
 ) {
   const proto = Collection.prototype as any;
@@ -1832,11 +1841,8 @@ test(
     data(await req("POST", `/tables/${second.id}/start`, host.token));
     // A purge built before an admission was written never takes that admission for a leftover:
     // the end's purge is held while an action is admitted and held; released, the end still waits.
-    const purge = holdWrite(t, "updateOne", (args) => {
-      // A purge (the release pulls one id).
-      const pull = args[1]?.$pull?._actions;
-      return !!pull && typeof pull._id !== "string";
-    });
+    // (Held at its read of the table's entries, after it noted what runs.)
+    const purge = holdWrite(t, "findOne", (args) => !!args[0]?.["_actions.0"]);
     const end = req("POST", `/tables/${second.id}/end`, host.token);
     await purge.reached;
     const h = (control.action = hold());
@@ -1891,5 +1897,183 @@ test(
     }
     assert.equal((await acting).statusCode, 201);
     assert.equal(data(await end).status, "ended");
+  },
+);
+
+/** Holds the next matching call of a driver method on any collection, until `open()`. */
+function holdOn(
+  t: test.TestContext,
+  collection: string,
+  method: "updateOne" | "updateMany" | "findOne",
+  match: (args: any[]) => boolean,
+) {
+  const proto = Collection.prototype as any;
+  const original = proto[method];
+  const gate = hold();
+  let taken = false;
+  proto[method] = function (this: Collection, ...args: any[]) {
+    if (!taken && this.collectionName === collection && match(args)) {
+      taken = true;
+      gate.enter();
+      return gate.released.then(() => original.apply(this, args));
+    }
+    return original.apply(this, args);
+  };
+  const restore = () => {
+    proto[method] = original;
+  };
+  t.after(restore);
+  return { ...gate, restore };
+}
+
+test(
+  "被接管的操作写不进去：另一服务端接管后，原服务端恢复的改卡、掷骰、发言和改别的卡都被拒绝",
+  { timeout: 120000 },
+  async (t) => {
+    const control: KitControl = { calls: [] };
+    const s = await serve(t, { installed: [kitModule(control)] }, { keep: true });
+    const { req, data, fails, db } = s;
+    const k = await kitTable(s);
+    const { host, owner, ownerSheet, playerSheet, table } = k;
+    const run = (action: string, params?: Record<string, unknown>) =>
+      req("POST", `/sheets/${ownerSheet.id}/actions/${action}`, owner.token, {
+        tableId: table.id,
+        ...(params ? { params } : {}),
+      });
+    data(await req("POST", k.t + "/start", host.token));
+    const sheets = db.collection<any>("sheets");
+    const before = {
+      owner: await sheets.findOne({ _id: ownerSheet.id }),
+      player: await sheets.findOne({ _id: playerSheet.id }),
+    };
+    // Work held at every kind of write: a roll (check), the action's own sheet (spend), a
+    // message (prep), a host's edit (held in compute), another sheet (poke, held as it is given
+    // its token there).
+    const holds: ReturnType<typeof hold>[] = [];
+    const pending: Promise<any>[] = [];
+    for (const action of ["check", "spend", "prep"]) {
+      const h = (control.action = hold());
+      pending.push(run(action));
+      await h.reached;
+      holds.push(h);
+    }
+    control.compute = hold();
+    pending.push(req("PATCH", "/sheets/" + ownerSheet.id, host.token, { values: { mark: 99 } }));
+    await control.compute.reached;
+    const grant = holdOn(
+      t,
+      "sheets",
+      "updateOne",
+      (args) => args[0]?._id === playerSheet.id && !!args[1]?.$addToSet?.works,
+    );
+    pending.push(run("poke", { target: playerSheet.id }));
+    await grant.reached;
+    const tables = db.collection<any>("genericTables");
+    assert.equal((await tables.findOne({ _id: table.id }))?._actions?.length, 5);
+    // This server looks stopped (as after 60 s without its record refreshed); another server on
+    // the database takes its work over.
+    await db
+      .collection<any>("workRunners")
+      .updateMany({ stoppedAt: { $exists: false } }, { $set: { stoppedAt: new Date() } });
+    // Its takeover is held after the first entry (the check) is marked revoked and before that
+    // entry is removed: the check, let go now, is refused all the same.
+    const removal = holdWrite(
+      t,
+      "updateOne",
+      (args) => typeof args[1]?.$pull?._actions?._id === "string",
+    );
+    const starting = serve(
+      t,
+      { installed: [kitModule({ calls: [] })] },
+      { dbName: s.dbName, keep: true },
+    );
+    await removal.reached;
+    // Every hold is let go if an assertion fails, so the servers can close.
+    const letGo = () => {
+      removal.open();
+      grant.open();
+      for (const h of holds) h.open();
+      control.compute?.open();
+    };
+    t.after(letGo);
+    holds[0].open();
+    try {
+      assert.equal((await pending[0]).json().error?.code, "TABLE_BUSY");
+    } finally {
+      removal.open();
+    }
+    const other = await starting;
+    assert.deepEqual((await tables.findOne({ _id: table.id }))?._actions, []);
+    assert.deepEqual((await sheets.findOne({ _id: ownerSheet.id }))?.works ?? [], []);
+    // The table ends at once; then everything the old work does is refused.
+    assert.equal(data(await req("POST", k.t + "/end", host.token)).status, "ended");
+    grant.open();
+    for (const h of holds) h.open();
+    control.compute.open();
+    control.compute = undefined;
+    for (const response of await Promise.all(pending))
+      assert.equal(response.json().error?.code, "TABLE_BUSY", response.body);
+    const after = {
+      owner: await sheets.findOne({ _id: ownerSheet.id }),
+      player: await sheets.findOne({ _id: playerSheet.id }),
+    };
+    assert.deepEqual(
+      [after.owner.version, after.owner.values.hp, after.owner.values.mark],
+      [before.owner.version, before.owner.values.hp, before.owner.values.mark],
+    );
+    assert.deepEqual(
+      [after.player.version, after.player.values.mark],
+      [before.player.version, before.player.values.mark],
+    );
+    assert.equal(await db.collection("diceRolls").countDocuments({ tableId: table.id }), 0);
+    assert.equal(
+      await db.collection("tableMessages").countDocuments({ tableId: table.id, authorId: null }),
+      0,
+    );
+    fails(await req("POST", k.t + "/end", host.token), 409, "TABLE_STATUS");
+    await other.close();
+    await s.close();
+    // A last server on the database, which drops it.
+    await serve(t, { installed: [kitModule({ calls: [] })] }, { dbName: s.dbName });
+  },
+);
+
+test(
+  "关停时先停止接收新操作、等已登记的操作结束，才把本服务端标为已停止",
+  { timeout: 120000 },
+  async (t) => {
+    const control: KitControl = { calls: [] };
+    const s = await serve(t, { installed: [kitModule(control)] }, { keep: true });
+    const { req, data, db } = s;
+    const k = await kitTable(s);
+    const { host, owner, ownerSheet, table } = k;
+    data(await req("POST", k.t + "/start", host.token));
+    const h = (control.action = hold());
+    const acting = req("POST", `/sheets/${ownerSheet.id}/actions/prep`, owner.token, {
+      tableId: table.id,
+    });
+    await h.reached;
+    const record = () => db.collection<any>("workRunners").findOne({});
+    // A second action already under way (held at its first read) when the close begins.
+    const read = holdOn(t, "sheets", "findOne", (args) => args[0]?._id === ownerSheet.id);
+    const late = req("POST", `/sheets/${ownerSheet.id}/actions/prep`, owner.token, {
+      tableId: table.id,
+    });
+    await read.reached;
+    // The server closes while the action runs (its client may have gone): the record is not
+    // marked stopped until the action has ended, and nothing new is admitted meanwhile.
+    const closing = s.close();
+    assert.equal(await settled(closing), false, "the close waits for the action");
+    assert.equal((await record())?.stoppedAt, undefined);
+    read.open();
+    const refused = await late;
+    assert.equal(refused.statusCode, 503, refused.body);
+    assert.equal(refused.json().error.code, "TABLE_UNAVAILABLE");
+    h.open();
+    assert.equal((await acting).statusCode, 201);
+    await closing;
+    const last = await serve(t, { installed: [kitModule({ calls: [] })] }, { dbName: s.dbName });
+    const runners = await last.db.collection<any>("workRunners").find().toArray();
+    assert.equal(runners.filter((r) => r.stoppedAt).length, 1, JSON.stringify(runners));
   },
 );

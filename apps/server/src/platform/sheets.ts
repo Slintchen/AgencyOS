@@ -22,7 +22,7 @@ import {
   type ModuleDice,
 } from "./dice/index.js";
 import { ApiError } from "./errors.js";
-import type { GenericTable, GenericTables, SheetWork } from "./generic-tables.js";
+import type { GenericTable, GenericTables, SheetFence, SheetWork } from "./generic-tables.js";
 import type { TableMessageView } from "./table-chat.js";
 import type { TableAccess } from "./tables.js";
 
@@ -54,6 +54,12 @@ export type SheetDoc = {
   slot: number;
   /** Bumped by every change. */
   version: number;
+  /**
+   * Work admitted at a table that may write this sheet (its token), and work taken over that never
+   * may again (generic-tables.ts `SheetFence`). Internal; never in a view.
+   */
+  works?: string[];
+  revokedWorks?: string[];
   createdAt: Date;
   updatedAt: Date;
   /** The creator's operation id, for replays of the create request. */
@@ -172,8 +178,6 @@ export async function createSheetService(
     accounts: ModuleAccounts;
     /** The dice handle of a module on the generic table flow. */
     dice(module: AnyModule): ModuleDice | undefined;
-    /** Posts a module's system message to one of its tables (the table chat's `system`). */
-    say(module: string, tableId: string, text: string): Promise<TableMessageView>;
     /** A sheet changed: tell its owner, and the tables (not ended) it is at. */
     changed(sheet: SheetDoc, tableIds: string[]): void;
     log(err: unknown, message: string): void;
@@ -486,8 +490,12 @@ export async function createSheetService(
       ...effective(kind, doc.values),
       ...structuredClone(patch),
     });
-    return col.findOneAndUpdate(
-      { _id: doc._id, version: doc.version },
+    // Inside admitted work the write needs the work's token on this sheet: once the work has been
+    // taken over (its process stopped, or seemed to), the token is gone and nothing lands.
+    const work = deps.generic.currentWork();
+    if (work) await deps.generic.extendWork(doc._id);
+    const updated = await col.findOneAndUpdate(
+      { _id: doc._id, version: doc.version, ...(work ? { works: work.workId } : {}) },
       {
         $set: {
           values: { ...doc.values, ...patch },
@@ -500,10 +508,32 @@ export async function createSheetService(
       },
       { returnDocument: "after" },
     );
+    if (!updated && work && !(await col.countDocuments({ _id: doc._id, works: work.workId })))
+      throw new ApiError(409, "TABLE_BUSY", "这张桌正在变化，请稍后重试。");
+    return updated;
   }
 
   return {
     collection: col,
+    /** The tokens that fence the sheet writes of admitted work (generic-tables.ts). */
+    fence: {
+      async grant(workId: string, sheetId: string) {
+        const granted = await col.updateOne(
+          { _id: sheetId, revokedWorks: { $ne: workId } },
+          { $addToSet: { works: workId } },
+        );
+        return granted.matchedCount > 0;
+      },
+      async revoke(workId: string, sheetIds: readonly string[]) {
+        await col.updateMany(
+          { _id: { $in: [...sheetIds] } },
+          { $addToSet: { revokedWorks: workId }, $pull: { works: workId } },
+        );
+      },
+      async release(workId: string, sheetIds: readonly string[]) {
+        await col.updateMany({ _id: { $in: [...sheetIds] } }, { $pull: { works: workId } });
+      },
+    } satisfies SheetFence,
     /** The caller's own sheets, in one module or in every running module, newest first. */
     async list(user: AuthUser, query: z.infer<typeof sheetQuerySchema>) {
       // Sheets of modules that are not running (or no longer declare sheets) are left out.
@@ -745,12 +775,25 @@ export async function createSheetService(
                     throw new ApiError(400, "DICE_EXPRESSION", error.message);
                   throw error;
                 }
-                await handle.record([draft]);
+                // Admitted at the table while the action holds its place, then recorded.
+                await deps.generic.admitWorkRoll(draft);
                 rolls.push(draft);
                 return structuredClone(draft);
               },
               async say(text) {
-                messages.push(await deps.say(module.id, tableId, text));
+                const body = z.string().trim().min(1).max(2000).safeParse(text);
+                if (!body.success) throw new Error("A system message has 1 to 2000 characters");
+                const message = await deps.generic.admitWorkMessage(body.data);
+                messages.push({
+                  id: message._id,
+                  tableId: message.tableId,
+                  kind: "system",
+                  authorId: null,
+                  authorName: null,
+                  text: message.text,
+                  roll: null,
+                  createdAt: message.createdAt,
+                });
               },
             };
             try {

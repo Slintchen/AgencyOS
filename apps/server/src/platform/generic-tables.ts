@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { MongoServerError, type Db } from "mongodb";
@@ -76,6 +77,8 @@ type RunnerDoc = { _id: string; startedAt: Date; beatAt: Date; stoppedAt?: Date 
 /** How often a process refreshes its record, and how long without it counts as stopped. */
 const beatMs = 5_000;
 const silentMs = 60_000;
+/** How long a closing server waits for its running sheet work before it gives up marking. */
+const drainMs = 30_000;
 
 /** A player's seat: the sheet they brought. */
 export type TableSeat = { userId: string; sheetId: string };
@@ -91,6 +94,31 @@ export type SheetWork = {
   /** The server process that runs it, and its place in that process's order of work. */
   runner: string;
   seq: number;
+  /** The sheets it may write: its own, and any the module's action writes (`extendWork`). */
+  sheetIds: string[];
+  /** Taken over (its process stopped): it may write nothing more and is about to be removed. */
+  revoked?: boolean;
+};
+
+/**
+ * The sheet writes of admitted work are fenced: a sheet takes a write of work only while it holds
+ * that work's token. These are kept on the sheets (sheets.ts).
+ */
+export type SheetFence = {
+  /** Gives the work a token on the sheet, unless the work was taken over there. False if not. */
+  grant(workId: string, sheetId: string): Promise<boolean>;
+  /** Takes the work's tokens back and marks it taken over on these sheets, for good. */
+  revoke(workId: string, sheetIds: readonly string[]): Promise<void>;
+  /** Takes the work's tokens back (the work is done). */
+  release(workId: string, sheetIds: readonly string[]): Promise<void>;
+};
+
+/** The work a call runs in, if any (`withWork`): where it may write. */
+export type WorkContext = {
+  tableId: string;
+  workId: string;
+  module: string;
+  sheetIds: Set<string>;
 };
 
 /** A player's or host's chat message, as the table admits it (see `_messages`). */
@@ -98,8 +126,9 @@ export type AdmittedMessage = {
   _id: string;
   tableId: string;
   module: string;
-  authorId: string;
-  kind: "text";
+  /** Null for a module's system message, admitted by sheet work (`admitWorkMessage`). */
+  authorId: string | null;
+  kind: "text" | "system";
   text: string;
   operationId?: string;
   createdAt: Date;
@@ -329,6 +358,8 @@ export async function createGenericTables(
       module: AnyModule,
       sheetId: string | undefined,
     ): Promise<ModuleSheet | null>;
+    /** The sheet tokens of admitted work (sheets.ts). */
+    fence: SheetFence;
     log(err: unknown, message: string): void;
   },
 ) {
@@ -453,24 +484,60 @@ export async function createGenericTables(
       .toArray();
     return docs.map((d) => d._id);
   }
-  /** Entries of stopped processes, and entries older than these records (no `runner`). */
-  const stoppedWork = (stopped: string[]) => [
-    { runner: { $in: stopped } },
-    { runner: { $exists: false } },
-  ];
+  /** The work running in the current call (`withWork`), with where it may write. */
+  const workContext = new AsyncLocalStorage<WorkContext>();
+  /** While the server closes, no new work is admitted (`stop`). */
+  let closing = false;
+  const validEntry = (work: WorkContext) => ({
+    _id: work.tableId,
+    _actions: { $elemMatch: { _id: work.workId, revoked: { $ne: true } } },
+  });
+  const inWork = () => {
+    const work = workContext.getStore();
+    if (!work) throw new Error("Sheet work is admitted only inside withWork");
+    return work;
+  };
+  /**
+   * Takes over the work of stopped processes at a table: each entry is first marked revoked (it
+   * can no longer admit a roll or a message, nor reach another sheet), then its tokens on every
+   * sheet it may write are taken back for good, and only then is it removed. So once a table no
+   * longer waits for it, nothing it does can land, even if its process was only stalled.
+   */
+  async function takeOver(tableId: string, entries: SheetWork[]) {
+    for (const entry of entries) {
+      await col.updateOne(
+        { _id: tableId, "_actions._id": entry._id },
+        { $set: { "_actions.$.revoked": true } },
+      );
+      const now = await col.findOne(
+        { _id: tableId, "_actions._id": entry._id },
+        { projection: { _actions: { $elemMatch: { _id: entry._id } } } },
+      );
+      const sheetIds = now?._actions?.[0]?.sheetIds ?? entry.sheetIds ?? [entry.sheetId];
+      await deps.fence.revoke(entry._id, sheetIds);
+      await col.updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } });
+    }
+  }
+  /** Whether an entry belongs to a process known to have stopped (or predates the records). */
+  const isStopped = (entry: SheetWork, stopped: ReadonlySet<string>) =>
+    entry.runner === undefined || (entry.runner !== runner && stopped.has(entry.runner));
   async function purgeLeftovers(tableId: string) {
     const before = nextSeq;
     const live = [...running];
-    const stopped = await stoppedRunners();
-    await col.updateOne(
+    const doc = await col.findOne(
       { _id: tableId, "_actions.0": { $exists: true } },
-      {
-        $pull: {
-          _actions: {
-            $or: [{ runner, seq: { $lt: before }, _id: { $nin: live } }, ...stoppedWork(stopped)],
-          },
-        },
-      },
+      { projection: { _actions: 1 } },
+    );
+    if (!doc) return;
+    // This process's finished work wrote its last write already: its entry just goes.
+    await col.updateOne(
+      { _id: tableId },
+      { $pull: { _actions: { runner, seq: { $lt: before }, _id: { $nin: live } } } },
+    );
+    const stopped = new Set(await stoppedRunners());
+    await takeOver(
+      tableId,
+      (doc._actions ?? []).filter((e) => isStopped(e, stopped)),
     );
   }
 
@@ -741,19 +808,41 @@ export async function createGenericTables(
      * it). Work of a process that still runs (another server on the same database) is kept.
      */
     async clearWork(module: AnyModule) {
-      await col.updateMany(
+      const stopped = new Set(await stoppedRunners());
+      for await (const doc of col.find(
         { module: module.id, "_actions.0": { $exists: true } },
-        { $pull: { _actions: { $or: stoppedWork(await stoppedRunners()) } } },
-      );
+        { projection: { _actions: 1 } },
+      ))
+        await takeOver(
+          doc._id,
+          (doc._actions ?? []).filter((e) => isStopped(e, stopped)),
+        );
     },
-    /** Marks this process's record stopped (its work has ended with the requests it served). */
+    /**
+     * Stops admitting work, waits until the work this process runs has ended (requests whose
+     * client went away may still be running when the server closes), and only then marks this
+     * process's record stopped. Work still running after `drainMs` keeps the record unmarked: other
+     * servers take it over only once the record goes silent, and its fenced writes cannot land.
+     */
     async stop() {
       if (stopping) return stopping;
-      clearInterval(beat);
-      stopping = runners
-        .updateOne({ _id: runner }, [{ $set: { stoppedAt: "$$NOW" } }])
-        .then(() => undefined)
-        .catch((err) => deps.log(err, "Could not mark this server's sheet work record stopped"));
+      closing = true;
+      stopping = (async () => {
+        const until = Date.now() + drainMs;
+        while (running.size && Date.now() < until)
+          await new Promise((resolve) => setTimeout(resolve, workPollMs));
+        clearInterval(beat);
+        if (running.size) {
+          deps.log(
+            new Error(`${running.size} sheet work still running`),
+            "Closing with sheet work running; this server's record is left unmarked",
+          );
+          return;
+        }
+        await runners
+          .updateOne({ _id: runner }, [{ $set: { stoppedAt: "$$NOW" } }])
+          .catch((err) => deps.log(err, "Could not mark this server's sheet work record stopped"));
+      })();
       return stopping;
     },
     /** Records the free rolls a stop left on the module's tables; run once it is running. */
@@ -855,14 +944,23 @@ export async function createGenericTables(
       activeOnly: boolean,
       task: () => Promise<T>,
     ): Promise<T | undefined> {
+      if (closing) throw unavailable();
       const entry: SheetWork = {
         _id: randomUUID(),
         ...work,
         startedAt: new Date(),
         runner,
         seq: nextSeq++,
+        sheetIds: [work.sheetId],
       };
       running.add(entry._id);
+      const doc = await col.findOne({ _id: tableId }, { projection: { module: 1 } });
+      const context: WorkContext = {
+        tableId,
+        workId: entry._id,
+        module: doc?.module ?? "",
+        sheetIds: new Set([work.sheetId]),
+      };
       let admitted: boolean | undefined;
       try {
         const write = await col.updateOne(
@@ -880,14 +978,74 @@ export async function createGenericTables(
         );
         admitted = write.matchedCount > 0;
         if (!admitted) return undefined;
-        return await task();
+        // Its token on its own sheet; refused only when the work was taken over meanwhile.
+        if (!(await deps.fence.grant(entry._id, work.sheetId))) throw busy();
+        return await workContext.run(context, task);
       } finally {
-        running.delete(entry._id);
-        if (admitted !== false)
+        if (admitted !== false) {
+          await deps.fence
+            .release(entry._id, [...context.sheetIds])
+            .catch((err) => deps.log(err, `Could not release the sheets of work at ${tableId}`));
           await col
             .updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } })
             .catch((err) => deps.log(err, `Could not release sheet work at table ${tableId}`));
+        }
+        running.delete(entry._id);
       }
+    },
+    /** The work the current call runs in, if any (sheets.ts fences its sheet writes with it). */
+    currentWork: () => workContext.getStore(),
+    /**
+     * Lets the current work write another sheet (a module's action changing a second sheet): the
+     * sheet is added to the work's entry while it is not taken over, then given the work's token.
+     */
+    async extendWork(sheetId: string) {
+      const work = inWork();
+      if (work.sheetIds.has(sheetId)) return;
+      const added = await col.updateOne(validEntry(work), {
+        $addToSet: { "_actions.$.sheetIds": sheetId },
+      });
+      if (!added.matchedCount || !(await deps.fence.grant(work.workId, sheetId))) throw busy();
+      work.sheetIds.add(sheetId);
+    },
+    /**
+     * Admits a roll of the current work onto its table (the free-roll journal) while the work holds
+     * its place, then records it; the end records admitted rolls before it takes effect.
+     */
+    async admitWorkRoll(roll: DiceRollDoc) {
+      const work = inWork();
+      const admitted = await col.updateOne(validEntry(work), { $push: { _freeRolls: roll } });
+      if (!admitted.matchedCount) throw busy();
+      const handle = handles.get(work.module);
+      if (handle)
+        await handle.retryCommitted(`recording the rolls of table ${work.tableId}`, () =>
+          finishFreeRolls(work.tableId),
+        );
+    },
+    /**
+     * Admits a system message of the current work onto its table while the work holds its place,
+     * then publishes it; the end publishes admitted messages before it takes effect.
+     */
+    async admitWorkMessage(text: string) {
+      const work = inWork();
+      const message: AdmittedMessage = {
+        _id: randomUUID(),
+        tableId: work.tableId,
+        module: work.module,
+        authorId: null,
+        kind: "system",
+        text,
+        createdAt: new Date(),
+        attempt: randomUUID(),
+      };
+      const admitted = await col.updateOne(validEntry(work), { $push: { _messages: message } });
+      if (!admitted.matchedCount) throw busy();
+      const handle = handles.get(work.module);
+      if (handle)
+        await handle.retryCommitted(`publishing the chat messages of table ${work.tableId}`, () =>
+          settleMessages(work.tableId),
+        );
+      return message;
     },
     async create(user: AuthUser, body: z.infer<typeof createTableSchema>) {
       const module = genericModule(body.module);
@@ -992,7 +1150,8 @@ export async function createGenericTables(
         {
           _id: message.tableId,
           status: { $ne: "ended" },
-          $or: [{ hostIds: message.authorId }, { participantIds: message.authorId }],
+          // A host's or player's post always has its author.
+          $or: [{ hostIds: message.authorId! }, { participantIds: message.authorId! }],
           "_messages._id": { $ne: message._id },
         },
         { $push: { _messages: message } },
