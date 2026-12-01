@@ -1550,6 +1550,32 @@ test(
     assert.equal((await takeover2).statusCode, 201);
     assert.equal(await available(), 0, "the give-back did not free the takeover's grant");
 
+    // The first attempt's write lands only after a takeover created the table and someone joined:
+    // its insert finds the table there. It answers as a replay (200) with the table as stored,
+    // and the platform's record keeps the players.
+    data(await grant(), 201);
+    const behind: Step = { hold: gate() };
+    steps.push(behind, {});
+    const body5 = { module: "dice-chat", title: "后到的写入", operationId: randomUUID() };
+    const behindRequest = create(body5);
+    await waitUntil(() => !!behind.reached, "the first attempt at its write");
+    await expire(body5.operationId);
+    const ahead = data(await create(body5), 201);
+    data(await req("POST", `/tables/${ahead.id}/join`, gm.token, {}));
+    behind.hold!.open();
+    const behindAnswer = await behindRequest;
+    assert.equal(behindAnswer.statusCode, 200, behindAnswer.body);
+    const answered = behindAnswer.json().data;
+    assert.equal(answered.id, ahead.id);
+    assert.equal(answered.version, 1);
+    assert.deepEqual(
+      answered.players.map((p: any) => p.id),
+      [gm.user.id],
+    );
+    const record = await db.collection("tables").findOne({ _id: ahead.id as any });
+    assert.deepEqual(record?.participantIds, [gm.user.id]);
+    assert.equal(await available(), 0);
+
     // The grant service on its own, for callers that do not say who else may write: a retry
     // refused by the database never gives back the grant an earlier attempt took for its table.
     data(await grant(), 201);

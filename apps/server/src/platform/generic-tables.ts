@@ -55,6 +55,8 @@ export type GenericTableDoc = {
   startedAs?: { hostIds: string[]; participantIds: string[]; playedBy: string[]; version: number };
   /** The lifecycle steps whose module hook has been claimed (run at most once each). */
   reacted?: LifecycleStep[];
+  /** The creation attempt that wrote the table (attempts of one operation share its id). */
+  attempt?: string;
 };
 
 /** A player's or host's chat message, as the table admits it (see `_messages`). */
@@ -414,14 +416,19 @@ export async function createGenericTables(
       updatedAt: now,
       version: 0,
       ...(operationId ? { operationId, requestHash } : {}),
+      attempt: randomUUID(),
     };
+    let inserted = false;
     let started: boolean;
     try {
       started = await deps.grants.startTable(
         user,
         module.id,
         doc._id,
-        () => col.insertOne(doc),
+        async () => {
+          await col.insertOne(doc);
+          inserted = true;
+        },
         async () => (await col.countDocuments({ _id: doc._id }, { limit: 1 })) > 0,
       );
     } catch (error) {
@@ -439,6 +446,20 @@ export async function createGenericTables(
         "TABLE_LAUNCH_FORBIDDEN",
         "发起新桌需要平台 GM 权限、平台 GM 授予的发起授权，或部署开启了多 GM 模式。",
       );
+    }
+    if (!inserted) {
+      // The table exists, but this attempt's write did not report it: another attempt of the
+      // operation wrote it (a takeover), or this write landed with an unclear answer. The answer,
+      // and the platform record, come from the table as stored, never from this attempt's draft.
+      const stored = await col.findOne({ _id: tableId }, { projection: hidden });
+      if (!stored) throw busy();
+      if (stored.attempt !== doc.attempt) {
+        const replayed = await replay();
+        if (replayed) return replayed;
+        return { view: (await views(user, [stored]))[0], created: false };
+      }
+      await sync(stored);
+      return { view: (await views(user, [stored]))[0], created: true };
     }
     await sync(doc);
     return { view: (await views(user, [doc]))[0], created: true };
