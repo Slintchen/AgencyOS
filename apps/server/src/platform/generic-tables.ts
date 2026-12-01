@@ -485,7 +485,12 @@ export async function createGenericTables(
     return docs.map((d) => d._id);
   }
   /** The work running in the current call (`withWork`), with where it may write. */
-  type ActiveWork = WorkContext & { granted: Set<string>; uncertain: boolean };
+  type ActiveWork = WorkContext & {
+    granted: Set<string>;
+    /** In-flight `extendWork` promises by sheet id so parallel updates share one grant. */
+    extending: Map<string, Promise<void>>;
+    uncertain: boolean;
+  };
   const workContext = new AsyncLocalStorage<ActiveWork>();
   /** While the server closes, no new work is admitted (`stop`). */
   let closing = false;
@@ -963,6 +968,7 @@ export async function createGenericTables(
         module: doc?.module ?? "",
         sheetIds: new Set([work.sheetId]),
         granted: new Set(),
+        extending: new Map(),
         uncertain: false,
       };
       let admitted: boolean | undefined;
@@ -998,9 +1004,9 @@ export async function createGenericTables(
           if (fenced) {
             try {
               // First forbid the entry from adding more sheets (or rolls/messages), then read its
-              // full sheet list from the database so a parallel `extendWork` whose write landed
-              // before its reply reached this process is revoked too. Confirm every sheet token is
-              // gone before removing the table entry; on failure, keep the entry for retry.
+              // full sheet list from the database so any parallel `extendWork` (including one
+              // still in flight) is covered. Confirm every sheet token is gone before removing the
+              // table entry; on failure, keep the entry for retry.
               await col.updateOne(
                 { _id: tableId, "_actions._id": entry._id },
                 { $set: { "_actions.$.revoked": true } },
@@ -1010,10 +1016,17 @@ export async function createGenericTables(
                 { projection: { _actions: { $elemMatch: { _id: entry._id } } } },
               );
               const ids = [
-                ...new Set([...context.sheetIds, ...(now?._actions?.[0]?.sheetIds ?? [])]),
+                ...new Set([
+                  ...context.sheetIds,
+                  ...context.extending.keys(),
+                  ...(now?._actions?.[0]?.sheetIds ?? []),
+                ]),
               ];
               const clean =
-                completed && !context.uncertain && ids.every((id) => context.granted.has(id));
+                completed &&
+                !context.uncertain &&
+                context.extending.size === 0 &&
+                ids.every((id) => context.granted.has(id));
               await (clean
                 ? deps.fence.release(entry._id, ids)
                 : deps.fence.revoke(entry._id, ids));
@@ -1036,22 +1049,41 @@ export async function createGenericTables(
     /**
      * Lets the current work write another sheet (a module's action changing a second sheet): the
      * sheet is added to the work's entry while it is not taken over, then given the work's token.
+     * Parallel updates of the same sheet share one in-flight grant so a second grant cannot arrive
+     * after cleanup releases the first.
      */
     async extendWork(sheetId: string) {
       const work = inWork();
       if (work.granted.has(sheetId)) return;
-      const added = await col.updateOne(validEntry(work), {
-        $addToSet: { "_actions.$.sheetIds": sheetId },
-      });
-      if (!added.matchedCount) throw busy();
-      work.sheetIds.add(sheetId);
-      try {
-        if (!(await deps.fence.grant(work.workId, sheetId))) throw busy();
-      } catch (err) {
-        work.uncertain = true;
-        throw err;
+      let pending = work.extending.get(sheetId);
+      if (!pending) {
+        const run = (async () => {
+          const added = await col.updateOne(validEntry(work), {
+            $addToSet: { "_actions.$.sheetIds": sheetId },
+          });
+          if (!added.matchedCount) throw busy();
+          work.sheetIds.add(sheetId);
+          try {
+            if (!(await deps.fence.grant(work.workId, sheetId))) throw busy();
+          } catch (err) {
+            work.uncertain = true;
+            throw err;
+          }
+          work.granted.add(sheetId);
+        })();
+        const clear = () => {
+          if (work.extending.get(sheetId) === pending) work.extending.delete(sheetId);
+        };
+        pending = run.then(
+          () => clear(),
+          (err) => {
+            clear();
+            throw err;
+          },
+        );
+        work.extending.set(sheetId, pending);
       }
-      work.granted.add(sheetId);
+      await pending;
     },
     /**
      * Admits a roll of the current work onto its table (the free-roll journal) while the work holds

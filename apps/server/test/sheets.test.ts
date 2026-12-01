@@ -2434,3 +2434,184 @@ test(
     assert.equal(after3.values.mark, before.values.mark);
   },
 );
+
+test(
+  "同一张卡的并行更新共享授权，桌结束后迟到写入无法重新拿到令牌",
+  { timeout: 120000 },
+  async (t) => {
+    const control: KitControl = { calls: [] };
+    const s = await serve(t, { installed: [kitModule(control)] });
+    const { req, data, db } = s;
+    const k = await kitTable(s);
+    const { host, owner, ownerSheet, playerSheet, table } = k;
+    const sheets = db.collection<any>("sheets");
+    data(await req("POST", k.t + "/start", host.token));
+
+    // Case 1: two parallel updates target the same sheet (`playerSheet`); the first finishes and
+    // the action returns while the second is still in flight. Both must share a single grant so no
+    // second grant can re-arm the token after the table ends.
+    let grantCount = 0;
+    const secondGrantHold = hold();
+    let secondGrantHit = false;
+    {
+      const proto = Collection.prototype as any;
+      const original = proto.updateOne;
+      proto.updateOne = function (this: Collection, ...args: any[]) {
+        if (
+          this.collectionName === "sheets" &&
+          args[0]?._id === playerSheet.id &&
+          typeof args[1]?.$addToSet?.works === "string"
+        ) {
+          grantCount++;
+          if (grantCount === 2) {
+            secondGrantHit = true;
+            secondGrantHold.enter();
+            return secondGrantHold.released.then(() => original.apply(this, args));
+          }
+        }
+        return original.apply(this, args);
+      };
+      t.after(() => {
+        secondGrantHold.open();
+        proto.updateOne = original;
+      });
+    }
+    // Hold the second update's write (`mark: 20`) so it only runs after the table ends.
+    const writeHold = hold();
+    let writeHeld = false;
+    {
+      const proto = Collection.prototype as any;
+      const original = proto.findOneAndUpdate;
+      proto.findOneAndUpdate = function (this: Collection, ...args: any[]) {
+        if (
+          !writeHeld &&
+          this.collectionName === "sheets" &&
+          args[0]?._id === playerSheet.id &&
+          args[1]?.$set?.values?.mark === 20
+        ) {
+          writeHeld = true;
+          writeHold.enter();
+          return writeHold.released.then(() => original.apply(this, args));
+        }
+        return original.apply(this, args);
+      };
+      t.after(() => {
+        writeHold.open();
+        proto.findOneAndUpdate = original;
+      });
+    }
+    let secondUpdate!: Promise<unknown>;
+    control.runWith = async (module) => {
+      const firstUpdate = module.sheets.update(playerSheet.id, { mark: 10 });
+      secondUpdate = module.sheets.update(playerSheet.id, { mark: 20 });
+      await firstUpdate;
+    };
+    assert.equal(
+      (
+        await req("POST", `/sheets/${ownerSheet.id}/actions/check`, owner.token, {
+          tableId: table.id,
+        })
+      ).statusCode,
+      201,
+    );
+    control.runWith = undefined;
+    assert.equal(data(await req("POST", k.t + "/end", host.token)).status, "ended");
+    secondGrantHold.open();
+    writeHold.open();
+    await assert.rejects(secondUpdate, { code: "TABLE_BUSY" });
+    assert.equal(grantCount, 1, "parallel updates on the same sheet share one grant");
+    assert.equal(secondGrantHit, false);
+    const after1 = await sheets.findOne({ _id: playerSheet.id });
+    assert.equal(after1.values.mark, 10);
+    assert.deepEqual(after1.works ?? [], []);
+
+    // Case 2: an unawaited update whose `grant` is still in flight when the action returns cleanly
+    // must be revoked (not merely released) so the in-flight grant cannot land after table end.
+    const second = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "在途授权桌" }),
+      201,
+    );
+    data(await req("POST", `/tables/${second.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    data(await req("POST", `/tables/${second.id}/start`, host.token));
+    const inFlightGrant = holdOn(
+      t,
+      "sheets",
+      "updateOne",
+      (args) => args[0]?._id === playerSheet.id && typeof args[1]?.$addToSet?.works === "string",
+    );
+    t.after(() => inFlightGrant.open());
+    let inFlightUpdate!: Promise<unknown>;
+    control.runWith = async (module) => {
+      inFlightUpdate = module.sheets.update(playerSheet.id, { mark: 33 });
+      await inFlightGrant.reached;
+    };
+    assert.equal(
+      (
+        await req("POST", `/sheets/${ownerSheet.id}/actions/check`, owner.token, {
+          tableId: second.id,
+        })
+      ).statusCode,
+      201,
+    );
+    control.runWith = undefined;
+    assert.equal(data(await req("POST", `/tables/${second.id}/end`, host.token)).status, "ended");
+    inFlightGrant.open();
+    inFlightGrant.restore();
+    await assert.rejects(inFlightUpdate, { code: "TABLE_BUSY" });
+    const after2 = await sheets.findOne({ _id: playerSheet.id });
+    assert.equal(after2.values.mark, 10);
+    assert.deepEqual(after2.works ?? [], []);
+    assert.ok((after2.revokedWorks ?? []).length >= 1);
+
+    // Case 3: properly awaited parallel updates on the same fresh sheet share one grant, both
+    // succeed, and cleanup releases cleanly without growing `revokedWorks`.
+    const spare = data(
+      await req("POST", "/sheets", owner.token, { module: "kit", kind: "pc", name: "并行正常" }),
+      201,
+    );
+    const third = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "正常并行桌" }),
+      201,
+    );
+    data(await req("POST", `/tables/${third.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    data(await req("POST", `/tables/${third.id}/start`, host.token));
+    let spareGrants = 0;
+    {
+      const proto = Collection.prototype as any;
+      const original = proto.updateOne;
+      proto.updateOne = function (this: Collection, ...args: any[]) {
+        if (
+          this.collectionName === "sheets" &&
+          args[0]?._id === spare.id &&
+          typeof args[1]?.$addToSet?.works === "string"
+        )
+          spareGrants++;
+        return original.apply(this, args);
+      };
+      t.after(() => {
+        proto.updateOne = original;
+      });
+    }
+    control.runWith = async (module) => {
+      await Promise.all([
+        module.sheets.update(spare.id, { mark: 5 }),
+        module.sheets.update(spare.id, { title: "并行写" }),
+      ]);
+    };
+    assert.equal(
+      (
+        await req("POST", `/sheets/${ownerSheet.id}/actions/check`, owner.token, {
+          tableId: third.id,
+        })
+      ).statusCode,
+      201,
+    );
+    control.runWith = undefined;
+    assert.equal(spareGrants, 1);
+    const after3 = await sheets.findOne({ _id: spare.id });
+    assert.equal(after3.values.mark, 5);
+    assert.equal(after3.values.title, "并行写");
+    assert.deepEqual(after3.works ?? [], []);
+    assert.deepEqual(after3.revokedWorks ?? [], []);
+  },
+);
