@@ -99,6 +99,16 @@ export const sheetRequestSchemas = {
 };
 
 const rowId = z.uuid();
+/**
+ * JSON with every object's keys in order (arrays keep theirs), for request hashes: the same
+ * request with its keys in another order is the same request.
+ */
+const canonical = (value: unknown) =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
 /** How often a write that lost a race is tried again with the sheet as it is now. */
 const attempts = 5;
 
@@ -296,14 +306,29 @@ export async function createSheetService(
       deps.log(err, `Rules module ${module.id} failed computing a ${kind.id} sheet`);
       throw computeFailed();
     }
+    // What is wrong is described without serialising the result, which may hold anything.
     const result = out && typeof out === "object" && !Array.isArray(out) ? out : null;
-    const wrong =
-      !result ||
-      Object.keys(result).length !== fields.length ||
-      fields.some((f) => !fits(f, own(result as Record<string, unknown>, f.id)));
-    if (wrong) {
+    const ids = new Set(fields.map((f) => f.id));
+    const problem = !result
+      ? `returned ${out === null ? "null" : Array.isArray(out) ? "an array" : typeof out}`
+      : [
+          ...Object.keys(result)
+            .filter((key) => !ids.has(key))
+            .map((key) => `an undeclared ${key.slice(0, 40)}`),
+          ...fields.filter((f) => !Object.hasOwn(result, f.id)).map((f) => `no ${f.id}`),
+          ...fields
+            .filter(
+              (f) =>
+                Object.hasOwn(result, f.id) && !fits(f, (result as Record<string, unknown>)[f.id]),
+            )
+            .map(
+              (f) =>
+                `a ${f.id} that does not fit (${typeof own(result as Record<string, unknown>, f.id)})`,
+            ),
+        ].join(", ");
+    if (problem) {
       deps.log(
-        new Error(`compute returned ${JSON.stringify(out)?.slice(0, 500)}`),
+        new Error(`compute ${problem}`),
         `Rules module ${module.id} computed values that do not fit its ${kind.id} sheet`,
       );
       throw computeFailed();
@@ -509,7 +534,7 @@ export async function createSheetService(
       if (!kind) throw new ApiError(400, "SHEET_KIND", "这个规则模块没有这种角色卡。");
       const { operationId, ...fields } = body;
       const requestHash = createHash("sha256")
-        .update(JSON.stringify({ ...fields, values: fields.values ?? {} }))
+        .update(canonical({ ...fields, values: fields.values ?? {} }))
         .digest("hex");
       const replay = async () => {
         const prior = operationId && (await col.findOne({ ownerId: user.id, operationId }));
@@ -521,6 +546,10 @@ export async function createSheetService(
       const prior = await replay();
       if (prior) return prior;
       const patch = parsed(kind, body.values ?? {});
+      // Only what the owner may change later: a host's or the module's field starts at its default.
+      for (const field of fieldsOf(kind))
+        if (Object.hasOwn(patch, field.id) && field.edit !== "owner" && field.edit !== "both")
+          throw forbidden();
       const stored = { ...effective(kind, {}), ...patch };
       const computed = await computeFor(module, kind, stored);
       // Each sheet takes one of the owner's places for its kind (a unique index), so the limit
@@ -599,23 +628,31 @@ export async function createSheetService(
         if (body.name !== undefined && !rel.owner) throw forbidden();
         if (body.version !== undefined && body.version !== doc.version)
           throw new ApiError(409, "SHEET_VERSION", "这张卡已被修改，请刷新后再试。");
-        if (!Object.keys(patch).length && body.name === undefined)
-          return (await views(user, [doc]))[0];
-        const change = () => write(module, kind, doc, patch, body.name);
-        let updated: SheetDoc | null | undefined;
+        if (!Object.keys(patch).length && body.name === undefined) {
+          const [view] = await views(user, [doc]);
+          if (!view) throw notFound();
+          return view;
+        }
+        // The answer is the sheet as the write left it, read while the work still holds its place
+        // at the table: an end, a leave or a hand-over right after the write cannot empty it.
+        const change = async () => {
+          const updated = await write(module, kind, doc, patch, body.name);
+          return updated && { updated, view: (await views(user, [updated]))[0] };
+        };
+        let done: Awaited<ReturnType<typeof change>> | undefined;
         if (asHost) {
           // At a table the caller hosts: the end, a leave and a hand-over wait for it.
           const at = rel.tables.find((t) => t.access.host)!;
-          updated = await asWork(
+          done = await asWork(
             at.table.id,
             { actorId: user.id, sheetId: doc._id, role: "host" },
             false,
             change,
           );
-        } else updated = await change();
-        if (!updated) continue;
-        notify(updated);
-        return (await views(user, [updated]))[0];
+        } else done = await change();
+        if (!done) continue;
+        notify(done.updated);
+        return done.view;
       }
       throw busy();
     },

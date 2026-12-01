@@ -209,8 +209,9 @@ export type SheetDeclaration<Instance = unknown> = {
   ): Record<string, unknown> | Promise<Record<string, unknown>>;
   /**
    * Runs an action: decides what to roll (`call.roll`) and what it means (`call.say`), and may
-   * change the sheet (`ctx.sheets.update`). Throw an ApiError to refuse. The table's end waits
-   * for an action that has started; keep it short. Required when a kind declares actions.
+   * change the sheet (`ctx.sheets.update`). Throw an ApiError to refuse. The table's end, the
+   * player's leave and a hand-over wait for an action that has started, however long it takes
+   * (until a stop), so keep it short. Required when a kind declares actions.
    */
   run?(instance: Instance, call: SheetActionCall): Promise<void>;
 };
@@ -293,6 +294,11 @@ const fieldId = /^[a-z][A-Za-z0-9_-]{0,39}$/;
 const optionValue = /^[A-Za-z0-9_.-]{1,40}$/;
 const languageTag = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/**
+ * A declared list's items, each place filled: a hole (`[, x]`) becomes undefined and is refused
+ * as no object, instead of being skipped by `map` and served as null.
+ */
+const filled = (list: unknown) => Array.from(list as unknown[]);
 
 function labelOf(value: unknown, language: string, where: string, max: number): SheetLabels {
   const text = (v: unknown) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
@@ -340,6 +346,9 @@ function fieldOf(
   if (!isObject(f)) return bad(`${where} is no object`);
   if (typeof f.id !== "string" || !fieldId.test(f.id) || (place === "column" && f.id === "id"))
     bad(`${where} has an invalid id`);
+  // Values are keyed by these ids in plain objects: a name every object inherits would read as
+  // given where it is not.
+  if (f.id in Object.prototype) bad(`${where} has the reserved id ${f.id}`);
   where = `${where} ${f.id as string}`;
   const types: readonly string[] =
     place === "field"
@@ -430,7 +439,7 @@ function fieldOf(
       if (!Array.isArray(options) || !options.length || options.length > sheetLimits.options)
         bad(`${where} must have 1 to ${sheetLimits.options} options`);
       const seen = new Set<string>();
-      template.options = (options as unknown[]).map((o, i) => {
+      template.options = filled(options).map((o, i) => {
         if (!isObject(o) || typeof o.value !== "string" || !optionValue.test(o.value))
           return bad(`${where} option ${i + 1} has an invalid value`);
         if (seen.has(o.value)) bad(`${where} has the option ${o.value} twice`);
@@ -463,7 +472,7 @@ function fieldOf(
       if (!Array.isArray(item) || !item.length || item.length > sheetLimits.columns)
         bad(`${where} must have 1 to ${sheetLimits.columns} columns`);
       const ids = new Set<string>();
-      template.item = (item as unknown[]).map((c, i) => {
+      template.item = filled(item).map((c, i) => {
         const column = fieldOf(c, language, `${where} column ${i + 1}`, "column", { see, edit });
         if (ids.has(column.id)) bad(`${where} has the column ${column.id} twice`);
         ids.add(column.id);
@@ -515,7 +524,7 @@ function actionOf(
     activeOnly: a.activeOnly !== false,
     group: (a.group as string | undefined) ?? null,
     list: (a.list as string | undefined) ?? null,
-    params: (params as unknown[]).map((p, i) => {
+    params: filled(params).map((p, i) => {
       const param = fieldOf(p, language, `${where} param ${i + 1}`, "param");
       if (ids.has(param.id)) bad(`${where} has the param ${param.id} twice`);
       ids.add(param.id);
@@ -546,7 +555,7 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
     if (!Array.isArray(kinds) || !kinds.length || kinds.length > sheetLimits.kinds)
       bad(`must declare 1 to ${sheetLimits.kinds} kinds`);
     const kindIds = new Set<string>();
-    const templates = (kinds as unknown[]).map((k, i): SheetKindTemplate => {
+    const templates = filled(kinds).map((k, i): SheetKindTemplate => {
       if (!isObject(k)) return bad(`kind ${i + 1} is no object`);
       if (typeof k.id !== "string" || !kindId.test(k.id)) bad(`kind ${i + 1} has an invalid id`);
       const where = `kind ${k.id as string}`;
@@ -562,7 +571,7 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
         bad(`${where} must have 1 to ${sheetLimits.groups} groups`);
       const groupIds = new Set<string>();
       const fields = new Map<string, SheetFieldTemplate>();
-      const groupTemplates = (groups as unknown[]).map((g, j) => {
+      const groupTemplates = filled(groups).map((g, j) => {
         if (!isObject(g)) return bad(`${where} group ${j + 1} is no object`);
         if (typeof g.id !== "string" || !fieldId.test(g.id))
           bad(`${where} group ${j + 1} has an invalid id`);
@@ -576,7 +585,7 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
           id: g.id as string,
           label: labelOf(g.label, language, at, sheetLimits.label),
           hint: hintOf(g.hint, language, at),
-          fields: (g.fields as unknown[]).map((f, n) => {
+          fields: filled(g.fields).map((f, n) => {
             const field = fieldOf(f, language, `${at} field ${n + 1}`, "field");
             if (fields.has(field.id)) bad(`${where} has the field ${field.id} twice`);
             fields.set(field.id, field);
@@ -590,7 +599,7 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
       if (!Array.isArray(actions) || actions.length > sheetLimits.actions)
         bad(`${where} must have at most ${sheetLimits.actions} actions`);
       const actionIds = new Set<string>();
-      const actionTemplates = (actions as unknown[]).map((a, j) => {
+      const actionTemplates = filled(actions).map((a, j) => {
         const action = actionOf(a, language, `${where} action ${j + 1}`, fields, groupIds);
         if (actionIds.has(action.id)) bad(`${where} has the action ${action.id} twice`);
         actionIds.add(action.id);

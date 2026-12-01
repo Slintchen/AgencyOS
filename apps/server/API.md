@@ -223,7 +223,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/sheets?module=` | 本人的卡，新的在前 |
-| POST | `/sheets` | `{module,kind,name,values?,operationId?}`，返回 `201`；未给的字段取默认值；重放同一 `operationId` 返回原卡（`200`），内容不同 `409 SHEET_OPERATION_CONFLICT`；超过 `limit` 时 `409 SHEET_LIMIT` |
+| POST | `/sheets` | `{module,kind,name,values?,operationId?}`，返回 `201`；`values` 只能含卡主能改的字段（主持人和模块的字段 `403 SHEET_FIELD_FORBIDDEN`），未给的字段取默认值；重放同一 `operationId` 返回原卡（`200`），内容不同 `409 SHEET_OPERATION_CONFLICT`；超过 `limit` 时 `409 SHEET_LIMIT` |
 | GET | `/sheets/:id` | 卡主或能读它所在某张桌的人；其他人 `404 SHEET_NOT_FOUND` |
 | PATCH | `/sheets/:id` | `{name?,values?,version?}`：只改给出的字段，列表整体替换；不能改的字段 `403 SHEET_FIELD_FORBIDDEN`；`version` 不符 `409 SHEET_VERSION` |
 | GET | `/tables/:id/sheets` | 通用桌上入座的卡，主持人、玩家和旁观的平台 GM 可读（`403 TABLE_READ_FORBIDDEN`）；已结束的桌返回空列表 |
@@ -235,7 +235,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 **动作**：执行者必须是动作允许的人（坐在这张桌上的卡主，或这张桌的主持人；否则 `403 SHEET_ACTION_FORBIDDEN`），卡必须在这张桌上（`409 SHEET_NOT_AT_TABLE`），`activeOnly` 的动作要等桌开始（`409 SHEET_ACTION_INACTIVE`）；`list` 动作的 `item` 是该列表一行的 id（`400 SHEET_ACTION_ITEM`）。模块通过 `call.roll` 掷骰（进入本桌掷骰记录和聊天，按给定的可见性）、通过 `call.say` 发系统消息，也可以用 `ctx.sheets.update` 改这张卡；它可以用自己的错误码拒绝，自身出错时 `500 SHEET_ACTION_FAILED`。没有操作编号，不要自动重试。
 
-**桌等卡面操作完成。**主持人修改桌上的卡、以及每个动作，都先在桌的文档上登记（同一次写入要求桌未结束、执行者仍在座或仍主持、卡仍在桌上），完成后撤下。桌的结束、该卡玩家的退出、换主持人都等它们完成（最多约 10 秒，否则 `409 TABLE_BUSY`），所以它们的结果都在这些之前。超过 60 秒的登记不再挡住它们；服务端重启时清除上次留下的登记。卡主改自己的卡不需要登记。
+**桌等卡面操作完成。**主持人修改桌上的卡、以及每个动作，都先在桌的文档上登记（同一次写入要求桌未结束、执行者仍在座或仍主持、卡仍在桌上），完成后撤下。桌的结束、该卡玩家的退出、换主持人都等它们完成（最多约 10 秒，否则 `409 TABLE_BUSY`），所以它们的结果都在这些之前。登记没有时限：工作不论多久，完成前都挡住它们（每次请求最多等约 10 秒，之后可以重试），否则过时的工作仍可能在它们之后写入。只有停机会提前结束工作：服务端启动时先清除上次留下的登记，再恢复主持授权的交接。卡主改自己的卡不需要登记。
 
 **推送：**`sheet:changed {sheetId,module,version}` 发给卡主本人的连接（自动加入），以及卡所在、未结束的桌的频道；不含数值，收到后重新读取。
 

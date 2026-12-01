@@ -65,7 +65,8 @@ export type GenericTableDoc = {
   /**
    * Sheet work in progress at the table (a host's edit of a seated sheet, an action), admitted in
    * one write while the table is open and the worker seated. The end, a leave of that sheet's
-   * player and a hand-over of a host's work wait until it is done, so none of it lands after them.
+   * player and a hand-over of a host's work wait until it is done, however long it takes, so none
+   * of it lands after them. Only a stop ends work early: the next start clears what it left.
    */
   _actions?: SheetWork[];
 };
@@ -101,18 +102,18 @@ export type AdmittedMessage = {
 const hidden = { _freeRolls: 0, _messages: 0, _actions: 0, startedAs: 0 } as const;
 
 /**
- * Sheet work older than this no longer holds up an end, a leave or a hand-over (its hook hangs);
- * how long those wait for work in progress before answering `TABLE_BUSY`.
+ * How long one end, leave or hand-over waits in all for sheet work in progress before answering
+ * `TABLE_BUSY` (the work goes on; a later request succeeds once it is done).
  */
-const workLeaseMs = 60_000;
 const workWaitMs = 10_000;
 const workPollMs = 50;
-/** A condition: no live sheet work at the table matching `match`. */
-const noLiveWork = (match: Record<string, unknown> = {}) => ({
-  _actions: {
-    $not: { $elemMatch: { ...match, startedAt: { $gt: new Date(Date.now() - workLeaseMs) } } },
-  },
-});
+/**
+ * A condition: no sheet work at the table matching `match` (any work when `match` is empty).
+ * Work has no time limit: one that outlived a deadline could still write after the change it was
+ * meant to come before.
+ */
+const noWork = (match?: Record<string, unknown>) =>
+  match ? { _actions: { $not: { $elemMatch: match } } } : { "_actions.0": { $exists: false } };
 
 const lifecycleSteps = ["started", "ended"] as const;
 type LifecycleStep = (typeof lifecycleSteps)[number];
@@ -401,18 +402,16 @@ export async function createGenericTables(
   }
 
   /**
-   * Waits until the table has no live sheet work matching `match` (see `_actions`), at most
-   * `workWaitMs`; the caller's write requires it all the same and tries again when it is refused.
+   * Waits until the table has no sheet work matching `match` (see `_actions`), until `until` at
+   * most (one deadline for all the attempts of a request); the caller's write requires it all the
+   * same and tries again when it is refused.
    */
-  async function workDone(tableId: string, match: Record<string, unknown> = {}) {
-    const until = Date.now() + workWaitMs;
+  async function workDone(tableId: string, until: number, match?: Record<string, unknown>) {
     while (Date.now() < until) {
       const busy = await col.countDocuments(
         {
           _id: tableId,
-          _actions: {
-            $elemMatch: { ...match, startedAt: { $gt: new Date(Date.now() - workLeaseMs) } },
-          },
+          ...(match ? { _actions: { $elemMatch: match } } : { "_actions.0": { $exists: true } }),
         },
         { limit: 1 },
       );
@@ -433,6 +432,7 @@ export async function createGenericTables(
     tableId: string,
     user: { id: string },
   ): Promise<TransferResult> {
+    const until = Date.now() + workWaitMs;
     for (let attempt = 0; attempt < attempts; attempt++) {
       const doc = await col.findOne({ _id: tableId, module: moduleId });
       if (!doc) return "missing";
@@ -443,7 +443,7 @@ export async function createGenericTables(
       }
       if (doc.status === "ended") return "ended";
       if (doc.participantIds.includes(user.id) || doc.playedBy.includes(user.id)) return "played";
-      await workDone(tableId, { role: "host" });
+      await workDone(tableId, until, { role: "host" });
       const moved = await col.findOneAndUpdate(
         {
           _id: tableId,
@@ -451,7 +451,7 @@ export async function createGenericTables(
           status: { $ne: "ended" },
           participantIds: { $ne: user.id },
           playedBy: { $ne: user.id },
-          ...noLiveWork({ role: "host" }),
+          ...noWork({ role: "host" }),
         },
         { $set: { hostIds: [user.id], updatedAt: new Date() }, $inc: { version: 1 } },
         { returnDocument: "after" },
@@ -661,16 +661,21 @@ export async function createGenericTables(
       handles.set(module.id, handle);
       return handle;
     },
-    /** Records the free rolls a stop left on the module's tables; run once it is running. */
-    async recover(module: AnyModule) {
-      const handle = handles.get(module.id);
-      if (!handle) return;
-      // Sheet work the stop interrupted: nothing will finish it, so it no longer holds anything
-      // up. (It runs before the server serves, so no work of this process is there yet.)
+    /**
+     * Clears the sheet work a stop interrupted on the module's tables: nothing will finish it.
+     * Run at startup before anything waits for work (host grants are reconciled after it) and
+     * before the server serves, so no work of this process is there yet.
+     */
+    async clearWork(module: AnyModule) {
       await col.updateMany(
         { module: module.id, "_actions.0": { $exists: true } },
         { $set: { _actions: [] } },
       );
+    },
+    /** Records the free rolls a stop left on the module's tables; run once it is running. */
+    async recover(module: AnyModule) {
+      const handle = handles.get(module.id);
+      if (!handle) return;
       for await (const doc of col.find(
         { module: module.id, "_freeRolls.0": { $exists: true } },
         { projection: { _id: 1 } },
@@ -967,20 +972,28 @@ export async function createGenericTables(
       throw busy();
     },
     async leave(user: AuthUser, id: string) {
+      const until = Date.now() + workWaitMs;
       for (let attempt = 0; attempt < attempts; attempt++) {
         const { doc } = await load(id);
         if (!doc.participantIds.includes(user.id)) return (await views(user, [doc]))[0];
         if (doc.status !== "recruiting") throw wrongStatus();
-        // Work on the player's sheet in progress here (theirs, or a host's) finishes first.
+        // Work on the player's sheet in progress here (theirs, or a host's) finishes first. The
+        // write requires the seat as read, so a leave that read an earlier seat (the player left
+        // and came back with another sheet meanwhile) neither skips that sheet's work nor takes
+        // the new seat away: it reads again.
         const seated = doc.seats?.find((s) => s.userId === user.id)?.sheetId;
-        const work = seated ? { sheetId: seated } : undefined;
-        if (work) await workDone(id, work);
+        if (seated) await workDone(id, until, { sheetId: seated });
         const left = await col.findOneAndUpdate(
           {
             _id: id,
             status: "recruiting",
             participantIds: user.id,
-            ...(work ? noLiveWork(work) : {}),
+            ...(seated
+              ? {
+                  seats: { $elemMatch: { userId: user.id, sheetId: seated } },
+                  ...noWork({ sheetId: seated }),
+                }
+              : { "seats.userId": { $ne: user.id } }),
           },
           {
             $pull: { participantIds: user.id, seats: { userId: user.id } },
@@ -1035,11 +1048,12 @@ export async function createGenericTables(
     async end(user: AuthUser, id: string) {
       const { doc, module } = await load(id);
       if (!doc.hostIds.includes(user.id)) throw hostRequired();
+      const until = Date.now() + workWaitMs;
       for (let attempt = 0; attempt < attempts; attempt++) {
         // Free rolls and chat messages admitted before the end are recorded and published first,
         // and sheet work admitted before it is waited for; the end requires none left, so nothing
         // admitted appears after it.
-        await workDone(id);
+        await workDone(id, until);
         await finishFreeRolls(id);
         await settleMessages(id);
         const ended = await col.findOneAndUpdate(
@@ -1049,7 +1063,7 @@ export async function createGenericTables(
             hostIds: user.id,
             "_freeRolls.0": { $exists: false },
             "_messages.0": { $exists: false },
-            ...noLiveWork(),
+            ...noWork(),
           },
           {
             $set: { status: "ended", endedAt: new Date(), updatedAt: new Date() },

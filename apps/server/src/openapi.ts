@@ -880,7 +880,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "新建一张本人的角色卡：模块声明的一种卡，values 按声明的类型检查，其余取默认值",
     description:
-      "kind 是 GET /modules 里该模块 sheets.kinds 的 id（否则 400 SHEET_KIND）。values 只能含这种卡存储的字段（计算值和未声明的字段 400 VALIDATION_ERROR）；列表的行没有 id 时由服务器生成。计算值由模块算出（失败 500 SHEET_COMPUTE_FAILED）。每人每种卡最多 limit 张（409 SHEET_LIMIT，同时创建也不会超出）。operationId 可选：同一请求重放返回原来的卡（200），内容不同 409 SHEET_OPERATION_CONFLICT。",
+      "kind 是 GET /modules 里该模块 sheets.kinds 的 id（否则 400 SHEET_KIND）。values 只能含这种卡存储的字段（计算值和未声明的字段 400 VALIDATION_ERROR），而且只能是卡主之后也能改的字段（edit 为 owner 或 both；主持人和模块的字段 403 SHEET_FIELD_FORBIDDEN，它们从默认值开始）；列表的行没有 id 时由服务器生成。计算值由模块算出（失败 500 SHEET_COMPUTE_FAILED）。每人每种卡最多 limit 张（409 SHEET_LIMIT，同时创建也不会超出）。operationId 可选：同一请求重放返回原来的卡（200），内容不同 409 SHEET_OPERATION_CONFLICT。",
     response: ref("Sheet"),
     status: ["201", "200"],
   },

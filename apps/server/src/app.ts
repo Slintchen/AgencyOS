@@ -685,6 +685,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     };
   };
   await started.start(registry.modules, (module) => module.register(contextFor(module)));
+  // Sheet work a stop interrupted is cleared first: a hand-over the grants resume below waits for
+  // a host's work at the table, and nothing would ever finish that work.
+  for (const module of registry.modules)
+    if (module.tables.generic && started.ready(module)) await generic.clearWork(module);
   // Only now, with every module through its onReady hooks, do host grants reach module adapters:
   // a module that failed on the way is not running and is left out.
   await grants.reconcile((err, message) => app.log.error({ err }, message));

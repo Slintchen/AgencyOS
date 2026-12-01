@@ -153,6 +153,13 @@ function sheetModule(
   });
 }
 
+/** A list whose first place is a hole (`[, ...items]`), the way a sparse literal makes one. */
+const holeFirst = (...items: unknown[]) => {
+  const list = new Array(items.length + 1);
+  items.forEach((item, i) => (list[i + 1] = item));
+  return list;
+};
+
 const minimal = (fields: unknown[], more: Record<string, unknown> = {}) =>
   ({
     format: 1,
@@ -236,6 +243,49 @@ test("GET /modules：卡面声明按格式检查，坏的声明连同原因被�
         ],
       } as any,
       "names no list field",
+    ],
+    // Ids every object inherits would read as given where they are not.
+    [
+      "reserved-field",
+      minimal([{ ...text, id: "constructor" }]),
+      "has the reserved id constructor",
+    ],
+    [
+      "reserved-param",
+      {
+        ...minimal([text]),
+        run: async () => {},
+        kinds: [
+          {
+            ...(minimal([text]).kinds[0] as any),
+            actions: [{ id: "x", label: "动", params: [{ ...text, id: "toString" }] }],
+          },
+        ],
+      } as any,
+      "has the reserved id toString",
+    ],
+    // A hole in a list is refused, not skipped (it would be served as null).
+    [
+      "hole-groups",
+      {
+        format: 1,
+        kinds: [
+          {
+            id: "pc",
+            label: "角色",
+            seat: "none",
+            groups: holeFirst({ id: "g", label: "组", fields: [text] }),
+          },
+        ],
+      } as any,
+      "group 1 is no object",
+    ],
+    [
+      "hole-options",
+      minimal([
+        { id: "c", type: "choice", label: "选", options: holeFirst({ value: "a", label: "甲" }) },
+      ]),
+      "option 1 has an invalid value",
     ],
   ];
   // A module with its own tables may declare sheets its owners keep, but cannot seat them.
@@ -604,6 +654,11 @@ test(
       400,
       "SHEET_MODULE",
     );
+    // A new sheet takes only what its owner may change later: a host's field or one only the
+    // module writes is refused, and nothing is created.
+    for (const values of [{ secret: "自封" }, { mark: 9 }, { locked: 9 }])
+      fails(await create(owner, { values }), 403, "SHEET_FIELD_FORBIDDEN");
+    assert.deepEqual(data(await req("GET", "/sheets", owner.token)), []);
     // A valid sheet: the given values, defaults for the rest, computed values, row ids.
     const operationId = randomUUID();
     const sheet = data(await create(owner, { values: valid, operationId }), 201);
@@ -634,6 +689,16 @@ test(
     // A replay answers with the same sheet; another request under the same operation is refused.
     const replay = data(await create(owner, { values: valid, operationId }), 200);
     assert.equal(replay.id, sheet.id);
+    // The same request with its keys in another order is the same request.
+    const reordered = Object.fromEntries(Object.entries(valid).reverse());
+    const reorderedReplay = await req("POST", "/sheets", owner.token, {
+      operationId,
+      values: reordered,
+      name: "甲",
+      kind: "pc",
+      module: "kit",
+    });
+    assert.equal(data(reorderedReplay, 200).id, sheet.id);
     fails(
       await create(owner, { values: { ...valid, level: 4 }, operationId }),
       409,
@@ -1147,7 +1212,8 @@ test(
     assert.ok(new Date(result.messages[0].createdAt) <= new Date(ended.endedAt));
     assert.ok(new Date(result.rolls[0].createdAt) <= new Date(ended.endedAt));
     fails(await run(owner, "check", second.id), 409, "SHEET_NOT_AT_TABLE");
-    // Work older than its lease no longer holds anything up.
+    // Work holds however old it is (it could still write after an end that passed it): a leave
+    // waits about 10 s for it in all, then answers TABLE_BUSY; once it is done the leave goes.
     const third = data(
       await req("POST", "/tables", host.token, { module: "kit", title: "第三桌" }),
       201,
@@ -1161,19 +1227,59 @@ test(
       role: "owner",
       startedAt,
     });
+    const old = stale(new Date(Date.now() - 3_600_000));
+    await tables.updateOne({ _id: third.id }, { $push: { _actions: old } });
+    const waited = Date.now();
+    fails(await req("POST", `/tables/${third.id}/leave`, owner.token), 409, "TABLE_BUSY");
+    const took = Date.now() - waited;
+    assert.ok(took >= 9_000 && took < 20_000, `the leave waited ${took} ms in all`);
+    await tables.updateOne({ _id: third.id }, { $pull: { _actions: { _id: old._id } } });
+    data(await req("POST", `/tables/${third.id}/leave`, owner.token));
+    data(await req("POST", `/tables/${third.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    // A stop in the middle of a hand-over, with a host's work left at the table: the next start
+    // clears the work before it resumes the hand-over, which then completes at once.
+    const grantee2 = await s.account("重启后接手的人");
+    data(
+      await req("POST", "/grants", host.token, {
+        userId: grantee2.user.id,
+        module: "kit",
+        tableId: third.id,
+      }),
+      201,
+    );
+    await db
+      .collection<any>("hostGrants")
+      .updateOne({ tableId: third.id, userId: grantee2.user.id }, { $unset: { movedAt: "" } });
+    await tables.updateOne({ _id: third.id }, { $set: { hostIds: [host.user.id] } });
+    // Work a stop left behind (the owner's and the old host's) is cleared by the next start.
     await tables.updateOne(
       { _id: third.id },
-      { $push: { _actions: stale(new Date(Date.now() - 120000)) } },
+      {
+        $push: {
+          _actions: {
+            $each: [
+              stale(new Date()),
+              { ...stale(new Date()), _id: randomUUID(), actorId: host.user.id, role: "host" },
+            ],
+          },
+        },
+      },
     );
-    data(await req("POST", `/tables/${third.id}/leave`, owner.token));
-    // Work a stop left behind is cleared by the next start.
-    data(await req("POST", `/tables/${third.id}/join`, owner.token, { sheetId: ownerSheet.id }));
-    await tables.updateOne({ _id: third.id }, { $push: { _actions: stale(new Date()) } });
     await s.close();
-    const again = await serve(t, { installed: [kitModule(control)] }, { dbName: s.dbName });
     const restarted = Date.now();
-    again.data(await again.req("POST", `/tables/${third.id}/end`, host.token));
-    assert.ok(Date.now() - restarted < 2000, "the end did not wait for work of the stopped server");
+    const again = await serve(t, { installed: [kitModule(control)] }, { dbName: s.dbName });
+    assert.ok(
+      Date.now() - restarted < 5000,
+      "the start did not wait for work of the stopped server",
+    );
+    const moved = again.data(await again.req("GET", `/tables/${third.id}`, grantee2.token));
+    assert.deepEqual(
+      moved.hosts.map((h: any) => h.id),
+      [grantee2.user.id],
+    );
+    const ending = Date.now();
+    again.data(await again.req("POST", `/tables/${third.id}/end`, grantee2.token));
+    assert.ok(Date.now() - ending < 2000, "the end did not wait for work of the stopped server");
   },
 );
 
@@ -1204,6 +1310,8 @@ test(
       () => ({ double: 8 }),
       () => ({ double: 8, hidden: "", extra: 1 }),
       () => null,
+      // Not even serialisable: the answer is still the documented error.
+      () => ({ double: 10n, hidden: "" }),
     ];
     for (const computeWith of broken) {
       control.computeWith = computeWith;
@@ -1382,7 +1490,17 @@ test("样例模块：卡、入座、掷骰动作和用掉物品，全部只经�
   const after = data(await req("GET", "/sheets/" + sheet.id, host.token));
   assert.deepEqual(after.values.items, [{ ...torch, count: 0 }]);
   fails(await action("use", { item: torch.id }), 409, "DICE_CHAT_NONE_LEFT");
-  // Hosts write their own note; the owner never sees it.
+  // Hosts write their own note; the owner never sees it, and cannot set it when creating a sheet.
+  fails(
+    await req("POST", "/sheets", owner.token, {
+      module: "dice-chat",
+      kind: "character",
+      name: "自带备注",
+      values: { hostNote: "自己写的主持人备注" },
+    }),
+    403,
+    "SHEET_FIELD_FORBIDDEN",
+  );
   data(await req("PATCH", "/sheets/" + sheet.id, host.token, { values: { hostNote: "知道真相" } }));
   assert.equal(
     data(await req("GET", "/sheets/" + sheet.id, owner.token)).values.hostNote,
@@ -1496,6 +1614,54 @@ test(
     );
     held.open();
     fails(await gm, 403, "SHEET_ACTION_FORBIDDEN");
+    const tables = db.collection<any>("genericTables");
+    // A late leave (it read the owner's first seat) after the owner left and came back with
+    // another sheet, whose action is under way: it neither takes the new seat away while the
+    // action runs nor skips waiting for it; it reads again and leaves once the action is done.
+    const lateTable = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "迟到的退出" }),
+      201,
+    );
+    const lt = "/tables/" + lateTable.id;
+    data(await req("POST", lt + "/join", owner.token, { sheetId: ownerSheet.id }));
+    const leaveWrite = holdWrite(t, "findOneAndUpdate", (args) => !!args[1]?.$pull?.participantIds);
+    const lateLeave = req("POST", lt + "/leave", owner.token);
+    await leaveWrite.reached;
+    data(await req("POST", lt + "/leave", owner.token));
+    data(await req("POST", lt + "/join", owner.token, { sheetId: spare.id }));
+    const work = (control.action = hold());
+    const acting = run(owner, "prep", lateTable.id, spare.id);
+    await work.reached;
+    leaveWrite.open();
+    assert.equal(await settled(lateLeave), false, "the late leave waits for the new seat's action");
+    assert.deepEqual((await tables.findOne({ _id: lateTable.id }))?.seats, [
+      { userId: owner.user.id, sheetId: spare.id },
+    ]);
+    work.open();
+    assert.equal((await acting).statusCode, 201);
+    assert.equal(data(await lateLeave).access.member, false);
+    leaveWrite.restore();
+    // A host's change answers with the sheet as written, also when the table ends right after
+    // the work is released and before the answer is made.
+    const replyTable = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "回执" }),
+      201,
+    );
+    data(
+      await req("POST", `/tables/${replyTable.id}/join`, player.token, { sheetId: playerSheet.id }),
+    );
+    const release = holdWrite(t, "updateOne", (args) => !!args[1]?.$pull?._actions);
+    const patch = req("PATCH", "/sheets/" + playerSheet.id, host.token, { values: { mark: 4 } });
+    await release.reached;
+    const ending = req("POST", `/tables/${replyTable.id}/end`, host.token);
+    // The release lands (by hand), the end goes through, then the held release call returns.
+    await tables.updateOne({ _id: replyTable.id }, { $set: { _actions: [] } });
+    assert.equal(data(await ending).status, "ended");
+    release.open();
+    const answered = data(await patch);
+    assert.equal(answered?.id, playerSheet.id);
+    assert.equal(answered.values.mark, 4);
+    release.restore();
     // The other way round: an end, a hand-over and a leave whose own write was decided before an
     // action was admitted wait for that action all the same (their write requires no live work).
     for (const [step, transition, action] of [

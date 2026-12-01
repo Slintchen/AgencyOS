@@ -123,26 +123,42 @@ try{
     Assert-Agency ($open.total -ge 3 -and $open.total -le 13 -and $open.terms[0].faces.Count -eq 2) 'Generic free roll shape failed'
     $hidden=Invoke-AgencyRequest $player POST '/dice/rolls' @{expression='1d20';tableId=$table.id;visibility='hosts'}
     if($sheet){
-      # Edit the first integer field the player may change, within its bounds, on the version read.
+      # Every step below is optional in a declaration: each runs when the template allows it, and
+      # is required only when AGENCY_GENERIC_MODULE names the module (the verification's sample).
+      $require=[bool]$env:AGENCY_GENERIC_MODULE
+      $steps=[System.Collections.Generic.List[string]]::new()
+      $sheet=Invoke-AgencyRequest $player GET "/sheets/$($sheet.id)"
+      # Edit the first field the player may change whose type this client changes generically.
       $fields=@($kinds[0].groups|ForEach-Object{$_.fields})
-      $field=@($fields|Where-Object{$_.type -eq 'integer' -and $sheet.editable -contains $_.id})[0]
-      Assert-Agency ($null -ne $field) 'No editable integer field to try'
-      $old=$sheet.values[$field.id]
-      $value=if($null -eq $field.max -or $old -lt $field.max){$old+1}else{$old-1}
-      $edited=Invoke-AgencyRequest $player PATCH "/sheets/$($sheet.id)" @{version=$sheet.version;values=@{($field.id)=$value}}
-      Assert-Agency ($edited.values[$field.id] -eq $value -and $edited.version -eq $sheet.version+1) 'Sheet edit failed'
-      $stale=$false
-      try{$null=Invoke-AgencyRequest $player PATCH "/sheets/$($sheet.id)" @{version=$sheet.version;values=@{($field.id)=$old}}}catch{$stale=$_.Exception.Message.Contains('SHEET_VERSION')}
-      Assert-Agency $stale 'A stale sheet version was accepted'
+      $field=@($fields|Where-Object{$sheet.editable -contains $_.id -and $_.type -in @('integer','number','boolean','text')})[0]
+      if($field){
+        $old=$sheet.values[$field.id]
+        $value=switch($field.type){
+          'boolean'{-not $old}
+          'text'{'PS'.Substring(0,[Math]::Min(2,[int]$field.maxLength))}
+          default{if($null -eq $field.max -or $old+1 -le $field.max){$old+1}elseif($null -eq $field.min -or $old-1 -ge $field.min){$old-1}else{$old}}
+        }
+        $edited=Invoke-AgencyRequest $player PATCH "/sheets/$($sheet.id)" @{version=$sheet.version;values=@{($field.id)=$value}}
+        Assert-Agency ($edited.values[$field.id] -eq $value -and $edited.version -eq $sheet.version+1) 'Sheet edit failed'
+        $stale=$false
+        try{$null=Invoke-AgencyRequest $player PATCH "/sheets/$($sheet.id)" @{version=$sheet.version;values=@{($field.id)=$old}}}catch{$stale=$_.Exception.Message.Contains('SHEET_VERSION')}
+        Assert-Agency $stale 'A stale sheet version was accepted'
+        $sheet=$edited
+        $steps.Add("edit $($field.id) with version, stale version refused")
+      }elseif($require){throw 'No field the player may edit generically'}
       $seated=Invoke-AgencyRequest $gm GET "$t/sheets"
       Assert-Agency ($seated.id -contains $sheet.id) 'Host cannot read the seated sheet'
       # Run the first action the sheet offers at this table that needs no row; parameters default.
-      $here=@($edited.tables|Where-Object{$_.id -eq $table.id})[0]
+      $here=@($sheet.tables|Where-Object{$_.id -eq $table.id})[0]
+      Assert-Agency ($null -ne $here) 'The sheet does not list the table it is at'
       $action=@($kinds[0].actions|Where-Object{$here.actions -contains $_.id -and !$_.list})[0]
-      Assert-Agency ($null -ne $action) 'No action to run at the table'
-      $ran=Invoke-AgencyRequest $player POST "/sheets/$($sheet.id)/actions/$($action.id)" @{tableId=$table.id}
-      Assert-Agency (($ran.rolls.Count+$ran.messages.Count) -gt 0) 'The action recorded nothing'
-      $checks.Add("sheets ($moduleId): template format 1, create, join with the sheet, edit with version, stale version refused, host reads the table's sheets, action $($action.id)")
+      if($action){
+        $ran=Invoke-AgencyRequest $player POST "/sheets/$($sheet.id)/actions/$($action.id)" @{tableId=$table.id}
+        Assert-Agency ($null -ne $ran.rolls -and $null -ne $ran.messages) 'Action result shape failed'
+        if($require){Assert-Agency (($ran.rolls.Count+$ran.messages.Count) -gt 0) 'The action recorded nothing'}
+        $steps.Add("action $($action.id)")
+      }elseif($require){throw 'No action to run at the table'}
+      $checks.Add("sheets ($moduleId): template format 1, create, join with the sheet, host reads the table's sheets; "+$(if($steps.Count){$steps -join '; '}else{'no field it edits generically, no action'}))
     }
     $chat=Invoke-AgencyRequest $gm GET "$t/messages"
     Assert-Agency ($said.id -in $chat.items.id -and $open.id -in $chat.items.roll.id -and $hidden.id -in $chat.items.roll.id) 'Generic chat missing message or rolls'
