@@ -1226,9 +1226,137 @@ const dashboard = obj(
   ["role", "generatedAt", "stats", "character", "mail", "announcements", "missions", "tasks"],
 );
 
-// The rules modules of a server (GET /modules), and the platform's generic tables and chat.
 const required = (properties: Record<string, Schema>) => obj(properties, Object.keys(properties));
 const tablePerson = required({ id: uuid, displayName: str });
+
+// Character sheets a rules module declares (GET /modules: sheets) and the sheets themselves.
+const labels: Schema = {
+  type: "object",
+  additionalProperties: str,
+  description: "Texts by language tag (BCP 47); always has the template's language.",
+};
+const sheetSchemas: Record<string, Schema> = {
+  SheetField: required({
+    id: { ...str, description: "Key of the value in Sheet.values (or of a list row's column)." },
+    type: {
+      ...en("text", "number", "integer", "choice", "boolean", "resource", "list"),
+      description:
+        "text: a string (one line unless multiline, at most maxLength). number, integer: between min and max when set. choice: one of options[].value. boolean. resource: {current, max}, whole numbers, min ≤ current ≤ max, and max ≤ the field's max when set. list: rows, each {id, ...one value per item column}, at most maxItems. An unknown type: show the field as unknown and do not edit it.",
+    },
+    label: labels,
+    hint: nullable(labels),
+    computed: {
+      ...bool,
+      description: "The module computes the value from the stored ones; never editable.",
+    },
+    see: {
+      ...en("table", "owner", "hosts"),
+      description:
+        "Who reads it: table (the owner and everyone who may read a table the sheet is at), owner (the owner and those who may read such a table's secrets), hosts (only those). Sheet.values carries only what the reader sees.",
+    },
+    edit: {
+      ...en("owner", "host", "both", "none"),
+      description:
+        "Who changes it through PATCH /sheets/{id}: the owner, a host of a table the sheet is at, both, or none (the module only). Sheet.editable says what the reader may change now. For list columns and action params it repeats the list's (params: both).",
+    },
+    min: nullable(num),
+    max: nullable(num),
+    maxLength: nullable(int),
+    multiline: bool,
+    options: nullable(arr(required({ value: str, label: labels }))),
+    maxItems: nullable(int),
+    item: { ...nullable(arr(ref("SheetField"))), description: "A list's columns." },
+    default: {
+      ...ref("JsonValue"),
+      description: "The value a new sheet (or an action's form) starts with; null for computed.",
+    },
+  }),
+  SheetAction: required({
+    id: str,
+    label: labels,
+    hint: nullable(labels),
+    run: {
+      ...en("owner", "host", "both"),
+      description: "Who runs it: the sheet's owner seated at the table, a host there, or both.",
+    },
+    activeOnly: { ...bool, description: "Only once the table has started." },
+    group: { ...nullable(str), description: "Shown beside this group." },
+    list: { ...nullable(str), description: "Runs on one row of this list field (item)." },
+    params: { ...arr(ref("SheetField")), description: "Asked for before it runs." },
+  }),
+  SheetKind: required({
+    id: str,
+    label: labels,
+    hint: nullable(labels),
+    seat: {
+      ...en("required", "optional", "none"),
+      description:
+        "Whether a player brings a sheet of this kind when joining a table of the module (POST /tables/{id}/join sheetId): required, optional, or never. One kind at most has a seat.",
+    },
+    limit: { ...int, description: "Sheets of this kind one account may have." },
+    groups: arr(
+      required({ id: str, label: labels, hint: nullable(labels), fields: arr(ref("SheetField")) }),
+    ),
+    actions: arr(ref("SheetAction")),
+  }),
+  SheetTemplate: required({
+    format: {
+      ...int,
+      description:
+        "The declaration format. This contract describes format 1; a client refuses to draw a format it does not know.",
+    },
+    language: { ...str, description: "The language every label has (BCP 47)." },
+    kinds: arr(ref("SheetKind")),
+  }),
+  Sheet: required({
+    id: uuid,
+    module: str,
+    kind: str,
+    name: str,
+    owner: tablePerson,
+    version: { ...int, description: "Grows with every change (PATCH version)." },
+    createdAt: date,
+    updatedAt: date,
+    access: {
+      ...required({ owner: bool, host: bool, secrets: bool }),
+      description:
+        "How the reader relates to the sheet: its owner; a host of a table it is at; may read the secrets of such a table.",
+    },
+    values: {
+      type: "object",
+      additionalProperties: ref("JsonValue"),
+      description:
+        "The values the reader may see, stored and computed, by field id; a field missing here is not shown. Every value fits its field (SheetField).",
+    },
+    editable: {
+      ...arr(str),
+      description: "Stored fields the reader may change now; the name only when access.owner.",
+    },
+    tables: {
+      ...arr(
+        required({
+          id: uuid,
+          title: str,
+          status: en("recruiting", "active"),
+          actions: {
+            ...arr(str),
+            description: "The actions the reader may run at this table now.",
+          },
+        }),
+      ),
+      description: "The generic tables (not ended) the sheet is at.",
+    },
+  }),
+  SheetActionResult: required({
+    rolls: { ...arr(ref("DiceRoll")), description: "The rolls the action made, in order." },
+    messages: {
+      ...arr(ref("TableMessage")),
+      description: "The system messages the action posted, in order.",
+    },
+  }),
+};
+
+// The rules modules of a server (GET /modules), and the platform's generic tables and chat.
 const platformTableSchemas: Record<string, Schema> = {
   RulesModule: required({
     id: {
@@ -1286,6 +1414,11 @@ const platformTableSchemas: Record<string, Schema> = {
         description: "The module's own page in the official Web client, if it has one.",
       },
     }),
+    sheets: {
+      ...nullable(ref("SheetTemplate")),
+      description:
+        "The character sheets the module declares, for the generic sheet renderer; null when it declares none. Requires capability sheets.v1.",
+    },
   }),
   ModuleList: required({
     sdk: { ...str, description: "The module SDK version this server runs." },
@@ -1300,7 +1433,16 @@ const platformTableSchemas: Record<string, Schema> = {
     status: en("recruiting", "active", "ended"),
     private: { ...bool, description: "Joining needs the table's password." },
     hosts: arr(tablePerson),
-    players: arr(tablePerson),
+    players: arr(
+      required({
+        id: uuid,
+        displayName: str,
+        sheetId: {
+          ...nullable(uuid),
+          description: "The sheet the player brought to the table (GET /sheets/{id}), if any.",
+        },
+      }),
+    ),
     createdBy: uuid,
     createdAt: date,
     startedAt: nullable(date),
@@ -1325,6 +1467,7 @@ const platformTableSchemas: Record<string, Schema> = {
     roll: { ...nullable(ref("DiceRoll")), description: "The roll, for kind roll." },
     createdAt: date,
   }),
+  ...sheetSchemas,
 };
 
 /**

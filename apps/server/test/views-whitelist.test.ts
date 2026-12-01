@@ -86,6 +86,7 @@ const nested: Record<string, string[]> = {
   announcements: ["author"],
   notifications: ["actor"],
   diceRolls: ["terms.$[]", "faces.$[]"],
+  sheets: ["values", "values.items.$[]", "values.luck", "computed"],
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
 const exempt: Record<string, string> = {
@@ -475,7 +476,20 @@ test(
       201,
     );
     const gt = "/tables/" + generic.id;
-    data(await req("POST", gt + "/join", a.token, { password: "pw-1234" }));
+    // A sheet of the sample module, brought to the table, with a row and a host's note.
+    const sheet = data(
+      await req("POST", "/sheets", a.token, {
+        module: "dice-chat",
+        kind: "character",
+        name: "通用卡",
+        values: { items: [{ name: "绳子", count: 1 }] },
+      }),
+      201,
+    );
+    data(await req("POST", gt + "/join", a.token, { password: "pw-1234", sheetId: sheet.id }));
+    data(
+      await req("PATCH", "/sheets/" + sheet.id, gm.token, { values: { hostNote: "主持人备注" } }),
+    );
     data(await req("POST", gt + "/start", gm.token));
     data(await req("POST", gt + "/messages", a.token, { text: "通用桌发言" }), 201);
     for (const [who, visibility] of [
@@ -526,6 +540,10 @@ test(
       [gt, "/tables/{id}"],
       [gt + "/messages", "/tables/{id}/messages"],
       [gt + "/rolls", "/tables/{id}/rolls"],
+      [gt + "/sheets", "/tables/{id}/sheets"],
+      ["/sheets", "/sheets"],
+      ["/sheets?module=dice-chat", "/sheets"],
+      [`/sheets/${sheet.id}`, "/sheets/{id}"],
       ["/health", "/health"],
       ["/openapi.json", "/openapi.json"],
       ["/auth/me", "/auth/me"],
@@ -616,6 +634,11 @@ test(
       await req("PATCH", "/ta/gm/characters/" + own.id, gm.token, { version: own.version + 1 }),
       await req("POST", sp + "/messages", gm.token, { content: "继续" }),
       await req("POST", gt + "/messages", a.token, { text: "又一句" }),
+      await req("PATCH", "/sheets/" + sheet.id, a.token, { values: { might: 4 } }),
+      await req("PATCH", "/sheets/" + sheet.id, gm.token, {
+        values: { luck: { current: 2, max: 3 } },
+      }),
+      await req("POST", `/sheets/${sheet.id}/actions/roll`, a.token, { tableId: generic.id }),
       await req("POST", gt + "/join", a.token, {}),
       await req("POST", gt + "/end", gm.token),
       await req("PATCH", "/coc7/imports/" + preview.id, a.token, { values: { APP: 55 } }),

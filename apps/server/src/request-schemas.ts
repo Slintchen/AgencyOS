@@ -5,6 +5,7 @@ import { diceRequestSchemas } from "./platform/dice/index.js";
 import { grantRequestSchemas } from "./platform/grants.js";
 import { genericTableRequestSchemas } from "./platform/generic-tables.js";
 import { tableChatRequestSchemas } from "./platform/table-chat.js";
+import { sheetRequestSchemas } from "./platform/sheets.js";
 import { bundledModules } from "./modules.js";
 import type { ModuleContract } from "./sdk/index.js";
 
@@ -15,6 +16,7 @@ const platformRequestSchemas: Record<string, ZodType> = {
   ...grantRequestSchemas,
   ...genericTableRequestSchemas,
   ...tableChatRequestSchemas,
+  ...sheetRequestSchemas,
 };
 
 /** The platform's validators and those the given module contracts declare. */

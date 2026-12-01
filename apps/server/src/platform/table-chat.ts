@@ -374,7 +374,7 @@ export async function createTableChat(
       const seats = await deps.tables.seats(tableId);
       if (seats?.module !== moduleId)
         throw new Error(`Module ${moduleId} may post only at its own tables`);
-      await insert(
+      return insert(
         {
           _id: randomUUID(),
           tableId,

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { MongoServerError, type Db } from "mongodb";
 import { z } from "zod";
-import type { AnyModule, ModuleAccounts } from "../sdk/index.js";
+import type { AnyModule, ModuleAccounts, ModuleSheet } from "../sdk/index.js";
 import { hashPassword, verifyPassword, type AuthUser } from "./accounts.js";
 import type { DiceRollDoc, DiceService, ModuleDice } from "./dice/index.js";
 import { ApiError } from "./errors.js";
@@ -57,6 +57,30 @@ export type GenericTableDoc = {
   reacted?: LifecycleStep[];
   /** The creation attempt that wrote the table (attempts of one operation share its id). */
   attempt?: string;
+  /**
+   * The sheet each player brought when joining (pulled when they leave). A sheet counts as at
+   * the table while the table has not ended.
+   */
+  seats?: TableSeat[];
+  /**
+   * Sheet work in progress at the table (a host's edit of a seated sheet, an action), admitted in
+   * one write while the table is open and the worker seated. The end, a leave of that sheet's
+   * player and a hand-over of a host's work wait until it is done, so none of it lands after them.
+   */
+  _actions?: SheetWork[];
+};
+
+/** A player's seat: the sheet they brought. */
+export type TableSeat = { userId: string; sheetId: string };
+
+/** Sheet work admitted at a table (see `_actions`). */
+export type SheetWork = {
+  _id: string;
+  actorId: string;
+  sheetId: string;
+  /** Whether the worker acts as the sheet's owner (a player there) or as a host. */
+  role: "owner" | "host";
+  startedAt: Date;
 };
 
 /** A player's or host's chat message, as the table admits it (see `_messages`). */
@@ -73,8 +97,22 @@ export type AdmittedMessage = {
   attempt: string;
 };
 
-/** What reads of a table leave out: the journals, and the start's snapshot. */
-const hidden = { _freeRolls: 0, _messages: 0, startedAs: 0 } as const;
+/** What reads of a table leave out: the journals, sheet work, and the start's snapshot. */
+const hidden = { _freeRolls: 0, _messages: 0, _actions: 0, startedAs: 0 } as const;
+
+/**
+ * Sheet work older than this no longer holds up an end, a leave or a hand-over (its hook hangs);
+ * how long those wait for work in progress before answering `TABLE_BUSY`.
+ */
+const workLeaseMs = 60_000;
+const workWaitMs = 10_000;
+const workPollMs = 50;
+/** A condition: no live sheet work at the table matching `match`. */
+const noLiveWork = (match: Record<string, unknown> = {}) => ({
+  _actions: {
+    $not: { $elemMatch: { ...match, startedAt: { $gt: new Date(Date.now() - workLeaseMs) } } },
+  },
+});
 
 const lifecycleSteps = ["started", "ended"] as const;
 type LifecycleStep = (typeof lifecycleSteps)[number];
@@ -113,6 +151,8 @@ export type GenericTable = {
   playedIds: string[];
   /** Joining needs a password. */
   private: boolean;
+  /** The sheet each player brought, for modules that seat sheets. */
+  seats: TableSeat[];
   createdBy: string;
   createdAt: Date;
   startedAt: Date | null;
@@ -130,7 +170,13 @@ export const createTableSchema = z
     operationId: z.uuid().optional(),
   })
   .strict();
-export const joinTableSchema = z.object({ password: z.string().max(64).optional() }).strict();
+export const joinTableSchema = z
+  .object({
+    password: z.string().max(64).optional(),
+    // The player's sheet of the module's seated kind (GET /modules: sheets).
+    sheetId: z.uuid().optional(),
+  })
+  .strict();
 export const tableQuerySchema = z
   .object({
     module: z.string().trim().min(1).max(40).optional(),
@@ -177,6 +223,7 @@ const hookView = (t: GenericTableDoc): GenericTable => ({
   participantIds: [...t.participantIds],
   playedIds: [...t.playedBy],
   private: !!t.passwordHash,
+  seats: (t.seats ?? []).map((s) => ({ userId: s.userId, sheetId: s.sheetId })),
   createdBy: t.createdBy,
   createdAt: t.createdAt,
   startedAt: t.startedAt ?? null,
@@ -207,6 +254,7 @@ const person = (names: Map<string, string>) => (id: string) => ({
 });
 /** The public view of a table, with how the reader relates to it. */
 function tableView(t: GenericTableDoc, access: TableAccess, names: Map<string, string>) {
+  const seat = new Map((t.seats ?? []).map((s) => [s.userId, s.sheetId]));
   return {
     id: t._id,
     module: t.module,
@@ -216,7 +264,10 @@ function tableView(t: GenericTableDoc, access: TableAccess, names: Map<string, s
     status: t.status,
     private: !!t.passwordHash,
     hosts: t.hostIds.map(person(names)),
-    players: t.participantIds.map(person(names)),
+    players: t.participantIds.map((id) => ({
+      ...person(names)(id),
+      sheetId: seat.get(id) ?? null,
+    })),
     createdBy: t.createdBy,
     createdAt: t.createdAt,
     startedAt: t.startedAt ?? null,
@@ -258,6 +309,16 @@ export async function createGenericTables(
     changed(table: { id: string; module: string }): void;
     /** Puts an admitted message into the table's chat; idempotent (the chat's `publish`). */
     publish(message: AdmittedMessage): Promise<void>;
+    /**
+     * The sheet `user` brings to a table of `module` (`sheetId` from the join request), as the
+     * module's hooks see it: null when the module seats no sheet and none was given; throws when
+     * one is required but missing, or the sheet is not the user's or not of the seated kind.
+     */
+    seat(
+      user: AuthUser,
+      module: AnyModule,
+      sheetId: string | undefined,
+    ): Promise<ModuleSheet | null>;
     log(err: unknown, message: string): void;
   },
 ) {
@@ -266,6 +327,7 @@ export async function createGenericTables(
   await Promise.all([
     launches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     col.createIndex({ "_messages._id": 1 }, { sparse: true }),
+    col.createIndex({ "seats.sheetId": 1 }, { sparse: true }),
     col.createIndex({ module: 1, status: 1, createdAt: -1 }),
     col.createIndex({ createdAt: -1, _id: -1 }),
     col.createIndex(
@@ -339,9 +401,32 @@ export async function createGenericTables(
   }
 
   /**
+   * Waits until the table has no live sheet work matching `match` (see `_actions`), at most
+   * `workWaitMs`; the caller's write requires it all the same and tries again when it is refused.
+   */
+  async function workDone(tableId: string, match: Record<string, unknown> = {}) {
+    const until = Date.now() + workWaitMs;
+    while (Date.now() < until) {
+      const busy = await col.countDocuments(
+        {
+          _id: tableId,
+          _actions: {
+            $elemMatch: { ...match, startedAt: { $gt: new Date(Date.now() - workLeaseMs) } },
+          },
+        },
+        { limit: 1 },
+      );
+      if (!busy) return;
+      await new Promise((resolve) => setTimeout(resolve, workPollMs));
+    }
+  }
+
+  /**
    * Makes `user` the only host of one of the module's tables, for a host grant. The write
    * requires that `user` has never played there and that the table has not ended, and joining
-   * requires the joiner not to host it, so the two never both succeed for one person.
+   * requires the joiner not to host it, so the two never both succeed for one person. It also
+   * requires no host's sheet work in progress there, so an edit or action the old host started
+   * finishes first.
    */
   async function transferHost(
     moduleId: string,
@@ -358,6 +443,7 @@ export async function createGenericTables(
       }
       if (doc.status === "ended") return "ended";
       if (doc.participantIds.includes(user.id) || doc.playedBy.includes(user.id)) return "played";
+      await workDone(tableId, { role: "host" });
       const moved = await col.findOneAndUpdate(
         {
           _id: tableId,
@@ -365,6 +451,7 @@ export async function createGenericTables(
           status: { $ne: "ended" },
           participantIds: { $ne: user.id },
           playedBy: { $ne: user.id },
+          ...noLiveWork({ role: "host" }),
         },
         { $set: { hostIds: [user.id], updatedAt: new Date() }, $inc: { version: 1 } },
         { returnDocument: "after" },
@@ -488,7 +575,7 @@ export async function createGenericTables(
           const claimed = await col.findOneAndUpdate(
             { _id: tableId, reacted: { $ne: step } },
             { $addToSet: { reacted: step } },
-            { returnDocument: "after", projection: { _freeRolls: 0, _messages: 0 } },
+            { returnDocument: "after", projection: { _freeRolls: 0, _messages: 0, _actions: 0 } },
           );
           const hook = module.tables.generic?.[step];
           if (!claimed || !hook) continue;
@@ -578,6 +665,12 @@ export async function createGenericTables(
     async recover(module: AnyModule) {
       const handle = handles.get(module.id);
       if (!handle) return;
+      // Sheet work the stop interrupted: nothing will finish it, so it no longer holds anything
+      // up. (It runs before the server serves, so no work of this process is there yet.)
+      await col.updateMany(
+        { module: module.id, "_actions.0": { $exists: true } },
+        { $set: { _actions: [] } },
+      );
       for await (const doc of col.find(
         { module: module.id, "_freeRolls.0": { $exists: true } },
         { projection: { _id: 1 } },
@@ -623,6 +716,66 @@ export async function createGenericTables(
     async read(user: AuthUser, id: string) {
       const { doc } = await load(id);
       return (await views(user, [doc]))[0];
+    },
+    /** A table, its running module and how `user` relates to it; 404 or 503 otherwise. */
+    async at(user: AuthUser, id: string) {
+      const { doc, module } = await load(id);
+      return {
+        table: hookView(doc),
+        module,
+        access: await deps.tables.access(user, projection(doc)),
+      };
+    },
+    /**
+     * The tables (not ended) where any of `sheetIds` is seated, each with how `user` relates to
+     * it. Only tables of modules that are running.
+     */
+    async seating(user: AuthUser, sheetIds: readonly string[]) {
+      if (!sheetIds.length) return [];
+      const docs = await col
+        .find(
+          { "seats.sheetId": { $in: [...sheetIds] }, status: { $ne: "ended" } },
+          { projection: hidden },
+        )
+        .sort({ createdAt: 1, _id: 1 })
+        .toArray();
+      const running = docs.filter((t) => {
+        const module = genericModule(t.module);
+        return !!module && deps.ready(module);
+      });
+      const access = await deps.tables.accessMany(user, running.map(projection));
+      return running.map((t) => ({ table: hookView(t), access: access.get(t._id)! }));
+    },
+    /** The ids of the tables (not ended) a sheet is seated at. */
+    async seatedAt(sheetId: string) {
+      const docs = await col
+        .find({ "seats.sheetId": sheetId, status: { $ne: "ended" } }, { projection: { _id: 1 } })
+        .toArray();
+      return docs.map((t) => t._id);
+    },
+    /**
+     * Admits sheet work at a table: in one write, only while the table is open (`active` when
+     * `activeOnly`) and the sheet is seated there, and the worker still plays there with it
+     * (`owner`) or hosts it (`host`). False when not. Release it with `releaseWork`, always.
+     */
+    async admitWork(tableId: string, work: SheetWork, activeOnly: boolean) {
+      const admitted = await col.updateOne(
+        {
+          _id: tableId,
+          status: activeOnly ? "active" : { $in: ["recruiting", "active"] },
+          ...(work.role === "host"
+            ? { hostIds: work.actorId, "seats.sheetId": work.sheetId }
+            : {
+                participantIds: work.actorId,
+                seats: { $elemMatch: { userId: work.actorId, sheetId: work.sheetId } },
+              }),
+        },
+        { $push: { _actions: work } },
+      );
+      return admitted.matchedCount > 0;
+    },
+    async releaseWork(tableId: string, workId: string) {
+      await col.updateOne({ _id: tableId }, { $pull: { _actions: { _id: workId } } });
     },
     async create(user: AuthUser, body: z.infer<typeof createTableSchema>) {
       const module = genericModule(body.module);
@@ -755,7 +908,11 @@ export async function createGenericTables(
       );
       return doc?._messages?.find((m) => m._id === id) ?? null;
     },
-    async join(user: AuthUser, id: string, password: string | undefined) {
+    async join(
+      user: AuthUser,
+      id: string,
+      { password, sheetId }: { password?: string; sheetId?: string },
+    ) {
       const loaded = await load(id);
       const module = loaded.module;
       let doc = loaded.doc;
@@ -774,10 +931,13 @@ export async function createGenericTables(
       if (!check(doc)) return (await views(user, [doc]))[0];
       if (doc.passwordHash && !(await verifyPassword(password ?? "", doc.passwordHash)))
         throw new ApiError(403, "TABLE_PASSWORD", "这是私人桌，请输入正确的密码。");
+      // The sheet the player brings: theirs, of the module's seated kind. Neither its owner nor
+      // its kind ever changes, so the check holds for the write below.
+      const sheet = await deps.seat(user, module, sheetId);
       for (let attempt = 0; attempt < attempts; attempt++) {
         // The module may refuse. Its decision holds only for the table it saw: the write
         // requires the same version, and a table that changed meanwhile is shown to it again.
-        await module.tables.generic?.join?.(deps.instance(module), hookView(doc), user);
+        await module.tables.generic?.join?.(deps.instance(module), hookView(doc), user, sheet);
         const joined = await col.findOneAndUpdate(
           {
             _id: id,
@@ -787,7 +947,10 @@ export async function createGenericTables(
             participantIds: { $ne: user.id },
           },
           {
-            $push: { participantIds: user.id },
+            $push: {
+              participantIds: user.id,
+              ...(sheet ? { seats: { userId: user.id, sheetId: sheet.id } } : {}),
+            },
             $addToSet: { playedBy: user.id },
             $set: { updatedAt: new Date() },
             $inc: { version: 1 },
@@ -804,25 +967,34 @@ export async function createGenericTables(
       throw busy();
     },
     async leave(user: AuthUser, id: string) {
-      const { doc } = await load(id);
-      if (!doc.participantIds.includes(user.id)) return (await views(user, [doc]))[0];
-      if (doc.status !== "recruiting") throw wrongStatus();
-      const left = await col.findOneAndUpdate(
-        { _id: id, status: "recruiting", participantIds: user.id },
-        {
-          $pull: { participantIds: user.id },
-          $set: { updatedAt: new Date() },
-          $inc: { version: 1 },
-        },
-        { returnDocument: "after", projection: hidden },
-      );
-      if (left) {
-        await sync(left);
-        return (await views(user, [left]))[0];
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        const { doc } = await load(id);
+        if (!doc.participantIds.includes(user.id)) return (await views(user, [doc]))[0];
+        if (doc.status !== "recruiting") throw wrongStatus();
+        // Work on the player's sheet in progress here (theirs, or a host's) finishes first.
+        const seated = doc.seats?.find((s) => s.userId === user.id)?.sheetId;
+        const work = seated ? { sheetId: seated } : undefined;
+        if (work) await workDone(id, work);
+        const left = await col.findOneAndUpdate(
+          {
+            _id: id,
+            status: "recruiting",
+            participantIds: user.id,
+            ...(work ? noLiveWork(work) : {}),
+          },
+          {
+            $pull: { participantIds: user.id, seats: { userId: user.id } },
+            $set: { updatedAt: new Date() },
+            $inc: { version: 1 },
+          },
+          { returnDocument: "after", projection: hidden },
+        );
+        if (left) {
+          await sync(left);
+          return (await views(user, [left]))[0];
+        }
       }
-      const now = (await load(id)).doc;
-      if (now.participantIds.includes(user.id)) throw wrongStatus();
-      return (await views(user, [now]))[0];
+      throw busy();
     },
     async start(user: AuthUser, id: string) {
       const { doc, module } = await load(id);
@@ -864,8 +1036,10 @@ export async function createGenericTables(
       const { doc, module } = await load(id);
       if (!doc.hostIds.includes(user.id)) throw hostRequired();
       for (let attempt = 0; attempt < attempts; attempt++) {
-        // Free rolls and chat messages admitted before the end are recorded and published first;
-        // the end waits for none left, so nothing admitted appears after it.
+        // Free rolls and chat messages admitted before the end are recorded and published first,
+        // and sheet work admitted before it is waited for; the end requires none left, so nothing
+        // admitted appears after it.
+        await workDone(id);
         await finishFreeRolls(id);
         await settleMessages(id);
         const ended = await col.findOneAndUpdate(
@@ -875,6 +1049,7 @@ export async function createGenericTables(
             hostIds: user.id,
             "_freeRolls.0": { $exists: false },
             "_messages.0": { $exists: false },
+            ...noLiveWork(),
           },
           {
             $set: { status: "ended", endedAt: new Date(), updatedAt: new Date() },
@@ -917,7 +1092,7 @@ export function registerGenericTableRoutes(app: FastifyInstance, generic: Generi
   app.post("/api/v1/tables/:id/join", async (req) => {
     const id = tableId(req.params);
     const body = joinTableSchema.parse(req.body ?? {});
-    return { data: await generic.join(req.user, id, body.password) };
+    return { data: await generic.join(req.user, id, body) };
   });
   app.post("/api/v1/tables/:id/leave", async (req) => ({
     data: await generic.leave(req.user, tableId(req.params)),

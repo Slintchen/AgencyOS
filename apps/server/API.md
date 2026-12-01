@@ -175,7 +175,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 | GET | `/tables` | 运行中的通用桌模块的桌，新的在前，最多 200 张；`module`、`status`（`recruiting`、`active`、`ended`）可筛选；所有登录用户可读 |
 | POST | `/tables` | `{module,title,summary?,password?,operationId?}`，返回 `201`；同一发起者重放同一 `operationId` 返回原桌（`200`），同时到达的副本等第一份完成后返回同一张桌，内容或密码不同返回 `409 TABLE_OPERATION_CONFLICT` |
 | GET | `/tables/:id` | 读取一张通用桌 |
-| POST | `/tables/:id/join` | `{}` 或 `{password}`，招募中报名 |
+| POST | `/tables/:id/join` | `{}` 或 `{password}`，可加 `sheetId`（带来的角色卡，见下一节），招募中报名 |
 | POST | `/tables/:id/leave` | 招募中退出 |
 | POST | `/tables/:id/start` | 主持人开始 |
 | POST | `/tables/:id/end` | 主持人结束（招募中或进行中） |
@@ -200,6 +200,44 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 推送：加入这张桌的频道（`table:join`）后，新的消息和掷骰以 `table:message`（与列表中的条目相同的视图）发给有权读取的人：文字、系统消息和 `table` 掷骰发给整个频道，`hosts` 掷骰发给能看秘密的人和掷骰者，`private` 掷骰只发给掷骰者。通用桌发起、报名、退出、开始、结束或换主持人时，所有连接收到 `tables:changed {tableId,module}`（不含内容，请重新读取）。重连后重新读取最新一页并按 id 合并；掷骰的调整条目在下次读取时出现。
 
 示例模块 [`examples/modules/dice-chat`](../../examples/modules/dice-chat/README.zh-CN.md)（MIT）只用这些平台功能：没有自己的规则、路由和页面。
+
+## 模块声明的角色卡
+
+能力 `sheets.v1`（契约 1.11.0）。规则模块在清单里用 `sheets` 声明自己的角色卡：有哪几种卡、字段怎么分组、每个字段的类型、谁能看、谁能改，以及模块在服务端算出的数值和卡上的动作。平台保存每张卡、按声明的类型检查、按读者给出能看的字段，Web、Flutter、Android、HarmonyOS 用同一个渲染器画任何模块的卡。平台不解释规则：计算值由模块的 `compute` 钩子算出，动作掷什么骰、结果意味着什么由模块的 `run` 钩子决定。三角机构和 CoC7 不声明卡面，继续用各自的角色卡（本节之后的“角色卡”一节是三角机构的）。
+
+**声明**（`GET /modules` 每项的 `sheets`，没有时为 null）：`{format, language, kinds}`。`format` 目前为 1，客户端不认识的格式应拒绝绘制。每种卡 `{id, label, hint, seat, limit, groups, actions}`：`seat` 为 `required`／`optional`／`none`，表示玩家报名通用桌时是否带一张这种卡（每个模块最多一种可以入座）；`limit` 是每人最多几张（1–100，默认 20）。每个字段都带齐全部属性 `{id, type, label, hint, computed, see, edit, min, max, maxLength, multiline, options, maxItems, item, default}`：
+
+| `type` | 值 | 约束 |
+| --- | --- | --- |
+| `text` | 字符串 | 最长 `maxLength`（默认 200）；除非 `multiline` 否则不能换行 |
+| `number`、`integer` | 数字 | 在 `min`、`max` 之间（给出时）；`integer` 为安全整数 |
+| `choice` | 字符串 | `options[].value` 之一 |
+| `boolean` | 布尔 | |
+| `resource` | `{current, max}` | 均为整数，`min`（默认 0）≤ current ≤ max ≤ 字段的 `max`（给出时） |
+| `list` | 行的数组 | 每行 `{id, …}`，各列由 `item` 声明（不能嵌套列表），最多 `maxItems` 行（默认 50）；没有 `id` 的新行由服务器生成 |
+
+`see`：`table` 卡主和能读卡所在桌的人；`owner` 卡主和能看卡所在桌秘密的人（主持人、从未在那张桌当过玩家的平台 GM）；`hosts` 只有后者。`edit`：`owner` 卡主；`host` 卡所在桌的主持人；`both`；`none` 只有模块（`ctx.sheets.update`）。卡主能改的字段必须是卡主能看的。`computed` 字段永远只读，类型限 `text`、`number`、`integer`、`boolean`。动作 `{id, label, hint, run, activeOnly, group, list, params}`：`run` 为 `owner`（坐在桌上的卡主）／`host`／`both`；`activeOnly`（默认 true）表示桌开始后才能执行；`list` 表示对该列表的一行执行；`params` 是执行前要填的参数（`text`、`number`、`integer`、`choice`、`boolean`）。标签 `label`、`hint` 是按语言标签的文字，总含 `language`（默认 `zh-CN`）。
+
+**接口：**
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/sheets?module=` | 本人的卡，新的在前 |
+| POST | `/sheets` | `{module,kind,name,values?,operationId?}`，返回 `201`；未给的字段取默认值；重放同一 `operationId` 返回原卡（`200`），内容不同 `409 SHEET_OPERATION_CONFLICT`；超过 `limit` 时 `409 SHEET_LIMIT` |
+| GET | `/sheets/:id` | 卡主或能读它所在某张桌的人；其他人 `404 SHEET_NOT_FOUND` |
+| PATCH | `/sheets/:id` | `{name?,values?,version?}`：只改给出的字段，列表整体替换；不能改的字段 `403 SHEET_FIELD_FORBIDDEN`；`version` 不符 `409 SHEET_VERSION` |
+| GET | `/tables/:id/sheets` | 通用桌上入座的卡，主持人、玩家和旁观的平台 GM 可读（`403 TABLE_READ_FORBIDDEN`）；已结束的桌返回空列表 |
+| POST | `/sheets/:id/actions/:action` | `{tableId,item?,params?}`，返回 `201 {rolls,messages}` |
+
+卡的视图 `{id,module,kind,name,owner,version,createdAt,updatedAt,access,values,editable,tables}`：`values` 只含读者能看的字段（存储值与计算值，按字段 id），`editable` 是读者现在能改的存储字段，`access` 为 `{owner,host,secrets}`，`tables` 是卡所在、未结束的通用桌 `{id,title,status,actions}`，`actions` 是读者现在能在那张桌上执行的动作。卡只在报名时带上桌，退出时离开；桌结束后不再算在桌上，那张桌的主持人和读者也就不能再读或改它。存储了但声明里没有的内容（模块升级后删掉的字段等）保留但从不返回；不再符合声明的存储值按默认值显示：列表逐行、逐列核对（只留有效 id 的行、声明的列），资源核对 current 和 max，仍符合的部分照常显示，所以模块增删列或收紧范围后其余内容仍可见。
+
+**计算值**在每次修改写入之前由模块算出（失败或给出不符合声明的结果时修改被拒绝，`500 SHEET_COMPUTE_FAILED`）；模块换了版本后，服务端启动时在后台重新计算它的卡。
+
+**动作**：执行者必须是动作允许的人（坐在这张桌上的卡主，或这张桌的主持人；否则 `403 SHEET_ACTION_FORBIDDEN`），卡必须在这张桌上（`409 SHEET_NOT_AT_TABLE`），`activeOnly` 的动作要等桌开始（`409 SHEET_ACTION_INACTIVE`）；`list` 动作的 `item` 是该列表一行的 id（`400 SHEET_ACTION_ITEM`）。模块通过 `call.roll` 掷骰（进入本桌掷骰记录和聊天，按给定的可见性）、通过 `call.say` 发系统消息，也可以用 `ctx.sheets.update` 改这张卡；它可以用自己的错误码拒绝，自身出错时 `500 SHEET_ACTION_FAILED`。没有操作编号，不要自动重试。
+
+**桌等卡面操作完成。**主持人修改桌上的卡、以及每个动作，都先在桌的文档上登记（同一次写入要求桌未结束、执行者仍在座或仍主持、卡仍在桌上），完成后撤下。桌的结束、该卡玩家的退出、换主持人都等它们完成（最多约 10 秒，否则 `409 TABLE_BUSY`），所以它们的结果都在这些之前。超过 60 秒的登记不再挡住它们；服务端重启时清除上次留下的登记。卡主改自己的卡不需要登记。
+
+**推送：**`sheet:changed {sheetId,module,version}` 发给卡主本人的连接（自动加入），以及卡所在、未结束的桌的频道；不含数值，收到后重新读取。
 
 ## 角色卡
 

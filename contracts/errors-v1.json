@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.10.0",
+  "contractVersion": "1.11.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -952,6 +952,86 @@
       "message": "这个任务没有等待确认的结算。"
     },
     {
+      "code": "SHEET_ACTION_FAILED",
+      "status": 500,
+      "message": "规则模块未能完成这个动作。"
+    },
+    {
+      "code": "SHEET_ACTION_FORBIDDEN",
+      "status": 403,
+      "message": "只有动作允许的人（卡的主人或这张桌的主持人）可以执行它。"
+    },
+    {
+      "code": "SHEET_ACTION_INACTIVE",
+      "status": 409,
+      "message": "这张桌开始后才能执行这个动作。"
+    },
+    {
+      "code": "SHEET_ACTION_ITEM",
+      "status": 400,
+      "message": "请选择这张卡上该列表中的一行。"
+    },
+    {
+      "code": "SHEET_ACTION_NOT_FOUND",
+      "status": 404,
+      "message": "这张卡没有这个动作。"
+    },
+    {
+      "code": "SHEET_BUSY",
+      "status": 409,
+      "message": "这张卡正在变化，请稍后重试。"
+    },
+    {
+      "code": "SHEET_COMPUTE_FAILED",
+      "status": 500,
+      "message": "规则模块未能计算这张卡的数值。"
+    },
+    {
+      "code": "SHEET_FIELD_FORBIDDEN",
+      "status": 403,
+      "message": "你不能修改这张卡上的这一项。"
+    },
+    {
+      "code": "SHEET_KIND",
+      "status": 400,
+      "message": "这个规则模块没有这种角色卡。"
+    },
+    {
+      "code": "SHEET_LIMIT",
+      "status": 409,
+      "message": "这种角色卡的数量已达上限。"
+    },
+    {
+      "code": "SHEET_MODULE",
+      "status": 400,
+      "message": "没有这个声明了角色卡的规则模块。"
+    },
+    {
+      "code": "SHEET_NOT_AT_TABLE",
+      "status": 409,
+      "message": "这张卡不在这张桌上。"
+    },
+    {
+      "code": "SHEET_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到这张卡。"
+    },
+    {
+      "code": "SHEET_OPERATION_CONFLICT",
+      "status": 409,
+      "message": "该操作编号已用于另一项请求。"
+    },
+    {
+      "code": "SHEET_UNAVAILABLE",
+      "status": 503,
+      "message": "这张卡所属的规则模块暂不可用。"
+    },
+    {
+      "code": "SHEET_VERSION",
+      "status": 409,
+      "message": "这张卡已被修改，请刷新后再试。"
+    },
+    {
       "code": "TABLE_BUSY",
       "status": 409,
       "message": "这张桌正在变化，请稍后重试。"
@@ -1030,6 +1110,16 @@
       "code": "TABLE_READ_FORBIDDEN",
       "status": 403,
       "message": "只有这张桌的主持人、玩家和旁观的平台 GM 可以查看它的记录。"
+    },
+    {
+      "code": "TABLE_SHEET_INVALID",
+      "status": 400,
+      "message": "只能带自己的、这张桌所属规则模块可以入座的角色卡。"
+    },
+    {
+      "code": "TABLE_SHEET_REQUIRED",
+      "status": 400,
+      "message": "加入这张桌需要选择一张角色卡。"
     },
     {
       "code": "TABLE_STATUS",
