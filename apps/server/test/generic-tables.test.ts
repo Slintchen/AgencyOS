@@ -1779,3 +1779,70 @@ test(
     assert.equal(hiccups, 0);
   },
 );
+
+test(
+  "平台记录：版本只护住当前状态，参与历史总会合并；并发的首次同步留下新版本",
+  { timeout: 120000 },
+  async (t) => {
+    const { tables } = await serve(t, { modules: [], installed: [diceChat] });
+    const base = {
+      module: "dice-chat",
+      kind: "session",
+      status: "recruiting" as const,
+      hostIds: ["host"],
+      createdBy: "host",
+      createdAt: new Date(),
+    };
+    // A module that keeps versions and lists no `playedIds`: the view after a leave (version 2)
+    // arrives before the view after the join (version 1). The record keeps version 2's state and
+    // still remembers who played.
+    const id = randomUUID();
+    await tables.sync({ ...base, id, title: "离开后", participantIds: [], version: 2 });
+    const record = await tables.sync({
+      ...base,
+      id,
+      title: "加入后",
+      status: "active",
+      participantIds: ["player"],
+      version: 1,
+    });
+    assert.deepEqual(
+      {
+        title: record.title,
+        status: record.status,
+        participantIds: record.participantIds,
+        sourceVersion: record.sourceVersion,
+        participantHistory: record.participantHistory,
+      },
+      {
+        title: "离开后",
+        status: "recruiting",
+        participantIds: [],
+        sourceVersion: 2,
+        participantHistory: ["player"],
+      },
+    );
+
+    // First syncs of two versions at once, for many tables: version 2 is what stays.
+    const ids = Array.from({ length: 60 }, () => randomUUID());
+    await Promise.all(
+      ids.flatMap((tableId) => [
+        tables.sync({ ...base, id: tableId, title: "旧", participantIds: ["old"], version: 1 }),
+        tables.sync({ ...base, id: tableId, title: "新", participantIds: ["new"], version: 2 }),
+      ]),
+    );
+    for (const tableId of ids) {
+      const stored = await tables.collection.findOne({ _id: tableId });
+      assert.equal(stored?.sourceVersion, 2, tableId);
+      assert.deepEqual(stored?.participantIds, ["new"]);
+      assert.deepEqual([...(stored?.participantHistory ?? [])].sort(), ["new", "old"]);
+    }
+
+    // Views without a version (Triangle Agency, CoC7) set the state every time, as before.
+    const plain = randomUUID();
+    await tables.sync({ ...base, id: plain, title: "一", participantIds: ["a"] });
+    const second = await tables.sync({ ...base, id: plain, title: "二", participantIds: ["b"] });
+    assert.deepEqual([second.title, second.participantIds], ["二", ["b"]]);
+    assert.equal(second.sourceVersion, undefined);
+  },
+);

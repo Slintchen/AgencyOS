@@ -107,63 +107,75 @@ export async function createTableService(
 
   // A table's status only moves forward (recruiting, active, settling, ended), so a sync that
   // carries an older view, written after a newer one, never brings an ended table back. A view
-  // with a version is written only over a record from the same version or an older one (in the
-  // same write); a later one is left as it is. The record is a projection for listing and
-  // history; decisions read the module's documents.
+  // with a version sets the table's current state (title, hosts, players, status) only over a
+  // record from the same version or an older one; a later record keeps its state. Everyone a
+  // view lists as having played is added to the history whatever its version: the history only
+  // grows, and a late view may be the only one that saw someone. Both are decided in one write
+  // matched by id, so concurrent syncs, a record's first ones included, cannot undo each other.
+  // The record is a projection for listing and history; decisions read the module's documents.
   async function sync(t: TableProjection): Promise<TableDoc> {
     const literal = (value: unknown) => ({ $literal: value });
     const versioned = t.version !== undefined;
-    const filter = versioned
+    // Whether this view may set the current state: no version to compare, a record without one
+    // (or no record yet), or a record from this version or an older one.
+    const current = versioned
       ? {
-          _id: t.id,
-          $or: [{ sourceVersion: { $exists: false } }, { sourceVersion: { $lte: t.version } }],
+          $or: [
+            { $eq: [{ $type: "$sourceVersion" }, "missing"] },
+            { $lte: ["$sourceVersion", literal(t.version)] },
+          ],
         }
-      : { _id: t.id };
-    let record: TableDoc | null;
-    try {
-      record = await tables.findOneAndUpdate(
-        filter,
-        [
-          {
-            $set: {
-              module: literal(t.module),
-              kind: literal(t.kind),
-              title: literal(t.title),
-              status: {
-                $cond: [
+      : true;
+    const state = (field: string, value: unknown) => ({
+      $cond: [current, literal(value), "$" + field],
+    });
+    const update = [
+      {
+        $set: {
+          module: state("module", t.module),
+          kind: state("kind", t.kind),
+          title: state("title", t.title),
+          status: {
+            $cond: [
+              {
+                $and: [
+                  current,
                   {
                     $gte: [
                       tableStatuses.indexOf(t.status),
                       { $indexOfArray: [literal(tableStatuses), "$status"] },
                     ],
                   },
-                  literal(t.status),
-                  "$status",
                 ],
               },
-              hostIds: literal(t.hostIds),
-              participantIds: literal(t.participantIds),
-              participantHistory: {
-                $setUnion: [
-                  { $ifNull: ["$participantHistory", []] },
-                  literal([...new Set([...t.participantIds, ...(t.playedIds ?? [])])]),
-                ],
-              },
-              createdBy: { $ifNull: ["$createdBy", literal(t.createdBy)] },
-              createdAt: { $ifNull: ["$createdAt", literal(t.createdAt)] },
-              ...(versioned ? { sourceVersion: literal(t.version) } : {}),
-              updatedAt: "$$NOW",
-            },
+              literal(t.status),
+              "$status",
+            ],
           },
-        ],
-        { upsert: true, returnDocument: "after" },
-      );
+          hostIds: state("hostIds", t.hostIds),
+          participantIds: state("participantIds", t.participantIds),
+          participantHistory: {
+            $setUnion: [
+              { $ifNull: ["$participantHistory", []] },
+              literal([...new Set([...t.participantIds, ...(t.playedIds ?? [])])]),
+            ],
+          },
+          createdBy: { $ifNull: ["$createdBy", literal(t.createdBy)] },
+          createdAt: { $ifNull: ["$createdAt", literal(t.createdAt)] },
+          ...(versioned ? { sourceVersion: state("sourceVersion", t.version) } : {}),
+          updatedAt: "$$NOW",
+        },
+      },
+    ];
+    const write = () =>
+      tables.findOneAndUpdate({ _id: t.id }, update, { upsert: true, returnDocument: "after" });
+    try {
+      return (await write())!;
     } catch (error) {
-      // The record is from a later version: the filter missed it and the upsert met its id.
-      if (!(versioned && error instanceof MongoServerError && error.code === 11000)) throw error;
-      record = await tables.findOne({ _id: t.id });
+      // Two first syncs inserting at once: the one that lost updates the record the other made.
+      if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
+      return (await write())!;
     }
-    return record!;
   }
   /** The record for a table, created from the module's document when it has none yet. */
   async function get(tableId: string) {
