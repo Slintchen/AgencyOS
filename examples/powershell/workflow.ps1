@@ -99,14 +99,51 @@ try{
     $refused=$false
     try{$null=Invoke-AgencyRequest $player POST "$t/join" @{password='wrong-password'}}catch{$refused=$_.Exception.Message.Contains('TABLE_PASSWORD')}
     Assert-Agency $refused 'Private table admitted a wrong password'
-    $joined=Invoke-AgencyRequest $player POST "$t/join" @{password='independent-pw'}
+    # Sheets: drawn only from the template GET /modules serves (contract 1.11.0, sheets.v1).
+    $kinds=@(); $sheet=$null
+    if($generic[0].sheets){
+      Assert-Agency ($protocol.capabilities -contains 'sheets.v1') 'Sheet capability missing'
+      Assert-Agency ($generic[0].sheets.format -eq 1) "Unknown sheet format $($generic[0].sheets.format)"
+      $kinds=@($generic[0].sheets.kinds|Where-Object{$_.seat -ne 'none'})
+    }
+    if($kinds.Count -gt 0){
+      $sheet=Invoke-AgencyRequest $player POST '/sheets' @{module=$moduleId;kind=$kinds[0].id;name='跨语言角色';operationId=[Guid]::NewGuid().ToString()}
+      Assert-Agency ($sheet.access.owner -and $sheet.version -eq 0 -and $sheet.kind -eq $kinds[0].id) 'Sheet not created'
+      Assert-Agency (@((Invoke-AgencyRequest $player GET "/sheets?module=$moduleId")|Where-Object{$_.id -eq $sheet.id}).Count -eq 1) 'Own sheet not listed'
+    }
+    $joinBody=@{password='independent-pw'}
+    if($sheet){$joinBody.sheetId=$sheet.id}
+    $joined=Invoke-AgencyRequest $player POST "$t/join" $joinBody
     Assert-Agency ($joined.access.member -and $joined.players.id -contains $playerId) 'Generic join failed'
+    if($sheet){Assert-Agency (@($joined.players|Where-Object{$_.id -eq $playerId})[0].sheetId -eq $sheet.id) 'Seated sheet missing from the table'}
     $started=Invoke-AgencyRequest $gm POST "$t/start" @{}
     Assert-Agency ($started.status -eq 'active') 'Generic table not started'
     $said=Invoke-AgencyRequest $player POST "$t/messages" @{text='通用桌上的独立客户端消息';operationId=[Guid]::NewGuid().ToString()}
     $open=Invoke-AgencyRequest $player POST '/dice/rolls' @{expression='2d6+1';tableId=$table.id;visibility='table';purpose='通用桌自由掷骰'}
     Assert-Agency ($open.total -ge 3 -and $open.total -le 13 -and $open.terms[0].faces.Count -eq 2) 'Generic free roll shape failed'
     $hidden=Invoke-AgencyRequest $player POST '/dice/rolls' @{expression='1d20';tableId=$table.id;visibility='hosts'}
+    if($sheet){
+      # Edit the first integer field the player may change, within its bounds, on the version read.
+      $fields=@($kinds[0].groups|ForEach-Object{$_.fields})
+      $field=@($fields|Where-Object{$_.type -eq 'integer' -and $sheet.editable -contains $_.id})[0]
+      Assert-Agency ($null -ne $field) 'No editable integer field to try'
+      $old=$sheet.values[$field.id]
+      $value=if($null -eq $field.max -or $old -lt $field.max){$old+1}else{$old-1}
+      $edited=Invoke-AgencyRequest $player PATCH "/sheets/$($sheet.id)" @{version=$sheet.version;values=@{($field.id)=$value}}
+      Assert-Agency ($edited.values[$field.id] -eq $value -and $edited.version -eq $sheet.version+1) 'Sheet edit failed'
+      $stale=$false
+      try{$null=Invoke-AgencyRequest $player PATCH "/sheets/$($sheet.id)" @{version=$sheet.version;values=@{($field.id)=$old}}}catch{$stale=$_.Exception.Message.Contains('SHEET_VERSION')}
+      Assert-Agency $stale 'A stale sheet version was accepted'
+      $seated=Invoke-AgencyRequest $gm GET "$t/sheets"
+      Assert-Agency ($seated.id -contains $sheet.id) 'Host cannot read the seated sheet'
+      # Run the first action the sheet offers at this table that needs no row; parameters default.
+      $here=@($edited.tables|Where-Object{$_.id -eq $table.id})[0]
+      $action=@($kinds[0].actions|Where-Object{$here.actions -contains $_.id -and !$_.list})[0]
+      Assert-Agency ($null -ne $action) 'No action to run at the table'
+      $ran=Invoke-AgencyRequest $player POST "/sheets/$($sheet.id)/actions/$($action.id)" @{tableId=$table.id}
+      Assert-Agency (($ran.rolls.Count+$ran.messages.Count) -gt 0) 'The action recorded nothing'
+      $checks.Add("sheets ($moduleId): template format 1, create, join with the sheet, edit with version, stale version refused, host reads the table's sheets, action $($action.id)")
+    }
     $chat=Invoke-AgencyRequest $gm GET "$t/messages"
     Assert-Agency ($said.id -in $chat.items.id -and $open.id -in $chat.items.roll.id -and $hidden.id -in $chat.items.roll.id) 'Generic chat missing message or rolls'
     $log=Invoke-AgencyRequest $gm GET "$t/rolls"

@@ -53,6 +53,16 @@ const me = await client.request('/auth/me');
 - 聊天是 `GET /tables/{id}/messages`（文字、模块的系统消息和掷骰合在一个列表里，旧的在前，用 `before` 翻页）和 `POST /tables/{id}/messages`；掷骰记录是 `GET /tables/{id}/rolls`；`dice.freeRolls` 为 true 时，桌 `active` 后用 `POST /dice/rolls` 带桌 id 自由掷骰。按 `terms`（骰面、是否计入）和 `total` 显示掷骰；平台从不解释掷骰的含义，客户端也不要解释；
 - 加入桌的推送频道（`table:join`），按 id 合并 `table:message` 视图（按 `createdAt`、再按 `id` 排序）；收到 `tables:changed` 后重新读取那张桌或列表。不连 Socket 时轮询。
 
+**角色卡**（契约 1.11.0，能力 `sheets.v1`）。模块可以声明角色卡；`GET /modules` 以 `sheets`（`SheetTemplate`）给出声明。所有模块的卡都用同一个按声明绘制的渲染器来画，不要按模块 id 写死：
+
+- `format` 不是 1 时拒绝绘制（提示更新客户端）。`type`、`see` 或 `edit` 不认识的字段显示为未知、只读。`label` 和 `hint` 取用户语言的文字，没有时取 `sheets.language`；
+- 按顺序排列一种卡的 `groups`，组内按顺序排列 `fields`。`Sheet.values` 里没有的字段是读者不能看的：不显示。只有 `Sheet.editable` 里的字段（以及 `access.owner` 时的名称）可编辑；`computed` 字段永远只读；
+- 每种类型一个控件：`text`（除非 `multiline` 否则单行，`maxLength`）、`number` 和 `integer`（`min`、`max`；`integer` 为整数）、`choice`（`options`）、`boolean`、`resource`（`{current, max}`：`min` ≤ current ≤ 它的 max ≤ 字段的 `max`）、`list`（各行有 `item` 的各列，最多 `maxItems` 行；保留每行的 `id`，新行不带 id）。服务端会再检查每个值；`400 VALIDATION_ERROR` 的 `details` 指出 `values.{字段}`；
+- 用 `POST /sheets {module, kind, name, values?}` 建卡（表单从各字段的 `default` 开始），`GET /sheets?module={id}` 列出本人的卡，`PATCH /sheets/{id}` 保存：只发改了的字段和读到的 `version`（列表整体发送）。`409 SHEET_VERSION` 时重新读取；`403` 表示读者的权限变了：重新读取；
+- 报名某个模块的桌，而它有一种卡带 `seat` 时：列出用户这种卡供选择（`sheetId`）；`required` 时必须带。`Table.players[].sheetId` 标出每位玩家的卡，`GET /tables/{id}/sheets` 按读者的权限读出全部；
+- 动作：卡种的 `actions` 中，`Sheet.tables[]` 为当前这张桌列出的那些显示为按钮（放在其 `group` 旁；带 `list` 的每行一个，发送 `item`：该行的 `id`）。`params` 用同样的控件询问，从默认值开始。`POST /sheets/{id}/actions/{action} {tableId, item?, params?}` 返回 `{rolls, messages}`，它们也会进入桌内聊天。不要自动重试动作（会重新掷骰）；模块自己的错误码显示其 message。平台从不解释动作的掷骰意味着什么，客户端也不要解释；
+- 收到 `sheet:changed {sheetId, module, version}` 且版本比显示的新时，重新读取这张卡。卡主的每个连接都会收到，其他人在桌的频道里收到。角色卡暂不进入离线快照。
+
 ## 4. 完成业务流程
 
 ```mermaid
