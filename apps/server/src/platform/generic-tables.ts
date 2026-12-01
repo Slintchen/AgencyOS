@@ -82,6 +82,9 @@ export type SheetWork = {
   /** Whether the worker acts as the sheet's owner (a player there) or as a host. */
   role: "owner" | "host";
   startedAt: Date;
+  /** The server process that runs it, and its place in that process's order of work. */
+  runner: string;
+  seq: number;
 };
 
 /** A player's or host's chat message, as the table admits it (see `_messages`). */
@@ -401,6 +404,25 @@ export async function createGenericTables(
     );
   }
 
+  // Sheet work this process runs. An entry whose work is no longer running here is a leftover: its
+  // release failed, or its admission landed although the write reported a failure. Each wait for
+  // work removes this process's leftovers first, so a passing database fault never holds a table
+  // until the next start. An entry gets its `seq` and its place in `running` in one synchronous
+  // step before its admission is written; a purge only takes entries older than every work it saw
+  // running, so an admission in flight while the purge is built is never taken for a leftover.
+  // Entries of earlier processes are cleared at startup (`clearWork`).
+  const runner = randomUUID();
+  let nextSeq = 0;
+  const running = new Set<string>();
+  async function purgeLeftovers(tableId: string) {
+    const before = nextSeq;
+    const live = [...running];
+    await col.updateOne(
+      { _id: tableId, "_actions.0": { $exists: true } },
+      { $pull: { _actions: { runner, seq: { $lt: before }, _id: { $nin: live } } } },
+    );
+  }
+
   /**
    * Waits until the table has no sheet work matching `match` (see `_actions`), until `until` at
    * most (one deadline for all the attempts of a request); the caller's write requires it all the
@@ -408,6 +430,7 @@ export async function createGenericTables(
    */
   async function workDone(tableId: string, until: number, match?: Record<string, unknown>) {
     while (Date.now() < until) {
+      await purgeLeftovers(tableId);
       const busy = await col.countDocuments(
         {
           _id: tableId,
@@ -759,28 +782,51 @@ export async function createGenericTables(
       return docs.map((t) => t._id);
     },
     /**
-     * Admits sheet work at a table: in one write, only while the table is open (`active` when
-     * `activeOnly`) and the sheet is seated there, and the worker still plays there with it
-     * (`owner`) or hosts it (`host`). False when not. Release it with `releaseWork`, always.
+     * Runs `task` as sheet work admitted at a table: admitted in one write, only while the table is
+     * open (`active` when `activeOnly`) and the sheet is seated there, and the worker still plays
+     * there with it (`owner`) or hosts it (`host`); undefined, without running `task`, when not.
+     * The entry is released when the task ends; if that write fails (or the admission landed
+     * although it reported a failure), the next wait for work at the table removes it.
      */
-    async admitWork(tableId: string, work: SheetWork, activeOnly: boolean) {
-      const admitted = await col.updateOne(
-        {
-          _id: tableId,
-          status: activeOnly ? "active" : { $in: ["recruiting", "active"] },
-          ...(work.role === "host"
-            ? { hostIds: work.actorId, "seats.sheetId": work.sheetId }
-            : {
-                participantIds: work.actorId,
-                seats: { $elemMatch: { userId: work.actorId, sheetId: work.sheetId } },
-              }),
-        },
-        { $push: { _actions: work } },
-      );
-      return admitted.matchedCount > 0;
-    },
-    async releaseWork(tableId: string, workId: string) {
-      await col.updateOne({ _id: tableId }, { $pull: { _actions: { _id: workId } } });
+    async withWork<T>(
+      tableId: string,
+      work: Pick<SheetWork, "actorId" | "sheetId" | "role">,
+      activeOnly: boolean,
+      task: () => Promise<T>,
+    ): Promise<T | undefined> {
+      const entry: SheetWork = {
+        _id: randomUUID(),
+        ...work,
+        startedAt: new Date(),
+        runner,
+        seq: nextSeq++,
+      };
+      running.add(entry._id);
+      let admitted: boolean | undefined;
+      try {
+        const write = await col.updateOne(
+          {
+            _id: tableId,
+            status: activeOnly ? "active" : { $in: ["recruiting", "active"] },
+            ...(work.role === "host"
+              ? { hostIds: work.actorId, "seats.sheetId": work.sheetId }
+              : {
+                  participantIds: work.actorId,
+                  seats: { $elemMatch: { userId: work.actorId, sheetId: work.sheetId } },
+                }),
+          },
+          { $push: { _actions: entry } },
+        );
+        admitted = write.matchedCount > 0;
+        if (!admitted) return undefined;
+        return await task();
+      } finally {
+        running.delete(entry._id);
+        if (admitted !== false)
+          await col
+            .updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } })
+            .catch((err) => deps.log(err, `Could not release sheet work at table ${tableId}`));
+      }
     },
     async create(user: AuthUser, body: z.infer<typeof createTableSchema>) {
       const module = genericModule(body.module);

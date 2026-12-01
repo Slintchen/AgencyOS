@@ -136,7 +136,13 @@ try{
         $value=switch($field.type){
           'boolean'{-not $old}
           'text'{'PS'.Substring(0,[Math]::Min(2,[int]$field.maxLength))}
-          default{if($null -eq $field.max -or $old+1 -le $field.max){$old+1}elseif($null -eq $field.min -or $old-1 -ge $field.min){$old-1}else{$old}}
+          default{
+            # One step inside the field's bounds and the server's safe integer range (2^53-1).
+            $safe=9007199254740991
+            $high=if($null -ne $field.max){[Math]::Min([double]$field.max,$safe)}else{$safe}
+            $low=if($null -ne $field.min){[Math]::Max([double]$field.min,-$safe)}else{-$safe}
+            if($old+1 -le $high){$old+1}elseif($old-1 -ge $low){$old-1}else{$old}
+          }
         }
         $edited=Invoke-AgencyRequest $player PATCH "/sheets/$($sheet.id)" @{version=$sheet.version;values=@{($field.id)=$value}}
         Assert-Agency ($edited.values[$field.id] -eq $value -and $edited.version -eq $sheet.version+1) 'Sheet edit failed'

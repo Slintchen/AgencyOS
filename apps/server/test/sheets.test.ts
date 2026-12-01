@@ -1227,13 +1227,20 @@ test(
       role: "owner",
       startedAt,
     });
-    const old = stale(new Date(Date.now() - 3_600_000));
-    await tables.updateOne({ _id: third.id }, { $push: { _actions: old } });
+    h = control.action = hold();
+    const long = run(owner, "prep", third.id);
+    await h.reached;
+    // As if it had been running for an hour.
+    await tables.updateOne(
+      { _id: third.id },
+      { $set: { "_actions.$[].startedAt": new Date(Date.now() - 3_600_000) } },
+    );
     const waited = Date.now();
     fails(await req("POST", `/tables/${third.id}/leave`, owner.token), 409, "TABLE_BUSY");
     const took = Date.now() - waited;
     assert.ok(took >= 9_000 && took < 20_000, `the leave waited ${took} ms in all`);
-    await tables.updateOne({ _id: third.id }, { $pull: { _actions: { _id: old._id } } });
+    h.open();
+    assert.equal((await long).statusCode, 201);
     data(await req("POST", `/tables/${third.id}/leave`, owner.token));
     data(await req("POST", `/tables/${third.id}/join`, owner.token, { sheetId: ownerSheet.id }));
     // A stop in the middle of a hand-over, with a host's work left at the table: the next start
@@ -1699,5 +1706,128 @@ test(
       assert.ok((await change).statusCode < 300, step);
       write.restore();
     }
+  },
+);
+
+/**
+ * Makes the next matching `updateOne` on `genericTables` fail: `reject` before it reaches the
+ * database, `landThenThrow` after it was written (the reply lost). Undone after the test.
+ */
+function breakWrite(
+  t: test.TestContext,
+  match: (args: any[]) => boolean,
+  mode: "reject" | "landThenThrow",
+) {
+  const proto = Collection.prototype as any;
+  const original = proto.updateOne;
+  let taken = false;
+  proto.updateOne = async function (this: Collection, ...args: any[]) {
+    if (!taken && this.collectionName === "genericTables" && match(args)) {
+      taken = true;
+      if (mode === "reject") throw new Error("Fixture: the database did not answer");
+      await original.apply(this, args);
+      throw new Error("Fixture: the answer was lost");
+    }
+    return original.apply(this, args);
+  };
+  const restore = () => {
+    proto.updateOne = original;
+  };
+  t.after(restore);
+  return { restore, taken: () => taken };
+}
+
+test(
+  "数据库短暂出错留下的登记：下一次等待时清除本进程已结束的登记，仍在运行的和别的进程的不动",
+  { timeout: 120000 },
+  async (t) => {
+    const control: KitControl = { calls: [] };
+    const s = await serve(t, { installed: [kitModule(control)] });
+    const { req, data, fails, db } = s;
+    const k = await kitTable(s);
+    const { host, owner, ownerSheet, table } = k;
+    const tables = db.collection<any>("genericTables");
+    const entries = async (id: string) => (await tables.findOne({ _id: id }))?._actions ?? [];
+    const run = (action: string, tableId = table.id) =>
+      req("POST", `/sheets/${ownerSheet.id}/actions/${action}`, owner.token, { tableId });
+    data(await req("POST", k.t + "/start", host.token));
+    // The release fails: the action has answered, its entry stays.
+    const release = breakWrite(
+      t,
+      (args) => typeof args[1]?.$pull?._actions?._id === "string",
+      "reject",
+    );
+    const calls = control.calls.length;
+    assert.equal((await run("check")).statusCode, 201);
+    assert.ok(release.taken());
+    // The admission lands but reports a failure: the request fails, and the entry is released
+    // at once.
+    const landed = breakWrite(t, (args) => !!args[1]?.$push?._actions, "landThenThrow");
+    fails(await run("check"), 500, "INTERNAL_ERROR");
+    assert.ok(landed.taken());
+    assert.equal((await entries(table.id)).length, 1);
+    // The admission lands but reports a failure, and the release that follows fails too: the
+    // request fails, the module never runs, the entry stays.
+    const admission = breakWrite(t, (args) => !!args[1]?.$push?._actions, "landThenThrow");
+    const secondRelease = breakWrite(
+      t,
+      (args) => typeof args[1]?.$pull?._actions?._id === "string",
+      "reject",
+    );
+    fails(await run("check"), 500, "INTERNAL_ERROR");
+    assert.ok(admission.taken() && secondRelease.taken());
+    assert.equal(control.calls.length, calls + 1);
+    assert.equal((await entries(table.id)).length, 2);
+    // Neither work runs any more: the end removes both entries and goes through at once.
+    const ending = Date.now();
+    assert.equal(data(await req("POST", k.t + "/end", host.token)).status, "ended");
+    assert.ok(Date.now() - ending < 2000, "the end did not wait for leftovers");
+    assert.deepEqual(await entries(table.id), []);
+    // An entry of another process is not this process's to judge: it holds until a start clears it.
+    const second = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "别的进程" }),
+      201,
+    );
+    data(await req("POST", `/tables/${second.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    await tables.updateOne(
+      { _id: second.id },
+      {
+        $push: {
+          _actions: {
+            _id: randomUUID(),
+            actorId: owner.user.id,
+            sheetId: ownerSheet.id,
+            role: "owner",
+            startedAt: new Date(),
+            runner: randomUUID(),
+            seq: 0,
+          },
+        },
+      },
+    );
+    fails(await req("POST", `/tables/${second.id}/end`, host.token), 409, "TABLE_BUSY");
+    await tables.updateOne({ _id: second.id }, { $set: { _actions: [] } });
+    data(await req("POST", `/tables/${second.id}/start`, host.token));
+    // A purge built before an admission was written never takes that admission for a leftover:
+    // the end's purge is held while an action is admitted and held; released, the end still waits.
+    const purge = holdWrite(t, "updateOne", (args) => {
+      // A purge (the release pulls one id).
+      const pull = args[1]?.$pull?._actions;
+      return !!pull && typeof pull._id !== "string";
+    });
+    const end = req("POST", `/tables/${second.id}/end`, host.token);
+    await purge.reached;
+    const h = (control.action = hold());
+    const acting = run("check", second.id);
+    await h.reached;
+    purge.open();
+    try {
+      assert.equal(await settled(end), false, "the end waits for the action admitted meanwhile");
+      assert.equal((await entries(second.id)).length, 1);
+    } finally {
+      h.open();
+    }
+    assert.equal((await acting).statusCode, 201);
+    assert.equal(data(await end).status, "ended");
   },
 );

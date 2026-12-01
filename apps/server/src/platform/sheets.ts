@@ -461,26 +461,15 @@ export async function createSheetService(
   }
 
   /**
-   * Runs `task` as sheet work admitted at a table (see generic-tables.ts `_actions`); undefined
-   * when it was not admitted (the table, its hosts or seats changed).
+   * Runs `task` as sheet work admitted at a table (generic-tables.ts `withWork`); undefined when
+   * it was not admitted (the table, its hosts or seats changed).
    */
-  async function asWork<T>(
+  const asWork = <T>(
     tableId: string,
-    work: Omit<SheetWork, "_id" | "startedAt">,
+    work: Pick<SheetWork, "actorId" | "sheetId" | "role">,
     activeOnly: boolean,
     task: () => Promise<T>,
-  ): Promise<T | undefined> {
-    const entry: SheetWork = { _id: randomUUID(), ...work, startedAt: new Date() };
-    if (!(await deps.generic.admitWork(tableId, entry, activeOnly))) return undefined;
-    try {
-      return await task();
-    } finally {
-      // Not released, it holds nothing up after its lease, and the next start clears it.
-      await deps.generic
-        .releaseWork(tableId, entry._id)
-        .catch((err) => deps.log(err, `Could not release sheet work at table ${tableId}`));
-    }
-  }
+  ) => deps.generic.withWork(tableId, work, activeOnly, task);
 
   /**
    * Writes new stored values (and a new name) over the sheet as `doc` has it: recomputed, and
