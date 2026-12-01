@@ -485,7 +485,8 @@ export async function createGenericTables(
     return docs.map((d) => d._id);
   }
   /** The work running in the current call (`withWork`), with where it may write. */
-  const workContext = new AsyncLocalStorage<WorkContext>();
+  type ActiveWork = WorkContext & { granted: Set<string>; uncertain: boolean };
+  const workContext = new AsyncLocalStorage<ActiveWork>();
   /** While the server closes, no new work is admitted (`stop`). */
   let closing = false;
   const validEntry = (work: WorkContext) => ({
@@ -498,10 +499,12 @@ export async function createGenericTables(
     return work;
   };
   /**
-   * Takes over the work of stopped processes at a table: each entry is first marked revoked (it
-   * can no longer admit a roll or a message, nor reach another sheet), then its tokens on every
-   * sheet it may write are taken back for good, and only then is it removed. So once a table no
-   * longer waits for it, nothing it does can land, even if its process was only stalled.
+   * Takes over leftover work at a table (work of stopped processes, or this process's own
+   * finished work whose release failed): each entry is first marked revoked (it can no longer
+   * admit a roll or a message, nor reach another sheet), then its tokens on every sheet it may
+   * write are taken back for good, and only then is it removed. So once a table no longer waits
+   * for it, nothing it does can land, even a delayed write from a failed cleanup or a stalled
+   * process.
    */
   async function takeOver(tableId: string, entries: SheetWork[]) {
     for (const entry of entries) {
@@ -523,21 +526,20 @@ export async function createGenericTables(
     entry.runner === undefined || (entry.runner !== runner && stopped.has(entry.runner));
   async function purgeLeftovers(tableId: string) {
     const before = nextSeq;
-    const live = [...running];
+    const live = new Set(running);
     const doc = await col.findOne(
       { _id: tableId, "_actions.0": { $exists: true } },
       { projection: { _actions: 1 } },
     );
     if (!doc) return;
-    // This process's finished work wrote its last write already: its entry just goes.
-    await col.updateOne(
-      { _id: tableId },
-      { $pull: { _actions: { runner, seq: { $lt: before }, _id: { $nin: live } } } },
-    );
     const stopped = new Set(await stoppedRunners());
+    // This process's finished leftovers go through `takeOver` too: if releasing their sheet tokens
+    // failed, every token must be revoked before the table entry is removed.
     await takeOver(
       tableId,
-      (doc._actions ?? []).filter((e) => isStopped(e, stopped)),
+      (doc._actions ?? []).filter(
+        (e) => (e.runner === runner && e.seq < before && !live.has(e._id)) || isStopped(e, stopped),
+      ),
     );
   }
 
@@ -945,6 +947,8 @@ export async function createGenericTables(
       task: () => Promise<T>,
     ): Promise<T | undefined> {
       if (closing) throw unavailable();
+      const doc = await col.findOne({ _id: tableId }, { projection: { module: 1 } });
+      if (closing) throw unavailable();
       const entry: SheetWork = {
         _id: randomUUID(),
         ...work,
@@ -953,15 +957,18 @@ export async function createGenericTables(
         seq: nextSeq++,
         sheetIds: [work.sheetId],
       };
-      running.add(entry._id);
-      const doc = await col.findOne({ _id: tableId }, { projection: { module: 1 } });
-      const context: WorkContext = {
+      const context: ActiveWork = {
         tableId,
         workId: entry._id,
         module: doc?.module ?? "",
         sheetIds: new Set([work.sheetId]),
+        granted: new Set(),
+        uncertain: false,
       };
       let admitted: boolean | undefined;
+      let fenced = false;
+      let completed = false;
+      running.add(entry._id);
       try {
         const write = await col.updateOne(
           {
@@ -979,34 +986,59 @@ export async function createGenericTables(
         admitted = write.matchedCount > 0;
         if (!admitted) return undefined;
         // Its token on its own sheet; refused only when the work was taken over meanwhile.
+        fenced = true;
         if (!(await deps.fence.grant(entry._id, work.sheetId))) throw busy();
-        return await workContext.run(context, task);
+        context.granted.add(work.sheetId);
+        const result = await workContext.run(context, task);
+        completed = true;
+        return result;
       } finally {
         if (admitted !== false) {
-          await deps.fence
-            .release(entry._id, [...context.sheetIds])
-            .catch((err) => deps.log(err, `Could not release the sheets of work at ${tableId}`));
-          await col
-            .updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } })
-            .catch((err) => deps.log(err, `Could not release sheet work at table ${tableId}`));
+          let cleared = !fenced;
+          if (fenced) {
+            try {
+              // Confirm every sheet token is gone before removing the table entry; when the work
+              // did not finish cleanly (or a grant failed), revoke for good. If clearing fails,
+              // keep the entry so the next wait retries revoking the tokens first.
+              const ids = [...context.sheetIds];
+              await (completed && !context.uncertain
+                ? deps.fence.release(entry._id, ids)
+                : deps.fence.revoke(entry._id, ids));
+              cleared = true;
+            } catch (err) {
+              deps.log(err, `Could not release the sheets of work at ${tableId}`);
+            }
+          }
+          if (cleared) {
+            await col
+              .updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } })
+              .catch((err) => deps.log(err, `Could not release sheet work at table ${tableId}`));
+          }
         }
         running.delete(entry._id);
       }
     },
     /** The work the current call runs in, if any (sheets.ts fences its sheet writes with it). */
-    currentWork: () => workContext.getStore(),
+    currentWork: (): WorkContext | undefined => workContext.getStore(),
     /**
      * Lets the current work write another sheet (a module's action changing a second sheet): the
      * sheet is added to the work's entry while it is not taken over, then given the work's token.
      */
     async extendWork(sheetId: string) {
       const work = inWork();
-      if (work.sheetIds.has(sheetId)) return;
+      if (work.granted.has(sheetId)) return;
       const added = await col.updateOne(validEntry(work), {
         $addToSet: { "_actions.$.sheetIds": sheetId },
       });
-      if (!added.matchedCount || !(await deps.fence.grant(work.workId, sheetId))) throw busy();
+      if (!added.matchedCount) throw busy();
       work.sheetIds.add(sheetId);
+      try {
+        if (!(await deps.fence.grant(work.workId, sheetId))) throw busy();
+      } catch (err) {
+        work.uncertain = true;
+        throw err;
+      }
+      work.granted.add(sheetId);
     },
     /**
      * Admits a roll of the current work onto its table (the free-roll journal) while the work holds

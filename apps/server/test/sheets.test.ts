@@ -2077,3 +2077,202 @@ test(
     assert.equal(runners.filter((r) => r.stoppedAt).length, 1, JSON.stringify(runners));
   },
 );
+
+/**
+ * Makes the next matching call of a driver method on `collection` fail: `reject` before it reaches
+ * the database, `landThenThrow` after it was written (the reply lost). Undone after the test.
+ */
+function breakOn(
+  t: test.TestContext,
+  collection: string,
+  method: "updateOne" | "updateMany" | "findOne",
+  match: (args: any[]) => boolean,
+  mode: "reject" | "landThenThrow" = "reject",
+) {
+  const proto = Collection.prototype as any;
+  const original = proto[method];
+  let taken = false;
+  proto[method] = async function (this: Collection, ...args: any[]) {
+    if (!taken && this.collectionName === collection && match(args)) {
+      taken = true;
+      if (mode === "reject") throw new Error("Fixture: the database did not answer");
+      await original.apply(this, args);
+      throw new Error("Fixture: the answer was lost");
+    }
+    return original.apply(this, args);
+  };
+  const restore = () => {
+    proto[method] = original;
+  };
+  t.after(restore);
+  return { restore, taken: () => taken };
+}
+
+test(
+  "令牌清理失败时保留桌上登记；同进程遗留登记须先撤销令牌再移除，迟到的改卡写不进去",
+  { timeout: 120000 },
+  async (t) => {
+    const control: KitControl = { calls: [] };
+    const s = await serve(t, { installed: [kitModule(control)] });
+    const { req, data, fails, db } = s;
+    const k = await kitTable(s);
+    const { host, owner, ownerSheet, playerSheet, table } = k;
+    const tables = db.collection<any>("genericTables");
+    const sheets = db.collection<any>("sheets");
+    data(await req("POST", k.t + "/start", host.token));
+    const before = await sheets.findOne({ _id: ownerSheet.id });
+    // Simulate an uncertain sheet write (its MongoDB update is still in flight when the caller
+    // sees a failure) combined with a failing token cleanup in `finally`.
+    let delayedWrite: (() => Promise<any>) | undefined;
+    {
+      const proto = Collection.prototype as any;
+      const original = proto.findOneAndUpdate;
+      let intercepted = false;
+      proto.findOneAndUpdate = function (this: Collection, ...args: any[]) {
+        if (
+          !intercepted &&
+          this.collectionName === "sheets" &&
+          args[0]?._id === ownerSheet.id &&
+          typeof args[0]?.works === "string"
+        ) {
+          intercepted = true;
+          delayedWrite = () => original.apply(this, args);
+          return Promise.reject(new Error("Fixture: uncertain sheet write"));
+        }
+        return original.apply(this, args);
+      };
+      t.after(() => {
+        proto.findOneAndUpdate = original;
+      });
+    }
+    const failFinally = breakOn(t, "sheets", "updateMany", (args) => !!args[1]?.$pull?.works);
+    fails(
+      await req("PATCH", "/sheets/" + ownerSheet.id, host.token, { values: { mark: 77 } }),
+      500,
+      "INTERNAL_ERROR",
+    );
+    assert.ok(delayedWrite, "sheet write was captured");
+    assert.ok(failFinally.taken(), "finally token cleanup failed");
+    failFinally.restore();
+    // Because revoking the sheet token failed, the table entry stays (and the token is still on
+    // the sheet), so the table cannot end until the token is revoked.
+    const kept = (await tables.findOne({ _id: table.id }))?._actions ?? [];
+    assert.equal(kept.length, 1);
+    const workId: string = kept[0]._id;
+    assert.deepEqual((await sheets.findOne({ _id: ownerSheet.id }))?.works, [workId]);
+    // If revoking still fails when the end purges this process's leftover, the end must fail and
+    // leave the entry in place instead of pulling it directly.
+    const failPurge = breakOn(t, "sheets", "updateMany", (args) => !!args[1]?.$pull?.works);
+    fails(await req("POST", k.t + "/end", host.token), 500, "INTERNAL_ERROR");
+    assert.ok(failPurge.taken());
+    failPurge.restore();
+    assert.equal((await tables.findOne({ _id: table.id }))?.status, "active");
+    assert.equal(((await tables.findOne({ _id: table.id }))?._actions ?? []).length, 1);
+    assert.deepEqual((await sheets.findOne({ _id: ownerSheet.id }))?.works, [workId]);
+    // Once token revocation succeeds, the end revokes the token, removes the entry, and ends the
+    // table; the delayed write then cannot land.
+    const ending = Date.now();
+    assert.equal(data(await req("POST", k.t + "/end", host.token)).status, "ended");
+    assert.ok(Date.now() - ending < 2000, "the end purged the leftover once revoke worked");
+    assert.deepEqual((await tables.findOne({ _id: table.id }))?._actions, []);
+    const afterEnd = await sheets.findOne({ _id: ownerSheet.id });
+    assert.deepEqual(afterEnd?.works ?? [], []);
+    assert.ok((afterEnd?.revokedWorks ?? []).includes(workId));
+    assert.equal(await delayedWrite!(), null, "the delayed sheet write was fenced out");
+    const afterLate = await sheets.findOne({ _id: ownerSheet.id });
+    assert.equal(afterLate.version, before.version);
+    assert.equal(afterLate.values.mark, before.values.mark);
+    // Also when a write finished cleanly, a failed token release keeps the entry until the next
+    // wait revokes the token and removes it.
+    const second = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "第二桌" }),
+      201,
+    );
+    data(await req("POST", `/tables/${second.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    data(await req("POST", `/tables/${second.id}/start`, host.token));
+    const failRelease = breakOn(t, "sheets", "updateMany", (args) => !!args[1]?.$pull?.works);
+    const ok = data(
+      await req("PATCH", "/sheets/" + ownerSheet.id, host.token, { values: { mark: 11 } }),
+    );
+    assert.equal(ok.values.mark, 11);
+    assert.ok(failRelease.taken());
+    failRelease.restore();
+    const kept2 = (await tables.findOne({ _id: second.id }))?._actions ?? [];
+    assert.equal(kept2.length, 1);
+    assert.deepEqual((await sheets.findOne({ _id: ownerSheet.id }))?.works, [kept2[0]._id]);
+    assert.equal(data(await req("POST", `/tables/${second.id}/end`, host.token)).status, "ended");
+    assert.deepEqual((await tables.findOne({ _id: second.id }))?._actions, []);
+    assert.deepEqual((await sheets.findOne({ _id: ownerSheet.id }))?.works ?? [], []);
+    // If granting a token on a second sheet (`extendWork`) lands with a lost reply, `finally`
+    // revokes that second sheet's token too before removing the table entry.
+    const third = data(
+      await req("POST", "/tables", host.token, { module: "kit", title: "第三桌" }),
+      201,
+    );
+    data(await req("POST", `/tables/${third.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    data(await req("POST", `/tables/${third.id}/start`, host.token));
+    const lostGrant = breakOn(
+      t,
+      "sheets",
+      "updateOne",
+      (args) => args[0]?._id === playerSheet.id && !!args[1]?.$addToSet?.works,
+      "landThenThrow",
+    );
+    fails(
+      await req("POST", `/sheets/${ownerSheet.id}/actions/poke`, owner.token, {
+        tableId: third.id,
+        params: { target: playerSheet.id },
+      }),
+      500,
+      "SHEET_ACTION_FAILED",
+    );
+    assert.ok(lostGrant.taken());
+    lostGrant.restore();
+    assert.deepEqual((await tables.findOne({ _id: third.id }))?._actions ?? [], []);
+    assert.deepEqual((await sheets.findOne({ _id: ownerSheet.id }))?.works ?? [], []);
+    const afterPoke = await sheets.findOne({ _id: playerSheet.id });
+    assert.deepEqual(afterPoke?.works ?? [], []);
+    assert.ok((afterPoke?.revokedWorks ?? []).length >= 1);
+  },
+);
+
+test(
+  "登记前查询桌失败时不残留运行中计数，关停立即完成并标记已停止",
+  { timeout: 120000 },
+  async (t) => {
+    const control: KitControl = { calls: [] };
+    const s = await serve(t, { installed: [kitModule(control)] }, { keep: true });
+    const { req, data, fails, db } = s;
+    const k = await kitTable(s);
+    const { host, owner, ownerSheet, table } = k;
+    data(await req("POST", k.t + "/start", host.token));
+    // Fail the table module lookup inside `withWork` once: the action is never admitted, and no
+    // ghost entry may remain in `running` to stall shutdown for 30 s.
+    const failLookup = breakOn(
+      t,
+      "genericTables",
+      "findOne",
+      (args) => args[0]?._id === table.id && args[1]?.projection?.module === 1,
+    );
+    fails(
+      await req("POST", `/sheets/${ownerSheet.id}/actions/prep`, owner.token, {
+        tableId: table.id,
+      }),
+      500,
+      "INTERNAL_ERROR",
+    );
+    assert.ok(failLookup.taken());
+    failLookup.restore();
+    assert.deepEqual(
+      (await db.collection<any>("genericTables").findOne({ _id: table.id }))?._actions ?? [],
+      [],
+    );
+    const startedClose = Date.now();
+    await s.close();
+    const closeMs = Date.now() - startedClose;
+    assert.ok(closeMs < 5_000, `close should finish at once, took ${closeMs} ms`);
+    const last = await serve(t, { installed: [kitModule({ calls: [] })] }, { dbName: s.dbName });
+    const runners = await last.db.collection<any>("workRunners").find().toArray();
+    assert.equal(runners.filter((r) => r.stoppedAt).length, 1, JSON.stringify(runners));
+  },
+);
