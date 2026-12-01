@@ -1258,15 +1258,26 @@ test(
       .collection<any>("hostGrants")
       .updateOne({ tableId: third.id, userId: grantee2.user.id }, { $unset: { movedAt: "" } });
     await tables.updateOne({ _id: third.id }, { $set: { hostIds: [host.user.id] } });
-    // Work a stop left behind (the owner's and the old host's) is cleared by the next start.
+    // Work a stop left behind (the owner's and the old host's, as this server's own entries, and
+    // one older than the records of servers) is cleared by the next start: this server is marked
+    // stopped when it closes.
+    const self = (await db.collection<any>("workRunners").findOne({}))!._id;
     await tables.updateOne(
       { _id: third.id },
       {
         $push: {
           _actions: {
             $each: [
-              stale(new Date()),
-              { ...stale(new Date()), _id: randomUUID(), actorId: host.user.id, role: "host" },
+              { ...stale(new Date()), runner: self, seq: 1_000_000 },
+              {
+                ...stale(new Date()),
+                _id: randomUUID(),
+                actorId: host.user.id,
+                role: "host",
+                runner: self,
+                seq: 1_000_001,
+              },
+              { ...stale(new Date()), _id: randomUUID() },
             ],
           },
         },
@@ -1738,7 +1749,7 @@ function breakWrite(
 }
 
 test(
-  "数据库短暂出错留下的登记：下一次等待时清除本进程已结束的登记，仍在运行的和别的进程的不动",
+  "数据库短暂出错留下的登记：下一次等待时清除本进程已结束的和已停止进程的登记，仍在运行的不动",
   { timeout: 120000 },
   async (t) => {
     const control: KitControl = { calls: [] };
@@ -1783,29 +1794,40 @@ test(
     assert.equal(data(await req("POST", k.t + "/end", host.token)).status, "ended");
     assert.ok(Date.now() - ending < 2000, "the end did not wait for leftovers");
     assert.deepEqual(await entries(table.id), []);
-    // An entry of another process is not this process's to judge: it holds until a start clears it.
+    // Entries of other server processes: one that runs (its record fresh) is kept and holds the
+    // table; one that stopped cleanly, and one whose record went silent for two minutes (a crash),
+    // are removed by the next wait.
     const second = data(
       await req("POST", "/tables", host.token, { module: "kit", title: "别的进程" }),
       201,
     );
     data(await req("POST", `/tables/${second.id}/join`, owner.token, { sheetId: ownerSheet.id }));
+    const runners = db.collection<any>("workRunners");
+    const [alive, stopped, silent] = [randomUUID(), randomUUID(), randomUUID()];
+    const now = new Date();
+    await runners.insertMany([
+      { _id: alive, startedAt: now, beatAt: now },
+      { _id: stopped, startedAt: now, beatAt: now, stoppedAt: now },
+      { _id: silent, startedAt: now, beatAt: new Date(Date.now() - 120_000) },
+    ]);
+    const foreign = (runner: string) => ({
+      _id: randomUUID(),
+      actorId: owner.user.id,
+      sheetId: ownerSheet.id,
+      role: "owner",
+      startedAt: now,
+      runner,
+      seq: 0,
+    });
     await tables.updateOne(
       { _id: second.id },
-      {
-        $push: {
-          _actions: {
-            _id: randomUUID(),
-            actorId: owner.user.id,
-            sheetId: ownerSheet.id,
-            role: "owner",
-            startedAt: new Date(),
-            runner: randomUUID(),
-            seq: 0,
-          },
-        },
-      },
+      { $push: { _actions: { $each: [foreign(alive), foreign(stopped), foreign(silent)] } } },
     );
     fails(await req("POST", `/tables/${second.id}/end`, host.token), 409, "TABLE_BUSY");
+    assert.deepEqual(
+      (await entries(second.id)).map((e: any) => e.runner),
+      [alive],
+    );
     await tables.updateOne({ _id: second.id }, { $set: { _actions: [] } });
     data(await req("POST", `/tables/${second.id}/start`, host.token));
     // A purge built before an admission was written never takes that admission for a leftover:
@@ -1824,6 +1846,46 @@ test(
     try {
       assert.equal(await settled(end), false, "the end waits for the action admitted meanwhile");
       assert.equal((await entries(second.id)).length, 1);
+    } finally {
+      h.open();
+    }
+    assert.equal((await acting).statusCode, 201);
+    assert.equal(data(await end).status, "ended");
+  },
+);
+
+test(
+  "同一个数据库上再启动一个服务端：它不会清掉仍在运行的服务端的登记",
+  { timeout: 120000 },
+  async (t) => {
+    const control: KitControl = { calls: [] };
+    const s = await serve(t, { installed: [kitModule(control)] });
+    const { req, data } = s;
+    const k = await kitTable(s);
+    const { host, owner, ownerSheet, table } = k;
+    data(await req("POST", k.t + "/start", host.token));
+    const h = (control.action = hold());
+    const acting = req("POST", `/sheets/${ownerSheet.id}/actions/check`, owner.token, {
+      tableId: table.id,
+    });
+    await h.reached;
+    // A second server on the same database (for example one that then fails to bind its port):
+    // its start keeps the first server's work.
+    const second = await serve(
+      t,
+      { installed: [kitModule({ calls: [] })] },
+      { dbName: s.dbName, keep: true },
+    );
+    await second.close();
+    const tables = s.db.collection<any>("genericTables");
+    assert.equal((await tables.findOne({ _id: table.id }))?._actions?.length, 1);
+    // A server never judges its own work by its record: even marked stopped, its running work
+    // holds the table.
+    const own = s.db.collection<any>("workRunners");
+    await own.updateMany({ stoppedAt: { $exists: false } }, { $set: { stoppedAt: new Date() } });
+    const end = req("POST", k.t + "/end", host.token);
+    try {
+      assert.equal(await settled(end), false, "the end waits for the first server's action");
     } finally {
       h.open();
     }

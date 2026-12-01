@@ -93,6 +93,7 @@ type Opened = {
   client?: MongoClient;
   io?: Server;
   dice?: { stop(): void };
+  generic?: { stop(): Promise<void> };
 };
 
 export async function buildApp(options: AppOptions = {}) {
@@ -107,6 +108,7 @@ export async function buildApp(options: AppOptions = {}) {
     const steps = [
       () => opened.app?.close(),
       () => opened.dice?.stop(),
+      () => opened.generic?.stop(),
       () => opened.io?.close(),
       () => opened.client?.close(),
     ];
@@ -561,6 +563,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     seat: (user, module, sheetId) => late.sheets!.seat(user, module, sheetId),
     log: (err, message) => app.log.error({ err }, message),
   });
+  opened.generic = generic;
   registerGenericTableRoutes(app, generic);
   const tableChat = await createTableChat(db, {
     tables,
@@ -795,6 +798,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   app.addHook("onClose", async () => {
     dice.stop();
+    await generic.stop();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     await client.close();
   });

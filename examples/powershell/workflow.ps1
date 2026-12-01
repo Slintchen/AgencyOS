@@ -104,7 +104,7 @@ try{
     if($generic[0].sheets){
       Assert-Agency ($protocol.capabilities -contains 'sheets.v1') 'Sheet capability missing'
       Assert-Agency ($generic[0].sheets.format -eq 1) "Unknown sheet format $($generic[0].sheets.format)"
-      $kinds=@($generic[0].sheets.kinds|Where-Object{$_.seat -ne 'none'})
+      $kinds=@($generic[0].sheets.kinds|Where-Object{$_.seat -cne 'none'})
     }
     if($kinds.Count -gt 0){
       $sheet=Invoke-AgencyRequest $player POST '/sheets' @{module=$moduleId;kind=$kinds[0].id;name='跨语言角色';operationId=[Guid]::NewGuid().ToString()}
@@ -129,8 +129,9 @@ try{
       $steps=[System.Collections.Generic.List[string]]::new()
       $sheet=Invoke-AgencyRequest $player GET "/sheets/$($sheet.id)"
       # Edit the first field the player may change whose type this client changes generically.
+      # Ids and types are compared case-sensitively (maxHp and maxHP are two fields).
       $fields=@($kinds[0].groups|ForEach-Object{$_.fields})
-      $field=@($fields|Where-Object{$sheet.editable -contains $_.id -and $_.type -in @('integer','number','boolean','text')})[0]
+      $field=@($fields|Where-Object{$sheet.editable -ccontains $_.id -and $_.type -cin @('integer','number','boolean','text')})[0]
       if($field){
         $old=$sheet.values[$field.id]
         $value=switch($field.type){
@@ -157,7 +158,7 @@ try{
       # Run the first action the sheet offers at this table that needs no row; parameters default.
       $here=@($sheet.tables|Where-Object{$_.id -eq $table.id})[0]
       Assert-Agency ($null -ne $here) 'The sheet does not list the table it is at'
-      $action=@($kinds[0].actions|Where-Object{$here.actions -contains $_.id -and !$_.list})[0]
+      $action=@($kinds[0].actions|Where-Object{$here.actions -ccontains $_.id -and !$_.list})[0]
       if($action){
         $ran=Invoke-AgencyRequest $player POST "/sheets/$($sheet.id)/actions/$($action.id)" @{tableId=$table.id}
         Assert-Agency ($null -ne $ran.rolls -and $null -ne $ran.messages) 'Action result shape failed'

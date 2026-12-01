@@ -24,6 +24,7 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "tableLaunches",
   "tableMessages",
   "sheets",
+  "workRunners",
 ]);
 
 const legacyName = /^[A-Za-z][A-Za-z0-9]*(?:\.(?:files|chunks))?$/;

@@ -71,6 +71,12 @@ export type GenericTableDoc = {
   _actions?: SheetWork[];
 };
 
+/** A server process that runs sheet work (`workRunners`); see `stoppedRunners`. */
+type RunnerDoc = { _id: string; startedAt: Date; beatAt: Date; stoppedAt?: Date };
+/** How often a process refreshes its record, and how long without it counts as stopped. */
+const beatMs = 5_000;
+const silentMs = 60_000;
+
 /** A player's seat: the sheet they brought. */
 export type TableSeat = { userId: string; sheetId: string };
 
@@ -410,16 +416,61 @@ export async function createGenericTables(
   // until the next start. An entry gets its `seq` and its place in `running` in one synchronous
   // step before its admission is written; a purge only takes entries older than every work it saw
   // running, so an admission in flight while the purge is built is never taken for a leftover.
-  // Entries of earlier processes are cleared at startup (`clearWork`).
+  //
+  // Entries of other server processes (`runner`) are removed only once that process is known to
+  // have stopped: its record in `workRunners` says so (a clean close), or the record was not
+  // refreshed for `silentMs` by the database's clock (a crash). A second server started on the same
+  // database, or one that fails to start, never takes the work of one that runs. Each process
+  // writes its record before it admits anything, and a stopped process never comes back (each
+  // start has a new id), so a list of stopped processes read a moment ago is still right.
   const runner = randomUUID();
   let nextSeq = 0;
   const running = new Set<string>();
+  const runners = db.collection<RunnerDoc>("workRunners");
+  await runners.updateOne({ _id: runner }, [{ $set: { startedAt: "$$NOW", beatAt: "$$NOW" } }], {
+    upsert: true,
+  });
+  const beat = setInterval(() => {
+    void runners
+      .updateOne({ _id: runner, stoppedAt: { $exists: false } }, [{ $set: { beatAt: "$$NOW" } }])
+      .catch((err) => deps.log(err, "Could not refresh this server's sheet work record"));
+  }, beatMs);
+  beat.unref();
+  let stopping: Promise<void> | undefined;
+  /** The other server processes known to have stopped. */
+  async function stoppedRunners() {
+    const docs = await runners
+      .find(
+        {
+          _id: { $ne: runner },
+          $or: [
+            { stoppedAt: { $exists: true } },
+            { $expr: { $lt: ["$beatAt", { $subtract: ["$$NOW", silentMs] }] } },
+          ],
+        },
+        { projection: { _id: 1 } },
+      )
+      .toArray();
+    return docs.map((d) => d._id);
+  }
+  /** Entries of stopped processes, and entries older than these records (no `runner`). */
+  const stoppedWork = (stopped: string[]) => [
+    { runner: { $in: stopped } },
+    { runner: { $exists: false } },
+  ];
   async function purgeLeftovers(tableId: string) {
     const before = nextSeq;
     const live = [...running];
+    const stopped = await stoppedRunners();
     await col.updateOne(
       { _id: tableId, "_actions.0": { $exists: true } },
-      { $pull: { _actions: { runner, seq: { $lt: before }, _id: { $nin: live } } } },
+      {
+        $pull: {
+          _actions: {
+            $or: [{ runner, seq: { $lt: before }, _id: { $nin: live } }, ...stoppedWork(stopped)],
+          },
+        },
+      },
     );
   }
 
@@ -685,15 +736,25 @@ export async function createGenericTables(
       return handle;
     },
     /**
-     * Clears the sheet work a stop interrupted on the module's tables: nothing will finish it.
-     * Run at startup before anything waits for work (host grants are reconciled after it) and
-     * before the server serves, so no work of this process is there yet.
+     * Clears the sheet work of stopped server processes on the module's tables: nothing will
+     * finish it. Run at startup before anything waits for work (host grants are reconciled after
+     * it). Work of a process that still runs (another server on the same database) is kept.
      */
     async clearWork(module: AnyModule) {
       await col.updateMany(
         { module: module.id, "_actions.0": { $exists: true } },
-        { $set: { _actions: [] } },
+        { $pull: { _actions: { $or: stoppedWork(await stoppedRunners()) } } },
       );
+    },
+    /** Marks this process's record stopped (its work has ended with the requests it served). */
+    async stop() {
+      if (stopping) return stopping;
+      clearInterval(beat);
+      stopping = runners
+        .updateOne({ _id: runner }, [{ $set: { stoppedAt: "$$NOW" } }])
+        .then(() => undefined)
+        .catch((err) => deps.log(err, "Could not mark this server's sheet work record stopped"));
+      return stopping;
     },
     /** Records the free rolls a stop left on the module's tables; run once it is running. */
     async recover(module: AnyModule) {
