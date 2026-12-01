@@ -6,6 +6,7 @@ import {
   type InstalledModule,
   type ModuleRegistry,
 } from "../sdk/index.js";
+import { sheetTemplateOf, type SheetTemplate } from "../sdk/sheets.js";
 
 // Rules modules the deployer installs besides the bundled ones, and the list `GET /modules`
 // serves. An installed module runs in the server process with the platform's own rights (SDK
@@ -60,6 +61,20 @@ export const spectatorsOf = (module: AnyModule) =>
 /** Whether the module's tables have the platform's chat and roll log. */
 export const chatOf = (module: AnyModule) => !!module.tables.generic;
 
+const templates = new WeakMap<AnyModule, SheetTemplate | null>();
+/**
+ * The module's sheet declaration as `GET /modules` serves it, or null when it declares none. The
+ * registry has checked it; a running module's declaration never changes.
+ */
+export function sheetsOf(module: AnyModule): SheetTemplate | null {
+  if (!templates.has(module))
+    templates.set(
+      module,
+      module.sheets ? sheetTemplateOf(module.sheets, !!module.tables.generic) : null,
+    );
+  return templates.get(module)!;
+}
+
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
 /**
@@ -99,6 +114,7 @@ export function moduleList(
       dice: { freeRolls: m.dice.freeRolls },
       offline: !!m.offline,
       entry: { api: m.routePrefixes[0] ?? null, web: m.client?.web ?? null },
+      sheets: sheetsOf(m),
     };
   });
   // A refused module's manifest is whatever its entry exported: only its plain names are shown.
@@ -126,6 +142,7 @@ export function moduleList(
       dice: { freeRolls: false },
       offline: false,
       entry: { api: null, web: null },
+      sheets: null,
     };
   });
   return { sdk: sdkVersion, modules: [...running, ...refused] };

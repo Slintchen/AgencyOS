@@ -191,13 +191,15 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     ["spectating", "refused", "MODULE_INVALID"],
   ]);
   const [coc7, sample, broken, refusedSdk, unloadable] = list.modules;
+  // Its sheet declaration is checked in sheets.test.ts.
+  assert.equal(sample.sheets?.format, 1);
   assert.deepEqual(
-    { ...sample, capabilities: undefined },
+    { ...sample, capabilities: undefined, sheets: undefined },
     {
       id: "dice-chat",
       name: "骰子与聊天（示例）",
-      version: "0.1.0",
-      sdk: "0.2.2",
+      version: "0.2.0",
+      sdk: "0.2.3",
       bundled: false,
       state: "running",
       reason: null,
@@ -212,6 +214,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
       dice: { freeRolls: true },
       offline: false,
       entry: { api: "/dice-chat", web: null },
+      sheets: undefined,
     },
   );
   assert.deepEqual(sample.capabilities, ["dice-chat"]);

@@ -7,6 +7,7 @@ import { offlineModules } from "./offline.js";
 import { protocolInfo } from "./protocol.js";
 import {
   bool,
+  int,
   isOldPath,
   obj,
   ownsPath,
@@ -230,6 +231,11 @@ export function completeContract(
       "notification:created": ref("Notification"),
       "table:message": ref("TableMessage"),
       "tables:changed": obj({ tableId: uuid, module: str }, ["tableId", "module"]),
+      "sheet:changed": obj({ sheetId: uuid, module: str, version: int }, [
+        "sheetId",
+        "module",
+        "version",
+      ]),
       ...parts.events,
     },
     audiences: {
@@ -241,6 +247,8 @@ export function completeContract(
         "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Texts, system messages and table rolls: the whole channel; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
       "tables:changed":
         "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
+      "sheet:changed":
+        "A character sheet was created or changed (its version is now version): to its owner's own connections, joined automatically, and to the table channel (table:join) of every generic table it is at that has not ended, the whole channel. Fetch GET /sheets/{id} (or GET /tables/{id}/sheets) again; what each reader sees differs, so it carries no values. Requires capability sheets.v1.",
       ...Object.fromEntries(
         Object.entries(parts.events ?? {}).map(([name, schema]) => [name, schema.description]),
       ),
@@ -257,7 +265,7 @@ export function completeContract(
         "Each socket is checked against an event's audience by its access when the event is sent, not when it joined. A socket whose account is no longer at the table (left, or no longer hosts it) is dropped from the channel. Events of one table are delivered in the order they were sent.",
     },
     recovery:
-      "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch.",
+      "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold.",
   };
   document["x-compatibility"] = {
     contractVersion: protocolInfo.contractVersion,

@@ -22,7 +22,7 @@ try {
 
 `workflow.ps1` 会真实执行两套规则的玩家／GM 流程，包括自定义武器、审卡、掷骰、私聊、导出，**会创建数据**。推荐运行 `npm run verify:independent-client`，自动准备随机命名的隔离数据库、服务和临时账号，结束后仅删除本次测试库，不访问线上服务器。手动连接自备隔离服务时，设置 `AGENCY_API_BASE`、`AGENCY_GM_EMAIL`、`AGENCY_GM_PASSWORD`、`AGENCY_PLAYER_EMAIL`、`AGENCY_PLAYER_PASSWORD`；玩家邮箱必须尚未注册。不要把凭据放进参数或提交仓库。
 
-工作流还会玩一个它没有任何专门代码的规则模块：`GET /modules` 列出运行中、使用平台通用桌流程的模块时（验证脚本会安装 [`examples/modules/dice-chat`](../modules/dice-chat/README.zh-CN.md)），只通过 `/tables` 和 `/dice/rolls` 发起一张私人桌、用密码报名、开始、聊天、以两种可见性自由掷骰并在聊天和掷骰记录中核对、最后结束。`AGENCY_GENERIC_MODULE` 指定必须存在的模块；不设置时使用任意一个这样的模块，没有就跳过这一段。
+工作流还会玩一个它没有任何专门代码的规则模块：`GET /modules` 列出运行中、使用平台通用桌流程的模块时（验证脚本会安装 [`examples/modules/dice-chat`](../modules/dice-chat/README.zh-CN.md)），只通过 `/tables` 和 `/dice/rolls` 发起一张私人桌、用密码报名、开始、聊天、以两种可见性自由掷骰并在聊天和掷骰记录中核对、最后结束。模块声明了角色卡时（`GET /modules` 的 `sheets`，格式 1），这一段还只凭声明建一张入座种类的卡、带着它报名，并以主持人身份读取桌上的卡。声明允许时，它还修改玩家能改、类型可以通用处理的第一个字段（整数、数字、布尔、文本；并确认过期的 `version` 被拒绝），以及执行卡在这张桌上提供的第一个不针对列表行的动作。这两步在声明中都是可选的，没有时跳过；只有 `AGENCY_GENERIC_MODULE` 指定了这个模块时（验证脚本对样例模块就是这样）才必须完成。`AGENCY_GENERIC_MODULE` 指定必须存在的模块；不设置时使用任意一个这样的模块，没有就跳过这一段。
 
 流程不导入 `apps/web` 或 JS 示例。Node 只负责测试夹具的服务启动和服务端创建 GM；登录、建卡、报名、聊天、掷骰、结束等业务全由 PowerShell 经 HTTP 完成。消息通过接收方读取并检查，文本与 JSON 导出也实际验证。单独使用 `AgencyClient.ps1` 不需要 Node。
 

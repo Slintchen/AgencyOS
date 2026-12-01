@@ -20,6 +20,7 @@ import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
 import type { Schema } from "./schema.js";
+import type { ModuleSheet, SheetDeclaration } from "./sheets.js";
 
 export { sdkVersion } from "./version.js";
 
@@ -177,9 +178,15 @@ export type GenericTableFlow<Instance = unknown> = {
    * Runs before `user` joins `table` (recruiting, a password checked, `user` neither hosts it
    * nor plays there yet). Throw an ApiError to refuse. The join is written only if the table is
    * still as this hook saw it; otherwise the hook runs again with the table as it is now, so a
-   * decision based on the table (the seats it has left, say) holds.
+   * decision based on the table (the seats it has left, say) holds. `sheet` is the sheet the
+   * player brings (`sheets`, the kind with a seat), or null when they bring none.
    */
-  join?(instance: Instance, table: GenericTable, user: AuthUser): Promise<void>;
+  join?(
+    instance: Instance,
+    table: GenericTable,
+    user: AuthUser,
+    sheet: ModuleSheet | null,
+  ): Promise<void>;
   /**
    * Runs after a host started the table, with the table as it is then. Each table's hooks run
    * one at a time and in order (`started` before `ended`, also when an end overtakes a slow
@@ -267,6 +274,27 @@ export type ModuleRealtime = {
   toTable(tableId: string, audience: TableAudience, event: string, payload: unknown): Promise<void>;
 };
 
+/**
+ * The module's own sheets (`sheets` in the manifest), which the platform keeps. Players and hosts
+ * change them through `/sheets` as the declaration allows; the module reads and changes them here.
+ */
+export type ModuleSheets = {
+  /** One of the module's sheets, or null when it has none with this id. */
+  get(id: string): Promise<ModuleSheet | null>;
+  /**
+   * Changes stored values of one of the module's sheets as the module: any stored field (also
+   * those with `edit: "none"`), checked by type, then recomputed and pushed like any change.
+   * `version`: refuse (409 `SHEET_VERSION`) unless the sheet still has this version. Throws a
+   * 404 `SHEET_NOT_FOUND` for a sheet of another module, a validation error (400) for a value
+   * that does not fit its field.
+   */
+  update(
+    id: string,
+    values: Record<string, unknown>,
+    options?: { version?: number },
+  ): Promise<ModuleSheet>;
+};
+
 /** A user's internal mail, as a module's dashboard previews it. */
 export type ModuleMail = Pick<ReturnType<typeof createMailQueries>, "unreadPreview">;
 /** The announcements a user has to read, as a module's dashboard previews them. */
@@ -298,6 +326,8 @@ export type ModuleContext = {
   tables: ModuleTables;
   /** The platform's table chat at the module's tables, where the manifest turns it on. */
   chat: ModuleChat;
+  /** The module's sheets, where the manifest declares them. */
+  sheets: ModuleSheets;
   grants: GrantService;
   accounts: ModuleAccounts;
   realtime: ModuleRealtime;
@@ -349,6 +379,13 @@ export interface ModuleManifest<Instance = unknown> {
   };
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };
+  /**
+   * The character sheets the module declares (see `SheetDeclaration`): the platform keeps them,
+   * checks them by type, shows each reader what it may read and serves them through `/sheets`,
+   * so any client draws them with its generic renderer. A malformed declaration refuses the
+   * module (`MODULE_INVALID`, with the reason).
+   */
+  sheets?: SheetDeclaration<Instance>;
   /**
    * Where clients open the module. `web`: the path of the module's own page in the official Web
    * client, if it has one (`/coc`). A client without a page of its own for the module uses its
@@ -435,3 +472,29 @@ export {
 } from "./registry.js";
 export * from "./projection.js";
 export * from "./schema.js";
+export {
+  sheetFormat,
+  type ModuleSheet,
+  type SheetAction,
+  type SheetActionCall,
+  type SheetBooleanField,
+  type SheetChoiceField,
+  type SheetComputeInput,
+  type SheetComputedField,
+  type SheetDeclaration,
+  type SheetEdit,
+  type SheetField,
+  type SheetGroup,
+  type SheetKind,
+  type SheetLabel,
+  type SheetListField,
+  type SheetNumberField,
+  type SheetResourceField,
+  type SheetRunner,
+  type SheetScalarField,
+  type SheetSeat,
+  type SheetSee,
+  type SheetTemplate,
+  type SheetTextField,
+  type SheetValueField,
+} from "./sheets.js";

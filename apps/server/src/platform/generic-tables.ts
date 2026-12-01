@@ -1,8 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { MongoServerError, type Db } from "mongodb";
 import { z } from "zod";
-import type { AnyModule, ModuleAccounts } from "../sdk/index.js";
+import type { AnyModule, ModuleAccounts, ModuleSheet } from "../sdk/index.js";
 import { hashPassword, verifyPassword, type AuthUser } from "./accounts.js";
 import type { DiceRollDoc, DiceService, ModuleDice } from "./dice/index.js";
 import { ApiError } from "./errors.js";
@@ -57,6 +58,67 @@ export type GenericTableDoc = {
   reacted?: LifecycleStep[];
   /** The creation attempt that wrote the table (attempts of one operation share its id). */
   attempt?: string;
+  /**
+   * The sheet each player brought when joining (pulled when they leave). A sheet counts as at
+   * the table while the table has not ended.
+   */
+  seats?: TableSeat[];
+  /**
+   * Sheet work in progress at the table (a host's edit of a seated sheet, an action), admitted in
+   * one write while the table is open and the worker seated. The end, a leave of that sheet's
+   * player and a hand-over of a host's work wait until it is done, however long it takes, so none
+   * of it lands after them. Only a stop ends work early: the next start clears what it left.
+   */
+  _actions?: SheetWork[];
+};
+
+/** A server process that runs sheet work (`workRunners`); see `stoppedRunners`. */
+type RunnerDoc = { _id: string; startedAt: Date; beatAt: Date; stoppedAt?: Date };
+/** How often a process refreshes its record, and how long without it counts as stopped. */
+const beatMs = 5_000;
+const silentMs = 60_000;
+/** How long a closing server waits for its running sheet work before it gives up marking. */
+const drainMs = 30_000;
+
+/** A player's seat: the sheet they brought. */
+export type TableSeat = { userId: string; sheetId: string };
+
+/** Sheet work admitted at a table (see `_actions`). */
+export type SheetWork = {
+  _id: string;
+  actorId: string;
+  sheetId: string;
+  /** Whether the worker acts as the sheet's owner (a player there) or as a host. */
+  role: "owner" | "host";
+  startedAt: Date;
+  /** The server process that runs it, and its place in that process's order of work. */
+  runner: string;
+  seq: number;
+  /** The sheets it may write: its own, and any the module's action writes (`extendWork`). */
+  sheetIds: string[];
+  /** Taken over (its process stopped): it may write nothing more and is about to be removed. */
+  revoked?: boolean;
+};
+
+/**
+ * The sheet writes of admitted work are fenced: a sheet takes a write of work only while it holds
+ * that work's token. These are kept on the sheets (sheets.ts).
+ */
+export type SheetFence = {
+  /** Gives the work a token on the sheet, unless the work was taken over there. False if not. */
+  grant(workId: string, sheetId: string): Promise<boolean>;
+  /** Takes the work's tokens back and marks it taken over on these sheets, for good. */
+  revoke(workId: string, sheetIds: readonly string[]): Promise<void>;
+  /** Takes the work's tokens back (the work is done). */
+  release(workId: string, sheetIds: readonly string[]): Promise<void>;
+};
+
+/** The work a call runs in, if any (`withWork`): where it may write. */
+export type WorkContext = {
+  tableId: string;
+  workId: string;
+  module: string;
+  sheetIds: Set<string>;
 };
 
 /** A player's or host's chat message, as the table admits it (see `_messages`). */
@@ -64,8 +126,9 @@ export type AdmittedMessage = {
   _id: string;
   tableId: string;
   module: string;
-  authorId: string;
-  kind: "text";
+  /** Null for a module's system message, admitted by sheet work (`admitWorkMessage`). */
+  authorId: string | null;
+  kind: "text" | "system";
   text: string;
   operationId?: string;
   createdAt: Date;
@@ -73,8 +136,22 @@ export type AdmittedMessage = {
   attempt: string;
 };
 
-/** What reads of a table leave out: the journals, and the start's snapshot. */
-const hidden = { _freeRolls: 0, _messages: 0, startedAs: 0 } as const;
+/** What reads of a table leave out: the journals, sheet work, and the start's snapshot. */
+const hidden = { _freeRolls: 0, _messages: 0, _actions: 0, startedAs: 0 } as const;
+
+/**
+ * How long one end, leave or hand-over waits in all for sheet work in progress before answering
+ * `TABLE_BUSY` (the work goes on; a later request succeeds once it is done).
+ */
+const workWaitMs = 10_000;
+const workPollMs = 50;
+/**
+ * A condition: no sheet work at the table matching `match` (any work when `match` is empty).
+ * Work has no time limit: one that outlived a deadline could still write after the change it was
+ * meant to come before.
+ */
+const noWork = (match?: Record<string, unknown>) =>
+  match ? { _actions: { $not: { $elemMatch: match } } } : { "_actions.0": { $exists: false } };
 
 const lifecycleSteps = ["started", "ended"] as const;
 type LifecycleStep = (typeof lifecycleSteps)[number];
@@ -113,6 +190,8 @@ export type GenericTable = {
   playedIds: string[];
   /** Joining needs a password. */
   private: boolean;
+  /** The sheet each player brought, for modules that seat sheets. */
+  seats: TableSeat[];
   createdBy: string;
   createdAt: Date;
   startedAt: Date | null;
@@ -130,7 +209,13 @@ export const createTableSchema = z
     operationId: z.uuid().optional(),
   })
   .strict();
-export const joinTableSchema = z.object({ password: z.string().max(64).optional() }).strict();
+export const joinTableSchema = z
+  .object({
+    password: z.string().max(64).optional(),
+    // The player's sheet of the module's seated kind (GET /modules: sheets).
+    sheetId: z.uuid().optional(),
+  })
+  .strict();
 export const tableQuerySchema = z
   .object({
     module: z.string().trim().min(1).max(40).optional(),
@@ -177,6 +262,7 @@ const hookView = (t: GenericTableDoc): GenericTable => ({
   participantIds: [...t.participantIds],
   playedIds: [...t.playedBy],
   private: !!t.passwordHash,
+  seats: (t.seats ?? []).map((s) => ({ userId: s.userId, sheetId: s.sheetId })),
   createdBy: t.createdBy,
   createdAt: t.createdAt,
   startedAt: t.startedAt ?? null,
@@ -207,6 +293,7 @@ const person = (names: Map<string, string>) => (id: string) => ({
 });
 /** The public view of a table, with how the reader relates to it. */
 function tableView(t: GenericTableDoc, access: TableAccess, names: Map<string, string>) {
+  const seat = new Map((t.seats ?? []).map((s) => [s.userId, s.sheetId]));
   return {
     id: t._id,
     module: t.module,
@@ -216,7 +303,10 @@ function tableView(t: GenericTableDoc, access: TableAccess, names: Map<string, s
     status: t.status,
     private: !!t.passwordHash,
     hosts: t.hostIds.map(person(names)),
-    players: t.participantIds.map(person(names)),
+    players: t.participantIds.map((id) => ({
+      ...person(names)(id),
+      sheetId: seat.get(id) ?? null,
+    })),
     createdBy: t.createdBy,
     createdAt: t.createdAt,
     startedAt: t.startedAt ?? null,
@@ -258,6 +348,18 @@ export async function createGenericTables(
     changed(table: { id: string; module: string }): void;
     /** Puts an admitted message into the table's chat; idempotent (the chat's `publish`). */
     publish(message: AdmittedMessage): Promise<void>;
+    /**
+     * The sheet `user` brings to a table of `module` (`sheetId` from the join request), as the
+     * module's hooks see it: null when the module seats no sheet and none was given; throws when
+     * one is required but missing, or the sheet is not the user's or not of the seated kind.
+     */
+    seat(
+      user: AuthUser,
+      module: AnyModule,
+      sheetId: string | undefined,
+    ): Promise<ModuleSheet | null>;
+    /** The sheet tokens of admitted work (sheets.ts). */
+    fence: SheetFence;
     log(err: unknown, message: string): void;
   },
 ) {
@@ -266,6 +368,7 @@ export async function createGenericTables(
   await Promise.all([
     launches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     col.createIndex({ "_messages._id": 1 }, { sparse: true }),
+    col.createIndex({ "seats.sheetId": 1 }, { sparse: true }),
     col.createIndex({ module: 1, status: 1, createdAt: -1 }),
     col.createIndex({ createdAt: -1, _id: -1 }),
     col.createIndex(
@@ -338,16 +441,146 @@ export async function createGenericTables(
     );
   }
 
+  // Sheet work this process runs. An entry whose work is no longer running here is a leftover: its
+  // release failed, or its admission landed although the write reported a failure. Each wait for
+  // work removes this process's leftovers first, so a passing database fault never holds a table
+  // until the next start. An entry gets its `seq` and its place in `running` in one synchronous
+  // step before its admission is written; a purge only takes entries older than every work it saw
+  // running, so an admission in flight while the purge is built is never taken for a leftover.
+  //
+  // Entries of other server processes (`runner`) are removed only once that process is known to
+  // have stopped: its record in `workRunners` says so (a clean close), or the record was not
+  // refreshed for `silentMs` by the database's clock (a crash). A second server started on the same
+  // database, or one that fails to start, never takes the work of one that runs. Each process
+  // writes its record before it admits anything, and a stopped process never comes back (each
+  // start has a new id), so a list of stopped processes read a moment ago is still right.
+  const runner = randomUUID();
+  let nextSeq = 0;
+  const running = new Set<string>();
+  const runners = db.collection<RunnerDoc>("workRunners");
+  await runners.updateOne({ _id: runner }, [{ $set: { startedAt: "$$NOW", beatAt: "$$NOW" } }], {
+    upsert: true,
+  });
+  const beat = setInterval(() => {
+    void runners
+      .updateOne({ _id: runner, stoppedAt: { $exists: false } }, [{ $set: { beatAt: "$$NOW" } }])
+      .catch((err) => deps.log(err, "Could not refresh this server's sheet work record"));
+  }, beatMs);
+  beat.unref();
+  let stopping: Promise<void> | undefined;
+  /** The other server processes known to have stopped. */
+  async function stoppedRunners() {
+    const docs = await runners
+      .find(
+        {
+          _id: { $ne: runner },
+          $or: [
+            { stoppedAt: { $exists: true } },
+            { $expr: { $lt: ["$beatAt", { $subtract: ["$$NOW", silentMs] }] } },
+          ],
+        },
+        { projection: { _id: 1 } },
+      )
+      .toArray();
+    return docs.map((d) => d._id);
+  }
+  /** The work running in the current call (`withWork`), with where it may write. */
+  type ActiveWork = WorkContext & {
+    granted: Set<string>;
+    /** In-flight `extendWork` promises by sheet id so parallel updates share one grant. */
+    extending: Map<string, Promise<void>>;
+    uncertain: boolean;
+  };
+  const workContext = new AsyncLocalStorage<ActiveWork>();
+  /** While the server closes, no new work is admitted (`stop`). */
+  let closing = false;
+  const validEntry = (work: WorkContext) => ({
+    _id: work.tableId,
+    _actions: { $elemMatch: { _id: work.workId, revoked: { $ne: true } } },
+  });
+  const inWork = () => {
+    const work = workContext.getStore();
+    if (!work) throw new Error("Sheet work is admitted only inside withWork");
+    return work;
+  };
+  /**
+   * Takes over leftover work at a table (work of stopped processes, or this process's own
+   * finished work whose release failed): each entry is first marked revoked (it can no longer
+   * admit a roll or a message, nor reach another sheet), then its tokens on every sheet it may
+   * write are taken back for good, and only then is it removed. So once a table no longer waits
+   * for it, nothing it does can land, even a delayed write from a failed cleanup or a stalled
+   * process.
+   */
+  async function takeOver(tableId: string, entries: SheetWork[]) {
+    for (const entry of entries) {
+      await col.updateOne(
+        { _id: tableId, "_actions._id": entry._id },
+        { $set: { "_actions.$.revoked": true } },
+      );
+      const now = await col.findOne(
+        { _id: tableId, "_actions._id": entry._id },
+        { projection: { _actions: { $elemMatch: { _id: entry._id } } } },
+      );
+      const sheetIds = now?._actions?.[0]?.sheetIds ?? entry.sheetIds ?? [entry.sheetId];
+      await deps.fence.revoke(entry._id, sheetIds);
+      await col.updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } });
+    }
+  }
+  /** Whether an entry belongs to a process known to have stopped (or predates the records). */
+  const isStopped = (entry: SheetWork, stopped: ReadonlySet<string>) =>
+    entry.runner === undefined || (entry.runner !== runner && stopped.has(entry.runner));
+  async function purgeLeftovers(tableId: string) {
+    const before = nextSeq;
+    const live = new Set(running);
+    const doc = await col.findOne(
+      { _id: tableId, "_actions.0": { $exists: true } },
+      { projection: { _actions: 1 } },
+    );
+    if (!doc) return;
+    const stopped = new Set(await stoppedRunners());
+    // This process's finished leftovers go through `takeOver` too: if releasing their sheet tokens
+    // failed, every token must be revoked before the table entry is removed.
+    await takeOver(
+      tableId,
+      (doc._actions ?? []).filter(
+        (e) => (e.runner === runner && e.seq < before && !live.has(e._id)) || isStopped(e, stopped),
+      ),
+    );
+  }
+
+  /**
+   * Waits until the table has no sheet work matching `match` (see `_actions`), until `until` at
+   * most (one deadline for all the attempts of a request); the caller's write requires it all the
+   * same and tries again when it is refused.
+   */
+  async function workDone(tableId: string, until: number, match?: Record<string, unknown>) {
+    while (Date.now() < until) {
+      await purgeLeftovers(tableId);
+      const busy = await col.countDocuments(
+        {
+          _id: tableId,
+          ...(match ? { _actions: { $elemMatch: match } } : { "_actions.0": { $exists: true } }),
+        },
+        { limit: 1 },
+      );
+      if (!busy) return;
+      await new Promise((resolve) => setTimeout(resolve, workPollMs));
+    }
+  }
+
   /**
    * Makes `user` the only host of one of the module's tables, for a host grant. The write
    * requires that `user` has never played there and that the table has not ended, and joining
-   * requires the joiner not to host it, so the two never both succeed for one person.
+   * requires the joiner not to host it, so the two never both succeed for one person. It also
+   * requires no host's sheet work in progress there, so an edit or action the old host started
+   * finishes first.
    */
   async function transferHost(
     moduleId: string,
     tableId: string,
     user: { id: string },
   ): Promise<TransferResult> {
+    const until = Date.now() + workWaitMs;
     for (let attempt = 0; attempt < attempts; attempt++) {
       const doc = await col.findOne({ _id: tableId, module: moduleId });
       if (!doc) return "missing";
@@ -358,6 +591,7 @@ export async function createGenericTables(
       }
       if (doc.status === "ended") return "ended";
       if (doc.participantIds.includes(user.id) || doc.playedBy.includes(user.id)) return "played";
+      await workDone(tableId, until, { role: "host" });
       const moved = await col.findOneAndUpdate(
         {
           _id: tableId,
@@ -365,6 +599,7 @@ export async function createGenericTables(
           status: { $ne: "ended" },
           participantIds: { $ne: user.id },
           playedBy: { $ne: user.id },
+          ...noWork({ role: "host" }),
         },
         { $set: { hostIds: [user.id], updatedAt: new Date() }, $inc: { version: 1 } },
         { returnDocument: "after" },
@@ -488,7 +723,7 @@ export async function createGenericTables(
           const claimed = await col.findOneAndUpdate(
             { _id: tableId, reacted: { $ne: step } },
             { $addToSet: { reacted: step } },
-            { returnDocument: "after", projection: { _freeRolls: 0, _messages: 0 } },
+            { returnDocument: "after", projection: { _freeRolls: 0, _messages: 0, _actions: 0 } },
           );
           const hook = module.tables.generic?.[step];
           if (!claimed || !hook) continue;
@@ -574,6 +809,49 @@ export async function createGenericTables(
       handles.set(module.id, handle);
       return handle;
     },
+    /**
+     * Clears the sheet work of stopped server processes on the module's tables: nothing will
+     * finish it. Run at startup before anything waits for work (host grants are reconciled after
+     * it). Work of a process that still runs (another server on the same database) is kept.
+     */
+    async clearWork(module: AnyModule) {
+      const stopped = new Set(await stoppedRunners());
+      for await (const doc of col.find(
+        { module: module.id, "_actions.0": { $exists: true } },
+        { projection: { _actions: 1 } },
+      ))
+        await takeOver(
+          doc._id,
+          (doc._actions ?? []).filter((e) => isStopped(e, stopped)),
+        );
+    },
+    /**
+     * Stops admitting work, waits until the work this process runs has ended (requests whose
+     * client went away may still be running when the server closes), and only then marks this
+     * process's record stopped. Work still running after `drainMs` keeps the record unmarked: other
+     * servers take it over only once the record goes silent, and its fenced writes cannot land.
+     */
+    async stop() {
+      if (stopping) return stopping;
+      closing = true;
+      stopping = (async () => {
+        const until = Date.now() + drainMs;
+        while (running.size && Date.now() < until)
+          await new Promise((resolve) => setTimeout(resolve, workPollMs));
+        clearInterval(beat);
+        if (running.size) {
+          deps.log(
+            new Error(`${running.size} sheet work still running`),
+            "Closing with sheet work running; this server's record is left unmarked",
+          );
+          return;
+        }
+        await runners
+          .updateOne({ _id: runner }, [{ $set: { stoppedAt: "$$NOW" } }])
+          .catch((err) => deps.log(err, "Could not mark this server's sheet work record stopped"));
+      })();
+      return stopping;
+    },
     /** Records the free rolls a stop left on the module's tables; run once it is running. */
     async recover(module: AnyModule) {
       const handle = handles.get(module.id);
@@ -623,6 +901,228 @@ export async function createGenericTables(
     async read(user: AuthUser, id: string) {
       const { doc } = await load(id);
       return (await views(user, [doc]))[0];
+    },
+    /** A table, its running module and how `user` relates to it; 404 or 503 otherwise. */
+    async at(user: AuthUser, id: string) {
+      const { doc, module } = await load(id);
+      return {
+        table: hookView(doc),
+        module,
+        access: await deps.tables.access(user, projection(doc)),
+      };
+    },
+    /**
+     * The tables (not ended) where any of `sheetIds` is seated, each with how `user` relates to
+     * it. Only tables of modules that are running.
+     */
+    async seating(user: AuthUser, sheetIds: readonly string[]) {
+      if (!sheetIds.length) return [];
+      const docs = await col
+        .find(
+          { "seats.sheetId": { $in: [...sheetIds] }, status: { $ne: "ended" } },
+          { projection: hidden },
+        )
+        .sort({ createdAt: 1, _id: 1 })
+        .toArray();
+      const running = docs.filter((t) => {
+        const module = genericModule(t.module);
+        return !!module && deps.ready(module);
+      });
+      const access = await deps.tables.accessMany(user, running.map(projection));
+      return running.map((t) => ({ table: hookView(t), access: access.get(t._id)! }));
+    },
+    /** The ids of the tables (not ended) a sheet is seated at. */
+    async seatedAt(sheetId: string) {
+      const docs = await col
+        .find({ "seats.sheetId": sheetId, status: { $ne: "ended" } }, { projection: { _id: 1 } })
+        .toArray();
+      return docs.map((t) => t._id);
+    },
+    /**
+     * Runs `task` as sheet work admitted at a table: admitted in one write, only while the table is
+     * open (`active` when `activeOnly`) and the sheet is seated there, and the worker still plays
+     * there with it (`owner`) or hosts it (`host`); undefined, without running `task`, when not.
+     * The entry is released when the task ends; if that write fails (or the admission landed
+     * although it reported a failure), the next wait for work at the table removes it.
+     */
+    async withWork<T>(
+      tableId: string,
+      work: Pick<SheetWork, "actorId" | "sheetId" | "role">,
+      activeOnly: boolean,
+      task: () => Promise<T>,
+    ): Promise<T | undefined> {
+      if (closing) throw unavailable();
+      const doc = await col.findOne({ _id: tableId }, { projection: { module: 1 } });
+      if (closing) throw unavailable();
+      const entry: SheetWork = {
+        _id: randomUUID(),
+        ...work,
+        startedAt: new Date(),
+        runner,
+        seq: nextSeq++,
+        sheetIds: [work.sheetId],
+      };
+      const context: ActiveWork = {
+        tableId,
+        workId: entry._id,
+        module: doc?.module ?? "",
+        sheetIds: new Set([work.sheetId]),
+        granted: new Set(),
+        extending: new Map(),
+        uncertain: false,
+      };
+      let admitted: boolean | undefined;
+      let fenced = false;
+      let completed = false;
+      running.add(entry._id);
+      try {
+        const write = await col.updateOne(
+          {
+            _id: tableId,
+            status: activeOnly ? "active" : { $in: ["recruiting", "active"] },
+            ...(work.role === "host"
+              ? { hostIds: work.actorId, "seats.sheetId": work.sheetId }
+              : {
+                  participantIds: work.actorId,
+                  seats: { $elemMatch: { userId: work.actorId, sheetId: work.sheetId } },
+                }),
+          },
+          { $push: { _actions: entry } },
+        );
+        admitted = write.matchedCount > 0;
+        if (!admitted) return undefined;
+        // Its token on its own sheet; refused only when the work was taken over meanwhile.
+        fenced = true;
+        if (!(await deps.fence.grant(entry._id, work.sheetId))) throw busy();
+        context.granted.add(work.sheetId);
+        const result = await workContext.run(context, task);
+        completed = true;
+        return result;
+      } finally {
+        if (admitted !== false) {
+          let cleared = !fenced;
+          if (fenced) {
+            try {
+              // First forbid the entry from adding more sheets (or rolls/messages), then read its
+              // full sheet list from the database so any parallel `extendWork` (including one
+              // still in flight) is covered. Confirm every sheet token is gone before removing the
+              // table entry; on failure, keep the entry for retry.
+              await col.updateOne(
+                { _id: tableId, "_actions._id": entry._id },
+                { $set: { "_actions.$.revoked": true } },
+              );
+              const now = await col.findOne(
+                { _id: tableId, "_actions._id": entry._id },
+                { projection: { _actions: { $elemMatch: { _id: entry._id } } } },
+              );
+              const ids = [
+                ...new Set([
+                  ...context.sheetIds,
+                  ...context.extending.keys(),
+                  ...(now?._actions?.[0]?.sheetIds ?? []),
+                ]),
+              ];
+              const clean =
+                completed &&
+                !context.uncertain &&
+                context.extending.size === 0 &&
+                ids.every((id) => context.granted.has(id));
+              await (clean
+                ? deps.fence.release(entry._id, ids)
+                : deps.fence.revoke(entry._id, ids));
+              cleared = true;
+            } catch (err) {
+              deps.log(err, `Could not release the sheets of work at ${tableId}`);
+            }
+          }
+          if (cleared) {
+            await col
+              .updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } })
+              .catch((err) => deps.log(err, `Could not release sheet work at table ${tableId}`));
+          }
+        }
+        running.delete(entry._id);
+      }
+    },
+    /** The work the current call runs in, if any (sheets.ts fences its sheet writes with it). */
+    currentWork: (): WorkContext | undefined => workContext.getStore(),
+    /**
+     * Lets the current work write another sheet (a module's action changing a second sheet): the
+     * sheet is added to the work's entry while it is not taken over, then given the work's token.
+     * Parallel updates of the same sheet share one in-flight grant so a second grant cannot arrive
+     * after cleanup releases the first.
+     */
+    async extendWork(sheetId: string) {
+      const work = inWork();
+      if (work.granted.has(sheetId)) return;
+      let pending = work.extending.get(sheetId);
+      if (!pending) {
+        const run = (async () => {
+          const added = await col.updateOne(validEntry(work), {
+            $addToSet: { "_actions.$.sheetIds": sheetId },
+          });
+          if (!added.matchedCount) throw busy();
+          work.sheetIds.add(sheetId);
+          try {
+            if (!(await deps.fence.grant(work.workId, sheetId))) throw busy();
+          } catch (err) {
+            work.uncertain = true;
+            throw err;
+          }
+          work.granted.add(sheetId);
+        })();
+        const clear = () => {
+          if (work.extending.get(sheetId) === pending) work.extending.delete(sheetId);
+        };
+        pending = run.then(
+          () => clear(),
+          (err) => {
+            clear();
+            throw err;
+          },
+        );
+        work.extending.set(sheetId, pending);
+      }
+      await pending;
+    },
+    /**
+     * Admits a roll of the current work onto its table (the free-roll journal) while the work holds
+     * its place, then records it; the end records admitted rolls before it takes effect.
+     */
+    async admitWorkRoll(roll: DiceRollDoc) {
+      const work = inWork();
+      const admitted = await col.updateOne(validEntry(work), { $push: { _freeRolls: roll } });
+      if (!admitted.matchedCount) throw busy();
+      const handle = handles.get(work.module);
+      if (handle)
+        await handle.retryCommitted(`recording the rolls of table ${work.tableId}`, () =>
+          finishFreeRolls(work.tableId),
+        );
+    },
+    /**
+     * Admits a system message of the current work onto its table while the work holds its place,
+     * then publishes it; the end publishes admitted messages before it takes effect.
+     */
+    async admitWorkMessage(text: string) {
+      const work = inWork();
+      const message: AdmittedMessage = {
+        _id: randomUUID(),
+        tableId: work.tableId,
+        module: work.module,
+        authorId: null,
+        kind: "system",
+        text,
+        createdAt: new Date(),
+        attempt: randomUUID(),
+      };
+      const admitted = await col.updateOne(validEntry(work), { $push: { _messages: message } });
+      if (!admitted.matchedCount) throw busy();
+      const handle = handles.get(work.module);
+      if (handle)
+        await handle.retryCommitted(`publishing the chat messages of table ${work.tableId}`, () =>
+          settleMessages(work.tableId),
+        );
+      return message;
     },
     async create(user: AuthUser, body: z.infer<typeof createTableSchema>) {
       const module = genericModule(body.module);
@@ -727,7 +1227,8 @@ export async function createGenericTables(
         {
           _id: message.tableId,
           status: { $ne: "ended" },
-          $or: [{ hostIds: message.authorId }, { participantIds: message.authorId }],
+          // A host's or player's post always has its author.
+          $or: [{ hostIds: message.authorId! }, { participantIds: message.authorId! }],
           "_messages._id": { $ne: message._id },
         },
         { $push: { _messages: message } },
@@ -755,7 +1256,11 @@ export async function createGenericTables(
       );
       return doc?._messages?.find((m) => m._id === id) ?? null;
     },
-    async join(user: AuthUser, id: string, password: string | undefined) {
+    async join(
+      user: AuthUser,
+      id: string,
+      { password, sheetId }: { password?: string; sheetId?: string },
+    ) {
       const loaded = await load(id);
       const module = loaded.module;
       let doc = loaded.doc;
@@ -774,10 +1279,13 @@ export async function createGenericTables(
       if (!check(doc)) return (await views(user, [doc]))[0];
       if (doc.passwordHash && !(await verifyPassword(password ?? "", doc.passwordHash)))
         throw new ApiError(403, "TABLE_PASSWORD", "这是私人桌，请输入正确的密码。");
+      // The sheet the player brings: theirs, of the module's seated kind. Neither its owner nor
+      // its kind ever changes, so the check holds for the write below.
+      const sheet = await deps.seat(user, module, sheetId);
       for (let attempt = 0; attempt < attempts; attempt++) {
         // The module may refuse. Its decision holds only for the table it saw: the write
         // requires the same version, and a table that changed meanwhile is shown to it again.
-        await module.tables.generic?.join?.(deps.instance(module), hookView(doc), user);
+        await module.tables.generic?.join?.(deps.instance(module), hookView(doc), user, sheet);
         const joined = await col.findOneAndUpdate(
           {
             _id: id,
@@ -787,7 +1295,10 @@ export async function createGenericTables(
             participantIds: { $ne: user.id },
           },
           {
-            $push: { participantIds: user.id },
+            $push: {
+              participantIds: user.id,
+              ...(sheet ? { seats: { userId: user.id, sheetId: sheet.id } } : {}),
+            },
             $addToSet: { playedBy: user.id },
             $set: { updatedAt: new Date() },
             $inc: { version: 1 },
@@ -804,25 +1315,42 @@ export async function createGenericTables(
       throw busy();
     },
     async leave(user: AuthUser, id: string) {
-      const { doc } = await load(id);
-      if (!doc.participantIds.includes(user.id)) return (await views(user, [doc]))[0];
-      if (doc.status !== "recruiting") throw wrongStatus();
-      const left = await col.findOneAndUpdate(
-        { _id: id, status: "recruiting", participantIds: user.id },
-        {
-          $pull: { participantIds: user.id },
-          $set: { updatedAt: new Date() },
-          $inc: { version: 1 },
-        },
-        { returnDocument: "after", projection: hidden },
-      );
-      if (left) {
-        await sync(left);
-        return (await views(user, [left]))[0];
+      const until = Date.now() + workWaitMs;
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        const { doc } = await load(id);
+        if (!doc.participantIds.includes(user.id)) return (await views(user, [doc]))[0];
+        if (doc.status !== "recruiting") throw wrongStatus();
+        // Work on the player's sheet in progress here (theirs, or a host's) finishes first. The
+        // write requires the seat as read, so a leave that read an earlier seat (the player left
+        // and came back with another sheet meanwhile) neither skips that sheet's work nor takes
+        // the new seat away: it reads again.
+        const seated = doc.seats?.find((s) => s.userId === user.id)?.sheetId;
+        if (seated) await workDone(id, until, { sheetId: seated });
+        const left = await col.findOneAndUpdate(
+          {
+            _id: id,
+            status: "recruiting",
+            participantIds: user.id,
+            ...(seated
+              ? {
+                  seats: { $elemMatch: { userId: user.id, sheetId: seated } },
+                  ...noWork({ sheetId: seated }),
+                }
+              : { "seats.userId": { $ne: user.id } }),
+          },
+          {
+            $pull: { participantIds: user.id, seats: { userId: user.id } },
+            $set: { updatedAt: new Date() },
+            $inc: { version: 1 },
+          },
+          { returnDocument: "after", projection: hidden },
+        );
+        if (left) {
+          await sync(left);
+          return (await views(user, [left]))[0];
+        }
       }
-      const now = (await load(id)).doc;
-      if (now.participantIds.includes(user.id)) throw wrongStatus();
-      return (await views(user, [now]))[0];
+      throw busy();
     },
     async start(user: AuthUser, id: string) {
       const { doc, module } = await load(id);
@@ -863,9 +1391,12 @@ export async function createGenericTables(
     async end(user: AuthUser, id: string) {
       const { doc, module } = await load(id);
       if (!doc.hostIds.includes(user.id)) throw hostRequired();
+      const until = Date.now() + workWaitMs;
       for (let attempt = 0; attempt < attempts; attempt++) {
-        // Free rolls and chat messages admitted before the end are recorded and published first;
-        // the end waits for none left, so nothing admitted appears after it.
+        // Free rolls and chat messages admitted before the end are recorded and published first,
+        // and sheet work admitted before it is waited for; the end requires none left, so nothing
+        // admitted appears after it.
+        await workDone(id, until);
         await finishFreeRolls(id);
         await settleMessages(id);
         const ended = await col.findOneAndUpdate(
@@ -875,6 +1406,7 @@ export async function createGenericTables(
             hostIds: user.id,
             "_freeRolls.0": { $exists: false },
             "_messages.0": { $exists: false },
+            ...noWork(),
           },
           {
             $set: { status: "ended", endedAt: new Date(), updatedAt: new Date() },
@@ -917,7 +1449,7 @@ export function registerGenericTableRoutes(app: FastifyInstance, generic: Generi
   app.post("/api/v1/tables/:id/join", async (req) => {
     const id = tableId(req.params);
     const body = joinTableSchema.parse(req.body ?? {});
-    return { data: await generic.join(req.user, id, body.password) };
+    return { data: await generic.join(req.user, id, body) };
   });
   app.post("/api/v1/tables/:id/leave", async (req) => ({
     data: await generic.leave(req.user, tableId(req.params)),

@@ -18,7 +18,7 @@ export const triangleModule = defineModule<Triangle>({
   id: "ta",
   name: "三角机构",
   version: "1.7.0",
-  sdk: "0.2.2",
+  sdk: "0.2.3",
   routePrefixes: ["/ta"],
   readyHeader: "X-Agency-TA-Ready",
   // `ta.prefixed-routes`: every route below is served under /api/v1/ta (contract 1.8.0).

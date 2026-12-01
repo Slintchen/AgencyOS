@@ -1,4 +1,5 @@
 import type { AnyModule } from "./index.js";
+import { sheetTemplateOf } from "./sheets.js";
 import { sdkVersion } from "./version.js";
 
 /** Route prefixes under /api/v1 the platform itself serves; no module may claim them. */
@@ -15,6 +16,7 @@ export const platformRoutePrefixes = [
   "/offline",
   "/modules",
   "/tables",
+  "/sheets",
 ] as const;
 
 export type ModuleRegistry = ReturnType<typeof createModuleRegistry>;
@@ -169,6 +171,12 @@ function shapeProblem(m: unknown): string | null {
     if (web !== undefined && (typeof web !== "string" || !/^\/[A-Za-z0-9/_.-]*$/.test(web)))
       return "has an invalid client.web";
   }
+  if (m.sheets !== undefined)
+    try {
+      sheetTemplateOf(m.sheets, tables.generic !== undefined);
+    } catch (error) {
+      return (error as Error).message;
+    }
   return null;
 }
 
