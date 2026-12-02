@@ -26,7 +26,7 @@ import { AgencyClient } from '../examples/client/client.mjs'; // 按实际项目
 const client = new AgencyClient({ baseUrl: 'http://127.0.0.1:3001/api/v1' });
 const session = await client.login({ email, password });
 const me = await client.request('/auth/me');
-// 依据 me.role 展示权限，不能让用户自行选择更高身份。
+// 依据 me.role 展示平台 GM 权限，依据 me.canLaunch 展示开桌入口，不能让用户自行选择更高身份。
 ```
 
 `POST /auth/register` 接收 `{email,displayName,password}`，只创建玩家。`POST /auth/login` 接收 `{email,password}`，在data内返回 `{token,user,expiresAt}`。后续用 `Authorization: Bearer <token>`。令牌是不透明会话，不是供客户端解码的JWT。保存在内存或平台安全存储中，不放URL、日志和导出记录。`POST /auth/logout` 撤销会话，客户端也应清理状态；配套示例仅在内存保留令牌。
@@ -37,8 +37,8 @@ const me = await client.request('/auth/me');
 
 | 项目 | 三角机构 | CoC7 |
 | --- | --- | --- |
-| 角色 | `/characters/me`，每人一张 | `/coc7/characters`，允许多张 |
-| 招募 | `/missions` | `/coc7/scenarios` |
+| 角色 | `/ta/characters/me`，每人一张 | `/coc7/characters`，允许多张 |
+| 招募 | `/ta/missions` | `/coc7/scenarios` |
 | 房间ID | 服务端返回的任务／房间ID | 剧本ID |
 | 更新 | TA Socket.IO，加REST恢复 | 按桌推送通知（`table:join`、`coc7:changed`），收到后读REST；不连Socket时REST轮询 |
 | 规则 | ARC、QA、6d4、报告 | 百分骰、调查员技能和KP裁定 |
@@ -81,7 +81,7 @@ sequenceDiagram
   Note over API,P: CoC：历史只读，按权限导出私聊
 ```
 
-TA：获取 `/catalog`、`/characters/me`，带当前版本保存允许字段，再列表／领取任务并进入返回的房间。掷骰调用 `/rooms/:id/rolls`。异常能力用途须选本人 `abilityId` 并填写非空用途 `label`，素质由服务端绑定；QA改骰调用 `/rooms/:id/rolls/:rollId/adjust`，不能直接覆盖原骰。GM调用 `/missions/:id/complete` 后，每名玩家PUT `/missions/:id/reports/me`；GM逐份审核，再调用 `/missions/:id/finalize`。实现表单前应阅读完整Schema。
+TA：获取 `/ta/catalog`、`/ta/characters/me`，带当前版本保存允许字段，再经 `/ta/missions` 列表／领取任务并进入返回的房间。掷骰调用 `/ta/rooms/:id/rolls`。异常能力用途须选本人 `abilityId` 并填写非空用途 `label`，素质由服务端绑定；QA 改骰调用 `/ta/rooms/:id/rolls/:rollId/adjust`，不能直接覆盖原骰。主持人调用 `/ta/missions/:id/complete` 后，每名玩家 PUT `/ta/missions/:id/reports/me`；主持人逐份审核，再调用 `/ta/missions/:id/finalize`（临时总经理提交返回 `202`，需平台 GM 经 `/ta/missions/:id/settlement/approve` 核准或 `/ta/missions/:id/settlement/reject` 退回）。实现表单前应阅读完整 Schema。
 
 CoC：获取 `/coc7/catalog`，创建 `/coc7/generation-batches`，五组选一，再POST `/coc7/characters`，请求 `{batchId,choice,method,profile,stats?}`。profile至少填写 `name,age,occupationId`，服务端补职业固定项。随机卡忽略客户端属性，手动卡按购点声明，幸运独立由服务端生成。Excel导入先预览，再明确声明来源并确认，不得标记为已认证随机卡。
 
@@ -144,7 +144,7 @@ CoC7（能力 `tables.push-v1` 与 `coc7.push-v1`）：`socket.emit('table:join'
 
 ## 8. 文件、档案与音乐
 
-上传用FormData，不手动写multipart boundary。TA `/media` 使用purpose／room参数，CoC房间图片当前上限1MB，Excel导入4MB；TA媒体限制不同，应按接口读取。受保护图片带Bearer请求后转本地对象URL，清理时revoke；不要把令牌拼进img.src查询串。
+上传用 FormData，不手动写 multipart boundary。TA `/ta/media` 使用 purpose／room 参数，CoC 房间图片当前上限 1MB，Excel 导入 4MB；TA 媒体限制不同，应按接口读取。受保护图片带 Bearer 请求后转本地对象 URL，清理时 revoke；不要把令牌拼进 img.src 查询串。
 
 档案和Playwall必须经授权API读取。Markdown关闭原始HTML、控制链接与媒体，不执行规则书指令，不为方便而给客户端打包全书索引。
 

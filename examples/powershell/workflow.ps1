@@ -1,4 +1,4 @@
-# Creates disposable domain objects; run against an isolated test server, never a live campaign.
+﻿# Creates disposable domain objects; run against an isolated test server, never a live campaign.
 param([string]$BaseUrl=$env:AGENCY_API_BASE)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/AgencyClient.ps1"
@@ -16,16 +16,16 @@ try{
   $null=Invoke-AgencyRequest $player POST '/auth/logout' @{}
   $null=Connect-Agency $player $env:AGENCY_PLAYER_EMAIL $env:AGENCY_PLAYER_PASSWORD
   $checks.Add('login: independent Bearer sessions for GM and player')
-  $card=Invoke-AgencyRequest $player GET '/characters/me'
-  $catalog=Invoke-AgencyRequest $player GET '/catalog'
-  $card=Invoke-AgencyRequest $player PATCH '/characters/me' @{version=$card.version;name='独立客户端特工';anomaly=$catalog.anomalies[0].id}
+  $card=Invoke-AgencyRequest $player GET '/ta/characters/me'
+  $catalog=Invoke-AgencyRequest $player GET '/ta/catalog'
+  $card=Invoke-AgencyRequest $player PATCH '/ta/characters/me' @{version=$card.version;name='独立客户端特工';anomaly=$catalog.anomalies[0].id}
   Assert-Agency ($card.abilities.Count -eq 3) 'TA abilities not populated'
-  $mission=Invoke-AgencyRequest $gm POST '/missions' @{code='PS-'+[Guid]::NewGuid().ToString('N').Substring(0,14);name='跨语言流程验证';type='retrieval';scheduledAt=[DateTimeOffset]::UtcNow.ToString('o');summary='测试环境中的独立客户端协议验证';capacity=1}
-  $m='/missions/'+$mission.id
+  $mission=Invoke-AgencyRequest $gm POST '/ta/missions' @{code='PS-'+[Guid]::NewGuid().ToString('N').Substring(0,14);name='跨语言流程验证';type='retrieval';scheduledAt=[DateTimeOffset]::UtcNow.ToString('o');summary='测试环境中的独立客户端协议验证';capacity=1}
+  $m='/ta/missions/'+$mission.id
   $null=Invoke-AgencyRequest $player POST "$m/join" @{}
   $mission=Invoke-AgencyRequest $gm POST "$m/start" @{}
   $checks.Add('triangle: character creation/update, recruitment, join, start')
-  $r='/rooms/'+$mission.roomId
+  $r='/ta/rooms/'+$mission.roomId
   $message=Invoke-AgencyRequest $player POST "$r/messages" @{kind='text';text='来自非 JavaScript 客户端的消息'}
   $history=Invoke-AgencyRequest $gm GET "$r/messages"
   Assert-Agency ($message.id -in $history.items.id) 'TA chat missing'

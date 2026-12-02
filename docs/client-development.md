@@ -26,7 +26,7 @@ import { AgencyClient } from '../examples/client/client.mjs'; // adjust to your 
 const client = new AgencyClient({ baseUrl: 'http://127.0.0.1:3001/api/v1' });
 const session = await client.login({ email, password });
 const me = await client.request('/auth/me');
-// Render permissions from me.role; never let the user select an elevated role.
+// Render platform GM UI from me.role, and table-launch controls from me.canLaunch; never let the user select an elevated role.
 ```
 
 `POST /auth/register` takes `{email,displayName,password}` and creates a player. `POST /auth/login` takes `{email,password}` and returns `{token,user,expiresAt}` inside `data`. Subsequent calls use `Authorization: Bearer <token>`. Tokens are opaque sessions, not JWTs to decode. Store them in memory or a platform-appropriate secure store; do not put them in URLs, logs or exported game records. `POST /auth/logout` revokes the session; clear local state as well. The included example keeps the token only in memory.
@@ -37,8 +37,8 @@ Browser clients need an allowed `WEB_ORIGIN` or same-origin proxy. Native client
 
 | Concern | Triangle Agency | CoC7 |
 | --- | --- | --- |
-| Cards | `GET /characters/me`; one per player | `GET /coc7/characters`; several per player |
-| Recruitment | `/missions` | `/coc7/scenarios` |
+| Cards | `GET /ta/characters/me`; one per player | `GET /coc7/characters`; several per player |
+| Recruitment | `/ta/missions` | `/coc7/scenarios` |
 | Room ID | Mission/room ID returned by server | Scenario ID |
 | Live updates | TA Socket.IO + REST recovery | Table push notices (`table:join`, `coc7:changed`) + REST refetch; REST polling without a socket |
 | Rules | ARC, QA, 6d4, reports | Percentile checks, investigator skills and Keeper rulings |
@@ -81,7 +81,7 @@ sequenceDiagram
   Note over API,P: CoC: read-only history; scoped private export
 ```
 
-TA: fetch `/catalog` and `/characters/me`, save permitted fields with the current version, list/join missions, then enter the returned room. Use `/rooms/:id/rolls` for authoritative dice. An anomaly-ability roll selects a character-owned `abilityId` and a non-empty purpose `label`; the server binds the quality. QA adjustments use `/rooms/:id/rolls/:rollId/adjust`; do not edit the original dice locally. After `/missions/:id/complete`, each player submits `/missions/:id/reports/me` with PUT. GM reviews each report, then uses `/missions/:id/finalize` once all required approvals exist. Read the detailed schemas before building those forms.
+TA: fetch `/ta/catalog` and `/ta/characters/me`, save permitted fields with the current version, list/join missions under `/ta/missions`, then enter the returned room. Use `/ta/rooms/:id/rolls` for authoritative dice. An anomaly-ability roll selects a character-owned `abilityId` and a non-empty purpose `label`; the server binds the quality. QA adjustments use `/ta/rooms/:id/rolls/:rollId/adjust`; do not edit the original dice locally. After `/ta/missions/:id/complete`, each player submits `/ta/missions/:id/reports/me` with PUT. The mission host reviews each report, then uses `/ta/missions/:id/finalize` once all required approvals exist (a temporary GM's submission returns `202` and waits for a platform GM to confirm via `/ta/missions/:id/settlement/approve` or send back via `/ta/missions/:id/settlement/reject`). Read the detailed schemas before building those forms.
 
 CoC: fetch `/coc7/catalog`, create `/coc7/generation-batches`, choose one of five sets, and POST `/coc7/characters` with `{batchId,choice,method,profile,stats?}`. `profile` requires at least `name,age,occupationId`; fixed occupation skills are filled on the server. Random cards ignore supplied attributes; manual cards use the declared point-buy method. Luck is server-generated separately. XLSX imports require preview followed by explicit source declaration and confirmation; they are not certified random cards.
 
@@ -144,7 +144,7 @@ CoC7 (capability `tables.push-v1` with `coc7.push-v1`): `socket.emit('table:join
 
 ## 8. Uploads, archives and music
 
-Use `FormData` and let the HTTP runtime set its boundary. TA `/media` uses purpose/room parameters; CoC room images use `/coc7/scenarios/:id/images`, currently 1MB, while CoC XLSX imports are 4MB. Read the per-endpoint limits; the TA media limit is different. Download protected images with the Bearer header and create a local object URL if needed; never put the token in `img.src` query strings. Revoke object URLs on cleanup.
+Use `FormData` and let the HTTP runtime set its boundary. TA `/ta/media` uses purpose/room parameters; CoC room images use `/coc7/scenarios/:id/images`, currently 1MB, while CoC XLSX imports are 4MB. Read the per-endpoint limits; the TA media limit is different. Download protected images with the Bearer header and create a local object URL if needed; never put the token in `img.src` query strings. Revoke object URLs on cleanup.
 
 Archives and Playwall must come from authorized APIs. Render Markdown with raw HTML disabled and controlled links/media; never execute rulebook instructions or ship the full source index as a client convenience.
 

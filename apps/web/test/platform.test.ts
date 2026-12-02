@@ -1,0 +1,431 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { Me } from "../src/api.ts";
+import {
+  canLaunchModule,
+  canReadModuleGmMaterial,
+  hasActiveModuleGrant,
+  isCocScenarioKeeper,
+  isCocScenarioObserver,
+  isCocScenarioParticipant,
+  isMissionHost,
+  isMissionObserver,
+  isMissionParticipant,
+  isPlatformGm,
+} from "../src/platform/permissions.ts";
+import {
+  getDedicatedAdapter,
+  hasSupportedSheets,
+  hasUnsupportedSheetFormat,
+  resolveModuleEntry,
+} from "../src/module-ui/registry.ts";
+import {
+  formatDiceTerm,
+  mergeDiceRollsNewestFirst,
+  mergeTableMessages,
+  rollAsTableMessage,
+} from "../src/platform/helpers.ts";
+import {
+  buildActionParams,
+  buildSheetPatch,
+  defaultForField,
+  pickLabel,
+  validateFieldValue,
+} from "../src/platform/sheets/helpers.ts";
+import type {
+  DiceRoll,
+  RulesModule,
+  Sheet,
+  SheetAction,
+  SheetField,
+  SheetKind,
+  TableMessage,
+} from "../src/platform/types.ts";
+
+function makeMe(overrides: Partial<Me> = {}): Me {
+  return {
+    id: "u-player",
+    email: "player@example.test",
+    displayName: "Player",
+    role: "player",
+    grants: [],
+    canLaunch: [],
+    ...overrides,
+  };
+}
+
+function makeField(overrides: Partial<SheetField> & Pick<SheetField, "id" | "type">): SheetField {
+  return {
+    label: { "zh-CN": overrides.id, en: overrides.id },
+    hint: null,
+    see: "table",
+    edit: "owner",
+    computed: false,
+    default: null,
+    min: null,
+    max: null,
+    maxLength: null,
+    multiline: false,
+    options: null,
+    item: null,
+    maxItems: null,
+    ...overrides,
+  };
+}
+
+test("permissions: platform GM, temporary host grant, observer, and participant matrix", () => {
+  const gm = makeMe({ id: "u-gm", role: "gm", canLaunch: ["ta", "coc7", "dice-chat"] });
+  const tempTaGm = makeMe({
+    id: "u-temp",
+    role: "player",
+    canLaunch: ["ta"],
+    grants: [
+      {
+        id: "g-1",
+        userId: "u-temp",
+        module: "ta",
+        tableId: null,
+        grantedBy: "u-gm",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        expiresAt: null,
+        revokedAt: null,
+        usedTableId: null,
+        usedAt: null,
+        state: "available",
+      },
+    ],
+  });
+  const pendingGrantUser = makeMe({
+    id: "u-pending",
+    grants: [
+      {
+        id: "g-p",
+        userId: "u-pending",
+        module: "ta",
+        tableId: null,
+        grantedBy: "u-gm",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        expiresAt: null,
+        revokedAt: null,
+        usedTableId: null,
+        usedAt: "2026-01-01T00:01:00.000Z",
+        state: "pending",
+      },
+    ],
+  });
+
+  assert.equal(isPlatformGm(gm), true);
+  assert.equal(isPlatformGm(tempTaGm), false);
+
+  // canLaunchModule stays false until /auth/me has loaded.
+  assert.equal(canLaunchModule(gm, false, "ta"), false);
+  assert.equal(canLaunchModule(gm, true, "ta"), true);
+  assert.equal(canLaunchModule(tempTaGm, true, "ta"), true);
+  assert.equal(canLaunchModule(tempTaGm, true, "coc7"), false);
+
+  // Module GM material access: available/active grant or platform GM, never pending/revoked/ended.
+  assert.equal(hasActiveModuleGrant(tempTaGm, "ta"), true);
+  assert.equal(hasActiveModuleGrant(pendingGrantUser, "ta"), false);
+  assert.equal(canReadModuleGmMaterial(gm, "ta"), true);
+  assert.equal(canReadModuleGmMaterial(tempTaGm, "ta"), true);
+  assert.equal(canReadModuleGmMaterial(pendingGrantUser, "ta"), false);
+
+  // TA mission hostIds overrides createdBy when present; legacy fallback uses createdBy.
+  const handedOverMission = {
+    createdBy: "u-gm",
+    hostIds: ["u-temp"],
+    participantIds: ["u-gm"],
+  };
+  assert.equal(isMissionHost(handedOverMission, "u-temp"), true);
+  assert.equal(isMissionHost(handedOverMission, "u-gm"), false);
+  assert.equal(isMissionParticipant(handedOverMission, "u-gm"), true);
+  assert.equal(isMissionObserver(handedOverMission, gm), false);
+
+  const observedMission = {
+    createdBy: "u-temp",
+    hostIds: ["u-temp"],
+    participantIds: ["u-player"],
+  };
+  assert.equal(isMissionObserver(observedMission, gm), true);
+  assert.equal(isMissionObserver(observedMission, tempTaGm), false);
+
+  const legacyMission = { createdBy: "u-gm", participantIds: ["u-player"] };
+  assert.equal(isMissionHost(legacyMission, "u-gm"), true);
+
+  // CoC7 keeper vs participant vs observer.
+  const cocScenario = {
+    keeperId: "u-temp",
+    participants: [{ userId: "u-player" }],
+  };
+  assert.equal(isCocScenarioKeeper(cocScenario, "u-temp"), true);
+  assert.equal(isCocScenarioKeeper(cocScenario, "u-gm"), false);
+  assert.equal(isCocScenarioParticipant(cocScenario, "u-player"), true);
+  assert.equal(isCocScenarioObserver(cocScenario, gm), true);
+  assert.equal(isCocScenarioObserver(cocScenario, tempTaGm), false);
+});
+
+test("module registry: only ta/coc7 have dedicated adapters; unknown modules use generic UI", () => {
+  assert.ok(getDedicatedAdapter("ta"));
+  assert.ok(getDedicatedAdapter("coc7"));
+  assert.equal(getDedicatedAdapter("dice-chat"), null);
+  assert.equal(getDedicatedAdapter("custom-rpg"), null);
+
+  const baseModule: RulesModule = {
+    id: "custom-rpg",
+    name: "Custom RPG",
+    version: "1.0.0",
+    api: "0.2.3",
+    state: "running",
+    capabilities: ["tables.generic-v1", "sheets.v1"],
+    tables: {
+      generic: true,
+      kind: "table",
+      chat: true,
+      spectators: "platform_gm",
+      openHosting: false,
+    },
+    dice: { freeRolls: true },
+    entry: { api: "/api/v1/modules/custom-rpg", web: "https://untrusted.example/app.js" },
+    sheets: { format: 1, language: "en", kinds: [] },
+  };
+
+  const entry = resolveModuleEntry(baseModule, "player");
+  assert.deepEqual(entry, {
+    kind: "generic-tables",
+    to: "/workspace/modules/custom-rpg/tables",
+    sheetsTo: "/workspace/modules/custom-rpg/sheets",
+    badge: "通用桌界面",
+  });
+  assert.equal(hasSupportedSheets(baseModule), true);
+  assert.equal(hasUnsupportedSheetFormat(baseModule), false);
+
+  const futureFormat: RulesModule = {
+    ...baseModule,
+    sheets: { format: 2, language: "en", kinds: [] },
+  };
+  assert.equal(hasSupportedSheets(futureFormat), false);
+  assert.equal(hasUnsupportedSheetFormat(futureFormat), true);
+  assert.equal(resolveModuleEntry(futureFormat, "player")?.kind, "generic-tables");
+
+  const taMod: RulesModule = { ...baseModule, id: "ta" };
+  assert.equal(resolveModuleEntry(taMod, "gm")?.to, "/gm");
+  assert.equal(resolveModuleEntry(taMod, "player")?.to, "/app");
+
+  const failedMod: RulesModule = { ...baseModule, state: "failed", reason: "init failed" };
+  assert.equal(resolveModuleEntry(failedMod, "gm"), null);
+});
+
+test("generic table helpers: message dedup, roll.id identity, and ordering", () => {
+  const roll: DiceRoll = {
+    id: "r-1",
+    module: "dice-chat",
+    tableId: "t-1",
+    actorId: "u-1",
+    expression: "2d6+1",
+    terms: [
+      {
+        sign: 1,
+        count: 2,
+        sides: 6,
+        keep: null,
+        faces: [3, 5],
+        kept: [3, 5],
+        subtotal: 8,
+      },
+    ],
+    modifier: 1,
+    total: 9,
+    visibility: "table",
+    purpose: "test",
+    createdAt: "2026-01-01T00:00:02.000Z",
+  };
+  const m1: TableMessage = {
+    id: "m-1",
+    tableId: "t-1",
+    kind: "text",
+    authorId: "u-1",
+    authorName: "Alice",
+    text: "hello",
+    roll: null,
+    createdAt: "2026-01-01T00:00:01.000Z",
+  };
+  const rollMsgFromApi = rollAsTableMessage("t-1", roll, null);
+  const rollMsgFromPush: TableMessage = {
+    ...rollMsgFromApi,
+    authorName: "Alice",
+  };
+
+  const merged = mergeTableMessages([m1, rollMsgFromApi], [rollMsgFromPush]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, "m-1");
+  assert.equal(merged[1].id, "r-1");
+  assert.equal(merged[1].authorName, "Alice");
+
+  const roll2: DiceRoll = { ...roll, id: "r-2", createdAt: "2026-01-01T00:00:03.000Z" };
+  const log = mergeDiceRollsNewestFirst([roll], [roll2, roll]);
+  assert.deepEqual(
+    log.map((r) => r.id),
+    ["r-2", "r-1"],
+  );
+  assert.equal(formatDiceTerm(roll.terms[0], 0), "2d6");
+});
+
+test("sheet helpers: localization, all 7 types validation, dirty-only patch, and action params", () => {
+  assert.equal(pickLabel({ en: "Strength", "zh-CN": "力量" }, "en"), "力量");
+  assert.equal(pickLabel({ en: "Strength", zh: "力量" }, "en"), "力量");
+  assert.equal(pickLabel({ en: "Strength", fr: "Force" }, "en"), "Strength");
+
+  const textField = makeField({ id: "bio", type: "text", maxLength: 5, multiline: false });
+  assert.equal(validateFieldValue(textField, "hi\nno", "en").ok, false);
+  assert.equal(validateFieldValue(textField, "123456", "en").ok, false);
+  assert.deepEqual(validateFieldValue(textField, "12345", "en"), { ok: true, value: "12345" });
+
+  const intField = makeField({ id: "lvl", type: "integer", min: 1, max: 10, default: 1 });
+  assert.equal(validateFieldValue(intField, 2.5, "en").ok, false);
+  assert.equal(validateFieldValue(intField, 0, "en").ok, false);
+  assert.deepEqual(validateFieldValue(intField, "5", "en"), { ok: true, value: 5 });
+
+  const numField = makeField({ id: "wt", type: "number", min: 0, max: 99.5, default: 1.5 });
+  assert.deepEqual(validateFieldValue(numField, "12.5", "en"), { ok: true, value: 12.5 });
+
+  const choiceField = makeField({
+    id: "role",
+    type: "choice",
+    options: [
+      { value: "scout", label: { en: "Scout" } },
+      { value: "medic", label: { en: "Medic" } },
+    ],
+  });
+  assert.equal(validateFieldValue(choiceField, "mage", "en").ok, false);
+  assert.deepEqual(validateFieldValue(choiceField, "medic", "en"), { ok: true, value: "medic" });
+
+  const boolField = makeField({ id: "ready", type: "boolean", default: false });
+  assert.deepEqual(validateFieldValue(boolField, true, "en"), { ok: true, value: true });
+
+  const resField = makeField({
+    id: "hp",
+    type: "resource",
+    min: 0,
+    max: 20,
+    default: { current: 10, max: 10 },
+  });
+  assert.equal(validateFieldValue(resField, { current: 12, max: 10 }, "en").ok, false);
+  assert.equal(validateFieldValue(resField, { current: 10, max: 25 }, "en").ok, false);
+  assert.deepEqual(validateFieldValue(resField, { current: "8", max: "12" }, "en"), {
+    ok: true,
+    value: { current: 8, max: 12 },
+  });
+
+  const listField = makeField({
+    id: "gear",
+    type: "list",
+    maxItems: 2,
+    item: [
+      makeField({ id: "title", type: "text", maxLength: 20 }),
+      makeField({ id: "qty", type: "integer", min: 1, max: 99 }),
+    ],
+  });
+  const listRes = validateFieldValue(
+    listField,
+    [
+      { _key: "local-1", id: "row-existing", title: "Rope", qty: "2" },
+      { _key: "local-2", title: "Torch", qty: 1 },
+    ],
+    "en",
+  );
+  assert.equal(listRes.ok, true);
+  if (listRes.ok) {
+    assert.deepEqual(listRes.value, [
+      { id: "row-existing", title: "Rope", qty: 2 },
+      { title: "Torch", qty: 1 },
+    ]);
+  }
+  assert.equal(
+    validateFieldValue(
+      listField,
+      [
+        { title: "a", qty: 1 },
+        { title: "b", qty: 1 },
+        { title: "c", qty: 1 },
+      ],
+      "en",
+    ).ok,
+    false,
+  );
+
+  const computedField = makeField({ id: "bonus", type: "integer", computed: true, edit: "nobody" });
+  const unknownField = makeField({ id: "mystery", type: "future_widget" });
+  const hiddenField = makeField({ id: "secret", type: "text", see: "host", edit: "host" });
+
+  assert.deepEqual(defaultForField(resField), { current: 10, max: 10 });
+  assert.equal(defaultForField(unknownField), null);
+
+  const kind: SheetKind = {
+    id: "hero",
+    label: { en: "Hero" },
+    seat: "required",
+    groups: [
+      {
+        id: "main",
+        label: { en: "Main" },
+        fields: [textField, intField, computedField, unknownField, hiddenField, listField],
+      },
+    ],
+    actions: [],
+  };
+  const sheet: Sheet = {
+    id: "s-1",
+    module: "custom-rpg",
+    kind: "hero",
+    ownerId: "u-1",
+    name: "Aria",
+    values: {
+      bio: "hi",
+      lvl: 1,
+      bonus: 4,
+      mystery: { raw: 1 },
+      gear: [{ id: "row-1", title: "Rope", qty: 1 }],
+    },
+    editable: ["bio", "lvl", "bonus", "mystery", "secret", "gear"],
+    version: 3,
+    access: { owner: true, host: false, viewer: true },
+    tables: [],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  // Dirty-only: unchanged `bio`/`gear`, excluded `bonus`(computed)/`mystery`(unknown)/`secret`(not in values).
+  const patch = buildSheetPatch(
+    sheet,
+    kind,
+    "Aria",
+    {
+      bio: "hi",
+      lvl: "2",
+      bonus: 99,
+      mystery: "tampered",
+      secret: "tampered",
+      gear: [{ _key: "k1", id: "row-1", title: "Rope", qty: 1 }],
+    },
+    "en",
+  );
+  assert.equal(patch.dirty, true);
+  assert.deepEqual(patch.dirtyFields, ["lvl"]);
+  assert.deepEqual(patch.payload, { version: 3, values: { lvl: 2 } });
+  assert.deepEqual(patch.errors, {});
+
+  // Action params validation.
+  const action: SheetAction = {
+    id: "strike",
+    label: { en: "Strike" },
+    hint: null,
+    group: "main",
+    list: null,
+    who: "owner",
+    params: [makeField({ id: "mod", type: "integer", min: -5, max: 5, default: 0 })],
+  };
+  const goodParams = buildActionParams(action, { mod: "2" }, "en");
+  assert.deepEqual(goodParams, { params: { mod: 2 }, errors: {} });
+  const badParams = buildActionParams(action, { mod: 9 }, "en");
+  assert.ok(badParams.errors.mod);
+});
