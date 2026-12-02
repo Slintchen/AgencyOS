@@ -635,7 +635,7 @@ test("reconcileIncomingSheet: preserves editable draft, revokes lost visibility/
   }
 });
 
-test("resolveLateSaveResponse & isSheetActionAvailable: prevent late save privilege restoration and cross-table action submit", () => {
+test("resolveLateSaveResponse & isSheetActionAvailable: prevent late save privilege restoration, keep newly opened actions, and block cross-table action submit", () => {
   const savedWithHostRights: Sheet = {
     id: "s-1",
     module: "dice-chat",
@@ -646,38 +646,53 @@ test("resolveLateSaveResponse & isSheetActionAvailable: prevent late save privil
     editable: ["concept", "hostNote"],
     version: 2,
     access: { owner: false, host: true, secrets: true },
-    tables: [{ id: "table-A", title: "Table A", status: "active", actions: ["roll"] }],
+    tables: [{ id: "table-A", title: "Table A", status: "recruiting", actions: [] }],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:02.000Z",
   };
-  const narrowedAtSameVersion: Sheet = {
+  const narrowedAndStartedAtSameVersion: Sheet = {
     ...savedWithHostRights,
     values: { concept: "Updated" },
     editable: [],
     access: { owner: false, host: false, secrets: false },
-    tables: [{ id: "table-B", title: "Table B", status: "active", actions: ["roll"] }],
+    tables: [{ id: "table-A", title: "Table A", status: "active", actions: ["roll"] }],
   };
 
-  // Same-version late save after permission-narrowing refresh: must NOT resurrect hostNote or host rights.
-  const sameVer = resolveLateSaveResponse(savedWithHostRights, narrowedAtSameVersion, true);
+  // Same-version late save (or stale conflict read) after a fresher refresh:
+  // must NOT resurrect hostNote or host rights, AND must preserve newly opened table actions!
+  const sameVer = resolveLateSaveResponse(
+    savedWithHostRights,
+    narrowedAndStartedAtSameVersion,
+    true,
+  );
   assert.equal(sameVer.needsRefetch, false);
   assert.equal(Object.hasOwn(sameVer.sheet.values, "hostNote"), false);
   assert.equal(sameVer.sheet.access.host, false);
   assert.equal(sameVer.sheet.access.secrets, false);
   assert.deepEqual(sameVer.sheet.editable, []);
-  assert.deepEqual(sameVer.sheet.tables, []);
+  assert.deepEqual(sameVer.sheet.tables, [
+    { id: "table-A", title: "Table A", status: "active", actions: ["roll"] },
+  ]);
 
-  // Narrowed v1 refresh arrived while v2 save was in flight: keep hostNote hidden and request refetch.
-  const narrowedOlder: Sheet = { ...narrowedAtSameVersion, version: 1, values: { concept: "Old" } };
+  // Narrowed v1 refresh (with newly started table actions) arrived while v2 save was in flight:
+  // keep v2 visible values, keep hostNote hidden, preserve active table actions, and request refetch.
+  const narrowedOlder: Sheet = {
+    ...narrowedAndStartedAtSameVersion,
+    version: 1,
+    values: { concept: "Old" },
+  };
   const afterNarrow = resolveLateSaveResponse(savedWithHostRights, narrowedOlder, true);
   assert.equal(afterNarrow.needsRefetch, true);
   assert.equal(afterNarrow.sheet.version, 2);
   assert.equal(afterNarrow.sheet.values.concept, "Updated");
   assert.equal(Object.hasOwn(afterNarrow.sheet.values, "hostNote"), false);
   assert.equal(afterNarrow.sheet.access.host, false);
+  assert.deepEqual(afterNarrow.sheet.tables, [
+    { id: "table-A", title: "Table A", status: "active", actions: ["roll"] },
+  ]);
 
   // Newer v3 already present: do not downgrade to v2.
-  const newerV3: Sheet = { ...narrowedAtSameVersion, version: 3 };
+  const newerV3: Sheet = { ...narrowedAndStartedAtSameVersion, version: 3 };
   const olderSave = resolveLateSaveResponse(savedWithHostRights, newerV3, true);
   assert.equal(olderSave.sheet.version, 3);
   assert.equal(olderSave.needsRefetch, false);

@@ -19,11 +19,13 @@ export function SheetPage() {
   const [error, setError] = useState("");
   const versionRef = useRef<number | null>(null);
   const activeSheetIdRef = useRef<string | undefined>(sheetId);
-  const reqStateRef = useRef({ seq: 0 });
+  // Shared response-order & access-revocation state: any sheet switch or 403/404 invalidates
+  // earlier loads and callbacks from an already-unmounted editor.
+  const reqStateRef = useRef({ seq: 0, accessEpoch: 0, active: false });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<Sheet | null> => {
     const targetId = activeSheetIdRef.current;
-    if (!targetId) return;
+    if (!targetId) return null;
     const gen = sessionGeneration();
     const seq = ++reqStateRef.current.seq;
     try {
@@ -33,21 +35,27 @@ export function SheetPage() {
         activeSheetIdRef.current !== targetId ||
         seq !== reqStateRef.current.seq
       )
-        return;
+        return null;
+      reqStateRef.current.active = true;
       setSheet(next);
       versionRef.current = next.version;
       setError("");
+      return next;
     } catch (e) {
       if (
         !isCurrentSession(gen) ||
         activeSheetIdRef.current !== targetId ||
         seq !== reqStateRef.current.seq
       )
-        return;
+        return null;
       setError((e as Error).message);
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+        reqStateRef.current.active = false;
+        reqStateRef.current.accessEpoch++;
+        versionRef.current = null;
         setSheet(null);
       }
+      return null;
     } finally {
       if (
         isCurrentSession(gen) &&
@@ -63,6 +71,8 @@ export function SheetPage() {
     const reqState = reqStateRef.current;
     activeSheetIdRef.current = sheetId;
     reqState.seq++;
+    reqState.accessEpoch++;
+    reqState.active = false;
     versionRef.current = null;
     setLoading(true);
     setSheet(null);
@@ -70,6 +80,8 @@ export function SheetPage() {
     void load();
     return () => {
       reqState.seq++;
+      reqState.accessEpoch++;
+      reqState.active = false;
     };
   }, [sheetId, load]);
 
@@ -151,15 +163,32 @@ export function SheetPage() {
         </div>
       </div>
 
-      <SheetRenderer
-        sheet={sheet}
-        template={module.sheets}
-        fixedTableId={initialTableId}
-        onSheetUpdated={(next) => {
-          setSheet(next);
-          versionRef.current = next.version;
-        }}
-      />
+      {(() => {
+        const boundSheetId = sheet.id;
+        const boundAccessEpoch = reqStateRef.current.accessEpoch;
+        const boundGen = sessionGeneration();
+        return (
+          <SheetRenderer
+            sheet={sheet}
+            template={module.sheets}
+            fixedTableId={initialTableId}
+            onRefreshSheet={load}
+            onSheetUpdated={(next) => {
+              if (
+                !isCurrentSession(boundGen) ||
+                !reqStateRef.current.active ||
+                activeSheetIdRef.current !== boundSheetId ||
+                reqStateRef.current.accessEpoch !== boundAccessEpoch ||
+                next.id !== boundSheetId
+              ) {
+                return;
+              }
+              setSheet(next);
+              versionRef.current = next.version;
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }

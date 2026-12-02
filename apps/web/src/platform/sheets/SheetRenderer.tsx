@@ -24,6 +24,7 @@ export function SheetRenderer({
   template,
   fixedTableId,
   onSheetUpdated,
+  onRefreshSheet,
   onActionResult,
   onUncertainAction,
   onDirtyChange,
@@ -33,6 +34,11 @@ export function SheetRenderer({
   /** When embedded inside a table room, bind actions to this table id. */
   fixedTableId?: string;
   onSheetUpdated: (next: Sheet) => void;
+  /**
+   * Optional order-checked sheet loader from the host page so conflict / post-action reads
+   * share the same response sequence and access-revocation handling as regular refreshes.
+   */
+  onRefreshSheet?: () => Promise<Sheet | null>;
   onActionResult?: (result: SheetActionResult) => void;
   onUncertainAction?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -57,8 +63,17 @@ export function SheetRenderer({
   baseSheetRef.current = baseSheet;
   const draftRef = useRef({ name: draftName, values: draftValues });
   draftRef.current = { name: draftName, values: draftValues };
-  // Monotonic counter bumped whenever a newer external `sheet` snapshot is reconciled.
-  const incomingSnapshotSeqRef = useRef(0);
+  // Monotonic counter bumped whenever a newer external `sheet` snapshot is reconciled,
+  // plus mounted flag so an unmounted editor never emits late callbacks.
+  const lifecycleRef = useRef({ snapshotSeq: 0, mounted: true });
+
+  useEffect(() => {
+    const lifecycle = lifecycleRef.current;
+    lifecycle.mounted = true;
+    return () => {
+      lifecycle.mounted = false;
+    };
+  }, []);
 
   // Selected table for running actions when on standalone sheet page.
   const [selectedTableId, setSelectedTableId] = useState<string>(
@@ -115,7 +130,7 @@ export function SheetRenderer({
       template.language,
     );
     if (decision.action === "ignore") return;
-    incomingSnapshotSeqRef.current++;
+    lifecycleRef.current.snapshotSeq++;
     if (decision.action === "reset") {
       setBaseSheet(decision.base);
       setDraftName(decision.base.name);
@@ -220,6 +235,21 @@ export function SheetRenderer({
     if (msg !== undefined) setStatusMsg(msg);
   }
 
+  function isStillActive(gen: number, targetSheetId: string) {
+    return (
+      lifecycleRef.current.mounted &&
+      isCurrentSession(gen) &&
+      baseSheetRef.current.id === targetSheetId
+    );
+  }
+
+  async function fetchOrderedLatest(targetSheetId: string): Promise<Sheet | null> {
+    if (onRefreshSheet) {
+      return await onRefreshSheet();
+    }
+    return await getSheet(targetSheetId);
+  }
+
   async function submitSave(overrideVersion?: number) {
     if (saving || !kind) return;
     const targetSheet = baseSheet;
@@ -231,7 +261,7 @@ export function SheetRenderer({
     }
     if (!built.dirty && overrideVersion === undefined) return;
     const gen = sessionGeneration();
-    const saveStartSnapshotSeq = incomingSnapshotSeqRef.current;
+    const saveStartSnapshotSeq = lifecycleRef.current.snapshotSeq;
     setSaving(true);
     setFieldErrors({});
     setStatusMsg(null);
@@ -241,8 +271,8 @@ export function SheetRenderer({
         version: overrideVersion ?? built.payload.version,
       };
       const saved = await patchSheet(targetSheet.id, payload);
-      if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
-      const refreshArrived = incomingSnapshotSeqRef.current !== saveStartSnapshotSeq;
+      if (!isStillActive(gen, targetSheet.id)) return;
+      const refreshArrived = lifecycleRef.current.snapshotSeq !== saveStartSnapshotSeq;
       const resolved = resolveLateSaveResponse(saved, baseSheetRef.current, refreshArrived);
       adoptServerSheet(resolved.sheet, {
         kind: "ok",
@@ -250,13 +280,13 @@ export function SheetRenderer({
       });
       onSheetUpdated(resolved.sheet);
       if (resolved.needsRefetch) {
-        const confirmStartSeq = incomingSnapshotSeqRef.current;
-        const confirmed = await getSheet(targetSheet.id).catch(() => null);
-        if (confirmed && isCurrentSession(gen) && baseSheetRef.current.id === targetSheet.id) {
+        const confirmStartSeq = lifecycleRef.current.snapshotSeq;
+        const confirmed = await fetchOrderedLatest(targetSheet.id).catch(() => null);
+        if (confirmed && isStillActive(gen, targetSheet.id)) {
           const finalResolved = resolveLateSaveResponse(
             confirmed,
             baseSheetRef.current,
-            incomingSnapshotSeqRef.current !== confirmStartSeq,
+            lifecycleRef.current.snapshotSeq !== confirmStartSeq,
           );
           adoptServerSheet(finalResolved.sheet, {
             kind: "ok",
@@ -266,16 +296,22 @@ export function SheetRenderer({
         }
       }
     } catch (err) {
-      if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
+      if (!isStillActive(gen, targetSheet.id)) return;
       if (err instanceof ApiError && err.code === "SHEET_VERSION") {
-        // Refetch latest version, immediately apply its visibility/edit rights, and keep only
-        // still-editable local drafts for side-by-side conflict comparison.
+        // Refetch via the shared order-checked loader (when provided) and apply the same
+        // snapshot-sequence guard so stale conflict reads can never resurrect hidden fields.
         try {
-          const latest = await getSheet(targetSheet.id);
-          if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
+          const conflictFetchStartSeq = lifecycleRef.current.snapshotSeq;
+          const fetched = await fetchOrderedLatest(targetSheet.id);
+          if (!fetched || !isStillActive(gen, targetSheet.id)) return;
+          const ordered = resolveLateSaveResponse(
+            fetched,
+            baseSheetRef.current,
+            lifecycleRef.current.snapshotSeq !== conflictFetchStartSeq,
+          ).sheet;
           const decision = reconcileIncomingSheet(
             baseSheetRef.current,
-            latest,
+            ordered,
             kind,
             draftRef.current.name,
             draftRef.current.values,
@@ -284,7 +320,7 @@ export function SheetRenderer({
           if (decision.action === "reset") {
             adoptServerSheet(decision.base, {
               kind: "warn",
-              text: `角色卡已更新到 v${latest.version} 且原编辑字段已不可写，已自动同步服务端最新版本。`,
+              text: `角色卡已更新到 v${ordered.version} 且原编辑字段已不可写，已自动同步服务端最新版本。`,
             });
             onSheetUpdated(decision.base);
           } else if (decision.action === "conflict") {
@@ -295,17 +331,17 @@ export function SheetRenderer({
             setConflictSheet(decision.latest);
             setStatusMsg({
               kind: "warn",
-              text: `角色卡已被更新到 v${latest.version}，已同步最新权限，请比对差异后选择采用最新版或覆盖保存。`,
+              text: `角色卡已被更新到 v${ordered.version}，已同步最新权限，请比对差异后选择采用最新版或覆盖保存。`,
             });
           } else if (decision.action === "preserve-draft") {
             setBaseSheet(decision.base);
             setDraftName(decision.draftName);
             setDraftValues(decision.draftValues);
             pruneFieldErrors(decision.base);
-            setConflictSheet(latest);
+            setConflictSheet(ordered);
           }
         } catch {
-          if (isCurrentSession(gen) && baseSheetRef.current.id === targetSheet.id) {
+          if (isStillActive(gen, targetSheet.id)) {
             setStatusMsg({ kind: "error", text: err.message });
           }
         }
@@ -322,7 +358,7 @@ export function SheetRenderer({
         setStatusMsg({ kind: "error", text: (err as Error).message });
       }
     } finally {
-      if (isCurrentSession(gen) && baseSheetRef.current.id === targetSheet.id) setSaving(false);
+      if (isStillActive(gen, targetSheet.id)) setSaving(false);
     }
   }
 
@@ -385,33 +421,33 @@ export function SheetRenderer({
         item: rowId,
         params,
       });
-      if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheetId) return;
+      if (!isStillActive(gen, targetSheetId)) return;
       setPendingAction(null);
       setLastResult(result);
       onActionResult?.(result);
-      const refreshStartSeq = incomingSnapshotSeqRef.current;
-      const refreshed = await getSheet(targetSheetId).catch(() => null);
-      if (refreshed && isCurrentSession(gen) && baseSheetRef.current.id === targetSheetId) {
+      const refreshStartSeq = lifecycleRef.current.snapshotSeq;
+      const refreshed = await fetchOrderedLatest(targetSheetId).catch(() => null);
+      if (refreshed && isStillActive(gen, targetSheetId)) {
         const resolved = resolveLateSaveResponse(
           refreshed,
           baseSheetRef.current,
-          incomingSnapshotSeqRef.current !== refreshStartSeq,
+          lifecycleRef.current.snapshotSeq !== refreshStartSeq,
         );
         adoptServerSheet(resolved.sheet);
         onSheetUpdated(resolved.sheet);
       }
     } catch (err) {
-      if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheetId) return;
+      if (!isStillActive(gen, targetSheetId)) return;
       const uncertain = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
       if (uncertain) {
         // Uncertain outcome: never auto-retry; refetch sheet and notify table room to refresh chat/rolls.
-        const refreshStartSeq = incomingSnapshotSeqRef.current;
-        const refreshed = await getSheet(targetSheetId).catch(() => null);
-        if (refreshed && isCurrentSession(gen) && baseSheetRef.current.id === targetSheetId) {
+        const refreshStartSeq = lifecycleRef.current.snapshotSeq;
+        const refreshed = await fetchOrderedLatest(targetSheetId).catch(() => null);
+        if (refreshed && isStillActive(gen, targetSheetId)) {
           const resolved = resolveLateSaveResponse(
             refreshed,
             baseSheetRef.current,
-            incomingSnapshotSeqRef.current !== refreshStartSeq,
+            lifecycleRef.current.snapshotSeq !== refreshStartSeq,
           );
           adoptServerSheet(resolved.sheet);
           onSheetUpdated(resolved.sheet);
@@ -425,8 +461,7 @@ export function SheetRenderer({
         setStatusMsg({ kind: "error", text: (err as Error).message });
       }
     } finally {
-      if (isCurrentSession(gen) && baseSheetRef.current.id === targetSheetId)
-        setRunningAction(null);
+      if (isStillActive(gen, targetSheetId)) setRunningAction(null);
     }
   }
 

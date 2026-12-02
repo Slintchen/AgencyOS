@@ -81,7 +81,7 @@ export function TableRoom() {
   // Route & access-scope epochs: prevent late responses from a previous table or a wider
   // pre-narrowing access scope (e.g. GM observer -> player) from overwriting current state.
   const activeTableIdRef = useRef<string | undefined>(tableId);
-  const epochsRef = useRef({ table: 0, req: 0, history: 0 });
+  const epochsRef = useRef({ table: 0, req: 0, history: 0, sheetsReq: 0 });
   const prevAccessRef = useRef<GenericTable["access"] | null>(null);
   const userIdRef = useRef<string | undefined>(user?.id);
   userIdRef.current = user?.id;
@@ -225,20 +225,33 @@ export function TableRoom() {
   );
 
   const loadSeatedSheets = useCallback(
-    async (opts?: { targetId?: string; tEpoch?: number; hEpoch?: number }) => {
+    async (opts?: {
+      targetId?: string;
+      tEpoch?: number;
+      hEpoch?: number;
+    }): Promise<Sheet[] | null> => {
       const targetId = opts?.targetId ?? activeTableIdRef.current;
-      if (!targetId) return;
+      if (!targetId) return null;
       const gen = sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
+      const seq = ++epochsRef.current.sheetsReq;
       try {
         const list = await listTableSheets(targetId);
-        if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+        if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || seq !== epochsRef.current.sheetsReq)
+          return null;
         setTableSheets(list);
+        return list;
       } catch (e) {
-        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-          if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) setTableSheets([]);
+        if (
+          e instanceof ApiError &&
+          (e.status === 403 || e.status === 404) &&
+          isCurrentHistory(gen, targetId, tEpoch, hEpoch) &&
+          seq === epochsRef.current.sheetsReq
+        ) {
+          setTableSheets([]);
         }
+        return null;
       }
     },
     [isCurrentHistory],
@@ -304,6 +317,7 @@ export function TableRoom() {
     epochs.table++;
     epochs.req++;
     epochs.history++;
+    epochs.sheetsReq++;
     prevAccessRef.current = null;
     chatOpRef.current = null;
     setLoading(true);
@@ -330,6 +344,7 @@ export function TableRoom() {
       epochs.table++;
       epochs.req++;
       epochs.history++;
+      epochs.sheetsReq++;
       prevAccessRef.current = null;
     };
   }, [tableId, refreshAll]);
@@ -1028,6 +1043,14 @@ export function TableRoom() {
                             sheet={activeSheet}
                             template={module.sheets}
                             fixedTableId={boundTableId}
+                            onRefreshSheet={async () => {
+                              const list = await loadSeatedSheets({
+                                targetId: boundTableId,
+                                tEpoch: boundTableEpoch,
+                                hEpoch: boundHistoryEpoch,
+                              });
+                              return list?.find((s) => s.id === activeSheet.id) ?? null;
+                            }}
                             onSheetUpdated={(next) => {
                               if (
                                 !isCurrentHistory(

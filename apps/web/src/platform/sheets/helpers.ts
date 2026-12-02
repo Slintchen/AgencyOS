@@ -366,41 +366,32 @@ export function reconcileIncomingSheet(
 }
 
 /**
- * Constrains `candidate` by `authority`'s visibility, editability, access flags, and table actions.
- * Used when a late save/refresh response arrives after a permission-narrowing snapshot so old
- * responses can never resurrect hidden fields or revoked edit rights.
+ * Constrains `candidate` (a newer value snapshot) by `authority` (a fresher permission & table
+ * snapshot that arrived later): keeps `candidate`'s values only for fields visible in `authority`,
+ * and adopts `authority`'s fresher `access`, `editable`, and `tables` (preserving newly opened
+ * table actions instead of intersecting them away).
  */
 export function constrainSheetByPermissions(candidate: Sheet, authority: Sheet): Sheet {
-  const allowedEditable = new Set(authority.editable);
   const constrainedValues: Record<string, unknown> = {};
   for (const key of Object.keys(candidate.values)) {
     if (Object.hasOwn(authority.values, key)) {
       constrainedValues[key] = candidate.values[key];
     }
   }
-  const authorityTables = new Map(authority.tables.map((t) => [t.id, new Set(t.actions)]));
-  const constrainedTables = candidate.tables
-    .filter((t) => authorityTables.has(t.id))
-    .map((t) => {
-      const allowed = authorityTables.get(t.id)!;
-      return { ...t, actions: t.actions.filter((a) => allowed.has(a)) };
-    });
   return {
     ...candidate,
-    access: {
-      owner: candidate.access.owner && authority.access.owner,
-      host: candidate.access.host && authority.access.host,
-      secrets: candidate.access.secrets && authority.access.secrets,
-    },
-    editable: candidate.editable.filter((k) => allowedEditable.has(k)),
-    tables: constrainedTables,
+    owner: authority.owner,
+    access: authority.access,
+    editable: authority.editable.filter((k) => Object.hasOwn(constrainedValues, k)),
+    tables: authority.tables,
     values: constrainedValues,
   };
 }
 
 /**
- * Reconciles a save response (`saved`) against the currently committed sheet snapshot (`current`)
- * when an external permission/sheet refresh may have arrived while the save was in flight.
+ * Reconciles a save or conflict-refetch response (`saved`) against the currently committed sheet
+ * snapshot (`current`) when an external permission/sheet refresh may have arrived while the
+ * request was in flight.
  */
 export function resolveLateSaveResponse(
   saved: Sheet,
@@ -414,9 +405,12 @@ export function resolveLateSaveResponse(
     return { sheet: current, needsRefetch: false };
   }
   if (current.version === saved.version) {
-    // A snapshot at the saved version already arrived (e.g. after a permission change): never let
-    // the late save response restore hidden fields or revoked edit rights.
-    return { sheet: constrainSheetByPermissions(saved, current), needsRefetch: false };
+    // When a fresher snapshot at the exact same version already arrived, prefer `current`
+    // directly so neither hidden fields are resurrected nor newly available table actions dropped.
+    return {
+      sheet: refreshArrivedDuringSave ? current : saved,
+      needsRefetch: false,
+    };
   }
   if (refreshArrivedDuringSave) {
     return { sheet: constrainSheetByPermissions(saved, current), needsRefetch: true };
