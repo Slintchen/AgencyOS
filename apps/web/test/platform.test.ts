@@ -33,8 +33,11 @@ import {
   buildSheetPatch,
   defaultForField,
   isSheetActionAvailable,
+  mergeAuthoritativeSheetRead,
+  mergeSheetSaveResponse,
   pickLabel,
   reconcileIncomingSheet,
+  reconcileSavedSheetWithDraft,
   resolveLateSaveResponse,
   validateFieldValue,
 } from "../src/platform/sheets/helpers.ts";
@@ -746,4 +749,123 @@ test("resolveLateSaveResponse & isSheetActionAvailable: prevent late save privil
     isSheetActionAvailable(withTwoTables, "table-A", useItemAction, "row-missing"),
     false,
   );
+});
+
+test("page-level SheetAuthorityState & reconcileSavedSheetWithDraft: simultaneous save/refresh, lower-version newer permissions, and post-submit edits", () => {
+  const kind: SheetKind = {
+    id: "character",
+    label: { en: "Character" },
+    seat: "optional",
+    groups: [
+      {
+        id: "main",
+        label: { en: "Main" },
+        hint: null,
+        fields: [
+          makeField({ id: "concept", type: "text", maxLength: 60 }),
+          makeField({ id: "luck", type: "integer", min: 0, max: 10 }),
+          makeField({ id: "hostNote", type: "text", maxLength: 200, see: "hosts", edit: "host" }),
+        ],
+      },
+    ],
+    actions: [],
+  };
+  const v1Host: Sheet = {
+    id: "s-1",
+    module: "dice-chat",
+    kind: "character",
+    owner: { id: "u-owner", displayName: "Owner" },
+    name: "Hero",
+    values: { concept: "Scout", luck: 3, hostNote: "Secret" },
+    editable: ["concept", "luck", "hostNote"],
+    version: 1,
+    access: { owner: true, host: true, viewer: true, secrets: true },
+    tables: [{ id: "t-1", title: "T1", status: "recruiting", actions: [] }],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  // 1. Initial load -> authoritySeq = 1; save starts at seq 1.
+  let authority = mergeAuthoritativeSheetRead({ sheet: null, authoritySeq: 0 }, v1Host).state;
+  const saveStartSeq = authority.authoritySeq;
+
+  // 2. Permission-narrowing read arrives at page level BEFORE editor effect runs.
+  const v2Narrowed: Sheet = {
+    ...v1Host,
+    version: 2,
+    values: { concept: "Ranger", luck: 3 },
+    editable: ["concept"],
+    access: { owner: true, host: false, viewer: true, secrets: false },
+    tables: [{ id: "t-1", title: "T1", status: "active", actions: ["roll"] }],
+  };
+  authority = mergeAuthoritativeSheetRead(authority, v2Narrowed).state;
+  assert.equal(authority.authoritySeq, saveStartSeq + 1);
+
+  // 3. Almost-simultaneous old save response (v2, stale host perms) lands right after ->
+  // page-level merge rejects stale host fields & editability immediately.
+  const v2StaleHostSave: Sheet = {
+    ...v1Host,
+    version: 2,
+    values: { concept: "Ranger", luck: 3, hostNote: "Secret" },
+    editable: ["concept", "luck", "hostNote"],
+  };
+  const saveMerged = mergeSheetSaveResponse(authority, v2StaleHostSave, saveStartSeq);
+  assert.equal(saveMerged.needsRefetch, false);
+  assert.equal(Object.hasOwn(saveMerged.sheet.values, "hostNote"), false);
+  assert.equal(saveMerged.sheet.access.host, false);
+  assert.deepEqual(saveMerged.sheet.editable, ["concept"]);
+  assert.deepEqual(saveMerged.sheet.tables[0].actions, ["roll"]);
+
+  // 4. Lower content version read (v1) carrying newer permissions & table actions arrives AFTER
+  // page already accepted a v2 save -> keep v2 content for visible fields, immediately drop hidden
+  // hostNote and adopt narrowed permissions & active table actions.
+  const afterHostSave = mergeSheetSaveResponse(
+    mergeAuthoritativeSheetRead({ sheet: null, authoritySeq: 0 }, v1Host).state,
+    v2StaleHostSave,
+    1,
+  ).state;
+  const v1NewerPermissions: Sheet = {
+    ...v1Host,
+    version: 1,
+    values: { concept: "Scout", luck: 3 },
+    editable: ["concept"],
+    access: { owner: true, host: false, viewer: true, secrets: false },
+    tables: [{ id: "t-1", title: "T1", status: "active", actions: ["roll"] }],
+  };
+  const lowerVersionMerged = mergeAuthoritativeSheetRead(afterHostSave, v1NewerPermissions);
+  assert.equal(lowerVersionMerged.sheet.version, 2);
+  assert.equal(lowerVersionMerged.sheet.values.concept, "Ranger");
+  assert.equal(Object.hasOwn(lowerVersionMerged.sheet.values, "hostNote"), false);
+  assert.equal(lowerVersionMerged.sheet.access.host, false);
+  assert.deepEqual(lowerVersionMerged.sheet.editable, ["concept"]);
+  assert.deepEqual(lowerVersionMerged.sheet.tables[0].actions, ["roll"]);
+
+  // 5. Post-submit edits on still-editable fields are preserved instead of overwritten by save response,
+  // while hidden/non-editable fields are dropped and untouched fields adopt committed values.
+  const postSave = reconcileSavedSheetWithDraft(
+    v2Narrowed,
+    kind,
+    "Hero",
+    { concept: "Ranger", luck: 3, hostNote: "Edited secret" },
+    "Hero",
+    { concept: "Ranger II", luck: 9, hostNote: "Edited secret 2" },
+    "en",
+  );
+  assert.equal(postSave.hasRemainingDraft, true);
+  assert.equal(postSave.draftValues.concept, "Ranger II");
+  assert.equal(postSave.draftValues.luck, 3); // luck became non-editable -> reset to server value
+  assert.equal(Object.hasOwn(postSave.draftValues, "hostNote"), false);
+
+  // Clean save with no post-submit edits -> no remaining draft.
+  const cleanSave = reconcileSavedSheetWithDraft(
+    v2Narrowed,
+    kind,
+    "Hero",
+    { concept: "Ranger", luck: 3 },
+    "Hero",
+    { concept: "Ranger", luck: 3 },
+    "en",
+  );
+  assert.equal(cleanSave.hasRemainingDraft, false);
+  assert.equal(cleanSave.draftValues.concept, "Ranger");
 });

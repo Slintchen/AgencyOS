@@ -6,6 +6,12 @@ import { getSheet } from "../api";
 import { usePlatform } from "../PlatformProvider";
 import { useSheetRealtime } from "../realtime";
 import type { Sheet } from "../types";
+import {
+  mergeAuthoritativeSheetRead,
+  mergeSheetSaveResponse,
+  type SheetAuthorityState,
+  type SheetRefreshOutcome,
+} from "./helpers";
 import { SheetRenderer } from "./SheetRenderer";
 
 export function SheetPage() {
@@ -17,45 +23,61 @@ export function SheetPage() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const versionRef = useRef<number | null>(null);
   const activeSheetIdRef = useRef<string | undefined>(sheetId);
-  // Shared response-order & access-revocation state: any sheet switch or 403/404 invalidates
-  // earlier loads and callbacks from an already-unmounted editor.
-  const reqStateRef = useRef({ seq: 0, accessEpoch: 0, active: false });
+  // Shared synchronous response-order, permission-authority & access-revocation state:
+  // tracks the latest accepted permissions/visibility independently from content version and
+  // prevents nearly simultaneous save responses or unmounted editors from restoring stale rights.
+  const reqStateRef = useRef<{
+    seq: number;
+    accessEpoch: number;
+    active: boolean;
+    authority: SheetAuthorityState;
+  }>({
+    seq: 0,
+    accessEpoch: 0,
+    active: false,
+    authority: { sheet: null, authoritySeq: 0 },
+  });
 
-  const load = useCallback(async (): Promise<Sheet | null> => {
+  const load = useCallback(async (): Promise<SheetRefreshOutcome> => {
     const targetId = activeSheetIdRef.current;
-    if (!targetId) return null;
+    if (!targetId) return { status: "revoked" };
     const gen = sessionGeneration();
     const seq = ++reqStateRef.current.seq;
     try {
       const next = await getSheet(targetId);
-      if (
-        !isCurrentSession(gen) ||
-        activeSheetIdRef.current !== targetId ||
-        seq !== reqStateRef.current.seq
-      )
-        return null;
+      if (!isCurrentSession(gen) || activeSheetIdRef.current !== targetId) {
+        return { status: "revoked" };
+      }
+      if (seq !== reqStateRef.current.seq) {
+        return reqStateRef.current.active ? { status: "superseded" } : { status: "revoked" };
+      }
+      const merged = mergeAuthoritativeSheetRead(reqStateRef.current.authority, next);
+      reqStateRef.current.authority = merged.state;
       reqStateRef.current.active = true;
-      setSheet(next);
-      versionRef.current = next.version;
+      setSheet(merged.sheet);
       setError("");
-      return next;
+      return { status: "ok", sheet: merged.sheet };
     } catch (e) {
-      if (
-        !isCurrentSession(gen) ||
-        activeSheetIdRef.current !== targetId ||
-        seq !== reqStateRef.current.seq
-      )
-        return null;
-      setError((e as Error).message);
+      if (!isCurrentSession(gen) || activeSheetIdRef.current !== targetId) {
+        return { status: "revoked" };
+      }
+      if (seq !== reqStateRef.current.seq) {
+        return reqStateRef.current.active ? { status: "superseded" } : { status: "revoked" };
+      }
+      const message = (e as Error).message;
+      setError(message);
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
         reqStateRef.current.active = false;
         reqStateRef.current.accessEpoch++;
-        versionRef.current = null;
+        reqStateRef.current.authority = {
+          sheet: null,
+          authoritySeq: reqStateRef.current.authority.authoritySeq + 1,
+        };
         setSheet(null);
+        return { status: "revoked" };
       }
-      return null;
+      return { status: "error", message };
     } finally {
       if (
         isCurrentSession(gen) &&
@@ -73,7 +95,10 @@ export function SheetPage() {
     reqState.seq++;
     reqState.accessEpoch++;
     reqState.active = false;
-    versionRef.current = null;
+    reqState.authority = {
+      sheet: null,
+      authoritySeq: reqState.authority.authoritySeq + 1,
+    };
     setLoading(true);
     setSheet(null);
     setError("");
@@ -82,16 +107,21 @@ export function SheetPage() {
       reqState.seq++;
       reqState.accessEpoch++;
       reqState.active = false;
+      reqState.authority = {
+        sheet: null,
+        authoritySeq: reqState.authority.authoritySeq + 1,
+      };
     };
   }, [sheetId, load]);
 
   // Always refetch on `sheet:changed` (with newer version) or fallback poll so permission and
   // visibility revocations take effect immediately; `SheetRenderer` preserves still-editable drafts.
   useSheetRealtime(sheet?.id, (incomingVersion) => {
+    const currentVersion = reqStateRef.current.authority.sheet?.version ?? null;
     if (
       incomingVersion !== undefined &&
-      versionRef.current !== null &&
-      incomingVersion <= versionRef.current
+      currentVersion !== null &&
+      incomingVersion <= currentVersion
     ) {
       return;
     }
@@ -172,8 +202,9 @@ export function SheetPage() {
             sheet={sheet}
             template={module.sheets}
             fixedTableId={initialTableId}
+            getAuthoritySeq={() => reqStateRef.current.authority.authoritySeq}
             onRefreshSheet={load}
-            onSheetUpdated={(next) => {
+            onSheetUpdated={(next, meta) => {
               if (
                 !isCurrentSession(boundGen) ||
                 !reqStateRef.current.active ||
@@ -181,10 +212,16 @@ export function SheetPage() {
                 reqStateRef.current.accessEpoch !== boundAccessEpoch ||
                 next.id !== boundSheetId
               ) {
-                return;
+                return null;
               }
-              setSheet(next);
-              versionRef.current = next.version;
+              const startSeq =
+                meta?.source === "save" && meta.startAuthoritySeq !== undefined
+                  ? meta.startAuthoritySeq
+                  : -1;
+              const merged = mergeSheetSaveResponse(reqStateRef.current.authority, next, startSeq);
+              reqStateRef.current.authority = merged.state;
+              setSheet(merged.sheet);
+              return { sheet: merged.sheet, needsRefetch: merged.needsRefetch };
             }}
           />
         );

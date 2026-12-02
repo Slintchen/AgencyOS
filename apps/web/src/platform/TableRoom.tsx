@@ -45,6 +45,12 @@ import {
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableRealtime } from "./realtime";
 import { SheetRenderer } from "./sheets/SheetRenderer";
+import {
+  mergeAuthoritativeSheetRead,
+  mergeSheetSaveResponse,
+  type SheetAuthorityState,
+  type SheetRefreshOutcome,
+} from "./sheets/helpers";
 import type {
   DiceRoll,
   DiceVisibility,
@@ -82,6 +88,7 @@ export function TableRoom() {
   // pre-narrowing access scope (e.g. GM observer -> player) from overwriting current state.
   const activeTableIdRef = useRef<string | undefined>(tableId);
   const epochsRef = useRef({ table: 0, req: 0, history: 0, sheetsReq: 0 });
+  const sheetAuthoritiesRef = useRef<Map<string, SheetAuthorityState>>(new Map());
   const prevAccessRef = useRef<GenericTable["access"] | null>(null);
   const userIdRef = useRef<string | undefined>(user?.id);
   userIdRef.current = user?.id;
@@ -141,6 +148,7 @@ export function TableRoom() {
     setError("");
     if (!next.access.viewer) {
       epochsRef.current.history++;
+      sheetAuthoritiesRef.current.clear();
       setMessages([]);
       setMoreMessages(false);
       setRolls([]);
@@ -152,6 +160,7 @@ export function TableRoom() {
     if (narrowed) {
       // Drop cached history and invalidate any in-flight reads from the wider scope.
       epochsRef.current.history++;
+      sheetAuthoritiesRef.current.clear();
       setMessages([]);
       setMoreMessages(false);
       setRolls([]);
@@ -161,6 +170,7 @@ export function TableRoom() {
       return { narrowed: true };
     }
     if (next.status === "ended") {
+      sheetAuthoritiesRef.current.clear();
       setTableSheets([]);
     }
     return { narrowed: false };
@@ -229,29 +239,52 @@ export function TableRoom() {
       targetId?: string;
       tEpoch?: number;
       hEpoch?: number;
-    }): Promise<Sheet[] | null> => {
+    }): Promise<
+      | { status: "ok"; sheets: Sheet[] }
+      | { status: "revoked" }
+      | { status: "superseded" }
+      | { status: "error"; message: string }
+    > => {
       const targetId = opts?.targetId ?? activeTableIdRef.current;
-      if (!targetId) return null;
+      if (!targetId) return { status: "revoked" };
       const gen = sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
       const seq = ++epochsRef.current.sheetsReq;
       try {
         const list = await listTableSheets(targetId);
-        if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || seq !== epochsRef.current.sheetsReq)
-          return null;
-        setTableSheets(list);
-        return list;
-      } catch (e) {
-        if (
-          e instanceof ApiError &&
-          (e.status === 403 || e.status === 404) &&
-          isCurrentHistory(gen, targetId, tEpoch, hEpoch) &&
-          seq === epochsRef.current.sheetsReq
-        ) {
-          setTableSheets([]);
+        if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+          return { status: "revoked" };
         }
-        return null;
+        if (seq !== epochsRef.current.sheetsReq) {
+          return { status: "superseded" };
+        }
+        const map = sheetAuthoritiesRef.current;
+        const incomingIds = new Set(list.map((s) => s.id));
+        for (const existingId of Array.from(map.keys())) {
+          if (!incomingIds.has(existingId)) map.delete(existingId);
+        }
+        const mergedList = list.map((incoming) => {
+          const prev = map.get(incoming.id) ?? { sheet: null, authoritySeq: 0 };
+          const merged = mergeAuthoritativeSheetRead(prev, incoming);
+          map.set(incoming.id, merged.state);
+          return merged.sheet;
+        });
+        setTableSheets(mergedList);
+        return { status: "ok", sheets: mergedList };
+      } catch (e) {
+        if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+          return { status: "revoked" };
+        }
+        if (seq !== epochsRef.current.sheetsReq) {
+          return { status: "superseded" };
+        }
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+          sheetAuthoritiesRef.current.clear();
+          setTableSheets([]);
+          return { status: "revoked" };
+        }
+        return { status: "error", message: (e as Error).message };
       }
     },
     [isCurrentHistory],
@@ -278,6 +311,7 @@ export function TableRoom() {
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
         prevAccessRef.current = null;
         epochsRef.current.history++;
+        sheetAuthoritiesRef.current.clear();
         setTable(null);
         setMessages([]);
         setMoreMessages(false);
@@ -313,11 +347,13 @@ export function TableRoom() {
 
   useEffect(() => {
     const epochs = epochsRef.current;
+    const sheetAuthorities = sheetAuthoritiesRef.current;
     activeTableIdRef.current = tableId;
     epochs.table++;
     epochs.req++;
     epochs.history++;
     epochs.sheetsReq++;
+    sheetAuthorities.clear();
     prevAccessRef.current = null;
     chatOpRef.current = null;
     setLoading(true);
@@ -345,6 +381,7 @@ export function TableRoom() {
       epochs.req++;
       epochs.history++;
       epochs.sheetsReq++;
+      sheetAuthorities.clear();
       prevAccessRef.current = null;
     };
   }, [tableId, refreshAll]);
@@ -1043,15 +1080,20 @@ export function TableRoom() {
                             sheet={activeSheet}
                             template={module.sheets}
                             fixedTableId={boundTableId}
-                            onRefreshSheet={async () => {
-                              const list = await loadSeatedSheets({
+                            getAuthoritySeq={() =>
+                              sheetAuthoritiesRef.current.get(activeSheet.id)?.authoritySeq ?? 0
+                            }
+                            onRefreshSheet={async (): Promise<SheetRefreshOutcome> => {
+                              const res = await loadSeatedSheets({
                                 targetId: boundTableId,
                                 tEpoch: boundTableEpoch,
                                 hEpoch: boundHistoryEpoch,
                               });
-                              return list?.find((s) => s.id === activeSheet.id) ?? null;
+                              if (res.status !== "ok") return res;
+                              const found = res.sheets.find((s) => s.id === activeSheet.id);
+                              return found ? { status: "ok", sheet: found } : { status: "revoked" };
                             }}
-                            onSheetUpdated={(next) => {
+                            onSheetUpdated={(next, meta) => {
                               if (
                                 !isCurrentHistory(
                                   boundGen,
@@ -1059,11 +1101,21 @@ export function TableRoom() {
                                   boundTableEpoch,
                                   boundHistoryEpoch,
                                 )
-                              )
-                                return;
+                              ) {
+                                return null;
+                              }
+                              const prevAuth = sheetAuthoritiesRef.current.get(next.id);
+                              if (!prevAuth) return null;
+                              const startSeq =
+                                meta?.source === "save" && meta.startAuthoritySeq !== undefined
+                                  ? meta.startAuthoritySeq
+                                  : -1;
+                              const merged = mergeSheetSaveResponse(prevAuth, next, startSeq);
+                              sheetAuthoritiesRef.current.set(next.id, merged.state);
                               setTableSheets((prev) =>
-                                prev.map((s) => (s.id === next.id ? next : s)),
+                                prev.map((s) => (s.id === next.id ? merged.sheet : s)),
                               );
+                              return { sheet: merged.sheet, needsRefetch: merged.needsRefetch };
                             }}
                             onActionResult={(result: SheetActionResult) => {
                               if (

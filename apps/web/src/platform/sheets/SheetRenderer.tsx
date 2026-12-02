@@ -15,15 +15,20 @@ import {
   kindFields,
   pickLabel,
   reconcileIncomingSheet,
+  reconcileSavedSheetWithDraft,
   resolveLateSaveResponse,
+  type SheetRefreshOutcome,
 } from "./helpers";
 import { SheetFieldControl } from "./SheetFieldControl";
+
+export type SheetCommitResult = { sheet: Sheet; needsRefetch: boolean } | null;
 
 export function SheetRenderer({
   sheet,
   template,
   fixedTableId,
   onSheetUpdated,
+  getAuthoritySeq,
   onRefreshSheet,
   onActionResult,
   onUncertainAction,
@@ -33,12 +38,17 @@ export function SheetRenderer({
   template: SheetTemplate;
   /** When embedded inside a table room, bind actions to this table id. */
   fixedTableId?: string;
-  onSheetUpdated: (next: Sheet) => void;
+  onSheetUpdated: (
+    next: Sheet,
+    meta?: { source: "save" | "adopt"; startAuthoritySeq?: number },
+  ) => SheetCommitResult | void;
+  /** Reads the host page's synchronous authority sequence so in-flight saves detect concurrent reads. */
+  getAuthoritySeq?: () => number;
   /**
    * Optional order-checked sheet loader from the host page so conflict / post-action reads
-   * share the same response sequence and access-revocation handling as regular refreshes.
+   * share the same response sequence, permission merging, and access-revocation handling.
    */
-  onRefreshSheet?: () => Promise<Sheet | null>;
+  onRefreshSheet?: () => Promise<SheetRefreshOutcome>;
   onActionResult?: (result: SheetActionResult) => void;
   onUncertainAction?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -63,6 +73,7 @@ export function SheetRenderer({
   baseSheetRef.current = baseSheet;
   const draftRef = useRef({ name: draftName, values: draftValues });
   draftRef.current = { name: draftName, values: draftValues };
+  const savingRef = useRef(false);
   // Monotonic counter bumped whenever a newer external `sheet` snapshot is reconciled,
   // plus mounted flag so an unmounted editor never emits late callbacks.
   const lifecycleRef = useRef({ snapshotSeq: 0, mounted: true });
@@ -138,6 +149,8 @@ export function SheetRenderer({
       setFieldErrors({});
       setConflictSheet(null);
       if (currentBase.id !== decision.base.id) {
+        savingRef.current = false;
+        setSaving(false);
         setStatusMsg(null);
         setLastResult(null);
         setPendingAction(null);
@@ -243,15 +256,74 @@ export function SheetRenderer({
     );
   }
 
-  async function fetchOrderedLatest(targetSheetId: string): Promise<Sheet | null> {
+  async function fetchOrderedLatest(targetSheetId: string): Promise<SheetRefreshOutcome> {
     if (onRefreshSheet) {
       return await onRefreshSheet();
     }
-    return await getSheet(targetSheetId);
+    try {
+      const latest = await getSheet(targetSheetId);
+      return { status: "ok", sheet: latest };
+    } catch (e) {
+      return { status: "error", message: (e as Error).message };
+    }
+  }
+
+  function commitToHost(
+    candidate: Sheet,
+    meta: { source: "save" | "adopt"; startAuthoritySeq?: number },
+  ): { accepted: true; sheet: Sheet; needsRefetch: boolean } | { accepted: false } {
+    const res = onSheetUpdated(candidate, meta);
+    if (res === null) {
+      return { accepted: false };
+    }
+    if (res !== undefined) {
+      return { accepted: true, sheet: res.sheet, needsRefetch: res.needsRefetch };
+    }
+    const refreshArrived =
+      meta.source === "adopt" ||
+      (meta.startAuthoritySeq !== undefined &&
+        lifecycleRef.current.snapshotSeq !== meta.startAuthoritySeq);
+    const local = resolveLateSaveResponse(candidate, baseSheetRef.current, refreshArrived);
+    return { accepted: true, sheet: local.sheet, needsRefetch: local.needsRefetch };
+  }
+
+  function applyPostSaveSheet(
+    nextBase: Sheet,
+    submittedName: string,
+    submittedValues: Record<string, unknown>,
+    suffixWarn?: string,
+  ) {
+    const merged = reconcileSavedSheetWithDraft(
+      nextBase,
+      kind,
+      submittedName,
+      submittedValues,
+      draftRef.current.name,
+      draftRef.current.values,
+      template.language,
+    );
+    if (merged.hasRemainingDraft) {
+      setBaseSheet(merged.base);
+      setDraftName(merged.draftName);
+      setDraftValues(merged.draftValues);
+      pruneFieldErrors(merged.base);
+      setConflictSheet(null);
+      setStatusMsg({
+        kind: "warn",
+        text: `已保存先前修改（版本 v${merged.base.version}），保留了保存期间的新增输入，请继续保存。${suffixWarn ? ` ${suffixWarn}` : ""}`,
+      });
+    } else {
+      adoptServerSheet(merged.base, {
+        kind: suffixWarn ? "warn" : "ok",
+        text: suffixWarn
+          ? `已保存（版本 v${merged.base.version}）。${suffixWarn}`
+          : `已保存（版本 v${merged.base.version}）。`,
+      });
+    }
   }
 
   async function submitSave(overrideVersion?: number) {
-    if (saving || !kind) return;
+    if (savingRef.current || saving || !kind) return;
     const targetSheet = baseSheet;
     const built = buildSheetPatch(targetSheet, kind, draftName, draftValues, template.language);
     if (Object.keys(built.errors).length > 0) {
@@ -261,7 +333,12 @@ export function SheetRenderer({
     }
     if (!built.dirty && overrideVersion === undefined) return;
     const gen = sessionGeneration();
-    const saveStartSnapshotSeq = lifecycleRef.current.snapshotSeq;
+    const startAuthoritySeq = getAuthoritySeq
+      ? getAuthoritySeq()
+      : lifecycleRef.current.snapshotSeq;
+    const submittedName = draftName;
+    const submittedValues = structuredClone(draftValues);
+    savingRef.current = true;
     setSaving(true);
     setFieldErrors({});
     setStatusMsg(null);
@@ -272,78 +349,99 @@ export function SheetRenderer({
       };
       const saved = await patchSheet(targetSheet.id, payload);
       if (!isStillActive(gen, targetSheet.id)) return;
-      const refreshArrived = lifecycleRef.current.snapshotSeq !== saveStartSnapshotSeq;
-      const resolved = resolveLateSaveResponse(saved, baseSheetRef.current, refreshArrived);
-      adoptServerSheet(resolved.sheet, {
-        kind: "ok",
-        text: `已保存（版本 v${resolved.sheet.version}）。`,
-      });
-      onSheetUpdated(resolved.sheet);
-      if (resolved.needsRefetch) {
+      const committed = commitToHost(saved, { source: "save", startAuthoritySeq });
+      if (!committed.accepted) return;
+      applyPostSaveSheet(committed.sheet, submittedName, submittedValues);
+      if (committed.needsRefetch) {
         const confirmStartSeq = lifecycleRef.current.snapshotSeq;
-        const confirmed = await fetchOrderedLatest(targetSheet.id).catch(() => null);
-        if (confirmed && isStillActive(gen, targetSheet.id)) {
-          const finalResolved = resolveLateSaveResponse(
-            confirmed,
-            baseSheetRef.current,
-            lifecycleRef.current.snapshotSeq !== confirmStartSeq,
+        const confirmed = await fetchOrderedLatest(targetSheet.id);
+        if (!isStillActive(gen, targetSheet.id)) return;
+        if (confirmed.status === "ok") {
+          const finalSheet = onRefreshSheet
+            ? confirmed.sheet
+            : resolveLateSaveResponse(
+                confirmed.sheet,
+                baseSheetRef.current,
+                lifecycleRef.current.snapshotSeq !== confirmStartSeq,
+              ).sheet;
+          if (!onRefreshSheet) {
+            const res = commitToHost(finalSheet, { source: "adopt" });
+            if (!res.accepted) return;
+            applyPostSaveSheet(res.sheet, submittedName, submittedValues);
+          } else {
+            applyPostSaveSheet(finalSheet, submittedName, submittedValues);
+          }
+        } else if (confirmed.status === "error") {
+          applyPostSaveSheet(
+            committed.sheet,
+            submittedName,
+            submittedValues,
+            `刷新最新权限视图失败（${confirmed.message}），请稍后手动刷新。`,
           );
-          adoptServerSheet(finalResolved.sheet, {
-            kind: "ok",
-            text: `已保存（版本 v${finalResolved.sheet.version}）。`,
-          });
-          onSheetUpdated(finalResolved.sheet);
         }
       }
     } catch (err) {
       if (!isStillActive(gen, targetSheet.id)) return;
       if (err instanceof ApiError && err.code === "SHEET_VERSION") {
-        // Refetch via the shared order-checked loader (when provided) and apply the same
-        // snapshot-sequence guard so stale conflict reads can never resurrect hidden fields.
-        try {
-          const conflictFetchStartSeq = lifecycleRef.current.snapshotSeq;
-          const fetched = await fetchOrderedLatest(targetSheet.id);
-          if (!fetched || !isStillActive(gen, targetSheet.id)) return;
-          const ordered = resolveLateSaveResponse(
-            fetched,
-            baseSheetRef.current,
-            lifecycleRef.current.snapshotSeq !== conflictFetchStartSeq,
-          ).sheet;
-          const decision = reconcileIncomingSheet(
-            baseSheetRef.current,
-            ordered,
-            kind,
-            draftRef.current.name,
-            draftRef.current.values,
-            template.language,
-          );
-          if (decision.action === "reset") {
-            adoptServerSheet(decision.base, {
-              kind: "warn",
-              text: `角色卡已更新到 v${ordered.version} 且原编辑字段已不可写，已自动同步服务端最新版本。`,
-            });
-            onSheetUpdated(decision.base);
-          } else if (decision.action === "conflict") {
-            setBaseSheet(decision.base);
-            setDraftName(decision.draftName);
-            setDraftValues(decision.draftValues);
-            pruneFieldErrors(decision.base);
-            setConflictSheet(decision.latest);
-            setStatusMsg({
-              kind: "warn",
-              text: `角色卡已被更新到 v${ordered.version}，已同步最新权限，请比对差异后选择采用最新版或覆盖保存。`,
-            });
-          } else if (decision.action === "preserve-draft") {
-            setBaseSheet(decision.base);
-            setDraftName(decision.draftName);
-            setDraftValues(decision.draftValues);
-            pruneFieldErrors(decision.base);
-            setConflictSheet(ordered);
+        // Refetch via the shared order-checked loader (when provided) so stale conflict reads
+        // share sequence & permission-merging rules, and surface failures if refetch fails.
+        const conflictFetchStartSeq = lifecycleRef.current.snapshotSeq;
+        const fetched = await fetchOrderedLatest(targetSheet.id);
+        if (!isStillActive(gen, targetSheet.id)) return;
+        if (fetched.status === "revoked") return;
+        if (fetched.status === "error") {
+          setStatusMsg({
+            kind: "error",
+            text: `${err.message} 重新读取最新版本失败（${fetched.message}），已保留你的草稿，请稍后刷新角色卡或重试保存。`,
+          });
+          return;
+        }
+        if (fetched.status === "superseded") {
+          if (lifecycleRef.current.snapshotSeq === conflictFetchStartSeq) {
+            setStatusMsg({ kind: "warn", text: err.message });
           }
-        } catch {
-          if (isStillActive(gen, targetSheet.id)) {
-            setStatusMsg({ kind: "error", text: err.message });
-          }
+          return;
+        }
+        const ordered = onRefreshSheet
+          ? fetched.sheet
+          : resolveLateSaveResponse(
+              fetched.sheet,
+              baseSheetRef.current,
+              lifecycleRef.current.snapshotSeq !== conflictFetchStartSeq,
+            ).sheet;
+        const decision = reconcileIncomingSheet(
+          baseSheetRef.current,
+          ordered,
+          kind,
+          draftRef.current.name,
+          draftRef.current.values,
+          template.language,
+        );
+        if (decision.action === "reset") {
+          adoptServerSheet(decision.base, {
+            kind: "warn",
+            text: `角色卡已更新到 v${ordered.version} 且原编辑字段已不可写，已自动同步服务端最新版本。`,
+          });
+          if (!onRefreshSheet) commitToHost(decision.base, { source: "adopt" });
+        } else if (decision.action === "conflict") {
+          setBaseSheet(decision.base);
+          setDraftName(decision.draftName);
+          setDraftValues(decision.draftValues);
+          pruneFieldErrors(decision.base);
+          setConflictSheet(decision.latest);
+          setStatusMsg({
+            kind: "warn",
+            text: `角色卡已被更新到 v${ordered.version}，已同步最新权限，请比对差异后选择采用最新版或覆盖保存。`,
+          });
+        } else if (decision.action === "preserve-draft") {
+          setBaseSheet(decision.base);
+          setDraftName(decision.draftName);
+          setDraftValues(decision.draftValues);
+          pruneFieldErrors(decision.base);
+          setConflictSheet(ordered);
+          setStatusMsg({ kind: "warn", text: err.message });
+        } else {
+          setStatusMsg({ kind: "error", text: err.message });
         }
       } else if (err instanceof ApiError && err.details?.length) {
         const mapped: Record<string, string> = {};
@@ -358,19 +456,25 @@ export function SheetRenderer({
         setStatusMsg({ kind: "error", text: (err as Error).message });
       }
     } finally {
+      savingRef.current = false;
       if (isStillActive(gen, targetSheet.id)) setSaving(false);
     }
   }
 
   function handleDiscard() {
-    const latest = conflictSheet ?? baseSheet;
-    adoptServerSheet(latest);
+    if (savingRef.current || saving) return;
+    if (conflictSheet) {
+      const committed = commitToHost(conflictSheet, { source: "adopt" });
+      if (!committed.accepted) return;
+      adoptServerSheet(committed.sheet);
+    } else {
+      adoptServerSheet(baseSheet);
+    }
     setStatusMsg(null);
-    if (conflictSheet) onSheetUpdated(conflictSheet);
   }
 
   function requestRunAction(action: SheetAction, rowId?: string) {
-    if (runningAction) return;
+    if (runningAction || savingRef.current || saving) return;
     if (!activeTableId) {
       setStatusMsg({ kind: "warn", text: "请先选择一张正在进行的桌，再执行动作。" });
       return;
@@ -426,15 +530,17 @@ export function SheetRenderer({
       setLastResult(result);
       onActionResult?.(result);
       const refreshStartSeq = lifecycleRef.current.snapshotSeq;
-      const refreshed = await fetchOrderedLatest(targetSheetId).catch(() => null);
-      if (refreshed && isStillActive(gen, targetSheetId)) {
-        const resolved = resolveLateSaveResponse(
-          refreshed,
-          baseSheetRef.current,
-          lifecycleRef.current.snapshotSeq !== refreshStartSeq,
-        );
-        adoptServerSheet(resolved.sheet);
-        onSheetUpdated(resolved.sheet);
+      const refreshed = await fetchOrderedLatest(targetSheetId);
+      if (refreshed.status === "ok" && isStillActive(gen, targetSheetId)) {
+        const nextSheet = onRefreshSheet
+          ? refreshed.sheet
+          : resolveLateSaveResponse(
+              refreshed.sheet,
+              baseSheetRef.current,
+              lifecycleRef.current.snapshotSeq !== refreshStartSeq,
+            ).sheet;
+        adoptServerSheet(nextSheet);
+        if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
       }
     } catch (err) {
       if (!isStillActive(gen, targetSheetId)) return;
@@ -442,15 +548,17 @@ export function SheetRenderer({
       if (uncertain) {
         // Uncertain outcome: never auto-retry; refetch sheet and notify table room to refresh chat/rolls.
         const refreshStartSeq = lifecycleRef.current.snapshotSeq;
-        const refreshed = await fetchOrderedLatest(targetSheetId).catch(() => null);
-        if (refreshed && isStillActive(gen, targetSheetId)) {
-          const resolved = resolveLateSaveResponse(
-            refreshed,
-            baseSheetRef.current,
-            lifecycleRef.current.snapshotSeq !== refreshStartSeq,
-          );
-          adoptServerSheet(resolved.sheet);
-          onSheetUpdated(resolved.sheet);
+        const refreshed = await fetchOrderedLatest(targetSheetId);
+        if (refreshed.status === "ok" && isStillActive(gen, targetSheetId)) {
+          const nextSheet = onRefreshSheet
+            ? refreshed.sheet
+            : resolveLateSaveResponse(
+                refreshed.sheet,
+                baseSheetRef.current,
+                lifecycleRef.current.snapshotSeq !== refreshStartSeq,
+              ).sheet;
+          adoptServerSheet(nextSheet);
+          if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
         }
         onUncertainAction?.();
         setStatusMsg({
@@ -512,7 +620,11 @@ export function SheetRenderer({
                   className="p-input"
                   value={draftName}
                   maxLength={80}
-                  onChange={(e) => setDraftName(e.target.value)}
+                  disabled={saving}
+                  onChange={(e) => {
+                    if (savingRef.current) return;
+                    setDraftName(e.target.value);
+                  }}
                 />
                 {fieldErrors.__name && <span className="p-field-error">{fieldErrors.__name}</span>}
               </div>
@@ -566,7 +678,7 @@ export function SheetRenderer({
                 key={act.id}
                 type="button"
                 className="p-btn primary small"
-                disabled={!!runningAction}
+                disabled={!!runningAction || saving}
                 title={pickLabel(act.hint, template.language)}
                 onClick={() => requestRunAction(act)}
               >
@@ -646,9 +758,12 @@ export function SheetRenderer({
             <button
               type="button"
               className="p-btn small"
+              disabled={saving}
               onClick={() => {
-                adoptServerSheet(conflictSheet, { kind: "ok", text: "已采用服务端最新版本。" });
-                onSheetUpdated(conflictSheet);
+                if (savingRef.current || saving) return;
+                const committed = commitToHost(conflictSheet, { source: "adopt" });
+                if (!committed.accepted) return;
+                adoptServerSheet(committed.sheet, { kind: "ok", text: "已采用服务端最新版本。" });
               }}
             >
               采用服务端最新版
@@ -707,7 +822,7 @@ export function SheetRenderer({
                       key={act.id}
                       type="button"
                       className="p-btn primary small"
-                      disabled={!!runningAction}
+                      disabled={!!runningAction || saving}
                       title={pickLabel(act.hint, template.language)}
                       onClick={() => requestRunAction(act)}
                     >
@@ -732,9 +847,13 @@ export function SheetRenderer({
                     field={field}
                     value={draftValues[field.id]}
                     editable={editableSet.has(field.id)}
+                    disabled={saving}
                     templateLanguage={template.language}
                     error={fieldErrors[field.id]}
-                    onChange={(next) => setDraftValues((prev) => ({ ...prev, [field.id]: next }))}
+                    onChange={(next) => {
+                      if (savingRef.current) return;
+                      setDraftValues((prev) => ({ ...prev, [field.id]: next }));
+                    }}
                     rowActions={listRowActions}
                     runningAction={runningAction}
                     onRunRowAction={(act, rowId) => requestRunAction(act, rowId)}

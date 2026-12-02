@@ -366,16 +366,18 @@ export function reconcileIncomingSheet(
 }
 
 /**
- * Constrains `candidate` (a newer value snapshot) by `authority` (a fresher permission & table
- * snapshot that arrived later): keeps `candidate`'s values only for fields visible in `authority`,
- * and adopts `authority`'s fresher `access`, `editable`, and `tables` (preserving newly opened
- * table actions instead of intersecting them away).
+ * Constrains `candidate` (a higher-or-equal content-version snapshot) by `authority` (a fresher
+ * permission, visibility & table snapshot): keeps `candidate`'s values for fields visible in
+ * `authority` (adding any newly visible field from `authority`), drops fields hidden by
+ * `authority`, and adopts `authority`'s fresher `owner`, `access`, `editable`, and `tables`.
  */
 export function constrainSheetByPermissions(candidate: Sheet, authority: Sheet): Sheet {
   const constrainedValues: Record<string, unknown> = {};
-  for (const key of Object.keys(candidate.values)) {
-    if (Object.hasOwn(authority.values, key)) {
+  for (const key of Object.keys(authority.values)) {
+    if (Object.hasOwn(candidate.values, key)) {
       constrainedValues[key] = candidate.values[key];
+    } else {
+      constrainedValues[key] = structuredClone(authority.values[key]);
     }
   }
   return {
@@ -385,6 +387,116 @@ export function constrainSheetByPermissions(candidate: Sheet, authority: Sheet):
     editable: authority.editable.filter((k) => Object.hasOwn(constrainedValues, k)),
     tables: authority.tables,
     values: constrainedValues,
+  };
+}
+
+export type SheetAuthorityState = {
+  sheet: Sheet | null;
+  /** Monotonic counter incremented on every accepted authoritative read (GET) or revocation/reset. */
+  authoritySeq: number;
+};
+
+export type SheetRefreshOutcome =
+  | { status: "ok"; sheet: Sheet }
+  | { status: "revoked" }
+  | { status: "superseded" }
+  | { status: "error"; message: string };
+
+/**
+ * Merges an ordered authoritative sheet read (`incoming`) into the host page's synchronous
+ * authority state:
+ * - Always advances `authoritySeq` and applies `incoming`'s latest visibility, permissions, and
+ *   table actions immediately.
+ * - Evaluates content `version` independently: if `incoming.version < state.sheet.version`, keeps
+ *   the higher-version content for visible fields while immediately applying `incoming`'s fresher
+ *   permissions/visibility/tables instead of discarding the read.
+ */
+export function mergeAuthoritativeSheetRead(
+  state: SheetAuthorityState,
+  incoming: Sheet,
+): { state: SheetAuthorityState; sheet: Sheet } {
+  const nextSeq = state.authoritySeq + 1;
+  if (!state.sheet || state.sheet.id !== incoming.id || incoming.version >= state.sheet.version) {
+    return {
+      state: { sheet: incoming, authoritySeq: nextSeq },
+      sheet: incoming,
+    };
+  }
+  const merged = constrainSheetByPermissions(state.sheet, incoming);
+  return {
+    state: { sheet: merged, authoritySeq: nextSeq },
+    sheet: merged,
+  };
+}
+
+/**
+ * Reconciles a save/adopt response (`saved`) synchronously against the host page's latest accepted
+ * `SheetAuthorityState`, eliminating the race window where an authoritative refresh already landed
+ * on the page before the editor's React effect processed it.
+ */
+export function mergeSheetSaveResponse(
+  state: SheetAuthorityState,
+  saved: Sheet,
+  saveStartAuthoritySeq: number,
+): { state: SheetAuthorityState; sheet: Sheet; needsRefetch: boolean } {
+  if (!state.sheet || state.sheet.id !== saved.id) {
+    return {
+      state: { sheet: saved, authoritySeq: state.authoritySeq },
+      sheet: saved,
+      needsRefetch: false,
+    };
+  }
+  const authorityChanged = state.authoritySeq !== saveStartAuthoritySeq;
+  const resolved = resolveLateSaveResponse(saved, state.sheet, authorityChanged);
+  return {
+    state: { sheet: resolved.sheet, authoritySeq: state.authoritySeq },
+    sheet: resolved.sheet,
+    needsRefetch: resolved.needsRefetch,
+  };
+}
+
+/**
+ * Merges a committed post-save `nextBase` sheet with the current local draft, preserving any
+ * edits typed on still-editable fields after the save payload was snapshotted.
+ */
+export function reconcileSavedSheetWithDraft(
+  nextBase: Sheet,
+  kind: SheetKind | null,
+  submittedName: string,
+  submittedValues: Record<string, unknown>,
+  currentDraftName: string,
+  currentDraftValues: Record<string, unknown>,
+  templateLanguage: string,
+): {
+  base: Sheet;
+  draftName: string;
+  draftValues: Record<string, unknown>;
+  hasRemainingDraft: boolean;
+} {
+  const nextEditable = new Set(nextBase.editable);
+  const nameChangedAfterSubmit = nextBase.access.owner && currentDraftName !== submittedName;
+  const draftName = nameChangedAfterSubmit ? currentDraftName : nextBase.name;
+
+  const draftValues: Record<string, unknown> = {};
+  for (const key of Object.keys(nextBase.values)) {
+    const changedAfterSubmit =
+      nextEditable.has(key) &&
+      Object.hasOwn(currentDraftValues, key) &&
+      !valuesEqual(currentDraftValues[key], submittedValues[key]);
+    draftValues[key] = changedAfterSubmit
+      ? currentDraftValues[key]
+      : structuredClone(nextBase.values[key]);
+  }
+
+  const hasRemainingDraft = kind
+    ? buildSheetPatch(nextBase, kind, draftName, draftValues, templateLanguage).dirty
+    : false;
+
+  return {
+    base: nextBase,
+    draftName,
+    draftValues,
+    hasRemainingDraft,
   };
 }
 

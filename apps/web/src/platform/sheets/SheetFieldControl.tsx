@@ -8,6 +8,7 @@ export function SheetFieldControl({
   field,
   value,
   editable,
+  disabled,
   templateLanguage,
   error,
   onChange,
@@ -18,6 +19,8 @@ export function SheetFieldControl({
   field: SheetField;
   value: unknown;
   editable: boolean;
+  /** Temporarily locks editing controls (e.g. while a save request is in flight) without hiding them. */
+  disabled?: boolean;
   templateLanguage: string;
   error?: string;
   onChange: (next: unknown) => void;
@@ -28,6 +31,7 @@ export function SheetFieldControl({
   const label = pickLabel(field.label, templateLanguage) || field.id;
   const hint = pickLabel(field.hint, templateLanguage);
   const canEdit = editable && !field.computed && KNOWN_SHEET_FIELD_TYPES.has(field.type);
+  const inputEditable = canEdit && !disabled;
 
   if (!KNOWN_SHEET_FIELD_TYPES.has(field.type)) {
     return (
@@ -57,7 +61,7 @@ export function SheetFieldControl({
           <textarea
             className="p-textarea"
             value={str}
-            disabled={!canEdit}
+            disabled={!inputEditable}
             maxLength={field.maxLength ?? undefined}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -66,7 +70,7 @@ export function SheetFieldControl({
             type="text"
             className="p-input"
             value={str}
-            disabled={!canEdit}
+            disabled={!inputEditable}
             maxLength={field.maxLength ?? undefined}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -99,7 +103,7 @@ export function SheetFieldControl({
           min={field.min ?? undefined}
           max={field.max ?? undefined}
           value={display}
-          disabled={!canEdit}
+          disabled={!inputEditable}
           onChange={(e) => {
             const raw = e.target.value;
             if (raw === "") onChange("");
@@ -122,7 +126,7 @@ export function SheetFieldControl({
         <select
           className="p-select"
           value={str}
-          disabled={!canEdit}
+          disabled={!inputEditable}
           onChange={(e) => onChange(e.target.value)}
         >
           {(field.options ?? []).map((opt) => (
@@ -145,13 +149,13 @@ export function SheetFieldControl({
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
-            cursor: canEdit ? "pointer" : "default",
+            cursor: inputEditable ? "pointer" : "default",
           }}
         >
           <input
             type="checkbox"
             checked={checked}
-            disabled={!canEdit}
+            disabled={!inputEditable}
             onChange={(e) => onChange(e.target.checked)}
           />
           <span>
@@ -187,7 +191,7 @@ export function SheetFieldControl({
             min={field.min ?? 0}
             max={field.max ?? undefined}
             value={curVal}
-            disabled={!canEdit}
+            disabled={!inputEditable}
             onChange={(e) =>
               onChange({
                 current: e.target.value === "" ? "" : Number(e.target.value),
@@ -204,7 +208,7 @@ export function SheetFieldControl({
             min={field.min ?? 0}
             max={field.max ?? undefined}
             value={maxVal}
-            disabled={!canEdit}
+            disabled={!inputEditable}
             onChange={(e) =>
               onChange({
                 current: res.current,
@@ -225,18 +229,20 @@ export function SheetFieldControl({
   const actions = rowActions ?? [];
 
   function addRow() {
-    if (rows.length >= maxItems) return;
+    if (!inputEditable || rows.length >= maxItems) return;
     const fresh: Record<string, unknown> = { _key: `new-${++localRowCounter}` };
     for (const col of cols) fresh[col.id] = defaultForField(col);
     onChange([...rows, fresh]);
   }
 
   function updateCell(rowIndex: number, colId: string, cellValue: unknown) {
+    if (!inputEditable) return;
     const next = rows.map((r, i) => (i === rowIndex ? { ...r, [colId]: cellValue } : r));
     onChange(next);
   }
 
   function removeRow(rowIndex: number) {
+    if (!inputEditable) return;
     onChange(rows.filter((_, i) => i !== rowIndex));
   }
 
@@ -256,7 +262,7 @@ export function SheetFieldControl({
           <button
             type="button"
             className="p-btn small"
-            disabled={rows.length >= maxItems}
+            disabled={!inputEditable || rows.length >= maxItems}
             onClick={addRow}
           >
             <Plus size={14} />
@@ -303,7 +309,7 @@ export function SheetFieldControl({
                         <ListCellInput
                           col={col}
                           value={row[col.id]}
-                          editable={canEdit}
+                          editable={inputEditable}
                           templateLanguage={templateLanguage}
                           onChange={(v) => updateCell(rowIndex, col.id, v)}
                         />
@@ -318,7 +324,7 @@ export function SheetFieldControl({
                                 key={act.id}
                                 type="button"
                                 className="p-btn primary small"
-                                disabled={!!runningAction}
+                                disabled={!!runningAction || !!disabled}
                                 onClick={() => onRunRowAction?.(act, savedRowId)}
                               >
                                 <Play size={12} />
@@ -330,6 +336,7 @@ export function SheetFieldControl({
                               type="button"
                               className="p-btn danger small"
                               aria-label="删除行"
+                              disabled={!inputEditable}
                               onClick={() => removeRow(rowIndex)}
                             >
                               <Trash2 size={13} />
