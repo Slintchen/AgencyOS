@@ -1,56 +1,126 @@
 export const API = "/api/v1";
 const TOKEN_KEY = "triangle.agency.session";
+
+let currentSessionGen = 0;
+
 export function getToken() {
   return sessionStorage.getItem(TOKEN_KEY);
 }
+
+/** Monotonic generation incremented whenever the active session token changes. */
+export function sessionGeneration() {
+  return currentSessionGen;
+}
+
+export function isCurrentSession(gen: number) {
+  return gen === currentSessionGen;
+}
+
 const sessionListeners = new Set<() => void>();
 /** Calls `listener` whenever the signed-in session changes (sign-in, sign-out, another account). */
 export function onSessionChange(listener: () => void) {
   sessionListeners.add(listener);
   return () => void sessionListeners.delete(listener);
 }
+
+const unauthorizedListeners = new Set<() => void>();
+/** Calls `listener` when an authenticated API call returns HTTP 401 for the active session. */
+export function onUnauthorized(listener: () => void) {
+  unauthorizedListeners.add(listener);
+  return () => void unauthorizedListeners.delete(listener);
+}
+
 export function setToken(token: string | null) {
   const changed = token !== getToken();
   if (token) sessionStorage.setItem(TOKEN_KEY, token);
   else sessionStorage.removeItem(TOKEN_KEY);
-  if (changed) for (const listener of sessionListeners) listener();
+  if (changed) {
+    currentSessionGen++;
+    for (const listener of sessionListeners) listener();
+  }
 }
+
+export type ApiErrorDetail = { path?: string; message?: string; code?: string };
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public code?: string,
+    public details?: ApiErrorDetail[],
   ) {
     super(message);
+    this.name = "ApiError";
   }
 }
+
 export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const gen = currentSessionGen;
   const headers = new Headers(init.headers);
-  if (getToken()) headers.set("Authorization", `Bearer ${getToken()}`);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init.body && !(init.body instanceof FormData))
     headers.set("Content-Type", "application/json");
   let response: Response;
   try {
     response = await fetch(API + path, { ...init, headers });
   } catch {
-    throw new ApiError("暂时无法连接机构服务器。请稍后重试。", 0);
+    throw new ApiError("暂时无法连接服务器。请稍后重试。", 0, "NETWORK_ERROR");
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
+    if (response.status === 401 && token && isCurrentSession(gen)) {
+      for (const listener of unauthorizedListeners) listener();
+    }
     throw new ApiError(
       body?.error?.message || body?.message || "请求未能完成，请重试。",
       response.status,
+      typeof body?.error?.code === "string" ? body.error.code : undefined,
+      Array.isArray(body?.error?.details) ? (body.error.details as ApiErrorDetail[]) : undefined,
     );
   }
   if (response.status === 204) return undefined as T;
   const body = await response.json();
   return (body?.data ?? body) as T;
 }
+
 export function post<T = any>(path: string, body?: unknown) {
   return api<T>(path, { method: "POST", body: JSON.stringify(body ?? {}) });
 }
+
 export function patch<T = any>(path: string, body: unknown) {
   return api<T>(path, { method: "PATCH", body: JSON.stringify(body) });
 }
+
+export function put<T = any>(path: string, body: unknown) {
+  return api<T>(path, { method: "PUT", body: JSON.stringify(body) });
+}
+
+export function del<T = any>(path: string) {
+  return api<T>(path, { method: "DELETE" });
+}
+
+/** Prefixes a Triangle Agency (`ta`) route under `/ta`. Platform paths must not use this. */
+export function taPath(path: string) {
+  return path.startsWith("/ta/") || path === "/ta" ? path : `/ta${path}`;
+}
+
+export function taApi<T = any>(path: string, init: RequestInit = {}) {
+  return api<T>(taPath(path), init);
+}
+
+export function taPost<T = any>(path: string, body?: unknown) {
+  return post<T>(taPath(path), body);
+}
+
+export function taPatch<T = any>(path: string, body: unknown) {
+  return patch<T>(taPath(path), body);
+}
+
+export function taPut<T = any>(path: string, body: unknown) {
+  return put<T>(taPath(path), body);
+}
+
 export async function upload(
   file: File,
   purpose: "portrait" | "chat",
@@ -59,14 +129,25 @@ export async function upload(
 ) {
   const body = new FormData();
   body.append("file", file);
-  return api<any>(
+  return taApi<any>(
     `/media?purpose=${purpose}${roomId ? `&roomId=${encodeURIComponent(roomId)}` : ""}${ownerId ? `&ownerId=${encodeURIComponent(ownerId)}` : ""}`,
     { method: "POST", body },
   );
 }
+
 export async function download(path: string, name: string) {
-  const response = await fetch(API + path, { headers: { Authorization: `Bearer ${getToken()}` } });
-  if (!response.ok) throw new Error("导出失败，请重试。");
+  const token = getToken();
+  const response = await fetch(API + path, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new ApiError(
+      body?.error?.message || "导出失败，请重试。",
+      response.status,
+      typeof body?.error?.code === "string" ? body.error.code : undefined,
+    );
+  }
   const url = URL.createObjectURL(await response.blob());
   const a = document.createElement("a");
   a.href = url;
@@ -74,12 +155,50 @@ export async function download(path: string, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export function taDownload(path: string, name: string) {
+  return download(taPath(path), name);
+}
+
 export type User = { id: string; email: string; displayName: string; role: "player" | "gm" };
+
+export type GrantState = "available" | "pending" | "active" | "ended" | "expired" | "revoked";
+
+export type HostGrant = {
+  id: string;
+  userId: string;
+  userName?: string;
+  module: string;
+  tableId: string | null;
+  grantedBy: string;
+  createdAt: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  usedTableId: string | null;
+  usedAt: string | null;
+  tableTitle?: string;
+  state: GrantState;
+};
+
 /** `GET /auth/me`: the account, its host grants in effect and where it may start a table. */
 export type Me = User & {
-  grants?: { id: string; module: string; state: string }[];
-  canLaunch?: string[];
+  grants: HostGrant[];
+  canLaunch: string[];
 };
+
+export type MissionSettlementPlan = {
+  outcome: string;
+  reportQuality: string;
+  finalGrade?: string;
+  looseEnds?: number;
+  awards?: {
+    playerId: string;
+    commendations: number;
+    demerits: number;
+    growth?: Record<string, number>;
+  }[];
+};
+
 export type Mission = {
   id: string;
   code: string;
@@ -90,12 +209,36 @@ export type Mission = {
   capacity: number;
   status: string;
   participantIds: string[];
-  roomId?: string;
-  participants?: User[];
+  roomId?: string | null;
+  participants?: { id: string; displayName: string }[];
   createdBy?: string;
+  hostIds?: string[];
   finalGrade?: string;
+  gmNotes?: string;
+  chaos?: number;
   chaosAtEnd?: number | null;
+  settlement?: {
+    outcome?: string;
+    reportQuality?: string;
+    finalGrade?: string;
+    looseEnds?: number;
+  };
+  settlementApproval?: {
+    status: "pending" | "approved";
+    submittedBy: string;
+    submittedAt: string;
+    approvedBy?: string;
+    approvedAt?: string;
+    plan: MissionSettlementPlan;
+  };
+  settlementReview?: {
+    status: "rejected";
+    note: string;
+    reviewedBy?: string;
+    reviewedAt?: string;
+  };
 };
+
 export type Catalog = {
   qualities: { id: string; zh: string; en: string }[];
   anomalies: { id: string; zh: string; en: string; abilities: any[] }[];
@@ -109,11 +252,13 @@ export type Catalog = {
     demerit_trigger_summary?: string;
   }[];
 };
+
 export const missionTypes: Record<string, string> = {
   retrieval: "异常收容",
   cleanup: "清理行动",
   disruption: "市场破坏",
 };
+
 export const missionStates: Record<string, string> = {
   published: "可领取",
   active: "外勤中",
@@ -121,7 +266,8 @@ export const missionStates: Record<string, string> = {
   completed: "已归档",
   cancelled: "已取消",
 };
-export function dateTime(value?: string) {
+
+export function dateTime(value?: string | null) {
   return value
     ? new Date(value).toLocaleString("zh-CN", {
         year: "numeric",

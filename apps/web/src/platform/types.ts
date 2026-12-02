@@ -1,0 +1,245 @@
+// Public DTOs matching contracts/openapi-v1.json (1.11.0).
+// Platform UI consumes only these public types and never imports server internals.
+
+export type { ApiErrorDetail, GrantState, HostGrant, Me, User } from "../api";
+
+export type ProtocolInfo = {
+  apiVersion: string;
+  contractVersion: string;
+  minimumClientContract: string;
+  capabilities: string[];
+  socketIo: {
+    path: string;
+    protocolVersion: number;
+    engineIoVersion: number;
+  };
+  deprecationPolicy: string;
+};
+
+export type SheetLabels = Record<string, string>;
+
+export type SheetFieldOption = {
+  value: string;
+  label: SheetLabels;
+};
+
+export type SheetFieldType =
+  "text" | "number" | "integer" | "choice" | "boolean" | "resource" | "list" | (string & {});
+
+export type SheetField = {
+  id: string;
+  type: SheetFieldType;
+  label: SheetLabels;
+  hint: SheetLabels | null;
+  computed: boolean;
+  see: "table" | "owner" | "hosts";
+  edit: "owner" | "host" | "both" | "none";
+  min: number | null;
+  max: number | null;
+  maxLength: number | null;
+  multiline: boolean;
+  options: SheetFieldOption[] | null;
+  maxItems: number | null;
+  item: SheetField[] | null;
+  default: unknown;
+};
+
+export type SheetGroup = {
+  id: string;
+  label: SheetLabels;
+  hint: SheetLabels | null;
+  fields: SheetField[];
+};
+
+export type SheetAction = {
+  id: string;
+  label: SheetLabels;
+  hint: SheetLabels | null;
+  run: "owner" | "host" | "both";
+  activeOnly: boolean;
+  group: string | null;
+  list: string | null;
+  params: SheetField[];
+};
+
+export type SheetKind = {
+  id: string;
+  label: SheetLabels;
+  hint: SheetLabels | null;
+  seat: "required" | "optional" | "none";
+  limit: number;
+  groups: SheetGroup[];
+  actions: SheetAction[];
+};
+
+export type SheetTemplate = {
+  format: number;
+  language: string;
+  kinds: SheetKind[];
+};
+
+export type RulesModuleReason = {
+  code:
+    | "MODULE_START_FAILED"
+    | "MODULE_LOAD_FAILED"
+    | "MODULE_INVALID"
+    | "MODULE_SDK_UNSUPPORTED"
+    | "MODULE_CONFLICT";
+  message: string;
+};
+
+export type RulesModule = {
+  id: string | null;
+  name: string | null;
+  version: string | null;
+  sdk: string | null;
+  bundled: boolean;
+  state: "running" | "failed" | "refused";
+  reason: RulesModuleReason | null;
+  capabilities: string[];
+  tables: {
+    generic: boolean;
+    kind: string | null;
+    chat: boolean;
+    spectators: boolean;
+    openHosting: {
+      supported: boolean;
+      enabled: boolean;
+    };
+  };
+  dice: {
+    freeRolls: boolean;
+  };
+  offline: boolean;
+  entry: {
+    api: string | null;
+    web: string | null;
+  };
+  sheets: SheetTemplate | null;
+};
+
+export type ModuleList = {
+  sdk: string;
+  modules: RulesModule[];
+};
+
+export type GenericTableStatus = "recruiting" | "active" | "ended";
+
+export type GenericTableAccess = {
+  host: boolean;
+  member: boolean;
+  played: boolean;
+  secrets: boolean;
+  viewer: boolean;
+};
+
+export type GenericTable = {
+  id: string;
+  module: string;
+  kind: string;
+  title: string;
+  summary: string;
+  status: GenericTableStatus;
+  private: boolean;
+  hosts: { id: string; displayName: string }[];
+  players: { id: string; displayName: string; sheetId: string | null }[];
+  createdBy: string;
+  createdAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  version: number;
+  access: GenericTableAccess;
+};
+
+export type DiceTerm = {
+  sign: 1 | -1;
+  count: number;
+  sides: number;
+  keep: { mode: "highest" | "lowest"; count: number } | null;
+  faces: number[];
+  kept: boolean[];
+};
+
+export type DiceAdjustment = {
+  id: string;
+  actorId: string;
+  purpose: string;
+  faces: { term: number; index: number; from: number; to: number }[];
+  result: { from: number; to: number } | null;
+  createdAt: string;
+};
+
+export type DiceVisibility = "table" | "hosts" | "private";
+
+export type DiceRoll = {
+  id: string;
+  module: string;
+  tableId: string | null;
+  actorId: string;
+  expression: string;
+  terms: DiceTerm[];
+  modifier: number;
+  total: number;
+  purpose: string;
+  visibility: DiceVisibility;
+  createdAt: string;
+  adjustments: DiceAdjustment[];
+};
+
+export type TableMessage = {
+  id: string;
+  tableId: string;
+  kind: "text" | "system" | "roll";
+  authorId: string | null;
+  authorName: string | null;
+  text: string | null;
+  roll: DiceRoll | null;
+  createdAt: string;
+};
+
+export type TableMessagePage = {
+  items: TableMessage[];
+  more: boolean;
+};
+
+export type DiceRollPage = {
+  items: DiceRoll[];
+  more: boolean;
+};
+
+export type SheetTableRef = {
+  id: string;
+  title: string;
+  status: "recruiting" | "active";
+  actions: string[];
+};
+
+export type Sheet = {
+  id: string;
+  module: string;
+  kind: string;
+  name: string;
+  owner: { id: string; displayName: string };
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  access: {
+    owner: boolean;
+    host: boolean;
+    secrets: boolean;
+  };
+  values: Record<string, unknown>;
+  editable: string[];
+  tables: SheetTableRef[];
+};
+
+export type SheetActionResult = {
+  rolls: DiceRoll[];
+  messages: TableMessage[];
+};
+
+export type Contact = {
+  id: string;
+  displayName: string;
+  role: "player" | "gm";
+};
