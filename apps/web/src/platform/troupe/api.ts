@@ -1,0 +1,87 @@
+import { api, del, patch, post, put } from "../../api";
+import type { DiceRoll, DiceVisibility } from "../types";
+import type {
+  CustomTableSheet,
+  CustomWidget,
+  SavedSheetTemplate,
+  SheetStyle,
+  TableSheetTemplate,
+} from "./types";
+
+export const listSavedTemplates = () => api<SavedSheetTemplate[]>("/dice-chat/templates");
+
+export const createSavedTemplate = (body: {
+  name: string;
+  description: string;
+  sheetStyle?: SheetStyle;
+  widgets: CustomWidget[];
+}) => post<SavedSheetTemplate>("/dice-chat/templates", body);
+
+export const updateSavedTemplate = (
+  id: string,
+  body: { name?: string; description?: string; sheetStyle?: SheetStyle; widgets?: CustomWidget[] },
+) => patch<SavedSheetTemplate>(`/dice-chat/templates/${encodeURIComponent(id)}`, body);
+
+export const deleteSavedTemplate = (id: string) =>
+  del<{ deleted: boolean; id: string }>(`/dice-chat/templates/${encodeURIComponent(id)}`);
+
+export const getTableSheetTemplate = (tableId: string) =>
+  api<TableSheetTemplate | null>(`/dice-chat/tables/${encodeURIComponent(tableId)}/template`);
+
+export const saveTableSheetTemplate = (
+  tableId: string,
+  body: {
+    name: string;
+    description: string;
+    sheetStyle?: SheetStyle;
+    widgets: CustomWidget[];
+    sourceTemplateId?: string | null;
+  },
+) => put<TableSheetTemplate>(`/dice-chat/tables/${encodeURIComponent(tableId)}/template`, body);
+
+export const listTableCustomSheets = (tableId: string) =>
+  api<CustomTableSheet[]>(`/dice-chat/tables/${encodeURIComponent(tableId)}/custom-sheets`);
+
+export const saveTableCustomSheet = (
+  tableId: string,
+  ownerId: string,
+  body: { characterName: string; values: Record<string, unknown> },
+) =>
+  put<CustomTableSheet>(
+    `/dice-chat/tables/${encodeURIComponent(tableId)}/custom-sheets/${encodeURIComponent(ownerId)}`,
+    body,
+  );
+
+export const rollCustomSheetWidget = (
+  tableId: string,
+  ownerId: string,
+  body: { widgetId: string; visibility?: DiceVisibility },
+) =>
+  post<DiceRoll>(
+    `/dice-chat/tables/${encodeURIComponent(tableId)}/custom-sheets/${encodeURIComponent(ownerId)}/roll`,
+    body,
+  );
+
+export type TableDiceSettings = {
+  tableId: string;
+  defaultDie: number;
+  updatedAt: string | null;
+};
+
+export type TableCommandResult = {
+  defaultDie?: number;
+  rolls?: DiceRoll[];
+  reply?: string;
+  sheetUpdated?: boolean;
+};
+
+export const getTableSettings = (tableId: string) =>
+  api<TableDiceSettings>(`/dice-chat/tables/${encodeURIComponent(tableId)}/settings`);
+
+export const saveTableSettings = (tableId: string, body: { defaultDie: number }) =>
+  put<TableDiceSettings>(`/dice-chat/tables/${encodeURIComponent(tableId)}/settings`, body);
+
+export const runTableCommand = (tableId: string, command: string) =>
+  post<TableCommandResult>(`/dice-chat/tables/${encodeURIComponent(tableId)}/command`, {
+    command,
+  });

@@ -197,8 +197,8 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     { ...sample, capabilities: undefined, sheets: undefined },
     {
       id: "dice-chat",
-      name: "骰子与聊天（示例）",
-      version: "0.2.0",
+      name: "通用团",
+      version: "0.3.0",
       sdk: "0.2.3",
       bundled: false,
       state: "running",
@@ -498,7 +498,7 @@ test(
     assert.deepEqual(
       chat.map((x: any) => [x.kind, x.kind === "roll" ? x.roll.expression : x.text]),
       [
-        ["system", "开始了。可以自由掷骰，例如 1d20、2d6+1 或 2d20kh1。"],
+        ["system", "跑团开始了！可以自由掷骰，或使用本桌角色卡上的快捷骰点。"],
         ["text", "你好"],
         ["text", "欢迎"],
         ["roll", "1d20"],
@@ -566,7 +566,7 @@ test(
       assert.deepEqual(
         texts,
         channel.includes(who)
-          ? ["开始了。可以自由掷骰，例如 1d20、2d6+1 或 2d20kh1。", "你好", "欢迎", "标记"]
+          ? ["跑团开始了！可以自由掷骰，或使用本桌角色卡上的快捷骰点。", "你好", "欢迎", "标记"]
           : [],
         who,
       );

@@ -1,24 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import {
-  ArrowUpRight,
-  Boxes,
-  FileSpreadsheet,
-  KeyRound,
-  Layers,
-  LogOut,
-  Menu,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, Boxes, KeyRound, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import agencyOsMark from "../assets/agency-os-mark.svg";
 import { useAuth } from "../Auth";
-import { resolveModuleEntry } from "../module-ui/registry";
-import { usePlatform } from "./PlatformProvider";
+import { usePlatformTheme } from "./theme";
 import "./platform.css";
 
 export function PlatformShell() {
   const { user, logout } = useAuth();
-  const { modules } = usePlatform();
   const [open, setOpen] = useState(false);
+  const { theme, isDark, toggleTheme } = usePlatformTheme();
   const location = useLocation();
   const role = user?.role ?? "player";
   const isPlatformGm = role === "gm";
@@ -36,26 +27,40 @@ export function PlatformShell() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const runningEntries = modules
-    .map((m) => ({ module: m, entry: resolveModuleEntry(m, role) }))
-    .filter((item) => item.entry !== null && item.entry.to !== null);
-
   const activeGrants = (user?.grants ?? []).filter(
     (g) => g.state === "available" || g.state === "active",
   );
 
   return (
-    <div className="platform-app">
+    <div className="platform-app" data-platform-theme={theme}>
       <aside className={`platform-sidebar ${open ? "is-open" : ""}`}>
         <Link to="/workspace" className="platform-brand">
-          <span className="platform-brand-mark" aria-hidden="true">
-            A
-          </span>
+          <img
+            className="platform-brand-mark"
+            src={agencyOsMark}
+            width={40}
+            height={35}
+            alt=""
+            aria-hidden="true"
+          />
           <span className="platform-brand-text">
             <b>AgencyOS</b>
             <small>通用跑团平台</small>
           </span>
         </Link>
+
+        <button
+          type="button"
+          className="platform-theme-toggle"
+          aria-pressed={isDark}
+          onClick={toggleTheme}
+        >
+          {isDark ? <Sun size={16} /> : <Moon size={16} />}
+          <span>{isDark ? "切换日间模式" : "切换夜间模式"}</span>
+          <span className={`platform-theme-pill ${isDark ? "is-dark" : ""}`} aria-hidden="true">
+            <span className="platform-theme-thumb" />
+          </span>
+        </button>
 
         <div className="platform-nav-section">平台</div>
         <nav className="platform-nav" aria-label="平台导航">
@@ -68,36 +73,6 @@ export function PlatformShell() {
               <KeyRound size={18} />
               主持授权
             </NavLink>
-          )}
-        </nav>
-
-        <div className="platform-nav-section">可用规则模块</div>
-        <nav className="platform-nav" aria-label="规则模块">
-          {runningEntries.length ? (
-            runningEntries.map(({ module, entry }) => {
-              if (!entry || !entry.to) return null;
-              return (
-                <div key={module.id ?? module.name}>
-                  <NavLink to={entry.to}>
-                    <Layers size={17} />
-                    <span>{module.name ?? module.id}</span>
-                    <span className="platform-nav-tag">
-                      {entry.kind === "dedicated" ? "专属" : "通用"}
-                    </span>
-                  </NavLink>
-                  {entry.kind === "generic-tables" && entry.sheetsTo && (
-                    <NavLink to={entry.sheetsTo} style={{ paddingLeft: 32, fontSize: 13 }}>
-                      <FileSpreadsheet size={15} />
-                      <span>角色卡</span>
-                    </NavLink>
-                  )}
-                </div>
-              );
-            })
-          ) : (
-            <span className="platform-nav-item" style={{ fontSize: 13 }}>
-              暂无可用模块
-            </span>
           )}
         </nav>
 

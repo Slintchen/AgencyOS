@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, Plus, RefreshCw, X } from "lucide-react";
 import { dateTime, isCurrentSession, sessionGeneration } from "../../api";
 import {
   hasSupportedSheets,
@@ -149,12 +149,6 @@ export function SheetList() {
     <div>
       <div className="p-head">
         <div>
-          <div style={{ marginBottom: 6 }}>
-            <Link className="p-btn ghost small" to="/workspace" style={{ paddingLeft: 0 }}>
-              <ArrowLeft size={14} />
-              返回模块大厅
-            </Link>
-          </div>
           <h1>{module.name ?? moduleId} · 我的角色卡</h1>
           <p>
             可创建的卡种：

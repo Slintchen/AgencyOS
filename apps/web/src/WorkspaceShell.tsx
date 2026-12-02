@@ -1,28 +1,15 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import {
-  ArrowUpRight,
-  Boxes,
-  KeyRound,
-  Layers,
-  LayoutDashboard,
-  LogOut,
-  Mail,
-  Menu,
-  UserRound,
-} from "lucide-react";
+import { ArrowLeft, LayoutDashboard, Mail, Menu, UserRound } from "lucide-react";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { LegalNotice } from "./agency/LegalNotice";
 import { ImportantAnnouncementReminder } from "./Announcements";
 import { useAuth } from "./Auth";
-import { resolveModuleEntry } from "./module-ui/registry";
-import { usePlatform } from "./platform/PlatformProvider";
 import { Logo } from "./ui";
 
 export function WorkspaceShell() {
-  const { user, logout } = useAuth();
-  const { modules } = usePlatform();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const gm = user?.role === "gm";
   const base = gm ? "/gm" : "/app";
@@ -64,10 +51,6 @@ export function WorkspaceShell() {
       icon: <AgencyIcon name="manual" />,
     },
   ];
-  const otherModules = modules
-    .filter((m) => m.id !== "ta")
-    .map((m) => ({ module: m, entry: resolveModuleEntry(m, gm ? "gm" : "player") }))
-    .filter((item) => item.entry !== null && item.entry.to !== null);
 
   // Page number on the spine: position of the current section in the menu.
   const { pathname } = useLocation();
@@ -90,7 +73,7 @@ export function WorkspaceShell() {
       {!gm && <ImportantAnnouncementReminder />}
       <div className="workspace">
         <aside className={`sidebar ${open ? "is-open" : ""}`}>
-          <Link to="/workspace" className="side-brand">
+          <Link to={base} className="side-brand">
             <Logo />
           </Link>
           <div className="side-label">{gm ? "管理层工作区" : "员工工作区"}</div>
@@ -101,24 +84,6 @@ export function WorkspaceShell() {
                 {label}
               </NavLink>
             ))}
-            <NavLink to="/workspace" end onClick={() => setOpen(false)}>
-              <Boxes size={20} />
-              模块大厅
-            </NavLink>
-            {gm && (
-              <NavLink to="/workspace/grants" onClick={() => setOpen(false)}>
-                <KeyRound size={20} />
-                主持授权
-              </NavLink>
-            )}
-            {otherModules.map(({ module, entry }) =>
-              entry?.to ? (
-                <Link key={module.id} to={entry.to} onClick={() => setOpen(false)}>
-                  <Layers size={18} />
-                  {module.name ?? module.id}
-                </Link>
-              ) : null,
-            )}
           </nav>
           <div className="sidebar-bottom">
             <div className="employee-badge">
@@ -130,10 +95,10 @@ export function WorkspaceShell() {
                 </small>
               </div>
             </div>
-            <button onClick={logout}>
-              <LogOut size={16} />
-              安全退出
-            </button>
+            <Link to="/workspace" onClick={() => setOpen(false)}>
+              <ArrowLeft size={16} />
+              返回模块大厅
+            </Link>
           </div>
           <div className="side-folio" aria-hidden="true">
             <i />
@@ -157,9 +122,6 @@ export function WorkspaceShell() {
             <span>
               <i className="status-light" /> 已安全接入
             </span>
-            <Link to="/workspace">
-              模块大厅 <ArrowUpRight size={14} />
-            </Link>
           </header>
           <main className="page">
             <Outlet />

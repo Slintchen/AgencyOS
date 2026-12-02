@@ -9,11 +9,14 @@ import {
   Lock,
   MessageSquare,
   Play,
+  Puzzle,
   RefreshCw,
   Send,
   Square,
+  Terminal,
   UserMinus,
   UserPlus,
+  X,
 } from "lucide-react";
 import { ApiError, dateTime, isCurrentSession, sessionGeneration } from "../api";
 import { useAuth } from "../Auth";
@@ -42,9 +45,12 @@ import {
   mergeTableMessages,
   rollAsTableMessage,
 } from "./helpers";
+import { useReportGenericModule } from "./GenericModuleShell";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableRealtime } from "./realtime";
 import { SheetRenderer } from "./sheets/SheetRenderer";
+import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
+import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
 import {
   mergeAuthoritativeSheetRead,
   mergeSheetSaveResponse,
@@ -71,7 +77,7 @@ export function TableRoom() {
   const [actionError, setActionError] = useState("");
   const [busyAction, setBusyAction] = useState("");
 
-  const [tab, setTab] = useState<"chat" | "rolls" | "sheets">("chat");
+  const [tab, setTab] = useState<"chat" | "rolls" | "sheets" | "template">("chat");
   const [messages, setMessages] = useState<TableMessage[]>([]);
   const [moreMessages, setMoreMessages] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -109,13 +115,27 @@ export function TableRoom() {
   const [diceVis, setDiceVis] = useState<DiceVisibility>("table");
   const [rolling, setRolling] = useState(false);
 
+  // Custom troupe (dice-chat) per-table default die & slash command UI state.
+  const [defaultDie, setDefaultDie] = useState<number>(100);
+  const [editingDie, setEditingDie] = useState(false);
+  const [dieDraft, setDieDraft] = useState("100");
+  const [savingDie, setSavingDie] = useState(false);
+  const [cmdReply, setCmdReply] = useState<string>("");
+  const [cmdHelpOpen, setCmdHelpOpen] = useState(false);
+  const [sheetRefreshNonce, setSheetRefreshNonce] = useState(0);
+
   const displayedTable = table && table.id === tableId ? table : null;
+  useReportGenericModule(displayedTable?.module);
+  const isCustomTroupe = displayedTable?.module === "dice-chat";
   const module = moduleById(displayedTable?.module);
   const supportsSheets = !!module && hasSupportedSheets(module);
   const unsupportedSheetFormat = !!module && hasUnsupportedSheetFormat(module);
   const seatedKind = useMemo(
-    () => (supportsSheets ? (module?.sheets?.kinds.find((k) => k.seat !== "none") ?? null) : null),
-    [supportsSheets, module],
+    () =>
+      !isCustomTroupe && supportsSheets
+        ? (module?.sheets?.kinds.find((k) => k.seat !== "none") ?? null)
+        : null,
+    [isCustomTroupe, supportsSheets, module],
   );
 
   const nameById = useMemo(() => {
@@ -403,6 +423,11 @@ export function TableRoom() {
     setJoinPassword("");
     setJoinSheetId("");
     setChatText("");
+    setDefaultDie(100);
+    setEditingDie(false);
+    setDieDraft("100");
+    setCmdReply("");
+    setCmdHelpOpen(false);
     void refreshAll(true);
     return () => {
       epochs.table++;
@@ -413,6 +438,22 @@ export function TableRoom() {
       prevAccessRef.current = null;
     };
   }, [tableId, refreshAll]);
+
+  // Load per-table default die for custom troupe tables.
+  useEffect(() => {
+    if (!isCustomTroupe || !displayedTable?.access.viewer) return;
+    const targetId = displayedTable.id;
+    const gen = sessionGeneration();
+    const tEpoch = epochsRef.current.table;
+    void getTableSettings(targetId)
+      .then((s) => {
+        if (!isCurrentTable(gen, targetId, tEpoch)) return;
+        setDefaultDie(s.defaultDie);
+        setDieDraft(String(s.defaultDie));
+        setDiceExpr(`1d${s.defaultDie}`);
+      })
+      .catch(() => {});
+  }, [isCustomTroupe, displayedTable?.id, displayedTable?.access.viewer, isCurrentTable]);
 
   // Load user's own sheets of the seated kind when joining a recruiting table.
   useEffect(() => {
@@ -610,12 +651,75 @@ export function TableRoom() {
     }
   }
 
+  async function handleSaveDefaultDie(e: FormEvent) {
+    e.preventDefault();
+    const targetId = displayedTable?.id;
+    if (!targetId || savingDie) return;
+    const n = Number(dieDraft.trim());
+    if (!Number.isInteger(n) || n < 1 || n > 1000) {
+      setActionError("默认骰面必须是 1 到 1000 之间的整数。");
+      return;
+    }
+    setSavingDie(true);
+    setActionError("");
+    try {
+      const saved = await saveTableSettings(targetId, { defaultDie: n });
+      setDefaultDie(saved.defaultDie);
+      setDieDraft(String(saved.defaultDie));
+      setDiceExpr(`1d${saved.defaultDie}`);
+      setEditingDie(false);
+    } catch (err) {
+      setActionError((err as Error).message);
+    } finally {
+      setSavingDie(false);
+    }
+  }
+
   async function handleSendChat(e: FormEvent) {
     e.preventDefault();
     const targetId = displayedTable?.id;
     if (!targetId || sendingChat) return;
     const text = chatText.trim();
     if (!text) return;
+
+    const gen = sessionGeneration();
+    const tEpoch = epochsRef.current.table;
+    const hEpoch = epochsRef.current.history;
+
+    // Intercept Dice! slash commands (`/r`, `/ra`, `/rh`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`)
+    if (isCustomTroupe && (text.startsWith("/") || text.startsWith("／"))) {
+      setSendingChat(true);
+      setActionError("");
+      try {
+        const res = await runTableCommand(targetId, text);
+        if (!isCurrentTable(gen, targetId, tEpoch)) return;
+        setChatText("");
+        if (typeof res.defaultDie === "number") {
+          setDefaultDie(res.defaultDie);
+          setDieDraft(String(res.defaultDie));
+        }
+        if (res.reply) {
+          setCmdReply(res.reply);
+        } else {
+          setCmdReply("");
+        }
+        if (res.sheetUpdated) {
+          setSheetRefreshNonce((n) => n + 1);
+        }
+        if (res.rolls?.length && isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+          setRolls((prev) => mergeDiceRollsNewestFirst(prev, res.rolls!));
+        }
+        await loadLatestMessages({ targetId, gen, tEpoch, hEpoch });
+      } catch (err) {
+        if (isCurrentTable(gen, targetId, tEpoch)) {
+          setActionError((err as Error).message);
+        }
+      } finally {
+        if (isCurrentTable(gen, targetId, tEpoch)) setSendingChat(false);
+      }
+      return;
+    }
+
     if (
       !chatOpRef.current ||
       chatOpRef.current.tableId !== targetId ||
@@ -624,9 +728,6 @@ export function TableRoom() {
       chatOpRef.current = { tableId: targetId, text, id: createOperationId() };
     }
     const opId = chatOpRef.current.id;
-    const gen = sessionGeneration();
-    const tEpoch = epochsRef.current.table;
-    const hEpoch = epochsRef.current.history;
     setSendingChat(true);
     setActionError("");
     try {
@@ -746,6 +847,54 @@ export function TableRoom() {
             {table.access.host && <span className="p-badge accent">本桌主持人</span>}
             {table.access.member && <span className="p-badge ok">已入座玩家</span>}
             {isObserver && <span className="p-badge">旁观只读</span>}
+            {isCustomTroupe &&
+              table.access.viewer &&
+              (editingDie && table.access.host && table.status !== "ended" ? (
+                <form className="px-die-inline-form" onSubmit={handleSaveDefaultDie}>
+                  <span>D</span>
+                  <input
+                    type="number"
+                    className="p-input"
+                    min={1}
+                    max={1000}
+                    step={1}
+                    value={dieDraft}
+                    onChange={(e) => setDieDraft(e.target.value)}
+                    aria-label="默认骰面"
+                  />
+                  <button type="submit" className="p-btn primary small" disabled={savingDie}>
+                    保存
+                  </button>
+                  <button
+                    type="button"
+                    className="p-btn small"
+                    onClick={() => {
+                      setDieDraft(String(defaultDie));
+                      setEditingDie(false);
+                    }}
+                  >
+                    取消
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  className="p-badge px-die-pill"
+                  title={
+                    table.access.host && table.status !== "ended"
+                      ? "点击修改本桌默认骰面（1–1000），亦可在聊天框使用 /set"
+                      : "本桌默认骰面"
+                  }
+                  disabled={!table.access.host || table.status === "ended"}
+                  onClick={() => {
+                    setDieDraft(String(defaultDie));
+                    setEditingDie(true);
+                  }}
+                >
+                  <Dices size={11} />
+                  默认骰 D{defaultDie}
+                </button>
+              ))}
           </div>
           {table.summary && <p style={{ marginTop: 4 }}>{table.summary}</p>}
         </div>
@@ -881,7 +1030,10 @@ export function TableRoom() {
         </section>
       )}
 
-      <div className="p-table-layout">
+      <div
+        className="p-table-layout"
+        style={tab === "template" ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}
+      >
         <div>
           {!table.access.viewer ? (
             <div className="p-empty">
@@ -911,7 +1063,7 @@ export function TableRoom() {
                   <Dices size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
                   掷骰记录 ({rolls.length})
                 </button>
-                {supportsSheets && (
+                {(isCustomTroupe || supportsSheets) && (
                   <button
                     type="button"
                     role="tab"
@@ -923,7 +1075,19 @@ export function TableRoom() {
                       size={14}
                       style={{ verticalAlign: "middle", marginRight: 5 }}
                     />
-                    桌上角色卡 ({tableSheets.length})
+                    {isCustomTroupe ? "桌上角色卡" : `桌上角色卡 (${tableSheets.length})`}
+                  </button>
+                )}
+                {isCustomTroupe && table.access.host && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "template"}
+                    className={`p-tab ${tab === "template" ? "active" : ""}`}
+                    onClick={() => setTab("template")}
+                  >
+                    <Puzzle size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                    本桌卡面样板
                   </button>
                 )}
               </div>
@@ -969,14 +1133,69 @@ export function TableRoom() {
                       })
                     )}
                   </div>
+                  {isCustomTroupe && cmdReply && (
+                    <div className="px-cmd-reply">
+                      <pre>{cmdReply}</pre>
+                      <button
+                        type="button"
+                        className="px-mini-btn"
+                        aria-label="关闭指令提示"
+                        onClick={() => setCmdReply("")}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )}
+                  {isCustomTroupe && cmdHelpOpen && canPost && (
+                    <div className="px-cmd-help-bar">
+                      <span className="px-cmd-help-title">
+                        快捷指令（点击填入，支持溯洄骰 / 格式）：
+                      </span>
+                      {[
+                        { label: `/r (D${defaultDie})`, cmd: "/r" },
+                        { label: "/r 2d6+3", cmd: "/r 2d6+3" },
+                        { label: "/r 3d6k2", cmd: "/r 3d6k2" },
+                        { label: "/ra 60", cmd: "/ra 60" },
+                        { label: "/rh 暗骰", cmd: `/rh 1d${defaultDie}` },
+                        { label: "/rb 奖励判定", cmd: "/rb 60" },
+                        { label: "/rp 惩罚判定", cmd: "/rp 60" },
+                        { label: "/sc 理智", cmd: "/sc 0/1d6" },
+                        { label: "/st 属性", cmd: "/st show" },
+                        { label: "/help 全部", cmd: "/help" },
+                      ].map((item) => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          className="px-mini-btn"
+                          onClick={() => setChatText(item.cmd)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {canPost ? (
                     <form className="p-chat-compose" onSubmit={handleSendChat}>
+                      {isCustomTroupe && (
+                        <button
+                          type="button"
+                          className={`p-btn small ${cmdHelpOpen ? "primary" : ""}`}
+                          title="展开/收起溯洄骰 / 指令快捷栏"
+                          onClick={() => setCmdHelpOpen((v) => !v)}
+                        >
+                          <Terminal size={14} />/ 指令
+                        </button>
+                      )}
                       <input
                         className="p-input"
                         value={chatText}
                         onChange={(e) => setChatText(e.target.value)}
                         maxLength={2000}
-                        placeholder="输入消息…"
+                        placeholder={
+                          isCustomTroupe
+                            ? `输入消息，或使用 /r、/ra、/rh、/rb、/rp、/sc、/st、/set、/help（默认 D${defaultDie}）…`
+                            : "输入消息…"
+                        }
                         disabled={sendingChat}
                       />
                       <button
@@ -1073,7 +1292,25 @@ export function TableRoom() {
                 </div>
               )}
 
-              {supportsSheets && module?.sheets && (
+              {isCustomTroupe && (tab === "sheets" || tab === "template") && (
+                <TableCustomSheetsPanel
+                  table={table}
+                  mode={tab === "template" ? "template" : "sheets"}
+                  defaultDie={defaultDie}
+                  refreshNonce={sheetRefreshNonce}
+                  onSwitchToTemplateTab={() => setTab("template")}
+                  onRollResult={(roll) => {
+                    setRolls((prev) => mergeDiceRollsNewestFirst(prev, [roll]));
+                    void loadLatestMessages({
+                      targetId: table.id,
+                      tEpoch: epochsRef.current.table,
+                      hEpoch: epochsRef.current.history,
+                    });
+                  }}
+                />
+              )}
+
+              {!isCustomTroupe && supportsSheets && module?.sheets && (
                 <div
                   style={{
                     display: tab === "sheets" ? "flex" : "none",
@@ -1231,71 +1468,73 @@ export function TableRoom() {
           )}
         </div>
 
-        <aside style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <section className="p-card">
-            <div className="p-card-head">
-              <h3>参与成员</h3>
-            </div>
-            <div>
-              <small style={{ color: "var(--p-subtle)", display: "block", marginBottom: 4 }}>
-                主持人
-              </small>
-              <div className="p-chips" style={{ marginBottom: 12 }}>
-                {table.hosts.map((h) => (
-                  <span key={h.id} className="p-badge accent">
-                    {h.displayName}
-                  </span>
-                ))}
+        {tab !== "template" && (
+          <aside style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <section className="p-card">
+              <div className="p-card-head">
+                <h3>参与成员</h3>
               </div>
-              <small style={{ color: "var(--p-subtle)", display: "block", marginBottom: 4 }}>
-                玩家（{table.players.length}）
-              </small>
-              {table.players.length ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  {table.players.map((p) => (
-                    <div
-                      key={p.id}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        fontSize: 14,
-                      }}
-                    >
-                      <span>{p.displayName}</span>
-                      {p.sheetId && table.status !== "ended" && table.access.viewer && (
-                        <Link
-                          className="p-btn ghost small"
-                          to={`/workspace/sheets/${encodeURIComponent(p.sheetId)}?tableId=${encodeURIComponent(table.id)}`}
-                        >
-                          查看卡
-                        </Link>
-                      )}
-                    </div>
+              <div>
+                <small style={{ color: "var(--p-subtle)", display: "block", marginBottom: 4 }}>
+                  主持人
+                </small>
+                <div className="p-chips" style={{ marginBottom: 12 }}>
+                  {table.hosts.map((h) => (
+                    <span key={h.id} className="p-badge accent">
+                      {h.displayName}
+                    </span>
                   ))}
                 </div>
-              ) : (
-                <small style={{ color: "var(--p-subtle)" }}>暂无玩家入座</small>
-              )}
-            </div>
-          </section>
-
-          <section className="p-card">
-            <div className="p-card-head">
-              <h3>桌信息</h3>
-            </div>
-            <div style={{ fontSize: 13, color: "var(--p-muted)", display: "grid", gap: 4 }}>
-              <div>模块：{module?.name ?? table.module}</div>
-              <div>创建时间：{dateTime(table.createdAt)}</div>
-              {table.startedAt && <div>开始时间：{dateTime(table.startedAt)}</div>}
-              {table.endedAt && <div>结束时间：{dateTime(table.endedAt)}</div>}
-              <div>
-                秘密权限：{table.access.secrets ? "可见" : "不可见"}
-                {table.access.played && !table.access.member ? "（曾参与本桌）" : ""}
+                <small style={{ color: "var(--p-subtle)", display: "block", marginBottom: 4 }}>
+                  玩家（{table.players.length}）
+                </small>
+                {table.players.length ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {table.players.map((p) => (
+                      <div
+                        key={p.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          fontSize: 14,
+                        }}
+                      >
+                        <span>{p.displayName}</span>
+                        {p.sheetId && table.status !== "ended" && table.access.viewer && (
+                          <Link
+                            className="p-btn ghost small"
+                            to={`/workspace/sheets/${encodeURIComponent(p.sheetId)}?tableId=${encodeURIComponent(table.id)}`}
+                          >
+                            查看卡
+                          </Link>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <small style={{ color: "var(--p-subtle)" }}>暂无玩家入座</small>
+                )}
               </div>
-            </div>
-          </section>
-        </aside>
+            </section>
+
+            <section className="p-card">
+              <div className="p-card-head">
+                <h3>桌信息</h3>
+              </div>
+              <div style={{ fontSize: 13, color: "var(--p-muted)", display: "grid", gap: 4 }}>
+                <div>模块：{module?.name ?? table.module}</div>
+                <div>创建时间：{dateTime(table.createdAt)}</div>
+                {table.startedAt && <div>开始时间：{dateTime(table.startedAt)}</div>}
+                {table.endedAt && <div>结束时间：{dateTime(table.endedAt)}</div>}
+                <div>
+                  秘密权限：{table.access.secrets ? "可见" : "不可见"}
+                  {table.access.played && !table.access.member ? "（曾参与本桌）" : ""}
+                </div>
+              </div>
+            </section>
+          </aside>
+        )}
       </div>
     </div>
   );

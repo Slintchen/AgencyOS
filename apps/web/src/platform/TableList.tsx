@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, FileSpreadsheet, Lock, Plus, RefreshCw, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  Puzzle,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { dateTime, isCurrentSession, sessionGeneration } from "../api";
 import { useAuth } from "../Auth";
 import { hasSupportedSheets } from "../module-ui/registry";
@@ -9,6 +18,7 @@ import { createOperationId, createTable, listTables } from "./api";
 import { genericTableStatusLabels } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableListRealtime } from "./realtime";
+import { saveTableSettings } from "./troupe/api";
 import type { GenericTable, GenericTableStatus } from "./types";
 
 export function TableList() {
@@ -28,6 +38,7 @@ export function TableList() {
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [password, setPassword] = useState("");
+  const [defaultDie, setDefaultDie] = useState("100");
   const [createError, setCreateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const opRef = useRef<{ key: string; id: string } | null>(null);
@@ -115,7 +126,21 @@ export function TableList() {
       setCreateError("私人房间密码至少需要 4 个字符。");
       return;
     }
-    const key = JSON.stringify({ trimmedTitle, trimmedSummary, hasPw: !!password, password });
+    const parsedDie = Number(defaultDie.trim());
+    if (
+      moduleId === "dice-chat" &&
+      (!Number.isInteger(parsedDie) || parsedDie < 1 || parsedDie > 1000)
+    ) {
+      setCreateError("默认骰面必须是 1 到 1000 之间的整数。");
+      return;
+    }
+    const key = JSON.stringify({
+      trimmedTitle,
+      trimmedSummary,
+      hasPw: !!password,
+      password,
+      defaultDie: moduleId === "dice-chat" ? parsedDie : undefined,
+    });
     if (!opRef.current || opRef.current.key !== key) {
       opRef.current = { key, id: createOperationId() };
     }
@@ -129,10 +154,14 @@ export function TableList() {
         password: password || undefined,
         operationId: opRef.current.id,
       });
+      if (moduleId === "dice-chat") {
+        await saveTableSettings(created.id, { defaultDie: parsedDie }).catch(() => {});
+      }
       opRef.current = null;
       setTitle("");
       setSummary("");
       setPassword("");
+      setDefaultDie("100");
       setCreating(false);
       void refreshMe();
       navigate(`/workspace/tables/${encodeURIComponent(created.id)}`);
@@ -147,12 +176,6 @@ export function TableList() {
     <div>
       <div className="p-head">
         <div>
-          <div style={{ marginBottom: 6 }}>
-            <Link className="p-btn ghost small" to="/workspace" style={{ paddingLeft: 0 }}>
-              <ArrowLeft size={14} />
-              返回模块大厅
-            </Link>
-          </div>
           <h1>{module.name ?? moduleId} · 通用桌</h1>
           <p>
             {module.tables.openHosting.enabled
@@ -161,15 +184,25 @@ export function TableList() {
           </p>
         </div>
         <div className="p-actions">
-          {supportsSheets && (
-            <Link
-              className="p-btn"
-              to={`/workspace/modules/${encodeURIComponent(moduleId)}/sheets`}
-            >
-              <FileSpreadsheet size={15} />
-              我的角色卡
-            </Link>
-          )}
+          {moduleId === "dice-chat"
+            ? canLaunch && (
+                <Link
+                  className="p-btn"
+                  to={`/workspace/modules/${encodeURIComponent(moduleId)}/templates`}
+                >
+                  <Puzzle size={15} />
+                  角色卡样板
+                </Link>
+              )
+            : supportsSheets && (
+                <Link
+                  className="p-btn"
+                  to={`/workspace/modules/${encodeURIComponent(moduleId)}/sheets`}
+                >
+                  <FileSpreadsheet size={15} />
+                  我的角色卡
+                </Link>
+              )}
           <button type="button" className="p-btn" disabled={loading} onClick={() => void load()}>
             <RefreshCw size={15} />
             刷新
@@ -312,6 +345,38 @@ export function TableList() {
                   placeholder="说明招募信息或跑团安排"
                 />
               </div>
+              {moduleId === "dice-chat" && (
+                <div className="p-field">
+                  <label htmlFor="new-table-default-die">默认骰面（1–1000）</label>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+                    {[100, 20, 12, 10, 6].map((sides) => (
+                      <button
+                        key={sides}
+                        type="button"
+                        className={`px-width-pill ${Number(defaultDie) === sides ? "active" : ""}`}
+                        onClick={() => setDefaultDie(String(sides))}
+                      >
+                        D{sides}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    id="new-table-default-die"
+                    type="number"
+                    className="p-input"
+                    min={1}
+                    max={1000}
+                    step={1}
+                    required
+                    value={defaultDie}
+                    onChange={(e) => setDefaultDie(e.target.value)}
+                    placeholder="1–1000，默认 100"
+                  />
+                  <small>
+                    用于本桌的 /r、/ra 判定及角色卡 ra 快捷骰点（开桌后主持人仍可用 /set 修改）
+                  </small>
+                </div>
+              )}
               <div className="p-field">
                 <label htmlFor="new-table-password">加入密码（选填，4–64 位，不保存本地）</label>
                 <input
