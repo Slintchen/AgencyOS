@@ -351,20 +351,24 @@ export function TableRoom() {
   }, [applyTableState, isCurrentTable]);
 
   const refreshAll = useCallback(
-    async (forceReplace = false) => {
+    async (forceReplace = false, opts?: { manual?: boolean }) => {
+      if (opts?.manual) setActionError("");
       const res = await loadTable();
       if (!res || !res.table.access.viewer) return;
       const replace = forceReplace || res.narrowed;
       const targetId = res.table.id;
       const tEpoch = epochsRef.current.table;
       const hEpoch = epochsRef.current.history;
-      await Promise.all([
+      const [, , sheetsRes] = await Promise.all([
         loadLatestMessages({ replace, targetId, tEpoch, hEpoch }),
         loadRolls({ replace, targetId, tEpoch, hEpoch }),
         res.table.status !== "ended"
           ? loadSeatedSheets({ targetId, tEpoch, hEpoch })
-          : Promise.resolve(),
+          : Promise.resolve(null),
       ]);
+      if (opts?.manual && sheetsRes && sheetsRes.status === "error") {
+        setActionError(`刷新桌上角色卡失败：${sheetsRes.message}`);
+      }
     },
     [loadTable, loadLatestMessages, loadRolls, loadSeatedSheets],
   );
@@ -747,7 +751,11 @@ export function TableRoom() {
         </div>
 
         <div className="p-actions">
-          <button type="button" className="p-btn small" onClick={() => void refreshAll()}>
+          <button
+            type="button"
+            className="p-btn small"
+            onClick={() => void refreshAll(false, { manual: true })}
+          >
             <RefreshCw size={14} />
             刷新
           </button>

@@ -23,6 +23,7 @@ export function SheetPage() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshError, setRefreshError] = useState("");
   const activeSheetIdRef = useRef<string | undefined>(sheetId);
   // Shared synchronous response-order, permission-authority & access-revocation state:
   // tracks the latest accepted permissions/visibility independently from content version and
@@ -44,6 +45,7 @@ export function SheetPage() {
       expectedId?: string;
       expectedAccessEpoch?: number;
       expectedGen?: number;
+      fromRenderer?: boolean;
     }): Promise<SheetRefreshOutcome> => {
       const targetId = opts?.expectedId ?? activeSheetIdRef.current;
       if (!targetId) return { status: "revoked" };
@@ -60,6 +62,7 @@ export function SheetPage() {
         return { status: "revoked" };
       }
       const seq = ++reqStateRef.current.seq;
+      if (!opts?.fromRenderer) setRefreshError("");
       try {
         const next = await getSheet(targetId);
         if (!isCurrentSession(gen) || activeSheetIdRef.current !== targetId) {
@@ -73,6 +76,7 @@ export function SheetPage() {
         reqStateRef.current.active = true;
         setSheet(merged.sheet);
         setError("");
+        setRefreshError("");
         return { status: "ok", sheet: merged.sheet };
       } catch (e) {
         if (!isCurrentSession(gen) || activeSheetIdRef.current !== targetId) {
@@ -91,7 +95,11 @@ export function SheetPage() {
             authoritySeq: reqStateRef.current.authority.authoritySeq + 1,
           };
           setSheet(null);
+          setRefreshError("");
           return { status: "revoked" };
+        }
+        if (!opts?.fromRenderer) {
+          setRefreshError(message);
         }
         return { status: "error", message };
       } finally {
@@ -120,6 +128,7 @@ export function SheetPage() {
     setLoading(true);
     setSheet(null);
     setError("");
+    setRefreshError("");
     void load();
     return () => {
       reqState.seq++;
@@ -211,6 +220,12 @@ export function SheetPage() {
         </div>
       </div>
 
+      {refreshError && (
+        <div className="p-alert error" role="alert" style={{ marginBottom: 16 }}>
+          刷新角色卡失败：{refreshError}
+        </div>
+      )}
+
       {(() => {
         const boundSheetId = sheet.id;
         const boundAccessEpoch = reqStateRef.current.accessEpoch;
@@ -226,6 +241,7 @@ export function SheetPage() {
                 expectedId: boundSheetId,
                 expectedAccessEpoch: boundAccessEpoch,
                 expectedGen: boundGen,
+                fromRenderer: true,
               })
             }
             onSheetUpdated={(next, meta) => {

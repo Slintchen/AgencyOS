@@ -672,12 +672,18 @@ export function SheetRenderer({
         params,
       });
       if (!isCurrentSession(gen)) return;
-      // Forward result & refresh to host even if the renderer temporarily unmounted (e.g. tab switch);
-      // host callbacks enforce their own table/history/sheet guards.
+      // Forward result & show completion immediately upon server success so a later or superseded
+      // sheet refresh failure can never erase confirmation that the action already ran.
+      const doneNotice = {
+        kind: "ok" as const,
+        text: `「${tableTitle}」动作「${actionLabel}」已执行完成。`,
+      };
       onActionResult?.(result);
+      setSheetActionNotice(targetSheetId, doneNotice, gen);
       if (isStillActive(gen, targetSheetId)) {
         setPendingAction(null);
         setLastResult(result);
+        setStatusMsg(doneNotice);
       }
       const refreshStartSeq = lifecycleRef.current.snapshotSeq;
       const refreshed = await fetchOrderedLatest(targetSheetId);
@@ -693,12 +699,6 @@ export function SheetRenderer({
               ).sheet;
           applyPostActionSheet(nextSheet, actionStartEditSeq);
           if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
-          if (result.rolls.length === 0 && result.messages.length === 0) {
-            setStatusMsg({
-              kind: "ok",
-              text: `「${tableTitle}」动作「${actionLabel}」已执行完成。`,
-            });
-          }
         }
       } else {
         const refreshWarn = formatActionPostRefreshWarning(tableTitle, actionLabel, refreshed);

@@ -535,7 +535,7 @@ export function resolveLateSaveResponse(
   return { sheet: saved, needsRefetch: false };
 }
 
-export type SheetActionNotice = { kind: "warn" | "error"; text: string };
+export type SheetActionNotice = { kind: "ok" | "warn" | "error"; text: string };
 
 const inFlightSheetActions = new Map<string, { actionId: string; sessionGen: number }>();
 const sheetActionNotices = new Map<string, { notice: SheetActionNotice; sessionGen: number }>();
