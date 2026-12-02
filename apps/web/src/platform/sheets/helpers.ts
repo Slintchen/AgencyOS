@@ -535,7 +535,10 @@ export function resolveLateSaveResponse(
   return { sheet: saved, needsRefetch: false };
 }
 
+export type SheetActionNotice = { kind: "warn" | "error"; text: string };
+
 const inFlightSheetActions = new Map<string, { actionId: string; sessionGen: number }>();
+const sheetActionNotices = new Map<string, { notice: SheetActionNotice; sessionGen: number }>();
 const sheetActionLockListeners = new Map<string, Set<() => void>>();
 
 function notifySheetActionLock(sheetId: string) {
@@ -551,6 +554,32 @@ export function getInFlightSheetAction(sheetId: string, sessionGen: number): str
   return entry.actionId;
 }
 
+/** Returns any persisted action outcome notice (e.g. uncertain 500 warning) for `sheetId`. */
+export function getSheetActionNotice(
+  sheetId: string,
+  sessionGen: number,
+): SheetActionNotice | null {
+  const entry = sheetActionNotices.get(sheetId);
+  if (!entry || entry.sessionGen !== sessionGen) return null;
+  return entry.notice;
+}
+
+/** Sets or clears the persisted action outcome notice for `sheetId` and notifies subscribers. */
+export function setSheetActionNotice(
+  sheetId: string,
+  notice: SheetActionNotice | null,
+  sessionGen: number,
+): void {
+  if (notice === null) {
+    const existing = sheetActionNotices.get(sheetId);
+    if (!existing || existing.sessionGen !== sessionGen) return;
+    sheetActionNotices.delete(sheetId);
+  } else {
+    sheetActionNotices.set(sheetId, { notice, sessionGen });
+  }
+  notifySheetActionLock(sheetId);
+}
+
 /**
  * Acquires the per-sheet, per-session action lock atomically so unmounting/remounting
  * `SheetRenderer` (e.g. switching table tabs or seated sheets) cannot issue duplicate
@@ -564,6 +593,10 @@ export function tryBeginSheetAction(
   const existing = inFlightSheetActions.get(sheetId);
   if (existing && existing.sessionGen === sessionGen) return false;
   inFlightSheetActions.set(sheetId, { actionId, sessionGen });
+  const existingNotice = sheetActionNotices.get(sheetId);
+  if (existingNotice && existingNotice.sessionGen === sessionGen) {
+    sheetActionNotices.delete(sheetId);
+  }
   notifySheetActionLock(sheetId);
   return true;
 }

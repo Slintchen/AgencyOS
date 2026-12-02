@@ -13,12 +13,14 @@ import {
   endSheetAction,
   formatValuePreview,
   getInFlightSheetAction,
+  getSheetActionNotice,
   isSheetActionAvailable,
   kindFields,
   pickLabel,
   reconcileIncomingSheet,
   reconcileSavedSheetWithDraft,
   resolveLateSaveResponse,
+  setSheetActionNotice,
   subscribeSheetActionLock,
   tryBeginSheetAction,
   type SheetRefreshOutcome,
@@ -69,7 +71,7 @@ export function SheetRenderer({
   const [statusMsg, setStatusMsg] = useState<{
     kind: "ok" | "error" | "warn";
     text: string;
-  } | null>(null);
+  } | null>(() => getSheetActionNotice(sheet.id, sessionGeneration()));
   // Version conflict state: preserves local draft while showing latest server version.
   const [conflictSheet, setConflictSheet] = useState<Sheet | null>(null);
 
@@ -81,7 +83,7 @@ export function SheetRenderer({
   const runningActionRef = useRef(false);
   const pendingActionRef = useRef(false);
   const modalRef = useRef<HTMLElement | null>(null);
-  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const pendingFocusReturnRef = useRef<HTMLElement | null>(null);
   // Tracks ONLY explicit user edits from form `onChange` handlers (never programmatic syncs),
   // so whitespace trimming or confirmation refetches never misclassify synced text as new drafts.
   const userEditRef = useRef<{
@@ -123,24 +125,33 @@ export function SheetRenderer({
   runningActionRef.current = !!runningAction;
   const [lastResult, setLastResult] = useState<SheetActionResult | null>(null);
 
-  // Sync action execution lock from the session-scoped registry so switching tabs, switching
-  // seated sheets, or navigating away & back never clears an in-flight action lock.
+  // Sync action execution lock & persisted outcome notices from the session-scoped registry so
+  // switching tabs, switching seated sheets, or navigating away & back preserves both the lock
+  // and any uncertain-outcome / error warning.
   useEffect(() => {
     const sheetId = baseSheet.id;
     const syncLock = () => {
-      const active = getInFlightSheetAction(sheetId, sessionGeneration());
+      const gen = sessionGeneration();
+      const active = getInFlightSheetAction(sheetId, gen);
       runningActionRef.current = !!active;
       setRunningAction(active);
+      const notice = getSheetActionNotice(sheetId, gen);
+      if (notice) {
+        setStatusMsg(notice);
+      }
     };
     syncLock();
     return subscribeSheetActionLock(sheetId, syncLock);
   }, [baseSheet.id]);
 
-  // Trap keyboard focus inside the action-parameter modal while it is open and restore on close.
+  const busy = saving || !!runningAction;
+  const fieldsLocked = busy || !!pendingAction;
+
+  // Trap keyboard focus inside the action-parameter modal while it is open.
   const hasPendingAction = !!pendingAction;
   useEffect(() => {
     if (!hasPendingAction) return;
-    previouslyFocusedRef.current =
+    pendingFocusReturnRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const modal = modalRef.current;
     const focusFirst = () => {
@@ -160,13 +171,24 @@ export function SheetRenderer({
     document.addEventListener("focusin", onFocusIn);
     return () => {
       document.removeEventListener("focusin", onFocusIn);
-      const prev = previouslyFocusedRef.current;
-      previouslyFocusedRef.current = null;
-      if (prev && prev.isConnected) {
-        prev.focus();
-      }
     };
   }, [hasPendingAction]);
+
+  // Restore keyboard focus to the triggering control once both the modal AND any post-action
+  // refresh lock have cleared — unless the user already focused another interactive control.
+  useEffect(() => {
+    if (fieldsLocked) return;
+    const target = pendingFocusReturnRef.current;
+    if (!target) return;
+    pendingFocusReturnRef.current = null;
+    const active = document.activeElement;
+    const focusUnassigned =
+      !active || active === document.body || active === document.documentElement;
+    const targetDisabled = "disabled" in target && Boolean((target as HTMLButtonElement).disabled);
+    if (focusUnassigned && target.isConnected && !targetDisabled && !target.closest("[inert]")) {
+      target.focus();
+    }
+  }, [fieldsLocked]);
 
   const kind = useMemo(
     () => template.kinds.find((k) => k.id === baseSheet.kind) ?? null,
@@ -214,10 +236,11 @@ export function SheetRenderer({
       setConflictSheet(null);
       if (currentBase.id !== decision.base.id) {
         savingRef.current = false;
+        pendingFocusReturnRef.current = null;
         userEditRef.current.nameSeq = 0;
         userEditRef.current.fieldSeq.clear();
         setSaving(false);
-        setStatusMsg(null);
+        setStatusMsg(getSheetActionNotice(decision.base.id, sessionGeneration()));
         setLastResult(null);
         setPendingAction(null);
       }
@@ -299,8 +322,6 @@ export function SheetRenderer({
     return <div className="p-alert error">模板中未找到角色卡种类 `{baseSheet.kind}`。</div>;
   }
 
-  const busy = saving || !!runningAction;
-  const fieldsLocked = busy || !!pendingAction;
   const editableSet = new Set(baseSheet.editable);
   const activeTableEntry = baseSheet.tables.find((t) => t.id === activeTableId) ?? null;
   const allowedActionIds = new Set(activeTableEntry?.actions ?? []);
@@ -441,6 +462,7 @@ export function SheetRenderer({
     savingRef.current = true;
     setSaving(true);
     setFieldErrors({});
+    setSheetActionNotice(targetSheet.id, null, gen);
     setStatusMsg(null);
     try {
       const payload = {
@@ -569,6 +591,7 @@ export function SheetRenderer({
     } else {
       adoptServerSheet(baseSheet);
     }
+    setSheetActionNotice(baseSheetRef.current.id, null, sessionGeneration());
     setStatusMsg(null);
   }
 
@@ -682,14 +705,20 @@ export function SheetRenderer({
           if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
         }
         onUncertainAction?.();
+        const uncertainNotice = {
+          kind: "warn" as const,
+          text: `${(err as Error).message} 动作结果待核对：已重新拉取卡面与记录，请核对后再决定是否操作（系统不会自动重试）。`,
+        };
+        setSheetActionNotice(targetSheetId, uncertainNotice, gen);
         if (isStillActive(gen, targetSheetId)) {
-          setStatusMsg({
-            kind: "warn",
-            text: `${(err as Error).message} 动作结果待核对：已重新拉取卡面与记录，请核对后再决定是否操作（系统不会自动重试）。`,
-          });
+          setStatusMsg(uncertainNotice);
         }
-      } else if (isStillActive(gen, targetSheetId)) {
-        setStatusMsg({ kind: "error", text: (err as Error).message });
+      } else {
+        const errNotice = { kind: "error" as const, text: (err as Error).message };
+        setSheetActionNotice(targetSheetId, errNotice, gen);
+        if (isStillActive(gen, targetSheetId)) {
+          setStatusMsg(errNotice);
+        }
       }
     } finally {
       endSheetAction(targetSheetId, gen);
@@ -943,6 +972,7 @@ export function SheetRenderer({
                   if (isRequestBusy() || busy) return;
                   const committed = commitToHost(conflictSheet, { source: "adopt" });
                   if (!committed.accepted) return;
+                  setSheetActionNotice(baseSheetRef.current.id, null, sessionGeneration());
                   adoptServerSheet(committed.sheet, { kind: "ok", text: "已采用服务端最新版本。" });
                 }}
               >

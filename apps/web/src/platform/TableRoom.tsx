@@ -177,12 +177,21 @@ export function TableRoom() {
   }, []);
 
   const loadLatestMessages = useCallback(
-    async (opts?: { replace?: boolean; targetId?: string; tEpoch?: number; hEpoch?: number }) => {
+    async (opts?: {
+      replace?: boolean;
+      targetId?: string;
+      gen?: number;
+      tEpoch?: number;
+      hEpoch?: number;
+    }) => {
       const targetId = opts?.targetId ?? activeTableIdRef.current;
       if (!targetId) return;
-      const gen = sessionGeneration();
+      const gen = opts?.gen ?? sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
+      if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || !prevAccessRef.current?.viewer) {
+        return;
+      }
       try {
         const page = await listTableMessages(targetId, { limit: 50 });
         if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
@@ -206,12 +215,21 @@ export function TableRoom() {
   );
 
   const loadRolls = useCallback(
-    async (opts?: { replace?: boolean; targetId?: string; tEpoch?: number; hEpoch?: number }) => {
+    async (opts?: {
+      replace?: boolean;
+      targetId?: string;
+      gen?: number;
+      tEpoch?: number;
+      hEpoch?: number;
+    }) => {
       const targetId = opts?.targetId ?? activeTableIdRef.current;
       if (!targetId) return;
-      const gen = sessionGeneration();
+      const gen = opts?.gen ?? sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
+      if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || !prevAccessRef.current?.viewer) {
+        return;
+      }
       try {
         const page = await listTableRolls(targetId, { limit: 50 });
         if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
@@ -237,6 +255,7 @@ export function TableRoom() {
   const loadSeatedSheets = useCallback(
     async (opts?: {
       targetId?: string;
+      gen?: number;
       tEpoch?: number;
       hEpoch?: number;
     }): Promise<
@@ -247,9 +266,14 @@ export function TableRoom() {
     > => {
       const targetId = opts?.targetId ?? activeTableIdRef.current;
       if (!targetId) return { status: "revoked" };
-      const gen = sessionGeneration();
+      const gen = opts?.gen ?? sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
+      // Validate table, access scope, and session BEFORE bumping `sheetsReq` or issuing a request
+      // so a late callback from a previous table can never invalidate the current table's in-flight load.
+      if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || !prevAccessRef.current?.viewer) {
+        return { status: "revoked" };
+      }
       const seq = ++epochsRef.current.sheetsReq;
       try {
         const list = await listTableSheets(targetId);
@@ -1090,8 +1114,19 @@ export function TableRoom() {
                               sheetAuthoritiesRef.current.get(activeSheet.id)?.authoritySeq ?? 0
                             }
                             onRefreshSheet={async (): Promise<SheetRefreshOutcome> => {
+                              if (
+                                !isCurrentHistory(
+                                  boundGen,
+                                  boundTableId,
+                                  boundTableEpoch,
+                                  boundHistoryEpoch,
+                                )
+                              ) {
+                                return { status: "revoked" };
+                              }
                               const res = await loadSeatedSheets({
                                 targetId: boundTableId,
+                                gen: boundGen,
                                 tEpoch: boundTableEpoch,
                                 hEpoch: boundHistoryEpoch,
                               });
@@ -1148,21 +1183,33 @@ export function TableRoom() {
                               }
                             }}
                             onUncertainAction={() => {
-                              if (!isCurrentTable(boundGen, boundTableId, boundTableEpoch)) return;
+                              if (
+                                !isCurrentHistory(
+                                  boundGen,
+                                  boundTableId,
+                                  boundTableEpoch,
+                                  boundHistoryEpoch,
+                                )
+                              ) {
+                                return;
+                              }
                               void loadLatestMessages({
                                 targetId: boundTableId,
+                                gen: boundGen,
                                 tEpoch: boundTableEpoch,
-                                hEpoch: epochsRef.current.history,
+                                hEpoch: boundHistoryEpoch,
                               });
                               void loadRolls({
                                 targetId: boundTableId,
+                                gen: boundGen,
                                 tEpoch: boundTableEpoch,
-                                hEpoch: epochsRef.current.history,
+                                hEpoch: boundHistoryEpoch,
                               });
                               void loadSeatedSheets({
                                 targetId: boundTableId,
+                                gen: boundGen,
                                 tEpoch: boundTableEpoch,
-                                hEpoch: epochsRef.current.history,
+                                hEpoch: boundHistoryEpoch,
                               });
                             }}
                           />

@@ -39,55 +39,73 @@ export function SheetPage() {
     authority: { sheet: null, authoritySeq: 0 },
   });
 
-  const load = useCallback(async (): Promise<SheetRefreshOutcome> => {
-    const targetId = activeSheetIdRef.current;
-    if (!targetId) return { status: "revoked" };
-    const gen = sessionGeneration();
-    const seq = ++reqStateRef.current.seq;
-    try {
-      const next = await getSheet(targetId);
-      if (!isCurrentSession(gen) || activeSheetIdRef.current !== targetId) {
-        return { status: "revoked" };
-      }
-      if (seq !== reqStateRef.current.seq) {
-        return reqStateRef.current.active ? { status: "superseded" } : { status: "revoked" };
-      }
-      const merged = mergeAuthoritativeSheetRead(reqStateRef.current.authority, next);
-      reqStateRef.current.authority = merged.state;
-      reqStateRef.current.active = true;
-      setSheet(merged.sheet);
-      setError("");
-      return { status: "ok", sheet: merged.sheet };
-    } catch (e) {
-      if (!isCurrentSession(gen) || activeSheetIdRef.current !== targetId) {
-        return { status: "revoked" };
-      }
-      if (seq !== reqStateRef.current.seq) {
-        return reqStateRef.current.active ? { status: "superseded" } : { status: "revoked" };
-      }
-      const message = (e as Error).message;
-      setError(message);
-      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-        reqStateRef.current.active = false;
-        reqStateRef.current.accessEpoch++;
-        reqStateRef.current.authority = {
-          sheet: null,
-          authoritySeq: reqStateRef.current.authority.authoritySeq + 1,
-        };
-        setSheet(null);
-        return { status: "revoked" };
-      }
-      return { status: "error", message };
-    } finally {
+  const load = useCallback(
+    async (opts?: {
+      expectedId?: string;
+      expectedAccessEpoch?: number;
+      expectedGen?: number;
+    }): Promise<SheetRefreshOutcome> => {
+      const targetId = opts?.expectedId ?? activeSheetIdRef.current;
+      if (!targetId) return { status: "revoked" };
+      const gen = opts?.expectedGen ?? sessionGeneration();
+      // Validate sheet id, session, and access epoch BEFORE bumping `seq` or sending a request so
+      // a late callback from a previous sheet or revoked view cannot invalidate the active load.
       if (
-        isCurrentSession(gen) &&
-        activeSheetIdRef.current === targetId &&
-        seq === reqStateRef.current.seq
+        !isCurrentSession(gen) ||
+        activeSheetIdRef.current !== targetId ||
+        (opts?.expectedAccessEpoch !== undefined &&
+          (!reqStateRef.current.active ||
+            reqStateRef.current.accessEpoch !== opts.expectedAccessEpoch))
       ) {
-        setLoading(false);
+        return { status: "revoked" };
       }
-    }
-  }, []);
+      const seq = ++reqStateRef.current.seq;
+      try {
+        const next = await getSheet(targetId);
+        if (!isCurrentSession(gen) || activeSheetIdRef.current !== targetId) {
+          return { status: "revoked" };
+        }
+        if (seq !== reqStateRef.current.seq) {
+          return reqStateRef.current.active ? { status: "superseded" } : { status: "revoked" };
+        }
+        const merged = mergeAuthoritativeSheetRead(reqStateRef.current.authority, next);
+        reqStateRef.current.authority = merged.state;
+        reqStateRef.current.active = true;
+        setSheet(merged.sheet);
+        setError("");
+        return { status: "ok", sheet: merged.sheet };
+      } catch (e) {
+        if (!isCurrentSession(gen) || activeSheetIdRef.current !== targetId) {
+          return { status: "revoked" };
+        }
+        if (seq !== reqStateRef.current.seq) {
+          return reqStateRef.current.active ? { status: "superseded" } : { status: "revoked" };
+        }
+        const message = (e as Error).message;
+        setError(message);
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+          reqStateRef.current.active = false;
+          reqStateRef.current.accessEpoch++;
+          reqStateRef.current.authority = {
+            sheet: null,
+            authoritySeq: reqStateRef.current.authority.authoritySeq + 1,
+          };
+          setSheet(null);
+          return { status: "revoked" };
+        }
+        return { status: "error", message };
+      } finally {
+        if (
+          isCurrentSession(gen) &&
+          activeSheetIdRef.current === targetId &&
+          seq === reqStateRef.current.seq
+        ) {
+          setLoading(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const reqState = reqStateRef.current;
@@ -203,7 +221,13 @@ export function SheetPage() {
             template={module.sheets}
             fixedTableId={initialTableId}
             getAuthoritySeq={() => reqStateRef.current.authority.authoritySeq}
-            onRefreshSheet={load}
+            onRefreshSheet={() =>
+              load({
+                expectedId: boundSheetId,
+                expectedAccessEpoch: boundAccessEpoch,
+                expectedGen: boundGen,
+              })
+            }
             onSheetUpdated={(next, meta) => {
               if (
                 !isCurrentSession(boundGen) ||

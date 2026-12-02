@@ -34,6 +34,7 @@ import {
   defaultForField,
   endSheetAction,
   getInFlightSheetAction,
+  getSheetActionNotice,
   isSheetActionAvailable,
   mergeAuthoritativeSheetRead,
   mergeSheetSaveResponse,
@@ -41,6 +42,7 @@ import {
   reconcileIncomingSheet,
   reconcileSavedSheetWithDraft,
   resolveLateSaveResponse,
+  setSheetActionNotice,
   subscribeSheetActionLock,
   tryBeginSheetAction,
   validateFieldValue,
@@ -899,8 +901,23 @@ test("session-scoped sheet action lock persists across remounts and isolates ses
     endSheetAction("sheet-lock-1", 11);
     assert.equal(getInFlightSheetAction("sheet-lock-1", 11), null);
     assert.deepEqual(events, ["roll", null, null]);
+
+    // Persisted uncertain-action notice survives sheet unmount/remount, clears on next action,
+    // and stays isolated per session generation.
+    assert.equal(getSheetActionNotice("sheet-lock-1", 11), null);
+    setSheetActionNotice("sheet-lock-1", { kind: "warn", text: "动作结果待核对" }, 11);
+    assert.deepEqual(getSheetActionNotice("sheet-lock-1", 11), {
+      kind: "warn",
+      text: "动作结果待核对",
+    });
+    assert.equal(getSheetActionNotice("sheet-lock-1", 12), null);
+    assert.equal(tryBeginSheetAction("sheet-lock-1", "roll", 11), true);
+    assert.equal(getSheetActionNotice("sheet-lock-1", 11), null);
+    endSheetAction("sheet-lock-1", 11);
   } finally {
     unsub();
+    setSheetActionNotice("sheet-lock-1", null, 10);
+    setSheetActionNotice("sheet-lock-1", null, 11);
     endSheetAction("sheet-lock-1", 10);
     endSheetAction("sheet-lock-1", 11);
   }
