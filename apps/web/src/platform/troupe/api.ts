@@ -81,7 +81,12 @@ export const getTableSettings = (tableId: string) =>
 export const saveTableSettings = (tableId: string, body: { defaultDie: number }) =>
   put<TableDiceSettings>(`/dice-chat/tables/${encodeURIComponent(tableId)}/settings`, body);
 
-export const runTableCommand = (tableId: string, command: string) =>
+export const runTableCommand = (
+  tableId: string,
+  command: string,
+  visibility?: "table" | "hosts" | "private",
+) =>
   post<TableCommandResult>(`/dice-chat/tables/${encodeURIComponent(tableId)}/command`, {
     command,
+    ...(visibility ? { visibility } : {}),
   });

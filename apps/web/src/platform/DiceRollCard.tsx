@@ -7,6 +7,7 @@ import type { DiceRoll } from "./types";
  * visibility, and adjustments. Never judges rule success or failure.
  */
 export function DiceRollCard({ roll, actorLabel }: { roll: DiceRoll; actorLabel?: string | null }) {
+  const finalResult = [...roll.adjustments].reverse().find((a) => a.result !== null)?.result?.to;
   return (
     <div className="p-msg roll">
       <div className="p-msg-head">
@@ -35,7 +36,9 @@ export function DiceRollCard({ roll, actorLabel }: { roll: DiceRoll; actorLabel?
             修正 {roll.modifier > 0 ? `+${roll.modifier}` : roll.modifier}
           </span>
         )}
-        <span className="p-badge accent">总计 {roll.total}</span>
+        <span className="p-badge accent">
+          {finalResult !== undefined ? `最终 ${finalResult}` : `总计 ${roll.total}`}
+        </span>
       </div>
       {roll.adjustments.length > 0 && (
         <div style={{ marginTop: 8, fontSize: 12, color: "var(--p-muted)" }}>

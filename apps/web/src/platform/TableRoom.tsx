@@ -121,6 +121,7 @@ export function TableRoom() {
   const [editingDie, setEditingDie] = useState(false);
   const [dieDraft, setDieDraft] = useState("100");
   const [savingDie, setSavingDie] = useState(false);
+  const settingsSeqRef = useRef(0);
   const [cmdReply, setCmdReply] = useState<string>("");
   const [cmdHelpOpen, setCmdHelpOpen] = useState(false);
   const [sheetRefreshNonce, setSheetRefreshNonce] = useState(0);
@@ -428,6 +429,7 @@ export function TableRoom() {
     setEditingDie(false);
     setDieDraft("100");
     setSavingDie(false);
+    settingsSeqRef.current++;
     setCmdReply("");
     setCmdHelpOpen(false);
     void refreshAll(true);
@@ -441,15 +443,16 @@ export function TableRoom() {
     };
   }, [tableId, refreshAll]);
 
-  // Load per-table default die for custom troupe tables.
+  // Load per-table default die for custom troupe tables (ordered with save via settingsSeqRef).
   useEffect(() => {
     if (!isCustomTroupe || !displayedTable?.access.viewer) return;
     const targetId = displayedTable.id;
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
+    const seq = ++settingsSeqRef.current;
     void getTableSettings(targetId)
       .then((s) => {
-        if (!isCurrentTable(gen, targetId, tEpoch)) return;
+        if (!isCurrentTable(gen, targetId, tEpoch) || settingsSeqRef.current !== seq) return;
         setDefaultDie(s.defaultDie);
         setDieDraft(String(s.defaultDie));
         setDiceExpr(`1d${s.defaultDie}`);
@@ -664,21 +667,22 @@ export function TableRoom() {
     }
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
+    const seq = ++settingsSeqRef.current;
     setSavingDie(true);
     setActionError("");
     try {
       const saved = await saveTableSettings(targetId, { defaultDie: n });
-      if (!isCurrentTable(gen, targetId, tEpoch)) return;
+      if (!isCurrentTable(gen, targetId, tEpoch) || settingsSeqRef.current !== seq) return;
       setDefaultDie(saved.defaultDie);
       setDieDraft(String(saved.defaultDie));
       setDiceExpr(`1d${saved.defaultDie}`);
       setEditingDie(false);
     } catch (err) {
-      if (isCurrentTable(gen, targetId, tEpoch)) {
+      if (isCurrentTable(gen, targetId, tEpoch) && settingsSeqRef.current === seq) {
         setActionError((err as Error).message);
       }
     } finally {
-      if (isCurrentTable(gen, targetId, tEpoch)) {
+      if (isCurrentTable(gen, targetId, tEpoch) && settingsSeqRef.current === seq) {
         setSavingDie(false);
       }
     }
@@ -704,8 +708,10 @@ export function TableRoom() {
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
         setChatText("");
         if (typeof res.defaultDie === "number") {
+          settingsSeqRef.current++;
           setDefaultDie(res.defaultDie);
           setDieDraft(String(res.defaultDie));
+          setDiceExpr(`1d${res.defaultDie}`);
         }
         if (res.reply) {
           setCmdReply(res.reply);
@@ -768,6 +774,30 @@ export function TableRoom() {
     setRolling(true);
     setActionError("");
     try {
+      const hasD1Term = /(?:^|[+\-*/(\s])(?:\d*)d1(?![0-9])/i.test(expression);
+      if (isCustomTroupe && hasD1Term) {
+        const purposeText = dicePurpose.trim();
+        const cmd = `/r ${expression}${purposeText ? ` ${purposeText}` : ""}`;
+        const res = await runTableCommand(targetId, cmd, diceVis);
+        if (!isCurrentTable(gen, targetId, tEpoch)) return;
+        setDicePurpose("");
+        if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+          if (res.rolls?.length) {
+            setRolls((prev) => mergeDiceRollsNewestFirst(prev, res.rolls!));
+            if (diceVis !== "table") {
+              setMessages((prev) =>
+                mergeTableMessages(
+                  prev,
+                  res.rolls!.map((r) => rollAsTableMessage(targetId, r, user?.displayName ?? null)),
+                ),
+              );
+            }
+          }
+          if (res.reply) setCmdReply(res.reply);
+          void loadLatestMessages({ targetId, gen, tEpoch, hEpoch });
+        }
+        return;
+      }
       const rolled = await rollFreeDice({
         tableId: targetId,
         expression,

@@ -705,13 +705,40 @@ function visibleValuesFor(
   return out;
 }
 
-function referencesHostOnlyField(
-  referencedKeys: readonly string[],
+type FieldVisibility = "all" | "owner" | "hosts";
+
+function fieldVisRank(see: FieldVisibility | undefined): 0 | 1 | 2 {
+  if (see === "hosts") return 2;
+  if (see === "owner") return 1;
+  return 0;
+}
+
+function strictestFieldVisibility(
+  referencedKeys: Iterable<string>,
   widgets: readonly CustomWidget[],
-): boolean {
-  if (!referencedKeys.length) return false;
+): FieldVisibility {
   const byKey = new Map(widgets.map((w) => [w.key, w]));
-  return referencedKeys.some((k) => byKey.get(k)?.see === "hosts");
+  let maxRank: 0 | 1 | 2 = 0;
+  for (const k of referencedKeys) {
+    const r = fieldVisRank(byKey.get(k)?.see);
+    if (r > maxRank) maxRank = r;
+  }
+  return maxRank === 2 ? "hosts" : maxRank === 1 ? "owner" : "all";
+}
+
+function isSecretVisibility(see: FieldVisibility | undefined): boolean {
+  return fieldVisRank(see) > 0;
+}
+
+function extractNumericFieldVal(raw: unknown, defaultValue: unknown): number {
+  const v = raw !== undefined ? raw : defaultValue;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const cur = Number((v as { current?: unknown }).current);
+    if (Number.isFinite(cur)) return cur;
+  }
+  return 0;
 }
 
 function projectCustomSheet(
@@ -1005,19 +1032,61 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
 
         // Standard / Bonus / Penalty check
         if (bp && defaultDie === 100) {
-          const base = await rollAndRecord({
-            tableId,
-            actorId,
-            expression: "1d100",
-            purpose: `${actorName} 进行「${spec.label}」${bp.kind === "b" ? "奖励骰" : "惩罚骰"}判定${reasonTail}（目标 ${spec.target}）`,
-            visibility,
-          });
-          const calc = applyD100BonusPenalty(base.total, bp.kind, bp.count);
+          const batch = dice.batch();
+          let draft;
+          try {
+            draft = batch.roll({
+              tableId,
+              actorId,
+              expression: "1d100",
+              purpose: `${actorName} 进行「${spec.label}」${bp.kind === "b" ? "奖励骰" : "惩罚骰"}判定${reasonTail}（目标 ${spec.target}）`,
+              visibility,
+            });
+          } catch (err) {
+            throw new ApiError(400, "INVALID_DICE_EXPRESSION", (err as Error).message);
+          }
+          const calc = applyD100BonusPenalty(draft.total, bp.kind, bp.count);
           const outcome = judgeCheck(calc.finalRoll, spec.target, 100);
           const bpTag = bp.kind === "b" ? `奖励骰×${bp.count}` : `惩罚骰×${bp.count}`;
-          const line = `${actorName} 进行「${spec.label}」判定${reasonTail}（${bpTag}，候选 [${calc.candidates.join(" / ")}]）：D100 = ${calc.finalRoll} / ${spec.target} 【${outcome.tier}】`;
+          const adjPurpose = `${bpTag}，候选 [${calc.candidates.join(" / ")}]`;
+          draft.purpose = `${actorName} 进行「${spec.label}」判定${reasonTail}（${adjPurpose} → 最终 ${calc.finalRoll} / ${spec.target}）`;
+          await dice.record(batch.drafts);
+          const adjFaces = [{ term: 0, index: 0, from: draft.total, to: calc.finalRoll }];
+          const adjResult = { from: draft.total, to: calc.finalRoll };
+          await dice.adjust({
+            rollId: draft._id,
+            actorId,
+            key: `bp:${draft._id}`,
+            purpose: adjPurpose,
+            faces: adjFaces,
+            result: adjResult,
+          });
+          const rollWithAdj = {
+            id: draft._id,
+            module: draft.module,
+            tableId: draft.tableId,
+            actorId: draft.actorId,
+            expression: draft.expression,
+            terms: draft.terms,
+            modifier: draft.modifier,
+            total: draft.total,
+            purpose: draft.purpose,
+            visibility: draft.visibility,
+            createdAt: draft.createdAt.toISOString(),
+            adjustments: [
+              {
+                id: `bp:${draft._id}`,
+                actorId,
+                purpose: adjPurpose,
+                faces: adjFaces,
+                result: adjResult,
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          };
+          const line = `${actorName} 进行「${spec.label}」判定${reasonTail}（${adjPurpose}）：D100 = ${calc.finalRoll} / ${spec.target} 【${outcome.tier}】`;
           return {
-            roll: base,
+            roll: rollWithAdj,
             line,
             finalVal: calc.finalRoll,
             tier: outcome.tier,
@@ -1478,8 +1547,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               );
             }
             const secretRef =
-              widget.see === "hosts" ||
-              referencesHostOnlyField(checkSpec.referencedKeys, visibleWidgets);
+              isSecretVisibility(widget.see) ||
+              isSecretVisibility(
+                strictestFieldVisibility(checkSpec.referencedKeys, visibleWidgets),
+              );
             const vis =
               checkSpec.hidden || body.visibility === "hosts" || secretRef ? "hosts" : "table";
             const res = await executeSingleCheck({
@@ -1495,7 +1566,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             } else {
               await chat.system(
                 tableId,
-                `🎲 ${actorName} 触发了暗骰判定${widget.see === "hosts" ? "" : `「${label}」`}。`,
+                `🎲 ${actorName} 触发了暗骰判定${isSecretVisibility(widget.see) ? "" : `「${label}」`}。`,
               );
             }
             return { data: res.roll };
@@ -1504,8 +1575,8 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           // Standard XdN dice expression
           const normalized = normalizeDiceExpr(rawExpr, defaultDie, attrMap);
           const secretRef =
-            widget.see === "hosts" ||
-            referencesHostOnlyField(normalized.referencedKeys, visibleWidgets);
+            isSecretVisibility(widget.see) ||
+            isSecretVisibility(strictestFieldVisibility(normalized.referencedKeys, visibleWidgets));
           const vis = body.visibility === "hosts" || secretRef ? "hosts" : "table";
           if (normalized.constantTotal !== null) {
             const line = `${actorName} 触发「${label}」（${normalized.displayExpr}）：总计 ${normalized.constantTotal}`;
@@ -1538,7 +1609,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           } else {
             await chat.system(
               tableId,
-              `🎲 ${actorName} 触发了暗骰${widget.see === "hosts" ? "" : `「${label}」`}。`,
+              `🎲 ${actorName} 触发了暗骰${isSecretVisibility(widget.see) ? "" : `「${label}」`}。`,
             );
           }
           return { data: roll };
@@ -1674,10 +1745,14 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
 
             // Parse tokens like `力量:65`, `hp-3`, `san+1d6`, `str=70`
             const tokens = args.split(/\s+/);
-            const now = new Date();
-            const setFields: Record<string, unknown> = { updatedAt: now };
-            const publicChanges: string[] = [];
-            const allChanges: string[] = [];
+            type StOp = {
+              widget: CustomWidget;
+              opKind: "set" | "add" | "sub";
+              rhsVal: number;
+              targetVis: FieldVisibility;
+              inputVis: FieldVisibility;
+            };
+            const ops: StOp[] = [];
             for (const token of tokens) {
               const setPair = /^([^:：=+-]+)[:：=](.+)$/.exec(token);
               const deltaPair = !setPair ? /^([^:：=+-]+)([+-])(.+)$/.exec(token) : null;
@@ -1701,25 +1776,33 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                   `属性「${widget.label || widget.key}」仅主持人可修改。`,
                 );
               }
-              const curVal = entry ? entry.value : 0;
               const rhsRaw = (setPair?.[2] ?? deltaPair?.[3] ?? "").trim();
               const rhsRefs = new Set<string>();
               let rhsVal = evalArithmetic(rhsRaw, attrMap, rhsRefs);
+              let normForRoll: ReturnType<typeof normalizeDiceExpr> | null = null;
               if (rhsVal === null && /d/i.test(rhsRaw)) {
-                const norm = normalizeDiceExpr(rhsRaw, defaultDie, attrMap);
-                for (const rk of norm.referencedKeys) rhsRefs.add(rk);
-                const rollVis =
-                  widget.see === "hosts" ||
-                  referencesHostOnlyField(Array.from(rhsRefs), visibleWidgets)
-                    ? "hosts"
-                    : "table";
-                if (norm.constantTotal !== null) {
-                  rhsVal = norm.constantTotal;
+                normForRoll = normalizeDiceExpr(rhsRaw, defaultDie, attrMap);
+                for (const rk of normForRoll.referencedKeys) rhsRefs.add(rk);
+              }
+              const targetVis: FieldVisibility = widget.see ?? "all";
+              const inputVis: FieldVisibility = strictestFieldVisibility(rhsRefs, visibleWidgets);
+              if (fieldVisRank(inputVis) > fieldVisRank(targetVis)) {
+                throw new ApiError(
+                  403,
+                  "SECRET_FIELD_FLOW",
+                  `不能将私密或仅主持可见字段的派生结果写入更公开的属性「${widget.label || widget.key}」。`,
+                );
+              }
+              if (normForRoll) {
+                const rollVis: "table" | "hosts" =
+                  isSecretVisibility(targetVis) || isSecretVisibility(inputVis) ? "hosts" : "table";
+                if (normForRoll.constantTotal !== null) {
+                  rhsVal = normForRoll.constantTotal;
                 } else if (seat.table.status === "active") {
                   const r = await rollAndRecord({
                     tableId,
                     actorId: req.user.id,
-                    expression: norm.expression,
+                    expression: normForRoll.expression,
                     purpose: `${actorName} · /st ${token}`,
                     visibility: rollVis,
                   });
@@ -1731,53 +1814,112 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               if (rhsVal === null) {
                 throw new ApiError(400, "INVALID_ST", `无法解析属性数值「${token}」。`);
               }
-              const updatedNum = setPair
-                ? rhsVal
-                : deltaPair![2] === "+"
-                  ? curVal + rhsVal
-                  : curVal - rhsVal;
-              if (widget.kind === "resource") {
-                const prevRaw = visibleValues[widget.key];
-                const prevObj =
-                  prevRaw && typeof prevRaw === "object" && !Array.isArray(prevRaw)
-                    ? (prevRaw as { current?: number; max?: number })
-                    : ((widget.defaultValue as { current?: number; max?: number }) ?? {
-                        current: curVal,
-                        max: Math.max(curVal, updatedNum, 10),
-                      });
-                setFields[`values.${widget.key}`] = { ...prevObj, current: updatedNum };
-              } else {
-                setFields[`values.${widget.key}`] = updatedNum;
-              }
-              const changeText = `${widget.label || widget.key}：${curVal} → ${updatedNum}`;
-              allChanges.push(changeText);
-              if (widget.see !== "hosts") publicChanges.push(changeText);
+              ops.push({
+                widget,
+                opKind: setPair ? "set" : deltaPair![2] === "+" ? "add" : "sub",
+                rhsVal,
+                targetVis,
+                inputVis,
+              });
             }
-            if (!allChanges.length) {
+            if (!ops.length) {
               throw new ApiError(400, "INVALID_ST", "用法示例：/st show 或 /st 力量:65 hp-3");
             }
-            await customSheetsCol.findOneAndUpdate(
-              { _id: sheetId },
-              {
-                $set: setFields,
-                $inc: { version: 1 },
-                $setOnInsert: {
-                  tableId,
-                  ownerId: req.user.id,
-                  ownerName: sheet?.ownerName ?? req.user.displayName,
-                  characterName: actorName,
-                },
-              },
-              { upsert: true, returnDocument: "after" },
-            );
-            if (publicChanges.length) {
-              await chat.system(tableId, `📝 ${actorName} 更新属性：${publicChanges.join("，")}`);
+
+            // Apply all parsed /st updates via optimistic CAS loop so concurrent same-field deltas never clobber each other
+            let finalAllChanges: string[] = [];
+            let finalPublicChanges: string[] = [];
+            let committed = false;
+            for (let attempt = 0; attempt < 16; attempt++) {
+              const latestDoc = await customSheetsCol.findOne({ _id: sheetId });
+              const workingValues: Record<string, unknown> = { ...(latestDoc?.values ?? {}) };
+              const now = new Date();
+              const setFields: Record<string, unknown> = { updatedAt: now };
+              const allChanges: string[] = [];
+              const publicChanges: string[] = [];
+
+              for (const op of ops) {
+                const curVal = extractNumericFieldVal(
+                  workingValues[op.widget.key],
+                  op.widget.defaultValue,
+                );
+                const updatedNum =
+                  op.opKind === "set"
+                    ? op.rhsVal
+                    : op.opKind === "add"
+                      ? curVal + op.rhsVal
+                      : curVal - op.rhsVal;
+                if (op.widget.kind === "resource") {
+                  const prevRaw = workingValues[op.widget.key];
+                  const prevObj =
+                    prevRaw && typeof prevRaw === "object" && !Array.isArray(prevRaw)
+                      ? (prevRaw as { current?: number; max?: number })
+                      : ((op.widget.defaultValue as { current?: number; max?: number }) ?? {
+                          current: curVal,
+                          max: Math.max(curVal, updatedNum, 10),
+                        });
+                  workingValues[op.widget.key] = { ...prevObj, current: updatedNum };
+                } else {
+                  workingValues[op.widget.key] = updatedNum;
+                }
+                setFields[`values.${op.widget.key}`] = workingValues[op.widget.key];
+                const changeText = `${op.widget.label || op.widget.key}：${curVal} → ${updatedNum}`;
+                allChanges.push(changeText);
+                if (!isSecretVisibility(op.targetVis) && !isSecretVisibility(op.inputVis)) {
+                  publicChanges.push(changeText);
+                }
+              }
+
+              if (latestDoc) {
+                const verFilter =
+                  latestDoc.version === undefined
+                    ? { version: { $exists: false } }
+                    : { version: latestDoc.version };
+                const res = await customSheetsCol.updateOne(
+                  { _id: sheetId, ...verFilter },
+                  { $set: setFields, $inc: { version: 1 } },
+                );
+                if (res.modifiedCount === 1) {
+                  finalAllChanges = allChanges;
+                  finalPublicChanges = publicChanges;
+                  committed = true;
+                  break;
+                }
+              } else {
+                try {
+                  await customSheetsCol.insertOne({
+                    _id: sheetId,
+                    tableId,
+                    ownerId: req.user.id,
+                    ownerName: req.user.displayName,
+                    characterName: actorName,
+                    values: workingValues,
+                    version: 1,
+                    updatedAt: now,
+                  });
+                  finalAllChanges = allChanges;
+                  finalPublicChanges = publicChanges;
+                  committed = true;
+                  break;
+                } catch (err) {
+                  if ((err as { code?: number }).code !== 11000) throw err;
+                }
+              }
+            }
+            if (!committed) {
+              throw new ApiError(409, "CONCURRENT_MODIFICATION", "角色卡并发更新冲突，请重试。");
+            }
+            if (finalPublicChanges.length) {
+              await chat.system(
+                tableId,
+                `📝 ${actorName} 更新属性：${finalPublicChanges.join("，")}`,
+              );
             }
             return {
               data: {
                 defaultDie,
                 sheetUpdated: true,
-                reply: `已更新属性：${allChanges.join("，")}`,
+                reply: `已更新属性：${finalAllChanges.join("，")}`,
               },
             };
           }
@@ -1802,10 +1944,14 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               attrMap.get("理智") ??
               attrMap.get("理智值") ??
               attrMap.get("san值");
+            const scRefs = new Set<string>();
             const currentSan =
               explicitSan !== undefined
-                ? evalArithmetic(explicitSan, attrMap)
+                ? evalArithmetic(explicitSan, attrMap, scRefs)
                 : (sanEntry?.value ?? null);
+            if (explicitSan === undefined && sanEntry) {
+              scRefs.add(sanEntry.key);
+            }
             if (currentSan === null) {
               throw new ApiError(
                 400,
@@ -1813,6 +1959,18 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 "未在角色卡中找到 SAN/理智 属性，请指定当前值，例如 /sc 0/1d6 65",
               );
             }
+            // Collect ALL input dependencies from BOTH loss branches before rolling so visibility is complete
+            for (const branchRaw of [sucLossRaw, failLossRaw]) {
+              const branchVal = evalArithmetic(branchRaw, attrMap, scRefs);
+              if (branchVal === null) {
+                const branchNorm = normalizeDiceExpr(branchRaw, defaultDie, attrMap);
+                for (const rk of branchNorm.referencedKeys) scRefs.add(rk);
+              }
+            }
+            const inputVis = strictestFieldVisibility(scRefs, visibleWidgets);
+            const scVis: "table" | "hosts" =
+              isSecretVisibility(inputVis) || isSecretVisibility(sanEntry?.see) ? "hosts" : "table";
+
             const checkRes = await executeSingleCheck({
               tableId,
               actorId: req.user.id,
@@ -1825,15 +1983,14 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 label: "理智检定",
                 target: currentSan,
                 reason: `${sucLossRaw}/${failLossRaw}`,
-                referencedKeys: sanEntry ? [sanEntry.key] : [],
+                referencedKeys: Array.from(scRefs),
               },
               defaultDie,
-              visibility: sanEntry?.see === "hosts" ? "hosts" : "table",
+              visibility: scVis,
             });
             const lossExprRaw = checkRes.success ? sucLossRaw : failLossRaw;
             let lossVal = evalArithmetic(lossExprRaw, attrMap);
             const rollsOut: unknown[] = [checkRes.roll];
-            const scVis = sanEntry?.see === "hosts" ? "hosts" : "table";
             if (lossVal === null) {
               const normLoss = normalizeDiceExpr(lossExprRaw, defaultDie, attrMap);
               if (normLoss.constantTotal !== null) {
@@ -1851,41 +2008,91 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               }
             }
             lossVal = Math.max(0, lossVal);
-            const newSan = Math.max(0, currentSan - lossVal);
+            let appliedFromSan = currentSan;
+            let appliedToSan = Math.max(0, currentSan - lossVal);
             let sheetUpdated = false;
+            let secretFlowSkippedWrite = false;
             if (sanEntry && tpl) {
               const sanWidget = visibleWidgets.find((w) => w.key === sanEntry.key);
               if (sanWidget && (sanWidget.edit !== "host" || acc.host)) {
-                let nextSanValue: unknown = newSan;
-                if (sanWidget.kind === "resource") {
-                  const prevRaw = visibleValues[sanWidget.key];
-                  const prevObj =
-                    prevRaw && typeof prevRaw === "object" && !Array.isArray(prevRaw)
-                      ? (prevRaw as { current?: number; max?: number })
-                      : { current: currentSan, max: Math.max(currentSan, 99) };
-                  nextSanValue = { ...prevObj, current: newSan };
+                if (fieldVisRank(inputVis) > fieldVisRank(sanWidget.see)) {
+                  // Prevent secret-derived values from being written into a more-public SAN field
+                  secretFlowSkippedWrite = true;
+                } else {
+                  let committed = false;
+                  for (let attempt = 0; attempt < 16; attempt++) {
+                    const latestDoc = await customSheetsCol.findOne({ _id: sheetId });
+                    const latestSan = extractNumericFieldVal(
+                      latestDoc?.values?.[sanWidget.key],
+                      sanWidget.defaultValue ?? currentSan,
+                    );
+                    const nextSan = Math.max(0, latestSan - lossVal);
+                    let nextSanValue: unknown = nextSan;
+                    if (sanWidget.kind === "resource") {
+                      const prevRaw = latestDoc?.values?.[sanWidget.key];
+                      const prevObj =
+                        prevRaw && typeof prevRaw === "object" && !Array.isArray(prevRaw)
+                          ? (prevRaw as { current?: number; max?: number })
+                          : { current: latestSan, max: Math.max(latestSan, 99) };
+                      nextSanValue = { ...prevObj, current: nextSan };
+                    }
+                    const now = new Date();
+                    if (latestDoc) {
+                      const verFilter =
+                        latestDoc.version === undefined
+                          ? { version: { $exists: false } }
+                          : { version: latestDoc.version };
+                      const res = await customSheetsCol.updateOne(
+                        { _id: sheetId, ...verFilter },
+                        {
+                          $set: {
+                            [`values.${sanWidget.key}`]: nextSanValue,
+                            updatedAt: now,
+                          },
+                          $inc: { version: 1 },
+                        },
+                      );
+                      if (res.modifiedCount === 1) {
+                        appliedFromSan = latestSan;
+                        appliedToSan = nextSan;
+                        committed = true;
+                        break;
+                      }
+                    } else {
+                      try {
+                        await customSheetsCol.insertOne({
+                          _id: sheetId,
+                          tableId,
+                          ownerId: req.user.id,
+                          ownerName: req.user.displayName,
+                          characterName: actorName,
+                          values: { [sanWidget.key]: nextSanValue },
+                          version: 1,
+                          updatedAt: now,
+                        });
+                        appliedFromSan = latestSan;
+                        appliedToSan = nextSan;
+                        committed = true;
+                        break;
+                      } catch (err) {
+                        if ((err as { code?: number }).code !== 11000) throw err;
+                      }
+                    }
+                  }
+                  if (!committed) {
+                    throw new ApiError(
+                      409,
+                      "CONCURRENT_MODIFICATION",
+                      "角色卡理智并发更新冲突，请重试。",
+                    );
+                  }
+                  sheetUpdated = true;
                 }
-                await customSheetsCol.findOneAndUpdate(
-                  { _id: sheetId },
-                  {
-                    $set: {
-                      [`values.${sanWidget.key}`]: nextSanValue,
-                      updatedAt: new Date(),
-                    },
-                    $inc: { version: 1 },
-                    $setOnInsert: {
-                      tableId,
-                      ownerId: req.user.id,
-                      ownerName: sheet?.ownerName ?? req.user.displayName,
-                      characterName: actorName,
-                    },
-                  },
-                  { upsert: true, returnDocument: "after" },
-                );
-                sheetUpdated = true;
               }
             }
-            const scSummary = `🧠 ${checkRes.line} → 理智损失 ${lossVal}（${currentSan} → ${newSan}）`;
+            const scSummary =
+              `🧠 ${checkRes.line} → 理智损失 ${lossVal}（${appliedFromSan} → ${appliedToSan}）` +
+              (secretFlowSkippedWrite ? "（因引用私密字段，未回写公开理智栏）" : "");
             if (scVis === "table") {
               await chat.system(tableId, scSummary);
             } else {
@@ -1911,7 +2118,9 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 `未找到属性「${checkSpec.label}」，请先在角色卡中填写该字段，或直接写目标值（如 /ra 60）。`,
               );
             }
-            const secretRef = referencesHostOnlyField(checkSpec.referencedKeys, visibleWidgets);
+            const secretRef = isSecretVisibility(
+              strictestFieldVisibility(checkSpec.referencedKeys, visibleWidgets),
+            );
             const vis = checkSpec.hidden || secretRef ? "hosts" : "table";
             const rollsOut: unknown[] = [];
             const lines: string[] = [];
@@ -1975,8 +2184,21 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             }
 
             const normalized = normalizeDiceExpr(rawExpr, defaultDie, attrMap);
-            const secretRef = referencesHostOnlyField(normalized.referencedKeys, visibleWidgets);
-            const vis = hidden || secretRef ? "hosts" : "table";
+            const secretRef = isSecretVisibility(
+              strictestFieldVisibility(normalized.referencedKeys, visibleWidgets),
+            );
+            const requestedVis =
+              body.visibility === "private" ||
+              body.visibility === "hosts" ||
+              body.visibility === "table"
+                ? body.visibility
+                : null;
+            const vis: "table" | "hosts" | "private" =
+              requestedVis === "private"
+                ? "private"
+                : hidden || secretRef || requestedVis === "hosts"
+                  ? "hosts"
+                  : "table";
             const rollsOut: unknown[] = [];
             const lines: string[] = [];
             const reasonTag = reason ? `「${reason}」` : "";
@@ -2015,7 +2237,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 tableId,
                 `🎲 ${actorName} 进行了暗骰${reasonTag}${rounds > 1 ? `（${rounds} 次）` : ""}。`,
               );
-            } else if (rounds > 1 || normalized.constantTotal !== null) {
+            } else if (vis === "table" && (rounds > 1 || normalized.constantTotal !== null)) {
               await chat.system(tableId, lines.map((l) => `🎲 ${l}`).join("\n"));
             }
 
@@ -2024,9 +2246,11 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 defaultDie,
                 rolls: rollsOut,
                 reply:
-                  vis === "hosts"
-                    ? `【暗骰结果，仅本人与主持可见】\n${lines.join("\n")}`
-                    : undefined,
+                  vis === "private"
+                    ? `【私密掷骰，仅本人可见】\n${lines.join("\n")}`
+                    : vis === "hosts"
+                      ? `【暗骰结果，仅本人与主持可见】\n${lines.join("\n")}`
+                      : undefined,
               },
             };
           }
