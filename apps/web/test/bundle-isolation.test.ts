@@ -66,3 +66,14 @@ test("WP 5 API migration: apps/web/src contains zero unprefixed legacy TA HTTP c
   }
   assert.deepEqual(offenders, [], `Found legacy unprefixed TA calls:\n${offenders.join("\n")}`);
 });
+
+test("serve-web SPA routes include /workspace", () => {
+  const serveWeb = readFileSync(resolve(webRoot, "..", "..", "scripts", "serve-web.mjs"), "utf8");
+  const match = serveWeb.match(/const spaRoute = (\/.*\/);/);
+  assert.ok(match, "Expected spaRoute regex in scripts/serve-web.mjs");
+  const regex = new RegExp(match[1].slice(1, -1));
+  assert.equal(regex.test("/workspace"), true);
+  assert.equal(regex.test("/workspace/modules/dice-chat/tables"), true);
+  assert.equal(regex.test("/workspace/sheets/abc-123"), true);
+  assert.equal(regex.test("/workspace/grants"), true);
+});

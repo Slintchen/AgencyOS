@@ -25,7 +25,7 @@ const types = {
   ".mp3": "audio/mpeg",
   ".mp4": "video/mp4",
 };
-const spaRoute = /^\/(?:about|register|login|app|gm|field|coc)(?:\/[^.]*)?\/?$/;
+const spaRoute = /^\/(?:about|register|login|workspace|app|gm|field|coc)(?:\/[^.]*)?\/?$/;
 
 /** Static production build only. API and WebSocket routing belongs to the front proxy. */
 export async function createWebServer({ root = defaultRoot } = {}) {
