@@ -11,9 +11,11 @@ import {
   buildSheetPatch,
   defaultForField,
   formatValuePreview,
+  isSheetActionAvailable,
   kindFields,
   pickLabel,
   reconcileIncomingSheet,
+  resolveLateSaveResponse,
 } from "./helpers";
 import { SheetFieldControl } from "./SheetFieldControl";
 
@@ -55,6 +57,8 @@ export function SheetRenderer({
   baseSheetRef.current = baseSheet;
   const draftRef = useRef({ name: draftName, values: draftValues });
   draftRef.current = { name: draftName, values: draftValues };
+  // Monotonic counter bumped whenever a newer external `sheet` snapshot is reconciled.
+  const incomingSnapshotSeqRef = useRef(0);
 
   // Selected table for running actions when on standalone sheet page.
   const [selectedTableId, setSelectedTableId] = useState<string>(
@@ -62,9 +66,11 @@ export function SheetRenderer({
   );
   const activeTableId = fixedTableId ?? selectedTableId;
 
-  // Action modal & execution state (never auto-retried).
+  // Action modal & execution state (never auto-retried; bound to the table open when clicked).
   const [pendingAction, setPendingAction] = useState<{
     action: SheetAction;
+    tableId: string;
+    tableTitle: string;
     rowId?: string;
     params: Record<string, unknown>;
     errors: Record<string, string>;
@@ -109,6 +115,7 @@ export function SheetRenderer({
       template.language,
     );
     if (decision.action === "ignore") return;
+    incomingSnapshotSeqRef.current++;
     if (decision.action === "reset") {
       setBaseSheet(decision.base);
       setDraftName(decision.base.name);
@@ -148,6 +155,26 @@ export function SheetRenderer({
       setSelectedTableId(baseSheet.tables[0]?.id ?? "");
     }
   }, [fixedTableId, baseSheet.tables, selectedTableId]);
+
+  // Cancel an open action-parameter modal immediately if its bound table or action becomes unavailable.
+  useEffect(() => {
+    if (!pendingAction || runningAction) return;
+    if (
+      !isSheetActionAvailable(
+        baseSheet,
+        pendingAction.tableId,
+        pendingAction.action,
+        pendingAction.rowId,
+      )
+    ) {
+      const boundTitle = pendingAction.tableTitle;
+      setPendingAction(null);
+      setStatusMsg({
+        kind: "warn",
+        text: `动作已取消：「${boundTitle}」或该动作当前已不可用。`,
+      });
+    }
+  }, [pendingAction, baseSheet, runningAction]);
 
   const patchInfo = useMemo(() => {
     if (!kind) {
@@ -204,6 +231,7 @@ export function SheetRenderer({
     }
     if (!built.dirty && overrideVersion === undefined) return;
     const gen = sessionGeneration();
+    const saveStartSnapshotSeq = incomingSnapshotSeqRef.current;
     setSaving(true);
     setFieldErrors({});
     setStatusMsg(null);
@@ -214,8 +242,29 @@ export function SheetRenderer({
       };
       const saved = await patchSheet(targetSheet.id, payload);
       if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
-      adoptServerSheet(saved, { kind: "ok", text: `已保存（版本 v${saved.version}）。` });
-      onSheetUpdated(saved);
+      const refreshArrived = incomingSnapshotSeqRef.current !== saveStartSnapshotSeq;
+      const resolved = resolveLateSaveResponse(saved, baseSheetRef.current, refreshArrived);
+      adoptServerSheet(resolved.sheet, {
+        kind: "ok",
+        text: `已保存（版本 v${resolved.sheet.version}）。`,
+      });
+      onSheetUpdated(resolved.sheet);
+      if (resolved.needsRefetch) {
+        const confirmStartSeq = incomingSnapshotSeqRef.current;
+        const confirmed = await getSheet(targetSheet.id).catch(() => null);
+        if (confirmed && isCurrentSession(gen) && baseSheetRef.current.id === targetSheet.id) {
+          const finalResolved = resolveLateSaveResponse(
+            confirmed,
+            baseSheetRef.current,
+            incomingSnapshotSeqRef.current !== confirmStartSeq,
+          );
+          adoptServerSheet(finalResolved.sheet, {
+            kind: "ok",
+            text: `已保存（版本 v${finalResolved.sheet.version}）。`,
+          });
+          onSheetUpdated(finalResolved.sheet);
+        }
+      }
     } catch (err) {
       if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
       if (err instanceof ApiError && err.code === "SHEET_VERSION") {
@@ -290,6 +339,11 @@ export function SheetRenderer({
       setStatusMsg({ kind: "warn", text: "请先选择一张正在进行的桌，再执行动作。" });
       return;
     }
+    const targetTable = baseSheet.tables.find((t) => t.id === activeTableId);
+    if (!targetTable || !isSheetActionAvailable(baseSheet, activeTableId, action, rowId)) {
+      setStatusMsg({ kind: "warn", text: "该动作在当前桌上已不可用，请刷新角色卡确认。" });
+      return;
+    }
     if (patchInfo.dirty) {
       setStatusMsg({
         kind: "warn",
@@ -300,18 +354,26 @@ export function SheetRenderer({
     if (action.params.length > 0) {
       const initial: Record<string, unknown> = {};
       for (const p of action.params) initial[p.id] = defaultForField(p);
-      setPendingAction({ action, rowId, params: initial, errors: {} });
+      setPendingAction({
+        action,
+        tableId: targetTable.id,
+        tableTitle: targetTable.title,
+        rowId,
+        params: initial,
+        errors: {},
+      });
       return;
     }
-    void executeAction(action, rowId, undefined);
+    void executeAction(action, targetTable.id, rowId, undefined);
   }
 
   async function executeAction(
     action: SheetAction,
+    targetTableId: string,
     rowId: string | undefined,
     params: Record<string, unknown> | undefined,
   ) {
-    if (!activeTableId || runningAction) return;
+    if (!targetTableId || runningAction) return;
     const targetSheetId = baseSheet.id;
     const gen = sessionGeneration();
     setRunningAction(action.id);
@@ -319,7 +381,7 @@ export function SheetRenderer({
     setLastResult(null);
     try {
       const result = await runSheetAction(targetSheetId, action.id, {
-        tableId: activeTableId,
+        tableId: targetTableId,
         item: rowId,
         params,
       });
@@ -327,20 +389,32 @@ export function SheetRenderer({
       setPendingAction(null);
       setLastResult(result);
       onActionResult?.(result);
+      const refreshStartSeq = incomingSnapshotSeqRef.current;
       const refreshed = await getSheet(targetSheetId).catch(() => null);
       if (refreshed && isCurrentSession(gen) && baseSheetRef.current.id === targetSheetId) {
-        adoptServerSheet(refreshed);
-        onSheetUpdated(refreshed);
+        const resolved = resolveLateSaveResponse(
+          refreshed,
+          baseSheetRef.current,
+          incomingSnapshotSeqRef.current !== refreshStartSeq,
+        );
+        adoptServerSheet(resolved.sheet);
+        onSheetUpdated(resolved.sheet);
       }
     } catch (err) {
       if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheetId) return;
       const uncertain = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
       if (uncertain) {
         // Uncertain outcome: never auto-retry; refetch sheet and notify table room to refresh chat/rolls.
+        const refreshStartSeq = incomingSnapshotSeqRef.current;
         const refreshed = await getSheet(targetSheetId).catch(() => null);
         if (refreshed && isCurrentSession(gen) && baseSheetRef.current.id === targetSheetId) {
-          adoptServerSheet(refreshed);
-          onSheetUpdated(refreshed);
+          const resolved = resolveLateSaveResponse(
+            refreshed,
+            baseSheetRef.current,
+            incomingSnapshotSeqRef.current !== refreshStartSeq,
+          );
+          adoptServerSheet(resolved.sheet);
+          onSheetUpdated(resolved.sheet);
         }
         onUncertainAction?.();
         setStatusMsg({
@@ -359,6 +433,22 @@ export function SheetRenderer({
   function handleParamSubmit(e: FormEvent) {
     e.preventDefault();
     if (!pendingAction) return;
+    if (
+      !isSheetActionAvailable(
+        baseSheetRef.current,
+        pendingAction.tableId,
+        pendingAction.action,
+        pendingAction.rowId,
+      )
+    ) {
+      const boundTitle = pendingAction.tableTitle;
+      setPendingAction(null);
+      setStatusMsg({
+        kind: "warn",
+        text: `动作已取消：「${boundTitle}」或该动作当前已不可用。`,
+      });
+      return;
+    }
     const { params, errors } = buildActionParams(
       pendingAction.action,
       pendingAction.params,
@@ -368,7 +458,7 @@ export function SheetRenderer({
       setPendingAction({ ...pendingAction, errors });
       return;
     }
-    void executeAction(pendingAction.action, pendingAction.rowId, params);
+    void executeAction(pendingAction.action, pendingAction.tableId, pendingAction.rowId, params);
   }
 
   const allFieldsById = new Map(kindFields(kind).map((f) => [f.id, f]));
@@ -647,6 +737,9 @@ export function SheetRenderer({
                 <X size={16} />
               </button>
             </div>
+            <p style={{ marginTop: 0, fontSize: 13, color: "var(--p-subtle)" }}>
+              目标桌：{pendingAction.tableTitle}
+            </p>
             {pendingAction.action.hint && (
               <p style={{ marginTop: 0, fontSize: 13, color: "var(--p-muted)" }}>
                 {pickLabel(pendingAction.action.hint, template.language)}

@@ -31,10 +31,10 @@ export function TableList() {
   const [createError, setCreateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const opRef = useRef<{ key: string; id: string } | null>(null);
-  const reqSeqRef = useRef(0);
+  const reqStateRef = useRef({ seq: 0 });
 
   const load = useCallback(async () => {
-    const seq = ++reqSeqRef.current;
+    const seq = ++reqStateRef.current.seq;
     if (!moduleId || !module || module.state !== "running" || !module.tables.generic) {
       setTables([]);
       setLoading(false);
@@ -44,22 +44,23 @@ export function TableList() {
     setError("");
     try {
       const list = await listTables(moduleId, status === "all" ? undefined : status);
-      if (!isCurrentSession(gen) || seq !== reqSeqRef.current) return;
+      if (!isCurrentSession(gen) || seq !== reqStateRef.current.seq) return;
       setTables(list);
     } catch (e) {
-      if (!isCurrentSession(gen) || seq !== reqSeqRef.current) return;
+      if (!isCurrentSession(gen) || seq !== reqStateRef.current.seq) return;
       setError((e as Error).message);
     } finally {
-      if (isCurrentSession(gen) && seq === reqSeqRef.current) setLoading(false);
+      if (isCurrentSession(gen) && seq === reqStateRef.current.seq) setLoading(false);
     }
   }, [moduleId, module, status]);
 
   useEffect(() => {
+    const reqState = reqStateRef.current;
     setLoading(true);
     setTables([]);
     void load();
     return () => {
-      reqSeqRef.current++;
+      reqState.seq++;
     };
   }, [load]);
 

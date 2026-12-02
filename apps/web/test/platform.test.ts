@@ -32,8 +32,10 @@ import {
   buildActionParams,
   buildSheetPatch,
   defaultForField,
+  isSheetActionAvailable,
   pickLabel,
   reconcileIncomingSheet,
+  resolveLateSaveResponse,
   validateFieldValue,
 } from "../src/platform/sheets/helpers.ts";
 import type {
@@ -631,4 +633,102 @@ test("reconcileIncomingSheet: preserves editable draft, revokes lost visibility/
   if (switched.action === "reset") {
     assert.equal(switched.base.id, "s-2");
   }
+});
+
+test("resolveLateSaveResponse & isSheetActionAvailable: prevent late save privilege restoration and cross-table action submit", () => {
+  const savedWithHostRights: Sheet = {
+    id: "s-1",
+    module: "dice-chat",
+    kind: "character",
+    owner: { id: "u-owner", displayName: "Owner" },
+    name: "Hero",
+    values: { concept: "Updated", hostNote: "Secret host note" },
+    editable: ["concept", "hostNote"],
+    version: 2,
+    access: { owner: false, host: true, secrets: true },
+    tables: [{ id: "table-A", title: "Table A", status: "active", actions: ["roll"] }],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:02.000Z",
+  };
+  const narrowedAtSameVersion: Sheet = {
+    ...savedWithHostRights,
+    values: { concept: "Updated" },
+    editable: [],
+    access: { owner: false, host: false, secrets: false },
+    tables: [{ id: "table-B", title: "Table B", status: "active", actions: ["roll"] }],
+  };
+
+  // Same-version late save after permission-narrowing refresh: must NOT resurrect hostNote or host rights.
+  const sameVer = resolveLateSaveResponse(savedWithHostRights, narrowedAtSameVersion, true);
+  assert.equal(sameVer.needsRefetch, false);
+  assert.equal(Object.hasOwn(sameVer.sheet.values, "hostNote"), false);
+  assert.equal(sameVer.sheet.access.host, false);
+  assert.equal(sameVer.sheet.access.secrets, false);
+  assert.deepEqual(sameVer.sheet.editable, []);
+  assert.deepEqual(sameVer.sheet.tables, []);
+
+  // Narrowed v1 refresh arrived while v2 save was in flight: keep hostNote hidden and request refetch.
+  const narrowedOlder: Sheet = { ...narrowedAtSameVersion, version: 1, values: { concept: "Old" } };
+  const afterNarrow = resolveLateSaveResponse(savedWithHostRights, narrowedOlder, true);
+  assert.equal(afterNarrow.needsRefetch, true);
+  assert.equal(afterNarrow.sheet.version, 2);
+  assert.equal(afterNarrow.sheet.values.concept, "Updated");
+  assert.equal(Object.hasOwn(afterNarrow.sheet.values, "hostNote"), false);
+  assert.equal(afterNarrow.sheet.access.host, false);
+
+  // Newer v3 already present: do not downgrade to v2.
+  const newerV3: Sheet = { ...narrowedAtSameVersion, version: 3 };
+  const olderSave = resolveLateSaveResponse(savedWithHostRights, newerV3, true);
+  assert.equal(olderSave.sheet.version, 3);
+  assert.equal(olderSave.needsRefetch, false);
+
+  // Normal save with no intervening refresh: adopt saved as-is.
+  const preSaveV1: Sheet = {
+    ...savedWithHostRights,
+    version: 1,
+    values: { concept: "Old", hostNote: "Secret" },
+  };
+  const normalSave = resolveLateSaveResponse(savedWithHostRights, preSaveV1, false);
+  assert.equal(normalSave.needsRefetch, false);
+  assert.equal(normalSave.sheet.values.hostNote, "Secret host note");
+
+  // Action bound to Table A becomes unavailable once Table A ends (even if Table B still allows `roll`).
+  const rollAction: SheetAction = {
+    id: "roll",
+    label: { en: "Roll" },
+    hint: null,
+    group: "stats",
+    list: null,
+    who: "owner",
+    params: [],
+  };
+  const useItemAction: SheetAction = {
+    id: "use",
+    label: { en: "Use" },
+    hint: null,
+    group: null,
+    list: "items",
+    who: "owner",
+    params: [],
+  };
+  const withTwoTables: Sheet = {
+    ...savedWithHostRights,
+    values: { items: [{ id: "row-1", name: "Potion", count: 1 }] },
+    tables: [
+      { id: "table-A", title: "Table A", status: "active", actions: ["roll", "use"] },
+      { id: "table-B", title: "Table B", status: "active", actions: ["roll", "use"] },
+    ],
+  };
+  const afterTableAEnded: Sheet = {
+    ...withTwoTables,
+    tables: [{ id: "table-B", title: "Table B", status: "active", actions: ["roll", "use"] }],
+  };
+  assert.equal(isSheetActionAvailable(withTwoTables, "table-A", rollAction), true);
+  assert.equal(isSheetActionAvailable(afterTableAEnded, "table-A", rollAction), false);
+  assert.equal(isSheetActionAvailable(afterTableAEnded, "table-B", rollAction), true);
+  assert.equal(isSheetActionAvailable(withTwoTables, "table-A", useItemAction, "row-1"), true);
+  assert.equal(
+    isSheetActionAvailable(withTwoTables, "table-A", useItemAction, "row-missing"),
+    false,
+  );
 });

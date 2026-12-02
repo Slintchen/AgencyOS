@@ -19,19 +19,19 @@ export function SheetPage() {
   const [error, setError] = useState("");
   const versionRef = useRef<number | null>(null);
   const activeSheetIdRef = useRef<string | undefined>(sheetId);
-  const reqSeqRef = useRef(0);
+  const reqStateRef = useRef({ seq: 0 });
 
   const load = useCallback(async () => {
     const targetId = activeSheetIdRef.current;
     if (!targetId) return;
     const gen = sessionGeneration();
-    const seq = ++reqSeqRef.current;
+    const seq = ++reqStateRef.current.seq;
     try {
       const next = await getSheet(targetId);
       if (
         !isCurrentSession(gen) ||
         activeSheetIdRef.current !== targetId ||
-        seq !== reqSeqRef.current
+        seq !== reqStateRef.current.seq
       )
         return;
       setSheet(next);
@@ -41,7 +41,7 @@ export function SheetPage() {
       if (
         !isCurrentSession(gen) ||
         activeSheetIdRef.current !== targetId ||
-        seq !== reqSeqRef.current
+        seq !== reqStateRef.current.seq
       )
         return;
       setError((e as Error).message);
@@ -52,7 +52,7 @@ export function SheetPage() {
       if (
         isCurrentSession(gen) &&
         activeSheetIdRef.current === targetId &&
-        seq === reqSeqRef.current
+        seq === reqStateRef.current.seq
       ) {
         setLoading(false);
       }
@@ -60,15 +60,16 @@ export function SheetPage() {
   }, []);
 
   useEffect(() => {
+    const reqState = reqStateRef.current;
     activeSheetIdRef.current = sheetId;
-    reqSeqRef.current++;
+    reqState.seq++;
     versionRef.current = null;
     setLoading(true);
     setSheet(null);
     setError("");
     void load();
     return () => {
-      reqSeqRef.current++;
+      reqState.seq++;
     };
   }, [sheetId, load]);
 

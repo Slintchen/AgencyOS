@@ -35,12 +35,12 @@ export function SheetList() {
   const [createError, setCreateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const opRef = useRef<{ key: string; id: string } | null>(null);
-  const reqSeqRef = useRef(0);
+  const reqStateRef = useRef({ seq: 0 });
 
   const supported = !!module && module.state === "running" && hasSupportedSheets(module);
 
   const load = useCallback(async () => {
-    const seq = ++reqSeqRef.current;
+    const seq = ++reqStateRef.current.seq;
     if (!moduleId || !supported) {
       setSheets([]);
       setLoading(false);
@@ -50,22 +50,23 @@ export function SheetList() {
     setError("");
     try {
       const list = await listSheets(moduleId);
-      if (!isCurrentSession(gen) || seq !== reqSeqRef.current) return;
+      if (!isCurrentSession(gen) || seq !== reqStateRef.current.seq) return;
       setSheets(list);
     } catch (e) {
-      if (!isCurrentSession(gen) || seq !== reqSeqRef.current) return;
+      if (!isCurrentSession(gen) || seq !== reqStateRef.current.seq) return;
       setError((e as Error).message);
     } finally {
-      if (isCurrentSession(gen) && seq === reqSeqRef.current) setLoading(false);
+      if (isCurrentSession(gen) && seq === reqStateRef.current.seq) setLoading(false);
     }
   }, [moduleId, supported]);
 
   useEffect(() => {
+    const reqState = reqStateRef.current;
     setLoading(true);
     setSheets([]);
     void load();
     return () => {
-      reqSeqRef.current++;
+      reqState.seq++;
     };
   }, [load]);
 

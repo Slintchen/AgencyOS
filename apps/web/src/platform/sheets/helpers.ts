@@ -365,6 +365,85 @@ export function reconcileIncomingSheet(
   };
 }
 
+/**
+ * Constrains `candidate` by `authority`'s visibility, editability, access flags, and table actions.
+ * Used when a late save/refresh response arrives after a permission-narrowing snapshot so old
+ * responses can never resurrect hidden fields or revoked edit rights.
+ */
+export function constrainSheetByPermissions(candidate: Sheet, authority: Sheet): Sheet {
+  const allowedEditable = new Set(authority.editable);
+  const constrainedValues: Record<string, unknown> = {};
+  for (const key of Object.keys(candidate.values)) {
+    if (Object.hasOwn(authority.values, key)) {
+      constrainedValues[key] = candidate.values[key];
+    }
+  }
+  const authorityTables = new Map(authority.tables.map((t) => [t.id, new Set(t.actions)]));
+  const constrainedTables = candidate.tables
+    .filter((t) => authorityTables.has(t.id))
+    .map((t) => {
+      const allowed = authorityTables.get(t.id)!;
+      return { ...t, actions: t.actions.filter((a) => allowed.has(a)) };
+    });
+  return {
+    ...candidate,
+    access: {
+      owner: candidate.access.owner && authority.access.owner,
+      host: candidate.access.host && authority.access.host,
+      secrets: candidate.access.secrets && authority.access.secrets,
+    },
+    editable: candidate.editable.filter((k) => allowedEditable.has(k)),
+    tables: constrainedTables,
+    values: constrainedValues,
+  };
+}
+
+/**
+ * Reconciles a save response (`saved`) against the currently committed sheet snapshot (`current`)
+ * when an external permission/sheet refresh may have arrived while the save was in flight.
+ */
+export function resolveLateSaveResponse(
+  saved: Sheet,
+  current: Sheet,
+  refreshArrivedDuringSave: boolean,
+): { sheet: Sheet; needsRefetch: boolean } {
+  if (current.id !== saved.id) {
+    return { sheet: current, needsRefetch: false };
+  }
+  if (current.version > saved.version) {
+    return { sheet: current, needsRefetch: false };
+  }
+  if (current.version === saved.version) {
+    // A snapshot at the saved version already arrived (e.g. after a permission change): never let
+    // the late save response restore hidden fields or revoked edit rights.
+    return { sheet: constrainSheetByPermissions(saved, current), needsRefetch: false };
+  }
+  if (refreshArrivedDuringSave) {
+    return { sheet: constrainSheetByPermissions(saved, current), needsRefetch: true };
+  }
+  return { sheet: saved, needsRefetch: false };
+}
+
+/** Returns true iff `action` (and optional `rowId`) is currently permitted on `tableId` for `sheet`. */
+export function isSheetActionAvailable(
+  sheet: Sheet,
+  tableId: string,
+  action: SheetAction,
+  rowId?: string,
+): boolean {
+  const entry = sheet.tables.find((t) => t.id === tableId);
+  if (!entry || !entry.actions.includes(action.id)) return false;
+  if (action.list) {
+    if (!rowId) return false;
+    const rows = sheet.values[action.list];
+    if (!Array.isArray(rows)) return false;
+    return rows.some(
+      (r) => !!r && typeof r === "object" && (r as Record<string, unknown>).id === rowId,
+    );
+  }
+  return true;
+}
+
 export function formatValuePreview(value: unknown): string {
   if (value === null || value === undefined) return "—";
   if (typeof value === "boolean") return value ? "是" : "否";

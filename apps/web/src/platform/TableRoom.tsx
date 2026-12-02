@@ -81,9 +81,7 @@ export function TableRoom() {
   // Route & access-scope epochs: prevent late responses from a previous table or a wider
   // pre-narrowing access scope (e.g. GM observer -> player) from overwriting current state.
   const activeTableIdRef = useRef<string | undefined>(tableId);
-  const tableEpochRef = useRef(0);
-  const tableReqSeqRef = useRef(0);
-  const historyEpochRef = useRef(0);
+  const epochsRef = useRef({ table: 0, req: 0, history: 0 });
   const prevAccessRef = useRef<GenericTable["access"] | null>(null);
   const userIdRef = useRef<string | undefined>(user?.id);
   userIdRef.current = user?.id;
@@ -126,13 +124,13 @@ export function TableRoom() {
     (gen: number, targetId: string, tEpoch: number) =>
       isCurrentSession(gen) &&
       activeTableIdRef.current === targetId &&
-      tableEpochRef.current === tEpoch,
+      epochsRef.current.table === tEpoch,
     [],
   );
 
   const isCurrentHistory = useCallback(
     (gen: number, targetId: string, tEpoch: number, hEpoch: number) =>
-      isCurrentTable(gen, targetId, tEpoch) && historyEpochRef.current === hEpoch,
+      isCurrentTable(gen, targetId, tEpoch) && epochsRef.current.history === hEpoch,
     [isCurrentTable],
   );
 
@@ -142,7 +140,7 @@ export function TableRoom() {
     setTable(next);
     setError("");
     if (!next.access.viewer) {
-      historyEpochRef.current++;
+      epochsRef.current.history++;
       setMessages([]);
       setMoreMessages(false);
       setRolls([]);
@@ -153,7 +151,7 @@ export function TableRoom() {
     }
     if (narrowed) {
       // Drop cached history and invalidate any in-flight reads from the wider scope.
-      historyEpochRef.current++;
+      epochsRef.current.history++;
       setMessages([]);
       setMoreMessages(false);
       setRolls([]);
@@ -173,8 +171,8 @@ export function TableRoom() {
       const targetId = opts?.targetId ?? activeTableIdRef.current;
       if (!targetId) return;
       const gen = sessionGeneration();
-      const tEpoch = opts?.tEpoch ?? tableEpochRef.current;
-      const hEpoch = opts?.hEpoch ?? historyEpochRef.current;
+      const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
+      const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
       try {
         const page = await listTableMessages(targetId, { limit: 50 });
         if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
@@ -202,8 +200,8 @@ export function TableRoom() {
       const targetId = opts?.targetId ?? activeTableIdRef.current;
       if (!targetId) return;
       const gen = sessionGeneration();
-      const tEpoch = opts?.tEpoch ?? tableEpochRef.current;
-      const hEpoch = opts?.hEpoch ?? historyEpochRef.current;
+      const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
+      const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
       try {
         const page = await listTableRolls(targetId, { limit: 50 });
         if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
@@ -231,8 +229,8 @@ export function TableRoom() {
       const targetId = opts?.targetId ?? activeTableIdRef.current;
       if (!targetId) return;
       const gen = sessionGeneration();
-      const tEpoch = opts?.tEpoch ?? tableEpochRef.current;
-      const hEpoch = opts?.hEpoch ?? historyEpochRef.current;
+      const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
+      const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
       try {
         const list = await listTableSheets(targetId);
         if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
@@ -253,20 +251,20 @@ export function TableRoom() {
     const targetId = activeTableIdRef.current;
     if (!targetId) return null;
     const gen = sessionGeneration();
-    const tEpoch = tableEpochRef.current;
-    const seq = ++tableReqSeqRef.current;
+    const tEpoch = epochsRef.current.table;
+    const seq = ++epochsRef.current.req;
     try {
       const next = await getTable(targetId);
-      if (!isCurrentTable(gen, targetId, tEpoch) || seq !== tableReqSeqRef.current) return null;
+      if (!isCurrentTable(gen, targetId, tEpoch) || seq !== epochsRef.current.req) return null;
       const { narrowed } = applyTableState(next);
       return { table: next, narrowed };
     } catch (e) {
-      if (!isCurrentTable(gen, targetId, tEpoch) || seq !== tableReqSeqRef.current) return null;
+      if (!isCurrentTable(gen, targetId, tEpoch) || seq !== epochsRef.current.req) return null;
       const err = e as Error;
       setError(err.message);
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
         prevAccessRef.current = null;
-        historyEpochRef.current++;
+        epochsRef.current.history++;
         setTable(null);
         setMessages([]);
         setMoreMessages(false);
@@ -277,8 +275,7 @@ export function TableRoom() {
       }
       return null;
     } finally {
-      if (isCurrentTable(gen, targetId, tEpoch) && seq === tableReqSeqRef.current)
-        setLoading(false);
+      if (isCurrentTable(gen, targetId, tEpoch) && seq === epochsRef.current.req) setLoading(false);
     }
   }, [applyTableState, isCurrentTable]);
 
@@ -288,8 +285,8 @@ export function TableRoom() {
       if (!res || !res.table.access.viewer) return;
       const replace = forceReplace || res.narrowed;
       const targetId = res.table.id;
-      const tEpoch = tableEpochRef.current;
-      const hEpoch = historyEpochRef.current;
+      const tEpoch = epochsRef.current.table;
+      const hEpoch = epochsRef.current.history;
       await Promise.all([
         loadLatestMessages({ replace, targetId, tEpoch, hEpoch }),
         loadRolls({ replace, targetId, tEpoch, hEpoch }),
@@ -302,10 +299,11 @@ export function TableRoom() {
   );
 
   useEffect(() => {
+    const epochs = epochsRef.current;
     activeTableIdRef.current = tableId;
-    tableEpochRef.current++;
-    tableReqSeqRef.current++;
-    historyEpochRef.current++;
+    epochs.table++;
+    epochs.req++;
+    epochs.history++;
     prevAccessRef.current = null;
     chatOpRef.current = null;
     setLoading(true);
@@ -329,9 +327,9 @@ export function TableRoom() {
     setChatText("");
     void refreshAll(true);
     return () => {
-      tableEpochRef.current++;
-      tableReqSeqRef.current++;
-      historyEpochRef.current++;
+      epochs.table++;
+      epochs.req++;
+      epochs.history++;
       prevAccessRef.current = null;
     };
   }, [tableId, refreshAll]);
@@ -349,7 +347,7 @@ export function TableRoom() {
     }
     const targetId = displayedTable.id;
     const gen = sessionGeneration();
-    const tEpoch = tableEpochRef.current;
+    const tEpoch = epochsRef.current.table;
     void listSheets(displayedTable.module)
       .then((list) => {
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
@@ -383,8 +381,8 @@ export function TableRoom() {
         void refreshMe();
         if (!res || !res.table.access.viewer) return;
         const targetId = res.table.id;
-        const tEpoch = tableEpochRef.current;
-        const hEpoch = historyEpochRef.current;
+        const tEpoch = epochsRef.current.table;
+        const hEpoch = epochsRef.current.history;
         if (res.narrowed) {
           await Promise.all([
             loadLatestMessages({ replace: true, targetId, tEpoch, hEpoch }),
@@ -419,8 +417,8 @@ export function TableRoom() {
     const prevHeight = el?.scrollHeight ?? 0;
     const prevTop = el?.scrollTop ?? 0;
     const gen = sessionGeneration();
-    const tEpoch = tableEpochRef.current;
-    const hEpoch = historyEpochRef.current;
+    const tEpoch = epochsRef.current.table;
+    const hEpoch = epochsRef.current.history;
     setLoadingHistory(true);
     try {
       const page = await listTableMessages(targetId, { before, limit: 50 });
@@ -446,8 +444,8 @@ export function TableRoom() {
     if (!targetId || !rolls.length || loadingOlderRolls) return;
     const oldest = rolls[rolls.length - 1];
     const gen = sessionGeneration();
-    const tEpoch = tableEpochRef.current;
-    const hEpoch = historyEpochRef.current;
+    const tEpoch = epochsRef.current.table;
+    const hEpoch = epochsRef.current.history;
     setLoadingOlderRolls(true);
     try {
       const page = await listTableRolls(targetId, { before: oldest.id, limit: 50 });
@@ -472,7 +470,7 @@ export function TableRoom() {
       return;
     }
     const gen = sessionGeneration();
-    const tEpoch = tableEpochRef.current;
+    const tEpoch = epochsRef.current.table;
     setBusyAction("join");
     setActionError("");
     try {
@@ -481,7 +479,7 @@ export function TableRoom() {
         sheetId: joinSheetId || undefined,
       });
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
-      tableReqSeqRef.current++;
+      epochsRef.current.req++;
       setJoinPassword("");
       const { narrowed } = applyTableState(next);
       await refreshAll(narrowed);
@@ -506,7 +504,7 @@ export function TableRoom() {
       if (!window.confirm(prompt)) return;
     }
     const gen = sessionGeneration();
-    const tEpoch = tableEpochRef.current;
+    const tEpoch = epochsRef.current.table;
     setBusyAction(kind);
     setActionError("");
     try {
@@ -517,7 +515,7 @@ export function TableRoom() {
             ? await startTable(targetId)
             : await endTable(targetId);
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
-      tableReqSeqRef.current++;
+      epochsRef.current.req++;
       const { narrowed } = applyTableState(next);
       if (kind === "end") {
         void refreshMe();
@@ -547,8 +545,8 @@ export function TableRoom() {
     }
     const opId = chatOpRef.current.id;
     const gen = sessionGeneration();
-    const tEpoch = tableEpochRef.current;
-    const hEpoch = historyEpochRef.current;
+    const tEpoch = epochsRef.current.table;
+    const hEpoch = epochsRef.current.history;
     setSendingChat(true);
     setActionError("");
     try {
@@ -575,8 +573,8 @@ export function TableRoom() {
     const expression = diceExpr.trim();
     if (!expression) return;
     const gen = sessionGeneration();
-    const tEpoch = tableEpochRef.current;
-    const hEpoch = historyEpochRef.current;
+    const tEpoch = epochsRef.current.table;
+    const hEpoch = epochsRef.current.history;
     setRolling(true);
     setActionError("");
     try {
@@ -1022,8 +1020,8 @@ export function TableRoom() {
                           tableSheets.find((s) => s.id === selectedSheetId) ?? tableSheets[0];
                         const boundTableId = activeTable.id;
                         const boundGen = sessionGeneration();
-                        const boundTableEpoch = tableEpochRef.current;
-                        const boundHistoryEpoch = historyEpochRef.current;
+                        const boundTableEpoch = epochsRef.current.table;
+                        const boundHistoryEpoch = epochsRef.current.history;
                         return (
                           <SheetRenderer
                             key={activeSheet.id}
@@ -1073,17 +1071,17 @@ export function TableRoom() {
                               void loadLatestMessages({
                                 targetId: boundTableId,
                                 tEpoch: boundTableEpoch,
-                                hEpoch: historyEpochRef.current,
+                                hEpoch: epochsRef.current.history,
                               });
                               void loadRolls({
                                 targetId: boundTableId,
                                 tEpoch: boundTableEpoch,
-                                hEpoch: historyEpochRef.current,
+                                hEpoch: epochsRef.current.history,
                               });
                               void loadSeatedSheets({
                                 targetId: boundTableId,
                                 tEpoch: boundTableEpoch,
-                                hEpoch: historyEpochRef.current,
+                                hEpoch: epochsRef.current.history,
                               });
                             }}
                           />
