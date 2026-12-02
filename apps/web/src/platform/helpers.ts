@@ -1,10 +1,32 @@
-import type { DiceRoll, DiceTerm, GenericTableStatus, TableMessage } from "./types";
+import type { DiceRoll, DiceTerm, GenericTable, GenericTableStatus, TableMessage } from "./types";
 
 export const genericTableStatusLabels: Record<GenericTableStatus, string> = {
   recruiting: "招募中",
   active: "进行中",
   ended: "已结束",
 };
+
+/**
+ * Returns true when a user's visible scope in a table narrowed (e.g. a platform GM observer
+ * joined as a player so `secrets` dropped from true to false, or lost host/viewer rights).
+ * Callers must discard cached messages/rolls/sheets and invalidate earlier in-flight fetches.
+ */
+export function didTableAccessNarrow(
+  prev: GenericTable["access"] | null | undefined,
+  next: GenericTable["access"],
+): boolean {
+  if (!prev) return false;
+  return (
+    (prev.viewer && !next.viewer) || (prev.secrets && !next.secrets) || (prev.host && !next.host)
+  );
+}
+
+/** Hosts may end a generic table while it is still `recruiting` or while `active`. */
+export function canHostEndGenericTable(
+  table: Pick<GenericTable, "status" | "access"> | null | undefined,
+): boolean {
+  return !!table && table.status !== "ended" && table.access.host;
+}
 
 export const diceVisibilityLabels: Record<string, string> = {
   table: "全桌可见",

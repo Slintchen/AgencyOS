@@ -34,6 +34,8 @@ import {
 } from "./api";
 import { DiceRollCard } from "./DiceRollCard";
 import {
+  canHostEndGenericTable,
+  didTableAccessNarrow,
   genericTableStatusLabels,
   mergeDiceRollsNewestFirst,
   mergeTableMessages,
@@ -69,10 +71,19 @@ export function TableRoom() {
 
   const [rolls, setRolls] = useState<DiceRoll[]>([]);
   const [moreRolls, setMoreRolls] = useState(false);
+  const [loadingOlderRolls, setLoadingOlderRolls] = useState(false);
 
   const [tableSheets, setTableSheets] = useState<Sheet[]>([]);
   const [selectedSheetId, setSelectedSheetId] = useState<string>("");
   const [ownSheets, setOwnSheets] = useState<Sheet[]>([]);
+
+  // Route & access-scope epochs: prevent late responses from a previous table or a wider
+  // pre-narrowing access scope (e.g. GM observer -> player) from overwriting current state.
+  const activeTableIdRef = useRef<string | undefined>(tableId);
+  const tableEpochRef = useRef(0);
+  const tableReqSeqRef = useRef(0);
+  const historyEpochRef = useRef(0);
+  const prevAccessRef = useRef<GenericTable["access"] | null>(null);
 
   // Join inputs (password is never persisted).
   const [joinPassword, setJoinPassword] = useState("");
@@ -81,7 +92,7 @@ export function TableRoom() {
   // Chat compose with stable operationId per logical send.
   const [chatText, setChatText] = useState("");
   const [sendingChat, setSendingChat] = useState(false);
-  const chatOpRef = useRef<{ text: string; id: string } | null>(null);
+  const chatOpRef = useRef<{ tableId: string; text: string; id: string } | null>(null);
   const streamRef = useRef<HTMLDivElement | null>(null);
 
   // Free dice form (never auto-retried).
@@ -90,7 +101,8 @@ export function TableRoom() {
   const [diceVis, setDiceVis] = useState<DiceVisibility>("table");
   const [rolling, setRolling] = useState(false);
 
-  const module = moduleById(table?.module);
+  const displayedTable = table && table.id === tableId ? table : null;
+  const module = moduleById(displayedTable?.module);
   const supportsSheets = !!module && hasSupportedSheets(module);
   const unsupportedSheetFormat = !!module && hasUnsupportedSheetFormat(module);
   const seatedKind = useMemo(
@@ -100,126 +112,244 @@ export function TableRoom() {
 
   const nameById = useMemo(() => {
     const map = new Map<string, string>();
-    if (!table) return map;
-    for (const h of table.hosts) map.set(h.id, h.displayName);
-    for (const p of table.players) map.set(p.id, p.displayName);
+    if (!displayedTable) return map;
+    for (const h of displayedTable.hosts) map.set(h.id, h.displayName);
+    for (const p of displayedTable.players) map.set(p.id, p.displayName);
     if (user) map.set(user.id, user.displayName);
     return map;
-  }, [table, user]);
+  }, [displayedTable, user]);
 
-  const loadTable = useCallback(async () => {
-    if (!tableId) return null;
-    const gen = sessionGeneration();
-    try {
-      const next = await getTable(tableId);
-      if (!isCurrentSession(gen)) return null;
-      setTable(next);
-      setError("");
-      if (!next.access.viewer) {
-        // Clear any stale privileged data on access loss.
-        setMessages([]);
-        setRolls([]);
-        setTableSheets([]);
-      } else if (next.status === "ended") {
-        setTableSheets([]);
+  const isCurrentTable = useCallback(
+    (gen: number, targetId: string, tEpoch: number) =>
+      isCurrentSession(gen) &&
+      activeTableIdRef.current === targetId &&
+      tableEpochRef.current === tEpoch,
+    [],
+  );
+
+  const isCurrentHistory = useCallback(
+    (gen: number, targetId: string, tEpoch: number, hEpoch: number) =>
+      isCurrentTable(gen, targetId, tEpoch) && historyEpochRef.current === hEpoch,
+    [isCurrentTable],
+  );
+
+  const applyTableState = useCallback((next: GenericTable): { narrowed: boolean } => {
+    const narrowed = didTableAccessNarrow(prevAccessRef.current, next.access);
+    prevAccessRef.current = next.access;
+    setTable(next);
+    setError("");
+    if (!next.access.viewer) {
+      historyEpochRef.current++;
+      setMessages([]);
+      setMoreMessages(false);
+      setRolls([]);
+      setMoreRolls(false);
+      setTableSheets([]);
+      setSelectedSheetId("");
+      return { narrowed: true };
+    }
+    if (narrowed) {
+      // Drop cached history and invalidate any in-flight reads from the wider scope.
+      historyEpochRef.current++;
+      setMessages([]);
+      setMoreMessages(false);
+      setRolls([]);
+      setMoreRolls(false);
+      setTableSheets([]);
+      setSelectedSheetId("");
+      return { narrowed: true };
+    }
+    if (next.status === "ended") {
+      setTableSheets([]);
+    }
+    return { narrowed: false };
+  }, []);
+
+  const loadLatestMessages = useCallback(
+    async (opts?: { replace?: boolean; targetId?: string; tEpoch?: number; hEpoch?: number }) => {
+      const targetId = opts?.targetId ?? activeTableIdRef.current;
+      if (!targetId) return;
+      const gen = sessionGeneration();
+      const tEpoch = opts?.tEpoch ?? tableEpochRef.current;
+      const hEpoch = opts?.hEpoch ?? historyEpochRef.current;
+      try {
+        const page = await listTableMessages(targetId, { limit: 50 });
+        if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+        if (opts?.replace) {
+          setMessages(mergeTableMessages([], page.items));
+          setMoreMessages(page.more);
+        } else {
+          setMessages((prev) => mergeTableMessages(prev, page.items));
+          setMoreMessages((prev) => prev || page.more);
+        }
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+          if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+            setMessages([]);
+            setMoreMessages(false);
+          }
+        }
       }
-      return next;
+    },
+    [isCurrentHistory],
+  );
+
+  const loadRolls = useCallback(
+    async (opts?: { replace?: boolean; targetId?: string; tEpoch?: number; hEpoch?: number }) => {
+      const targetId = opts?.targetId ?? activeTableIdRef.current;
+      if (!targetId) return;
+      const gen = sessionGeneration();
+      const tEpoch = opts?.tEpoch ?? tableEpochRef.current;
+      const hEpoch = opts?.hEpoch ?? historyEpochRef.current;
+      try {
+        const page = await listTableRolls(targetId, { limit: 50 });
+        if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+        if (opts?.replace) {
+          setRolls(mergeDiceRollsNewestFirst([], page.items));
+          setMoreRolls(page.more);
+        } else {
+          setRolls((prev) => mergeDiceRollsNewestFirst(prev, page.items));
+          setMoreRolls((prev) => prev || page.more);
+        }
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+          if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+            setRolls([]);
+            setMoreRolls(false);
+          }
+        }
+      }
+    },
+    [isCurrentHistory],
+  );
+
+  const loadSeatedSheets = useCallback(
+    async (opts?: { targetId?: string; tEpoch?: number; hEpoch?: number }) => {
+      const targetId = opts?.targetId ?? activeTableIdRef.current;
+      if (!targetId) return;
+      const gen = sessionGeneration();
+      const tEpoch = opts?.tEpoch ?? tableEpochRef.current;
+      const hEpoch = opts?.hEpoch ?? historyEpochRef.current;
+      try {
+        const list = await listTableSheets(targetId);
+        if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+        setTableSheets(list);
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+          if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) setTableSheets([]);
+        }
+      }
+    },
+    [isCurrentHistory],
+  );
+
+  const loadTable = useCallback(async (): Promise<{
+    table: GenericTable;
+    narrowed: boolean;
+  } | null> => {
+    const targetId = activeTableIdRef.current;
+    if (!targetId) return null;
+    const gen = sessionGeneration();
+    const tEpoch = tableEpochRef.current;
+    const seq = ++tableReqSeqRef.current;
+    try {
+      const next = await getTable(targetId);
+      if (!isCurrentTable(gen, targetId, tEpoch) || seq !== tableReqSeqRef.current) return null;
+      const { narrowed } = applyTableState(next);
+      return { table: next, narrowed };
     } catch (e) {
-      if (!isCurrentSession(gen)) return null;
+      if (!isCurrentTable(gen, targetId, tEpoch) || seq !== tableReqSeqRef.current) return null;
       const err = e as Error;
       setError(err.message);
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+        prevAccessRef.current = null;
+        historyEpochRef.current++;
         setTable(null);
         setMessages([]);
+        setMoreMessages(false);
         setRolls([]);
+        setMoreRolls(false);
         setTableSheets([]);
+        setSelectedSheetId("");
       }
       return null;
     } finally {
-      if (isCurrentSession(gen)) setLoading(false);
+      if (isCurrentTable(gen, targetId, tEpoch) && seq === tableReqSeqRef.current)
+        setLoading(false);
     }
-  }, [tableId]);
+  }, [applyTableState, isCurrentTable]);
 
-  const loadLatestMessages = useCallback(async () => {
-    if (!tableId) return;
-    const gen = sessionGeneration();
-    try {
-      const page = await listTableMessages(tableId, { limit: 50 });
-      if (!isCurrentSession(gen)) return;
-      setMessages((prev) => mergeTableMessages(prev, page.items));
-      setMoreMessages((prev) => prev || page.more);
-    } catch (e) {
-      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-        if (isCurrentSession(gen)) setMessages([]);
-      }
-    }
-  }, [tableId]);
-
-  const loadRolls = useCallback(async () => {
-    if (!tableId) return;
-    const gen = sessionGeneration();
-    try {
-      const page = await listTableRolls(tableId, { limit: 50 });
-      if (!isCurrentSession(gen)) return;
-      setRolls((prev) => mergeDiceRollsNewestFirst(prev, page.items));
-      setMoreRolls((prev) => prev || page.more);
-    } catch (e) {
-      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-        if (isCurrentSession(gen)) setRolls([]);
-      }
-    }
-  }, [tableId]);
-
-  const loadSeatedSheets = useCallback(async () => {
-    if (!tableId) return;
-    const gen = sessionGeneration();
-    try {
-      const list = await listTableSheets(tableId);
-      if (!isCurrentSession(gen)) return;
-      setTableSheets(list);
-    } catch (e) {
-      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-        if (isCurrentSession(gen)) setTableSheets([]);
-      }
-    }
-  }, [tableId]);
-
-  const refreshAll = useCallback(async () => {
-    const next = await loadTable();
-    if (!next || !next.access.viewer) return;
-    await Promise.all([
-      loadLatestMessages(),
-      loadRolls(),
-      next.status !== "ended" ? loadSeatedSheets() : Promise.resolve(),
-    ]);
-  }, [loadTable, loadLatestMessages, loadRolls, loadSeatedSheets]);
+  const refreshAll = useCallback(
+    async (forceReplace = false) => {
+      const res = await loadTable();
+      if (!res || !res.table.access.viewer) return;
+      const replace = forceReplace || res.narrowed;
+      const targetId = res.table.id;
+      const tEpoch = tableEpochRef.current;
+      const hEpoch = historyEpochRef.current;
+      await Promise.all([
+        loadLatestMessages({ replace, targetId, tEpoch, hEpoch }),
+        loadRolls({ replace, targetId, tEpoch, hEpoch }),
+        res.table.status !== "ended"
+          ? loadSeatedSheets({ targetId, tEpoch, hEpoch })
+          : Promise.resolve(),
+      ]);
+    },
+    [loadTable, loadLatestMessages, loadRolls, loadSeatedSheets],
+  );
 
   useEffect(() => {
+    activeTableIdRef.current = tableId;
+    tableEpochRef.current++;
+    tableReqSeqRef.current++;
+    historyEpochRef.current++;
+    prevAccessRef.current = null;
+    chatOpRef.current = null;
     setLoading(true);
     setTable(null);
+    setError("");
+    setActionError("");
+    setBusyAction("");
+    setSendingChat(false);
+    setRolling(false);
+    setLoadingHistory(false);
+    setLoadingOlderRolls(false);
     setMessages([]);
     setMoreMessages(false);
     setRolls([]);
     setMoreRolls(false);
     setTableSheets([]);
-    void refreshAll();
+    setSelectedSheetId("");
+    setOwnSheets([]);
+    setJoinPassword("");
+    setJoinSheetId("");
+    setChatText("");
+    void refreshAll(true);
+    return () => {
+      tableEpochRef.current++;
+      tableReqSeqRef.current++;
+      historyEpochRef.current++;
+      prevAccessRef.current = null;
+    };
   }, [tableId, refreshAll]);
 
   // Load user's own sheets of the seated kind when joining a recruiting table.
   useEffect(() => {
     if (
-      !table ||
-      table.status !== "recruiting" ||
-      table.access.host ||
-      table.access.member ||
+      !displayedTable ||
+      displayedTable.status !== "recruiting" ||
+      displayedTable.access.host ||
+      displayedTable.access.member ||
       !seatedKind
     ) {
       return;
     }
+    const targetId = displayedTable.id;
     const gen = sessionGeneration();
-    void listSheets(table.module)
+    const tEpoch = tableEpochRef.current;
+    void listSheets(displayedTable.module)
       .then((list) => {
-        if (!isCurrentSession(gen)) return;
+        if (!isCurrentTable(gen, targetId, tEpoch)) return;
         const matching = list.filter((s) => s.kind === seatedKind.id);
         setOwnSheets(matching);
         setJoinSheetId((prev) =>
@@ -231,10 +361,19 @@ export function TableRoom() {
         );
       })
       .catch(() => {});
-  }, [table, seatedKind]);
+  }, [displayedTable, seatedKind, isCurrentTable]);
 
-  useGenericTableRealtime(table?.access.viewer ? tableId : undefined, {
+  useGenericTableRealtime(displayedTable?.access.viewer ? displayedTable.id : undefined, {
     onMessage: (msg) => {
+      if (msg.tableId !== activeTableIdRef.current) return;
+      if (
+        msg.kind === "roll" &&
+        msg.roll?.visibility === "hosts" &&
+        !prevAccessRef.current?.secrets &&
+        !prevAccessRef.current?.host
+      ) {
+        return;
+      }
       setMessages((prev) => mergeTableMessages(prev, [msg]));
       if (msg.kind === "roll" && msg.roll) {
         setRolls((prev) => mergeDiceRollsNewestFirst(prev, [msg.roll!]));
@@ -242,15 +381,27 @@ export function TableRoom() {
     },
     onTableChanged: () => {
       void (async () => {
-        const next = await loadTable();
+        const res = await loadTable();
         void refreshMe();
-        if (next?.access.viewer && next.status !== "ended") {
-          void loadSeatedSheets();
+        if (!res || !res.table.access.viewer) return;
+        const targetId = res.table.id;
+        const tEpoch = tableEpochRef.current;
+        const hEpoch = historyEpochRef.current;
+        if (res.narrowed) {
+          await Promise.all([
+            loadLatestMessages({ replace: true, targetId, tEpoch, hEpoch }),
+            loadRolls({ replace: true, targetId, tEpoch, hEpoch }),
+            res.table.status !== "ended"
+              ? loadSeatedSheets({ targetId, tEpoch, hEpoch })
+              : Promise.resolve(),
+          ]);
+        } else if (res.table.status !== "ended") {
+          void loadSeatedSheets({ targetId, tEpoch, hEpoch });
         }
       })();
     },
     onSheetChanged: () => {
-      if (table?.access.viewer && table.status !== "ended") {
+      if (displayedTable?.access.viewer && displayedTable.status !== "ended") {
         void loadSeatedSheets();
       }
     },
@@ -263,133 +414,204 @@ export function TableRoom() {
   });
 
   async function handleLoadOlderMessages() {
-    if (!tableId || !messages.length || loadingHistory) return;
+    const targetId = displayedTable?.id;
+    if (!targetId || !messages.length || loadingHistory) return;
     const before = messages[0].id;
     const el = streamRef.current;
     const prevHeight = el?.scrollHeight ?? 0;
     const prevTop = el?.scrollTop ?? 0;
+    const gen = sessionGeneration();
+    const tEpoch = tableEpochRef.current;
+    const hEpoch = historyEpochRef.current;
     setLoadingHistory(true);
     try {
-      const page = await listTableMessages(tableId, { before, limit: 50 });
+      const page = await listTableMessages(targetId, { before, limit: 50 });
+      if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
       setMessages((prev) => mergeTableMessages(prev, page.items));
       setMoreMessages(page.more);
       requestAnimationFrame(() => {
-        if (el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight);
+        if (activeTableIdRef.current === targetId && el) {
+          el.scrollTop = prevTop + (el.scrollHeight - prevHeight);
+        }
       });
     } catch (e) {
-      setActionError((e as Error).message);
+      if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+        setActionError((e as Error).message);
+      }
     } finally {
-      setLoadingHistory(false);
+      if (isCurrentTable(gen, targetId, tEpoch)) setLoadingHistory(false);
+    }
+  }
+
+  async function handleLoadOlderRolls() {
+    const targetId = displayedTable?.id;
+    if (!targetId || !rolls.length || loadingOlderRolls) return;
+    const oldest = rolls[rolls.length - 1];
+    const gen = sessionGeneration();
+    const tEpoch = tableEpochRef.current;
+    const hEpoch = historyEpochRef.current;
+    setLoadingOlderRolls(true);
+    try {
+      const page = await listTableRolls(targetId, { before: oldest.id, limit: 50 });
+      if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+      setRolls((prev) => mergeDiceRollsNewestFirst(prev, page.items));
+      setMoreRolls(page.more);
+    } catch (e) {
+      if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+        setActionError((e as Error).message);
+      }
+    } finally {
+      if (isCurrentTable(gen, targetId, tEpoch)) setLoadingOlderRolls(false);
     }
   }
 
   async function handleJoin(e: FormEvent) {
     e.preventDefault();
-    if (!tableId || busyAction) return;
+    const targetId = displayedTable?.id;
+    if (!targetId || busyAction) return;
     if (seatedKind?.seat === "required" && !joinSheetId) {
       setActionError("加入本桌必须先选择一张可入座的角色卡。");
       return;
     }
+    const gen = sessionGeneration();
+    const tEpoch = tableEpochRef.current;
     setBusyAction("join");
     setActionError("");
     try {
-      const next = await joinTable(tableId, {
+      const next = await joinTable(targetId, {
         password: joinPassword || undefined,
         sheetId: joinSheetId || undefined,
       });
+      if (!isCurrentTable(gen, targetId, tEpoch)) return;
+      tableReqSeqRef.current++;
       setJoinPassword("");
-      setTable(next);
-      await refreshAll();
+      const { narrowed } = applyTableState(next);
+      await refreshAll(narrowed);
     } catch (err) {
-      setActionError((err as Error).message);
+      if (isCurrentTable(gen, targetId, tEpoch)) {
+        setActionError((err as Error).message);
+      }
     } finally {
-      setBusyAction("");
+      if (isCurrentTable(gen, targetId, tEpoch)) setBusyAction("");
     }
   }
 
   async function handleLifecycle(kind: "leave" | "start" | "end") {
-    if (!tableId || busyAction) return;
-    if (
-      kind === "end" &&
-      !window.confirm("确认结束本桌？结束后无法继续聊天、掷骰或运行卡面动作。")
-    ) {
-      return;
+    const targetTable = displayedTable;
+    if (!targetTable || busyAction) return;
+    const targetId = targetTable.id;
+    if (kind === "end") {
+      const prompt =
+        targetTable.status === "recruiting"
+          ? "确认直接结束招募并关闭本桌？结束后无法再加入、开始或聊天。"
+          : "确认结束本桌？结束后无法继续聊天、掷骰或运行卡面动作。";
+      if (!window.confirm(prompt)) return;
     }
+    const gen = sessionGeneration();
+    const tEpoch = tableEpochRef.current;
     setBusyAction(kind);
     setActionError("");
     try {
       const next =
         kind === "leave"
-          ? await leaveTable(tableId)
+          ? await leaveTable(targetId)
           : kind === "start"
-            ? await startTable(tableId)
-            : await endTable(tableId);
-      setTable(next);
+            ? await startTable(targetId)
+            : await endTable(targetId);
+      if (!isCurrentTable(gen, targetId, tEpoch)) return;
+      tableReqSeqRef.current++;
+      const { narrowed } = applyTableState(next);
       if (kind === "end") {
-        setTableSheets([]);
         void refreshMe();
       }
-      await refreshAll();
+      await refreshAll(narrowed);
     } catch (err) {
-      setActionError((err as Error).message);
+      if (isCurrentTable(gen, targetId, tEpoch)) {
+        setActionError((err as Error).message);
+      }
     } finally {
-      setBusyAction("");
+      if (isCurrentTable(gen, targetId, tEpoch)) setBusyAction("");
     }
   }
 
   async function handleSendChat(e: FormEvent) {
     e.preventDefault();
-    if (!tableId || sendingChat) return;
+    const targetId = displayedTable?.id;
+    if (!targetId || sendingChat) return;
     const text = chatText.trim();
     if (!text) return;
-    if (!chatOpRef.current || chatOpRef.current.text !== text) {
-      chatOpRef.current = { text, id: createOperationId() };
+    if (
+      !chatOpRef.current ||
+      chatOpRef.current.tableId !== targetId ||
+      chatOpRef.current.text !== text
+    ) {
+      chatOpRef.current = { tableId: targetId, text, id: createOperationId() };
     }
+    const opId = chatOpRef.current.id;
+    const gen = sessionGeneration();
+    const tEpoch = tableEpochRef.current;
+    const hEpoch = historyEpochRef.current;
     setSendingChat(true);
     setActionError("");
     try {
-      const posted = await postTableMessage(tableId, { text, operationId: chatOpRef.current.id });
+      const posted = await postTableMessage(targetId, { text, operationId: opId });
+      if (!isCurrentTable(gen, targetId, tEpoch)) return;
       chatOpRef.current = null;
       setChatText("");
-      setMessages((prev) => mergeTableMessages(prev, [posted]));
+      if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+        setMessages((prev) => mergeTableMessages(prev, [posted]));
+      }
     } catch (err) {
-      setActionError((err as Error).message);
+      if (isCurrentTable(gen, targetId, tEpoch)) {
+        setActionError((err as Error).message);
+      }
     } finally {
-      setSendingChat(false);
+      if (isCurrentTable(gen, targetId, tEpoch)) setSendingChat(false);
     }
   }
 
   async function handleFreeRoll(e: FormEvent) {
     e.preventDefault();
-    if (!tableId || rolling) return;
+    const targetId = displayedTable?.id;
+    if (!targetId || rolling) return;
     const expression = diceExpr.trim();
     if (!expression) return;
+    const gen = sessionGeneration();
+    const tEpoch = tableEpochRef.current;
+    const hEpoch = historyEpochRef.current;
     setRolling(true);
     setActionError("");
     try {
       const rolled = await rollFreeDice({
-        tableId,
+        tableId: targetId,
         expression,
         purpose: dicePurpose.trim() || undefined,
         visibility: diceVis,
       });
-      setRolls((prev) => mergeDiceRollsNewestFirst(prev, [rolled]));
-      setMessages((prev) =>
-        mergeTableMessages(prev, [rollAsTableMessage(tableId, rolled, user?.displayName ?? null)]),
-      );
+      if (!isCurrentTable(gen, targetId, tEpoch)) return;
       setDicePurpose("");
+      if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+        setRolls((prev) => mergeDiceRollsNewestFirst(prev, [rolled]));
+        setMessages((prev) =>
+          mergeTableMessages(prev, [
+            rollAsTableMessage(targetId, rolled, user?.displayName ?? null),
+          ]),
+        );
+      }
     } catch (err) {
-      setActionError((err as Error).message);
+      if (isCurrentTable(gen, targetId, tEpoch)) {
+        setActionError((err as Error).message);
+      }
     } finally {
-      setRolling(false);
+      if (isCurrentTable(gen, targetId, tEpoch)) setRolling(false);
     }
   }
 
-  if (loading && !table) {
+  if (loading && (!table || table.id !== tableId)) {
     return <div className="p-empty">正在接入本桌…</div>;
   }
 
-  if (!table) {
+  if (!table || table.id !== tableId) {
     return (
       <div className="p-empty">
         <h3>无法打开这张桌</h3>
@@ -401,16 +623,20 @@ export function TableRoom() {
     );
   }
 
-  const canJoin = table.status === "recruiting" && !table.access.host && !table.access.member;
-  const canLeave = table.status === "recruiting" && table.access.member;
-  const canStart = table.status === "recruiting" && table.access.host;
-  const canEnd = table.status === "active" && table.access.host;
-  const canPost = table.status !== "ended" && (table.access.host || table.access.member);
+  const activeTable = table;
+  const canJoin =
+    activeTable.status === "recruiting" && !activeTable.access.host && !activeTable.access.member;
+  const canLeave = activeTable.status === "recruiting" && activeTable.access.member;
+  const canStart = activeTable.status === "recruiting" && activeTable.access.host;
+  const canEnd = canHostEndGenericTable(activeTable);
+  const canPost =
+    activeTable.status !== "ended" && (activeTable.access.host || activeTable.access.member);
   const canFreeRoll =
     !!module?.dice.freeRolls &&
-    table.status === "active" &&
-    (table.access.host || table.access.member);
-  const isObserver = table.access.viewer && !table.access.host && !table.access.member;
+    activeTable.status === "active" &&
+    (activeTable.access.host || activeTable.access.member);
+  const isObserver =
+    activeTable.access.viewer && !activeTable.access.host && !activeTable.access.member;
 
   return (
     <div>
@@ -758,18 +984,10 @@ export function TableRoom() {
                     <button
                       type="button"
                       className="p-btn small"
-                      onClick={async () => {
-                        if (!tableId || !rolls.length) return;
-                        const oldest = rolls[rolls.length - 1];
-                        const page = await listTableRolls(tableId, {
-                          before: oldest.id,
-                          limit: 50,
-                        });
-                        setRolls((prev) => mergeDiceRollsNewestFirst(prev, page.items));
-                        setMoreRolls(page.more);
-                      }}
+                      disabled={loadingOlderRolls}
+                      onClick={() => void handleLoadOlderRolls()}
                     >
-                      加载更早骰记录
+                      {loadingOlderRolls ? "正在加载…" : "加载更早骰记录"}
                     </button>
                   )}
                 </div>
@@ -804,20 +1022,46 @@ export function TableRoom() {
                       {(() => {
                         const activeSheet =
                           tableSheets.find((s) => s.id === selectedSheetId) ?? tableSheets[0];
+                        const boundTableId = activeTable.id;
+                        const boundGen = sessionGeneration();
+                        const boundTableEpoch = tableEpochRef.current;
+                        const boundHistoryEpoch = historyEpochRef.current;
                         return (
                           <SheetRenderer
                             key={activeSheet.id}
                             sheet={activeSheet}
                             template={module.sheets}
-                            fixedTableId={table.id}
-                            onSheetUpdated={(next) =>
+                            fixedTableId={boundTableId}
+                            onSheetUpdated={(next) => {
+                              if (
+                                !isCurrentHistory(
+                                  boundGen,
+                                  boundTableId,
+                                  boundTableEpoch,
+                                  boundHistoryEpoch,
+                                )
+                              )
+                                return;
                               setTableSheets((prev) =>
                                 prev.map((s) => (s.id === next.id ? next : s)),
-                              )
-                            }
+                              );
+                            }}
                             onActionResult={(result: SheetActionResult) => {
+                              if (
+                                !isCurrentHistory(
+                                  boundGen,
+                                  boundTableId,
+                                  boundTableEpoch,
+                                  boundHistoryEpoch,
+                                )
+                              )
+                                return;
                               const rollMsgs = result.rolls.map((r) =>
-                                rollAsTableMessage(table.id, r, nameById.get(r.actorId) ?? null),
+                                rollAsTableMessage(
+                                  boundTableId,
+                                  r,
+                                  nameById.get(r.actorId) ?? null,
+                                ),
                               );
                               setMessages((prev) =>
                                 mergeTableMessages(prev, [...rollMsgs, ...result.messages]),
@@ -827,9 +1071,22 @@ export function TableRoom() {
                               }
                             }}
                             onUncertainAction={() => {
-                              void loadLatestMessages();
-                              void loadRolls();
-                              void loadSeatedSheets();
+                              if (!isCurrentTable(boundGen, boundTableId, boundTableEpoch)) return;
+                              void loadLatestMessages({
+                                targetId: boundTableId,
+                                tEpoch: boundTableEpoch,
+                                hEpoch: historyEpochRef.current,
+                              });
+                              void loadRolls({
+                                targetId: boundTableId,
+                                tEpoch: boundTableEpoch,
+                                hEpoch: historyEpochRef.current,
+                              });
+                              void loadSeatedSheets({
+                                targetId: boundTableId,
+                                tEpoch: boundTableEpoch,
+                                hEpoch: historyEpochRef.current,
+                              });
                             }}
                           />
                         );

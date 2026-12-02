@@ -31,8 +31,10 @@ export function TableList() {
   const [createError, setCreateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const opRef = useRef<{ key: string; id: string } | null>(null);
+  const reqSeqRef = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     if (!moduleId || !module || module.state !== "running" || !module.tables.generic) {
       setTables([]);
       setLoading(false);
@@ -42,19 +44,23 @@ export function TableList() {
     setError("");
     try {
       const list = await listTables(moduleId, status === "all" ? undefined : status);
-      if (!isCurrentSession(gen)) return;
+      if (!isCurrentSession(gen) || seq !== reqSeqRef.current) return;
       setTables(list);
     } catch (e) {
-      if (!isCurrentSession(gen)) return;
+      if (!isCurrentSession(gen) || seq !== reqSeqRef.current) return;
       setError((e as Error).message);
     } finally {
-      if (isCurrentSession(gen)) setLoading(false);
+      if (isCurrentSession(gen) && seq === reqSeqRef.current) setLoading(false);
     }
   }, [moduleId, module, status]);
 
   useEffect(() => {
     setLoading(true);
+    setTables([]);
     void load();
+    return () => {
+      reqSeqRef.current++;
+    };
   }, [load]);
 
   useGenericTableListRealtime(

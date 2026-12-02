@@ -35,10 +35,12 @@ export function SheetList() {
   const [createError, setCreateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const opRef = useRef<{ key: string; id: string } | null>(null);
+  const reqSeqRef = useRef(0);
 
   const supported = !!module && module.state === "running" && hasSupportedSheets(module);
 
   const load = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     if (!moduleId || !supported) {
       setSheets([]);
       setLoading(false);
@@ -48,19 +50,23 @@ export function SheetList() {
     setError("");
     try {
       const list = await listSheets(moduleId);
-      if (!isCurrentSession(gen)) return;
+      if (!isCurrentSession(gen) || seq !== reqSeqRef.current) return;
       setSheets(list);
     } catch (e) {
-      if (!isCurrentSession(gen)) return;
+      if (!isCurrentSession(gen) || seq !== reqSeqRef.current) return;
       setError((e as Error).message);
     } finally {
-      if (isCurrentSession(gen)) setLoading(false);
+      if (isCurrentSession(gen) && seq === reqSeqRef.current) setLoading(false);
     }
   }, [moduleId, supported]);
 
   useEffect(() => {
     setLoading(true);
+    setSheets([]);
     void load();
+    return () => {
+      reqSeqRef.current++;
+    };
   }, [load]);
 
   if (modulesLoading && !module) {

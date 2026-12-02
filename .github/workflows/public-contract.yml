@@ -22,6 +22,7 @@ jobs:
       - run: npm run kb:validate
       - run: npm run test:release
       - run: npm run build
+      - run: npm run test:web
       - run: npm run test:contract
       - run: npm run api:check
       - run: npm run verify:independent-client

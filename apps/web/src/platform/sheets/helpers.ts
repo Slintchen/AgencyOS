@@ -264,6 +264,58 @@ export function buildActionParams(
   return { params, errors };
 }
 
+export type SheetSyncDecision =
+  | { action: "ignore" }
+  | { action: "reset"; base: Sheet }
+  | { action: "preserve-draft"; base: Sheet }
+  | { action: "conflict"; latest: Sheet };
+
+/**
+ * Reconciles an incoming server `Sheet` snapshot against the editor's committed `base` snapshot
+ * and current dirty state:
+ * - Different sheet id: always reset to the new sheet.
+ * - Older version for the same sheet: ignore stale out-of-order response.
+ * - Same version while dirty: preserve the user's draft untouched while refreshing non-content
+ *   metadata (`access`, `editable`, `tables`, `owner`) and hiding any keys removed from visibility.
+ * - Newer version while dirty: preserve the user's draft and surface a version conflict panel.
+ * - Clean editor (not dirty): adopt the incoming snapshot directly.
+ */
+export function reconcileIncomingSheet(
+  base: Sheet,
+  incoming: Sheet,
+  isDirty: boolean,
+): SheetSyncDecision {
+  if (incoming.id !== base.id) {
+    return { action: "reset", base: incoming };
+  }
+  if (incoming.version < base.version) {
+    return { action: "ignore" };
+  }
+  if (!isDirty) {
+    return { action: "reset", base: incoming };
+  }
+  if (incoming.version > base.version) {
+    return { action: "conflict", latest: incoming };
+  }
+  // Same id and same version while editing: keep base values for visible fields and refresh metadata.
+  const visibleValues: Record<string, unknown> = {};
+  for (const key of Object.keys(incoming.values)) {
+    visibleValues[key] = Object.hasOwn(base.values, key) ? base.values[key] : incoming.values[key];
+  }
+  return {
+    action: "preserve-draft",
+    base: {
+      ...base,
+      owner: incoming.owner,
+      access: incoming.access,
+      editable: incoming.editable,
+      tables: incoming.tables,
+      updatedAt: incoming.updatedAt,
+      values: visibleValues,
+    },
+  };
+}
+
 export function formatValuePreview(value: unknown): string {
   if (value === null || value === undefined) return "—";
   if (typeof value === "boolean") return value ? "是" : "否";

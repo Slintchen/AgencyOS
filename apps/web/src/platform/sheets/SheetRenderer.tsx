@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AlertTriangle, Play, RotateCcw, Save, X } from "lucide-react";
-import { ApiError } from "../../api";
+import { ApiError, isCurrentSession, sessionGeneration } from "../../api";
 import { SUPPORTED_SHEET_FORMAT } from "../../module-ui/registry";
 import { getSheet, patchSheet, runSheetAction } from "../api";
 import { DiceRollCard } from "../DiceRollCard";
@@ -13,6 +13,7 @@ import {
   formatValuePreview,
   kindFields,
   pickLabel,
+  reconcileIncomingSheet,
 } from "./helpers";
 import { SheetFieldControl } from "./SheetFieldControl";
 
@@ -34,6 +35,9 @@ export function SheetRenderer({
   onUncertainAction?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  // Committed server snapshot paired with the current draft. Auto-refreshes with the same
+  // version never overwrite unsaved edits; newer versions while dirty surface `conflictSheet`.
+  const [baseSheet, setBaseSheet] = useState<Sheet>(sheet);
   const [draftName, setDraftName] = useState(sheet.name);
   const [draftValues, setDraftValues] = useState<Record<string, unknown>>(() =>
     structuredClone(sheet.values),
@@ -46,6 +50,11 @@ export function SheetRenderer({
   } | null>(null);
   // Version conflict state: preserves local draft while showing latest server version.
   const [conflictSheet, setConflictSheet] = useState<Sheet | null>(null);
+
+  const baseSheetRef = useRef(baseSheet);
+  baseSheetRef.current = baseSheet;
+  const draftRef = useRef({ name: draftName, values: draftValues });
+  draftRef.current = { name: draftName, values: draftValues };
 
   // Selected table for running actions when on standalone sheet page.
   const [selectedTableId, setSelectedTableId] = useState<string>(
@@ -63,37 +72,70 @@ export function SheetRenderer({
   const [runningAction, setRunningAction] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<SheetActionResult | null>(null);
 
-  // Sync draft when sheet identity or server version changes (only when not holding a conflict).
+  const kind = useMemo(
+    () => template.kinds.find((k) => k.id === baseSheet.kind) ?? null,
+    [template.kinds, baseSheet.kind],
+  );
+
+  // Reconcile incoming `sheet` snapshots without wiping unsaved edits on polling refreshes.
   useEffect(() => {
-    setDraftName(sheet.name);
-    setDraftValues(structuredClone(sheet.values));
-    setFieldErrors({});
-    setConflictSheet(null);
-  }, [sheet.id, sheet.version, sheet.name, sheet.values]);
+    const currentBase = baseSheetRef.current;
+    if (sheet === currentBase) return;
+    const baseKind = template.kinds.find((k) => k.id === currentBase.kind) ?? null;
+    const dirtyNow = baseKind
+      ? buildSheetPatch(
+          currentBase,
+          baseKind,
+          draftRef.current.name,
+          draftRef.current.values,
+          template.language,
+        ).dirty
+      : false;
+    const decision = reconcileIncomingSheet(currentBase, sheet, dirtyNow);
+    if (decision.action === "ignore") return;
+    if (decision.action === "reset") {
+      setBaseSheet(decision.base);
+      setDraftName(decision.base.name);
+      setDraftValues(structuredClone(decision.base.values));
+      setFieldErrors({});
+      setConflictSheet(null);
+      if (currentBase.id !== decision.base.id) {
+        setStatusMsg(null);
+        setLastResult(null);
+        setPendingAction(null);
+      }
+      return;
+    }
+    if (decision.action === "preserve-draft") {
+      setBaseSheet(decision.base);
+      return;
+    }
+    // Newer server version arrived while user holds unsaved local edits: keep draft & warn.
+    setConflictSheet(decision.latest);
+    setStatusMsg({
+      kind: "warn",
+      text: `角色卡已在服务端更新到 v${decision.latest.version}；你的本地草稿已保留，请比对差异后选择采用最新版或基于最新版覆盖保存。`,
+    });
+  }, [sheet, template.kinds, template.language]);
 
   useEffect(() => {
     if (fixedTableId) return;
-    if (!sheet.tables.some((t) => t.id === selectedTableId)) {
-      setSelectedTableId(sheet.tables[0]?.id ?? "");
+    if (!baseSheet.tables.some((t) => t.id === selectedTableId)) {
+      setSelectedTableId(baseSheet.tables[0]?.id ?? "");
     }
-  }, [fixedTableId, sheet.tables, selectedTableId]);
-
-  const kind = useMemo(
-    () => template.kinds.find((k) => k.id === sheet.kind) ?? null,
-    [template.kinds, sheet.kind],
-  );
+  }, [fixedTableId, baseSheet.tables, selectedTableId]);
 
   const patchInfo = useMemo(() => {
     if (!kind) {
       return {
         dirty: false,
         dirtyFields: [],
-        payload: { version: sheet.version },
+        payload: { version: baseSheet.version },
         errors: {},
       };
     }
-    return buildSheetPatch(sheet, kind, draftName, draftValues, template.language);
-  }, [sheet, kind, draftName, draftValues, template.language]);
+    return buildSheetPatch(baseSheet, kind, draftName, draftValues, template.language);
+  }, [baseSheet, kind, draftName, draftValues, template.language]);
 
   useEffect(() => {
     onDirtyChange?.(patchInfo.dirty);
@@ -109,24 +151,35 @@ export function SheetRenderer({
   }
 
   if (!kind) {
-    return <div className="p-alert error">模板中未找到角色卡种类 `{sheet.kind}`。</div>;
+    return <div className="p-alert error">模板中未找到角色卡种类 `{baseSheet.kind}`。</div>;
   }
 
-  const editableSet = new Set(sheet.editable);
-  const activeTableEntry = sheet.tables.find((t) => t.id === activeTableId) ?? null;
+  const editableSet = new Set(baseSheet.editable);
+  const activeTableEntry = baseSheet.tables.find((t) => t.id === activeTableId) ?? null;
   const allowedActionIds = new Set(activeTableEntry?.actions ?? []);
   const allowedActions = kind.actions.filter((a) => allowedActionIds.has(a.id));
   const topActions = allowedActions.filter((a) => !a.group && !a.list);
 
+  function adoptServerSheet(next: Sheet, msg?: { kind: "ok" | "error" | "warn"; text: string }) {
+    setBaseSheet(next);
+    setDraftName(next.name);
+    setDraftValues(structuredClone(next.values));
+    setFieldErrors({});
+    setConflictSheet(null);
+    if (msg !== undefined) setStatusMsg(msg);
+  }
+
   async function submitSave(overrideVersion?: number) {
     if (saving || !kind) return;
-    const built = buildSheetPatch(sheet, kind, draftName, draftValues, template.language);
+    const targetSheet = baseSheet;
+    const built = buildSheetPatch(targetSheet, kind, draftName, draftValues, template.language);
     if (Object.keys(built.errors).length > 0) {
       setFieldErrors(built.errors);
       setStatusMsg({ kind: "error", text: "请先修正标红的字段错误。" });
       return;
     }
     if (!built.dirty && overrideVersion === undefined) return;
+    const gen = sessionGeneration();
     setSaving(true);
     setFieldErrors({});
     setStatusMsg(null);
@@ -135,22 +188,26 @@ export function SheetRenderer({
         ...built.payload,
         version: overrideVersion ?? built.payload.version,
       };
-      const saved = await patchSheet(sheet.id, payload);
-      setConflictSheet(null);
-      setStatusMsg({ kind: "ok", text: `已保存（版本 v${saved.version}）。` });
+      const saved = await patchSheet(targetSheet.id, payload);
+      if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
+      adoptServerSheet(saved, { kind: "ok", text: `已保存（版本 v${saved.version}）。` });
       onSheetUpdated(saved);
     } catch (err) {
+      if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
       if (err instanceof ApiError && err.code === "SHEET_VERSION") {
         // Keep local draft untouched; fetch latest version for side-by-side comparison.
         try {
-          const latest = await getSheet(sheet.id);
+          const latest = await getSheet(targetSheet.id);
+          if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
           setConflictSheet(latest);
           setStatusMsg({
             kind: "warn",
             text: `角色卡已被更新到 v${latest.version}，请比对差异后选择采用最新版或覆盖保存。`,
           });
         } catch {
-          setStatusMsg({ kind: "error", text: err.message });
+          if (isCurrentSession(gen) && baseSheetRef.current.id === targetSheet.id) {
+            setStatusMsg({ kind: "error", text: err.message });
+          }
         }
       } else if (err instanceof ApiError && err.details?.length) {
         const mapped: Record<string, string> = {};
@@ -165,16 +222,15 @@ export function SheetRenderer({
         setStatusMsg({ kind: "error", text: (err as Error).message });
       }
     } finally {
-      setSaving(false);
+      if (isCurrentSession(gen) && baseSheetRef.current.id === targetSheet.id) setSaving(false);
     }
   }
 
   function handleDiscard() {
-    setDraftName(sheet.name);
-    setDraftValues(structuredClone(sheet.values));
-    setFieldErrors({});
-    setConflictSheet(null);
+    const latest = conflictSheet ?? baseSheet;
+    adoptServerSheet(latest);
     setStatusMsg(null);
+    if (conflictSheet) onSheetUpdated(conflictSheet);
   }
 
   function requestRunAction(action: SheetAction, rowId?: string) {
@@ -205,26 +261,36 @@ export function SheetRenderer({
     params: Record<string, unknown> | undefined,
   ) {
     if (!activeTableId || runningAction) return;
+    const targetSheetId = baseSheet.id;
+    const gen = sessionGeneration();
     setRunningAction(action.id);
     setStatusMsg(null);
     setLastResult(null);
     try {
-      const result = await runSheetAction(sheet.id, action.id, {
+      const result = await runSheetAction(targetSheetId, action.id, {
         tableId: activeTableId,
         item: rowId,
         params,
       });
+      if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheetId) return;
       setPendingAction(null);
       setLastResult(result);
       onActionResult?.(result);
-      const refreshed = await getSheet(sheet.id).catch(() => null);
-      if (refreshed) onSheetUpdated(refreshed);
+      const refreshed = await getSheet(targetSheetId).catch(() => null);
+      if (refreshed && isCurrentSession(gen) && baseSheetRef.current.id === targetSheetId) {
+        adoptServerSheet(refreshed);
+        onSheetUpdated(refreshed);
+      }
     } catch (err) {
+      if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheetId) return;
       const uncertain = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
       if (uncertain) {
         // Uncertain outcome: never auto-retry; refetch sheet and notify table room to refresh chat/rolls.
-        const refreshed = await getSheet(sheet.id).catch(() => null);
-        if (refreshed) onSheetUpdated(refreshed);
+        const refreshed = await getSheet(targetSheetId).catch(() => null);
+        if (refreshed && isCurrentSession(gen) && baseSheetRef.current.id === targetSheetId) {
+          adoptServerSheet(refreshed);
+          onSheetUpdated(refreshed);
+        }
         onUncertainAction?.();
         setStatusMsg({
           kind: "warn",
@@ -234,7 +300,8 @@ export function SheetRenderer({
         setStatusMsg({ kind: "error", text: (err as Error).message });
       }
     } finally {
-      setRunningAction(null);
+      if (isCurrentSession(gen) && baseSheetRef.current.id === targetSheetId)
+        setRunningAction(null);
     }
   }
 
@@ -261,11 +328,11 @@ export function SheetRenderer({
       <section className="p-card" style={{ marginBottom: 16 }}>
         <div className="p-card-head">
           <div style={{ flex: 1, minWidth: 220 }}>
-            {sheet.access.owner ? (
+            {baseSheet.access.owner ? (
               <div className="p-field" style={{ marginBottom: 0 }}>
-                <label htmlFor={`sheet-name-${sheet.id}`}>角色卡名称</label>
+                <label htmlFor={`sheet-name-${baseSheet.id}`}>角色卡名称</label>
                 <input
-                  id={`sheet-name-${sheet.id}`}
+                  id={`sheet-name-${baseSheet.id}`}
                   className="p-input"
                   value={draftName}
                   maxLength={80}
@@ -275,36 +342,39 @@ export function SheetRenderer({
               </div>
             ) : (
               <div>
-                <h2 style={{ margin: 0 }}>{sheet.name}</h2>
+                <h2 style={{ margin: 0 }}>{baseSheet.name}</h2>
               </div>
             )}
           </div>
           <div className="p-chips">
             <span className="p-badge">{pickLabel(kind.label, template.language) || kind.id}</span>
-            <span className="p-badge">v{sheet.version}</span>
-            <span className="p-chip">卡主：{sheet.owner.displayName}</span>
-            {sheet.access.owner && <span className="p-badge ok">本人</span>}
-            {sheet.access.host && <span className="p-badge accent">本桌主持</span>}
-            {sheet.access.secrets && !sheet.access.host && !sheet.access.owner && (
+            <span className="p-badge">v{baseSheet.version}</span>
+            <span className="p-chip">卡主：{baseSheet.owner.displayName}</span>
+            {baseSheet.access.owner && <span className="p-badge ok">本人</span>}
+            {baseSheet.access.host && <span className="p-badge accent">本桌主持</span>}
+            {baseSheet.access.secrets && !baseSheet.access.host && !baseSheet.access.owner && (
               <span className="p-badge">旁观（可见秘密）</span>
             )}
           </div>
         </div>
 
         {/* Table binding & top-level actions */}
-        {!fixedTableId && sheet.tables.length > 0 && (
+        {!fixedTableId && baseSheet.tables.length > 0 && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <label htmlFor={`sheet-table-${sheet.id}`} style={{ fontSize: 13, fontWeight: 600 }}>
+            <label
+              htmlFor={`sheet-table-${baseSheet.id}`}
+              style={{ fontSize: 13, fontWeight: 600 }}
+            >
               动作所属桌：
             </label>
             <select
-              id={`sheet-table-${sheet.id}`}
+              id={`sheet-table-${baseSheet.id}`}
               className="p-select"
               style={{ width: "auto", minWidth: 200 }}
               value={selectedTableId}
               onChange={(e) => setSelectedTableId(e.target.value)}
             >
-              {sheet.tables.map((t) => (
+              {baseSheet.tables.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.title}（{t.status === "active" ? "进行中" : "招募中"}）
                 </option>
@@ -333,7 +403,7 @@ export function SheetRenderer({
           </div>
         )}
 
-        {(sheet.access.owner || sheet.editable.length > 0) && (
+        {(baseSheet.access.owner || baseSheet.editable.length > 0) && (
           <div className="p-actions" style={{ justifyContent: "flex-end" }}>
             {patchInfo.dirty && (
               <button
@@ -367,7 +437,7 @@ export function SheetRenderer({
           <div className="p-card-head">
             <h3>
               <AlertTriangle size={16} style={{ verticalAlign: "middle", marginRight: 6 }} />
-              版本冲突（你的基准 v{sheet.version} vs 服务端最新 v{conflictSheet.version}）
+              版本冲突（你的基准 v{baseSheet.version} vs 服务端最新 v{conflictSheet.version}）
             </h3>
           </div>
           <div style={{ fontSize: 13 }}>
@@ -401,9 +471,8 @@ export function SheetRenderer({
               type="button"
               className="p-btn small"
               onClick={() => {
+                adoptServerSheet(conflictSheet, { kind: "ok", text: "已采用服务端最新版本。" });
                 onSheetUpdated(conflictSheet);
-                setConflictSheet(null);
-                setStatusMsg({ kind: "ok", text: "已采用服务端最新版本。" });
               }}
             >
               采用服务端最新版
@@ -442,7 +511,7 @@ export function SheetRenderer({
 
       {/* Groups and visible fields (fields absent from `sheet.values` are strictly hidden) */}
       {kind.groups.map((group) => {
-        const visibleFields = group.fields.filter((f) => Object.hasOwn(sheet.values, f.id));
+        const visibleFields = group.fields.filter((f) => Object.hasOwn(baseSheet.values, f.id));
         const groupActions = allowedActions.filter((a) => a.group === group.id && !a.list);
         if (!visibleFields.length && !groupActions.length) return null;
         const groupLabel = pickLabel(group.label, template.language) || group.id;

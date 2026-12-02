@@ -20,34 +20,62 @@ export function SheetPage() {
   const [staleNotice, setStaleNotice] = useState(false);
   const dirtyRef = useRef(false);
   const versionRef = useRef<number | null>(null);
+  const activeSheetIdRef = useRef<string | undefined>(sheetId);
+  const reqSeqRef = useRef(0);
 
   const load = useCallback(async () => {
-    if (!sheetId) return;
+    const targetId = activeSheetIdRef.current;
+    if (!targetId) return;
     const gen = sessionGeneration();
+    const seq = ++reqSeqRef.current;
     try {
-      const next = await getSheet(sheetId);
-      if (!isCurrentSession(gen)) return;
+      const next = await getSheet(targetId);
+      if (
+        !isCurrentSession(gen) ||
+        activeSheetIdRef.current !== targetId ||
+        seq !== reqSeqRef.current
+      )
+        return;
       setSheet(next);
       versionRef.current = next.version;
       setStaleNotice(false);
       setError("");
     } catch (e) {
-      if (!isCurrentSession(gen)) return;
+      if (
+        !isCurrentSession(gen) ||
+        activeSheetIdRef.current !== targetId ||
+        seq !== reqSeqRef.current
+      )
+        return;
       setError((e as Error).message);
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
         setSheet(null);
       }
     } finally {
-      if (isCurrentSession(gen)) setLoading(false);
+      if (
+        isCurrentSession(gen) &&
+        activeSheetIdRef.current === targetId &&
+        seq === reqSeqRef.current
+      ) {
+        setLoading(false);
+      }
     }
-  }, [sheetId]);
+  }, []);
 
   useEffect(() => {
+    activeSheetIdRef.current = sheetId;
+    reqSeqRef.current++;
+    versionRef.current = null;
+    dirtyRef.current = false;
     setLoading(true);
     setSheet(null);
+    setError("");
     setStaleNotice(false);
     void load();
-  }, [load]);
+    return () => {
+      reqSeqRef.current++;
+    };
+  }, [sheetId, load]);
 
   useSheetRealtime(sheet?.id, (incomingVersion) => {
     if (
@@ -64,11 +92,11 @@ export function SheetPage() {
     void load();
   });
 
-  if (loading && !sheet) {
+  if (loading && (!sheet || sheet.id !== sheetId)) {
     return <div className="p-empty">正在读取角色卡…</div>;
   }
 
-  if (!sheet) {
+  if (!sheet || sheet.id !== sheetId) {
     return (
       <div className="p-empty">
         <h3>无法打开这张角色卡</h3>

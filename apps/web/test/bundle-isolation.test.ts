@@ -77,3 +77,14 @@ test("serve-web SPA routes include /workspace", () => {
   assert.equal(regex.test("/workspace/sheets/abc-123"), true);
   assert.equal(regex.test("/workspace/grants"), true);
 });
+
+test("GitHub CI workflow runs web tests after production build", () => {
+  const workflow = readFileSync(
+    resolve(webRoot, "..", "..", ".github", "workflows", "public-contract.yml"),
+    "utf8",
+  );
+  const buildIdx = workflow.indexOf("npm run build");
+  const webTestIdx = workflow.indexOf("npm run test:web");
+  assert.ok(buildIdx >= 0, "Expected npm run build step in CI workflow");
+  assert.ok(webTestIdx > buildIdx, "Expected npm run test:web step after npm run build in CI");
+});

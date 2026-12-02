@@ -20,6 +20,8 @@ import {
   resolveModuleEntry,
 } from "../src/module-ui/registry.ts";
 import {
+  canHostEndGenericTable,
+  didTableAccessNarrow,
   formatDiceTerm,
   mergeDiceRollsNewestFirst,
   mergeTableMessages,
@@ -30,6 +32,7 @@ import {
   buildSheetPatch,
   defaultForField,
   pickLabel,
+  reconcileIncomingSheet,
   validateFieldValue,
 } from "../src/platform/sheets/helpers.ts";
 import type {
@@ -428,4 +431,87 @@ test("sheet helpers: localization, all 7 types validation, dirty-only patch, and
   assert.deepEqual(goodParams, { params: { mod: 2 }, errors: {} });
   const badParams = buildActionParams(action, { mod: 9 }, "en");
   assert.ok(badParams.errors.mod);
+});
+
+test("table helpers: access narrowing detection and host end permission on recruiting/active", () => {
+  const observer = { host: false, member: false, viewer: true, secrets: true, played: false };
+  const gmAsPlayer = { host: false, member: true, viewer: true, secrets: false, played: true };
+  const host = { host: true, member: false, viewer: true, secrets: true, played: false };
+  const outsider = { host: false, member: false, viewer: false, secrets: false, played: false };
+
+  // Initial load never counts as narrowing.
+  assert.equal(didTableAccessNarrow(null, observer), false);
+  // Platform GM observer -> seated player loses `secrets` even though `viewer` stays true.
+  assert.equal(didTableAccessNarrow(observer, gmAsPlayer), true);
+  // Host handed over to someone else while becoming outsider or player narrows access.
+  assert.equal(didTableAccessNarrow(host, outsider), true);
+  assert.equal(didTableAccessNarrow(host, gmAsPlayer), true);
+  // Widening (outsider -> player) or unchanged scope does not narrow.
+  assert.equal(didTableAccessNarrow(outsider, gmAsPlayer), false);
+  assert.equal(didTableAccessNarrow(gmAsPlayer, gmAsPlayer), false);
+
+  // Host may end both recruiting and active tables, but not already-ended tables.
+  assert.equal(canHostEndGenericTable({ status: "recruiting", access: host }), true);
+  assert.equal(canHostEndGenericTable({ status: "active", access: host }), true);
+  assert.equal(canHostEndGenericTable({ status: "ended", access: host }), false);
+  assert.equal(canHostEndGenericTable({ status: "recruiting", access: gmAsPlayer }), false);
+  assert.equal(canHostEndGenericTable({ status: "active", access: observer }), false);
+});
+
+test("reconcileIncomingSheet: preserves unsaved draft on same-version poll and flags conflict on newer version", () => {
+  const base: Sheet = {
+    id: "s-1",
+    module: "dice-chat",
+    kind: "character",
+    owner: { id: "u-1", displayName: "Alice" },
+    name: "Hero",
+    values: { concept: "Scout", hostNote: "Secret" },
+    editable: ["concept"],
+    version: 2,
+    access: { owner: true, host: false, viewer: true, secrets: true },
+    tables: [],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  // Same version, brand-new object reference from polling while dirty -> preserve draft, update metadata & hide dropped secret key.
+  const polledSameVersion: Sheet = {
+    ...base,
+    values: { concept: "Scout" }, // `hostNote` dropped after visibility narrowed
+    tables: [{ id: "t-1", title: "Session 1", status: "active", actions: ["roll"] }],
+  };
+  const sameDirty = reconcileIncomingSheet(base, polledSameVersion, true);
+  assert.equal(sameDirty.action, "preserve-draft");
+  if (sameDirty.action === "preserve-draft") {
+    assert.equal(sameDirty.base.tables.length, 1);
+    assert.equal(Object.hasOwn(sameDirty.base.values, "hostNote"), false);
+  }
+
+  // Newer version while dirty -> conflict (do not wipe draft).
+  const newerServer: Sheet = { ...base, version: 3, name: "Hero (Updated)" };
+  const conflict = reconcileIncomingSheet(base, newerServer, true);
+  assert.equal(conflict.action, "conflict");
+  if (conflict.action === "conflict") {
+    assert.equal(conflict.latest.version, 3);
+  }
+
+  // Newer version while clean -> reset cleanly.
+  const cleanAdvance = reconcileIncomingSheet(base, newerServer, false);
+  assert.equal(cleanAdvance.action, "reset");
+  if (cleanAdvance.action === "reset") {
+    assert.equal(cleanAdvance.base.version, 3);
+  }
+
+  // Older stale response -> ignore.
+  const olderStale: Sheet = { ...base, version: 1 };
+  assert.deepEqual(reconcileIncomingSheet(base, olderStale, false), { action: "ignore" });
+  assert.deepEqual(reconcileIncomingSheet(base, olderStale, true), { action: "ignore" });
+
+  // Different sheet id -> always reset.
+  const otherSheet: Sheet = { ...base, id: "s-2", version: 0 };
+  const switched = reconcileIncomingSheet(base, otherSheet, true);
+  assert.equal(switched.action, "reset");
+  if (switched.action === "reset") {
+    assert.equal(switched.base.id, "s-2");
+  }
 });
