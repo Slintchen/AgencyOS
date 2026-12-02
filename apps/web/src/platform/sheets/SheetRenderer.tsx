@@ -117,6 +117,7 @@ export function SheetRenderer({
     rowId?: string;
     params: Record<string, unknown>;
     errors: Record<string, string>;
+    submitError?: string;
   } | null>(null);
   pendingActionRef.current = !!pendingAction;
   const [runningAction, setRunningAction] = useState<string | null>(() =>
@@ -690,7 +691,11 @@ export function SheetRenderer({
       if (!isCurrentSession(gen)) return;
       const uncertain = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
       if (uncertain) {
-        // Uncertain outcome: never auto-retry; refetch sheet and notify table room to refresh chat/rolls.
+        // Uncertain outcome: close the parameter modal so the user cannot re-submit directly
+        // before inspecting the refreshed sheet/chat/rolls (never auto-retried).
+        if (isStillActive(gen, targetSheetId)) {
+          setPendingAction(null);
+        }
         const refreshStartSeq = lifecycleRef.current.snapshotSeq;
         const refreshed = await fetchOrderedLatest(targetSheetId);
         if (refreshed.status === "ok" && isStillActive(gen, targetSheetId)) {
@@ -718,6 +723,7 @@ export function SheetRenderer({
         setSheetActionNotice(targetSheetId, errNotice, gen);
         if (isStillActive(gen, targetSheetId)) {
           setStatusMsg(errNotice);
+          setPendingAction((prev) => (prev ? { ...prev, submitError: errNotice.text } : null));
         }
       }
     } finally {
@@ -766,9 +772,10 @@ export function SheetRenderer({
       template.language,
     );
     if (Object.keys(errors).length > 0) {
-      setPendingAction({ ...pendingAction, errors });
+      setPendingAction({ ...pendingAction, errors, submitError: undefined });
       return;
     }
+    setPendingAction((prev) => (prev ? { ...prev, errors: {}, submitError: undefined } : null));
     void executeAction(pendingAction.action, pendingAction.tableId, pendingAction.rowId, params);
   }
 
@@ -923,7 +930,14 @@ export function SheetRenderer({
           )}
         </section>
 
-        {statusMsg && <div className={`p-alert ${statusMsg.kind}`}>{statusMsg.text}</div>}
+        {statusMsg && (
+          <div
+            className={`p-alert ${statusMsg.kind}`}
+            role={statusMsg.kind === "ok" ? "status" : "alert"}
+          >
+            {statusMsg.text}
+          </div>
+        )}
 
         {/* Version conflict resolution panel */}
         {conflictSheet && (
@@ -1118,6 +1132,11 @@ export function SheetRenderer({
                 {pickLabel(pendingAction.action.hint, template.language)}
               </p>
             )}
+            {pendingAction.submitError && (
+              <div className="p-alert error" role="alert">
+                {pendingAction.submitError}
+              </div>
+            )}
             <form onSubmit={handleParamSubmit}>
               {pendingAction.action.params.map((p) => (
                 <SheetFieldControl
@@ -1130,7 +1149,13 @@ export function SheetRenderer({
                   error={pendingAction.errors[p.id]}
                   onChange={(next) =>
                     setPendingAction((prev) =>
-                      prev ? { ...prev, params: { ...prev.params, [p.id]: next } } : null,
+                      prev
+                        ? {
+                            ...prev,
+                            submitError: undefined,
+                            params: { ...prev.params, [p.id]: next },
+                          }
+                        : null,
                     )
                   }
                 />
