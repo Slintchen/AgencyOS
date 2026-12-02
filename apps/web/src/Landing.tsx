@@ -58,11 +58,8 @@ export function Landing() {
             管理员登录 <ShieldCheck size={14} />
           </Link>
         </nav>
-        <Link
-          className="button nav-apply"
-          to={user ? (user.role === "gm" ? "/gm" : "/app") : "/register"}
-        >
-          {user ? "进入工作区" : "加入三角机构"}
+        <Link className="button nav-apply" to={user ? "/workspace" : "/register"}>
+          {user ? "进入模块大厅" : "加入平台"}
           <ArrowUpRight size={17} />
         </Link>
         <button

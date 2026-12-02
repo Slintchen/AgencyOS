@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -14,49 +14,11 @@ import {
 import { useAuth } from "../Auth";
 import { AbyssMark, HeroArt } from "./art";
 import { CocRules } from "./CocRules";
-import { CocModal, CocError, useCoc } from "./shared";
+import { CocError, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { statusLabel } from "./types";
 import "./styles/index.css";
 
-export function AbyssEntry({ onNavigate }: { onNavigate?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const navigate = useNavigate();
-  return (
-    <>
-      <button className="abyss-entry" onClick={() => setOpen(true)}>
-        <AbyssMark size={24} />
-        直面深渊<span>DLC</span>
-      </button>
-      {open && (
-        <CocModal title="你是否有直面古神的勇气？" close={() => setOpen(false)}>
-          <div className="abyss-entry-body">
-            <HeroArt />
-            <p>当你凝视深渊时，深渊也在凝视你。</p>
-            <p className="abyss-muted">
-              进入《克苏鲁的呼唤》第七版。
-              <br />
-              带上另一份身份，走进未知的调查。
-            </p>
-            <div className="abyss-actions">
-              <button onClick={() => setOpen(false)}>否</button>
-              <button
-                className="abyss-primary"
-                onClick={() => {
-                  setOpen(false);
-                  onNavigate?.();
-                  navigate("/coc");
-                }}
-              >
-                是
-              </button>
-            </div>
-          </div>
-        </CocModal>
-      )}
-    </>
-  );
-}
 export function CocShell() {
   const { user } = useAuth();
   useEffect(() => {
@@ -104,10 +66,10 @@ export function CocShell() {
         </nav>
         <div className="abyss-side-bottom">
           <b>{user?.displayName}</b>
-          <span>{user?.role === "gm" ? "守密人" : "调查员"}</span>
-          <Link to={user?.role === "gm" ? "/gm" : "/app"}>
+          <span>{user?.role === "gm" ? "平台 GM · 守密人" : "调查员"}</span>
+          <Link to="/workspace">
             <ArrowLeft size={16} />
-            返回三角机构
+            返回模块大厅
           </Link>
         </div>
       </aside>

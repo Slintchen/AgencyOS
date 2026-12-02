@@ -69,14 +69,14 @@ select:focus {
   outline: 2px solid var(--blue-line);
   outline-offset: 1px;
 }
-button {
+:where(button):where(:not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)) {
   background: none;
   border: 0;
   color: inherit;
 }
-input,
-select,
-textarea {
+:where(input, select, textarea):where(
+  :not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)
+) {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: var(--r-s);
@@ -85,17 +85,17 @@ textarea {
   min-width: 0;
   color: var(--ink);
 }
-textarea {
+:where(textarea):where(:not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)) {
   resize: vertical;
   line-height: 1.7;
 }
-input:disabled,
-select:disabled,
-textarea:disabled {
+:where(input, select, textarea):where(
+    :not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)
+  ):disabled {
   background: var(--gray);
   color: var(--muted);
 }
-label {
+:where(label):where(:not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)) {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -103,7 +103,8 @@ label {
   font-weight: 600;
   margin: 0 0 19px;
 }
-label small {
+:where(label):where(:not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *))
+  small {
   font-size: 13px;
   color: var(--muted);
   font-weight: 400;
@@ -114,24 +115,24 @@ fieldset {
   border: 0;
   min-width: 0;
 }
-input[type="checkbox"] {
+:where(input[type="checkbox"]):where(
+  :not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)
+) {
   width: auto;
   accent-color: var(--red);
 }
 input[type="file"] {
   max-width: 100%;
 }
-h1,
-h2,
-h3,
-h4,
-p {
+:where(h1, h2, h3, h4, p):where(
+  :not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)
+) {
   margin-top: 0;
 }
-p {
+:where(p):where(:not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)) {
   line-height: 1.85;
 }
-small {
+:where(small):where(:not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)) {
   font-size: 14px;
 }
 .text-link {

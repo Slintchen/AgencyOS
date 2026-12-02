@@ -699,10 +699,10 @@ function Relationships({ items, onChange }: { items: any[]; onChange: (v: any[])
     </>
   );
 }
-export function CharacterEditor() {
+export function CharacterEditor({ own = false }: { own?: boolean } = {}) {
   const { id } = useParams();
   const { user } = useAuth();
-  const gm = user?.role === "gm";
+  const gm = !own && user?.role === "gm" && !!id;
   const resource = useResource<any>(gm ? `/gm/characters/${id}` : "/characters/me");
   const catalog = useResource<Catalog>("/catalog");
   const [form, setForm] = useState<any>(null);
