@@ -34,6 +34,7 @@ import {
 } from "./api";
 import { DiceRollCard } from "./DiceRollCard";
 import {
+  canDisplayRealtimeTableMessage,
   canHostEndGenericTable,
   didTableAccessNarrow,
   genericTableStatusLabels,
@@ -84,6 +85,8 @@ export function TableRoom() {
   const tableReqSeqRef = useRef(0);
   const historyEpochRef = useRef(0);
   const prevAccessRef = useRef<GenericTable["access"] | null>(null);
+  const userIdRef = useRef<string | undefined>(user?.id);
+  userIdRef.current = user?.id;
 
   // Join inputs (password is never persisted).
   const [joinPassword, setJoinPassword] = useState("");
@@ -366,12 +369,7 @@ export function TableRoom() {
   useGenericTableRealtime(displayedTable?.access.viewer ? displayedTable.id : undefined, {
     onMessage: (msg) => {
       if (msg.tableId !== activeTableIdRef.current) return;
-      if (
-        msg.kind === "roll" &&
-        msg.roll?.visibility === "hosts" &&
-        !prevAccessRef.current?.secrets &&
-        !prevAccessRef.current?.host
-      ) {
+      if (!canDisplayRealtimeTableMessage(msg, prevAccessRef.current, userIdRef.current)) {
         return;
       }
       setMessages((prev) => mergeTableMessages(prev, [msg]));

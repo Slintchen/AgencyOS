@@ -267,23 +267,40 @@ export function buildActionParams(
 export type SheetSyncDecision =
   | { action: "ignore" }
   | { action: "reset"; base: Sheet }
-  | { action: "preserve-draft"; base: Sheet }
-  | { action: "conflict"; latest: Sheet };
+  | {
+      action: "preserve-draft";
+      base: Sheet;
+      draftName: string;
+      draftValues: Record<string, unknown>;
+    }
+  | {
+      action: "conflict";
+      base: Sheet;
+      latest: Sheet;
+      draftName: string;
+      draftValues: Record<string, unknown>;
+    };
 
 /**
  * Reconciles an incoming server `Sheet` snapshot against the editor's committed `base` snapshot
- * and current dirty state:
+ * and current local draft:
  * - Different sheet id: always reset to the new sheet.
  * - Older version for the same sheet: ignore stale out-of-order response.
- * - Same version while dirty: preserve the user's draft untouched while refreshing non-content
- *   metadata (`access`, `editable`, `tables`, `owner`) and hiding any keys removed from visibility.
- * - Newer version while dirty: preserve the user's draft and surface a version conflict panel.
- * - Clean editor (not dirty): adopt the incoming snapshot directly.
+ * - Always applies `incoming`'s latest visibility (`values` keys) and edit rights (`editable`,
+ *   `access`) immediately — including on version conflicts — and prunes local draft values for
+ *   any fields that became hidden or read-only.
+ * - If no editable local edits remain after pruning (or editor was clean): reset cleanly to `incoming`.
+ * - Same version with remaining editable edits: preserve those edits and refresh metadata/visibility.
+ * - Newer version with remaining editable edits: preserve only still-editable edits while applying
+ *   latest visibility/edit rights on `base`, and surface `latest` for conflict resolution.
  */
 export function reconcileIncomingSheet(
   base: Sheet,
   incoming: Sheet,
-  isDirty: boolean,
+  kind: SheetKind | null,
+  draftName: string,
+  draftValues: Record<string, unknown>,
+  templateLanguage: string,
 ): SheetSyncDecision {
   if (incoming.id !== base.id) {
     return { action: "reset", base: incoming };
@@ -291,28 +308,60 @@ export function reconcileIncomingSheet(
   if (incoming.version < base.version) {
     return { action: "ignore" };
   }
-  if (!isDirty) {
+  if (!kind) {
+    return { action: "reset", base: incoming };
+  }
+
+  const nextEditable = new Set(incoming.editable);
+  const nextBaseValues: Record<string, unknown> = {};
+  const nextDraftValues: Record<string, unknown> = {};
+
+  for (const key of Object.keys(incoming.values)) {
+    const canKeepDraft = nextEditable.has(key) && Object.hasOwn(base.values, key);
+    nextBaseValues[key] = canKeepDraft ? base.values[key] : structuredClone(incoming.values[key]);
+    nextDraftValues[key] =
+      canKeepDraft && Object.hasOwn(draftValues, key)
+        ? draftValues[key]
+        : structuredClone(incoming.values[key]);
+  }
+
+  const nextBase: Sheet = {
+    ...base,
+    name: incoming.access.owner ? base.name : incoming.name,
+    owner: incoming.owner,
+    access: incoming.access,
+    editable: incoming.editable,
+    tables: incoming.tables,
+    updatedAt: incoming.updatedAt,
+    values: nextBaseValues,
+  };
+  const nextDraftName = incoming.access.owner ? draftName : incoming.name;
+
+  const stillDirty = buildSheetPatch(
+    nextBase,
+    kind,
+    nextDraftName,
+    nextDraftValues,
+    templateLanguage,
+  ).dirty;
+
+  if (!stillDirty) {
     return { action: "reset", base: incoming };
   }
   if (incoming.version > base.version) {
-    return { action: "conflict", latest: incoming };
-  }
-  // Same id and same version while editing: keep base values for visible fields and refresh metadata.
-  const visibleValues: Record<string, unknown> = {};
-  for (const key of Object.keys(incoming.values)) {
-    visibleValues[key] = Object.hasOwn(base.values, key) ? base.values[key] : incoming.values[key];
+    return {
+      action: "conflict",
+      base: nextBase,
+      latest: incoming,
+      draftName: nextDraftName,
+      draftValues: nextDraftValues,
+    };
   }
   return {
     action: "preserve-draft",
-    base: {
-      ...base,
-      owner: incoming.owner,
-      access: incoming.access,
-      editable: incoming.editable,
-      tables: incoming.tables,
-      updatedAt: incoming.updatedAt,
-      values: visibleValues,
-    },
+    base: nextBase,
+    draftName: nextDraftName,
+    draftValues: nextDraftValues,
   };
 }
 

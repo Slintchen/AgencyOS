@@ -26,6 +26,7 @@ export function usePlatform() {
 
 export function PlatformProvider({ children }: { children: ReactNode }) {
   const { user, sessionGen } = useAuth();
+  const userId = user?.id ?? null;
   const [protocol, setProtocol] = useState<ProtocolInfo | null>(null);
   const [moduleList, setModuleList] = useState<ModuleList | null>(null);
   const [loading, setLoading] = useState(false);
@@ -39,7 +40,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       const proto = await fetchProtocol();
       if (!isCurrentSession(gen)) return;
       setProtocol(proto);
-      if (!user) {
+      if (!userId) {
         setModuleList(null);
         return;
       }
@@ -52,18 +53,19 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     } finally {
       if (isCurrentSession(gen)) setLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
-    // Clear previous account's module list immediately on account switch or logout.
+    // Only clear and reload when the signed-in account or session changes; same-session
+    // `/auth/me` refreshes (e.g. tab focus) keep the existing module list mounted.
     setModuleList(null);
     setError("");
-    if (!user) {
+    if (!userId) {
       setLoading(false);
       return;
     }
     void load();
-  }, [user, sessionGen, load]);
+  }, [userId, sessionGen, load]);
 
   const modules = useMemo(() => moduleList?.modules ?? [], [moduleList]);
 

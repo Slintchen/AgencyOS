@@ -17,8 +17,6 @@ export function SheetPage() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [staleNotice, setStaleNotice] = useState(false);
-  const dirtyRef = useRef(false);
   const versionRef = useRef<number | null>(null);
   const activeSheetIdRef = useRef<string | undefined>(sheetId);
   const reqSeqRef = useRef(0);
@@ -38,7 +36,6 @@ export function SheetPage() {
         return;
       setSheet(next);
       versionRef.current = next.version;
-      setStaleNotice(false);
       setError("");
     } catch (e) {
       if (
@@ -66,27 +63,23 @@ export function SheetPage() {
     activeSheetIdRef.current = sheetId;
     reqSeqRef.current++;
     versionRef.current = null;
-    dirtyRef.current = false;
     setLoading(true);
     setSheet(null);
     setError("");
-    setStaleNotice(false);
     void load();
     return () => {
       reqSeqRef.current++;
     };
   }, [sheetId, load]);
 
+  // Always refetch on `sheet:changed` (with newer version) or fallback poll so permission and
+  // visibility revocations take effect immediately; `SheetRenderer` preserves still-editable drafts.
   useSheetRealtime(sheet?.id, (incomingVersion) => {
     if (
       incomingVersion !== undefined &&
       versionRef.current !== null &&
       incomingVersion <= versionRef.current
     ) {
-      return;
-    }
-    if (dirtyRef.current) {
-      setStaleNotice(true);
       return;
     }
     void load();
@@ -157,12 +150,6 @@ export function SheetPage() {
         </div>
       </div>
 
-      {staleNotice && (
-        <div className="p-alert warn">
-          服务端检测到这张角色卡已有新版本；因你本地存在未保存修改，未自动覆盖。请保存或点击“刷新角色卡”同步。
-        </div>
-      )}
-
       <SheetRenderer
         sheet={sheet}
         template={module.sheets}
@@ -170,10 +157,6 @@ export function SheetPage() {
         onSheetUpdated={(next) => {
           setSheet(next);
           versionRef.current = next.version;
-          setStaleNotice(false);
-        }}
-        onDirtyChange={(d) => {
-          dirtyRef.current = d;
         }}
       />
     </div>

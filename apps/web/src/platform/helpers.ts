@@ -28,6 +28,26 @@ export function canHostEndGenericTable(
   return !!table && table.status !== "ended" && table.access.host;
 }
 
+/**
+ * Defensive client-side check for `table:message` realtime push events.
+ * The server sends `hosts`-visibility rolls to hosts, secret-capable observers, AND the
+ * roll's own actor; allow the actor's own roll while dropping stale other-user `hosts`
+ * rolls after an access narrowing.
+ */
+export function canDisplayRealtimeTableMessage(
+  msg: TableMessage,
+  access: GenericTable["access"] | null | undefined,
+  currentUserId: string | undefined,
+): boolean {
+  if (msg.kind === "roll" && msg.roll?.visibility === "hosts") {
+    const isOwnRoll = !!currentUserId && msg.roll.actorId === currentUserId;
+    if (!isOwnRoll && !access?.secrets && !access?.host) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export const diceVisibilityLabels: Record<string, string> = {
   table: "全桌可见",
   hosts: "仅主持人可见",

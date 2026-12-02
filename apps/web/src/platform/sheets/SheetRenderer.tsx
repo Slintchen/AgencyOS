@@ -77,21 +77,37 @@ export function SheetRenderer({
     [template.kinds, baseSheet.kind],
   );
 
-  // Reconcile incoming `sheet` snapshots without wiping unsaved edits on polling refreshes.
+  function pruneFieldErrors(nextBase: Sheet) {
+    const editable = new Set(nextBase.editable);
+    setFieldErrors((prev) => {
+      const next: Record<string, string> = {};
+      for (const [key, msg] of Object.entries(prev)) {
+        if (
+          key === "__name"
+            ? nextBase.access.owner
+            : editable.has(key) && Object.hasOwn(nextBase.values, key)
+        ) {
+          next[key] = msg;
+        }
+      }
+      return next;
+    });
+  }
+
+  // Reconcile incoming `sheet` snapshots: apply latest visibility & edit rights immediately,
+  // prune drafts for lost/read-only fields, preserve remaining editable drafts, and flag conflicts.
   useEffect(() => {
     const currentBase = baseSheetRef.current;
     if (sheet === currentBase) return;
     const baseKind = template.kinds.find((k) => k.id === currentBase.kind) ?? null;
-    const dirtyNow = baseKind
-      ? buildSheetPatch(
-          currentBase,
-          baseKind,
-          draftRef.current.name,
-          draftRef.current.values,
-          template.language,
-        ).dirty
-      : false;
-    const decision = reconcileIncomingSheet(currentBase, sheet, dirtyNow);
+    const decision = reconcileIncomingSheet(
+      currentBase,
+      sheet,
+      baseKind,
+      draftRef.current.name,
+      draftRef.current.values,
+      template.language,
+    );
     if (decision.action === "ignore") return;
     if (decision.action === "reset") {
       setBaseSheet(decision.base);
@@ -108,13 +124,21 @@ export function SheetRenderer({
     }
     if (decision.action === "preserve-draft") {
       setBaseSheet(decision.base);
+      setDraftName(decision.draftName);
+      setDraftValues(decision.draftValues);
+      pruneFieldErrors(decision.base);
       return;
     }
-    // Newer server version arrived while user holds unsaved local edits: keep draft & warn.
+    // Newer server version arrived while user holds still-editable local drafts: apply latest
+    // permissions/visibility immediately, keep only editable drafts, and show conflict panel.
+    setBaseSheet(decision.base);
+    setDraftName(decision.draftName);
+    setDraftValues(decision.draftValues);
+    pruneFieldErrors(decision.base);
     setConflictSheet(decision.latest);
     setStatusMsg({
       kind: "warn",
-      text: `角色卡已在服务端更新到 v${decision.latest.version}；你的本地草稿已保留，请比对差异后选择采用最新版或基于最新版覆盖保存。`,
+      text: `角色卡已在服务端更新到 v${decision.latest.version}；已同步最新可见与编辑权限并保留仍可编辑字段的草稿，请比对差异后选择采用最新版或基于最新版覆盖保存。`,
     });
   }, [sheet, template.kinds, template.language]);
 
@@ -195,15 +219,42 @@ export function SheetRenderer({
     } catch (err) {
       if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
       if (err instanceof ApiError && err.code === "SHEET_VERSION") {
-        // Keep local draft untouched; fetch latest version for side-by-side comparison.
+        // Refetch latest version, immediately apply its visibility/edit rights, and keep only
+        // still-editable local drafts for side-by-side conflict comparison.
         try {
           const latest = await getSheet(targetSheet.id);
           if (!isCurrentSession(gen) || baseSheetRef.current.id !== targetSheet.id) return;
-          setConflictSheet(latest);
-          setStatusMsg({
-            kind: "warn",
-            text: `角色卡已被更新到 v${latest.version}，请比对差异后选择采用最新版或覆盖保存。`,
-          });
+          const decision = reconcileIncomingSheet(
+            baseSheetRef.current,
+            latest,
+            kind,
+            draftRef.current.name,
+            draftRef.current.values,
+            template.language,
+          );
+          if (decision.action === "reset") {
+            adoptServerSheet(decision.base, {
+              kind: "warn",
+              text: `角色卡已更新到 v${latest.version} 且原编辑字段已不可写，已自动同步服务端最新版本。`,
+            });
+            onSheetUpdated(decision.base);
+          } else if (decision.action === "conflict") {
+            setBaseSheet(decision.base);
+            setDraftName(decision.draftName);
+            setDraftValues(decision.draftValues);
+            pruneFieldErrors(decision.base);
+            setConflictSheet(decision.latest);
+            setStatusMsg({
+              kind: "warn",
+              text: `角色卡已被更新到 v${latest.version}，已同步最新权限，请比对差异后选择采用最新版或覆盖保存。`,
+            });
+          } else if (decision.action === "preserve-draft") {
+            setBaseSheet(decision.base);
+            setDraftName(decision.draftName);
+            setDraftValues(decision.draftValues);
+            pruneFieldErrors(decision.base);
+            setConflictSheet(latest);
+          }
         } catch {
           if (isCurrentSession(gen) && baseSheetRef.current.id === targetSheet.id) {
             setStatusMsg({ kind: "error", text: err.message });

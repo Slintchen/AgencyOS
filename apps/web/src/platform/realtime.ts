@@ -115,6 +115,10 @@ function ensureSocket() {
     if (event?.tableId) {
       tableListeners.get(event.tableId)?.forEach((l) => l.onTableChanged?.());
     }
+    // Table host hand-over, leave, or end can change a standalone sheet's visibility or edit rights.
+    for (const [sheetId, set] of sheetListeners.entries()) {
+      set.forEach((fn) => fn({ sheetId, module: event?.module }));
+    }
   });
   next.on("sheet:changed", (event: { sheetId?: string; module?: string; version?: number }) => {
     if (event?.sheetId) {

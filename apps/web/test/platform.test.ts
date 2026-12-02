@@ -20,6 +20,7 @@ import {
   resolveModuleEntry,
 } from "../src/module-ui/registry.ts";
 import {
+  canDisplayRealtimeTableMessage,
   canHostEndGenericTable,
   didTableAccessNarrow,
   formatDiceTerm,
@@ -456,47 +457,154 @@ test("table helpers: access narrowing detection and host end permission on recru
   assert.equal(canHostEndGenericTable({ status: "ended", access: host }), false);
   assert.equal(canHostEndGenericTable({ status: "recruiting", access: gmAsPlayer }), false);
   assert.equal(canHostEndGenericTable({ status: "active", access: observer }), false);
+
+  // Realtime `hosts` roll visibility: allow actor's own roll, hosts, and secret-capable observers;
+  // drop other users' `hosts` rolls once access narrowed (`secrets: false, host: false`).
+  const ownHostsRollMsg: TableMessage = {
+    id: "r-own",
+    tableId: "t-1",
+    kind: "roll",
+    authorId: "u-player",
+    authorName: "Player",
+    text: null,
+    roll: {
+      id: "r-own",
+      module: "dice-chat",
+      tableId: "t-1",
+      actorId: "u-player",
+      expression: "1d20",
+      terms: [],
+      modifier: 0,
+      total: 14,
+      visibility: "hosts",
+      purpose: "secret check",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  const otherHostsRollMsg: TableMessage = {
+    ...ownHostsRollMsg,
+    id: "r-other",
+    authorId: "u-host",
+    roll: { ...ownHostsRollMsg.roll!, id: "r-other", actorId: "u-host" },
+  };
+  assert.equal(canDisplayRealtimeTableMessage(ownHostsRollMsg, gmAsPlayer, "u-player"), true);
+  assert.equal(canDisplayRealtimeTableMessage(otherHostsRollMsg, gmAsPlayer, "u-player"), false);
+  assert.equal(canDisplayRealtimeTableMessage(otherHostsRollMsg, observer, "u-gm"), true);
+  assert.equal(canDisplayRealtimeTableMessage(otherHostsRollMsg, host, "u-host"), true);
 });
 
-test("reconcileIncomingSheet: preserves unsaved draft on same-version poll and flags conflict on newer version", () => {
+test("reconcileIncomingSheet: preserves editable draft, revokes lost visibility/editability on conflict", () => {
+  const kind: SheetKind = {
+    id: "character",
+    label: { en: "Character" },
+    seat: "optional",
+    groups: [
+      {
+        id: "main",
+        label: { en: "Main" },
+        fields: [
+          makeField({ id: "concept", type: "text", maxLength: 80 }),
+          makeField({ id: "luck", type: "integer", min: 0, max: 10, edit: "both" }),
+          makeField({ id: "hostNote", type: "text", maxLength: 200, see: "hosts", edit: "host" }),
+        ],
+      },
+    ],
+    actions: [],
+  };
   const base: Sheet = {
     id: "s-1",
     module: "dice-chat",
     kind: "character",
     owner: { id: "u-1", displayName: "Alice" },
     name: "Hero",
-    values: { concept: "Scout", hostNote: "Secret" },
-    editable: ["concept"],
+    values: { concept: "Scout", luck: 3, hostNote: "Secret" },
+    editable: ["concept", "luck", "hostNote"],
     version: 2,
-    access: { owner: true, host: false, viewer: true, secrets: true },
+    access: { owner: true, host: true, viewer: true, secrets: true },
     tables: [],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
 
-  // Same version, brand-new object reference from polling while dirty -> preserve draft, update metadata & hide dropped secret key.
+  // Same version, new object from polling while dirty -> preserve editable draft, drop hidden hostNote.
   const polledSameVersion: Sheet = {
     ...base,
-    values: { concept: "Scout" }, // `hostNote` dropped after visibility narrowed
+    access: { owner: true, host: false, viewer: true, secrets: false },
+    editable: ["concept", "luck"],
+    values: { concept: "Scout", luck: 3 },
     tables: [{ id: "t-1", title: "Session 1", status: "active", actions: ["roll"] }],
   };
-  const sameDirty = reconcileIncomingSheet(base, polledSameVersion, true);
+  const sameDirty = reconcileIncomingSheet(
+    base,
+    polledSameVersion,
+    kind,
+    "Hero",
+    { concept: "Ranger", luck: 3, hostNote: "Edited secret" },
+    "en",
+  );
   assert.equal(sameDirty.action, "preserve-draft");
   if (sameDirty.action === "preserve-draft") {
     assert.equal(sameDirty.base.tables.length, 1);
     assert.equal(Object.hasOwn(sameDirty.base.values, "hostNote"), false);
+    assert.equal(Object.hasOwn(sameDirty.draftValues, "hostNote"), false);
+    assert.equal(sameDirty.draftValues.concept, "Ranger");
   }
 
-  // Newer version while dirty -> conflict (do not wipe draft).
-  const newerServer: Sheet = { ...base, version: 3, name: "Hero (Updated)" };
-  const conflict = reconcileIncomingSheet(base, newerServer, true);
+  // Newer version while dirty AND lost hostNote + lost editability on luck ->
+  // conflict keeps ONLY still-editable `concept` draft, immediately drops `hostNote` and resets `luck` to server value.
+  const newerNarrowed: Sheet = {
+    ...base,
+    version: 3,
+    name: "Hero",
+    access: { owner: true, host: false, viewer: true, secrets: false },
+    editable: ["concept"],
+    values: { concept: "Scout v3", luck: 5 },
+  };
+  const conflict = reconcileIncomingSheet(
+    base,
+    newerNarrowed,
+    kind,
+    "Hero",
+    { concept: "Ranger", luck: 9, hostNote: "Edited secret" },
+    "en",
+  );
   assert.equal(conflict.action, "conflict");
   if (conflict.action === "conflict") {
     assert.equal(conflict.latest.version, 3);
+    assert.equal(Object.hasOwn(conflict.base.values, "hostNote"), false);
+    assert.equal(Object.hasOwn(conflict.draftValues, "hostNote"), false);
+    assert.deepEqual(conflict.base.editable, ["concept"]);
+    assert.equal(conflict.base.values.luck, 5);
+    assert.equal(conflict.draftValues.luck, 5);
+    assert.equal(conflict.draftValues.concept, "Ranger");
+  }
+
+  // Newer version where user ONLY edited a field they just lost permission for ->
+  // no editable edits remain, so reset cleanly to latest server snapshot without stale conflict.
+  const onlyHostEditLost = reconcileIncomingSheet(
+    base,
+    newerNarrowed,
+    kind,
+    "Hero",
+    { concept: "Scout", luck: 3, hostNote: "Edited secret" },
+    "en",
+  );
+  assert.equal(onlyHostEditLost.action, "reset");
+  if (onlyHostEditLost.action === "reset") {
+    assert.equal(onlyHostEditLost.base.version, 3);
+    assert.equal(Object.hasOwn(onlyHostEditLost.base.values, "hostNote"), false);
   }
 
   // Newer version while clean -> reset cleanly.
-  const cleanAdvance = reconcileIncomingSheet(base, newerServer, false);
+  const cleanAdvance = reconcileIncomingSheet(
+    base,
+    newerNarrowed,
+    kind,
+    "Hero",
+    { concept: "Scout", luck: 3, hostNote: "Secret" },
+    "en",
+  );
   assert.equal(cleanAdvance.action, "reset");
   if (cleanAdvance.action === "reset") {
     assert.equal(cleanAdvance.base.version, 3);
@@ -504,12 +612,21 @@ test("reconcileIncomingSheet: preserves unsaved draft on same-version poll and f
 
   // Older stale response -> ignore.
   const olderStale: Sheet = { ...base, version: 1 };
-  assert.deepEqual(reconcileIncomingSheet(base, olderStale, false), { action: "ignore" });
-  assert.deepEqual(reconcileIncomingSheet(base, olderStale, true), { action: "ignore" });
+  assert.deepEqual(
+    reconcileIncomingSheet(base, olderStale, kind, "Hero", { concept: "Ranger" }, "en"),
+    { action: "ignore" },
+  );
 
   // Different sheet id -> always reset.
   const otherSheet: Sheet = { ...base, id: "s-2", version: 0 };
-  const switched = reconcileIncomingSheet(base, otherSheet, true);
+  const switched = reconcileIncomingSheet(
+    base,
+    otherSheet,
+    kind,
+    "Hero",
+    { concept: "Ranger" },
+    "en",
+  );
   assert.equal(switched.action, "reset");
   if (switched.action === "reset") {
     assert.equal(switched.base.id, "s-2");
