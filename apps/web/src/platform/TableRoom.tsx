@@ -51,6 +51,7 @@ import { useGenericTableRealtime } from "./realtime";
 import { SheetRenderer } from "./sheets/SheetRenderer";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
+import { isCustomTroupeModule } from "./troupe/types";
 import {
   mergeAuthoritativeSheetRead,
   mergeSheetSaveResponse,
@@ -126,8 +127,8 @@ export function TableRoom() {
 
   const displayedTable = table && table.id === tableId ? table : null;
   useReportGenericModule(displayedTable?.module);
-  const isCustomTroupe = displayedTable?.module === "dice-chat";
   const module = moduleById(displayedTable?.module);
+  const isCustomTroupe = isCustomTroupeModule(module);
   const supportsSheets = !!module && hasSupportedSheets(module);
   const unsupportedSheetFormat = !!module && hasUnsupportedSheetFormat(module);
   const seatedKind = useMemo(
@@ -426,6 +427,7 @@ export function TableRoom() {
     setDefaultDie(100);
     setEditingDie(false);
     setDieDraft("100");
+    setSavingDie(false);
     setCmdReply("");
     setCmdHelpOpen(false);
     void refreshAll(true);
@@ -660,18 +662,25 @@ export function TableRoom() {
       setActionError("默认骰面必须是 1 到 1000 之间的整数。");
       return;
     }
+    const gen = sessionGeneration();
+    const tEpoch = epochsRef.current.table;
     setSavingDie(true);
     setActionError("");
     try {
       const saved = await saveTableSettings(targetId, { defaultDie: n });
+      if (!isCurrentTable(gen, targetId, tEpoch)) return;
       setDefaultDie(saved.defaultDie);
       setDieDraft(String(saved.defaultDie));
       setDiceExpr(`1d${saved.defaultDie}`);
       setEditingDie(false);
     } catch (err) {
-      setActionError((err as Error).message);
+      if (isCurrentTable(gen, targetId, tEpoch)) {
+        setActionError((err as Error).message);
+      }
     } finally {
-      setSavingDie(false);
+      if (isCurrentTable(gen, targetId, tEpoch)) {
+        setSavingDie(false);
+      }
     }
   }
 
@@ -1292,23 +1301,43 @@ export function TableRoom() {
                 </div>
               )}
 
-              {isCustomTroupe && (tab === "sheets" || tab === "template") && (
-                <TableCustomSheetsPanel
-                  table={table}
-                  mode={tab === "template" ? "template" : "sheets"}
-                  defaultDie={defaultDie}
-                  refreshNonce={sheetRefreshNonce}
-                  onSwitchToTemplateTab={() => setTab("template")}
-                  onRollResult={(roll) => {
-                    setRolls((prev) => mergeDiceRollsNewestFirst(prev, [roll]));
-                    void loadLatestMessages({
-                      targetId: table.id,
-                      tEpoch: epochsRef.current.table,
-                      hEpoch: epochsRef.current.history,
-                    });
-                  }}
-                />
-              )}
+              {isCustomTroupe &&
+                (tab === "sheets" || tab === "template") &&
+                (() => {
+                  const boundTableId = activeTable.id;
+                  const boundGen = sessionGeneration();
+                  const boundTableEpoch = epochsRef.current.table;
+                  const boundHistoryEpoch = epochsRef.current.history;
+                  return (
+                    <TableCustomSheetsPanel
+                      key={boundTableId}
+                      table={activeTable}
+                      mode={tab === "template" ? "template" : "sheets"}
+                      defaultDie={defaultDie}
+                      refreshNonce={sheetRefreshNonce}
+                      onSwitchToTemplateTab={() => setTab("template")}
+                      onRollResult={(roll) => {
+                        if (
+                          !isCurrentHistory(
+                            boundGen,
+                            boundTableId,
+                            boundTableEpoch,
+                            boundHistoryEpoch,
+                          )
+                        ) {
+                          return;
+                        }
+                        setRolls((prev) => mergeDiceRollsNewestFirst(prev, [roll]));
+                        void loadLatestMessages({
+                          targetId: boundTableId,
+                          gen: boundGen,
+                          tEpoch: boundTableEpoch,
+                          hEpoch: boundHistoryEpoch,
+                        });
+                      }}
+                    />
+                  );
+                })()}
 
               {!isCustomTroupe && supportsSheets && module?.sheets && (
                 <div

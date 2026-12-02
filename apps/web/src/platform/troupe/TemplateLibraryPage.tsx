@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Plus, Puzzle, Trash2 } from "lucide-react";
-import { dateTime } from "../../api";
+import { dateTime, isCurrentSession, sessionGeneration } from "../../api";
+import { usePlatform } from "../PlatformProvider";
 import {
   createSavedTemplate,
   deleteSavedTemplate,
@@ -8,7 +10,7 @@ import {
   updateSavedTemplate,
 } from "./api";
 import { SheetTemplateBuilder, type SheetTemplateDraft } from "./SheetTemplateBuilder";
-import type { SavedSheetTemplate } from "./types";
+import { isCustomTroupeModule, type SavedSheetTemplate } from "./types";
 
 const EMPTY_DRAFT: SheetTemplateDraft = {
   name: "",
@@ -18,6 +20,10 @@ const EMPTY_DRAFT: SheetTemplateDraft = {
 };
 
 export function TemplateLibraryPage() {
+  const { moduleById, loading: modulesLoading } = usePlatform();
+  const diceChatModule = moduleById("dice-chat");
+  const supported = isCustomTroupeModule(diceChatModule);
+
   const [templates, setTemplates] = useState<SavedSheetTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -28,31 +34,44 @@ export function TemplateLibraryPage() {
     kind: "ok" | "error" | "warn";
     text: string;
   } | null>(null);
+  // Monotonic epoch incremented whenever the user switches editing target (new / select / delete)
+  // so late save/create responses never hijack the currently open template.
+  const editEpochRef = useRef(0);
+  const saveSeqRef = useRef(0);
 
   const load = useCallback(async () => {
+    if (!supported) {
+      setLoading(false);
+      return;
+    }
+    const gen = sessionGeneration();
     setLoading(true);
     setError("");
     try {
       const list = await listSavedTemplates();
+      if (!isCurrentSession(gen)) return;
       setTemplates(list);
     } catch (e) {
+      if (!isCurrentSession(gen)) return;
       setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (isCurrentSession(gen)) setLoading(false);
     }
-  }, []);
+  }, [supported]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   function startNew() {
+    editEpochRef.current++;
     setEditingId(null);
     setDraft({ name: "", description: "", sheetStyle: "paper", widgets: [] });
     setStatusMsg(null);
   }
 
   function selectTemplate(tpl: SavedSheetTemplate) {
+    editEpochRef.current++;
     setEditingId(tpl.id);
     setDraft({
       name: tpl.name,
@@ -64,18 +83,25 @@ export function TemplateLibraryPage() {
   }
 
   async function handleSave(next: SheetTemplateDraft) {
+    const gen = sessionGeneration();
+    const reqEpoch = editEpochRef.current;
+    const targetId = editingId;
+    const seq = ++saveSeqRef.current;
     setSaving(true);
     setStatusMsg(null);
     try {
-      if (editingId) {
-        const updated = await updateSavedTemplate(editingId, {
+      if (targetId) {
+        const updated = await updateSavedTemplate(targetId, {
           name: next.name,
           description: next.description,
           sheetStyle: next.sheetStyle,
           widgets: next.widgets,
         });
+        if (!isCurrentSession(gen)) return;
         setTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-        setStatusMsg({ kind: "ok", text: `已更新样板「${updated.name}」。` });
+        if (editEpochRef.current === reqEpoch) {
+          setStatusMsg({ kind: "ok", text: `已更新样板「${updated.name}」。` });
+        }
       } else {
         const created = await createSavedTemplate({
           name: next.name,
@@ -83,18 +109,28 @@ export function TemplateLibraryPage() {
           sheetStyle: next.sheetStyle,
           widgets: next.widgets,
         });
+        if (!isCurrentSession(gen)) return;
         setTemplates((prev) => [created, ...prev]);
-        setEditingId(created.id);
-        setStatusMsg({ kind: "ok", text: `已保存新样板「${created.name}」到样板库。` });
+        if (editEpochRef.current === reqEpoch) {
+          setEditingId(created.id);
+          setStatusMsg({ kind: "ok", text: `已保存新样板「${created.name}」到样板库。` });
+        }
       }
     } catch (e) {
-      setStatusMsg({ kind: "error", text: (e as Error).message });
+      if (isCurrentSession(gen) && editEpochRef.current === reqEpoch) {
+        setStatusMsg({ kind: "error", text: (e as Error).message });
+      }
     } finally {
-      setSaving(false);
+      if (isCurrentSession(gen) && saveSeqRef.current === seq) {
+        setSaving(false);
+      }
     }
   }
 
   async function handleSaveAsNew(next: SheetTemplateDraft) {
+    const gen = sessionGeneration();
+    const reqEpoch = editEpochRef.current;
+    const seq = ++saveSeqRef.current;
     setSaving(true);
     setStatusMsg(null);
     try {
@@ -104,13 +140,20 @@ export function TemplateLibraryPage() {
         sheetStyle: next.sheetStyle,
         widgets: next.widgets,
       });
+      if (!isCurrentSession(gen)) return;
       setTemplates((prev) => [created, ...prev]);
-      setEditingId(created.id);
-      setStatusMsg({ kind: "ok", text: `已另存为新样板「${created.name}」。` });
+      if (editEpochRef.current === reqEpoch) {
+        setEditingId(created.id);
+        setStatusMsg({ kind: "ok", text: `已另存为新样板「${created.name}」。` });
+      }
     } catch (e) {
-      setStatusMsg({ kind: "error", text: (e as Error).message });
+      if (isCurrentSession(gen) && editEpochRef.current === reqEpoch) {
+        setStatusMsg({ kind: "error", text: (e as Error).message });
+      }
     } finally {
-      setSaving(false);
+      if (isCurrentSession(gen) && saveSeqRef.current === seq) {
+        setSaving(false);
+      }
     }
   }
 
@@ -118,13 +161,32 @@ export function TemplateLibraryPage() {
     if (!window.confirm(`确认删除样板「${tpl.name}」？不会影响已经应用到各桌的独立卡面。`)) {
       return;
     }
+    const gen = sessionGeneration();
+    const reqEpoch = editEpochRef.current;
     try {
       await deleteSavedTemplate(tpl.id);
+      if (!isCurrentSession(gen)) return;
       setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
-      if (editingId === tpl.id) startNew();
+      if (editEpochRef.current === reqEpoch && editingId === tpl.id) startNew();
     } catch (e) {
-      setError((e as Error).message);
+      if (isCurrentSession(gen)) setError((e as Error).message);
     }
+  }
+
+  if (modulesLoading && !diceChatModule) {
+    return <div className="p-empty">正在读取模块信息…</div>;
+  }
+
+  if (!supported) {
+    return (
+      <div className="p-empty">
+        <h3>当前模块版本不支持自定义卡面样板</h3>
+        <p>该模块未声明新版自定义通用团能力，请使用标准通用角色卡入口。</p>
+        <Link className="p-btn primary" to="/workspace/modules/dice-chat/tables">
+          返回桌列表
+        </Link>
+      </div>
+    );
   }
 
   return (

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Puzzle, RefreshCw, Save } from "lucide-react";
+import { isCurrentSession, sessionGeneration } from "../../api";
 import { useAuth } from "../../Auth";
 import { DiceRollCard } from "../DiceRollCard";
 import type { DiceRoll, GenericTable } from "../types";
@@ -61,21 +62,25 @@ export function TableCustomSheetsPanel({
   );
 
   const loadAll = useCallback(async () => {
+    const gen = sessionGeneration();
+    const targetTableId = table.id;
     setLoading(true);
     setError("");
     try {
       const [tpl, list, lib] = await Promise.all([
-        getTableSheetTemplate(table.id),
-        listTableCustomSheets(table.id),
+        getTableSheetTemplate(targetTableId),
+        listTableCustomSheets(targetTableId),
         table.access.host ? listSavedTemplates().catch(() => []) : Promise.resolve([]),
       ]);
+      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
       setTemplate(tpl);
       setSheets(list);
       setLibrary(lib);
     } catch (e) {
+      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
       setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) setLoading(false);
     }
   }, [table.id, table.access.host]);
 
@@ -111,12 +116,58 @@ export function TableCustomSheetsPanel({
     [sheets, activeOwnerId],
   );
 
+  // Track last synced server snapshot per owner so saves send ONLY dirty fields and
+  // responses reconcile cleanly without clobbering newer input typed while saving.
+  const baselineRef = useRef<{
+    ownerId: string;
+    characterName: string;
+    values: Record<string, unknown>;
+  } | null>(null);
+  const mountedTableIdRef = useRef(table.id);
+  mountedTableIdRef.current = table.id;
+
+  const isSameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
   useEffect(() => {
     if (!activeOwnerId || !activeSlotName) return;
-    setDraftCharName(activeSheet?.characterName ?? `${activeSlotName} 的角色`);
-    setDraftValues(structuredClone(activeSheet?.values ?? {}));
-    setSheetMsg(null);
-    setLastRoll(null);
+    const serverName = activeSheet?.characterName ?? `${activeSlotName} 的角色`;
+    const serverValues = structuredClone(activeSheet?.values ?? {});
+    const prevBase = baselineRef.current;
+
+    if (!prevBase || prevBase.ownerId !== activeOwnerId) {
+      baselineRef.current = {
+        ownerId: activeOwnerId,
+        characterName: serverName,
+        values: serverValues,
+      };
+      setDraftCharName(serverName);
+      setDraftValues(structuredClone(serverValues));
+      setSheetMsg(null);
+      setLastRoll(null);
+      return;
+    }
+
+    // Reconcile incoming server snapshot with current draft: only update fields the user hasn't edited locally.
+    setDraftCharName((cur) => (cur === prevBase.characterName ? serverName : cur));
+    setDraftValues((cur) => {
+      const merged: Record<string, unknown> = { ...cur };
+      const allKeys = new Set([...Object.keys(prevBase.values), ...Object.keys(serverValues)]);
+      for (const k of allKeys) {
+        if (isSameJson(cur[k], prevBase.values[k])) {
+          if (Object.hasOwn(serverValues, k)) {
+            merged[k] = structuredClone(serverValues[k]);
+          } else {
+            delete merged[k];
+          }
+        }
+      }
+      return merged;
+    });
+    baselineRef.current = {
+      ownerId: activeOwnerId,
+      characterName: serverName,
+      values: serverValues,
+    };
   }, [activeOwnerId, activeSlotName, activeSheet]);
 
   const builderInitial = useMemo<SheetTemplateDraft>(
@@ -140,29 +191,38 @@ export function TableCustomSheetsPanel({
   );
 
   async function handleSaveTableTemplate(draft: SheetTemplateDraft) {
+    const gen = sessionGeneration();
+    const targetTableId = table.id;
     setSavingTpl(true);
     setTplMsg(null);
     try {
-      const saved = await saveTableSheetTemplate(table.id, {
+      const saved = await saveTableSheetTemplate(targetTableId, {
         name: draft.name,
         description: draft.description,
         sheetStyle: draft.sheetStyle,
         widgets: draft.widgets,
         sourceTemplateId: draft.sourceTemplateId,
       });
+      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
       setTemplate(saved);
       setTplMsg({
         kind: "ok",
         text: `已保存为本桌专属角色卡样板「${saved.name}」（${saved.widgets.length} 个组件），玩家现在可立即填写。`,
       });
     } catch (e) {
-      setTplMsg({ kind: "error", text: (e as Error).message });
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
+        setTplMsg({ kind: "error", text: (e as Error).message });
+      }
     } finally {
-      setSavingTpl(false);
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
+        setSavingTpl(false);
+      }
     }
   }
 
   async function handleSaveToLibrary(draft: SheetTemplateDraft) {
+    const gen = sessionGeneration();
+    const targetTableId = table.id;
     setSavingTpl(true);
     setTplMsg(null);
     try {
@@ -172,27 +232,69 @@ export function TableCustomSheetsPanel({
         sheetStyle: draft.sheetStyle,
         widgets: draft.widgets,
       });
+      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
       setLibrary((prev) => [created, ...prev]);
       setTplMsg({
         kind: "ok",
         text: `已另存到 GM 样板库「${created.name}」，下次开桌可直接复用！`,
       });
     } catch (e) {
-      setTplMsg({ kind: "error", text: (e as Error).message });
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
+        setTplMsg({ kind: "error", text: (e as Error).message });
+      }
     } finally {
-      setSavingTpl(false);
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
+        setSavingTpl(false);
+      }
     }
   }
 
   async function handleSaveSheet() {
     if (!activeOwnerId || savingSheet) return;
+    const gen = sessionGeneration();
+    const targetTableId = table.id;
+    const targetOwnerId = activeOwnerId;
+    const prevBase = baselineRef.current;
+    const submittedName = draftCharName.trim() || `${activeSlot?.displayName ?? "角色"}`;
+    const submittedValues = structuredClone(draftValues);
+
+    // Send only dirty fields (or all fields on initial sheet creation) so concurrent saves never overwrite untouched fields.
+    const dirtyValues: Record<string, unknown> = {};
+    if (!activeSheet || !prevBase || prevBase.ownerId !== targetOwnerId) {
+      Object.assign(dirtyValues, submittedValues);
+    } else {
+      for (const [k, v] of Object.entries(submittedValues)) {
+        if (!isSameJson(v, prevBase.values[k])) {
+          dirtyValues[k] = v;
+        }
+      }
+    }
+    const nameDirty =
+      !activeSheet ||
+      !prevBase ||
+      prevBase.ownerId !== targetOwnerId ||
+      submittedName !== prevBase.characterName;
+
     setSavingSheet(true);
     setSheetMsg(null);
     try {
-      const saved = await saveTableCustomSheet(table.id, activeOwnerId, {
-        characterName: draftCharName.trim() || `${activeSlot?.displayName ?? "角色"}`,
-        values: draftValues,
+      const saved = await saveTableCustomSheet(targetTableId, targetOwnerId, {
+        ...(nameDirty ? { characterName: submittedName } : {}),
+        values: dirtyValues,
       });
+      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
+      // Advance baseline for submitted fields BEFORE setSheets triggers reconciliation, so any
+      // newer edits typed while saving remain strictly different from baseline and are preserved!
+      if (baselineRef.current && baselineRef.current.ownerId === targetOwnerId) {
+        baselineRef.current = {
+          ownerId: targetOwnerId,
+          characterName: nameDirty ? submittedName : baselineRef.current.characterName,
+          values: {
+            ...baselineRef.current.values,
+            ...dirtyValues,
+          },
+        };
+      }
       setSheets((prev) => {
         const idx = prev.findIndex((s) => s.ownerId === saved.ownerId);
         if (idx === -1) return [saved, ...prev];
@@ -202,26 +304,38 @@ export function TableCustomSheetsPanel({
       });
       setSheetMsg({ kind: "ok", text: "角色卡已保存。" });
     } catch (e) {
-      setSheetMsg({ kind: "error", text: (e as Error).message });
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
+        setSheetMsg({ kind: "error", text: (e as Error).message });
+      }
     } finally {
-      setSavingSheet(false);
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
+        setSavingSheet(false);
+      }
     }
   }
 
   async function handleRollWidget(widget: CustomWidget) {
     if (!activeOwnerId || rollingWidgetId) return;
+    const gen = sessionGeneration();
+    const targetTableId = table.id;
+    const targetOwnerId = activeOwnerId;
     setRollingWidgetId(widget.id);
     setSheetMsg(null);
     try {
-      const roll = await rollCustomSheetWidget(table.id, activeOwnerId, {
+      const roll = await rollCustomSheetWidget(targetTableId, targetOwnerId, {
         widgetId: widget.id,
       });
+      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
       setLastRoll(roll);
       onRollResult?.(roll);
     } catch (e) {
-      setSheetMsg({ kind: "error", text: (e as Error).message });
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
+        setSheetMsg({ kind: "error", text: (e as Error).message });
+      }
     } finally {
-      setRollingWidgetId(null);
+      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
+        setRollingWidgetId(null);
+      }
     }
   }
 

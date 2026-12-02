@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { unwrapApiBody } from "../src/api.ts";
 import {
   insertVerticalSpace,
   normalizeLayout,
@@ -7,7 +8,12 @@ import {
   resizeWidgetRect,
   resolveWidgetFramed,
 } from "../src/platform/troupe/layout.ts";
-import { previewRollExpression, type CustomWidget } from "../src/platform/troupe/types.ts";
+import {
+  CUSTOM_TROUPE_CAPABILITY,
+  isCustomTroupeModule,
+  previewRollExpression,
+  type CustomWidget,
+} from "../src/platform/troupe/types.ts";
 import {
   applyD100BonusPenalty,
   buildAttrMap,
@@ -16,7 +22,32 @@ import {
   judgeCheck,
   normalizeDiceExpr,
   parseCheckExpression,
-} from "../../../examples/modules/dice-chat/dice-commands.ts";
+} from "../../../examples/modules/dice-chat/index.ts";
+
+test("unwrapApiBody preserves null and falsy data payloads", () => {
+  assert.equal(unwrapApiBody({ data: null }), null);
+  assert.equal(unwrapApiBody({ data: false }), false);
+  assert.equal(unwrapApiBody({ data: 0 }), 0);
+  assert.equal(unwrapApiBody({ data: "" }), "");
+  assert.deepEqual(unwrapApiBody({ data: { id: "t1" } }), { id: "t1" });
+  assert.deepEqual(unwrapApiBody({ ok: true }), { ok: true });
+});
+
+test("isCustomTroupeModule gates new UI on dedicated capability so legacy dice-chat 0.2.0 keeps generic flow", () => {
+  assert.equal(isCustomTroupeModule(undefined), false);
+  assert.equal(isCustomTroupeModule({ id: "dice-chat", capabilities: ["dice-chat"] }), false);
+  assert.equal(
+    isCustomTroupeModule({
+      id: "dice-chat",
+      capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
+    }),
+    true,
+  );
+  assert.equal(
+    isCustomTroupeModule({ id: "other-mod", capabilities: [CUSTOM_TROUPE_CAPABILITY] }),
+    false,
+  );
+});
 
 test("pure 2D coordinate layout: stacks multiple fields flush beside tall portrait without gaps", () => {
   const layout = normalizeLayout([
@@ -41,10 +72,8 @@ test("pure 2D coordinate layout: preserves intentional blank space and pushes on
     { id: "a", key: "a", kind: "text", label: "A", span: 6, x: 1, y: 1, h: 5 },
     { id: "b", key: "b", kind: "text", label: "B", span: 6, x: 1, y: 10, h: 5 },
   ]);
-  // Intentional gap y=6..9 must remain intact
   assert.equal(layout.find((w) => w.id === "b")?.y, 10);
 
-  // Place block C at right side of A (x=7, y=1) — zero collision, B stays at y=10
   layout = placeWidgetAtCoord(
     layout,
     { id: "c", key: "c", kind: "text", label: "C", span: 6, h: 5 },
@@ -56,12 +85,10 @@ test("pure 2D coordinate layout: preserves intentional blank space and pushes on
   assert.equal(layout.find((w) => w.id === "c")?.y, 1);
   assert.equal(layout.find((w) => w.id === "b")?.y, 10);
 
-  // Widening A to 12/12 pushes only colliding C downward
   const widened = resizeWidgetRect(layout, "a", 12, 5);
   assert.equal(widened.find((w) => w.id === "a")?.span, 12);
   assert.equal(widened.find((w) => w.id === "c")?.y, 6);
 
-  // Insert vertical space below y=6 shifts B and C down by 4 units
   const spaced = insertVerticalSpace(widened, 6, 4);
   assert.equal(spaced.find((w) => w.id === "a")?.y, 1);
   assert.equal(spaced.find((w) => w.id === "c")?.y, 10);
@@ -90,7 +117,7 @@ test("previewRollExpression formats standard XdN and ra check expressions with t
   );
 });
 
-test("dice-commands: defaultDie clamping, attribute math, Dice! shorthand, and check tiers", () => {
+test("dice-commands: defaultDie clamping, multi-digit dice preservation (1d100/2d12/1d1000), and check tiers", () => {
   assert.equal(clampDefaultDie(0), 1);
   assert.equal(clampDefaultDie(1), 1);
   assert.equal(clampDefaultDie(1000), 1000);
@@ -115,10 +142,36 @@ test("dice-commands: defaultDie clamping, attribute math, Dice! shorthand, and c
   assert.equal(evalArithmetic("力量/2", attrs), 32);
   assert.equal(evalArithmetic("hp*2", attrs), 20);
 
-  // Dice! shorthand conversion & 1d1 folding
+  // Critical regression: multi-digit dice starting with 1 (d10, d12, d100, d1000) MUST NOT fold to constants!
+  const d100 = normalizeDiceExpr("1d100", 100, attrs);
+  assert.equal(d100.expression, "1d100");
+  assert.equal(d100.constantTotal, null);
+
+  const d100Default = normalizeDiceExpr("d", 100, attrs);
+  assert.equal(d100Default.expression, "1d100");
+  assert.equal(d100Default.constantTotal, null);
+
+  const d12 = normalizeDiceExpr("2d12", 100, attrs);
+  assert.equal(d12.expression, "2d12");
+  assert.equal(d12.constantTotal, null);
+
+  const d10 = normalizeDiceExpr("1d10+2d12", 100, attrs);
+  assert.equal(d10.expression, "1d10+2d12");
+  assert.equal(d10.constantTotal, null);
+
+  const d1000 = normalizeDiceExpr("1d1000", 1000, attrs);
+  assert.equal(d1000.expression, "1d1000");
+  assert.equal(d1000.constantTotal, null);
+
+  const mixedD1 = normalizeDiceExpr("1d1+1d100", 100, attrs);
+  assert.equal(mixedD1.expression, "1+1d100");
+  assert.equal(mixedD1.constantTotal, null);
+
+  // Pure 1-sided dice fold cleanly
+  assert.equal(normalizeDiceExpr("1d1", 1, attrs).constantTotal, 1);
+  assert.equal(normalizeDiceExpr("3d1+2", 1, attrs).constantTotal, 5);
   assert.equal(normalizeDiceExpr("3d6k2", 100, attrs).expression, "3d6kh2");
   assert.equal(normalizeDiceExpr("d", 20, attrs).expression, "1d20");
-  assert.equal(normalizeDiceExpr("1d1+4", 1, attrs).constantTotal, 5);
 
   // Check parsing
   const raSpec = parseCheckExpression("ra 困难力量 推门", attrs);
@@ -145,7 +198,6 @@ test("dice-commands: defaultDie clamping, attribute math, Dice! shorthand, and c
   assert.equal(judgeCheck(1, 0, 1).tier, "失败");
   assert.equal(judgeCheck(20, 12, 20).tier, "大失败");
 
-  // Bonus/penalty candidate bounds
   const bp = applyD100BonusPenalty(45, "b", 2);
   assert.equal(bp.candidates.length, 3);
   assert.equal(bp.finalRoll, Math.min(...bp.candidates));

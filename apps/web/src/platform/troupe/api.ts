@@ -45,7 +45,7 @@ export const listTableCustomSheets = (tableId: string) =>
 export const saveTableCustomSheet = (
   tableId: string,
   ownerId: string,
-  body: { characterName: string; values: Record<string, unknown> },
+  body: { characterName?: string; values: Record<string, unknown> },
 ) =>
   put<CustomTableSheet>(
     `/dice-chat/tables/${encodeURIComponent(tableId)}/custom-sheets/${encodeURIComponent(ownerId)}`,

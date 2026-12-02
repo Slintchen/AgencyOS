@@ -1,27 +1,477 @@
 // SPDX-License-Identifier: MIT
 // 通用团: generic tabletop module with pixel RPG UI, reusable GM sheet templates,
-// per-table custom sheet layouts, and per-table custom character sheets.
-import { randomUUID } from "node:crypto";
+// per-table custom sheet layouts, per-table default die, and Dice! slash commands.
+import { randomInt, randomUUID } from "node:crypto";
 import { ApiError, defineModule, isPlatformGm } from "@agencyos/module-sdk";
 import type { GenericTable, ModuleChat, ModuleSheets } from "@agencyos/module-sdk";
-import {
-  applyD100BonusPenalty,
-  buildAttrMap,
-  clampDefaultDie,
-  DICE_HELP_TEXT,
-  evalArithmetic,
-  judgeCheck,
-  normalizeDiceExpr,
-  parseCheckExpression,
-  type ParsedCheckSpec,
-  type SyntheticRollResult,
-} from "./dice-commands.js";
 
 type DiceChat = { chat: ModuleChat; sheets: ModuleSheets };
 
 export const defaultSeats = 8;
+export const CUSTOM_TROUPE_CAPABILITY = "dice-chat.custom-troupe-v1";
 
 const statLabels: Record<string, string> = { might: "力", wits: "智" };
+
+export type AttrEntry = {
+  key: string;
+  label: string;
+  value: number;
+  isResource: boolean;
+  see: "all" | "owner" | "hosts";
+};
+
+export type AttrMap = Map<string, AttrEntry>;
+
+export type WidgetLike = {
+  id: string;
+  key: string;
+  kind: string;
+  label: string;
+  see?: "all" | "owner" | "hosts";
+  defaultValue?: unknown;
+  min?: number | null;
+};
+
+export type CheckOutcome = {
+  tier: "大成功" | "极难成功" | "困难成功" | "成功" | "失败" | "大失败";
+  success: boolean;
+};
+
+export type ParsedCheckSpec = {
+  cmd: "ra" | "rc" | "rb" | "rp";
+  hidden: boolean;
+  rounds: number;
+  bonusPenalty?: { kind: "b" | "p"; count: number };
+  difficulty: "normal" | "hard" | "extreme";
+  label: string;
+  target: number;
+  reason: string;
+  referencedKeys: string[];
+};
+
+export type SyntheticRollResult = {
+  id: string;
+  module: string;
+  tableId: string;
+  actorId: string;
+  expression: string;
+  terms: {
+    sign: 1 | -1;
+    count: number;
+    sides: number;
+    keep: { mode: "highest" | "lowest"; count: number } | null;
+    faces: number[];
+    kept: boolean[];
+  }[];
+  modifier: number;
+  total: number;
+  purpose: string;
+  visibility: "table" | "hosts" | "private";
+  createdAt: string;
+  adjustments: [];
+};
+
+export function clampDefaultDie(raw: unknown, fallback = 100): number {
+  const n = Math.trunc(Number(raw));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(1, Math.min(1000, n));
+}
+
+export function extractNumericValue(val: unknown): number | null {
+  if (typeof val === "number" && Number.isFinite(val)) return Math.trunc(val);
+  if (typeof val === "string" && val.trim() !== "") {
+    const n = Number(val.trim());
+    if (Number.isFinite(n)) return Math.trunc(n);
+  }
+  if (val && typeof val === "object" && !Array.isArray(val) && "current" in val) {
+    const cur = Number((val as { current?: unknown }).current);
+    if (Number.isFinite(cur)) return Math.trunc(cur);
+  }
+  return null;
+}
+
+export function canViewerSeeWidget(
+  w: Pick<WidgetLike, "see">,
+  access: { isOwner: boolean; host: boolean; secrets: boolean },
+): boolean {
+  if (w.see === "hosts") return access.host || access.secrets;
+  if (w.see === "owner") return access.isOwner || access.host || access.secrets;
+  return true;
+}
+
+/** Build a lookup map indexed by lowercase field key AND label from visibility-filtered widgets only. */
+export function buildAttrMap(
+  visibleWidgets: readonly WidgetLike[],
+  visibleValues: Record<string, unknown>,
+): AttrMap {
+  const map: AttrMap = new Map();
+  for (const w of visibleWidgets) {
+    if (
+      w.kind === "heading" ||
+      w.kind === "divider" ||
+      w.kind === "spacer" ||
+      w.kind === "portrait" ||
+      w.kind === "note" ||
+      w.kind === "dice" ||
+      w.kind === "list"
+    ) {
+      continue;
+    }
+    const raw = Object.hasOwn(visibleValues, w.key) ? visibleValues[w.key] : w.defaultValue;
+    const num = extractNumericValue(raw);
+    if (num === null) continue;
+    const entry: AttrEntry = {
+      key: w.key,
+      label: w.label || w.key,
+      value: num,
+      isResource: w.kind === "resource",
+      see: w.see === "hosts" || w.see === "owner" ? w.see : "all",
+    };
+    map.set(w.key.toLowerCase(), entry);
+    if (w.label && w.label.trim()) {
+      const lbl = w.label.trim().toLowerCase();
+      if (!map.has(lbl)) map.set(lbl, entry);
+      for (const token of lbl.split(/[\s/／()（）]+/).filter((t) => t.length >= 2)) {
+        if (!map.has(token)) map.set(token, entry);
+      }
+    }
+  }
+  return map;
+}
+
+function interpolateBracesWithTracking(
+  input: string,
+  attrMap: AttrMap,
+  referencedKeys: Set<string>,
+): string {
+  return input.replace(/\{([^{}]+)\}/g, (_m, rawName: string) => {
+    const entry = attrMap.get(rawName.trim().toLowerCase());
+    if (entry) referencedKeys.add(entry.key);
+    return String(entry ? entry.value : 0);
+  });
+}
+
+export function evalArithmetic(
+  expr: string,
+  attrMap: AttrMap,
+  referencedKeys?: Set<string>,
+): number | null {
+  const refs = referencedKeys ?? new Set<string>();
+  let resolved = interpolateBracesWithTracking(expr.trim(), attrMap, refs);
+  if (!resolved) return null;
+
+  const keys = Array.from(attrMap.keys()).sort((a, b) => b.length - a.length);
+  for (const k of keys) {
+    if (!k) continue;
+    const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(
+      `(?<![a-zA-Z0-9_\\u4e00-\\u9fa5])${escaped}(?![a-zA-Z0-9_\\u4e00-\\u9fa5])`,
+      "gi",
+    );
+    const entry = attrMap.get(k)!;
+    resolved = resolved.replace(re, () => {
+      refs.add(entry.key);
+      return String(entry.value);
+    });
+  }
+
+  const compact = resolved.replace(/\s+/g, "");
+  if (!/^[0-9+\-*/().]+$/.test(compact)) return null;
+
+  let pos = 0;
+  function peek() {
+    return compact[pos] ?? "";
+  }
+  function parseExpr(): number | null {
+    let left = parseTerm();
+    if (left === null) return null;
+    while (peek() === "+" || peek() === "-") {
+      const op = compact[pos++];
+      const right = parseTerm();
+      if (right === null) return null;
+      left = op === "+" ? left + right : left - right;
+    }
+    return left;
+  }
+  function parseTerm(): number | null {
+    let left = parseFactor();
+    if (left === null) return null;
+    while (peek() === "*" || peek() === "/") {
+      const op = compact[pos++];
+      const right = parseFactor();
+      if (right === null) return null;
+      if (op === "/") {
+        if (right === 0) return null;
+        left = Math.floor(left / right);
+      } else {
+        left = left * right;
+      }
+    }
+    return left;
+  }
+  function parseFactor(): number | null {
+    if (peek() === "+") {
+      pos++;
+      return parseFactor();
+    }
+    if (peek() === "-") {
+      pos++;
+      const v = parseFactor();
+      return v === null ? null : -v;
+    }
+    if (peek() === "(") {
+      pos++;
+      const v = parseExpr();
+      if (v === null || peek() !== ")") return null;
+      pos++;
+      return v;
+    }
+    const start = pos;
+    while (pos < compact.length && /[0-9.]/.test(compact[pos])) pos++;
+    if (pos === start) return null;
+    const n = Number(compact.slice(start, pos));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  const out = parseExpr();
+  if (out === null || pos !== compact.length || !Number.isFinite(out)) return null;
+  return Math.trunc(out);
+}
+
+/**
+ * Normalize a Dice! roll expression into platform-compatible `XdN[khK|klK][+-M]` format.
+ * Exact `Xd1` (1-sided die, NOT `d10`/`d12`/`d100`) is folded into constant kept count because
+ * the platform dice engine enforces minSides = 2.
+ */
+export function normalizeDiceExpr(
+  raw: string,
+  defaultDie: number,
+  attrMap: AttrMap,
+): {
+  expression: string;
+  constantTotal: number | null;
+  displayExpr: string;
+  referencedKeys: string[];
+} {
+  const refs = new Set<string>();
+  let s = interpolateBracesWithTracking(raw.trim(), attrMap, refs);
+  if (!s) s = `1d${defaultDie}`;
+
+  const keys = Array.from(attrMap.keys()).sort((a, b) => b.length - a.length);
+  for (const k of keys) {
+    if (!k || /^[dkhlpq]+$/i.test(k)) continue;
+    const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(
+      `(?<![a-zA-Z0-9_\\u4e00-\\u9fa5])${escaped}(?![a-zA-Z0-9_\\u4e00-\\u9fa5])`,
+      "gi",
+    );
+    const entry = attrMap.get(k)!;
+    s = s.replace(re, () => {
+      refs.add(entry.key);
+      return String(entry.value);
+    });
+  }
+
+  s = s.replace(/\s+/g, "").toLowerCase();
+  s = s.replace(/d(?![0-9])/g, `d${defaultDie}`);
+  s = s.replace(/(\d*d\d+)k(\d+)/g, "$1kh$2");
+  s = s.replace(/(\d*d\d+)q(\d+)/g, "$1kl$2");
+  s = s.replace(/(^|[+-])d(\d+)/g, "$11d$2");
+  s = s.replace(/\+-/g, "-").replace(/--/g, "+").replace(/\+\+/g, "+");
+
+  const displayExpr = s;
+
+  // Match ONLY exact 1-sided dice (`d1` NOT followed by another digit like `d10`, `d12`, `d100`).
+  const folded = s.replace(
+    /(\d+)d1(?![0-9])(?:(?:kh|kl)(\d+))?/g,
+    (_m, cStr: string, kStr?: string) => {
+      const count = Math.max(1, Math.min(100, Number(cStr)));
+      const kept = kStr ? Math.max(1, Math.min(count, Number(kStr))) : count;
+      return String(kept);
+    },
+  );
+
+  if (!folded.includes("d")) {
+    const val = evalArithmetic(folded, new Map());
+    if (val !== null) {
+      return {
+        expression: folded,
+        constantTotal: val,
+        displayExpr,
+        referencedKeys: Array.from(refs),
+      };
+    }
+  }
+
+  return {
+    expression: folded,
+    constantTotal: null,
+    displayExpr,
+    referencedKeys: Array.from(refs),
+  };
+}
+
+export function judgeCheck(rollVal: number, target: number, defaultDie: number): CheckOutcome {
+  if (defaultDie === 1) {
+    return rollVal <= target ? { tier: "成功", success: true } : { tier: "失败", success: false };
+  }
+  if (defaultDie === 100) {
+    if (rollVal === 1) return { tier: "大成功", success: true };
+    if ((target < 50 && rollVal >= 96) || rollVal === 100) {
+      return { tier: "大失败", success: false };
+    }
+    if (rollVal <= Math.floor(target / 5) && target >= 5) {
+      return { tier: "极难成功", success: true };
+    }
+    if (rollVal <= Math.floor(target / 2) && target >= 2) {
+      return { tier: "困难成功", success: true };
+    }
+    if (rollVal <= target) return { tier: "成功", success: true };
+    return { tier: "失败", success: false };
+  }
+  if (rollVal === 1 && target >= 1) return { tier: "大成功", success: true };
+  if (rollVal === defaultDie && target < defaultDie) return { tier: "大失败", success: false };
+  if (rollVal <= target) return { tier: "成功", success: true };
+  return { tier: "失败", success: false };
+}
+
+export function parseCheckExpression(
+  rawInput: string,
+  attrMap: AttrMap,
+  fallbackLabel = "检定",
+): ParsedCheckSpec | null {
+  const trimmed = rawInput.trim().replace(/^[/／.。]/, "");
+  const headMatch = /^(rah|rch|ra|rc|rbh|rph|rb|rp)(\d+)?(?:\s+(.*))?$/i.exec(trimmed);
+  if (!headMatch) return null;
+
+  const rawCmd = headMatch[1].toLowerCase();
+  const cmdCount = headMatch[2] ? Math.max(1, Math.min(5, Number(headMatch[2]))) : 1;
+  let rest = (headMatch[3] ?? "").trim();
+
+  const hidden = rawCmd.endsWith("h");
+  const baseCmd = (hidden ? rawCmd.slice(0, -1) : rawCmd) as "ra" | "rc" | "rb" | "rp";
+
+  let rounds = 1;
+  let bonusPenalty: { kind: "b" | "p"; count: number } | undefined =
+    baseCmd === "rb"
+      ? { kind: "b", count: cmdCount }
+      : baseCmd === "rp"
+        ? { kind: "p", count: cmdCount }
+        : undefined;
+
+  const roundMatch = /^(\d+)#\s*(.*)$/.exec(rest);
+  if (roundMatch) {
+    rounds = Math.max(1, Math.min(10, Number(roundMatch[1])));
+    rest = roundMatch[2].trim();
+  }
+
+  if (!bonusPenalty) {
+    const bpMatch = /^(?:([bp])(\d*)|(\d+)([bp]))\s+(.*)$/i.exec(rest);
+    if (bpMatch) {
+      const kind = (bpMatch[1] || bpMatch[4]).toLowerCase() as "b" | "p";
+      const count = Math.max(1, Math.min(5, Number(bpMatch[2] || bpMatch[3] || "1")));
+      bonusPenalty = { kind, count };
+      rest = bpMatch[5].trim();
+    }
+  }
+
+  let difficulty: "normal" | "hard" | "extreme" = "normal";
+  if (rest.startsWith("困难")) {
+    difficulty = "hard";
+    rest = rest.slice(2).trim();
+  } else if (rest.startsWith("极难")) {
+    difficulty = "extreme";
+    rest = rest.slice(2).trim();
+  }
+
+  const tokens = rest ? rest.split(/\s+/) : [];
+  let label = fallbackLabel;
+  let target: number | null = null;
+  let reason = "";
+  const referencedKeys = new Set<string>();
+
+  if (tokens.length === 0) return null;
+
+  const firstVal = evalArithmetic(tokens[0], attrMap, referencedKeys);
+  if (firstVal !== null) {
+    const braceMatch = /^\{([^{}]+)\}/.exec(tokens[0]);
+    if (braceMatch) {
+      const entry = attrMap.get(braceMatch[1].trim().toLowerCase());
+      label = entry ? entry.label : braceMatch[1].trim();
+    } else if (!/^[0-9+\-*/().]+$/.test(tokens[0])) {
+      const entry = attrMap.get(tokens[0].toLowerCase());
+      label = entry ? entry.label : tokens[0];
+    } else if (tokens.length >= 2) {
+      label = tokens.slice(1).join(" ");
+    }
+    target = firstVal;
+    if (tokens.length >= 2 && label !== tokens.slice(1).join(" ")) {
+      reason = tokens.slice(1).join(" ");
+    }
+  } else if (tokens.length >= 2) {
+    const secondVal = evalArithmetic(tokens[1], attrMap, referencedKeys);
+    if (secondVal !== null) {
+      label = tokens[0];
+      target = secondVal;
+      reason = tokens.slice(2).join(" ");
+    }
+  }
+
+  if (target === null) {
+    return {
+      cmd: baseCmd,
+      hidden,
+      rounds,
+      bonusPenalty,
+      difficulty,
+      label: tokens[0],
+      target: Number.NaN,
+      reason: tokens.slice(1).join(" "),
+      referencedKeys: Array.from(referencedKeys),
+    };
+  }
+
+  if (difficulty === "hard") target = Math.floor(target / 2);
+  if (difficulty === "extreme") target = Math.floor(target / 5);
+
+  return {
+    cmd: baseCmd,
+    hidden,
+    rounds,
+    bonusPenalty,
+    difficulty,
+    label:
+      difficulty === "hard" ? `困难${label}` : difficulty === "extreme" ? `极难${label}` : label,
+    target,
+    reason,
+    referencedKeys: Array.from(referencedKeys),
+  };
+}
+
+export function applyD100BonusPenalty(
+  baseRoll: number,
+  kind: "b" | "p",
+  count: number,
+): { finalRoll: number; extraTens: number[]; candidates: number[] } {
+  const ones = baseRoll % 10;
+  const baseTens = baseRoll === 100 ? 0 : Math.floor(baseRoll / 10);
+  const extraTens = Array.from({ length: count }, () => randomInt(0, 10));
+  const allTens = [baseTens, ...extraTens];
+  const candidates = allTens.map((t) => (t === 0 && ones === 0 ? 100 : t * 10 + ones));
+  const finalRoll = kind === "b" ? Math.min(...candidates) : Math.max(...candidates);
+  return { finalRoll, extraTens, candidates };
+}
+
+export const DICE_HELP_TEXT = [
+  "【通用团 · 溯洄风格掷骰指令（/ 开头）】",
+  "• /r [骰式] [原因]：普通掷骰（如 /r、/r 2d6+3、/r 3d6k2、/r 3#1d6、/r {str}+1d6）",
+  "• /rh [骰式] [原因]：暗骰（仅本人与主持人可见点数）",
+  "• /ra [属性/目标值] [原因]：按本桌默认骰面判定（亦支持 /rc、/rah 暗判定、/ra 3#力量、/ra 困难侦查、/ra b1 力量）",
+  "• /rb[N] / /rp[N] [属性/目标值]：带 N 个奖励骰 / 惩罚骰判定（如 /rb 60、/rp2 射击）",
+  "• /sc <成功损失>/<失败损失> [当前SAN]：理智检定并自动扣减卡面 SAN",
+  "• /st show | /st 力量:65 hp-3：查看或快速修改本桌角色卡属性",
+  "• /set [1-1000]：查看或修改本桌默认骰面（主持人可用）",
+].join("\n");
 
 type WidgetKind =
   | "heading"
@@ -97,6 +547,7 @@ type CustomSheetDoc = {
   ownerName: string;
   characterName: string;
   values: Record<string, unknown>;
+  version?: number;
   updatedAt: Date;
 };
 
@@ -235,6 +686,34 @@ function sanitizeWidgets(raw: unknown): CustomWidget[] {
   return out;
 }
 
+function visibleWidgetsFor(
+  widgets: readonly CustomWidget[],
+  access: { isOwner: boolean; host: boolean; secrets: boolean },
+): CustomWidget[] {
+  return widgets.filter((w) => canViewerSeeWidget(w, access));
+}
+
+function visibleValuesFor(
+  values: Record<string, unknown> | undefined,
+  visibleWidgets: readonly CustomWidget[],
+): Record<string, unknown> {
+  const allowed = new Set(visibleWidgets.map((w) => w.key));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(values ?? {})) {
+    if (allowed.has(k)) out[k] = v;
+  }
+  return out;
+}
+
+function referencesHostOnlyField(
+  referencedKeys: readonly string[],
+  widgets: readonly CustomWidget[],
+): boolean {
+  if (!referencedKeys.length) return false;
+  const byKey = new Map(widgets.map((w) => [w.key, w]));
+  return referencedKeys.some((k) => byKey.get(k)?.see === "hosts");
+}
+
 function projectCustomSheet(
   doc: CustomSheetDoc,
   template: TableTemplateDoc | null,
@@ -242,22 +721,19 @@ function projectCustomSheet(
   access: { host: boolean; secrets: boolean },
 ) {
   const isOwner = doc.ownerId === viewerId;
-  const widgets = template?.widgets ?? [];
-  const widgetByKey = new Map(widgets.map((w) => [w.key, w]));
-  const visibleValues: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(doc.values)) {
-    const w = widgetByKey.get(k);
-    if (!w) continue;
-    if (w.see === "hosts" && !access.secrets && !access.host) continue;
-    if (w.see === "owner" && !isOwner && !access.secrets && !access.host) continue;
-    visibleValues[k] = v;
-  }
+  const visWidgets = visibleWidgetsFor(template?.widgets ?? [], {
+    isOwner,
+    host: access.host,
+    secrets: access.secrets,
+  });
+  const visibleValues = visibleValuesFor(doc.values, visWidgets);
   return {
     tableId: doc.tableId,
     ownerId: doc.ownerId,
     ownerName: doc.ownerName,
     characterName: doc.characterName,
     values: visibleValues,
+    version: doc.version ?? 1,
     canEdit: isOwner || access.host,
     isOwner,
     updatedAt: doc.updatedAt.toISOString(),
@@ -272,7 +748,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
     version: "0.3.0",
     sdk: "0.2.3",
     routePrefixes: ["/dice-chat"],
-    capabilities: ["dice-chat"],
+    capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
     tables: {
       openHosting: true,
       generic: {
@@ -597,167 +1073,199 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
       });
 
       // 1. GM / Host reusable sheet template library
-      app.get("/api/v1/dice-chat/templates", async (req) => {
-        if (!(await canManageTemplates(req.user))) {
-          throw new ApiError(
-            403,
-            "FORBIDDEN",
-            "仅平台 GM 或持有通用团主持授权的用户可管理样板库。",
+      app.get(
+        "/api/v1/dice-chat/templates",
+        wrap(async (req: any) => {
+          if (!(await canManageTemplates(req.user))) {
+            throw new ApiError(
+              403,
+              "FORBIDDEN",
+              "仅平台 GM 或持有通用团主持授权的用户可管理样板库。",
+            );
+          }
+          const filter = isPlatformGm(req.user) ? {} : { createdBy: req.user.id };
+          const list = await templatesCol.find(filter).sort({ updatedAt: -1 }).limit(100).toArray();
+          return { data: list.map(templateView) };
+        }),
+      );
+
+      app.post(
+        "/api/v1/dice-chat/templates",
+        wrap(async (req: any, reply: any) => {
+          if (!(await canManageTemplates(req.user))) {
+            throw new ApiError(
+              403,
+              "FORBIDDEN",
+              "仅平台 GM 或持有通用团主持授权的用户可保存样板。",
+            );
+          }
+          const body = (req.body ?? {}) as Record<string, unknown>;
+          const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
+          if (!name) throw new ApiError(400, "INVALID_TEMPLATE", "请填写角色卡样板名称。");
+          const description =
+            typeof body.description === "string" ? body.description.trim().slice(0, 300) : "";
+          const sheetStyle: SheetStyle = body.sheetStyle === "cards" ? "cards" : "paper";
+          const widgets = sanitizeWidgets(body.widgets ?? []);
+          const now = new Date();
+          const doc: TemplateDoc = {
+            _id: randomUUID(),
+            name,
+            description,
+            sheetStyle,
+            widgets,
+            createdBy: req.user.id,
+            createdByName: req.user.displayName,
+            createdAt: now,
+            updatedAt: now,
+          };
+          await templatesCol.insertOne(doc);
+          reply.code(201);
+          return { data: templateView(doc) };
+        }),
+      );
+
+      app.patch(
+        "/api/v1/dice-chat/templates/:id",
+        wrap(async (req: any) => {
+          if (!(await canManageTemplates(req.user))) {
+            throw new ApiError(403, "FORBIDDEN", "无权修改该样板。");
+          }
+          const { id } = req.params as { id: string };
+          const existing = await templatesCol.findOne({ _id: id });
+          if (!existing) throw new ApiError(404, "NOT_FOUND", "样板不存在。");
+          if (!isPlatformGm(req.user) && existing.createdBy !== req.user.id) {
+            throw new ApiError(403, "FORBIDDEN", "只能修改自己创建的样板。");
+          }
+          const body = (req.body ?? {}) as Record<string, unknown>;
+          const name =
+            typeof body.name === "string" ? body.name.trim().slice(0, 80) : existing.name;
+          if (!name) throw new ApiError(400, "INVALID_TEMPLATE", "样板名称不能为空。");
+          const description =
+            typeof body.description === "string"
+              ? body.description.trim().slice(0, 300)
+              : existing.description;
+          const sheetStyle: SheetStyle =
+            body.sheetStyle === "cards" || body.sheetStyle === "paper"
+              ? body.sheetStyle
+              : (existing.sheetStyle ?? "paper");
+          const widgets =
+            body.widgets !== undefined ? sanitizeWidgets(body.widgets) : existing.widgets;
+          const updatedAt = new Date();
+          await templatesCol.updateOne(
+            { _id: id },
+            { $set: { name, description, sheetStyle, widgets, updatedAt } },
           );
-        }
-        const filter = isPlatformGm(req.user) ? {} : { createdBy: req.user.id };
-        const list = await templatesCol.find(filter).sort({ updatedAt: -1 }).limit(100).toArray();
-        return { data: list.map(templateView) };
-      });
+          return {
+            data: templateView({ ...existing, name, description, sheetStyle, widgets, updatedAt }),
+          };
+        }),
+      );
 
-      app.post("/api/v1/dice-chat/templates", async (req, reply) => {
-        if (!(await canManageTemplates(req.user))) {
-          throw new ApiError(403, "FORBIDDEN", "仅平台 GM 或持有通用团主持授权的用户可保存样板。");
-        }
-        const body = (req.body ?? {}) as Record<string, unknown>;
-        const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
-        if (!name) throw new ApiError(400, "INVALID_TEMPLATE", "请填写角色卡样板名称。");
-        const description =
-          typeof body.description === "string" ? body.description.trim().slice(0, 300) : "";
-        const sheetStyle: SheetStyle = body.sheetStyle === "cards" ? "cards" : "paper";
-        const widgets = sanitizeWidgets(body.widgets ?? []);
-        const now = new Date();
-        const doc: TemplateDoc = {
-          _id: randomUUID(),
-          name,
-          description,
-          sheetStyle,
-          widgets,
-          createdBy: req.user.id,
-          createdByName: req.user.displayName,
-          createdAt: now,
-          updatedAt: now,
-        };
-        await templatesCol.insertOne(doc);
-        reply.code(201);
-        return { data: templateView(doc) };
-      });
-
-      app.patch("/api/v1/dice-chat/templates/:id", async (req) => {
-        if (!(await canManageTemplates(req.user))) {
-          throw new ApiError(403, "FORBIDDEN", "无权修改该样板。");
-        }
-        const { id } = req.params as { id: string };
-        const existing = await templatesCol.findOne({ _id: id });
-        if (!existing) throw new ApiError(404, "NOT_FOUND", "样板不存在。");
-        if (!isPlatformGm(req.user) && existing.createdBy !== req.user.id) {
-          throw new ApiError(403, "FORBIDDEN", "只能修改自己创建的样板。");
-        }
-        const body = (req.body ?? {}) as Record<string, unknown>;
-        const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : existing.name;
-        if (!name) throw new ApiError(400, "INVALID_TEMPLATE", "样板名称不能为空。");
-        const description =
-          typeof body.description === "string"
-            ? body.description.trim().slice(0, 300)
-            : existing.description;
-        const sheetStyle: SheetStyle =
-          body.sheetStyle === "cards" || body.sheetStyle === "paper"
-            ? body.sheetStyle
-            : (existing.sheetStyle ?? "paper");
-        const widgets =
-          body.widgets !== undefined ? sanitizeWidgets(body.widgets) : existing.widgets;
-        const updatedAt = new Date();
-        await templatesCol.updateOne(
-          { _id: id },
-          { $set: { name, description, sheetStyle, widgets, updatedAt } },
-        );
-        return {
-          data: templateView({ ...existing, name, description, sheetStyle, widgets, updatedAt }),
-        };
-      });
-
-      app.delete("/api/v1/dice-chat/templates/:id", async (req) => {
-        if (!(await canManageTemplates(req.user))) {
-          throw new ApiError(403, "FORBIDDEN", "无权删除该样板。");
-        }
-        const { id } = req.params as { id: string };
-        const existing = await templatesCol.findOne({ _id: id });
-        if (!existing) throw new ApiError(404, "NOT_FOUND", "样板不存在。");
-        if (!isPlatformGm(req.user) && existing.createdBy !== req.user.id) {
-          throw new ApiError(403, "FORBIDDEN", "只能删除自己创建的样板。");
-        }
-        await templatesCol.deleteOne({ _id: id });
-        return { data: { deleted: true, id } };
-      });
+      app.delete(
+        "/api/v1/dice-chat/templates/:id",
+        wrap(async (req: any) => {
+          if (!(await canManageTemplates(req.user))) {
+            throw new ApiError(403, "FORBIDDEN", "无权删除该样板。");
+          }
+          const { id } = req.params as { id: string };
+          const existing = await templatesCol.findOne({ _id: id });
+          if (!existing) throw new ApiError(404, "NOT_FOUND", "样板不存在。");
+          if (!isPlatformGm(req.user) && existing.createdBy !== req.user.id) {
+            throw new ApiError(403, "FORBIDDEN", "只能删除自己创建的样板。");
+          }
+          await templatesCol.deleteOne({ _id: id });
+          return { data: { deleted: true, id } };
+        }),
+      );
 
       // 2. Per-table independent custom sheet template
-      app.get("/api/v1/dice-chat/tables/:tableId/template", async (req) => {
-        const { tableId } = req.params as { tableId: string };
-        const seat = await tables.seats(tableId);
-        if (!seat || seat.module !== "dice-chat") {
-          throw new ApiError(404, "TABLE_NOT_FOUND", "未找到该通用团桌。");
-        }
-        const acc = seat.of(req.user);
-        if (!acc.viewer)
-          throw new ApiError(403, "FORBIDDEN", "仅本桌成员与主持可查看本桌卡面样板。");
-        const doc = await tableTemplatesCol.findOne({ _id: tableId });
-        if (!doc) return { data: null };
-        return {
-          data: {
-            tableId: doc._id,
-            sourceTemplateId: doc.sourceTemplateId ?? null,
-            name: doc.name,
-            description: doc.description,
-            sheetStyle: doc.sheetStyle === "cards" ? "cards" : "paper",
-            widgets: doc.widgets,
-            updatedBy: doc.updatedBy,
-            updatedAt: doc.updatedAt.toISOString(),
-          },
-        };
-      });
+      app.get(
+        "/api/v1/dice-chat/tables/:tableId/template",
+        wrap(async (req: any) => {
+          const { tableId } = req.params as { tableId: string };
+          const seat = await tables.seats(tableId);
+          if (!seat || seat.module !== "dice-chat") {
+            throw new ApiError(404, "TABLE_NOT_FOUND", "未找到该通用团桌。");
+          }
+          const acc = seat.of(req.user);
+          if (!acc.viewer)
+            throw new ApiError(403, "FORBIDDEN", "仅本桌成员与主持可查看本桌卡面样板。");
+          const doc = await tableTemplatesCol.findOne({ _id: tableId });
+          if (!doc) return { data: null };
+          // Strip host-only (`see: "hosts"`) widgets for non-host / non-secret viewers so
+          // host notes, labels, defaultValues, and expressions are never exposed to players.
+          const visibleWidgets = visibleWidgetsFor(doc.widgets, {
+            isOwner: true,
+            host: acc.host,
+            secrets: acc.secrets,
+          });
+          return {
+            data: {
+              tableId: doc._id,
+              sourceTemplateId: doc.sourceTemplateId ?? null,
+              name: doc.name,
+              description: doc.description,
+              sheetStyle: doc.sheetStyle === "cards" ? "cards" : "paper",
+              widgets: visibleWidgets,
+              updatedBy: doc.updatedBy,
+              updatedAt: doc.updatedAt.toISOString(),
+            },
+          };
+        }),
+      );
 
-      app.put("/api/v1/dice-chat/tables/:tableId/template", async (req) => {
-        const { tableId } = req.params as { tableId: string };
-        const seat = await tables.seats(tableId);
-        if (!seat || seat.module !== "dice-chat") {
-          throw new ApiError(404, "TABLE_NOT_FOUND", "未找到该通用团桌。");
-        }
-        const acc = seat.of(req.user);
-        if (!acc.host) throw new ApiError(403, "FORBIDDEN", "仅本桌主持人可修改本桌角色卡样板。");
-        if (seat.table.status === "ended") {
-          throw new ApiError(409, "TABLE_ENDED", "本桌已结束，不能再修改卡面样板。");
-        }
-        const body = (req.body ?? {}) as Record<string, unknown>;
-        const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
-        if (!name) throw new ApiError(400, "INVALID_TEMPLATE", "请填写本桌角色卡样板名称。");
-        const description =
-          typeof body.description === "string" ? body.description.trim().slice(0, 300) : "";
-        const sheetStyle: SheetStyle = body.sheetStyle === "cards" ? "cards" : "paper";
-        const widgets = sanitizeWidgets(body.widgets ?? []);
-        const sourceTemplateId =
-          typeof body.sourceTemplateId === "string" && body.sourceTemplateId
-            ? body.sourceTemplateId
-            : null;
-        const now = new Date();
-        const doc: TableTemplateDoc = {
-          _id: tableId,
-          sourceTemplateId,
-          name,
-          description,
-          sheetStyle,
-          widgets,
-          updatedBy: req.user.id,
-          updatedAt: now,
-        };
-        await tableTemplatesCol.replaceOne({ _id: tableId }, doc, { upsert: true });
-        return {
-          data: {
-            tableId: doc._id,
-            sourceTemplateId: doc.sourceTemplateId ?? null,
-            name: doc.name,
-            description: doc.description,
-            sheetStyle: doc.sheetStyle,
-            widgets: doc.widgets,
-            updatedBy: doc.updatedBy,
-            updatedAt: doc.updatedAt.toISOString(),
-          },
-        };
-      });
+      app.put(
+        "/api/v1/dice-chat/tables/:tableId/template",
+        wrap(async (req: any) => {
+          const { tableId } = req.params as { tableId: string };
+          const seat = await tables.seats(tableId);
+          if (!seat || seat.module !== "dice-chat") {
+            throw new ApiError(404, "TABLE_NOT_FOUND", "未找到该通用团桌。");
+          }
+          const acc = seat.of(req.user);
+          if (!acc.host) throw new ApiError(403, "FORBIDDEN", "仅本桌主持人可修改本桌角色卡样板。");
+          if (seat.table.status === "ended") {
+            throw new ApiError(409, "TABLE_ENDED", "本桌已结束，不能再修改卡面样板。");
+          }
+          const body = (req.body ?? {}) as Record<string, unknown>;
+          const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
+          if (!name) throw new ApiError(400, "INVALID_TEMPLATE", "请填写本桌角色卡样板名称。");
+          const description =
+            typeof body.description === "string" ? body.description.trim().slice(0, 300) : "";
+          const sheetStyle: SheetStyle = body.sheetStyle === "cards" ? "cards" : "paper";
+          const widgets = sanitizeWidgets(body.widgets ?? []);
+          const sourceTemplateId =
+            typeof body.sourceTemplateId === "string" && body.sourceTemplateId
+              ? body.sourceTemplateId
+              : null;
+          const now = new Date();
+          await tableTemplatesCol.replaceOne(
+            { _id: tableId },
+            {
+              sourceTemplateId,
+              name,
+              description,
+              sheetStyle,
+              widgets,
+              updatedBy: req.user.id,
+              updatedAt: now,
+            },
+            { upsert: true },
+          );
+          return {
+            data: {
+              tableId,
+              sourceTemplateId,
+              name,
+              description,
+              sheetStyle,
+              widgets,
+              updatedBy: req.user.id,
+              updatedAt: now.toISOString(),
+            },
+          };
+        }),
+      );
 
       // 2.5 Per-table settings (defaultDie 1..1000)
       app.get(
@@ -816,89 +1324,115 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
       );
 
       // 3. Per-table custom character sheets
-      app.get("/api/v1/dice-chat/tables/:tableId/custom-sheets", async (req) => {
-        const { tableId } = req.params as { tableId: string };
-        const seat = await tables.seats(tableId);
-        if (!seat || seat.module !== "dice-chat") {
-          throw new ApiError(404, "TABLE_NOT_FOUND", "未找到该通用团桌。");
-        }
-        const acc = seat.of(req.user);
-        if (!acc.viewer) throw new ApiError(403, "FORBIDDEN", "仅本桌成员与主持可查看本桌角色卡。");
-        const tpl = await tableTemplatesCol.findOne({ _id: tableId });
-        const docs = await customSheetsCol.find({ tableId }).sort({ updatedAt: -1 }).toArray();
-        return {
-          data: docs.map((d) => projectCustomSheet(d, tpl, req.user.id, acc)),
-        };
-      });
-
-      app.put("/api/v1/dice-chat/tables/:tableId/custom-sheets/:ownerId", async (req) => {
-        const { tableId, ownerId } = req.params as { tableId: string; ownerId: string };
-        const seat = await tables.seats(tableId);
-        if (!seat || seat.module !== "dice-chat") {
-          throw new ApiError(404, "TABLE_NOT_FOUND", "未找到该通用团桌。");
-        }
-        const acc = seat.of(req.user);
-        const isSelf = ownerId === req.user.id;
-        if (!acc.host && !(isSelf && acc.member)) {
-          throw new ApiError(403, "FORBIDDEN", "只能编辑自己在本桌的角色卡，或由本桌主持人编辑。");
-        }
-        if (seat.table.status === "ended") {
-          throw new ApiError(409, "TABLE_ENDED", "本桌已结束，角色卡已锁定。");
-        }
-        const tpl = await tableTemplatesCol.findOne({ _id: tableId });
-        if (!tpl) {
-          throw new ApiError(409, "NO_TABLE_TEMPLATE", "本桌尚未配置角色卡样板。");
-        }
-        const body = (req.body ?? {}) as Record<string, unknown>;
-        const sheetId = `${tableId}:${ownerId}`;
-        const existing = await customSheetsCol.findOne({ _id: sheetId });
-        const ownerAcc = await ctx.accounts.get(ownerId);
-        const ownerName = existing?.ownerName ?? ownerAcc?.displayName ?? req.user.displayName;
-        const characterName =
-          typeof body.characterName === "string" && body.characterName.trim()
-            ? body.characterName.trim().slice(0, 80)
-            : existing?.characterName || `${ownerName} 的角色`;
-        const incoming =
-          body.values && typeof body.values === "object" && !Array.isArray(body.values)
-            ? (body.values as Record<string, unknown>)
-            : {};
-        const mergedValues: Record<string, unknown> = { ...(existing?.values ?? {}) };
-        for (const w of tpl.widgets) {
-          if (!Object.hasOwn(incoming, w.key)) continue;
-          const canWrite =
-            w.edit === "both"
-              ? isSelf || acc.host
-              : w.edit === "host"
-                ? acc.host
-                : isSelf || acc.host;
-          if (!canWrite) continue;
-          if (w.kind === "portrait") {
-            const val = incoming[w.key];
-            const rawVal = typeof val === "string" ? val.trim() : "";
-            if (
-              rawVal === "" ||
-              /^https?:\/\//i.test(rawVal) ||
-              /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(rawVal)
-            ) {
-              mergedValues[w.key] = rawVal.slice(0, 450_000);
-            }
-            continue;
+      app.get(
+        "/api/v1/dice-chat/tables/:tableId/custom-sheets",
+        wrap(async (req: any) => {
+          const { tableId } = req.params as { tableId: string };
+          const seat = await tables.seats(tableId);
+          if (!seat || seat.module !== "dice-chat") {
+            throw new ApiError(404, "TABLE_NOT_FOUND", "未找到该通用团桌。");
           }
-          mergedValues[w.key] = incoming[w.key];
-        }
-        const now = new Date();
-        const doc: CustomSheetDoc = {
-          _id: sheetId,
-          tableId,
-          ownerId,
-          ownerName,
-          characterName,
-          values: mergedValues,
-          updatedAt: now,
-        };
-        await customSheetsCol.replaceOne({ _id: sheetId }, doc, { upsert: true });
-        return { data: projectCustomSheet(doc, tpl, req.user.id, acc) };
-      });
+          const acc = seat.of(req.user);
+          if (!acc.viewer)
+            throw new ApiError(403, "FORBIDDEN", "仅本桌成员与主持可查看本桌角色卡。");
+          const tpl = await tableTemplatesCol.findOne({ _id: tableId });
+          const docs = await customSheetsCol.find({ tableId }).sort({ updatedAt: -1 }).toArray();
+          return {
+            data: docs.map((d) => projectCustomSheet(d, tpl, req.user.id, acc)),
+          };
+        }),
+      );
+
+      app.put(
+        "/api/v1/dice-chat/tables/:tableId/custom-sheets/:ownerId",
+        wrap(async (req: any) => {
+          const { tableId, ownerId } = req.params as { tableId: string; ownerId: string };
+          const seat = await tables.seats(tableId);
+          if (!seat || seat.module !== "dice-chat") {
+            throw new ApiError(404, "TABLE_NOT_FOUND", "未找到该通用团桌。");
+          }
+          const acc = seat.of(req.user);
+          const isSelf = ownerId === req.user.id;
+          if (!acc.host && !(isSelf && acc.member)) {
+            throw new ApiError(
+              403,
+              "FORBIDDEN",
+              "只能编辑自己在本桌的角色卡，或由本桌主持人编辑。",
+            );
+          }
+          if (seat.table.status === "ended") {
+            throw new ApiError(409, "TABLE_ENDED", "本桌已结束，角色卡已锁定。");
+          }
+          const tpl = await tableTemplatesCol.findOne({ _id: tableId });
+          if (!tpl) {
+            throw new ApiError(409, "NO_TABLE_TEMPLATE", "本桌尚未配置角色卡样板。");
+          }
+          const body = (req.body ?? {}) as Record<string, unknown>;
+          const sheetId = `${tableId}:${ownerId}`;
+          const ownerAcc = await ctx.accounts.get(ownerId);
+          const ownerName = ownerAcc?.displayName ?? req.user.displayName;
+          const incoming =
+            body.values && typeof body.values === "object" && !Array.isArray(body.values)
+              ? (body.values as Record<string, unknown>)
+              : {};
+
+          const now = new Date();
+          const setFields: Record<string, unknown> = { updatedAt: now };
+          const insertDefaults: Record<string, unknown> = {
+            tableId,
+            ownerId,
+            ownerName,
+          };
+
+          if (typeof body.characterName === "string" && body.characterName.trim()) {
+            setFields.characterName = body.characterName.trim().slice(0, 80);
+          } else {
+            insertDefaults.characterName = `${ownerName} 的角色`;
+          }
+
+          for (const w of tpl.widgets) {
+            if (!Object.hasOwn(incoming, w.key)) continue;
+            if (!canViewerSeeWidget(w, { isOwner: isSelf, host: acc.host, secrets: acc.secrets })) {
+              continue;
+            }
+            const canWrite =
+              w.edit === "both"
+                ? isSelf || acc.host
+                : w.edit === "host"
+                  ? acc.host
+                  : isSelf || acc.host;
+            if (!canWrite) continue;
+            if (w.kind === "portrait") {
+              const val = incoming[w.key];
+              const rawVal = typeof val === "string" ? val.trim() : "";
+              if (
+                rawVal === "" ||
+                /^https?:\/\//i.test(rawVal) ||
+                /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(rawVal)
+              ) {
+                setFields[`values.${w.key}`] = rawVal.slice(0, 450_000);
+              }
+              continue;
+            }
+            setFields[`values.${w.key}`] = incoming[w.key];
+          }
+
+          // Atomic per-field update so concurrent edits by player and host to different fields never clobber each other.
+          const updatedDoc = await customSheetsCol.findOneAndUpdate(
+            { _id: sheetId },
+            {
+              $set: setFields,
+              $inc: { version: 1 },
+              $setOnInsert: insertDefaults,
+            },
+            { upsert: true, returnDocument: "after" },
+          );
+          if (!updatedDoc) {
+            throw new ApiError(500, "SAVE_FAILED", "保存角色卡失败。");
+          }
+          return { data: projectCustomSheet(updatedDoc, tpl, req.user.id, acc) };
+        }),
+      );
 
       app.post(
         "/api/v1/dice-chat/tables/:tableId/custom-sheets/:ownerId/roll",
@@ -920,12 +1454,15 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           if (!tpl) throw new ApiError(409, "NO_TABLE_TEMPLATE", "本桌尚未配置角色卡样板。");
           const body = (req.body ?? {}) as Record<string, unknown>;
           const widgetId = typeof body.widgetId === "string" ? body.widgetId : "";
-          const widget = tpl.widgets.find((w) => w.id === widgetId && w.kind === "dice");
+          const callerScope = { isOwner: isSelf, host: acc.host, secrets: acc.secrets };
+          const visibleWidgets = visibleWidgetsFor(tpl.widgets, callerScope);
+          const widget = visibleWidgets.find((w) => w.id === widgetId && w.kind === "dice");
           if (!widget) throw new ApiError(404, "WIDGET_NOT_FOUND", "未找到对应的骰点组件。");
+
           const sheet = await customSheetsCol.findOne({ _id: `${tableId}:${ownerId}` });
-          const values = sheet?.values ?? {};
+          const visibleValues = visibleValuesFor(sheet?.values, visibleWidgets);
           const defaultDie = await getTableDefaultDie(tableId);
-          const attrMap = buildAttrMap(tpl.widgets, values);
+          const attrMap = buildAttrMap(visibleWidgets, visibleValues);
           const actorName = sheet?.characterName ?? req.user.displayName;
           const label = widget.label || "快捷掷骰";
           const rawExpr = (widget.expression || `1d${defaultDie}`).trim();
@@ -940,7 +1477,11 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 `无法解析判定目标「${checkSpec.label}」，请检查字段键名或填写数值。`,
               );
             }
-            const vis = checkSpec.hidden || body.visibility === "hosts" ? "hosts" : "table";
+            const secretRef =
+              widget.see === "hosts" ||
+              referencesHostOnlyField(checkSpec.referencedKeys, visibleWidgets);
+            const vis =
+              checkSpec.hidden || body.visibility === "hosts" || secretRef ? "hosts" : "table";
             const res = await executeSingleCheck({
               tableId,
               actorId: req.user.id,
@@ -952,14 +1493,20 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             if (vis === "table") {
               await chat.system(tableId, `🎲 ${res.line}`);
             } else {
-              await chat.system(tableId, `🎲 ${actorName} 触发了暗骰判定「${label}」。`);
+              await chat.system(
+                tableId,
+                `🎲 ${actorName} 触发了暗骰判定${widget.see === "hosts" ? "" : `「${label}」`}。`,
+              );
             }
             return { data: res.roll };
           }
 
           // Standard XdN dice expression
           const normalized = normalizeDiceExpr(rawExpr, defaultDie, attrMap);
-          const vis = body.visibility === "hosts" ? "hosts" : "table";
+          const secretRef =
+            widget.see === "hosts" ||
+            referencesHostOnlyField(normalized.referencedKeys, visibleWidgets);
+          const vis = body.visibility === "hosts" || secretRef ? "hosts" : "table";
           if (normalized.constantTotal !== null) {
             const line = `${actorName} 触发「${label}」（${normalized.displayExpr}）：总计 ${normalized.constantTotal}`;
             if (vis === "table") await chat.system(tableId, `🎲 ${line}`);
@@ -989,7 +1536,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               `🎲 ${actorName} 触发「${label}」（${normalized.displayExpr}）：总计 ${roll.total}`,
             );
           } else {
-            await chat.system(tableId, `🎲 ${actorName} 触发了暗骰「${label}」。`);
+            await chat.system(
+              tableId,
+              `🎲 ${actorName} 触发了暗骰${widget.see === "hosts" ? "" : `「${label}」`}。`,
+            );
           }
           return { data: roll };
         }),
@@ -1026,7 +1576,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           const sheetId = `${tableId}:${req.user.id}`;
           const sheet = await customSheetsCol.findOne({ _id: sheetId });
           const actorName = sheet?.characterName || req.user.displayName;
-          const attrMap = buildAttrMap(tpl?.widgets ?? [], sheet?.values ?? {});
+          const callerScope = { isOwner: true, host: acc.host, secrets: acc.secrets };
+          const visibleWidgets = visibleWidgetsFor(tpl?.widgets ?? [], callerScope);
+          const visibleValues = visibleValuesFor(sheet?.values, visibleWidgets);
+          const attrMap = buildAttrMap(visibleWidgets, visibleValues);
 
           // /help
           if (/^(help|h|\?)$/i.test(stripped)) {
@@ -1092,10 +1645,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             }
             if (!args || /^show$/i.test(args)) {
               const items: string[] = [];
-              for (const w of tpl.widgets) {
+              for (const w of visibleWidgets) {
                 if (w.kind !== "number" && w.kind !== "resource" && w.kind !== "dots") continue;
-                const rawV = Object.hasOwn(sheet?.values ?? {}, w.key)
-                  ? sheet!.values[w.key]
+                const rawV = Object.hasOwn(visibleValues, w.key)
+                  ? visibleValues[w.key]
                   : w.defaultValue;
                 if (
                   w.kind === "resource" &&
@@ -1121,8 +1674,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
 
             // Parse tokens like `力量:65`, `hp-3`, `san+1d6`, `str=70`
             const tokens = args.split(/\s+/);
-            const nextValues: Record<string, unknown> = { ...(sheet?.values ?? {}) };
-            const changes: string[] = [];
+            const now = new Date();
+            const setFields: Record<string, unknown> = { updatedAt: now };
+            const publicChanges: string[] = [];
+            const allChanges: string[] = [];
             for (const token of tokens) {
               const setPair = /^([^:：=+-]+)[:：=](.+)$/.exec(token);
               const deltaPair = !setPair ? /^([^:：=+-]+)([+-])(.+)$/.exec(token) : null;
@@ -1130,8 +1685,8 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               if (!rawName) continue;
               const entry = attrMap.get(rawName);
               const widget = entry
-                ? tpl.widgets.find((w) => w.key === entry.key)
-                : tpl.widgets.find(
+                ? visibleWidgets.find((w) => w.key === entry.key)
+                : visibleWidgets.find(
                     (w) =>
                       w.key.toLowerCase() === rawName ||
                       (w.label && w.label.trim().toLowerCase() === rawName),
@@ -1148,9 +1703,16 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               }
               const curVal = entry ? entry.value : 0;
               const rhsRaw = (setPair?.[2] ?? deltaPair?.[3] ?? "").trim();
-              let rhsVal = evalArithmetic(rhsRaw, attrMap);
+              const rhsRefs = new Set<string>();
+              let rhsVal = evalArithmetic(rhsRaw, attrMap, rhsRefs);
               if (rhsVal === null && /d/i.test(rhsRaw)) {
                 const norm = normalizeDiceExpr(rhsRaw, defaultDie, attrMap);
+                for (const rk of norm.referencedKeys) rhsRefs.add(rk);
+                const rollVis =
+                  widget.see === "hosts" ||
+                  referencesHostOnlyField(Array.from(rhsRefs), visibleWidgets)
+                    ? "hosts"
+                    : "table";
                 if (norm.constantTotal !== null) {
                   rhsVal = norm.constantTotal;
                 } else if (seat.table.status === "active") {
@@ -1159,7 +1721,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                     actorId: req.user.id,
                     expression: norm.expression,
                     purpose: `${actorName} · /st ${token}`,
-                    visibility: "table",
+                    visibility: rollVis,
                   });
                   rhsVal = r.total;
                 } else {
@@ -1175,43 +1737,47 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                   ? curVal + rhsVal
                   : curVal - rhsVal;
               if (widget.kind === "resource") {
+                const prevRaw = visibleValues[widget.key];
                 const prevObj =
-                  nextValues[widget.key] &&
-                  typeof nextValues[widget.key] === "object" &&
-                  !Array.isArray(nextValues[widget.key])
-                    ? (nextValues[widget.key] as { current?: number; max?: number })
+                  prevRaw && typeof prevRaw === "object" && !Array.isArray(prevRaw)
+                    ? (prevRaw as { current?: number; max?: number })
                     : ((widget.defaultValue as { current?: number; max?: number }) ?? {
                         current: curVal,
                         max: Math.max(curVal, updatedNum, 10),
                       });
-                nextValues[widget.key] = { ...prevObj, current: updatedNum };
+                setFields[`values.${widget.key}`] = { ...prevObj, current: updatedNum };
               } else {
-                nextValues[widget.key] = updatedNum;
+                setFields[`values.${widget.key}`] = updatedNum;
               }
-              changes.push(`${widget.label || widget.key}：${curVal} → ${updatedNum}`);
+              const changeText = `${widget.label || widget.key}：${curVal} → ${updatedNum}`;
+              allChanges.push(changeText);
+              if (widget.see !== "hosts") publicChanges.push(changeText);
             }
-            if (!changes.length) {
+            if (!allChanges.length) {
               throw new ApiError(400, "INVALID_ST", "用法示例：/st show 或 /st 力量:65 hp-3");
             }
-            const now = new Date();
-            await customSheetsCol.replaceOne(
+            await customSheetsCol.findOneAndUpdate(
               { _id: sheetId },
               {
-                tableId,
-                ownerId: req.user.id,
-                ownerName: sheet?.ownerName ?? req.user.displayName,
-                characterName: actorName,
-                values: nextValues,
-                updatedAt: now,
+                $set: setFields,
+                $inc: { version: 1 },
+                $setOnInsert: {
+                  tableId,
+                  ownerId: req.user.id,
+                  ownerName: sheet?.ownerName ?? req.user.displayName,
+                  characterName: actorName,
+                },
               },
-              { upsert: true },
+              { upsert: true, returnDocument: "after" },
             );
-            await chat.system(tableId, `📝 ${actorName} 更新属性：${changes.join("，")}`);
+            if (publicChanges.length) {
+              await chat.system(tableId, `📝 ${actorName} 更新属性：${publicChanges.join("，")}`);
+            }
             return {
               data: {
                 defaultDie,
                 sheetUpdated: true,
-                reply: `已更新属性：${changes.join("，")}`,
+                reply: `已更新属性：${allChanges.join("，")}`,
               },
             };
           }
@@ -1259,13 +1825,15 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 label: "理智检定",
                 target: currentSan,
                 reason: `${sucLossRaw}/${failLossRaw}`,
+                referencedKeys: sanEntry ? [sanEntry.key] : [],
               },
               defaultDie,
-              visibility: "table",
+              visibility: sanEntry?.see === "hosts" ? "hosts" : "table",
             });
             const lossExprRaw = checkRes.success ? sucLossRaw : failLossRaw;
             let lossVal = evalArithmetic(lossExprRaw, attrMap);
             const rollsOut: unknown[] = [checkRes.roll];
+            const scVis = sanEntry?.see === "hosts" ? "hosts" : "table";
             if (lossVal === null) {
               const normLoss = normalizeDiceExpr(lossExprRaw, defaultDie, attrMap);
               if (normLoss.constantTotal !== null) {
@@ -1276,7 +1844,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                   actorId: req.user.id,
                   expression: normLoss.expression,
                   purpose: `${actorName} · 理智损失（${normLoss.displayExpr}）`,
-                  visibility: "table",
+                  visibility: scVis,
                 });
                 lossVal = lr.total;
                 rollsOut.push(lr);
@@ -1286,38 +1854,51 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             const newSan = Math.max(0, currentSan - lossVal);
             let sheetUpdated = false;
             if (sanEntry && tpl) {
-              const sanWidget = tpl.widgets.find((w) => w.key === sanEntry.key);
+              const sanWidget = visibleWidgets.find((w) => w.key === sanEntry.key);
               if (sanWidget && (sanWidget.edit !== "host" || acc.host)) {
-                const nextValues: Record<string, unknown> = { ...(sheet?.values ?? {}) };
+                let nextSanValue: unknown = newSan;
                 if (sanWidget.kind === "resource") {
+                  const prevRaw = visibleValues[sanWidget.key];
                   const prevObj =
-                    nextValues[sanWidget.key] && typeof nextValues[sanWidget.key] === "object"
-                      ? (nextValues[sanWidget.key] as { current?: number; max?: number })
+                    prevRaw && typeof prevRaw === "object" && !Array.isArray(prevRaw)
+                      ? (prevRaw as { current?: number; max?: number })
                       : { current: currentSan, max: Math.max(currentSan, 99) };
-                  nextValues[sanWidget.key] = { ...prevObj, current: newSan };
-                } else {
-                  nextValues[sanWidget.key] = newSan;
+                  nextSanValue = { ...prevObj, current: newSan };
                 }
-                await customSheetsCol.replaceOne(
+                await customSheetsCol.findOneAndUpdate(
                   { _id: sheetId },
                   {
-                    tableId,
-                    ownerId: req.user.id,
-                    ownerName: sheet?.ownerName ?? req.user.displayName,
-                    characterName: actorName,
-                    values: nextValues,
-                    updatedAt: new Date(),
+                    $set: {
+                      [`values.${sanWidget.key}`]: nextSanValue,
+                      updatedAt: new Date(),
+                    },
+                    $inc: { version: 1 },
+                    $setOnInsert: {
+                      tableId,
+                      ownerId: req.user.id,
+                      ownerName: sheet?.ownerName ?? req.user.displayName,
+                      characterName: actorName,
+                    },
                   },
-                  { upsert: true },
+                  { upsert: true, returnDocument: "after" },
                 );
                 sheetUpdated = true;
               }
             }
-            await chat.system(
-              tableId,
-              `🧠 ${checkRes.line} → 理智损失 ${lossVal}（${currentSan} → ${newSan}）`,
-            );
-            return { data: { defaultDie, rolls: rollsOut, sheetUpdated } };
+            const scSummary = `🧠 ${checkRes.line} → 理智损失 ${lossVal}（${currentSan} → ${newSan}）`;
+            if (scVis === "table") {
+              await chat.system(tableId, scSummary);
+            } else {
+              await chat.system(tableId, `🧠 ${actorName} 进行了暗理智检定。`);
+            }
+            return {
+              data: {
+                defaultDie,
+                rolls: rollsOut,
+                sheetUpdated,
+                reply: scVis === "hosts" ? scSummary : undefined,
+              },
+            };
           }
 
           // /ra, /rc, /rah, /rch, /rb, /rp, /rbh, /rph
@@ -1330,7 +1911,8 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 `未找到属性「${checkSpec.label}」，请先在角色卡中填写该字段，或直接写目标值（如 /ra 60）。`,
               );
             }
-            const vis = checkSpec.hidden ? "hosts" : "table";
+            const secretRef = referencesHostOnlyField(checkSpec.referencedKeys, visibleWidgets);
+            const vis = checkSpec.hidden || secretRef ? "hosts" : "table";
             const rollsOut: unknown[] = [];
             const lines: string[] = [];
             for (let i = 0; i < checkSpec.rounds; i++) {
@@ -1370,7 +1952,6 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           if (rollMatch) {
             const cmd = rollMatch[1].toLowerCase();
             const hidden = cmd === "rh" || cmd === "rhd";
-            const vis = hidden ? "hosts" : "table";
             let rest = (rollMatch[2] ?? "").trim();
 
             let rounds = 1;
@@ -1385,17 +1966,17 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             if (rest) {
               const parts = rest.split(/\s+/);
               const first = parts[0];
-              // If first token looks like a dice expr or contains {key} or known attr
               if (/[dD0-9{+-]/.test(first) || attrMap.has(first.toLowerCase())) {
                 rawExpr = first;
                 reason = parts.slice(1).join(" ");
               } else {
-                // e.g. `/r 偷听` -> roll default die with reason "偷听"
                 reason = rest;
               }
             }
 
             const normalized = normalizeDiceExpr(rawExpr, defaultDie, attrMap);
+            const secretRef = referencesHostOnlyField(normalized.referencedKeys, visibleWidgets);
+            const vis = hidden || secretRef ? "hosts" : "table";
             const rollsOut: unknown[] = [];
             const lines: string[] = [];
             const reasonTag = reason ? `「${reason}」` : "";

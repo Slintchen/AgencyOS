@@ -16,6 +16,7 @@ import { useAuth } from "../Auth";
 import { hasSupportedSheets } from "../module-ui/registry";
 import { usePlatform } from "./PlatformProvider";
 import { usePlatformTheme } from "./theme";
+import { isCustomTroupeModule } from "./troupe/types";
 import "./platform.css";
 import "./pixel.css";
 
@@ -43,7 +44,7 @@ export function GenericModuleShell() {
 
   const activeModuleId = paramModuleId ?? reportedModuleId;
   const activeModule = moduleById(activeModuleId);
-  const isPixelTroupe = activeModuleId === "dice-chat";
+  const isPixelTroupe = isCustomTroupeModule(activeModule);
   const supportsSheets = !!activeModule && hasSupportedSheets(activeModule);
   const role = user?.role ?? "player";
   const isPlatformGm = role === "gm";

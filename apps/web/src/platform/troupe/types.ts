@@ -1,3 +1,14 @@
+export const CUSTOM_TROUPE_CAPABILITY = "dice-chat.custom-troupe-v1";
+
+/** Returns true only when the module explicitly declares custom-troupe v1 support (preserving generic flow for legacy dice-chat 0.2.0). */
+export function isCustomTroupeModule(
+  mod: { id?: string | null; capabilities?: readonly string[] | null } | null | undefined,
+): boolean {
+  return (
+    !!mod && mod.id === "dice-chat" && (mod.capabilities ?? []).includes(CUSTOM_TROUPE_CAPABILITY)
+  );
+}
+
 export type WidgetKind =
   | "heading"
   | "divider"
@@ -81,6 +92,7 @@ export type CustomTableSheet = {
   ownerName: string;
   characterName: string;
   values: Record<string, unknown>;
+  version?: number;
   canEdit: boolean;
   isOwner: boolean;
   updatedAt: string;

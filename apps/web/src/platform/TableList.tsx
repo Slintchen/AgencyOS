@@ -19,6 +19,7 @@ import { genericTableStatusLabels } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableListRealtime } from "./realtime";
 import { saveTableSettings } from "./troupe/api";
+import { isCustomTroupeModule } from "./troupe/types";
 import type { GenericTable, GenericTableStatus } from "./types";
 
 export function TableList() {
@@ -115,6 +116,7 @@ export function TableList() {
 
   const canLaunch = meLoaded && (user?.canLaunch ?? []).includes(moduleId);
   const supportsSheets = hasSupportedSheets(module);
+  const isCustomTroupe = isCustomTroupeModule(module);
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
@@ -127,10 +129,7 @@ export function TableList() {
       return;
     }
     const parsedDie = Number(defaultDie.trim());
-    if (
-      moduleId === "dice-chat" &&
-      (!Number.isInteger(parsedDie) || parsedDie < 1 || parsedDie > 1000)
-    ) {
+    if (isCustomTroupe && (!Number.isInteger(parsedDie) || parsedDie < 1 || parsedDie > 1000)) {
       setCreateError("默认骰面必须是 1 到 1000 之间的整数。");
       return;
     }
@@ -139,7 +138,7 @@ export function TableList() {
       trimmedSummary,
       hasPw: !!password,
       password,
-      defaultDie: moduleId === "dice-chat" ? parsedDie : undefined,
+      defaultDie: isCustomTroupe ? parsedDie : undefined,
     });
     if (!opRef.current || opRef.current.key !== key) {
       opRef.current = { key, id: createOperationId() };
@@ -154,7 +153,7 @@ export function TableList() {
         password: password || undefined,
         operationId: opRef.current.id,
       });
-      if (moduleId === "dice-chat") {
+      if (isCustomTroupe) {
         await saveTableSettings(created.id, { defaultDie: parsedDie }).catch(() => {});
       }
       opRef.current = null;
@@ -184,7 +183,7 @@ export function TableList() {
           </p>
         </div>
         <div className="p-actions">
-          {moduleId === "dice-chat"
+          {isCustomTroupe
             ? canLaunch && (
                 <Link
                   className="p-btn"
@@ -345,7 +344,7 @@ export function TableList() {
                   placeholder="说明招募信息或跑团安排"
                 />
               </div>
-              {moduleId === "dice-chat" && (
+              {isCustomTroupe && (
                 <div className="p-field">
                   <label htmlFor="new-table-default-die">默认骰面（1–1000）</label>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>

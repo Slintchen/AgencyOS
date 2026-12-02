@@ -217,7 +217,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
       sheets: undefined,
     },
   );
-  assert.deepEqual(sample.capabilities, ["dice-chat"]);
+  assert.deepEqual(sample.capabilities, ["dice-chat", "dice-chat.custom-troupe-v1"]);
   assert.equal(coc7.bundled, true);
   assert.deepEqual(coc7.tables, {
     generic: false,
