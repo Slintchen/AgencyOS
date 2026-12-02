@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { api } from "./api";
+import { taApi } from "./api";
 
 type Term = { id: string; label: string; aliases: string[]; sourceIds: string[] };
 type Terminology = { source: { title: string; url: string }; terms: Term[] };
@@ -20,7 +20,7 @@ const normalize = (value: string) => value.trim().toLocaleLowerCase();
 
 // Fetch only the public terminology projection. Never import the full rule archive into the web bundle.
 function readTerminology() {
-  request ??= api<{ terminology?: Terminology }>("/catalog")
+  request ??= taApi<{ terminology?: Terminology }>("/catalog")
     .then((catalog) => {
       const value = catalog.terminology;
       return value && Array.isArray(value.terms) ? value : null;

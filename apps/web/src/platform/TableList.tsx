@@ -1,0 +1,348 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ArrowUpRight, FileSpreadsheet, Lock, Plus, RefreshCw, X } from "lucide-react";
+import { dateTime, isCurrentSession, sessionGeneration } from "../api";
+import { useAuth } from "../Auth";
+import { hasSupportedSheets } from "../module-ui/registry";
+import { createOperationId, createTable, listTables } from "./api";
+import { genericTableStatusLabels } from "./helpers";
+import { usePlatform } from "./PlatformProvider";
+import { useGenericTableListRealtime } from "./realtime";
+import type { GenericTable, GenericTableStatus } from "./types";
+
+export function TableList() {
+  const { moduleId } = useParams();
+  const navigate = useNavigate();
+  const { user, meLoaded, refreshMe } = useAuth();
+  const { moduleById, loading: modulesLoading, hasCapability } = usePlatform();
+  const module = moduleById(moduleId);
+
+  const [status, setStatus] = useState<GenericTableStatus | "all">("all");
+  const [tables, setTables] = useState<GenericTable[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  // Create-table modal form state (password is never persisted to storage).
+  const [title, setTitle] = useState("");
+  const [summary, setSummary] = useState("");
+  const [password, setPassword] = useState("");
+  const [createError, setCreateError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const opRef = useRef<{ key: string; id: string } | null>(null);
+  const reqStateRef = useRef({ seq: 0 });
+
+  const load = useCallback(async () => {
+    const seq = ++reqStateRef.current.seq;
+    if (!moduleId || !module || module.state !== "running" || !module.tables.generic) {
+      setTables([]);
+      setLoading(false);
+      return;
+    }
+    const gen = sessionGeneration();
+    setError("");
+    try {
+      const list = await listTables(moduleId, status === "all" ? undefined : status);
+      if (!isCurrentSession(gen) || seq !== reqStateRef.current.seq) return;
+      setTables(list);
+    } catch (e) {
+      if (!isCurrentSession(gen) || seq !== reqStateRef.current.seq) return;
+      setError((e as Error).message);
+    } finally {
+      if (isCurrentSession(gen) && seq === reqStateRef.current.seq) setLoading(false);
+    }
+  }, [moduleId, module, status]);
+
+  useEffect(() => {
+    const reqState = reqStateRef.current;
+    setLoading(true);
+    setTables([]);
+    void load();
+    return () => {
+      reqState.seq++;
+    };
+  }, [load]);
+
+  useGenericTableListRealtime(
+    module?.state === "running" && module.tables.generic ? moduleId : undefined,
+    load,
+  );
+
+  if (modulesLoading && !module) {
+    return <div className="p-empty">正在读取模块信息…</div>;
+  }
+
+  if (!moduleId || !module || module.state !== "running" || !module.tables.generic) {
+    return (
+      <div className="p-empty">
+        <h3>该模块当前无法使用通用桌</h3>
+        <p>
+          {module?.reason
+            ? `${module.reason.code}：${module.reason.message}`
+            : "模块不存在、未运行，或不使用平台通用桌流程。"}
+        </p>
+        <Link className="p-btn primary" to="/workspace">
+          <ArrowLeft size={15} />
+          返回模块大厅
+        </Link>
+      </div>
+    );
+  }
+
+  if (!hasCapability("tables.generic-v1")) {
+    return (
+      <div className="p-empty">
+        <h3>服务端不支持通用桌能力</h3>
+        <p>当前服务端未声明 `tables.generic-v1` 能力，无法打开通用桌。</p>
+        <Link className="p-btn" to="/workspace">
+          返回模块大厅
+        </Link>
+      </div>
+    );
+  }
+
+  const canLaunch = meLoaded && (user?.canLaunch ?? []).includes(moduleId);
+  const supportsSheets = hasSupportedSheets(module);
+
+  async function handleCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!moduleId || submitting) return;
+    const trimmedTitle = title.trim();
+    const trimmedSummary = summary.trim();
+    if (!trimmedTitle) return;
+    if (password && password.length < 4) {
+      setCreateError("私人房间密码至少需要 4 个字符。");
+      return;
+    }
+    const key = JSON.stringify({ trimmedTitle, trimmedSummary, hasPw: !!password, password });
+    if (!opRef.current || opRef.current.key !== key) {
+      opRef.current = { key, id: createOperationId() };
+    }
+    setSubmitting(true);
+    setCreateError("");
+    try {
+      const created = await createTable({
+        module: moduleId,
+        title: trimmedTitle,
+        summary: trimmedSummary || undefined,
+        password: password || undefined,
+        operationId: opRef.current.id,
+      });
+      opRef.current = null;
+      setTitle("");
+      setSummary("");
+      setPassword("");
+      setCreating(false);
+      void refreshMe();
+      navigate(`/workspace/tables/${encodeURIComponent(created.id)}`);
+    } catch (err) {
+      setCreateError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="p-head">
+        <div>
+          <div style={{ marginBottom: 6 }}>
+            <Link className="p-btn ghost small" to="/workspace" style={{ paddingLeft: 0 }}>
+              <ArrowLeft size={14} />
+              返回模块大厅
+            </Link>
+          </div>
+          <h1>{module.name ?? moduleId} · 通用桌</h1>
+          <p>
+            {module.tables.openHosting.enabled
+              ? "已开启多 GM 开放主持，注册用户可发起并管理自己的桌。"
+              : "仅平台 GM 或持有本模块发起授权的用户可发起新桌。"}
+          </p>
+        </div>
+        <div className="p-actions">
+          {supportsSheets && (
+            <Link
+              className="p-btn"
+              to={`/workspace/modules/${encodeURIComponent(moduleId)}/sheets`}
+            >
+              <FileSpreadsheet size={15} />
+              我的角色卡
+            </Link>
+          )}
+          <button type="button" className="p-btn" disabled={loading} onClick={() => void load()}>
+            <RefreshCw size={15} />
+            刷新
+          </button>
+          {canLaunch && (
+            <button
+              type="button"
+              className="p-btn primary"
+              onClick={() => {
+                opRef.current = null;
+                setCreateError("");
+                setCreating(true);
+              }}
+            >
+              <Plus size={15} />
+              发起新桌
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="p-tabs" role="tablist" aria-label="桌状态筛选">
+        {(["all", "recruiting", "active", "ended"] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={status === tab}
+            className={`p-tab ${status === tab ? "active" : ""}`}
+            onClick={() => setStatus(tab)}
+          >
+            {tab === "all" ? "全部" : genericTableStatusLabels[tab]}
+          </button>
+        ))}
+      </div>
+
+      {error && <div className="p-alert error">{error}</div>}
+
+      {loading && !tables.length ? (
+        <div className="p-empty">正在加载桌列表…</div>
+      ) : !tables.length ? (
+        <div className="p-empty">
+          <h3>暂无符合条件的桌</h3>
+          <p>{canLaunch ? "点击右上角“发起新桌”即可创建。" : "等待主持人发起新桌。"}</p>
+        </div>
+      ) : (
+        <div className="p-grid">
+          {tables.map((t) => (
+            <section key={t.id} className="p-card">
+              <div className="p-card-head">
+                <div>
+                  <h2>{t.title}</h2>
+                  <small style={{ color: "var(--p-subtle)" }}>
+                    主持：{t.hosts.map((h) => h.displayName).join("、") || "—"} · 玩家{" "}
+                    {t.players.length} 人
+                  </small>
+                </div>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  {t.private && (
+                    <span className="p-badge warn" title="需要密码加入">
+                      <Lock size={11} />
+                      私密
+                    </span>
+                  )}
+                  <span
+                    className={`p-badge ${
+                      t.status === "active" ? "ok" : t.status === "recruiting" ? "accent" : ""
+                    }`}
+                  >
+                    {genericTableStatusLabels[t.status]}
+                  </span>
+                </div>
+              </div>
+              {t.summary && (
+                <p style={{ margin: 0, fontSize: 14, color: "var(--p-muted)" }}>{t.summary}</p>
+              )}
+              <div className="p-chips">
+                {t.access.host && <span className="p-badge accent">你是主持人</span>}
+                {t.access.member && <span className="p-badge ok">已入座</span>}
+                {t.access.viewer && !t.access.host && !t.access.member && (
+                  <span className="p-badge">旁观只读</span>
+                )}
+                <span className="p-chip">创建于 {dateTime(t.createdAt)}</span>
+              </div>
+              <div className="p-actions" style={{ marginTop: "auto" }}>
+                <Link
+                  className="p-btn primary small"
+                  to={`/workspace/tables/${encodeURIComponent(t.id)}`}
+                >
+                  进入本桌
+                  <ArrowUpRight size={14} />
+                </Link>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {creating && (
+        <div
+          className="platform-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !submitting) setCreating(false);
+          }}
+        >
+          <section className="platform-modal" role="dialog" aria-modal="true" aria-label="发起新桌">
+            <div className="platform-modal-head">
+              <h2>发起新桌 · {module.name ?? moduleId}</h2>
+              <button
+                type="button"
+                className="p-btn ghost small"
+                aria-label="关闭"
+                disabled={submitting}
+                onClick={() => setCreating(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleCreate}>
+              <div className="p-field">
+                <label htmlFor="new-table-title">桌标题</label>
+                <input
+                  id="new-table-title"
+                  className="p-input"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  maxLength={80}
+                  required
+                  placeholder="输入本局标题"
+                />
+              </div>
+              <div className="p-field">
+                <label htmlFor="new-table-summary">简介（选填）</label>
+                <textarea
+                  id="new-table-summary"
+                  className="p-textarea"
+                  value={summary}
+                  onChange={(e) => setSummary(e.target.value)}
+                  maxLength={2000}
+                  placeholder="说明招募信息或跑团安排"
+                />
+              </div>
+              <div className="p-field">
+                <label htmlFor="new-table-password">加入密码（选填，4–64 位，不保存本地）</label>
+                <input
+                  id="new-table-password"
+                  type="password"
+                  className="p-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  maxLength={64}
+                  autoComplete="new-password"
+                  placeholder="留空则为公开桌"
+                />
+              </div>
+              {createError && <div className="p-alert error">{createError}</div>}
+              <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  className="p-btn"
+                  disabled={submitting}
+                  onClick={() => setCreating(false)}
+                >
+                  取消
+                </button>
+                <button type="submit" className="p-btn primary" disabled={submitting}>
+                  {submitting ? "正在创建…" : "确认创建"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

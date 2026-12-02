@@ -1,0 +1,320 @@
+import { useCallback, useEffect, useRef } from "react";
+import { io, type Socket } from "socket.io-client";
+import { api, getToken, onSessionChange } from "../api";
+import type { TableMessage } from "./types";
+
+// Shared Socket.IO transport for generic tables and character sheets (`table:join`, `table:leave`,
+// `table:message`, `tables:changed`, `sheet:changed`). Disconnected cleanly on session changes.
+// While disconnected or lacking push capabilities, callers poll at `pollMs`; while live, they
+// reconcile at `fallbackMs` (60 s) so a missed notice is always recovered.
+
+type TableListener = {
+  onMessage?: (msg: TableMessage) => void;
+  onTableChanged?: () => void;
+  onSheetChanged?: (event: { sheetId?: string; module?: string; version?: number }) => void;
+  onRejoin?: () => void;
+};
+
+type ListListener = (event: { tableId?: string; module?: string }) => void;
+type SheetListener = (event: { sheetId?: string; module?: string; version?: number }) => void;
+
+let socket: Socket | null = null;
+let socketToken: string | null = null;
+const tableListeners = new Map<string, Set<TableListener>>();
+const joinedTables = new Set<string>();
+const listListeners = new Set<ListListener>();
+const sheetListeners = new Map<string, Set<SheetListener>>();
+const liveWatchers = new Set<() => void>();
+
+let hasTablePush: boolean | null = null;
+let protocolReq = 0;
+
+function checkCapabilities() {
+  const asked = ++protocolReq;
+  hasTablePush = null;
+  void api<{ capabilities?: string[] }>("/protocol")
+    .then((proto) => {
+      if (asked !== protocolReq) return;
+      const caps = proto.capabilities ?? [];
+      hasTablePush = caps.includes("tables.push-v1") || caps.includes("tables.chat-v1");
+      notifyLive();
+    })
+    .catch(() => {});
+}
+
+function notifyLive() {
+  liveWatchers.forEach((fn) => fn());
+}
+
+function isSocketLive(tableId?: string) {
+  return (
+    hasTablePush === true &&
+    !!socket?.connected &&
+    (tableId === undefined || joinedTables.has(tableId))
+  );
+}
+
+function joinTableChannel(tableId: string) {
+  const current = socket;
+  if (!current?.connected) return;
+  current
+    .timeout(5000)
+    .emit("table:join", { tableId }, (err: Error | null, ack?: { ok: boolean }) => {
+      if (current !== socket || !tableListeners.has(tableId)) return;
+      if (!err && ack?.ok) {
+        joinedTables.add(tableId);
+        // Refetch latest table, chat, rolls, and seated sheets after ack.
+        tableListeners.get(tableId)?.forEach((l) => l.onRejoin?.());
+      } else {
+        joinedTables.delete(tableId);
+      }
+      notifyLive();
+    });
+}
+
+function hasAnyListeners() {
+  return tableListeners.size > 0 || listListeners.size > 0 || sheetListeners.size > 0;
+}
+
+function ensureSocket() {
+  const token = getToken();
+  if (socket && socketToken === token) return;
+  socket?.disconnect();
+  socket = null;
+  joinedTables.clear();
+  socketToken = token;
+  hasTablePush = null;
+  if (!token || !hasAnyListeners()) {
+    notifyLive();
+    return;
+  }
+  const next = io({ auth: { token } });
+  next.on("connect", () => {
+    checkCapabilities();
+    for (const tableId of tableListeners.keys()) joinTableChannel(tableId);
+    listListeners.forEach((fn) => fn({}));
+    for (const [sheetId, set] of sheetListeners.entries()) {
+      set.forEach((fn) => fn({ sheetId }));
+    }
+    notifyLive();
+  });
+  next.on("disconnect", () => {
+    joinedTables.clear();
+    hasTablePush = null;
+    notifyLive();
+  });
+  next.on("connect_error", (error) => {
+    if (error.message === "UNAUTHENTICATED") next.disconnect();
+  });
+  next.on("table:message", (msg: TableMessage) => {
+    if (!msg?.tableId) return;
+    tableListeners.get(msg.tableId)?.forEach((l) => l.onMessage?.(msg));
+  });
+  next.on("tables:changed", (event: { tableId?: string; module?: string }) => {
+    listListeners.forEach((fn) => fn(event ?? {}));
+    if (event?.tableId) {
+      tableListeners.get(event.tableId)?.forEach((l) => l.onTableChanged?.());
+    }
+    // Table host hand-over, leave, or end can change a standalone sheet's visibility or edit rights.
+    for (const [sheetId, set] of sheetListeners.entries()) {
+      set.forEach((fn) => fn({ sheetId, module: event?.module }));
+    }
+  });
+  next.on("sheet:changed", (event: { sheetId?: string; module?: string; version?: number }) => {
+    if (event?.sheetId) {
+      sheetListeners.get(event.sheetId)?.forEach((fn) => fn(event));
+    }
+    // Any watched table whose seated sheet changed should refetch its seated sheets.
+    for (const set of tableListeners.values()) {
+      set.forEach((l) => l.onSheetChanged?.(event ?? {}));
+    }
+  });
+  socket = next;
+}
+
+function releaseSocketIfUnused() {
+  if (hasAnyListeners()) return;
+  socket?.disconnect();
+  socket = null;
+  socketToken = null;
+  joinedTables.clear();
+  hasTablePush = null;
+}
+
+onSessionChange(() => {
+  if (socket || hasAnyListeners()) ensureSocket();
+});
+
+function usePacedPolling(
+  pollFn: () => void,
+  pollMs: number,
+  fallbackMs: number,
+  live: () => boolean,
+) {
+  const latest = useRef(pollFn);
+  useEffect(() => {
+    latest.current = pollFn;
+  });
+  useEffect(() => {
+    let timer: number | undefined;
+    const schedule = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(
+        () => {
+          latest.current();
+          schedule();
+        },
+        live() ? fallbackMs : pollMs,
+      );
+    };
+    liveWatchers.add(schedule);
+    schedule();
+    return () => {
+      liveWatchers.delete(schedule);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [pollMs, fallbackMs, live]);
+}
+
+export function useGenericTableListRealtime(
+  moduleId: string | undefined,
+  refresh: () => void,
+  pollMs = 10_000,
+  fallbackMs = 60_000,
+) {
+  const latest = useRef(refresh);
+  useEffect(() => {
+    latest.current = refresh;
+  });
+  useEffect(() => {
+    if (!moduleId) return;
+    let debounce: number | undefined;
+    const onEvent: ListListener = (event) => {
+      if (event.module && event.module !== moduleId) return;
+      if (debounce === undefined) {
+        debounce = window.setTimeout(() => {
+          debounce = undefined;
+          latest.current();
+        }, 150);
+      }
+    };
+    listListeners.add(onEvent);
+    ensureSocket();
+    return () => {
+      listListeners.delete(onEvent);
+      if (debounce !== undefined) window.clearTimeout(debounce);
+      releaseSocketIfUnused();
+    };
+  }, [moduleId]);
+
+  const live = useCallback(() => isSocketLive(), []);
+  usePacedPolling(refresh, pollMs, fallbackMs, live);
+}
+
+export function useGenericTableRealtime(
+  tableId: string | undefined,
+  handlers: {
+    onMessage: (msg: TableMessage) => void;
+    onTableChanged: () => void;
+    onSheetChanged: (event: { sheetId?: string; module?: string; version?: number }) => void;
+    onRejoin: () => void;
+    onPoll: () => void;
+  },
+  pollMs = 6_000,
+  fallbackMs = 60_000,
+) {
+  const ref = useRef(handlers);
+  useEffect(() => {
+    ref.current = handlers;
+  });
+
+  useEffect(() => {
+    if (!tableId) return;
+    let tableDebounce: number | undefined;
+    let sheetDebounce: number | undefined;
+    const listener: TableListener = {
+      onMessage: (msg) => ref.current.onMessage(msg),
+      onTableChanged: () => {
+        if (tableDebounce === undefined) {
+          tableDebounce = window.setTimeout(() => {
+            tableDebounce = undefined;
+            ref.current.onTableChanged();
+          }, 150);
+        }
+      },
+      onSheetChanged: (event) => {
+        if (sheetDebounce === undefined) {
+          sheetDebounce = window.setTimeout(() => {
+            sheetDebounce = undefined;
+            ref.current.onSheetChanged(event);
+          }, 150);
+        }
+      },
+      onRejoin: () => ref.current.onRejoin(),
+    };
+    let set = tableListeners.get(tableId);
+    const first = !set;
+    if (!set) tableListeners.set(tableId, (set = new Set()));
+    set.add(listener);
+    ensureSocket();
+    if (first) joinTableChannel(tableId);
+    else if (joinedTables.has(tableId)) ref.current.onRejoin();
+
+    return () => {
+      set?.delete(listener);
+      if (tableDebounce !== undefined) window.clearTimeout(tableDebounce);
+      if (sheetDebounce !== undefined) window.clearTimeout(sheetDebounce);
+      if (set && set.size === 0) {
+        tableListeners.delete(tableId);
+        joinedTables.delete(tableId);
+        if (socket?.connected) socket.emit("table:leave", { tableId });
+        releaseSocketIfUnused();
+      }
+    };
+  }, [tableId]);
+
+  const live = useCallback(() => isSocketLive(tableId), [tableId]);
+  const poll = useCallback(() => ref.current.onPoll(), []);
+  usePacedPolling(poll, pollMs, fallbackMs, live);
+}
+
+export function useSheetRealtime(
+  sheetId: string | undefined,
+  onChanged: (version?: number) => void,
+  pollMs = 15_000,
+  fallbackMs = 60_000,
+) {
+  const latest = useRef(onChanged);
+  useEffect(() => {
+    latest.current = onChanged;
+  });
+
+  useEffect(() => {
+    if (!sheetId) return;
+    let debounce: number | undefined;
+    const listener: SheetListener = (event) => {
+      if (debounce === undefined) {
+        debounce = window.setTimeout(() => {
+          debounce = undefined;
+          latest.current(event.version);
+        }, 150);
+      }
+    };
+    let set = sheetListeners.get(sheetId);
+    if (!set) sheetListeners.set(sheetId, (set = new Set()));
+    set.add(listener);
+    ensureSocket();
+    return () => {
+      set?.delete(listener);
+      if (debounce !== undefined) window.clearTimeout(debounce);
+      if (set && set.size === 0) {
+        sheetListeners.delete(sheetId);
+        releaseSocketIfUnused();
+      }
+    };
+  }, [sheetId]);
+
+  const live = useCallback(() => isSocketLive(), []);
+  const poll = useCallback(() => latest.current(undefined), []);
+  usePacedPolling(poll, pollMs, fallbackMs, live);
+}

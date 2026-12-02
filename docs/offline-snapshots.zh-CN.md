@@ -6,9 +6,9 @@
 
 标准 `{data}` 中返回 `schemaVersion:1`、`module`、服务端核验的公开 `account`、`generatedAt`、`expiresAt`、`resources:[{path,value}]` 和 `policy:{readOnly:true,clearOnLogout:true,excluded:[...]}`。精确字段见 [OpenAPI](../contracts/openapi-v1.json)。`module` 必填，非法输入为 400，会话失效为 401；响应为 `Cache-Control: private, max-age=0, must-revalidate` 和 `Vary: Authorization`。
 
-| 规则 | 可保存资源路径 | 权限与范围 |
+| 规则 | 快照 v1 资源键（`resources[].path`） | 权限与范围 |
 | --- | --- | --- |
-| TA | `/catalog`、玩家 `/characters/me` 或 GM `/gm/characters`、`/missions` | 卡片与在线读权限一致；任务仅摘要，玩家仅已发布或已参加的任务 |
+| TA | `/catalog`、玩家 `/characters/me` 或 GM `/gm/characters`、`/missions` | 卡片与在线 `/ta/...` 读权限一致；任务仅摘要，玩家仅已发布或已参加的任务。注：快照 `schemaVersion: 1` 为保持兼容沿用未带 `/ta` 前缀的资源键，不等同于在线 HTTP 路径 `/ta/...`。 |
 | CoC7 | `/coc7/catalog`、`/coc7/characters`、`/coc7/scenarios` | 玩家本人卡、GM 可读取的全部卡；剧本仅公开摘要，不含参与者审核资料，`canStart:false` |
 
 不包含聊天／私聊、GM／守密人任务笔记、NPC、受限档案、媒体、音乐凭证或音源。摘要不等同于完整在线任务对象。离线仅供查阅，不允许掷骰、伪造服务端结果或用过期状态提交写入。

@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm";
 import { BookOpen, LockKeyhole, Plus, X } from "lucide-react";
 import { Empty } from "./agency/Empty";
 import { Loading, Modal, Notice } from "./ui";
-import { api, post, ApiError } from "./api";
+import { taApi, taPost, ApiError } from "./api";
 import { useResource } from "./useResource";
 import { WorkLife } from "./WorkLife";
 import type { WorkLifeValue } from "./WorkLife";
@@ -121,7 +121,7 @@ export function WorkLifeDocuments({
   timeSpent?: number;
 }) {
   const resource = useResource<Access>(
-    readOnly ? "/documents" : `/gm/characters/${characterId}/documents`,
+    readOnly ? "/ta/documents" : `/ta/gm/characters/${characterId}/documents`,
   );
   const previousVersion = useRef(version),
     readRequest = useRef(0);
@@ -172,7 +172,7 @@ export function WorkLifeDocuments({
     const generation = ++readRequest.current;
     setReading({ code });
     try {
-      const data = await api<Document>(`/documents/${encodeURIComponent(code)}`);
+      const data = await taApi<Document>(`/documents/${encodeURIComponent(code)}`);
       if (generation === readRequest.current) setReading({ code, data });
     } catch (e) {
       if (generation === readRequest.current) setReading({ code, error: (e as Error).message });
@@ -192,7 +192,7 @@ export function WorkLifeDocuments({
     setBusy(true);
     setError("");
     try {
-      await post(path, body);
+      await taPost(path, body);
       done();
       await onReloadCard();
       await resource.reload();
@@ -222,7 +222,7 @@ export function WorkLifeDocuments({
     peeking.current = true;
     setBusy(true);
     try {
-      const data = await post<Document>(`/documents/${encodeURIComponent(code)}/peek`, {
+      const data = await taPost<Document>(`/documents/${encodeURIComponent(code)}/peek`, {
         operationId: request.operationId,
         expectedCount: request.expectedCount,
       });

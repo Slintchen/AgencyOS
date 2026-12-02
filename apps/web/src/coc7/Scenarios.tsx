@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -13,8 +13,13 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "../Auth";
-import { api, patch, post } from "../api";
-import type { Me } from "../api";
+import { patch, post } from "../api";
+import {
+  canLaunchModule,
+  isCocScenarioKeeper,
+  isCocScenarioObserver,
+  isPlatformGm,
+} from "../platform/permissions";
 import { clearDraft, useDraftBusy, useDraftEdits, useDraftScope } from "../drafts";
 import { CocConflict, CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
@@ -44,27 +49,9 @@ function localTime(iso?: string | null) {
     : "";
 }
 
-// Platform GMs start scenarios; so do players with a grant, or everyone when the server runs
-// in multi-GM (open hosting) mode. The server says which through `canLaunch`.
-function useCanLaunch() {
-  const { user } = useAuth();
-  const [canLaunch, setCanLaunch] = useState(user?.role === "gm");
-  useEffect(() => {
-    let live = true;
-    api<Me>("/auth/me")
-      .then((me) => {
-        if (live) setCanLaunch(me.canLaunch ? me.canLaunch.includes("coc7") : me.role === "gm");
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [user?.id]);
-  return canLaunch;
-}
 export function CocScenarios() {
-  const { user } = useAuth();
-  const canLaunch = useCanLaunch();
+  const { user, meLoaded, refreshMe } = useAuth();
+  const canLaunch = canLaunchModule(user, meLoaded, "coc7");
   const { data, error, refresh } = useCoc<Scenario[]>("/scenarios");
   useScenarioListRefresh(() => void refresh(), 12000);
   const [create, setCreate] = useState(false),
@@ -147,6 +134,7 @@ export function CocScenarios() {
           close={() => setCreate(false)}
           saved={() => {
             setCreate(false);
+            void refreshMe();
             void refresh();
           }}
         />
@@ -410,8 +398,10 @@ export function CocScenarioDetail() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   if (!s) return <CocError error={loadError} />;
-  const own = s.keeperId === user?.id;
+  const own = isCocScenarioKeeper(s, user?.id);
   const participant = s.participants.find((p) => p.userId === user?.id);
+  const observer = isCocScenarioObserver(s, user);
+  const platformGm = isPlatformGm(user);
   async function action(path: string, body?: unknown) {
     setBusy(true);
     setError("");
@@ -426,7 +416,7 @@ export function CocScenarioDetail() {
       setBusy(false);
     }
   }
-  const room = (own || participant) && s.status !== "recruiting";
+  const room = (own || participant || observer) && s.status !== "recruiting";
   return (
     <>
       <Link to="/coc/scenarios" className="abyss-back">
@@ -467,8 +457,13 @@ export function CocScenarioDetail() {
             ))}
           {room && (
             <Link className="abyss-primary" to={"/coc/rooms/" + s.id}>
-              进入调查现场
+              {observer ? "旁观调查现场" : "进入调查现场"}
               <ArrowUpRight size={17} />
+            </Link>
+          )}
+          {platformGm && s.status !== "completed" && (
+            <Link to={`/workspace/grants?module=coc7&tableId=${encodeURIComponent(s.id)}`}>
+              移交主持
             </Link>
           )}
         </div>

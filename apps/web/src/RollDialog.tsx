@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { Dices } from "lucide-react";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Modal, Notice } from "./ui";
-import { post } from "./api";
+import { taPost } from "./api";
+import { useAuth } from "./Auth";
 import { useResource } from "./useResource";
 import { purposeNames, qualityNames } from "./RollResult";
 import { useTerminology } from "./Terminology";
@@ -17,7 +18,7 @@ export function RollDialog(props: Props) {
   return props.gm ? <RollForm {...props} /> : <PlayerRollDialog {...props} />;
 }
 function PlayerRollDialog(props: Props) {
-  const card = useResource<Card>("/characters/me");
+  const card = useResource<Card>("/ta/characters/me");
   return (
     <RollForm
       {...props}
@@ -43,6 +44,7 @@ function RollForm({
   loadError?: string;
   reload?: () => Promise<void>;
 }) {
+  const { user } = useAuth();
   const { label: termLabel } = useTerminology();
   const scope = useDraftScope(`roll:${roomId}`);
   const [purpose, setPurpose] = useDraftState(scope, "purpose", gm ? "ask_the_agency" : "ability");
@@ -64,7 +66,7 @@ function RollForm({
     }
     setBusy(true);
     try {
-      const message = await post(`/rooms/${roomId}/rolls`, {
+      const message = await taPost(`/rooms/${roomId}/rolls`, {
         purpose,
         ...(purpose === "ability"
           ? { abilityId, quality: selected!.quality }
@@ -155,7 +157,10 @@ function RollForm({
               <div className="span-2">
                 <Notice>
                   您的角色卡尚无异常能力。
-                  <Link className="inline-action" to="/app/character">
+                  <Link
+                    className="inline-action"
+                    to={`${user?.role === "gm" ? "/gm" : "/app"}/character`}
+                  >
                     前往角色卡选择异常共鸣
                   </Link>
                 </Notice>

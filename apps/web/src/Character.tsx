@@ -11,7 +11,7 @@ import {
   Upload,
   UserRound,
 } from "lucide-react";
-import { API, api, getToken, patch, upload } from "./api";
+import { API, getToken, taPatch, upload } from "./api";
 import type { Catalog } from "./api";
 import { useTerminology } from "./Terminology";
 import { useAuth } from "./Auth";
@@ -37,7 +37,7 @@ export function MediaImage({
     let url = "";
     setSrc("");
     if (id)
-      fetch(`${API}/media/${id}`, { headers: { Authorization: `Bearer ${getToken()}` } })
+      fetch(`${API}/ta/media/${id}`, { headers: { Authorization: `Bearer ${getToken()}` } })
         .then((r) => {
           if (!r.ok) throw new Error();
           return r.blob();
@@ -201,7 +201,7 @@ const editable = [
   "probationCount",
 ];
 export function Bookshelf() {
-  const { data, loading, error, reload } = useResource<any[]>("/gm/characters");
+  const { data, loading, error, reload } = useResource<any[]>("/ta/gm/characters");
   const [search, setSearch] = useState("");
   const characters = (data ?? []).filter((c) =>
     [c.name, c.codename, c.ownerName].some((s) => s?.toLowerCase().includes(search.toLowerCase())),
@@ -699,12 +699,12 @@ function Relationships({ items, onChange }: { items: any[]; onChange: (v: any[])
     </>
   );
 }
-export function CharacterEditor() {
+export function CharacterEditor({ own = false }: { own?: boolean } = {}) {
   const { id } = useParams();
   const { user } = useAuth();
-  const gm = user?.role === "gm";
-  const resource = useResource<any>(gm ? `/gm/characters/${id}` : "/characters/me");
-  const catalog = useResource<Catalog>("/catalog");
+  const gm = !own && user?.role === "gm" && !!id;
+  const resource = useResource<any>(gm ? `/ta/gm/characters/${id}` : "/ta/characters/me");
+  const catalog = useResource<Catalog>("/ta/catalog");
   const [form, setForm] = useState<any>(null);
   const [tab, setTab] = useState("identity");
   const [busy, setBusy] = useState(false);
@@ -737,7 +737,7 @@ export function CharacterEditor() {
       )
         payload[key] = form[key];
     try {
-      const saved = await patch(gm ? `/gm/characters/${id}` : "/characters/me", payload);
+      const saved = await taPatch(gm ? `/gm/characters/${id}` : "/characters/me", payload);
       resource.setData(saved);
       setSuccess("档案已保存。");
     } catch (e) {

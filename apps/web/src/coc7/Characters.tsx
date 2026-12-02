@@ -70,22 +70,15 @@ export function CocCharacters() {
           </p>
         </div>
         <div className="abyss-actions">
-          {user?.role === "gm" ? (
-            <Link className="abyss-primary" to="/coc/scenarios">
-              前往剧本管理 NPC
-            </Link>
-          ) : (
-            <>
-              <button onClick={() => setImportOpen(true)}>
-                <FileUp size={17} />
-                导入人物卡
-              </button>
-              <Link className="abyss-primary" to="/coc/characters/new">
-                <Plus size={17} />
-                新建调查员
-              </Link>
-            </>
-          )}
+          {user?.role === "gm" && <Link to="/coc/scenarios">前往剧本管理 NPC</Link>}
+          <button onClick={() => setImportOpen(true)}>
+            <FileUp size={17} />
+            导入人物卡
+          </button>
+          <Link className="abyss-primary" to="/coc/characters/new">
+            <Plus size={17} />
+            新建调查员
+          </Link>
         </div>
       </div>
       <CocError error={error} />

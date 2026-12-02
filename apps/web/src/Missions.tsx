@@ -15,9 +15,16 @@ import {
   RefreshCw,
   Users,
 } from "lucide-react";
-import { api, ApiError, dateTime, missionStates, missionTypes, patch, post } from "./api";
+import { ApiError, dateTime, missionStates, missionTypes, taApi, taPatch, taPost } from "./api";
 import type { Mission } from "./api";
 import { useAuth } from "./Auth";
+import {
+  canLaunchModule,
+  isMissionHost,
+  isMissionObserver,
+  isMissionParticipant,
+  isPlatformGm,
+} from "./platform/permissions";
 import { Empty } from "./agency/Empty";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Modal, Notice, PageHeading } from "./ui";
@@ -47,7 +54,7 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
     setBusy(true);
     setError("");
     try {
-      await post("/missions", {
+      await taPost("/missions", {
         ...form,
         scheduledAt: new Date(form.scheduledAt).toISOString(),
         capacity: Number(form.capacity),
@@ -136,9 +143,11 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
   );
 }
 export function Missions() {
-  const { user } = useAuth();
-  const gm = user?.role === "gm";
-  const { data, loading, error, reload } = useResource<Mission[]>("/missions");
+  const { user, meLoaded, refreshMe } = useAuth();
+  const gm = isPlatformGm(user);
+  const canLaunch = canLaunchModule(user, meLoaded, "ta");
+  const base = gm ? "/gm" : "/app";
+  const { data, loading, error, reload } = useResource<Mission[]>("/ta/missions");
   useMissionUpdates(reload);
   const [filter, setFilter] = useState("all");
   const [create, setCreate] = useState(false);
@@ -164,7 +173,7 @@ export function Missions() {
     }
     let live = true;
     setTarget({ id: targetId, loading: true });
-    api<Mission>(`/missions/${encodeURIComponent(targetId)}`)
+    taApi<Mission>(`/missions/${encodeURIComponent(targetId)}`)
       .then((mission) => {
         if (live) setTarget({ id: targetId, loading: false, mission });
       })
@@ -187,7 +196,7 @@ export function Missions() {
   const linkedMission = targetDetail?.mission;
 
   useEffect(() => {
-    if (!gm || !createRequested) return;
+    if (!canLaunch || !createRequested) return;
     setCreate(true);
     setSearchParams(
       (previous) => {
@@ -197,7 +206,7 @@ export function Missions() {
       },
       { replace: true },
     );
-  }, [gm, createRequested, setSearchParams]);
+  }, [canLaunch, createRequested, setSearchParams]);
   useEffect(() => {
     if (targetId) setFilter("all");
   }, [targetId, location.key]);
@@ -218,15 +227,17 @@ export function Missions() {
     linkedMission && !data?.some((m) => m.id === linkedMission.id)
       ? [linkedMission, ...(data ?? [])]
       : (data ?? []);
-  const assigned = (m: Mission) => m.participantIds?.includes(user!.id);
+  const assigned = (m: Mission) => isMissionParticipant(m, user?.id);
+  const hosting = (m: Mission) => isMissionHost(m, user?.id);
   const filtered = missions.filter(
-    (m) => filter === "all" || (filter === "mine" && assigned(m)) || filter === m.status,
+    (m) =>
+      filter === "all" || (filter === "mine" && (assigned(m) || hosting(m))) || filter === m.status,
   );
   async function action(m: Mission, act: string) {
     setBusy(m.id);
     setActionError("");
     try {
-      await post(`/missions/${m.id}/${act}`);
+      await taPost(`/missions/${m.id}/${act}`);
       await reload();
       setEnding(null);
     } catch (e) {
@@ -241,16 +252,15 @@ export function Missions() {
         overline={gm ? "任务调度" : "外勤任务"}
         title={gm ? "每一项任务，都在掌握之中。" : "今天，世界需要您的帮助。"}
       >
-        {gm ? (
+        {canLaunch && (
           <button className="button primary" onClick={() => setCreate(true)}>
             <Plus size={18} />
             发布任务
           </button>
-        ) : (
-          <Link to="/app/character" className="button secondary">
-            查看我的档案 <ArrowUpRight size={17} />
-          </Link>
         )}
+        <Link to={`${base}/character`} className="button secondary">
+          查看我的档案 <ArrowUpRight size={17} />
+        </Link>
       </PageHeading>
       <div className="dashboard-summary">
         <div>
@@ -266,7 +276,7 @@ export function Missions() {
           <small>{gm ? "进行中的外勤" : "我的进行中任务"}</small>
           <b>
             {missions
-              .filter((m) => m.status === "active" && (gm || assigned(m)))
+              .filter((m) => m.status === "active" && (gm || assigned(m) || hosting(m)))
               .length.toString()
               .padStart(2, "0")}
           </b>
@@ -275,7 +285,7 @@ export function Missions() {
           <small>待提交 / 审阅报告</small>
           <b>
             {missions
-              .filter((m) => m.status === "awaiting_reports" && (gm || assigned(m)))
+              .filter((m) => m.status === "awaiting_reports" && (gm || assigned(m) || hosting(m)))
               .length.toString()
               .padStart(2, "0")}
           </b>
@@ -298,11 +308,9 @@ export function Missions() {
           >
             待出发
           </button>
-          {!gm && (
-            <button className={filter === "mine" ? "active" : ""} onClick={() => setFilter("mine")}>
-              我已领取
-            </button>
-          )}
+          <button className={filter === "mine" ? "active" : ""} onClick={() => setFilter("mine")}>
+            与我有关
+          </button>
           <button
             className={filter === "awaiting_reports" ? "active" : ""}
             onClick={() => setFilter("awaiting_reports")}
@@ -336,119 +344,174 @@ export function Missions() {
         <Loading />
       ) : !filtered.length ? (
         <Empty title="暂无符合条件的任务">
-          {gm
+          {canLaunch
             ? "发布一项任务，您的外勤团队就可以主动领取。"
             : "请保持待命。总经理发布新任务后，将在此处显示。"}
         </Empty>
       ) : (
         <div className="mission-grid">
-          {filtered.map((m) => (
-            <article className="mission-card" id={`mission-${m.id}`} key={m.id}>
-              <div className="mission-card-top">
-                <span className="mission-code">{m.code}</span>
-                <span className={`status-tag ${m.status}`}>
-                  {missionStates[m.status] ?? m.status}
-                </span>
-              </div>
-              <small>{missionTypes[m.type] ?? m.type}</small>
-              <h2>{m.name}</h2>
-              <p className="mission-summary">{m.summary}</p>
-              <div className="mission-meta">
-                <span>
-                  <CalendarDays size={15} />
-                  {dateTime(m.scheduledAt)}
-                </span>
-                <span>
-                  <Users size={15} />
-                  {m.participantIds?.length ?? 0} / {m.capacity} 名特工
-                </span>
-              </div>
-              {m.participants && m.participants.length > 0 && (
-                <div className="participant-line">
-                  已领取：{m.participants.map((p) => p.displayName).join("、")}
+          {filtered.map((m) => {
+            const isHost = hosting(m);
+            const isParticipant = assigned(m);
+            const isObserver = isMissionObserver(m, user);
+            const pendingSettlement = m.settlementApproval?.status === "pending";
+            return (
+              <article className="mission-card" id={`mission-${m.id}`} key={m.id}>
+                <div className="mission-card-top">
+                  <span className="mission-code">{m.code}</span>
+                  <span className={`status-tag ${m.status}`}>
+                    {pendingSettlement
+                      ? "待平台 GM 确认结算"
+                      : (missionStates[m.status] ?? m.status)}
+                  </span>
                 </div>
-              )}
-              <div className="mission-actions">
-                {gm ? (
-                  <>
-                    {m.status === "published" && (
-                      <button
-                        className="button primary small"
-                        disabled={busy === m.id}
-                        onClick={() => action(m, "start")}
-                      >
-                        开始任务 <ArrowRight size={15} />
-                      </button>
-                    )}
-                    {m.status === "active" && (
-                      <button
-                        className="button secondary small"
-                        onClick={() => {
-                          setActionError("");
-                          setEnding(m);
-                        }}
-                      >
-                        结束任务
-                      </button>
-                    )}
-                    {m.roomId && (
-                      <Link className="button secondary small" to={`/field/${m.roomId}`}>
-                        外勤界面 <ArrowUpRight size={15} />
-                      </Link>
-                    )}
-                    {["awaiting_reports", "completed"].includes(m.status) && (
-                      <Link className="button secondary small" to={`/gm/missions/${m.id}/reports`}>
-                        审阅报告 <FileText size={15} />
-                      </Link>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    {m.status === "published" &&
-                      (assigned(m) ? (
-                        <>
-                          <span className="joined-label">
-                            <Check size={15} />
-                            已加入任务
-                          </span>
-                          <button
-                            className="button secondary small"
-                            disabled={busy === m.id}
-                            onClick={() => action(m, "leave")}
-                          >
-                            退出
-                          </button>
-                        </>
-                      ) : (
+                <small>
+                  {missionTypes[m.type] ?? m.type}
+                  {isHost && !gm ? " · 本局主持" : isObserver ? " · 平台 GM 旁观" : ""}
+                </small>
+                <h2>{m.name}</h2>
+                <p className="mission-summary">{m.summary}</p>
+                <div className="mission-meta">
+                  <span>
+                    <CalendarDays size={15} />
+                    {dateTime(m.scheduledAt)}
+                  </span>
+                  <span>
+                    <Users size={15} />
+                    {m.participantIds?.length ?? 0} / {m.capacity} 名特工
+                  </span>
+                </div>
+                {m.participants && m.participants.length > 0 && (
+                  <div className="participant-line">
+                    已领取：{m.participants.map((p) => p.displayName).join("、")}
+                  </div>
+                )}
+                <div className="mission-actions">
+                  {isHost && (
+                    <>
+                      {m.status === "published" && (
                         <button
                           className="button primary small"
-                          disabled={busy === m.id || (m.participantIds?.length ?? 0) >= m.capacity}
-                          onClick={() => action(m, "join")}
+                          disabled={busy === m.id}
+                          onClick={() => action(m, "start")}
                         >
-                          {(m.participantIds?.length ?? 0) >= m.capacity ? "人数已满" : "领取任务"}
-                          <ArrowUpRight size={15} />
+                          开始任务 <ArrowRight size={15} />
                         </button>
-                      ))}
-                    {assigned(m) && m.roomId && (
-                      <Link className="button primary small" to={`/field/${m.roomId}`}>
-                        {m.status === "active" ? "进入外勤界面" : "查看外勤记录"}
-                        <ArrowUpRight size={15} />
+                      )}
+                      {m.status === "active" && (
+                        <button
+                          className="button secondary small"
+                          onClick={() => {
+                            setActionError("");
+                            setEnding(m);
+                          }}
+                        >
+                          结束任务
+                        </button>
+                      )}
+                      {m.roomId && (
+                        <Link className="button secondary small" to={`/field/${m.roomId}`}>
+                          外勤界面 <ArrowUpRight size={15} />
+                        </Link>
+                      )}
+                      {["awaiting_reports", "completed"].includes(m.status) && (
+                        <Link
+                          className="button secondary small"
+                          to={`${base}/missions/${m.id}/reports`}
+                        >
+                          {pendingSettlement ? "查看待确认结算" : "审阅报告"} <FileText size={15} />
+                        </Link>
+                      )}
+                    </>
+                  )}
+                  {!isHost && (
+                    <>
+                      {m.status === "published" &&
+                        (isParticipant ? (
+                          <>
+                            <span className="joined-label">
+                              <Check size={15} />
+                              已加入任务
+                            </span>
+                            <button
+                              className="button secondary small"
+                              disabled={busy === m.id}
+                              onClick={() => action(m, "leave")}
+                            >
+                              退出
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="button primary small"
+                            disabled={
+                              busy === m.id || (m.participantIds?.length ?? 0) >= m.capacity
+                            }
+                            onClick={() => action(m, "join")}
+                          >
+                            {(m.participantIds?.length ?? 0) >= m.capacity
+                              ? "人数已满"
+                              : "领取任务"}
+                            <ArrowUpRight size={15} />
+                          </button>
+                        ))}
+                      {isParticipant && m.roomId && (
+                        <Link className="button primary small" to={`/field/${m.roomId}`}>
+                          {m.status === "active" ? "进入外勤界面" : "查看外勤记录"}
+                          <ArrowUpRight size={15} />
+                        </Link>
+                      )}
+                      {isParticipant && ["awaiting_reports", "completed"].includes(m.status) && (
+                        <Link
+                          className="button secondary small"
+                          to={`${base}/missions/${m.id}/report`}
+                        >
+                          {m.status === "completed" ? "查看报告" : "提交任务报告"}
+                          <ClipboardList size={15} />
+                        </Link>
+                      )}
+                    </>
+                  )}
+                  {gm && !isHost && pendingSettlement && (
+                    <Link className="button primary small" to={`/gm/missions/${m.id}/reports`}>
+                      审核结算方案 <CheckCheck size={15} />
+                    </Link>
+                  )}
+                  {isObserver && m.roomId && (
+                    <Link className="button secondary small" to={`/field/${m.roomId}`}>
+                      旁观外勤 <ArrowUpRight size={15} />
+                    </Link>
+                  )}
+                  {isObserver &&
+                    !pendingSettlement &&
+                    ["awaiting_reports", "completed"].includes(m.status) && (
+                      <Link className="button secondary small" to={`/gm/missions/${m.id}/reports`}>
+                        查看报告 <FileText size={15} />
                       </Link>
                     )}
-                    {assigned(m) && ["awaiting_reports", "completed"].includes(m.status) && (
-                      <Link className="button secondary small" to={`/app/missions/${m.id}/report`}>
-                        {m.status === "completed" ? "查看报告" : "提交任务报告"}
-                        <ClipboardList size={15} />
-                      </Link>
-                    )}
-                  </>
-                )}
-              </div>
-            </article>
-          ))}
+                  {gm && m.status !== "completed" && (
+                    <Link
+                      className="button secondary small"
+                      to={`/workspace/grants?module=ta&tableId=${encodeURIComponent(m.id)}`}
+                    >
+                      移交主持
+                    </Link>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
-      {create && <CreateMission onClose={() => setCreate(false)} onCreated={() => reload()} />}{" "}
+      {create && (
+        <CreateMission
+          onClose={() => setCreate(false)}
+          onCreated={() => {
+            void refreshMe();
+            void reload();
+          }}
+        />
+      )}{" "}
       {ending && (
         <Modal title="结束本次外勤？" onClose={() => setEnding(null)}>
           <p>
@@ -531,15 +594,26 @@ function DraftSelect({
   );
 }
 
+const reportQualities: Record<string, string> = {
+  complete: "完整（每人 +3 嘉奖）",
+  exemplary: "典范（每人 +6 嘉奖）",
+  incomplete: "不完整 / 不准确（+0）",
+};
+
 export function Reports() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const platformGm = isPlatformGm(user);
+  const base = platformGm ? "/gm" : "/app";
   const [searchParams] = useSearchParams();
   const requestedPlayer = searchParams.get("player") ?? "";
-  const mission = useResource<Mission>(`/missions/${id}`);
-  const reports = useResource<any[]>(`/missions/${id}/reports`);
+  const mission = useResource<Mission>(`/ta/missions/${id}`);
+  const reports = useResource<any[]>(`/ta/missions/${id}/reports`);
   const [selected, setSelected] = useState("");
   const [note, setNote] = useState("");
+  const [rejectNote, setRejectNote] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [showFinalize, setShowFinalize] = useState(false);
   const settlement = useDraftScope(`settlement:${id}`);
   const [busy, setBusy] = useDraftBusy(settlement);
@@ -551,11 +625,15 @@ export function Reports() {
   useEffect(() => {
     setNote(report?.reviewNote ?? "");
   }, [report?.id, report?.reviewNote]);
+  const isHost = isMissionHost(mission.data, user?.id);
+  const pendingSettlement = mission.data?.settlementApproval?.status === "pending";
+  const rejectedReview = mission.data?.settlementReview;
   async function review(status: string) {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      await patch(`/missions/${id}/reports/${report.playerId}/review`, { status, note });
+      await taPatch(`/missions/${id}/reports/${report.playerId}/review`, { status, note });
       await reports.reload();
     } catch (e) {
       setError((e as Error).message);
@@ -567,9 +645,10 @@ export function Reports() {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
     const d = new FormData(e.currentTarget);
     try {
-      await post(`/missions/${id}/finalize`, {
+      const updated = await taPost<Mission>(`/missions/${id}/finalize`, {
         outcome: d.get("outcome"),
         reportQuality: d.get("reportQuality"),
         finalGrade: d.get("finalGrade"),
@@ -589,6 +668,45 @@ export function Reports() {
       clearDraft(settlement);
       setShowFinalize(false);
       await mission.reload();
+      if (updated?.settlementApproval?.status === "pending") {
+        setNotice("结算方案已提交，等待平台 GM 审核确认后发奖并归档。");
+      } else {
+        setNotice("任务已完成结算并归档。");
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function approveSettlement() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await taPost(`/missions/${id}/settlement/approve`);
+      await mission.reload();
+      setNotice("已核准结算方案并归档任务。");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function rejectSettlement(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!rejectNote.trim()) {
+      setError("请填写退回结算方案的说明。");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await taPost(`/missions/${id}/settlement/reject`, { note: rejectNote.trim() });
+      setRejectNote("");
+      await mission.reload();
+      setNotice("已退回结算方案，临时总经理可修改后重新提交。");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -596,17 +714,20 @@ export function Reports() {
     }
   }
   const approved = (reports.data ?? []).filter((r) => r.reviewStatus === "approved").length;
+  const participantNames = new Map(
+    (mission.data?.participants ?? []).map((p) => [p.id, p.displayName]),
+  );
   return (
     <>
-      <Link className="back-link" to="/gm/missions">
+      <Link className="back-link" to={`${base}/missions`}>
         <ArrowLeft size={15} />
-        返回任务调度
+        返回任务列表
       </Link>
       <PageHeading
         overline={`报告审阅 / ${mission.data?.code ?? ""}`}
         title={mission.data?.name ?? "任务报告审阅"}
       >
-        {mission.data?.status === "awaiting_reports" && (
+        {isHost && mission.data?.status === "awaiting_reports" && !pendingSettlement && (
           <button
             className="button primary"
             disabled={approved !== (mission.data?.participantIds?.length ?? 0) || !approved}
@@ -616,17 +737,124 @@ export function Reports() {
             }}
           >
             <CheckCheck size={18} />
-            统一结算
+            {platformGm ? "统一结算" : "提交结算方案"}
           </button>
         )}
       </PageHeading>
       {error && <Notice>{error}</Notice>}
+      {notice && <Notice kind="success">{notice}</Notice>}
       {mission.error || reports.error ? (
         <Notice>{mission.error || reports.error}</Notice>
       ) : mission.loading || reports.loading ? (
         <Loading />
       ) : (
         <>
+          {rejectedReview?.status === "rejected" &&
+            !pendingSettlement &&
+            mission.data?.status === "awaiting_reports" && (
+              <Notice kind="info">
+                平台 GM 已退回上次结算方案：{rejectedReview.note}
+                {isHost ? " 请核对并重新提交结算方案。" : ""}
+              </Notice>
+            )}
+          {pendingSettlement && mission.data?.settlementApproval && (
+            <section className="panel" style={{ marginBottom: "1.25rem" }}>
+              <h2>待平台 GM 确认的结算方案</h2>
+              <p className="muted">
+                提交时间：{dateTime(mission.data.settlementApproval.submittedAt)} ·{" "}
+                {platformGm
+                  ? "核准后将立即向参与特工发放嘉奖、处分与成长并归档任务。"
+                  : "已提交给平台 GM 审核，确认后才会发放奖励并归档。"}
+              </p>
+              <dl className="report-fields">
+                <div>
+                  <dt>最终结果</dt>
+                  <dd>
+                    {outcomes[mission.data.settlementApproval.plan.outcome] ??
+                      mission.data.settlementApproval.plan.outcome}
+                  </dd>
+                </div>
+                <div>
+                  <dt>报告质量</dt>
+                  <dd>
+                    {reportQualities[mission.data.settlementApproval.plan.reportQuality] ??
+                      mission.data.settlementApproval.plan.reportQuality}
+                  </dd>
+                </div>
+                {mission.data.settlementApproval.plan.finalGrade && (
+                  <div>
+                    <dt>最终评级</dt>
+                    <dd>{mission.data.settlementApproval.plan.finalGrade}</dd>
+                  </div>
+                )}
+                {mission.data.settlementApproval.plan.looseEnds !== undefined && (
+                  <div>
+                    <dt>核定松散端</dt>
+                    <dd>{mission.data.settlementApproval.plan.looseEnds}</dd>
+                  </div>
+                )}
+              </dl>
+              {mission.data.settlementApproval.plan.awards &&
+                mission.data.settlementApproval.plan.awards.length > 0 && (
+                  <div style={{ marginTop: "0.75rem" }}>
+                    <h3>拟发放奖惩</h3>
+                    <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.25rem" }}>
+                      {mission.data.settlementApproval.plan.awards.map((a) => {
+                        const growthSummary = a.growth
+                          ? Object.entries(a.growth)
+                              .filter(([, n]) => n > 0)
+                              .map(([track, n]) => `${track} +${n}`)
+                              .join("、")
+                          : "";
+                        return (
+                          <li key={a.playerId}>
+                            <b>{participantNames.get(a.playerId) ?? a.playerId}</b>：嘉奖 +
+                            {a.commendations}，处分 +{a.demerits}
+                            {growthSummary ? `，成长：${growthSummary}` : ""}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              {platformGm && (
+                <div style={{ marginTop: "1rem", display: "grid", gap: "0.75rem" }}>
+                  <div className="form-actions">
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={busy}
+                      onClick={() => void approveSettlement()}
+                    >
+                      <CheckCheck size={17} />
+                      {busy ? "正在处理…" : "核准并归档结算"}
+                    </button>
+                  </div>
+                  <form onSubmit={rejectSettlement} style={{ display: "grid", gap: "0.5rem" }}>
+                    <label>
+                      退回说明（退回时必填）
+                      <textarea
+                        rows={2}
+                        maxLength={2000}
+                        value={rejectNote}
+                        onChange={(e) => setRejectNote(e.target.value)}
+                        placeholder="说明需要调整的评级、嘉奖、处分或成长项…"
+                      />
+                    </label>
+                    <div className="form-actions">
+                      <button
+                        type="submit"
+                        className="button secondary"
+                        disabled={busy || !rejectNote.trim()}
+                      >
+                        退回结算方案
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </section>
+          )}
           <div className="review-summary">
             <span>
               <b>{reports.data?.length ?? 0}</b> / {mission.data?.participantIds?.length ?? 0}{" "}
@@ -638,7 +866,11 @@ export function Reports() {
             <span>
               {mission.data?.status === "completed"
                 ? "本任务已完成结算"
-                : "全员报告核准后可统一结算"}
+                : pendingSettlement
+                  ? "结算方案等待平台 GM 确认"
+                  : !isHost
+                    ? "仅本局主持可审阅并提交结算"
+                    : "全员报告核准后可统一结算"}
             </span>
           </div>
           <div className="review-layout">
@@ -734,7 +966,7 @@ export function Reports() {
                     </dd>
                   </div>
                 </dl>
-                {mission.data?.status !== "completed" && (
+                {isHost && mission.data?.status !== "completed" && !pendingSettlement && (
                   <div className="review-actions">
                     <label>
                       审阅意见
@@ -785,7 +1017,9 @@ export function Reports() {
               <DraftNotice scope={settlement} locked={busy} />
             </div>
             <p className="span-2 muted">
-              本次结算将对每名参与特工发放一次任务结果奖励与统一报告奖励。结算后任务及报告将归档。
+              {platformGm
+                ? "本次结算将对每名参与特工发放一次任务结果奖励与统一报告奖励。结算后任务及报告将归档。"
+                : "您当前以临时总经理身份提交结算方案。提交后任务仍保持等待确认状态，待平台 GM 审核核准后才会发放奖励并归档。"}
             </p>
             <label>
               最终任务结果
@@ -867,7 +1101,7 @@ export function Reports() {
                 取消
               </button>
               <button className="button primary" disabled={busy}>
-                {busy ? "正在结算…" : "确认结算并归档"}
+                {busy ? "正在提交…" : platformGm ? "确认结算并归档" : "提交给平台 GM 确认"}
               </button>
             </div>
           </form>

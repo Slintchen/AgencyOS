@@ -28,6 +28,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm run test --workspace @triangle/server",
+    "test:web": "npm run test --workspace @triangle-agency/web",
     "create-gm": "node --env-file-if-exists=.env --import tsx apps/server/src/create-gm.ts",
     "start:server": "node --env-file-if-exists=.env apps/server/dist/index.js",
     "start:web": "node --env-file-if-exists=.env scripts/serve-web.mjs",

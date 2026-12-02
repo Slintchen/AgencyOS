@@ -14,9 +14,24 @@ import {
   Send,
   Settings2,
 } from "lucide-react";
-import { api, dateTime, download, getToken, missionTypes, patch, post, upload } from "./api";
+import {
+  dateTime,
+  getToken,
+  missionTypes,
+  taApi,
+  taDownload,
+  taPatch,
+  taPost,
+  upload,
+} from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
+import {
+  isMissionHost,
+  isMissionObserver,
+  isMissionParticipant,
+  isPlatformGm,
+} from "./platform/permissions";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Logo, Modal, Notice } from "./ui";
 import { MediaImage } from "./Character";
@@ -70,7 +85,7 @@ function mergeMessages(current: any[], incoming: any[], liveAt?: number) {
 export function FieldRoom() {
   const { id } = useParams();
   const { user } = useAuth();
-  const room = useResource<any>(`/rooms/${id}`);
+  const room = useResource<any>(`/ta/rooms/${id}`);
   const [messages, setMessages] = useState<any[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -91,6 +106,11 @@ export function FieldRoom() {
   const historyStarted = useRef(false);
   const mission = room.data?.mission;
   const active = mission?.status === "active";
+  const isHost = isMissionHost(mission, user?.id);
+  const isParticipant = isMissionParticipant(mission, user?.id);
+  const isObserver = isMissionObserver(mission, user);
+  const canInteract = active && (isHost || isParticipant);
+  const base = isPlatformGm(user) ? "/gm" : "/app";
   const append = (message: any) => {
     const liveAt = performance.now();
     if (message.roomId === currentRoom.current)
@@ -100,7 +120,7 @@ export function FieldRoom() {
     const requestedRoom = id;
     setHistoryBusy(true);
     try {
-      const result = await api<any>(
+      const result = await taApi<any>(
         `/rooms/${id}/messages?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`,
       );
       if (currentRoom.current !== requestedRoom) return;
@@ -155,7 +175,7 @@ export function FieldRoom() {
     setSending(true);
     setError("");
     try {
-      const m = await post(`/rooms/${id}/messages`, { kind: "text", text: text.trim() });
+      const m = await taPost(`/rooms/${id}/messages`, { kind: "text", text: text.trim() });
       append(m);
       setText("");
     } catch (e) {
@@ -170,7 +190,7 @@ export function FieldRoom() {
     setError("");
     try {
       const media = await upload(file, "chat", id);
-      append(await post(`/rooms/${id}/messages`, { kind: "image", mediaId: media.id, text: "" }));
+      append(await taPost(`/rooms/${id}/messages`, { kind: "image", mediaId: media.id, text: "" }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -179,13 +199,13 @@ export function FieldRoom() {
     }
   }
   async function adjustRoll(rollId: string, dieIndex: number) {
-    append(await post(`/rooms/${id}/rolls/${rollId}/adjust`, { dieIndex }));
+    append(await taPost(`/rooms/${id}/rolls/${rollId}/adjust`, { dieIndex }));
     await room.reload();
   }
   async function exportChat(format: string) {
     setError("");
     try {
-      await download(
+      await taDownload(
         `/rooms/${id}/export?format=${format}`,
         `${mission?.code ?? "triangle"}-外勤记录.${format}`,
       );
@@ -309,8 +329,8 @@ export function FieldRoom() {
                               unlimitedQa={room.data?.unlimitedQa === true}
                               onAdjust={
                                 active &&
-                                user?.role === "player" &&
-                                m.senderId === user.id &&
+                                isParticipant &&
+                                m.senderId === user?.id &&
                                 m.roll.quality &&
                                 m.roll.purpose !== "direct_conflict"
                                   ? (dieIndex) => adjustRoll(m.id, dieIndex)
@@ -338,7 +358,7 @@ export function FieldRoom() {
                 <div ref={end} />
               </div>
               <div className="composer-wrap">
-                {active ? (
+                {canInteract ? (
                   <>
                     <div className="composer-tools">
                       <button disabled={sending} onClick={() => imageInput.current?.click()}>
@@ -380,15 +400,20 @@ export function FieldRoom() {
                     </form>
                     <span className="composer-hint">Enter 发送 · Shift + Enter 换行</span>
                   </>
+                ) : active && isObserver ? (
+                  <div className="room-archived">
+                    <CheckArchive />
+                    您当前以平台 GM 旁观者身份查看本次外勤，聊天与掷骰为只读。
+                  </div>
                 ) : (
                   <div className="room-archived">
                     <CheckArchive />
                     本次外勤已结束。聊天与掷骰记录已转为只读。
                     <Link
                       to={
-                        user?.role === "gm"
-                          ? `/gm/missions/${id}/reports`
-                          : `/app/missions/${id}/report`
+                        isHost || isObserver
+                          ? `${base}/missions/${id}/reports`
+                          : `${base}/missions/${id}/report`
                       }
                     >
                       前往任务报告 <ArrowUpRight size={15} />
@@ -408,11 +433,11 @@ export function FieldRoom() {
                 </button>
                 <p>查阅规则、术语与已授权档案。支持模糊关键词。</p>
               </section>
-              {user?.role === "gm" ? (
+              {isHost || isObserver ? (
                 <div className="chaos-panel">
                   <span>当前混沌池</span>
                   <b>{mission?.chaos ?? 0}</b>
-                  {active && (
+                  {isHost && active && (
                     <button onClick={() => setChaosOpen(true)}>
                       <Settings2 size={14} />
                       调整混沌池
@@ -496,7 +521,7 @@ export function FieldRoom() {
         {rollOpen && (
           <RollDialog
             roomId={id!}
-            gm={user?.role === "gm"}
+            gm={isHost}
             onClose={() => setRollOpen(false)}
             onRolled={append}
           />
@@ -556,7 +581,7 @@ function ChaosDialog({
     setBusy(true);
     setError("");
     try {
-      await patch(`/rooms/${roomId}/chaos`, { value: Number(total), reason });
+      await taPatch(`/rooms/${roomId}/chaos`, { value: Number(total), reason });
       clearDraft(scope);
       await onSaved();
       onClose();

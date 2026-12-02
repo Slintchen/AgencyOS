@@ -64,7 +64,9 @@
   color: var(--ink);
   background: #fff;
 }
-:where(h1, h2, h3, h4):where(:not(.abyss-app *, .abyss-overlay *)) {
+:where(h1, h2, h3, h4):where(
+  :not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)
+) {
   font-family: var(--display);
   color: var(--ink);
 }
@@ -74,17 +76,23 @@ a:focus-visible,
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
-:is(input, select, textarea):where(:not(.abyss-app *, .abyss-overlay *)) {
+:is(input, select, textarea):where(
+  :not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)
+) {
   border: 1.5px solid var(--line-strong);
   border-radius: var(--r-s);
   color: var(--ink);
 }
-:is(input, select, textarea):where(:not(.abyss-app *, .abyss-overlay *)):focus {
+:is(input, select, textarea):where(
+    :not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)
+  ):focus {
   outline: 2px solid var(--red);
   outline-offset: 0;
   border-color: var(--red);
 }
-:is(input, select, textarea):where(:not(.abyss-app *, .abyss-overlay *)):disabled {
+:is(input, select, textarea):where(
+    :not(.abyss-app *, .abyss-overlay *, .platform-app *, .platform-overlay *)
+  ):disabled {
   background: var(--gray-soft);
   color: var(--muted);
 }

@@ -1,31 +1,53 @@
 import { lazy, Suspense } from "react";
+import type { ReactNode } from "react";
 import { Link, Route, Routes } from "react-router-dom";
-import { About } from "./About";
-import { Announcements } from "./Announcements";
 import { AuthGuard, AuthProvider, useAuth } from "./Auth";
-import { AuthPage } from "./AuthPage";
-import { Bookshelf, CharacterEditor } from "./Character";
-import { CocDashboard, CocShell } from "./coc7/CocApp";
-import { Dashboard } from "./Dashboard";
-import { Landing } from "./Landing";
-import { InternalMail } from "./Mail";
-import { ReportEditor } from "./MissionReportForm";
-import { Missions, Reports } from "./Missions";
 import { NotificationToasts } from "./Notifications";
-import { FieldRoom } from "./Room";
-import { TerminologyProvider } from "./Terminology";
+import { GrantManager } from "./platform/GrantManager";
+import { ModuleDirectory } from "./platform/ModuleDirectory";
+import { PlatformProvider } from "./platform/PlatformProvider";
+import { PlatformShell } from "./platform/PlatformShell";
+import { SheetList } from "./platform/sheets/SheetList";
+import { SheetPage } from "./platform/sheets/SheetPage";
+import { TableList } from "./platform/TableList";
+import { TableRoom } from "./platform/TableRoom";
 import { FullLogo, Loading } from "./ui";
-import { WorkspaceShell } from "./WorkspaceShell";
 
-const Archives = lazy(() => import("./Archives").then((module) => ({ default: module.Archives })));
-function ArchivePage() {
-  return (
-    <Suspense fallback={<Loading label="正在接入档案室…" />}>
-      <Archives />
-    </Suspense>
-  );
-}
+// Lazy-load official modules (TA & CoC7) and public corporate pages so `/workspace` stays neutral
+// and never pulls module JS/CSS into the initial platform bundle (R6).
+const Landing = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.Landing })));
+const About = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.About })));
+const AuthPage = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.AuthPage })));
+const TaWorkspaceLayout = lazy(() =>
+  import("./module-ui/taEntry").then((m) => ({ default: m.TaWorkspaceLayout })),
+);
+const TaFieldRoom = lazy(() =>
+  import("./module-ui/taEntry").then((m) => ({ default: m.TaFieldRoom })),
+);
+const TaDashboard = lazy(() =>
+  import("./module-ui/taEntry").then((m) => ({ default: m.Dashboard })),
+);
+const TaMissions = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.Missions })));
+const TaReports = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.Reports })));
+const TaReportEditor = lazy(() =>
+  import("./module-ui/taEntry").then((m) => ({ default: m.ReportEditor })),
+);
+const TaCharacterEditor = lazy(() =>
+  import("./module-ui/taEntry").then((m) => ({ default: m.CharacterEditor })),
+);
+const TaBookshelf = lazy(() =>
+  import("./module-ui/taEntry").then((m) => ({ default: m.Bookshelf })),
+);
+const TaMail = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.InternalMail })));
+const TaAnnouncements = lazy(() =>
+  import("./module-ui/taEntry").then((m) => ({ default: m.Announcements })),
+);
+const Archives = lazy(() => import("./Archives").then((m) => ({ default: m.Archives })));
 
+const CocShell = lazy(() => import("./module-ui/cocEntry").then((m) => ({ default: m.CocShell })));
+const CocDashboard = lazy(() =>
+  import("./module-ui/cocEntry").then((m) => ({ default: m.CocDashboard })),
+);
 const CocCharacters = lazy(() =>
   import("./coc7/Characters").then((m) => ({ default: m.CocCharacters })),
 );
@@ -39,12 +61,9 @@ const CocScenarioDetail = lazy(() =>
   import("./coc7/Scenarios").then((m) => ({ default: m.CocScenarioDetail })),
 );
 const CocRoom = lazy(() => import("./coc7/Room").then((m) => ({ default: m.CocRoom })));
-function CocLayout() {
-  return (
-    <Suspense fallback={<Loading label="正在接入深渊档案…" />}>
-      <CocShell />
-    </Suspense>
-  );
+
+function Lazy({ label, children }: { label?: string; children: ReactNode }) {
+  return <Suspense fallback={<Loading label={label} />}>{children}</Suspense>;
 }
 
 function AppRoutes() {
@@ -53,37 +72,134 @@ function AppRoutes() {
     <>
       {user && <NotificationToasts key={user.id} />}
       <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/about" element={<About />} />
-        <Route path="/register" element={<AuthPage mode="register" />} />
-        <Route path="/login" element={<AuthPage mode="player" />} />
-        <Route path="/login/gm" element={<AuthPage mode="gm" />} />
+        <Route
+          path="/"
+          element={
+            <Lazy label="正在加载首页…">
+              <Landing />
+            </Lazy>
+          }
+        />
+        <Route
+          path="/about"
+          element={
+            <Lazy label="正在加载平台说明…">
+              <About />
+            </Lazy>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <Lazy label="正在接入注册页面…">
+              <AuthPage mode="register" />
+            </Lazy>
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            <Lazy label="正在接入登录页面…">
+              <AuthPage mode="player" />
+            </Lazy>
+          }
+        />
+        <Route
+          path="/login/gm"
+          element={
+            <Lazy label="正在接入管理员登录…">
+              <AuthPage mode="gm" />
+            </Lazy>
+          }
+        />
+
+        {/* Neutral generic platform workspace */}
+        <Route element={<AuthGuard />}>
+          <Route path="/workspace" element={<PlatformShell />}>
+            <Route index element={<ModuleDirectory />} />
+            <Route path="modules/:moduleId/tables" element={<TableList />} />
+            <Route path="tables/:tableId" element={<TableRoom />} />
+            <Route path="modules/:moduleId/sheets" element={<SheetList />} />
+            <Route path="sheets/:sheetId" element={<SheetPage />} />
+            <Route element={<AuthGuard role="gm" />}>
+              <Route path="grants" element={<GrantManager />} />
+            </Route>
+          </Route>
+        </Route>
+
+        {/* Dedicated Triangle Agency (ta) routes — lazy-loaded */}
         <Route element={<AuthGuard role="player" />}>
-          <Route path="/app" element={<WorkspaceShell />}>
-            <Route index element={<Dashboard />} />
-            <Route path="missions" element={<Missions />} />
-            <Route path="character" element={<CharacterEditor />} />
-            <Route path="mail" element={<InternalMail />} />
-            <Route path="announcements" element={<Announcements />} />
-            <Route path="archives" element={<ArchivePage />} />
-            <Route path="missions/:id/report" element={<ReportEditor />} />
+          <Route
+            path="/app"
+            element={
+              <Lazy label="正在接入三角机构…">
+                <TaWorkspaceLayout />
+              </Lazy>
+            }
+          >
+            <Route index element={<TaDashboard />} />
+            <Route path="missions" element={<TaMissions />} />
+            <Route path="character" element={<TaCharacterEditor />} />
+            <Route path="mail" element={<TaMail />} />
+            <Route path="announcements" element={<TaAnnouncements />} />
+            <Route
+              path="archives"
+              element={
+                <Lazy label="正在接入档案室…">
+                  <Archives />
+                </Lazy>
+              }
+            />
+            <Route path="missions/:id/report" element={<TaReportEditor />} />
+            <Route path="missions/:id/reports" element={<TaReports />} />
           </Route>
         </Route>
         <Route element={<AuthGuard role="gm" />}>
-          <Route path="/gm" element={<WorkspaceShell />}>
-            <Route index element={<Dashboard />} />
-            <Route path="missions" element={<Missions />} />
-            <Route path="characters" element={<Bookshelf />} />
-            <Route path="mail" element={<InternalMail />} />
-            <Route path="announcements" element={<Announcements />} />
-            <Route path="archives" element={<ArchivePage />} />
-            <Route path="characters/:id" element={<CharacterEditor />} />
-            <Route path="missions/:id/reports" element={<Reports />} />
+          <Route
+            path="/gm"
+            element={
+              <Lazy label="正在接入三角机构管理端…">
+                <TaWorkspaceLayout />
+              </Lazy>
+            }
+          >
+            <Route index element={<TaDashboard />} />
+            <Route path="missions" element={<TaMissions />} />
+            <Route path="characters" element={<TaBookshelf />} />
+            <Route path="character" element={<TaCharacterEditor own />} />
+            <Route path="mail" element={<TaMail />} />
+            <Route path="announcements" element={<TaAnnouncements />} />
+            <Route
+              path="archives"
+              element={
+                <Lazy label="正在接入档案室…">
+                  <Archives />
+                </Lazy>
+              }
+            />
+            <Route path="characters/:id" element={<TaCharacterEditor />} />
+            <Route path="missions/:id/report" element={<TaReportEditor />} />
+            <Route path="missions/:id/reports" element={<TaReports />} />
           </Route>
         </Route>
+
         <Route element={<AuthGuard />}>
-          <Route path="/field/:id" element={<FieldRoom />} />
-          <Route path="/coc" element={<CocLayout />}>
+          <Route
+            path="/field/:id"
+            element={
+              <Lazy label="正在接入外勤房间…">
+                <TaFieldRoom />
+              </Lazy>
+            }
+          />
+          <Route
+            path="/coc"
+            element={
+              <Lazy label="正在接入深渊档案…">
+                <CocShell />
+              </Lazy>
+            }
+          >
             <Route index element={<CocDashboard />} />
             <Route path="characters" element={<CocCharacters />} />
             <Route path="characters/new" element={<CocCharacterEditor />} />
@@ -93,14 +209,15 @@ function AppRoutes() {
             <Route path="rooms/:id" element={<CocRoom />} />
           </Route>
         </Route>
+
         <Route
           path="*"
           element={
             <div className="not-found">
               <FullLogo />
-              <h1>此楼层尚未获准访问。</h1>
-              <Link to="/" className="button primary">
-                返回机构首页
+              <h1>此页面尚未获准访问。</h1>
+              <Link to={user ? "/workspace" : "/"} className="p-btn primary">
+                {user ? "返回模块大厅" : "返回首页"}
               </Link>
             </div>
           }
@@ -112,10 +229,10 @@ function AppRoutes() {
 
 export function App() {
   return (
-    <TerminologyProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <PlatformProvider>
         <AppRoutes />
-      </AuthProvider>
-    </TerminologyProvider>
+      </PlatformProvider>
+    </AuthProvider>
   );
 }

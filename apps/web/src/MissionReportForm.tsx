@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Plus } from "lucide-react";
-import { api } from "./api";
+import { taPut } from "./api";
 import type { Mission } from "./api";
+import { useAuth } from "./Auth";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { Loading, Logo, Notice } from "./ui";
 import { useResource } from "./useResource";
@@ -20,6 +21,7 @@ type LooseEnd = { name: string; count: string; notes: string };
 type Objective = { objective: string; reward: string; agent: string };
 type Report = {
   id: string;
+  playerId?: string;
   outcome: Outcome;
   otherOutcome?: string;
   alias: string;
@@ -67,9 +69,11 @@ function draftFrom(report?: Report) {
 
 export function ReportEditor() {
   const { id } = useParams();
-  const mission = useResource<Mission>(`/missions/${id}`);
-  const reports = useResource<Report[]>(`/missions/${id}/reports`);
-  const report = reports.data?.[0];
+  const { user } = useAuth();
+  const base = user?.role === "gm" ? "/gm" : "/app";
+  const mission = useResource<Mission>(`/ta/missions/${id}`);
+  const reports = useResource<Report[]>(`/ta/missions/${id}/reports`);
+  const report = reports.data?.find((r) => !r.playerId || r.playerId === user?.id);
   const [draft, setDraft] = useState(() => draftFrom());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -98,22 +102,19 @@ export function ReportEditor() {
       (row) => row.objective || row.reward || row.agent,
     );
     try {
-      const saved = await api<Report>(`/missions/${id}/reports/me`, {
-        method: "PUT",
-        body: JSON.stringify({
-          outcome: draft.outcome,
-          otherOutcome: draft.outcome === "other" ? draft.otherOutcome : undefined,
-          alias: draft.alias,
-          behavior: draft.behavior,
-          focus: draft.focus,
-          domain: draft.domain,
-          reportedChaos: Number(draft.chaos),
-          looseEnds,
-          looseEndEntries,
-          objectiveEntries,
-          objectives: objectiveEntries.map((row) => row.objective),
-          narrative: draft.narrative,
-        }),
+      const saved = await taPut<Report>(`/missions/${id}/reports/me`, {
+        outcome: draft.outcome,
+        otherOutcome: draft.outcome === "other" ? draft.otherOutcome : undefined,
+        alias: draft.alias,
+        behavior: draft.behavior,
+        focus: draft.focus,
+        domain: draft.domain,
+        reportedChaos: Number(draft.chaos),
+        looseEnds,
+        looseEndEntries,
+        objectiveEntries,
+        objectives: objectiveEntries.map((row) => row.objective),
+        narrative: draft.narrative,
       });
       reports.setData([saved]);
     } catch (failure) {
@@ -126,7 +127,7 @@ export function ReportEditor() {
   if (mission.error || reports.error) return <Notice>{mission.error || reports.error}</Notice>;
   return (
     <>
-      <Link className="back-link" to="/app/missions">
+      <Link className="back-link" to={`${base}/missions`}>
         <ArrowLeft size={15} />
         返回外勤任务
       </Link>
