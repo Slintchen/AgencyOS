@@ -455,18 +455,23 @@ export function mergeSheetSaveResponse(
   };
 }
 
+export type UserEditedFields = {
+  nameEdited: boolean;
+  editedFields: ReadonlySet<string>;
+};
+
 /**
- * Merges a committed post-save `nextBase` sheet with the current local draft, preserving any
- * edits typed on still-editable fields after the save payload was snapshotted.
+ * Merges a committed post-save / post-action `nextBase` sheet with the current local draft,
+ * preserving ONLY fields explicitly modified by user input after the operation began (never
+ * mistaking programmatic UI syncs like whitespace trimming or row-id assignment for new edits).
  */
 export function reconcileSavedSheetWithDraft(
   nextBase: Sheet,
   kind: SheetKind | null,
-  submittedName: string,
-  submittedValues: Record<string, unknown>,
   currentDraftName: string,
   currentDraftValues: Record<string, unknown>,
   templateLanguage: string,
+  userEdits: UserEditedFields,
 ): {
   base: Sheet;
   draftName: string;
@@ -474,16 +479,16 @@ export function reconcileSavedSheetWithDraft(
   hasRemainingDraft: boolean;
 } {
   const nextEditable = new Set(nextBase.editable);
-  const nameChangedAfterSubmit = nextBase.access.owner && currentDraftName !== submittedName;
-  const draftName = nameChangedAfterSubmit ? currentDraftName : nextBase.name;
+  const draftName =
+    userEdits.nameEdited && nextBase.access.owner ? currentDraftName : nextBase.name;
 
   const draftValues: Record<string, unknown> = {};
   for (const key of Object.keys(nextBase.values)) {
-    const changedAfterSubmit =
+    const keepUserEdit =
+      userEdits.editedFields.has(key) &&
       nextEditable.has(key) &&
-      Object.hasOwn(currentDraftValues, key) &&
-      !valuesEqual(currentDraftValues[key], submittedValues[key]);
-    draftValues[key] = changedAfterSubmit
+      Object.hasOwn(currentDraftValues, key);
+    draftValues[key] = keepUserEdit
       ? currentDraftValues[key]
       : structuredClone(nextBase.values[key]);
   }

@@ -840,32 +840,34 @@ test("page-level SheetAuthorityState & reconcileSavedSheetWithDraft: simultaneou
   assert.deepEqual(lowerVersionMerged.sheet.editable, ["concept"]);
   assert.deepEqual(lowerVersionMerged.sheet.tables[0].actions, ["roll"]);
 
-  // 5. Post-submit edits on still-editable fields are preserved instead of overwritten by save response,
+  // 5. Explicit user edits recorded after submit/action are preserved on still-editable fields,
   // while hidden/non-editable fields are dropped and untouched fields adopt committed values.
   const postSave = reconcileSavedSheetWithDraft(
     v2Narrowed,
     kind,
     "Hero",
-    { concept: "Ranger", luck: 3, hostNote: "Edited secret" },
-    "Hero",
     { concept: "Ranger II", luck: 9, hostNote: "Edited secret 2" },
     "en",
+    { nameEdited: false, editedFields: new Set(["concept", "luck", "hostNote"]) },
   );
   assert.equal(postSave.hasRemainingDraft, true);
   assert.equal(postSave.draftValues.concept, "Ranger II");
   assert.equal(postSave.draftValues.luck, 3); // luck became non-editable -> reset to server value
   assert.equal(Object.hasOwn(postSave.draftValues, "hostNote"), false);
 
-  // Clean save with no post-submit edits -> no remaining draft.
-  const cleanSave = reconcileSavedSheetWithDraft(
-    v2Narrowed,
+  // Programmatic UI sync (e.g. trimmed name synced from first save) followed by confirmation
+  // refetch carrying another client's renamed sheet: with no user edits recorded (`nameEdited: false`),
+  // must adopt the newer server name cleanly without re-flagging the old trimmed name as a draft!
+  const renamedElsewhere: Sheet = { ...v2Narrowed, version: 3, name: "Renamed Elsewhere" };
+  const afterTrimSyncRefetch = reconcileSavedSheetWithDraft(
+    renamedElsewhere,
     kind,
     "Hero",
     { concept: "Ranger", luck: 3 },
-    "Hero",
-    { concept: "Ranger", luck: 3 },
     "en",
+    { nameEdited: false, editedFields: new Set() },
   );
-  assert.equal(cleanSave.hasRemainingDraft, false);
-  assert.equal(cleanSave.draftValues.concept, "Ranger");
+  assert.equal(afterTrimSyncRefetch.hasRemainingDraft, false);
+  assert.equal(afterTrimSyncRefetch.draftName, "Renamed Elsewhere");
+  assert.equal(afterTrimSyncRefetch.draftValues.concept, "Ranger");
 });

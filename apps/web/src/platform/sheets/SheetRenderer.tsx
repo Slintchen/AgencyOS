@@ -74,6 +74,14 @@ export function SheetRenderer({
   const draftRef = useRef({ name: draftName, values: draftValues });
   draftRef.current = { name: draftName, values: draftValues };
   const savingRef = useRef(false);
+  const runningActionRef = useRef(false);
+  // Tracks ONLY explicit user edits from form `onChange` handlers (never programmatic syncs),
+  // so whitespace trimming or confirmation refetches never misclassify synced text as new drafts.
+  const userEditRef = useRef<{
+    counter: number;
+    nameSeq: number;
+    fieldSeq: Map<string, number>;
+  }>({ counter: 0, nameSeq: 0, fieldSeq: new Map() });
   // Monotonic counter bumped whenever a newer external `sheet` snapshot is reconciled,
   // plus mounted flag so an unmounted editor never emits late callbacks.
   const lifecycleRef = useRef({ snapshotSeq: 0, mounted: true });
@@ -150,7 +158,11 @@ export function SheetRenderer({
       setConflictSheet(null);
       if (currentBase.id !== decision.base.id) {
         savingRef.current = false;
+        runningActionRef.current = false;
+        userEditRef.current.nameSeq = 0;
+        userEditRef.current.fieldSeq.clear();
         setSaving(false);
+        setRunningAction(null);
         setStatusMsg(null);
         setLastResult(null);
         setPendingAction(null);
@@ -233,6 +245,7 @@ export function SheetRenderer({
     return <div className="p-alert error">模板中未找到角色卡种类 `{baseSheet.kind}`。</div>;
   }
 
+  const busy = saving || !!runningAction;
   const editableSet = new Set(baseSheet.editable);
   const activeTableEntry = baseSheet.tables.find((t) => t.id === activeTableId) ?? null;
   const allowedActionIds = new Set(activeTableEntry?.actions ?? []);
@@ -287,20 +300,29 @@ export function SheetRenderer({
     return { accepted: true, sheet: local.sheet, needsRefetch: local.needsRefetch };
   }
 
-  function applyPostSaveSheet(
-    nextBase: Sheet,
-    submittedName: string,
-    submittedValues: Record<string, unknown>,
-    suffixWarn?: string,
-  ) {
+  function isLocked() {
+    return savingRef.current || runningActionRef.current;
+  }
+
+  function collectUserEditsSince(sinceSeq: number) {
+    const editedFields = new Set<string>();
+    for (const [fid, seq] of userEditRef.current.fieldSeq.entries()) {
+      if (seq > sinceSeq) editedFields.add(fid);
+    }
+    return {
+      nameEdited: userEditRef.current.nameSeq > sinceSeq,
+      editedFields,
+    };
+  }
+
+  function applyPostSaveSheet(nextBase: Sheet, saveStartEditSeq: number, suffixWarn?: string) {
     const merged = reconcileSavedSheetWithDraft(
       nextBase,
       kind,
-      submittedName,
-      submittedValues,
       draftRef.current.name,
       draftRef.current.values,
       template.language,
+      collectUserEditsSince(saveStartEditSeq),
     );
     if (merged.hasRemainingDraft) {
       setBaseSheet(merged.base);
@@ -322,8 +344,28 @@ export function SheetRenderer({
     }
   }
 
+  function applyPostActionSheet(nextBase: Sheet, actionStartEditSeq: number) {
+    const merged = reconcileSavedSheetWithDraft(
+      nextBase,
+      kind,
+      draftRef.current.name,
+      draftRef.current.values,
+      template.language,
+      collectUserEditsSince(actionStartEditSeq),
+    );
+    if (merged.hasRemainingDraft) {
+      setBaseSheet(merged.base);
+      setDraftName(merged.draftName);
+      setDraftValues(merged.draftValues);
+      pruneFieldErrors(merged.base);
+      setConflictSheet(null);
+    } else {
+      adoptServerSheet(merged.base);
+    }
+  }
+
   async function submitSave(overrideVersion?: number) {
-    if (savingRef.current || saving || !kind) return;
+    if (isLocked() || busy || !kind) return;
     const targetSheet = baseSheet;
     const built = buildSheetPatch(targetSheet, kind, draftName, draftValues, template.language);
     if (Object.keys(built.errors).length > 0) {
@@ -336,8 +378,7 @@ export function SheetRenderer({
     const startAuthoritySeq = getAuthoritySeq
       ? getAuthoritySeq()
       : lifecycleRef.current.snapshotSeq;
-    const submittedName = draftName;
-    const submittedValues = structuredClone(draftValues);
+    const saveStartEditSeq = userEditRef.current.counter;
     savingRef.current = true;
     setSaving(true);
     setFieldErrors({});
@@ -351,7 +392,7 @@ export function SheetRenderer({
       if (!isStillActive(gen, targetSheet.id)) return;
       const committed = commitToHost(saved, { source: "save", startAuthoritySeq });
       if (!committed.accepted) return;
-      applyPostSaveSheet(committed.sheet, submittedName, submittedValues);
+      applyPostSaveSheet(committed.sheet, saveStartEditSeq);
       if (committed.needsRefetch) {
         const confirmStartSeq = lifecycleRef.current.snapshotSeq;
         const confirmed = await fetchOrderedLatest(targetSheet.id);
@@ -367,15 +408,14 @@ export function SheetRenderer({
           if (!onRefreshSheet) {
             const res = commitToHost(finalSheet, { source: "adopt" });
             if (!res.accepted) return;
-            applyPostSaveSheet(res.sheet, submittedName, submittedValues);
+            applyPostSaveSheet(res.sheet, saveStartEditSeq);
           } else {
-            applyPostSaveSheet(finalSheet, submittedName, submittedValues);
+            applyPostSaveSheet(finalSheet, saveStartEditSeq);
           }
         } else if (confirmed.status === "error") {
           applyPostSaveSheet(
             committed.sheet,
-            submittedName,
-            submittedValues,
+            saveStartEditSeq,
             `刷新最新权限视图失败（${confirmed.message}），请稍后手动刷新。`,
           );
         }
@@ -462,7 +502,7 @@ export function SheetRenderer({
   }
 
   function handleDiscard() {
-    if (savingRef.current || saving) return;
+    if (isLocked() || busy) return;
     if (conflictSheet) {
       const committed = commitToHost(conflictSheet, { source: "adopt" });
       if (!committed.accepted) return;
@@ -474,7 +514,7 @@ export function SheetRenderer({
   }
 
   function requestRunAction(action: SheetAction, rowId?: string) {
-    if (runningAction || savingRef.current || saving) return;
+    if (isLocked() || busy) return;
     if (!activeTableId) {
       setStatusMsg({ kind: "warn", text: "请先选择一张正在进行的桌，再执行动作。" });
       return;
@@ -513,9 +553,11 @@ export function SheetRenderer({
     rowId: string | undefined,
     params: Record<string, unknown> | undefined,
   ) {
-    if (!targetTableId || runningAction) return;
+    if (!targetTableId || isLocked() || busy) return;
     const targetSheetId = baseSheet.id;
     const gen = sessionGeneration();
+    const actionStartEditSeq = userEditRef.current.counter;
+    runningActionRef.current = true;
     setRunningAction(action.id);
     setStatusMsg(null);
     setLastResult(null);
@@ -539,7 +581,7 @@ export function SheetRenderer({
               baseSheetRef.current,
               lifecycleRef.current.snapshotSeq !== refreshStartSeq,
             ).sheet;
-        adoptServerSheet(nextSheet);
+        applyPostActionSheet(nextSheet, actionStartEditSeq);
         if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
       }
     } catch (err) {
@@ -557,7 +599,7 @@ export function SheetRenderer({
                 baseSheetRef.current,
                 lifecycleRef.current.snapshotSeq !== refreshStartSeq,
               ).sheet;
-          adoptServerSheet(nextSheet);
+          applyPostActionSheet(nextSheet, actionStartEditSeq);
           if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
         }
         onUncertainAction?.();
@@ -569,6 +611,7 @@ export function SheetRenderer({
         setStatusMsg({ kind: "error", text: (err as Error).message });
       }
     } finally {
+      runningActionRef.current = false;
       if (isStillActive(gen, targetSheetId)) setRunningAction(null);
     }
   }
@@ -620,9 +663,10 @@ export function SheetRenderer({
                   className="p-input"
                   value={draftName}
                   maxLength={80}
-                  disabled={saving}
+                  disabled={busy}
                   onChange={(e) => {
-                    if (savingRef.current) return;
+                    if (isLocked()) return;
+                    userEditRef.current.nameSeq = ++userEditRef.current.counter;
                     setDraftName(e.target.value);
                   }}
                 />
@@ -660,6 +704,7 @@ export function SheetRenderer({
               className="p-select"
               style={{ width: "auto", minWidth: 200 }}
               value={selectedTableId}
+              disabled={busy}
               onChange={(e) => setSelectedTableId(e.target.value)}
             >
               {baseSheet.tables.map((t) => (
@@ -694,12 +739,7 @@ export function SheetRenderer({
         {(baseSheet.access.owner || baseSheet.editable.length > 0) && (
           <div className="p-actions" style={{ justifyContent: "flex-end" }}>
             {patchInfo.dirty && (
-              <button
-                type="button"
-                className="p-btn small"
-                disabled={saving}
-                onClick={handleDiscard}
-              >
+              <button type="button" className="p-btn small" disabled={busy} onClick={handleDiscard}>
                 <RotateCcw size={14} />
                 放弃草稿
               </button>
@@ -707,7 +747,7 @@ export function SheetRenderer({
             <button
               type="button"
               className="p-btn primary small"
-              disabled={saving || !patchInfo.dirty}
+              disabled={busy || !patchInfo.dirty}
               onClick={() => void submitSave()}
             >
               <Save size={14} />
@@ -758,9 +798,9 @@ export function SheetRenderer({
             <button
               type="button"
               className="p-btn small"
-              disabled={saving}
+              disabled={busy}
               onClick={() => {
-                if (savingRef.current || saving) return;
+                if (isLocked() || busy) return;
                 const committed = commitToHost(conflictSheet, { source: "adopt" });
                 if (!committed.accepted) return;
                 adoptServerSheet(committed.sheet, { kind: "ok", text: "已采用服务端最新版本。" });
@@ -771,7 +811,7 @@ export function SheetRenderer({
             <button
               type="button"
               className="p-btn primary small"
-              disabled={saving}
+              disabled={busy}
               onClick={() => void submitSave(conflictSheet.version)}
             >
               基于 v{conflictSheet.version} 覆盖保存本地草稿
@@ -847,11 +887,12 @@ export function SheetRenderer({
                     field={field}
                     value={draftValues[field.id]}
                     editable={editableSet.has(field.id)}
-                    disabled={saving}
+                    disabled={busy}
                     templateLanguage={template.language}
                     error={fieldErrors[field.id]}
                     onChange={(next) => {
-                      if (savingRef.current) return;
+                      if (isLocked()) return;
+                      userEditRef.current.fieldSeq.set(field.id, ++userEditRef.current.counter);
                       setDraftValues((prev) => ({ ...prev, [field.id]: next }));
                     }}
                     rowActions={listRowActions}
@@ -906,6 +947,7 @@ export function SheetRenderer({
                   field={p}
                   value={pendingAction.params[p.id]}
                   editable={true}
+                  disabled={!!runningAction}
                   templateLanguage={template.language}
                   error={pendingAction.errors[p.id]}
                   onChange={(next) =>
