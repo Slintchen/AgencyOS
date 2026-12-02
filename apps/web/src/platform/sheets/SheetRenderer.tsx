@@ -1,0 +1,571 @@
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import { AlertTriangle, Play, RotateCcw, Save, X } from "lucide-react";
+import { ApiError } from "../../api";
+import { SUPPORTED_SHEET_FORMAT } from "../../module-ui/registry";
+import { getSheet, patchSheet, runSheetAction } from "../api";
+import { DiceRollCard } from "../DiceRollCard";
+import type { Sheet, SheetAction, SheetActionResult, SheetTemplate } from "../types";
+import {
+  buildActionParams,
+  buildSheetPatch,
+  defaultForField,
+  formatValuePreview,
+  kindFields,
+  pickLabel,
+} from "./helpers";
+import { SheetFieldControl } from "./SheetFieldControl";
+
+export function SheetRenderer({
+  sheet,
+  template,
+  fixedTableId,
+  onSheetUpdated,
+  onActionResult,
+  onUncertainAction,
+  onDirtyChange,
+}: {
+  sheet: Sheet;
+  template: SheetTemplate;
+  /** When embedded inside a table room, bind actions to this table id. */
+  fixedTableId?: string;
+  onSheetUpdated: (next: Sheet) => void;
+  onActionResult?: (result: SheetActionResult) => void;
+  onUncertainAction?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
+  const [draftName, setDraftName] = useState(sheet.name);
+  const [draftValues, setDraftValues] = useState<Record<string, unknown>>(() =>
+    structuredClone(sheet.values),
+  );
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<{
+    kind: "ok" | "error" | "warn";
+    text: string;
+  } | null>(null);
+  // Version conflict state: preserves local draft while showing latest server version.
+  const [conflictSheet, setConflictSheet] = useState<Sheet | null>(null);
+
+  // Selected table for running actions when on standalone sheet page.
+  const [selectedTableId, setSelectedTableId] = useState<string>(
+    fixedTableId ?? sheet.tables[0]?.id ?? "",
+  );
+  const activeTableId = fixedTableId ?? selectedTableId;
+
+  // Action modal & execution state (never auto-retried).
+  const [pendingAction, setPendingAction] = useState<{
+    action: SheetAction;
+    rowId?: string;
+    params: Record<string, unknown>;
+    errors: Record<string, string>;
+  } | null>(null);
+  const [runningAction, setRunningAction] = useState<string | null>(null);
+  const [lastResult, setLastResult] = useState<SheetActionResult | null>(null);
+
+  // Sync draft when sheet identity or server version changes (only when not holding a conflict).
+  useEffect(() => {
+    setDraftName(sheet.name);
+    setDraftValues(structuredClone(sheet.values));
+    setFieldErrors({});
+    setConflictSheet(null);
+  }, [sheet.id, sheet.version, sheet.name, sheet.values]);
+
+  useEffect(() => {
+    if (fixedTableId) return;
+    if (!sheet.tables.some((t) => t.id === selectedTableId)) {
+      setSelectedTableId(sheet.tables[0]?.id ?? "");
+    }
+  }, [fixedTableId, sheet.tables, selectedTableId]);
+
+  const kind = useMemo(
+    () => template.kinds.find((k) => k.id === sheet.kind) ?? null,
+    [template.kinds, sheet.kind],
+  );
+
+  const patchInfo = useMemo(() => {
+    if (!kind) {
+      return {
+        dirty: false,
+        dirtyFields: [],
+        payload: { version: sheet.version },
+        errors: {},
+      };
+    }
+    return buildSheetPatch(sheet, kind, draftName, draftValues, template.language);
+  }, [sheet, kind, draftName, draftValues, template.language]);
+
+  useEffect(() => {
+    onDirtyChange?.(patchInfo.dirty);
+  }, [patchInfo.dirty, onDirtyChange]);
+
+  if (template.format !== SUPPORTED_SHEET_FORMAT) {
+    return (
+      <div className="p-alert warn">
+        不支持的卡面声明格式（format {template.format}），当前客户端仅支持格式{" "}
+        {SUPPORTED_SHEET_FORMAT}，请升级客户端。
+      </div>
+    );
+  }
+
+  if (!kind) {
+    return <div className="p-alert error">模板中未找到角色卡种类 `{sheet.kind}`。</div>;
+  }
+
+  const editableSet = new Set(sheet.editable);
+  const activeTableEntry = sheet.tables.find((t) => t.id === activeTableId) ?? null;
+  const allowedActionIds = new Set(activeTableEntry?.actions ?? []);
+  const allowedActions = kind.actions.filter((a) => allowedActionIds.has(a.id));
+  const topActions = allowedActions.filter((a) => !a.group && !a.list);
+
+  async function submitSave(overrideVersion?: number) {
+    if (saving || !kind) return;
+    const built = buildSheetPatch(sheet, kind, draftName, draftValues, template.language);
+    if (Object.keys(built.errors).length > 0) {
+      setFieldErrors(built.errors);
+      setStatusMsg({ kind: "error", text: "请先修正标红的字段错误。" });
+      return;
+    }
+    if (!built.dirty && overrideVersion === undefined) return;
+    setSaving(true);
+    setFieldErrors({});
+    setStatusMsg(null);
+    try {
+      const payload = {
+        ...built.payload,
+        version: overrideVersion ?? built.payload.version,
+      };
+      const saved = await patchSheet(sheet.id, payload);
+      setConflictSheet(null);
+      setStatusMsg({ kind: "ok", text: `已保存（版本 v${saved.version}）。` });
+      onSheetUpdated(saved);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "SHEET_VERSION") {
+        // Keep local draft untouched; fetch latest version for side-by-side comparison.
+        try {
+          const latest = await getSheet(sheet.id);
+          setConflictSheet(latest);
+          setStatusMsg({
+            kind: "warn",
+            text: `角色卡已被更新到 v${latest.version}，请比对差异后选择采用最新版或覆盖保存。`,
+          });
+        } catch {
+          setStatusMsg({ kind: "error", text: err.message });
+        }
+      } else if (err instanceof ApiError && err.details?.length) {
+        const mapped: Record<string, string> = {};
+        for (const d of err.details) {
+          if (d.path?.startsWith("values.")) {
+            mapped[d.path.slice("values.".length).split(".")[0]] = d.message || err.message;
+          }
+        }
+        setFieldErrors(mapped);
+        setStatusMsg({ kind: "error", text: err.message });
+      } else {
+        setStatusMsg({ kind: "error", text: (err as Error).message });
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleDiscard() {
+    setDraftName(sheet.name);
+    setDraftValues(structuredClone(sheet.values));
+    setFieldErrors({});
+    setConflictSheet(null);
+    setStatusMsg(null);
+  }
+
+  function requestRunAction(action: SheetAction, rowId?: string) {
+    if (runningAction) return;
+    if (!activeTableId) {
+      setStatusMsg({ kind: "warn", text: "请先选择一张正在进行的桌，再执行动作。" });
+      return;
+    }
+    if (patchInfo.dirty) {
+      setStatusMsg({
+        kind: "warn",
+        text: "你有未保存的角色卡修改。请先“保存修改”或“放弃草稿”，再执行动作。",
+      });
+      return;
+    }
+    if (action.params.length > 0) {
+      const initial: Record<string, unknown> = {};
+      for (const p of action.params) initial[p.id] = defaultForField(p);
+      setPendingAction({ action, rowId, params: initial, errors: {} });
+      return;
+    }
+    void executeAction(action, rowId, undefined);
+  }
+
+  async function executeAction(
+    action: SheetAction,
+    rowId: string | undefined,
+    params: Record<string, unknown> | undefined,
+  ) {
+    if (!activeTableId || runningAction) return;
+    setRunningAction(action.id);
+    setStatusMsg(null);
+    setLastResult(null);
+    try {
+      const result = await runSheetAction(sheet.id, action.id, {
+        tableId: activeTableId,
+        item: rowId,
+        params,
+      });
+      setPendingAction(null);
+      setLastResult(result);
+      onActionResult?.(result);
+      const refreshed = await getSheet(sheet.id).catch(() => null);
+      if (refreshed) onSheetUpdated(refreshed);
+    } catch (err) {
+      const uncertain = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
+      if (uncertain) {
+        // Uncertain outcome: never auto-retry; refetch sheet and notify table room to refresh chat/rolls.
+        const refreshed = await getSheet(sheet.id).catch(() => null);
+        if (refreshed) onSheetUpdated(refreshed);
+        onUncertainAction?.();
+        setStatusMsg({
+          kind: "warn",
+          text: `${(err as Error).message} 动作结果待核对：已重新拉取卡面与记录，请核对后再决定是否操作（系统不会自动重试）。`,
+        });
+      } else {
+        setStatusMsg({ kind: "error", text: (err as Error).message });
+      }
+    } finally {
+      setRunningAction(null);
+    }
+  }
+
+  function handleParamSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!pendingAction) return;
+    const { params, errors } = buildActionParams(
+      pendingAction.action,
+      pendingAction.params,
+      template.language,
+    );
+    if (Object.keys(errors).length > 0) {
+      setPendingAction({ ...pendingAction, errors });
+      return;
+    }
+    void executeAction(pendingAction.action, pendingAction.rowId, params);
+  }
+
+  const allFieldsById = new Map(kindFields(kind).map((f) => [f.id, f]));
+
+  return (
+    <div>
+      {/* Header: sheet name & access */}
+      <section className="p-card" style={{ marginBottom: 16 }}>
+        <div className="p-card-head">
+          <div style={{ flex: 1, minWidth: 220 }}>
+            {sheet.access.owner ? (
+              <div className="p-field" style={{ marginBottom: 0 }}>
+                <label htmlFor={`sheet-name-${sheet.id}`}>角色卡名称</label>
+                <input
+                  id={`sheet-name-${sheet.id}`}
+                  className="p-input"
+                  value={draftName}
+                  maxLength={80}
+                  onChange={(e) => setDraftName(e.target.value)}
+                />
+                {fieldErrors.__name && <span className="p-field-error">{fieldErrors.__name}</span>}
+              </div>
+            ) : (
+              <div>
+                <h2 style={{ margin: 0 }}>{sheet.name}</h2>
+              </div>
+            )}
+          </div>
+          <div className="p-chips">
+            <span className="p-badge">{pickLabel(kind.label, template.language) || kind.id}</span>
+            <span className="p-badge">v{sheet.version}</span>
+            <span className="p-chip">卡主：{sheet.owner.displayName}</span>
+            {sheet.access.owner && <span className="p-badge ok">本人</span>}
+            {sheet.access.host && <span className="p-badge accent">本桌主持</span>}
+            {sheet.access.secrets && !sheet.access.host && !sheet.access.owner && (
+              <span className="p-badge">旁观（可见秘密）</span>
+            )}
+          </div>
+        </div>
+
+        {/* Table binding & top-level actions */}
+        {!fixedTableId && sheet.tables.length > 0 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <label htmlFor={`sheet-table-${sheet.id}`} style={{ fontSize: 13, fontWeight: 600 }}>
+              动作所属桌：
+            </label>
+            <select
+              id={`sheet-table-${sheet.id}`}
+              className="p-select"
+              style={{ width: "auto", minWidth: 200 }}
+              value={selectedTableId}
+              onChange={(e) => setSelectedTableId(e.target.value)}
+            >
+              {sheet.tables.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}（{t.status === "active" ? "进行中" : "招募中"}）
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {topActions.length > 0 && (
+          <div className="p-actions">
+            {topActions.map((act) => (
+              <button
+                key={act.id}
+                type="button"
+                className="p-btn primary small"
+                disabled={!!runningAction}
+                title={pickLabel(act.hint, template.language)}
+                onClick={() => requestRunAction(act)}
+              >
+                <Play size={13} />
+                {runningAction === act.id
+                  ? "执行中…"
+                  : pickLabel(act.label, template.language) || act.id}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {(sheet.access.owner || sheet.editable.length > 0) && (
+          <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+            {patchInfo.dirty && (
+              <button
+                type="button"
+                className="p-btn small"
+                disabled={saving}
+                onClick={handleDiscard}
+              >
+                <RotateCcw size={14} />
+                放弃草稿
+              </button>
+            )}
+            <button
+              type="button"
+              className="p-btn primary small"
+              disabled={saving || !patchInfo.dirty}
+              onClick={() => void submitSave()}
+            >
+              <Save size={14} />
+              {saving ? "保存中…" : "保存修改"}
+            </button>
+          </div>
+        )}
+      </section>
+
+      {statusMsg && <div className={`p-alert ${statusMsg.kind}`}>{statusMsg.text}</div>}
+
+      {/* Version conflict resolution panel */}
+      {conflictSheet && (
+        <section className="p-card" style={{ borderColor: "var(--p-warn-line)", marginBottom: 16 }}>
+          <div className="p-card-head">
+            <h3>
+              <AlertTriangle size={16} style={{ verticalAlign: "middle", marginRight: 6 }} />
+              版本冲突（你的基准 v{sheet.version} vs 服务端最新 v{conflictSheet.version}）
+            </h3>
+          </div>
+          <div style={{ fontSize: 13 }}>
+            {patchInfo.dirtyFields.map((fid) => {
+              const label =
+                fid === "__name"
+                  ? "角色卡名称"
+                  : pickLabel(allFieldsById.get(fid)?.label, template.language) || fid;
+              const localVal = fid === "__name" ? draftName : draftValues[fid];
+              const serverVal = fid === "__name" ? conflictSheet.name : conflictSheet.values[fid];
+              return (
+                <div
+                  key={fid}
+                  style={{
+                    padding: "6px 0",
+                    borderBottom: "1px solid var(--p-line)",
+                    display: "grid",
+                    gridTemplateColumns: "140px 1fr 1fr",
+                    gap: 10,
+                  }}
+                >
+                  <b>{label}</b>
+                  <span>本地草稿：{formatValuePreview(localVal)}</span>
+                  <span>服务端最新：{formatValuePreview(serverVal)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="p-btn small"
+              onClick={() => {
+                onSheetUpdated(conflictSheet);
+                setConflictSheet(null);
+                setStatusMsg({ kind: "ok", text: "已采用服务端最新版本。" });
+              }}
+            >
+              采用服务端最新版
+            </button>
+            <button
+              type="button"
+              className="p-btn primary small"
+              disabled={saving}
+              onClick={() => void submitSave(conflictSheet.version)}
+            >
+              基于 v{conflictSheet.version} 覆盖保存本地草稿
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Last action result feedback */}
+      {lastResult && (lastResult.rolls.length > 0 || lastResult.messages.length > 0) && (
+        <section className="p-card" style={{ marginBottom: 16 }}>
+          <div className="p-card-head">
+            <h3>本次动作结果</h3>
+            <button type="button" className="p-btn ghost small" onClick={() => setLastResult(null)}>
+              收起
+            </button>
+          </div>
+          {lastResult.rolls.map((r) => (
+            <DiceRollCard key={r.id} roll={r} />
+          ))}
+          {lastResult.messages.map((m) => (
+            <div key={m.id} className="p-msg system">
+              <div className="p-msg-body">{m.text}</div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Groups and visible fields (fields absent from `sheet.values` are strictly hidden) */}
+      {kind.groups.map((group) => {
+        const visibleFields = group.fields.filter((f) => Object.hasOwn(sheet.values, f.id));
+        const groupActions = allowedActions.filter((a) => a.group === group.id && !a.list);
+        if (!visibleFields.length && !groupActions.length) return null;
+        const groupLabel = pickLabel(group.label, template.language) || group.id;
+        const groupHint = pickLabel(group.hint, template.language);
+
+        return (
+          <section key={group.id} className="p-sheet-group">
+            <div className="p-sheet-group-head">
+              <div>
+                <h3>{groupLabel}</h3>
+                {groupHint && <small style={{ color: "var(--p-subtle)" }}>{groupHint}</small>}
+              </div>
+              {groupActions.length > 0 && (
+                <div className="p-actions">
+                  {groupActions.map((act) => (
+                    <button
+                      key={act.id}
+                      type="button"
+                      className="p-btn primary small"
+                      disabled={!!runningAction}
+                      title={pickLabel(act.hint, template.language)}
+                      onClick={() => requestRunAction(act)}
+                    >
+                      <Play size={13} />
+                      {runningAction === act.id
+                        ? "执行中…"
+                        : pickLabel(act.label, template.language) || act.id}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="p-sheet-fields">
+              {visibleFields.map((field) => {
+                const listRowActions =
+                  field.type === "list"
+                    ? allowedActions.filter((a) => a.list === field.id)
+                    : undefined;
+                return (
+                  <SheetFieldControl
+                    key={field.id}
+                    field={field}
+                    value={draftValues[field.id]}
+                    editable={editableSet.has(field.id)}
+                    templateLanguage={template.language}
+                    error={fieldErrors[field.id]}
+                    onChange={(next) => setDraftValues((prev) => ({ ...prev, [field.id]: next }))}
+                    rowActions={listRowActions}
+                    runningAction={runningAction}
+                    onRunRowAction={(act, rowId) => requestRunAction(act, rowId)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+
+      {/* Action parameter modal */}
+      {pendingAction && (
+        <div
+          className="platform-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !runningAction) setPendingAction(null);
+          }}
+        >
+          <section
+            className="platform-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={pickLabel(pendingAction.action.label, template.language)}
+          >
+            <div className="platform-modal-head">
+              <h2>{pickLabel(pendingAction.action.label, template.language)}</h2>
+              <button
+                type="button"
+                className="p-btn ghost small"
+                aria-label="关闭"
+                disabled={!!runningAction}
+                onClick={() => setPendingAction(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            {pendingAction.action.hint && (
+              <p style={{ marginTop: 0, fontSize: 13, color: "var(--p-muted)" }}>
+                {pickLabel(pendingAction.action.hint, template.language)}
+              </p>
+            )}
+            <form onSubmit={handleParamSubmit}>
+              {pendingAction.action.params.map((p) => (
+                <SheetFieldControl
+                  key={p.id}
+                  field={p}
+                  value={pendingAction.params[p.id]}
+                  editable={true}
+                  templateLanguage={template.language}
+                  error={pendingAction.errors[p.id]}
+                  onChange={(next) =>
+                    setPendingAction((prev) =>
+                      prev ? { ...prev, params: { ...prev.params, [p.id]: next } } : null,
+                    )
+                  }
+                />
+              ))}
+              <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  className="p-btn"
+                  disabled={!!runningAction}
+                  onClick={() => setPendingAction(null)}
+                >
+                  取消
+                </button>
+                <button type="submit" className="p-btn primary" disabled={!!runningAction}>
+                  <Play size={14} />
+                  {runningAction ? "执行中…" : "确认执行"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

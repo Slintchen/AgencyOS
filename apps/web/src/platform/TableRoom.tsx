@@ -41,7 +41,15 @@ import {
 } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableRealtime } from "./realtime";
-import type { DiceRoll, DiceVisibility, GenericTable, Sheet, TableMessage } from "./types";
+import { SheetRenderer } from "./sheets/SheetRenderer";
+import type {
+  DiceRoll,
+  DiceVisibility,
+  GenericTable,
+  Sheet,
+  SheetActionResult,
+  TableMessage,
+} from "./types";
 
 export function TableRoom() {
   const { tableId } = useParams();
@@ -63,6 +71,7 @@ export function TableRoom() {
   const [moreRolls, setMoreRolls] = useState(false);
 
   const [tableSheets, setTableSheets] = useState<Sheet[]>([]);
+  const [selectedSheetId, setSelectedSheetId] = useState<string>("");
   const [ownSheets, setOwnSheets] = useState<Sheet[]>([]);
 
   // Join inputs (password is never persisted).
@@ -766,31 +775,66 @@ export function TableRoom() {
                 </div>
               )}
 
-              {tab === "sheets" && supportsSheets && (
+              {tab === "sheets" && supportsSheets && module?.sheets && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   {table.status === "ended" ? (
                     <div className="p-empty">本桌已结束，不再关联桌上角色卡。</div>
                   ) : !tableSheets.length ? (
                     <div className="p-empty">当前没有入座的角色卡。</div>
                   ) : (
-                    tableSheets.map((s) => (
-                      <section key={s.id} className="p-card">
-                        <div className="p-card-head">
-                          <div>
-                            <h3>{s.name}</h3>
-                            <small style={{ color: "var(--p-subtle)" }}>
-                              卡主：{s.owner.displayName} · v{s.version}
-                            </small>
-                          </div>
-                          <Link
-                            className="p-btn primary small"
-                            to={`/workspace/sheets/${encodeURIComponent(s.id)}?tableId=${encodeURIComponent(table.id)}`}
-                          >
-                            打开角色卡
-                          </Link>
-                        </div>
-                      </section>
-                    ))
+                    <>
+                      <div className="p-actions">
+                        {tableSheets.map((s) => {
+                          const active =
+                            (selectedSheetId && tableSheets.some((x) => x.id === selectedSheetId)
+                              ? selectedSheetId
+                              : tableSheets[0].id) === s.id;
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              className={`p-btn small ${active ? "primary" : ""}`}
+                              onClick={() => setSelectedSheetId(s.id)}
+                            >
+                              {s.name}（{s.owner.displayName}）
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {(() => {
+                        const activeSheet =
+                          tableSheets.find((s) => s.id === selectedSheetId) ?? tableSheets[0];
+                        return (
+                          <SheetRenderer
+                            key={activeSheet.id}
+                            sheet={activeSheet}
+                            template={module.sheets}
+                            fixedTableId={table.id}
+                            onSheetUpdated={(next) =>
+                              setTableSheets((prev) =>
+                                prev.map((s) => (s.id === next.id ? next : s)),
+                              )
+                            }
+                            onActionResult={(result: SheetActionResult) => {
+                              const rollMsgs = result.rolls.map((r) =>
+                                rollAsTableMessage(table.id, r, nameById.get(r.actorId) ?? null),
+                              );
+                              setMessages((prev) =>
+                                mergeTableMessages(prev, [...rollMsgs, ...result.messages]),
+                              );
+                              if (result.rolls.length) {
+                                setRolls((prev) => mergeDiceRollsNewestFirst(prev, result.rolls));
+                              }
+                            }}
+                            onUncertainAction={() => {
+                              void loadLatestMessages();
+                              void loadRolls();
+                              void loadSeatedSheets();
+                            }}
+                          />
+                        );
+                      })()}
+                    </>
                   )}
                 </div>
               )}
