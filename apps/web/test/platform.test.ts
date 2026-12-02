@@ -33,6 +33,8 @@ import {
   buildSheetPatch,
   defaultForField,
   endSheetAction,
+  formatActionPostRefreshWarning,
+  formatUncertainActionNotice,
   getInFlightSheetAction,
   getSheetActionNotice,
   isSheetActionAvailable,
@@ -921,4 +923,36 @@ test("session-scoped sheet action lock persists across remounts and isolates ses
     endSheetAction("sheet-lock-1", 10);
     endSheetAction("sheet-lock-1", 11);
   }
+
+  // Post-action refresh warning & uncertain-outcome notice reflect actual refresh status and origin table.
+  const successRefreshFailed = formatActionPostRefreshWarning("Table A", "Spend Supply", {
+    status: "error",
+    message: "503 Service Unavailable",
+  });
+  assert.ok(successRefreshFailed);
+  assert.equal(successRefreshFailed.kind, "warn");
+  assert.match(successRefreshFailed.text, /Table A/);
+  assert.match(successRefreshFailed.text, /Spend Supply/);
+  assert.match(successRefreshFailed.text, /503 Service Unavailable/);
+  assert.match(successRefreshFailed.text, /切勿重复执行/);
+
+  const uncertain503 = formatUncertainActionNotice(
+    "Table A",
+    "Spend Supply",
+    "500 Internal Server Error",
+    { status: "error", message: "503 Service Unavailable" },
+  );
+  assert.match(uncertain503.text, /Table A/);
+  assert.match(uncertain503.text, /重新读取卡面失败/);
+  assert.doesNotMatch(uncertain503.text, /已重新拉取卡面/);
+
+  const uncertainSwitched = formatUncertainActionNotice(
+    "Table A",
+    "Spend Supply",
+    "500 Internal Server Error",
+    { status: "revoked" },
+  );
+  assert.match(uncertainSwitched.text, /Table A/);
+  assert.match(uncertainSwitched.text, /未自动补读原桌卡面/);
+  assert.doesNotMatch(uncertainSwitched.text, /已重新拉取卡面/);
 });

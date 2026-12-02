@@ -625,6 +625,59 @@ export function subscribeSheetActionLock(sheetId: string, listener: () => void):
   };
 }
 
+/** Formats a persistent warning when an action succeeded on the server but post-action refresh failed/skipped. */
+export function formatActionPostRefreshWarning(
+  tableTitle: string,
+  actionLabel: string,
+  refreshOutcome: Exclude<SheetRefreshOutcome, { status: "ok" }>,
+): SheetActionNotice | null {
+  if (refreshOutcome.status === "error") {
+    return {
+      kind: "warn",
+      text: `「${tableTitle}」动作「${actionLabel}」已在服务端执行完成，但重新读取角色卡失败（${refreshOutcome.message}）。当前界面可能仍为旧值，请先手动刷新核对，切勿重复执行。`,
+    };
+  }
+  if (refreshOutcome.status === "revoked") {
+    return {
+      kind: "warn",
+      text: `「${tableTitle}」动作「${actionLabel}」已在服务端执行完成；因已离开原桌或访问状态变更，未能自动同步最新卡面，请先刷新核对后再操作。`,
+    };
+  }
+  return null;
+}
+
+/** Formats an uncertain-outcome action notice that names the origin table and reflects actual refresh status. */
+export function formatUncertainActionNotice(
+  tableTitle: string,
+  actionLabel: string,
+  errMessage: string,
+  refreshOutcome: SheetRefreshOutcome,
+): SheetActionNotice {
+  const prefix = `${errMessage} 「${tableTitle}」动作「${actionLabel}」结果待核对：`;
+  switch (refreshOutcome.status) {
+    case "ok":
+      return {
+        kind: "warn",
+        text: `${prefix}已重新拉取卡面，请核对最新卡面与该桌记录后再决定是否操作（系统不会自动重试）。`,
+      };
+    case "error":
+      return {
+        kind: "warn",
+        text: `${prefix}重新读取卡面失败（${refreshOutcome.message}），当前显示可能仍为旧值；请先手动刷新并核对「${tableTitle}」记录后再决定是否操作（系统不会自动重试）。`,
+      };
+    case "revoked":
+      return {
+        kind: "warn",
+        text: `${prefix}因已离开原桌或访问状态变更，未自动补读原桌卡面；请手动刷新并核对「${tableTitle}」记录后再决定是否操作（系统不会自动重试）。`,
+      };
+    case "superseded":
+      return {
+        kind: "warn",
+        text: `${prefix}已有更新的刷新请求正在同步卡面，请核对最新卡面与「${tableTitle}」记录后再决定是否操作（系统不会自动重试）。`,
+      };
+  }
+}
+
 /** Returns true iff `action` (and optional `rowId`) is currently permitted on `tableId` for `sheet`. */
 export function isSheetActionAvailable(
   sheet: Sheet,

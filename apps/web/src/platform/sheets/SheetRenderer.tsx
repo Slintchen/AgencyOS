@@ -11,6 +11,8 @@ import {
   buildSheetPatch,
   defaultForField,
   endSheetAction,
+  formatActionPostRefreshWarning,
+  formatUncertainActionNotice,
   formatValuePreview,
   getInFlightSheetAction,
   getSheetActionNotice,
@@ -627,12 +629,13 @@ export function SheetRenderer({
       });
       return;
     }
-    void executeAction(action, targetTable.id, rowId, undefined);
+    void executeAction(action, targetTable.id, targetTable.title, rowId, undefined);
   }
 
   async function executeAction(
     action: SheetAction,
     targetTableId: string,
+    targetTableTitle: string,
     rowId: string | undefined,
     params: Record<string, unknown> | undefined,
   ) {
@@ -653,6 +656,8 @@ export function SheetRenderer({
       return;
     }
     const targetSheetId = baseSheetRef.current.id;
+    const actionLabel = pickLabel(action.label, template.language) || action.id;
+    const tableTitle = targetTableTitle || targetTableId;
     const gen = sessionGeneration();
     if (!tryBeginSheetAction(targetSheetId, action.id, gen)) return;
     const actionStartEditSeq = userEditRef.current.counter;
@@ -676,16 +681,33 @@ export function SheetRenderer({
       }
       const refreshStartSeq = lifecycleRef.current.snapshotSeq;
       const refreshed = await fetchOrderedLatest(targetSheetId);
-      if (refreshed.status === "ok" && isStillActive(gen, targetSheetId)) {
-        const nextSheet = onRefreshSheet
-          ? refreshed.sheet
-          : resolveLateSaveResponse(
-              refreshed.sheet,
-              baseSheetRef.current,
-              lifecycleRef.current.snapshotSeq !== refreshStartSeq,
-            ).sheet;
-        applyPostActionSheet(nextSheet, actionStartEditSeq);
-        if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
+      if (!isCurrentSession(gen)) return;
+      if (refreshed.status === "ok") {
+        if (isStillActive(gen, targetSheetId)) {
+          const nextSheet = onRefreshSheet
+            ? refreshed.sheet
+            : resolveLateSaveResponse(
+                refreshed.sheet,
+                baseSheetRef.current,
+                lifecycleRef.current.snapshotSeq !== refreshStartSeq,
+              ).sheet;
+          applyPostActionSheet(nextSheet, actionStartEditSeq);
+          if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
+          if (result.rolls.length === 0 && result.messages.length === 0) {
+            setStatusMsg({
+              kind: "ok",
+              text: `「${tableTitle}」动作「${actionLabel}」已执行完成。`,
+            });
+          }
+        }
+      } else {
+        const refreshWarn = formatActionPostRefreshWarning(tableTitle, actionLabel, refreshed);
+        if (refreshWarn) {
+          setSheetActionNotice(targetSheetId, refreshWarn, gen);
+          if (isStillActive(gen, targetSheetId)) {
+            setStatusMsg(refreshWarn);
+          }
+        }
       }
     } catch (err) {
       if (!isCurrentSession(gen)) return;
@@ -698,6 +720,7 @@ export function SheetRenderer({
         }
         const refreshStartSeq = lifecycleRef.current.snapshotSeq;
         const refreshed = await fetchOrderedLatest(targetSheetId);
+        if (!isCurrentSession(gen)) return;
         if (refreshed.status === "ok" && isStillActive(gen, targetSheetId)) {
           const nextSheet = onRefreshSheet
             ? refreshed.sheet
@@ -710,10 +733,12 @@ export function SheetRenderer({
           if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
         }
         onUncertainAction?.();
-        const uncertainNotice = {
-          kind: "warn" as const,
-          text: `${(err as Error).message} 动作结果待核对：已重新拉取卡面与记录，请核对后再决定是否操作（系统不会自动重试）。`,
-        };
+        const uncertainNotice = formatUncertainActionNotice(
+          tableTitle,
+          actionLabel,
+          (err as Error).message,
+          refreshed,
+        );
         setSheetActionNotice(targetSheetId, uncertainNotice, gen);
         if (isStillActive(gen, targetSheetId)) {
           setStatusMsg(uncertainNotice);
@@ -776,7 +801,13 @@ export function SheetRenderer({
       return;
     }
     setPendingAction((prev) => (prev ? { ...prev, errors: {}, submitError: undefined } : null));
-    void executeAction(pendingAction.action, pendingAction.tableId, pendingAction.rowId, params);
+    void executeAction(
+      pendingAction.action,
+      pendingAction.tableId,
+      pendingAction.tableTitle,
+      pendingAction.rowId,
+      params,
+    );
   }
 
   function handleModalKeyDown(e: KeyboardEvent<HTMLElement>) {
