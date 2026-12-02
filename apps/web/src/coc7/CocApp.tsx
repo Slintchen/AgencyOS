@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../Auth";
+import { canLaunchModule } from "../platform/permissions";
 import { AbyssMark, HeroArt } from "./art";
 import { CocRules } from "./CocRules";
 import { CocError, useCoc } from "./shared";
@@ -95,7 +96,8 @@ export function CocShell() {
   );
 }
 export function CocDashboard() {
-  const { user } = useAuth();
+  const { user, meLoaded } = useAuth();
+  const canLaunch = canLaunchModule(user, meLoaded, "coc7");
   const { data: cards, error } = useCoc<Card[]>("/characters"),
     { data: scenarios, error: scenarioError } = useCoc<Scenario[]>("/scenarios");
   const relevant =
@@ -117,11 +119,8 @@ export function CocDashboard() {
             <br />
             在一切归于寂静之前，留下你的调查记录。
           </p>
-          <Link
-            className="abyss-primary"
-            to={user?.role === "gm" ? "/coc/scenarios" : "/coc/characters/new"}
-          >
-            {user?.role === "gm" ? "发布新的调查" : "建立调查员档案"}
+          <Link className="abyss-primary" to={canLaunch ? "/coc/scenarios" : "/coc/characters/new"}>
+            {canLaunch ? "发布新的调查" : "建立调查员档案"}
             <ArrowUpRight size={17} />
           </Link>
         </div>

@@ -178,6 +178,7 @@ function AppRoutes() {
               }
             />
             <Route path="characters/:id" element={<TaCharacterEditor />} />
+            <Route path="missions/:id/report" element={<TaReportEditor />} />
             <Route path="missions/:id/reports" element={<TaReports />} />
           </Route>
         </Route>

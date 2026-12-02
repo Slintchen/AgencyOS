@@ -21,6 +21,7 @@ import {
 import { AgencyIcon } from "./agency/AgencyIcon";
 import type { AgencyIconName } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
+import { canLaunchModule, isPlatformGm } from "./platform/permissions";
 import { Loading, Notice, PageHeading } from "./ui";
 import { dateTime, missionStates, missionTypes } from "./api";
 import { useResource } from "./useResource";
@@ -230,10 +231,11 @@ function MissionRows({
 }
 
 export function Dashboard() {
-  const { user } = useAuth();
-  const gm = user?.role === "gm";
+  const { user, meLoaded } = useAuth();
+  const gm = isPlatformGm(user);
+  const canLaunchTa = canLaunchModule(user, meLoaded, "ta");
   const base = gm ? "/gm" : "/app";
-  const resource = useResource<DashboardData>("/dashboard");
+  const resource = useResource<DashboardData>("/ta/dashboard");
   const [refreshing, setRefreshing] = useState(false);
   const live = useRef(true);
   useMissionUpdates(resource.reload);
@@ -366,9 +368,12 @@ export function Dashboard() {
               ? "外勤、报告与员工动态，在这里汇合。"
               : "保持联系，完成任务，然后为生活留一点时间。"}
           </p>
-          <Link className="button primary" to={gm ? "/gm/missions?create=1" : "/app/missions"}>
-            {gm ? <Plus size={16} /> : <BriefcaseBusiness size={16} />}{" "}
-            {gm ? "发布外勤任务" : "前往外勤任务"}
+          <Link
+            className="button primary"
+            to={canLaunchTa ? `${base}/missions?create=1` : `${base}/missions`}
+          >
+            {canLaunchTa ? <Plus size={16} /> : <BriefcaseBusiness size={16} />}{" "}
+            {canLaunchTa ? "发布外勤任务" : "前往外勤任务"}
             <ArrowUpRight size={16} />
           </Link>
         </div>

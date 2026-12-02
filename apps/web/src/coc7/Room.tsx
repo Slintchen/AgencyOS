@@ -17,6 +17,11 @@ import {
 } from "lucide-react";
 import { api, download, getToken, post } from "../api";
 import { useAuth } from "../Auth";
+import {
+  isCocScenarioKeeper,
+  isCocScenarioObserver,
+  isCocScenarioParticipant,
+} from "../platform/permissions";
 import { CocError, CocModal, occupationLabel, useCoc } from "./shared";
 import { CocRules } from "./CocRules";
 import { ResourceEditor } from "./Characters";
@@ -231,8 +236,11 @@ export function CocRoom() {
   }
   if (!room) return <CocError error={loadError} />;
   const s = room.scenario,
-    own = s.keeperId === user?.id,
-    active = s.status === "active";
+    own = isCocScenarioKeeper(s, user?.id),
+    participant = isCocScenarioParticipant(s, user?.id),
+    observer = isCocScenarioObserver(s, user),
+    active = s.status === "active",
+    canInteract = active && (own || participant);
   const all = Array.from(
     new Map(mergeRoomMessages([...older, ...messages]).map((m) => [m.id, m])).values(),
   );
@@ -343,7 +351,7 @@ export function CocRoom() {
             <div ref={tail} />
           </div>
           <CocError error={error} />
-          {active ? (
+          {canInteract ? (
             <form className="abyss-composer" onSubmit={submit}>
               <div className="abyss-composer-tools">
                 <button
@@ -449,13 +457,19 @@ export function CocRoom() {
                 </button>
               </div>
             </form>
+          ) : active && observer ? (
+            <div className="abyss-chat-closed">
+              <p>您当前以平台 GM 旁观者身份查看本次调查，聊天、检定与角色操作为只读。</p>
+            </div>
           ) : (
             <div className="abyss-chat-closed">
               <p>调查结束。愿幸存者仍能安眠。</p>
-              <button type="button" onClick={() => setWhispers(true)}>
-                <MessageCircle size={17} />
-                私聊记录{whisperCount > 0 ? " · " + whisperCount + " 未读" : ""}
-              </button>
+              {!observer && (
+                <button type="button" onClick={() => setWhispers(true)}>
+                  <MessageCircle size={17} />
+                  私聊记录{whisperCount > 0 ? " · " + whisperCount + " 未读" : ""}
+                </button>
+              )}
             </div>
           )}
         </section>
@@ -597,6 +611,7 @@ export function CocRoom() {
           scenarioId={id!}
           characters={room.characters}
           catalog={catalog}
+          keeper={own}
           active={active}
           close={() => setWhispers(false)}
         />

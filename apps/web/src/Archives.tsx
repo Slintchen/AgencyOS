@@ -16,8 +16,9 @@ import {
 } from "lucide-react";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { useAuth } from "./Auth";
+import { canReadModuleGmMaterial, isPlatformGm } from "./platform/permissions";
 import { Loading, Notice } from "./ui";
-import { api } from "./api";
+import { taApi } from "./api";
 import "./archives.css";
 
 type ArchivePreview = {
@@ -165,7 +166,7 @@ export function ArchiveReader({
     let live = true;
     setDoc(null);
     setError("");
-    api<ArchiveDocument>(`/archives/${encodeURIComponent(id)}`)
+    taApi<ArchiveDocument>(`/archives/${encodeURIComponent(id)}`)
       .then((data) => {
         if (live) setDoc(data);
       })
@@ -293,7 +294,7 @@ export function ArchiveReader({
 
 export function Archives() {
   const { user } = useAuth();
-  const gm = user?.role === "gm";
+  const gm = canReadModuleGmMaterial(user, "ta");
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");
   const q = useDebounced(query.trim());
@@ -323,7 +324,7 @@ export function Archives() {
       offset: String(offset),
       limit: String(pageSize),
     });
-    api<ArchivePage>(`/archives?${queryParams}`)
+    taApi<ArchivePage>(`/archives?${queryParams}`)
       .then((data) => {
         if (live) setPage(data);
       })
@@ -521,7 +522,8 @@ export function Archives() {
 
 export function QuickRules({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
-  const gm = user?.role === "gm";
+  const gm = canReadModuleGmMaterial(user, "ta");
+  const base = isPlatformGm(user) ? "/gm" : "/app";
   const [query, setQuery] = useState("");
   const q = useDebounced(query.trim());
   const [results, setResults] = useState<SearchPage | null>(null);
@@ -554,7 +556,7 @@ export function QuickRules({ onClose }: { onClose: () => void }) {
     let live = true;
     setLoading(true);
     setError("");
-    api<SearchPage>(`/archives/search?${new URLSearchParams({ q, limit: "12" })}`)
+    taApi<SearchPage>(`/archives/search?${new URLSearchParams({ q, limit: "12" })}`)
       .then((data) => {
         if (live) setResults(data);
       })
@@ -691,9 +693,7 @@ export function QuickRules({ onClose }: { onClose: () => void }) {
           <ShieldCheck size={13} />
           {gm ? "管理层全部可读档案" : "公开与本人已授权档案"}
         </span>
-        <Link
-          to={`${gm ? "/gm" : "/app"}/archives${selected ? `?id=${encodeURIComponent(selected)}` : ""}`}
-        >
+        <Link to={`${base}/archives${selected ? `?id=${encodeURIComponent(selected)}` : ""}`}>
           前往完整档案室
           <ArrowUpRight size={13} />
         </Link>

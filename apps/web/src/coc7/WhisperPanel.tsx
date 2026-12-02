@@ -32,12 +32,14 @@ export function WhisperPanel({
   scenarioId,
   characters,
   catalog,
+  keeper,
   active,
   close,
 }: {
   scenarioId: string;
   characters: Card[];
   catalog: Catalog | null;
+  keeper: boolean;
   active: boolean;
   close: () => void;
 }) {
@@ -118,6 +120,7 @@ export function WhisperPanel({
             scenarioId={scenarioId}
             characters={characters}
             catalog={catalog}
+            keeper={keeper}
             active={active}
             onRead={read}
             back={() => setPeerId("")}
@@ -139,6 +142,7 @@ function WhisperThread({
   scenarioId,
   characters,
   catalog,
+  keeper,
   active,
   onRead,
   back,
@@ -147,6 +151,7 @@ function WhisperThread({
   scenarioId: string;
   characters: Card[];
   catalog: Catalog | null;
+  keeper: boolean;
   active: boolean;
   onRead: () => void;
   back: () => void;
@@ -403,7 +408,7 @@ function WhisperThread({
                 {active &&
                   !m.retractedAt &&
                   m.kind === "text" &&
-                  (m.userId === user?.id || user?.role === "gm") && (
+                  (m.userId === user?.id || keeper) && (
                     <button
                       disabled={op.busy}
                       onClick={() => {
