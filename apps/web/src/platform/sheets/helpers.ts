@@ -535,6 +535,63 @@ export function resolveLateSaveResponse(
   return { sheet: saved, needsRefetch: false };
 }
 
+const inFlightSheetActions = new Map<string, { actionId: string; sessionGen: number }>();
+const sheetActionLockListeners = new Map<string, Set<() => void>>();
+
+function notifySheetActionLock(sheetId: string) {
+  const listeners = sheetActionLockListeners.get(sheetId);
+  if (!listeners) return;
+  for (const fn of Array.from(listeners)) fn();
+}
+
+/** Returns the action id currently in flight for `sheetId` in `sessionGen`, or `null`. */
+export function getInFlightSheetAction(sheetId: string, sessionGen: number): string | null {
+  const entry = inFlightSheetActions.get(sheetId);
+  if (!entry || entry.sessionGen !== sessionGen) return null;
+  return entry.actionId;
+}
+
+/**
+ * Acquires the per-sheet, per-session action lock atomically so unmounting/remounting
+ * `SheetRenderer` (e.g. switching table tabs or seated sheets) cannot issue duplicate
+ * non-idempotent sheet actions while a previous request is still in flight.
+ */
+export function tryBeginSheetAction(
+  sheetId: string,
+  actionId: string,
+  sessionGen: number,
+): boolean {
+  const existing = inFlightSheetActions.get(sheetId);
+  if (existing && existing.sessionGen === sessionGen) return false;
+  inFlightSheetActions.set(sheetId, { actionId, sessionGen });
+  notifySheetActionLock(sheetId);
+  return true;
+}
+
+/** Releases the per-sheet action lock only if still owned by `sessionGen`. */
+export function endSheetAction(sheetId: string, sessionGen: number): void {
+  const existing = inFlightSheetActions.get(sheetId);
+  if (!existing || existing.sessionGen !== sessionGen) return;
+  inFlightSheetActions.delete(sheetId);
+  notifySheetActionLock(sheetId);
+}
+
+/** Subscribes to lock state transitions for `sheetId`. */
+export function subscribeSheetActionLock(sheetId: string, listener: () => void): () => void {
+  let set = sheetActionLockListeners.get(sheetId);
+  if (!set) {
+    set = new Set();
+    sheetActionLockListeners.set(sheetId, set);
+  }
+  set.add(listener);
+  return () => {
+    const cur = sheetActionLockListeners.get(sheetId);
+    if (!cur) return;
+    cur.delete(listener);
+    if (cur.size === 0) sheetActionLockListeners.delete(sheetId);
+  };
+}
+
 /** Returns true iff `action` (and optional `rowId`) is currently permitted on `tableId` for `sheet`. */
 export function isSheetActionAvailable(
   sheet: Sheet,

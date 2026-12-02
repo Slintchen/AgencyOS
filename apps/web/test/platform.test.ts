@@ -32,6 +32,8 @@ import {
   buildActionParams,
   buildSheetPatch,
   defaultForField,
+  endSheetAction,
+  getInFlightSheetAction,
   isSheetActionAvailable,
   mergeAuthoritativeSheetRead,
   mergeSheetSaveResponse,
@@ -39,6 +41,8 @@ import {
   reconcileIncomingSheet,
   reconcileSavedSheetWithDraft,
   resolveLateSaveResponse,
+  subscribeSheetActionLock,
+  tryBeginSheetAction,
   validateFieldValue,
 } from "../src/platform/sheets/helpers.ts";
 import type {
@@ -870,4 +874,34 @@ test("page-level SheetAuthorityState & reconcileSavedSheetWithDraft: simultaneou
   assert.equal(afterTrimSyncRefetch.hasRemainingDraft, false);
   assert.equal(afterTrimSyncRefetch.draftName, "Renamed Elsewhere");
   assert.equal(afterTrimSyncRefetch.draftValues.concept, "Ranger");
+});
+
+test("session-scoped sheet action lock persists across remounts and isolates sessions", () => {
+  const events: (string | null)[] = [];
+  const unsub = subscribeSheetActionLock("sheet-lock-1", () => {
+    events.push(getInFlightSheetAction("sheet-lock-1", 10));
+  });
+  try {
+    assert.equal(getInFlightSheetAction("sheet-lock-1", 10), null);
+    assert.equal(tryBeginSheetAction("sheet-lock-1", "roll", 10), true);
+    assert.equal(getInFlightSheetAction("sheet-lock-1", 10), "roll");
+    // Second concurrent attempt (e.g. after remounting on tab switch) is rejected.
+    assert.equal(tryBeginSheetAction("sheet-lock-1", "roll", 10), false);
+    assert.equal(tryBeginSheetAction("sheet-lock-1", "use", 10), false);
+
+    // Different session generation is NOT blocked by stale session 10, and session 10's cleanup
+    // does not release session 11's lock.
+    assert.equal(getInFlightSheetAction("sheet-lock-1", 11), null);
+    assert.equal(tryBeginSheetAction("sheet-lock-1", "use", 11), true);
+    endSheetAction("sheet-lock-1", 10);
+    assert.equal(getInFlightSheetAction("sheet-lock-1", 11), "use");
+
+    endSheetAction("sheet-lock-1", 11);
+    assert.equal(getInFlightSheetAction("sheet-lock-1", 11), null);
+    assert.deepEqual(events, ["roll", null, null]);
+  } finally {
+    unsub();
+    endSheetAction("sheet-lock-1", 10);
+    endSheetAction("sheet-lock-1", 11);
+  }
 });

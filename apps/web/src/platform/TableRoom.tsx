@@ -1041,8 +1041,14 @@ export function TableRoom() {
                 </div>
               )}
 
-              {tab === "sheets" && supportsSheets && module?.sheets && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {supportsSheets && module?.sheets && (
+                <div
+                  style={{
+                    display: tab === "sheets" ? "flex" : "none",
+                    flexDirection: "column",
+                    gap: 12,
+                  }}
+                >
                   {table.status === "ended" ? (
                     <div className="p-empty">本桌已结束，不再关联桌上角色卡。</div>
                   ) : !tableSheets.length ? (

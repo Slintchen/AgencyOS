@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { AlertTriangle, Play, RotateCcw, Save, X } from "lucide-react";
 import { ApiError, isCurrentSession, sessionGeneration } from "../../api";
 import { SUPPORTED_SHEET_FORMAT } from "../../module-ui/registry";
@@ -10,13 +10,17 @@ import {
   buildActionParams,
   buildSheetPatch,
   defaultForField,
+  endSheetAction,
   formatValuePreview,
+  getInFlightSheetAction,
   isSheetActionAvailable,
   kindFields,
   pickLabel,
   reconcileIncomingSheet,
   reconcileSavedSheetWithDraft,
   resolveLateSaveResponse,
+  subscribeSheetActionLock,
+  tryBeginSheetAction,
   type SheetRefreshOutcome,
 } from "./helpers";
 import { SheetFieldControl } from "./SheetFieldControl";
@@ -75,6 +79,9 @@ export function SheetRenderer({
   draftRef.current = { name: draftName, values: draftValues };
   const savingRef = useRef(false);
   const runningActionRef = useRef(false);
+  const pendingActionRef = useRef(false);
+  const modalRef = useRef<HTMLElement | null>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   // Tracks ONLY explicit user edits from form `onChange` handlers (never programmatic syncs),
   // so whitespace trimming or confirmation refetches never misclassify synced text as new drafts.
   const userEditRef = useRef<{
@@ -109,8 +116,57 @@ export function SheetRenderer({
     params: Record<string, unknown>;
     errors: Record<string, string>;
   } | null>(null);
-  const [runningAction, setRunningAction] = useState<string | null>(null);
+  pendingActionRef.current = !!pendingAction;
+  const [runningAction, setRunningAction] = useState<string | null>(() =>
+    getInFlightSheetAction(sheet.id, sessionGeneration()),
+  );
+  runningActionRef.current = !!runningAction;
   const [lastResult, setLastResult] = useState<SheetActionResult | null>(null);
+
+  // Sync action execution lock from the session-scoped registry so switching tabs, switching
+  // seated sheets, or navigating away & back never clears an in-flight action lock.
+  useEffect(() => {
+    const sheetId = baseSheet.id;
+    const syncLock = () => {
+      const active = getInFlightSheetAction(sheetId, sessionGeneration());
+      runningActionRef.current = !!active;
+      setRunningAction(active);
+    };
+    syncLock();
+    return subscribeSheetActionLock(sheetId, syncLock);
+  }, [baseSheet.id]);
+
+  // Trap keyboard focus inside the action-parameter modal while it is open and restore on close.
+  const hasPendingAction = !!pendingAction;
+  useEffect(() => {
+    if (!hasPendingAction) return;
+    previouslyFocusedRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const modal = modalRef.current;
+    const focusFirst = () => {
+      if (!modal) return;
+      const first = modal.querySelector<HTMLElement>(
+        'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      (first ?? modal).focus();
+    };
+    focusFirst();
+    const onFocusIn = (ev: FocusEvent) => {
+      if (!modal || !ev.target) return;
+      if (!modal.contains(ev.target as Node)) {
+        focusFirst();
+      }
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      const prev = previouslyFocusedRef.current;
+      previouslyFocusedRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    };
+  }, [hasPendingAction]);
 
   const kind = useMemo(
     () => template.kinds.find((k) => k.id === baseSheet.kind) ?? null,
@@ -158,11 +214,9 @@ export function SheetRenderer({
       setConflictSheet(null);
       if (currentBase.id !== decision.base.id) {
         savingRef.current = false;
-        runningActionRef.current = false;
         userEditRef.current.nameSeq = 0;
         userEditRef.current.fieldSeq.clear();
         setSaving(false);
-        setRunningAction(null);
         setStatusMsg(null);
         setLastResult(null);
         setPendingAction(null);
@@ -246,6 +300,7 @@ export function SheetRenderer({
   }
 
   const busy = saving || !!runningAction;
+  const fieldsLocked = busy || !!pendingAction;
   const editableSet = new Set(baseSheet.editable);
   const activeTableEntry = baseSheet.tables.find((t) => t.id === activeTableId) ?? null;
   const allowedActionIds = new Set(activeTableEntry?.actions ?? []);
@@ -300,8 +355,12 @@ export function SheetRenderer({
     return { accepted: true, sheet: local.sheet, needsRefetch: local.needsRefetch };
   }
 
-  function isLocked() {
+  function isRequestBusy() {
     return savingRef.current || runningActionRef.current;
+  }
+
+  function isFieldEditLocked() {
+    return savingRef.current || runningActionRef.current || pendingActionRef.current;
   }
 
   function collectUserEditsSince(sinceSeq: number) {
@@ -365,7 +424,7 @@ export function SheetRenderer({
   }
 
   async function submitSave(overrideVersion?: number) {
-    if (isLocked() || busy || !kind) return;
+    if (isRequestBusy() || busy || !kind) return;
     const targetSheet = baseSheet;
     const built = buildSheetPatch(targetSheet, kind, draftName, draftValues, template.language);
     if (Object.keys(built.errors).length > 0) {
@@ -502,7 +561,7 @@ export function SheetRenderer({
   }
 
   function handleDiscard() {
-    if (isLocked() || busy) return;
+    if (isRequestBusy() || busy) return;
     if (conflictSheet) {
       const committed = commitToHost(conflictSheet, { source: "adopt" });
       if (!committed.accepted) return;
@@ -514,7 +573,7 @@ export function SheetRenderer({
   }
 
   function requestRunAction(action: SheetAction, rowId?: string) {
-    if (isLocked() || busy) return;
+    if (isRequestBusy() || busy) return;
     if (!activeTableId) {
       setStatusMsg({ kind: "warn", text: "请先选择一张正在进行的桌，再执行动作。" });
       return;
@@ -553,9 +612,25 @@ export function SheetRenderer({
     rowId: string | undefined,
     params: Record<string, unknown> | undefined,
   ) {
-    if (!targetTableId || isLocked() || busy) return;
-    const targetSheetId = baseSheet.id;
+    if (!targetTableId || isRequestBusy() || busy || !kind) return;
+    const currentPatch = buildSheetPatch(
+      baseSheetRef.current,
+      kind,
+      draftRef.current.name,
+      draftRef.current.values,
+      template.language,
+    );
+    if (currentPatch.dirty) {
+      setPendingAction(null);
+      setStatusMsg({
+        kind: "warn",
+        text: "你有未保存的角色卡修改。请先“保存修改”或“放弃草稿”，再执行动作。",
+      });
+      return;
+    }
+    const targetSheetId = baseSheetRef.current.id;
     const gen = sessionGeneration();
+    if (!tryBeginSheetAction(targetSheetId, action.id, gen)) return;
     const actionStartEditSeq = userEditRef.current.counter;
     runningActionRef.current = true;
     setRunningAction(action.id);
@@ -567,10 +642,14 @@ export function SheetRenderer({
         item: rowId,
         params,
       });
-      if (!isStillActive(gen, targetSheetId)) return;
-      setPendingAction(null);
-      setLastResult(result);
+      if (!isCurrentSession(gen)) return;
+      // Forward result & refresh to host even if the renderer temporarily unmounted (e.g. tab switch);
+      // host callbacks enforce their own table/history/sheet guards.
       onActionResult?.(result);
+      if (isStillActive(gen, targetSheetId)) {
+        setPendingAction(null);
+        setLastResult(result);
+      }
       const refreshStartSeq = lifecycleRef.current.snapshotSeq;
       const refreshed = await fetchOrderedLatest(targetSheetId);
       if (refreshed.status === "ok" && isStillActive(gen, targetSheetId)) {
@@ -585,7 +664,7 @@ export function SheetRenderer({
         if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
       }
     } catch (err) {
-      if (!isStillActive(gen, targetSheetId)) return;
+      if (!isCurrentSession(gen)) return;
       const uncertain = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
       if (uncertain) {
         // Uncertain outcome: never auto-retry; refetch sheet and notify table room to refresh chat/rolls.
@@ -603,22 +682,39 @@ export function SheetRenderer({
           if (!onRefreshSheet) commitToHost(nextSheet, { source: "adopt" });
         }
         onUncertainAction?.();
-        setStatusMsg({
-          kind: "warn",
-          text: `${(err as Error).message} 动作结果待核对：已重新拉取卡面与记录，请核对后再决定是否操作（系统不会自动重试）。`,
-        });
-      } else {
+        if (isStillActive(gen, targetSheetId)) {
+          setStatusMsg({
+            kind: "warn",
+            text: `${(err as Error).message} 动作结果待核对：已重新拉取卡面与记录，请核对后再决定是否操作（系统不会自动重试）。`,
+          });
+        }
+      } else if (isStillActive(gen, targetSheetId)) {
         setStatusMsg({ kind: "error", text: (err as Error).message });
       }
     } finally {
-      runningActionRef.current = false;
-      if (isStillActive(gen, targetSheetId)) setRunningAction(null);
+      endSheetAction(targetSheetId, gen);
     }
   }
 
   function handleParamSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!pendingAction) return;
+    if (!pendingAction || isRequestBusy() || busy || !kind) return;
+    if (
+      buildSheetPatch(
+        baseSheetRef.current,
+        kind,
+        draftRef.current.name,
+        draftRef.current.values,
+        template.language,
+      ).dirty
+    ) {
+      setPendingAction(null);
+      setStatusMsg({
+        kind: "warn",
+        text: "你有未保存的角色卡修改。请先“保存修改”或“放弃草稿”，再执行动作。",
+      });
+      return;
+    }
     if (
       !isSheetActionAvailable(
         baseSheetRef.current,
@@ -647,264 +743,313 @@ export function SheetRenderer({
     void executeAction(pendingAction.action, pendingAction.tableId, pendingAction.rowId, params);
   }
 
+  function handleModalKeyDown(e: KeyboardEvent<HTMLElement>) {
+    if (e.key === "Escape" && !runningAction) {
+      e.preventDefault();
+      setPendingAction(null);
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const modal = modalRef.current;
+    if (!modal) return;
+    const focusables = Array.from(
+      modal.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    if (!focusables.length) {
+      e.preventDefault();
+      modal.focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || !modal.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !modal.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
   const allFieldsById = new Map(kindFields(kind).map((f) => [f.id, f]));
 
   return (
     <div>
-      {/* Header: sheet name & access */}
-      <section className="p-card" style={{ marginBottom: 16 }}>
-        <div className="p-card-head">
-          <div style={{ flex: 1, minWidth: 220 }}>
-            {baseSheet.access.owner ? (
-              <div className="p-field" style={{ marginBottom: 0 }}>
-                <label htmlFor={`sheet-name-${baseSheet.id}`}>角色卡名称</label>
-                <input
-                  id={`sheet-name-${baseSheet.id}`}
-                  className="p-input"
-                  value={draftName}
-                  maxLength={80}
-                  disabled={busy}
-                  onChange={(e) => {
-                    if (isLocked()) return;
-                    userEditRef.current.nameSeq = ++userEditRef.current.counter;
-                    setDraftName(e.target.value);
-                  }}
-                />
-                {fieldErrors.__name && <span className="p-field-error">{fieldErrors.__name}</span>}
-              </div>
-            ) : (
-              <div>
-                <h2 style={{ margin: 0 }}>{baseSheet.name}</h2>
-              </div>
-            )}
-          </div>
-          <div className="p-chips">
-            <span className="p-badge">{pickLabel(kind.label, template.language) || kind.id}</span>
-            <span className="p-badge">v{baseSheet.version}</span>
-            <span className="p-chip">卡主：{baseSheet.owner.displayName}</span>
-            {baseSheet.access.owner && <span className="p-badge ok">本人</span>}
-            {baseSheet.access.host && <span className="p-badge accent">本桌主持</span>}
-            {baseSheet.access.secrets && !baseSheet.access.host && !baseSheet.access.owner && (
-              <span className="p-badge">旁观（可见秘密）</span>
-            )}
-          </div>
-        </div>
-
-        {/* Table binding & top-level actions */}
-        {!fixedTableId && baseSheet.tables.length > 0 && (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <label
-              htmlFor={`sheet-table-${baseSheet.id}`}
-              style={{ fontSize: 13, fontWeight: 600 }}
-            >
-              动作所属桌：
-            </label>
-            <select
-              id={`sheet-table-${baseSheet.id}`}
-              className="p-select"
-              style={{ width: "auto", minWidth: 200 }}
-              value={selectedTableId}
-              disabled={busy}
-              onChange={(e) => setSelectedTableId(e.target.value)}
-            >
-              {baseSheet.tables.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}（{t.status === "active" ? "进行中" : "招募中"}）
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {topActions.length > 0 && (
-          <div className="p-actions">
-            {topActions.map((act) => (
-              <button
-                key={act.id}
-                type="button"
-                className="p-btn primary small"
-                disabled={!!runningAction || saving}
-                title={pickLabel(act.hint, template.language)}
-                onClick={() => requestRunAction(act)}
-              >
-                <Play size={13} />
-                {runningAction === act.id
-                  ? "执行中…"
-                  : pickLabel(act.label, template.language) || act.id}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {(baseSheet.access.owner || baseSheet.editable.length > 0) && (
-          <div className="p-actions" style={{ justifyContent: "flex-end" }}>
-            {patchInfo.dirty && (
-              <button type="button" className="p-btn small" disabled={busy} onClick={handleDiscard}>
-                <RotateCcw size={14} />
-                放弃草稿
-              </button>
-            )}
-            <button
-              type="button"
-              className="p-btn primary small"
-              disabled={busy || !patchInfo.dirty}
-              onClick={() => void submitSave()}
-            >
-              <Save size={14} />
-              {saving ? "保存中…" : "保存修改"}
-            </button>
-          </div>
-        )}
-      </section>
-
-      {statusMsg && <div className={`p-alert ${statusMsg.kind}`}>{statusMsg.text}</div>}
-
-      {/* Version conflict resolution panel */}
-      {conflictSheet && (
-        <section className="p-card" style={{ borderColor: "var(--p-warn-line)", marginBottom: 16 }}>
-          <div className="p-card-head">
-            <h3>
-              <AlertTriangle size={16} style={{ verticalAlign: "middle", marginRight: 6 }} />
-              版本冲突（你的基准 v{baseSheet.version} vs 服务端最新 v{conflictSheet.version}）
-            </h3>
-          </div>
-          <div style={{ fontSize: 13 }}>
-            {patchInfo.dirtyFields.map((fid) => {
-              const label =
-                fid === "__name"
-                  ? "角色卡名称"
-                  : pickLabel(allFieldsById.get(fid)?.label, template.language) || fid;
-              const localVal = fid === "__name" ? draftName : draftValues[fid];
-              const serverVal = fid === "__name" ? conflictSheet.name : conflictSheet.values[fid];
-              return (
-                <div
-                  key={fid}
-                  style={{
-                    padding: "6px 0",
-                    borderBottom: "1px solid var(--p-line)",
-                    display: "grid",
-                    gridTemplateColumns: "140px 1fr 1fr",
-                    gap: 10,
-                  }}
-                >
-                  <b>{label}</b>
-                  <span>本地草稿：{formatValuePreview(localVal)}</span>
-                  <span>服务端最新：{formatValuePreview(serverVal)}</span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="p-actions" style={{ justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              className="p-btn small"
-              disabled={busy}
-              onClick={() => {
-                if (isLocked() || busy) return;
-                const committed = commitToHost(conflictSheet, { source: "adopt" });
-                if (!committed.accepted) return;
-                adoptServerSheet(committed.sheet, { kind: "ok", text: "已采用服务端最新版本。" });
-              }}
-            >
-              采用服务端最新版
-            </button>
-            <button
-              type="button"
-              className="p-btn primary small"
-              disabled={busy}
-              onClick={() => void submitSave(conflictSheet.version)}
-            >
-              基于 v{conflictSheet.version} 覆盖保存本地草稿
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* Last action result feedback */}
-      {lastResult && (lastResult.rolls.length > 0 || lastResult.messages.length > 0) && (
+      <div inert={!!pendingAction} aria-hidden={!!pendingAction || undefined}>
+        {/* Header: sheet name & access */}
         <section className="p-card" style={{ marginBottom: 16 }}>
           <div className="p-card-head">
-            <h3>本次动作结果</h3>
-            <button type="button" className="p-btn ghost small" onClick={() => setLastResult(null)}>
-              收起
-            </button>
-          </div>
-          {lastResult.rolls.map((r) => (
-            <DiceRollCard key={r.id} roll={r} />
-          ))}
-          {lastResult.messages.map((m) => (
-            <div key={m.id} className="p-msg system">
-              <div className="p-msg-body">{m.text}</div>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {/* Groups and visible fields (fields absent from `sheet.values` are strictly hidden) */}
-      {kind.groups.map((group) => {
-        const visibleFields = group.fields.filter((f) => Object.hasOwn(baseSheet.values, f.id));
-        const groupActions = allowedActions.filter((a) => a.group === group.id && !a.list);
-        if (!visibleFields.length && !groupActions.length) return null;
-        const groupLabel = pickLabel(group.label, template.language) || group.id;
-        const groupHint = pickLabel(group.hint, template.language);
-
-        return (
-          <section key={group.id} className="p-sheet-group">
-            <div className="p-sheet-group-head">
-              <div>
-                <h3>{groupLabel}</h3>
-                {groupHint && <small style={{ color: "var(--p-subtle)" }}>{groupHint}</small>}
-              </div>
-              {groupActions.length > 0 && (
-                <div className="p-actions">
-                  {groupActions.map((act) => (
-                    <button
-                      key={act.id}
-                      type="button"
-                      className="p-btn primary small"
-                      disabled={!!runningAction || saving}
-                      title={pickLabel(act.hint, template.language)}
-                      onClick={() => requestRunAction(act)}
-                    >
-                      <Play size={13} />
-                      {runningAction === act.id
-                        ? "执行中…"
-                        : pickLabel(act.label, template.language) || act.id}
-                    </button>
-                  ))}
+            <div style={{ flex: 1, minWidth: 220 }}>
+              {baseSheet.access.owner ? (
+                <div className="p-field" style={{ marginBottom: 0 }}>
+                  <label htmlFor={`sheet-name-${baseSheet.id}`}>角色卡名称</label>
+                  <input
+                    id={`sheet-name-${baseSheet.id}`}
+                    className="p-input"
+                    value={draftName}
+                    maxLength={80}
+                    disabled={fieldsLocked}
+                    onChange={(e) => {
+                      if (isFieldEditLocked()) return;
+                      userEditRef.current.nameSeq = ++userEditRef.current.counter;
+                      setDraftName(e.target.value);
+                    }}
+                  />
+                  {fieldErrors.__name && (
+                    <span className="p-field-error">{fieldErrors.__name}</span>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <h2 style={{ margin: 0 }}>{baseSheet.name}</h2>
                 </div>
               )}
             </div>
-            <div className="p-sheet-fields">
-              {visibleFields.map((field) => {
-                const listRowActions =
-                  field.type === "list"
-                    ? allowedActions.filter((a) => a.list === field.id)
-                    : undefined;
+            <div className="p-chips">
+              <span className="p-badge">{pickLabel(kind.label, template.language) || kind.id}</span>
+              <span className="p-badge">v{baseSheet.version}</span>
+              <span className="p-chip">卡主：{baseSheet.owner.displayName}</span>
+              {baseSheet.access.owner && <span className="p-badge ok">本人</span>}
+              {baseSheet.access.host && <span className="p-badge accent">本桌主持</span>}
+              {baseSheet.access.secrets && !baseSheet.access.host && !baseSheet.access.owner && (
+                <span className="p-badge">旁观（可见秘密）</span>
+              )}
+            </div>
+          </div>
+
+          {/* Table binding & top-level actions */}
+          {!fixedTableId && baseSheet.tables.length > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <label
+                htmlFor={`sheet-table-${baseSheet.id}`}
+                style={{ fontSize: 13, fontWeight: 600 }}
+              >
+                动作所属桌：
+              </label>
+              <select
+                id={`sheet-table-${baseSheet.id}`}
+                className="p-select"
+                style={{ width: "auto", minWidth: 200 }}
+                value={selectedTableId}
+                disabled={fieldsLocked}
+                onChange={(e) => setSelectedTableId(e.target.value)}
+              >
+                {baseSheet.tables.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title}（{t.status === "active" ? "进行中" : "招募中"}）
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {topActions.length > 0 && (
+            <div className="p-actions">
+              {topActions.map((act) => (
+                <button
+                  key={act.id}
+                  type="button"
+                  className="p-btn primary small"
+                  disabled={fieldsLocked}
+                  title={pickLabel(act.hint, template.language)}
+                  onClick={() => requestRunAction(act)}
+                >
+                  <Play size={13} />
+                  {runningAction === act.id
+                    ? "执行中…"
+                    : pickLabel(act.label, template.language) || act.id}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {(baseSheet.access.owner || baseSheet.editable.length > 0) && (
+            <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+              {patchInfo.dirty && (
+                <button
+                  type="button"
+                  className="p-btn small"
+                  disabled={fieldsLocked}
+                  onClick={handleDiscard}
+                >
+                  <RotateCcw size={14} />
+                  放弃草稿
+                </button>
+              )}
+              <button
+                type="button"
+                className="p-btn primary small"
+                disabled={fieldsLocked || !patchInfo.dirty}
+                onClick={() => void submitSave()}
+              >
+                <Save size={14} />
+                {saving ? "保存中…" : "保存修改"}
+              </button>
+            </div>
+          )}
+        </section>
+
+        {statusMsg && <div className={`p-alert ${statusMsg.kind}`}>{statusMsg.text}</div>}
+
+        {/* Version conflict resolution panel */}
+        {conflictSheet && (
+          <section
+            className="p-card"
+            style={{ borderColor: "var(--p-warn-line)", marginBottom: 16 }}
+          >
+            <div className="p-card-head">
+              <h3>
+                <AlertTriangle size={16} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                版本冲突（你的基准 v{baseSheet.version} vs 服务端最新 v{conflictSheet.version}）
+              </h3>
+            </div>
+            <div style={{ fontSize: 13 }}>
+              {patchInfo.dirtyFields.map((fid) => {
+                const label =
+                  fid === "__name"
+                    ? "角色卡名称"
+                    : pickLabel(allFieldsById.get(fid)?.label, template.language) || fid;
+                const localVal = fid === "__name" ? draftName : draftValues[fid];
+                const serverVal = fid === "__name" ? conflictSheet.name : conflictSheet.values[fid];
                 return (
-                  <SheetFieldControl
-                    key={field.id}
-                    field={field}
-                    value={draftValues[field.id]}
-                    editable={editableSet.has(field.id)}
-                    disabled={busy}
-                    templateLanguage={template.language}
-                    error={fieldErrors[field.id]}
-                    onChange={(next) => {
-                      if (isLocked()) return;
-                      userEditRef.current.fieldSeq.set(field.id, ++userEditRef.current.counter);
-                      setDraftValues((prev) => ({ ...prev, [field.id]: next }));
+                  <div
+                    key={fid}
+                    style={{
+                      padding: "6px 0",
+                      borderBottom: "1px solid var(--p-line)",
+                      display: "grid",
+                      gridTemplateColumns: "140px 1fr 1fr",
+                      gap: 10,
                     }}
-                    rowActions={listRowActions}
-                    runningAction={runningAction}
-                    onRunRowAction={(act, rowId) => requestRunAction(act, rowId)}
-                  />
+                  >
+                    <b>{label}</b>
+                    <span>本地草稿：{formatValuePreview(localVal)}</span>
+                    <span>服务端最新：{formatValuePreview(serverVal)}</span>
+                  </div>
                 );
               })}
             </div>
+            <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="p-btn small"
+                disabled={fieldsLocked}
+                onClick={() => {
+                  if (isRequestBusy() || busy) return;
+                  const committed = commitToHost(conflictSheet, { source: "adopt" });
+                  if (!committed.accepted) return;
+                  adoptServerSheet(committed.sheet, { kind: "ok", text: "已采用服务端最新版本。" });
+                }}
+              >
+                采用服务端最新版
+              </button>
+              <button
+                type="button"
+                className="p-btn primary small"
+                disabled={fieldsLocked}
+                onClick={() => void submitSave(conflictSheet.version)}
+              >
+                基于 v{conflictSheet.version} 覆盖保存本地草稿
+              </button>
+            </div>
           </section>
-        );
-      })}
+        )}
+
+        {/* Last action result feedback */}
+        {lastResult && (lastResult.rolls.length > 0 || lastResult.messages.length > 0) && (
+          <section className="p-card" style={{ marginBottom: 16 }}>
+            <div className="p-card-head">
+              <h3>本次动作结果</h3>
+              <button
+                type="button"
+                className="p-btn ghost small"
+                onClick={() => setLastResult(null)}
+              >
+                收起
+              </button>
+            </div>
+            {lastResult.rolls.map((r) => (
+              <DiceRollCard key={r.id} roll={r} />
+            ))}
+            {lastResult.messages.map((m) => (
+              <div key={m.id} className="p-msg system">
+                <div className="p-msg-body">{m.text}</div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Groups and visible fields (fields absent from `sheet.values` are strictly hidden) */}
+        {kind.groups.map((group) => {
+          const visibleFields = group.fields.filter((f) => Object.hasOwn(baseSheet.values, f.id));
+          const groupActions = allowedActions.filter((a) => a.group === group.id && !a.list);
+          if (!visibleFields.length && !groupActions.length) return null;
+          const groupLabel = pickLabel(group.label, template.language) || group.id;
+          const groupHint = pickLabel(group.hint, template.language);
+
+          return (
+            <section key={group.id} className="p-sheet-group">
+              <div className="p-sheet-group-head">
+                <div>
+                  <h3>{groupLabel}</h3>
+                  {groupHint && <small style={{ color: "var(--p-subtle)" }}>{groupHint}</small>}
+                </div>
+                {groupActions.length > 0 && (
+                  <div className="p-actions">
+                    {groupActions.map((act) => (
+                      <button
+                        key={act.id}
+                        type="button"
+                        className="p-btn primary small"
+                        disabled={fieldsLocked}
+                        title={pickLabel(act.hint, template.language)}
+                        onClick={() => requestRunAction(act)}
+                      >
+                        <Play size={13} />
+                        {runningAction === act.id
+                          ? "执行中…"
+                          : pickLabel(act.label, template.language) || act.id}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="p-sheet-fields">
+                {visibleFields.map((field) => {
+                  const listRowActions =
+                    field.type === "list"
+                      ? allowedActions.filter((a) => a.list === field.id)
+                      : undefined;
+                  return (
+                    <SheetFieldControl
+                      key={field.id}
+                      field={field}
+                      value={draftValues[field.id]}
+                      editable={editableSet.has(field.id)}
+                      disabled={fieldsLocked}
+                      templateLanguage={template.language}
+                      error={fieldErrors[field.id]}
+                      onChange={(next) => {
+                        if (isFieldEditLocked()) return;
+                        userEditRef.current.fieldSeq.set(field.id, ++userEditRef.current.counter);
+                        setDraftValues((prev) => ({ ...prev, [field.id]: next }));
+                      }}
+                      rowActions={listRowActions}
+                      runningAction={runningAction}
+                      onRunRowAction={(act, rowId) => requestRunAction(act, rowId)}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
 
       {/* Action parameter modal */}
       {pendingAction && (
@@ -915,10 +1060,13 @@ export function SheetRenderer({
           }}
         >
           <section
+            ref={modalRef}
+            tabIndex={-1}
             className="platform-modal"
             role="dialog"
             aria-modal="true"
             aria-label={pickLabel(pendingAction.action.label, template.language)}
+            onKeyDown={handleModalKeyDown}
           >
             <div className="platform-modal-head">
               <h2>{pickLabel(pendingAction.action.label, template.language)}</h2>
