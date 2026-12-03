@@ -3,7 +3,7 @@
 // per-table custom sheet layouts, per-table default die, and Dice! slash commands.
 import { randomInt, randomUUID } from "node:crypto";
 import { ApiError, defineModule, isPlatformGm } from "@agencyos/module-sdk";
-import type { GenericTable, ModuleChat, ModuleSheets } from "@agencyos/module-sdk";
+import type { DiceRollDoc, GenericTable, ModuleChat, ModuleSheets } from "@agencyos/module-sdk";
 
 type DiceChat = { chat: ModuleChat; sheets: ModuleSheets };
 
@@ -962,7 +962,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
         return clampDefaultDie(doc?.defaultDie, 100);
       }
 
-      function makeSyntheticRoll(opts: {
+      async function recordConstantRoll(opts: {
         tableId: string;
         actorId: string;
         expression: string;
@@ -970,28 +970,69 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
         total: number;
         purpose: string;
         visibility: "table" | "hosts" | "private";
-      }): SyntheticRollResult {
-        return {
-          id: randomUUID(),
+      }): Promise<SyntheticRollResult> {
+        // Parse explicit D1 terms so persisted terms/modifier match total accurately.
+        const compact = opts.expression.replace(/\s+/g, "").toLowerCase();
+        const terms: DiceRollDoc["terms"] = [];
+        let diceSum = 0;
+        const termRe = /([+-]?)(\d*)d1(?![0-9])(?:(kh|kl)(\d+))?/g;
+        let m: RegExpExecArray | null;
+        while ((m = termRe.exec(compact)) !== null) {
+          const sign: 1 | -1 = m[1] === "-" ? -1 : 1;
+          const count = Math.max(1, Math.min(100, m[2] ? Number(m[2]) : 1));
+          const keepMode = m[3] === "kh" ? "highest" : m[3] === "kl" ? "lowest" : null;
+          const keepCount = keepMode ? Math.max(1, Math.min(count, Number(m[4]))) : count;
+          const faces = Array.from({ length: count }, () => 1);
+          const kept = Array.from({ length: count }, (_, idx) => idx < keepCount);
+          terms.push({
+            sign,
+            count,
+            sides: 1,
+            keep: keepMode ? { mode: keepMode, count: keepCount } : null,
+            faces,
+            kept,
+          });
+          diceSum += sign * keepCount;
+        }
+        const modifier = terms.length ? opts.total - diceSum : opts.total;
+        if (!terms.length) {
+          terms.push({
+            sign: 1,
+            count: 1,
+            sides: Math.max(1, opts.sides),
+            keep: null,
+            faces: [opts.total],
+            kept: [true],
+          });
+        }
+        const doc: DiceRollDoc = {
+          _id: randomUUID(),
+          kind: "roll",
           module: "dice-chat",
           tableId: opts.tableId,
           actorId: opts.actorId,
           expression: opts.expression,
-          terms: [
-            {
-              sign: 1,
-              count: 1,
-              sides: opts.sides,
-              keep: null,
-              faces: [opts.total],
-              kept: [true],
-            },
-          ],
-          modifier: 0,
+          terms,
+          modifier:
+            terms.length === 1 && terms[0].faces[0] === opts.total && diceSum === 0 ? 0 : modifier,
           total: opts.total,
-          purpose: opts.purpose,
+          purpose: opts.purpose.slice(0, 500),
           visibility: opts.visibility,
-          createdAt: new Date().toISOString(),
+          createdAt: new Date(),
+        };
+        await dice.record([doc]);
+        return {
+          id: doc._id,
+          module: doc.module,
+          tableId: doc.tableId ?? opts.tableId,
+          actorId: doc.actorId,
+          expression: doc.expression,
+          terms: doc.terms,
+          modifier: doc.modifier,
+          total: doc.total,
+          purpose: doc.purpose,
+          visibility: doc.visibility,
+          createdAt: doc.createdAt.toISOString(),
           adjustments: [],
         };
       }
@@ -1018,7 +1059,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
         if (defaultDie === 1) {
           const outcome = judgeCheck(1, spec.target, 1);
           const line = `${actorName} 进行「${spec.label}」判定${reasonTail}：D1 = 1 / ${spec.target} 【${outcome.tier}】`;
-          const roll = makeSyntheticRoll({
+          const roll = await recordConstantRoll({
             tableId,
             actorId,
             expression: "1d1",
@@ -1050,39 +1091,27 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           const bpTag = bp.kind === "b" ? `奖励骰×${bp.count}` : `惩罚骰×${bp.count}`;
           const adjPurpose = `${bpTag}，候选 [${calc.candidates.join(" / ")}]`;
           draft.purpose = `${actorName} 进行「${spec.label}」判定${reasonTail}（${adjPurpose} → 最终 ${calc.finalRoll} / ${spec.target}）`;
-          await dice.record(batch.drafts);
           const adjFaces = [{ term: 0, index: 0, from: draft.total, to: calc.finalRoll }];
           const adjResult = { from: draft.total, to: calc.finalRoll };
-          await dice.adjust({
-            rollId: draft._id,
-            actorId,
-            key: `bp:${draft._id}`,
-            purpose: adjPurpose,
-            faces: adjFaces,
-            result: adjResult,
-          });
+          // Persist both roll and adjustment before announcing to Socket.IO so all clients see the
+          // adjusted final roll immediately and receive the exact persisted adjustment id.
+          const [persisted] = await dice.recordWithAdjustments(batch.drafts, [
+            {
+              rollId: draft._id,
+              actorId,
+              key: `bp:${draft._id}`,
+              purpose: adjPurpose,
+              faces: adjFaces,
+              result: adjResult,
+            },
+          ]);
           const rollWithAdj = {
-            id: draft._id,
-            module: draft.module,
-            tableId: draft.tableId,
-            actorId: draft.actorId,
-            expression: draft.expression,
-            terms: draft.terms,
-            modifier: draft.modifier,
-            total: draft.total,
-            purpose: draft.purpose,
-            visibility: draft.visibility,
-            createdAt: draft.createdAt.toISOString(),
-            adjustments: [
-              {
-                id: `bp:${draft._id}`,
-                actorId,
-                purpose: adjPurpose,
-                faces: adjFaces,
-                result: adjResult,
-                createdAt: new Date().toISOString(),
-              },
-            ],
+            ...persisted,
+            createdAt: persisted.createdAt.toISOString(),
+            adjustments: persisted.adjustments.map((a) => ({
+              ...a,
+              createdAt: a.createdAt.toISOString(),
+            })),
           };
           const line = `${actorName} 进行「${spec.label}」判定${reasonTail}（${adjPurpose}）：D100 = ${calc.finalRoll} / ${spec.target} 【${outcome.tier}】`;
           return {
@@ -1580,18 +1609,24 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           const vis = body.visibility === "hosts" || secretRef ? "hosts" : "table";
           if (normalized.constantTotal !== null) {
             const line = `${actorName} 触发「${label}」（${normalized.displayExpr}）：总计 ${normalized.constantTotal}`;
-            if (vis === "table") await chat.system(tableId, `🎲 ${line}`);
-            return {
-              data: makeSyntheticRoll({
+            const roll = await recordConstantRoll({
+              tableId,
+              actorId: req.user.id,
+              expression: normalized.displayExpr,
+              sides: 1,
+              total: normalized.constantTotal,
+              purpose: line,
+              visibility: vis,
+            });
+            if (vis === "table") {
+              await chat.system(tableId, `🎲 ${line}`);
+            } else {
+              await chat.system(
                 tableId,
-                actorId: req.user.id,
-                expression: normalized.displayExpr,
-                sides: 1,
-                total: normalized.constantTotal,
-                purpose: line,
-                visibility: vis,
-              }),
-            };
+                `🎲 ${actorName} 触发了暗骰${isSecretVisibility(widget.see) ? "" : `「${label}」`}。`,
+              );
+            }
+            return { data: roll };
           }
 
           const roll = await rollAndRecord({
@@ -1698,6 +1733,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             return {
               data: {
                 defaultDie: n,
+                defaultDieChanged: true,
                 reply: `已将本桌默认骰面更新为 D${n}。`,
               },
             };
@@ -1743,12 +1779,13 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               };
             }
 
-            // Parse tokens like `力量:65`, `hp-3`, `san+1d6`, `str=70`
+            // Parse tokens like `力量:65`, `hp-3`, `san+1d6`, `str=70`, `str:str+10`, `dex:str+5`
             const tokens = args.split(/\s+/);
             type StOp = {
+              token: string;
               widget: CustomWidget;
               opKind: "set" | "add" | "sub";
-              rhsVal: number;
+              exprAfterDice: string;
               targetVis: FieldVisibility;
               inputVis: FieldVisibility;
             };
@@ -1778,11 +1815,11 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               }
               const rhsRaw = (setPair?.[2] ?? deltaPair?.[3] ?? "").trim();
               const rhsRefs = new Set<string>();
-              let rhsVal = evalArithmetic(rhsRaw, attrMap, rhsRefs);
-              let normForRoll: ReturnType<typeof normalizeDiceExpr> | null = null;
-              if (rhsVal === null && /d/i.test(rhsRaw)) {
-                normForRoll = normalizeDiceExpr(rhsRaw, defaultDie, attrMap);
-                for (const rk of normForRoll.referencedKeys) rhsRefs.add(rk);
+              const initialArith = evalArithmetic(rhsRaw, attrMap, rhsRefs);
+              let normForCheck: ReturnType<typeof normalizeDiceExpr> | null = null;
+              if (initialArith === null && /d/i.test(rhsRaw)) {
+                normForCheck = normalizeDiceExpr(rhsRaw, defaultDie, attrMap);
+                for (const rk of normForCheck.referencedKeys) rhsRefs.add(rk);
               }
               const targetVis: FieldVisibility = widget.see ?? "all";
               const inputVis: FieldVisibility = strictestFieldVisibility(rhsRefs, visibleWidgets);
@@ -1793,31 +1830,74 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                   `不能将私密或仅主持可见字段的派生结果写入更公开的属性「${widget.label || widget.key}」。`,
                 );
               }
-              if (normForRoll) {
+
+              let exprAfterDice = rhsRaw;
+              if (initialArith === null) {
+                if (!normForCheck) {
+                  throw new ApiError(400, "INVALID_ST", `无法解析属性数值「${token}」。`);
+                }
                 const rollVis: "table" | "hosts" =
                   isSecretVisibility(targetVis) || isSecretVisibility(inputVis) ? "hosts" : "table";
-                if (normForRoll.constantTotal !== null) {
-                  rhsVal = normForRoll.constantTotal;
+                // Replace standalone dice terms once with their rolled values while keeping
+                // attribute references intact so CAS retries re-evaluate formulas on fresh state.
+                const diceTermRe =
+                  /(?<![a-zA-Z0-9_\u4e00-\u9fa5}])(\d*d\d+(?:(?:kh|kl|k|q)\d+)?|\d*d(?![a-zA-Z0-9_\u4e00-\u9fa5]))/gi;
+                const matches = Array.from(rhsRaw.matchAll(diceTermRe));
+                if (matches.length > 0) {
+                  let rebuilt = "";
+                  let lastIdx = 0;
+                  for (const m of matches) {
+                    const idx = m.index ?? 0;
+                    rebuilt += rhsRaw.slice(lastIdx, idx);
+                    const termNorm = normalizeDiceExpr(m[1], defaultDie, attrMap);
+                    let rolledVal: number;
+                    if (termNorm.constantTotal !== null) {
+                      rolledVal = termNorm.constantTotal;
+                    } else if (seat.table.status === "active") {
+                      const r = await rollAndRecord({
+                        tableId,
+                        actorId: req.user.id,
+                        expression: termNorm.expression,
+                        purpose: `${actorName} · /st ${token}`,
+                        visibility: rollVis,
+                      });
+                      rolledVal = r.total;
+                    } else {
+                      throw new ApiError(
+                        409,
+                        "TABLE_NOT_ACTIVE",
+                        "本桌尚未开始，不能在 /st 中掷骰。",
+                      );
+                    }
+                    rebuilt += String(rolledVal);
+                    lastIdx = idx + m[0].length;
+                  }
+                  rebuilt += rhsRaw.slice(lastIdx);
+                  exprAfterDice = rebuilt;
+                } else if (normForCheck.constantTotal !== null) {
+                  exprAfterDice = String(normForCheck.constantTotal);
                 } else if (seat.table.status === "active") {
                   const r = await rollAndRecord({
                     tableId,
                     actorId: req.user.id,
-                    expression: normForRoll.expression,
+                    expression: normForCheck.expression,
                     purpose: `${actorName} · /st ${token}`,
                     visibility: rollVis,
                   });
-                  rhsVal = r.total;
+                  exprAfterDice = String(r.total);
                 } else {
                   throw new ApiError(409, "TABLE_NOT_ACTIVE", "本桌尚未开始，不能在 /st 中掷骰。");
                 }
+                if (evalArithmetic(exprAfterDice, attrMap) === null) {
+                  throw new ApiError(400, "INVALID_ST", `无法解析属性数值「${token}」。`);
+                }
               }
-              if (rhsVal === null) {
-                throw new ApiError(400, "INVALID_ST", `无法解析属性数值「${token}」。`);
-              }
+
               ops.push({
+                token,
                 widget,
                 opKind: setPair ? "set" : deltaPair![2] === "+" ? "add" : "sub",
-                rhsVal,
+                exprAfterDice,
                 targetVis,
                 inputVis,
               });
@@ -1826,7 +1906,9 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               throw new ApiError(400, "INVALID_ST", "用法示例：/st show 或 /st 力量:65 hp-3");
             }
 
-            // Apply all parsed /st updates via optimistic CAS loop so concurrent same-field deltas never clobber each other
+            // Apply all parsed /st updates via optimistic CAS loop, re-evaluating attribute
+            // formulas on the exact winning sheet version so concurrent formula updates are
+            // strictly serializable.
             let finalAllChanges: string[] = [];
             let finalPublicChanges: string[] = [];
             let committed = false;
@@ -1839,16 +1921,22 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               const publicChanges: string[] = [];
 
               for (const op of ops) {
+                const latestVisValues = visibleValuesFor(workingValues, visibleWidgets);
+                const latestAttrMap = buildAttrMap(visibleWidgets, latestVisValues);
+                const rhsVal = evalArithmetic(op.exprAfterDice, latestAttrMap);
+                if (rhsVal === null) {
+                  throw new ApiError(400, "INVALID_ST", `无法解析属性数值「${op.token}」。`);
+                }
                 const curVal = extractNumericFieldVal(
                   workingValues[op.widget.key],
                   op.widget.defaultValue,
                 );
                 const updatedNum =
                   op.opKind === "set"
-                    ? op.rhsVal
+                    ? rhsVal
                     : op.opKind === "add"
-                      ? curVal + op.rhsVal
-                      : curVal - op.rhsVal;
+                      ? curVal + rhsVal
+                      : curVal - rhsVal;
                 if (op.widget.kind === "resource") {
                   const prevRaw = workingValues[op.widget.key];
                   const prevObj =
@@ -2172,12 +2260,42 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
 
             let rawExpr = `1d${defaultDie}`;
             let reason = "";
-            if (rest) {
+            const explicitExpr =
+              typeof body.expression === "string" && body.expression.trim()
+                ? body.expression.trim()
+                : "";
+            const explicitPurpose = typeof body.purpose === "string" ? body.purpose.trim() : "";
+            if (explicitExpr) {
+              rawExpr = explicitExpr;
+              reason = explicitPurpose;
+            } else if (rest) {
               const parts = rest.split(/\s+/);
               const first = parts[0];
               if (/[dD0-9{+-]/.test(first) || attrMap.has(first.toLowerCase())) {
-                rawExpr = first;
-                reason = parts.slice(1).join(" ");
+                // Keep spaced dice/arithmetic continuations (e.g. `1d1 + 1d6 备注`) glued together.
+                let idx = 1;
+                let exprBuf = first;
+                while (idx < parts.length) {
+                  const tok = parts[idx];
+                  if (/^[+-]$/.test(tok) && idx + 1 < parts.length) {
+                    const nextTok = parts[idx + 1];
+                    if (
+                      /^[0-9dDkhqlKHQL{}+-]+$/.test(nextTok) ||
+                      attrMap.has(nextTok.toLowerCase())
+                    ) {
+                      exprBuf += tok + nextTok;
+                      idx += 2;
+                      continue;
+                    }
+                  } else if (/^[+-](?:[0-9dDkhqlKHQL{}]+)$/.test(tok)) {
+                    exprBuf += tok;
+                    idx += 1;
+                    continue;
+                  }
+                  break;
+                }
+                rawExpr = exprBuf;
+                reason = parts.slice(idx).join(" ");
               } else {
                 reason = rest;
               }
@@ -2206,17 +2324,16 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             for (let i = 0; i < rounds; i++) {
               if (normalized.constantTotal !== null) {
                 const line = `${actorName} 掷骰${reasonTag}（${normalized.displayExpr}）= ${normalized.constantTotal}`;
-                rollsOut.push(
-                  makeSyntheticRoll({
-                    tableId,
-                    actorId: req.user.id,
-                    expression: normalized.displayExpr,
-                    sides: 1,
-                    total: normalized.constantTotal,
-                    purpose: line,
-                    visibility: vis,
-                  }),
-                );
+                const recordedConst = await recordConstantRoll({
+                  tableId,
+                  actorId: req.user.id,
+                  expression: normalized.displayExpr,
+                  sides: 1,
+                  total: normalized.constantTotal,
+                  purpose: `${actorName} · ${reason || "掷骰"}（${normalized.displayExpr}）`,
+                  visibility: vis,
+                });
+                rollsOut.push(recordedConst);
                 lines.push(rounds > 1 ? `第${i + 1}次：${line}` : line);
               } else {
                 const rolled = await rollAndRecord({
@@ -2237,7 +2354,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 tableId,
                 `🎲 ${actorName} 进行了暗骰${reasonTag}${rounds > 1 ? `（${rounds} 次）` : ""}。`,
               );
-            } else if (vis === "table" && (rounds > 1 || normalized.constantTotal !== null)) {
+            } else if (vis === "table" && rounds > 1) {
               await chat.system(tableId, lines.map((l) => `🎲 ${l}`).join("\n"));
             }
 

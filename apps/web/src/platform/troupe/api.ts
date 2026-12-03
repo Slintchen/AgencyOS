@@ -70,6 +70,7 @@ export type TableDiceSettings = {
 
 export type TableCommandResult = {
   defaultDie?: number;
+  defaultDieChanged?: boolean;
   rolls?: DiceRoll[];
   reply?: string;
   sheetUpdated?: boolean;
@@ -84,9 +85,15 @@ export const saveTableSettings = (tableId: string, body: { defaultDie: number })
 export const runTableCommand = (
   tableId: string,
   command: string,
-  visibility?: "table" | "hosts" | "private",
+  options?: {
+    visibility?: "table" | "hosts" | "private";
+    expression?: string;
+    purpose?: string;
+  },
 ) =>
   post<TableCommandResult>(`/dice-chat/tables/${encodeURIComponent(tableId)}/command`, {
     command,
-    ...(visibility ? { visibility } : {}),
+    ...(options?.visibility ? { visibility: options.visibility } : {}),
+    ...(options?.expression ? { expression: options.expression } : {}),
+    ...(options?.purpose ? { purpose: options.purpose } : {}),
   });

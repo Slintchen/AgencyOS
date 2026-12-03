@@ -167,6 +167,7 @@ export function SheetTemplateBuilder({
   const [previewValues, setPreviewValues] = useState<Record<string, unknown>>({});
   const [previewMsg, setPreviewMsg] = useState<string>("");
   const [importError, setImportError] = useState<string>("");
+  const [importing, setImporting] = useState(false);
 
   // Active interaction state (palette drag OR pointer move/resize)
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -181,8 +182,13 @@ export function SheetTemplateBuilder({
   const paletteDragRef = useRef<{ kind: WidgetKind; span: number; h: number } | null>(null);
   const ghostRef = useRef<GhostState | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const importSeqRef = useRef(0);
+  const savingRef = useRef(Boolean(saving));
+  savingRef.current = Boolean(saving);
 
   useEffect(() => {
+    importSeqRef.current++;
+    setImporting(false);
     const normalized = normalizeLayout(structuredClone(initial.widgets));
     setName(initial.name);
     setDescription(initial.description);
@@ -192,6 +198,13 @@ export function SheetTemplateBuilder({
     setSelectedId(normalized[0]?.id ?? null);
     setPreviewValues({});
   }, [initial]);
+
+  useEffect(() => {
+    if (saving) {
+      importSeqRef.current++;
+      setImporting(false);
+    }
+  }, [saving]);
 
   useEffect(() => {
     if (mode !== "edit") return;
@@ -511,10 +524,14 @@ export function SheetTemplateBuilder({
   }
 
   function handleImportFile(file: File | undefined) {
-    if (!file) return;
+    if (!file || savingRef.current) return;
+    const seq = ++importSeqRef.current;
     setImportError("");
+    setImporting(true);
     const reader = new FileReader();
     reader.onload = () => {
+      if (importSeqRef.current !== seq || savingRef.current) return;
+      setImporting(false);
       try {
         const parsed = JSON.parse(String(reader.result ?? "")) as Partial<SheetTemplateDraft>;
         if (!Array.isArray(parsed.widgets)) {
@@ -532,6 +549,15 @@ export function SheetTemplateBuilder({
         setImportError(`导入 JSON 失败：${(err as Error).message}`);
       }
     };
+    reader.onerror = () => {
+      if (importSeqRef.current !== seq) return;
+      setImporting(false);
+      setImportError("读取 JSON 文件失败，请重试。");
+    };
+    reader.onabort = () => {
+      if (importSeqRef.current !== seq) return;
+      setImporting(false);
+    };
     reader.readAsText(file, "utf-8");
   }
 
@@ -545,14 +571,16 @@ export function SheetTemplateBuilder({
     };
   }
 
+  const editorLocked = Boolean(saving || importing);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {importError && <div className="p-alert error">{importError}</div>}
       {statusMsg && <div className={`p-alert ${statusMsg.kind}`}>{statusMsg.text}</div>}
 
       <fieldset
-        disabled={saving}
-        aria-busy={saving || undefined}
+        disabled={editorLocked}
+        aria-busy={editorLocked || undefined}
         style={{
           border: "none",
           padding: 0,
@@ -561,7 +589,7 @@ export function SheetTemplateBuilder({
           display: "flex",
           flexDirection: "column",
           gap: 14,
-          ...(saving ? { opacity: 0.72, pointerEvents: "none" } : {}),
+          ...(editorLocked ? { opacity: 0.72, pointerEvents: "none" } : {}),
         }}
       >
         {/* Top toolbar */}
@@ -744,7 +772,7 @@ export function SheetTemplateBuilder({
                 <button
                   type="button"
                   className="p-btn small"
-                  disabled={saving || !name.trim()}
+                  disabled={editorLocked || !name.trim()}
                   onClick={() => void onSecondarySave(currentDraft())}
                 >
                   <Save size={14} />
@@ -754,11 +782,11 @@ export function SheetTemplateBuilder({
               <button
                 type="button"
                 className="p-btn primary small"
-                disabled={saving || !name.trim()}
+                disabled={editorLocked || !name.trim()}
                 onClick={() => void onSave(currentDraft())}
               >
                 <Save size={14} />
-                {saving ? "保存中…" : primaryActionLabel}
+                {saving ? "保存中…" : importing ? "导入中…" : primaryActionLabel}
               </button>
             </div>
           </div>

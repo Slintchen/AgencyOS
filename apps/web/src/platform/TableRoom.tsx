@@ -122,6 +122,7 @@ export function TableRoom() {
   const [dieDraft, setDieDraft] = useState("100");
   const [savingDie, setSavingDie] = useState(false);
   const settingsSeqRef = useRef(0);
+  const saveDieOpRef = useRef(0);
   const [cmdReply, setCmdReply] = useState<string>("");
   const [cmdHelpOpen, setCmdHelpOpen] = useState(false);
   const [sheetRefreshNonce, setSheetRefreshNonce] = useState(0);
@@ -430,6 +431,7 @@ export function TableRoom() {
     setDieDraft("100");
     setSavingDie(false);
     settingsSeqRef.current++;
+    saveDieOpRef.current++;
     setCmdReply("");
     setCmdHelpOpen(false);
     void refreshAll(true);
@@ -668,6 +670,7 @@ export function TableRoom() {
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     const seq = ++settingsSeqRef.current;
+    const saveOp = ++saveDieOpRef.current;
     setSavingDie(true);
     setActionError("");
     try {
@@ -678,11 +681,11 @@ export function TableRoom() {
       setDiceExpr(`1d${saved.defaultDie}`);
       setEditingDie(false);
     } catch (err) {
-      if (isCurrentTable(gen, targetId, tEpoch) && settingsSeqRef.current === seq) {
+      if (isCurrentTable(gen, targetId, tEpoch) && saveDieOpRef.current === saveOp) {
         setActionError((err as Error).message);
       }
     } finally {
-      if (isCurrentTable(gen, targetId, tEpoch) && settingsSeqRef.current === seq) {
+      if (isCurrentTable(gen, targetId, tEpoch) && saveDieOpRef.current === saveOp) {
         setSavingDie(false);
       }
     }
@@ -707,7 +710,7 @@ export function TableRoom() {
         const res = await runTableCommand(targetId, text);
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
         setChatText("");
-        if (typeof res.defaultDie === "number") {
+        if (res.defaultDieChanged && typeof res.defaultDie === "number") {
           settingsSeqRef.current++;
           setDefaultDie(res.defaultDie);
           setDieDraft(String(res.defaultDie));
@@ -777,21 +780,22 @@ export function TableRoom() {
       const hasD1Term = /(?:^|[+\-*/(\s])(?:\d*)d1(?![0-9])/i.test(expression);
       if (isCustomTroupe && hasD1Term) {
         const purposeText = dicePurpose.trim();
-        const cmd = `/r ${expression}${purposeText ? ` ${purposeText}` : ""}`;
-        const res = await runTableCommand(targetId, cmd, diceVis);
+        const res = await runTableCommand(targetId, "/r", {
+          expression,
+          purpose: purposeText || undefined,
+          visibility: diceVis,
+        });
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
         setDicePurpose("");
         if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
           if (res.rolls?.length) {
             setRolls((prev) => mergeDiceRollsNewestFirst(prev, res.rolls!));
-            if (diceVis !== "table") {
-              setMessages((prev) =>
-                mergeTableMessages(
-                  prev,
-                  res.rolls!.map((r) => rollAsTableMessage(targetId, r, user?.displayName ?? null)),
-                ),
-              );
-            }
+            setMessages((prev) =>
+              mergeTableMessages(
+                prev,
+                res.rolls!.map((r) => rollAsTableMessage(targetId, r, user?.displayName ?? null)),
+              ),
+            );
           }
           if (res.reply) setCmdReply(res.reply);
           void loadLatestMessages({ targetId, gen, tEpoch, hEpoch });

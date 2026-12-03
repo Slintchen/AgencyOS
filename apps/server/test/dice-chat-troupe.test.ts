@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { io, type Socket } from "socket.io-client";
 import { buildApp } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
 import diceChat, { CUSTOM_TROUPE_CAPABILITY } from "../../../examples/modules/dice-chat/index.js";
@@ -18,10 +19,15 @@ async function serve(t: test.TestContext) {
     logger: false,
     installed: [diceChat],
   });
+  const sockets: Socket[] = [];
   let closed = false;
   t.after(async () => {
     if (closed) return;
     closed = true;
+    for (const s of sockets) {
+      s.removeAllListeners();
+      s.disconnect();
+    }
     try {
       assert.match(db.databaseName, /^triangle_troupe_[a-f0-9]{32}$/);
       await db.dropDatabase();
@@ -63,7 +69,35 @@ async function serve(t: test.TestContext) {
     return data(await req("POST", "/auth/login", undefined, { email, password }));
   };
 
-  return { app, db, req, data, account };
+  let address: string | undefined;
+  const connect = async (who: Account) => {
+    address ??= await app.listen({ host: "127.0.0.1", port: 0 });
+    const socket = io(address, {
+      auth: { token: who.token },
+      autoConnect: false,
+      reconnection: false,
+      transports: ["websocket"],
+    });
+    sockets.push(socket);
+    const messages: any[] = [];
+    socket.on("table:message", (m: any) => messages.push(m));
+    await new Promise<void>((resolve, reject) => {
+      socket.once("connect", () => resolve());
+      socket.once("connect_error", reject);
+      socket.connect();
+    });
+    const join = (tableId: string) =>
+      new Promise<{ ok: boolean; error?: string }>((resolve, reject) =>
+        socket
+          .timeout(5000)
+          .emit("table:join", { tableId }, (e: Error | null, ack: any) =>
+            e ? reject(e) : resolve(ack),
+          ),
+      );
+    return { socket, messages, join };
+  };
+
+  return { app, db, req, data, account, connect };
 }
 
 test("dice-chat advertises custom troupe capability and returns { data: null } for fresh table template", async (t) => {
@@ -701,14 +735,19 @@ test("concurrent same-field /st deltas and /sc deductions never lose updates", a
   assert.equal(sheet.values.san.current, 71, "3 concurrent -3 SAN deductions must total 71");
 });
 
-test("D100 bonus/penalty rolls record candidates and final value consistently across API, chat, and history", async (t) => {
-  const { req, data, account } = await serve(t);
+test("D100 bonus/penalty rolls record and push adjusted result atomically with matching adjustment id", async (t) => {
+  const { req, data, account, connect } = await serve(t);
   const gm = await account("BpGM", "gm");
+  const alice = await account("BpAlice", "player");
   const table = data(
     await req("POST", "/tables", gm.token, { module: "dice-chat", title: "BP Roll Table" }),
     201,
   );
+  data(await req("POST", `/tables/${table.id}/join`, alice.token, {}));
   data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
+
+  const aliceSock = await connect(alice);
+  assert.equal((await aliceSock.join(table.id)).ok, true);
 
   const rbRes = data(
     await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, { command: "/rb 60" }),
@@ -716,23 +755,46 @@ test("D100 bonus/penalty rolls record candidates and final value consistently ac
   const apiRoll = rbRes.rolls[0];
   assert.ok(Array.isArray(apiRoll.adjustments) && apiRoll.adjustments.length === 1);
   const finalVal = apiRoll.adjustments[0].result.to;
+  const adjId = apiRoll.adjustments[0].id;
   assert.equal(typeof finalVal, "number");
   assert.ok(finalVal >= 1 && finalVal <= 100);
   assert.ok(String(apiRoll.adjustments[0].purpose).includes("候选 ["));
   assert.ok(String(apiRoll.purpose).includes(`最终 ${finalVal}`));
 
-  // Verify persisted roll history matches API response
+  // Wait briefly for realtime push to arrive at Alice's socket
+  for (let i = 0; i < 30; i++) {
+    if (aliceSock.messages.some((m) => m.kind === "roll" && m.roll?.id === apiRoll.id)) break;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  const pushedRollMsg = aliceSock.messages.find(
+    (m) => m.kind === "roll" && m.roll?.id === apiRoll.id,
+  );
+  assert.ok(pushedRollMsg, "other client must receive realtime roll push");
+  assert.equal(
+    pushedRollMsg.roll.adjustments.length,
+    1,
+    "realtime push must already include the adjustment (never push unadjusted base first)",
+  );
+  assert.equal(pushedRollMsg.roll.adjustments[0].id, adjId);
+  assert.equal(pushedRollMsg.roll.adjustments[0].result?.to, finalVal);
+
+  // Verify persisted roll history matches API response including exact adjustment id
   const rollsPayload = data(await req("GET", `/tables/${table.id}/rolls`, gm.token));
   const historyRolls = (
     Array.isArray(rollsPayload) ? rollsPayload : (rollsPayload.items ?? [])
   ) as Array<{
     id: string;
     purpose: string;
-    adjustments: Array<{ purpose: string; result: { from: number; to: number } | null }>;
+    adjustments: Array<{
+      id: string;
+      purpose: string;
+      result: { from: number; to: number } | null;
+    }>;
   }>;
   const persisted = historyRolls.find((r) => r.id === apiRoll.id);
   assert.ok(persisted, "bonus roll should exist in platform roll history");
   assert.equal(persisted.adjustments.length, 1);
+  assert.equal(persisted.adjustments[0].id, adjId, "API and persisted adjustment id must match");
   assert.equal(persisted.adjustments[0].result?.to, finalVal);
   assert.ok(persisted.adjustments[0].purpose.includes("候选 ["));
 
@@ -748,7 +810,7 @@ test("D100 bonus/penalty rolls record candidates and final value consistently ac
   );
 });
 
-test("D1 table setting works cleanly via /r with table and private visibility", async (t) => {
+test("D1 rolls persist in history with visibility rules and spaced D1 expressions keep all terms", async (t) => {
   const { req, data, account } = await serve(t);
   const gm = await account("D1GM", "gm");
   const alice = await account("D1Alice", "player");
@@ -760,18 +822,24 @@ test("D1 table setting works cleanly via /r with table and private visibility", 
   data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
   data(await req("PUT", `/dice-chat/tables/${table.id}/settings`, gm.token, { defaultDie: 1 }));
 
+  // 1. Public D1 roll persists in history & messages for all viewers
   const pubD1 = data(
     await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, {
-      command: "/r 1d1 必中",
+      command: "/r",
+      expression: "1d1",
+      purpose: "必中",
       visibility: "table",
     }),
   );
   assert.equal(pubD1.rolls[0].total, 1);
   assert.equal(pubD1.rolls[0].visibility, "table");
 
+  // 2. Private D1 roll persists in GM history (survives reload) and stays hidden from Alice
   const privD1 = data(
     await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, {
-      command: "/r 1d1 秘密测试",
+      command: "/r",
+      expression: "1d1",
+      purpose: "秘密测试",
       visibility: "private",
     }),
   );
@@ -779,11 +847,159 @@ test("D1 table setting works cleanly via /r with table and private visibility", 
   assert.equal(privD1.rolls[0].visibility, "private");
   assert.ok(String(privD1.reply).includes("私密掷骰"));
 
-  const aliceMsgsPayload = data(await req("GET", `/tables/${table.id}/messages`, alice.token));
-  const aliceMsgs = (
-    Array.isArray(aliceMsgsPayload) ? aliceMsgsPayload : (aliceMsgsPayload.items ?? [])
-  ) as Array<{ text?: string; body?: string }>;
-  const aliceText = aliceMsgs.map((m) => m.text ?? m.body ?? "").join("\n");
-  assert.ok(aliceText.includes("必中"));
-  assert.equal(aliceText.includes("秘密测试"), false, "private D1 roll must not leak to chat");
+  // 3. Spaced D1 compound expression (`1d1 + 1d6`) rolls BOTH terms via structured fields & chat text
+  const spacedStructured = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, {
+      command: "/r",
+      expression: "1d1 + 1d6",
+      purpose: "复合攻击",
+      visibility: "table",
+    }),
+  );
+  assert.equal(spacedStructured.rolls[0].terms[0].sides, 6);
+  assert.equal(spacedStructured.rolls[0].modifier, 1);
+  assert.ok(spacedStructured.rolls[0].total >= 2 && spacedStructured.rolls[0].total <= 7);
+  assert.ok(String(spacedStructured.rolls[0].purpose).includes("复合攻击"));
+
+  const spacedChat = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, {
+      command: "/r 1d1 + 1d6 聊天备注",
+    }),
+  );
+  assert.equal(spacedChat.rolls[0].terms[0].sides, 6);
+  assert.equal(spacedChat.rolls[0].modifier, 1);
+  assert.ok(String(spacedChat.rolls[0].purpose).includes("聊天备注"));
+
+  // Verify persistence in platform roll history (`GET /tables/:id/rolls`)
+  const gmRolls = (data(await req("GET", `/tables/${table.id}/rolls`, gm.token)).items ??
+    []) as Array<{ id: string; visibility: string; total: number }>;
+  assert.ok(
+    gmRolls.some((r) => r.id === pubD1.rolls[0].id && r.total === 1),
+    "public D1 roll must persist in roll history",
+  );
+  assert.ok(
+    gmRolls.some((r) => r.id === privD1.rolls[0].id && r.visibility === "private"),
+    "private D1 roll must persist in roller's roll history across reloads",
+  );
+
+  const aliceRolls = (data(await req("GET", `/tables/${table.id}/rolls`, alice.token)).items ??
+    []) as Array<{ id: string }>;
+  assert.ok(
+    aliceRolls.some((r) => r.id === pubD1.rolls[0].id),
+    "player must see public D1 roll in history",
+  );
+  assert.equal(
+    aliceRolls.some((r) => r.id === privD1.rolls[0].id),
+    false,
+    "other player must not see private D1 roll in history",
+  );
+
+  // Also verify direct roll lookup enforces private visibility
+  assert.equal((await req("GET", `/dice/rolls/${privD1.rolls[0].id}`, gm.token)).statusCode, 200);
+  assert.equal(
+    (await req("GET", `/dice/rolls/${privD1.rolls[0].id}`, alice.token)).statusCode,
+    404,
+  );
+});
+
+test("concurrent /st attribute formulas re-evaluate on the winning version (serializable) and /help does not flag defaultDieChanged", async (t) => {
+  const { req, data, account } = await serve(t);
+  const gm = await account("FormulaGM", "gm");
+  const alice = await account("FormulaAlice", "player");
+
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Formula CAS Table" }),
+    201,
+  );
+  data(await req("POST", `/tables/${table.id}/join`, alice.token, {}));
+  data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
+
+  // /help must NOT report defaultDieChanged; /set MUST report defaultDieChanged: true
+  const helpRes = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, { command: "/help" }),
+  );
+  assert.equal(Boolean(helpRes.defaultDieChanged), false);
+  const setRes = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, { command: "/set 50" }),
+  );
+  assert.equal(setRes.defaultDie, 50);
+  assert.equal(setRes.defaultDieChanged, true);
+
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/template`, gm.token, {
+      name: "Formula Template",
+      widgets: [
+        {
+          id: "w_str",
+          key: "str",
+          kind: "number",
+          label: "力量",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_dex",
+          key: "dex",
+          kind: "number",
+          label: "敏捷",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+      ],
+    }),
+  );
+
+  // Pair 1 (repeated 5x): str starts at 5; concurrent `str:str+10` and `str:str*2`
+  // Only serializable results are (5+10)*2 = 30 or (5*2)+10 = 20 (NEVER stale 15 or 10)
+  for (let round = 0; round < 5; round++) {
+    data(
+      await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${alice.user.id}`, gm.token, {
+        characterName: "爱丽丝",
+        values: { str: 5, dex: 0 },
+      }),
+    );
+    const [r1, r2] = await Promise.all([
+      req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+        command: "/st str:str+10",
+      }),
+      req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+        command: "/st str:str*2",
+      }),
+    ]);
+    assert.equal(r1.statusCode, 200, r1.body);
+    assert.equal(r2.statusCode, 200, r2.body);
+    const sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+    const sheet = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id);
+    assert.ok(
+      sheet.values.str === 20 || sheet.values.str === 30,
+      `round ${round}: expected serializable 20 or 30, got ${sheet.values.str}`,
+    );
+  }
+
+  // Pair 2: cross-field dependency `str:str+10` and `dex:str+5` from str=50, dex=0 -> (60, 55) or (60, 65)
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${alice.user.id}`, gm.token, {
+      characterName: "爱丽丝",
+      values: { str: 50, dex: 0 },
+    }),
+  );
+  const [c1, c2] = await Promise.all([
+    req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st str:str+10",
+    }),
+    req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st dex:str+5",
+    }),
+  ]);
+  assert.equal(c1.statusCode, 200, c1.body);
+  assert.equal(c2.statusCode, 200, c2.body);
+  const sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  const sheet = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id);
+  assert.equal(sheet.values.str, 60);
+  assert.ok(
+    sheet.values.dex === 55 || sheet.values.dex === 65,
+    `expected serializable dex 55 or 65, got ${sheet.values.dex}`,
+  );
 });
