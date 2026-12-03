@@ -1564,4 +1564,78 @@ test("OpenAPI publishes requestBody for all 7 dice-chat write operations; /st ev
     0,
     "_pendingDice must be pulled after settle completes",
   );
+
+  // 5. System message failure after /st commit must still return 200 (never 500 -> no duplicate HP update)
+  //    and deliver the system announcement via background retryCommitted once tableMessages recovers.
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${alice.user.id}`, gm.token, {
+      values: { hp: 50 },
+    }),
+  );
+  const msgCol = db.collection("tableMessages");
+  const msgProto = Object.getPrototypeOf(msgCol) as {
+    insertOne: (...args: unknown[]) => Promise<unknown>;
+  };
+  const origInsertOne = msgProto.insertOne;
+  let failSysOnce = true;
+  let interceptedSysWrite = false;
+  msgProto.insertOne = async function (this: { collectionName?: string }, ...args: unknown[]) {
+    if (this.collectionName === "tableMessages" && failSysOnce) {
+      failSysOnce = false;
+      interceptedSysWrite = true;
+      throw new Error("Simulated transient tableMessages write failure");
+    }
+    return origInsertOne.apply(this, args);
+  };
+
+  let stSysRes;
+  try {
+    stSysRes = await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp+1d2",
+    });
+  } finally {
+    msgProto.insertOne = origInsertOne;
+  }
+  assert.equal(interceptedSysWrite, true, "test must intercept tableMessages insertOne");
+  assert.equal(
+    stSysRes.statusCode,
+    200,
+    `committed /st must return 200 even if system message write fails: ${stSysRes.body}`,
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  const hpAfterSysFault = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id)
+    .values.hp;
+  assert.ok(
+    hpAfterSysFault === 51 || hpAfterSysFault === 52,
+    `hp must advance once to 51/52, got ${hpAfterSysFault}`,
+  );
+  // Wait for retryCommitted's 500ms retry to deliver the system message
+  let retriedSysMsg: { kind?: string; text?: string } | undefined;
+  for (let i = 0; i < 40; i++) {
+    const msgsPayload = data(await req("GET", `/tables/${table.id}/messages`, gm.token));
+    const msgs = (Array.isArray(msgsPayload) ? msgsPayload : (msgsPayload.items ?? [])) as Array<{
+      kind?: string;
+      text?: string;
+    }>;
+    retriedSysMsg = msgs.find(
+      (m) => m.kind === "system" && (m.text ?? "").includes(`50 → ${hpAfterSysFault}`),
+    );
+    if (retriedSysMsg) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.ok(retriedSysMsg, "retryCommitted must deliver the /st system message once DB recovers");
+
+  // 6. Published table template carries strictly monotonic `version` across PUTs and GET
+  const tplV1 = data(await req("GET", `/dice-chat/tables/${table.id}/template`, gm.token));
+  assert.equal(tplV1.version, 1);
+  const tplV2 = data(
+    await req("PUT", `/dice-chat/tables/${table.id}/template`, gm.token, {
+      name: "R7 Template v2",
+      widgets: tplV1.widgets,
+    }),
+  );
+  assert.equal(tplV2.version, 2);
+  const tplRead = data(await req("GET", `/dice-chat/tables/${table.id}/template`, gm.token));
+  assert.equal(tplRead.version, 2);
+  assert.equal(tplRead.name, "R7 Template v2");
 });

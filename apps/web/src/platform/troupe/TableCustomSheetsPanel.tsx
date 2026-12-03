@@ -15,11 +15,12 @@ import {
 } from "./api";
 import { CustomSheetRenderer } from "./CustomSheetRenderer";
 import { SheetTemplateBuilder, type SheetTemplateDraft } from "./SheetTemplateBuilder";
-import type {
-  CustomTableSheet,
-  CustomWidget,
-  SavedSheetTemplate,
-  TableSheetTemplate,
+import {
+  isTemplateAtLeastAsNew,
+  type CustomTableSheet,
+  type CustomWidget,
+  type SavedSheetTemplate,
+  type TableSheetTemplate,
 } from "./types";
 
 export function TableCustomSheetsPanel({
@@ -70,6 +71,7 @@ export function TableCustomSheetsPanel({
   const sheetsSeqRef = useRef(0);
   const tplSeqRef = useRef(0);
   const tplSaveSeqRef = useRef(0);
+  const publishedTemplateRef = useRef<TableSheetTemplate | null>(null);
   const builderDirtyRef = useRef(false);
   const initializedRef = useRef(false);
   const wasShowingSheetsRef = useRef(visible && mode === "sheets");
@@ -79,14 +81,23 @@ export function TableCustomSheetsPanel({
   }, []);
 
   const syncPublishedTemplate = useCallback(
-    (tpl: TableSheetTemplate | null, forceBuilder = false) => {
+    (tpl: TableSheetTemplate | null, forceBuilder = false): boolean => {
+      if (!isTemplateAtLeastAsNew(tpl, publishedTemplateRef.current)) {
+        return false;
+      }
+      publishedTemplateRef.current = tpl;
       setTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
       if (forceBuilder || !builderDirtyRef.current) {
         setBuilderTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
       }
+      return true;
     },
     [],
   );
+
+  useEffect(() => {
+    publishedTemplateRef.current = null;
+  }, [table.id]);
 
   const loadAll = useCallback(async () => {
     const gen = sessionGeneration();
@@ -294,20 +305,36 @@ export function TableCustomSheetsPanel({
         sourceTemplateId: draft.sourceTemplateId,
       });
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
+      let supersededByNewer: TableSheetTemplate | null = null;
       if (tplSaveSeqRef.current === saveSeq) {
         const hadConcurrentRead = tplSeqRef.current !== tSeq;
-        // Advance tplSeqRef so any older in-flight GET started before this save confirmed
-        // cannot overwrite the saved template when it resolves later.
-        tplSeqRef.current += 1;
-        builderDirtyRef.current = false;
-        syncPublishedTemplate(saved, true);
-        if (hadConcurrentRead) {
-          void refreshPanel({ includeTemplate: true });
+        const current = publishedTemplateRef.current;
+        if (isTemplateAtLeastAsNew(saved, current)) {
+          // Advance tplSeqRef so any older in-flight GET started before this save confirmed
+          // cannot overwrite the saved template when it resolves later.
+          tplSeqRef.current += 1;
+          builderDirtyRef.current = false;
+          syncPublishedTemplate(saved, true);
+          if (hadConcurrentRead) {
+            void refreshPanel({ includeTemplate: true });
+          }
+        } else {
+          // A newer published version (e.g. from another tab) is already displayed; keep it
+          // instead of regressing the sheet to this delayed save response.
+          supersededByNewer = current;
+          builderDirtyRef.current = false;
+          if (current) {
+            setBuilderTemplate((prev) =>
+              JSON.stringify(prev) === JSON.stringify(current) ? prev : current,
+            );
+          }
         }
       }
       setTplMsg({
-        kind: "ok",
-        text: `已保存为本桌专属角色卡样板「${saved.name}」（${saved.widgets.length} 个组件），玩家现在可立即填写。`,
+        kind: supersededByNewer ? "warn" : "ok",
+        text: supersededByNewer
+          ? `样板已提交，但本桌已有更新的已发布版本「${supersededByNewer.name}」，界面已保留最新版本。`
+          : `已保存为本桌专属角色卡样板「${saved.name}」（${saved.widgets.length} 个组件），玩家现在可立即填写。`,
       });
     } catch (e) {
       if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {

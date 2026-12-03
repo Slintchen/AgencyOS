@@ -82,9 +82,33 @@ export type TableSheetTemplate = {
   description: string;
   sheetStyle?: SheetStyle;
   widgets: CustomWidget[];
+  version?: number;
   updatedBy: string;
   updatedAt: string;
 };
+
+/**
+ * Compare an incoming published table template against the one already shown for the same table.
+ * Uses the server's monotonic `version` when present (falling back to `updatedAt`), preventing a
+ * delayed save or read response from reverting the UI back to an older published template.
+ */
+export function isTemplateAtLeastAsNew(
+  incoming: TableSheetTemplate | null,
+  current: TableSheetTemplate | null,
+): boolean {
+  if (incoming === null) return current === null;
+  if (current === null) return true;
+  if (incoming.tableId !== current.tableId) return true;
+  if (typeof incoming.version === "number" && typeof current.version === "number") {
+    return incoming.version >= current.version;
+  }
+  const inTs = Date.parse(incoming.updatedAt);
+  const curTs = Date.parse(current.updatedAt);
+  if (Number.isFinite(inTs) && Number.isFinite(curTs)) {
+    return inTs >= curTs;
+  }
+  return true;
+}
 
 export type CustomTableSheet = {
   tableId: string;

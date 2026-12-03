@@ -574,6 +574,7 @@ type TableTemplateDoc = {
   description: string;
   sheetStyle?: SheetStyle;
   widgets: CustomWidget[];
+  version?: number;
   updatedBy: string;
   updatedAt: Date;
 };
@@ -991,6 +992,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               description: str,
               sheetStyle: en("paper", "cards"),
               widgets: arr(ref("DiceChatWidget")),
+              version: int,
               updatedBy: str,
               updatedAt: date,
             },
@@ -1001,6 +1003,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               "description",
               "sheetStyle",
               "widgets",
+              "version",
               "updatedBy",
               "updatedAt",
             ],
@@ -1306,6 +1309,13 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
       const customSheetsCol = storage.collection<CustomSheetDoc>("dice-chatCustomSheets");
       const tableSettingsCol = storage.collection<TableSettingsDoc>("dice-chatTableSettings");
       await dice.recover(customSheetsCol);
+
+      // Announcements run after a sheet/setting/roll write has already committed; wrap them in
+      // SDK retryCommitted so a transient chat write fault never turns a committed write into 500.
+      const postCommittedSystem = (label: string, tableId: string, text: string) =>
+        dice.retryCommitted(`dice-chat ${label} system message (${tableId})`, () =>
+          chat.system(tableId, text),
+        );
 
       const wrap =
         <Req, Rep>(fn: (req: Req, reply: Rep) => Promise<unknown>) =>
@@ -1693,6 +1703,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               description: doc.description,
               sheetStyle: doc.sheetStyle === "cards" ? "cards" : "paper",
               widgets: visibleWidgets.map(widgetView),
+              version: doc.version ?? 1,
               updatedBy: doc.updatedBy,
               updatedAt: doc.updatedAt.toISOString(),
             },
@@ -1725,18 +1736,21 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               ? body.sourceTemplateId
               : null;
           const now = new Date();
-          await tableTemplatesCol.replaceOne(
+          const updated = await tableTemplatesCol.findOneAndUpdate(
             { _id: tableId },
             {
-              sourceTemplateId,
-              name,
-              description,
-              sheetStyle,
-              widgets,
-              updatedBy: req.user.id,
-              updatedAt: now,
+              $set: {
+                sourceTemplateId,
+                name,
+                description,
+                sheetStyle,
+                widgets,
+                updatedBy: req.user.id,
+                updatedAt: now,
+              },
+              $inc: { version: 1 },
             },
-            { upsert: true },
+            { upsert: true, returnDocument: "after" },
           );
           return {
             data: {
@@ -1746,6 +1760,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               description,
               sheetStyle,
               widgets: widgets.map(widgetView),
+              version: updated?.version ?? 1,
               updatedBy: req.user.id,
               updatedAt: now.toISOString(),
             },
@@ -1984,9 +1999,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               visibility: vis,
             });
             if (vis === "table") {
-              await chat.system(tableId, `🎲 ${res.line}`);
+              await postCommittedSystem("quick-check", tableId, `🎲 ${res.line}`);
             } else {
-              await chat.system(
+              await postCommittedSystem(
+                "quick-check",
                 tableId,
                 `🎲 ${actorName} 触发了暗骰判定${isSecretVisibility(widget.see) ? "" : `「${label}」`}。`,
               );
@@ -2012,9 +2028,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               visibility: vis,
             });
             if (vis === "table") {
-              await chat.system(tableId, `🎲 ${line}`);
+              await postCommittedSystem("quick-roll-const", tableId, `🎲 ${line}`);
             } else {
-              await chat.system(
+              await postCommittedSystem(
+                "quick-roll-const",
                 tableId,
                 `🎲 ${actorName} 触发了暗骰${isSecretVisibility(widget.see) ? "" : `「${label}」`}。`,
               );
@@ -2030,12 +2047,14 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             visibility: vis,
           });
           if (vis === "table") {
-            await chat.system(
+            await postCommittedSystem(
+              "quick-roll",
               tableId,
               `🎲 ${actorName} 触发「${label}」（${normalized.displayExpr}）：总计 ${roll.total}`,
             );
           } else {
-            await chat.system(
+            await postCommittedSystem(
+              "quick-roll",
               tableId,
               `🎲 ${actorName} 触发了暗骰${isSecretVisibility(widget.see) ? "" : `「${label}」`}。`,
             );
@@ -2122,7 +2141,8 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               },
               { upsert: true, returnDocument: "after" },
             );
-            await chat.system(
+            await postCommittedSystem(
+              "/set",
               tableId,
               `🎲 主持人 ${req.user.displayName} 将本桌默认骰面设为 D${n}。`,
             );
@@ -2449,7 +2469,8 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               await dice.settleCommitted(customSheetsCol, sheetId);
             }
             if (finalPublicChanges.length) {
-              await chat.system(
+              await postCommittedSystem(
+                "/st",
                 tableId,
                 `📝 ${actorName} 更新属性：${finalPublicChanges.join("，")}`,
               );
@@ -2633,9 +2654,9 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               `🧠 ${checkRes.line} → 理智损失 ${lossVal}（${appliedFromSan} → ${appliedToSan}）` +
               (secretFlowSkippedWrite ? "（因引用私密字段，未回写公开理智栏）" : "");
             if (scVis === "table") {
-              await chat.system(tableId, scSummary);
+              await postCommittedSystem("/sc", tableId, scSummary);
             } else {
-              await chat.system(tableId, `🧠 ${actorName} 进行了暗理智检定。`);
+              await postCommittedSystem("/sc", tableId, `🧠 ${actorName} 进行了暗理智检定。`);
             }
             return {
               data: {
@@ -2676,9 +2697,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               lines.push(checkSpec.rounds > 1 ? `第${i + 1}轮：${res.line}` : res.line);
             }
             if (vis === "table") {
-              await chat.system(tableId, lines.map((l) => `🎲 ${l}`).join("\n"));
+              await postCommittedSystem("/ra", tableId, lines.map((l) => `🎲 ${l}`).join("\n"));
             } else {
-              await chat.system(
+              await postCommittedSystem(
+                "/ra",
                 tableId,
                 `🎲 ${actorName} 进行了暗骰判定${checkSpec.rounds > 1 ? `（${checkSpec.rounds} 轮）` : ""}。`,
               );
@@ -2801,12 +2823,13 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             }
 
             if (vis === "hosts") {
-              await chat.system(
+              await postCommittedSystem(
+                "/r",
                 tableId,
                 `🎲 ${actorName} 进行了暗骰${reasonTag}${rounds > 1 ? `（${rounds} 次）` : ""}。`,
               );
             } else if (vis === "table" && rounds > 1) {
-              await chat.system(tableId, lines.map((l) => `🎲 ${l}`).join("\n"));
+              await postCommittedSystem("/r", tableId, lines.map((l) => `🎲 ${l}`).join("\n"));
             }
 
             return {

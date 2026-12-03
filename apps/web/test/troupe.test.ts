@@ -11,8 +11,10 @@ import {
 import {
   CUSTOM_TROUPE_CAPABILITY,
   isCustomTroupeModule,
+  isTemplateAtLeastAsNew,
   previewRollExpression,
   type CustomWidget,
+  type TableSheetTemplate,
 } from "../src/platform/troupe/types.ts";
 import {
   applyD100BonusPenalty,
@@ -47,6 +49,41 @@ test("isCustomTroupeModule gates new UI on dedicated capability so legacy dice-c
     isCustomTroupeModule({ id: "other-mod", capabilities: [CUSTOM_TROUPE_CAPABILITY] }),
     false,
   );
+});
+
+test("isTemplateAtLeastAsNew prevents delayed save responses from reverting a newer published template", () => {
+  const make = (overrides: Partial<TableSheetTemplate>): TableSheetTemplate => ({
+    tableId: "table-1",
+    sourceTemplateId: null,
+    name: "样板",
+    description: "",
+    sheetStyle: "paper",
+    widgets: [],
+    version: 1,
+    updatedBy: "gm-1",
+    updatedAt: "2026-12-03T10:00:00.000Z",
+    ...overrides,
+  });
+
+  const v1 = make({ name: "旧版 v1", version: 1, updatedAt: "2026-12-03T10:00:00.000Z" });
+  const v2 = make({ name: "新版 v2", version: 2, updatedAt: "2026-12-03T10:00:05.000Z" });
+
+  // Delayed v1 save response must NOT replace displayed v2 template
+  assert.equal(isTemplateAtLeastAsNew(v1, v2), false);
+  // Newer v2 save/read response replaces v1, and same version is accepted
+  assert.equal(isTemplateAtLeastAsNew(v2, v1), true);
+  assert.equal(isTemplateAtLeastAsNew(v2, v2), true);
+  // Initial null -> non-null accepted; null must not clobber already-published template
+  assert.equal(isTemplateAtLeastAsNew(v1, null), true);
+  assert.equal(isTemplateAtLeastAsNew(null, null), true);
+  assert.equal(isTemplateAtLeastAsNew(null, v1), false);
+  // Different table always accepted
+  assert.equal(isTemplateAtLeastAsNew(make({ tableId: "table-2", version: 1 }), v2), true);
+  // Fallback to updatedAt when version is absent
+  const oldNoVer = make({ version: undefined, updatedAt: "2026-12-03T10:00:00.000Z" });
+  const newNoVer = make({ version: undefined, updatedAt: "2026-12-03T10:00:10.000Z" });
+  assert.equal(isTemplateAtLeastAsNew(oldNoVer, newNoVer), false);
+  assert.equal(isTemplateAtLeastAsNew(newNoVer, oldNoVer), true);
 });
 
 test("pure 2D coordinate layout: stacks multiple fields flush beside tall portrait without gaps", () => {
