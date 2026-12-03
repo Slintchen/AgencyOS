@@ -1662,14 +1662,16 @@ test("first publication of an unversioned table template advances its public rev
   assert.equal(after.name, "After upgrade");
 });
 
-test("a lost system message write acknowledgement does not duplicate a committed /st announcement", async (t) => {
-  const { req, data, account, db } = await serve(t);
+test("a lost system message write acknowledgement recovers one realtime /st announcement", async (t) => {
+  const { req, data, account, db, connect } = await serve(t);
   const gm = await account("SystemMessageGM", "gm");
+  const player = await account("ListeningPlayer");
   const table = data(
     await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Message retry" }),
     201,
   );
   const path = `/dice-chat/tables/${table.id}`;
+  data(await req("POST", `/tables/${table.id}/join`, player.token, {}));
   data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
   data(
     await req("PUT", `${path}/template`, gm.token, {
@@ -1678,6 +1680,8 @@ test("a lost system message write acknowledgement does not duplicate a committed
     }),
   );
   data(await req("PUT", `${path}/custom-sheets/${gm.user.id}`, gm.token, { values: { hp: 50 } }));
+  const reader = await connect(player);
+  assert.equal((await reader.join(table.id)).ok, true);
 
   const messages = db.collection("tableMessages");
   const prototype = Object.getPrototypeOf(messages) as {
@@ -1688,6 +1692,8 @@ test("a lost system message write acknowledgement does not duplicate a committed
   };
   const insertOne = prototype.insertOne;
   const messageFilter = { tableId: table.id, kind: "system", text: /更新属性/ };
+  const pushedMessages = () =>
+    reader.messages.filter((m) => m.kind === "system" && messageFilter.text.test(m.text ?? ""));
   let acknowledgementDropped = false;
   let retryWriteFinished = false;
   const dropAcknowledgement = t.mock.method(
@@ -1722,11 +1728,17 @@ test("a lost system message write acknowledgement does not duplicate a committed
   try {
     data(await req("POST", `${path}/command`, gm.token, { command: "/st hp+1d2" }));
     assert.equal(acknowledgementDropped, true);
-    for (let i = 0; i < 40 && !retryWriteFinished; i++) {
+    for (let i = 0; i < 40 && (!retryWriteFinished || !pushedMessages().length); i++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.equal(retryWriteFinished, true, "retry must reach message storage");
     assert.equal(await messages.countDocuments(messageFilter), 1);
+    const stored = await messages.findOne(messageFilter);
+    assert.ok(stored);
+    assert.deepEqual(
+      pushedMessages().map((message) => message.id),
+      [stored._id],
+    );
   } finally {
     dropAcknowledgement.mock.restore();
   }

@@ -50,6 +50,8 @@ export function TableCustomSheetsPanel({
   const [sheets, setSheets] = useState<CustomTableSheet[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sheetsRefreshFailed, setSheetsRefreshFailed] = useState(false);
+  const [templateRefreshFailed, setTemplateRefreshFailed] = useState(false);
 
   // Selected owner in the table custom sheets tab
   const [selectedOwnerId, setSelectedOwnerId] = useState<string>("");
@@ -95,13 +97,14 @@ export function TableCustomSheetsPanel({
   const syncPublishedTemplate = useCallback(
     (tpl: TableSheetTemplate | null, { forceBuilder = false, isLatestRequest = true } = {}) => {
       if (!shouldApplyPublishedTemplate(tpl, publishedTemplateRef.current, isLatestRequest)) {
-        return;
+        return false;
       }
       publishedTemplateRef.current = tpl;
       setTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
       if (forceBuilder || !builderDirtyRef.current) {
         setBuilderTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
       }
+      return true;
     },
     [],
   );
@@ -118,6 +121,8 @@ export function TableCustomSheetsPanel({
     const tSeq = ++tplSeqRef.current;
     setLoading(true);
     setError("");
+    setSheetsRefreshFailed(false);
+    setTemplateRefreshFailed(false);
     try {
       const [tpl, list, lib] = await Promise.all([
         getTableSheetTemplate(targetTableId),
@@ -156,32 +161,41 @@ export function TableCustomSheetsPanel({
   }, [table.id, accessScope, syncPublishedTemplate]);
 
   const refreshPanel = useCallback(
-    async ({ includeTemplate }: { includeTemplate: boolean }) => {
+    ({ includeTemplate }: { includeTemplate: boolean }) => {
       const gen = sessionGeneration();
       const targetTableId = table.id;
       const sSeq = ++sheetsSeqRef.current;
-      const tSeq = includeTemplate ? ++tplSeqRef.current : -1;
-      try {
-        const [list, tpl] = await Promise.all([
-          listTableCustomSheets(targetTableId),
-          includeTemplate ? getTableSheetTemplate(targetTableId) : Promise.resolve(undefined),
-        ]);
-        if (
-          !isCurrentSession(gen) ||
-          mountedTableIdRef.current !== targetTableId ||
-          currentAccessScopeRef.current !== accessScope
-        ) {
-          return;
-        }
-        if (sheetsSeqRef.current === sSeq) {
+      const isCurrentScope = () =>
+        isCurrentSession(gen) &&
+        mountedTableIdRef.current === targetTableId &&
+        currentAccessScopeRef.current === accessScope;
+      const isCurrentSheetsRead = () => isCurrentScope() && sheetsSeqRef.current === sSeq;
+
+      // A failed or slow list read must not block a template that is already available.
+      void listTableCustomSheets(targetTableId).then(
+        (list) => {
+          if (!isCurrentSheetsRead()) return;
           setSheets(list);
-        }
-        if (tpl !== undefined) {
-          syncPublishedTemplate(tpl, { isLatestRequest: tplSeqRef.current === tSeq });
-        }
-      } catch {
-        // keep existing data on transient refresh failure
-      }
+          setSheetsRefreshFailed(false);
+        },
+        () => {
+          if (isCurrentSheetsRead()) setSheetsRefreshFailed(true);
+        },
+      );
+
+      if (!includeTemplate) return;
+      const tSeq = ++tplSeqRef.current;
+      void getTableSheetTemplate(targetTableId).then(
+        (tpl) => {
+          if (!isCurrentScope()) return;
+          const isLatestRequest = tplSeqRef.current === tSeq;
+          const applied = syncPublishedTemplate(tpl, { isLatestRequest });
+          if (applied || isLatestRequest) setTemplateRefreshFailed(false);
+        },
+        () => {
+          if (isCurrentScope() && tplSeqRef.current === tSeq) setTemplateRefreshFailed(true);
+        },
+      );
     },
     [table.id, accessScope, syncPublishedTemplate],
   );
@@ -192,12 +206,12 @@ export function TableCustomSheetsPanel({
 
   useEffect(() => {
     if (!refreshNonce) return;
-    void refreshPanel({ includeTemplate: false });
+    refreshPanel({ includeTemplate: false });
   }, [refreshNonce, refreshPanel]);
 
   useEffect(() => {
     if (!templateRefreshNonce) return;
-    void refreshPanel({ includeTemplate: true });
+    refreshPanel({ includeTemplate: true });
   }, [templateRefreshNonce, refreshPanel]);
 
   // Whenever the user switches back into the sheets tab, refresh both sheets and the latest
@@ -205,7 +219,7 @@ export function TableCustomSheetsPanel({
   useEffect(() => {
     const showingSheets = visible && mode === "sheets";
     if (showingSheets && !wasShowingSheetsRef.current && initializedRef.current) {
-      void refreshPanel({ includeTemplate: true });
+      refreshPanel({ includeTemplate: true });
     }
     wasShowingSheetsRef.current = showingSheets;
   }, [visible, mode, refreshPanel]);
@@ -343,8 +357,9 @@ export function TableCustomSheetsPanel({
           tplSeqRef.current += 1;
           builderDirtyRef.current = false;
           syncPublishedTemplate(saved, { forceBuilder: true });
+          setTemplateRefreshFailed(false);
           if (hadConcurrentRead) {
-            void refreshPanel({ includeTemplate: true });
+            refreshPanel({ includeTemplate: true });
           }
         } else {
           // A newer published version (e.g. from another tab) is already displayed; keep it
@@ -527,7 +542,7 @@ export function TableCustomSheetsPanel({
         <button
           type="button"
           className="p-btn"
-          onClick={() => void refreshPanel({ includeTemplate: true })}
+          onClick={() => refreshPanel({ includeTemplate: true })}
         >
           <RefreshCw size={14} />
           刷新样板与角色卡
@@ -541,7 +556,7 @@ export function TableCustomSheetsPanel({
       <button
         type="button"
         className="p-btn small"
-        onClick={() => void refreshPanel({ includeTemplate: true })}
+        onClick={() => refreshPanel({ includeTemplate: true })}
       >
         <RefreshCw size={13} />
         刷新卡面
@@ -577,7 +592,7 @@ export function TableCustomSheetsPanel({
         <button
           type="button"
           className="p-btn small"
-          onClick={() => void refreshPanel({ includeTemplate: true })}
+          onClick={() => refreshPanel({ includeTemplate: true })}
         >
           <RefreshCw size={13} />
           刷新卡面
@@ -655,6 +670,12 @@ export function TableCustomSheetsPanel({
 
   return (
     <div>
+      {(sheetsRefreshFailed || templateRefreshFailed) && (
+        <div className="p-alert warn" role="status">
+          {templateRefreshFailed && <div>卡面样板刷新失败，请重试。</div>}
+          {sheetsRefreshFailed && <div>角色卡列表刷新失败，请重试。</div>}
+        </div>
+      )}
       {/* Keep the template builder mounted across tab switches on the same table so unsaved edits persist. */}
       <div style={{ display: mode === "template" ? "block" : "none" }}>
         {!table.access.host ? (

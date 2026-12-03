@@ -38,6 +38,8 @@ export type TableMessageDoc = {
   createdAt: Date;
   /** The post that admitted it (see `AdmittedMessage.attempt`). Never returned. */
   attempt?: string;
+  /** A replayable system message still needs its first realtime push. */
+  _systemPushPending?: true;
 };
 
 /**
@@ -196,24 +198,32 @@ export async function createTableChat(
   }
 
   async function insertSystemMessage(doc: TableMessageDoc, replayable: boolean) {
+    let stored = doc;
     try {
-      await messages.insertOne(doc);
+      await messages.insertOne(replayable ? { ...doc, _systemPushPending: true } : doc);
     } catch (error) {
       if (!replayable || !(error instanceof MongoServerError) || error.code !== 11000) throw error;
       // A previous attempt may have stored the message before its acknowledgement was lost.
-      // Keep the original history entry and its timestamp, and don't push it a second time.
-      const stored = await messages.findOne({
+      const existing = await messages.findOne({
         _id: doc._id,
         tableId: doc.tableId,
         module: doc.module,
         kind: "system",
         authorId: null,
       });
-      if (!stored || stored.text !== doc.text) throw error;
-      return messageView(stored, new Map());
+      if (!existing || existing.text !== doc.text) throw error;
+      stored = existing;
     }
-    const view = messageView(doc, new Map());
-    void announce(doc.module, doc.tableId, view).catch((err) =>
+    const view = messageView(stored, new Map());
+    if (replayable) {
+      // Only one concurrent attempt can claim the push. Older rows have no pending marker.
+      const claim = await messages.updateOne(
+        { _id: stored._id, _systemPushPending: true },
+        { $unset: { _systemPushPending: "" } },
+      );
+      if (!claim.modifiedCount) return view;
+    }
+    void announce(stored.module, stored.tableId, view).catch((err) =>
       deps.log(err, "Could not push a table message"),
     );
     return view;
