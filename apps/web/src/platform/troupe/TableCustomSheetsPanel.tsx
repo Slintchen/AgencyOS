@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Puzzle, RefreshCw, Save } from "lucide-react";
 import { isCurrentSession, sessionGeneration } from "../../api";
 import { useAuth } from "../../Auth";
@@ -17,6 +17,7 @@ import { CustomSheetRenderer } from "./CustomSheetRenderer";
 import { SheetTemplateBuilder, type SheetTemplateDraft } from "./SheetTemplateBuilder";
 import {
   isTemplateAtLeastAsNew,
+  shouldApplyPublishedTemplate,
   type CustomTableSheet,
   type CustomWidget,
   type SavedSheetTemplate,
@@ -75,22 +76,32 @@ export function TableCustomSheetsPanel({
   const builderDirtyRef = useRef(false);
   const initializedRef = useRef(false);
   const wasShowingSheetsRef = useRef(visible && mode === "sheets");
+  const { host, member, played, secrets, viewer } = table.access;
+  const accessScope = useMemo(
+    () => ({ host, member, played, secrets, viewer }),
+    [host, member, played, secrets, viewer],
+  );
+  const currentAccessScopeRef = useRef(accessScope);
+
+  // A template revision orders content, but the same revision can project different widgets after a role change.
+  useLayoutEffect(() => {
+    currentAccessScopeRef.current = accessScope;
+  }, [accessScope]);
 
   const handleBuilderDirtyChange = useCallback((dirty: boolean) => {
     builderDirtyRef.current = dirty;
   }, []);
 
   const syncPublishedTemplate = useCallback(
-    (tpl: TableSheetTemplate | null, forceBuilder = false): boolean => {
-      if (!isTemplateAtLeastAsNew(tpl, publishedTemplateRef.current)) {
-        return false;
+    (tpl: TableSheetTemplate | null, { forceBuilder = false, isLatestRequest = true } = {}) => {
+      if (!shouldApplyPublishedTemplate(tpl, publishedTemplateRef.current, isLatestRequest)) {
+        return;
       }
       publishedTemplateRef.current = tpl;
       setTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
       if (forceBuilder || !builderDirtyRef.current) {
         setBuilderTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
       }
-      return true;
     },
     [],
   );
@@ -111,10 +122,16 @@ export function TableCustomSheetsPanel({
       const [tpl, list, lib] = await Promise.all([
         getTableSheetTemplate(targetTableId),
         listTableCustomSheets(targetTableId),
-        table.access.host ? listSavedTemplates().catch(() => []) : Promise.resolve([]),
+        accessScope.host ? listSavedTemplates().catch(() => []) : Promise.resolve([]),
       ]);
-      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
-      if (tplSeqRef.current === tSeq) syncPublishedTemplate(tpl, false);
+      if (
+        !isCurrentSession(gen) ||
+        mountedTableIdRef.current !== targetTableId ||
+        currentAccessScopeRef.current !== accessScope
+      ) {
+        return;
+      }
+      syncPublishedTemplate(tpl, { isLatestRequest: tplSeqRef.current === tSeq });
       if (sheetsSeqRef.current === sSeq) setSheets(list);
       if (loadSeqRef.current === lSeq) setLibrary(lib);
       initializedRef.current = true;
@@ -136,7 +153,7 @@ export function TableCustomSheetsPanel({
         setLoading(false);
       }
     }
-  }, [table.id, table.access.host, syncPublishedTemplate]);
+  }, [table.id, accessScope, syncPublishedTemplate]);
 
   const refreshPanel = useCallback(
     async ({ includeTemplate }: { includeTemplate: boolean }) => {
@@ -149,18 +166,24 @@ export function TableCustomSheetsPanel({
           listTableCustomSheets(targetTableId),
           includeTemplate ? getTableSheetTemplate(targetTableId) : Promise.resolve(undefined),
         ]);
-        if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
+        if (
+          !isCurrentSession(gen) ||
+          mountedTableIdRef.current !== targetTableId ||
+          currentAccessScopeRef.current !== accessScope
+        ) {
+          return;
+        }
         if (sheetsSeqRef.current === sSeq) {
           setSheets(list);
         }
-        if (includeTemplate && tpl !== undefined && tplSeqRef.current === tSeq) {
-          syncPublishedTemplate(tpl, false);
+        if (tpl !== undefined) {
+          syncPublishedTemplate(tpl, { isLatestRequest: tplSeqRef.current === tSeq });
         }
       } catch {
         // keep existing data on transient refresh failure
       }
     },
-    [table.id, syncPublishedTemplate],
+    [table.id, accessScope, syncPublishedTemplate],
   );
 
   useEffect(() => {
@@ -304,17 +327,22 @@ export function TableCustomSheetsPanel({
         widgets: draft.widgets,
         sourceTemplateId: draft.sourceTemplateId,
       });
-      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
+      if (
+        !isCurrentSession(gen) ||
+        mountedTableIdRef.current !== targetTableId ||
+        currentAccessScopeRef.current !== accessScope
+      ) {
+        return;
+      }
       let supersededByNewer: TableSheetTemplate | null = null;
       if (tplSaveSeqRef.current === saveSeq) {
         const hadConcurrentRead = tplSeqRef.current !== tSeq;
         const current = publishedTemplateRef.current;
         if (isTemplateAtLeastAsNew(saved, current)) {
-          // Advance tplSeqRef so any older in-flight GET started before this save confirmed
-          // cannot overwrite the saved template when it resolves later.
+          // Older reads may still apply if they carry a strictly newer server revision.
           tplSeqRef.current += 1;
           builderDirtyRef.current = false;
-          syncPublishedTemplate(saved, true);
+          syncPublishedTemplate(saved, { forceBuilder: true });
           if (hadConcurrentRead) {
             void refreshPanel({ includeTemplate: true });
           }

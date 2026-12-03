@@ -7,13 +7,12 @@
 它演示了：
 
 - 清单：id `dice-chat`、版本 `0.3.0`、编写时的 SDK 版本（`sdk: "0.2.4"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`；
-- 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）：模块通过 `contract()` 在服务端运行时的 [`GET /api/v1/openapi.json`](../../contracts/openapi-v1.json) 中公开全部 12 项操作（含全部 7 项写操作的 JSON 请求体结构与响应模型）：
+- 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）。在运行该模块的服务端，`GET /api/v1/openapi.json` 会公开全部 12 项操作、7 项写操作的 JSON 请求体结构和响应模型。仓库中的[内置 OpenAPI 快照](../../../contracts/openapi-v1.json)记录平台和内置模块的契约。
   - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`；
-  - 桌内卡面样板：`GET/PUT /api/v1/dice-chat/tables/{tableId}/template`（带单调递增 `version`，按权限剔除 `see: "hosts"` 组件）；
+  - 桌内卡面样板：`GET/PUT /api/v1/dice-chat/tables/{tableId}/template`（每次保存成功都会递增 `version`，版本机制上线前保存的样板读取为 `0`，非主持人看不到 `see: "hosts"` 组件）；
   - 桌内默认骰面：`GET/PUT /api/v1/dice-chat/tables/{tableId}/settings`（`defaultDie` 范围 1–1000，带单调递增 `version`）；
   - 桌内自定义角色卡与快捷骰：`GET /api/v1/dice-chat/tables/{tableId}/custom-sheets`、`PUT /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`、`POST /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll`；
   - 桌内斜杠骰令：`POST /api/v1/dice-chat/tables/{tableId}/command`（支持 `/r`、`/ra`、`/rb`、`/rp`、`/sc`、`/st`、`/set`、`/help`；`/st` 通过 `_pendingDice` 与 `settleCommitted` / `recover` 原子落库骰子，系统消息通过 `retryCommitted` 补发）。
-  第三方客户端可在安装并启动该模块后，直接读取服务端运行时的 `GET /api/v1/openapi.json` 获取完整路径、请求体与响应结构定义；
 - `tables.generic`：桌由平台管理，模块只挂钩子。`join` 在桌已坐满时拒绝玩家（`DICE_CHAT_FULL`）；平台只在桌与钩子看到的一样时写入报名，所以两人同时报名也不会超员。`started` 和 `ended` 用 `ctx.chat.system` 发系统消息；
 - `dice.freeRolls`：玩家在自己参加、已经开始的桌上自由掷骰（`POST /api/v1/dice/rolls`），与模块自身发起的规则检定共用平台掷骰记录与可见性；
 - `tables.openHosting`：部署开启多 GM 模式时，所有登录用户都能发起新桌；

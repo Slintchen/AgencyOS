@@ -158,8 +158,9 @@ export type ModuleChat = {
    * module's own tables, and pushes it to everyone at the table. Everyone who may read the
    * table's chat reads it, so never post what only hosts may know. Throws for a table of another
    * module, or when the module has no platform chat.
+   * Pass the same operation UUID and text on retry to keep a single history entry for this table.
    */
-  system(tableId: string, text: string): Promise<void>;
+  system(tableId: string, text: string, operationId?: string): Promise<void>;
 };
 
 /**

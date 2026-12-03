@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
+import { MongoServerError, type Db } from "mongodb";
 import { z } from "zod";
 import type { ModuleAccounts } from "../sdk/index.js";
 import type { AuthUser } from "./accounts.js";
@@ -195,9 +195,24 @@ export async function createTableChat(
     if (!secrets) await send({ users: [roll.actorId] });
   }
 
-  async function insert(doc: TableMessageDoc, author: AuthUser | null) {
-    await messages.insertOne(doc);
-    const view = messageView(doc, new Map(author ? [[author.id, author.displayName]] : []));
+  async function insertSystemMessage(doc: TableMessageDoc, replayable: boolean) {
+    try {
+      await messages.insertOne(doc);
+    } catch (error) {
+      if (!replayable || !(error instanceof MongoServerError) || error.code !== 11000) throw error;
+      // A previous attempt may have stored the message before its acknowledgement was lost.
+      // Keep the original history entry and its timestamp, and don't push it a second time.
+      const stored = await messages.findOne({
+        _id: doc._id,
+        tableId: doc.tableId,
+        module: doc.module,
+        kind: "system",
+        authorId: null,
+      });
+      if (!stored || stored.text !== doc.text) throw error;
+      return messageView(stored, new Map());
+    }
+    const view = messageView(doc, new Map());
     void announce(doc.module, doc.tableId, view).catch((err) =>
       deps.log(err, "Could not push a table message"),
     );
@@ -366,7 +381,7 @@ export async function createTableChat(
       );
     },
     /** A module's own system message at one of its tables (`ctx.chat.system`). */
-    async system(moduleId: string, tableId: string, text: string) {
+    async system(moduleId: string, tableId: string, text: string, operationId?: string) {
       const body = z.string().trim().min(1).max(2000).safeParse(text);
       if (!body.success) throw new Error("A system message has 1 to 2000 characters");
       if (deps.chat(moduleId) !== "on")
@@ -374,9 +389,10 @@ export async function createTableChat(
       const seats = await deps.tables.seats(tableId);
       if (seats?.module !== moduleId)
         throw new Error(`Module ${moduleId} may post only at its own tables`);
-      return insert(
+      const operation = z.uuid().optional().parse(operationId);
+      return insertSystemMessage(
         {
-          _id: randomUUID(),
+          _id: operation ? messageIdOf(tableId, `system:${moduleId}`, operation) : randomUUID(),
           tableId,
           module: moduleId,
           authorId: null,
@@ -384,7 +400,7 @@ export async function createTableChat(
           text: body.data,
           createdAt: new Date(),
         },
-        null,
+        operation !== undefined,
       );
     },
     /** Pushes rolls just recorded at tables with the platform's chat to their readers. */

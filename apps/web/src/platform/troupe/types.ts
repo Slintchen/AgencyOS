@@ -110,6 +110,23 @@ export function isTemplateAtLeastAsNew(
   return true;
 }
 
+/** A delayed read may supersede a save only when the server proves it is a newer revision. */
+export function shouldApplyPublishedTemplate(
+  incoming: TableSheetTemplate | null,
+  current: TableSheetTemplate | null,
+  isLatestRequest: boolean,
+): boolean {
+  if (isLatestRequest) return isTemplateAtLeastAsNew(incoming, current);
+  return (
+    incoming !== null &&
+    current !== null &&
+    incoming.tableId === current.tableId &&
+    typeof incoming.version === "number" &&
+    typeof current.version === "number" &&
+    incoming.version > current.version
+  );
+}
+
 export type CustomTableSheet = {
   tableId: string;
   ownerId: string;

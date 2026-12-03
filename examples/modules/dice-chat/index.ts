@@ -1099,7 +1099,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             path: "/dice-chat/tables/{tableId}/template",
             method: "get",
             summary:
-              "Dice-chat: read a table's custom sheet template (null when unconfigured; host-only widgets stripped for non-hosts)",
+              "Dice-chat: read a table's custom sheet template (null when unconfigured; host-only widgets filtered by viewer permissions)",
             response: nullable(ref("DiceChatTableTemplate")),
           },
           {
@@ -1310,12 +1310,13 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
       const tableSettingsCol = storage.collection<TableSettingsDoc>("dice-chatTableSettings");
       await dice.recover(customSheetsCol);
 
-      // Announcements run after a sheet/setting/roll write has already committed; wrap them in
-      // SDK retryCommitted so a transient chat write fault never turns a committed write into 500.
-      const postCommittedSystem = (label: string, tableId: string, text: string) =>
-        dice.retryCommitted(`dice-chat ${label} system message (${tableId})`, () =>
-          chat.system(tableId, text),
+      function postCommittedSystem(label: string, tableId: string, text: string) {
+        // Reuse the operation ID if chat stored the message before reporting a write failure.
+        const operationId = randomUUID();
+        return dice.retryCommitted(`dice-chat ${label} system message (${tableId})`, () =>
+          chat.system(tableId, text, operationId),
         );
+      }
 
       const wrap =
         <Req, Rep>(fn: (req: Req, reply: Rep) => Promise<unknown>) =>
@@ -1703,7 +1704,8 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               description: doc.description,
               sheetStyle: doc.sheetStyle === "cards" ? "cards" : "paper",
               widgets: visibleWidgets.map(widgetView),
-              version: doc.version ?? 1,
+              // Pre-versioning templates have no counter. Their first $inc publishes revision 1.
+              version: doc.version ?? 0,
               updatedBy: doc.updatedBy,
               updatedAt: doc.updatedAt.toISOString(),
             },

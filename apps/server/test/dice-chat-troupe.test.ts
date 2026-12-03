@@ -1639,3 +1639,103 @@ test("OpenAPI publishes requestBody for all 7 dice-chat write operations; /st ev
   assert.equal(tplRead.version, 2);
   assert.equal(tplRead.name, "R7 Template v2");
 });
+
+test("first publication of an unversioned table template advances its public revision", async (t) => {
+  const { req, data, account, db } = await serve(t);
+  const gm = await account("LegacyTemplateGM", "gm");
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Old template" }),
+    201,
+  );
+  const path = `/dice-chat/tables/${table.id}/template`;
+  data(await req("PUT", path, gm.token, { name: "Before upgrade" }));
+  const templates = db.collection<{ _id: string; version?: number }>("dice-chatTableTemplates");
+  await templates.updateOne({ _id: table.id }, { $unset: { version: "" } });
+
+  const before = data(await req("GET", path, gm.token));
+  const published = data(await req("PUT", path, gm.token, { name: "After upgrade" }));
+  const after = data(await req("GET", path, gm.token));
+  assert.equal(before.name, "Before upgrade");
+  assert.equal(before.version, 0);
+  assert.equal(published.version, before.version + 1);
+  assert.equal(after.version, published.version);
+  assert.equal(after.name, "After upgrade");
+});
+
+test("a lost system message write acknowledgement does not duplicate a committed /st announcement", async (t) => {
+  const { req, data, account, db } = await serve(t);
+  const gm = await account("SystemMessageGM", "gm");
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Message retry" }),
+    201,
+  );
+  const path = `/dice-chat/tables/${table.id}`;
+  data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
+  data(
+    await req("PUT", `${path}/template`, gm.token, {
+      name: "Health",
+      widgets: [{ key: "hp", kind: "number", label: "HP" }],
+    }),
+  );
+  data(await req("PUT", `${path}/custom-sheets/${gm.user.id}`, gm.token, { values: { hp: 50 } }));
+
+  const messages = db.collection("tableMessages");
+  const prototype = Object.getPrototypeOf(messages) as {
+    insertOne: (
+      doc: { tableId?: string; kind?: string; text?: string },
+      ...args: unknown[]
+    ) => Promise<unknown>;
+  };
+  const insertOne = prototype.insertOne;
+  const messageFilter = { tableId: table.id, kind: "system", text: /更新属性/ };
+  let acknowledgementDropped = false;
+  let retryWriteFinished = false;
+  const dropAcknowledgement = t.mock.method(
+    prototype,
+    "insertOne",
+    async function (
+      this: typeof messages,
+      doc: Parameters<typeof insertOne>[0],
+      ...args: unknown[]
+    ) {
+      if (
+        this.collectionName !== "tableMessages" ||
+        doc.tableId !== table.id ||
+        doc.kind !== "system" ||
+        !messageFilter.text.test(doc.text ?? "")
+      ) {
+        return insertOne.call(this, doc, ...args);
+      }
+      if (acknowledgementDropped) {
+        try {
+          return await insertOne.call(this, doc, ...args);
+        } finally {
+          retryWriteFinished = true;
+        }
+      }
+      await insertOne.call(this, doc, ...args);
+      acknowledgementDropped = true;
+      throw new Error("Simulated lost acknowledgement after tableMessages insert");
+    },
+  );
+
+  try {
+    data(await req("POST", `${path}/command`, gm.token, { command: "/st hp+1d2" }));
+    assert.equal(acknowledgementDropped, true);
+    for (let i = 0; i < 40 && !retryWriteFinished; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(retryWriteFinished, true, "retry must reach message storage");
+    assert.equal(await messages.countDocuments(messageFilter), 1);
+  } finally {
+    dropAcknowledgement.mock.restore();
+  }
+
+  const rolls = data(await req("GET", `/tables/${table.id}/rolls`, gm.token)).items;
+  assert.equal(rolls.length, 1);
+  const sheets = data(await req("GET", `${path}/custom-sheets`, gm.token));
+  assert.equal(
+    sheets.find((sheet: { ownerId: string }) => sheet.ownerId === gm.user.id).values.hp,
+    50 + rolls[0].total,
+  );
+});

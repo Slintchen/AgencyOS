@@ -677,8 +677,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
         },
       },
       chat: {
-        system: async (tableId, text) => {
-          await tableChat.system(module.id, tableId, text);
+        system: async (tableId, text, operationId) => {
+          await tableChat.system(module.id, tableId, text, operationId);
         },
       },
       sheets: {

@@ -7,13 +7,12 @@
 What it shows:
 
 - the manifest: id `dice-chat`, version `0.3.0`, the SDK version it was written against (`sdk: "0.2.4"`), route prefix `/dice-chat`, and capabilities `dice-chat` and `dice-chat.custom-troupe-v1`;
-- custom troupe routes & runtime OpenAPI contract (`dice-chat.custom-troupe-v1`): via `contract()`, the module publishes all 12 operations (including JSON request body schemas for all 7 write operations and response models) in the server's runtime `GET /api/v1/openapi.json` (extending the bundled snapshot [contracts/openapi-v1.json](../../contracts/openapi-v1.json)):
+- custom troupe routes and runtime OpenAPI (`dice-chat.custom-troupe-v1`). On a server running this module, `GET /api/v1/openapi.json` includes all 12 operations, all 7 JSON request body schemas, and their response models. The repository's [bundled OpenAPI snapshot](../../../contracts/openapi-v1.json) documents the platform and its built-in modules.
   - reusable template library: `GET/POST /api/v1/dice-chat/templates`, `PATCH/DELETE /api/v1/dice-chat/templates/{id}`;
-  - per-table custom sheet template: `GET/PUT /api/v1/dice-chat/tables/{tableId}/template` (with monotonic `version` and `see: "hosts"` widgets stripped for non-hosts);
+  - per-table custom sheet template: `GET/PUT /api/v1/dice-chat/tables/{tableId}/template` (each successful save advances `version`, templates saved before versioning read as `0`, and `see: "hosts"` widgets are filtered by the viewer's permissions);
   - per-table default die settings: `GET/PUT /api/v1/dice-chat/tables/{tableId}/settings` (`defaultDie` `1–1000`, with monotonic `version`);
   - per-table custom sheets & quick rolls: `GET /api/v1/dice-chat/tables/{tableId}/custom-sheets`, `PUT /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`, `POST /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll`;
   - slash dice commands: `POST /api/v1/dice-chat/tables/{tableId}/command` (`/r`, `/ra`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`; `/st` commits drafted dice atomically with `_pendingDice` + `settleCommitted` / `recover`, and post-commit system announcements retry via `retryCommitted`).
-  Third-party clients can fetch `GET /api/v1/openapi.json` from a server running this module to inspect every path, request body, and response schema;
 - `tables.generic`: the platform keeps the tables; the module only hooks in. `join` refuses a player when the table is full (`DICE_CHAT_FULL`); the platform writes the join only if the table is still as the hook saw it, so two players joining at once cannot overfill it. `started` and `ended` post system messages with `ctx.chat.system`;
 - `dice.freeRolls`: players roll freely (`POST /api/v1/dice/rolls`) at a started table they play at, sharing the platform roll log and visibility rules with module-triggered checks;
 - `tables.openHosting`: under the deployment's multi-GM mode every signed-in user may start a table;

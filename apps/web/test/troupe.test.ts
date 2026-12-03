@@ -13,6 +13,7 @@ import {
   isCustomTroupeModule,
   isTemplateAtLeastAsNew,
   previewRollExpression,
+  shouldApplyPublishedTemplate,
   type CustomWidget,
   type TableSheetTemplate,
 } from "../src/platform/troupe/types.ts";
@@ -84,6 +85,14 @@ test("isTemplateAtLeastAsNew prevents delayed save responses from reverting a ne
   const newNoVer = make({ version: undefined, updatedAt: "2026-12-03T10:00:10.000Z" });
   assert.equal(isTemplateAtLeastAsNew(oldNoVer, newNoVer), false);
   assert.equal(isTemplateAtLeastAsNew(newNoVer, oldNoVer), true);
+
+  // A save can supersede the request sequence while the pending read carries a newer revision.
+  assert.equal(shouldApplyPublishedTemplate(v2, v1, false), true);
+  assert.equal(shouldApplyPublishedTemplate(v1, v2, false), false);
+  assert.equal(shouldApplyPublishedTemplate(v2, v2, false), false);
+  assert.equal(shouldApplyPublishedTemplate(v2, v2, true), true);
+  assert.equal(shouldApplyPublishedTemplate(newNoVer, oldNoVer, false), false);
+  assert.equal(shouldApplyPublishedTemplate(newNoVer, oldNoVer, true), true);
 });
 
 test("pure 2D coordinate layout: stacks multiple fields flush beside tall portrait without gaps", () => {
