@@ -1165,3 +1165,86 @@ test("dynamic dice count and sides in /st, pure constant rolls, settings version
   assert.equal(bpRead.adjustments.length, 1);
   assert.equal(bpRead.adjustments[0].id, bpRes.rolls[0].adjustments[0].id);
 });
+
+test("/st preserves braced field names resembling dice notation like {d6} and {2d6}", async (t) => {
+  const { req, data, account } = await serve(t);
+  const gm = await account("BraceGM", "gm");
+  const alice = await account("BraceAlice", "player");
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Braced Field Table" }),
+    201,
+  );
+  data(await req("POST", `/tables/${table.id}/join`, alice.token, {}));
+  data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
+
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/template`, gm.token, {
+      name: "Braced Field Template",
+      widgets: [
+        {
+          id: "w_hp",
+          key: "hp",
+          kind: "number",
+          label: "生命",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_d6",
+          key: "d6",
+          kind: "number",
+          label: "六面项",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_2d6",
+          key: "2d6",
+          kind: "number",
+          label: "双六项",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+      ],
+    }),
+  );
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${alice.user.id}`, gm.token, {
+      characterName: "爱丽丝",
+      values: { hp: 0, d6: 10, "2d6": 7 },
+    }),
+  );
+
+  // `1d1+{d6}` with field d6=10 must yield 1 + 10 = 11 (NOT roll d6 inside braces!)
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:1d1+{d6}",
+    }),
+  );
+  let sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  let hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
+  assert.equal(hp, 11, "1d1+{d6} with d6=10 must equal 11");
+
+  // `1d1+{2d6}` with field 2d6=7 must yield 1 + 7 = 8
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:1d1+{2d6}",
+    }),
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
+  assert.equal(hp, 8, "1d1+{2d6} with 2d6=7 must equal 8");
+
+  // `1d{d6}` with field d6=10 uses d6 as die sides -> 1..10
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:1d{d6}",
+    }),
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
+  assert.ok(hp >= 1 && hp <= 10, `1d{d6} with d6=10 must be in 1..10, got ${hp}`);
+});

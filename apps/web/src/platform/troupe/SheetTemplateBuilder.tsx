@@ -140,6 +140,7 @@ export function SheetTemplateBuilder({
   defaultDie = 100,
   saving = false,
   statusMsg = null,
+  onDirtyChange,
 }: {
   initial: SheetTemplateDraft;
   primaryActionLabel: string;
@@ -150,6 +151,7 @@ export function SheetTemplateBuilder({
   defaultDie?: number;
   saving?: boolean;
   statusMsg?: { kind: "ok" | "error" | "warn"; text: string } | null;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
@@ -185,11 +187,18 @@ export function SheetTemplateBuilder({
   const importSeqRef = useRef(0);
   const savingRef = useRef(Boolean(saving));
   savingRef.current = Boolean(saving);
+  const initialSnapshotRef = useRef<string>("");
 
   useEffect(() => {
     importSeqRef.current++;
     setImporting(false);
     const normalized = normalizeLayout(structuredClone(initial.widgets));
+    initialSnapshotRef.current = JSON.stringify({
+      name: initial.name,
+      description: initial.description,
+      sheetStyle: initial.sheetStyle ?? "paper",
+      widgets: normalized,
+    });
     setName(initial.name);
     setDescription(initial.description);
     setSheetStyle(initial.sheetStyle ?? "paper");
@@ -197,7 +206,14 @@ export function SheetTemplateBuilder({
     setSourceTemplateId(initial.sourceTemplateId ?? null);
     setSelectedId(normalized[0]?.id ?? null);
     setPreviewValues({});
-  }, [initial]);
+    onDirtyChange?.(false);
+  }, [initial, onDirtyChange]);
+
+  useEffect(() => {
+    if (!onDirtyChange || !initialSnapshotRef.current) return;
+    const current = JSON.stringify({ name, description, sheetStyle, widgets });
+    onDirtyChange(current !== initialSnapshotRef.current);
+  }, [name, description, sheetStyle, widgets, onDirtyChange]);
 
   useEffect(() => {
     if (saving) {

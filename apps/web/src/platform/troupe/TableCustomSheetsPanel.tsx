@@ -25,6 +25,7 @@ import type {
 export function TableCustomSheetsPanel({
   table,
   mode,
+  visible = true,
   defaultDie = 100,
   refreshNonce = 0,
   onSwitchToTemplateTab,
@@ -32,6 +33,7 @@ export function TableCustomSheetsPanel({
 }: {
   table: GenericTable;
   mode: "sheets" | "template";
+  visible?: boolean;
   defaultDie?: number;
   refreshNonce?: number;
   onSwitchToTemplateTab?: () => void;
@@ -39,6 +41,7 @@ export function TableCustomSheetsPanel({
 }) {
   const { user } = useAuth();
   const [template, setTemplate] = useState<TableSheetTemplate | null>(null);
+  const [builderTemplate, setBuilderTemplate] = useState<TableSheetTemplate | null>(null);
   const [library, setLibrary] = useState<SavedSheetTemplate[]>([]);
   const [sheets, setSheets] = useState<CustomTableSheet[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,9 +64,33 @@ export function TableCustomSheetsPanel({
     null,
   );
 
+  const loadSeqRef = useRef(0);
+  const sheetsSeqRef = useRef(0);
+  const tplSeqRef = useRef(0);
+  const builderDirtyRef = useRef(false);
+  const initializedRef = useRef(false);
+  const wasShowingSheetsRef = useRef(visible && mode === "sheets");
+
+  const handleBuilderDirtyChange = useCallback((dirty: boolean) => {
+    builderDirtyRef.current = dirty;
+  }, []);
+
+  const syncPublishedTemplate = useCallback(
+    (tpl: TableSheetTemplate | null, forceBuilder = false) => {
+      setTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
+      if (forceBuilder || !builderDirtyRef.current) {
+        setBuilderTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
+      }
+    },
+    [],
+  );
+
   const loadAll = useCallback(async () => {
     const gen = sessionGeneration();
     const targetTableId = table.id;
+    const lSeq = ++loadSeqRef.current;
+    const sSeq = ++sheetsSeqRef.current;
+    const tSeq = ++tplSeqRef.current;
     setLoading(true);
     setError("");
     try {
@@ -73,28 +100,54 @@ export function TableCustomSheetsPanel({
         table.access.host ? listSavedTemplates().catch(() => []) : Promise.resolve([]),
       ]);
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
-      setTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
-      setSheets(list);
-      setLibrary(lib);
+      if (tplSeqRef.current === tSeq) syncPublishedTemplate(tpl, false);
+      if (sheetsSeqRef.current === sSeq) setSheets(list);
+      if (loadSeqRef.current === lSeq) setLibrary(lib);
+      initializedRef.current = true;
     } catch (e) {
-      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
+      if (
+        !isCurrentSession(gen) ||
+        mountedTableIdRef.current !== targetTableId ||
+        loadSeqRef.current !== lSeq
+      ) {
+        return;
+      }
       setError((e as Error).message);
     } finally {
-      if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) setLoading(false);
+      if (
+        isCurrentSession(gen) &&
+        mountedTableIdRef.current === targetTableId &&
+        loadSeqRef.current === lSeq
+      ) {
+        setLoading(false);
+      }
     }
-  }, [table.id, table.access.host]);
+  }, [table.id, table.access.host, syncPublishedTemplate]);
 
-  const refreshSheetsOnly = useCallback(async () => {
-    const gen = sessionGeneration();
-    const targetTableId = table.id;
-    try {
-      const list = await listTableCustomSheets(targetTableId);
-      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
-      setSheets(list);
-    } catch {
-      // keep existing sheets on transient refresh failure
-    }
-  }, [table.id]);
+  const refreshPanel = useCallback(
+    async ({ includeTemplate }: { includeTemplate: boolean }) => {
+      const gen = sessionGeneration();
+      const targetTableId = table.id;
+      const sSeq = ++sheetsSeqRef.current;
+      const tSeq = includeTemplate ? ++tplSeqRef.current : -1;
+      try {
+        const [list, tpl] = await Promise.all([
+          listTableCustomSheets(targetTableId),
+          includeTemplate ? getTableSheetTemplate(targetTableId) : Promise.resolve(undefined),
+        ]);
+        if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
+        if (sheetsSeqRef.current === sSeq) {
+          setSheets(list);
+        }
+        if (includeTemplate && tpl !== undefined && tplSeqRef.current === tSeq) {
+          syncPublishedTemplate(tpl, false);
+        }
+      } catch {
+        // keep existing data on transient refresh failure
+      }
+    },
+    [table.id, syncPublishedTemplate],
+  );
 
   useEffect(() => {
     void loadAll();
@@ -102,8 +155,18 @@ export function TableCustomSheetsPanel({
 
   useEffect(() => {
     if (!refreshNonce) return;
-    void refreshSheetsOnly();
-  }, [refreshNonce, refreshSheetsOnly]);
+    void refreshPanel({ includeTemplate: false });
+  }, [refreshNonce, refreshPanel]);
+
+  // Whenever the user switches back into the sheets tab, refresh both sheets and the latest
+  // published template (preserving any unsaved host edits in the template builder).
+  useEffect(() => {
+    const showingSheets = visible && mode === "sheets";
+    if (showingSheets && !wasShowingSheetsRef.current && initializedRef.current) {
+      void refreshPanel({ includeTemplate: true });
+    }
+    wasShowingSheetsRef.current = showingSheets;
+  }, [visible, mode, refreshPanel]);
 
   // All selectable character slots: seated players (+ current user if member) + any existing sheets.
   const memberSlots = useMemo(() => {
@@ -189,13 +252,13 @@ export function TableCustomSheetsPanel({
 
   const builderInitial = useMemo<SheetTemplateDraft>(
     () =>
-      template
+      builderTemplate
         ? {
-            name: template.name,
-            description: template.description,
-            sheetStyle: template.sheetStyle ?? "paper",
-            widgets: template.widgets,
-            sourceTemplateId: template.sourceTemplateId,
+            name: builderTemplate.name,
+            description: builderTemplate.description,
+            sheetStyle: builderTemplate.sheetStyle ?? "paper",
+            widgets: builderTemplate.widgets,
+            sourceTemplateId: builderTemplate.sourceTemplateId,
           }
         : {
             name: `${table.title} 角色卡`,
@@ -204,12 +267,13 @@ export function TableCustomSheetsPanel({
             widgets: [],
             sourceTemplateId: null,
           },
-    [template, table.title],
+    [builderTemplate, table.title],
   );
 
   async function handleSaveTableTemplate(draft: SheetTemplateDraft) {
     const gen = sessionGeneration();
     const targetTableId = table.id;
+    const tSeq = ++tplSeqRef.current;
     setSavingTpl(true);
     setTplMsg(null);
     try {
@@ -221,7 +285,10 @@ export function TableCustomSheetsPanel({
         sourceTemplateId: draft.sourceTemplateId,
       });
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
-      setTemplate(saved);
+      if (tplSeqRef.current === tSeq) {
+        builderDirtyRef.current = false;
+        syncPublishedTemplate(saved, true);
+      }
       setTplMsg({
         kind: "ok",
         text: `已保存为本桌专属角色卡样板「${saved.name}」（${saved.widgets.length} 个组件），玩家现在可立即填写。`,
@@ -300,6 +367,8 @@ export function TableCustomSheetsPanel({
         values: dirtyValues,
       });
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
+      // Invalidate any earlier in-flight list refresh so it cannot overwrite the just-saved sheet.
+      sheetsSeqRef.current++;
       // Advance baseline for submitted fields BEFORE setSheets triggers reconciliation, so any
       // newer edits typed while saving remain strictly different from baseline and are preserved!
       if (baselineRef.current && baselineRef.current.ownerId === targetOwnerId) {
@@ -377,17 +446,35 @@ export function TableCustomSheetsPanel({
           ? "每一桌都可以拼装自己专属的角色卡格式，或直接从 GM 样板库一键载入。"
           : "请等待本桌主持人配置本桌角色卡样板。"}
       </p>
-      {canDesignTemplate && onSwitchToTemplateTab && (
-        <button type="button" className="p-btn primary" onClick={onSwitchToTemplateTab}>
-          <Puzzle size={15} />
-          前往设计本桌角色卡样板
+      <div className="p-actions" style={{ justifyContent: "center" }}>
+        {canDesignTemplate && onSwitchToTemplateTab && (
+          <button type="button" className="p-btn primary" onClick={onSwitchToTemplateTab}>
+            <Puzzle size={15} />
+            前往设计本桌角色卡样板
+          </button>
+        )}
+        <button
+          type="button"
+          className="p-btn"
+          onClick={() => void refreshPanel({ includeTemplate: true })}
+        >
+          <RefreshCw size={14} />
+          刷新样板与角色卡
         </button>
-      )}
+      </div>
     </div>
   ) : !memberSlots.length ? (
     <div className="p-empty">
       <h3>本桌角色卡样板已就绪：{template.name}</h3>
       <p>目前还没有玩家入座；玩家加入本桌后即可在此填写专属角色卡。</p>
+      <button
+        type="button"
+        className="p-btn small"
+        onClick={() => void refreshPanel({ includeTemplate: true })}
+      >
+        <RefreshCw size={13} />
+        刷新卡面
+      </button>
     </div>
   ) : (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -416,7 +503,11 @@ export function TableCustomSheetsPanel({
             );
           })}
         </div>
-        <button type="button" className="p-btn small" onClick={() => void refreshSheetsOnly()}>
+        <button
+          type="button"
+          className="p-btn small"
+          onClick={() => void refreshPanel({ includeTemplate: true })}
+        >
           <RefreshCw size={13} />
           刷新卡面
         </button>
@@ -510,6 +601,7 @@ export function TableCustomSheetsPanel({
             defaultDie={defaultDie}
             saving={savingTpl}
             statusMsg={tplMsg}
+            onDirtyChange={handleBuilderDirtyChange}
           />
         )}
       </div>

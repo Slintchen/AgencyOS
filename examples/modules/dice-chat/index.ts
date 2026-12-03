@@ -1839,20 +1839,26 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 }
                 const rollVis: "table" | "hosts" =
                   isSecretVisibility(targetVis) || isSecretVisibility(inputVis) ? "hosts" : "table";
-                // Parse complete dice terms (including dynamic `{attr}` count/sides/keep such as
-                // `1d{sides}`, `{cnt}d6`, `{cnt}d{sides}kh{k}`) before rolling so dynamic sides or
-                // counts are never split from the `d` operator, while keeping outer arithmetic
-                // attribute references intact for CAS re-evaluation.
-                const diceTermRe =
-                  /(?<![a-zA-Z0-9_\u4e00-\u9fa5}])(?:\d+|\{[^}]+\})?d(?:\d+|\{[^}]+\})?(?:(?:kh|kl|k|q)(?:\d+|\{[^}]+\}))?(?![a-zA-Z0-9_\u4e00-\u9fa5{])/gi;
-                const matches = Array.from(rhsRaw.matchAll(diceTermRe));
-                if (matches.length > 0) {
+                // Scan left-to-right matching EITHER a complete dice term (group 1, including
+                // dynamic `{attr}` count/sides/keep such as `1d{sides}`, `{cnt}d6`, `{cnt}d{sides}`)
+                // OR a standalone `{field}` reference (skipped verbatim so field names like `{d6}`
+                // or `{2d6}` are never mistaken for dice rolls).
+                const stTokenRe =
+                  /(?<![a-zA-Z0-9_\u4e00-\u9fa5}])(?:((?:\d+|\{[^}]+\})?d(?:\d+|\{[^}]+\})?(?:(?:kh|kl|k|q)(?:\d+|\{[^}]+\}))?)(?![a-zA-Z0-9_\u4e00-\u9fa5{])|\{[^}]+\})/gi;
+                const matches = Array.from(rhsRaw.matchAll(stTokenRe));
+                const hasDiceTerm = matches.some((m) => m[1] !== undefined);
+                if (hasDiceTerm) {
                   let rebuilt = "";
                   let lastIdx = 0;
                   for (const m of matches) {
                     const idx = m.index ?? 0;
                     rebuilt += rhsRaw.slice(lastIdx, idx);
-                    const termNorm = normalizeDiceExpr(m[0], defaultDie, attrMap);
+                    if (m[1] === undefined) {
+                      rebuilt += m[0];
+                      lastIdx = idx + m[0].length;
+                      continue;
+                    }
+                    const termNorm = normalizeDiceExpr(m[1], defaultDie, attrMap);
                     let rolledVal: number;
                     if (termNorm.constantTotal !== null) {
                       rolledVal = termNorm.constantTotal;

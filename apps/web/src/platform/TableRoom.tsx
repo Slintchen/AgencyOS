@@ -1366,6 +1366,7 @@ export function TableRoom() {
                         key={boundTableId}
                         table={activeTable}
                         mode={tab === "template" ? "template" : "sheets"}
+                        visible={panelVisible}
                         defaultDie={defaultDie}
                         refreshNonce={sheetRefreshNonce}
                         onSwitchToTemplateTab={() => setTab("template")}

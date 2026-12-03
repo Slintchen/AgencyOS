@@ -353,13 +353,21 @@ export async function createDiceService(
     });
     const written = await writeDrafts(module, enriched);
     announceRecorded(written);
-    const ids = enriched.map((d) => d._id);
-    const stored = (await entries
-      .find({ _id: { $in: ids }, kind: "roll" })
-      .toArray()) as DiceRollDoc[];
-    const byId = new Map(stored.map((r) => [r._id, r]));
-    const ordered = enriched.map((d) => byId.get(d._id) ?? d);
-    return viewsOf(ordered);
+    const writtenIds = new Set(written.map((r) => r._id));
+    // Fast path for confirmed first writes: build the response directly from the persisted draft
+    // with zero follow-up read so a transient read error can never turn a committed roll into 500.
+    if (writtenIds.size === enriched.length) {
+      return enriched.map((d) => diceRollView(d, d.initialAdjustments ?? []));
+    }
+    const replayIds = enriched.filter((d) => !writtenIds.has(d._id)).map((d) => d._id);
+    const storedReplays = replayIds.length
+      ? ((await entries.find({ _id: { $in: replayIds }, kind: "roll" }).toArray()) as DiceRollDoc[])
+      : [];
+    const replayViews = storedReplays.length ? await viewsOf(storedReplays) : [];
+    const replayById = new Map(replayViews.map((v) => [v.id, v]));
+    return enriched.map(
+      (d) => replayById.get(d._id) ?? diceRollView(d, d.initialAdjustments ?? []),
+    );
   }
   async function settle(module: string, collection: PendingHolder, id: string) {
     const doc = await collection.findOne({ _id: id }, { projection: { _pendingDice: 1 } });
