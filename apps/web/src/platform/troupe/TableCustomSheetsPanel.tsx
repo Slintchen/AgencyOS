@@ -73,7 +73,7 @@ export function TableCustomSheetsPanel({
         table.access.host ? listSavedTemplates().catch(() => []) : Promise.resolve([]),
       ]);
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
-      setTemplate(tpl);
+      setTemplate((prev) => (JSON.stringify(prev) === JSON.stringify(tpl) ? prev : tpl));
       setSheets(list);
       setLibrary(lib);
     } catch (e) {
@@ -84,9 +84,26 @@ export function TableCustomSheetsPanel({
     }
   }, [table.id, table.access.host]);
 
+  const refreshSheetsOnly = useCallback(async () => {
+    const gen = sessionGeneration();
+    const targetTableId = table.id;
+    try {
+      const list = await listTableCustomSheets(targetTableId);
+      if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
+      setSheets(list);
+    } catch {
+      // keep existing sheets on transient refresh failure
+    }
+  }, [table.id]);
+
   useEffect(() => {
     void loadAll();
-  }, [loadAll, refreshNonce]);
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!refreshNonce) return;
+    void refreshSheetsOnly();
+  }, [refreshNonce, refreshSheetsOnly]);
 
   // All selectable character slots: seated players (+ current user if member) + any existing sheets.
   const memberSlots = useMemo(() => {
@@ -347,62 +364,32 @@ export function TableCustomSheetsPanel({
     return <div className="p-alert error">{error}</div>;
   }
 
-  if (mode === "template") {
-    if (!table.access.host) {
-      return <div className="p-alert warn">仅本桌主持人可编辑本桌角色卡样板。</div>;
-    }
-    if (table.status === "ended") {
-      return <div className="p-empty">本桌已结束，不能再修改卡面样板。</div>;
-    }
-    return (
-      <SheetTemplateBuilder
-        initial={builderInitial}
-        primaryActionLabel="保存为本桌专属样板"
-        onSave={handleSaveTableTemplate}
-        secondaryActionLabel="另存到 GM 样板库"
-        onSecondarySave={handleSaveToLibrary}
-        libraryTemplates={library}
-        defaultDie={defaultDie}
-        saving={savingTpl}
-        statusMsg={tplMsg}
-      />
-    );
-  }
-
-  // `sheets` mode
-  if (!template) {
-    return (
-      <div className="p-empty">
-        <h3>本桌尚未设置角色卡样板</h3>
-        <p>
-          {table.access.host
-            ? "每一桌都可以拼装自己专属的角色卡格式，或直接从 GM 样板库一键载入。"
-            : "请等待本桌主持人配置本桌角色卡样板。"}
-        </p>
-        {table.access.host && table.status !== "ended" && onSwitchToTemplateTab && (
-          <button type="button" className="p-btn primary" onClick={onSwitchToTemplateTab}>
-            <Puzzle size={15} />
-            前往设计本桌角色卡样板
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  if (!memberSlots.length) {
-    return (
-      <div className="p-empty">
-        <h3>本桌角色卡样板已就绪：{template.name}</h3>
-        <p>目前还没有玩家入座；玩家加入本桌后即可在此填写专属角色卡。</p>
-      </div>
-    );
-  }
-
+  const canDesignTemplate = table.access.host && table.status !== "ended";
   const isOwner = !!user && activeOwnerId === user.id;
   const canEditThisSheet =
     table.status !== "ended" && (table.access.host || (isOwner && table.access.member));
 
-  return (
+  const sheetsView = !template ? (
+    <div className="p-empty">
+      <h3>本桌尚未设置角色卡样板</h3>
+      <p>
+        {table.access.host
+          ? "每一桌都可以拼装自己专属的角色卡格式，或直接从 GM 样板库一键载入。"
+          : "请等待本桌主持人配置本桌角色卡样板。"}
+      </p>
+      {canDesignTemplate && onSwitchToTemplateTab && (
+        <button type="button" className="p-btn primary" onClick={onSwitchToTemplateTab}>
+          <Puzzle size={15} />
+          前往设计本桌角色卡样板
+        </button>
+      )}
+    </div>
+  ) : !memberSlots.length ? (
+    <div className="p-empty">
+      <h3>本桌角色卡样板已就绪：{template.name}</h3>
+      <p>目前还没有玩家入座；玩家加入本桌后即可在此填写专属角色卡。</p>
+    </div>
+  ) : (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div
         style={{
@@ -429,7 +416,7 @@ export function TableCustomSheetsPanel({
             );
           })}
         </div>
-        <button type="button" className="p-btn small" onClick={() => void loadAll()}>
+        <button type="button" className="p-btn small" onClick={() => void refreshSheetsOnly()}>
           <RefreshCw size={13} />
           刷新卡面
         </button>
@@ -501,6 +488,32 @@ export function TableCustomSheetsPanel({
           onRollWidget={(w) => void handleRollWidget(w)}
         />
       </section>
+    </div>
+  );
+
+  return (
+    <div>
+      {/* Keep the template builder mounted across tab switches on the same table so unsaved edits persist. */}
+      <div style={{ display: mode === "template" ? "block" : "none" }}>
+        {!table.access.host ? (
+          <div className="p-alert warn">仅本桌主持人可编辑本桌角色卡样板。</div>
+        ) : table.status === "ended" ? (
+          <div className="p-empty">本桌已结束，不能再修改卡面样板。</div>
+        ) : (
+          <SheetTemplateBuilder
+            initial={builderInitial}
+            primaryActionLabel="保存为本桌专属样板"
+            onSave={handleSaveTableTemplate}
+            secondaryActionLabel="另存到 GM 样板库"
+            onSecondarySave={handleSaveToLibrary}
+            libraryTemplates={library}
+            defaultDie={defaultDie}
+            saving={savingTpl}
+            statusMsg={tplMsg}
+          />
+        )}
+      </div>
+      <div style={{ display: mode === "sheets" ? "block" : "none" }}>{sheetsView}</div>
     </div>
   );
 }

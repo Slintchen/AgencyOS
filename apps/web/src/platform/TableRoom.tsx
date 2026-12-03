@@ -122,6 +122,7 @@ export function TableRoom() {
   const [dieDraft, setDieDraft] = useState("100");
   const [savingDie, setSavingDie] = useState(false);
   const settingsSeqRef = useRef(0);
+  const settingsVersionRef = useRef(-1);
   const saveDieOpRef = useRef(0);
   const [cmdReply, setCmdReply] = useState<string>("");
   const [cmdHelpOpen, setCmdHelpOpen] = useState(false);
@@ -431,6 +432,7 @@ export function TableRoom() {
     setDieDraft("100");
     setSavingDie(false);
     settingsSeqRef.current++;
+    settingsVersionRef.current = -1;
     saveDieOpRef.current++;
     setCmdReply("");
     setCmdHelpOpen(false);
@@ -445,7 +447,23 @@ export function TableRoom() {
     };
   }, [tableId, refreshAll]);
 
-  // Load per-table default die for custom troupe tables (ordered with save via settingsSeqRef).
+  const applyDefaultDieIfNewer = useCallback(
+    (nextDie: number, nextVersion: number | undefined, fallbackSeq?: number): boolean => {
+      if (typeof nextVersion === "number") {
+        if (nextVersion <= settingsVersionRef.current) return false;
+        settingsVersionRef.current = nextVersion;
+      } else if (fallbackSeq === undefined || settingsSeqRef.current !== fallbackSeq) {
+        return false;
+      }
+      setDefaultDie(nextDie);
+      setDieDraft(String(nextDie));
+      setDiceExpr(`1d${nextDie}`);
+      return true;
+    },
+    [],
+  );
+
+  // Load per-table default die for custom troupe tables (ordered with saves via settingsVersionRef).
   useEffect(() => {
     if (!isCustomTroupe || !displayedTable?.access.viewer) return;
     const targetId = displayedTable.id;
@@ -454,13 +472,17 @@ export function TableRoom() {
     const seq = ++settingsSeqRef.current;
     void getTableSettings(targetId)
       .then((s) => {
-        if (!isCurrentTable(gen, targetId, tEpoch) || settingsSeqRef.current !== seq) return;
-        setDefaultDie(s.defaultDie);
-        setDieDraft(String(s.defaultDie));
-        setDiceExpr(`1d${s.defaultDie}`);
+        if (!isCurrentTable(gen, targetId, tEpoch)) return;
+        applyDefaultDieIfNewer(s.defaultDie, s.version, seq);
       })
       .catch(() => {});
-  }, [isCustomTroupe, displayedTable?.id, displayedTable?.access.viewer, isCurrentTable]);
+  }, [
+    isCustomTroupe,
+    displayedTable?.id,
+    displayedTable?.access.viewer,
+    isCurrentTable,
+    applyDefaultDieIfNewer,
+  ]);
 
   // Load user's own sheets of the seated kind when joining a recruiting table.
   useEffect(() => {
@@ -675,10 +697,8 @@ export function TableRoom() {
     setActionError("");
     try {
       const saved = await saveTableSettings(targetId, { defaultDie: n });
-      if (!isCurrentTable(gen, targetId, tEpoch) || settingsSeqRef.current !== seq) return;
-      setDefaultDie(saved.defaultDie);
-      setDieDraft(String(saved.defaultDie));
-      setDiceExpr(`1d${saved.defaultDie}`);
+      if (!isCurrentTable(gen, targetId, tEpoch)) return;
+      applyDefaultDieIfNewer(saved.defaultDie, saved.version, seq);
       setEditingDie(false);
     } catch (err) {
       if (isCurrentTable(gen, targetId, tEpoch) && saveDieOpRef.current === saveOp) {
@@ -704,6 +724,7 @@ export function TableRoom() {
 
     // Intercept Dice! slash commands (`/r`, `/ra`, `/rh`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`)
     if (isCustomTroupe && (text.startsWith("/") || text.startsWith("／"))) {
+      const setSeq = /^[/／]\s*set\s+\S+/i.test(text) ? ++settingsSeqRef.current : undefined;
       setSendingChat(true);
       setActionError("");
       try {
@@ -711,10 +732,7 @@ export function TableRoom() {
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
         setChatText("");
         if (res.defaultDieChanged && typeof res.defaultDie === "number") {
-          settingsSeqRef.current++;
-          setDefaultDie(res.defaultDie);
-          setDieDraft(String(res.defaultDie));
-          setDiceExpr(`1d${res.defaultDie}`);
+          applyDefaultDieIfNewer(res.defaultDie, res.defaultDieVersion, setSeq);
         }
         if (res.reply) {
           setCmdReply(res.reply);
@@ -1336,40 +1354,42 @@ export function TableRoom() {
               )}
 
               {isCustomTroupe &&
-                (tab === "sheets" || tab === "template") &&
                 (() => {
                   const boundTableId = activeTable.id;
                   const boundGen = sessionGeneration();
                   const boundTableEpoch = epochsRef.current.table;
                   const boundHistoryEpoch = epochsRef.current.history;
+                  const panelVisible = tab === "sheets" || tab === "template";
                   return (
-                    <TableCustomSheetsPanel
-                      key={boundTableId}
-                      table={activeTable}
-                      mode={tab === "template" ? "template" : "sheets"}
-                      defaultDie={defaultDie}
-                      refreshNonce={sheetRefreshNonce}
-                      onSwitchToTemplateTab={() => setTab("template")}
-                      onRollResult={(roll) => {
-                        if (
-                          !isCurrentHistory(
-                            boundGen,
-                            boundTableId,
-                            boundTableEpoch,
-                            boundHistoryEpoch,
-                          )
-                        ) {
-                          return;
-                        }
-                        setRolls((prev) => mergeDiceRollsNewestFirst(prev, [roll]));
-                        void loadLatestMessages({
-                          targetId: boundTableId,
-                          gen: boundGen,
-                          tEpoch: boundTableEpoch,
-                          hEpoch: boundHistoryEpoch,
-                        });
-                      }}
-                    />
+                    <div style={{ display: panelVisible ? "block" : "none" }}>
+                      <TableCustomSheetsPanel
+                        key={boundTableId}
+                        table={activeTable}
+                        mode={tab === "template" ? "template" : "sheets"}
+                        defaultDie={defaultDie}
+                        refreshNonce={sheetRefreshNonce}
+                        onSwitchToTemplateTab={() => setTab("template")}
+                        onRollResult={(roll) => {
+                          if (
+                            !isCurrentHistory(
+                              boundGen,
+                              boundTableId,
+                              boundTableEpoch,
+                              boundHistoryEpoch,
+                            )
+                          ) {
+                            return;
+                          }
+                          setRolls((prev) => mergeDiceRollsNewestFirst(prev, [roll]));
+                          void loadLatestMessages({
+                            targetId: boundTableId,
+                            gen: boundGen,
+                            tEpoch: boundTableEpoch,
+                            hEpoch: boundHistoryEpoch,
+                          });
+                        }}
+                      />
+                    </div>
                   );
                 })()}
 

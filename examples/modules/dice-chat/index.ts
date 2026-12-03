@@ -554,6 +554,7 @@ type CustomSheetDoc = {
 type TableSettingsDoc = {
   _id: string; // tableId
   defaultDie: number; // 1..1000
+  version?: number;
   updatedBy: string;
   updatedAt: Date;
 };
@@ -773,7 +774,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
     id: "dice-chat",
     name: "通用团",
     version: "0.3.0",
-    sdk: "0.2.3",
+    sdk: "0.2.4",
     routePrefixes: ["/dice-chat"],
     capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
     tables: {
@@ -994,17 +995,9 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           });
           diceSum += sign * keepCount;
         }
+        // Pure constant expressions (e.g. `2+3`) carry no dice terms — represent via modifier only
+        // so history never records impossible faces on a 1-sided die.
         const modifier = terms.length ? opts.total - diceSum : opts.total;
-        if (!terms.length) {
-          terms.push({
-            sign: 1,
-            count: 1,
-            sides: Math.max(1, opts.sides),
-            keep: null,
-            faces: [opts.total],
-            kept: [true],
-          });
-        }
         const doc: DiceRollDoc = {
           _id: randomUUID(),
           kind: "roll",
@@ -1013,8 +1006,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
           actorId: opts.actorId,
           expression: opts.expression,
           terms,
-          modifier:
-            terms.length === 1 && terms[0].faces[0] === opts.total && diceSum === 0 ? 0 : modifier,
+          modifier,
           total: opts.total,
           purpose: opts.purpose.slice(0, 500),
           visibility: opts.visibility,
@@ -1381,6 +1373,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             data: {
               tableId,
               defaultDie: clampDefaultDie(doc?.defaultDie, 100),
+              version: doc?.version ?? 0,
               updatedAt: doc?.updatedAt ? doc.updatedAt.toISOString() : null,
             },
           };
@@ -1406,15 +1399,19 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             throw new ApiError(400, "INVALID_DEFAULT_DIE", "默认骰面必须是 1 到 1000 之间的整数。");
           }
           const now = new Date();
-          await tableSettingsCol.replaceOne(
+          const updated = await tableSettingsCol.findOneAndUpdate(
             { _id: tableId },
-            { defaultDie: rawDie, updatedBy: req.user.id, updatedAt: now },
-            { upsert: true },
+            {
+              $set: { defaultDie: rawDie, updatedBy: req.user.id, updatedAt: now },
+              $inc: { version: 1 },
+            },
+            { upsert: true, returnDocument: "after" },
           );
           return {
             data: {
               tableId,
               defaultDie: rawDie,
+              version: updated?.version ?? 1,
               updatedAt: now.toISOString(),
             },
           };
@@ -1721,10 +1718,13 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               );
             }
             const now = new Date();
-            await tableSettingsCol.replaceOne(
+            const updated = await tableSettingsCol.findOneAndUpdate(
               { _id: tableId },
-              { defaultDie: n, updatedBy: req.user.id, updatedAt: now },
-              { upsert: true },
+              {
+                $set: { defaultDie: n, updatedBy: req.user.id, updatedAt: now },
+                $inc: { version: 1 },
+              },
+              { upsert: true, returnDocument: "after" },
             );
             await chat.system(
               tableId,
@@ -1734,6 +1734,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
               data: {
                 defaultDie: n,
                 defaultDieChanged: true,
+                defaultDieVersion: updated?.version ?? 1,
                 reply: `已将本桌默认骰面更新为 D${n}。`,
               },
             };
@@ -1838,10 +1839,12 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 }
                 const rollVis: "table" | "hosts" =
                   isSecretVisibility(targetVis) || isSecretVisibility(inputVis) ? "hosts" : "table";
-                // Replace standalone dice terms once with their rolled values while keeping
-                // attribute references intact so CAS retries re-evaluate formulas on fresh state.
+                // Parse complete dice terms (including dynamic `{attr}` count/sides/keep such as
+                // `1d{sides}`, `{cnt}d6`, `{cnt}d{sides}kh{k}`) before rolling so dynamic sides or
+                // counts are never split from the `d` operator, while keeping outer arithmetic
+                // attribute references intact for CAS re-evaluation.
                 const diceTermRe =
-                  /(?<![a-zA-Z0-9_\u4e00-\u9fa5}])(\d*d\d+(?:(?:kh|kl|k|q)\d+)?|\d*d(?![a-zA-Z0-9_\u4e00-\u9fa5]))/gi;
+                  /(?<![a-zA-Z0-9_\u4e00-\u9fa5}])(?:\d+|\{[^}]+\})?d(?:\d+|\{[^}]+\})?(?:(?:kh|kl|k|q)(?:\d+|\{[^}]+\}))?(?![a-zA-Z0-9_\u4e00-\u9fa5{])/gi;
                 const matches = Array.from(rhsRaw.matchAll(diceTermRe));
                 if (matches.length > 0) {
                   let rebuilt = "";
@@ -1849,7 +1852,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                   for (const m of matches) {
                     const idx = m.index ?? 0;
                     rebuilt += rhsRaw.slice(lastIdx, idx);
-                    const termNorm = normalizeDiceExpr(m[1], defaultDie, attrMap);
+                    const termNorm = normalizeDiceExpr(m[0], defaultDie, attrMap);
                     let rolledVal: number;
                     if (termNorm.constantTotal !== null) {
                       rolledVal = termNorm.constantTotal;

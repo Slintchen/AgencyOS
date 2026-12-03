@@ -1003,3 +1003,165 @@ test("concurrent /st attribute formulas re-evaluate on the winning version (seri
     `expected serializable dex 55 or 65, got ${sheet.values.dex}`,
   );
 });
+
+test("dynamic dice count and sides in /st, pure constant rolls, settings version ordering, and atomic roll adjustments", async (t) => {
+  const { db, req, data, account } = await serve(t);
+  const gm = await account("DynGM", "gm");
+  const alice = await account("DynAlice", "player");
+
+  // 1. SDK version bumped to 0.2.4 on server and dice-chat manifest
+  const modList = data(await req("GET", "/modules", gm.token)) as {
+    sdk: string;
+    modules: Array<{ id: string; sdk: string }>;
+  };
+  assert.equal(modList.sdk, "0.2.4");
+  assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.2.4");
+
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Dynamic Dice Table" }),
+    201,
+  );
+  data(await req("POST", `/tables/${table.id}/join`, alice.token, {}));
+  data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
+
+  // 2. Settings version strictly increases across GET, /set, and PUT /settings
+  const s0 = data(await req("GET", `/dice-chat/tables/${table.id}/settings`, gm.token));
+  assert.equal(s0.defaultDie, 100);
+  assert.equal(s0.version, 0);
+
+  const setViaCmd = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, { command: "/set 6" }),
+  );
+  assert.equal(setViaCmd.defaultDie, 6);
+  assert.equal(setViaCmd.defaultDieChanged, true);
+  assert.equal(setViaCmd.defaultDieVersion, 1);
+
+  const setViaPut = data(
+    await req("PUT", `/dice-chat/tables/${table.id}/settings`, gm.token, { defaultDie: 100 }),
+  );
+  assert.equal(setViaPut.defaultDie, 100);
+  assert.equal(setViaPut.version, 2);
+
+  // 3. Dynamic dice sides and count in /st (e.g. `1d{sides}`, `{cnt}d6`, `{cnt}d{sides}`, `1d{sides}+{bonus}`)
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/template`, gm.token, {
+      name: "Dynamic Dice Template",
+      widgets: [
+        {
+          id: "w_hp",
+          key: "hp",
+          kind: "number",
+          label: "生命",
+          span: 3,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_sides",
+          key: "sides",
+          kind: "number",
+          label: "骰面",
+          span: 3,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_cnt",
+          key: "cnt",
+          kind: "number",
+          label: "骰数",
+          span: 3,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_bonus",
+          key: "bonus",
+          kind: "number",
+          label: "加值",
+          span: 3,
+          see: "all",
+          edit: "owner",
+        },
+      ],
+    }),
+  );
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${alice.user.id}`, gm.token, {
+      characterName: "爱丽丝",
+      values: { hp: 0, sides: 6, cnt: 2, bonus: 10 },
+    }),
+  );
+
+  for (let i = 0; i < 6; i++) {
+    data(
+      await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+        command: "/st hp:1d{sides}",
+      }),
+    );
+    const sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+    const hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
+    assert.ok(hp >= 1 && hp <= 6, `1d{sides} with sides=6 must be in 1..6, got ${hp}`);
+  }
+
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:{cnt}d6",
+    }),
+  );
+  let sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  let hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
+  assert.ok(hp >= 2 && hp <= 12, `{cnt}d6 with cnt=2 must be in 2..12, got ${hp}`);
+
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:{cnt}d{sides}",
+    }),
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
+  assert.ok(hp >= 2 && hp <= 12, `{cnt}d{sides} with cnt=2,sides=6 must be in 2..12, got ${hp}`);
+
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:1d{sides}+{bonus}",
+    }),
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
+  assert.ok(hp >= 11 && hp <= 16, `1d{sides}+{bonus} must be in 11..16, got ${hp}`);
+
+  // 4. Pure constant expression `2+3` records modifier=5, total=5, terms=[] (no impossible D1 face 5)
+  const constRes = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, {
+      command: "/r 2+3",
+    }),
+  );
+  assert.equal(constRes.rolls[0].total, 5);
+  assert.equal(constRes.rolls[0].modifier, 5);
+  assert.deepEqual(constRes.rolls[0].terms, []);
+
+  const constPersisted = data(await req("GET", `/dice/rolls/${constRes.rolls[0].id}`, gm.token));
+  assert.equal(constPersisted.total, 5);
+  assert.equal(constPersisted.modifier, 5);
+  assert.deepEqual(constPersisted.terms, []);
+
+  // 5. D100 bonus roll persists atomically in a single diceRolls document (no separate adjustment write)
+  const bpRes = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, gm.token, {
+      command: "/rb 60",
+    }),
+  );
+  const bpId = bpRes.rolls[0].id;
+  const separateAdjCount = await db
+    .collection("diceRolls")
+    .countDocuments({ kind: "adjustment", adjusts: bpId });
+  assert.equal(
+    separateAdjCount,
+    0,
+    "initial bp adjustment should be embedded atomically in the roll doc",
+  );
+  const bpRead = data(await req("GET", `/dice/rolls/${bpId}`, gm.token));
+  assert.equal(bpRead.adjustments.length, 1);
+  assert.equal(bpRead.adjustments[0].id, bpRes.rolls[0].adjustments[0].id);
+});

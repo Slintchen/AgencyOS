@@ -211,6 +211,7 @@ export function SheetTemplateBuilder({
     const el = boardRef.current;
     if (!el) return;
     const measure = () => {
+      if (el.clientWidth <= 0) return;
       // Subtract horizontal artboard padding (16px * 2)
       const usable = Math.max(240, el.clientWidth - 32);
       setBoardInnerWidth(usable);

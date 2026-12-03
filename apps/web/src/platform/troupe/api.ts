@@ -65,12 +65,14 @@ export const rollCustomSheetWidget = (
 export type TableDiceSettings = {
   tableId: string;
   defaultDie: number;
+  version?: number;
   updatedAt: string | null;
 };
 
 export type TableCommandResult = {
   defaultDie?: number;
   defaultDieChanged?: boolean;
+  defaultDieVersion?: number;
   rolls?: DiceRoll[];
   reply?: string;
   sheetUpdated?: boolean;
