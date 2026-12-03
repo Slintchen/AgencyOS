@@ -1365,3 +1365,203 @@ test("dynamic dice does not collide with same-named field, failed /st leaves no 
   sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
   assert.equal(sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp, 99);
 });
+
+test("OpenAPI publishes requestBody for all 7 dice-chat write operations; /st evaluates sequentially, protects rolled literals from numeric keys, and commits dice atomically via _pendingDice", async (t) => {
+  const { req, data, account, db } = await serve(t);
+  const gm = await account("R7GM", "gm");
+  const alice = await account("R7Alice", "player");
+
+  // 1. All 7 write operations in runtime OpenAPI must declare requestBody (never x-request-body: "none")
+  const openapi = (await req("GET", "/openapi.json")).json();
+  const writeExpectations: Array<[string, string, string[]]> = [
+    ["/dice-chat/templates", "post", ["name"]],
+    ["/dice-chat/templates/{id}", "patch", []],
+    ["/dice-chat/tables/{tableId}/template", "put", ["name"]],
+    ["/dice-chat/tables/{tableId}/settings", "put", ["defaultDie"]],
+    ["/dice-chat/tables/{tableId}/custom-sheets/{ownerId}", "put", []],
+    ["/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll", "post", ["widgetId"]],
+    ["/dice-chat/tables/{tableId}/command", "post", ["command"]],
+  ];
+  for (const [path, method, reqFields] of writeExpectations) {
+    const op = openapi.paths?.[path]?.[method];
+    assert.ok(op, `missing ${method.toUpperCase()} ${path} in runtime OpenAPI`);
+    assert.notEqual(
+      op["x-request-body"],
+      "none",
+      `${method.toUpperCase()} ${path} must not be marked x-request-body: none`,
+    );
+    const bodySchema = op.requestBody?.content?.["application/json"]?.schema;
+    assert.ok(bodySchema, `${method.toUpperCase()} ${path} must declare JSON requestBody schema`);
+    for (const f of reqFields) {
+      assert.ok(
+        Array.isArray(bodySchema.required) && bodySchema.required.includes(f),
+        `${method.toUpperCase()} ${path} requestBody must require '${f}'`,
+      );
+    }
+  }
+
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "R7 St Evaluation" }),
+    201,
+  );
+  data(await req("POST", `/tables/${table.id}/join`, alice.token, {}));
+  data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
+
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/template`, gm.token, {
+      name: "R7 Template",
+      widgets: [
+        {
+          id: "w_hp",
+          key: "hp",
+          kind: "number",
+          label: "生命",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_cnt",
+          key: "cnt",
+          kind: "number",
+          label: "次数",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+        { id: "w_num2", key: "2", kind: "number", label: "2", span: 4, see: "all", edit: "owner" },
+      ],
+    }),
+  );
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${alice.user.id}`, gm.token, {
+      characterName: "爱丽丝",
+      values: { hp: 50, cnt: 3, "2": 92 },
+    }),
+  );
+
+  // 2. Numeric field named "2" (=92) must NEVER hijack rolled 1d2 values (run 10x to cover both 1 and 2)
+  for (let i = 0; i < 10; i++) {
+    data(
+      await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+        command: "/st hp:1d2",
+      }),
+    );
+    const sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+    const hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
+    assert.ok(hp === 1 || hp === 2, `1d2 must write 1 or 2 even when field '2'=92, got ${hp}`);
+  }
+  // Explicit braced `{2}` still reads 92, while `1d2+{2}` yields 93 or 94
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:1d2+{2}",
+    }),
+  );
+  let sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  const hpPlusField2 = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values
+    .hp;
+  assert.ok(
+    hpPlusField2 === 93 || hpPlusField2 === 94,
+    `1d2+{2} must evaluate to 93 or 94, got ${hpPlusField2}`,
+  );
+
+  // 3. Sequential evaluation: cnt starts at 3; `/st cnt:1 hp:{cnt}d2` must roll 1d2 (NOT 3d2!)
+  const rollsBeforeSeq = (data(await req("GET", `/tables/${table.id}/rolls`, gm.token)).items ??
+    []) as Array<{ id: string }>;
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st cnt:1 hp:{cnt}d2",
+    }),
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  const aliceSheet = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id);
+  assert.equal(aliceSheet.values.cnt, 1);
+  const rollsAfterSeq = (data(await req("GET", `/tables/${table.id}/rolls`, gm.token)).items ??
+    []) as Array<{ id: string; expression: string; total: number }>;
+  const newSeqRolls = rollsAfterSeq.filter((r) => !rollsBeforeSeq.some((prev) => prev.id === r.id));
+  assert.equal(newSeqRolls.length, 1);
+  assert.equal(
+    newSeqRolls[0].expression,
+    "1d2",
+    `subsequent roll must use updated cnt=1 (1d2), got ${newSeqRolls[0].expression}`,
+  );
+  assert.equal(aliceSheet.values.hp, newSeqRolls[0].total);
+
+  // 4. Atomic _pendingDice + settleCommitted: when diceRolls write fails transiently,
+  //    `/st hp+1d2` still returns 200 (never 500 -> no duplicate retry), keeps `_pendingDice`
+  //    on the sheet doc, and background retry settles the exact roll once diceRolls recovers.
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${alice.user.id}`, gm.token, {
+      values: { hp: 50 },
+    }),
+  );
+  const diceCol = db.collection("diceRolls");
+  const colProto = Object.getPrototypeOf(diceCol) as {
+    bulkWrite: (...args: unknown[]) => Promise<unknown>;
+  };
+  const origBulkWrite = colProto.bulkWrite;
+  let failOnce = true;
+  let interceptedDiceWrite = false;
+  colProto.bulkWrite = async function (this: { collectionName?: string }, ...args: unknown[]) {
+    if (this.collectionName === "diceRolls" && failOnce) {
+      failOnce = false;
+      interceptedDiceWrite = true;
+      throw new Error("Simulated transient diceRolls write failure");
+    }
+    return origBulkWrite.apply(this, args);
+  };
+
+  let stRes;
+  const rollsBeforeFail = (data(await req("GET", `/tables/${table.id}/rolls`, gm.token)).items ??
+    []) as Array<{ id: string }>;
+  try {
+    stRes = await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp+1d2",
+    });
+  } finally {
+    colProto.bulkWrite = origBulkWrite;
+  }
+  assert.equal(interceptedDiceWrite, true, "test must actually intercept the diceRolls bulkWrite");
+  assert.equal(
+    stRes.statusCode,
+    200,
+    `committed /st must return 200 even if immediate diceRolls write fails: ${stRes.body}`,
+  );
+  // Immediately after the failed bulkWrite, _pendingDice must still be durably stored on the sheet
+  const pendingDoc = await db
+    .collection("dice-chatCustomSheets")
+    .findOne({ _id: `${table.id}:${alice.user.id}` as unknown as never });
+  assert.equal(
+    (pendingDoc?._pendingDice as unknown[] | undefined)?.length,
+    1,
+    "_pendingDice must remain on sheet until settle retry succeeds",
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  const hpAfterFault = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values
+    .hp;
+  assert.ok(
+    hpAfterFault === 51 || hpAfterFault === 52,
+    `hp should advance once to 51/52, got ${hpAfterFault}`,
+  );
+
+  // Wait for settleCommitted's 500ms background retry to record the pending die & clear _pendingDice
+  let settledRoll: { id: string; total: number } | undefined;
+  for (let i = 0; i < 40; i++) {
+    const curRolls = (data(await req("GET", `/tables/${table.id}/rolls`, gm.token)).items ??
+      []) as Array<{ id: string; total: number }>;
+    settledRoll = curRolls.find((r) => !rollsBeforeFail.some((prev) => prev.id === r.id));
+    if (settledRoll) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.ok(settledRoll, "background settleCommitted retry must record the pending /st dice roll");
+  assert.equal(hpAfterFault, 50 + settledRoll.total);
+  // Ensure `_pendingDice` was drained from the stored sheet document
+  const rawSheetDoc = await db
+    .collection("dice-chatCustomSheets")
+    .findOne({ _id: `${table.id}:${alice.user.id}` as unknown as never });
+  assert.equal(
+    (rawSheetDoc?._pendingDice as unknown[] | undefined)?.length ?? 0,
+    0,
+    "_pendingDice must be pulled after settle completes",
+  );
+});

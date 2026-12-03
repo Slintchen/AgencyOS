@@ -87,6 +87,9 @@ const nested: Record<string, string[]> = {
   notifications: ["actor"],
   diceRolls: ["terms.$[]", "faces.$[]"],
   sheets: ["values", "values.items.$[]", "values.luck", "computed"],
+  "dice-chatTemplates": ["widgets.$[]"],
+  "dice-chatTableTemplates": ["widgets.$[]"],
+  "dice-chatCustomSheets": ["values", "values.hp", "values.bag.$[]"],
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
 const exempt: Record<string, string> = {
@@ -506,6 +509,81 @@ test(
         201,
       );
 
+    // Dice-chat custom troupe: reusable template, table template, settings, and custom sheet.
+    const troupeWidgets = [
+      {
+        id: "w_str",
+        key: "str",
+        kind: "number",
+        label: "力量",
+        span: 4,
+        see: "all",
+        edit: "owner",
+      },
+      {
+        id: "w_hp",
+        key: "hp",
+        kind: "resource",
+        label: "生命",
+        span: 4,
+        see: "all",
+        edit: "both",
+        defaultValue: { current: 10, max: 12 },
+      },
+      {
+        id: "w_bag",
+        key: "bag",
+        kind: "list",
+        label: "背包",
+        span: 12,
+        see: "all",
+        edit: "owner",
+        columns: ["item"],
+      },
+      {
+        id: "w_sec",
+        key: "gmSecret",
+        kind: "text",
+        label: "主持秘密",
+        span: 12,
+        see: "hosts",
+        edit: "host",
+      },
+    ];
+    const savedTpl = data(
+      await req("POST", "/dice-chat/templates", gm.token, {
+        name: "白名单样板",
+        description: "视图白名单",
+        sheetStyle: "paper",
+        widgets: troupeWidgets,
+      }),
+      201,
+    );
+    data(
+      await req("PUT", `/dice-chat/tables/${generic.id}/template`, gm.token, {
+        name: "白名单桌内样板",
+        description: "桌内卡面",
+        sheetStyle: "cards",
+        sourceTemplateId: savedTpl.id,
+        widgets: troupeWidgets,
+      }),
+    );
+    data(
+      await req("PUT", `/dice-chat/tables/${generic.id}/settings`, gm.token, {
+        defaultDie: 20,
+      }),
+    );
+    data(
+      await req("PUT", `/dice-chat/tables/${generic.id}/custom-sheets/${a.user.id}`, a.token, {
+        characterName: "白名单冒险者",
+        values: {
+          str: 65,
+          hp: { current: 10, max: 12 },
+          bag: [{ item: "火把" }],
+        },
+      }),
+    );
+
     // Every stored document, and the nested parts views project, gain a field no view lists.
     const collections = (await db.listCollections({}, { nameOnly: true }).toArray()).map(
       (c) => c.name,
@@ -544,6 +622,13 @@ test(
       ["/sheets", "/sheets"],
       ["/sheets?module=dice-chat", "/sheets"],
       [`/sheets/${sheet.id}`, "/sheets/{id}"],
+      ["/dice-chat/templates", "/dice-chat/templates"],
+      [`/dice-chat/tables/${generic.id}/template`, "/dice-chat/tables/{tableId}/template"],
+      [`/dice-chat/tables/${generic.id}/settings`, "/dice-chat/tables/{tableId}/settings"],
+      [
+        `/dice-chat/tables/${generic.id}/custom-sheets`,
+        "/dice-chat/tables/{tableId}/custom-sheets",
+      ],
       ["/health", "/health"],
       ["/openapi.json", "/openapi.json"],
       ["/auth/me", "/auth/me"],
@@ -639,6 +724,11 @@ test(
         values: { luck: { current: 2, max: 3 } },
       }),
       await req("POST", `/sheets/${sheet.id}/actions/roll`, a.token, { tableId: generic.id }),
+      await req("PATCH", `/dice-chat/templates/${savedTpl.id}`, gm.token, { name: "白名单样板改" }),
+      await req("PUT", `/dice-chat/tables/${generic.id}/settings`, gm.token, { defaultDie: 100 }),
+      await req("PUT", `/dice-chat/tables/${generic.id}/custom-sheets/${a.user.id}`, a.token, {
+        values: { str: 70 },
+      }),
       await req("POST", gt + "/join", a.token, {}),
       await req("POST", gt + "/end", gm.token),
       await req("PATCH", "/coc7/imports/" + preview.id, a.token, { values: { APP: 55 } }),

@@ -2,13 +2,13 @@
 
 [English](api-changelog.md) | **简体中文**
 
-## 1.11.1 — 2026-12-03 — 模块 SDK 0.2.4 原子调整记录与通用团 `dice-chat` 0.3.0 契约（兼容新增）
+## 模块 SDK 0.2.4 与选装模块 `dice-chat` 0.3.0 — 2026-12-03（平台契约保持 1.11.0，兼容新增）
 
 - **模块 SDK 0.2.4（兼容新增）：**`ModuleDice` 新增 `recordWithAdjustments(drafts, adjustments)`，在单次文档写入中将掷骰草稿与初始调整原子落库后再向桌频道广播，并在首次确认写入时直接返回视图，避免二次查询故障。服务端继续兼容所有声明 `0.2.0–0.2.3` 的内置与安装模块；旧版 `0.2.3` 服务端会在加载阶段以 `MODULE_SDK_UNSUPPORTED` 明确拒绝声明 `sdk: "0.2.4"` 的模块，避免运行期报错。
-- **安装示例模块 `examples/modules/dice-chat`（0.3.0，`sdk: "0.2.4"`）：**
+- **选装示例模块 `examples/modules/dice-chat`（0.3.0，`sdk: "0.2.4"`）：**
   - 新增能力标识 `dice-chat.custom-troupe-v1`。客户端按该能力标识启用新版自定义卡面与骰令流程，未声明该能力的旧版 `dice-chat 0.2.0` 继续保留原有通用 `sheets.v1` 流程。
-  - 在运行时公开契约（`GET /openapi.json`）中补齐模块全部 12 项接口与 7 项结构（`DiceChatWidget`、`DiceChatTemplate`、`DiceChatDeleted`、`DiceChatTableTemplate`、`DiceChatTableSettings`、`DiceChatCustomSheet`、`DiceChatCommandResult`）：可复用样板库增删改查（`/dice-chat/templates`、`/dice-chat/templates/{id}`）、桌内专属样板（`/dice-chat/tables/{tableId}/template`，未配置时返回 `null`，非主持自动剔除 `see: "hosts"` 组件）、带单调递增 `version` 的桌内默认骰面设定（`/dice-chat/tables/{tableId}/settings`，范围 1–1000）、桌内自定义角色卡与快捷掷骰（`/dice-chat/tables/{tableId}/custom-sheets`、`/custom-sheets/{ownerId}`、`/roll`）以及桌内斜杠骰令（`/dice-chat/tables/{tableId}/command`）。
-  - 平台核心、三角机构与 CoC7 的既有路由、结构、错误码和推送事件均无改动。
+  - 在运行时公开契约（`GET /openapi.json`）中补齐模块全部 12 项接口（含全部 7 项写操作的 JSON 请求体结构）与 8 项结构（`DiceChatWidget`、`DiceChatWidgetInput`、`DiceChatTemplate`、`DiceChatDeleted`、`DiceChatTableTemplate`、`DiceChatTableSettings`、`DiceChatCustomSheet`、`DiceChatCommandResult`）：可复用样板库增删改查（`/dice-chat/templates`、`/dice-chat/templates/{id}`）、桌内专属样板（`/dice-chat/tables/{tableId}/template`，未配置时返回 `null`，非主持自动剔除 `see: "hosts"` 组件）、带单调递增 `version` 的桌内默认骰面设定（`/dice-chat/tables/{tableId}/settings`，范围 1–1000）、桌内自定义角色卡与快捷掷骰（`/dice-chat/tables/{tableId}/custom-sheets`、`/custom-sheets/{ownerId}`、`/roll`）以及桌内斜杠骰令（`/dice-chat/tables/{tableId}/command`，`/st` 掷骰通过 `_pendingDice` + `settleCommitted` / `recover` 与角色卡原子提交）。
+  - 平台契约版本仍为 `1.11.0`，平台核心、三角机构与 CoC7 的既有路由、结构、错误码和推送事件均无改动。
 
 ## 1.11.0 — 2026-12-01 — 规则模块声明的角色卡（兼容新增）
 

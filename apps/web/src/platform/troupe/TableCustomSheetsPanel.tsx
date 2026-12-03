@@ -69,6 +69,7 @@ export function TableCustomSheetsPanel({
   const loadSeqRef = useRef(0);
   const sheetsSeqRef = useRef(0);
   const tplSeqRef = useRef(0);
+  const tplSaveSeqRef = useRef(0);
   const builderDirtyRef = useRef(false);
   const initializedRef = useRef(false);
   const wasShowingSheetsRef = useRef(visible && mode === "sheets");
@@ -280,6 +281,7 @@ export function TableCustomSheetsPanel({
   async function handleSaveTableTemplate(draft: SheetTemplateDraft) {
     const gen = sessionGeneration();
     const targetTableId = table.id;
+    const saveSeq = ++tplSaveSeqRef.current;
     const tSeq = ++tplSeqRef.current;
     setSavingTpl(true);
     setTplMsg(null);
@@ -292,9 +294,16 @@ export function TableCustomSheetsPanel({
         sourceTemplateId: draft.sourceTemplateId,
       });
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
-      if (tplSeqRef.current === tSeq) {
+      if (tplSaveSeqRef.current === saveSeq) {
+        const hadConcurrentRead = tplSeqRef.current !== tSeq;
+        // Advance tplSeqRef so any older in-flight GET started before this save confirmed
+        // cannot overwrite the saved template when it resolves later.
+        tplSeqRef.current += 1;
         builderDirtyRef.current = false;
         syncPublishedTemplate(saved, true);
+        if (hadConcurrentRead) {
+          void refreshPanel({ includeTemplate: true });
+        }
       }
       setTplMsg({
         kind: "ok",

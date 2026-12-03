@@ -2,13 +2,13 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
-## 1.11.1 — 2026-12-03 — Module SDK 0.2.4 atomic roll adjustments & `dice-chat` 0.3.0 custom troupe contract (additive)
+## Module SDK 0.2.4 & installed module `dice-chat` 0.3.0 — 2026-12-03 (platform contract remains 1.11.0; additive)
 
 - **Module SDK 0.2.4 (additive):** `ModuleDice` gains `recordWithAdjustments(drafts, adjustments)`, which persists drafted rolls together with their initial adjustments in one atomic document write before announcing them to table channels, and returns the persisted `DiceRoll` views directly on confirmed first writes. Existing bundled and installed modules written against SDK `0.2.0–0.2.3` remain accepted; servers still on `0.2.3` refuse modules that declare `sdk: "0.2.4"` (`MODULE_SDK_UNSUPPORTED`) rather than failing at runtime.
 - **Installed sample module `examples/modules/dice-chat` (0.3.0, `sdk: "0.2.4"`):**
   - Advertises capability `dice-chat.custom-troupe-v1` alongside `dice-chat`. Clients gate custom-troupe UI on `dice-chat.custom-troupe-v1` so older `dice-chat 0.2.0` deployments keep the generic `sheets.v1` flow unchanged.
-  - Publishes its 12 module routes and 7 schemas (`DiceChatWidget`, `DiceChatTemplate`, `DiceChatDeleted`, `DiceChatTableTemplate`, `DiceChatTableSettings`, `DiceChatCustomSheet`, `DiceChatCommandResult`) in the runtime served OpenAPI contract (`GET /openapi.json`): reusable template library CRUD (`/dice-chat/templates`, `/dice-chat/templates/{id}`), per-table template (`/dice-chat/tables/{tableId}/template`, returning `null` until configured and stripping `see: "hosts"` widgets for non-hosts), per-table default die settings with monotonic `version` (`/dice-chat/tables/{tableId}/settings`, `defaultDie` 1–1000), per-table custom character sheets and quick rolls (`/dice-chat/tables/{tableId}/custom-sheets`, `/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`, `/roll`), and slash commands (`/dice-chat/tables/{tableId}/command`).
-  - No bundled platform, Triangle Agency, or CoC7 route, schema, error code, or event changed.
+  - Publishes its 12 module routes (including JSON request body schemas for all 7 write operations) and 8 schemas (`DiceChatWidget`, `DiceChatWidgetInput`, `DiceChatTemplate`, `DiceChatDeleted`, `DiceChatTableTemplate`, `DiceChatTableSettings`, `DiceChatCustomSheet`, `DiceChatCommandResult`) in the runtime served OpenAPI contract (`GET /openapi.json`): reusable template library CRUD (`/dice-chat/templates`, `/dice-chat/templates/{id}`), per-table template (`/dice-chat/tables/{tableId}/template`, returning `null` until configured and stripping `see: "hosts"` widgets for non-hosts), per-table default die settings with monotonic `version` (`/dice-chat/tables/{tableId}/settings`, `defaultDie` 1–1000), per-table custom character sheets and quick rolls (`/dice-chat/tables/{tableId}/custom-sheets`, `/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`, `/roll`), and slash commands (`/dice-chat/tables/{tableId}/command`, with `/st` committing drafted dice atomically via `_pendingDice` + `settleCommitted` / `recover`).
+  - The platform contract version remains `1.11.0`; no bundled platform, Triangle Agency, or CoC7 route, schema, error code, or event changed.
 
 ## 1.11.0 — 2026-12-01 — Character sheets declared by rules modules (additive)
 
