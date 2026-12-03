@@ -2,7 +2,21 @@
 // 通用团: generic tabletop module with pixel RPG UI, reusable GM sheet templates,
 // per-table custom sheet layouts, per-table default die, and Dice! slash commands.
 import { randomInt, randomUUID } from "node:crypto";
-import { ApiError, defineModule, isPlatformGm } from "@agencyos/module-sdk";
+import {
+  ApiError,
+  arr,
+  bool,
+  date,
+  defineModule,
+  en,
+  int,
+  isPlatformGm,
+  nullable,
+  num,
+  obj,
+  ref,
+  str,
+} from "@agencyos/module-sdk";
 import type { DiceRollDoc, GenericTable, ModuleChat, ModuleSheets } from "@agencyos/module-sdk";
 
 type DiceChat = { chat: ModuleChat; sheets: ModuleSheets };
@@ -139,16 +153,25 @@ export function buildAttrMap(
   return map;
 }
 
-function interpolateBracesWithTracking(
+function maskBracesWithPlaceholders(
   input: string,
   attrMap: AttrMap,
   referencedKeys: Set<string>,
-): string {
-  return input.replace(/\{([^{}]+)\}/g, (_m, rawName: string) => {
+): { masked: string; slots: string[] } {
+  const slots: string[] = [];
+  const masked = input.replace(/\{([^{}]+)\}/g, (_m, rawName: string) => {
     const entry = attrMap.get(rawName.trim().toLowerCase());
     if (entry) referencedKeys.add(entry.key);
-    return String(entry ? entry.value : 0);
+    const idx = slots.length;
+    slots.push(String(entry ? entry.value : 0));
+    return `\uE000${idx}\uE001`;
   });
+  return { masked, slots };
+}
+
+function restoreBracePlaceholders(masked: string, slots: readonly string[]): string {
+  if (!slots.length) return masked;
+  return masked.replace(/\uE000(\d+)\uE001/g, (_m, idxStr: string) => slots[Number(idxStr)] ?? "0");
 }
 
 export function evalArithmetic(
@@ -157,15 +180,19 @@ export function evalArithmetic(
   referencedKeys?: Set<string>,
 ): number | null {
   const refs = referencedKeys ?? new Set<string>();
-  let resolved = interpolateBracesWithTracking(expr.trim(), attrMap, refs);
-  if (!resolved) return null;
+  const trimmed = expr.trim();
+  if (!trimmed) return null;
+  // Mask `{field}` references before matching bare attribute keys so expanded values inside
+  // dynamic dice notation (e.g. `1d{d6}` -> `1d10`) can never be re-matched as a bare field name.
+  const { masked, slots } = maskBracesWithPlaceholders(trimmed, attrMap, refs);
+  let resolved = masked;
 
   const keys = Array.from(attrMap.keys()).sort((a, b) => b.length - a.length);
   for (const k of keys) {
     if (!k) continue;
     const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(
-      `(?<![a-zA-Z0-9_\\u4e00-\\u9fa5])${escaped}(?![a-zA-Z0-9_\\u4e00-\\u9fa5])`,
+      `(?<![a-zA-Z0-9_\\u4e00-\\u9fa5\\uE000\\uE001])${escaped}(?![a-zA-Z0-9_\\u4e00-\\u9fa5\\uE000\\uE001])`,
       "gi",
     );
     const entry = attrMap.get(k)!;
@@ -174,6 +201,7 @@ export function evalArithmetic(
       return String(entry.value);
     });
   }
+  resolved = restoreBracePlaceholders(resolved, slots);
 
   const compact = resolved.replace(/\s+/g, "");
   if (!/^[0-9+\-*/().]+$/.test(compact)) return null;
@@ -254,15 +282,16 @@ export function normalizeDiceExpr(
   referencedKeys: string[];
 } {
   const refs = new Set<string>();
-  let s = interpolateBracesWithTracking(raw.trim(), attrMap, refs);
-  if (!s) s = `1d${defaultDie}`;
+  const trimmed = raw.trim();
+  const { masked, slots } = maskBracesWithPlaceholders(trimmed, attrMap, refs);
+  let s = masked || `1d${defaultDie}`;
 
   const keys = Array.from(attrMap.keys()).sort((a, b) => b.length - a.length);
   for (const k of keys) {
     if (!k || /^[dkhlpq]+$/i.test(k)) continue;
     const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(
-      `(?<![a-zA-Z0-9_\\u4e00-\\u9fa5])${escaped}(?![a-zA-Z0-9_\\u4e00-\\u9fa5])`,
+      `(?<![a-zA-Z0-9_\\u4e00-\\u9fa5\\uE000\\uE001])${escaped}(?![a-zA-Z0-9_\\u4e00-\\u9fa5\\uE000\\uE001])`,
       "gi",
     );
     const entry = attrMap.get(k)!;
@@ -271,6 +300,7 @@ export function normalizeDiceExpr(
       return String(entry.value);
     });
   }
+  s = restoreBracePlaceholders(s, slots);
 
   s = s.replace(/\s+/g, "").toLowerCase();
   s = s.replace(/d(?![0-9])/g, `d${defaultDie}`);
@@ -671,17 +701,17 @@ function sanitizeWidgets(raw: unknown): CustomWidget[] {
       ...(rowSpan !== undefined ? { rowSpan } : {}),
       ...(height !== undefined ? { height } : {}),
       ...(imageFit !== undefined ? { imageFit } : {}),
-      hint: typeof r.hint === "string" ? r.hint.slice(0, 200) : undefined,
+      ...(typeof r.hint === "string" ? { hint: r.hint.slice(0, 200) } : {}),
       see,
       edit,
       min: min !== null && Number.isFinite(min) ? min : null,
       max: max !== null && Number.isFinite(max) ? max : null,
-      defaultValue: r.defaultValue,
-      color,
-      options,
-      columns,
-      expression: typeof r.expression === "string" ? r.expression.trim().slice(0, 80) : undefined,
-      noteText: typeof r.noteText === "string" ? r.noteText.slice(0, 1000) : undefined,
+      ...(r.defaultValue !== undefined ? { defaultValue: r.defaultValue } : {}),
+      ...(color !== undefined ? { color } : {}),
+      ...(options !== undefined ? { options } : {}),
+      ...(columns !== undefined ? { columns } : {}),
+      ...(typeof r.expression === "string" ? { expression: r.expression.trim().slice(0, 80) } : {}),
+      ...(typeof r.noteText === "string" ? { noteText: r.noteText.slice(0, 1000) } : {}),
     });
   }
   return out;
@@ -798,6 +828,219 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
     },
     dice: { freeRolls: true },
     realtime: { spectators: true },
+    contract: async () => ({
+      schemas: {
+        DiceChatWidget: obj(
+          {
+            id: str,
+            key: str,
+            kind: en(
+              "heading",
+              "divider",
+              "spacer",
+              "portrait",
+              "text",
+              "textarea",
+              "number",
+              "resource",
+              "select",
+              "checkbox",
+              "dots",
+              "list",
+              "dice",
+              "note",
+            ),
+            label: str,
+            span: int,
+            x: int,
+            y: int,
+            h: int,
+            framed: bool,
+            rowSpan: int,
+            height: int,
+            imageFit: nullable(en("contain", "cover")),
+            hint: nullable(str),
+            see: en("all", "owner", "hosts"),
+            edit: en("owner", "host", "both"),
+            min: nullable(num),
+            max: nullable(num),
+            defaultValue: {},
+            color: nullable(en("red", "blue", "green", "gold", "purple")),
+            options: nullable(arr(str)),
+            columns: nullable(arr(str)),
+            expression: nullable(str),
+            noteText: nullable(str),
+          },
+          ["id", "key", "kind", "label", "span", "see", "edit"],
+        ),
+        DiceChatTemplate: obj(
+          {
+            id: str,
+            name: str,
+            description: str,
+            sheetStyle: en("paper", "cards"),
+            widgets: arr(ref("DiceChatWidget")),
+            createdBy: str,
+            createdByName: str,
+            createdAt: date,
+            updatedAt: date,
+          },
+          [
+            "id",
+            "name",
+            "description",
+            "sheetStyle",
+            "widgets",
+            "createdBy",
+            "createdByName",
+            "createdAt",
+            "updatedAt",
+          ],
+        ),
+        DiceChatDeleted: obj({ deleted: bool, id: str }, ["deleted", "id"]),
+        DiceChatTableTemplate: obj(
+          {
+            tableId: str,
+            sourceTemplateId: nullable(str),
+            name: str,
+            description: str,
+            sheetStyle: en("paper", "cards"),
+            widgets: arr(ref("DiceChatWidget")),
+            updatedBy: str,
+            updatedAt: date,
+          },
+          [
+            "tableId",
+            "sourceTemplateId",
+            "name",
+            "description",
+            "sheetStyle",
+            "widgets",
+            "updatedBy",
+            "updatedAt",
+          ],
+        ),
+        DiceChatTableSettings: obj(
+          {
+            tableId: str,
+            defaultDie: int,
+            version: int,
+            updatedAt: nullable(date),
+          },
+          ["tableId", "defaultDie", "version", "updatedAt"],
+        ),
+        DiceChatCustomSheet: obj(
+          {
+            tableId: str,
+            ownerId: str,
+            ownerName: str,
+            characterName: str,
+            values: obj({}),
+            version: int,
+            canEdit: bool,
+            isOwner: bool,
+            updatedAt: date,
+          },
+          [
+            "tableId",
+            "ownerId",
+            "ownerName",
+            "characterName",
+            "values",
+            "version",
+            "canEdit",
+            "isOwner",
+            "updatedAt",
+          ],
+        ),
+        DiceChatCommandResult: obj({
+          defaultDie: int,
+          defaultDieChanged: bool,
+          defaultDieVersion: int,
+          rolls: arr(ref("DiceRoll")),
+          reply: str,
+          sheetUpdated: bool,
+        }),
+      },
+      routes: [
+        {
+          path: "/dice-chat/templates",
+          method: "get",
+          summary: "Dice-chat: list reusable custom sheet templates for platform GMs or hosts",
+          response: arr(ref("DiceChatTemplate")),
+        },
+        {
+          path: "/dice-chat/templates",
+          method: "post",
+          summary: "Dice-chat: create a reusable custom sheet template",
+          status: ["201"],
+          response: ref("DiceChatTemplate"),
+        },
+        {
+          path: "/dice-chat/templates/{id}",
+          method: "patch",
+          summary: "Dice-chat: update a reusable custom sheet template",
+          response: ref("DiceChatTemplate"),
+        },
+        {
+          path: "/dice-chat/templates/{id}",
+          method: "delete",
+          summary: "Dice-chat: delete a reusable custom sheet template",
+          response: ref("DiceChatDeleted"),
+        },
+        {
+          path: "/dice-chat/tables/{tableId}/template",
+          method: "get",
+          summary:
+            "Dice-chat: read a table's custom sheet template (null when unconfigured; host-only widgets stripped for non-hosts)",
+          response: nullable(ref("DiceChatTableTemplate")),
+        },
+        {
+          path: "/dice-chat/tables/{tableId}/template",
+          method: "put",
+          summary: "Dice-chat: publish or update a table's custom sheet template (table host only)",
+          response: ref("DiceChatTableTemplate"),
+        },
+        {
+          path: "/dice-chat/tables/{tableId}/settings",
+          method: "get",
+          summary: "Dice-chat: read per-table dice settings (defaultDie 1..1000 and version)",
+          response: ref("DiceChatTableSettings"),
+        },
+        {
+          path: "/dice-chat/tables/{tableId}/settings",
+          method: "put",
+          summary: "Dice-chat: update per-table default die (1..1000, table host only)",
+          response: ref("DiceChatTableSettings"),
+        },
+        {
+          path: "/dice-chat/tables/{tableId}/custom-sheets",
+          method: "get",
+          summary:
+            "Dice-chat: list custom character sheets at a table, filtered by field visibility",
+          response: arr(ref("DiceChatCustomSheet")),
+        },
+        {
+          path: "/dice-chat/tables/{tableId}/custom-sheets/{ownerId}",
+          method: "put",
+          summary: "Dice-chat: create or atomically merge-update a custom character sheet",
+          response: ref("DiceChatCustomSheet"),
+        },
+        {
+          path: "/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll",
+          method: "post",
+          summary: "Dice-chat: trigger a quick-dice widget on a custom character sheet",
+          response: ref("DiceRoll"),
+        },
+        {
+          path: "/dice-chat/tables/{tableId}/command",
+          method: "post",
+          summary:
+            "Dice-chat: execute a slash dice command (/r, /ra, /rb, /rp, /sc, /st, /set, /help)",
+          response: ref("DiceChatCommandResult"),
+        },
+      ],
+    }),
     sheets: {
       format: 1,
       kinds: [
@@ -1782,6 +2025,26 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
 
             // Parse tokens like `力量:65`, `hp-3`, `san+1d6`, `str=70`, `str:str+10`, `dex:str+5`
             const tokens = args.split(/\s+/);
+            // Draft all dice rolls in memory first; only persist them to diceRolls after the
+            // entire /st command validates cleanly and commits to the character sheet!
+            const stDiceBatch = dice.batch();
+            const draftStRoll = (
+              expression: string,
+              purpose: string,
+              visibility: "table" | "hosts",
+            ) => {
+              try {
+                return stDiceBatch.roll({
+                  tableId,
+                  actorId: req.user.id,
+                  expression,
+                  purpose,
+                  visibility,
+                });
+              } catch (err) {
+                throw new ApiError(400, "INVALID_DICE_EXPRESSION", (err as Error).message);
+              }
+            };
             type StOp = {
               token: string;
               widget: CustomWidget;
@@ -1863,13 +2126,11 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                     if (termNorm.constantTotal !== null) {
                       rolledVal = termNorm.constantTotal;
                     } else if (seat.table.status === "active") {
-                      const r = await rollAndRecord({
-                        tableId,
-                        actorId: req.user.id,
-                        expression: termNorm.expression,
-                        purpose: `${actorName} · /st ${token}`,
-                        visibility: rollVis,
-                      });
+                      const r = draftStRoll(
+                        termNorm.expression,
+                        `${actorName} · /st ${token}`,
+                        rollVis,
+                      );
                       rolledVal = r.total;
                     } else {
                       throw new ApiError(
@@ -1886,13 +2147,11 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
                 } else if (normForCheck.constantTotal !== null) {
                   exprAfterDice = String(normForCheck.constantTotal);
                 } else if (seat.table.status === "active") {
-                  const r = await rollAndRecord({
-                    tableId,
-                    actorId: req.user.id,
-                    expression: normForCheck.expression,
-                    purpose: `${actorName} · /st ${token}`,
-                    visibility: rollVis,
-                  });
+                  const r = draftStRoll(
+                    normForCheck.expression,
+                    `${actorName} · /st ${token}`,
+                    rollVis,
+                  );
                   exprAfterDice = String(r.total);
                 } else {
                   throw new ApiError(409, "TABLE_NOT_ACTIVE", "本桌尚未开始，不能在 /st 中掷骰。");
@@ -2005,6 +2264,9 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             }
             if (!committed) {
               throw new ApiError(409, "CONCURRENT_MODIFICATION", "角色卡并发更新冲突，请重试。");
+            }
+            if (stDiceBatch.drafts.length) {
+              await dice.record(stDiceBatch.drafts);
             }
             if (finalPublicChanges.length) {
               await chat.system(

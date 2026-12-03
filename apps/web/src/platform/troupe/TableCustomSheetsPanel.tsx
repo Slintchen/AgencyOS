@@ -28,6 +28,7 @@ export function TableCustomSheetsPanel({
   visible = true,
   defaultDie = 100,
   refreshNonce = 0,
+  templateRefreshNonce = 0,
   onSwitchToTemplateTab,
   onRollResult,
 }: {
@@ -36,6 +37,7 @@ export function TableCustomSheetsPanel({
   visible?: boolean;
   defaultDie?: number;
   refreshNonce?: number;
+  templateRefreshNonce?: number;
   onSwitchToTemplateTab?: () => void;
   onRollResult?: (roll: DiceRoll) => void;
 }) {
@@ -157,6 +159,11 @@ export function TableCustomSheetsPanel({
     if (!refreshNonce) return;
     void refreshPanel({ includeTemplate: false });
   }, [refreshNonce, refreshPanel]);
+
+  useEffect(() => {
+    if (!templateRefreshNonce) return;
+    void refreshPanel({ includeTemplate: true });
+  }, [templateRefreshNonce, refreshPanel]);
 
   // Whenever the user switches back into the sheets tab, refresh both sheets and the latest
   // published template (preserving any unsaved host edits in the template builder).

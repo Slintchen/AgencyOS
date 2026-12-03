@@ -1248,3 +1248,120 @@ test("/st preserves braced field names resembling dice notation like {d6} and {2
   hp = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp;
   assert.ok(hp >= 1 && hp <= 10, `1d{d6} with d6=10 must be in 1..10, got ${hp}`);
 });
+
+test("dynamic dice does not collide with same-named field, failed /st leaves no roll, and OpenAPI publishes all 12 dice-chat routes", async (t) => {
+  const { req, data, account } = await serve(t);
+  const gm = await account("StrictGM", "gm");
+  const alice = await account("StrictAlice", "player");
+
+  // 1. Served OpenAPI contract includes all 12 dice-chat custom-troupe operations
+  const contract = (await req("GET", "/openapi.json")).json();
+  const expectedOps: Array<[string, string]> = [
+    ["/dice-chat/templates", "get"],
+    ["/dice-chat/templates", "post"],
+    ["/dice-chat/templates/{id}", "patch"],
+    ["/dice-chat/templates/{id}", "delete"],
+    ["/dice-chat/tables/{tableId}/template", "get"],
+    ["/dice-chat/tables/{tableId}/template", "put"],
+    ["/dice-chat/tables/{tableId}/settings", "get"],
+    ["/dice-chat/tables/{tableId}/settings", "put"],
+    ["/dice-chat/tables/{tableId}/custom-sheets", "get"],
+    ["/dice-chat/tables/{tableId}/custom-sheets/{ownerId}", "put"],
+    ["/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll", "post"],
+    ["/dice-chat/tables/{tableId}/command", "post"],
+  ];
+  for (const [p, m] of expectedOps) {
+    assert.ok(contract.paths[p]?.[m], `OpenAPI missing ${m.toUpperCase()} ${p}`);
+  }
+
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Strict ST Table" }),
+    201,
+  );
+  data(await req("POST", `/tables/${table.id}/join`, alice.token, {}));
+  data(await req("POST", `/tables/${table.id}/start`, gm.token, {}));
+
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/template`, gm.token, {
+      name: "Collision Template",
+      widgets: [
+        {
+          id: "w_hp",
+          key: "hp",
+          kind: "number",
+          label: "生命",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_d6",
+          key: "d6",
+          kind: "number",
+          label: "骰面",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_1d10",
+          key: "1d10",
+          kind: "number",
+          label: "同名字段",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+      ],
+    }),
+  );
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${alice.user.id}`, gm.token, {
+      characterName: "爱丽丝",
+      values: { hp: 50, d6: 10, "1d10": 99 },
+    }),
+  );
+
+  // 2. Failed /st command (`/st hp:1d6 hp:1/0`) returns 400, leaves hp=50, AND records ZERO rolls
+  const failSt = await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+    command: "/st hp:1d6 hp:1/0",
+  });
+  assert.equal(failSt.statusCode, 400, failSt.body);
+  let rolls = (data(await req("GET", `/tables/${table.id}/rolls`, gm.token)).items ?? []) as Array<{
+    id: string;
+  }>;
+  assert.equal(rolls.length, 0, "failed /st command must not leave any dice roll in history");
+  let sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  assert.equal(
+    sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp,
+    50,
+    "failed /st command must leave sheet unchanged",
+  );
+
+  // 3. `1d{d6}` with d6=10 AND a field literally named `1d10` (=99) MUST roll 1d10 (1..10), NOT read 99!
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:1d{d6}",
+    }),
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  const hpAfterRoll = sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values
+    .hp;
+  assert.ok(
+    hpAfterRoll >= 1 && hpAfterRoll <= 10,
+    `1d{d6} with d6=10 must roll 1..10 even when field 1d10=99 exists, got ${hpAfterRoll}`,
+  );
+  rolls = (data(await req("GET", `/tables/${table.id}/rolls`, gm.token)).items ?? []) as Array<{
+    id: string;
+  }>;
+  assert.equal(rolls.length, 1, "1d{d6} must record a real 1d10 roll in table history");
+
+  // 4. Explicit braced field `{1d10}` still reads field value 99 without rolling
+  data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, alice.token, {
+      command: "/st hp:{1d10}",
+    }),
+  );
+  sheets = data(await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, gm.token));
+  assert.equal(sheets.find((s: { ownerId: string }) => s.ownerId === alice.user.id).values.hp, 99);
+});

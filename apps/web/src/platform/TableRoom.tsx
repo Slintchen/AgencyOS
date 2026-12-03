@@ -127,6 +127,7 @@ export function TableRoom() {
   const [cmdReply, setCmdReply] = useState<string>("");
   const [cmdHelpOpen, setCmdHelpOpen] = useState(false);
   const [sheetRefreshNonce, setSheetRefreshNonce] = useState(0);
+  const [templateRefreshNonce, setTemplateRefreshNonce] = useState(0);
 
   const displayedTable = table && table.id === tableId ? table : null;
   useReportGenericModule(displayedTable?.module);
@@ -390,6 +391,9 @@ export function TableRoom() {
           ? loadSeatedSheets({ targetId, tEpoch, hEpoch })
           : Promise.resolve(null),
       ]);
+      if (opts?.manual) {
+        setTemplateRefreshNonce((n) => n + 1);
+      }
       if (opts?.manual && sheetsRes && sheetsRes.status === "error") {
         setActionError(`刷新桌上角色卡失败：${sheetsRes.message}`);
       }
@@ -1369,6 +1373,7 @@ export function TableRoom() {
                         visible={panelVisible}
                         defaultDie={defaultDie}
                         refreshNonce={sheetRefreshNonce}
+                        templateRefreshNonce={templateRefreshNonce}
                         onSwitchToTemplateTab={() => setTab("template")}
                         onRollResult={(roll) => {
                           if (

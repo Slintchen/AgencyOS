@@ -167,6 +167,53 @@ try{
       }elseif($require){throw 'No action to run at the table'}
       $checks.Add("sheets ($moduleId): template format 1, create, join with the sheet, host reads the table's sheets; "+$(if($steps.Count){$steps -join '; '}else{'no field it edits generically, no action'}))
     }
+    if($generic[0].capabilities -ccontains 'dice-chat.custom-troupe-v1'){
+      # 1. Template library CRUD (POST, GET, PATCH, DELETE /dice-chat/templates)
+      $libWidgets=@(
+        @{id='w_str';key='str';kind='number';label='力量';span=4;see='all';edit='owner';defaultValue=60}
+        @{id='w_secret';key='gm_note';kind='number';label='暗记';span=4;see='hosts';edit='host';defaultValue=77}
+        @{id='w_roll';key='atk';kind='dice';label='攻击检定';span=4;see='all';edit='owner';expression='ra {str}'}
+      )
+      $savedTpl=Invoke-AgencyRequest $gm POST '/dice-chat/templates' @{name='PS契约样板';description='独立客户端验证';sheetStyle='paper';widgets=$libWidgets}
+      Assert-Agency ($null -ne $savedTpl.id -and $savedTpl.name -eq 'PS契约样板') 'Create dice-chat template failed'
+      $allTpls=Invoke-AgencyRequest $gm GET '/dice-chat/templates'
+      Assert-Agency ($allTpls.id -contains $savedTpl.id) 'List dice-chat templates missing created template'
+      $patchedTpl=Invoke-AgencyRequest $gm PATCH "/dice-chat/templates/$($savedTpl.id)" @{name='PS契约样板v2';sheetStyle='cards'}
+      Assert-Agency ($patchedTpl.name -eq 'PS契约样板v2' -and $patchedTpl.sheetStyle -eq 'cards') 'Patch dice-chat template failed'
+      $delTpl=Invoke-AgencyRequest $gm DELETE "/dice-chat/templates/$($savedTpl.id)"
+      Assert-Agency ($delTpl.deleted -eq $true -and $delTpl.id -eq $savedTpl.id) 'Delete dice-chat template failed'
+
+      # 2. Per-table template (GET null -> PUT -> GET visibility check)
+      $emptyTableTpl=Invoke-AgencyRequest $gm GET "/dice-chat/tables/$($table.id)/template"
+      Assert-Agency ($null -eq $emptyTableTpl) 'Fresh table template must be null'
+      $pubTableTpl=Invoke-AgencyRequest $gm PUT "/dice-chat/tables/$($table.id)/template" @{name='桌内契约样板';description='桌内测试';sheetStyle='paper';widgets=$libWidgets}
+      Assert-Agency ($pubTableTpl.tableId -eq $table.id -and $pubTableTpl.widgets.Count -eq 3) 'Put table template failed'
+      $playerTableTpl=Invoke-AgencyRequest $player GET "/dice-chat/tables/$($table.id)/template"
+      Assert-Agency (@($playerTableTpl.widgets|Where-Object{$_.see -eq 'hosts'}).Count -eq 0) 'Player table template leaked host-only widget'
+
+      # 3. Per-table settings (GET, PUT /dice-chat/tables/{tableId}/settings)
+      $initSettings=Invoke-AgencyRequest $gm GET "/dice-chat/tables/$($table.id)/settings"
+      Assert-Agency ($initSettings.defaultDie -eq 100 -and $initSettings.version -eq 0) 'Initial table settings mismatch'
+      $updSettings=Invoke-AgencyRequest $gm PUT "/dice-chat/tables/$($table.id)/settings" @{defaultDie=100}
+      Assert-Agency ($updSettings.defaultDie -eq 100 -and $updSettings.version -eq 1) 'Update table settings failed'
+
+      # 4. Custom sheets (PUT, GET, quick-dice POST /roll)
+      $mySheet=Invoke-AgencyRequest $player PUT "/dice-chat/tables/$($table.id)/custom-sheets/$playerId" @{characterName='PS冒险者';values=@{str=65}}
+      Assert-Agency ($mySheet.ownerId -eq $playerId -and $mySheet.values.str -eq 65) 'Put custom sheet failed'
+      $tableCustomSheets=Invoke-AgencyRequest $gm GET "/dice-chat/tables/$($table.id)/custom-sheets"
+      Assert-Agency ($tableCustomSheets.ownerId -contains $playerId) 'List custom sheets missing player sheet'
+      $quickRoll=Invoke-AgencyRequest $player POST "/dice-chat/tables/$($table.id)/custom-sheets/$playerId/roll" @{widgetId='w_roll'}
+      Assert-Agency ($quickRoll.total -ge 1 -and $quickRoll.total -le 100) 'Custom sheet quick roll failed'
+
+      # 5. Slash commands (POST /dice-chat/tables/{tableId}/command)
+      $cmdRb=Invoke-AgencyRequest $gm POST "/dice-chat/tables/$($table.id)/command" @{command='/rb 60'}
+      Assert-Agency ($cmdRb.rolls.Count -eq 1 -and $cmdRb.rolls[0].adjustments.Count -eq 1) 'Command /rb failed'
+      $cmdSt=Invoke-AgencyRequest $player POST "/dice-chat/tables/$($table.id)/command" @{command='/st str+5'}
+      Assert-Agency ($cmdSt.sheetUpdated -eq $true) 'Command /st failed'
+      $cmdSet=Invoke-AgencyRequest $gm POST "/dice-chat/tables/$($table.id)/command" @{command='/set 20'}
+      Assert-Agency ($cmdSet.defaultDie -eq 20 -and $cmdSet.defaultDieChanged -eq $true -and $cmdSet.defaultDieVersion -eq 2) 'Command /set failed'
+      $checks.Add("custom troupe ($moduleId): 12 contract-validated routes (templates CRUD, table template visibility, settings version, custom sheets, quick roll, /rb /st /set)")
+    }
     $chat=Invoke-AgencyRequest $gm GET "$t/messages"
     Assert-Agency ($said.id -in $chat.items.id -and $open.id -in $chat.items.roll.id -and $hidden.id -in $chat.items.roll.id) 'Generic chat missing message or rolls'
     $log=Invoke-AgencyRequest $gm GET "$t/rolls"
