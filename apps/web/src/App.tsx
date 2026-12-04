@@ -17,6 +17,8 @@ import { FullLogo, Loading } from "./ui";
 // Lazy-load official modules (TA & CoC7) and public corporate pages so `/workspace` stays neutral
 // and never pulls module JS/CSS into the initial platform bundle (R6).
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
+const TroupeOverviewPage = lazy(() => import("./platform/troupe/TroupeOverviewPage"));
+const OwnedSheetsBookshelfPage = lazy(() => import("./platform/troupe/OwnedSheetsBookshelfPage"));
 const ModuleDirectory = lazy(() =>
   import("./platform/ModuleDirectory").then((module) => ({ default: module.ModuleDirectory })),
 );
@@ -142,7 +144,23 @@ function AppRoutes() {
             </Route>
           </Route>
           <Route path="/workspace" element={<GenericModuleShell />}>
+            <Route
+              path="modules/:moduleId/overview"
+              element={
+                <Lazy label="正在加载通用团工作台…">
+                  <TroupeOverviewPage />
+                </Lazy>
+              }
+            />
             <Route path="modules/:moduleId/tables" element={<TableList />} />
+            <Route
+              path="modules/:moduleId/bookshelf"
+              element={
+                <Lazy label="正在整理已持有角色卡…">
+                  <OwnedSheetsBookshelfPage />
+                </Lazy>
+              }
+            />
             <Route path="modules/:moduleId/templates" element={<TemplateLibraryPage />} />
             <Route path="tables/:tableId" element={<TableRoom />} />
             <Route path="modules/:moduleId/sheets" element={<SheetList />} />

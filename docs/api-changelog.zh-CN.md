@@ -2,6 +2,17 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 模块 SDK 0.2.6 与选装模块 `dice-chat` 0.4.0 — 2026-12-05（平台契约保持 1.14.0，兼容新增）
+
+- **模块 SDK 0.2.6（兼容新增）：**
+  - 清单 `tables` 新增可选布尔字段 `peerHosting`。设为 `true` 时，无论部署级 `OPEN_HOSTING` 开关是否开启，该模块都将平台 GM 与普通玩家置于平级地位，均可直接发起新桌并成为该桌的桌级主持人（`tables.openHosting.enabled` 相应报告为 `true`）。未声明该字段的既有模块行为不变。
+  - `ModuleDice` 新增 `actorStats(actorId)`，按模块返回单个账号本人的累计掷骰次数、大成功次数、大失败次数与最近掷骰时间。
+- **选装示例模块 `examples/modules/dice-chat`（0.4.0，`sdk: "0.2.6"`）：**
+  - 默认启用 `tables.peerHosting: true`，且可复用样板库（`/dice-chat/templates`、`/dice-chat/templates/{id}`）对平台 GM 与普通玩家平级开放，各自管理自己创建的样板。
+  - 样板校验统一限制每张角色卡最多包含 **1 个** `portrait`（立绘）组件（超出返回 `400 INVALID_TEMPLATE`）。
+  - 在运行时 OpenAPI（`GET /api/v1/openapi.json`）新增 2 项读取接口（共 14 项）：`GET /dice-chat/overview`（个人通用团总览工作台：参团数、持卡数、带团数、自建样板数、掷骰统计及快捷入口）与 `GET /dice-chat/my-sheets`（已持有角色卡书架视图，按权限提取立绘封面、所属团标题与属性摘要）。
+  - 平台契约版本仍为 `1.14.0`，既有路由、结构与错误码均无破坏性变更。
+
 ## 1.14.0 — 2026-12-04 — 个人资料与密码（兼容新增）
 
 - `auth.profile-v1` 为 `GET /auth/me` 增加本人签名 `signature`。未设置过签名的账号返回空字符串。`PATCH /auth/me` 修改当前账号的昵称 `displayName` 或签名 `signature`，并返回这两个字段。昵称和签名均为单行文本，长度上限分别为 60 和 160 个字符。传空签名可清除。

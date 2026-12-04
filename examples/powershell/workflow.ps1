@@ -231,7 +231,19 @@ try{
       Assert-Agency ($cmdSt.sheetUpdated -eq $true) 'Command /st failed'
       $cmdSet=Invoke-AgencyRequest $gm POST "/dice-chat/tables/$($table.id)/command" @{command='/set 20'}
       Assert-Agency ($cmdSet.defaultDie -eq 20 -and $cmdSet.defaultDieChanged -eq $true -and $cmdSet.defaultDieVersion -eq 2) 'Command /set failed'
-      $checks.Add("custom troupe ($moduleId): 12 contract-validated routes (templates CRUD, table template visibility, settings version, custom sheets, quick roll, /rb /st /set)")
+
+      # 6. Peer template CRUD (player creates & deletes own template), portrait limit (<=1), bookshelf & overview
+      $playerTpl=Invoke-AgencyRequest $player POST '/dice-chat/templates' @{name='玩家自建样板';description='平级权限验证';sheetStyle='paper';widgets=@(@{id='w_p1';key='avatar';kind='portrait';label='立绘';span=4;see='all';edit='owner'})}
+      Assert-Agency ($null -ne $playerTpl.id -and $playerTpl.name -eq '玩家自建样板') 'Peer player template creation failed'
+      $dupPortraitFailed=$false
+      try{$null=Invoke-AgencyRequest $player POST '/dice-chat/templates' @{name='双立绘拦截';widgets=@(@{id='p1';key='a1';kind='portrait';label='立绘1';span=4},@{id='p2';key='a2';kind='portrait';label='立绘2';span=4})}}catch{$dupPortraitFailed=$_.Exception.Message.Contains('INVALID_TEMPLATE')}
+      Assert-Agency $dupPortraitFailed 'Template with 2 portrait widgets should be rejected'
+      $null=Invoke-AgencyRequest $player DELETE "/dice-chat/templates/$($playerTpl.id)"
+      $mySheets=Invoke-AgencyRequest $player GET '/dice-chat/my-sheets'
+      Assert-Agency ($mySheets.tableId -contains $table.id) 'Bookshelf /dice-chat/my-sheets missing player sheet'
+      $overview=Invoke-AgencyRequest $player GET '/dice-chat/overview'
+      Assert-Agency ($overview.ownedSheets.total -ge 1 -and $overview.joinedTables.total -ge 1) 'Overview /dice-chat/overview counts mismatch'
+      $checks.Add("custom troupe ($moduleId): 14 contract-validated routes (overview, bookshelf, peer templates CRUD, portrait limit, table template visibility, settings version, custom sheets, quick roll, /rb /st /set)")
     }
     $chat=Invoke-AgencyRequest $gm GET "$t/messages"
     Assert-Agency ($said.id -in $chat.items.id -and $open.id -in $chat.items.roll.id -and $hidden.id -in $chat.items.roll.id) 'Generic chat missing message or rolls'

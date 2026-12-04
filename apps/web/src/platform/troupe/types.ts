@@ -1,4 +1,14 @@
 export const CUSTOM_TROUPE_CAPABILITY = "dice-chat.custom-troupe-v1";
+export const MAX_PORTRAIT_WIDGETS = 1;
+
+/** Returns how many portrait widgets exist in a widget list. */
+export function countPortraitWidgets(widgets: readonly { kind: string }[]): number {
+  let count = 0;
+  for (const w of widgets) {
+    if (w.kind === "portrait") count += 1;
+  }
+  return count;
+}
 
 /** Returns true only when the module explicitly declares custom-troupe v1 support (preserving generic flow for legacy dice-chat 0.2.0). */
 export function isCustomTroupeModule(
@@ -137,6 +147,67 @@ export type CustomTableSheet = {
   canEdit: boolean;
   isOwner: boolean;
   updatedAt: string;
+};
+
+export type OwnedBookshelfSheet = {
+  tableId: string;
+  tableTitle: string;
+  tableStatus: "recruiting" | "active" | "settling" | "ended";
+  ownerId: string;
+  ownerName: string;
+  characterName: string;
+  portraitUrl: string | null;
+  sheetStyle: SheetStyle;
+  values: Record<string, unknown>;
+  widgets: CustomWidget[];
+  summaryStats: Array<{ label: string; value: string }>;
+  version: number;
+  isHost: boolean;
+  updatedAt: string;
+};
+
+export type TroupeTableCounts = {
+  total: number;
+  active: number;
+  recruiting: number;
+  ended: number;
+};
+
+export type TroupeOverview = {
+  joinedTables: TroupeTableCounts;
+  hostedTables: TroupeTableCounts;
+  ownedSheets: { total: number; withPortrait: number };
+  createdTemplates: { total: number; publishedTableTemplates: number };
+  diceStats: {
+    totalRolls: number;
+    critSuccess: number;
+    critFail: number;
+    lastRollAt: string | null;
+  };
+  activeTables: Array<{
+    id: string;
+    title: string;
+    status: "recruiting" | "active" | "settling" | "ended";
+    role: "host" | "player";
+    playerCount: number;
+    defaultDie: number;
+    updatedAt: string;
+  }>;
+  recentSheets: Array<{
+    tableId: string;
+    tableTitle: string;
+    tableStatus: "recruiting" | "active" | "settling" | "ended";
+    characterName: string;
+    portraitUrl: string | null;
+    updatedAt: string;
+  }>;
+  recentTemplates: Array<{
+    id: string;
+    name: string;
+    sheetStyle: SheetStyle;
+    widgetCount: number;
+    updatedAt: string;
+  }>;
 };
 
 export type PaletteEntry = {

@@ -2,13 +2,14 @@
 
 [English](README.md) | **简体中文**
 
-`index.ts` 是一个完整的 AgencyOS 规则模块示例。它的桌运行在平台的通用桌流程上，既保留了通用 `sheets.v1` 角色卡声明，也在 `/dice-chat` 下提供了自定义卡面样板、桌内默认骰面（D1–D1000）与斜杠骰令等 12 项公开接口。它可以作为第三方模块的起点，也是独立客户端验证时安装的模块。
+`index.ts` 是一个完整的 AgencyOS 规则模块示例。它的桌运行在平台的通用桌流程上，既保留了通用 `sheets.v1` 角色卡声明，也在 `/dice-chat` 下提供了总览工作台、已持有角色卡书架、自定义卡面样板、桌内默认骰面（D1–D1000）与斜杠骰令等 14 项公开接口。它可以作为第三方模块的起点，也是独立客户端验证时安装的模块。
 
 它演示了：
 
-- 清单：id `dice-chat`、版本 `0.3.0`、编写时的 SDK 版本（`sdk: "0.2.4"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`；
-- 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）。在运行该模块的服务端，`GET /api/v1/openapi.json` 会公开全部 12 项操作、7 项写操作的 JSON 请求体结构和响应模型。仓库中的[内置 OpenAPI 快照](../../../contracts/openapi-v1.json)记录平台和内置模块的契约。
-  - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`；
+- 清单：id `dice-chat`、版本 `0.4.0`、编写时的 SDK 版本（`sdk: "0.2.6"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`、`tables.peerHosting: true`（平台 GM 与普通玩家平级，均可直接发起新桌并成为桌级 GM）；
+- 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）。在运行该模块的服务端，`GET /api/v1/openapi.json` 会公开全部 14 项操作、7 项写操作的 JSON 请求体结构和响应模型。仓库中的[内置 OpenAPI 快照](../../../contracts/openapi-v1.json)记录平台和内置模块的契约。
+  - 总览工作台与已持有角色卡书架：`GET /api/v1/dice-chat/overview`（参团数、持卡数、带团数、自建样板数、掷骰战绩与活跃桌）、`GET /api/v1/dice-chat/my-sheets`（已持有角色卡书架视图，按权限提取立绘封面、所属团标题与属性摘要）；
+  - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`（GM 与玩家平级开放，各自管理本人创建的样板；每张样板最多允许 1 个立绘组件）；
   - 桌内卡面样板：`GET/PUT /api/v1/dice-chat/tables/{tableId}/template`（每次保存成功都会递增 `version`，版本机制上线前保存的样板读取为 `0`，按查看者权限过滤 `see: "hosts"` 组件）；
   - 桌内默认骰面：`GET/PUT /api/v1/dice-chat/tables/{tableId}/settings`（`defaultDie` 范围 1–1000，带单调递增 `version`）；
   - 桌内自定义角色卡与快捷骰：`GET /api/v1/dice-chat/tables/{tableId}/custom-sheets`、`PUT /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`、`POST /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll`；

@@ -2,6 +2,17 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## Module SDK 0.2.6 & installed module `dice-chat` 0.4.0 — 2026-12-05 (platform contract remains 1.14.0; additive)
+
+- **Module SDK 0.2.6 (additive):**
+  - Manifest `tables` gains optional boolean `peerHosting`. When `true`, platform GMs and players stand on equal footing to create tables in that module even when deployment-wide `OPEN_HOSTING` is off, with the table creator becoming the table-level host (`tables.openHosting.enabled` reports `true`). Existing modules that omit `peerHosting` behave unchanged.
+  - `ModuleDice` gains `actorStats(actorId)`, returning per-actor aggregate roll counts (`totalRolls`, `critSuccess`, `critFail`, `lastRollAt`) scoped strictly to that module and actor.
+- **Installed sample module `examples/modules/dice-chat` (0.4.0, `sdk: "0.2.6"`):**
+  - Enables `tables.peerHosting: true` by default and opens reusable template library CRUD (`/dice-chat/templates`, `/dice-chat/templates/{id}`) equally to both platform GMs and players (each managing their own templates).
+  - Enforces a maximum of **1** `portrait` widget per character sheet template (`400 INVALID_TEMPLATE` on excess).
+  - Publishes 2 additional GET operations in runtime OpenAPI (`GET /api/v1/openapi.json`, 14 total): `GET /dice-chat/overview` (personal troupe workbench with joined/hosted tables, held sheets, created templates, and dice statistics) and `GET /dice-chat/my-sheets` (bookshelf view of all owned custom character sheets with portrait cover, table title, and visibility-filtered values).
+  - The platform contract version remains `1.14.0`; no existing route, schema, or error code broke compatibility.
+
 ## 1.14.0 — 2026-12-04 — Account profile and password (additive)
 
 - `auth.profile-v1` adds the signed-in account's `signature` to `GET /auth/me`. Existing accounts without a signature return an empty string. `PATCH /auth/me` updates the caller's `displayName` or `signature` and returns both fields. The display name and signature are single-line text, up to 60 and 160 characters respectively. Send an empty signature to clear it.

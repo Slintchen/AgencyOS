@@ -2,13 +2,14 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-`index.ts` is a complete sample AgencyOS rules module. Its tables run on the platform's generic table flow, preserving the generic `sheets.v1` sheet declaration while also serving 12 public operations under `/dice-chat` for custom sheet templates, per-table default dice (`D1–D1000`), and slash dice commands. It is a starting point for third-party modules and the module installed during independent client verification.
+`index.ts` is a complete sample AgencyOS rules module. Its tables run on the platform's generic table flow, preserving the generic `sheets.v1` sheet declaration while also serving 14 public operations under `/dice-chat` for a personal overview workbench, owned character sheets bookshelf, custom sheet templates, per-table default dice (`D1–D1000`), and slash dice commands. It is a starting point for third-party modules and the module installed during independent client verification.
 
 What it shows:
 
-- the manifest: id `dice-chat`, version `0.3.0`, the SDK version it was written against (`sdk: "0.2.4"`), route prefix `/dice-chat`, and capabilities `dice-chat` and `dice-chat.custom-troupe-v1`;
-- custom troupe routes and runtime OpenAPI (`dice-chat.custom-troupe-v1`). On a server running this module, `GET /api/v1/openapi.json` includes all 12 operations, all 7 JSON request body schemas, and their response models. The repository's [bundled OpenAPI snapshot](../../../contracts/openapi-v1.json) documents the platform and its built-in modules.
-  - reusable template library: `GET/POST /api/v1/dice-chat/templates`, `PATCH/DELETE /api/v1/dice-chat/templates/{id}`;
+- the manifest: id `dice-chat`, version `0.4.0`, the SDK version it was written against (`sdk: "0.2.6"`), route prefix `/dice-chat`, capabilities `dice-chat` and `dice-chat.custom-troupe-v1`, and `tables.peerHosting: true` (platform GMs and players are peers for launching tables, with each table's creator becoming its table-level GM);
+- custom troupe routes and runtime OpenAPI (`dice-chat.custom-troupe-v1`). On a server running this module, `GET /api/v1/openapi.json` includes all 14 operations, all 7 JSON request body schemas, and their response models. The repository's [bundled OpenAPI snapshot](../../../contracts/openapi-v1.json) documents the platform and its built-in modules.
+  - personal overview workbench & owned sheets bookshelf: `GET /api/v1/dice-chat/overview` (joined/hosted tables, held sheets, created templates, dice stats, and quick-resume tables) and `GET /api/v1/dice-chat/my-sheets` (bookshelf view of all owned character sheets with portrait cover, table title, and visibility-filtered values);
+  - reusable template library: `GET/POST /api/v1/dice-chat/templates`, `PATCH/DELETE /api/v1/dice-chat/templates/{id}` (peer access for GMs and players managing their own templates; at most 1 portrait widget per template);
   - per-table custom sheet template: `GET/PUT /api/v1/dice-chat/tables/{tableId}/template` (each successful save advances `version`, templates saved before versioning read as `0`, and `see: "hosts"` widgets are filtered by the viewer's permissions);
   - per-table default die settings: `GET/PUT /api/v1/dice-chat/tables/{tableId}/settings` (`defaultDie` `1–1000`, with monotonic `version`);
   - per-table custom sheets & quick rolls: `GET /api/v1/dice-chat/tables/{tableId}/custom-sheets`, `PUT /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`, `POST /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll`;

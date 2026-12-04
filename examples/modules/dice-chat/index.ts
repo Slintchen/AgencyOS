@@ -623,6 +623,7 @@ function sanitizeWidgets(raw: unknown): CustomWidget[] {
   const out: CustomWidget[] = [];
   const usedIds = new Set<string>();
   const usedKeys = new Set<string>();
+  let portraitCount = 0;
   for (let i = 0; i < raw.length; i++) {
     const item = raw[i];
     if (!item || typeof item !== "object" || Array.isArray(item)) {
@@ -632,6 +633,12 @@ function sanitizeWidgets(raw: unknown): CustomWidget[] {
     const kind = r.kind as WidgetKind;
     if (!VALID_KINDS.has(kind)) {
       throw new ApiError(400, "INVALID_TEMPLATE", `不支持的组件类型：${String(r.kind)}`);
+    }
+    if (kind === "portrait") {
+      portraitCount += 1;
+      if (portraitCount > 1) {
+        throw new ApiError(400, "INVALID_TEMPLATE", "每张角色卡样板最多只能包含 1 个立绘组件。");
+      }
     }
     const id =
       typeof r.id === "string" && r.id.trim() && !usedIds.has(r.id.trim())
@@ -880,18 +887,64 @@ function projectCustomSheet(
   };
 }
 
-export function createDiceChatModule(options: { seats?: number } = {}) {
+const PORTRAIT_URL_RE =
+  /^(?:https?:\/\/|data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$)/i;
+
+function extractPortraitUrl(
+  visibleWidgets: readonly CustomWidget[],
+  visibleValues: Record<string, unknown>,
+): string | null {
+  const portraitWidget = visibleWidgets.find((w) => w.kind === "portrait");
+  if (!portraitWidget) return null;
+  const raw = Object.hasOwn(visibleValues, portraitWidget.key)
+    ? visibleValues[portraitWidget.key]
+    : portraitWidget.defaultValue;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !PORTRAIT_URL_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
+function extractSummaryStats(
+  visibleWidgets: readonly CustomWidget[],
+  visibleValues: Record<string, unknown>,
+  maxItems = 4,
+): Array<{ label: string; value: string }> {
+  const stats: Array<{ label: string; value: string }> = [];
+  for (const w of visibleWidgets) {
+    if (stats.length >= maxItems) break;
+    if (w.kind !== "resource" && w.kind !== "number" && w.kind !== "dots") continue;
+    const raw = Object.hasOwn(visibleValues, w.key) ? visibleValues[w.key] : w.defaultValue;
+    if (raw === undefined || raw === null || raw === "") continue;
+    const label = (w.label || w.key).slice(0, 24);
+    if (w.kind === "resource" && typeof raw === "object" && !Array.isArray(raw)) {
+      const r = raw as { current?: unknown; max?: unknown };
+      const cur = Number(r.current ?? 0);
+      const max = Number(r.max ?? 0);
+      if (Number.isFinite(cur) && Number.isFinite(max)) {
+        stats.push({ label, value: `${cur}/${max}` });
+      }
+    } else if (typeof raw === "number" || typeof raw === "string") {
+      stats.push({ label, value: String(raw).slice(0, 24) });
+    }
+  }
+  return stats;
+}
+
+export function createDiceChatModule(options: { seats?: number; peerHosting?: boolean } = {}) {
   const seats = options.seats ?? defaultSeats;
+  const peerHosting = options.peerHosting ?? true;
   return defineModule<DiceChat>({
     id: "dice-chat",
     name: "通用团",
-    version: "0.3.0",
-    sdk: "0.2.4",
+    version: "0.4.0",
+    sdk: "0.2.6",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
     tables: {
       openHosting: true,
+      peerHosting,
       generic: {
         kind: "session",
         async join(_module: DiceChat, table: GenericTable) {
@@ -1050,12 +1103,138 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
             reply: str,
             sheetUpdated: bool,
           }),
+          DiceChatStatHighlight: obj({ label: str, value: str }, ["label", "value"]),
+          DiceChatOwnedSheet: obj(
+            {
+              tableId: str,
+              tableTitle: str,
+              tableStatus: en("recruiting", "active", "settling", "ended"),
+              ownerId: str,
+              ownerName: str,
+              characterName: str,
+              portraitUrl: nullable(str),
+              sheetStyle: en("paper", "cards"),
+              values: obj({}),
+              widgets: arr(ref("DiceChatWidget")),
+              summaryStats: arr(ref("DiceChatStatHighlight")),
+              version: int,
+              isHost: bool,
+              updatedAt: date,
+            },
+            [
+              "tableId",
+              "tableTitle",
+              "tableStatus",
+              "ownerId",
+              "ownerName",
+              "characterName",
+              "portraitUrl",
+              "sheetStyle",
+              "values",
+              "widgets",
+              "summaryStats",
+              "version",
+              "isHost",
+              "updatedAt",
+            ],
+          ),
+          DiceChatTableCounts: obj(
+            {
+              total: int,
+              active: int,
+              recruiting: int,
+              ended: int,
+            },
+            ["total", "active", "recruiting", "ended"],
+          ),
+          DiceChatOverviewTable: obj(
+            {
+              id: str,
+              title: str,
+              status: en("recruiting", "active", "settling", "ended"),
+              role: en("host", "player"),
+              playerCount: int,
+              defaultDie: int,
+              updatedAt: date,
+            },
+            ["id", "title", "status", "role", "playerCount", "defaultDie", "updatedAt"],
+          ),
+          DiceChatOverviewSheet: obj(
+            {
+              tableId: str,
+              tableTitle: str,
+              tableStatus: en("recruiting", "active", "settling", "ended"),
+              characterName: str,
+              portraitUrl: nullable(str),
+              updatedAt: date,
+            },
+            ["tableId", "tableTitle", "tableStatus", "characterName", "portraitUrl", "updatedAt"],
+          ),
+          DiceChatOverviewTemplate: obj(
+            {
+              id: str,
+              name: str,
+              sheetStyle: en("paper", "cards"),
+              widgetCount: int,
+              updatedAt: date,
+            },
+            ["id", "name", "sheetStyle", "widgetCount", "updatedAt"],
+          ),
+          DiceChatDiceStats: obj(
+            {
+              totalRolls: int,
+              critSuccess: int,
+              critFail: int,
+              lastRollAt: nullable(date),
+            },
+            ["totalRolls", "critSuccess", "critFail", "lastRollAt"],
+          ),
+          DiceChatOverview: obj(
+            {
+              joinedTables: ref("DiceChatTableCounts"),
+              hostedTables: ref("DiceChatTableCounts"),
+              ownedSheets: obj({ total: int, withPortrait: int }, ["total", "withPortrait"]),
+              createdTemplates: obj({ total: int, publishedTableTemplates: int }, [
+                "total",
+                "publishedTableTemplates",
+              ]),
+              diceStats: ref("DiceChatDiceStats"),
+              activeTables: arr(ref("DiceChatOverviewTable")),
+              recentSheets: arr(ref("DiceChatOverviewSheet")),
+              recentTemplates: arr(ref("DiceChatOverviewTemplate")),
+            },
+            [
+              "joinedTables",
+              "hostedTables",
+              "ownedSheets",
+              "createdTemplates",
+              "diceStats",
+              "activeTables",
+              "recentSheets",
+              "recentTemplates",
+            ],
+          ),
         },
         routes: [
           {
+            path: "/dice-chat/overview",
+            method: "get",
+            summary:
+              "Dice-chat: personal overview workbench (joined/hosted tables, held sheets, created templates, and dice stats)",
+            response: ref("DiceChatOverview"),
+          },
+          {
+            path: "/dice-chat/my-sheets",
+            method: "get",
+            summary:
+              "Dice-chat: bookshelf listing of all custom character sheets owned by the caller across dice-chat tables",
+            response: arr(ref("DiceChatOwnedSheet")),
+          },
+          {
             path: "/dice-chat/templates",
             method: "get",
-            summary: "Dice-chat: list reusable custom sheet templates for platform GMs or hosts",
+            summary:
+              "Dice-chat: list the caller's reusable custom sheet templates (peer access for GMs and players)",
             response: arr(ref("DiceChatTemplate")),
           },
           {
@@ -1303,7 +1482,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
       },
     },
     async register(ctx) {
-      const { app, storage, tables, grants, dice: diceService, chat } = ctx;
+      const { app, storage, tables, dice: diceService, chat } = ctx;
       const dice = diceService.registerModule();
       const templatesCol = storage.collection<TemplateDoc>("dice-chatTemplates");
       const tableTemplatesCol = storage.collection<TableTemplateDoc>("dice-chatTableTemplates");
@@ -1549,15 +1728,6 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
         };
       }
 
-      async function canManageTemplates(user: {
-        id: string;
-        displayName: string;
-        email: string;
-        role: "gm" | "player";
-      }) {
-        return grants.canHostIn(user, "dice-chat");
-      }
-
       const templateView = (t: TemplateDoc) => ({
         id: t._id,
         name: t.name,
@@ -1570,19 +1740,222 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
         updatedAt: t.updatedAt.toISOString(),
       });
 
-      // 1. GM / Host reusable sheet template library
+      // 0. Personal overview workbench & owned character sheets bookshelf
+      app.get(
+        "/api/v1/dice-chat/overview",
+        wrap(async (req: any) => {
+          const uid = req.user.id as string;
+          const [myTables, mySheets, myLibraryTemplates, publishedTableTemplates, diceStats] =
+            await Promise.all([
+              tables.collection
+                .find({
+                  module: "dice-chat",
+                  $or: [
+                    { hostIds: uid },
+                    { participantIds: uid },
+                    { participantHistory: uid },
+                    { createdBy: uid },
+                  ],
+                })
+                .sort({ updatedAt: -1 })
+                .toArray(),
+              customSheetsCol.find({ ownerId: uid }).sort({ updatedAt: -1 }).limit(200).toArray(),
+              templatesCol.find({ createdBy: uid }).sort({ updatedAt: -1 }).limit(200).toArray(),
+              tableTemplatesCol.countDocuments({ updatedBy: uid }),
+              dice.actorStats(uid),
+            ]);
+
+          const tableMap = new Map(myTables.map((t) => [t._id, t]));
+          const extraSheetTableIds = [
+            ...new Set(mySheets.map((s) => s.tableId).filter((id) => !tableMap.has(id))),
+          ];
+          if (extraSheetTableIds.length) {
+            const extraTables = await tables.collection
+              .find({ _id: { $in: extraSheetTableIds }, module: "dice-chat" })
+              .toArray();
+            for (const t of extraTables) tableMap.set(t._id, t);
+          }
+
+          const allReferencedTableIds = [
+            ...new Set([...myTables.map((t) => t._id), ...mySheets.map((s) => s.tableId)]),
+          ];
+          const [tplDocs, settingDocs] = allReferencedTableIds.length
+            ? await Promise.all([
+                tableTemplatesCol.find({ _id: { $in: allReferencedTableIds } }).toArray(),
+                tableSettingsCol.find({ _id: { $in: allReferencedTableIds } }).toArray(),
+              ])
+            : [[], []];
+          const tplMap = new Map(tplDocs.map((d) => [d._id, d]));
+          const dieMap = new Map(
+            settingDocs.map((d) => [d._id, clampDefaultDie(d.defaultDie, 100)]),
+          );
+
+          const countStatuses = (list: typeof myTables) => {
+            let active = 0;
+            let recruiting = 0;
+            let ended = 0;
+            for (const t of list) {
+              if (t.status === "ended") ended += 1;
+              else if (t.status === "recruiting") recruiting += 1;
+              else active += 1;
+            }
+            return { total: list.length, active, recruiting, ended };
+          };
+
+          const hostedList = myTables.filter((t) => t.hostIds.includes(uid));
+          const joinedList = myTables.filter(
+            (t) => t.participantIds.includes(uid) || t.participantHistory.includes(uid),
+          );
+
+          let withPortrait = 0;
+          const recentSheets: Array<{
+            tableId: string;
+            tableTitle: string;
+            tableStatus: "recruiting" | "active" | "settling" | "ended";
+            characterName: string;
+            portraitUrl: string | null;
+            updatedAt: string;
+          }> = [];
+
+          for (const sheet of mySheets) {
+            const tbl = tableMap.get(sheet.tableId);
+            const tpl = tplMap.get(sheet.tableId) ?? null;
+            const isHost = tbl ? tbl.hostIds.includes(uid) : false;
+            const played = tbl
+              ? tbl.participantIds.includes(uid) || tbl.participantHistory.includes(uid)
+              : false;
+            const secrets = isHost || (isPlatformGm(req.user) && !played);
+            const visWidgets = visibleWidgetsFor(tpl?.widgets ?? [], {
+              isOwner: true,
+              host: isHost,
+              secrets,
+            });
+            const visValues = visibleValuesFor(sheet.values, visWidgets);
+            const portraitUrl = extractPortraitUrl(visWidgets, visValues);
+            if (portraitUrl) withPortrait += 1;
+            if (recentSheets.length < 4) {
+              recentSheets.push({
+                tableId: sheet.tableId,
+                tableTitle: tbl?.title ?? "未命名跑团",
+                tableStatus: tbl?.status ?? "ended",
+                characterName: sheet.characterName,
+                portraitUrl,
+                updatedAt: sheet.updatedAt.toISOString(),
+              });
+            }
+          }
+
+          const activeTables = myTables
+            .filter(
+              (t) =>
+                t.status !== "ended" && (t.hostIds.includes(uid) || t.participantIds.includes(uid)),
+            )
+            .slice(0, 6)
+            .map((t) => ({
+              id: t._id,
+              title: t.title,
+              status: t.status,
+              role: t.hostIds.includes(uid) ? ("host" as const) : ("player" as const),
+              playerCount: t.participantIds.length,
+              defaultDie: dieMap.get(t._id) ?? 100,
+              updatedAt: (t.updatedAt ?? t.createdAt).toISOString(),
+            }));
+
+          const recentTemplates = myLibraryTemplates.slice(0, 4).map((t) => ({
+            id: t._id,
+            name: t.name,
+            sheetStyle: t.sheetStyle === "cards" ? ("cards" as const) : ("paper" as const),
+            widgetCount: (t.widgets ?? []).length,
+            updatedAt: t.updatedAt.toISOString(),
+          }));
+
+          return {
+            data: {
+              joinedTables: countStatuses(joinedList),
+              hostedTables: countStatuses(hostedList),
+              ownedSheets: { total: mySheets.length, withPortrait },
+              createdTemplates: {
+                total: myLibraryTemplates.length,
+                publishedTableTemplates,
+              },
+              diceStats: {
+                totalRolls: diceStats.totalRolls,
+                critSuccess: diceStats.critSuccess,
+                critFail: diceStats.critFail,
+                lastRollAt: diceStats.lastRollAt ? diceStats.lastRollAt.toISOString() : null,
+              },
+              activeTables,
+              recentSheets,
+              recentTemplates,
+            },
+          };
+        }),
+      );
+
+      app.get(
+        "/api/v1/dice-chat/my-sheets",
+        wrap(async (req: any) => {
+          const uid = req.user.id as string;
+          const mySheets = await customSheetsCol
+            .find({ ownerId: uid })
+            .sort({ updatedAt: -1 })
+            .limit(200)
+            .toArray();
+          if (!mySheets.length) return { data: [] };
+
+          const tableIds = [...new Set(mySheets.map((s) => s.tableId))];
+          const [tblDocs, tplDocs] = await Promise.all([
+            tables.collection.find({ _id: { $in: tableIds }, module: "dice-chat" }).toArray(),
+            tableTemplatesCol.find({ _id: { $in: tableIds } }).toArray(),
+          ]);
+          const tableMap = new Map(tblDocs.map((t) => [t._id, t]));
+          const tplMap = new Map(tplDocs.map((t) => [t._id, t]));
+
+          return {
+            data: mySheets.map((doc) => {
+              const tbl = tableMap.get(doc.tableId);
+              const tpl = tplMap.get(doc.tableId) ?? null;
+              const isHost = tbl ? tbl.hostIds.includes(uid) : false;
+              const played = tbl
+                ? tbl.participantIds.includes(uid) || tbl.participantHistory.includes(uid)
+                : false;
+              const secrets = isHost || (isPlatformGm(req.user) && !played);
+              const visWidgets = visibleWidgetsFor(tpl?.widgets ?? [], {
+                isOwner: true,
+                host: isHost,
+                secrets,
+              });
+              const visValues = visibleValuesFor(doc.values, visWidgets);
+              return {
+                tableId: doc.tableId,
+                tableTitle: tbl?.title ?? "未命名跑团",
+                tableStatus: tbl?.status ?? "ended",
+                ownerId: doc.ownerId,
+                ownerName: doc.ownerName,
+                characterName: doc.characterName,
+                portraitUrl: extractPortraitUrl(visWidgets, visValues),
+                sheetStyle: tpl?.sheetStyle === "cards" ? "cards" : "paper",
+                values: visValues,
+                widgets: visWidgets.map(widgetView),
+                summaryStats: extractSummaryStats(visWidgets, visValues),
+                version: doc.version ?? 1,
+                isHost,
+                updatedAt: doc.updatedAt.toISOString(),
+              };
+            }),
+          };
+        }),
+      );
+
+      // 1. Peer reusable sheet template library (both GMs and players manage their own templates)
       app.get(
         "/api/v1/dice-chat/templates",
         wrap(async (req: any) => {
-          if (!(await canManageTemplates(req.user))) {
-            throw new ApiError(
-              403,
-              "FORBIDDEN",
-              "仅平台 GM 或持有通用团主持授权的用户可管理样板库。",
-            );
-          }
-          const filter = isPlatformGm(req.user) ? {} : { createdBy: req.user.id };
-          const list = await templatesCol.find(filter).sort({ updatedAt: -1 }).limit(100).toArray();
+          const list = await templatesCol
+            .find({ createdBy: req.user.id })
+            .sort({ updatedAt: -1 })
+            .limit(100)
+            .toArray();
           return { data: list.map(templateView) };
         }),
       );
@@ -1590,13 +1963,6 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
       app.post(
         "/api/v1/dice-chat/templates",
         wrap(async (req: any, reply: any) => {
-          if (!(await canManageTemplates(req.user))) {
-            throw new ApiError(
-              403,
-              "FORBIDDEN",
-              "仅平台 GM 或持有通用团主持授权的用户可保存样板。",
-            );
-          }
           const body = (req.body ?? {}) as Record<string, unknown>;
           const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
           if (!name) throw new ApiError(400, "INVALID_TEMPLATE", "请填写角色卡样板名称。");
@@ -1625,13 +1991,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
       app.patch(
         "/api/v1/dice-chat/templates/:id",
         wrap(async (req: any) => {
-          if (!(await canManageTemplates(req.user))) {
-            throw new ApiError(403, "FORBIDDEN", "无权修改该样板。");
-          }
           const { id } = req.params as { id: string };
           const existing = await templatesCol.findOne({ _id: id });
           if (!existing) throw new ApiError(404, "NOT_FOUND", "样板不存在。");
-          if (!isPlatformGm(req.user) && existing.createdBy !== req.user.id) {
+          if (existing.createdBy !== req.user.id) {
             throw new ApiError(403, "FORBIDDEN", "只能修改自己创建的样板。");
           }
           const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1662,13 +2025,10 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
       app.delete(
         "/api/v1/dice-chat/templates/:id",
         wrap(async (req: any) => {
-          if (!(await canManageTemplates(req.user))) {
-            throw new ApiError(403, "FORBIDDEN", "无权删除该样板。");
-          }
           const { id } = req.params as { id: string };
           const existing = await templatesCol.findOne({ _id: id });
           if (!existing) throw new ApiError(404, "NOT_FOUND", "样板不存在。");
-          if (!isPlatformGm(req.user) && existing.createdBy !== req.user.id) {
+          if (existing.createdBy !== req.user.id) {
             throw new ApiError(403, "FORBIDDEN", "只能删除自己创建的样板。");
           }
           await templatesCol.deleteOne({ _id: id });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -24,6 +24,7 @@ import type { GenericTable, GenericTableStatus } from "./types";
 
 export function TableList() {
   const { moduleId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, meLoaded, refreshMe } = useAuth();
   const { moduleById, loading: modulesLoading, hasCapability } = usePlatform();
@@ -86,6 +87,30 @@ export function TableList() {
     load,
   );
 
+  const canLaunch = meLoaded && !!moduleId && (user?.canLaunch ?? []).includes(moduleId);
+  const supportsSheets = !!module && hasSupportedSheets(module);
+  const isCustomTroupe = isCustomTroupeModule(module);
+  const wantsCreate = searchParams.get("create") === "1";
+
+  useEffect(() => {
+    if (
+      !wantsCreate ||
+      !canLaunch ||
+      !module ||
+      module.state !== "running" ||
+      !module.tables.generic
+    ) {
+      return;
+    }
+    opRef.current = null;
+    setCreatedPendingDie(null);
+    setCreateError("");
+    setCreating(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [wantsCreate, canLaunch, module, searchParams, setSearchParams]);
+
   if (modulesLoading && !module) {
     return <div className="p-empty">正在读取模块信息…</div>;
   }
@@ -118,10 +143,6 @@ export function TableList() {
       </div>
     );
   }
-
-  const canLaunch = meLoaded && (user?.canLaunch ?? []).includes(moduleId);
-  const supportsSheets = hasSupportedSheets(module);
-  const isCustomTroupe = isCustomTroupeModule(module);
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
@@ -222,31 +243,33 @@ export function TableList() {
         <div>
           <h1>{module.name ?? moduleId} · 通用桌</h1>
           <p>
-            {module.tables.openHosting.enabled
-              ? "已开启多 GM 开放主持，注册用户可发起并管理自己的桌。"
-              : "仅平台 GM 或持有本模块发起授权的用户可发起新桌。"}
+            {isCustomTroupe
+              ? "GM 与玩家平级开放：所有登录用户均可发起新桌并设计角色卡样板，创建者即成为该桌的桌级 GM。"
+              : module.tables.openHosting.enabled
+                ? "已开启多 GM 开放主持，注册用户可发起并管理自己的桌。"
+                : "仅平台 GM 或持有本模块发起授权的用户可发起新桌。"}
           </p>
         </div>
         <div className="p-actions">
-          {isCustomTroupe
-            ? canLaunch && (
-                <Link
-                  className="p-btn"
-                  to={`/workspace/modules/${encodeURIComponent(moduleId)}/templates`}
-                >
-                  <Puzzle size={15} />
-                  角色卡样板
-                </Link>
-              )
-            : supportsSheets && (
-                <Link
-                  className="p-btn"
-                  to={`/workspace/modules/${encodeURIComponent(moduleId)}/sheets`}
-                >
-                  <FileSpreadsheet size={15} />
-                  我的角色卡
-                </Link>
-              )}
+          {isCustomTroupe ? (
+            <Link
+              className="p-btn"
+              to={`/workspace/modules/${encodeURIComponent(moduleId)}/templates`}
+            >
+              <Puzzle size={15} />
+              角色卡样板
+            </Link>
+          ) : (
+            supportsSheets && (
+              <Link
+                className="p-btn"
+                to={`/workspace/modules/${encodeURIComponent(moduleId)}/sheets`}
+              >
+                <FileSpreadsheet size={15} />
+                我的角色卡
+              </Link>
+            )
+          )}
           <button type="button" className="p-btn" disabled={loading} onClick={() => void load()}>
             <RefreshCw size={15} />
             刷新

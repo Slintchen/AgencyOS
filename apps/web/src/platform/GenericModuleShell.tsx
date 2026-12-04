@@ -2,9 +2,11 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  BookOpen,
   FileSpreadsheet,
   Gamepad2,
   Layers,
+  LayoutDashboard,
   LayoutList,
   Menu,
   Moon,
@@ -47,14 +49,9 @@ export function GenericModuleShell() {
   const activeModule = moduleById(activeModuleId);
   const isPixelTroupe = isCustomTroupeModule(activeModule);
   const supportsSheets = !!activeModule && hasSupportedSheets(activeModule);
-  const role = user?.role ?? "player";
-  const isPlatformGm = role === "gm";
   const moduleGrants = (user?.grants ?? []).filter(
     (g) => g.module === activeModuleId && (g.state === "available" || g.state === "active"),
   );
-  const canManageTemplates =
-    isPixelTroupe &&
-    (isPlatformGm || moduleGrants.length > 0 || (user?.canLaunch ?? []).includes("dice-chat"));
 
   useEffect(() => {
     setOpen(false);
@@ -70,16 +67,15 @@ export function GenericModuleShell() {
   }, [open]);
 
   const moduleTitle = activeModule?.name ?? activeModuleId ?? "规则模块";
-  const tablesHref = activeModuleId
-    ? `/workspace/modules/${encodeURIComponent(activeModuleId)}/tables`
-    : "/workspace";
-  const sheetsHref = activeModuleId
-    ? `/workspace/modules/${encodeURIComponent(activeModuleId)}/sheets`
-    : null;
-
-  const templatesHref = isPixelTroupe
-    ? `/workspace/modules/${encodeURIComponent(activeModuleId!)}/templates`
-    : null;
+  const encodedMod = activeModuleId ? encodeURIComponent(activeModuleId) : null;
+  const overviewHref =
+    isPixelTroupe && encodedMod ? `/workspace/modules/${encodedMod}/overview` : null;
+  const tablesHref = encodedMod ? `/workspace/modules/${encodedMod}/tables` : "/workspace";
+  const bookshelfHref =
+    isPixelTroupe && encodedMod ? `/workspace/modules/${encodedMod}/bookshelf` : null;
+  const sheetsHref = encodedMod ? `/workspace/modules/${encodedMod}/sheets` : null;
+  const templatesHref =
+    isPixelTroupe && encodedMod ? `/workspace/modules/${encodedMod}/templates` : null;
 
   return (
     <GenericModuleShellContext.Provider value={setReportedModuleId}>
@@ -88,7 +84,7 @@ export function GenericModuleShell() {
         data-platform-theme={theme}
       >
         <aside className={`platform-sidebar ${open ? "is-open" : ""}`}>
-          <Link to={tablesHref} className="platform-brand">
+          <Link to={overviewHref ?? tablesHref} className="platform-brand">
             <span className="platform-module-emblem" aria-hidden="true">
               {isPixelTroupe ? <Gamepad2 size={19} /> : <Layers size={19} />}
             </span>
@@ -96,7 +92,7 @@ export function GenericModuleShell() {
               <b>{moduleTitle}</b>
               <small>
                 {isPixelTroupe
-                  ? "像素桌游 · 自定义卡面"
+                  ? "像素桌游 · 平级开桌制卡"
                   : activeModule?.version
                     ? `v${activeModule.version} · 通用模块`
                     : "通用规则模块"}
@@ -119,13 +115,25 @@ export function GenericModuleShell() {
 
           <div className="platform-nav-section">{isPixelTroupe ? "通用团" : "模块功能"}</div>
           <nav className="platform-nav" aria-label="模块导航">
+            {overviewHref && (
+              <NavLink to={overviewHref}>
+                <LayoutDashboard size={17} />
+                <span>总览工作台</span>
+              </NavLink>
+            )}
             {activeModuleId && (
               <NavLink to={tablesHref}>
                 <LayoutList size={17} />
                 <span>桌列表</span>
               </NavLink>
             )}
-            {canManageTemplates && templatesHref && (
+            {bookshelfHref && (
+              <NavLink to={bookshelfHref}>
+                <BookOpen size={17} />
+                <span>已持有角色卡</span>
+              </NavLink>
+            )}
+            {templatesHref && (
               <NavLink to={templatesHref}>
                 <Puzzle size={17} />
                 <span>角色卡样板</span>

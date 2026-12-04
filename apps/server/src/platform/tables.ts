@@ -66,6 +66,11 @@ export type TableModuleOptions = {
    * the tables they start. Off by default.
    */
   openHosting?: boolean;
+  /**
+   * When true, every signed-in user (platform GM or player) may start tables in this module
+   * regardless of deployment-wide `OPEN_HOSTING`, becoming the table-level host of tables they create.
+   */
+  peerHosting?: boolean;
   /** The module's current view of a table, or null when it has no table with this id. */
   load(tableId: string): Promise<TableProjection | null>;
   /**

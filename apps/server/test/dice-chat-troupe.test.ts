@@ -1013,13 +1013,13 @@ test("dynamic dice count and sides in /st, pure constant rolls, settings version
   const gm = await account("DynGM", "gm");
   const alice = await account("DynAlice", "player");
 
-  // 1. A newer server SDK still accepts the dice-chat manifest written for 0.2.4.
+  // 1. Server SDK 0.2.6 runs dice-chat 0.4.0 (sdk 0.2.6) cleanly.
   const modList = data(await req("GET", "/modules", gm.token)) as {
     sdk: string;
     modules: Array<{ id: string; sdk: string }>;
   };
-  assert.equal(modList.sdk, "0.2.5");
-  assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.2.4");
+  assert.equal(modList.sdk, "0.2.6");
+  assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.2.6");
 
   const table = data(
     await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Dynamic Dice Table" }),
@@ -1258,9 +1258,11 @@ test("dynamic dice does not collide with same-named field, failed /st leaves no 
   const gm = await account("StrictGM", "gm");
   const alice = await account("StrictAlice", "player");
 
-  // 1. Served OpenAPI contract includes all 12 dice-chat custom-troupe operations
+  // 1. Served OpenAPI contract includes all 14 dice-chat custom-troupe operations
   const contract = (await req("GET", "/openapi.json")).json();
   const expectedOps: Array<[string, string]> = [
+    ["/dice-chat/overview", "get"],
+    ["/dice-chat/my-sheets", "get"],
     ["/dice-chat/templates", "get"],
     ["/dice-chat/templates", "post"],
     ["/dice-chat/templates/{id}", "patch"],
@@ -1861,4 +1863,246 @@ test("system message retries a failed dispatch and a lost clear acknowledgement 
     loseClear.mock.restore();
     failDispatch.mock.restore();
   }
+});
+
+test("peer GM/player equality, max-1 portrait widget limit, owned sheets bookshelf, and overview workbench", async (t) => {
+  // Explicitly verify with deployment-wide openHosting OFF so peerHosting is truly tested!
+  const { req, data, account } = await serve(t);
+  const gm = await account("PeerGM", "gm");
+  const alice = await account("PeerAlice", "player");
+  const bob = await account("PeerBob", "player");
+
+  // 1. Player can launch dice-chat tables without a host grant and becomes table-level GM
+  const aliceMe = data(await req("GET", "/auth/me", alice.token));
+  assert.ok(
+    aliceMe.canLaunch.includes("dice-chat"),
+    "player must be allowed to launch dice-chat tables as peer",
+  );
+  const aliceTable = data(
+    await req("POST", "/tables", alice.token, {
+      module: "dice-chat",
+      title: "爱丽丝自建冒险团",
+    }),
+    201,
+  );
+  assert.equal(aliceTable.access.host, true, "table creator must be table-level GM");
+  assert.deepEqual(
+    aliceTable.hosts.map((h: { id: string }) => h.id),
+    [alice.user.id],
+  );
+  // Platform GM is NOT table host of Alice's table (cannot publish table template or start it)
+  const gmStartAliceTable = await req("POST", `/tables/${aliceTable.id}/start`, gm.token, {});
+  assert.equal(gmStartAliceTable.statusCode, 403);
+
+  // 2. Player can create, list, edit, and isolate their own reusable templates; max 1 portrait widget enforced
+  const portraitWidgets = [
+    {
+      id: "w_av",
+      key: "avatar",
+      kind: "portrait",
+      label: "角色立绘",
+      span: 4,
+      see: "all",
+      edit: "owner",
+    },
+    {
+      id: "w_hp",
+      key: "hp",
+      kind: "resource",
+      label: "生命",
+      span: 4,
+      see: "all",
+      edit: "owner",
+      defaultValue: { current: 12, max: 12 },
+    },
+    {
+      id: "w_str",
+      key: "str",
+      kind: "number",
+      label: "力量",
+      span: 4,
+      see: "all",
+      edit: "owner",
+      defaultValue: 65,
+    },
+  ];
+  const aliceTpl = data(
+    await req("POST", "/dice-chat/templates", alice.token, {
+      name: "爱丽丝的像素卡",
+      description: "带单立绘",
+      sheetStyle: "paper",
+      widgets: portraitWidgets,
+    }),
+    201,
+  );
+  assert.equal(aliceTpl.createdBy, alice.user.id);
+  const aliceTpls = data(await req("GET", "/dice-chat/templates", alice.token));
+  assert.equal(aliceTpls.length, 1);
+  // Peer isolation: GM does NOT see or edit Alice's private library template
+  const gmTpls = data(await req("GET", "/dice-chat/templates", gm.token));
+  assert.equal(gmTpls.length, 0);
+  const gmPatchAliceTpl = await req("PATCH", `/dice-chat/templates/${aliceTpl.id}`, gm.token, {
+    name: "篡改",
+  });
+  assert.equal(gmPatchAliceTpl.statusCode, 403);
+
+  // Reject > 1 portrait widget on POST /templates, PATCH /templates/:id, and PUT /tables/:id/template
+  const twoPortraits = [
+    { id: "p1", key: "p1", kind: "portrait", label: "立绘1", span: 4 },
+    { id: "p2", key: "p2", kind: "portrait", label: "立绘2", span: 4 },
+  ];
+  const badCreate = await req("POST", "/dice-chat/templates", alice.token, {
+    name: "双立绘违规",
+    widgets: twoPortraits,
+  });
+  assert.equal(badCreate.statusCode, 400);
+  assert.equal(badCreate.json().error.code, "INVALID_TEMPLATE");
+  const badPatch = await req("PATCH", `/dice-chat/templates/${aliceTpl.id}`, alice.token, {
+    widgets: twoPortraits,
+  });
+  assert.equal(badPatch.statusCode, 400);
+  const badTableTpl = await req("PUT", `/dice-chat/tables/${aliceTable.id}/template`, alice.token, {
+    name: "桌内双立绘违规",
+    widgets: twoPortraits,
+  });
+  assert.equal(badTableTpl.statusCode, 400);
+
+  // 3. Alice publishes her table template, Bob joins, Alice starts table, and Alice also joins GM's table
+  data(
+    await req("PUT", `/dice-chat/tables/${aliceTable.id}/template`, alice.token, {
+      name: "冒险者卡面",
+      sheetStyle: "cards",
+      sourceTemplateId: aliceTpl.id,
+      widgets: portraitWidgets,
+    }),
+  );
+  data(await req("POST", `/tables/${aliceTable.id}/join`, bob.token, {}));
+  data(await req("POST", `/tables/${aliceTable.id}/start`, alice.token, {}));
+  // Alice creates a sheet on her own table WITH a portrait image
+  const portraitDataUri =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8B8AAAAASUVORK5CYII=";
+  data(
+    await req(
+      "PUT",
+      `/dice-chat/tables/${aliceTable.id}/custom-sheets/${alice.user.id}`,
+      alice.token,
+      {
+        characterName: "星光法师",
+        values: { avatar: portraitDataUri, hp: { current: 10, max: 12 }, str: 70 },
+      },
+    ),
+  );
+
+  // GM creates a second table with a host-only portrait widget + public stats; Alice joins as player
+  const gmTable = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "迷雾港口调查团" }),
+    201,
+  );
+  data(
+    await req("PUT", `/dice-chat/tables/${gmTable.id}/template`, gm.token, {
+      name: "调查员卡面",
+      sheetStyle: "paper",
+      widgets: [
+        {
+          id: "w_hp2",
+          key: "hp",
+          kind: "resource",
+          label: "生命",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+        {
+          id: "w_sec",
+          key: "gm_secret",
+          kind: "text",
+          label: "守密人暗记",
+          span: 8,
+          see: "hosts",
+          edit: "host",
+        },
+      ],
+    }),
+  );
+  data(await req("POST", `/tables/${gmTable.id}/join`, alice.token, {}));
+  data(await req("POST", `/tables/${gmTable.id}/start`, gm.token, {}));
+  // Alice creates a sheet on GM's table WITHOUT a portrait; GM adds a host-only note
+  data(
+    await req(
+      "PUT",
+      `/dice-chat/tables/${gmTable.id}/custom-sheets/${alice.user.id}`,
+      alice.token,
+      {
+        characterName: "港口记者",
+        values: { hp: { current: 9, max: 11 } },
+      },
+    ),
+  );
+  data(
+    await req("PUT", `/dice-chat/tables/${gmTable.id}/custom-sheets/${alice.user.id}`, gm.token, {
+      values: { gm_secret: "绝对不能给玩家看见" },
+    }),
+  );
+
+  // Alice rolls twice (one check, one free roll) so overview diceStats are populated
+  data(
+    await req("POST", `/dice-chat/tables/${gmTable.id}/command`, alice.token, {
+      command: "/ra 65",
+    }),
+  );
+  data(
+    await req("POST", "/dice/rolls", alice.token, {
+      tableId: aliceTable.id,
+      expression: "1d20",
+      visibility: "table",
+    }),
+    201,
+  );
+
+  // 4. Verify bookshelf endpoint `GET /dice-chat/my-sheets`
+  const bookshelf = data(await req("GET", "/dice-chat/my-sheets", alice.token)) as Array<{
+    tableId: string;
+    tableTitle: string;
+    characterName: string;
+    portraitUrl: string | null;
+    values: Record<string, unknown>;
+    widgets: Array<{ key: string }>;
+    isHost: boolean;
+  }>;
+  assert.equal(bookshelf.length, 2);
+  const withPortraitCard = bookshelf.find((b) => b.tableId === aliceTable.id);
+  const withoutPortraitCard = bookshelf.find((b) => b.tableId === gmTable.id);
+  assert.ok(withPortraitCard);
+  assert.equal(withPortraitCard.tableTitle, "爱丽丝自建冒险团");
+  assert.equal(withPortraitCard.characterName, "星光法师");
+  assert.equal(withPortraitCard.portraitUrl, portraitDataUri);
+  assert.equal(withPortraitCard.isHost, true);
+
+  assert.ok(withoutPortraitCard);
+  assert.equal(withoutPortraitCard.tableTitle, "迷雾港口调查团");
+  assert.equal(withoutPortraitCard.characterName, "港口记者");
+  assert.equal(withoutPortraitCard.portraitUrl, null);
+  assert.equal(withoutPortraitCard.isHost, false);
+  // Host-only secret must NEVER leak into Alice's bookshelf view
+  assert.equal(Object.hasOwn(withoutPortraitCard.values, "gm_secret"), false);
+  assert.equal(
+    withoutPortraitCard.widgets.some((w) => w.key === "gm_secret"),
+    false,
+  );
+
+  // 5. Verify overview workbench endpoint `GET /dice-chat/overview`
+  const overview = data(await req("GET", "/dice-chat/overview", alice.token));
+  assert.equal(overview.hostedTables.total, 1);
+  assert.equal(overview.hostedTables.active, 1);
+  assert.equal(overview.joinedTables.total, 1);
+  assert.equal(overview.joinedTables.active, 1);
+  assert.equal(overview.ownedSheets.total, 2);
+  assert.equal(overview.ownedSheets.withPortrait, 1);
+  assert.equal(overview.createdTemplates.total, 1);
+  assert.equal(overview.createdTemplates.publishedTableTemplates, 1);
+  assert.equal(overview.diceStats.totalRolls, 2);
+  assert.ok(overview.diceStats.lastRollAt);
+  assert.equal(overview.activeTables.length, 2);
+  assert.equal(overview.recentSheets.length, 2);
+  assert.equal(overview.recentTemplates.length, 1);
 });

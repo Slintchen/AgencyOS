@@ -69,6 +69,7 @@ export {
   type DiceRollDoc,
   type DiceVisibility,
   type ModuleDice,
+  type ModuleDiceActorStats,
 } from "../platform/dice/service.js";
 /** A module's view of one of its tables, and how a user relates to it (`ctx.tables`). */
 export type { TableAccess, TableProjection, TableStatus } from "../platform/tables.js";
@@ -374,6 +375,11 @@ export interface ModuleManifest<Instance = unknown> {
   tables: {
     /** Whether the module supports the optional open-hosting (multi-GM) mode. */
     openHosting: boolean;
+    /**
+     * When true, platform GMs and players are peers for launching tables in this module even when
+     * deployment-wide `OPEN_HOSTING` is off; whoever creates a table becomes its table-level host.
+     */
+    peerHosting?: boolean;
     /**
      * The platform runs the module's tables with its generic table flow (`/tables`): clients
      * that do not know the module can list, join, start and end its tables, chat there and roll.

@@ -752,6 +752,7 @@ export async function createGenericTables(
       deps.tables.registerModule({
         id: module.id,
         openHosting: module.tables.openHosting,
+        peerHosting: !!module.tables.peerHosting,
         async load(tableId) {
           const doc = await col.findOne(
             { _id: tableId, module: module.id },

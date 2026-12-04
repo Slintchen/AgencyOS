@@ -55,8 +55,10 @@ import {
   type Rect,
 } from "./layout";
 import {
+  countPortraitWidgets,
   createWidgetFromKind,
   defaultHForKind,
+  MAX_PORTRAIT_WIDGETS,
   minHForKind,
   previewRollExpression,
   WIDGET_PALETTE,
@@ -260,8 +262,19 @@ export function SheetTemplateBuilder({
     setIsInteracting(false);
   }
 
+  const portraitCount = useMemo(() => countPortraitWidgets(widgets), [widgets]);
+  const portraitLimitReached = portraitCount >= MAX_PORTRAIT_WIDGETS;
+
   function addWidget(kind: WidgetKind, at?: { x: number; y: number }) {
+    if (kind === "portrait" && countPortraitWidgets(widgetsRef.current) >= MAX_PORTRAIT_WIDGETS) {
+      setImportError(`每张角色卡样板最多只能包含 ${MAX_PORTRAIT_WIDGETS} 个立绘组件。`);
+      return;
+    }
+    setImportError("");
     setWidgets((prev) => {
+      if (kind === "portrait" && countPortraitWidgets(prev) >= MAX_PORTRAIT_WIDGETS) {
+        return prev;
+      }
       const nextItem = createWidgetFromKind(kind, prev);
       const h = nextItem.h ?? defaultHForKind(kind);
       const span = clampSpan(nextItem.span);
@@ -310,9 +323,17 @@ export function SheetTemplateBuilder({
   }
 
   function duplicateWidget(id: string) {
+    const target = widgetsRef.current.find((w) => w.id === id);
+    if (target?.kind === "portrait") {
+      setImportError(
+        `每张角色卡样板最多只能包含 ${MAX_PORTRAIT_WIDGETS} 个立绘组件，无法复制立绘。`,
+      );
+      return;
+    }
+    setImportError("");
     setWidgets((prev) => {
       const orig = prev.find((w) => w.id === id);
-      if (!orig) return prev;
+      if (!orig || orig.kind === "portrait") return prev;
       const fresh = createWidgetFromKind(orig.kind, prev);
       const dup: CustomWidget = {
         ...structuredClone(orig),
@@ -460,6 +481,11 @@ export function SheetTemplateBuilder({
 
   // ===== HTML5 Drag from Left Palette onto 2D coordinate canvas =====
   function handlePaletteDragStart(e: DragEvent, kind: WidgetKind) {
+    if (kind === "portrait" && countPortraitWidgets(widgetsRef.current) >= MAX_PORTRAIT_WIDGETS) {
+      e.preventDefault();
+      setImportError(`每张角色卡样板最多只能包含 ${MAX_PORTRAIT_WIDGETS} 个立绘组件。`);
+      return;
+    }
     const entry = WIDGET_PALETTE.find((p) => p.kind === kind);
     const span = clampSpan(entry?.defaultSpan ?? 6);
     const h = defaultHForKind(kind);
@@ -553,6 +579,12 @@ export function SheetTemplateBuilder({
         const parsed = JSON.parse(String(reader.result ?? "")) as Partial<SheetTemplateDraft>;
         if (!Array.isArray(parsed.widgets)) {
           throw new Error("JSON 缺少 widgets 数组。");
+        }
+        const importedPortraits = countPortraitWidgets(parsed.widgets);
+        if (importedPortraits > MAX_PORTRAIT_WIDGETS) {
+          throw new Error(
+            `每张角色卡样板最多只能包含 ${MAX_PORTRAIT_WIDGETS} 个立绘组件（该文件包含 ${importedPortraits} 个）。`,
+          );
         }
         if (typeof parsed.name === "string" && parsed.name.trim()) setName(parsed.name.trim());
         if (typeof parsed.description === "string") setDescription(parsed.description);
@@ -851,23 +883,50 @@ export function SheetTemplateBuilder({
               </h3>
               <div className="px-side-scroll">
                 <div className="px-palette-list">
-                  {WIDGET_PALETTE.map((item) => (
-                    <button
-                      key={item.kind}
-                      type="button"
-                      draggable
-                      className="px-palette-item"
-                      onDragStart={(e) => handlePaletteDragStart(e, item.kind)}
-                      onDragEnd={clearInteraction}
-                      onClick={() => addWidget(item.kind)}
-                    >
-                      {widgetIcon(item.kind)}
-                      <div>
-                        <div>{item.name}</div>
-                        <small>{item.desc}</small>
-                      </div>
-                    </button>
-                  ))}
+                  {WIDGET_PALETTE.map((item) => {
+                    const isPortraitDisabled = item.kind === "portrait" && portraitLimitReached;
+                    return (
+                      <button
+                        key={item.kind}
+                        type="button"
+                        draggable={!isPortraitDisabled}
+                        disabled={isPortraitDisabled}
+                        className="px-palette-item"
+                        title={
+                          isPortraitDisabled
+                            ? `每张角色卡样板仅允许 ${MAX_PORTRAIT_WIDGETS} 个立绘组件`
+                            : undefined
+                        }
+                        style={
+                          isPortraitDisabled ? { opacity: 0.5, cursor: "not-allowed" } : undefined
+                        }
+                        onDragStart={(e) => handlePaletteDragStart(e, item.kind)}
+                        onDragEnd={clearInteraction}
+                        onClick={() => addWidget(item.kind)}
+                      >
+                        {widgetIcon(item.kind)}
+                        <div>
+                          <div>
+                            {item.name}
+                            {item.kind === "portrait" && (
+                              <span
+                                style={{
+                                  marginLeft: 6,
+                                  fontSize: 10,
+                                  opacity: 0.85,
+                                }}
+                              >
+                                ({portraitCount}/{MAX_PORTRAIT_WIDGETS})
+                              </span>
+                            )}
+                          </div>
+                          <small>
+                            {isPortraitDisabled ? "已达上限：每张卡面仅允许 1 个立绘" : item.desc}
+                          </small>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </aside>
@@ -979,14 +1038,16 @@ export function SheetTemplateBuilder({
                                 <Square size={10} />
                               </button>
                             )}
-                            <button
-                              type="button"
-                              className="px-mini-btn"
-                              title="复制"
-                              onClick={() => duplicateWidget(w.id)}
-                            >
-                              <Copy size={10} />
-                            </button>
+                            {w.kind !== "portrait" && (
+                              <button
+                                type="button"
+                                className="px-mini-btn"
+                                title="复制"
+                                onClick={() => duplicateWidget(w.id)}
+                              >
+                                <Copy size={10} />
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="px-mini-btn danger"
