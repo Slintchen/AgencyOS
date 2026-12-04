@@ -70,6 +70,7 @@ test("单个规则模块启动失败时，平台和另一套规则继续服务",
         );
         assert.deepEqual(data(await request("GET", "/auth/me", session.token)), {
           ...registered.user,
+          signature: "",
           grants: [],
           canLaunch: [],
         });

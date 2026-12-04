@@ -19,9 +19,11 @@ import type { GenericTable } from "../platform/generic-tables.js";
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
+import type { ModuleCardAppearance } from "./module-card.js";
 import type { Schema } from "./schema.js";
 import type { ModuleSheet, SheetDeclaration } from "./sheets.js";
 
+export type { ModuleCardAppearance } from "./module-card.js";
 export { sdkVersion } from "./version.js";
 
 declare module "fastify" {
@@ -158,8 +160,9 @@ export type ModuleChat = {
    * module's own tables, and pushes it to everyone at the table. Everyone who may read the
    * table's chat reads it, so never post what only hosts may know. Throws for a table of another
    * module, or when the module has no platform chat.
+   * Pass the same operation UUID and text on retry to keep a single history entry for this table.
    */
-  system(tableId: string, text: string): Promise<void>;
+  system(tableId: string, text: string, operationId?: string): Promise<void>;
 };
 
 /**
@@ -350,6 +353,8 @@ export interface ModuleManifest<Instance = unknown> {
   name: string;
   /** The module's own version. */
   version: string;
+  /** Optional material, images and accent color for the full module card. */
+  card?: ModuleCardAppearance;
   /**
    * The SDK version the module was written against. The server runs it on the same major
    * version, never on an older SDK; before 1.0 only on the same minor version.

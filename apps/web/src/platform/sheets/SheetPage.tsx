@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { ApiError, isCurrentSession, sessionGeneration } from "../../api";
 import { getSheet } from "../api";
+import { useReportGenericModule } from "../GenericModuleShell";
 import { usePlatform } from "../PlatformProvider";
 import { useSheetRealtime } from "../realtime";
 import type { Sheet } from "../types";
@@ -24,6 +25,7 @@ export function SheetPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState("");
+  useReportGenericModule(sheet?.module);
   const activeSheetIdRef = useRef<string | undefined>(sheetId);
   // Shared synchronous response-order, permission-authority & access-revocation state:
   // tracks the latest accepted permissions/visibility independently from content version and

@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, FileSpreadsheet, Lock, Plus, RefreshCw, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  Puzzle,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { dateTime, isCurrentSession, sessionGeneration } from "../api";
 import { useAuth } from "../Auth";
 import { hasSupportedSheets } from "../module-ui/registry";
@@ -9,6 +18,8 @@ import { createOperationId, createTable, listTables } from "./api";
 import { genericTableStatusLabels } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableListRealtime } from "./realtime";
+import { saveTableSettings } from "./troupe/api";
+import { isCustomTroupeModule } from "./troupe/types";
 import type { GenericTable, GenericTableStatus } from "./types";
 
 export function TableList() {
@@ -28,8 +39,14 @@ export function TableList() {
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [password, setPassword] = useState("");
+  const [defaultDie, setDefaultDie] = useState("100");
   const [createError, setCreateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [createdPendingDie, setCreatedPendingDie] = useState<{
+    tableId: string;
+    title: string;
+    targetDie: number;
+  } | null>(null);
   const opRef = useRef<{ key: string; id: string } | null>(null);
   const reqStateRef = useRef({ seq: 0 });
 
@@ -104,10 +121,42 @@ export function TableList() {
 
   const canLaunch = meLoaded && (user?.canLaunch ?? []).includes(moduleId);
   const supportsSheets = hasSupportedSheets(module);
+  const isCustomTroupe = isCustomTroupeModule(module);
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     if (!moduleId || submitting) return;
+    const parsedDie = Number(defaultDie.trim());
+    if (isCustomTroupe && (!Number.isInteger(parsedDie) || parsedDie < 1 || parsedDie > 1000)) {
+      setCreateError("默认骰面必须是 1 到 1000 之间的整数。");
+      return;
+    }
+
+    // Retry saving defaultDie on an already-created table without creating a duplicate table.
+    if (createdPendingDie) {
+      setSubmitting(true);
+      setCreateError("");
+      try {
+        await saveTableSettings(createdPendingDie.tableId, { defaultDie: parsedDie });
+        const targetId = createdPendingDie.tableId;
+        setCreatedPendingDie(null);
+        setTitle("");
+        setSummary("");
+        setPassword("");
+        setDefaultDie("100");
+        setCreating(false);
+        navigate(`/workspace/tables/${encodeURIComponent(targetId)}`);
+      } catch (err) {
+        setCreatedPendingDie((prev) => (prev ? { ...prev, targetDie: parsedDie } : null));
+        setCreateError(
+          `桌面「${createdPendingDie.title}」已创建，但默认骰面（D${parsedDie}）仍未保存：${(err as Error).message}。你可以继续重试，或先以默认 D100 进入本桌。`,
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const trimmedTitle = title.trim();
     const trimmedSummary = summary.trim();
     if (!trimmedTitle) return;
@@ -115,7 +164,13 @@ export function TableList() {
       setCreateError("私人房间密码至少需要 4 个字符。");
       return;
     }
-    const key = JSON.stringify({ trimmedTitle, trimmedSummary, hasPw: !!password, password });
+    const key = JSON.stringify({
+      trimmedTitle,
+      trimmedSummary,
+      hasPw: !!password,
+      password,
+      defaultDie: isCustomTroupe ? parsedDie : undefined,
+    });
     if (!opRef.current || opRef.current.key !== key) {
       opRef.current = { key, id: createOperationId() };
     }
@@ -130,11 +185,29 @@ export function TableList() {
         operationId: opRef.current.id,
       });
       opRef.current = null;
+      void refreshMe();
+      if (isCustomTroupe) {
+        try {
+          await saveTableSettings(created.id, { defaultDie: parsedDie });
+        } catch (dieErr) {
+          void load();
+          setCreatedPendingDie({
+            tableId: created.id,
+            title: created.title || trimmedTitle,
+            targetDie: parsedDie,
+          });
+          setCreateError(
+            `桌面「${created.title || trimmedTitle}」已创建，但默认骰面（D${parsedDie}）保存失败：${(dieErr as Error).message}。你可以点击重试保存，或先以默认 D100 进入本桌。`,
+          );
+          return;
+        }
+      }
+      setCreatedPendingDie(null);
       setTitle("");
       setSummary("");
       setPassword("");
+      setDefaultDie("100");
       setCreating(false);
-      void refreshMe();
       navigate(`/workspace/tables/${encodeURIComponent(created.id)}`);
     } catch (err) {
       setCreateError((err as Error).message);
@@ -147,12 +220,6 @@ export function TableList() {
     <div>
       <div className="p-head">
         <div>
-          <div style={{ marginBottom: 6 }}>
-            <Link className="p-btn ghost small" to="/workspace" style={{ paddingLeft: 0 }}>
-              <ArrowLeft size={14} />
-              返回模块大厅
-            </Link>
-          </div>
           <h1>{module.name ?? moduleId} · 通用桌</h1>
           <p>
             {module.tables.openHosting.enabled
@@ -161,15 +228,25 @@ export function TableList() {
           </p>
         </div>
         <div className="p-actions">
-          {supportsSheets && (
-            <Link
-              className="p-btn"
-              to={`/workspace/modules/${encodeURIComponent(moduleId)}/sheets`}
-            >
-              <FileSpreadsheet size={15} />
-              我的角色卡
-            </Link>
-          )}
+          {isCustomTroupe
+            ? canLaunch && (
+                <Link
+                  className="p-btn"
+                  to={`/workspace/modules/${encodeURIComponent(moduleId)}/templates`}
+                >
+                  <Puzzle size={15} />
+                  角色卡样板
+                </Link>
+              )
+            : supportsSheets && (
+                <Link
+                  className="p-btn"
+                  to={`/workspace/modules/${encodeURIComponent(moduleId)}/sheets`}
+                >
+                  <FileSpreadsheet size={15} />
+                  我的角色卡
+                </Link>
+              )}
           <button type="button" className="p-btn" disabled={loading} onClick={() => void load()}>
             <RefreshCw size={15} />
             刷新
@@ -180,6 +257,7 @@ export function TableList() {
               className="p-btn primary"
               onClick={() => {
                 opRef.current = null;
+                setCreatedPendingDie(null);
                 setCreateError("");
                 setCreating(true);
               }}
@@ -298,6 +376,7 @@ export function TableList() {
                   onChange={(e) => setTitle(e.target.value)}
                   maxLength={80}
                   required
+                  disabled={!!createdPendingDie}
                   placeholder="输入本局标题"
                 />
               </div>
@@ -309,9 +388,42 @@ export function TableList() {
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
                   maxLength={2000}
+                  disabled={!!createdPendingDie}
                   placeholder="说明招募信息或跑团安排"
                 />
               </div>
+              {isCustomTroupe && (
+                <div className="p-field">
+                  <label htmlFor="new-table-default-die">默认骰面（1–1000）</label>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+                    {[100, 20, 12, 10, 6].map((sides) => (
+                      <button
+                        key={sides}
+                        type="button"
+                        className={`px-width-pill ${Number(defaultDie) === sides ? "active" : ""}`}
+                        onClick={() => setDefaultDie(String(sides))}
+                      >
+                        D{sides}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    id="new-table-default-die"
+                    type="number"
+                    className="p-input"
+                    min={1}
+                    max={1000}
+                    step={1}
+                    required
+                    value={defaultDie}
+                    onChange={(e) => setDefaultDie(e.target.value)}
+                    placeholder="1–1000，默认 100"
+                  />
+                  <small>
+                    用于本桌的 /r、/ra 判定及角色卡 ra 快捷骰点（开桌后主持人仍可用 /set 修改）
+                  </small>
+                </div>
+              )}
               <div className="p-field">
                 <label htmlFor="new-table-password">加入密码（选填，4–64 位，不保存本地）</label>
                 <input
@@ -321,23 +433,47 @@ export function TableList() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   maxLength={64}
+                  disabled={!!createdPendingDie}
                   autoComplete="new-password"
                   placeholder="留空则为公开桌"
                 />
               </div>
               {createError && <div className="p-alert error">{createError}</div>}
               <div className="p-actions" style={{ justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  className="p-btn"
-                  disabled={submitting}
-                  onClick={() => setCreating(false)}
-                >
-                  取消
-                </button>
-                <button type="submit" className="p-btn primary" disabled={submitting}>
-                  {submitting ? "正在创建…" : "确认创建"}
-                </button>
+                {createdPendingDie ? (
+                  <>
+                    <button
+                      type="button"
+                      className="p-btn"
+                      disabled={submitting}
+                      onClick={() => {
+                        const targetId = createdPendingDie.tableId;
+                        setCreatedPendingDie(null);
+                        setCreating(false);
+                        navigate(`/workspace/tables/${encodeURIComponent(targetId)}`);
+                      }}
+                    >
+                      以默认 D100 进入本桌
+                    </button>
+                    <button type="submit" className="p-btn primary" disabled={submitting}>
+                      {submitting ? "正在重试…" : "重试保存默认骰并进入"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="p-btn"
+                      disabled={submitting}
+                      onClick={() => setCreating(false)}
+                    >
+                      取消
+                    </button>
+                    <button type="submit" className="p-btn primary" disabled={submitting}>
+                      {submitting ? "正在创建…" : "确认创建"}
+                    </button>
+                  </>
+                )}
               </div>
             </form>
           </section>

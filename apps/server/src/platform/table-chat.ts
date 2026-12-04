@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import type { Db } from "mongodb";
+import { MongoServerError, type Db } from "mongodb";
 import { z } from "zod";
 import type { ModuleAccounts } from "../sdk/index.js";
 import type { AuthUser } from "./accounts.js";
@@ -38,6 +38,8 @@ export type TableMessageDoc = {
   createdAt: Date;
   /** The post that admitted it (see `AdmittedMessage.attempt`). Never returned. */
   attempt?: string;
+  /** A replayable system message whose dispatch has not been marked complete. */
+  _systemPushPending?: true;
 };
 
 /**
@@ -123,6 +125,7 @@ export async function createTableChat(
       audience: TableAudience,
       event: string,
       payload: unknown,
+      onFailure?: "log" | "throw",
     ): Promise<void>;
     log(err: unknown, message: string): void;
   },
@@ -195,12 +198,48 @@ export async function createTableChat(
     if (!secrets) await send({ users: [roll.actorId] });
   }
 
-  async function insert(doc: TableMessageDoc, author: AuthUser | null) {
-    await messages.insertOne(doc);
-    const view = messageView(doc, new Map(author ? [[author.id, author.displayName]] : []));
-    void announce(doc.module, doc.tableId, view).catch((err) =>
-      deps.log(err, "Could not push a table message"),
-    );
+  const systemDispatches = new Map<string, Promise<void>>();
+
+  function dispatchPendingSystemMessage(stored: TableMessageDoc, view: TableMessageView) {
+    const underway = systemDispatches.get(stored._id);
+    if (underway) return underway;
+
+    const filter = { _id: stored._id, _systemPushPending: true as const };
+    const dispatch = (async () => {
+      // Old rows and completed retries have no marker. Check within the per-process single flight.
+      if (!(await messages.findOne(filter, { projection: { _id: 1 } }))) return;
+      await deps.push(stored.module, stored.tableId, "table", "table:message", view, "throw");
+      // Clear only once dispatch succeeds. If clearing fails before writing, a replay can resend
+      // this same ID; the history entry stays unique and clients merge it by ID.
+      await messages.updateOne(filter, { $unset: { _systemPushPending: "" } });
+    })().finally(() => systemDispatches.delete(stored._id));
+    systemDispatches.set(stored._id, dispatch);
+    return dispatch;
+  }
+
+  async function insertSystemMessage(doc: TableMessageDoc, replayable: boolean) {
+    let stored = doc;
+    try {
+      await messages.insertOne(replayable ? { ...doc, _systemPushPending: true } : doc);
+    } catch (error) {
+      if (!replayable || !(error instanceof MongoServerError) || error.code !== 11000) throw error;
+      // A previous attempt may have stored the message before its acknowledgement was lost.
+      const existing = await messages.findOne({
+        _id: doc._id,
+        tableId: doc.tableId,
+        module: doc.module,
+        kind: "system",
+        authorId: null,
+      });
+      if (!existing || existing.text !== doc.text) throw error;
+      stored = existing;
+    }
+    const view = messageView(stored, new Map());
+    if (replayable) await dispatchPendingSystemMessage(stored, view);
+    else
+      void announce(stored.module, stored.tableId, view).catch((err) =>
+        deps.log(err, "Could not push a table message"),
+      );
     return view;
   }
 
@@ -366,7 +405,7 @@ export async function createTableChat(
       );
     },
     /** A module's own system message at one of its tables (`ctx.chat.system`). */
-    async system(moduleId: string, tableId: string, text: string) {
+    async system(moduleId: string, tableId: string, text: string, operationId?: string) {
       const body = z.string().trim().min(1).max(2000).safeParse(text);
       if (!body.success) throw new Error("A system message has 1 to 2000 characters");
       if (deps.chat(moduleId) !== "on")
@@ -374,9 +413,10 @@ export async function createTableChat(
       const seats = await deps.tables.seats(tableId);
       if (seats?.module !== moduleId)
         throw new Error(`Module ${moduleId} may post only at its own tables`);
-      return insert(
+      const operation = z.uuid().optional().parse(operationId);
+      return insertSystemMessage(
         {
-          _id: randomUUID(),
+          _id: operation ? messageIdOf(tableId, `system:${moduleId}`, operation) : randomUUID(),
           tableId,
           module: moduleId,
           authorId: null,
@@ -384,7 +424,7 @@ export async function createTableChat(
           text: body.data,
           createdAt: new Date(),
         },
-        null,
+        operation !== undefined,
       );
     },
     /** Pushes rolls just recorded at tables with the platform's chat to their readers. */

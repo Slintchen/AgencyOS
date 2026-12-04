@@ -1,0 +1,54 @@
+.auth-login-options {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 16px;
+  font-size: 0.875rem;
+}
+
+.auth-login-options fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.auth-login-options fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.auth-login-options input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--red);
+}
+
+.auth-login-options p {
+  margin: 0;
+}
+
+.auth-cookie-consent {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+
+.auth-cookie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auth-cookie-actions .button {
+  min-height: 34px;
+  padding: 6px 12px;
+}

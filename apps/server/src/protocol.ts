@@ -6,12 +6,15 @@ import type { AnyModule } from "./sdk/index.js";
 // snapshots are offered only while a module provides one.
 const platformCapabilities = (modules: readonly AnyModule[]) => [
   "public-client-parity",
+  "auth.browser-session-v1",
+  "auth.profile-v1",
   ...(offlineModules(modules).length ? ["offline.snapshot-v1"] : []),
   "notifications.feed-v1",
   "dice.v1",
   "grants.v1",
   "tables.push-v1",
   "modules.v1",
+  "modules.card-v1",
   "tables.generic-v1",
   "tables.chat-v1",
   "sheets.v1",
@@ -20,7 +23,7 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
 /** `GET /protocol` for a server running `modules`. */
 export const protocolFor = (modules: readonly AnyModule[]) => ({
   apiVersion: "v1",
-  contractVersion: "1.11.0",
+  contractVersion: "1.14.0",
   minimumClientContract: "1.0.0",
   capabilities: [...platformCapabilities(modules), ...modules.flatMap((m) => m.capabilities)],
   socketIo: { path: "/socket.io", protocolVersion: 5, engineIoVersion: 4 },

@@ -24,7 +24,7 @@ const departments = [
 ];
 export function Landing() {
   const [menu, setMenu] = useState(false);
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   return (
     <div className="corporate-site">
       <div className="utility-bar">
@@ -51,15 +51,19 @@ export function Landing() {
           <Link to="/about" onClick={() => setMenu(false)}>
             关于平台
           </Link>
-          <Link to="/login">
-            员工登录 <ArrowUpRight size={14} />
-          </Link>
-          <Link to="/login/gm">
-            管理员登录 <ShieldCheck size={14} />
-          </Link>
+          {!loading && !user && (
+            <>
+              <Link to="/login" onClick={() => setMenu(false)}>
+                员工登录 <ArrowUpRight size={14} />
+              </Link>
+              <Link to="/login/gm" onClick={() => setMenu(false)}>
+                管理员登录 <ShieldCheck size={14} />
+              </Link>
+            </>
+          )}
         </nav>
         <Link className="button nav-apply" to={user ? "/workspace" : "/register"}>
-          {user ? "进入模块大厅" : "加入平台"}
+          {user ? "模块大厅" : "加入平台"}
           <ArrowUpRight size={17} />
         </Link>
         <button

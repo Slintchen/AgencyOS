@@ -1,33 +1,113 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
 import { post } from "./api";
+import type { User } from "./api";
 import { loginDestination, useAuth } from "./Auth";
 import { AgencyCover } from "./agency/AgencyCover";
 import { LegalNotice } from "./agency/LegalNotice";
 import { AuthQuote } from "./AuthQuote";
 import { Logo, Notice } from "./ui";
+import {
+  cookieChoice,
+  readSavedPassword,
+  rememberPassword,
+  rememberSession,
+  saveCookieChoice,
+  savePassword,
+  shouldRememberPassword,
+} from "./browserLogin";
+import "./login-options.css";
 
 export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [consent, setConsent] = useState(cookieChoice);
+  const [cookiePrompt, setCookiePrompt] = useState(() => cookieChoice() === null);
+  const [cookieHint, setCookieHint] = useState("");
+  const [remember, setRemember] = useState(shouldRememberPassword);
+  const [keepSignedIn, setKeepSignedIn] = useState(false);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
   const { user, login, loading } = useAuth();
   const navigate = useNavigate();
   const register = mode === "register";
   const gm = mode === "gm";
+  const cookiesAllowed = consent === "allow";
+  const allowAutofill = cookiesAllowed && remember;
+
+  useEffect(() => {
+    if (register || loading || user || !allowAutofill || !shouldRememberPassword()) return;
+    const controller = new AbortController();
+    void readSavedPassword(controller.signal).then((saved) => {
+      const email = emailInput.current;
+      const password = passwordInput.current;
+      if (controller.signal.aborted || !saved || !email || !password) return;
+      if (!email.value && !password.value) {
+        email.value = saved.id;
+        password.value = saved.password;
+      }
+    });
+    return () => controller.abort();
+  }, [allowAutofill, loading, register, user]);
+
   if (!loading && user) return <Navigate to={loginDestination(user)} replace />;
+
+  function chooseCookies(choice: "allow" | "deny") {
+    saveCookieChoice(choice);
+    setConsent(choice);
+    setCookiePrompt(false);
+    setCookieHint("");
+    if (choice === "deny") {
+      setRemember(false);
+      setKeepSignedIn(false);
+    }
+  }
+
+  function changeLoginOption(option: "remember" | "keep", checked: boolean) {
+    if (!cookiesAllowed) {
+      setCookiePrompt(true);
+      setCookieHint(
+        option === "remember"
+          ? "需要允许 Cookies 才能记住账号和密码。"
+          : "需要允许 Cookies 才能保存登录状态。",
+      );
+      return;
+    }
+    if (option === "remember") setRemember(checked);
+    else setKeepSignedIn(checked);
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy || loading) return;
+    if (!register && consent === null) {
+      setCookiePrompt(true);
+      setCookieHint("请先选择是否允许 Cookies。选择不允许后仍可登录。");
+      return;
+    }
     setError("");
     setBusy(true);
     const d = new FormData(e.currentTarget);
+    const email = String(d.get("email") ?? "");
+    const password = String(d.get("password") ?? "");
+    const keep = !register && cookiesAllowed && keepSignedIn;
     try {
-      const result = await post<any>(register ? "/auth/register" : "/auth/login", {
-        email: d.get("email"),
-        password: d.get("password"),
-        ...(register ? { displayName: d.get("displayName") } : { role: gm ? "gm" : "player" }),
-      });
+      const result = await post<{ user: User; token: string }>(
+        register ? "/auth/register" : "/auth/login",
+        {
+          email,
+          password,
+          ...(register
+            ? { displayName: d.get("displayName") }
+            : { role: gm ? "gm" : "player", ...(keep ? { keepSignedIn: true } : {}) }),
+        },
+      );
+      rememberSession(keep);
+      if (!register) {
+        rememberPassword(allowAutofill);
+        if (allowAutofill) void savePassword(result.user.email, password);
+      }
       login(result.user, result.token);
       navigate(loginDestination(result.user));
     } catch (e) {
@@ -81,7 +161,8 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
               <input
                 type="email"
                 name="email"
-                autoComplete="email"
+                ref={emailInput}
+                autoComplete={register ? "email" : allowAutofill ? "username" : "off"}
                 placeholder="employee@example.com"
                 required
               />
@@ -91,14 +172,62 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
               <input
                 type="password"
                 name="password"
-                autoComplete={register ? "new-password" : "current-password"}
+                ref={passwordInput}
+                autoComplete={
+                  register ? "new-password" : allowAutofill ? "current-password" : "off"
+                }
                 minLength={register ? 10 : 1}
                 placeholder={register ? "至少 10 个字符" : "请输入密码"}
                 required
               />
             </label>
+            {!register && (
+              <div className="auth-login-options">
+                <fieldset aria-label="登录选项" disabled={busy || loading}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      onChange={(event) => changeLoginOption("remember", event.target.checked)}
+                    />
+                    记住我
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={keepSignedIn}
+                      onChange={(event) => changeLoginOption("keep", event.target.checked)}
+                    />
+                    保持登录
+                  </label>
+                </fieldset>
+                {remember && <p className="muted">由浏览器密码管理器保存和填充。</p>}
+                {cookieHint && <p role="status">{cookieHint}</p>}
+                {cookiePrompt && (
+                  <section className="auth-cookie-consent" aria-label="Cookies 存储偏好">
+                    <p>是否允许 Cookies？允许后可使用记住我和保持登录。</p>
+                    <div className="auth-cookie-actions">
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => chooseCookies("allow")}
+                      >
+                        允许 Cookies
+                      </button>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => chooseCookies("deny")}
+                      >
+                        不允许
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </div>
+            )}
             {error && <Notice>{error}</Notice>}
-            <button className="button primary full" disabled={busy}>
+            <button className="button primary full" disabled={busy || loading}>
               {busy
                 ? "正在验证…"
                 : register

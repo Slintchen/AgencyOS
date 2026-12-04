@@ -339,7 +339,7 @@ test("GET /modules：卡面声明按格式检查，坏的声明连同原因被�
   assert.equal((byId.get("coc7") as any).sheets, null);
   const sample: any = byId.get("dice-chat");
   assert.equal(sample.state, "running");
-  assert.equal(sample.sdk, "0.2.3");
+  assert.equal(sample.sdk, "0.2.4");
   const kind = sample.sheets.kinds[0];
   assert.deepEqual(
     {
@@ -394,7 +394,7 @@ test("GET /modules：卡面声明按格式检查，坏的声明连同原因被�
   );
   const protocol = data(await req("GET", "/protocol"));
   assert.ok(protocol.capabilities.includes("sheets.v1"));
-  assert.equal(protocol.contractVersion, "1.11.0");
+  assert.equal(protocol.contractVersion, "1.14.0");
 });
 
 /** A hold inside a hook: `reached` resolves once the hook waits, `open` lets it go on. */

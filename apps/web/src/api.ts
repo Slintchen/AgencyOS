@@ -54,6 +54,13 @@ export class ApiError extends Error {
   }
 }
 
+export function unwrapApiBody<T>(body: unknown): T {
+  if (body !== null && typeof body === "object" && Object.hasOwn(body, "data")) {
+    return (body as { data: T }).data;
+  }
+  return body as T;
+}
+
 export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const gen = currentSessionGen;
@@ -81,7 +88,7 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
   }
   if (response.status === 204) return undefined as T;
   const body = await response.json();
-  return (body?.data ?? body) as T;
+  return unwrapApiBody<T>(body);
 }
 
 export function post<T = any>(path: string, body?: unknown) {
@@ -180,8 +187,11 @@ export type HostGrant = {
   state: GrantState;
 };
 
-/** `GET /auth/me`: the account, its host grants in effect and where it may start a table. */
+export type AccountProfile = { displayName: string; signature: string };
+
+/** `GET /auth/me`: the account, its profile, host grants and available modules. */
 export type Me = User & {
+  signature: string;
   grants: HostGrant[];
   canLaunch: string[];
 };

@@ -122,22 +122,27 @@ export function createTableChannel(
     }
   }
 
-  /** Sends an event of `module` to its table. Never rejects: a failure is logged. */
+  /** Best effort by default; retryable callers handle dispatch failures themselves. */
   function emit(
     module: string,
     tableId: string,
     audience: TableAudience,
     event: string,
     payload: unknown,
+    onFailure: "log" | "throw" = "log",
   ) {
-    const next = (queues.get(tableId) ?? Promise.resolve())
-      .then(() => deliver(module, tableId, audience, event, payload))
-      .catch((err) => options.log(err, "Could not push a table event"));
-    queues.set(tableId, next);
-    void next.then(() => {
-      if (queues.get(tableId) === next) queues.delete(tableId);
+    const dispatch = (queues.get(tableId) ?? Promise.resolve()).then(() =>
+      deliver(module, tableId, audience, event, payload),
+    );
+    // Even an event whose caller retries must not block later events on this table.
+    const tail = dispatch.catch((err) => {
+      if (onFailure === "log") options.log(err, "Could not push a table event");
     });
-    return next;
+    queues.set(tableId, tail);
+    void tail.then(() => {
+      if (queues.get(tableId) === tail) queues.delete(tableId);
+    });
+    return onFailure === "throw" ? dispatch : tail;
   }
 
   return { join, leave, emit };

@@ -136,6 +136,7 @@ function testModule(id: string, extra: Partial<AnyModule> = {}) {
 
 test("GET /modules：运行中、启动失败和被拒绝的模块各附原因", { timeout: 120000 }, async (t) => {
   const failing = testModule("broken-flow", {
+    card: { accent: "#237A67" },
     tables: { openHosting: false, generic: {} },
     // A module using the generic flow may not register tables of its own: it fails to start.
     async register(ctx: ModuleContext) {
@@ -147,6 +148,12 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     },
   });
   const tooNew = { ...testModule("too-new"), sdk: "0.3.0", capabilities: ["too-new"] };
+  const cardPreview = {
+    material: "paper" as const,
+    accent: "#237A67",
+    coverUrl: "https://artwork.example.test/covers/cover.webp",
+    iconUrl: "/module-cards/custom/icon.png",
+  };
   const { req, data, fails, account } = await serve(t, {
     modules: [coc7Module],
     installed: [
@@ -154,6 +161,10 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
       tooNew,
       "./examples/modules/no-such-module/index.ts",
       failing,
+      testModule("styled", {
+        card: { ...cardPreview, customHtml: "<b>example</b>" } as typeof cardPreview,
+      }),
+      testModule("invalid-art", { card: { iconUrl: "file:///icon.png" } }),
       { ...testModule("dice-chat"), capabilities: [] },
       testModule("borrower", { capabilities: ["dice.v1"] }),
       { id: "shapeless" } as unknown as AnyModule,
@@ -181,6 +192,8 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     ["coc7", "running", null],
     ["dice-chat", "running", null],
     ["broken-flow", "failed", "MODULE_START_FAILED"],
+    ["styled", "running", null],
+    ["invalid-art", "running", null],
     ["too-new", "refused", "MODULE_SDK_UNSUPPORTED"],
     [null, "refused", "MODULE_LOAD_FAILED"],
     ["dice-chat", "refused", "MODULE_CONFLICT"],
@@ -190,16 +203,35 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     ["kind-list", "refused", "MODULE_INVALID"],
     ["spectating", "refused", "MODULE_INVALID"],
   ]);
-  const [coc7, sample, broken, refusedSdk, unloadable] = list.modules;
+  const [
+    coc7,
+    sample,
+    broken,
+    styled,
+    invalidArt,
+    refusedSdk,
+    unloadable,
+    ,
+    borrower,
+    ,
+    outside,
+    invalidKind,
+    spectating,
+  ] = list.modules;
+  assert.deepEqual(styled.card, cardPreview);
+  assert.equal(invalidArt.card, undefined);
+  assert.deepEqual(sample.card, { material: "pixel" });
+  assert.equal(broken.card, undefined);
+  assert.equal(unloadable.card, undefined);
   // Its sheet declaration is checked in sheets.test.ts.
   assert.equal(sample.sheets?.format, 1);
   assert.deepEqual(
-    { ...sample, capabilities: undefined, sheets: undefined },
+    { ...sample, capabilities: undefined, sheets: undefined, card: undefined },
     {
       id: "dice-chat",
-      name: "骰子与聊天（示例）",
-      version: "0.2.0",
-      sdk: "0.2.3",
+      name: "通用团",
+      version: "0.3.0",
+      sdk: "0.2.4",
       bundled: false,
       state: "running",
       reason: null,
@@ -215,9 +247,10 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
       offline: false,
       entry: { api: "/dice-chat", web: null },
       sheets: undefined,
+      card: undefined,
     },
   );
-  assert.deepEqual(sample.capabilities, ["dice-chat"]);
+  assert.deepEqual(sample.capabilities, ["dice-chat", "dice-chat.custom-troupe-v1"]);
   assert.equal(coc7.bundled, true);
   assert.deepEqual(coc7.tables, {
     generic: false,
@@ -233,13 +266,19 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
   // An entry that could not be loaded is named by its place in AGENCY_MODULES, never its path.
   assert.match(unloadable.reason.message, /Installed module 3 could not be loaded/);
   assert.ok(!JSON.stringify(list).includes("no-such-module"));
-  assert.match(list.modules[6].reason.message, /capability dice\.v1/);
-  assert.match(list.modules[8].reason.message, /\/elsewhere outside its route prefixes/);
-  assert.match(list.modules[9].reason.message, /invalid tables\.generic\.kind/);
-  assert.match(list.modules[10].reason.message, /realtime\.spectators that is not a boolean/);
+  assert.match(borrower.reason.message, /capability dice\.v1/);
+  assert.match(outside.reason.message, /\/elsewhere outside its route prefixes/);
+  assert.match(invalidKind.reason.message, /invalid tables\.generic\.kind/);
+  assert.match(spectating.reason.message, /realtime\.spectators that is not a boolean/);
   // Only running modules negotiate and may be launched in.
   const protocol = data(await req("GET", "/protocol"));
-  for (const capability of ["modules.v1", "tables.generic-v1", "tables.chat-v1", "dice-chat"])
+  for (const capability of [
+    "modules.v1",
+    "modules.card-v1",
+    "tables.generic-v1",
+    "tables.chat-v1",
+    "dice-chat",
+  ])
     assert.ok(protocol.capabilities.includes(capability), capability);
   assert.ok(!protocol.capabilities.includes("too-new"));
   assert.deepEqual(data(await req("GET", "/auth/me", gm.token)).canLaunch, ["coc7", "dice-chat"]);
@@ -498,7 +537,7 @@ test(
     assert.deepEqual(
       chat.map((x: any) => [x.kind, x.kind === "roll" ? x.roll.expression : x.text]),
       [
-        ["system", "开始了。可以自由掷骰，例如 1d20、2d6+1 或 2d20kh1。"],
+        ["system", "跑团开始了！可以自由掷骰，或使用本桌角色卡上的快捷骰点。"],
         ["text", "你好"],
         ["text", "欢迎"],
         ["roll", "1d20"],
@@ -566,7 +605,7 @@ test(
       assert.deepEqual(
         texts,
         channel.includes(who)
-          ? ["开始了。可以自由掷骰，例如 1d20、2d6+1 或 2d20kh1。", "你好", "欢迎", "标记"]
+          ? ["跑团开始了！可以自由掷骰，或使用本桌角色卡上的快捷骰点。", "你好", "欢迎", "标记"]
           : [],
         who,
       );

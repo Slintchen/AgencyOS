@@ -2,6 +2,32 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.14.0 — 2026-12-04 — 个人资料与密码（兼容新增）
+
+- `auth.profile-v1` 为 `GET /auth/me` 增加本人签名 `signature`。未设置过签名的账号返回空字符串。`PATCH /auth/me` 修改当前账号的昵称 `displayName` 或签名 `signature`，并返回这两个字段。昵称和签名均为单行文本，长度上限分别为 60 和 160 个字符。传空签名可清除。
+- `POST /auth/password` 接收 `currentPassword` 和 `newPassword`，在成功响应中返回 `{changed: true}`。当前会话继续有效，账号此前的其他会话失效，包括保持登录的浏览器会话。当前密码错误返回 `400 WRONG_CURRENT_PASSWORD`，当前会话仍有效。
+
+## 1.13.0 — 2026-12-04 — 模块大厅卡面（兼容新增）
+
+- `GET /modules` 可为正在运行的模块返回 `card`。可选字段 `material`、`coverUrl`、`iconUrl` 和 `accent` 控制整张卡片的材质、满幅背景和按钮样式。字段缺失或素材加载失败时使用默认卡面。平台通过 `modules.card-v1` 声明此能力。
+- 模块 SDK `0.2.5` 增加可选清单字段。使用旧版兼容 SDK 的模块可以继续加载。
+
+## 1.12.0 — 2026-12-04 — 浏览器会话恢复（兼容新增）
+
+- `POST /auth/login` 新增可选字段 `keepSignedIn: true`，继续返回原有 Bearer 会话。启用时同时发放 HttpOnly 同站 Cookie，随会话一起过期。
+- `POST /auth/restore` 供同源浏览器使用有效 Cookie 恢复同一会话。现有客户端可继续通过 Bearer 登录、调用业务接口、连接 Socket.IO 与退出。可通过能力 `auth.browser-session-v1` 识别可选的浏览器流程。
+
+## 模块 SDK 0.2.4 与选装模块 `dice-chat` 0.3.0 — 2026-12-03（平台契约保持 1.11.0，兼容新增）
+
+- **模块 SDK 0.2.4（兼容新增）：**`ModuleDice` 新增 `recordWithAdjustments(drafts, adjustments)`，在单次文档写入中将掷骰草稿与初始调整原子落库后再向桌频道广播，并在首次确认写入时直接返回视图，避免二次查询故障。服务端继续兼容所有声明 `0.2.0–0.2.3` 的内置与安装模块；旧版 `0.2.3` 服务端会在加载阶段以 `MODULE_SDK_UNSUPPORTED` 明确拒绝声明 `sdk: "0.2.4"` 的模块，避免运行期报错。
+  - `ctx.chat.system(tableId, text, operationId?)` 接受可选的操作编号。重试系统消息时复用该编号，即使首次写入成功后回执丢失，聊天历史也只保留一条记录。
+- **选装示例模块 `examples/modules/dice-chat`（0.3.0，`sdk: "0.2.4"`）：**
+  - 新增能力标识 `dice-chat.custom-troupe-v1`。客户端按该能力标识启用新版自定义卡面与骰令流程，未声明该能力的旧版 `dice-chat 0.2.0` 继续保留原有通用 `sheets.v1` 流程。
+  - 在运行时公开契约（`GET /openapi.json`）中补齐模块全部 12 项接口（含全部 7 项写操作的 JSON 请求体结构）与 8 项结构（`DiceChatWidget`、`DiceChatWidgetInput`、`DiceChatTemplate`、`DiceChatDeleted`、`DiceChatTableTemplate`、`DiceChatTableSettings`、`DiceChatCustomSheet`、`DiceChatCommandResult`）：可复用样板库增删改查（`/dice-chat/templates`、`/dice-chat/templates/{id}`）、桌内专属样板（`/dice-chat/tables/{tableId}/template`，未配置时返回 `null`，按查看者权限过滤 `see: "hosts"` 组件）、带单调递增 `version` 的桌内默认骰面设定（`/dice-chat/tables/{tableId}/settings`，范围 1–1000）、桌内自定义角色卡与快捷掷骰（`/dice-chat/tables/{tableId}/custom-sheets`、`/custom-sheets/{ownerId}`、`/roll`）以及桌内斜杠骰令（`/dice-chat/tables/{tableId}/command`，`/st` 掷骰通过 `_pendingDice` + `settleCommitted` / `recover` 与角色卡原子提交）。
+  - 桌内样板每次保存都会递增 `version`。版本机制上线前保存的样板在首次重新保存前读取为 `0`。
+  - 写入成功后的系统消息使用同一个编号重试。定时重试在当前服务端进程内执行。
+  - 平台契约版本仍为 `1.11.0`，平台核心、三角机构与 CoC7 的既有路由、结构、错误码和推送事件均无改动。
+
 ## 1.11.0 — 2026-12-01 — 规则模块声明的角色卡（兼容新增）
 
 - **卡面声明**，新能力 `sheets.v1`。规则模块可以在清单里声明角色卡，`GET /modules` 给出每个运行中模块的声明 `sheets`（`SheetTemplate`，没有时为 null）：`format`（本契约描述格式 1，客户端不认识的格式应拒绝绘制）、`language` 和 `kinds`。每种卡有字段分组 `groups`、动作 `actions`、`seat`（`required`、`optional`、`none`：玩家报名通用桌时是否带一张这种卡；每个模块最多一种）和 `limit`（每人最多几张）。每个字段（`SheetField`）带齐全部属性：`type`（`text`、`number`、`integer`、`choice`、`boolean`、带 `{current, max}` 的 `resource`、由 `item` 各列组成的 `list`）、`label` 和 `hint`（按语言标签的文字）、`computed`（由模块根据存储值算出）、`see`（`table`、`owner`、`hosts`）、`edit`（`owner`、`host`、`both`、`none`）、`min`、`max`、`maxLength`、`multiline`、`options`、`maxItems`、`item` 和 `default`。平台不解释其中任何内容：只存储数值、按类型检查，并按声明给每个读者看他能看的部分。声明有误的模块会被拒绝（`MODULE_INVALID`，原因见 `GET /modules`）。

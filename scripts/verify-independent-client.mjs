@@ -41,23 +41,23 @@ const ctx = await buildApp({
   logger: false,
   installed: ["./examples/modules/dice-chat/index.ts"],
 });
+let servedOpenapi = null;
 const ajv = new Ajv({ strict: false, allErrors: true, validateFormats: true });
 addFormats(ajv);
-ajv.addSchema(openapi, "contract");
 const validators = new Map(),
   failures = [],
   observed = new Set();
 ctx.app.addHook("onSend", async (req, reply, payload) => {
-  if (!(typeof payload === "string" || Buffer.isBuffer(payload))) return payload;
-  const path = req.routeOptions.url?.replace("/api/v1", "").replace(/:([A-Za-z]+)/g, "{$1}");
-  const op = openapi.paths[path]?.[req.method.toLowerCase()];
+  if (!servedOpenapi || !(typeof payload === "string" || Buffer.isBuffer(payload))) return payload;
+  const path = req.routeOptions.url?.replace("/api/v1", "").replace(/:([A-Za-z0-9_]+)/g, "{$1}");
+  const op = servedOpenapi.paths[path]?.[req.method.toLowerCase()];
   if (!op || !reply.getHeader("content-type")?.toString().includes("application/json"))
     return payload;
   const code = String(reply.statusCode),
     key = req.method + " " + path + " " + code;
   const response = op.responses[code];
   const resolved = response?.$ref?.startsWith("#/components/responses/")
-    ? openapi.components.responses[response.$ref.split("/").at(-1)]
+    ? servedOpenapi.components.responses[response.$ref.split("/").at(-1)]
     : response;
   const schema = resolved?.content?.["application/json"]?.schema;
   if (!schema) {
@@ -66,7 +66,7 @@ ctx.app.addHook("onSend", async (req, reply, payload) => {
   }
   let validate = validators.get(key);
   if (!validate) {
-    validate = ajv.compile({ ...schema, components: openapi.components });
+    validate = ajv.compile({ ...schema, components: servedOpenapi.components });
     validators.set(key, validate);
   }
   try {
@@ -78,6 +78,8 @@ ctx.app.addHook("onSend", async (req, reply, payload) => {
   }
   return payload;
 });
+servedOpenapi = (await ctx.app.inject({ method: "GET", url: "/api/v1/openapi.json" })).json();
+ajv.addSchema(servedOpenapi, "contract");
 const password = randomBytes(24).toString("base64url"),
   gmEmail = "keeper-" + randomUUID() + "@contract.test";
 try {

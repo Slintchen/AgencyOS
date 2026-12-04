@@ -106,7 +106,7 @@ test("三角机构清单的旧集合名正好是它代码里用到的那些", as
   }
   assert.deepEqual([...named].sort(), [...taCollections].sort());
   assert.deepEqual([...(triangleModule.legacy?.collections ?? [])].sort(), [...named].sort());
-  assert.equal(triangleModule.sdk, sdkVersion);
+  assert.doesNotThrow(() => createModuleRegistry([triangleModule], { bundled: [triangleModule] }));
 });
 
 test("同 ID 的替代模块拿不到三角机构的旧集合", async (t) => {
@@ -408,7 +408,7 @@ test("旧路径与 /api/v1/ta 新路径行为相同，旧路径带 Deprecation�
     }
   assert.equal(oldOperations.length, 40);
   const protocol = (await call("GET", "/api/v1/protocol")).json().data;
-  assert.equal(protocol.contractVersion, "1.11.0");
+  assert.equal(protocol.contractVersion, "1.14.0");
   assert.ok(protocol.capabilities.includes("ta.prefixed-routes"));
 });
 

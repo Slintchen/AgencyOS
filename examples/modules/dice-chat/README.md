@@ -2,16 +2,22 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-`index.ts` is a complete AgencyOS rules module with no rules and no pages of its own. Its tables run on the platform's generic table flow, so every client can list them, join, chat and roll there with its generic table pages, and draw its character sheet with its generic sheet renderer. It is a starting point for third-party modules and the module the independent client verification installs.
+`index.ts` is a complete sample AgencyOS rules module. Its tables run on the platform's generic table flow, preserving the generic `sheets.v1` sheet declaration while also serving 12 public operations under `/dice-chat` for custom sheet templates, per-table default dice (`D1–D1000`), and slash dice commands. It is a starting point for third-party modules and the module installed during independent client verification.
 
 What it shows:
 
-- the manifest: id `dice-chat`, the SDK version it was written against (`sdk`), its route prefix `/dice-chat` (it serves no routes), capability `dice-chat`;
+- the manifest: id `dice-chat`, version `0.3.0`, the SDK version it was written against (`sdk: "0.2.4"`), route prefix `/dice-chat`, and capabilities `dice-chat` and `dice-chat.custom-troupe-v1`;
+- custom troupe routes and runtime OpenAPI (`dice-chat.custom-troupe-v1`). On a server running this module, `GET /api/v1/openapi.json` includes all 12 operations, all 7 JSON request body schemas, and their response models. The repository's [bundled OpenAPI snapshot](../../../contracts/openapi-v1.json) documents the platform and its built-in modules.
+  - reusable template library: `GET/POST /api/v1/dice-chat/templates`, `PATCH/DELETE /api/v1/dice-chat/templates/{id}`;
+  - per-table custom sheet template: `GET/PUT /api/v1/dice-chat/tables/{tableId}/template` (each successful save advances `version`, templates saved before versioning read as `0`, and `see: "hosts"` widgets are filtered by the viewer's permissions);
+  - per-table default die settings: `GET/PUT /api/v1/dice-chat/tables/{tableId}/settings` (`defaultDie` `1–1000`, with monotonic `version`);
+  - per-table custom sheets & quick rolls: `GET /api/v1/dice-chat/tables/{tableId}/custom-sheets`, `PUT /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`, `POST /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll`;
+  - slash dice commands: `POST /api/v1/dice-chat/tables/{tableId}/command` (`/r`, `/ra`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`; `/st` commits drafted dice atomically with `_pendingDice` + `settleCommitted` / `recover`, and post-commit system announcements retry via `retryCommitted`).
 - `tables.generic`: the platform keeps the tables; the module only hooks in. `join` refuses a player when the table is full (`DICE_CHAT_FULL`); the platform writes the join only if the table is still as the hook saw it, so two players joining at once cannot overfill it. `started` and `ended` post system messages with `ctx.chat.system`;
-- `dice.freeRolls`: players roll freely (`POST /api/v1/dice/rolls`) at a started table they play at. The platform returns faces and totals and decides nothing; neither does this module;
+- `dice.freeRolls`: players roll freely (`POST /api/v1/dice/rolls`) at a started table they play at, sharing the platform roll log and visibility rules with module-triggered checks;
 - `tables.openHosting`: under the deployment's multi-GM mode every signed-in user may start a table;
 - `realtime.spectators`: platform GMs who neither host nor play may follow a table's push channel;
-- `sheets` (SDK 0.2.3): one kind of sheet, `character`, which players may bring to a table (`seat: "optional"`). Its fields show each type and access rule: a one-line `concept`; `notes` only the owner and hosts read; `hostNote` only hosts read and write; two whole numbers with bounds; `total`, which the module's `compute` hook works out from them; a `luck` pool both the owner and a host may change; a list of `items`. The platform stores the sheet, checks every value by its type and shows each reader only what they may see; the module never handles a request itself;
+- `sheets` (SDK 0.2.3+): one kind of sheet, `character`, which players may bring to a table (`seat: "optional"`). Its fields show each type and access rule: a one-line `concept`; `notes` only the owner and hosts read; `hostNote` only hosts read and write; two whole numbers with bounds; `total`, which the module's `compute` hook works out from them; a `luck` pool both the owner and a host may change; a list of `items`. Clients that do not opt into `dice-chat.custom-troupe-v1` keep using the platform's generic `sheets.v1` flow;
 - sheet actions: `roll` asks which number to add and rolls `1d20` plus it with `call.roll`, then says the result with `call.say`; `use` runs on one row of `items` and takes one away through `ctx.sheets.update`, refusing with its own `DICE_CHAT_NONE_LEFT` when none is left. The table's end waits for an action that has started.
 
 ## Install it
@@ -20,10 +26,10 @@ Set `AGENCY_MODULES` in the server's `.env` and restart:
 
 ```
 AGENCY_MODULES=./examples/modules/dice-chat/index.ts
-DICE_CHAT_SEATS=6
+DICE_CHAT_SEATS=8
 ```
 
-Paths are relative to the platform's root folder. `GET /api/v1/modules` then lists `dice-chat` as `running`, or as `refused` with the reason (for example `MODULE_SDK_UNSUPPORTED` when the server's SDK cannot run the version in `sdk`). `DICE_CHAT_SEATS` (default 6) is the module's own setting.
+Paths are relative to the platform's root folder. `GET /api/v1/modules` then lists `dice-chat` as `running` and `GET /api/v1/openapi.json` exposes all 12 `/dice-chat` operations; if refused, `GET /api/v1/modules` lists it as `refused` with the reason (for example `MODULE_SDK_UNSUPPORTED` when the server's SDK cannot run the version in `sdk`). `DICE_CHAT_SEATS` (default 8) is the module's own setting.
 
 **A module runs inside the server with the platform's own rights.** Nothing sandboxes it: install only modules you trust.
 

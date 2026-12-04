@@ -30,6 +30,8 @@ export type DiceRollDoc = {
   purpose: string;
   visibility: DiceVisibility;
   createdAt: Date;
+  /** Initial adjustments persisted atomically with the roll document (never exposed raw). */
+  initialAdjustments?: DiceAdjustmentDoc[];
 };
 export type DiceFaceChange = { term: number; index: number; from: number; to: number };
 export type DiceAdjustmentDoc = {
@@ -123,6 +125,14 @@ export type ModuleDice = {
   batch(): DiceBatch;
   /** Records drafted rolls. Idempotent: a roll already recorded is left as it is. */
   record(drafts: DiceRollDoc[]): Promise<void>;
+  /**
+   * Records drafted rolls together with their initial adjustments before announcing them to
+   * realtime listeners, and returns the exact persisted views (including adjustment ids).
+   */
+  recordWithAdjustments(
+    drafts: DiceRollDoc[],
+    adjustments: readonly AdjustRequest[],
+  ): Promise<ReturnType<typeof diceRollView>[]>;
   /**
    * Records the `_pendingDice` of one document and removes them from it; throws if it cannot.
    * Call it before an adjustment, so the original roll is recorded before anything is charged.
@@ -255,8 +265,8 @@ export async function createDiceService(
       },
     };
   }
-  async function record(module: string, drafts: DiceRollDoc[]) {
-    if (!drafts.length) return;
+  async function writeDrafts(module: string, drafts: DiceRollDoc[]) {
+    if (!drafts.length) return [] as DiceRollDoc[];
     for (const doc of drafts)
       if (doc.module !== module || doc.kind !== "roll")
         throw new Error(`Module ${module} cannot record this dice entry.`);
@@ -277,13 +287,87 @@ export async function createDiceService(
         (error as { result?: { upsertedIds?: Record<number, unknown> } }).result?.upsertedIds ?? {};
     }
     // Only the rolls this call wrote: one already recorded was told when it was written.
-    const written = drafts.filter((_, i) => Object.hasOwn(inserted, i));
+    return drafts.filter((_, i) => Object.hasOwn(inserted, i));
+  }
+  function announceRecorded(written: DiceRollDoc[]) {
     if (written.length && options.recorded)
       try {
         options.recorded(written);
       } catch (error) {
         options.log(error, "Dice: could not announce recorded rolls");
       }
+  }
+  async function record(module: string, drafts: DiceRollDoc[]) {
+    const written = await writeDrafts(module, drafts);
+    announceRecorded(written);
+  }
+  async function recordWithAdjustments(
+    module: string,
+    drafts: DiceRollDoc[],
+    adjustments: readonly AdjustRequest[],
+  ) {
+    if (!drafts.length) return [];
+    const draftById = new Map<string, DiceRollDoc>();
+    for (const doc of drafts) {
+      if (doc.module !== module || doc.kind !== "roll")
+        throw new Error(`Module ${module} cannot record this dice entry.`);
+      draftById.set(doc._id, doc);
+    }
+    const grouped = new Map<string, DiceAdjustmentDoc[]>();
+    const seenKeys = new Set<string>();
+    const now = new Date();
+    for (const req of adjustments) {
+      const target = draftById.get(req.rollId);
+      if (!target) throw new Error("Initial dice adjustment must target a roll in the same batch.");
+      const faces = req.faces ?? [];
+      for (const change of faces)
+        if (target.terms[change.term]?.faces[change.index] === undefined)
+          throw new Error("Dice adjustment refers to a die the roll does not have.");
+      const dedupKey = `${req.rollId}:${req.key}`;
+      if (seenKeys.has(dedupKey)) continue;
+      seenKeys.add(dedupKey);
+      const list = grouped.get(req.rollId) ?? [];
+      list.push({
+        _id: randomUUID(),
+        kind: "adjustment",
+        module,
+        tableId: target.tableId,
+        actorId: req.actorId,
+        adjusts: target._id,
+        key: req.key,
+        purpose: req.purpose.slice(0, 500),
+        faces,
+        result: req.result ?? null,
+        visibility: target.visibility,
+        createdAt: now,
+      });
+      grouped.set(req.rollId, list);
+    }
+    // Persist each roll together with its initial adjustments in one atomic document write so
+    // neither history queries nor crashes can ever observe an unadjusted intermediate state.
+    const enriched: DiceRollDoc[] = drafts.map((d) => {
+      const init = grouped.get(d._id);
+      return init?.length
+        ? { ...d, initialAdjustments: [...(d.initialAdjustments ?? []), ...init] }
+        : d;
+    });
+    const written = await writeDrafts(module, enriched);
+    announceRecorded(written);
+    const writtenIds = new Set(written.map((r) => r._id));
+    // Fast path for confirmed first writes: build the response directly from the persisted draft
+    // with zero follow-up read so a transient read error can never turn a committed roll into 500.
+    if (writtenIds.size === enriched.length) {
+      return enriched.map((d) => diceRollView(d, d.initialAdjustments ?? []));
+    }
+    const replayIds = enriched.filter((d) => !writtenIds.has(d._id)).map((d) => d._id);
+    const storedReplays = replayIds.length
+      ? ((await entries.find({ _id: { $in: replayIds }, kind: "roll" }).toArray()) as DiceRollDoc[])
+      : [];
+    const replayViews = storedReplays.length ? await viewsOf(storedReplays) : [];
+    const replayById = new Map(replayViews.map((v) => [v.id, v]));
+    return enriched.map(
+      (d) => replayById.get(d._id) ?? diceRollView(d, d.initialAdjustments ?? []),
+    );
   }
   async function settle(module: string, collection: PendingHolder, id: string) {
     const doc = await collection.findOne({ _id: id }, { projection: { _pendingDice: 1 } });
@@ -374,6 +458,31 @@ export async function createDiceService(
         }
       : {};
 
+  function mergeRollAdjustments(roll: DiceRollDoc, extra: readonly DiceAdjustmentDoc[]) {
+    const initial = roll.initialAdjustments ?? [];
+    if (!initial.length) return [...extra];
+    const seen = new Set(initial.map((a) => a.key ?? a._id));
+    return [...initial, ...extra.filter((a) => !seen.has(a.key ?? a._id))];
+  }
+
+  async function viewsOf(rolls: readonly DiceRollDoc[]) {
+    const adjustments = rolls.length
+      ? ((await entries
+          .find({ kind: "adjustment", adjusts: { $in: rolls.map((r) => r._id) } })
+          .sort({ createdAt: 1, _id: 1 })
+          .toArray()) as DiceAdjustmentDoc[])
+      : [];
+    return rolls.map((roll) =>
+      diceRollView(
+        roll,
+        mergeRollAdjustments(
+          roll,
+          adjustments.filter((a) => a.adjusts === roll._id),
+        ),
+      ),
+    );
+  }
+
   return {
     /** Called once by each module while it registers. */
     registerModule(module: DiceModuleOptions): ModuleDice {
@@ -382,6 +491,7 @@ export async function createDiceService(
       return {
         batch: () => batch(module.id),
         record: (drafts) => record(module.id, drafts),
+        recordWithAdjustments: (drafts, adjs) => recordWithAdjustments(module.id, drafts, adjs),
         settle: (collection, id) => settle(module.id, collection, id),
         settleCommitted: (collection, id) =>
           retryCommitted(`recording ${module.id} dice of ${collection.collectionName}/${id}`, () =>
@@ -454,7 +564,7 @@ export async function createDiceService(
         .find({ kind: "adjustment", adjusts: roll._id })
         .sort({ createdAt: 1, _id: 1 })
         .toArray()) as DiceAdjustmentDoc[];
-      return diceRollView(roll, adjustments);
+      return diceRollView(roll, mergeRollAdjustments(roll, adjustments));
     },
     /** A recorded roll of the module at the table, for a page position; null if there is none. */
     async tableRoll(module: string, tableId: string, id: string) {
@@ -486,20 +596,7 @@ export async function createDiceService(
       return { rolls: await this.views(rolls), more: found.length > page.limit };
     },
     /** The public views of recorded rolls, each with its adjustments. */
-    async views(rolls: readonly DiceRollDoc[]) {
-      const adjustments = rolls.length
-        ? ((await entries
-            .find({ kind: "adjustment", adjusts: { $in: rolls.map((r) => r._id) } })
-            .sort({ createdAt: 1, _id: 1 })
-            .toArray()) as DiceAdjustmentDoc[])
-        : [];
-      return rolls.map((roll) =>
-        diceRollView(
-          roll,
-          adjustments.filter((a) => a.adjusts === roll._id),
-        ),
-      );
-    },
+    views: viewsOf,
   };
 }
 

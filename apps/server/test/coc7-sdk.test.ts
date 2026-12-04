@@ -119,8 +119,8 @@ test("SDK 版本：同一 minor 内向下兼容，模块需要的补丁版本更
   assert.equal(accepts(`${major}.${minor + 1}.0`), false);
   assert.equal(accepts(`${major + 1}.0.0`), false);
   if (major === 0 && minor > 0) assert.equal(accepts(`0.${minor - 1}.0`), false);
-  // CoC7 asks for this SDK, which has ctx.storage and no ctx.db.
-  assert.equal(coc7Module.sdk, sdkVersion);
+  // CoC7's declared minimum SDK is accepted by this server (higher versions remain rejected above).
+  assert.equal(accepts(coc7Module.sdk), true);
 });
 
 test("CoC7 只用清单声明的上下文：不碰 ctx.db，12 个集合都经 ctx.storage", async (t) => {

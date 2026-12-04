@@ -32,6 +32,8 @@ import {
   isMissionParticipant,
   isPlatformGm,
 } from "./platform/permissions";
+import { canResumeMission } from "./platform/recent-room";
+import { useRememberRoom } from "./platform/useRememberRoom";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Logo, Modal, Notice } from "./ui";
 import { MediaImage } from "./Character";
@@ -84,7 +86,7 @@ function mergeMessages(current: any[], incoming: any[], liveAt?: number) {
 
 export function FieldRoom() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, sessionGen } = useAuth();
   const room = useResource<any>(`/ta/rooms/${id}`);
   const [messages, setMessages] = useState<any[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -105,6 +107,13 @@ export function FieldRoom() {
   currentRoom.current = id;
   const historyStarted = useRef(false);
   const mission = room.data?.mission;
+  useRememberRoom(
+    user?.id,
+    sessionGen,
+    "ta",
+    id,
+    mission?.id === id && canResumeMission(mission, user?.id),
+  );
   const active = mission?.status === "active";
   const isHost = isMissionHost(mission, user?.id);
   const isParticipant = isMissionParticipant(mission, user?.id);

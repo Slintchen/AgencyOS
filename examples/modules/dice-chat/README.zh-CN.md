@@ -2,16 +2,22 @@
 
 [English](README.md) | **简体中文**
 
-`index.ts` 是一个完整的 AgencyOS 规则模块，没有自己的规则和页面。它的桌运行在平台的通用桌流程上，所以任何客户端都能用通用桌页面列出这些桌、报名、聊天和掷骰，并用通用的卡面渲染器画出它的角色卡。它可以作为第三方模块的起点，也是独立客户端验证时安装的模块。
+`index.ts` 是一个完整的 AgencyOS 规则模块示例。它的桌运行在平台的通用桌流程上，既保留了通用 `sheets.v1` 角色卡声明，也在 `/dice-chat` 下提供了自定义卡面样板、桌内默认骰面（D1–D1000）与斜杠骰令等 12 项公开接口。它可以作为第三方模块的起点，也是独立客户端验证时安装的模块。
 
 它演示了：
 
-- 清单：id `dice-chat`、编写时的 SDK 版本（`sdk`）、路由前缀 `/dice-chat`（它没有路由）、能力 `dice-chat`；
+- 清单：id `dice-chat`、版本 `0.3.0`、编写时的 SDK 版本（`sdk: "0.2.4"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`；
+- 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）。在运行该模块的服务端，`GET /api/v1/openapi.json` 会公开全部 12 项操作、7 项写操作的 JSON 请求体结构和响应模型。仓库中的[内置 OpenAPI 快照](../../../contracts/openapi-v1.json)记录平台和内置模块的契约。
+  - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`；
+  - 桌内卡面样板：`GET/PUT /api/v1/dice-chat/tables/{tableId}/template`（每次保存成功都会递增 `version`，版本机制上线前保存的样板读取为 `0`，按查看者权限过滤 `see: "hosts"` 组件）；
+  - 桌内默认骰面：`GET/PUT /api/v1/dice-chat/tables/{tableId}/settings`（`defaultDie` 范围 1–1000，带单调递增 `version`）；
+  - 桌内自定义角色卡与快捷骰：`GET /api/v1/dice-chat/tables/{tableId}/custom-sheets`、`PUT /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`、`POST /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll`；
+  - 桌内斜杠骰令：`POST /api/v1/dice-chat/tables/{tableId}/command`（支持 `/r`、`/ra`、`/rb`、`/rp`、`/sc`、`/st`、`/set`、`/help`；`/st` 通过 `_pendingDice` 与 `settleCommitted` / `recover` 原子落库骰子，系统消息通过 `retryCommitted` 补发）。
 - `tables.generic`：桌由平台管理，模块只挂钩子。`join` 在桌已坐满时拒绝玩家（`DICE_CHAT_FULL`）；平台只在桌与钩子看到的一样时写入报名，所以两人同时报名也不会超员。`started` 和 `ended` 用 `ctx.chat.system` 发系统消息；
-- `dice.freeRolls`：玩家在自己参加、已经开始的桌上自由掷骰（`POST /api/v1/dice/rolls`）。平台只返回骰面和总和，不判断任何事；这个模块也不判断；
+- `dice.freeRolls`：玩家在自己参加、已经开始的桌上自由掷骰（`POST /api/v1/dice/rolls`），与模块自身发起的规则检定共用平台掷骰记录与可见性；
 - `tables.openHosting`：部署开启多 GM 模式时，所有登录用户都能发起新桌；
 - `realtime.spectators`：既不主持也不参加的平台 GM 可以旁观桌的推送频道；
-- `sheets`（SDK 0.2.3）：一种卡 `character`，玩家可以带它上桌（`seat: "optional"`）。字段演示了每种类型和权限：单行的 `concept`；只有卡主和主持人能读的 `notes`；只有主持人能读写的 `hostNote`；两个有上下限的整数；由模块的 `compute` 钩子从它们算出的 `total`；卡主和主持人都能改的 `luck` 资源；物品列表 `items`。平台保存这张卡、按类型检查每个值、只给每个读者看他能看的部分；模块自己不处理任何请求；
+- `sheets`（SDK 0.2.3+）：一种卡 `character`，玩家可以带它上桌（`seat: "optional"`）。字段演示了每种类型和权限：单行的 `concept`；只有卡主和主持人能读的 `notes`；只有主持人能读写的 `hostNote`；两个有上下限的整数；由模块的 `compute` 钩子从它们算出的 `total`；卡主和主持人都能改的 `luck` 资源；物品列表 `items`。未启用 `dice-chat.custom-troupe-v1` 的客户端仍可按平台通用 `sheets.v1` 流程渲染与操作；
 - 卡上的动作：`roll` 询问要加哪个数值，用 `call.roll` 掷 `1d20` 加上它，再用 `call.say` 报出结果；`use` 对 `items` 的一行执行，经 `ctx.sheets.update` 减掉一件，用完时以自己的 `DICE_CHAT_NONE_LEFT` 拒绝。桌的结束会等已经开始的动作完成。
 
 ## 安装
@@ -20,10 +26,10 @@
 
 ```
 AGENCY_MODULES=./examples/modules/dice-chat/index.ts
-DICE_CHAT_SEATS=6
+DICE_CHAT_SEATS=8
 ```
 
-路径相对平台根目录。之后 `GET /api/v1/modules` 会把 `dice-chat` 列为 `running`，或列为 `refused` 并附原因（例如服务端的 SDK 不能运行 `sdk` 中的版本时为 `MODULE_SDK_UNSUPPORTED`）。`DICE_CHAT_SEATS`（默认 6）是模块自己的设置。
+路径相对平台根目录。之后 `GET /api/v1/modules` 会把 `dice-chat` 列为 `running`，同时 `GET /api/v1/openapi.json` 会包含 `/dice-chat` 下的全部 12 项接口定义；若加载被拒，则会列为 `refused` 并附原因（例如服务端的 SDK 不能运行 `sdk` 中的版本时为 `MODULE_SDK_UNSUPPORTED`）。`DICE_CHAT_SEATS`（默认 8）是模块自己的设置。
 
 **模块在服务端进程内运行，权限与平台相同。**平台不对它做任何隔离：只安装你信任的模块。
 

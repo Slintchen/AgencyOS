@@ -115,6 +115,13 @@
   color: #fff;
   font: 700 16px/1 var(--display);
 }
+.employee-badge > div {
+  min-width: 0;
+}
+.employee-badge .sidebar-account-id,
+.employee-badge .sidebar-signature {
+  color: var(--muted);
+}
 .employee-badge b {
   display: block;
   max-width: 130px;
@@ -128,16 +135,23 @@
   font-size: 12px;
   color: var(--muted);
 }
-.sidebar-bottom > button {
+.sidebar-bottom > button,
+.sidebar-bottom > a {
   display: flex;
   align-items: center;
   gap: 9px;
   min-height: 40px;
   padding: 0;
   font-size: 14px;
+  font-weight: 500;
   color: var(--ink);
+  text-decoration: none;
 }
-.sidebar-bottom > button:hover {
+.sidebar-bottom > .employee-badge {
+  padding-bottom: 12px;
+}
+.sidebar-bottom > button:hover,
+.sidebar-bottom > a:hover {
   color: var(--red);
 }
 .workspace-main {

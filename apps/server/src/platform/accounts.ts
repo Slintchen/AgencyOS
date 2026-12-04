@@ -12,9 +12,14 @@ export type UserDoc = {
   displayName: string;
   role: Role;
   passwordHash: string;
+  passwordChange?: { revision: string; sessionId: string };
+  signature?: string;
   createdAt: Date;
 };
 export type AuthUser = { id: string; email: string; displayName: string; role: Role };
+const displayNameSchema = z.string().trim().min(1).max(60);
+const newPasswordSchema = z.string().min(10).max(128);
+const singleLine = /^[^\r\n\u2028\u2029]*$/u;
 export const registerSchema = z
   .object({
     email: z
@@ -22,8 +27,8 @@ export const registerSchema = z
       .email()
       .max(254)
       .transform((v) => v.trim().toLowerCase()),
-    password: z.string().min(10).max(128),
-    displayName: z.string().trim().min(1).max(60),
+    password: newPasswordSchema,
+    displayName: displayNameSchema,
   })
   .strict();
 export const loginSchema = z
@@ -35,8 +40,25 @@ export const loginSchema = z
       .transform((v) => v.trim().toLowerCase()),
     password: z.string().min(1).max(128),
     role: z.enum(["player", "gm"]).optional(),
+    keepSignedIn: z.boolean().optional(),
   })
   .strict();
+export const profilePatchSchema = z
+  .object({
+    displayName: displayNameSchema.regex(singleLine).optional(),
+    signature: z.string().trim().max(160).regex(singleLine).optional(),
+  })
+  .strict()
+  .refine(({ displayName, signature }) => displayName !== undefined || signature !== undefined);
+export const passwordChangeSchema = z
+  .object({ currentPassword: z.string().min(1).max(128), newPassword: newPasswordSchema })
+  .strict();
+
+export const accountProfile = (user: Pick<UserDoc, "displayName" | "signature">) => ({
+  displayName: user.displayName,
+  signature: user.signature ?? "",
+});
+
 /**
  * A platform GM holds every identity (GM, keeper, employee, investigator) and the platform-wide
  * actions: managing every character, announcements, grants, confirming settlements. At a table

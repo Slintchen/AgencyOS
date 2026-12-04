@@ -138,6 +138,7 @@ test(
       assert.deepEqual(await me(host.token), {
         ...host.user,
         email: (await me(host.token)).email,
+        signature: "",
         grants: [],
         canLaunch: [],
       });

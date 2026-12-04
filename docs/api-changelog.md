@@ -2,6 +2,32 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.14.0 — 2026-12-04 — Account profile and password (additive)
+
+- `auth.profile-v1` adds the signed-in account's `signature` to `GET /auth/me`. Existing accounts without a signature return an empty string. `PATCH /auth/me` updates the caller's `displayName` or `signature` and returns both fields. The display name and signature are single-line text, up to 60 and 160 characters respectively. Send an empty signature to clear it.
+- `POST /auth/password` accepts `currentPassword` and `newPassword` and returns `{changed: true}` in the success envelope. The calling session stays signed in and previous sessions on that account expire, including persistent browser sessions. An incorrect current password returns `400 WRONG_CURRENT_PASSWORD` without signing out the caller.
+
+## 1.13.0 — 2026-12-04 — Module directory card appearance (additive)
+
+- `GET /modules` may include `card` for a running module. The optional `material`, `coverUrl`, `iconUrl` and `accent` fields describe the full card surface and controls. Clients use the default card if the field is missing or an image cannot load. The platform advertises `modules.card-v1`.
+- Module SDK `0.2.5` adds the optional manifest field. Modules targeting older compatible SDK versions continue to load.
+
+## 1.12.0 — 2026-12-04 — Browser session restoration (additive)
+
+- `POST /auth/login` accepts optional `keepSignedIn: true`. The response still contains the existing Bearer session. When opted in, the server also sets an HttpOnly, same-site cookie that expires with that session.
+- `POST /auth/restore` uses the valid cookie to restore the same session. It is intended for same-origin browser clients. Existing clients can continue the Bearer login, business API, Socket.IO and logout flow. The optional browser flow is advertised as `auth.browser-session-v1`.
+
+## Module SDK 0.2.4 & installed module `dice-chat` 0.3.0 — 2026-12-03 (platform contract remains 1.11.0; additive)
+
+- **Module SDK 0.2.4 (additive):** `ModuleDice` gains `recordWithAdjustments(drafts, adjustments)`, which persists drafted rolls together with their initial adjustments in one atomic document write before announcing them to table channels, and returns the persisted `DiceRoll` views directly on confirmed first writes. Existing bundled and installed modules written against SDK `0.2.0–0.2.3` remain accepted; servers still on `0.2.3` refuse modules that declare `sdk: "0.2.4"` (`MODULE_SDK_UNSUPPORTED`) rather than failing at runtime.
+  - `ctx.chat.system(tableId, text, operationId?)` accepts an optional operation ID. Reuse it when retrying a system message to keep one chat history entry if the original write succeeded but its acknowledgement was lost.
+- **Installed sample module `examples/modules/dice-chat` (0.3.0, `sdk: "0.2.4"`):**
+  - Advertises capability `dice-chat.custom-troupe-v1` alongside `dice-chat`. Clients gate custom-troupe UI on `dice-chat.custom-troupe-v1` so older `dice-chat 0.2.0` deployments keep the generic `sheets.v1` flow unchanged.
+  - Publishes its 12 module routes (including JSON request body schemas for all 7 write operations) and 8 schemas (`DiceChatWidget`, `DiceChatWidgetInput`, `DiceChatTemplate`, `DiceChatDeleted`, `DiceChatTableTemplate`, `DiceChatTableSettings`, `DiceChatCustomSheet`, `DiceChatCommandResult`) in the runtime served OpenAPI contract (`GET /openapi.json`): reusable template library CRUD (`/dice-chat/templates`, `/dice-chat/templates/{id}`), per-table template (`/dice-chat/tables/{tableId}/template`, returning `null` until configured and filtering `see: "hosts"` widgets by viewer permissions), per-table default die settings with monotonic `version` (`/dice-chat/tables/{tableId}/settings`, `defaultDie` 1–1000), per-table custom character sheets and quick rolls (`/dice-chat/tables/{tableId}/custom-sheets`, `/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`, `/roll`), and slash commands (`/dice-chat/tables/{tableId}/command`, with `/st` committing drafted dice atomically via `_pendingDice` + `settleCommitted` / `recover`).
+  - Every save of a table template advances its `version`. Templates saved before versioning read as `0` until the first save.
+  - System messages sent after a successful write use one ID across retries. Scheduled retries run in the current server process.
+  - The platform contract version remains `1.11.0`; no bundled platform, Triangle Agency, or CoC7 route, schema, error code, or event changed.
+
 ## 1.11.0 — 2026-12-01 — Character sheets declared by rules modules (additive)
 
 - **Sheet declarations**, new capability `sheets.v1`. A rules module may declare character sheets in its manifest, and `GET /modules` serves each running module's declaration as `sheets` (`SheetTemplate`, null when it has none): `format` (this contract describes format 1; a client refuses a format it does not know), `language`, and `kinds`. A kind has `groups` of fields, `actions`, `seat` (`required`, `optional` or `none`: whether a player brings a sheet of it when joining a generic table; one kind per module at most) and `limit` (sheets per account). Every field (`SheetField`) carries all its properties: `type` (`text`, `number`, `integer`, `choice`, `boolean`, `resource` with `{current, max}`, `list` of rows with `item` columns), `label` and `hint` (texts by language tag), `computed` (the module computes it from the stored values), `see` (`table`, `owner`, `hosts`), `edit` (`owner`, `host`, `both`, `none`), `min`, `max`, `maxLength`, `multiline`, `options`, `maxItems`, `item` and `default`. The platform does not interpret any of it: it stores values, checks them by type and shows each reader what the declaration allows. A malformed declaration refuses the module (`MODULE_INVALID`, the reason in `GET /modules`).

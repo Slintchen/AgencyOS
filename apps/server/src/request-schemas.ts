@@ -1,6 +1,11 @@
 // Request body validators for the contract generator: the platform's own and each module's.
 import type { ZodType } from "zod";
-import { loginSchema, registerSchema } from "./platform/accounts.js";
+import {
+  loginSchema,
+  passwordChangeSchema,
+  profilePatchSchema,
+  registerSchema,
+} from "./platform/accounts.js";
 import { diceRequestSchemas } from "./platform/dice/index.js";
 import { grantRequestSchemas } from "./platform/grants.js";
 import { genericTableRequestSchemas } from "./platform/generic-tables.js";
@@ -12,6 +17,8 @@ import type { ModuleContract } from "./sdk/index.js";
 const platformRequestSchemas: Record<string, ZodType> = {
   "POST /auth/register": registerSchema,
   "POST /auth/login": loginSchema,
+  "PATCH /auth/me": profilePatchSchema,
+  "POST /auth/password": passwordChangeSchema,
   ...diceRequestSchemas,
   ...grantRequestSchemas,
   ...genericTableRequestSchemas,
