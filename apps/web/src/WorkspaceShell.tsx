@@ -6,6 +6,7 @@ import { AgencyIcon } from "./agency/AgencyIcon";
 import { LegalNotice } from "./agency/LegalNotice";
 import { ImportantAnnouncementReminder } from "./Announcements";
 import { useAuth } from "./Auth";
+import { SidebarAccountId, SidebarSignature } from "./platform/SidebarSignature";
 import { Logo } from "./ui";
 
 export function WorkspaceShell() {
@@ -86,15 +87,24 @@ export function WorkspaceShell() {
             ))}
           </nav>
           <div className="sidebar-bottom">
-            <div className="employee-badge">
-              <span>{user?.displayName.slice(0, 1)}</span>
-              <div>
-                <b>{user?.displayName}</b>
-                <small>
-                  {gm ? "平台 GM · 总经理" : hasTaGrant ? "临时总经理 · 特工" : "外勤特工"}
-                </small>
-              </div>
-            </div>
+            {user && (
+              <Link
+                className="employee-badge"
+                to="/workspace/profile"
+                onClick={() => setOpen(false)}
+                aria-label={`个人资料 ${user.displayName}`}
+              >
+                <span aria-hidden="true">{Array.from(user.displayName)[0] ?? "?"}</span>
+                <div>
+                  <b>{user.displayName}</b>
+                  <SidebarSignature signature={user.signature} />
+                  <SidebarAccountId id={user.id} player={!gm} />
+                  <small>
+                    {gm ? "平台 GM · 总经理" : hasTaGrant ? "临时总经理 · 特工" : "外勤特工"}
+                  </small>
+                </div>
+              </Link>
+            )}
             <Link to="/workspace" onClick={() => setOpen(false)}>
               <ArrowLeft size={16} />
               返回模块大厅

@@ -887,6 +887,7 @@ export function createDiceChatModule(options: { seats?: number } = {}) {
     name: "通用团",
     version: "0.3.0",
     sdk: "0.2.4",
+    card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
     tables: {

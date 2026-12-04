@@ -22,6 +22,7 @@ import {
   type PublishedContract,
 } from "./rule-readiness.js";
 import { ApiError } from "./platform/errors.js";
+import { readBrowserSession, setBrowserSession } from "./platform/browser-session.js";
 import {
   type AuthUser,
   type UserDoc,
@@ -32,6 +33,9 @@ import {
   registerSchema,
   loginSchema,
   accountDirectory,
+  accountProfile,
+  profilePatchSchema,
+  passwordChangeSchema,
 } from "./platform/accounts.js";
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 import { createTableService } from "./platform/tables.js";
@@ -61,7 +65,14 @@ import {
 } from "./sdk/index.js";
 
 // `req.user` and `req.sessionId` are declared with the module SDK, for module routes as well.
-type SessionDoc = { _id: string; userId: string; expiresAt: Date; createdAt: Date };
+type SessionDoc = {
+  _id: string;
+  userId: string;
+  expiresAt: Date;
+  createdAt: Date;
+  browserPersistent?: true;
+  passwordRevision?: string;
+};
 
 // Modules add their own options to ModuleOptions (declaration merging), as Triangle Agency does.
 export interface AppOptions extends ModuleOptions {
@@ -329,17 +340,25 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   opened.io = io;
 
-  async function authenticate(token: string | undefined) {
-    if (!token || !/^[A-Za-z0-9_-]{40,100}$/.test(token))
-      throw new ApiError(401, "UNAUTHENTICATED", "请先完成员工登录。");
+  async function activeSession(sessionId: string) {
     const session = await sessions.findOne({
-      _id: tokenHash(token),
+      _id: sessionId,
       expiresAt: { $gt: new Date() },
     });
     if (!session) throw new ApiError(401, "SESSION_EXPIRED", "登录已失效，请重新登录。");
     const user = await users.findOne({ _id: session.userId });
     if (!user) throw new ApiError(401, "UNAUTHENTICATED", "员工档案不存在。");
+    const change = user.passwordChange;
+    // Other sessions expire at the same write as the password change, including a delayed login.
+    if (change && change.revision !== session.passwordRevision && change.sessionId !== session._id)
+      throw new ApiError(401, "SESSION_EXPIRED", "登录已失效，请重新登录。");
     return { user: publicUser(user), session };
+  }
+
+  async function authenticate(token: string | undefined) {
+    if (!token || !/^[A-Za-z0-9_-]{40,100}$/.test(token))
+      throw new ApiError(401, "UNAUTHENTICATED", "请先完成员工登录。");
+    return activeSession(tokenHash(token));
   }
   // Operations served without sign-in, by method and route, exactly as the contract declares
   // them (`security: []`). HEAD is answered by the GET route. A request no route serves is
@@ -407,14 +426,21 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       .send({ error: { code: "INTERNAL_ERROR", message: "机构系统暂时无法处理该请求。" } });
   });
 
-  async function sessionFor(user: UserDoc) {
+  async function sessionFor(user: UserDoc, keepSignedIn = false) {
     const token = randomBytes(32).toString("base64url");
     const createdAt = new Date();
     const expiresAt = new Date(
       createdAt.getTime() +
         (options.sessionDays ?? Number(process.env.SESSION_TTL_DAYS ?? 7)) * 86400000,
     );
-    await sessions.insertOne({ _id: tokenHash(token), userId: user._id, createdAt, expiresAt });
+    await sessions.insertOne({
+      _id: tokenHash(token),
+      userId: user._id,
+      createdAt,
+      expiresAt,
+      ...(keepSignedIn ? { browserPersistent: true } : {}),
+      ...(user.passwordChange ? { passwordRevision: user.passwordChange.revision } : {}),
+    });
     return { token, user: publicUser(user), expiresAt };
   }
 
@@ -460,13 +486,17 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       };
       await users.insertOne(user);
       await signedIn(user);
-      return reply.code(201).send({ data: await sessionFor(user) });
+      if (readBrowserSession(req)) setBrowserSession(reply);
+      return reply
+        .header("Cache-Control", "no-store")
+        .code(201)
+        .send({ data: await sessionFor(user) });
     },
   );
   app.post(
     "/api/v1/auth/login",
     { config: { rateLimit: { max: 15, timeWindow: "1 minute" } } },
-    async (req) => {
+    async (req, reply) => {
       const body = loginSchema.parse(req.body);
       const user = await users.findOne({ email: body.email });
       const valid = await verifyPassword(
@@ -476,7 +506,32 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       if (!user || !valid || (body.role && body.role !== user.role))
         throw new ApiError(401, "INVALID_CREDENTIALS", "邮箱、密码或登录入口不匹配。");
       await signedIn(user);
-      return { data: await sessionFor(user) };
+      const session = await sessionFor(user, body.keepSignedIn);
+      reply.header("Cache-Control", "no-store");
+      if (body.keepSignedIn) setBrowserSession(reply, session.token, session.expiresAt);
+      else if (readBrowserSession(req)) setBrowserSession(reply);
+      return { data: session };
+    },
+  );
+  app.post(
+    "/api/v1/auth/restore",
+    { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const site = req.headers["sec-fetch-site"];
+      if (site && site !== "same-origin")
+        throw new ApiError(401, "UNAUTHENTICATED", "请从平台页面恢复登录。");
+      const token = readBrowserSession(req);
+      if (!token) throw new ApiError(401, "UNAUTHENTICATED", "请先完成员工登录。");
+      try {
+        const { user, session } = await authenticate(token);
+        if (!session.browserPersistent)
+          throw new ApiError(401, "UNAUTHENTICATED", "本次登录未启用保持登录。");
+        return { data: { token, user, expiresAt: session.expiresAt } };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) setBrowserSession(reply);
+        throw error;
+      }
     },
   );
   const notificationOutbox = createNotificationOutbox(app);
@@ -511,16 +566,68 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     data: moduleList(registry, { ready: started.ready, openHosting }),
   }));
   // The account, its host grants in effect, and the modules where it may start a table now.
-  app.get("/api/v1/auth/me", async (req) => ({
-    data: {
-      ...req.user,
-      grants: await grants.views(await grants.effective(req.user.id)),
-      canLaunch: await grants.launchModules(
-        req.user,
-        registry.modules.map((m) => m.id),
-      ),
+  app.get("/api/v1/auth/me", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const profile = await users.findOne(
+      { _id: req.user.id },
+      { projection: { displayName: 1, signature: 1 } },
+    );
+    if (!profile) throw new ApiError(401, "UNAUTHENTICATED", "员工档案不存在。");
+    return {
+      data: {
+        ...req.user,
+        ...accountProfile(profile),
+        grants: await grants.views(await grants.effective(req.user.id)),
+        canLaunch: await grants.launchModules(
+          req.user,
+          registry.modules.map((m) => m.id),
+        ),
+      },
+    };
+  });
+  app.patch("/api/v1/auth/me", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const body = profilePatchSchema.parse(req.body);
+    const profile = await users.findOneAndUpdate(
+      { _id: req.user.id },
+      { $set: body },
+      { returnDocument: "after", projection: { displayName: 1, signature: 1 } },
+    );
+    if (!profile) throw new ApiError(401, "UNAUTHENTICATED", "员工档案不存在。");
+    return { data: accountProfile(profile) };
+  });
+  app.post(
+    "/api/v1/auth/password",
+    { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const body = passwordChangeSchema.parse(req.body);
+      const user = await users.findOne({ _id: req.user.id }, { projection: { passwordHash: 1 } });
+      if (!user) throw new ApiError(401, "UNAUTHENTICATED", "员工档案不存在。");
+      if (!(await verifyPassword(body.currentPassword, user.passwordHash)))
+        throw new ApiError(400, "WRONG_CURRENT_PASSWORD", "当前密码不正确。");
+      if (body.newPassword === body.currentPassword)
+        throw new ApiError(400, "PASSWORD_UNCHANGED", "请输入与当前密码不同的新密码。");
+
+      const passwordChange = { revision: randomUUID(), sessionId: req.sessionId };
+      const changed = await users.updateOne(
+        { _id: user._id, passwordHash: user.passwordHash },
+        { $set: { passwordHash: await hashPassword(body.newPassword), passwordChange } },
+      );
+      if (!changed.matchedCount)
+        throw new ApiError(409, "PASSWORD_CHANGED", "密码已更新，请核对当前密码后再试。");
+      for (const socket of io.sockets.sockets.values()) {
+        if (
+          socket.data.user.id === user._id &&
+          socket.data.sessionId !== passwordChange.sessionId &&
+          socket.data.passwordRevision !== passwordChange.revision
+        ) {
+          socket.disconnect(true);
+        }
+      }
+      return { data: { changed: true } };
     },
-  }));
+  );
   const mail = createMailQueries(db);
   const announcements = createAnnouncementQueries(db);
   const accounts = accountDirectory(users);
@@ -541,9 +648,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     audience,
     event,
     payload,
+    onFailure,
   ) => {
     pushed(event, payload);
-    return tableChannel.emit(module, tableId, audience, event, payload);
+    return tableChannel.emit(module, tableId, audience, event, payload, onFailure);
   };
   const generic = await createGenericTables(db, {
     tables,
@@ -716,8 +824,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     sessionExpiry: async (sessionId) =>
       (await sessions.findOne({ _id: sessionId }, { projection: { expiresAt: 1 } }))?.expiresAt,
   });
-  app.post("/api/v1/auth/logout", async (req) => {
+  app.post("/api/v1/auth/logout", async (req, reply) => {
+    const browserToken = readBrowserSession(req);
     await sessions.deleteOne({ _id: req.sessionId });
+    if (browserToken && tokenHash(browserToken) === req.sessionId) setBrowserSession(reply);
     for (const socket of io.sockets.sockets.values())
       if (socket.data.sessionId === req.sessionId) socket.disconnect(true);
     return { data: { loggedOut: true } };
@@ -730,6 +840,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       const auth = await authenticate(token);
       socket.data.user = auth.user;
       socket.data.sessionId = auth.session._id;
+      socket.data.passwordRevision = auth.session.passwordRevision;
       const timeout = setTimeout(
         () => socket.disconnect(true),
         Math.max(1, auth.session.expiresAt.getTime() - Date.now()),
@@ -762,11 +873,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       const respond = typeof ack === "function" ? ack : () => {};
       try {
         const { roomId } = z.object({ roomId: z.string().uuid() }).parse(payload);
-        const session = await sessions.findOne({
-          _id: socket.data.sessionId,
-          expiresAt: { $gt: new Date() },
-        });
-        if (!session) throw new ApiError(401, "SESSION_EXPIRED", "登录已失效。");
+        await activeSession(socket.data.sessionId);
         await joinableRoom(roomId, socket.data.user);
         await socket.join(roomOf(roomId));
         respond({ ok: true });
@@ -785,11 +892,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       try {
         const { tableId } = z.object({ tableId: z.uuid() }).parse(payload);
         await tableChannel.join(socket, tableId, async () => {
-          const session = await sessions.findOne({
-            _id: socket.data.sessionId,
-            expiresAt: { $gt: new Date() },
-          });
-          if (!session) throw new ApiError(401, "SESSION_EXPIRED", "登录已失效。");
+          await activeSession(socket.data.sessionId);
         });
         respond({ ok: true });
       } catch (error) {

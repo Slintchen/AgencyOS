@@ -1,0 +1,38 @@
+.sidebar-signature,
+.sidebar-account-id {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.sidebar-signature {
+  position: relative;
+}
+
+.sidebar-signature-measure {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: max-content;
+  visibility: hidden;
+  text-indent: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-signature[data-overflow="true"] {
+    animation: sidebar-signature-pass 5s linear;
+  }
+}
+
+/* One pass: leave a short reading pause at each end, then restore the ellipsis. */
+@keyframes sidebar-signature-pass {
+  0%,
+  18% {
+    text-indent: 0;
+  }
+  84%,
+  100% {
+    text-indent: var(--signature-shift);
+  }
+}

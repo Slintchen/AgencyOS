@@ -35,6 +35,8 @@ import {
   rollFreeDice,
   startTable,
 } from "./api";
+import { canResumeGenericTable } from "./recent-room";
+import { useRememberRoom } from "./useRememberRoom";
 import { DiceRollCard } from "./DiceRollCard";
 import {
   canDisplayRealtimeTableMessage,
@@ -69,7 +71,7 @@ import type {
 
 export function TableRoom() {
   const { tableId } = useParams();
-  const { user, refreshMe } = useAuth();
+  const { user, sessionGen, refreshMe } = useAuth();
   const { moduleById } = usePlatform();
 
   const [table, setTable] = useState<GenericTable | null>(null);
@@ -131,6 +133,13 @@ export function TableRoom() {
 
   const displayedTable = table && table.id === tableId ? table : null;
   useReportGenericModule(displayedTable?.module);
+  useRememberRoom(
+    user?.id,
+    sessionGen,
+    "generic",
+    displayedTable?.id,
+    canResumeGenericTable(displayedTable),
+  );
   const module = moduleById(displayedTable?.module);
   const isCustomTroupe = isCustomTroupeModule(module);
   const supportsSheets = !!module && hasSupportedSheets(module);

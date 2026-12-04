@@ -13,6 +13,7 @@ import {
   type Schema,
 } from "./sdk/schema.js";
 import { z } from "zod";
+import { moduleCardAppearance } from "./sdk/module-card.js";
 import { characterPatchSchema, reportSchema, qualityIds } from "./ta/domain.js";
 import { profileSchema, statsSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
 import { npcInput } from "./coc7/npc.js";
@@ -220,11 +221,20 @@ const responseSchemas: Record<string, Schema> = {
       "state",
     ],
   ),
+  AccountProfile: obj({ displayName: str, signature: { ...str, maxLength: 160 } }, [
+    "displayName",
+    "signature",
+  ]),
   Me: {
     ...contact,
     properties: {
       ...contact.properties,
       email: { type: "string", format: "email" },
+      signature: {
+        ...str,
+        maxLength: 160,
+        description: "The signed-in account's personal signature.",
+      },
       grants: {
         ...arr(ref("Grant")),
         description: "The caller's host grants in effect (available or active).",
@@ -1356,70 +1366,86 @@ const sheetSchemas: Record<string, Schema> = {
   }),
 };
 
-// The rules modules of a server (GET /modules), and the platform's generic tables and chat.
-const platformTableSchemas: Record<string, Schema> = {
-  RulesModule: required({
-    id: {
-      ...nullable(str),
-      description: "Null only for an installed module that could not be loaded.",
-    },
-    name: nullable(str),
-    version: nullable(str),
-    sdk: { ...nullable(str), description: "The SDK version the module was written against." },
-    bundled: {
+const rulesModuleFields = {
+  id: {
+    ...nullable(str),
+    description: "Null only for an installed module that could not be loaded.",
+  },
+  name: nullable(str),
+  version: nullable(str),
+  sdk: { ...nullable(str), description: "The SDK version the module was written against." },
+  bundled: {
+    ...bool,
+    description: "Shipped with the server; false for modules the deployer installed.",
+  },
+  state: {
+    ...en("running", "failed", "refused"),
+    description:
+      "running: serving. failed: it did not start; its routes answer 503. refused: an installed module the server did not load; see reason.",
+  },
+  reason: nullable(
+    required({
+      code: en(
+        "MODULE_START_FAILED",
+        "MODULE_LOAD_FAILED",
+        "MODULE_INVALID",
+        "MODULE_SDK_UNSUPPORTED",
+        "MODULE_CONFLICT",
+      ),
+      message: str,
+    }),
+  ),
+  capabilities: arr(str),
+  tables: required({
+    generic: {
       ...bool,
-      description: "Shipped with the server; false for modules the deployer installed.",
+      description: "The platform runs the module's tables: use /tables and the generic table UI.",
     },
-    state: {
-      ...en("running", "failed", "refused"),
+    kind: { ...nullable(str), description: "What a generic table is called in this module." },
+    chat: {
+      ...bool,
       description:
-        "running: serving. failed: it did not start; its routes answer 503. refused: an installed module the server did not load; see reason.",
+        "Its tables have the platform's chat and roll log: the modules on the generic flow.",
     },
-    reason: nullable(
-      required({
-        code: en(
-          "MODULE_START_FAILED",
-          "MODULE_LOAD_FAILED",
-          "MODULE_INVALID",
-          "MODULE_SDK_UNSUPPORTED",
-          "MODULE_CONFLICT",
-        ),
-        message: str,
-      }),
-    ),
-    capabilities: arr(str),
-    tables: required({
-      generic: {
-        ...bool,
-        description: "The platform runs the module's tables: use /tables and the generic table UI.",
-      },
-      kind: { ...nullable(str), description: "What a generic table is called in this module." },
-      chat: {
-        ...bool,
-        description:
-          "Its tables have the platform's chat and roll log: the modules on the generic flow.",
-      },
-      spectators: {
-        ...bool,
-        description: "Platform GMs who neither host nor play may join its tables' push channels.",
-      },
-      openHosting: required({ supported: bool, enabled: bool }),
-    }),
-    dice: required({ freeRolls: bool }),
-    offline: { ...bool, description: "GET /offline/snapshot?module={id} is available." },
-    entry: required({
-      api: { ...nullable(str), description: "The module's own routes, under /api/v1." },
-      web: {
-        ...nullable(str),
-        description: "The module's own page in the official Web client, if it has one.",
-      },
-    }),
-    sheets: {
-      ...nullable(ref("SheetTemplate")),
-      description:
-        "The character sheets the module declares, for the generic sheet renderer; null when it declares none. Requires capability sheets.v1.",
+    spectators: {
+      ...bool,
+      description: "Platform GMs who neither host nor play may join its tables' push channels.",
+    },
+    openHosting: required({ supported: bool, enabled: bool }),
+  }),
+  dice: required({ freeRolls: bool }),
+  offline: { ...bool, description: "GET /offline/snapshot?module={id} is available." },
+  entry: required({
+    api: { ...nullable(str), description: "The module's own routes, under /api/v1." },
+    web: {
+      ...nullable(str),
+      description: "The module's own page in the official Web client, if it has one.",
     },
   }),
+  sheets: {
+    ...nullable(ref("SheetTemplate")),
+    description:
+      "The character sheets the module declares, for the generic sheet renderer; null when it declares none. Requires capability sheets.v1.",
+  },
+};
+
+// The rules modules of a server (GET /modules), and the platform's generic tables and chat.
+const platformTableSchemas: Record<string, Schema> = {
+  RulesModule: obj(
+    {
+      ...rulesModuleFields,
+      card: {
+        ...ref("ModuleCardAppearance"),
+        description: "Optional appearance for a running module's directory card.",
+      },
+    },
+    Object.keys(rulesModuleFields),
+  ),
+  ModuleCardAppearance: {
+    ...json(moduleCardAppearance),
+    description:
+      "Optional card material, #RRGGBB accent and public HTTPS or /module-cards/ image URLs.",
+  },
   ModuleList: required({
     sdk: { ...str, description: "The module SDK version this server runs." },
     modules: arr(ref("RulesModule")),

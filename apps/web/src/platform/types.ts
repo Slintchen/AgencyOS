@@ -88,12 +88,20 @@ export type RulesModuleReason = {
   message: string;
 };
 
+export type ModuleCardAppearance = {
+  material?: "ceramic" | "enamel" | "paper" | "pixel";
+  coverUrl?: string;
+  iconUrl?: string;
+  accent?: string;
+};
+
 export type RulesModule = {
   id: string | null;
   name: string | null;
   version: string | null;
   sdk: string | null;
   bundled: boolean;
+  card?: ModuleCardAppearance;
   state: "running" | "failed" | "refused";
   reason: RulesModuleReason | null;
   capabilities: string[];

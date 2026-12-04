@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../Auth";
+import { SidebarAccountId, SidebarSignature } from "../platform/SidebarSignature";
 import { canLaunchModule } from "../platform/permissions";
 import { AbyssMark, HeroArt } from "./art";
 import { CocRules } from "./CocRules";
@@ -66,8 +67,19 @@ export function CocShell() {
           </button>
         </nav>
         <div className="abyss-side-bottom">
-          <b>{user?.displayName}</b>
-          <span>{user?.role === "gm" ? "平台 GM · 守密人" : "调查员"}</span>
+          {user && (
+            <Link
+              className="abyss-profile-link"
+              to="/workspace/profile"
+              onClick={() => setMenu(false)}
+              aria-label={`个人资料 ${user.displayName}`}
+            >
+              <b>{user.displayName}</b>
+              <SidebarSignature signature={user.signature} />
+              <SidebarAccountId id={user.id} player={user.role !== "gm"} />
+              <span>{user.role === "gm" ? "平台 GM · 守密人" : "调查员"}</span>
+            </Link>
+          )}
           <Link to="/workspace">
             <ArrowLeft size={16} />
             返回模块大厅

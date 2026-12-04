@@ -7,12 +7,14 @@ import {
   getToken,
   isCurrentSession,
   onUnauthorized,
+  patch,
   post,
   sessionGeneration,
   setToken,
 } from "./api";
-import type { Me, User } from "./api";
+import type { AccountProfile, Me, User } from "./api";
 import { startDraftSession } from "./drafts";
+import { rememberSession, shouldRestoreSession } from "./browserLogin";
 import { Loading } from "./ui";
 
 type AuthState = {
@@ -27,6 +29,7 @@ type AuthState = {
   login: (user: User, token: string) => void;
   logout: () => void;
   refreshMe: () => Promise<Me | null>;
+  saveProfile: (changes: Partial<AccountProfile>) => Promise<AccountProfile | null>;
 };
 
 // Keep a single context identity across lazy pages and development refreshes.
@@ -46,6 +49,7 @@ function normalizeMe(raw: User & Partial<Me>): Me {
     id: raw.id,
     email: raw.email,
     displayName: raw.displayName,
+    signature: typeof raw.signature === "string" ? raw.signature : "",
     role: raw.role,
     grants: Array.isArray(raw.grants) ? raw.grants : [],
     canLaunch: Array.isArray(raw.canLaunch) ? raw.canLaunch : [],
@@ -59,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionGen, setSessionGen] = useState(() => sessionGeneration());
   const retryTimer = useRef<number | undefined>(undefined);
   const lastFocusRefresh = useRef(0);
+  const profileRevision = useRef(0);
 
   const clearRetry = () => {
     if (retryTimer.current !== undefined) {
@@ -70,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const fetchMe = useCallback(async (attempt = 0): Promise<Me | null> => {
     const token = getToken();
     const gen = sessionGeneration();
+    const profileAtRequest = profileRevision.current;
     if (!token) {
       setUser(null);
       setMeLoaded(false);
@@ -80,7 +86,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = normalizeMe(await api<Me>("/auth/me"));
       if (!isCurrentSession(gen)) return null;
       clearRetry();
-      setUser(me);
+      const preserveProfile = profileAtRequest !== profileRevision.current;
+      setUser((current) => {
+        if (preserveProfile && current?.id === me.id)
+          return { ...me, displayName: current.displayName, signature: current.signature };
+        return me;
+      });
       setMeLoaded(true);
       setLoading(false);
       return me;
@@ -89,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (e instanceof ApiError && e.status === 401) {
         clearRetry();
         startDraftSession();
+        rememberSession(false);
         setToken(null);
         setSessionGen(sessionGeneration());
         setUser(null);
@@ -108,19 +120,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshMe = useCallback(() => fetchMe(0), [fetchMe]);
 
-  useEffect(() => {
-    if (!getToken()) {
-      setLoading(false);
-      return;
-    }
-    void fetchMe(0);
-    return clearRetry;
-  }, [fetchMe]);
+  const saveProfile = useCallback(async (changes: Partial<AccountProfile>) => {
+    const gen = sessionGeneration();
+    const profile = await patch<AccountProfile>("/auth/me", changes);
+    if (!isCurrentSession(gen)) return null;
+    // A slower /auth/me response may include an older name or signature.
+    profileRevision.current++;
+    setUser((current) => (current && isCurrentSession(gen) ? { ...current, ...profile } : current));
+    return profile;
+  }, []);
 
   useEffect(() => {
     return onUnauthorized(() => {
       clearRetry();
       startDraftSession();
+      rememberSession(false);
       setToken(null);
       setSessionGen(sessionGeneration());
       setUser(null);
@@ -158,8 +172,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [fetchMe],
   );
 
+  useEffect(() => {
+    if (getToken()) {
+      void fetchMe(0);
+      return clearRetry;
+    }
+    if (!shouldRestoreSession()) {
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const gen = sessionGeneration();
+    const current = () => !controller.signal.aborted && isCurrentSession(gen);
+    void api<{ user: User; token: string }>("/auth/restore", {
+      method: "POST",
+      signal: controller.signal,
+    }).then(
+      ({ user: restoredUser, token }) => {
+        if (!current()) return;
+        if (shouldRestoreSession()) login(restoredUser, token);
+        else setLoading(false);
+      },
+      (error: unknown) => {
+        if (!current()) return;
+        if (error instanceof ApiError && error.status === 401) rememberSession(false);
+        setLoading(false);
+      },
+    );
+    return () => {
+      controller.abort();
+      clearRetry();
+    };
+  }, [fetchMe, login]);
+
   const logout = useCallback(() => {
     clearRetry();
+    rememberSession(false);
     post("/auth/logout").catch(() => {});
     startDraftSession();
     setToken(null);
@@ -170,7 +219,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, meLoaded, sessionGen, login, logout, refreshMe }}>
+    <AuthContext.Provider
+      value={{ user, loading, meLoaded, sessionGen, login, logout, refreshMe, saveProfile }}
+    >
       {children}
     </AuthContext.Provider>
   );

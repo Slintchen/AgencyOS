@@ -6,6 +6,7 @@ import {
   type InstalledModule,
   type ModuleRegistry,
 } from "../sdk/index.js";
+import { publicModuleCard } from "../sdk/module-card.js";
 import { sheetTemplateOf, type SheetTemplate } from "../sdk/sheets.js";
 
 // Rules modules the deployer installs besides the bundled ones, and the list `GET /modules`
@@ -87,6 +88,7 @@ export function moduleList(
 ) {
   const running = registry.modules.map((m) => {
     const ready = options.ready(m);
+    const card = ready ? publicModuleCard(m.card) : undefined;
     return {
       id: m.id,
       name: m.name,
@@ -115,6 +117,7 @@ export function moduleList(
       offline: !!m.offline,
       entry: { api: m.routePrefixes[0] ?? null, web: m.client?.web ?? null },
       sheets: sheetsOf(m),
+      ...(card && { card }),
     };
   });
   // A refused module's manifest is whatever its entry exported: only its plain names are shown.

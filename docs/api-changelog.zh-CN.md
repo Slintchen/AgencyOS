@@ -2,6 +2,21 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.14.0 — 2026-12-04 — 个人资料与密码（兼容新增）
+
+- `auth.profile-v1` 为 `GET /auth/me` 增加本人签名 `signature`。未设置过签名的账号返回空字符串。`PATCH /auth/me` 修改当前账号的昵称 `displayName` 或签名 `signature`，并返回这两个字段。昵称和签名均为单行文本，长度上限分别为 60 和 160 个字符。传空签名可清除。
+- `POST /auth/password` 接收 `currentPassword` 和 `newPassword`，在成功响应中返回 `{changed: true}`。当前会话继续有效，账号此前的其他会话失效，包括保持登录的浏览器会话。当前密码错误返回 `400 WRONG_CURRENT_PASSWORD`，当前会话仍有效。
+
+## 1.13.0 — 2026-12-04 — 模块大厅卡面（兼容新增）
+
+- `GET /modules` 可为正在运行的模块返回 `card`。可选字段 `material`、`coverUrl`、`iconUrl` 和 `accent` 控制整张卡片的材质、满幅背景和按钮样式。字段缺失或素材加载失败时使用默认卡面。平台通过 `modules.card-v1` 声明此能力。
+- 模块 SDK `0.2.5` 增加可选清单字段。使用旧版兼容 SDK 的模块可以继续加载。
+
+## 1.12.0 — 2026-12-04 — 浏览器会话恢复（兼容新增）
+
+- `POST /auth/login` 新增可选字段 `keepSignedIn: true`，继续返回原有 Bearer 会话。启用时同时发放 HttpOnly 同站 Cookie，随会话一起过期。
+- `POST /auth/restore` 供同源浏览器使用有效 Cookie 恢复同一会话。现有客户端可继续通过 Bearer 登录、调用业务接口、连接 Socket.IO 与退出。可通过能力 `auth.browser-session-v1` 识别可选的浏览器流程。
+
 ## 模块 SDK 0.2.4 与选装模块 `dice-chat` 0.3.0 — 2026-12-03（平台契约保持 1.11.0，兼容新增）
 
 - **模块 SDK 0.2.4（兼容新增）：**`ModuleDice` 新增 `recordWithAdjustments(drafts, adjustments)`，在单次文档写入中将掷骰草稿与初始调整原子落库后再向桌频道广播，并在首次确认写入时直接返回视图，避免二次查询故障。服务端继续兼容所有声明 `0.2.0–0.2.3` 的内置与安装模块；旧版 `0.2.3` 服务端会在加载阶段以 `MODULE_SDK_UNSUPPORTED` 明确拒绝声明 `sdk: "0.2.4"` 的模块，避免运行期报错。

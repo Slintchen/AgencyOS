@@ -5,7 +5,13 @@ import { announcementSchema } from "./announcements.js";
 import { notificationDeliveredSchema } from "./notifications.js";
 import { freeRollSchema } from "./platform/dice/index.js";
 import { grantSchema, grantStates } from "./platform/grants.js";
-import { loginSchema, registerSchema } from "./platform/accounts.js";
+import {
+  loginSchema,
+  passwordChangeSchema,
+  profilePatchSchema,
+  registerSchema,
+} from "./platform/accounts.js";
+import { browserSessionCookie } from "./platform/browser-session.js";
 import { portraitMaxBytes } from "./coc7/portrait.js";
 import { bundledModules } from "./modules.js";
 import { offlineModules } from "./offline.js";
@@ -646,8 +652,20 @@ const entries: RouteContract[] = [
     path: "/auth/login",
     method: "post",
     summary: "员工或总经理登录，取得 Bearer 会话",
+    description: "可选 keepSignedIn 使同源浏览器收到保持登录 Cookie。",
     public: true,
     schema: loginSchema,
+    response: ref("Session"),
+  },
+  {
+    path: "/auth/restore",
+    method: "post",
+    summary: "从浏览器 Cookie 恢复保持登录的会话",
+    description: "仅恢复事先选择保持登录的有效会话。业务接口继续使用返回的 Bearer 令牌。",
+    public: true,
+    parameters: [
+      { in: "cookie", name: browserSessionCookie, required: true, schema: { type: "string" } },
+    ],
     response: ref("Session"),
   },
   {
@@ -655,6 +673,21 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "当前登录账号，及本人正在生效的主持授权与可以发起新桌的规则模块",
     response: ref("Me"),
+  },
+  {
+    path: "/auth/me",
+    method: "patch",
+    summary: "修改当前账号的昵称或个人签名",
+    schema: profilePatchSchema,
+    response: ref("AccountProfile"),
+  },
+  {
+    path: "/auth/password",
+    method: "post",
+    summary: "验证当前密码并更新密码",
+    description: "当前会话继续有效，其他会话立即失效，包括保持登录的浏览器会话。",
+    schema: passwordChangeSchema,
+    response: obj({ changed: { const: true } }, ["changed"]),
   },
   {
     path: "/grants",

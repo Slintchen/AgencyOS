@@ -15,6 +15,7 @@ import {
 import { useAuth } from "../Auth";
 import { hasSupportedSheets } from "../module-ui/registry";
 import { usePlatform } from "./PlatformProvider";
+import { PlatformProfileLink } from "./PlatformProfileLink";
 import { usePlatformTheme } from "./theme";
 import { isCustomTroupeModule } from "./troupe/types";
 import "./platform.css";
@@ -139,16 +140,7 @@ export function GenericModuleShell() {
           </nav>
 
           <div className="platform-sidebar-footer">
-            <div className="platform-user-box">
-              <span className="platform-avatar">{user?.displayName.slice(0, 1) ?? "?"}</span>
-              <div>
-                <b>{user?.displayName}</b>
-                <small>
-                  {isPlatformGm ? "平台 GM" : "玩家"}
-                  {moduleGrants.length > 0 ? ` · 持本模块授权` : ""}
-                </small>
-              </div>
-            </div>
+            <PlatformProfileLink grantNote={moduleGrants.length ? "持本模块授权" : undefined} />
             <Link className="p-btn small" to="/workspace">
               <ArrowLeft size={15} />
               返回模块大厅

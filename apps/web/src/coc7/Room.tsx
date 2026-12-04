@@ -33,6 +33,8 @@ import { WhisperPanel } from "./WhisperPanel";
 import type { WhisperPeer } from "./WhisperPanel";
 import { BgmPanel } from "./BgmPanel";
 import type { Card, Catalog, Message, Scenario } from "./types";
+import { canResumeScenario } from "../platform/recent-room";
+import { useRememberRoom } from "../platform/useRememberRoom";
 import { useTableRefresh } from "./tableEvents";
 
 function mergeRoomMessages(rows: Message[]) {
@@ -47,12 +49,20 @@ function mergeRoomMessages(rows: Message[]) {
 }
 export function CocRoom() {
   const { id } = useParams(),
-    { user } = useAuth();
+    { user, sessionGen } = useAuth();
   const {
     data: room,
     error: loadError,
     refresh,
   } = useCoc<{ scenario: Scenario; characters: Card[] }>("/scenarios/" + id + "/room");
+  const scenario = room?.scenario;
+  useRememberRoom(
+    user?.id,
+    sessionGen,
+    "coc7",
+    id,
+    scenario?.id === id && canResumeScenario(scenario, user?.id),
+  );
   const { data: catalog } = useCoc<Catalog>("/catalog");
   const [messages, setMessages] = useState<Message[]>([]),
     [older, setOlder] = useState<Message[]>([]),

@@ -187,8 +187,11 @@ export type HostGrant = {
   state: GrantState;
 };
 
-/** `GET /auth/me`: the account, its host grants in effect and where it may start a table. */
+export type AccountProfile = { displayName: string; signature: string };
+
+/** `GET /auth/me`: the account, its profile, host grants and available modules. */
 export type Me = User & {
+  signature: string;
   grants: HostGrant[];
   canLaunch: string[];
 };

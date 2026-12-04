@@ -5,7 +5,6 @@ import { AuthGuard, AuthProvider, useAuth } from "./Auth";
 import { NotificationToasts } from "./Notifications";
 import { GenericModuleShell } from "./platform/GenericModuleShell";
 import { GrantManager } from "./platform/GrantManager";
-import { ModuleDirectory } from "./platform/ModuleDirectory";
 import { PlatformProvider } from "./platform/PlatformProvider";
 import { PlatformShell } from "./platform/PlatformShell";
 import { SheetList } from "./platform/sheets/SheetList";
@@ -17,6 +16,10 @@ import { FullLogo, Loading } from "./ui";
 
 // Lazy-load official modules (TA & CoC7) and public corporate pages so `/workspace` stays neutral
 // and never pulls module JS/CSS into the initial platform bundle (R6).
+const ProfilePage = lazy(() => import("./platform/ProfilePage"));
+const ModuleDirectory = lazy(() =>
+  import("./platform/ModuleDirectory").then((module) => ({ default: module.ModuleDirectory })),
+);
 const Landing = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.Landing })));
 const About = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.About })));
 const AuthPage = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.AuthPage })));
@@ -118,7 +121,22 @@ function AppRoutes() {
         {/* Neutral platform hall & standalone generic module pages */}
         <Route element={<AuthGuard />}>
           <Route path="/workspace" element={<PlatformShell />}>
-            <Route index element={<ModuleDirectory />} />
+            <Route
+              index
+              element={
+                <Lazy label="正在加载模块大厅…">
+                  <ModuleDirectory />
+                </Lazy>
+              }
+            />
+            <Route
+              path="profile"
+              element={
+                <Lazy label="正在读取个人资料…">
+                  <ProfilePage />
+                </Lazy>
+              }
+            />
             <Route element={<AuthGuard role="gm" />}>
               <Route path="grants" element={<GrantManager />} />
             </Route>

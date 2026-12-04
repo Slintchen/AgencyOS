@@ -2,6 +2,21 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.14.0 — 2026-12-04 — Account profile and password (additive)
+
+- `auth.profile-v1` adds the signed-in account's `signature` to `GET /auth/me`. Existing accounts without a signature return an empty string. `PATCH /auth/me` updates the caller's `displayName` or `signature` and returns both fields. The display name and signature are single-line text, up to 60 and 160 characters respectively. Send an empty signature to clear it.
+- `POST /auth/password` accepts `currentPassword` and `newPassword` and returns `{changed: true}` in the success envelope. The calling session stays signed in and previous sessions on that account expire, including persistent browser sessions. An incorrect current password returns `400 WRONG_CURRENT_PASSWORD` without signing out the caller.
+
+## 1.13.0 — 2026-12-04 — Module directory card appearance (additive)
+
+- `GET /modules` may include `card` for a running module. The optional `material`, `coverUrl`, `iconUrl` and `accent` fields describe the full card surface and controls. Clients use the default card if the field is missing or an image cannot load. The platform advertises `modules.card-v1`.
+- Module SDK `0.2.5` adds the optional manifest field. Modules targeting older compatible SDK versions continue to load.
+
+## 1.12.0 — 2026-12-04 — Browser session restoration (additive)
+
+- `POST /auth/login` accepts optional `keepSignedIn: true`. The response still contains the existing Bearer session. When opted in, the server also sets an HttpOnly, same-site cookie that expires with that session.
+- `POST /auth/restore` uses the valid cookie to restore the same session. It is intended for same-origin browser clients. Existing clients can continue the Bearer login, business API, Socket.IO and logout flow. The optional browser flow is advertised as `auth.browser-session-v1`.
+
 ## Module SDK 0.2.4 & installed module `dice-chat` 0.3.0 — 2026-12-03 (platform contract remains 1.11.0; additive)
 
 - **Module SDK 0.2.4 (additive):** `ModuleDice` gains `recordWithAdjustments(drafts, adjustments)`, which persists drafted rolls together with their initial adjustments in one atomic document write before announcing them to table channels, and returns the persisted `DiceRoll` views directly on confirmed first writes. Existing bundled and installed modules written against SDK `0.2.0–0.2.3` remain accepted; servers still on `0.2.3` refuse modules that declare `sdk: "0.2.4"` (`MODULE_SDK_UNSUPPORTED`) rather than failing at runtime.

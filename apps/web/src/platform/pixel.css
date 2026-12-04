@@ -1,7 +1,8 @@
-/* 16-bit Pixel RPG visual system — strictly scoped to `.platform-app.is-pixel` (通用团). */
+/* Pixel UI for the troupe and any lobby cards that select its material. */
 
 .platform-app.is-pixel,
-.platform-app.is-pixel .platform-overlay {
+.platform-app.is-pixel .platform-overlay,
+.module-card[data-module-material="pixel"] {
   --p-bg: #efe6cf;
   --p-surface: #fbf6e8;
   --p-surface-alt: #e6dac0;
@@ -45,7 +46,8 @@
 }
 
 .platform-app.is-pixel[data-platform-theme="dark"],
-.platform-app.is-pixel[data-platform-theme="dark"] .platform-overlay {
+.platform-app.is-pixel[data-platform-theme="dark"] .platform-overlay,
+.platform-app[data-platform-theme="dark"] .module-card[data-module-material="pixel"] {
   --p-bg: #131426;
   --p-surface: #1e213a;
   --p-surface-alt: #282c4d;
@@ -145,6 +147,7 @@
 }
 
 .platform-app.is-pixel .p-card,
+.p-card.module-card[data-module-material="pixel"],
 .platform-app.is-pixel .p-sheet-group,
 .platform-app.is-pixel .p-chat-box,
 .platform-app.is-pixel .p-empty,
@@ -154,7 +157,8 @@
   box-shadow: var(--px-shadow);
 }
 
-.platform-app.is-pixel .p-btn {
+.platform-app.is-pixel .p-btn,
+.module-card[data-module-material="pixel"] .p-btn {
   border: 2px solid var(--p-line-strong);
   box-shadow: var(--px-shadow-sm);
   font-weight: 700;
@@ -165,7 +169,17 @@
     background 0.1s ease;
 }
 
-.platform-app.is-pixel .p-btn:active:not(:disabled) {
+.module-card[data-module-material="pixel"] .p-btn.primary {
+  background-color: var(--module-accent, var(--p-accent-btn));
+  color: var(--module-accent-text, #fff);
+}
+
+.module-card[data-module-material="pixel"] .p-btn.primary:hover:not(:disabled) {
+  background-color: var(--module-accent, var(--p-accent-btn-hover));
+}
+
+.platform-app.is-pixel .p-btn:active:not(:disabled),
+.module-card[data-module-material="pixel"] .p-btn:active:not(:disabled) {
   transform: translate(2px, 2px);
   box-shadow: 0 0 0 var(--p-line-strong);
 }
@@ -173,7 +187,8 @@
 .platform-app.is-pixel .p-badge,
 .platform-app.is-pixel .p-chip,
 .platform-app.is-pixel .p-die,
-.platform-app.is-pixel .p-alert {
+.platform-app.is-pixel .p-alert,
+.module-card[data-module-material="pixel"] :is(.p-badge, .p-chip, .p-alert) {
   border-radius: 0;
   border-width: 2px;
 }

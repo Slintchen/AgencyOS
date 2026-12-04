@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { ArrowUpRight, Boxes, KeyRound, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import agencyOsMark from "../assets/agency-os-mark.svg";
 import { useAuth } from "../Auth";
+import { PlatformProfileLink } from "./PlatformProfileLink";
 import { usePlatformTheme } from "./theme";
 import "./platform.css";
 
@@ -77,16 +78,9 @@ export function PlatformShell() {
         </nav>
 
         <div className="platform-sidebar-footer">
-          <div className="platform-user-box">
-            <span className="platform-avatar">{user?.displayName.slice(0, 1) ?? "?"}</span>
-            <div>
-              <b>{user?.displayName}</b>
-              <small>
-                {isPlatformGm ? "平台 GM" : "玩家"}
-                {activeGrants.length > 0 ? ` · ${activeGrants.length} 项主持授权` : ""}
-              </small>
-            </div>
-          </div>
+          <PlatformProfileLink
+            grantNote={activeGrants.length ? `${activeGrants.length} 项主持授权` : undefined}
+          />
           <button type="button" className="p-btn small" onClick={logout}>
             <LogOut size={15} />
             退出登录

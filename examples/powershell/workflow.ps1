@@ -16,6 +16,25 @@ try{
   $null=Invoke-AgencyRequest $player POST '/auth/logout' @{}
   $null=Connect-Agency $player $env:AGENCY_PLAYER_EMAIL $env:AGENCY_PLAYER_PASSWORD
   $checks.Add('login: independent Bearer sessions for GM and player')
+  if($protocol.capabilities -contains 'auth.profile-v1'){
+    $changed=Invoke-AgencyRequest $player PATCH '/auth/me' @{displayName='已更新的验证玩家';signature='仅使用公开 API'}
+    $profile=Invoke-AgencyRequest $player GET '/auth/me'
+    Assert-Agency ($changed.displayName -eq '已更新的验证玩家' -and $changed.signature -eq '仅使用公开 API' -and $profile.id -eq $playerId -and $profile.displayName -eq $changed.displayName -and $profile.signature -eq $changed.signature) 'Self profile was not persisted'
+    $nextPassword=[Guid]::NewGuid().ToString('N')
+    $rejected=$false
+    try{
+      $null=Invoke-AgencyRequest $player POST '/auth/password' @{currentPassword=[Guid]::NewGuid().ToString('N');newPassword=$nextPassword}
+    }catch{
+      if($_.Exception.Message -notmatch 'WRONG_CURRENT_PASSWORD'){throw}
+      $rejected=$true
+    }
+    Assert-Agency $rejected 'Incorrect current password was accepted'
+    $result=Invoke-AgencyRequest $player POST '/auth/password' @{currentPassword=$env:AGENCY_PLAYER_PASSWORD;newPassword=$nextPassword}
+    $profile=Invoke-AgencyRequest $player GET '/auth/me'
+    Assert-Agency ($result.changed -and $profile.id -eq $playerId) 'Password change invalidated the active session'
+    $null=Connect-Agency $player $env:AGENCY_PLAYER_EMAIL $nextPassword
+    $checks.Add('profile: nickname, signature, current-password verification and new login')
+  }
   $card=Invoke-AgencyRequest $player GET '/ta/characters/me'
   $catalog=Invoke-AgencyRequest $player GET '/ta/catalog'
   $card=Invoke-AgencyRequest $player PATCH '/ta/characters/me' @{version=$card.version;name='独立客户端特工';anomaly=$catalog.anomalies[0].id}

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.11.0",
+    "version": "1.14.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -474,6 +474,23 @@
         ],
         "additionalProperties": true
       },
+      "AccountProfile": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "displayName",
+          "signature"
+        ],
+        "additionalProperties": true
+      },
       "Me": {
         "type": "object",
         "properties": {
@@ -494,6 +511,11 @@
           "email": {
             "type": "string",
             "format": "email"
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "The signed-in account's personal signature."
           },
           "grants": {
             "type": "array",
@@ -32779,6 +32801,10 @@
               }
             ],
             "description": "The character sheets the module declares, for the generic sheet renderer; null when it declares none. Requires capability sheets.v1."
+          },
+          "card": {
+            "$ref": "#/components/schemas/ModuleCardAppearance",
+            "description": "Optional appearance for a running module's directory card."
           }
         },
         "required": [
@@ -32797,6 +32823,35 @@
           "sheets"
         ],
         "additionalProperties": true
+      },
+      "ModuleCardAppearance": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "material": {
+            "type": "string",
+            "enum": [
+              "ceramic",
+              "enamel",
+              "paper",
+              "pixel"
+            ]
+          },
+          "coverUrl": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "iconUrl": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "accent": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Optional card material, #RRGGBB accent and public HTTPS or /module-cards/ image URLs."
       },
       "ModuleList": {
         "type": "object",
@@ -43564,6 +43619,7 @@
     "/auth/login": {
       "post": {
         "summary": "员工或总经理登录，取得 Bearer 会话",
+        "description": "可选 keepSignedIn 使同源浏览器收到保持登录 Cookie。",
         "security": [],
         "parameters": [],
         "responses": {
@@ -43642,6 +43698,9 @@
                       "player",
                       "gm"
                     ]
+                  },
+                  "keepSignedIn": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -43655,6 +43714,77 @@
         },
         "operationId": "post_auth_login",
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/auth/restore": {
+      "post": {
+        "summary": "从浏览器 Cookie 恢复保持登录的会话",
+        "description": "仅恢复事先选择保持登录的有效会话。业务接口继续使用返回的 Bearer 令牌。",
+        "security": [],
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "agencyos_browser_session",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Session"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "post_auth_restore",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first",
+        "x-request-body": "none"
       }
     },
     "/auth/me": {
@@ -43718,6 +43848,195 @@
           }
         },
         "operationId": "get_auth_me",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "patch": {
+        "summary": "修改当前账号的昵称或个人签名",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountProfile"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "^[^\\r\\n\\u2028\\u2029]*$"
+                  },
+                  "signature": {
+                    "type": "string",
+                    "maxLength": 160,
+                    "pattern": "^[^\\r\\n\\u2028\\u2029]*$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "patch_auth_me",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/auth/password": {
+      "post": {
+        "summary": "验证当前密码并更新密码",
+        "description": "当前会话继续有效，其他会话立即失效，包括保持登录的浏览器会话。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "changed": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "changed"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "currentPassword",
+                  "newPassword"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_auth_password",
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
@@ -56651,7 +56970,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold."
   },
   "x-compatibility": {
-    "contractVersion": "1.11.0",
+    "contractVersion": "1.14.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

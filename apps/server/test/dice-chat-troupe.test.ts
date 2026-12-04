@@ -13,7 +13,11 @@ type Account = { token: string; user: { id: string; displayName: string } };
 
 async function serve(t: test.TestContext) {
   const dbName = "triangle_troupe_" + randomUUID().replaceAll("-", "");
-  const { app, db } = await buildApp({
+  const {
+    app,
+    db,
+    io: realtime,
+  } = await buildApp({
     mongoUri,
     dbName,
     logger: false,
@@ -97,7 +101,7 @@ async function serve(t: test.TestContext) {
     return { socket, messages, join };
   };
 
-  return { app, db, req, data, account, connect };
+  return { app, db, realtime, req, data, account, connect };
 }
 
 test("dice-chat advertises custom troupe capability and returns { data: null } for fresh table template", async (t) => {
@@ -1009,12 +1013,12 @@ test("dynamic dice count and sides in /st, pure constant rolls, settings version
   const gm = await account("DynGM", "gm");
   const alice = await account("DynAlice", "player");
 
-  // 1. SDK version bumped to 0.2.4 on server and dice-chat manifest
+  // 1. A newer server SDK still accepts the dice-chat manifest written for 0.2.4.
   const modList = data(await req("GET", "/modules", gm.token)) as {
     sdk: string;
     modules: Array<{ id: string; sdk: string }>;
   };
-  assert.equal(modList.sdk, "0.2.4");
+  assert.equal(modList.sdk, "0.2.5");
   assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.2.4");
 
   const table = data(
@@ -1750,4 +1754,111 @@ test("a lost system message write acknowledgement recovers one realtime /st anno
     sheets.find((sheet: { ownerId: string }) => sheet.ownerId === gm.user.id).values.hp,
     50 + rolls[0].total,
   );
+});
+
+test("system message retries a failed dispatch and a lost clear acknowledgement without losing the notice", async (t) => {
+  const { req, data, account, db, realtime, connect } = await serve(t);
+  const gm = await account("RetryGM", "gm");
+  const player = await account("RetryListener");
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Dispatch retry" }),
+    201,
+  );
+  data(await req("POST", `/tables/${table.id}/join`, player.token, {}));
+  const reader = await connect(player);
+  assert.equal((await reader.join(table.id)).ok, true);
+
+  const messages = db.collection("tableMessages");
+  const prototype = Object.getPrototypeOf(messages) as Pick<
+    typeof messages,
+    "findOne" | "updateOne"
+  >;
+  const findOne = prototype.findOne;
+  const updateOne = prototype.updateOne;
+  const adapter = realtime.sockets.adapter;
+  const fetchSockets = adapter.fetchSockets;
+  const messageFilter = { tableId: table.id, kind: "system", text: /默认骰面设为 D83/ };
+  let failedDispatch = false;
+  let pendingAtFailure = false;
+  let lostClear = false;
+  let replaySawCompleted = false;
+  const failDispatch = t.mock.method(
+    adapter,
+    "fetchSockets",
+    async (opts: Parameters<typeof fetchSockets>[0]) => {
+      if (opts.rooms.has(`table:${table.id}`) && !failedDispatch) {
+        failedDispatch = true;
+        pendingAtFailure = (await messages.findOne(messageFilter))?._systemPushPending === true;
+        throw new Error("Simulated unavailable table channel at dispatch");
+      }
+      return fetchSockets.call(adapter, opts);
+    },
+  );
+  const loseClear = t.mock.method(
+    prototype,
+    "updateOne",
+    async function (
+      this: typeof messages,
+      filter: Parameters<typeof updateOne>[0],
+      update: Parameters<typeof updateOne>[1],
+      ...args: [Parameters<typeof updateOne>[2]?]
+    ) {
+      const result = await updateOne.call(this, filter, update, ...args);
+      if (
+        this.collectionName === "tableMessages" &&
+        filter._systemPushPending === true &&
+        !lostClear
+      ) {
+        lostClear = true;
+        throw new Error("Simulated lost acknowledgement after clearing the pending marker");
+      }
+      return result;
+    },
+  );
+  const observeReplay = t.mock.method(
+    prototype,
+    "findOne",
+    async function (this: typeof messages, filter: Record<string, unknown>, ...args: unknown[]) {
+      const result = await Reflect.apply(findOne, this, [filter, ...args]);
+      if (
+        this.collectionName === "tableMessages" &&
+        filter._systemPushPending === true &&
+        lostClear &&
+        !result
+      )
+        replaySawCompleted = true;
+      return result;
+    },
+  );
+
+  try {
+    const path = `/dice-chat/tables/${table.id}`;
+    const changed = data(await req("POST", `${path}/command`, gm.token, { command: "/set 83" }));
+    assert.equal(changed.defaultDie, 83);
+    assert.equal(failedDispatch, true);
+    assert.equal(pendingAtFailure, true);
+    const notices = () =>
+      reader.messages.filter((message) => messageFilter.text.test(message.text ?? ""));
+    for (let i = 0; i < 85 && (!replaySawCompleted || !notices().length); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(lostClear, true);
+    assert.equal(replaySawCompleted, true);
+    assert.equal(await messages.countDocuments(messageFilter), 1);
+    const stored = await messages.findOne(messageFilter);
+    assert.ok(stored);
+    assert.equal(stored._systemPushPending, undefined);
+    assert.deepEqual(
+      notices().map((message) => message.id),
+      [stored._id],
+    );
+    assert.equal(
+      data(await req("GET", `${path}/settings`, gm.token)).version,
+      changed.defaultDieVersion,
+    );
+  } finally {
+    observeReplay.mock.restore();
+    loseClear.mock.restore();
+    failDispatch.mock.restore();
+  }
 });

@@ -38,7 +38,7 @@ export type TableMessageDoc = {
   createdAt: Date;
   /** The post that admitted it (see `AdmittedMessage.attempt`). Never returned. */
   attempt?: string;
-  /** A replayable system message still needs its first realtime push. */
+  /** A replayable system message whose dispatch has not been marked complete. */
   _systemPushPending?: true;
 };
 
@@ -125,6 +125,7 @@ export async function createTableChat(
       audience: TableAudience,
       event: string,
       payload: unknown,
+      onFailure?: "log" | "throw",
     ): Promise<void>;
     log(err: unknown, message: string): void;
   },
@@ -197,6 +198,25 @@ export async function createTableChat(
     if (!secrets) await send({ users: [roll.actorId] });
   }
 
+  const systemDispatches = new Map<string, Promise<void>>();
+
+  function dispatchPendingSystemMessage(stored: TableMessageDoc, view: TableMessageView) {
+    const underway = systemDispatches.get(stored._id);
+    if (underway) return underway;
+
+    const filter = { _id: stored._id, _systemPushPending: true as const };
+    const dispatch = (async () => {
+      // Old rows and completed retries have no marker. Check within the per-process single flight.
+      if (!(await messages.findOne(filter, { projection: { _id: 1 } }))) return;
+      await deps.push(stored.module, stored.tableId, "table", "table:message", view, "throw");
+      // Clear only once dispatch succeeds. If clearing fails before writing, a replay can resend
+      // this same ID; the history entry stays unique and clients merge it by ID.
+      await messages.updateOne(filter, { $unset: { _systemPushPending: "" } });
+    })().finally(() => systemDispatches.delete(stored._id));
+    systemDispatches.set(stored._id, dispatch);
+    return dispatch;
+  }
+
   async function insertSystemMessage(doc: TableMessageDoc, replayable: boolean) {
     let stored = doc;
     try {
@@ -215,17 +235,11 @@ export async function createTableChat(
       stored = existing;
     }
     const view = messageView(stored, new Map());
-    if (replayable) {
-      // Only one concurrent attempt can claim the push. Older rows have no pending marker.
-      const claim = await messages.updateOne(
-        { _id: stored._id, _systemPushPending: true },
-        { $unset: { _systemPushPending: "" } },
+    if (replayable) await dispatchPendingSystemMessage(stored, view);
+    else
+      void announce(stored.module, stored.tableId, view).catch((err) =>
+        deps.log(err, "Could not push a table message"),
       );
-      if (!claim.modifiedCount) return view;
-    }
-    void announce(stored.module, stored.tableId, view).catch((err) =>
-      deps.log(err, "Could not push a table message"),
-    );
     return view;
   }
 

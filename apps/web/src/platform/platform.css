@@ -286,6 +286,28 @@
   align-items: center;
   gap: 10px;
   padding: 4px 6px;
+  border-radius: var(--p-radius-s);
+}
+
+.platform-user-box:hover,
+.platform-user-box.active {
+  background: var(--p-surface-alt);
+}
+
+.platform-user-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.platform-user-details b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.platform-profile-arrow {
+  flex-shrink: 0;
+  color: var(--p-subtle);
 }
 
 .platform-avatar {
@@ -308,7 +330,10 @@
   line-height: 1.25;
 }
 
+.platform-user-box .sidebar-account-id,
+.platform-user-box .sidebar-signature,
 .platform-user-box small {
+  display: block;
   color: var(--p-subtle);
   font-size: 12px;
 }

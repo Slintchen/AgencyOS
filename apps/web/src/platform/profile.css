@@ -1,0 +1,59 @@
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  align-items: start;
+  max-width: 960px;
+}
+
+.profile-card {
+  min-width: 0;
+}
+
+.profile-card form,
+.profile-card fieldset {
+  display: grid;
+  gap: 12px;
+}
+
+.profile-card fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.profile-account {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0 0 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--p-line);
+  font-size: 13px;
+}
+
+.profile-account dt,
+.profile-hint,
+.profile-limit {
+  color: var(--p-muted);
+}
+
+.profile-account dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-card .p-alert,
+.profile-hint {
+  margin: 0;
+}
+
+.profile-hint,
+.profile-limit {
+  font-size: 13px;
+}
+
+.profile-limit {
+  align-self: end;
+}

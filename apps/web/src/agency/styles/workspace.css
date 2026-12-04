@@ -115,6 +115,13 @@
   color: #fff;
   font: 700 16px/1 var(--display);
 }
+.employee-badge > div {
+  min-width: 0;
+}
+.employee-badge .sidebar-account-id,
+.employee-badge .sidebar-signature {
+  color: var(--muted);
+}
 .employee-badge b {
   display: block;
   max-width: 130px;
@@ -139,6 +146,9 @@
   font-weight: 500;
   color: var(--ink);
   text-decoration: none;
+}
+.sidebar-bottom > .employee-badge {
+  padding-bottom: 12px;
 }
 .sidebar-bottom > button:hover,
 .sidebar-bottom > a:hover {

@@ -19,9 +19,11 @@ import type { GenericTable } from "../platform/generic-tables.js";
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
+import type { ModuleCardAppearance } from "./module-card.js";
 import type { Schema } from "./schema.js";
 import type { ModuleSheet, SheetDeclaration } from "./sheets.js";
 
+export type { ModuleCardAppearance } from "./module-card.js";
 export { sdkVersion } from "./version.js";
 
 declare module "fastify" {
@@ -351,6 +353,8 @@ export interface ModuleManifest<Instance = unknown> {
   name: string;
   /** The module's own version. */
   version: string;
+  /** Optional material, images and accent color for the full module card. */
+  card?: ModuleCardAppearance;
   /**
    * The SDK version the module was written against. The server runs it on the same major
    * version, never on an older SDK; before 1.0 only on the same minor version.
