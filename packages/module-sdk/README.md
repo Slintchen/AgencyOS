@@ -56,5 +56,18 @@ sheet's tables.
 
 从 SDK `0.3.0` 起，角色卡归规则模块所有。清单里照旧用 `sheets` 声明；平台照旧通过 `/api/v1/sheets` 和 `/tables/{id}/sheets` 提供它们，并把每个请求连同读者与卡所在各桌的关系交给模块。默认由 SDK 的实现保存在模块的集合 `{id}Sheets`（桌结束时留下的副本在 `{id}SheetSnapshots`，两个名字都为它保留），`ctx.sheets.get`／`update` 照旧可用；0.3.0 之前平台保存的卡在模块启动时搬过去（见 [docs/sheet-migration.zh-CN.md](../../docs/sheet-migration.zh-CN.md)）。要换成自己的实现，在 `register` 里把 `SheetProvider` 交给 `ctx.sheets.use`，通常是替换了部分方法的默认实现（`{ ...ctx.sheets.provider, read }`），并遵守平台的规则。种类上的 `hostSeat: true` 允许主持人把自己的这种卡作为 NPC 放到自己主持的桌上，动作的 `call.seat` 说明卡是玩家的（`player`）还是 NPC（`npc`）。为 SDK 0.2.x 写的模块会被拒绝（`MODULE_SDK_UNSUPPORTED`）：1.0 之前次版本号必须一致。多数模块只需把清单改成 `sdk: "0.3.0"`；直接读写平台 `sheets` 集合的模块要改用 `ctx.sheets`。
 
+## Tables, grants and dice stats (SDK 0.3.0)
+
+- The context hands a module no platform collection: `ctx.tables.collection` (the table registry)
+  and `ctx.grants.collection` (host grants) are gone, and `ctx.tables` carries only the service's
+  methods. Keep your data in `ctx.storage`.
+- A module on the generic flow lists a user's tables with `ctx.tables.involving(user, {limit?})`
+  and looks tables up with `ctx.tables.find(user, ids)`. Both return `{table, access}` for the
+  tables `GET /tables` serves, never a table that is gone.
+- `ctx.dice.registerModule().actorStats(actorId)` returns `{totalRolls, lastRollAt}` only. The
+  platform does not judge rolls; count successes or criticals from outcomes your module keeps.
+
+SDK `0.3.0` 起上下文不再交出平台集合：去掉了 `ctx.tables.collection`（桌登记表）和 `ctx.grants.collection`（主持授权），`ctx.tables` 只剩服务的方法，模块数据放在 `ctx.storage`。使用通用桌流程的模块用 `ctx.tables.involving(user, {limit?})` 列出某人的桌，用 `ctx.tables.find(user, ids)` 按 id 查桌，两者只返回 `GET /tables` 提供的、仍然存在的桌（`{table, access}`）。`actorStats(actorId)` 只返回 `{totalRolls, lastRollAt}`：平台不判定掷骰，成功与大成功由模块按自己保存的检定结果统计。
+
 The forwarding files are under the [MIT License](LICENSE). What they forward to, the server's SDK
 folder, is still part of the server and under its licence until phase 5 publishes it separately.
