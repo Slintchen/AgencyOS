@@ -135,6 +135,31 @@ function breakOnce(
   return { restore, taken: () => taken };
 }
 
+/** Holds the first call of `method` on `collection` matching `match` until `open`. */
+function holdOnce(
+  t: test.TestContext,
+  collection: string,
+  method: "updateOne",
+  match: (args: any[]) => boolean,
+) {
+  const proto = Collection.prototype as any;
+  const original = proto[method];
+  const gate = hold();
+  let taken = false;
+  proto[method] = async function (this: Collection, ...args: any[]) {
+    if (!taken && this.collectionName === collection && match(args)) {
+      taken = true;
+      gate.enter();
+      await gate.released;
+    }
+    return original.apply(this, args);
+  };
+  t.after(() => {
+    proto[method] = original;
+  });
+  return gate;
+}
+
 const waitUntil = async (ok: () => boolean | Promise<boolean>, what: string) => {
   const until = Date.now() + 5000;
   while (!(await ok())) {
@@ -543,6 +568,30 @@ test(
       mine.map((x: any) => x.id).sort(),
       [npc.id, replayable.id, rolledBack._id].sort(),
     );
+
+    // Two servers starting at once: a copy never replaces one the other server made (and that
+    // changed since) between the check and the write.
+    const store = createSheetStore({
+      module: migModule(),
+      template: sheetsOf(migModule())!,
+      storage: moduleStorage(db, migModule()),
+      platform: stub,
+      instance: unused,
+    });
+    const raced = { ...legacy[3], _id: randomUUID(), module: "mig", ownerId: randomUUID() };
+    const gate = holdOnce(
+      t,
+      "migSheets",
+      "updateOne",
+      (args) => args[0]?._id === raced._id && !!args[2]?.upsert,
+    );
+    const adopting = store.adopt([raced]);
+    await gate.reached;
+    await db.collection<any>("migSheets").insertOne({ ...raced, version: 9, name: "另一台改过" });
+    gate.open();
+    assert.deepEqual(await adopting, { copied: 0, present: 1, moved: 0 });
+    const winner = (await db.collection<any>("migSheets").findOne({ _id: raced._id }))!;
+    assert.deepEqual([winner.version, winner.name], [9, "另一台改过"]);
   },
 );
 
@@ -649,7 +698,10 @@ test(
   { timeout: 120000 },
   async (t) => {
     const control: Control = { calls: [] };
-    const s = await serve(t, { installed: [keepModule(control)] });
+    let moduleSheets: ModuleSheets | undefined;
+    const s = await serve(t, {
+      installed: [keepModule(control, "keep", { register: (sheets) => (moduleSheets = sheets) })],
+    });
     const { req, data, fails } = s;
     const gm = await s.account("放 NPC 的主持人", "gm");
     const player = await s.account("同桌玩家");
@@ -840,6 +892,17 @@ test(
     data(
       await req("PATCH", "/sheets/" + npc.id, holder.token, { values: { secret: "接手后改的" } }),
     );
+    // The platform admits work on an NPC as its owner only for the owner hosting it, whatever a
+    // module's own implementation asks for; as a host, for every host.
+    const work = (role: "owner" | "host") =>
+      moduleSheets!.platform.withWork(
+        table.id,
+        { actorId: holder.user.id, sheetId: npc.id, role, seat: "npc" },
+        false,
+        async () => "admitted",
+      );
+    assert.equal(await work("owner"), undefined);
+    assert.equal(await work("host"), "admitted");
     // The new host may take it off; the sheet stays its owner's.
     assert.deepEqual(data(await req("DELETE", `${tp}/sheets/${npc.id}`, holder.token)).npcs, []);
     // Its owner reads its host-only fields again only where they host it; the change is kept.
@@ -849,6 +912,37 @@ test(
       "接手后改的",
     );
     fails(await req("GET", "/sheets/" + npc.id, holder.token), 404, "SHEET_NOT_FOUND");
+
+    // The table may change between the decision and the work's admission there: work admitted
+    // only while the NPC is still seated and its runner still hosts the table.
+    const race = data(
+      await req("POST", "/tables", gm.token, { module: "keep", title: "抢先的桌" }),
+      201,
+    );
+    const rp = "/tables/" + race.id;
+    const admission = (args: any[]) => args[0]?._id === race.id && !!args[1]?.$push?._actions;
+    data(await req("POST", rp + "/sheets", gm.token, { sheetId: npc.id }));
+    let gate = holdOnce(t, "genericTables", "updateOne", admission);
+    const hostLate = run(gm, "gm", race.id);
+    await gate.reached;
+    data(await req("DELETE", `${rp}/sheets/${npc.id}`, gm.token));
+    gate.open();
+    fails(await hostLate, 409, "SHEET_NOT_AT_TABLE");
+    data(await req("POST", rp + "/sheets", gm.token, { sheetId: npc.id }));
+    gate = holdOnce(t, "genericTables", "updateOne", admission);
+    const ownerLate = run(gm, "mine", race.id);
+    await gate.reached;
+    data(
+      await req("POST", "/grants", gm.token, {
+        userId: holder.user.id,
+        module: "keep",
+        tableId: race.id,
+      }),
+      201,
+    );
+    gate.open();
+    fails(await ownerLate, 403, "SHEET_ACTION_FORBIDDEN");
+    assert.ok(!control.calls.some((c) => c.table.id === race.id), "no action ran there");
 
     // Once a table ended nothing is seated or taken off.
     data(await req("POST", sp + "/end", gm.token));
