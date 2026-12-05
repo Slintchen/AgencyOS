@@ -67,6 +67,8 @@ export type SheetKind = {
   label: SheetLabels;
   hint: SheetLabels | null;
   seat: "required" | "optional" | "none";
+  /** Hosts may seat their own sheets of this kind as NPCs (contract 1.15.0; absent before). */
+  hostSeat?: boolean;
   limit: number;
   groups: SheetGroup[];
   actions: SheetAction[];
@@ -151,6 +153,8 @@ export type GenericTable = {
   private: boolean;
   hosts: { id: string; displayName: string }[];
   players: { id: string; displayName: string; sheetId: string | null }[];
+  /** Sheets hosts seated as NPCs, in the order seated (contract 1.15.0; absent before). */
+  npcs?: { sheetId: string; owner: { id: string; displayName: string } }[];
   createdBy: string;
   createdAt: string;
   startedAt: string | null;
@@ -219,6 +223,8 @@ export type SheetTableRef = {
   id: string;
   title: string;
   status: "recruiting" | "active";
+  /** Brought by a player, or seated by a host as an NPC (contract 1.15.0; absent before). */
+  seat?: "player" | "npc";
   actions: string[];
 };
 
@@ -239,6 +245,11 @@ export type Sheet = {
   values: Record<string, unknown>;
   editable: string[];
   tables: SheetTableRef[];
+  /**
+   * Set on a read-only copy a table kept of the sheet when it ended (GET /tables/{id}/sheets of
+   * an ended table, its hosts only); null or absent for the live sheet (contract 1.15.0).
+   */
+  snapshot?: { tableId: string; takenAt: string } | null;
 };
 
 export type SheetActionResult = {

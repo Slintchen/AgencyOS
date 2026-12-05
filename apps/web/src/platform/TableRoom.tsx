@@ -51,12 +51,16 @@ import { useReportGenericModule } from "./GenericModuleShell";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableRealtime } from "./realtime";
 import { SheetRenderer } from "./sheets/SheetRenderer";
+import { TableNpcSeats } from "./sheets/TableNpcSeats";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
 import { isCustomTroupeModule } from "./troupe/types";
 import {
+  endedTableSheetsNotice,
+  formatSnapshotNotice,
   mergeAuthoritativeSheetRead,
   mergeSheetSaveResponse,
+  seatAtTable,
   type SheetAuthorityState,
   type SheetRefreshOutcome,
 } from "./sheets/helpers";
@@ -99,6 +103,7 @@ export function TableRoom() {
   const epochsRef = useRef({ table: 0, req: 0, history: 0, sheetsReq: 0 });
   const sheetAuthoritiesRef = useRef<Map<string, SheetAuthorityState>>(new Map());
   const prevAccessRef = useRef<GenericTable["access"] | null>(null);
+  const prevStatusRef = useRef<GenericTable["status"] | null>(null);
   const userIdRef = useRef<string | undefined>(user?.id);
   userIdRef.current = user?.id;
 
@@ -178,6 +183,8 @@ export function TableRoom() {
   const applyTableState = useCallback((next: GenericTable): { narrowed: boolean } => {
     const narrowed = didTableAccessNarrow(prevAccessRef.current, next.access);
     prevAccessRef.current = next.access;
+    const endedNow = next.status === "ended" && prevStatusRef.current !== "ended";
+    prevStatusRef.current = next.status;
     setTable(next);
     setError("");
     if (!next.access.viewer) {
@@ -203,7 +210,9 @@ export function TableRoom() {
       setSelectedSheetId("");
       return { narrowed: true };
     }
-    if (next.status === "ended") {
+    if (endedNow) {
+      // The live sheets left the table; what it kept of them at the end (for its hosts) is
+      // loaded next and stays as it is.
       sheetAuthoritiesRef.current.clear();
       setTableSheets([]);
     }
@@ -396,7 +405,7 @@ export function TableRoom() {
       const [, , sheetsRes] = await Promise.all([
         loadLatestMessages({ replace, targetId, tEpoch, hEpoch }),
         loadRolls({ replace, targetId, tEpoch, hEpoch }),
-        res.table.status !== "ended"
+        res.table.status !== "ended" || res.table.access.host
           ? loadSeatedSheets({ targetId, tEpoch, hEpoch })
           : Promise.resolve(null),
       ]);
@@ -550,11 +559,11 @@ export function TableRoom() {
           await Promise.all([
             loadLatestMessages({ replace: true, targetId, tEpoch, hEpoch }),
             loadRolls({ replace: true, targetId, tEpoch, hEpoch }),
-            res.table.status !== "ended"
+            res.table.status !== "ended" || res.table.access.host
               ? loadSeatedSheets({ targetId, tEpoch, hEpoch })
               : Promise.resolve(),
           ]);
-        } else if (res.table.status !== "ended") {
+        } else if (res.table.status !== "ended" || res.table.access.host) {
           void loadSeatedSheets({ targetId, tEpoch, hEpoch });
         }
       })();
@@ -1416,12 +1425,25 @@ export function TableRoom() {
                     gap: 12,
                   }}
                 >
-                  {table.status === "ended" ? (
-                    <div className="p-empty">本桌已结束，不再关联桌上角色卡。</div>
+                  {table.status !== "ended" && (
+                    <TableNpcSeats
+                      table={table}
+                      template={module.sheets}
+                      sheetNames={new Map(tableSheets.map((s) => [s.id, s.name]))}
+                      onChanged={() => void refreshAll()}
+                    />
+                  )}
+                  {table.status === "ended" && !tableSheets.length ? (
+                    <div className="p-empty">{endedTableSheetsNotice(table)}</div>
                   ) : !tableSheets.length ? (
                     <div className="p-empty">当前没有入座的角色卡。</div>
                   ) : (
                     <>
+                      {table.status === "ended" && (
+                        <div className="p-alert info">
+                          本桌已结束：以下是结束时桌上每张角色卡留下的只读副本，只有结束时的主持人能看到。
+                        </div>
+                      )}
                       <div className="p-actions">
                         {tableSheets.map((s) => {
                           const active =
@@ -1435,7 +1457,8 @@ export function TableRoom() {
                               className={`p-btn small ${active ? "primary" : ""}`}
                               onClick={() => setSelectedSheetId(s.id)}
                             >
-                              {s.name}（{s.owner.displayName}）
+                              {s.name}（{s.owner.displayName}
+                              {seatAtTable(table, s.id) === "npc" ? " · NPC" : ""}）
                             </button>
                           );
                         })}
@@ -1448,114 +1471,123 @@ export function TableRoom() {
                         const boundTableEpoch = epochsRef.current.table;
                         const boundHistoryEpoch = epochsRef.current.history;
                         return (
-                          <SheetRenderer
-                            key={activeSheet.id}
-                            sheet={activeSheet}
-                            template={module.sheets}
-                            fixedTableId={boundTableId}
-                            getAuthoritySeq={() =>
-                              sheetAuthoritiesRef.current.get(activeSheet.id)?.authoritySeq ?? 0
-                            }
-                            onRefreshSheet={async (): Promise<SheetRefreshOutcome> => {
-                              if (
-                                !isCurrentHistory(
-                                  boundGen,
-                                  boundTableId,
-                                  boundTableEpoch,
-                                  boundHistoryEpoch,
-                                )
-                              ) {
-                                return { status: "revoked" };
+                          <>
+                            {formatSnapshotNotice(activeSheet, (iso) => dateTime(iso)) && (
+                              <div className="p-alert info">
+                                {formatSnapshotNotice(activeSheet, (iso) => dateTime(iso))}
+                              </div>
+                            )}
+                            <SheetRenderer
+                              key={activeSheet.id}
+                              sheet={activeSheet}
+                              template={module.sheets}
+                              fixedTableId={boundTableId}
+                              getAuthoritySeq={() =>
+                                sheetAuthoritiesRef.current.get(activeSheet.id)?.authoritySeq ?? 0
                               }
-                              const res = await loadSeatedSheets({
-                                targetId: boundTableId,
-                                gen: boundGen,
-                                tEpoch: boundTableEpoch,
-                                hEpoch: boundHistoryEpoch,
-                              });
-                              if (res.status !== "ok") return res;
-                              const found = res.sheets.find((s) => s.id === activeSheet.id);
-                              return found ? { status: "ok", sheet: found } : { status: "revoked" };
-                            }}
-                            onSheetUpdated={(next, meta) => {
-                              if (
-                                !isCurrentHistory(
-                                  boundGen,
-                                  boundTableId,
-                                  boundTableEpoch,
-                                  boundHistoryEpoch,
+                              onRefreshSheet={async (): Promise<SheetRefreshOutcome> => {
+                                if (
+                                  !isCurrentHistory(
+                                    boundGen,
+                                    boundTableId,
+                                    boundTableEpoch,
+                                    boundHistoryEpoch,
+                                  )
+                                ) {
+                                  return { status: "revoked" };
+                                }
+                                const res = await loadSeatedSheets({
+                                  targetId: boundTableId,
+                                  gen: boundGen,
+                                  tEpoch: boundTableEpoch,
+                                  hEpoch: boundHistoryEpoch,
+                                });
+                                if (res.status !== "ok") return res;
+                                const found = res.sheets.find((s) => s.id === activeSheet.id);
+                                return found
+                                  ? { status: "ok", sheet: found }
+                                  : { status: "revoked" };
+                              }}
+                              onSheetUpdated={(next, meta) => {
+                                if (
+                                  !isCurrentHistory(
+                                    boundGen,
+                                    boundTableId,
+                                    boundTableEpoch,
+                                    boundHistoryEpoch,
+                                  )
+                                ) {
+                                  return null;
+                                }
+                                const prevAuth = sheetAuthoritiesRef.current.get(next.id);
+                                if (!prevAuth) return null;
+                                const startSeq =
+                                  meta?.source === "save" && meta.startAuthoritySeq !== undefined
+                                    ? meta.startAuthoritySeq
+                                    : -1;
+                                const merged = mergeSheetSaveResponse(prevAuth, next, startSeq);
+                                sheetAuthoritiesRef.current.set(next.id, merged.state);
+                                setTableSheets((prev) =>
+                                  prev.map((s) => (s.id === next.id ? merged.sheet : s)),
+                                );
+                                return { sheet: merged.sheet, needsRefetch: merged.needsRefetch };
+                              }}
+                              onActionResult={(result: SheetActionResult) => {
+                                if (
+                                  !isCurrentHistory(
+                                    boundGen,
+                                    boundTableId,
+                                    boundTableEpoch,
+                                    boundHistoryEpoch,
+                                  )
                                 )
-                              ) {
-                                return null;
-                              }
-                              const prevAuth = sheetAuthoritiesRef.current.get(next.id);
-                              if (!prevAuth) return null;
-                              const startSeq =
-                                meta?.source === "save" && meta.startAuthoritySeq !== undefined
-                                  ? meta.startAuthoritySeq
-                                  : -1;
-                              const merged = mergeSheetSaveResponse(prevAuth, next, startSeq);
-                              sheetAuthoritiesRef.current.set(next.id, merged.state);
-                              setTableSheets((prev) =>
-                                prev.map((s) => (s.id === next.id ? merged.sheet : s)),
-                              );
-                              return { sheet: merged.sheet, needsRefetch: merged.needsRefetch };
-                            }}
-                            onActionResult={(result: SheetActionResult) => {
-                              if (
-                                !isCurrentHistory(
-                                  boundGen,
-                                  boundTableId,
-                                  boundTableEpoch,
-                                  boundHistoryEpoch,
-                                )
-                              )
-                                return;
-                              const rollMsgs = result.rolls.map((r) =>
-                                rollAsTableMessage(
-                                  boundTableId,
-                                  r,
-                                  nameById.get(r.actorId) ?? null,
-                                ),
-                              );
-                              setMessages((prev) =>
-                                mergeTableMessages(prev, [...rollMsgs, ...result.messages]),
-                              );
-                              if (result.rolls.length) {
-                                setRolls((prev) => mergeDiceRollsNewestFirst(prev, result.rolls));
-                              }
-                            }}
-                            onUncertainAction={() => {
-                              if (
-                                !isCurrentHistory(
-                                  boundGen,
-                                  boundTableId,
-                                  boundTableEpoch,
-                                  boundHistoryEpoch,
-                                )
-                              ) {
-                                return;
-                              }
-                              void loadLatestMessages({
-                                targetId: boundTableId,
-                                gen: boundGen,
-                                tEpoch: boundTableEpoch,
-                                hEpoch: boundHistoryEpoch,
-                              });
-                              void loadRolls({
-                                targetId: boundTableId,
-                                gen: boundGen,
-                                tEpoch: boundTableEpoch,
-                                hEpoch: boundHistoryEpoch,
-                              });
-                              void loadSeatedSheets({
-                                targetId: boundTableId,
-                                gen: boundGen,
-                                tEpoch: boundTableEpoch,
-                                hEpoch: boundHistoryEpoch,
-                              });
-                            }}
-                          />
+                                  return;
+                                const rollMsgs = result.rolls.map((r) =>
+                                  rollAsTableMessage(
+                                    boundTableId,
+                                    r,
+                                    nameById.get(r.actorId) ?? null,
+                                  ),
+                                );
+                                setMessages((prev) =>
+                                  mergeTableMessages(prev, [...rollMsgs, ...result.messages]),
+                                );
+                                if (result.rolls.length) {
+                                  setRolls((prev) => mergeDiceRollsNewestFirst(prev, result.rolls));
+                                }
+                              }}
+                              onUncertainAction={() => {
+                                if (
+                                  !isCurrentHistory(
+                                    boundGen,
+                                    boundTableId,
+                                    boundTableEpoch,
+                                    boundHistoryEpoch,
+                                  )
+                                ) {
+                                  return;
+                                }
+                                void loadLatestMessages({
+                                  targetId: boundTableId,
+                                  gen: boundGen,
+                                  tEpoch: boundTableEpoch,
+                                  hEpoch: boundHistoryEpoch,
+                                });
+                                void loadRolls({
+                                  targetId: boundTableId,
+                                  gen: boundGen,
+                                  tEpoch: boundTableEpoch,
+                                  hEpoch: boundHistoryEpoch,
+                                });
+                                void loadSeatedSheets({
+                                  targetId: boundTableId,
+                                  gen: boundGen,
+                                  tEpoch: boundTableEpoch,
+                                  hEpoch: boundHistoryEpoch,
+                                });
+                              }}
+                            />
+                          </>
                         );
                       })()}
                     </>

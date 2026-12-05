@@ -37,7 +37,13 @@ import {
   formatUncertainActionNotice,
   getInFlightSheetAction,
   getSheetActionNotice,
+  endedTableSheetsNotice,
+  formatSnapshotNotice,
+  hostSeatKinds,
   isSheetActionAvailable,
+  isSheetSnapshot,
+  npcSeatCandidates,
+  seatAtTable,
   mergeAuthoritativeSheetRead,
   mergeSheetSaveResponse,
   pickLabel,
@@ -56,6 +62,7 @@ import type {
   SheetAction,
   SheetField,
   SheetKind,
+  SheetTemplate,
   TableMessage,
 } from "../src/platform/types.ts";
 
@@ -955,4 +962,72 @@ test("session-scoped sheet action lock persists across remounts and isolates ses
   assert.match(uncertainSwitched.text, /Table A/);
   assert.match(uncertainSwitched.text, /未自动补读原桌卡面/);
   assert.doesNotMatch(uncertainSwitched.text, /已重新拉取卡面/);
+});
+
+test("NPC seats and kept sheets: hostSeat kinds, seatable own sheets, NPC marks and read-only copies", () => {
+  const kind = (id: string, hostSeat?: boolean): SheetKind => ({
+    id,
+    label: { "zh-CN": id },
+    hint: null,
+    seat: id === "pc" ? "optional" : "none",
+    ...(hostSeat === undefined ? {} : { hostSeat }),
+    limit: 10,
+    groups: [],
+    actions: [],
+  });
+  const template: SheetTemplate = {
+    format: 1,
+    language: "zh-CN",
+    kinds: [kind("pc", false), kind("npc", true), kind("old")],
+  };
+  // A server older than contract 1.15.0 sends no hostSeat: nothing to seat.
+  assert.deepEqual(
+    hostSeatKinds(template).map((k) => k.id),
+    ["npc"],
+  );
+  assert.deepEqual(hostSeatKinds({ ...template, kinds: [kind("old")] }), []);
+  assert.deepEqual(hostSeatKinds(null), []);
+  const sheet = (id: string, kindId: string, owner = true): Sheet => ({
+    id,
+    module: "m",
+    kind: kindId,
+    name: id,
+    owner: { id: owner ? "me" : "other", displayName: owner ? "我" : "别人" },
+    version: 0,
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt: "2026-12-01T00:00:00Z",
+    access: { owner, host: false, secrets: false },
+    values: {},
+    editable: [],
+    tables: [],
+  });
+  const own = [sheet("a", "npc"), sheet("b", "npc"), sheet("c", "pc"), sheet("d", "npc", false)];
+  const table = { npcs: [{ sheetId: "b", owner: { id: "me", displayName: "我" } }] };
+  assert.deepEqual(
+    npcSeatCandidates(own, template, table).map((s) => s.id),
+    ["a"],
+  );
+  assert.deepEqual(
+    npcSeatCandidates(own, template, {}).map((s) => s.id),
+    ["a", "b"],
+  );
+  assert.equal(seatAtTable(table, "b"), "npc");
+  assert.equal(seatAtTable(table, "a"), "player");
+  assert.equal(seatAtTable({}, "b"), "player");
+  // A kept copy is read-only and says when it was kept; a live sheet is not one.
+  assert.equal(isSheetSnapshot(sheet("a", "npc")), false);
+  assert.equal(isSheetSnapshot({ snapshot: null }), false);
+  const kept = { snapshot: { tableId: "t", takenAt: "2026-12-02T10:00:00Z" } };
+  assert.equal(isSheetSnapshot(kept), true);
+  assert.equal(formatSnapshotNotice({ snapshot: null }), null);
+  assert.match(
+    formatSnapshotNotice(kept, () => "结束那天")!,
+    /结束那天.*只读/,
+  );
+  const access = { host: true, member: false, played: false, secrets: true, viewer: true };
+  assert.match(endedTableSheetsNotice({ access }), /开始保留/);
+  assert.match(
+    endedTableSheetsNotice({ access: { ...access, host: false } }),
+    /只留给结束时的主持人/,
+  );
 });

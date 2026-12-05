@@ -17,6 +17,7 @@ import {
   getInFlightSheetAction,
   getSheetActionNotice,
   isSheetActionAvailable,
+  isSheetSnapshot,
   kindFields,
   pickLabel,
   reconcileIncomingSheet,
@@ -852,7 +853,7 @@ export function SheetRenderer({
         <section className="p-card" style={{ marginBottom: 16 }}>
           <div className="p-card-head">
             <div style={{ flex: 1, minWidth: 220 }}>
-              {baseSheet.access.owner ? (
+              {baseSheet.access.owner && !isSheetSnapshot(baseSheet) ? (
                 <div className="p-field" style={{ marginBottom: 0 }}>
                   <label htmlFor={`sheet-name-${baseSheet.id}`}>角色卡名称</label>
                   <input
@@ -882,6 +883,7 @@ export function SheetRenderer({
               <span className="p-badge">v{baseSheet.version}</span>
               <span className="p-chip">卡主：{baseSheet.owner.displayName}</span>
               {baseSheet.access.owner && <span className="p-badge ok">本人</span>}
+              {isSheetSnapshot(baseSheet) && <span className="p-badge">结束时留下 · 只读</span>}
               {baseSheet.access.host && <span className="p-badge accent">本桌主持</span>}
               {baseSheet.access.secrets && !baseSheet.access.host && !baseSheet.access.owner && (
                 <span className="p-badge">旁观（可见秘密）</span>
@@ -935,30 +937,31 @@ export function SheetRenderer({
             </div>
           )}
 
-          {(baseSheet.access.owner || baseSheet.editable.length > 0) && (
-            <div className="p-actions" style={{ justifyContent: "flex-end" }}>
-              {patchInfo.dirty && (
+          {!isSheetSnapshot(baseSheet) &&
+            (baseSheet.access.owner || baseSheet.editable.length > 0) && (
+              <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+                {patchInfo.dirty && (
+                  <button
+                    type="button"
+                    className="p-btn small"
+                    disabled={fieldsLocked}
+                    onClick={handleDiscard}
+                  >
+                    <RotateCcw size={14} />
+                    放弃草稿
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="p-btn small"
-                  disabled={fieldsLocked}
-                  onClick={handleDiscard}
+                  className="p-btn primary small"
+                  disabled={fieldsLocked || !patchInfo.dirty}
+                  onClick={() => void submitSave()}
                 >
-                  <RotateCcw size={14} />
-                  放弃草稿
+                  <Save size={14} />
+                  {saving ? "保存中…" : "保存修改"}
                 </button>
-              )}
-              <button
-                type="button"
-                className="p-btn primary small"
-                disabled={fieldsLocked || !patchInfo.dirty}
-                onClick={() => void submitSave()}
-              >
-                <Save size={14} />
-                {saving ? "保存中…" : "保存修改"}
-              </button>
-            </div>
-          )}
+              </div>
+            )}
         </section>
 
         {statusMsg && (
