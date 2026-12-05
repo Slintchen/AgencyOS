@@ -462,10 +462,15 @@ test(
     assert.equal(halted.modules.find((m: any) => m.id === "mig").state, "failed");
     assert.equal(await db.collection("migSheets").countDocuments(), 1);
     const copiedFirst = (await db.collection<any>("migSheets").findOne({}))!._id;
+    // Its sheets are unavailable, copied or not yet; a sheet of no installed module is none.
+    for (const id of made.map((d) => d._id)) {
+      assert.ok(id === copiedFirst || !(await db.collection("migSheets").findOne({ _id: id })));
+      second.fails(await second.req("GET", "/sheets/" + id, gm.token), 503, "SHEET_UNAVAILABLE");
+    }
     second.fails(
-      await second.req("GET", "/sheets/" + copiedFirst, gm.token),
-      503,
-      "SHEET_UNAVAILABLE",
+      await second.req("GET", "/sheets/" + legacy[3]._id, gm.token),
+      404,
+      "SHEET_NOT_FOUND",
     );
     await second.close();
 

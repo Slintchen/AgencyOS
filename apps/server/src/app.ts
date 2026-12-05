@@ -51,7 +51,7 @@ import {
   spectatorsOf,
 } from "./platform/modules.js";
 import { createTableChat, registerTableChatRoutes, type TableChat } from "./platform/table-chat.js";
-import { migrateLegacySheets } from "./platform/sheet-migration.js";
+import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
 import {
   createSheetRouter,
   registerSheetRoutes,
@@ -717,6 +717,12 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     ready: started.ready,
     template: sheetsOf,
     sheets: (module) => sheetEntries.get(module),
+    legacyModuleOf: async (id) =>
+      (
+        await db
+          .collection<{ _id: string; module: string }>(legacySheetCollection)
+          .findOne({ _id: id }, { projection: { module: 1 } })
+      )?.module ?? null,
     generic,
   });
   late.sheets = sheets;

@@ -77,6 +77,8 @@ export function createSheetRouter(deps: {
   template(module: AnyModule): SheetTemplate | null;
   /** The module's sheets, once its start began; undefined before, or when it declares none. */
   sheets(module: AnyModule): ModuleSheetsEntry | undefined;
+  /** The module of a sheet still in the platform's collection of before SDK 0.3.0, if any. */
+  legacyModuleOf(id: string): Promise<string | null>;
   generic: GenericTables;
 }) {
   const reader = (user: AuthUser, module: AnyModule): SheetReader => ({
@@ -95,8 +97,8 @@ export function createSheetRouter(deps: {
   }
   /**
    * The running module that has the sheet `id`. A sheet of a module that is installed but not
-   * running is 503 (its own store still knows it); any other id is 404, including sheets of
-   * modules no longer installed, which nothing can read.
+   * running is 503 (its own store knows it, or it is still to be copied there from `sheets`);
+   * any other id is 404, including sheets of modules no longer installed, which nothing reads.
    */
   async function locate(id: string) {
     const running = declaring().filter((m) => deps.ready(m) && deps.sheets(m));
@@ -106,6 +108,9 @@ export function createSheetRouter(deps: {
     for (const module of declaring())
       if (!deps.ready(module) && (await deps.sheets(module)?.store.provider.has(id)))
         throw unavailable();
+    const legacy = await deps.legacyModuleOf(id);
+    const owner = legacy === null ? undefined : deps.manifest(legacy);
+    if (owner && deps.template(owner) && !deps.ready(owner)) throw unavailable();
     throw notFound();
   }
 

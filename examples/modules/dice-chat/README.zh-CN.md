@@ -6,7 +6,7 @@
 
 它演示了：
 
-- 清单：id `dice-chat`、版本 `0.4.0`、编写时的 SDK 版本（`sdk: "0.2.6"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`、`tables.peerHosting: true`（平台 GM 与普通玩家平级，均可直接发起新桌并成为桌级 GM）；
+- 清单：id `dice-chat`、版本 `0.5.0`、编写时的 SDK 版本（`sdk: "0.3.0"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`、`tables.peerHosting: true`（平台 GM 与普通玩家平级，均可直接发起新桌并成为桌级 GM）；
 - 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）。在运行该模块的服务端，`GET /api/v1/openapi.json` 会公开全部 14 项操作、7 项写操作的 JSON 请求体结构和响应模型。仓库中的[内置 OpenAPI 快照](../../../contracts/openapi-v1.json)记录平台和内置模块的契约。
   - 总览工作台与已持有角色卡书架：`GET /api/v1/dice-chat/overview`（参团数、持卡数、带团数、自建样板数、掷骰战绩与活跃桌）、`GET /api/v1/dice-chat/my-sheets`（已持有角色卡书架视图，按权限提取立绘封面、所属团标题与属性摘要）；
   - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`（GM 与玩家平级开放，各自管理本人创建的样板；每张样板最多允许 1 个立绘组件）；
@@ -18,7 +18,7 @@
 - `dice.freeRolls`：玩家在自己参加、已经开始的桌上自由掷骰（`POST /api/v1/dice/rolls`），与模块自身发起的规则检定共用平台掷骰记录与可见性；
 - `tables.openHosting`：部署开启多 GM 模式时，所有登录用户都能发起新桌；
 - `realtime.spectators`：既不主持也不参加的平台 GM 可以旁观桌的推送频道；
-- `sheets`（SDK 0.2.3+）：一种卡 `character`，玩家可以带它上桌（`seat: "optional"`）。字段演示了每种类型和权限：单行的 `concept`；只有卡主和主持人能读的 `notes`；只有主持人能读写的 `hostNote`；两个有上下限的整数；由模块的 `compute` 钩子从它们算出的 `total`；卡主和主持人都能改的 `luck` 资源；物品列表 `items`。未启用 `dice-chat.custom-troupe-v1` 的客户端仍可按平台通用 `sheets.v1` 流程渲染与操作；
+- `sheets`（SDK 0.2.3+）：一种卡 `character`，玩家可以带它上桌（`seat: "optional"`），主持人也可以把自己的这种卡作为 NPC 放到自己主持的桌上（`hostSeat: true`，SDK 0.3.0）。模块用 SDK 的默认实现保存它的卡（集合 `dice-chatSheets`），没有换成自己的实现。字段演示了每种类型和权限：单行的 `concept`；只有卡主和主持人能读的 `notes`；只有主持人能读写的 `hostNote`；两个有上下限的整数；由模块的 `compute` 钩子从它们算出的 `total`；卡主和主持人都能改的 `luck` 资源；物品列表 `items`。未启用 `dice-chat.custom-troupe-v1` 的客户端仍可按平台通用 `sheets.v1` 流程渲染与操作；
 - 卡上的动作：`roll` 询问要加哪个数值，用 `call.roll` 掷 `1d20` 加上它，再用 `call.say` 报出结果；`use` 对 `items` 的一行执行，经 `ctx.sheets.update` 减掉一件，用完时以自己的 `DICE_CHAT_NONE_LEFT` 拒绝。桌的结束会等已经开始的动作完成。
 
 ## 安装
