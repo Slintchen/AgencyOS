@@ -15,7 +15,7 @@ import type { createAnnouncementQueries } from "../announcements.js";
 import type { createMailQueries } from "../mail.js";
 import type { AuthUser } from "../platform/accounts.js";
 import type { DiceModuleOptions, ModuleDice } from "../platform/dice/index.js";
-import type { GenericTable } from "../platform/generic-tables.js";
+import type { GenericTable, GenericTableEntry } from "../platform/generic-tables.js";
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
@@ -74,8 +74,11 @@ export {
 } from "../platform/dice/service.js";
 /** A module's view of one of its tables, and how a user relates to it (`ctx.tables`). */
 export type { TableAccess, TableProjection, TableStatus } from "../platform/tables.js";
-/** A table the platform runs for a module that uses its generic table flow (`tables.generic`). */
-export type { GenericTable } from "../platform/generic-tables.js";
+/**
+ * A table the platform runs for a module that uses its generic table flow (`tables.generic`), and
+ * one with how a user relates to it (`ctx.tables.involving` and `ctx.tables.find`).
+ */
+export type { GenericTable, GenericTableEntry } from "../platform/generic-tables.js";
 /** Who receives an event a module pushes to one of its tables (`ctx.realtime.toTable`). */
 export type { TableAudience } from "../platform/realtime.js";
 /** A stored document's view: MongoDB's `_id` becomes `id`, as every public view calls it. */
@@ -147,10 +150,33 @@ export type TableAdapter = Omit<TableModuleOptions, "id" | "openHosting">;
 /**
  * The table service, with registration filled in from the manifest. A module that uses the
  * platform's generic table flow does not register: the platform does, and `registerModule` throws.
+ * A module never reads the platform's table records itself; it asks the service.
  */
-export type ModuleTables = Omit<TableService, "registerModule"> & {
+export type ModuleTables = Pick<
+  TableService,
+  "seats" | "module" | "sync" | "get" | "access" | "accessMany" | "isHost" | "refresh"
+> & {
   registerModule(adapter: TableAdapter): void;
+  /**
+   * Generic flow only: the module's tables that `user` hosts, plays at, has played at or started,
+   * each with how `user` relates to it, most recently changed first. These are the tables
+   * `GET /tables` and `GET /tables/{id}` serve; a table that is gone is never among them, whatever
+   * the module still keeps under its id. At most `limit` (default 200, at most 1000). Throws for
+   * a module that runs its own tables: it has them in its own collections.
+   */
+  involving(user: AuthUser, options?: { limit?: number }): Promise<GenericTableEntry[]>;
+  /**
+   * Generic flow only: the module's tables among `ids` (at most 1000), each with how `user`
+   * relates to it, in no particular order. An id that names no table of the module (one that is
+   * gone, or another module's) is left out. Throws for a module that runs its own tables.
+   */
+  find(user: AuthUser, ids: readonly string[]): Promise<GenericTableEntry[]>;
 };
+/**
+ * Host grants (`GET /grants` and the rest are the platform's): what a module asks about them.
+ * Like the table service, it never hands out the platform's collection.
+ */
+export type ModuleGrants = Omit<GrantService, "collection">;
 
 /**
  * The platform's table chat at the module's own tables, which have it with the generic flow.
@@ -351,7 +377,7 @@ export type ModuleContext = {
   chat: ModuleChat;
   /** The module's sheets, where the manifest declares them. */
   sheets: ModuleSheets;
-  grants: GrantService;
+  grants: ModuleGrants;
   accounts: ModuleAccounts;
   realtime: ModuleRealtime;
   mail: ModuleMail;

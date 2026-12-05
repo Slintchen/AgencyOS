@@ -101,14 +101,14 @@ export function TroupeOverviewPage() {
   const bookshelfHref = `/workspace/modules/${encoded}/bookshelf`;
   const templatesHref = `/workspace/modules/${encoded}/templates`;
 
+  // Criticals happen only in checks, so their rate is over checks (all rolls on older servers).
+  const judged = overview ? (overview.diceStats.checks ?? overview.diceStats.totalRolls) : 0;
   const critRate =
-    overview && overview.diceStats.totalRolls > 0
-      ? `${((overview.diceStats.critSuccess / overview.diceStats.totalRolls) * 100).toFixed(1)}%`
+    overview && judged > 0
+      ? `${((overview.diceStats.critSuccess / judged) * 100).toFixed(1)}%`
       : "—";
   const fumbleRate =
-    overview && overview.diceStats.totalRolls > 0
-      ? `${((overview.diceStats.critFail / overview.diceStats.totalRolls) * 100).toFixed(1)}%`
-      : "—";
+    overview && judged > 0 ? `${((overview.diceStats.critFail / judged) * 100).toFixed(1)}%` : "—";
 
   return (
     <div className="trp-hub">

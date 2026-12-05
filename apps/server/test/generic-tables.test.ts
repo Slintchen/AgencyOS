@@ -1888,3 +1888,120 @@ test(
     assert.equal(second.sourceVersion, undefined);
   },
 );
+
+test(
+  "模块的上下文不交出平台集合；ctx.tables.involving／find 只给通用桌流程里还在的本模块桌",
+  { timeout: 120000 },
+  async (t) => {
+    const contexts = new Map<string, ModuleContext>();
+    const capture = (id: string, extra: Partial<AnyModule> = {}) =>
+      testModule(id, {
+        ...extra,
+        async register(ctx: ModuleContext) {
+          contexts.set(id, ctx);
+          return {};
+        },
+      });
+    const flow = { openHosting: false, peerHosting: true, generic: {} };
+    const { req, data, account, db } = await serve(t, {
+      modules: [],
+      installed: [
+        capture("flow-a", { tables: flow }),
+        capture("flow-b", { tables: flow }),
+        capture("own-tables"),
+      ],
+    });
+
+    // No service on the context hands a module a platform collection (AGENTS.md: a module reads
+    // and writes only its own, through ctx.storage). Before SDK 0.3.0 ctx.tables.collection was
+    // the platform's table registry and ctx.grants.collection its host grants.
+    assert.equal(contexts.size, 3);
+    for (const [id, ctx] of contexts)
+      for (const name of [
+        "tables",
+        "grants",
+        "dice",
+        "chat",
+        "sheets",
+        "accounts",
+        "realtime",
+        "mail",
+        "announcements",
+      ] as const) {
+        const service = ctx[name] as unknown as Record<string, unknown>;
+        assert.equal("collection" in service, false, `${id}: ctx.${name}.collection`);
+        for (const [key, value] of Object.entries(service))
+          assert.equal(value instanceof Collection, false, `${id}: ctx.${name}.${key}`);
+      }
+
+    const alice = await account("involving-alice");
+    const bob = await account("involving-bob");
+    const userOf = (a: Account) =>
+      ({ ...a.user, email: "", role: "player" }) as Parameters<
+        ModuleContext["tables"]["involving"]
+      >[0];
+    const create = async (module: string, title: string) =>
+      data(await req("POST", "/tables", alice.token, { module, title }), 201).id as string;
+    const kept = await create("flow-a", "开着的桌");
+    const ended = await create("flow-a", "结束的桌");
+    const left = await create("flow-a", "退出过的桌");
+    const elsewhere = await create("flow-b", "别的模块的桌");
+    data(await req("POST", `/tables/${kept}/join`, bob.token, {}));
+    data(await req("POST", `/tables/${left}/join`, bob.token, {}));
+    data(await req("POST", `/tables/${left}/leave`, bob.token, {}));
+    data(await req("POST", `/tables/${ended}/end`, alice.token, {}));
+    // A registry record of a table the generic flow no longer has (a cleanup that deleted only
+    // the table): GET /tables/{id} does not find it, so neither do the module's queries.
+    const orphan = randomUUID();
+    await db.collection("tables").insertOne({
+      _id: orphan as any,
+      module: "flow-a",
+      kind: "table",
+      title: "孤儿记录",
+      status: "active",
+      hostIds: [alice.user.id],
+      participantIds: [bob.user.id],
+      participantHistory: [bob.user.id],
+      createdBy: alice.user.id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    assert.equal((await req("GET", `/tables/${orphan}`, alice.token)).statusCode, 404);
+
+    const a = contexts.get("flow-a")!.tables;
+    const mine = await a.involving(userOf(alice));
+    assert.deepEqual(mine.map((e) => e.table.title).sort(), ["开着的桌", "结束的桌", "退出过的桌"]);
+    assert.ok(mine.every((e) => e.access.host && e.table.module === "flow-a"));
+    assert.equal(mine.find((e) => e.table.id === ended)?.table.status, "ended");
+    // Most recently changed first.
+    const changedAt = mine.map((e) => e.table.updatedAt.getTime());
+    assert.deepEqual(
+      changedAt,
+      [...changedAt].sort((x, y) => y - x),
+    );
+    const bobs = new Map((await a.involving(userOf(bob))).map((e) => [e.table.id, e.access]));
+    assert.deepEqual([...bobs.keys()].sort(), [kept, left].sort());
+    assert.deepEqual([bobs.get(kept)?.member, bobs.get(kept)?.played], [true, true]);
+    assert.deepEqual([bobs.get(left)?.member, bobs.get(left)?.played], [false, true]);
+    assert.equal((await a.involving(userOf(alice), { limit: 1 })).length, 1);
+    await assert.rejects(a.involving(userOf(alice), { limit: 0 }));
+    await assert.rejects(a.involving(userOf(alice), { limit: 1001 }));
+
+    const found = await a.find(userOf(bob), [kept, kept, orphan, elsewhere, "not-a-table"]);
+    assert.deepEqual(
+      found.map((e) => [e.table.id, e.access.member, e.access.host]),
+      [[kept, true, false]],
+    );
+    assert.deepEqual(await a.find(userOf(bob), []), []);
+    const b = contexts.get("flow-b")!.tables;
+    assert.deepEqual(
+      (await b.find(userOf(alice), [kept, elsewhere])).map((e) => e.table.id),
+      [elsewhere],
+    );
+
+    // A module that runs its own tables keeps them in its own collections.
+    const own = contexts.get("own-tables")!.tables;
+    await assert.rejects(own.involving(userOf(alice)), /runs its own tables/);
+    await assert.rejects(own.find(userOf(alice), [kept]), /runs its own tables/);
+  },
+);

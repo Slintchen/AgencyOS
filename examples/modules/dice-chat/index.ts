@@ -10,18 +10,28 @@ import {
   defineModule,
   en,
   int,
-  isPlatformGm,
   nullable,
   num,
   obj,
   ref,
   str,
 } from "@agencyos/module-sdk";
-import type { DiceRollDoc, GenericTable, ModuleChat, ModuleSheets } from "@agencyos/module-sdk";
+import type {
+  AuthUser,
+  DiceRollDoc,
+  GenericTable,
+  GenericTableEntry,
+  ModuleChat,
+  ModuleSheets,
+} from "@agencyos/module-sdk";
 
 type DiceChat = { chat: ModuleChat; sheets: ModuleSheets };
 
 export const defaultSeats = 8;
+/** The most tables the module looks up at once (`ctx.tables.involving` and `ctx.tables.find`). */
+const tableLookup = 1000;
+/** The most of a user's sheets the overview and the bookshelf look through, newest first. */
+const sheetScan = 1000;
 export const CUSTOM_TROUPE_CAPABILITY = "dice-chat.custom-troupe-v1";
 
 const statLabels: Record<string, string> = { might: "力", wits: "智" };
@@ -590,6 +600,20 @@ type CustomSheetDoc = {
   updatedAt: Date;
   /** Drafted dice rolls committed with a /st update, settled asynchronously via SDK dice.settleCommitted/recover. */
   _pendingDice?: DiceRollDoc[];
+};
+
+/**
+ * The outcome of one check the module judged (`judgeCheck`), under the id of its roll. The module
+ * counts its roller's criticals from these (`GET /dice-chat/overview`): the platform records rolls
+ * but never reads what they mean.
+ */
+type CheckOutcomeDoc = {
+  _id: string; // the roll's id
+  tableId: string;
+  actorId: string;
+  tier: CheckOutcome["tier"];
+  success: boolean;
+  createdAt: Date;
 };
 
 type TableSettingsDoc = {
@@ -1183,11 +1207,12 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           DiceChatDiceStats: obj(
             {
               totalRolls: int,
+              checks: int,
               critSuccess: int,
               critFail: int,
               lastRollAt: nullable(date),
             },
-            ["totalRolls", "critSuccess", "critFail", "lastRollAt"],
+            ["totalRolls", "checks", "critSuccess", "critFail", "lastRollAt"],
           ),
           DiceChatOverview: obj(
             {
@@ -1490,6 +1515,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
       const tableTemplatesCol = storage.collection<TableTemplateDoc>("dice-chatTableTemplates");
       const customSheetsCol = storage.collection<CustomSheetDoc>("dice-chatCustomSheets");
       const tableSettingsCol = storage.collection<TableSettingsDoc>("dice-chatTableSettings");
+      const outcomesCol = storage.collection<CheckOutcomeDoc>("dice-chatCheckOutcomes");
+      await outcomesCol.createIndex({ actorId: 1, tier: 1 });
       await dice.recover(customSheetsCol);
 
       function postCommittedSystem(label: string, tableId: string, text: string) {
@@ -1618,6 +1645,34 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         };
       }
 
+      /**
+       * Keeps the outcome of a check the module judged, under its roll's id, for the roller's
+       * statistics. The roll is recorded first; like any follow-up of a committed write this never
+       * throws, a failure is retried in the background, and a replay changes nothing.
+       */
+      function keepOutcome(
+        roll: { id: string },
+        tableId: string,
+        actorId: string,
+        outcome: CheckOutcome,
+      ) {
+        return dice.retryCommitted(`dice-chat check outcome ${roll.id}`, async () => {
+          await outcomesCol.updateOne(
+            { _id: roll.id },
+            {
+              $setOnInsert: {
+                tableId,
+                actorId,
+                tier: outcome.tier,
+                success: outcome.success,
+                createdAt: new Date(),
+              },
+            },
+            { upsert: true },
+          );
+        });
+      }
+
       async function executeSingleCheck(opts: {
         tableId: string;
         actorId: string;
@@ -1649,6 +1704,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             purpose: line,
             visibility,
           });
+          await keepOutcome(roll, tableId, actorId, outcome);
           return { roll, line, finalVal: 1, tier: outcome.tier, success: outcome.success };
         }
 
@@ -1695,6 +1751,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             })),
           };
           const line = `${actorName} 进行「${spec.label}」判定${reasonTail}（${adjPurpose}）：D100 = ${calc.finalRoll} / ${spec.target} 【${outcome.tier}】`;
+          await keepOutcome(persisted, tableId, actorId, outcome);
           return {
             roll: rollWithAdj,
             line,
@@ -1721,6 +1778,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             : `（惩罚骰×${bp.count}）`
           : "";
         const line = `${actorName} 进行「${spec.label}」判定${reasonTail}${bpSuffix}：D${defaultDie} = ${rolled.total} / ${spec.target} 【${outcome.tier}】`;
+        await keepOutcome(rolled, tableId, actorId, outcome);
         return {
           roll: rolled,
           line,
@@ -1742,49 +1800,89 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         updatedAt: t.updatedAt.toISOString(),
       });
 
-      // 0. Personal overview workbench & owned character sheets bookshelf
+      // 0. Personal overview workbench & owned character sheets bookshelf. Both show only tables
+      // the platform still has, the ones `GET /tables` lists: what this module keeps under the id
+      // of a table that is gone (a sheet, a table template, settings) is left out of both.
+
+      /** `known` and the module's tables among `ids` that still exist, by id. */
+      async function tablesById(user: AuthUser, known: GenericTableEntry[], ids: string[]) {
+        const byId = new Map(known.map((e) => [e.table.id, e]));
+        const missing = [...new Set(ids)].filter((id) => !byId.has(id));
+        for (let i = 0; i < missing.length; i += tableLookup)
+          for (const e of await tables.find(user, missing.slice(i, i + tableLookup)))
+            byId.set(e.table.id, e);
+        return byId;
+      }
+      /**
+       * The caller's sheets at tables that still exist, most recently changed first, at most
+       * `limit`, with those tables (and the tables in `known`) by id.
+       */
+      async function liveSheetsOf(user: AuthUser, known: GenericTableEntry[], limit: number) {
+        const refs = await customSheetsCol
+          .find({ ownerId: user.id }, { projection: { _id: 1, tableId: 1 } })
+          .sort({ updatedAt: -1 })
+          .limit(sheetScan)
+          .toArray();
+        const byId = await tablesById(
+          user,
+          known,
+          refs.map((r) => r.tableId),
+        );
+        const live = refs
+          .filter((r) => byId.has(r.tableId))
+          .slice(0, limit)
+          .map((r) => r._id);
+        const sheets = live.length
+          ? await customSheetsCol
+              .find({ _id: { $in: live } })
+              .sort({ updatedAt: -1 })
+              .toArray()
+          : [];
+        return { sheets, tables: byId };
+      }
+
       app.get(
         "/api/v1/dice-chat/overview",
         wrap(async (req: any) => {
-          const uid = req.user.id as string;
-          const [myTables, mySheets, myLibraryTemplates, publishedTableTemplates, diceStats] =
-            await Promise.all([
-              tables.collection
-                .find({
-                  module: "dice-chat",
-                  $or: [
-                    { hostIds: uid },
-                    { participantIds: uid },
-                    { participantHistory: uid },
-                    { createdBy: uid },
-                  ],
-                })
-                .sort({ updatedAt: -1 })
-                .toArray(),
-              customSheetsCol.find({ ownerId: uid }).sort({ updatedAt: -1 }).limit(200).toArray(),
-              templatesCol.find({ createdBy: uid }).sort({ updatedAt: -1 }).limit(200).toArray(),
-              tableTemplatesCol.countDocuments({ updatedBy: uid }),
-              dice.actorStats(uid),
-            ]);
+          const user = req.user as AuthUser;
+          const uid = user.id;
+          const [
+            myTables,
+            myLibraryTemplates,
+            myTableTemplates,
+            rolls,
+            checks,
+            critSuccess,
+            critFail,
+          ] = await Promise.all([
+            tables.involving(user, { limit: tableLookup }),
+            templatesCol.find({ createdBy: uid }).sort({ updatedAt: -1 }).limit(200).toArray(),
+            tableTemplatesCol
+              .find({ updatedBy: uid }, { projection: { _id: 1 } })
+              .limit(tableLookup)
+              .toArray(),
+            dice.actorStats(uid),
+            outcomesCol.countDocuments({ actorId: uid }),
+            outcomesCol.countDocuments({ actorId: uid, tier: "大成功" }),
+            outcomesCol.countDocuments({ actorId: uid, tier: "大失败" }),
+          ]);
+          const { sheets: mySheets, tables: sheetTables } = await liveSheetsOf(user, myTables, 200);
+          const tableMap = await tablesById(
+            user,
+            [...sheetTables.values()],
+            myTableTemplates.map((t) => t._id),
+          );
+          const publishedTableTemplates = myTableTemplates.filter((t) =>
+            tableMap.has(t._id),
+          ).length;
 
-          const tableMap = new Map(myTables.map((t) => [t._id, t]));
-          const extraSheetTableIds = [
-            ...new Set(mySheets.map((s) => s.tableId).filter((id) => !tableMap.has(id))),
+          const referencedIds = [
+            ...new Set([...myTables.map((e) => e.table.id), ...mySheets.map((s) => s.tableId)]),
           ];
-          if (extraSheetTableIds.length) {
-            const extraTables = await tables.collection
-              .find({ _id: { $in: extraSheetTableIds }, module: "dice-chat" })
-              .toArray();
-            for (const t of extraTables) tableMap.set(t._id, t);
-          }
-
-          const allReferencedTableIds = [
-            ...new Set([...myTables.map((t) => t._id), ...mySheets.map((s) => s.tableId)]),
-          ];
-          const [tplDocs, settingDocs] = allReferencedTableIds.length
+          const [tplDocs, settingDocs] = referencedIds.length
             ? await Promise.all([
-                tableTemplatesCol.find({ _id: { $in: allReferencedTableIds } }).toArray(),
-                tableSettingsCol.find({ _id: { $in: allReferencedTableIds } }).toArray(),
+                tableTemplatesCol.find({ _id: { $in: referencedIds } }).toArray(),
+                tableSettingsCol.find({ _id: { $in: referencedIds } }).toArray(),
               ])
             : [[], []];
           const tplMap = new Map(tplDocs.map((d) => [d._id, d]));
@@ -1792,45 +1890,38 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             settingDocs.map((d) => [d._id, clampDefaultDie(d.defaultDie, 100)]),
           );
 
-          const countStatuses = (list: typeof myTables) => {
+          const countStatuses = (list: GenericTableEntry[]) => {
             let active = 0;
             let recruiting = 0;
             let ended = 0;
-            for (const t of list) {
-              if (t.status === "ended") ended += 1;
-              else if (t.status === "recruiting") recruiting += 1;
+            for (const { table } of list) {
+              if (table.status === "ended") ended += 1;
+              else if (table.status === "recruiting") recruiting += 1;
               else active += 1;
             }
             return { total: list.length, active, recruiting, ended };
           };
 
-          const hostedList = myTables.filter((t) => t.hostIds.includes(uid));
-          const joinedList = myTables.filter(
-            (t) => t.participantIds.includes(uid) || t.participantHistory.includes(uid),
-          );
+          const hostedList = myTables.filter((e) => e.access.host);
+          const joinedList = myTables.filter((e) => e.access.played);
 
           let withPortrait = 0;
           const recentSheets: Array<{
             tableId: string;
             tableTitle: string;
-            tableStatus: "recruiting" | "active" | "settling" | "ended";
+            tableStatus: GenericTable["status"];
             characterName: string;
             portraitUrl: string | null;
             updatedAt: string;
           }> = [];
 
           for (const sheet of mySheets) {
-            const tbl = tableMap.get(sheet.tableId);
+            const { table, access } = tableMap.get(sheet.tableId)!;
             const tpl = tplMap.get(sheet.tableId) ?? null;
-            const isHost = tbl ? tbl.hostIds.includes(uid) : false;
-            const played = tbl
-              ? tbl.participantIds.includes(uid) || tbl.participantHistory.includes(uid)
-              : false;
-            const secrets = isHost || (isPlatformGm(req.user) && !played);
             const visWidgets = visibleWidgetsFor(tpl?.widgets ?? [], {
               isOwner: true,
-              host: isHost,
-              secrets,
+              host: access.host,
+              secrets: access.secrets,
             });
             const visValues = visibleValuesFor(sheet.values, visWidgets);
             const portraitUrl = extractPortraitUrl(visWidgets, visValues);
@@ -1838,8 +1929,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             if (recentSheets.length < 4) {
               recentSheets.push({
                 tableId: sheet.tableId,
-                tableTitle: tbl?.title ?? "未命名跑团",
-                tableStatus: tbl?.status ?? "ended",
+                tableTitle: table.title,
+                tableStatus: table.status,
                 characterName: sheet.characterName,
                 portraitUrl,
                 updatedAt: sheet.updatedAt.toISOString(),
@@ -1848,19 +1939,16 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           }
 
           const activeTables = myTables
-            .filter(
-              (t) =>
-                t.status !== "ended" && (t.hostIds.includes(uid) || t.participantIds.includes(uid)),
-            )
+            .filter((e) => e.table.status !== "ended" && (e.access.host || e.access.member))
             .slice(0, 6)
-            .map((t) => ({
-              id: t._id,
+            .map(({ table: t, access }) => ({
+              id: t.id,
               title: t.title,
               status: t.status,
-              role: t.hostIds.includes(uid) ? ("host" as const) : ("player" as const),
+              role: access.host ? ("host" as const) : ("player" as const),
               playerCount: t.participantIds.length,
-              defaultDie: dieMap.get(t._id) ?? 100,
-              updatedAt: (t.updatedAt ?? t.createdAt).toISOString(),
+              defaultDie: dieMap.get(t.id) ?? 100,
+              updatedAt: t.updatedAt.toISOString(),
             }));
 
           const recentTemplates = myLibraryTemplates.slice(0, 4).map((t) => ({
@@ -1880,11 +1968,13 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
                 total: myLibraryTemplates.length,
                 publishedTableTemplates,
               },
+              // Rolls are the platform's count; criticals are the checks this module judged.
               diceStats: {
-                totalRolls: diceStats.totalRolls,
-                critSuccess: diceStats.critSuccess,
-                critFail: diceStats.critFail,
-                lastRollAt: diceStats.lastRollAt ? diceStats.lastRollAt.toISOString() : null,
+                totalRolls: rolls.totalRolls,
+                checks,
+                critSuccess,
+                critFail,
+                lastRollAt: rolls.lastRollAt ? rolls.lastRollAt.toISOString() : null,
               },
               activeTables,
               recentSheets,
@@ -1897,41 +1987,28 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
       app.get(
         "/api/v1/dice-chat/my-sheets",
         wrap(async (req: any) => {
-          const uid = req.user.id as string;
-          const mySheets = await customSheetsCol
-            .find({ ownerId: uid })
-            .sort({ updatedAt: -1 })
-            .limit(200)
-            .toArray();
+          const user = req.user as AuthUser;
+          const { sheets: mySheets, tables: tableMap } = await liveSheetsOf(user, [], 200);
           if (!mySheets.length) return { data: [] };
 
           const tableIds = [...new Set(mySheets.map((s) => s.tableId))];
-          const [tblDocs, tplDocs] = await Promise.all([
-            tables.collection.find({ _id: { $in: tableIds }, module: "dice-chat" }).toArray(),
-            tableTemplatesCol.find({ _id: { $in: tableIds } }).toArray(),
-          ]);
-          const tableMap = new Map(tblDocs.map((t) => [t._id, t]));
+          const tplDocs = await tableTemplatesCol.find({ _id: { $in: tableIds } }).toArray();
           const tplMap = new Map(tplDocs.map((t) => [t._id, t]));
 
           return {
             data: mySheets.map((doc) => {
-              const tbl = tableMap.get(doc.tableId);
+              const { table, access } = tableMap.get(doc.tableId)!;
               const tpl = tplMap.get(doc.tableId) ?? null;
-              const isHost = tbl ? tbl.hostIds.includes(uid) : false;
-              const played = tbl
-                ? tbl.participantIds.includes(uid) || tbl.participantHistory.includes(uid)
-                : false;
-              const secrets = isHost || (isPlatformGm(req.user) && !played);
               const visWidgets = visibleWidgetsFor(tpl?.widgets ?? [], {
                 isOwner: true,
-                host: isHost,
-                secrets,
+                host: access.host,
+                secrets: access.secrets,
               });
               const visValues = visibleValuesFor(doc.values, visWidgets);
               return {
                 tableId: doc.tableId,
-                tableTitle: tbl?.title ?? "未命名跑团",
-                tableStatus: tbl?.status ?? "ended",
+                tableTitle: table.title,
+                tableStatus: table.status,
                 ownerId: doc.ownerId,
                 ownerName: doc.ownerName,
                 characterName: doc.characterName,
@@ -1941,7 +2018,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
                 widgets: visWidgets.map(widgetView),
                 summaryStats: extractSummaryStats(visWidgets, visValues),
                 version: doc.version ?? 1,
-                isHost,
+                isHost: access.host,
                 updatedAt: doc.updatedAt.toISOString(),
               };
             }),

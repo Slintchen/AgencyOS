@@ -217,10 +217,15 @@ export type GenericTable = {
   npcs: TableSeat[];
   createdBy: string;
   createdAt: Date;
+  /** When hosts, players, seats or status last changed. */
+  updatedAt: Date;
   startedAt: Date | null;
   endedAt: Date | null;
   version: number;
 };
+
+/** One of a module's generic tables and how a user relates to it (`ctx.tables.involving`). */
+export type GenericTableEntry = { table: GenericTable; access: TableAccess };
 
 export const createTableSchema = z
   .object({
@@ -296,6 +301,7 @@ const hookView = (t: GenericTableDoc): GenericTable => ({
   npcs: (t.npcs ?? []).map((s) => ({ userId: s.userId, sheetId: s.sheetId })),
   createdBy: t.createdBy,
   createdAt: t.createdAt,
+  updatedAt: t.updatedAt,
   startedAt: t.startedAt ?? null,
   endedAt: t.endedAt ?? null,
   version: t.version,
@@ -311,6 +317,7 @@ const stepView = (t: GenericTableDoc, step: LifecycleStep): GenericTable => {
   return {
     ...view,
     status: "active",
+    updatedAt: t.startedAt ?? t.updatedAt,
     endedAt: null,
     hostIds: [...t.startedAs.hostIds],
     participantIds: [...t.startedAs.participantIds],
@@ -411,6 +418,10 @@ export async function createGenericTables(
     col.createIndex({ "npcs.sheetId": 1 }, { sparse: true }),
     col.createIndex({ module: 1, status: 1, createdAt: -1 }),
     col.createIndex({ createdAt: -1, _id: -1 }),
+    // A user's tables in a module (`involving`): every player is in `playedBy`.
+    col.createIndex({ hostIds: 1, module: 1 }),
+    col.createIndex({ playedBy: 1, module: 1 }),
+    col.createIndex({ createdBy: 1, module: 1 }),
     col.createIndex(
       { createdBy: 1, operationId: 1 },
       { unique: true, partialFilterExpression: { operationId: { $exists: true } } },
@@ -440,6 +451,10 @@ export async function createGenericTables(
     ];
     const accounts = ids.length ? await deps.accounts.find(ids) : [];
     return new Map(accounts.map((a) => [a.id, a.displayName]));
+  }
+  async function entries(user: AuthUser, list: GenericTableDoc[]): Promise<GenericTableEntry[]> {
+    const access = await deps.tables.accessMany(user, list.map(projection));
+    return list.map((t) => ({ table: hookView(t), access: access.get(t._id)! }));
   }
   async function views(user: AuthUser, list: GenericTableDoc[]) {
     const [access, people] = await Promise.all([
@@ -1020,6 +1035,35 @@ export async function createGenericTables(
     async read(user: AuthUser, id: string) {
       const { doc } = await load(id);
       return (await views(user, [doc]))[0];
+    },
+    /**
+     * The tables of `moduleId` that `user` hosts, plays at, has played at or started, most
+     * recently changed first, at most `limit`: the tables `GET /tables` and `GET /tables/{id}`
+     * serve, never a record the registry kept of a table that is gone (`ctx.tables.involving`).
+     */
+    async involving(user: AuthUser, moduleId: string, limit: number) {
+      const docs = await col
+        .find(
+          {
+            module: moduleId,
+            // Joining adds a player to `playedBy` in the same write, so it covers `participantIds`.
+            $or: [{ hostIds: user.id }, { playedBy: user.id }, { createdBy: user.id }],
+          },
+          { projection: hidden },
+        )
+        .sort({ updatedAt: -1, _id: -1 })
+        .limit(limit)
+        .toArray();
+      return entries(user, docs);
+    },
+    /** The tables of `moduleId` among `ids`, in no particular order (`ctx.tables.find`). */
+    async find(user: AuthUser, moduleId: string, ids: readonly string[]) {
+      const wanted = [...new Set(ids.filter((id) => typeof id === "string"))];
+      if (!wanted.length) return [];
+      const docs = await col
+        .find({ _id: { $in: wanted }, module: moduleId }, { projection: hidden })
+        .toArray();
+      return entries(user, docs);
     },
     /**
      * A table, its running module and how `user` relates to it; 404 or 503 otherwise. For an
