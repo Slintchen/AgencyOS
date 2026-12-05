@@ -51,7 +51,13 @@ import {
   spectatorsOf,
 } from "./platform/modules.js";
 import { createTableChat, registerTableChatRoutes, type TableChat } from "./platform/table-chat.js";
-import { createSheetService, registerSheetRoutes, type SheetService } from "./platform/sheets.js";
+import { migrateLegacySheets } from "./platform/sheet-migration.js";
+import {
+  createSheetRouter,
+  registerSheetRoutes,
+  type ModuleSheetsEntry,
+  type SheetRouter,
+} from "./platform/sheets.js";
 import { legacyCollections, moduleStorage } from "./platform/storage.js";
 import { bundledModules } from "./modules.js";
 import { contractFor } from "./contract.js";
@@ -59,9 +65,13 @@ import {
   createModuleRegistry,
   oldPathOf,
   type AnyModule,
+  createSheetStore,
   type ModuleContext,
   type ModuleDice,
   type ModuleOptions,
+  type ModuleSheets,
+  type ModuleStorage,
+  type SheetPlatform,
 } from "./sdk/index.js";
 
 // `req.user` and `req.sessionId` are declared with the module SDK, for module routes as well.
@@ -540,7 +550,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   await registerAnnouncements(app, db, notificationOutbox, notify);
   // The table chat and the sheets, made below once the services they read exist; no roll is
   // recorded and nobody joins a table before.
-  const late: { chat?: TableChat; sheets?: SheetService } = {};
+  const late: { chat?: TableChat; sheets?: SheetRouter } = {};
   const dice = await createDiceService(db, {
     // A dice route touching a module that did not initialize answers like that module's routes.
     unavailable: (id) => {
@@ -668,13 +678,11 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     },
     // The chat is made just below; nothing is admitted before the server serves.
     publish: (message) => late.chat!.publish(message),
-    seat: (user, module, sheetId) => late.sheets!.seat(user, module, sheetId),
+    seat: (user, module, sheetId, as) => late.sheets!.seat(user, module, sheetId, as),
     // The sheets are made below; no work is admitted before the server serves.
-    fence: {
-      grant: (workId, sheetId) => late.sheets!.fence.grant(workId, sheetId),
-      revoke: (workId, sheetIds) => late.sheets!.fence.revoke(workId, sheetIds),
-      release: (workId, sheetIds) => late.sheets!.fence.release(workId, sheetIds),
-    },
+    fence: (moduleId) => late.sheets!.fence(moduleId),
+    keepsSheets: (module) => !!sheetsOf(module),
+    snapshot: (module, table) => late.sheets!.snapshot(module, table),
     log: (err, message) => app.log.error({ err }, message),
   });
   opened.generic = generic;
@@ -699,29 +707,96 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   late.chat = tableChat;
   registerTableChatRoutes(app, tableChat);
-  // The dice handles of the modules on the generic flow, for the rolls of sheet actions.
-  const genericDice = new Map<string, ModuleDice>();
-  const sheets = await createSheetService(db, {
+  // The rules modules keep their sheets (SDK 0.3.0): each module declaring sheets gets the SDK's
+  // implementation over its own collection when its start begins (`contextFor`), and may serve
+  // them with one of its own instead. The platform routes requests to them.
+  const sheetEntries = new Map<AnyModule, ModuleSheetsEntry>();
+  const sheets = createSheetRouter({
+    modules: () => registry.modules,
     manifest: (id) => registry.get(id),
     ready: started.ready,
-    instance: (module) => started.require(module),
     template: sheetsOf,
+    sheets: (module) => sheetEntries.get(module),
     generic,
-    accounts,
-    dice: (module) => genericDice.get(module.id),
-    // A notice, not the sheet: each reader sees other fields. To the owner's own connections, and
-    // to everyone in the channels of the tables the sheet is at.
-    changed: (sheet, tableIds) => {
-      const notice = { sheetId: sheet._id, module: sheet.module, version: sheet.version };
-      pushed("sheet:changed", notice);
-      io.to(userRoom(sheet.ownerId)).emit("sheet:changed", notice);
-      for (const tableId of tableIds)
-        void tableChannel.emit(sheet.module, tableId, "table", "sheet:changed", notice);
-    },
-    log: (err, message) => app.log.error({ err }, message),
   });
   late.sheets = sheets;
   registerSheetRoutes(app, sheets);
+  /** What the platform does for one module's sheets (`SheetPlatform`). */
+  const sheetPlatformFor = (module: AnyModule): SheetPlatform => ({
+    withWork: (tableId, work, activeOnly, task) =>
+      generic.withWork(tableId, work, activeOnly, task),
+    currentWork: () => {
+      const work = generic.currentWork();
+      return work && work.module === module.id
+        ? { workId: work.workId, tableId: work.tableId }
+        : undefined;
+    },
+    extendWork: (sheetId) => generic.extendWork(sheetId),
+    roll: (expression, options) => generic.workRoll(expression, options),
+    say: (text) => generic.workSay(text),
+    table: async (user, tableId) => {
+      const { table, access } = await generic.at(user, tableId);
+      if (table.module !== module.id)
+        throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+      return { table, access };
+    },
+    // A notice, not the sheet: each reader sees other fields. To the owner's own connections, and
+    // to everyone in the channels of the tables (not ended) the sheet is at.
+    changed: (sheet) => {
+      const notice = { sheetId: sheet.id, module: module.id, version: sheet.version };
+      pushed("sheet:changed", notice);
+      io.to(userRoom(sheet.ownerId)).emit("sheet:changed", notice);
+      void generic
+        .seatedAt(module.id, sheet.id)
+        .then((tableIds) => {
+          for (const tableId of tableIds)
+            void tableChannel.emit(module.id, tableId, "table", "sheet:changed", notice);
+        })
+        .catch((err) => app.log.error({ err }, `Could not push a change of sheet ${sheet.id}`));
+    },
+    names: async (ids) =>
+      new Map(
+        (ids.length ? await accounts.find(ids) : []).map((a) => [a.id, a.displayName] as const),
+      ),
+    log: (err, message) => app.log.error({ err }, message),
+  });
+  /** `ctx.sheets`: the module's sheets with the SDK's implementation, unless it uses its own. */
+  const sheetsContextFor = (module: AnyModule, storage: ModuleStorage): ModuleSheets => {
+    const platform = sheetPlatformFor(module);
+    const template = sheetsOf(module);
+    if (!template)
+      return {
+        get: async () => null,
+        update: async () => {
+          throw new ApiError(404, "SHEET_NOT_FOUND", "没有找到这张卡。");
+        },
+        provider: null,
+        use: () => {
+          throw new Error(`Module ${module.id} declares no sheets`);
+        },
+        platform,
+      };
+    const store = createSheetStore({
+      module,
+      template,
+      storage,
+      platform,
+      instance: () => started.require(module),
+    });
+    const entry: ModuleSheetsEntry = { store, provider: store.provider };
+    sheetEntries.set(module, entry);
+    return {
+      get: store.get,
+      update: store.update,
+      provider: store.provider,
+      use: (provider) => {
+        if (started.ready(module))
+          throw new Error(`Module ${module.id} chooses its sheet provider while it starts`);
+        entry.provider = provider;
+      },
+      platform,
+    };
+  };
   const realtimeFor = (module: AnyModule): ModuleContext["realtime"] => ({
     broadcast: (event, payload) => {
       pushed(event, payload);
@@ -747,11 +822,11 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     const genericHandle: ModuleDice | undefined = module.tables.generic
       ? generic.register(module)
       : undefined;
-    if (genericHandle) genericDice.set(module.id, genericHandle);
+    const storage = moduleStorage(db, module, legacy);
     return {
       module,
       app: started.appFor(module),
-      storage: moduleStorage(db, module, legacy),
+      storage,
       options,
       dice: {
         registerModule: (adapter) => {
@@ -790,10 +865,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
           await tableChat.system(module.id, tableId, text, operationId);
         },
       },
-      sheets: {
-        get: (id) => sheets.moduleGet(module.id, id),
-        update: (id, values, options) => sheets.moduleUpdate(module.id, id, values, options),
-      },
+      sheets: sheetsContextFor(module, storage),
       grants,
       accounts,
       realtime: realtimeFor(module),
@@ -801,7 +873,23 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       announcements,
     };
   };
-  await started.start(registry.modules, (module) => module.register(contextFor(module)));
+  await started.start(registry.modules, async (module) => {
+    const context = contextFor(module);
+    // The module's sheets are ready before it is: the store's indexes, and the sheets the platform
+    // kept before SDK 0.3.0 copied into it (a failure fails the module's start; the next start
+    // tries again).
+    const entry = sheetEntries.get(module);
+    if (entry) {
+      await entry.store.prepare();
+      const moved = await migrateLegacySheets(db, module.id, entry.store);
+      if (moved.copied || moved.moved)
+        app.log.info(
+          { module: module.id, ...moved },
+          `Moved ${moved.copied + moved.moved} sheets of ${module.id} into the module's collection`,
+        );
+    }
+    return module.register(context);
+  });
   // Sheet work a stop interrupted is cleared first: a hand-over the grants resume below waits for
   // a host's work at the table, and nothing would ever finish that work.
   for (const module of registry.modules)
@@ -812,12 +900,13 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   // Free rolls a stop left on generic tables are recorded (in the background, retried).
   for (const module of registry.modules)
     if (module.tables.generic && started.ready(module)) await generic.recover(module);
-  // Sheets another version of a module computed are computed again, in the background.
-  for (const module of registry.modules)
-    if (module.sheets && started.ready(module))
-      void sheets
-        .recompute(module)
-        .catch((err) => app.log.error({ err }, `Could not recompute the sheets of ${module.id}`));
+  // Each module's sheets finish starting in the background (the default implementation recomputes
+  // the values another version of the module computed).
+  for (const [module, entry] of sheetEntries)
+    if (started.ready(module) && entry.provider.started)
+      void entry.provider
+        .started()
+        .catch((err) => app.log.error({ err }, `Could not start the sheets of ${module.id}`));
   registerUnavailableRoutes(app, openapi, registry, started.ready);
   registerOffline(app, {
     registry,

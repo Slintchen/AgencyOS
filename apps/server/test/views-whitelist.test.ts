@@ -86,7 +86,8 @@ const nested: Record<string, string[]> = {
   announcements: ["author"],
   notifications: ["actor"],
   diceRolls: ["terms.$[]", "faces.$[]"],
-  sheets: ["values", "values.items.$[]", "values.luck", "computed"],
+  "dice-chatSheets": ["values", "values.items.$[]", "values.luck", "computed"],
+  "dice-chatSheetSnapshots": ["values", "values.items.$[]", "computed"],
   "dice-chatTemplates": ["widgets.$[]"],
   "dice-chatTableTemplates": ["widgets.$[]"],
   "dice-chatCustomSheets": ["values", "values.hp", "values.bag.$[]"],
@@ -495,6 +496,24 @@ test(
     );
     data(await req("POST", gt + "/start", gm.token));
     data(await req("POST", gt + "/messages", a.token, { text: "通用桌发言" }), 201);
+    // A table that ended with that sheet and a host's NPC at it: what it kept is read back.
+    const npcSheet = data(
+      await req("POST", "/sheets", gm.token, {
+        module: "dice-chat",
+        kind: "character",
+        name: "主持人的 NPC",
+        values: { items: [{ name: "灯", count: 1 }] },
+      }),
+      201,
+    );
+    const finished = data(
+      await req("POST", "/tables", gm.token, { module: "dice-chat", title: "结束的桌" }),
+      201,
+    );
+    const ft = "/tables/" + finished.id;
+    data(await req("POST", ft + "/join", a.token, { sheetId: sheet.id }));
+    data(await req("POST", ft + "/sheets", gm.token, { sheetId: npcSheet.id }));
+    data(await req("POST", ft + "/end", gm.token));
     for (const [who, visibility] of [
       [a, "table"],
       [a, "hosts"],
@@ -619,6 +638,9 @@ test(
       [gt + "/messages", "/tables/{id}/messages"],
       [gt + "/rolls", "/tables/{id}/rolls"],
       [gt + "/sheets", "/tables/{id}/sheets"],
+      [ft, "/tables/{id}"],
+      [ft + "/sheets", "/tables/{id}/sheets"],
+      [`/sheets/${npcSheet.id}`, "/sheets/{id}"],
       ["/sheets", "/sheets"],
       ["/sheets?module=dice-chat", "/sheets"],
       [`/sheets/${sheet.id}`, "/sheets/{id}"],

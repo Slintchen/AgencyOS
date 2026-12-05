@@ -937,8 +937,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
   return defineModule<DiceChat>({
     id: "dice-chat",
     name: "通用团",
-    version: "0.4.0",
-    sdk: "0.2.6",
+    version: "0.5.0",
+    sdk: "0.3.0",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
@@ -1383,6 +1383,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           id: "character",
           label: "角色",
           seat: "optional",
+          // A host may seat their own characters at their table as NPCs.
+          hostSeat: true,
           limit: 10,
           groups: [
             {

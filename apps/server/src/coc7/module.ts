@@ -8,7 +8,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
   version: "1.7.0",
-  sdk: "0.2.5",
+  sdk: "0.3.0",
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",

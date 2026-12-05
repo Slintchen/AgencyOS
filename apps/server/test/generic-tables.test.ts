@@ -147,7 +147,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
       return {};
     },
   });
-  const tooNew = { ...testModule("too-new"), sdk: "0.3.0", capabilities: ["too-new"] };
+  const tooNew = { ...testModule("too-new"), sdk: "0.4.0", capabilities: ["too-new"] };
   const cardPreview = {
     material: "paper" as const,
     accent: "#237A67",
@@ -230,8 +230,8 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     {
       id: "dice-chat",
       name: "通用团",
-      version: "0.4.0",
-      sdk: "0.2.6",
+      version: "0.5.0",
+      sdk: "0.3.0",
       bundled: false,
       state: "running",
       reason: null,
@@ -261,8 +261,8 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
   });
   assert.deepEqual(coc7.entry, { api: "/coc7", web: "/coc" });
   assert.equal(broken.tables.generic, true);
-  assert.match(refusedSdk.reason.message, /needs SDK 0\.3\.0; this server has /);
-  assert.equal(refusedSdk.sdk, "0.3.0");
+  assert.match(refusedSdk.reason.message, /needs SDK 0\.4\.0; this server has /);
+  assert.equal(refusedSdk.sdk, "0.4.0");
   // An entry that could not be loaded is named by its place in AGENCY_MODULES, never its path.
   assert.match(unloadable.reason.message, /Installed module 3 could not be loaded/);
   assert.ok(!JSON.stringify(list).includes("no-such-module"));
