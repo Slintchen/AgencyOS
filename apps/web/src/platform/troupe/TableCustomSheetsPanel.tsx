@@ -406,7 +406,7 @@ export function TableCustomSheetsPanel({
       setLibrary((prev) => [created, ...prev]);
       setTplMsg({
         kind: "ok",
-        text: `已另存到 GM 样板库「${created.name}」，下次开桌可直接复用！`,
+        text: `已另存到我的样板库「${created.name}」，下次开桌可直接复用！`,
       });
     } catch (e) {
       if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
@@ -529,7 +529,7 @@ export function TableCustomSheetsPanel({
       <h3>本桌尚未设置角色卡样板</h3>
       <p>
         {table.access.host
-          ? "每一桌都可以拼装自己专属的角色卡格式，或直接从 GM 样板库一键载入。"
+          ? "每一桌都可以拼装自己专属的角色卡格式，或直接从我的样板库一键载入。"
           : "请等待本桌主持人配置本桌角色卡样板。"}
       </p>
       <div className="p-actions" style={{ justifyContent: "center" }}>
@@ -687,7 +687,7 @@ export function TableCustomSheetsPanel({
             initial={builderInitial}
             primaryActionLabel="保存为本桌专属样板"
             onSave={handleSaveTableTemplate}
-            secondaryActionLabel="另存到 GM 样板库"
+            secondaryActionLabel="另存到我的样板库"
             onSecondarySave={handleSaveToLibrary}
             libraryTemplates={library}
             defaultDie={defaultDie}

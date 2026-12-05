@@ -3,10 +3,16 @@ import type { DiceRoll, DiceVisibility } from "../types";
 import type {
   CustomTableSheet,
   CustomWidget,
+  OwnedBookshelfSheet,
   SavedSheetTemplate,
   SheetStyle,
   TableSheetTemplate,
+  TroupeOverview,
 } from "./types";
+
+export const getTroupeOverview = () => api<TroupeOverview>("/dice-chat/overview");
+
+export const listMyCustomSheets = () => api<OwnedBookshelfSheet[]>("/dice-chat/my-sheets");
 
 export const listSavedTemplates = () => api<SavedSheetTemplate[]>("/dice-chat/templates");
 

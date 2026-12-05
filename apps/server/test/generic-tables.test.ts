@@ -230,8 +230,8 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     {
       id: "dice-chat",
       name: "通用团",
-      version: "0.3.0",
-      sdk: "0.2.4",
+      version: "0.4.0",
+      sdk: "0.2.6",
       bundled: false,
       state: "running",
       reason: null,
@@ -241,7 +241,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
         kind: "session",
         chat: true,
         spectators: true,
-        openHosting: { supported: true, enabled: false },
+        openHosting: { supported: true, enabled: true },
       },
       dice: { freeRolls: true },
       offline: false,
@@ -282,7 +282,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     assert.ok(protocol.capabilities.includes(capability), capability);
   assert.ok(!protocol.capabilities.includes("too-new"));
   assert.deepEqual(data(await req("GET", "/auth/me", gm.token)).canLaunch, ["coc7", "dice-chat"]);
-  assert.deepEqual(data(await req("GET", "/auth/me", player.token)).canLaunch, []);
+  assert.deepEqual(data(await req("GET", "/auth/me", player.token)).canLaunch, ["dice-chat"]);
   fails(
     await req("POST", "/tables", gm.token, { module: "broken-flow", title: "坏了" }),
     503,
@@ -306,7 +306,7 @@ test(
   async (t) => {
     const { req, data, fails, account, connect } = await serve(t, {
       modules: [coc7Module],
-      installed: [createDiceChatModule({ seats: 2 })],
+      installed: [createDiceChatModule({ seats: 2, peerHosting: false })],
     });
     const host = await account("host", "gm"); // starts and hosts the table
     const p1 = await account("player-a"); // plays throughout
@@ -677,7 +677,7 @@ test("多 GM 模式开与关：谁能发起通用桌", { timeout: 120000 }, asyn
   for (const openHosting of [false, true]) {
     const { req, data, fails, account } = await serve(t, {
       modules: [],
-      installed: [diceChat, closed],
+      installed: [createDiceChatModule({ peerHosting: false }), closed],
       openHosting,
     });
     const player = await account("open-" + openHosting);
@@ -1071,7 +1071,7 @@ test(
   async (t) => {
     const { req, data, fails, account, grants } = await serve(t, {
       modules: [],
-      installed: [diceChat],
+      installed: [createDiceChatModule({ peerHosting: false })],
     });
     const gm = await account("claim-gm", "gm");
     const holder = await account("claim-holder"); // holds one grant to start a table
@@ -1469,7 +1469,7 @@ test(
   async (t) => {
     const { req, data, fails, account, grants, db } = await serve(t, {
       modules: [],
-      installed: [diceChat],
+      installed: [createDiceChatModule({ peerHosting: false })],
     });
     const gm = await account("takeover-gm", "gm");
     const holder = await account("takeover-holder");

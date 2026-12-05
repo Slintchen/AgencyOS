@@ -120,6 +120,14 @@ export type DiceBatch = {
 };
 /** Documents that carry rolls waiting to be recorded. */
 type PendingHolder = Collection<any>;
+/** Per-actor aggregate roll statistics within a single module (scoped strictly to the actor). */
+export type ModuleDiceActorStats = {
+  totalRolls: number;
+  critSuccess: number;
+  critFail: number;
+  lastRollAt: Date | null;
+};
+
 /** A module's handle on the service. Every record it writes carries its module id. */
 export type ModuleDice = {
   batch(): DiceBatch;
@@ -153,6 +161,8 @@ export type ModuleDice = {
    * has no record (it predates the dice service); settle the holder first.
    */
   adjust(request: AdjustRequest): Promise<boolean>;
+  /** Aggregate roll statistics for one actor in this module (includes own rolls across all visibilities). */
+  actorStats(actorId: string): Promise<ModuleDiceActorStats>;
 };
 
 export function diceRollView(roll: DiceRollDoc, adjustments: DiceAdjustmentDoc[] = []) {
@@ -222,6 +232,7 @@ export async function createDiceService(
   const entries = db.collection<DiceEntryDoc>("diceRolls");
   await Promise.all([
     entries.createIndex({ tableId: 1, createdAt: 1 }),
+    entries.createIndex({ module: 1, kind: 1, actorId: 1, createdAt: -1 }),
     entries.createIndex(
       { adjusts: 1, createdAt: 1 },
       { partialFilterExpression: { kind: "adjustment" } },
@@ -511,6 +522,48 @@ export async function createDiceService(
             );
         },
         adjust: (request) => adjust(module.id, request),
+        async actorStats(actorId: string): Promise<ModuleDiceActorStats> {
+          let totalRolls = 0;
+          let critSuccess = 0;
+          let critFail = 0;
+          let lastRollAt: Date | null = null;
+          const cursor = entries.find(
+            { module: module.id, kind: "roll", actorId },
+            {
+              projection: {
+                purpose: 1,
+                createdAt: 1,
+                terms: 1,
+                total: 1,
+                modifier: 1,
+                initialAdjustments: 1,
+              },
+            },
+          );
+          for await (const raw of cursor) {
+            const doc = raw as DiceRollDoc;
+            totalRolls += 1;
+            if (doc.createdAt && (!lastRollAt || doc.createdAt > lastRollAt)) {
+              lastRollAt = doc.createdAt;
+            }
+            const purpose = doc.purpose ?? "";
+            if (purpose.includes("【大成功】")) {
+              critSuccess += 1;
+            } else if (purpose.includes("【大失败】")) {
+              critFail += 1;
+            } else if (!purpose.includes("【") && doc.terms?.length === 1 && doc.modifier === 0) {
+              const t = doc.terms[0];
+              if (t && t.count === 1 && t.sides >= 20) {
+                const effectiveTotal =
+                  doc.initialAdjustments?.[doc.initialAdjustments.length - 1]?.result?.to ??
+                  doc.total;
+                if (effectiveTotal === 1) critSuccess += 1;
+                else if (effectiveTotal === t.sides) critFail += 1;
+              }
+            }
+          }
+          return { totalRolls, critSuccess, critFail, lastRollAt };
+        },
       };
     },
     /** Cancels scheduled retries when the server shuts down. */

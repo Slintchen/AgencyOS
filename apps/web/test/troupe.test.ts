@@ -9,14 +9,17 @@ import {
   resolveWidgetFramed,
 } from "../src/platform/troupe/layout.ts";
 import {
+  countPortraitWidgets,
   CUSTOM_TROUPE_CAPABILITY,
   isCustomTroupeModule,
   isTemplateAtLeastAsNew,
+  MAX_PORTRAIT_WIDGETS,
   previewRollExpression,
   shouldApplyPublishedTemplate,
   type CustomWidget,
   type TableSheetTemplate,
 } from "../src/platform/troupe/types.ts";
+import { resolveModuleEntry } from "../src/module-ui/registry.ts";
 import {
   applyD100BonusPenalty,
   buildAttrMap,
@@ -247,4 +250,42 @@ test("dice-commands: defaultDie clamping, multi-digit dice preservation (1d100/2
   const bp = applyD100BonusPenalty(45, "b", 2);
   assert.equal(bp.candidates.length, 3);
   assert.equal(bp.finalRoll, Math.min(...bp.candidates));
+});
+
+test("countPortraitWidgets enforces MAX_PORTRAIT_WIDGETS = 1 and custom troupe opens overview workbench", () => {
+  assert.equal(MAX_PORTRAIT_WIDGETS, 1);
+  assert.equal(countPortraitWidgets([]), 0);
+  assert.equal(
+    countPortraitWidgets([{ kind: "text" }, { kind: "portrait" }, { kind: "number" }]),
+    1,
+  );
+  assert.equal(countPortraitWidgets([{ kind: "portrait" }, { kind: "portrait" }]), 2);
+
+  const customMod = {
+    id: "dice-chat",
+    name: "通用团",
+    version: "0.4.0",
+    sdk: "0.2.6",
+    bundled: false,
+    state: "running" as const,
+    reason: null,
+    capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
+    tables: {
+      generic: true,
+      kind: "session",
+      chat: true,
+      spectators: true,
+      openHosting: { supported: true, enabled: true },
+    },
+    dice: { freeRolls: true },
+    offline: false,
+    entry: { api: "/dice-chat", web: null },
+    sheets: null,
+  };
+  const entry = resolveModuleEntry(customMod, "player");
+  assert.equal(entry?.kind, "generic-tables");
+  assert.equal(entry?.to, "/workspace/modules/dice-chat/overview");
+  if (entry?.kind === "generic-tables") {
+    assert.equal(entry.sheetsTo, "/workspace/modules/dice-chat/bookshelf");
+  }
 });

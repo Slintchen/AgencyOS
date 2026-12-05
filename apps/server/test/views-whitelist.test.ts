@@ -622,6 +622,8 @@ test(
       ["/sheets", "/sheets"],
       ["/sheets?module=dice-chat", "/sheets"],
       [`/sheets/${sheet.id}`, "/sheets/{id}"],
+      ["/dice-chat/overview", "/dice-chat/overview"],
+      ["/dice-chat/my-sheets", "/dice-chat/my-sheets"],
       ["/dice-chat/templates", "/dice-chat/templates"],
       [`/dice-chat/tables/${generic.id}/template`, "/dice-chat/tables/{tableId}/template"],
       [`/dice-chat/tables/${generic.id}/settings`, "/dice-chat/tables/{tableId}/settings"],

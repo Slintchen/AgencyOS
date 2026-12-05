@@ -781,6 +781,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
             ...adapter,
             id: module.id,
             openHosting: module.tables.openHosting,
+            peerHosting: !!module.tables.peerHosting,
           });
         },
       },

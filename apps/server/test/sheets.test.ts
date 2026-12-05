@@ -339,7 +339,7 @@ test("GET /modules：卡面声明按格式检查，坏的声明连同原因被�
   assert.equal((byId.get("coc7") as any).sheets, null);
   const sample: any = byId.get("dice-chat");
   assert.equal(sample.state, "running");
-  assert.equal(sample.sdk, "0.2.4");
+  assert.equal(sample.sdk, "0.2.6");
   const kind = sample.sheets.kinds[0];
   assert.deepEqual(
     {

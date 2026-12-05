@@ -175,8 +175,11 @@ export async function createGrantService(
       return s === "available" || s === "active";
     });
   }
-  /** Open hosting is on for this deployment and the module supports it. */
-  const openIn = (module: string) => !!options.openHosting && !!tables.module(module)?.openHosting;
+  /** Open hosting is on for this module (either peerHosting or deployment-wide openHosting). */
+  const openIn = (module: string) => {
+    const mod = tables.module(module);
+    return !!mod?.peerHosting || (!!options.openHosting && !!mod?.openHosting);
+  };
   function moduleOf(id: string) {
     const module = tables.module(id);
     if (!module) throw new ApiError(400, "GRANT_MODULE", "没有这个规则模块，或它暂不可用。");

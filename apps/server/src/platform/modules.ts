@@ -109,8 +109,8 @@ export function moduleList(
         chat: chatOf(m),
         spectators: spectatorsOf(m),
         openHosting: {
-          supported: m.tables.openHosting,
-          enabled: options.openHosting && m.tables.openHosting,
+          supported: m.tables.openHosting || !!m.tables.peerHosting,
+          enabled: !!m.tables.peerHosting || (options.openHosting && m.tables.openHosting),
         },
       },
       dice: { freeRolls: m.dice.freeRolls },

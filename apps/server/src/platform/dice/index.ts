@@ -23,6 +23,7 @@ export {
   type DiceTableAccess,
   type TableLogReader,
   type ModuleDice,
+  type ModuleDiceActorStats,
   type RollRequest,
   type AdjustRequest,
 } from "./service.js";

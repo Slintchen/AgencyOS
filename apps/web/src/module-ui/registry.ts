@@ -1,3 +1,4 @@
+import { isCustomTroupeModule } from "../platform/troupe/types";
 import type { RulesModule } from "../platform/types";
 
 /**
@@ -70,11 +71,18 @@ export function resolveModuleEntry(
   }
   const encoded = encodeURIComponent(module.id);
   if (module.tables.generic) {
+    const customTroupe = isCustomTroupeModule(module);
     return {
       kind: "generic-tables",
-      to: `/workspace/modules/${encoded}/tables`,
-      sheetsTo: hasSupportedSheets(module) ? `/workspace/modules/${encoded}/sheets` : null,
-      badge: "通用桌界面",
+      to: customTroupe
+        ? `/workspace/modules/${encoded}/overview`
+        : `/workspace/modules/${encoded}/tables`,
+      sheetsTo: customTroupe
+        ? `/workspace/modules/${encoded}/bookshelf`
+        : hasSupportedSheets(module)
+          ? `/workspace/modules/${encoded}/sheets`
+          : null,
+      badge: customTroupe ? "通用团工作台" : "通用桌界面",
     };
   }
   if (hasSupportedSheets(module)) {
