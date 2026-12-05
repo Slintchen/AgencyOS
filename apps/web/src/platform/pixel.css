@@ -222,6 +222,8 @@
 .platform-app.is-pixel .p-tabs {
   border-bottom: 3px solid var(--p-line-strong);
   gap: 6px;
+  flex-wrap: wrap;
+  overflow: visible;
 }
 
 .platform-app.is-pixel .p-tab {
