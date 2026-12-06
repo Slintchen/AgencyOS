@@ -196,117 +196,207 @@
   --p-surface-alt: #333029;
 }
 
-/* Institutional grid */
+/* Agency document, after the official Agency Document Template as the Triangle Agency module's
+   own pages draw it: a white sheet in an ink outline, a page edge in the accent that steps wider
+   at the foot around a white triangle, a bold heading over a thick rule, triangle markers and a
+   zebra table. */
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/poppins/poppins_semibold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/poppins/poppins_bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
 
 .module-card[data-module-material="enamel"] {
   --module-accent: #c8102e;
-  --institution-ink: #2e1a47;
-  --institution-gray: #eaebf4;
-  --institution-yellow: #f0ab00;
-  --institution-blue: #2852a3;
-  --p-ink: var(--institution-ink);
-  --p-muted: var(--institution-ink);
-  --p-line: color-mix(in srgb, var(--institution-ink) 21%, var(--institution-gray));
-  --p-line-strong: var(--institution-ink);
-  --p-surface: var(--institution-gray);
-  --p-surface-alt: var(--institution-gray);
-  --p-accent: var(--institution-blue);
+  --agency-ink: #2e1a47;
+  --agency-gray: #eaebf4;
+  --agency-paper: #fff;
+  --agency-heading: var(--module-accent);
+  --agency-display: "Poppins", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --p-ink: var(--agency-ink);
+  --p-muted: #5c4d72;
+  --p-line: #d9d8e6;
+  --p-line-strong: var(--agency-ink);
+  --p-line-hover: var(--agency-ink);
+  --p-surface: var(--agency-paper);
+  --p-surface-alt: var(--agency-gray);
+  --p-accent: #2b52a3;
+  overflow: hidden;
   padding: 0;
-  border: 1px solid var(--p-line-strong);
-  border-radius: 0;
-  background: var(--p-surface);
+  border: 2px solid var(--agency-ink);
+  border-radius: 14px;
+  background: var(--agency-paper);
+}
+
+/* The page edge, and the triangle in its foot. A hall that covers the foot of its cards sets
+   --module-card-foot to the covered height, and the step stands above it. */
+.module-card[data-module-material="enamel"] .module-card-panel::before,
+.module-card[data-module-material="enamel"] .module-card-panel::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.module-card[data-module-material="enamel"] .module-card-panel::before {
+  --agency-step: calc(100% - var(--module-card-foot, 0px));
+  inset: 0 auto 0 0;
+  width: 26px;
+  background: var(--module-accent);
+  clip-path: polygon(
+    0 0,
+    9px 0,
+    9px calc(var(--agency-step) - 60px),
+    26px calc(var(--agency-step) - 43px),
+    26px 100%,
+    0 100%
+  );
+}
+
+.module-card[data-module-material="enamel"] .module-card-panel::after {
+  bottom: calc(14px + var(--module-card-foot, 0px));
+  left: 6px;
+  width: 14px;
+  height: 12px;
+  background: var(--module-accent-text, #fff);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
 .module-card[data-module-material="enamel"] .module-card-content {
-  gap: 0;
-  padding: 0;
+  gap: 12px;
+  padding: 16px 16px 12px 36px;
 }
 
 .module-card[data-module-material="enamel"] .module-card-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0;
-  min-height: 43px;
-  border-bottom: 1px solid var(--p-line-strong);
-  border-left: 5px solid var(--module-accent);
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 4px solid var(--module-accent);
 }
 
-.module-card[data-module-material="enamel"] .p-card-head {
-  align-items: center;
-  padding: 8px 10px;
-}
-
-.module-card[data-module-material="enamel"] .p-chips {
-  align-items: stretch;
-  gap: 0;
+.module-card[data-module-material="enamel"] .module-card-heading h2 {
+  color: var(--agency-heading);
+  font-family: var(--agency-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .module-card[data-module-material="enamel"] .p-chip {
-  border-radius: 0;
-}
-
-.module-card[data-module-material="enamel"] .module-card-heading .p-chip {
-  display: grid;
-  align-items: center;
+  padding: 2px 9px;
   border: 0;
-  border-inline-start: 1px solid var(--institution-ink);
-  background: var(--institution-yellow);
-  color: var(--institution-ink);
-  font-weight: 700;
+  border-radius: 6px;
+  background: var(--agency-gray);
+  color: var(--agency-ink);
+  font-family: var(--agency-display);
+  font-weight: 600;
 }
 
 .module-card[data-module-material="enamel"] .module-card-icon {
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  width: 43px;
-  height: 42px;
-  padding: 8px;
+  inset-block-start: 16px;
+  inset-inline-end: 16px;
+  width: 40px;
+  height: 34px;
+  padding: 0;
   border: 0;
-  border-inline-start: 1px solid var(--p-line-strong);
-  border-bottom: 1px solid var(--p-line-strong);
-  border-radius: 0;
-  background: var(--institution-gray);
+  background: none;
 }
 
 .module-card[data-module-material="enamel"] .module-card-description {
-  min-height: 87px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--p-line-strong);
-  background: repeating-linear-gradient(to bottom, transparent 0 21px, var(--p-line) 21px 22px) 0
-    12px no-repeat;
+  color: var(--agency-ink);
+  line-height: 1.6;
 }
 
-.module-card[data-module-material="enamel"] .module-card-footer {
-  gap: 0;
-}
-
-.module-card[data-module-material="enamel"] .module-card-footer > .p-actions {
-  padding: 10px 14px;
-}
-
-.module-card[data-module-material="enamel"] .module-card-details {
-  padding: 8px 14px;
-  border-color: var(--p-line-strong);
-}
-
-.module-card[data-module-material="enamel"] .p-btn,
-.module-card[data-module-material="enamel"] .p-alert,
-.module-card[data-module-material="enamel"] .p-badge {
-  border-radius: 0;
+.module-card[data-module-material="enamel"] .p-btn {
+  border-width: 2px;
+  border-radius: 6px;
+  font-family: var(--agency-display);
+  font-weight: 600;
 }
 
 .module-card[data-module-material="enamel"] .p-btn.primary {
   border-color: var(--module-accent);
 }
 
+.module-card[data-module-material="enamel"] .p-btn:not(.primary) {
+  border-color: var(--agency-ink);
+}
+
+.module-card[data-module-material="enamel"] .p-btn:hover:not(:disabled):not(:focus-visible) {
+  outline: 0;
+}
+
+.module-card[data-module-material="enamel"] .p-btn:not(.primary):hover:not(:disabled) {
+  background: var(--agency-gray);
+}
+
+.module-card[data-module-material="enamel"] .module-card-details {
+  border-top: 2px solid var(--p-line);
+}
+
+.module-card[data-module-material="enamel"] .module-card-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  color: var(--agency-ink);
+  font-family: var(--agency-display);
+  font-weight: 600;
+}
+
+.module-card[data-module-material="enamel"] .module-card-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.module-card[data-module-material="enamel"] .module-card-details > summary::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 10px;
+  background: var(--module-accent);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.module-card[data-module-material="enamel"] .module-card-details[open] > summary::before {
+  rotate: 90deg;
+}
+
+.module-card[data-module-material="enamel"] .module-card-metadata {
+  overflow: hidden;
+  gap: 0;
+  border: 2px solid var(--agency-ink);
+  border-radius: 10px;
+  color: var(--agency-ink);
+}
+
+.module-card[data-module-material="enamel"] .module-card-metadata > :is(dt, dd) {
+  padding: 4px 10px;
+}
+
+.module-card[data-module-material="enamel"] .module-card-metadata > dt {
+  border-inline-end: 2px solid var(--agency-ink);
+}
+
+.module-card[data-module-material="enamel"] .module-card-metadata > :is(dt, dd):nth-of-type(odd) {
+  background: var(--agency-gray);
+}
+
+/* Night: the same document in ink, its heading lifted so it still reads on the ink. */
 .platform-app[data-platform-theme="dark"] .module-card[data-module-material="enamel"] {
-  --p-ink: var(--institution-gray);
-  --p-muted: var(--institution-gray);
-  --p-line: color-mix(in srgb, var(--institution-gray) 23%, var(--institution-ink));
-  --p-line-strong: color-mix(in srgb, var(--institution-gray) 49%, var(--institution-ink));
-  --p-surface: var(--institution-ink);
-  --p-surface-alt: var(--institution-ink);
-  --p-accent: color-mix(in srgb, var(--institution-blue) 40%, var(--institution-gray));
+  --agency-ink: #d9cfea;
+  --agency-gray: #2e1a47;
+  --agency-paper: #1c0f30;
+  --agency-heading: color-mix(in srgb, var(--module-accent) 62%, #fff);
+  --p-muted: #b5afc6;
+  --p-line: #4a3a63;
+  --p-accent: #a9bde3;
 }
 
 /* Parchment */

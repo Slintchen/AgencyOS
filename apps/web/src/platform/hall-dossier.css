@@ -404,10 +404,14 @@
 }
 
 /* Room at the foot of the card for the pocket to cover, so it never hides content. */
+.hall-folder-sheet {
+  --module-card-foot: 30px;
+}
+
 .hall-folder-sheet .module-card-content::after {
   content: "";
   flex: none;
-  height: 30px;
+  height: var(--module-card-foot);
 }
 
 .hall-folder-clip {

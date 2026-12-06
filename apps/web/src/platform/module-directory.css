@@ -105,22 +105,10 @@
   .module-directory-resume[data-module-material="enamel"] .module-card-heading {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .module-directory-resume[data-module-material="enamel"] .module-card-heading .p-chips {
-    margin: 0 10px 8px;
-  }
-
-  .module-directory-resume[data-module-material="enamel"] .module-card-heading .resume-module-name {
-    border: 1px solid var(--p-line-strong);
-  }
 }
 
 .module-directory-resume .module-card-description {
   min-height: 0;
-}
-
-.module-directory-resume[data-module-material="enamel"] .module-card-description {
-  min-height: 44px;
 }
 
 /* The heading stays above the cards, so the theme list opens over them. */
