@@ -212,9 +212,12 @@ export function TableRoom() {
     }
     if (endedNow) {
       // The live sheets left the table; what it kept of them at the end (for its hosts) is
-      // loaded next and stays as it is.
+      // loaded next and stays as it is. A load of the live sheets still in flight is dropped, so
+      // its answer cannot show them (editable) under the notice about kept copies.
+      epochsRef.current.sheetsReq++;
       sheetAuthoritiesRef.current.clear();
       setTableSheets([]);
+      setSelectedSheetId("");
     }
     return { narrowed: false };
   }, []);
@@ -377,6 +380,7 @@ export function TableRoom() {
       setError(err.message);
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
         prevAccessRef.current = null;
+        prevStatusRef.current = null;
         epochsRef.current.history++;
         sheetAuthoritiesRef.current.clear();
         setTable(null);
@@ -429,6 +433,7 @@ export function TableRoom() {
     epochs.sheetsReq++;
     sheetAuthorities.clear();
     prevAccessRef.current = null;
+    prevStatusRef.current = null;
     chatOpRef.current = null;
     setLoading(true);
     setTable(null);
@@ -466,6 +471,7 @@ export function TableRoom() {
       epochs.sheetsReq++;
       sheetAuthorities.clear();
       prevAccessRef.current = null;
+      prevStatusRef.current = null;
     };
   }, [tableId, refreshAll]);
 

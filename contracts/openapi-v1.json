@@ -45611,7 +45611,7 @@
     "/tables/{id}/join": {
       "post": {
         "summary": "招募中报名为玩家；私人桌需要密码，模块可以拒绝；主持人不能报名自己的桌",
-        "description": "请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
+        "description": "请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
         "security": [
           {
             "bearerAuth": []
@@ -46264,7 +46264,7 @@
     "/tables/{id}/sheets": {
       "get": {
         "summary": "通用桌上的角色卡：玩家带来的和主持人放上的 NPC；主持人、玩家和旁观的平台 GM 可读，每人只看到自己能看的字段",
-        "description": "先是玩家带来的卡（报名顺序），再是 NPC（放上的顺序）。已经结束的桌：结束时的主持人（平台 GM、有授权的临时主持人、多 GM 模式下发起它的玩家）读到结束时留下的卡（snapshot 不为空，editable 和 tables 为空，之后的修改不影响它们；字段按读者在那时能看的过滤）；其他人读到空列表；在服务器能留卡之前就结束的桌对所有人都是空列表。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；其他模块的桌 404 TABLE_NOT_FOUND。需要能力 sheets.v1，NPC 需要 sheets.npc-seats-v1，结束后的卡需要 sheets.snapshots-v1。",
+        "description": "先是玩家带来的卡（报名顺序），再是 NPC（放上的顺序）。已经结束的桌：结束时的主持人（平台 GM、有授权的临时主持人、多 GM 模式下发起它的玩家）读到结束时留下的卡（snapshot 不为空，editable 和 tables 为空，之后的修改不影响它们；字段按读者在那时能看的过滤）；其他人读到空列表；在服务器能留卡之前就结束的桌对所有人都是空列表。结束时没能留下（例如数据库出错）的卡在读取时补留；补留又失败时 503 SHEET_UNAVAILABLE，稍后重试（不会因此读到空列表）。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；其他模块的桌 404 TABLE_NOT_FOUND。需要能力 sheets.v1，NPC 需要 sheets.npc-seats-v1，结束后的卡需要 sheets.snapshots-v1。",
         "security": [
           {
             "bearerAuth": []
@@ -46339,7 +46339,7 @@
       },
       "post": {
         "summary": "主持人把自己的一张角色卡作为 NPC 放到桌上（桌结束前）；已经在桌上时原样返回",
-        "description": "请求体为 {sheetId}：本人的、GET /modules 里 hostSeat 为 true 的那种卡（否则 400 TABLE_NPC_INVALID）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED），桌已结束 409 TABLE_STATUS，每张桌最多 50 张 NPC（409 TABLE_NPC_LIMIT）。同一张卡可以同时坐在几张桌上。NPC 的字段按 see 过滤：能看秘密的人看到 owner 和 hosts 字段，玩家只看到 table 字段。主持人可以改 NPC 的 host 字段、执行 run 为 host 或 both 的动作；卡主人在主持这张桌时也能执行 owner 动作。返回这张桌（npcs 里有这张卡）。需要能力 sheets.npc-seats-v1。",
+        "description": "请求体为 {sheetId}：本人的、GET /modules 里 hostSeat 为 true 的那种卡（否则 400 TABLE_NPC_INVALID）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。这张卡已经是这张桌的 NPC 时原样返回（桌结束后也是）；否则桌已结束 409 TABLE_STATUS，这张卡已作为玩家的卡坐在这张桌上 409 TABLE_SHEET_SEATED，每张桌最多 50 张 NPC（409 TABLE_NPC_LIMIT）。同一张卡可以同时坐在几张桌上，但在一张桌上只坐一处。NPC 的字段按 see 过滤：能看秘密的人看到 owner 和 hosts 字段，玩家只看到 table 字段。主持人可以改 NPC 的 host 字段、执行 run 为 host 或 both 的动作；卡主人在主持这张桌时也能执行 owner 动作。返回这张桌（npcs 里有这张卡）。需要能力 sheets.npc-seats-v1。",
         "security": [
           {
             "bearerAuth": []
@@ -46435,7 +46435,7 @@
     "/tables/{id}/sheets/{sheetId}": {
       "delete": {
         "summary": "主持人把一张 NPC 从桌上拿下（桌结束前）；不在桌上时原样返回",
-        "description": "这张桌的任何主持人都可以（403 TABLE_HOST_REQUIRED），桌已结束 409 TABLE_STATUS。对这张卡正在进行的修改和动作先完成（最多等约 10 秒，否则 409 TABLE_BUSY）。卡本身不受影响，仍属于它的主人。玩家带来的卡不能这样拿下（原样返回）。返回这张桌。需要能力 sheets.npc-seats-v1。",
+        "description": "这张桌的任何主持人都可以（403 TABLE_HOST_REQUIRED）。这张卡不是这张桌的 NPC 时原样返回（桌结束后也是）；否则桌已结束 409 TABLE_STATUS。对这张卡正在进行的修改和动作先完成（最多等约 10 秒，否则 409 TABLE_BUSY）。卡本身不受影响，仍属于它的主人。玩家带来的卡不能这样拿下（原样返回）。返回这张桌。需要能力 sheets.npc-seats-v1。",
         "security": [
           {
             "bearerAuth": []

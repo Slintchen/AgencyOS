@@ -1142,6 +1142,11 @@
       "message": "加入这张桌需要选择一张角色卡。"
     },
     {
+      "code": "TABLE_SHEET_SEATED",
+      "status": 409,
+      "message": "这张角色卡已经在这张桌上了。"
+    },
+    {
       "code": "TABLE_STATUS",
       "status": 409,
       "message": "这张桌当前的状态不能这样操作。"

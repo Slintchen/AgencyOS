@@ -366,6 +366,8 @@ const unavailable = () => new ApiError(503, "TABLE_UNAVAILABLE", "这张桌所�
 const hostRequired = () =>
   new ApiError(403, "TABLE_HOST_REQUIRED", "只有这张桌的主持人可以这样做。");
 const wrongStatus = () => new ApiError(409, "TABLE_STATUS", "这张桌当前的状态不能这样操作。");
+/** One sheet sits at a table once: as a player's, or as an NPC a host seated. */
+const seatedThere = () => new ApiError(409, "TABLE_SHEET_SEATED", "这张角色卡已经在这张桌上了。");
 const busy = () => new ApiError(409, "TABLE_BUSY", "这张桌正在变化，请稍后重试。");
 
 export type GenericTables = Awaited<ReturnType<typeof createGenericTables>>;
@@ -400,8 +402,11 @@ export async function createGenericTables(
       sheetId: string | undefined,
       as: SheetSeatKind,
     ): Promise<ModuleSheet | null>;
-    /** The sheet tokens of the module's admitted work (its sheet provider). */
-    fence(moduleId: string): SheetFence;
+    /**
+     * The sheet tokens of the module's admitted work (its sheet provider); null for a module that
+     * keeps no sheets (any more), which admits no such work.
+     */
+    fence(moduleId: string): SheetFence | null;
     /** Whether the module keeps the sheets seated at its tables when they end. */
     keepsSheets(module: AnyModule): boolean;
     /** Has the module keep the sheets seated at `table`, which has just ended. */
@@ -561,6 +566,12 @@ export async function createGenericTables(
     _id: work.tableId,
     _actions: { $elemMatch: { _id: work.workId, revoked: { $ne: true } } },
   });
+  /** The fence of a module's admitted work, which only a module keeping sheets admits. */
+  const fenceOf = (moduleId: string) => {
+    const fence = deps.fence(moduleId);
+    if (!fence) throw new Error(`Rules module ${moduleId} keeps no sheets to fence`);
+    return fence;
+  };
   const inWork = () => {
     const work = workContext.getStore();
     if (!work) throw new Error("Sheet work is admitted only inside withWork");
@@ -585,7 +596,9 @@ export async function createGenericTables(
         { projection: { _actions: { $elemMatch: { _id: entry._id } } } },
       );
       const sheetIds = now?._actions?.[0]?.sheetIds ?? entry.sheetIds ?? [entry.sheetId];
-      await deps.fence(moduleId).revoke(entry._id, sheetIds);
+      // A module that no longer declares sheets has nothing to take them back from: the entry
+      // (left by its earlier version) is only removed.
+      await deps.fence(moduleId)?.revoke(entry._id, sheetIds);
       await col.updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } });
     }
   }
@@ -677,7 +690,12 @@ export async function createGenericTables(
    * kept. A failure is logged and leaves it due: the next read of the table's sheets or the next
    * start tries again, and what was kept stays as it was.
    */
-  async function keep(module: AnyModule, tableId: string) {
+  /**
+   * Has the module keep the sheets of an ended table still due. A failure is logged and leaves the
+   * table due, to be made up for at the next read or start; `rethrow` (a read of its sheets) also
+   * reports it, so the reader is not told that nothing sat there.
+   */
+  async function keep(module: AnyModule, tableId: string, { rethrow = false } = {}) {
     try {
       const doc = await col.findOne(
         { _id: tableId, status: "ended", snapshotDue: true },
@@ -691,6 +709,7 @@ export async function createGenericTables(
       );
     } catch (err) {
       deps.log(err, `Could not keep the sheets of table ${tableId}`);
+      if (rethrow) throw err;
     }
   }
 
@@ -1083,9 +1102,12 @@ export async function createGenericTables(
             : ("none" as const),
       };
     },
-    /** Has the module keep the sheets of an ended table whose snapshot is still due (see `end`). */
+    /**
+     * Has the module keep the sheets of an ended table whose snapshot is still due (see `end`),
+     * for a read of them: a failure is thrown (and the table stays due).
+     */
     async keepSheets(module: AnyModule, tableId: string) {
-      await keep(module, tableId);
+      await keep(module, tableId, { rethrow: true });
     },
     /**
      * For each of `sheetIds`, the module's tables (not ended) it is seated at, oldest first, with
@@ -1208,7 +1230,7 @@ export async function createGenericTables(
         if (!admitted) return undefined;
         // Its token on its own sheet; refused only when the work was taken over meanwhile.
         fenced = true;
-        if (!(await deps.fence(context.module).grant(entry._id, work.sheetId))) throw busy();
+        if (!(await fenceOf(context.module).grant(entry._id, work.sheetId))) throw busy();
         context.granted.add(work.sheetId);
         const result = await workContext.run(context, task);
         completed = true;
@@ -1242,7 +1264,7 @@ export async function createGenericTables(
                 !context.uncertain &&
                 context.extending.size === 0 &&
                 ids.every((id) => context.granted.has(id));
-              const fence = deps.fence(context.module);
+              const fence = fenceOf(context.module);
               await (clean ? fence.release(entry._id, ids) : fence.revoke(entry._id, ids));
               cleared = true;
             } catch (err) {
@@ -1278,7 +1300,7 @@ export async function createGenericTables(
           if (!added.matchedCount) throw busy();
           work.sheetIds.add(sheetId);
           try {
-            if (!(await deps.fence(work.module).grant(work.workId, sheetId))) throw busy();
+            if (!(await fenceOf(work.module).grant(work.workId, sheetId))) throw busy();
           } catch (err) {
             work.uncertain = true;
             throw err;
@@ -1495,6 +1517,8 @@ export async function createGenericTables(
         if (t.participantIds.includes(user.id)) return false;
         if (t.status !== "recruiting")
           throw new ApiError(409, "TABLE_NOT_RECRUITING", "这张桌已经停止招募。");
+        // A former host's sheet may still sit there as an NPC.
+        if (sheetId && (t.npcs ?? []).some((s) => s.sheetId === sheetId)) throw seatedThere();
         return true;
       };
       if (!check(doc)) return (await views(user, [doc]))[0];
@@ -1514,6 +1538,7 @@ export async function createGenericTables(
             status: "recruiting",
             hostIds: { $ne: user.id },
             participantIds: { $ne: user.id },
+            ...(sheet ? { "npcs.sheetId": { $ne: sheet.id } } : {}),
           },
           {
             $push: {
@@ -1584,6 +1609,7 @@ export async function createGenericTables(
         if (!t.hostIds.includes(user.id)) throw hostRequired();
         if ((t.npcs ?? []).some((s) => s.sheetId === sheetId)) return false;
         if (t.status === "ended") throw wrongStatus();
+        if ((t.seats ?? []).some((s) => s.sheetId === sheetId)) throw seatedThere();
         if ((t.npcs ?? []).length >= npcLimit)
           throw new ApiError(409, "TABLE_NPC_LIMIT", "这张桌上主持人放的角色卡已达上限。");
         return true;
@@ -1598,6 +1624,7 @@ export async function createGenericTables(
             status: { $ne: "ended" },
             hostIds: user.id,
             "npcs.sheetId": { $ne: sheetId },
+            "seats.sheetId": { $ne: sheetId },
             [`npcs.${npcLimit - 1}`]: { $exists: false },
           },
           {

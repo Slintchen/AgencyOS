@@ -940,18 +940,31 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
           if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
           // A clash with a sheet created here since (after a rollback and a second upgrade): the
           // same place for its kind, or the same operation id. Copied with a free place and
-          // without the operation id, so nothing is lost.
-          const used = new Set(
-            (
-              await col
-                .find({ ownerId: doc.ownerId, kind: doc.kind }, { projection: { slot: 1 } })
-                .toArray()
-            ).map((d) => d.slot),
-          );
-          let slot = 0;
-          while (used.has(slot)) slot++;
+          // without the operation id, so nothing is lost. Another server starting at once may
+          // take that place first (with this sheet, or another): then the places are read again.
           const { operationId: _op, requestHash: _hash, ...without } = rest;
-          if (await copy({ ...without, slot })) result.moved++;
+          let placed: boolean | undefined;
+          for (let attempt = 0; placed === undefined && attempt < attempts; attempt++) {
+            const used = new Set(
+              (
+                await col
+                  .find({ ownerId: doc.ownerId, kind: doc.kind }, { projection: { slot: 1 } })
+                  .toArray()
+              ).map((d) => d.slot),
+            );
+            let slot = 0;
+            while (used.has(slot)) slot++;
+            try {
+              placed = await copy({ ...without, slot });
+            } catch (again) {
+              if (!(again instanceof MongoServerError && again.code === 11000)) throw again;
+            }
+          }
+          if (placed === undefined)
+            throw new Error(`Could not find a free place for sheet ${_id} of ${doc.ownerId}`, {
+              cause: error,
+            });
+          if (placed) result.moved++;
           else result.present++;
         }
       }

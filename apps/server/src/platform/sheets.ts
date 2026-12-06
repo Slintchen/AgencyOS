@@ -178,7 +178,12 @@ export function createSheetRouter(deps: {
           ? sheets.provider.atTable(reader(user, module), table, access)
           : [];
       if (snapshot === "none") return [];
-      if (snapshot === "due") await deps.generic.keepSheets(module, table.id);
+      // Kept late (the keep at the end failed): if that fails again, the copies are not there
+      // yet, which is not the same as no sheets having sat there. A module's own refusal stands.
+      if (snapshot === "due")
+        await deps.generic.keepSheets(module, table.id).catch((err: unknown) => {
+          throw err instanceof ApiError ? err : unavailable();
+        });
       return sheets.provider.snapshots(reader(user, module), table, access);
     },
     /**
@@ -201,12 +206,14 @@ export function createSheetRouter(deps: {
             "只能放自己的、这个规则模块允许主持人放到桌上的角色卡。",
           );
     },
-    /** The sheet tokens of a module's admitted work (its provider keeps them). */
-    fence(moduleId: string): SheetFence {
+    /**
+     * The sheet tokens of a module's admitted work (its provider keeps them); null for a module
+     * that keeps no sheets (any more).
+     */
+    fence(moduleId: string): SheetFence | null {
       const module = deps.manifest(moduleId);
       const sheets = module && deps.sheets(module);
-      if (!sheets) throw new Error(`Rules module ${moduleId} keeps no sheets to fence`);
-      return sheets.provider.fence;
+      return sheets ? sheets.provider.fence : null;
     },
     /** Has the module keep the sheets seated at an ended table. */
     async snapshot(module: AnyModule, table: GenericTable) {
