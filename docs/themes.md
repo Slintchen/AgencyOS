@@ -104,6 +104,8 @@ Every hall layout takes the look fields and three words: `title` (up to 30, defa
 
 A hall theme also dresses the workspace's **frame**, the sidebar and the top bar around the hall, so the hall never sits in a frame of another style. The frame keeps that look on every page of the workspace (the hall, the profile, host grants), and takes it off again when the user picks a hall theme without one. Its look is `shell`, with the same fields as the others: `palette` (`background` is the sidebar and top bar, `surface` the toggles and highlighted rows on them, `ink`, `muted`, `accent` and `line` as elsewhere), `darkPalette`, `typography` (`heading` for the platform's name and the top bar's title, `body` for the rest) and `background`. Without `shell` the frame takes the hall's `palette.surface` as its background and the hall's `ink`, `muted`, `accent`, `line` and type. Give a dark frame light `ink`: on a dark background the platform's logo sits on a plate of that colour.
 
+The workspace's **other pages** (the profile, host grants, and the dialogs they open) follow the hall theme too: each sits on a sheet of the hall's paper (`palette.surface`, its cards a shade lighter than the sheet) against the hall's wall (`palette.background` and `background`), in the hall's `ink`, `muted`, `accent`, `line` and type, with `darkPalette` at night. Status colours (warnings, errors) follow the sheet: light ones on light paper, dark ones on dark paper.
+
 - `{"layout": "grid"}`: the module cards in a plain grid.
 - `{"layout": "dossier"}`: clipped paper on a desk, each module in a folder with a tab and a pocket. Also takes `steps` (up to 6 words of up to 12 characters, shown in order under the heading) and `folder` (the folders' colour).
 - `{"layout": "board"}`: a pin board. Each card is pinned at its own angle, the pins are joined by string, and the theme's notes are pinned among the cards. Also takes:
@@ -116,13 +118,13 @@ A hall theme also dresses the workspace's **frame**, the sidebar and the top bar
 | `tilt` | The largest angle a card is pinned at, 0–8 degrees (default 3). Cards get different angles from a fixed pattern, some straight; `0` pins every card straight. Narrow screens halve it. |
 | `notes` | Up to 8 notes of up to 80 characters (lines allowed), pinned among the cards. They are decoration: screen readers skip them. |
 
-`palette.background` is the wall around the hall; `surface`, `ink`, `muted`, `accent` and `line` colour the hall's own heading, never the module cards.
+`palette.background` is the wall around the hall and around the workspace's other pages; `surface`, `ink`, `muted`, `accent` and `line` colour the hall's own heading and the other pages' sheet, never the module cards.
 
 ## The stylesheet
 
 The official Web client loads `stylesheet` while a surface shows the theme and removes it when the user picks another. Other clients ignore it, so a theme should look right without it: put words, colours and type in `theme.json` and use the stylesheet for finishing touches.
 
-- Scope every rule to the element the platform marks with your theme's id: `.theme-home[data-theme="my-theme"]` on the home page, `.module-directory[data-theme="my-theme"]` in the hall and `.platform-app[data-theme="my-theme"]` for the workspace's frame (the stylesheet stays loaded on every page of the workspace while your hall theme is picked). Night mode adds `data-scheme="dark"` on the home page; in the workspace use the platform's `.platform-app[data-platform-theme="dark"]`.
+- Scope every rule to the element the platform marks with your theme's id: `.theme-home[data-theme="my-theme"]` on the home page, `.module-directory[data-theme="my-theme"]` in the hall and `.platform-app[data-theme="my-theme"]` for the workspace's frame and its other pages (the stylesheet stays loaded on every page of the workspace while your hall theme is picked; the sheet of the other pages is `.platform-page[data-page-theme]`). Night mode adds `data-scheme="dark"` on the home page; in the workspace use the platform's `.platform-app[data-platform-theme="dark"]`.
 - Never style `.module-card` or anything inside it: cards belong to their modules.
 - `url()` is relative to the stylesheet, so `url("rule.svg")` is the file `rule.svg` in your folder.
 - The palette is available as `--theme-background`, `--theme-surface`, `--theme-ink`, `--theme-muted`, `--theme-accent` and `--theme-line` (only the colours the theme gives), the fonts as `--theme-font-heading` and `--theme-font-body`, and the background image as `--theme-background-image`.
@@ -134,6 +136,7 @@ Class names you may rely on:
 | Home (`sections`) | `theme-home`, `theme-home-bar`, `theme-home-brand`, `theme-home-nav`, `theme-home-main`, `theme-home-footer`; `theme-section` with `theme-hero`, `theme-features`, `theme-quote`, `theme-text`, `theme-callout`; `theme-kicker`, `theme-hero-title`, `theme-hero-subtitle`, `theme-hero-body`, `theme-hero-image`, `theme-section-title`, `theme-section-intro`, `theme-feature-list`, `theme-feature`, `theme-feature-icon`, `theme-actions`, `theme-action` (`is-primary`, `is-secondary`), `theme-picker-trigger` |
 | Hall (all layouts) | `module-directory`, `module-directory-head`, `hall-kicker`, `hall-intro`, `module-directory-version` |
 | Hall (`board`) | `hall-board`, `hall-board-head`, `hall-board-field`, `hall-board-strings`, `hall-pinned` (`is-card`, `is-note`), `hall-pin` |
+| Workspace pages | `platform-page` (the sheet, with `data-page-theme` and `data-page-tone` `light` or `dark`), `p-head`, `p-card`, `p-card-head`, `p-btn` (`primary`, `danger`, `ghost`, `small`), `p-field`, `p-input`, `p-select`, `p-textarea`, `p-alert`, `p-badge`, `p-data-table`, `p-empty`, `platform-modal`, `platform-modal-head` |
 | Workspace frame | `platform-sidebar`, `platform-brand`, `platform-brand-mark`, `platform-brand-text`, `platform-theme-toggle`, `platform-nav-section`, `platform-nav` (its links; the current page's is `active`), `platform-sidebar-footer`, `platform-topbar`, `platform-topbar-title`, `platform-topbar-right` |
 
 Other class names may change between platform versions.

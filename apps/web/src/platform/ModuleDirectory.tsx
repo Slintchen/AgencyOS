@@ -17,14 +17,6 @@ import { useHallTheme } from "./themes/useThemes";
 import "../fonts.css";
 import "./module-directory.css";
 
-/** The wall behind a themed hall, when the theme sets one (validated #RRGGBB only). */
-function wallStyle(color: string | undefined) {
-  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return null;
-  return (
-    <style>{`.platform-app[data-platform-theme] .platform-main-wrap:has(.module-directory[data-hall-wall]){background:${color}}`}</style>
-  );
-}
-
 export function ModuleDirectory() {
   const { user, meLoaded, sessionGen, refreshMe } = useAuth();
   const [roomRefresh, setRoomRefresh] = useState(0);
@@ -34,8 +26,8 @@ export function ModuleDirectory() {
   const { isDark } = usePlatformTheme();
   useThemeStylesheet(theme);
   const hall = theme?.hall ?? { layout: "grid" as const };
+  // The wall around the hall (palette.background) is drawn by PlatformShell.
   const look = lookStyle(hall, isDark);
-  const wall = (look as Record<string, string | undefined>)["--theme-background"];
   const role = user?.role ?? "player";
   const canExportSnapshot = hasCapability("offline.snapshot-v1");
   const activeGrants = (user?.grants ?? []).filter(
@@ -219,10 +211,8 @@ export function ModuleDirectory() {
       className="module-directory"
       data-hall-layout={ready ? hall.layout : undefined}
       data-theme={theme?.id}
-      data-hall-wall={wall ? "" : undefined}
       style={folder ? { ...look, ["--theme-folder" as string]: folder } : look}
     >
-      {wallStyle(wall)}
       {content}
     </div>
   );

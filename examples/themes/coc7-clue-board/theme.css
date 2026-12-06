@@ -295,3 +295,52 @@
 .platform-app[data-theme="coc7-clue-board"] .platform-avatar {
   font-family: "Noto Serif SC", serif;
 }
+
+/* ---------- Other workspace pages: a case sheet on the desk ---------- */
+
+/* The profile and host-grant pages sit on a sheet of the hall's parchment (colours from the
+   hall's palette); here it gets the home page's grain and index-card forms. */
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] {
+  background-image:
+    radial-gradient(ellipse at 50% 30%, transparent 55%, rgb(92 56 22 / 18%) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  border-color: #5a3a1e;
+  border-radius: 2px;
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] .p-head h1 {
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+.platform-app[data-theme="coc7-clue-board"]
+  .platform-page[data-page-theme]
+  :is(.p-card-head h2, .p-card-head h3) {
+  font-family: "Special Elite", "Noto Serif SC", monospace;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+
+/* Forms on index cards, with a red rule under the heading. */
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] .p-card {
+  border-radius: 2px;
+  box-shadow:
+    0 1px 0 rgb(0 0 0 / 10%),
+    0 6px 14px rgb(60 36 16 / 18%);
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] .p-card-head {
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(139 48 44 / 55%);
+}
+
+.platform-app[data-theme="coc7-clue-board"]
+  .platform-page[data-page-theme]
+  :is(.p-btn, .p-input, .p-select, .p-textarea, .p-data-table, .platform-modal) {
+  border-radius: 2px;
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] .p-btn.primary {
+  letter-spacing: 0.06em;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 22%);
+}

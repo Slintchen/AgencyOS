@@ -104,6 +104,8 @@ my-theme/
 
 大厅主题同时装扮工作区的**外框**，也就是大厅四周的侧边栏和顶栏，大厅不会被套在另一种风格的外框里。外框在工作区的每个页面（大厅、个人资料、主持授权）都保持这个样子，用户换成没有外框配置的大厅主题时恢复原样。外框的外观写在 `shell` 里，字段与其他地方相同：`palette`（`background` 是侧边栏和顶栏，`surface` 是上面的开关和高亮的行，`ink`、`muted`、`accent`、`line` 与别处相同）、`darkPalette`、`typography`（`heading` 用于平台名称和顶栏标题，`body` 用于其余文字）和 `background`。不写 `shell` 时，外框以大厅的 `palette.surface` 为背景，并沿用大厅的 `ink`、`muted`、`accent`、`line` 和字体。深色外框请配浅色的 `ink`：深色背景上，平台标志会放在这个颜色的底板上。
 
+工作区的**其他页面**（个人资料、主持授权，以及从中打开的对话框）也跟着大厅主题：页面内容放在一张大厅纸张颜色（`palette.surface`，卡片比纸张略浅）的纸上，四周是大厅的墙面（`palette.background` 和 `background`），文字、强调、线条和字体用大厅的 `ink`、`muted`、`accent`、`line` 和 `typography`，夜间用 `darkPalette`。提示颜色（警告、错误）跟着纸张：浅色纸用浅色系，深色纸用深色系。
+
 - `{"layout": "grid"}`：模块卡片排成简单的网格。
 - `{"layout": "dossier"}`：桌上夹着的纸张，每个模块放在带标签和口袋的文件夹里。另外接受 `steps`（最多 6 个词，每个最多 12 个字符，按顺序显示在标题下）和 `folder`（文件夹的颜色）。
 - `{"layout": "board"}`：钉板。每张卡片以自己的角度钉在板上，图钉之间连着线，主题的便条钉在卡片之间。另外接受：
@@ -116,13 +118,13 @@ my-theme/
 | `tilt` | 卡片钉歪的最大角度，0–8 度（默认 3）。各张卡片按固定的规律得到不同角度，有的是正的；`0` 让每张卡片都钉正。窄屏上减半。 |
 | `notes` | 最多 8 张便条，每张最多 80 个字符（可换行），钉在卡片之间。它们只是装饰，读屏软件会跳过。 |
 
-`palette.background` 是大厅四周的墙面；`surface`、`ink`、`muted`、`accent`、`line` 只用于大厅自己的标题区，不会用到模块卡片上。
+`palette.background` 是大厅和工作区其他页面四周的墙面；`surface`、`ink`、`muted`、`accent`、`line` 用于大厅自己的标题区和其他页面的纸张，不会用到模块卡片上。
 
 ## 样式表
 
 页面显示这个主题时，官方 Web 客户端加载 `stylesheet`，用户换成别的主题时移除。其他客户端不使用样式表，所以主题不靠样式表也应当好看：文字、配色、字体写在 `theme.json` 里，样式表只做最后的修饰。
 
-- 每条规则都限定在平台用主题 id 标记的元素下：首页是 `.theme-home[data-theme="my-theme"]`，大厅是 `.module-directory[data-theme="my-theme"]`，工作区外框是 `.platform-app[data-theme="my-theme"]`（选用你的大厅主题时，样式表在工作区的每个页面都保持加载）。夜间模式下首页带 `data-scheme="dark"`；工作区里用平台的 `.platform-app[data-platform-theme="dark"]`。
+- 每条规则都限定在平台用主题 id 标记的元素下：首页是 `.theme-home[data-theme="my-theme"]`，大厅是 `.module-directory[data-theme="my-theme"]`，工作区外框和其他页面是 `.platform-app[data-theme="my-theme"]`（选用你的大厅主题时，样式表在工作区的每个页面都保持加载；其他页面的纸张是 `.platform-page[data-page-theme]`）。夜间模式下首页带 `data-scheme="dark"`；工作区里用平台的 `.platform-app[data-platform-theme="dark"]`。
 - 不要给 `.module-card` 或其中的任何东西写样式：卡片属于各自的模块。
 - `url()` 相对样式表本身，`url("rule.svg")` 就是你文件夹里的 `rule.svg`。
 - 配色可以用 `--theme-background`、`--theme-surface`、`--theme-ink`、`--theme-muted`、`--theme-accent`、`--theme-line`（只有主题给了的颜色），字体用 `--theme-font-heading`、`--theme-font-body`，背景图用 `--theme-background-image`。
@@ -134,6 +136,7 @@ my-theme/
 | 首页（`sections`） | `theme-home`、`theme-home-bar`、`theme-home-brand`、`theme-home-nav`、`theme-home-main`、`theme-home-footer`；`theme-section` 加 `theme-hero`、`theme-features`、`theme-quote`、`theme-text`、`theme-callout`；`theme-kicker`、`theme-hero-title`、`theme-hero-subtitle`、`theme-hero-body`、`theme-hero-image`、`theme-section-title`、`theme-section-intro`、`theme-feature-list`、`theme-feature`、`theme-feature-icon`、`theme-actions`、`theme-action`（`is-primary`、`is-secondary`）、`theme-picker-trigger` |
 | 大厅（所有布局） | `module-directory`、`module-directory-head`、`hall-kicker`、`hall-intro`、`module-directory-version` |
 | 大厅（`board`） | `hall-board`、`hall-board-head`、`hall-board-field`、`hall-board-strings`、`hall-pinned`（`is-card`、`is-note`）、`hall-pin` |
+| 工作区页面 | `platform-page`（纸张，带 `data-page-theme` 和值为 `light` 或 `dark` 的 `data-page-tone`）、`p-head`、`p-card`、`p-card-head`、`p-btn`（`primary`、`danger`、`ghost`、`small`）、`p-field`、`p-input`、`p-select`、`p-textarea`、`p-alert`、`p-badge`、`p-data-table`、`p-empty`、`platform-modal`、`platform-modal-head` |
 | 工作区外框 | `platform-sidebar`、`platform-brand`、`platform-brand-mark`、`platform-brand-text`、`platform-theme-toggle`、`platform-nav-section`、`platform-nav`（其中的链接，当前页面的带 `active`）、`platform-sidebar-footer`、`platform-topbar`、`platform-topbar-title`、`platform-topbar-right` |
 
 其他类名可能随平台版本变化。

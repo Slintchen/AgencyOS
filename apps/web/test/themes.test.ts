@@ -15,6 +15,7 @@ import {
   fontStacks,
   lookStyle,
   luminance,
+  pageStyle,
   shellLook,
   shellStyle,
 } from "../src/platform/themes/look.ts";
@@ -243,4 +244,45 @@ test("工作区外框：大厅主题的 shell 配色写到平台的颜色变量�
   // Only #RRGGBB reaches the page.
   const bad = shellStyle({ palette: { background: "red;}" as string } }, false);
   assert.deepEqual(bad, { style: {}, tone: undefined });
+});
+
+test("工作区其他页面：大厅的墙面围着一张大厅纸张颜色的纸", () => {
+  const hall = {
+    layout: "board" as const,
+    palette: {
+      background: "#231d17",
+      surface: "#efe6cf",
+      ink: "#2a2119",
+      accent: "#8b302c",
+      line: "#5a3a1e",
+    },
+    darkPalette: { background: "#110e0b", surface: "#d6c9a8" },
+    typography: { heading: "oldstyle" as const, body: "serif" as const },
+    background: "/files/wall.png",
+  };
+  const day = pageStyle(hall, false);
+  const wall = day.wall as Record<string, string>;
+  const paper = day.paper as Record<string, string>;
+  assert.equal(wall.backgroundColor, "#231d17");
+  assert.equal(wall.backgroundImage, 'url("/files/wall.png")');
+  assert.equal(day.tone, "light");
+  assert.equal(paper["--p-surface"], "#efe6cf");
+  assert.match(paper["--p-bg"], /color-mix\(in srgb, #efe6cf 94%, #2a2119\)/);
+  assert.equal(paper["--p-ink"], "#2a2119");
+  assert.equal(paper["--p-accent-btn"], "#8b302c");
+  assert.equal(paper["--p-line-strong"], "#5a3a1e");
+  assert.equal(paper["--page-font-heading"], fontStacks.oldstyle);
+  assert.equal(paper.fontFamily, fontStacks.serif);
+  assert.ok(!("--p-muted" in paper), "colours the hall leaves out keep the platform's");
+
+  const night = pageStyle(hall, true);
+  assert.equal((night.wall as Record<string, string>).backgroundColor, "#110e0b");
+  assert.equal((night.paper as Record<string, string>)["--p-surface"], "#d6c9a8");
+  assert.equal(night.tone, "light");
+
+  const darkPaper = pageStyle({ layout: "grid", palette: { surface: "#111827" } }, false);
+  assert.equal(darkPaper.tone, "dark");
+  assert.match((darkPaper.paper as Record<string, string>)["--p-bg"], /70%, #000000/);
+  assert.deepEqual(pageStyle({ layout: "grid" }, false), { wall: {}, paper: {}, tone: undefined });
+  assert.deepEqual(pageStyle(undefined, false), { wall: {}, paper: {} });
 });

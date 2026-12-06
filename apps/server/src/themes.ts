@@ -17,13 +17,29 @@ export const bundledThemes: readonly ThemeManifest[] = [
     format: 1,
     id: "dossier",
     name: "档案袋",
-    version: "1.0.0",
+    version: "1.1.0",
     description: "回形针夹起的文件堆，每个模块装在一个档案袋里。",
     hall: {
       layout: "dossier",
       title: "模块大厅",
       kicker: "AGENCYOS · 规则模块档案室",
       steps: ["选择模块", "浏览桌列表", "带卡入座", "开始跑团"],
+      // The layout's own colours, given here so the workspace's other pages take them too.
+      palette: {
+        background: "#e6eaf2",
+        surface: "#ffffff",
+        ink: "#13204a",
+        muted: "#4a5470",
+        accent: "#f26a1b",
+        line: "#b9c2d3",
+      },
+      darkPalette: {
+        background: "#0a1020",
+        surface: "#111827",
+        ink: "#f1f5f9",
+        muted: "#cbd5e1",
+        line: "#334155",
+      },
       // The frame in the desk's colour, with the folders' ink and blue, so the workspace reads
       // as one desk.
       shell: {

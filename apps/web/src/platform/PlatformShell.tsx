@@ -5,16 +5,17 @@ import agencyOsMark from "../assets/agency-os-mark.svg";
 import { useAuth } from "../Auth";
 import { PlatformProfileLink } from "./PlatformProfileLink";
 import { usePlatformTheme } from "./theme";
-import { shellLook, shellStyle, useThemeStylesheet } from "./themes/look";
+import { pageStyle, shellLook, shellStyle, useThemeStylesheet } from "./themes/look";
 import { STANDARD_THEME_ID } from "./themes/resolve";
 import { useHallTheme } from "./themes/useThemes";
 import "./platform.css";
 
 /**
- * The hall theme's look on the workspace's frame: the sidebar and the top bar take it on every
- * page of the workspace, so a themed hall never sits in the standard frame.
+ * The hall theme's look on the rest of the workspace, so a themed hall never sits in the
+ * standard frame: the sidebar and the top bar take it on every page, and the other pages
+ * (profile, host grants) sit on a sheet of the hall's paper against its wall.
  */
-function useShellTheme(isDark: boolean) {
+function useShellTheme(isDark: boolean, onHall: boolean) {
   const { theme } = useHallTheme();
   const themed = theme && theme.id !== STANDARD_THEME_ID ? theme : null;
   useThemeStylesheet(themed);
@@ -29,15 +30,22 @@ function useShellTheme(isDark: boolean) {
     themed && (tone || Object.keys(style).length)
       ? { "data-shell-theme": themed.id, "data-shell-tone": tone, style }
       : {};
-  return { id: themed?.id, frame };
+  const page = pageStyle(themed?.hall, isDark);
+  // The hall draws its own background image; the other pages show it on the wall.
+  const wall = onHall ? { backgroundColor: page.wall.backgroundColor } : page.wall;
+  const sheet =
+    themed && !onHall && (Object.keys(page.wall).length || Object.keys(page.paper).length)
+      ? { "data-page-theme": themed.id, "data-page-tone": page.tone, style: page.paper }
+      : {};
+  return { id: themed?.id, frame, wall: themed ? wall : undefined, sheet };
 }
 
 export function PlatformShell() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const { theme, isDark, toggleTheme } = usePlatformTheme();
-  const shell = useShellTheme(isDark);
   const location = useLocation();
+  const shell = useShellTheme(isDark, location.pathname.replace(/\/+$/, "") === "/workspace");
   const role = user?.role ?? "player";
   const isPlatformGm = role === "gm";
 
@@ -123,7 +131,7 @@ export function PlatformShell() {
         />
       )}
 
-      <div className="platform-main-wrap">
+      <div className="platform-main-wrap" style={shell.wall}>
         <header className="platform-topbar" {...shell.frame}>
           <button
             type="button"
@@ -142,7 +150,7 @@ export function PlatformShell() {
           </div>
         </header>
 
-        <main className="platform-page">
+        <main className="platform-page" {...shell.sheet}>
           <Outlet />
         </main>
       </div>

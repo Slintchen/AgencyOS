@@ -6,7 +6,7 @@
 
 兼容新增。不绘制主题的客户端无需修改。
 
-- **主题**，新能力 `themes.v1`。主题改变平台首页、模块大厅或两者的外观；模块卡片保持其模块声明的样式。`GET /themes`（无需登录，缓存 5 分钟）返回 `{format, default, themes}`：清单格式（1）、用户选择之前显示的主题 id、全部已安装的主题（`Theme`：`id`、`name`、`version`、`description`、`author`、`bundled`、`stylesheet`、`home`、`hall`），内置的在前，其中每个文件名都换成了服务端上的网址。`GET /themes/{id}/files/{name}`（无需登录）原样提供主题的文件；主题或文件不存在时 `404 THEME_FILE_NOT_FOUND`。主题为每个页面选一种平台绘制的布局：首页 `agency` 或 `sections`（区块 `hero`、`features`、`quote`、`text`、`callout`），大厅 `grid`、`dossier` 或 `board`；大厅主题的 `shell` 让工作区的侧边栏和顶栏与之一致。客户端把不认识的布局或区块当作不存在。`stylesheet` 只供官方 Web 客户端使用，其他客户端忽略。
+- **主题**，新能力 `themes.v1`。主题改变平台首页、模块大厅或两者的外观；模块卡片保持其模块声明的样式。`GET /themes`（无需登录，缓存 5 分钟）返回 `{format, default, themes}`：清单格式（1）、用户选择之前显示的主题 id、全部已安装的主题（`Theme`：`id`、`name`、`version`、`description`、`author`、`bundled`、`stylesheet`、`home`、`hall`），内置的在前，其中每个文件名都换成了服务端上的网址。`GET /themes/{id}/files/{name}`（无需登录）原样提供主题的文件；主题或文件不存在时 `404 THEME_FILE_NOT_FOUND`。主题为每个页面选一种平台绘制的布局：首页 `agency` 或 `sections`（区块 `hero`、`features`、`quote`、`text`、`callout`），大厅 `grid`、`dossier` 或 `board`；大厅主题的 `shell` 让工作区的侧边栏和顶栏与之一致，工作区的其他页面放在大厅的纸张上。客户端把不认识的布局或区块当作不存在。`stylesheet` 只供官方 Web 客户端使用，其他客户端忽略。
 - **安装主题。**平台自带 `standard` 和 `dossier`。部署者用 `AGENCY_THEMES`（主题文件夹，逗号分隔）安装更多主题，用 `AGENCY_DEFAULT_THEME` 设置默认主题。主题是数据（`theme.json` 和它的文件），安装主题不会在服务端运行任何代码。读不了或不符合 schema 的主题会被拒绝，原因写在服务端日志里。清单的 JSON Schema 是 [contracts/theme-v1.schema.json](../contracts/theme-v1.schema.json)；格式见 [docs/themes.zh-CN.md](themes.zh-CN.md)，完整示例见 [examples/themes/coc7-clue-board](../examples/themes/coc7-clue-board/README.zh-CN.md)。
 
 ## 1.15.0 — 2026-12-06 — 角色卡归规则模块、NPC 入座、桌结束时留卡；模块 SDK 0.3.0
