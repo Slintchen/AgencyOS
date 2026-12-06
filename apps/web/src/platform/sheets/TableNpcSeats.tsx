@@ -28,19 +28,27 @@ export function TableNpcSeats({
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The host's own sheets could not be read: say so (with a retry) rather than "none to seat".
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!canChange) return;
     let live = true;
+    setLoadError("");
     listSheets(table.module)
       .then((list) => {
         if (live) setOwn(list);
       })
-      .catch(() => {});
+      .catch((e: unknown) => {
+        if (!live) return;
+        setOwn([]);
+        setLoadError(e instanceof Error ? e.message : "读取你的角色卡失败。");
+      });
     return () => {
       live = false;
     };
-  }, [canChange, table.module, table.id, table.npcs?.length]);
+  }, [canChange, table.module, table.id, table.npcs?.length, reload]);
 
   const npcs = table.npcs ?? [];
   if (!kinds.length && !npcs.length) return null;
@@ -95,7 +103,20 @@ export function TableNpcSeats({
           ))}
         </ul>
       )}
-      {canChange && (
+      {canChange && loadError && (
+        <div className="p-alert error" style={{ marginTop: 10 }}>
+          读取你的角色卡失败：{loadError}
+          <button
+            type="button"
+            className="p-btn small"
+            style={{ marginLeft: 8 }}
+            onClick={() => setReload((n) => n + 1)}
+          >
+            重试
+          </button>
+        </div>
+      )}
+      {canChange && !loadError && (
         <div className="p-actions" style={{ marginTop: 10, alignItems: "flex-end" }}>
           <div className="p-field" style={{ marginBottom: 0, minWidth: 240 }}>
             <label htmlFor={`npc-seat-${table.id}`}>放一张自己的卡上桌</label>
