@@ -5,6 +5,7 @@ import {
   normalizeCatalog,
   pickTheme,
   STANDARD_THEME_ID,
+  standardTheme,
   surfaceTheme,
   type ThemeSelection,
 } from "./resolve";
@@ -128,13 +129,15 @@ export function useThemeSelection() {
 
 /**
  * The hall's theme: the one this browser picked for the hall (or the server's default), once
- * the installed themes are known. Until then the standard look shows, unless another theme was
- * picked, so a picked theme never flashes the grid first. The workspace's frame follows it too.
+ * the installed themes are known. Until then the standard theme shows, unless another theme
+ * was picked: then `theme` is null and `ready` false, so a picked theme never flashes another
+ * look first. The workspace's frame and other pages follow it too.
  */
 export function useHallTheme() {
   const catalog = useThemeCatalog();
   const { selection } = useThemeSelection();
   if (catalog) return { theme: surfaceTheme(catalog, selection, "hall"), ready: true };
-  const waiting = !!selection.hall && selection.hall !== STANDARD_THEME_ID;
-  return { theme: null, ready: !waiting };
+  if (!selection.hall || selection.hall === STANDARD_THEME_ID)
+    return { theme: standardTheme, ready: true };
+  return { theme: null, ready: false };
 }

@@ -6,7 +6,6 @@ import { useAuth } from "../Auth";
 import { PlatformProfileLink } from "./PlatformProfileLink";
 import { usePlatformTheme } from "./theme";
 import { pageStyle, shellLook, shellStyle, useThemeStylesheet } from "./themes/look";
-import { STANDARD_THEME_ID } from "./themes/resolve";
 import { useHallTheme } from "./themes/useThemes";
 import "./platform.css";
 
@@ -16,8 +15,7 @@ import "./platform.css";
  * (profile, host grants) sit on a sheet of the hall's paper against its wall.
  */
 function useShellTheme(isDark: boolean, onHall: boolean) {
-  const { theme } = useHallTheme();
-  const themed = theme && theme.id !== STANDARD_THEME_ID ? theme : null;
+  const { theme: themed } = useHallTheme();
   useThemeStylesheet(themed);
   const look = shellLook(themed?.hall);
   const typed = !!look?.typography;

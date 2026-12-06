@@ -63,7 +63,7 @@ Web 获取一次目录后随机首条，每 8 秒选择不同于当前的一条�
 
 ## 平台主题（公共 API）
 
-契约 1.16.0，能力 `themes.v1`。主题改变平台首页、模块大厅或两者的外观，模块卡片始终保持其模块声明的样式。平台自带 `standard`（标准）和 `dossier`（档案袋，只改大厅）；部署者用 `AGENCY_THEMES` 安装更多主题，用 `AGENCY_DEFAULT_THEME` 设置默认主题。主题是数据（`theme.json` 与它用到的文件），服务端启动时按 SDK 的 schema（`apps/server/src/sdk/theme.ts`，导出为 [contracts/theme-v1.schema.json](../../contracts/theme-v1.schema.json)）检查，读不了的主题被拒绝并在日志中写明原因。制作主题见 [docs/themes.zh-CN.md](../../docs/themes.zh-CN.md)。
+契约 1.16.0，能力 `themes.v1`。主题改变平台首页、模块大厅或两者的外观，模块卡片始终保持其模块声明的样式。平台自带 `standard`（标准：平台首页和档案袋大厅，默认）和 `simple`（简洁：平台首页和卡片网格）；部署者用 `AGENCY_THEMES` 安装更多主题，用 `AGENCY_DEFAULT_THEME` 设置默认主题。主题是数据（`theme.json` 与它用到的文件），服务端启动时按 SDK 的 schema（`apps/server/src/sdk/theme.ts`，导出为 [contracts/theme-v1.schema.json](../../contracts/theme-v1.schema.json)）检查，读不了的主题被拒绝并在日志中写明原因。制作主题见 [docs/themes.zh-CN.md](../../docs/themes.zh-CN.md)。
 
 | 方法 | 路径 | 返回 |
 | --- | --- | --- |

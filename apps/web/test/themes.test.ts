@@ -24,15 +24,18 @@ import {
   fallbackCatalog,
   normalizeCatalog,
   pickTheme,
+  standardTheme,
   surfaceTheme,
 } from "../src/platform/themes/resolve.ts";
 import type { PlatformThemeInfo } from "../src/platform/themes/types.ts";
+import { bundledThemes } from "../../server/src/themes.ts";
 
-const dossier: PlatformThemeInfo = {
-  id: "dossier",
-  name: "档案袋",
+/** A third-party theme that changes only the hall. */
+const paper: PlatformThemeInfo = {
+  id: "paper-hall",
+  name: "纸堆",
   version: "1.0.0",
-  bundled: true,
+  bundled: false,
   hall: { layout: "dossier", steps: ["选择模块"] },
 };
 const coc: PlatformThemeInfo = {
@@ -56,7 +59,7 @@ test("themes: the served catalog keeps what this client can draw", () => {
     format: 1,
     default: "coc7-clue-board",
     themes: [
-      dossier,
+      paper,
       coc,
       { id: "future", name: "未来", hall: { layout: "carousel" } },
       { id: "half", name: "一半", hall: { layout: "carousel" }, home: coc.home },
@@ -67,13 +70,13 @@ test("themes: the served catalog keeps what this client can draw", () => {
       },
       { id: "only-unknown", name: "全不认识", home: { layout: "sections", sections: [{}] } },
       { name: "没有 id", hall: { layout: "grid" } },
-      { ...dossier, name: "重复" },
+      { ...paper, name: "重复" },
     ],
   });
   // No standard theme from the server: the client adds its own, first.
   assert.deepEqual(
     catalog.themes.map((t) => t.id),
-    ["standard", "dossier", "coc7-clue-board", "half", "sections"],
+    ["standard", "paper-hall", "coc7-clue-board", "half", "sections"],
   );
   assert.equal(catalog.default, "coc7-clue-board");
   assert.equal(catalog.themes.find((t) => t.id === "half")?.hall, undefined);
@@ -86,14 +89,16 @@ test("themes: the served catalog keeps what this client can draw", () => {
 });
 
 test("themes: each surface shows the pick, else the server's default, else standard", () => {
-  const catalog = normalizeCatalog({ default: "standard", themes: [dossier, coc, homeOnly] });
+  const catalog = normalizeCatalog({ default: "standard", themes: [paper, coc, homeOnly] });
   const none = { home: null, hall: null };
   assert.equal(surfaceTheme(catalog, none, "home").id, "standard");
   assert.equal(surfaceTheme(catalog, none, "hall").id, "standard");
-  // The legacy hall pick ("dossier") still works, and a pick of a theme without that surface
-  // falls through.
-  assert.equal(surfaceTheme(catalog, { home: "dossier", hall: "dossier" }, "hall").id, "dossier");
-  assert.equal(surfaceTheme(catalog, { home: "dossier", hall: "dossier" }, "home").id, "standard");
+  // A pick of a theme without that surface falls through.
+  const picked = { home: "paper-hall", hall: "paper-hall" };
+  assert.equal(surfaceTheme(catalog, picked, "hall").id, "paper-hall");
+  assert.equal(surfaceTheme(catalog, picked, "home").id, "standard");
+  // The 档案袋 theme of earlier builds is the standard look now: its pick falls back to it.
+  assert.equal(surfaceTheme(catalog, { home: null, hall: "dossier" }, "hall").id, "standard");
   // A theme that is gone (uninstalled) falls back to the default.
   const cocDefault = { ...catalog, default: "coc7-clue-board" };
   assert.equal(
@@ -108,10 +113,10 @@ test("themes: picking a theme changes only the surfaces it provides", () => {
   let selection = { home: null, hall: null } as { home: string | null; hall: string | null };
   selection = pickTheme(selection, coc);
   assert.deepEqual(selection, { home: "coc7-clue-board", hall: "coc7-clue-board" });
-  selection = pickTheme(selection, dossier);
-  assert.deepEqual(selection, { home: "coc7-clue-board", hall: "dossier" });
+  selection = pickTheme(selection, paper);
+  assert.deepEqual(selection, { home: "coc7-clue-board", hall: "paper-hall" });
   selection = pickTheme(selection, homeOnly);
-  assert.deepEqual(selection, { home: "home-only", hall: "dossier" });
+  assert.deepEqual(selection, { home: "home-only", hall: "paper-hall" });
   selection = pickTheme(selection, fallbackCatalog.themes[0]);
   assert.deepEqual(selection, { home: "standard", hall: "standard" });
 });
@@ -285,4 +290,12 @@ test("工作区其他页面：大厅的墙面围着一张大厅纸张颜色的�
   assert.match((darkPaper.paper as Record<string, string>)["--p-bg"], /70%, #000000/);
   assert.deepEqual(pageStyle({ layout: "grid" }, false), { wall: {}, paper: {}, tone: undefined });
   assert.deepEqual(pageStyle(undefined, false), { wall: {}, paper: {} });
+});
+
+test("themes: the client's own standard theme is the server's bundled one", () => {
+  const { format: _format, ...served } = bundledThemes[0];
+  assert.equal(served.id, "standard");
+  assert.deepEqual(standardTheme, { ...served, bundled: true });
+  assert.equal(standardTheme.hall?.layout, "dossier");
+  assert.deepEqual(standardTheme.home, { layout: "agency" });
 });

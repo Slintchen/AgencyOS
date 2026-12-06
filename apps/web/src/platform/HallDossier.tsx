@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import "./hall-dossier.css";
 
-// Decorative pieces of the "档案袋" hall theme. Everything here is aria-hidden: the module
-// cards inside carry the names, states and actions.
+// Decorative pieces of the `dossier` hall layout (the standard theme's hall). Everything here is
+// aria-hidden: the module cards inside carry the names, states and actions.
 
 const CLIP_PATH = "M28 30V82a10 10 0 0 1-20 0V20a14 14 0 0 1 28 0V88a18 18 0 0 1-36 0V36";
 

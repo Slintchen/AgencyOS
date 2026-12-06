@@ -13,15 +13,57 @@ import type {
 
 export const STANDARD_THEME_ID = "standard";
 
-/** The platform's own look, also when the server has no themes (before contract 1.16.0). */
+/**
+ * The platform's own look, also when the server has no themes (before contract 1.16.0) or they
+ * have not loaded yet: the platform's home page, and the module hall as clipped paper on a desk.
+ * The same as the server's bundled `standard` (apps/server/src/themes.ts; a test checks).
+ */
 export const standardTheme: PlatformThemeInfo = {
   id: STANDARD_THEME_ID,
   name: "标准",
-  version: "1.0.0",
-  description: "AgencyOS 的默认外观：平台首页和简洁的模块卡片网格。",
+  version: "2.0.0",
+  description: "AgencyOS 的默认外观：平台首页，加上回形针夹起的文件堆，每个模块装在一个档案袋里。",
   bundled: true,
   home: { layout: "agency" },
-  hall: { layout: "grid" },
+  hall: {
+    layout: "dossier",
+    title: "模块大厅",
+    kicker: "AGENCYOS · 规则模块档案室",
+    steps: ["选择模块", "浏览桌列表", "带卡入座", "开始跑团"],
+    palette: {
+      background: "#e6eaf2",
+      surface: "#ffffff",
+      ink: "#13204a",
+      muted: "#4a5470",
+      line: "#b9c2d3",
+    },
+    darkPalette: {
+      background: "#0a1020",
+      surface: "#111827",
+      ink: "#f1f5f9",
+      muted: "#cbd5e1",
+      line: "#334155",
+    },
+    shell: {
+      palette: {
+        background: "#e6eaf2",
+        surface: "#f7f8fb",
+        ink: "#13204a",
+        muted: "#4a5470",
+        accent: "#1d4fcf",
+        line: "#c3cee4",
+      },
+      darkPalette: {
+        background: "#0a1020",
+        surface: "#172033",
+        ink: "#e2e8f0",
+        muted: "#94a3b8",
+        accent: "#7aa2f7",
+        line: "#243049",
+      },
+      typography: { heading: "mono" },
+    },
+  },
 };
 
 export const fallbackCatalog: ThemeCatalog = {

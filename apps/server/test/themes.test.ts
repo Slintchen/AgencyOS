@@ -62,7 +62,7 @@ test("主题清单：拒绝格式不符、缺文件、重复 id 的主题，其�
     const missingFile = await make({
       "theme.json": JSON.stringify(minimal({ id: "missing-css", stylesheet: "theme.css" })),
     });
-    const taken = await make({ "theme.json": JSON.stringify(minimal({ id: "dossier" })) });
+    const taken = await make({ "theme.json": JSON.stringify(minimal({ id: "simple" })) });
     const { themes, refused } = await loadThemes(
       bundledThemes,
       [good, notJson, newer, unknownKey, noSurface, missingFile, taken, good, "./nowhere"],
@@ -70,7 +70,7 @@ test("主题清单：拒绝格式不符、缺文件、重复 id 的主题，其�
     );
     assert.deepEqual(
       themes.map((t) => t.manifest.id),
-      ["standard", "dossier", "plain-grid"],
+      ["standard", "simple", "plain-grid"],
     );
     const reasons = refused.map((r) => r.message);
     assert.equal(refused.length, 8);
@@ -79,7 +79,7 @@ test("主题清单：拒绝格式不符、缺文件、重复 id 的主题，其�
     assert.match(reasons[2], /invalid/);
     assert.match(reasons[3], /home page, the module hall or both/);
     assert.match(reasons[4], /lacks: theme\.css/);
-    assert.match(reasons[5], /dossier is already taken/);
+    assert.match(reasons[5], /simple is already taken/);
     assert.match(reasons[6], /plain-grid is already taken/);
     assert.match(reasons[7], /ENOENT/);
     // An entry may also name its theme.json.
@@ -152,8 +152,8 @@ test("主题清单：大厅主题可以给工作区外框（侧边栏、顶栏�
       false,
       JSON.stringify(shell),
     );
-  const dossier = bundledThemes.find((t) => t.id === "dossier")!;
-  assert.ok(dossier.hall?.shell?.palette?.background);
+  const standard = bundledThemes.find((t) => t.id === "standard")!;
+  assert.ok(standard.hall?.shell?.palette?.background);
 });
 
 test("GET /themes：默认主题、文件 URL；内置主题没有文件", async () => {
@@ -171,11 +171,19 @@ test("GET /themes：默认主题、文件 URL；内置主题没有文件", async
     `/api/v1/themes/coc7-clue-board/files/seal.svg?v=${coc.version}`,
   );
   assert.ok(!("format" in coc) && !("$schema" in coc));
-  assert.deepEqual(list.themes[0], {
-    id: "standard",
-    name: "标准",
+  // The standard look: the platform's home page and the dossier hall. 简洁 keeps the grid.
+  const standard = list.themes[0];
+  assert.equal(standard.id, "standard");
+  assert.equal(standard.name, "标准");
+  assert.deepEqual(standard.home, { layout: "agency" });
+  assert.equal(standard.hall?.layout, "dossier");
+  assert.equal(standard.bundled, true);
+  assert.ok(!("stylesheet" in standard));
+  assert.deepEqual(list.themes[1], {
+    id: "simple",
+    name: "简洁",
     version: "1.0.0",
-    description: bundledThemes[0].description,
+    description: bundledThemes[1].description,
     home: { layout: "agency" },
     hall: { layout: "grid" },
     bundled: true,
@@ -204,7 +212,7 @@ test("主题接口：公开读取，文件按类型返回并禁止脚本，坏�
     assert.equal(data.default, "coc7-clue-board");
     assert.deepEqual(
       data.themes.map((t: { id: string }) => t.id),
-      ["standard", "dossier", "coc7-clue-board", "extra-grid"],
+      ["standard", "simple", "coc7-clue-board", "extra-grid"],
     );
 
     const css = await app.inject({
