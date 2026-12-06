@@ -3,9 +3,23 @@ import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { MongoServerError, type Db } from "mongodb";
 import { z } from "zod";
-import type { AnyModule, ModuleAccounts, ModuleSheet } from "../sdk/index.js";
+import type {
+  AnyModule,
+  ModuleAccounts,
+  ModuleSheet,
+  DiceVisibility,
+  SheetFence,
+  SheetSeatKind,
+  SheetSeating,
+  SheetWorkRequest,
+} from "../sdk/index.js";
 import { hashPassword, verifyPassword, type AuthUser } from "./accounts.js";
-import type { DiceRollDoc, DiceService, ModuleDice } from "./dice/index.js";
+import {
+  DiceExpressionError,
+  type DiceRollDoc,
+  type DiceService,
+  type ModuleDice,
+} from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import type { GrantService } from "./grants.js";
 import type { TableAccess, TableProjection, TableService, TransferResult } from "./tables.js";
@@ -64,6 +78,18 @@ export type GenericTableDoc = {
    */
   seats?: TableSeat[];
   /**
+   * Sheets hosts seated at the table (NPCs), each with its owner, a host when it was seated.
+   * Removed by a host; counted like players' sheets while the table has not ended.
+   */
+  npcs?: TableSeat[];
+  /**
+   * The table ended and the sheets seated there are to be kept by its module (set by the end,
+   * cleared once they are; a stop between the two is caught up at the next start or read).
+   */
+  snapshotDue?: true;
+  /** When the module kept the sheets seated at the end. Tables ended before 4-2b have none. */
+  snapshotAt?: Date;
+  /**
    * Sheet work in progress at the table (a host's edit of a seated sheet, an action), admitted in
    * one write while the table is open and the worker seated. The end, a leave of that sheet's
    * player and a hand-over of a host's work wait until it is done, however long it takes, so none
@@ -80,16 +106,23 @@ const silentMs = 60_000;
 /** How long a closing server waits for its running sheet work before it gives up marking. */
 const drainMs = 30_000;
 
-/** A player's seat: the sheet they brought. */
+/** A seat: the sheet a player brought, or a host's sheet a host seated (`userId` its owner). */
 export type TableSeat = { userId: string; sheetId: string };
+/** The most sheets hosts may seat at one table. */
+export const npcLimit = 50;
 
 /** Sheet work admitted at a table (see `_actions`). */
 export type SheetWork = {
   _id: string;
   actorId: string;
   sheetId: string;
-  /** Whether the worker acts as the sheet's owner (a player there) or as a host. */
+  /**
+   * Whether the worker acts as the sheet's owner (a player there) or as a host. Work on a sheet
+   * hosts seated (an NPC) is admitted as a host's, its owner's included: it needs them to host.
+   */
   role: "owner" | "host";
+  /** Set for work on a sheet hosts seated. */
+  npc?: true;
   startedAt: Date;
   /** The server process that runs it, and its place in that process's order of work. */
   runner: string;
@@ -100,24 +133,12 @@ export type SheetWork = {
   revoked?: boolean;
 };
 
-/**
- * The sheet writes of admitted work are fenced: a sheet takes a write of work only while it holds
- * that work's token. These are kept on the sheets (sheets.ts).
- */
-export type SheetFence = {
-  /** Gives the work a token on the sheet, unless the work was taken over there. False if not. */
-  grant(workId: string, sheetId: string): Promise<boolean>;
-  /** Takes the work's tokens back and marks it taken over on these sheets, for good. */
-  revoke(workId: string, sheetIds: readonly string[]): Promise<void>;
-  /** Takes the work's tokens back (the work is done). */
-  release(workId: string, sheetIds: readonly string[]): Promise<void>;
-};
-
-/** The work a call runs in, if any (`withWork`): where it may write. */
+/** The work a call runs in, if any (`withWork`): where it may write, and who runs it. */
 export type WorkContext = {
   tableId: string;
   workId: string;
   module: string;
+  actorId: string;
   sheetIds: Set<string>;
 };
 
@@ -192,6 +213,8 @@ export type GenericTable = {
   private: boolean;
   /** The sheet each player brought, for modules that seat sheets. */
   seats: TableSeat[];
+  /** The sheets hosts seated (NPCs), each with its owner. */
+  npcs: TableSeat[];
   createdBy: string;
   createdAt: Date;
   startedAt: Date | null;
@@ -216,6 +239,12 @@ export const joinTableSchema = z
     sheetId: z.uuid().optional(),
   })
   .strict();
+export const seatNpcSchema = z
+  .object({
+    // A sheet of the caller's, of a kind hosts may seat (GET /modules: sheets.kinds[].hostSeat).
+    sheetId: z.uuid(),
+  })
+  .strict();
 export const tableQuerySchema = z
   .object({
     module: z.string().trim().min(1).max(40).optional(),
@@ -225,6 +254,7 @@ export const tableQuerySchema = z
 export const genericTableRequestSchemas = {
   "POST /tables": createTableSchema,
   "POST /tables/{id}/join": joinTableSchema,
+  "POST /tables/{id}/sheets": seatNpcSchema,
 };
 
 /** The most tables `GET /tables` lists, newest first. */
@@ -263,6 +293,7 @@ const hookView = (t: GenericTableDoc): GenericTable => ({
   playedIds: [...t.playedBy],
   private: !!t.passwordHash,
   seats: (t.seats ?? []).map((s) => ({ userId: s.userId, sheetId: s.sheetId })),
+  npcs: (t.npcs ?? []).map((s) => ({ userId: s.userId, sheetId: s.sheetId })),
   createdBy: t.createdBy,
   createdAt: t.createdAt,
   startedAt: t.startedAt ?? null,
@@ -307,6 +338,7 @@ function tableView(t: GenericTableDoc, access: TableAccess, names: Map<string, s
       ...person(names)(id),
       sheetId: seat.get(id) ?? null,
     })),
+    npcs: (t.npcs ?? []).map((s) => ({ sheetId: s.sheetId, owner: person(names)(s.userId) })),
     createdBy: t.createdBy,
     createdAt: t.createdAt,
     startedAt: t.startedAt ?? null,
@@ -327,6 +359,8 @@ const unavailable = () => new ApiError(503, "TABLE_UNAVAILABLE", "这张桌所�
 const hostRequired = () =>
   new ApiError(403, "TABLE_HOST_REQUIRED", "只有这张桌的主持人可以这样做。");
 const wrongStatus = () => new ApiError(409, "TABLE_STATUS", "这张桌当前的状态不能这样操作。");
+/** One sheet sits at a table once: as a player's, or as an NPC a host seated. */
+const seatedThere = () => new ApiError(409, "TABLE_SHEET_SEATED", "这张角色卡已经在这张桌上了。");
 const busy = () => new ApiError(409, "TABLE_BUSY", "这张桌正在变化，请稍后重试。");
 
 export type GenericTables = Awaited<ReturnType<typeof createGenericTables>>;
@@ -349,17 +383,27 @@ export async function createGenericTables(
     /** Puts an admitted message into the table's chat; idempotent (the chat's `publish`). */
     publish(message: AdmittedMessage): Promise<void>;
     /**
-     * The sheet `user` brings to a table of `module` (`sheetId` from the join request), as the
-     * module's hooks see it: null when the module seats no sheet and none was given; throws when
-     * one is required but missing, or the sheet is not the user's or not of the seated kind.
+     * The sheet `user` seats at a table of `module`, as the module's hooks see it: as a player
+     * joining (`sheetId` from the join request; null when the module seats no sheet and none was
+     * given; throws when one is required but missing, or the sheet is not the user's or not of
+     * the seated kind), or as a host seating their own (`npc`; throws when it is not theirs or
+     * not of a kind hosts seat).
      */
     seat(
       user: AuthUser,
       module: AnyModule,
       sheetId: string | undefined,
+      as: SheetSeatKind,
     ): Promise<ModuleSheet | null>;
-    /** The sheet tokens of admitted work (sheets.ts). */
-    fence: SheetFence;
+    /**
+     * The sheet tokens of the module's admitted work (its sheet provider); null for a module that
+     * keeps no sheets (any more), which admits no such work.
+     */
+    fence(moduleId: string): SheetFence | null;
+    /** Whether the module keeps the sheets seated at its tables when they end. */
+    keepsSheets(module: AnyModule): boolean;
+    /** Has the module keep the sheets seated at `table`, which has just ended. */
+    snapshot(module: AnyModule, table: GenericTable): Promise<void>;
     log(err: unknown, message: string): void;
   },
 ) {
@@ -369,6 +413,7 @@ export async function createGenericTables(
     launches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     col.createIndex({ "_messages._id": 1 }, { sparse: true }),
     col.createIndex({ "seats.sheetId": 1 }, { sparse: true }),
+    col.createIndex({ "npcs.sheetId": 1 }, { sparse: true }),
     col.createIndex({ module: 1, status: 1, createdAt: -1 }),
     col.createIndex({ createdAt: -1, _id: -1 }),
     col.createIndex(
@@ -389,7 +434,15 @@ export async function createGenericTables(
     deps.changed({ id: t._id, module: t.module });
   }
   async function names(list: GenericTableDoc[]) {
-    const ids = [...new Set(list.flatMap((t) => [...t.hostIds, ...t.participantIds]))];
+    const ids = [
+      ...new Set(
+        list.flatMap((t) => [
+          ...t.hostIds,
+          ...t.participantIds,
+          ...(t.npcs ?? []).map((s) => s.userId),
+        ]),
+      ),
+    ];
     const accounts = ids.length ? await deps.accounts.find(ids) : [];
     return new Map(accounts.map((a) => [a.id, a.displayName]));
   }
@@ -498,6 +551,12 @@ export async function createGenericTables(
     _id: work.tableId,
     _actions: { $elemMatch: { _id: work.workId, revoked: { $ne: true } } },
   });
+  /** The fence of a module's admitted work, which only a module keeping sheets admits. */
+  const fenceOf = (moduleId: string) => {
+    const fence = deps.fence(moduleId);
+    if (!fence) throw new Error(`Rules module ${moduleId} keeps no sheets to fence`);
+    return fence;
+  };
   const inWork = () => {
     const work = workContext.getStore();
     if (!work) throw new Error("Sheet work is admitted only inside withWork");
@@ -511,7 +570,7 @@ export async function createGenericTables(
    * for it, nothing it does can land, even a delayed write from a failed cleanup or a stalled
    * process.
    */
-  async function takeOver(tableId: string, entries: SheetWork[]) {
+  async function takeOver(moduleId: string, tableId: string, entries: SheetWork[]) {
     for (const entry of entries) {
       await col.updateOne(
         { _id: tableId, "_actions._id": entry._id },
@@ -522,7 +581,9 @@ export async function createGenericTables(
         { projection: { _actions: { $elemMatch: { _id: entry._id } } } },
       );
       const sheetIds = now?._actions?.[0]?.sheetIds ?? entry.sheetIds ?? [entry.sheetId];
-      await deps.fence.revoke(entry._id, sheetIds);
+      // A module that no longer declares sheets has nothing to take them back from: the entry
+      // (left by its earlier version) is only removed.
+      await deps.fence(moduleId)?.revoke(entry._id, sheetIds);
       await col.updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } });
     }
   }
@@ -534,13 +595,14 @@ export async function createGenericTables(
     const live = new Set(running);
     const doc = await col.findOne(
       { _id: tableId, "_actions.0": { $exists: true } },
-      { projection: { _actions: 1 } },
+      { projection: { _actions: 1, module: 1 } },
     );
     if (!doc) return;
     const stopped = new Set(await stoppedRunners());
     // This process's finished leftovers go through `takeOver` too: if releasing their sheet tokens
     // failed, every token must be revoked before the table entry is removed.
     await takeOver(
+      doc.module,
       tableId,
       (doc._actions ?? []).filter(
         (e) => (e.runner === runner && e.seq < before && !live.has(e._id)) || isStopped(e, stopped),
@@ -565,6 +627,74 @@ export async function createGenericTables(
       );
       if (!busy) return;
       await new Promise((resolve) => setTimeout(resolve, workPollMs));
+    }
+  }
+
+  /**
+   * Admits a roll of the current work onto its table (the free-roll journal) while the work holds
+   * its place, then records it; the end records admitted rolls before it takes effect.
+   */
+  async function admitWorkRoll(roll: DiceRollDoc) {
+    const work = inWork();
+    const admitted = await col.updateOne(validEntry(work), { $push: { _freeRolls: roll } });
+    if (!admitted.matchedCount) throw busy();
+    const handle = handles.get(work.module);
+    if (handle)
+      await handle.retryCommitted(`recording the rolls of table ${work.tableId}`, () =>
+        finishFreeRolls(work.tableId),
+      );
+  }
+  /**
+   * Admits a system message of the current work onto its table while the work holds its place,
+   * then publishes it; the end publishes admitted messages before it takes effect.
+   */
+  async function admitWorkMessage(text: string) {
+    const work = inWork();
+    const message: AdmittedMessage = {
+      _id: randomUUID(),
+      tableId: work.tableId,
+      module: work.module,
+      authorId: null,
+      kind: "system",
+      text,
+      createdAt: new Date(),
+      attempt: randomUUID(),
+    };
+    const admitted = await col.updateOne(validEntry(work), { $push: { _messages: message } });
+    if (!admitted.matchedCount) throw busy();
+    const handle = handles.get(work.module);
+    if (handle)
+      await handle.retryCommitted(`publishing the chat messages of table ${work.tableId}`, () =>
+        settleMessages(work.tableId),
+      );
+    return message;
+  }
+
+  /**
+   * Has the module keep the sheets seated at an ended table whose snapshot is due, and marks it
+   * kept. A failure is logged and leaves it due: the next read of the table's sheets or the next
+   * start tries again, and what was kept stays as it was.
+   */
+  /**
+   * Has the module keep the sheets of an ended table still due. A failure is logged and leaves the
+   * table due, to be made up for at the next read or start; `rethrow` (a read of its sheets) also
+   * reports it, so the reader is not told that nothing sat there.
+   */
+  async function keep(module: AnyModule, tableId: string, { rethrow = false } = {}) {
+    try {
+      const doc = await col.findOne(
+        { _id: tableId, status: "ended", snapshotDue: true },
+        { projection: hidden },
+      );
+      if (!doc) return;
+      await deps.snapshot(module, hookView(doc));
+      await col.updateOne(
+        { _id: tableId, snapshotDue: true },
+        { $unset: { snapshotDue: "" }, $set: { snapshotAt: new Date() } },
+      );
+    } catch (err) {
+      deps.log(err, `Could not keep the sheets of table ${tableId}`);
+      if (rethrow) throw err;
     }
   }
 
@@ -822,6 +952,7 @@ export async function createGenericTables(
         { projection: { _actions: 1 } },
       ))
         await takeOver(
+          module.id,
           doc._id,
           (doc._actions ?? []).filter((e) => isStopped(e, stopped)),
         );
@@ -871,6 +1002,12 @@ export async function createGenericTables(
         await handle.retryCommitted(`recovering chat messages of table ${doc._id}`, () =>
           settleMessages(doc._id),
         );
+      // Sheets of tables that ended just before a stop, not yet kept.
+      for await (const doc of col.find(
+        { module: module.id, status: "ended", snapshotDue: true },
+        { projection: { _id: 1 } },
+      ))
+        await keep(module, doc._id);
       // Hooks of a start or an end the stop came between the write and the hook's claim.
       for await (const doc of col.find(
         {
@@ -903,39 +1040,78 @@ export async function createGenericTables(
       const { doc } = await load(id);
       return (await views(user, [doc]))[0];
     },
-    /** A table, its running module and how `user` relates to it; 404 or 503 otherwise. */
+    /**
+     * A table, its running module and how `user` relates to it; 404 or 503 otherwise. For an
+     * ended table, whether its module kept the sheets seated at the end (`taken`), is still to
+     * (`due`), or never will (`none`: it ended before tables kept them, or keeps no sheets).
+     */
     async at(user: AuthUser, id: string) {
       const { doc, module } = await load(id);
       return {
         table: hookView(doc),
         module,
         access: await deps.tables.access(user, projection(doc)),
+        snapshot: doc.snapshotAt
+          ? ("taken" as const)
+          : doc.snapshotDue
+            ? ("due" as const)
+            : ("none" as const),
       };
     },
     /**
-     * The tables (not ended) where any of `sheetIds` is seated, each with how `user` relates to
-     * it. Only tables of modules that are running.
+     * Has the module keep the sheets of an ended table whose snapshot is still due (see `end`),
+     * for a read of them: a failure is thrown (and the table stays due).
      */
-    async seating(user: AuthUser, sheetIds: readonly string[]) {
-      if (!sheetIds.length) return [];
+    async keepSheets(module: AnyModule, tableId: string) {
+      await keep(module, tableId, { rethrow: true });
+    },
+    /**
+     * For each of `sheetIds`, the module's tables (not ended) it is seated at, oldest first, with
+     * how `user` relates to each and how the sheet sits there. Only while the module runs.
+     */
+    async seating(user: AuthUser, moduleId: string, sheetIds: readonly string[]) {
+      const out = new Map<string, SheetSeating[]>();
+      const module = genericModule(moduleId);
+      if (!sheetIds.length || !module || !deps.ready(module)) return out;
+      const ids = [...sheetIds];
       const docs = await col
         .find(
-          { "seats.sheetId": { $in: [...sheetIds] }, status: { $ne: "ended" } },
+          {
+            module: moduleId,
+            status: { $ne: "ended" },
+            $or: [{ "seats.sheetId": { $in: ids } }, { "npcs.sheetId": { $in: ids } }],
+          },
           { projection: hidden },
         )
         .sort({ createdAt: 1, _id: 1 })
         .toArray();
-      const running = docs.filter((t) => {
-        const module = genericModule(t.module);
-        return !!module && deps.ready(module);
-      });
-      const access = await deps.tables.accessMany(user, running.map(projection));
-      return running.map((t) => ({ table: hookView(t), access: access.get(t._id)! }));
+      const access = await deps.tables.accessMany(user, docs.map(projection));
+      const wanted = new Set(ids);
+      for (const t of docs) {
+        const table = hookView(t);
+        const seated = [
+          ...table.seats.map((s) => [s.sheetId, "player"] as const),
+          ...table.npcs.map((s) => [s.sheetId, "npc"] as const),
+        ];
+        for (const [sheetId, seat] of seated) {
+          if (!wanted.has(sheetId)) continue;
+          if (!out.has(sheetId)) out.set(sheetId, []);
+          out.get(sheetId)!.push({ table, access: access.get(t._id)!, seat });
+        }
+      }
+      return out;
     },
-    /** The ids of the tables (not ended) a sheet is seated at. */
-    async seatedAt(sheetId: string) {
+    /** The ids of the tables (not ended) a sheet is seated at, by a player or by a host. */
+    async seatedAt(moduleId: string, sheetId: string) {
       const docs = await col
-        .find({ "seats.sheetId": sheetId, status: { $ne: "ended" } }, { projection: { _id: 1 } })
+        .find(
+          {
+            module: moduleId,
+            status: { $ne: "ended" },
+            $or: [{ "seats.sheetId": sheetId }, { "npcs.sheetId": sheetId }],
+          },
+          { projection: { _id: 1 } },
+        )
         .toArray();
       return docs.map((t) => t._id);
     },
@@ -948,16 +1124,21 @@ export async function createGenericTables(
      */
     async withWork<T>(
       tableId: string,
-      work: Pick<SheetWork, "actorId" | "sheetId" | "role">,
+      work: SheetWorkRequest,
       activeOnly: boolean,
       task: () => Promise<T>,
     ): Promise<T | undefined> {
       if (closing) throw unavailable();
       const doc = await col.findOne({ _id: tableId }, { projection: { module: 1 } });
       if (closing) throw unavailable();
+      const npc = work.seat === "npc";
       const entry: SheetWork = {
         _id: randomUUID(),
-        ...work,
+        actorId: work.actorId,
+        sheetId: work.sheetId,
+        // An NPC's work needs its worker to host the table: a hand-over waits for it.
+        role: npc ? "host" : work.role,
+        ...(npc ? { npc: true as const } : {}),
         startedAt: new Date(),
         runner,
         seq: nextSeq++,
@@ -967,6 +1148,7 @@ export async function createGenericTables(
         tableId,
         workId: entry._id,
         module: doc?.module ?? "",
+        actorId: work.actorId,
         sheetIds: new Set([work.sheetId]),
         granted: new Set(),
         extending: new Map(),
@@ -977,16 +1159,26 @@ export async function createGenericTables(
       let completed = false;
       running.add(entry._id);
       try {
+        // Who may work on the sheet there now: a player with their own seat; a host, the sheet
+        // seated by a player or by a host; the owner of a host's sheet, hosting with it seated.
+        const where = npc
+          ? work.role === "host"
+            ? { hostIds: work.actorId, "npcs.sheetId": work.sheetId }
+            : {
+                hostIds: work.actorId,
+                npcs: { $elemMatch: { userId: work.actorId, sheetId: work.sheetId } },
+              }
+          : work.role === "host"
+            ? { hostIds: work.actorId, "seats.sheetId": work.sheetId }
+            : {
+                participantIds: work.actorId,
+                seats: { $elemMatch: { userId: work.actorId, sheetId: work.sheetId } },
+              };
         const write = await col.updateOne(
           {
             _id: tableId,
             status: activeOnly ? "active" : { $in: ["recruiting", "active"] },
-            ...(work.role === "host"
-              ? { hostIds: work.actorId, "seats.sheetId": work.sheetId }
-              : {
-                  participantIds: work.actorId,
-                  seats: { $elemMatch: { userId: work.actorId, sheetId: work.sheetId } },
-                }),
+            ...where,
           },
           { $push: { _actions: entry } },
         );
@@ -994,7 +1186,7 @@ export async function createGenericTables(
         if (!admitted) return undefined;
         // Its token on its own sheet; refused only when the work was taken over meanwhile.
         fenced = true;
-        if (!(await deps.fence.grant(entry._id, work.sheetId))) throw busy();
+        if (!(await fenceOf(context.module).grant(entry._id, work.sheetId))) throw busy();
         context.granted.add(work.sheetId);
         const result = await workContext.run(context, task);
         completed = true;
@@ -1028,9 +1220,8 @@ export async function createGenericTables(
                 !context.uncertain &&
                 context.extending.size === 0 &&
                 ids.every((id) => context.granted.has(id));
-              await (clean
-                ? deps.fence.release(entry._id, ids)
-                : deps.fence.revoke(entry._id, ids));
+              const fence = fenceOf(context.module);
+              await (clean ? fence.release(entry._id, ids) : fence.revoke(entry._id, ids));
               cleared = true;
             } catch (err) {
               deps.log(err, `Could not release the sheets of work at ${tableId}`);
@@ -1065,7 +1256,7 @@ export async function createGenericTables(
           if (!added.matchedCount) throw busy();
           work.sheetIds.add(sheetId);
           try {
-            if (!(await deps.fence.grant(work.workId, sheetId))) throw busy();
+            if (!(await fenceOf(work.module).grant(work.workId, sheetId))) throw busy();
           } catch (err) {
             work.uncertain = true;
             throw err;
@@ -1086,44 +1277,51 @@ export async function createGenericTables(
       }
       await pending;
     },
+    admitWorkRoll,
+    admitWorkMessage,
     /**
-     * Admits a roll of the current work onto its table (the free-roll journal) while the work holds
-     * its place, then records it; the end records admitted rolls before it takes effect.
+     * Rolls for the current work's runner at its table (an action's `call.roll`): drafted with the
+     * module's dice handle, admitted while the work holds its place, then recorded.
      */
-    async admitWorkRoll(roll: DiceRollDoc) {
+    async workRoll(
+      expression: string,
+      options: { purpose: string; visibility?: DiceVisibility },
+    ): Promise<DiceRollDoc> {
       const work = inWork();
-      const admitted = await col.updateOne(validEntry(work), { $push: { _freeRolls: roll } });
-      if (!admitted.matchedCount) throw busy();
       const handle = handles.get(work.module);
-      if (handle)
-        await handle.retryCommitted(`recording the rolls of table ${work.tableId}`, () =>
-          finishFreeRolls(work.tableId),
-        );
+      if (!handle) throw unavailable();
+      let draft: DiceRollDoc;
+      try {
+        draft = handle.batch().roll({
+          tableId: work.tableId,
+          actorId: work.actorId,
+          expression,
+          purpose: options.purpose,
+          visibility: options.visibility ?? "table",
+        });
+      } catch (error) {
+        if (error instanceof DiceExpressionError)
+          throw new ApiError(400, "DICE_EXPRESSION", error.message);
+        throw error;
+      }
+      await admitWorkRoll(draft);
+      return draft;
     },
-    /**
-     * Admits a system message of the current work onto its table while the work holds its place,
-     * then publishes it; the end publishes admitted messages before it takes effect.
-     */
-    async admitWorkMessage(text: string) {
-      const work = inWork();
-      const message: AdmittedMessage = {
-        _id: randomUUID(),
-        tableId: work.tableId,
-        module: work.module,
+    /** Posts a system message of the current work to its table's chat (an action's `call.say`). */
+    async workSay(text: string) {
+      const body = z.string().trim().min(1).max(2000).safeParse(text);
+      if (!body.success) throw new Error("A system message has 1 to 2000 characters");
+      const message = await admitWorkMessage(body.data);
+      return {
+        id: message._id,
+        tableId: message.tableId,
+        kind: "system" as const,
         authorId: null,
-        kind: "system",
-        text,
-        createdAt: new Date(),
-        attempt: randomUUID(),
+        authorName: null,
+        text: message.text,
+        roll: null,
+        createdAt: message.createdAt,
       };
-      const admitted = await col.updateOne(validEntry(work), { $push: { _messages: message } });
-      if (!admitted.matchedCount) throw busy();
-      const handle = handles.get(work.module);
-      if (handle)
-        await handle.retryCommitted(`publishing the chat messages of table ${work.tableId}`, () =>
-          settleMessages(work.tableId),
-        );
-      return message;
     },
     async create(user: AuthUser, body: z.infer<typeof createTableSchema>) {
       const module = genericModule(body.module);
@@ -1275,6 +1473,8 @@ export async function createGenericTables(
         if (t.participantIds.includes(user.id)) return false;
         if (t.status !== "recruiting")
           throw new ApiError(409, "TABLE_NOT_RECRUITING", "这张桌已经停止招募。");
+        // A former host's sheet may still sit there as an NPC.
+        if (sheetId && (t.npcs ?? []).some((s) => s.sheetId === sheetId)) throw seatedThere();
         return true;
       };
       if (!check(doc)) return (await views(user, [doc]))[0];
@@ -1282,7 +1482,7 @@ export async function createGenericTables(
         throw new ApiError(403, "TABLE_PASSWORD", "这是私人桌，请输入正确的密码。");
       // The sheet the player brings: theirs, of the module's seated kind. Neither its owner nor
       // its kind ever changes, so the check holds for the write below.
-      const sheet = await deps.seat(user, module, sheetId);
+      const sheet = await deps.seat(user, module, sheetId, "player");
       for (let attempt = 0; attempt < attempts; attempt++) {
         // The module may refuse. Its decision holds only for the table it saw: the write
         // requires the same version, and a table that changed meanwhile is shown to it again.
@@ -1294,6 +1494,7 @@ export async function createGenericTables(
             status: "recruiting",
             hostIds: { $ne: user.id },
             participantIds: { $ne: user.id },
+            ...(sheet ? { "npcs.sheetId": { $ne: sheet.id } } : {}),
           },
           {
             $push: {
@@ -1341,6 +1542,86 @@ export async function createGenericTables(
           },
           {
             $pull: { participantIds: user.id, seats: { userId: user.id } },
+            $set: { updatedAt: new Date() },
+            $inc: { version: 1 },
+          },
+          { returnDocument: "after", projection: hidden },
+        );
+        if (left) {
+          await sync(left);
+          return (await views(user, [left]))[0];
+        }
+      }
+      throw busy();
+    },
+    /**
+     * Seats a host's own sheet at a table they host (an NPC), while it has not ended: of a kind
+     * the module lets hosts seat (the module decides), at most `npcLimit` at a table. Seating one
+     * that is already there answers the table as it is.
+     */
+    async seatNpc(user: AuthUser, id: string, sheetId: string) {
+      const { doc, module } = await load(id);
+      const check = (t: GenericTableDoc) => {
+        if (!t.hostIds.includes(user.id)) throw hostRequired();
+        if ((t.npcs ?? []).some((s) => s.sheetId === sheetId)) return false;
+        if (t.status === "ended") throw wrongStatus();
+        if ((t.seats ?? []).some((s) => s.sheetId === sheetId)) throw seatedThere();
+        if ((t.npcs ?? []).length >= npcLimit)
+          throw new ApiError(409, "TABLE_NPC_LIMIT", "这张桌上主持人放的角色卡已达上限。");
+        return true;
+      };
+      if (!check(doc)) return (await views(user, [doc]))[0];
+      // The sheet's owner and kind never change, so the module's decision holds for the write.
+      await deps.seat(user, module, sheetId, "npc");
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        const seated = await col.findOneAndUpdate(
+          {
+            _id: id,
+            status: { $ne: "ended" },
+            hostIds: user.id,
+            "npcs.sheetId": { $ne: sheetId },
+            "seats.sheetId": { $ne: sheetId },
+            [`npcs.${npcLimit - 1}`]: { $exists: false },
+          },
+          {
+            $push: { npcs: { userId: user.id, sheetId } },
+            $set: { updatedAt: new Date() },
+            $inc: { version: 1 },
+          },
+          { returnDocument: "after", projection: hidden },
+        );
+        if (seated) {
+          await sync(seated);
+          return (await views(user, [seated]))[0];
+        }
+        const now = (await load(id)).doc;
+        if (!check(now)) return (await views(user, [now]))[0];
+      }
+      throw busy();
+    },
+    /**
+     * Takes a sheet a host seated off a table that has not ended, for any host there. Work on it
+     * there (an edit, an action) finishes first, as for a player's leave.
+     */
+    async unseatNpc(user: AuthUser, id: string, sheetId: string) {
+      const until = Date.now() + workWaitMs;
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        const { doc } = await load(id);
+        if (!doc.hostIds.includes(user.id)) throw hostRequired();
+        if (!(doc.npcs ?? []).some((s) => s.sheetId === sheetId))
+          return (await views(user, [doc]))[0];
+        if (doc.status === "ended") throw wrongStatus();
+        await workDone(id, until, { sheetId });
+        const left = await col.findOneAndUpdate(
+          {
+            _id: id,
+            status: { $ne: "ended" },
+            hostIds: user.id,
+            "npcs.sheetId": sheetId,
+            ...noWork({ sheetId }),
+          },
+          {
+            $pull: { npcs: { sheetId } },
             $set: { updatedAt: new Date() },
             $inc: { version: 1 },
           },
@@ -1410,13 +1691,20 @@ export async function createGenericTables(
             ...noWork(),
           },
           {
-            $set: { status: "ended", endedAt: new Date(), updatedAt: new Date() },
+            $set: {
+              status: "ended",
+              endedAt: new Date(),
+              updatedAt: new Date(),
+              // The sheets seated now are kept by the module (below), before its `ended` hook.
+              ...(deps.keepsSheets(module) ? { snapshotDue: true as const } : {}),
+            },
             $inc: { version: 1 },
           },
           { returnDocument: "after", projection: hidden },
         );
         if (ended) {
           await sync(ended);
+          await keep(module, id);
           await react(module, id);
           return (await views(user, [ended]))[0];
         }
@@ -1455,6 +1743,17 @@ export function registerGenericTableRoutes(app: FastifyInstance, generic: Generi
   app.post("/api/v1/tables/:id/leave", async (req) => ({
     data: await generic.leave(req.user, tableId(req.params)),
   }));
+  app.post("/api/v1/tables/:id/sheets", async (req) => {
+    const id = tableId(req.params);
+    const { sheetId } = seatNpcSchema.parse(req.body ?? {});
+    return { data: await generic.seatNpc(req.user, id, sheetId) };
+  });
+  app.delete("/api/v1/tables/:id/sheets/:sheetId", async (req) => {
+    const id = tableId(req.params);
+    // Any other id is no sheet seated there: the host gets the table as it is.
+    const sheetId = String((req.params as { sheetId?: unknown }).sheetId ?? "");
+    return { data: await generic.unseatNpc(req.user, id, sheetId) };
+  });
   app.post("/api/v1/tables/:id/start", async (req) => ({
     data: await generic.start(req.user, tableId(req.params)),
   }));

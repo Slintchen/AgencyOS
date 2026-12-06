@@ -832,7 +832,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "招募中报名为玩家；私人桌需要密码，模块可以拒绝；主持人不能报名自己的桌",
     description:
-      "请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
+      "请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
     response: ref("Table"),
   },
   {
@@ -854,7 +854,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "主持人结束招募中或进行中的桌；已经接受的自由掷骰先记入记录",
     description:
-      "已经接受的发言先公开，进行中的角色卡修改和动作先完成（最多等约 10 秒，否则 409 TABLE_BUSY）；结束后卡不再算在这张桌上。",
+      "已经接受的发言先公开，进行中的角色卡修改和动作先完成（最多等约 10 秒，否则 409 TABLE_BUSY）；结束后卡不再算在这张桌上。结束时，规则模块把桌上的每张卡（玩家带来的和主持人放上的 NPC）按当时的样子留一份，之后结束时的主持人可以通过 GET /tables/{id}/sheets 读取（能力 sheets.snapshots-v1）。",
     response: ref("Table"),
   },
   {
@@ -894,17 +894,34 @@ const entries: RouteContract[] = [
   {
     path: "/tables/{id}/sheets",
     method: "get",
-    summary: "通用桌上玩家带来的角色卡；主持人、玩家和旁观的平台 GM 可读，每人只看到自己能看的字段",
+    summary:
+      "通用桌上的角色卡：玩家带来的和主持人放上的 NPC；主持人、玩家和旁观的平台 GM 可读，每人只看到自己能看的字段",
     description:
-      "顺序同报名顺序。已经结束的桌返回空列表（卡不再算在桌上）。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；其他模块的桌 404 TABLE_NOT_FOUND。需要能力 sheets.v1。",
+      "先是玩家带来的卡（报名顺序），再是 NPC（放上的顺序）。已经结束的桌：结束时的主持人（平台 GM、有授权的临时主持人、多 GM 模式下发起它的玩家）读到结束时留下的卡（snapshot 不为空，editable 和 tables 为空，之后的修改不影响它们；字段按读者在那时能看的过滤）；其他人读到空列表；在服务器能留卡之前就结束的桌对所有人都是空列表。结束时没能留下（例如数据库出错）的卡在读取时补留；补留又失败时 503 SHEET_UNAVAILABLE，稍后重试（不会因此读到空列表）。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；其他模块的桌 404 TABLE_NOT_FOUND。需要能力 sheets.v1，NPC 需要 sheets.npc-seats-v1，结束后的卡需要 sheets.snapshots-v1。",
     response: arr(ref("Sheet")),
+  },
+  {
+    path: "/tables/{id}/sheets",
+    method: "post",
+    summary: "主持人把自己的一张角色卡作为 NPC 放到桌上（桌结束前）；已经在桌上时原样返回",
+    description:
+      "请求体为 {sheetId}：本人的、GET /modules 里 hostSeat 为 true 的那种卡（否则 400 TABLE_NPC_INVALID）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。这张卡已经是这张桌的 NPC 时原样返回（桌结束后也是）；否则桌已结束 409 TABLE_STATUS，这张卡已作为玩家的卡坐在这张桌上 409 TABLE_SHEET_SEATED，每张桌最多 50 张 NPC（409 TABLE_NPC_LIMIT）。同一张卡可以同时坐在几张桌上，但在一张桌上只坐一处。NPC 的字段按 see 过滤：能看秘密的人看到 owner 和 hosts 字段，玩家只看到 table 字段。主持人可以改 NPC 的 host 字段、执行 run 为 host 或 both 的动作；卡主人在主持这张桌时也能执行 owner 动作。返回这张桌（npcs 里有这张卡）。需要能力 sheets.npc-seats-v1。",
+    response: ref("Table"),
+  },
+  {
+    path: "/tables/{id}/sheets/{sheetId}",
+    method: "delete",
+    summary: "主持人把一张 NPC 从桌上拿下（桌结束前）；不在桌上时原样返回",
+    description:
+      "这张桌的任何主持人都可以（403 TABLE_HOST_REQUIRED）。这张卡不是这张桌的 NPC 时原样返回（桌结束后也是）；否则桌已结束 409 TABLE_STATUS。对这张卡正在进行的修改和动作先完成（最多等约 10 秒，否则 409 TABLE_BUSY）。卡本身不受影响，仍属于它的主人。玩家带来的卡不能这样拿下（原样返回）。返回这张桌。需要能力 sheets.npc-seats-v1。",
+    response: ref("Table"),
   },
   {
     path: "/sheets",
     method: "get",
     summary: "本人的角色卡，新的在前；module 只列这个模块的（不运行的模块的卡不列出）",
     description:
-      "module 不是声明了角色卡的模块时 400 SHEET_MODULE，模块未运行时 503 SHEET_UNAVAILABLE。卡面怎么画见 GET /modules 的 sheets。需要能力 sheets.v1。",
+      "module 不是声明了角色卡的模块时 400 SHEET_MODULE，模块未运行时 503 SHEET_UNAVAILABLE。卡面怎么画见 GET /modules 的 sheets。卡由各自的规则模块保存（SDK 0.3.0 起）。需要能力 sheets.v1。",
     parameters: [{ name: "module", in: "query", schema: { type: "string" } }],
     response: arr(ref("Sheet")),
   },
@@ -913,7 +930,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "新建一张本人的角色卡：模块声明的一种卡，values 按声明的类型检查，其余取默认值",
     description:
-      "kind 是 GET /modules 里该模块 sheets.kinds 的 id（否则 400 SHEET_KIND）。values 只能含这种卡存储的字段（计算值和未声明的字段 400 VALIDATION_ERROR），而且只能是卡主之后也能改的字段（edit 为 owner 或 both；主持人和模块的字段 403 SHEET_FIELD_FORBIDDEN，它们从默认值开始）；列表的行没有 id 时由服务器生成。计算值由模块算出（失败 500 SHEET_COMPUTE_FAILED）。每人每种卡最多 limit 张（409 SHEET_LIMIT，同时创建也不会超出）。operationId 可选：同一请求重放返回原来的卡（200），内容不同 409 SHEET_OPERATION_CONFLICT。",
+      "kind 是 GET /modules 里该模块 sheets.kinds 的 id（否则 400 SHEET_KIND）。values 只能含这种卡存储的字段（计算值和未声明的字段 400 VALIDATION_ERROR），而且只能是卡主之后也能改的字段（edit 为 owner 或 both；主持人和模块的字段 403 SHEET_FIELD_FORBIDDEN，它们从默认值开始）；列表的行没有 id 时由服务器生成。计算值由模块算出（失败 500 SHEET_COMPUTE_FAILED）。每人每种卡最多 limit 张（409 SHEET_LIMIT，同时创建也不会超出）。operationId 可选：同一请求重放返回原来的卡（200），内容不同 409 SHEET_OPERATION_CONFLICT；编号在每个模块内各自唯一（契约 1.15.0 起，不同模块用同一个编号不再冲突）。",
     response: ref("Sheet"),
     status: ["201", "200"],
   },
@@ -922,7 +939,7 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "读取一张角色卡：卡的主人，或能读它所在的某张桌的人；看不到时与不存在一样返回 404",
     description:
-      "values 只含读者能看的字段（see：table 主人和能读所在桌的人；owner 主人和能看所在桌秘密的人；hosts 只有能看秘密的人，即主持人和从未在那张桌当过玩家的平台 GM）；editable 是读者现在能改的存储字段；tables 是卡所在、尚未结束的通用桌，actions 是读者现在能在那张桌上执行的动作。需要能力 sheets.v1。",
+      "values 只含读者能看的字段（see：table 主人和能读所在桌的人；owner 主人和能看所在桌秘密的人；hosts 只有能看秘密的人，即主持人和从未在那张桌当过玩家的平台 GM）；editable 是读者现在能改的存储字段；tables 是卡所在、尚未结束的通用桌（seat 说明卡是玩家带来的还是主持人放上的 NPC），actions 是读者现在能在那张桌上执行的动作；snapshot 为 null。卡所属的模块已安装但未运行时 503 SHEET_UNAVAILABLE；已不再安装的模块的卡 404 SHEET_NOT_FOUND。需要能力 sheets.v1。",
     response: ref("Sheet"),
   },
   {
@@ -931,7 +948,7 @@ const entries: RouteContract[] = [
     summary:
       "修改角色卡：主人改 edit 为 owner、both 的字段和名称；卡所在桌的主持人改 edit 为 host、both 的字段",
     description:
-      "values 只含要改的字段，按类型检查；列表整体替换。不能改的字段 403 SHEET_FIELD_FORBIDDEN，看不到这张卡 404 SHEET_NOT_FOUND。version 可选：与卡当前版本不同 409 SHEET_VERSION。主持人的修改先在桌上登记（桌未结束、他仍主持、卡仍在桌上），桌的结束、该玩家退出和换主持人都会等它完成。修改后重新计算计算值，并推送 sheet:changed。需要能力 sheets.v1。",
+      "values 只含要改的字段，按类型检查；列表整体替换。不能改的字段 403 SHEET_FIELD_FORBIDDEN，看不到这张卡 404 SHEET_NOT_FOUND。version 可选：与卡当前版本不同 409 SHEET_VERSION。主持人的修改先在桌上登记（桌未结束、他仍主持、卡仍在桌上），桌的结束、该玩家退出、NPC 被拿下和换主持人都会等它完成。修改后重新计算计算值，并推送 sheet:changed。需要能力 sheets.v1。",
     response: ref("Sheet"),
   },
   {
@@ -940,7 +957,7 @@ const entries: RouteContract[] = [
     summary:
       "在卡所在的一张通用桌上执行卡上的动作：规则模块决定掷什么骰、结果意味着什么，掷骰与说明进入该桌聊天",
     description:
-      "tableId 是卡所在、未结束的桌（否则 409 SHEET_NOT_AT_TABLE）。执行者是动作允许的人：卡的主人（以玩家身份坐在这张桌）或这张桌的主持人（否则 403 SHEET_ACTION_FORBIDDEN）；activeOnly 的动作在桌开始前 409 SHEET_ACTION_INACTIVE。动作带 list 时 item 是该列表一行的 id（否则 400 SHEET_ACTION_ITEM）。params 按声明的类型检查，缺的取默认值。模块可以用自己的错误码拒绝；模块出错 500 SHEET_ACTION_FAILED。动作先在桌上登记，桌的结束等它完成，所以它的掷骰和消息都在结束之前。返回这次动作的掷骰和系统消息。没有操作编号：不要自动重试，否则会重新掷骰。需要能力 sheets.v1。",
+      "tableId 是卡所在、未结束的桌（否则 409 SHEET_NOT_AT_TABLE）。执行者是动作允许的人：卡的主人（以玩家身份坐在这张桌，或卡是 NPC 而主人主持这张桌）或这张桌的主持人（否则 403 SHEET_ACTION_FORBIDDEN）；activeOnly 的动作在桌开始前 409 SHEET_ACTION_INACTIVE。动作带 list 时 item 是该列表一行的 id（否则 400 SHEET_ACTION_ITEM）。params 按声明的类型检查，缺的取默认值。模块可以用自己的错误码拒绝；模块出错 500 SHEET_ACTION_FAILED。动作先在桌上登记，桌的结束等它完成，所以它的掷骰和消息都在结束之前。返回这次动作的掷骰和系统消息。没有操作编号：不要自动重试，否则会重新掷骰。需要能力 sheets.v1。",
     response: ref("SheetActionResult"),
     status: ["201"],
   },

@@ -186,6 +186,27 @@ try{
       }elseif($require){throw 'No action to run at the table'}
       $checks.Add("sheets ($moduleId): template format 1, create, join with the sheet, host reads the table's sheets; "+$(if($steps.Count){$steps -join '; '}else{'no field it edits generically, no action'}))
     }
+    # NPC seats (contract 1.15.0, sheets.npc-seats-v1): the host seats a sheet of their own of a kind
+    # the template marks hostSeat. The table lists it in npcs, and its sheets list it with seat npc.
+    $npc=$null
+    $npcKinds=@()
+    if($generic[0].sheets -and $protocol.capabilities -contains 'sheets.npc-seats-v1'){$npcKinds=@($generic[0].sheets.kinds|Where-Object{$_.hostSeat})}
+    if($npcKinds.Count -gt 0){
+      $npc=Invoke-AgencyRequest $gm POST '/sheets' @{module=$moduleId;kind=$npcKinds[0].id;name='跨语言NPC';operationId=[Guid]::NewGuid().ToString()}
+      $notHost=$false
+      try{$null=Invoke-AgencyRequest $player POST "$t/sheets" @{sheetId=$npc.id}}catch{$notHost=$_.Exception.Message.Contains('TABLE_HOST_REQUIRED')}
+      Assert-Agency $notHost 'A player seated an NPC'
+      $withNpc=Invoke-AgencyRequest $gm POST "$t/sheets" @{sheetId=$npc.id}
+      Assert-Agency (@($withNpc.npcs|Where-Object{$_.sheetId -eq $npc.id -and $_.owner.id -eq $npc.owner.id}).Count -eq 1) 'NPC missing from the table'
+      $again=Invoke-AgencyRequest $gm POST "$t/sheets" @{sheetId=$npc.id}
+      Assert-Agency (@($again.npcs).Count -eq @($withNpc.npcs).Count) 'Seating an NPC twice changed the table'
+      $atTable=Invoke-AgencyRequest $gm GET "$t/sheets"
+      $npcView=@($atTable|Where-Object{$_.id -eq $npc.id})[0]
+      Assert-Agency ($npcView -and @($npcView.tables|Where-Object{$_.id -eq $table.id -and $_.seat -ceq 'npc'}).Count -eq 1) 'The table does not list the NPC as one'
+      if($sheet){Assert-Agency (@(@($atTable|Where-Object{$_.id -eq $sheet.id})[0].tables|Where-Object{$_.id -eq $table.id -and $_.seat -ceq 'player'}).Count -eq 1) "The player's sheet is not seated as a player's"}
+      Assert-Agency (@((Invoke-AgencyRequest $player GET "$t/sheets")|Where-Object{$_.id -eq $npc.id}).Count -eq 1) 'A player at the table cannot read the NPC'
+      $checks.Add("npc seats ($moduleId): player refused, host seats an own hostSeat sheet (twice: no change), listed in npcs and as seat npc, players read it")
+    }elseif($env:AGENCY_GENERIC_MODULE -and $protocol.capabilities -contains 'sheets.npc-seats-v1' -and $generic[0].sheets){throw 'No kind hosts may seat'}
     if($generic[0].capabilities -ccontains 'dice-chat.custom-troupe-v1'){
       # 1. Template library CRUD (POST, GET, PATCH, DELETE /dice-chat/templates)
       $libWidgets=@(
@@ -256,6 +277,26 @@ try{
     $closed=$false
     try{$null=Invoke-AgencyRequest $player POST "$t/messages" @{text='结束后'}}catch{$closed=$_.Exception.Message.Contains('TABLE_ENDED')}
     Assert-Agency $closed 'Ended generic table still takes messages'
+    # Sheets kept at the end (contract 1.15.0, sheets.snapshots-v1): the host reads a read-only copy
+    # of every sheet seated there; a later change does not reach it; a player gets none.
+    if($protocol.capabilities -contains 'sheets.snapshots-v1' -and ($sheet -or $npc)){
+      $kept=Invoke-AgencyRequest $gm GET "$t/sheets"
+      foreach($one in @($sheet,$npc)|Where-Object{$_}){
+        $copy=@($kept|Where-Object{$_.id -eq $one.id})[0]
+        Assert-Agency ($copy -and $copy.snapshot.tableId -eq $table.id -and $copy.snapshot.takenAt -and @($copy.editable).Count -eq 0 -and @($copy.tables).Count -eq 0) "The ended table did not keep sheet $($one.id)"
+      }
+      if($npc){
+        $live=Invoke-AgencyRequest $gm GET "/sheets/$($npc.id)"
+        Assert-Agency ($null -eq $live.snapshot) 'A live sheet reads as a kept one'
+        $renamed=Invoke-AgencyRequest $gm PATCH "/sheets/$($npc.id)" @{version=$live.version;name='结束后改名'}
+        Assert-Agency ($renamed.name -eq '结束后改名') 'NPC rename failed'
+        $still=@((Invoke-AgencyRequest $gm GET "$t/sheets")|Where-Object{$_.id -eq $npc.id})[0]
+        Assert-Agency ($still.name -eq '跨语言NPC' -and $still.version -eq @($kept|Where-Object{$_.id -eq $npc.id})[0].version) 'A change after the end reached the kept copy'
+      }
+      $playerKept=Invoke-AgencyRequest $player GET "$t/sheets"
+      Assert-Agency (@($playerKept).Count -eq 0) 'A player read the kept copies'
+      $checks.Add("kept sheets ($moduleId): the ended table's host reads read-only copies (snapshot set, nothing editable), a later change does not reach them, a player gets none")
+    }
     $checks.Add("generic tables ($moduleId): module list, private table, join with password, start, chat, free rolls (table, hosts) in chat and roll log, end")
   }else{Write-Output 'SKIP generic tables: no running module uses the platform table flow'}
   $checks|ForEach-Object{Write-Output "PASS $_"}

@@ -18,7 +18,7 @@ export const triangleModule = defineModule<Triangle>({
   id: "ta",
   name: "三角机构",
   version: "1.7.0",
-  sdk: "0.2.5",
+  sdk: "0.3.0",
   card: { material: "enamel", iconUrl: "/module-cards/ta/qa.svg", accent: "#C8102E" },
   routePrefixes: ["/ta"],
   readyHeader: "X-Agency-TA-Ready",

@@ -63,7 +63,7 @@ function sampleModule(options: SampleOptions = {}) {
     id: "sample",
     name: "样例模块",
     version: "0.1.0",
-    sdk: "0.2.0",
+    sdk: "0.3.0",
     routePrefixes: ["/sample"],
     capabilities: ["sample.v1"],
     tables: { openHosting: true },
@@ -338,7 +338,10 @@ test("模块注册表拒绝冲突或不兼容的清单", () => {
     [{ routePrefixes: [] }, /no route prefix/],
     [{ capabilities: ["dice.v1", "coc7"] }, /Capability coc7 is declared twice/],
     [{ sdk: "1.0.0" }, /needs SDK 1\.0\.0/],
-    [{ sdk: "0.3.0" }, /needs SDK 0\.3\.0/],
+    [{ sdk: "0.4.0" }, /needs SDK 0\.4\.0/],
+    // Before 1.0 the minor must match: a module written for 0.2.x (the platform kept its sheets)
+    // is refused by a 0.3.x server.
+    [{ sdk: "0.2.6" }, /needs SDK 0\.2\.6/],
     [{ sdk: "0.1.1" }, /needs SDK 0\.1\.1/],
     // Legacy names are for the bundled modules older than the SDK only.
     [{ legacy: { collections: ["sampleCards"] } }, /only a bundled module may/],

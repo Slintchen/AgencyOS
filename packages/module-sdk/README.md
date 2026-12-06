@@ -30,5 +30,31 @@ Choose any fields. `material` selects the card's frame, panel and controls (`cer
 
 从 SDK `0.2.5` 起，可在模块清单里声明 `card`，可选 `material`（`ceramic` 斜切拼板、`enamel` 直角色块、`paper` 旧羊皮纸、`pixel` 通用团桌卡风格），也可配满幅背景 `coverUrl`、标题图标 `iconUrl` 和主按钮强调色 `accent`（`#RRGGBB`）。图片可用公开 HTTPS 链接，也可发布到 Web 端的 `/module-cards/` 静态目录。本仓库的对应目录为 `apps/web/public/module-cards/`。大厅统一显示文字和操作。未声明、声明无效或图片加载失败时使用默认卡面。
 
+## Character sheets (SDK 0.3.0)
+
+From SDK `0.3.0` a module keeps its own character sheets. Declare them with `sheets` in the
+manifest as before; the platform still serves them through `/api/v1/sheets` and
+`/tables/{id}/sheets`, and hands every request to the module with the reader's relation to the
+sheet's tables.
+
+- **Default implementation.** Without anything else the SDK's implementation serves them, stored in
+  the module's collection `{id}Sheets` (copies kept at the end of a table in
+  `{id}SheetSnapshots`; both names are reserved for it). `ctx.sheets.get` and `ctx.sheets.update`
+  read and change them as before. Sheets the platform kept before 0.3.0 are moved into
+  `{id}Sheets` when the module starts ([docs/sheet-migration.md](../../docs/sheet-migration.md)).
+- **Your own.** In `register`, pass a `SheetProvider` to `ctx.sheets.use`, usually the default with
+  some methods replaced: `ctx.sheets.use({ ...ctx.sheets.provider, read })`. It must keep the
+  platform's rules (views carry only what the reader may see; a host's change and every action
+  run inside `ctx.sheets.platform.withWork`; writes inside work need the work's token). The SDK
+  also exports `createSheetStore` for a module that wants a second store of its own.
+- **NPC seats.** `hostSeat: true` on a kind lets a host seat their own sheets of that kind at a
+  table they host (`POST /tables/{id}/sheets`). An action's `call.seat` says whether the sheet sits
+  there as a player's (`player`) or as an NPC (`npc`).
+- **SDK 0.2.x modules are refused** (`MODULE_SDK_UNSUPPORTED`): before 1.0 the minor version must
+  match. Most need only `sdk: "0.3.0"` in the manifest; a module that reached into the platform's
+  `sheets` collection must use `ctx.sheets` instead.
+
+从 SDK `0.3.0` 起，角色卡归规则模块所有。清单里照旧用 `sheets` 声明；平台照旧通过 `/api/v1/sheets` 和 `/tables/{id}/sheets` 提供它们，并把每个请求连同读者与卡所在各桌的关系交给模块。默认由 SDK 的实现保存在模块的集合 `{id}Sheets`（桌结束时留下的副本在 `{id}SheetSnapshots`，两个名字都为它保留），`ctx.sheets.get`／`update` 照旧可用；0.3.0 之前平台保存的卡在模块启动时搬过去（见 [docs/sheet-migration.zh-CN.md](../../docs/sheet-migration.zh-CN.md)）。要换成自己的实现，在 `register` 里把 `SheetProvider` 交给 `ctx.sheets.use`，通常是替换了部分方法的默认实现（`{ ...ctx.sheets.provider, read }`），并遵守平台的规则。种类上的 `hostSeat: true` 允许主持人把自己的这种卡作为 NPC 放到自己主持的桌上，动作的 `call.seat` 说明卡是玩家的（`player`）还是 NPC（`npc`）。为 SDK 0.2.x 写的模块会被拒绝（`MODULE_SDK_UNSUPPORTED`）：1.0 之前次版本号必须一致。多数模块只需把清单改成 `sdk: "0.3.0"`；直接读写平台 `sheets` 集合的模块要改用 `ctx.sheets`。
+
 The forwarding files are under the [MIT License](LICENSE). What they forward to, the server's SDK
 folder, is still part of the server and under its licence until phase 5 publishes it separately.

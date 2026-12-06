@@ -125,6 +125,18 @@ export function listTableSheets(tableId: string) {
   return api<Sheet[]>(`/tables/${encodeURIComponent(tableId)}/sheets`);
 }
 
+/** A host seats one of their own sheets (a `hostSeat` kind) at the table as an NPC. */
+export function seatTableNpc(tableId: string, sheetId: string) {
+  return post<GenericTable>(`/tables/${encodeURIComponent(tableId)}/sheets`, { sheetId });
+}
+
+/** A host takes an NPC off the table; the sheet stays its owner's. */
+export function unseatTableNpc(tableId: string, sheetId: string) {
+  return del<GenericTable>(
+    `/tables/${encodeURIComponent(tableId)}/sheets/${encodeURIComponent(sheetId)}`,
+  );
+}
+
 export function listSheets(moduleId?: string) {
   const suffix = moduleId ? `?module=${encodeURIComponent(moduleId)}` : "";
   return api<Sheet[]>(`/sheets${suffix}`);

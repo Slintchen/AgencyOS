@@ -1303,6 +1303,11 @@ const sheetSchemas: Record<string, Schema> = {
       description:
         "Whether a player brings a sheet of this kind when joining a table of the module (POST /tables/{id}/join sheetId): required, optional, or never. One kind at most has a seat.",
     },
+    hostSeat: {
+      ...bool,
+      description:
+        "Whether a host may seat their own sheets of this kind at a table they host (POST /tables/{id}/sheets), as NPCs (Table.npcs). Capability sheets.npc-seats-v1.",
+    },
     limit: { ...int, description: "Sheets of this kind one account may have." },
     groups: arr(
       required({ id: str, label: labels, hint: nullable(labels), fields: arr(ref("SheetField")) }),
@@ -1348,13 +1353,24 @@ const sheetSchemas: Record<string, Schema> = {
           id: uuid,
           title: str,
           status: en("recruiting", "active"),
+          seat: {
+            ...en("player", "npc"),
+            description:
+              "How the sheet is seated there: brought by its owner as a player (Table.players), or seated by its owner as a host (Table.npcs).",
+          },
           actions: {
             ...arr(str),
             description: "The actions the reader may run at this table now.",
           },
         }),
       ),
-      description: "The generic tables (not ended) the sheet is at.",
+      description:
+        "The generic tables (not ended) the sheet is at; empty for a sheet kept when a table ended.",
+    },
+    snapshot: {
+      ...nullable(required({ tableId: uuid, takenAt: date })),
+      description:
+        "Null for a live sheet. For a sheet kept when a table ended (GET /tables/{id}/sheets of an ended table): the table, and when it was kept. Such a sheet is read-only (editable and tables empty) and never changes. Capability sheets.snapshots-v1.",
     },
   }),
   SheetActionResult: required({
@@ -1469,6 +1485,16 @@ const platformTableSchemas: Record<string, Schema> = {
         },
       }),
     ),
+    npcs: {
+      ...arr(
+        required({
+          sheetId: { ...uuid, description: "The sheet (GET /sheets/{id})." },
+          owner: { ...tablePerson, description: "The host who seated it, whose sheet it is." },
+        }),
+      ),
+      description:
+        "Sheets hosts seated at the table as NPCs (POST /tables/{id}/sheets), in the order seated; kept as they were when the table ended. Capability sheets.npc-seats-v1.",
+    },
     createdBy: uuid,
     createdAt: date,
     startedAt: nullable(date),

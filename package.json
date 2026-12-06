@@ -30,6 +30,7 @@
     "test": "npm run test --workspace @triangle/server",
     "test:web": "npm run test --workspace @triangle-agency/web",
     "create-gm": "node --env-file-if-exists=.env --import tsx apps/server/src/create-gm.ts",
+    "sheets:dry-run": "node --env-file-if-exists=.env --import tsx apps/server/src/sheet-migration-report.ts",
     "start:server": "node --env-file-if-exists=.env apps/server/dist/index.js",
     "start:web": "node --env-file-if-exists=.env scripts/serve-web.mjs",
     "db:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-mongodb.ps1",

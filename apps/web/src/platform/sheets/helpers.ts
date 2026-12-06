@@ -1,4 +1,12 @@
-import type { Sheet, SheetAction, SheetField, SheetKind, SheetLabels } from "../types";
+import type {
+  GenericTable,
+  Sheet,
+  SheetAction,
+  SheetField,
+  SheetKind,
+  SheetLabels,
+  SheetTemplate,
+} from "../types";
 
 export const KNOWN_SHEET_FIELD_TYPES = new Set([
   "text",
@@ -712,4 +720,49 @@ export function formatValuePreview(value: unknown): string {
     return `${String(r.current)} / ${String(r.max)}`;
   }
   return JSON.stringify(stripLocalKeys(value));
+}
+
+/** Kinds whose sheets hosts may seat at their tables as NPCs (`hostSeat`, contract 1.15.0). */
+export function hostSeatKinds(template: SheetTemplate | null | undefined): SheetKind[] {
+  return template?.kinds.filter((k) => k.hostSeat === true) ?? [];
+}
+
+/**
+ * The caller's own sheets they could seat at `table` as NPCs now: of a kind hosts may seat, not
+ * seated there already. Newest first, as `GET /sheets` lists them.
+ */
+export function npcSeatCandidates(
+  own: readonly Sheet[],
+  template: SheetTemplate | null | undefined,
+  table: Pick<GenericTable, "npcs">,
+): Sheet[] {
+  const kinds = new Set(hostSeatKinds(template).map((k) => k.id));
+  const seated = new Set((table.npcs ?? []).map((n) => n.sheetId));
+  return own.filter((s) => s.access.owner && kinds.has(s.kind) && !seated.has(s.id));
+}
+
+/** How a sheet sits at a table: an NPC a host seated, or a player's (also once it ended). */
+export function seatAtTable(table: Pick<GenericTable, "npcs">, sheetId: string): "npc" | "player" {
+  return (table.npcs ?? []).some((n) => n.sheetId === sheetId) ? "npc" : "player";
+}
+
+/** Whether a sheet is the read-only copy a table kept when it ended. */
+export function isSheetSnapshot(sheet: Pick<Sheet, "snapshot">): boolean {
+  return !!sheet.snapshot;
+}
+
+/** The note shown above a kept copy; `formatTime` renders the moment it was kept. */
+export function formatSnapshotNotice(
+  sheet: Pick<Sheet, "snapshot">,
+  formatTime: (iso: string) => string = (iso) => new Date(iso).toLocaleString(),
+): string | null {
+  if (!sheet.snapshot) return null;
+  return `这是本桌结束时留下的角色卡（${formatTime(sheet.snapshot.takenAt)}），只读；之后对这张卡的修改不会出现在这里。`;
+}
+
+/** What the sheets tab of an ended table says when it lists no sheet. */
+export function endedTableSheetsNotice(table: Pick<GenericTable, "access">): string {
+  return table.access.host
+    ? "本桌已结束。结束时桌上没有角色卡，或这张桌在服务器开始保留结束时的角色卡之前就已结束。"
+    : "本桌已结束，桌上角色卡只留给结束时的主持人查看。";
 }

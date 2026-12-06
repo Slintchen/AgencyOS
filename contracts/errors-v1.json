@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.14.0",
+  "contractVersion": "1.15.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1107,6 +1107,16 @@
       "message": "这张桌已经停止招募。"
     },
     {
+      "code": "TABLE_NPC_INVALID",
+      "status": 400,
+      "message": "只能放自己的、这个规则模块允许主持人放到桌上的角色卡。"
+    },
+    {
+      "code": "TABLE_NPC_LIMIT",
+      "status": 409,
+      "message": "这张桌上主持人放的角色卡已达上限。"
+    },
+    {
       "code": "TABLE_OPERATION_CONFLICT",
       "status": 409,
       "message": "该操作编号已用于另一项请求。"
@@ -1130,6 +1140,11 @@
       "code": "TABLE_SHEET_REQUIRED",
       "status": 400,
       "message": "加入这张桌需要选择一张角色卡。"
+    },
+    {
+      "code": "TABLE_SHEET_SEATED",
+      "status": 409,
+      "message": "这张角色卡已经在这张桌上了。"
     },
     {
       "code": "TABLE_STATUS",

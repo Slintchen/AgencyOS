@@ -339,7 +339,7 @@ test("GET /modules：卡面声明按格式检查，坏的声明连同原因被�
   assert.equal((byId.get("coc7") as any).sheets, null);
   const sample: any = byId.get("dice-chat");
   assert.equal(sample.state, "running");
-  assert.equal(sample.sdk, "0.2.6");
+  assert.equal(sample.sdk, "0.3.0");
   const kind = sample.sheets.kinds[0];
   assert.deepEqual(
     {
@@ -394,7 +394,7 @@ test("GET /modules：卡面声明按格式检查，坏的声明连同原因被�
   );
   const protocol = data(await req("GET", "/protocol"));
   assert.ok(protocol.capabilities.includes("sheets.v1"));
-  assert.equal(protocol.contractVersion, "1.14.0");
+  assert.equal(protocol.contractVersion, "1.15.0");
 });
 
 /** A hold inside a hook: `reached` resolves once the hook waits, `open` lets it go on. */
@@ -899,7 +899,7 @@ test(
       "gear",
     ]);
     assert.deepEqual(ownerView.tables, [
-      { id: table.id, title: "卡面桌", status: "recruiting", actions: ["prep"] },
+      { id: table.id, title: "卡面桌", status: "recruiting", seat: "player", actions: ["prep"] },
     ]);
     const hostView = await read(host);
     assert.deepEqual(sorted(hostView.values), [...tableFields, "bio", "secret", "hidden"].sort());
@@ -991,7 +991,12 @@ test(
       "SHEET_NOT_FOUND",
     );
     assert.deepEqual((await read(owner)).tables, []);
-    assert.deepEqual(await atTable(host), []);
+    // What the table kept of its sheets at the end is for its host only (module-sheets.test.ts).
+    assert.deepEqual(
+      (await atTable(host)).map((v: any) => [v.id, v.snapshot?.tableId, v.editable]),
+      [[ownerSheet.id, table.id, []]],
+    );
+    for (const reader of [owner, observer, played]) assert.deepEqual(await atTable(reader), []);
   },
 );
 
@@ -1365,7 +1370,7 @@ test(
     // undeclared computed values, other fields of the document; a stored value that no longer fits
     // its field shows the field's default.
     const row = randomUUID();
-    await db.collection<any>("sheets").updateOne(
+    await db.collection<any>("kitSheets").updateOne(
       { _id: sheet.id },
       {
         $set: {
@@ -1403,7 +1408,7 @@ test(
       { installed: [kitModule(control, "0.2.0")] },
       { dbName: s.dbName },
     );
-    const stored = () => upgraded.db.collection<any>("sheets").findOne({ _id: sheet.id });
+    const stored = () => upgraded.db.collection<any>("kitSheets").findOne({ _id: sheet.id });
     await waitUntil(async () => (await stored())?.computedFor === "0.2.0", "the recomputation");
     const recomputed = upgraded.data(await upgraded.req("GET", path, owner.token));
     assert.equal(recomputed.values.double, 3);
@@ -1944,7 +1949,7 @@ test(
         ...(params ? { params } : {}),
       });
     data(await req("POST", k.t + "/start", host.token));
-    const sheets = db.collection<any>("sheets");
+    const sheets = db.collection<any>("kitSheets");
     const before = {
       owner: await sheets.findOne({ _id: ownerSheet.id }),
       player: await sheets.findOne({ _id: playerSheet.id }),
@@ -1965,7 +1970,7 @@ test(
     await control.compute.reached;
     const grant = holdOn(
       t,
-      "sheets",
+      "kitSheets",
       "updateOne",
       (args) => args[0]?._id === playerSheet.id && !!args[1]?.$addToSet?.works,
     );
@@ -2058,7 +2063,7 @@ test(
     await h.reached;
     const record = () => db.collection<any>("workRunners").findOne({});
     // A second action already under way (held at its first read) when the close begins.
-    const read = holdOn(t, "sheets", "findOne", (args) => args[0]?._id === ownerSheet.id);
+    const read = holdOn(t, "kitSheets", "findOne", (args) => args[0]?._id === ownerSheet.id);
     const late = req("POST", `/sheets/${ownerSheet.id}/actions/prep`, owner.token, {
       tableId: table.id,
     });
@@ -2121,7 +2126,7 @@ test(
     const k = await kitTable(s);
     const { host, owner, ownerSheet, playerSheet, table } = k;
     const tables = db.collection<any>("genericTables");
-    const sheets = db.collection<any>("sheets");
+    const sheets = db.collection<any>("kitSheets");
     data(await req("POST", k.t + "/start", host.token));
     const before = await sheets.findOne({ _id: ownerSheet.id });
     // Simulate an uncertain sheet write (its MongoDB update is still in flight when the caller
@@ -2134,7 +2139,7 @@ test(
       proto.findOneAndUpdate = function (this: Collection, ...args: any[]) {
         if (
           !intercepted &&
-          this.collectionName === "sheets" &&
+          this.collectionName === "kitSheets" &&
           args[0]?._id === ownerSheet.id &&
           typeof args[0]?.works === "string"
         ) {
@@ -2148,7 +2153,7 @@ test(
         proto.findOneAndUpdate = original;
       });
     }
-    const failFinally = breakOn(t, "sheets", "updateMany", (args) => !!args[1]?.$pull?.works);
+    const failFinally = breakOn(t, "kitSheets", "updateMany", (args) => !!args[1]?.$pull?.works);
     fails(
       await req("PATCH", "/sheets/" + ownerSheet.id, host.token, { values: { mark: 77 } }),
       500,
@@ -2165,7 +2170,7 @@ test(
     assert.deepEqual((await sheets.findOne({ _id: ownerSheet.id }))?.works, [workId]);
     // If revoking still fails when the end purges this process's leftover, the end must fail and
     // leave the entry in place instead of pulling it directly.
-    const failPurge = breakOn(t, "sheets", "updateMany", (args) => !!args[1]?.$pull?.works);
+    const failPurge = breakOn(t, "kitSheets", "updateMany", (args) => !!args[1]?.$pull?.works);
     fails(await req("POST", k.t + "/end", host.token), 500, "INTERNAL_ERROR");
     assert.ok(failPurge.taken());
     failPurge.restore();
@@ -2193,7 +2198,7 @@ test(
     );
     data(await req("POST", `/tables/${second.id}/join`, owner.token, { sheetId: ownerSheet.id }));
     data(await req("POST", `/tables/${second.id}/start`, host.token));
-    const failRelease = breakOn(t, "sheets", "updateMany", (args) => !!args[1]?.$pull?.works);
+    const failRelease = breakOn(t, "kitSheets", "updateMany", (args) => !!args[1]?.$pull?.works);
     const ok = data(
       await req("PATCH", "/sheets/" + ownerSheet.id, host.token, { values: { mark: 11 } }),
     );
@@ -2216,7 +2221,7 @@ test(
     data(await req("POST", `/tables/${third.id}/start`, host.token));
     const lostGrant = breakOn(
       t,
-      "sheets",
+      "kitSheets",
       "updateOne",
       (args) => args[0]?._id === playerSheet.id && !!args[1]?.$addToSet?.works,
       "landThenThrow",
@@ -2290,7 +2295,7 @@ test(
     const k = await kitTable(s);
     const { host, owner, ownerSheet, playerSheet, table } = k;
     const tables = db.collection<any>("genericTables");
-    const sheets = db.collection<any>("sheets");
+    const sheets = db.collection<any>("kitSheets");
     data(await req("POST", k.t + "/start", host.token));
     const before = await sheets.findOne({ _id: playerSheet.id });
 
@@ -2444,7 +2449,7 @@ test(
     const { req, data, db } = s;
     const k = await kitTable(s);
     const { host, owner, ownerSheet, playerSheet, table } = k;
-    const sheets = db.collection<any>("sheets");
+    const sheets = db.collection<any>("kitSheets");
     data(await req("POST", k.t + "/start", host.token));
 
     // Case 1: two parallel updates target the same sheet (`playerSheet`); the first finishes and
@@ -2458,7 +2463,7 @@ test(
       const original = proto.updateOne;
       proto.updateOne = function (this: Collection, ...args: any[]) {
         if (
-          this.collectionName === "sheets" &&
+          this.collectionName === "kitSheets" &&
           args[0]?._id === playerSheet.id &&
           typeof args[1]?.$addToSet?.works === "string"
         ) {
@@ -2485,7 +2490,7 @@ test(
       proto.findOneAndUpdate = function (this: Collection, ...args: any[]) {
         if (
           !writeHeld &&
-          this.collectionName === "sheets" &&
+          this.collectionName === "kitSheets" &&
           args[0]?._id === playerSheet.id &&
           args[1]?.$set?.values?.mark === 20
         ) {
@@ -2535,7 +2540,7 @@ test(
     data(await req("POST", `/tables/${second.id}/start`, host.token));
     const inFlightGrant = holdOn(
       t,
-      "sheets",
+      "kitSheets",
       "updateOne",
       (args) => args[0]?._id === playerSheet.id && typeof args[1]?.$addToSet?.works === "string",
     );
@@ -2581,7 +2586,7 @@ test(
       const original = proto.updateOne;
       proto.updateOne = function (this: Collection, ...args: any[]) {
         if (
-          this.collectionName === "sheets" &&
+          this.collectionName === "kitSheets" &&
           args[0]?._id === spare.id &&
           typeof args[1]?.$addToSet?.works === "string"
         )

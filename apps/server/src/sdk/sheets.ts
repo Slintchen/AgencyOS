@@ -1,8 +1,11 @@
-// Sheet declarations: the character sheets a rules module declares in its manifest (`sheets`),
-// which the platform stores, checks by type, shows to each reader by visibility and serves through
-// one generic API, so every client draws any module's sheet with one renderer. The platform never
-// interprets a sheet: values the rules derive (a modifier, a total) come from the module's
-// `compute` hook, and what an action means (which dice, what the result is) from its `run` hook.
+// Sheet declarations: the character sheets a rules module declares in its manifest (`sheets`).
+// The module keeps its sheets (SDK 0.3.0): it stores them in its own collections, checks them and
+// decides who reads and changes which field, by default with the SDK's implementation
+// (sheet-store.ts) and the rules below. The platform serves one generic API for every module, so
+// every client draws any module's sheet with one renderer, and hands each request to the module
+// with how the reader relates to the tables the sheet is at. Nothing interprets a sheet but the
+// module: values the rules derive (a modifier, a total) come from its `compute` hook, and what an
+// action means (which dice, what the result is) from its `run` hook.
 import { z, type ZodType } from "zod";
 import type { AuthUser } from "../platform/accounts.js";
 import type { DiceRollDoc, DiceVisibility } from "../platform/dice/service.js";
@@ -44,7 +47,10 @@ export type SheetEdit = (typeof sheetEditors)[number];
  */
 export const sheetSeats = ["required", "optional", "none"] as const;
 export type SheetSeat = (typeof sheetSeats)[number];
-/** Who runs an action: the sheet's `owner` (seated at the table), a `host` of the table, `both`. */
+/**
+ * Who runs an action: the sheet's `owner` (seated at the table as a player, or for a sheet a host
+ * seated there, hosting it), a `host` of the table, `both`.
+ */
 export const sheetRunners = ["owner", "host", "both"] as const;
 export type SheetRunner = (typeof sheetRunners)[number];
 
@@ -136,6 +142,12 @@ export type SheetKind = {
   label: SheetLabel;
   hint?: SheetLabel;
   seat: SheetSeat;
+  /**
+   * Hosts may seat their own sheets of this kind at the tables they host (NPCs and the like:
+   * `POST /tables/{id}/sheets`), besides any seat players have (`seat`). Needs the generic table
+   * flow. Defaults to false.
+   */
+  hostSeat?: boolean;
   /** How many sheets of this kind one account may have (1–100, default 20). */
   limit?: number;
   groups: readonly SheetGroup[];
@@ -167,8 +179,13 @@ export type SheetActionCall = {
   sheet: ModuleSheet;
   table: GenericTable;
   user: AuthUser;
-  /** How the runner relates to the sheet: its owner, seated at the table, or a host there. */
+  /**
+   * How the runner relates to the sheet: its owner (seated at the table as a player, or hosting
+   * the table a sheet of theirs is seated at by a host), or a host there.
+   */
   role: "owner" | "host";
+  /** How the sheet is seated at the table: brought by a player, or seated by a host (an NPC). */
+  seat: "player" | "npc";
   /** For an action on a list's rows, the row (with its `id`); null otherwise. */
   item: Record<string, unknown> | null;
   /** The declared parameters, checked by type, defaults filled in. */
@@ -188,9 +205,11 @@ export type SheetActionCall = {
 
 /**
  * A module's sheets: the kinds it declares, and the hooks that compute derived values and run
- * actions. The platform keeps the sheets (collection `sheets`), checks values by type, decides who
- * reads and changes which field, and serves `/sheets`. A module with generic tables
- * (`tables.generic`) may seat sheets at its tables and declare actions.
+ * actions. The module keeps them: by default the SDK's implementation stores them in the module's
+ * collection `{id}Sheets`, checks values by type and decides who reads and changes which field as
+ * the declaration says (a module may serve them otherwise, `ctx.sheets.use`). The platform serves
+ * `/sheets` for every module. A module with generic tables (`tables.generic`) may seat sheets at
+ * its tables and declare actions.
  */
 export type SheetDeclaration<Instance = unknown> = {
   format: typeof sheetFormat;
@@ -256,6 +275,7 @@ export type SheetKindTemplate = {
   label: SheetLabels;
   hint: SheetLabels | null;
   seat: SheetSeat;
+  hostSeat: boolean;
   limit: number;
   groups: {
     id: string;
@@ -566,10 +586,15 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
       if (kindIds.has(k.id as string)) bad(`declares the ${where} twice`);
       kindIds.add(k.id as string);
       for (const key of Object.keys(k))
-        if (!["id", "label", "hint", "seat", "limit", "groups", "actions"].includes(key))
+        if (
+          !["id", "label", "hint", "seat", "hostSeat", "limit", "groups", "actions"].includes(key)
+        )
           bad(`${where} has a field ${key}`);
       if (k.seat === undefined) bad(`${where} has no seat`);
       const seat = oneOf(k.seat, sheetSeats, "none", `${where} seat`);
+      if (k.hostSeat !== undefined && typeof k.hostSeat !== "boolean")
+        bad(`${where} hostSeat must be a boolean`);
+      const hostSeat = k.hostSeat === true;
       const groups = k.groups;
       if (!Array.isArray(groups) || !groups.length || groups.length > sheetLimits.groups)
         bad(`${where} must have 1 to ${sheetLimits.groups} groups`);
@@ -609,9 +634,9 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
         actionIds.add(action.id);
         return action;
       });
-      if (seat !== "none" && !generic)
+      if ((seat !== "none" || hostSeat) && !generic)
         bad(`${where} has a seat, but the module does not use the generic table flow`);
-      if (actionTemplates.length && seat === "none")
+      if (actionTemplates.length && seat === "none" && !hostSeat)
         bad(`${where} declares actions but is never at a table (seat none)`);
       if ([...fields.values()].some((f) => f.computed) && typeof value.compute !== "function")
         bad(`${where} declares computed values, but there is no compute hook`);
@@ -622,6 +647,7 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
         label: labelOf(k.label, language, where, sheetLimits.label),
         hint: hintOf(k.hint, language, where),
         seat,
+        hostSeat,
         limit: wholeIn(k.limit, 1, sheetLimits.limit, sheetLimits.defaultLimit, `${where} limit`),
         groups: groupTemplates,
         actions: actionTemplates,

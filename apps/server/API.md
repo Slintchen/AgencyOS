@@ -203,9 +203,11 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 ## 模块声明的角色卡
 
-能力 `sheets.v1`（契约 1.11.0）。规则模块在清单里用 `sheets` 声明自己的角色卡：有哪几种卡、字段怎么分组、每个字段的类型、谁能看、谁能改，以及模块在服务端算出的数值和卡上的动作。平台保存每张卡、按声明的类型检查、按读者给出能看的字段，Web、Flutter、Android、HarmonyOS 用同一个渲染器画任何模块的卡。平台不解释规则：计算值由模块的 `compute` 钩子算出，动作掷什么骰、结果意味着什么由模块的 `run` 钩子决定。三角机构和 CoC7 不声明卡面，继续用各自的角色卡（本节之后的“角色卡”一节是三角机构的）。
+能力 `sheets.v1`（契约 1.11.0）。规则模块在清单里用 `sheets` 声明自己的角色卡：有哪几种卡、字段怎么分组、每个字段的类型、谁能看、谁能改，以及模块在服务端算出的数值和卡上的动作。Web、Flutter、Android、HarmonyOS 用同一个渲染器画任何模块的卡。平台不解释规则：计算值由模块的 `compute` 钩子算出，动作掷什么骰、结果意味着什么由模块的 `run` 钩子决定。三角机构和 CoC7 不声明卡面，继续用各自的角色卡（本节之后的“角色卡”一节是三角机构的）。
 
-**声明**（`GET /modules` 每项的 `sheets`，没有时为 null）：`{format, language, kinds}`。`format` 目前为 1，客户端不认识的格式应拒绝绘制。每种卡 `{id, label, hint, seat, limit, groups, actions}`：`seat` 为 `required`／`optional`／`none`，表示玩家报名通用桌时是否带一张这种卡（每个模块最多一种可以入座）；`limit` 是每人最多几张（1–100，默认 20）。每个字段都带齐全部属性 `{id, type, label, hint, computed, see, edit, min, max, maxLength, multiline, options, maxItems, item, default}`：
+**卡归规则模块所有**（SDK 0.3.0，契约 1.15.0）。平台只提供下面这些通用接口，把每个请求连同读者与卡所在各桌的关系（是否主持、是否玩家、能否看秘密、桌的状态）交给卡所属模块的 `SheetProvider`；由模块保存卡、检查数值、决定每位读者能看和能改什么。SDK 自带的默认实现（`createSheetStore`，存在模块自己的集合 `{模块 id}Sheets`，结束时留下的副本在 `{模块 id}SheetSnapshots`）给出本节描述的全部规则，模块可以在启动时用 `ctx.sheets.use` 换成自己的实现（通常包一层默认实现）。对客户端来说接口和规则不变；变化见下文“1.15.0 的变化”。1.15.0 之前的卡在平台的集合 `sheets` 里，服务端启动时搬进各模块自己的集合，见 [docs/sheet-migration.md](../../docs/sheet-migration.md)。
+
+**声明**（`GET /modules` 每项的 `sheets`，没有时为 null）：`{format, language, kinds}`。`format` 目前为 1，客户端不认识的格式应拒绝绘制。每种卡 `{id, label, hint, seat, hostSeat, limit, groups, actions}`：`seat` 为 `required`／`optional`／`none`，表示玩家报名通用桌时是否带一张这种卡（每个模块最多一种可以入座）；`hostSeat`（契约 1.15.0）为 true 时主持人可以把自己这种卡作为 NPC 放到自己主持的桌上；`limit` 是每人最多几张（1–100，默认 20）。每个字段都带齐全部属性 `{id, type, label, hint, computed, see, edit, min, max, maxLength, multiline, options, maxItems, item, default}`：
 
 | `type` | 值 | 约束 |
 | --- | --- | --- |
@@ -226,10 +228,12 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 | POST | `/sheets` | `{module,kind,name,values?,operationId?}`，返回 `201`；`values` 只能含卡主能改的字段（主持人和模块的字段 `403 SHEET_FIELD_FORBIDDEN`），未给的字段取默认值；重放同一 `operationId` 返回原卡（`200`），内容不同 `409 SHEET_OPERATION_CONFLICT`；超过 `limit` 时 `409 SHEET_LIMIT` |
 | GET | `/sheets/:id` | 卡主或能读它所在某张桌的人；其他人 `404 SHEET_NOT_FOUND` |
 | PATCH | `/sheets/:id` | `{name?,values?,version?}`：只改给出的字段，列表整体替换；不能改的字段 `403 SHEET_FIELD_FORBIDDEN`；`version` 不符 `409 SHEET_VERSION` |
-| GET | `/tables/:id/sheets` | 通用桌上入座的卡，主持人、玩家和旁观的平台 GM 可读（`403 TABLE_READ_FORBIDDEN`）；已结束的桌返回空列表 |
+| GET | `/tables/:id/sheets` | 通用桌上的卡：先是玩家带来的（报名顺序），再是 NPC（放上的顺序）；主持人、玩家和旁观的平台 GM 可读（`403 TABLE_READ_FORBIDDEN`）。已结束的桌：结束时的主持人读到结束时留下的只读副本，其他人空列表 |
+| POST | `/tables/:id/sheets` | `{sheetId}`（契约 1.15.0）：主持人把自己的一张 `hostSeat` 卡作为 NPC 放上桌，返回这张桌；已在桌上时原样返回 |
+| DELETE | `/tables/:id/sheets/:sheetId` | （契约 1.15.0）任一主持人把 NPC 拿下，返回这张桌；对它进行中的修改和动作先完成；不在桌上时原样返回 |
 | POST | `/sheets/:id/actions/:action` | `{tableId,item?,params?}`，返回 `201 {rolls,messages}` |
 
-卡的视图 `{id,module,kind,name,owner,version,createdAt,updatedAt,access,values,editable,tables}`：`values` 只含读者能看的字段（存储值与计算值，按字段 id），`editable` 是读者现在能改的存储字段，`access` 为 `{owner,host,secrets}`，`tables` 是卡所在、未结束的通用桌 `{id,title,status,actions}`，`actions` 是读者现在能在那张桌上执行的动作。卡只在报名时带上桌，退出时离开；桌结束后不再算在桌上，那张桌的主持人和读者也就不能再读或改它。存储了但声明里没有的内容（模块升级后删掉的字段等）保留但从不返回；不再符合声明的存储值按默认值显示：列表逐行、逐列核对（只留有效 id 的行、声明的列），资源核对 current 和 max，仍符合的部分照常显示，所以模块增删列或收紧范围后其余内容仍可见。
+卡的视图 `{id,module,kind,name,owner,version,createdAt,updatedAt,access,values,editable,tables,snapshot}`：`values` 只含读者能看的字段（存储值与计算值，按字段 id），`editable` 是读者现在能改的存储字段，`access` 为 `{owner,host,secrets}`，`tables` 是卡所在、未结束的通用桌 `{id,title,status,seat,actions}`，`seat` 为 `player`（玩家带来的）或 `npc`（主持人放上的），`actions` 是读者现在能在那张桌上执行的动作；`snapshot` 对正常的卡为 null。玩家的卡只在报名时带上桌，退出时离开；桌结束后不再算在桌上，那张桌的主持人和读者也就不能再读或改它（结束时留下的副本见下文）。存储了但声明里没有的内容（模块升级后删掉的字段等）保留但从不返回；不再符合声明的存储值按默认值显示：列表逐行、逐列核对（只留有效 id 的行、声明的列），资源核对 current 和 max，仍符合的部分照常显示，所以模块增删列或收紧范围后其余内容仍可见。
 
 **计算值**在每次修改写入之前由模块算出（失败或给出不符合声明的结果时修改被拒绝，`500 SHEET_COMPUTE_FAILED`）；模块换了版本后，服务端启动时在后台重新计算它的卡。
 
@@ -237,7 +241,13 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 **桌等卡面操作完成。**主持人修改桌上的卡、以及每个动作，都先在桌的文档上登记（同一次写入要求桌未结束、执行者仍在座或仍主持、卡仍在桌上），完成后撤下。桌的结束、该卡玩家的退出、换主持人都等它们完成（最多约 10 秒，否则 `409 TABLE_BUSY`），所以它们的结果都在这些之前。登记没有时限：工作不论多久，完成前都挡住它们（每次请求最多等约 10 秒，之后可以重试），否则过时的工作仍可能在它们之后写入。只有停机会提前结束工作：每个服务端进程在数据库里有一条记录（每 5 秒刷新，正常关闭时标为已停止），登记只在它所属的进程确认已停止（记录标为已停止，或按数据库时钟 60 秒没有刷新）后才被清除；服务端启动时先清除这些登记，再恢复主持授权的交接。在同一个数据库上再启动一个服务端（哪怕它随后因端口被占用而启动失败）不会清掉仍在运行的服务端的登记。被接管的工作写不进去：接管先把登记标为作废，再收回它在卡上的写入凭证，最后才撤下登记；此后原服务端即使恢复，它的改卡（包括动作中经 `ctx.sheets.update` 改的其他卡）、掷骰和系统消息都会被拒绝（`409 TABLE_BUSY`），因为改卡要求卡上仍有这项工作的凭证，掷骰和消息要先在桌上以仍有效的登记接受。服务端关停时先停止接受新的操作，等已登记的操作结束（最多 30 秒），才把自己标为已停止；到时仍未结束的，记录保持不变，由其他服务端在 60 秒没有刷新后接管。登记由本进程中仍在执行的工作持有；登记或撤下登记时数据库出错而留下的登记（工作其实已经结束），在下一次结束、退出或交接等待时由本进程按操作核对后清除，不必重启。卡主改自己的卡不需要登记。
 
-**推送：**`sheet:changed {sheetId,module,version}` 发给卡主本人的连接（自动加入），以及卡所在、未结束的桌的频道；不含数值，收到后重新读取。
+**推送：**`sheet:changed {sheetId,module,version}` 发给卡主本人的连接（自动加入），以及卡所在、未结束的桌的频道（玩家的卡和 NPC 都是）；不含数值，收到后重新读取。
+
+**NPC**（契约 1.15.0，能力 `sheets.npc-seats-v1`）。主持人可以把自己的卡作为 NPC 放到自己主持、尚未结束的桌上：只能是本人的、声明里 `hostSeat` 为 true 的那种卡（否则 `400 TABLE_NPC_INVALID`），只有主持人可以（`403 TABLE_HOST_REQUIRED`），桌已结束 `409 TABLE_STATUS`，每张桌最多 50 张（`409 TABLE_NPC_LIMIT`）。已经是这张桌的 NPC 时原样返回，桌结束后也是（拿下一张不在桌上的同样原样返回）。同一张卡可以同时坐在几张桌上，但在一张桌上只坐一处：玩家带来的卡不能再放成 NPC，带着已作为 NPC 坐在桌上的卡（例如以前主持时放的）也不能报名，都是 `409 TABLE_SHEET_SEATED`。`Table.npcs` 按放上的顺序列出 `{sheetId, owner}`（`owner` 是放它的人，也就是卡主）。NPC 的字段按 `see` 过滤，和玩家的卡一样：能读这张桌的人看到 `table` 字段，能看秘密的人看到全部。主持人可以改它的 `host`、`both` 字段，执行 `run` 为 `host` 或 `both` 的动作；卡主在主持这张桌时也能执行 `owner` 动作（`call.role` 为 `owner`，`call.seat` 为 `npc`）。换主持人后，新主持人以主持人身份处理它，原卡主不再主持这张桌，也就不能再在桌上执行或修改它的主持人字段。任一主持人都可以把 NPC 拿下（对它进行中的修改和动作先完成，最多约 10 秒，否则 `409 TABLE_BUSY`），卡本身仍属于卡主。结束时 NPC 留在 `Table.npcs` 里，作为记录。
+
+**结束时留下的卡**（契约 1.15.0，能力 `sheets.snapshots-v1`）。桌结束时（已经接受的修改和动作都完成之后），规则模块把桌上的每张卡（玩家的和 NPC）按当时的样子留一份：存储值、计算值、名称、版本。已经结束的桌的 `GET /tables/:id/sheets` 把这些副本给结束时这张桌的主持人：主持它的平台 GM、持授权的临时主持人、多 GM 模式下发起它的玩家。副本的 `snapshot` 为 `{tableId, takenAt}`，`editable` 和 `tables` 为空，字段按主持人能看的 `see` 过滤；之后对卡的修改不影响它。其他能读这张桌的人（玩家、旁观的平台 GM、换主持人前的原主持人）得到空列表，不能读这张桌的人仍是 `403 TABLE_READ_FORBIDDEN`。1.15.0 之前结束的桌没有副本，对所有人都返回空列表。留卡在结束的写入之后立即进行；如果那一刻数据库出错或服务端停机，下一次读取这张桌的卡或服务端下次启动时补上，那时卡若已被卡主改过，副本就是改过之后的样子（这种情况很少，见 docs/sheet-migration.md）。读取时补留又失败，返回 `503 SHEET_UNAVAILABLE`（稍后重试），而不是缺了副本的列表。已经留下的副本不会被再次写入。
+
+**1.15.0 的变化**（对客户端）：除了上面新增的字段、接口和能力，有三处行为不同：已结束的桌对结束时的主持人返回留下的副本（以前是空列表）；已不再安装的模块的卡 `GET /sheets/:id` 返回 `404 SHEET_NOT_FOUND`（以前是 `503 SHEET_UNAVAILABLE`；已安装但未运行的模块仍是 503）；`POST /sheets` 的 `operationId` 在每个模块内各自唯一（以前在所有模块间唯一，不同模块用同一编号会冲突）。
 
 ## 角色卡
 

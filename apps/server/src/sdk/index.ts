@@ -21,6 +21,7 @@ import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
 import type { ModuleCardAppearance } from "./module-card.js";
 import type { Schema } from "./schema.js";
+import type { SheetPlatform, SheetProvider } from "./sheet-provider.js";
 import type { ModuleSheet, SheetDeclaration } from "./sheets.js";
 
 export type { ModuleCardAppearance } from "./module-card.js";
@@ -279,11 +280,16 @@ export type ModuleRealtime = {
 };
 
 /**
- * The module's own sheets (`sheets` in the manifest), which the platform keeps. Players and hosts
- * change them through `/sheets` as the declaration allows; the module reads and changes them here.
+ * The module's own sheets (`sheets` in the manifest). The module keeps them: by default with the
+ * SDK's implementation, in its collection `{id}Sheets` (the name is reserved for it), which serves
+ * `/sheets` as the declaration says and which `get` and `update` read and change. Players and
+ * hosts change them through `/sheets` as the declaration allows. A module that serves its sheets
+ * otherwise passes its own `SheetProvider` to `use`, usually the default with some methods
+ * replaced (`{...ctx.sheets.provider, read}`); `get` and `update` keep working on the default's
+ * collection. A module without `sheets` has no provider: `get` finds nothing, the rest throw.
  */
 export type ModuleSheets = {
-  /** One of the module's sheets, or null when it has none with this id. */
+  /** One of the module's sheets (default implementation), or null when it has none. */
   get(id: string): Promise<ModuleSheet | null>;
   /**
    * Changes stored values of one of the module's sheets as the module: any stored field (also
@@ -297,6 +303,19 @@ export type ModuleSheets = {
     values: Record<string, unknown>,
     options?: { version?: number },
   ): Promise<ModuleSheet>;
+  /** The SDK's implementation for this module, which the platform serves unless `use` was called. */
+  readonly provider: SheetProvider | null;
+  /**
+   * Serves the module's sheets with `provider` instead of the SDK's implementation. Only while the
+   * module starts (in `register`). It must keep the platform's rules: views carry only what the
+   * reader may see, a host's change and every action run inside `platform.withWork`, writes inside
+   * work need the work's token (`SheetFence`), and `seat`, `snapshot` and `snapshots` answer as
+   * documented. Sheets the platform kept before SDK 0.3.0 are moved into `{id}Sheets` in the
+   * default's format whatever the module serves.
+   */
+  use(provider: SheetProvider): void;
+  /** What the platform does for an implementation of the module's own. */
+  readonly platform: SheetPlatform;
 };
 
 /** A user's internal mail, as a module's dashboard previews it. */
@@ -391,10 +410,11 @@ export interface ModuleManifest<Instance = unknown> {
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };
   /**
-   * The character sheets the module declares (see `SheetDeclaration`): the platform keeps them,
-   * checks them by type, shows each reader what it may read and serves them through `/sheets`,
-   * so any client draws them with its generic renderer. A malformed declaration refuses the
-   * module (`MODULE_INVALID`, with the reason).
+   * The character sheets the module declares (see `SheetDeclaration`): the module keeps them
+   * (`ctx.sheets`, by default with the SDK's implementation, which checks them by type and shows
+   * each reader what it may read), and the platform serves them through `/sheets`, so any client
+   * draws them with its generic renderer. A malformed declaration refuses the module
+   * (`MODULE_INVALID`, with the reason).
    */
   sheets?: SheetDeclaration<Instance>;
   /**
@@ -482,6 +502,28 @@ export {
   type RefusedModule,
 } from "./registry.js";
 export * from "./projection.js";
+export {
+  createSheetStore,
+  type AdoptResult,
+  type SheetStore,
+  type SheetStoreOptions,
+  type StoredSheet,
+  type StoredSheetSnapshot,
+} from "./sheet-store.js";
+export type {
+  SheetActionOutcome,
+  SheetActionRequest,
+  SheetCreateRequest,
+  SheetFence,
+  SheetPlatform,
+  SheetProvider,
+  SheetReader,
+  SheetSeatKind,
+  SheetSeating,
+  SheetUpdateRequest,
+  SheetView,
+  SheetWorkRequest,
+} from "./sheet-provider.js";
 export * from "./schema.js";
 export {
   sheetFormat,
