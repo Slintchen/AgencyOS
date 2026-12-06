@@ -311,7 +311,6 @@
 
 .module-directory[data-hall-layout="dossier"] .module-directory-resume {
   margin-bottom: 0;
-  rotate: -0.3deg;
 }
 
 .hall-section-head {
@@ -395,24 +394,13 @@
   box-shadow: 0 0 0 2px var(--hall-folder-text);
 }
 
-.hall-folder:nth-child(3n + 1) {
-  --hall-tilt: -0.8deg;
-}
-
-.hall-folder:nth-child(3n + 2) {
-  --hall-tilt: 0.6deg;
-}
-
-.hall-folder:nth-child(3n) {
-  --hall-tilt: -0.3deg;
-}
-
+/* The card sits straight. Turned, its drop shadow (a filter, so it follows the module's own card
+   shape) is drawn first and then turned as an image, which blurs the card's text. */
 .hall-folder-sheet {
   position: relative;
   z-index: 1;
   margin: 14px 14px 0;
   filter: drop-shadow(0 8px 12px var(--hall-shadow));
-  rotate: var(--hall-tilt, 0deg);
 }
 
 /* Room at the foot of the card for the pocket to cover, so it never hides content. */
