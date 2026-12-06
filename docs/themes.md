@@ -1,0 +1,146 @@
+# Platform themes
+
+**English** | [简体中文](themes.zh-CN.md)
+
+A theme changes how the platform's **home page**, its **module hall**, or both look. Anyone can make one: a theme is a folder of data (a `theme.json` manifest and the files it uses), never code, so installing it runs nothing on the server. The platform draws a few layouts for each surface; a theme picks one, fills in its words, colours, type and images, and may add a stylesheet for the official Web client.
+
+Module cards are not part of a theme. In every layout each card keeps the look its own rules module declares, so a Triangle Agency card stays enamel and a CoC7 card stays parchment, whatever theme is shown around them.
+
+[`examples/themes/coc7-clue-board`](../examples/themes/coc7-clue-board/README.md) is a complete example: a CoC7-style home page and a clue-board hall where module cards are pinned at different angles and joined by red string.
+
+## Installing a theme
+
+The platform ships two themes, `standard` (the platform's own home page and a card grid) and `dossier` (a hall of clipped paper and folders; it changes only the hall). A deployer installs more in the server's `.env`:
+
+```
+AGENCY_THEMES=./examples/themes/coc7-clue-board
+AGENCY_DEFAULT_THEME=coc7-clue-board
+```
+
+- `AGENCY_THEMES`: theme folders, comma separated, relative to the platform's root folder (or absolute). An entry may also name the folder's `theme.json`.
+- `AGENCY_DEFAULT_THEME`: the theme a browser shows until its user picks one. Unset, or naming a theme that is not installed, it is `standard`.
+
+The server reads themes when it starts. One that cannot be read (no `theme.json`, invalid JSON, a manifest that fails the schema, a file it names that the folder lacks, a file over the size limit, an id already taken) is refused with the reason in the server log; the others load as usual. Restart the server after changing a theme.
+
+A theme's manifest runs no code, but its stylesheet is applied in the browsers of everyone who picks the theme. A stylesheet can make pages look like anything and can load pictures from other sites, so install only themes you trust.
+
+## How players pick a theme
+
+The official Web client has a **主题** (Theme) button in the home page's top bar, in the platform home page's footer and in the module hall's header. The pick is kept in the browser (not in the account), per surface: picking a theme that changes only the hall leaves the home page as it was. Each surface shows the user's pick, else the deployer's default, else `standard`; a pick that names a theme no longer installed falls back the same way.
+
+## The folder
+
+```
+my-theme/
+  theme.json      the manifest (required)
+  theme.css       a stylesheet (optional)
+  seal.svg        images, fonts: any other files the theme uses
+```
+
+Every file sits directly in the folder (no sub-folders). Names start with a letter or digit, use only letters, digits, `.`, `_` and `-`, have at most 80 characters before the extension and end in one of `.css`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.woff`, `.woff2`. Other files are not served. `theme.json` may be at most 256 KB and each other file at most 4 MB.
+
+## theme.json
+
+Add `"$schema"` with the path or URL of [`contracts/theme-v1.schema.json`](../contracts/theme-v1.schema.json) and most editors check the manifest as you type; the server ignores the field.
+
+```json
+{
+  "$schema": "../../contracts/theme-v1.schema.json",
+  "format": 1,
+  "id": "my-theme",
+  "name": "我的主题",
+  "version": "1.0.0",
+  "description": "One or two sentences shown in the theme picker.",
+  "author": "Your name",
+  "stylesheet": "theme.css",
+  "home": { "layout": "sections", "sections": [{ "type": "hero", "title": "Welcome" }] },
+  "hall": { "layout": "board" }
+}
+```
+
+| Field | |
+| --- | --- |
+| `format` | Required, `1`. A server refuses formats it does not read. |
+| `id` | Required. Lower-case letters, digits and `-`, starting with a letter, 2–40 characters. Unique on the server; `standard` and `dossier` are taken. |
+| `name` | Required. Up to 24 characters, shown in the theme picker. |
+| `version` | Required. `MAJOR.MINOR.PATCH`, optionally with a `-pre-release`. Raise it when you change a file: file URLs carry it, so browsers fetch the new files. |
+| `description` | Up to 240 characters; `\n` breaks a line. |
+| `author` | Up to 60 characters. |
+| `stylesheet` | A `.css` file in the folder, applied by the official Web client while the theme is shown. |
+| `home` | How the home page looks. |
+| `hall` | How the module hall looks. |
+
+A theme needs `home`, `hall` or both. Text fields are trimmed, may not be empty and may not contain control characters; only those described as such may break into lines with `\n`. Unknown fields are refused, so a typo shows up when the server starts rather than being silently ignored.
+
+### Colours, type and background
+
+`home` (in the `sections` layout) and every `hall` take the same look fields:
+
+| Field | |
+| --- | --- |
+| `palette` | Colours as `#RRGGBB`: `background` (behind everything), `surface` (the paper or panels on it), `ink` and `muted` (text), `accent` (highlights and main buttons), `line` (borders and rules). Each is optional; the layout's own colour stands in. |
+| `darkPalette` | The same keys for night mode, laid over `palette`: give only the colours that change. |
+| `typography` | `heading` and `body`, each one of `sans`, `serif`, `mono`, `typewriter` or `oldstyle` (an old-style book face). Clients map these to fonts they have. |
+| `background` | An image file in the folder, repeated behind the whole surface. |
+
+### Home page layouts
+
+- `{"layout": "agency"}`: the platform's own home page. Only `standard` uses it; a third-party theme that changes only the hall simply leaves `home` out.
+- `{"layout": "sections", ...}`: a page of sections, top to bottom, between the platform's top bar (brand, about, sign-in or module hall, theme picker) and its footer (credits and legal notice, which a theme cannot remove). Besides the look fields it takes `brand` (up to 30 characters, shown next to the platform's name) and `sections` (1–12):
+
+| Section | Fields |
+| --- | --- |
+| `hero` | `title` (required, up to 80, lines allowed), `kicker` (40), `subtitle` (160), `body` (600), `image` (a file), `actions` (up to 3) |
+| `features` | `items` (1–9, each `title` up to 40, `text` up to 300, optional `icon` file), `title` (80), `intro` (400) |
+| `quote` | `text` (required, 400), `source` (80) |
+| `text` | `paragraphs` (1–8, each up to 1000), `title` (80) |
+| `callout` | `title` (required, 80), `actions` (required, 1–3), `text` (400) |
+
+An action is `{"label": "…", "to": "…", "style": "primary" | "secondary"}` with a label of up to 20 characters. `to` names a platform page, never a URL: `start` (sign up; the module hall once signed in), `login` and `gm-login` (sign-in pages; hidden once signed in), `hall` (the module hall) and `about` (the page about the platform).
+
+### Module hall layouts
+
+Every hall layout takes the look fields and three words: `title` (up to 30, default 模块大厅), `kicker` (a line above the title, 60) and `intro` (a line under it, 240, lines allowed).
+
+- `{"layout": "grid"}`: the module cards in a plain grid.
+- `{"layout": "dossier"}`: clipped paper on a desk, each module in a folder with a tab and a pocket. Also takes `steps` (up to 6 words of up to 12 characters, shown in order under the heading) and `folder` (the folders' colour).
+- `{"layout": "board"}`: a pin board. Each card is pinned at its own angle, the pins are joined by string, and the theme's notes are pinned among the cards. Also takes:
+
+| Field | |
+| --- | --- |
+| `surface` | `cork` (default) or `felt`. |
+| `pins` | 1–6 pin head colours, used in turn. |
+| `string` | The string's colour. |
+| `tilt` | The largest angle a card is pinned at, 0–8 degrees (default 3). Cards get different angles from a fixed pattern, some straight; `0` pins every card straight. Narrow screens halve it. |
+| `notes` | Up to 8 notes of up to 80 characters (lines allowed), pinned among the cards. They are decoration: screen readers skip them. |
+
+`palette.background` is the wall around the hall; `surface`, `ink`, `muted`, `accent` and `line` colour the hall's own heading, never the module cards.
+
+## The stylesheet
+
+The official Web client loads `stylesheet` while a surface shows the theme and removes it when the user picks another. Other clients ignore it, so a theme should look right without it: put words, colours and type in `theme.json` and use the stylesheet for finishing touches.
+
+- Scope every rule to the element the platform marks with your theme's id: `.theme-home[data-theme="my-theme"]` on the home page, `.module-directory[data-theme="my-theme"]` in the hall. Night mode adds `data-scheme="dark"` on the home page; in the hall use the platform's `.platform-app[data-platform-theme="dark"]`.
+- Never style `.module-card` or anything inside it: cards belong to their modules.
+- `url()` is relative to the stylesheet, so `url("rule.svg")` is the file `rule.svg` in your folder.
+- The palette is available as `--theme-background`, `--theme-surface`, `--theme-ink`, `--theme-muted`, `--theme-accent` and `--theme-line` (only the colours the theme gives), the fonts as `--theme-font-heading` and `--theme-font-body`, and the background image as `--theme-background-image`.
+
+Class names you may rely on:
+
+| Surface | Classes |
+| --- | --- |
+| Home (`sections`) | `theme-home`, `theme-home-bar`, `theme-home-brand`, `theme-home-nav`, `theme-home-main`, `theme-home-footer`; `theme-section` with `theme-hero`, `theme-features`, `theme-quote`, `theme-text`, `theme-callout`; `theme-kicker`, `theme-hero-title`, `theme-hero-subtitle`, `theme-hero-body`, `theme-hero-image`, `theme-section-title`, `theme-section-intro`, `theme-feature-list`, `theme-feature`, `theme-feature-icon`, `theme-actions`, `theme-action` (`is-primary`, `is-secondary`), `theme-picker-trigger` |
+| Hall (all layouts) | `module-directory`, `module-directory-head`, `hall-kicker`, `hall-intro`, `module-directory-version` |
+| Hall (`board`) | `hall-board`, `hall-board-head`, `hall-board-field`, `hall-board-strings`, `hall-pinned` (`is-card`, `is-note`), `hall-pin` |
+
+Other class names may change between platform versions.
+
+## Files on the server
+
+`GET /api/v1/themes` (no sign-in) lists the installed themes with every file name turned into a URL, `GET /api/v1/themes/{id}/files/{name}` serves a file. Both are part of the public contract (1.16.0, capability `themes.v1`) and described in [the OpenAPI document](../contracts/openapi-v1.json). Files are served with their type, cached for a day and with a policy that stops an SVG opened on its own from running script or loading anything from elsewhere.
+
+## Checking a theme
+
+1. Point `$schema` at the schema and fix what your editor marks.
+2. Add the folder to `AGENCY_THEMES` of a local server (see [the development guide](development.md)) and start it. A refused theme is logged with the reason.
+3. Open the Web client, pick the theme with the 主题 button and look at both surfaces in day and night mode and on a narrow window.

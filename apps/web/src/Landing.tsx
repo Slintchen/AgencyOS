@@ -5,6 +5,7 @@ import { AgencyCover } from "./agency/AgencyCover";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { LegalNotice } from "./agency/LegalNotice";
 import { useAuth } from "./Auth";
+import { ThemePicker } from "./platform/themes/ThemePicker";
 import { Logo } from "./ui";
 const departments = [
   ["PR", "公关", "让世界相信，一切如常。", "维护声誉，管理叙事，把每一次危机变成更好的明天。"],
@@ -247,6 +248,7 @@ export function Landing() {
           <div className="footer-about-links">
             <Link to="/about">关于平台</Link>
             <a href="#about">返回顶部 ↑</a>
+            <ThemePicker placement="above" />
           </div>
         </div>
         <LegalNotice />

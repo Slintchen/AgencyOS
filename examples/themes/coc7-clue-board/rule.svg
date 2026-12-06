@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 24" width="320" height="24">
+  <title>A section rule with a diamond and two curls</title>
+  <g fill="none" stroke="#8b302c" stroke-width="1.4" stroke-linecap="round">
+    <path d="M8 12H118M202 12H312"/>
+    <path d="M118 12C128 12 132 4 140 6S144 16 138 16 134 10 140 9M202 12C192 12 188 4 180 6S176 16 182 16 186 10 180 9"/>
+    <path d="M160 3L169 12L160 21L151 12Z" fill="#8b302c" fill-opacity="0.18"/>
+    <circle cx="160" cy="12" r="2" fill="#8b302c" stroke="none"/>
+  </g>
+</svg>

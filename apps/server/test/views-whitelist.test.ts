@@ -97,6 +97,7 @@ const exempt: Record<string, string> = {
   "/coc7/characters/{id}/portrait": "image bytes",
   "/coc7/scenarios/{id}/images/{messageId}": "image bytes",
   "/ta/media/{id}": "image bytes",
+  "/themes/{id}/files/{name}": "a theme's file, read from its folder",
   "/coc7/scenarios/{id}/music/tracks/{trackId}/source": "asks the external music provider",
 };
 
@@ -658,6 +659,7 @@ test(
       ["/auth/me", "/auth/me"],
       ["/auth/quotes", "/auth/quotes"],
       ["/auth/quotes/random", "/auth/quotes/random"],
+      ["/themes", "/themes"],
       ["/announcements", "/announcements"],
       ["/announcements/pending", "/announcements/pending"],
       ["/grants", "/grants"],

@@ -17,6 +17,8 @@
 | `SESSION_TTL_DAYS` | `7` |
 | `OPEN_HOSTING` | 默认关闭；`true` 开启多 GM 模式，见“身份与主持授权” |
 | `AGENCY_MODULES` | 空。要额外安装的规则模块，逗号分隔的入口文件（相对平台根目录）或包名，见“规则模块与通用桌” |
+| `AGENCY_THEMES` | 空。要额外安装的平台主题，逗号分隔的主题文件夹（相对平台根目录），见“平台主题” |
+| `AGENCY_DEFAULT_THEME` | `standard`。用户选择之前显示的主题 |
 
 ```powershell
 npm run dev
@@ -58,6 +60,19 @@ npm run create-gm -- --email gm@example.com --name 总经理
 `exclude` 可选，用上一条语录 ID 排除相邻重复；未知 ID 不影响随机抽取。目录缓存 300 秒，随机接口 `no-store`。`text` 不包含外层「」，`author` 不包含前缀“——”，由客户端排版。
 
 Web 获取一次目录后随机首条，每 8 秒选择不同于当前的一条；用约 700ms 乱码逐字恢复正文与署名，不需要每轮请求服务器。后台页面暂停轮播；系统偏好减少动态效果时保留轮播、跳过乱码；屏幕阅读器不读出动画乱码。请求失败时显示本地备用语录，登录／注册表单不受影响。
+
+## 平台主题（公共 API）
+
+契约 1.16.0，能力 `themes.v1`。主题改变平台首页、模块大厅或两者的外观，模块卡片始终保持其模块声明的样式。平台自带 `standard`（标准）和 `dossier`（档案袋，只改大厅）；部署者用 `AGENCY_THEMES` 安装更多主题，用 `AGENCY_DEFAULT_THEME` 设置默认主题。主题是数据（`theme.json` 与它用到的文件），服务端启动时按 SDK 的 schema（`apps/server/src/sdk/theme.ts`，导出为 [contracts/theme-v1.schema.json](../../contracts/theme-v1.schema.json)）检查，读不了的主题被拒绝并在日志中写明原因。制作主题见 [docs/themes.zh-CN.md](../../docs/themes.zh-CN.md)。
+
+| 方法 | 路径 | 返回 |
+| --- | --- | --- |
+| GET | `/themes` | `{data:{format:1,default,themes:[Theme]}}`，内置主题在前；缓存 300 秒 |
+| GET | `/themes/:id/files/:name` | 主题文件夹里的文件原样返回，按扩展名给出类型；缓存一天；不存在时 `404 THEME_FILE_NOT_FOUND` |
+
+两个接口都无需登录。`Theme` 与清单相同，但没有 `$schema` 和 `format`，多了 `bundled`，且每个文件名（`stylesheet`、`background`、`image`、`icon`）都换成了 `/api/v1/themes/{id}/files/{name}?v={version}` 形式的网址。`home.layout` 为 `agency` 或 `sections`，`hall.layout` 为 `grid`、`dossier` 或 `board`；客户端把不认识的布局或区块当作不存在。`stylesheet` 只供官方 Web 客户端使用。文件响应带 `X-Content-Type-Options: nosniff` 和禁止脚本、禁止外部加载的 `Content-Security-Policy`。
+
+用户的选择保存在各自的浏览器里，按首页和大厅分别保存；每个页面依次显示用户的选择、`default`、`standard`。
 
 ## 规则文档与成长解锁
 

@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.15.0",
+  "contractVersion": "1.16.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1155,6 +1155,11 @@
       "code": "TABLE_UNAVAILABLE",
       "status": 503,
       "message": "这张桌所属的规则模块暂不可用。"
+    },
+    {
+      "code": "THEME_FILE_NOT_FOUND",
+      "status": 404,
+      "message": "没有这个主题文件。"
     },
     {
       "code": "TIME_EXHAUSTED",

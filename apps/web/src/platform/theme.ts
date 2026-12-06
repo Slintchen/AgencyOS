@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const THEME_STORAGE_KEY = "agencyos.platform.theme";
 
@@ -12,19 +12,34 @@ function readInitialTheme(): PlatformTheme {
   }
 }
 
+// Every component reading day or night mode follows a toggle anywhere on the page (the sidebar
+// switch drives the hall's themed colours) and in other tabs.
+const listeners = new Set<(theme: PlatformTheme) => void>();
+
 export function usePlatformTheme() {
   const [theme, setTheme] = useState<PlatformTheme>(readInitialTheme);
 
+  useEffect(() => {
+    listeners.add(setTheme);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === THEME_STORAGE_KEY) setTheme(readInitialTheme());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      listeners.delete(setTheme);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
   function toggleTheme() {
-    setTheme((prev) => {
-      const next: PlatformTheme = prev === "dark" ? "light" : "dark";
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage restrictions.
-      }
-      return next;
-    });
+    const next: PlatformTheme = theme === "dark" ? "light" : "dark";
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage restrictions; the mode then lasts for this page only.
+    }
+    for (const listener of listeners) listener(next);
+    setTheme(next);
   }
 
   return { theme, isDark: theme === "dark", toggleTheme };

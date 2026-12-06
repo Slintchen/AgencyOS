@@ -1,5 +1,6 @@
-/* Classic serif faces for the CoC7 module. The Chinese face is split into slices, so a page only
-   downloads the ones whose characters it shows. */
+/* Classic serif faces, shared by the CoC7 module and the platform themes (the serif, typewriter and
+   old-style families). The Chinese face is split into slices, so a page only downloads the ones
+   whose characters it shows. */
 @font-face {
   font-family: "Noto Serif SC";
   src: url("/fonts/noto-serif-sc/noto-serif-sc-00.woff2") format("woff2");

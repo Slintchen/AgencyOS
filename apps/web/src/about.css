@@ -221,3 +221,9 @@
 .footer-about-links a {
   white-space: nowrap;
 }
+.footer-about-links .theme-picker-trigger {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 0;
+  font-size: 13px;
+}

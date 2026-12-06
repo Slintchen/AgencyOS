@@ -1,0 +1,374 @@
+/* The `sections` home layout. Its colours and type come from the theme (--theme-*); the values
+   here stand in for the ones a theme leaves out. A theme's own stylesheet refines the rest under
+   [data-theme="<id>"]. */
+.theme-home {
+  --th-background: var(--theme-background, #f4f1ea);
+  --th-surface: var(--theme-surface, #ffffff);
+  --th-ink: var(--theme-ink, #1c1917);
+  --th-muted: var(--theme-muted, #57534e);
+  --th-accent: var(--theme-accent, #1d4ed8);
+  --th-line: var(--theme-line, #d6d3d1);
+  --th-heading: var(--theme-font-heading, var(--th-body));
+  --th-body: var(
+    --theme-font-body,
+    "HarmonyOS Sans SC",
+    -apple-system,
+    "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif
+  );
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-color: var(--th-background);
+  background-image: var(--theme-background-image, none);
+  color: var(--th-ink);
+  font-family: var(--th-body);
+  line-height: 1.7;
+}
+
+.theme-home[data-scheme="dark"] {
+  --th-background: var(--theme-background, #0c0a09);
+  --th-surface: var(--theme-surface, #1c1917);
+  --th-ink: var(--theme-ink, #f5f5f4);
+  --th-muted: var(--theme-muted, #a8a29e);
+  --th-accent: var(--theme-accent, #60a5fa);
+  --th-line: var(--theme-line, #44403c);
+}
+
+.theme-home a {
+  color: inherit;
+}
+
+.theme-home-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 18px 24px;
+}
+
+.theme-home-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.theme-home-brand span {
+  display: grid;
+  line-height: 1.2;
+}
+
+.theme-home-brand b {
+  font-family: var(--th-heading);
+  font-size: 18px;
+}
+
+.theme-home-brand small {
+  color: var(--th-muted);
+  font-size: 12px;
+}
+
+.theme-home-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  font-size: 15px;
+}
+
+.theme-home-nav > a {
+  text-decoration: none;
+}
+
+.theme-home-nav > a:hover,
+.theme-home-footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.theme-home-main {
+  flex: 1;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 8px 24px 64px;
+}
+
+.theme-section {
+  margin: 0;
+  padding: 56px 0;
+}
+
+.theme-section + .theme-section {
+  border-top: 1px solid var(--th-line);
+}
+
+.theme-hero-title,
+.theme-section-title,
+.theme-feature h3 {
+  margin: 0;
+  font-family: var(--th-heading);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: pre-line;
+}
+
+.theme-hero {
+  display: grid;
+  gap: 40px;
+  align-items: center;
+  padding-top: 72px;
+  padding-bottom: 80px;
+}
+
+.theme-hero.has-image {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+}
+
+.theme-kicker {
+  margin: 0 0 14px;
+  color: var(--th-accent);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.theme-hero-title {
+  font-size: clamp(40px, 6.4vw, 78px);
+}
+
+.theme-hero-subtitle {
+  max-width: 36em;
+  margin: 22px 0 0;
+  font-size: clamp(18px, 2vw, 23px);
+  white-space: pre-line;
+}
+
+.theme-hero-body {
+  max-width: 38em;
+  margin: 16px 0 0;
+  color: var(--th-muted);
+  white-space: pre-line;
+}
+
+.theme-hero-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 520px;
+  object-fit: contain;
+}
+
+.theme-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+
+.theme-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 2px solid var(--th-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.theme-action.is-primary {
+  background: var(--th-accent);
+  color: var(--th-surface) !important;
+}
+
+.theme-action.is-secondary {
+  color: var(--th-accent) !important;
+}
+
+.theme-action:hover {
+  filter: brightness(1.08);
+}
+
+.theme-action:focus-visible,
+.theme-home a:focus-visible {
+  outline: 3px solid var(--th-accent);
+  outline-offset: 3px;
+}
+
+.theme-section-title {
+  font-size: clamp(28px, 3.4vw, 42px);
+}
+
+.theme-section-intro {
+  max-width: 44em;
+  margin: 14px 0 0;
+  color: var(--th-muted);
+  white-space: pre-line;
+}
+
+.theme-feature-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 18px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.theme-feature {
+  padding: 24px;
+  border: 1px solid var(--th-line);
+  background: var(--th-surface);
+}
+
+.theme-feature-icon {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 14px;
+  object-fit: contain;
+}
+
+.theme-feature h3 {
+  font-size: 21px;
+}
+
+.theme-feature p {
+  margin: 10px 0 0;
+  color: var(--th-muted);
+  white-space: pre-line;
+}
+
+.theme-quote {
+  text-align: center;
+}
+
+.theme-quote blockquote {
+  max-width: 30em;
+  margin: 0 auto;
+  font-family: var(--th-heading);
+  font-size: clamp(22px, 2.8vw, 32px);
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.theme-quote figcaption {
+  margin-top: 16px;
+  color: var(--th-muted);
+}
+
+.theme-quote figcaption::before {
+  content: "—— ";
+}
+
+.theme-text {
+  max-width: 780px;
+}
+
+.theme-text p {
+  margin: 16px 0 0;
+  white-space: pre-line;
+}
+
+.theme-callout {
+  padding: 44px;
+  border: 1px solid var(--th-line);
+  border-left: 6px solid var(--th-accent);
+  background: var(--th-surface);
+}
+
+.theme-section + .theme-callout {
+  margin-top: 56px;
+}
+
+.theme-callout p {
+  max-width: 44em;
+  margin: 12px 0 0;
+  color: var(--th-muted);
+  white-space: pre-line;
+}
+
+.theme-home-footer {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 24px 24px 36px;
+  border-top: 1px solid var(--th-line);
+  color: var(--th-muted);
+  font-size: 13px;
+}
+
+.theme-home-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.theme-home-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.theme-home-credit {
+  margin: 12px 0 0;
+}
+
+.theme-home-footer .legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 18px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.theme-home-footer .legal img {
+  display: block;
+  width: 150px;
+  height: auto;
+}
+
+.theme-home-footer .legal p {
+  flex: 1 1 320px;
+  margin: 0;
+}
+
+.theme-home-footer .legal b {
+  display: block;
+  color: var(--th-ink);
+}
+
+@media (max-width: 820px) {
+  .theme-hero.has-image {
+    grid-template-columns: 1fr;
+  }
+
+  .theme-hero {
+    padding-top: 40px;
+    padding-bottom: 48px;
+  }
+
+  .theme-section {
+    padding: 40px 0;
+  }
+
+  .theme-callout {
+    padding: 28px 22px;
+  }
+
+  .theme-home-bar,
+  .theme-home-main,
+  .theme-home-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

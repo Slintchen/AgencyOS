@@ -1,0 +1,120 @@
+{
+  "$schema": "../../../contracts/theme-v1.schema.json",
+  "format": 1,
+  "id": "coc7-clue-board",
+  "name": "深渊线索板",
+  "version": "1.0.0",
+  "description": "CoC7 风格：做旧羊皮纸的首页，加上图钉和红线钉满线索的模块大厅。",
+  "author": "AgencyOS 示例",
+  "stylesheet": "theme.css",
+  "home": {
+    "layout": "sections",
+    "brand": "深渊线索板",
+    "palette": {
+      "background": "#e8dfc5",
+      "surface": "#f2ead4",
+      "ink": "#302b24",
+      "muted": "#5f5546",
+      "accent": "#8b302c",
+      "line": "#a18b57"
+    },
+    "darkPalette": {
+      "background": "#1b1814",
+      "surface": "#26211b",
+      "ink": "#e8dfc5",
+      "muted": "#b3a88f",
+      "accent": "#c5574f",
+      "line": "#6b5a3a"
+    },
+    "typography": { "heading": "oldstyle", "body": "serif" },
+    "sections": [
+      {
+        "type": "hero",
+        "kicker": "调查员档案 · 卷宗未结",
+        "title": "有些门，\n不该被推开。",
+        "subtitle": "可你已经站在门前了。",
+        "body": "旧报纸上的失踪案，图书馆里缺了页的手稿，雨夜里没有署名的来信。线索早就摆在桌上。召集同伴，带上你的调查员，在理智耗尽之前拼出真相。",
+        "image": "seal.svg",
+        "actions": [
+          { "label": "登记为调查员", "to": "start", "style": "primary" },
+          { "label": "已有档案，登录", "to": "login", "style": "secondary" }
+        ]
+      },
+      {
+        "type": "quote",
+        "text": "记下你看到的一切。\n等你不敢再看的时候，笔记会替你记得。",
+        "source": "某位调查员的笔记扉页"
+      },
+      {
+        "type": "features",
+        "title": "一张桌，几位调查员，\n一场挥之不去的噩梦",
+        "intro": "平台替守秘人照看琐事，大家只管专心于故事。",
+        "items": [
+          {
+            "title": "带卡入座",
+            "text": "调查员卡跟着你上桌，属性、技能和理智值一目了然。"
+          },
+          {
+            "title": "当众掷骰",
+            "text": "骰子由平台来掷，结果整桌可见，谁也不用怀疑谁动了手脚。"
+          },
+          {
+            "title": "低语与纸条",
+            "text": "守秘人可以只对一位调查员低语，把剪报、照片和地图悄悄递过去。"
+          },
+          {
+            "title": "随时回到现场",
+            "text": "离开的桌和记录都还在，下次打开大厅，接着查下去。"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "title": "守秘人须知",
+        "paragraphs": [
+          "这是一个非官方的同人跑团平台。规则书请自备；平台只负责掷骰、记录和传递消息，成败与代价由守秘人按规则裁定。",
+          "这个主题是平台主题 SDK 的示例：首页的文字、配色和图片，以及大厅里的线索板，都写在一个 theme.json 里，样式表只做最后的修饰。"
+        ]
+      },
+      {
+        "type": "callout",
+        "title": "今晚，谁来点灯？",
+        "text": "进入模块大厅，在线索板上挑一个规则模块，开一张新桌，或者加入一场正在进行的调查。",
+        "actions": [
+          { "label": "去看线索板", "to": "start", "style": "primary" },
+          { "label": "关于平台", "to": "about", "style": "secondary" }
+        ]
+      }
+    ]
+  },
+  "hall": {
+    "layout": "board",
+    "title": "线索板",
+    "kicker": "CASE FILE · 调查进行中",
+    "intro": "每个模块都是一条线索。挑一条，顺着红线查下去。",
+    "palette": {
+      "background": "#231d17",
+      "surface": "#efe6cf",
+      "ink": "#2a2119",
+      "muted": "#5c4c3b",
+      "accent": "#8b302c",
+      "line": "#5a3a1e"
+    },
+    "darkPalette": {
+      "background": "#110e0b",
+      "surface": "#d6c9a8",
+      "line": "#3a2714"
+    },
+    "typography": { "heading": "oldstyle", "body": "serif" },
+    "surface": "cork",
+    "pins": ["#8b302c", "#b8963e", "#5d6b45", "#3b4a5c"],
+    "string": "#a3161b",
+    "tilt": 4,
+    "notes": [
+      { "text": "谁在 1925 年\n买下了那栋老宅？" },
+      { "text": "借阅记录第 37 页\n被人撕掉了" },
+      { "text": "别在午夜之后\n独自查阅档案" },
+      { "text": "码头 · 雾 · 第三个仓库" }
+    ]
+  }
+}

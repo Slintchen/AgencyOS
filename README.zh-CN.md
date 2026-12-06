@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台版本** `v1.0.0-rc.4` · **公开 API 契约** `1.15.0`
+**平台版本** `v1.0.0-rc.4` · **公开 API 契约** `1.16.0`
 
 AgencyOS 是独立跑团平台，目前内置 **《三角机构》** 和 **CoC7「直面深渊」** 两个规则模块，正在改造为可接入第三方规则模块的通用平台。项目包含独立 API 服务端、Web 应用和预览中的 **Flutter 官方 Windows 客户端**。官方和第三方客户端使用同一套版本化公开 API。Electron 原型已退役。
 
@@ -346,6 +346,7 @@ sudo systemctl restart agencyos-web
 | 开发与部署 | [Guide](docs/development.md) | [开发指南](docs/development.zh-CN.md) |
 | 第三方客户端 | [Tutorial](docs/client-development.md) | [接入教程](docs/client-development.zh-CN.md) |
 | 可运行HTTP示例 | [Example](examples/client/README.md) | [示例说明](examples/client/README.zh-CN.md) |
+| 平台主题 | [Theme SDK](docs/themes.md) | [主题 SDK](docs/themes.zh-CN.md) |
 
 现有详细参考为中文：[TA API](apps/server/API.md)、[CoC7 API](apps/server/COC7_API.md)、[知识库](knowledge-base/README.md)、[TA验收](docs/verification.md)、[CoC验收](docs/coc7-verification.md)、[Excel 人物卡支持列表](docs/coc7-xlsx-support.md)。`GET /api/v1/openapi.json` 提供版本化的请求／返回字段、错误、文件与事件契约，仓库快照见 `contracts/openapi-v1.json`。
 

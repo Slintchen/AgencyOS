@@ -1,0 +1,204 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  boardItems,
+  columnsOf,
+  DEFAULT_PINS,
+  pinColor,
+  pinnedTilt,
+  pinSpot,
+  stringLinks,
+  stringPath,
+} from "../src/platform/board.ts";
+import { dossierCode } from "../src/platform/dossier.ts";
+import { fontStacks, lookStyle } from "../src/platform/themes/look.ts";
+import {
+  actionTarget,
+  fallbackCatalog,
+  normalizeCatalog,
+  pickTheme,
+  surfaceTheme,
+} from "../src/platform/themes/resolve.ts";
+import type { PlatformThemeInfo } from "../src/platform/themes/types.ts";
+
+const dossier: PlatformThemeInfo = {
+  id: "dossier",
+  name: "档案袋",
+  version: "1.0.0",
+  bundled: true,
+  hall: { layout: "dossier", steps: ["选择模块"] },
+};
+const coc: PlatformThemeInfo = {
+  id: "coc7-clue-board",
+  name: "深渊线索板",
+  version: "1.0.0",
+  bundled: false,
+  home: { layout: "sections", sections: [{ type: "quote", text: "记下来" }] },
+  hall: { layout: "board", tilt: 4 },
+};
+const homeOnly: PlatformThemeInfo = {
+  id: "home-only",
+  name: "只改首页",
+  version: "1.0.0",
+  bundled: false,
+  home: { layout: "sections", sections: [{ type: "text", paragraphs: ["你好"] }] },
+};
+
+test("themes: the served catalog keeps what this client can draw", () => {
+  const catalog = normalizeCatalog({
+    format: 1,
+    default: "coc7-clue-board",
+    themes: [
+      dossier,
+      coc,
+      { id: "future", name: "未来", hall: { layout: "carousel" } },
+      { id: "half", name: "一半", hall: { layout: "carousel" }, home: coc.home },
+      {
+        id: "sections",
+        name: "区块",
+        home: { layout: "sections", sections: [{ type: "video" }, { type: "quote", text: "x" }] },
+      },
+      { id: "only-unknown", name: "全不认识", home: { layout: "sections", sections: [{}] } },
+      { name: "没有 id", hall: { layout: "grid" } },
+      { ...dossier, name: "重复" },
+    ],
+  });
+  // No standard theme from the server: the client adds its own, first.
+  assert.deepEqual(
+    catalog.themes.map((t) => t.id),
+    ["standard", "dossier", "coc7-clue-board", "half", "sections"],
+  );
+  assert.equal(catalog.default, "coc7-clue-board");
+  assert.equal(catalog.themes.find((t) => t.id === "half")?.hall, undefined);
+  const sections = catalog.themes.find((t) => t.id === "sections")?.home;
+  assert.deepEqual(sections?.layout === "sections" && sections.sections, [
+    { type: "quote", text: "x" },
+  ]);
+  assert.deepEqual(normalizeCatalog(null), fallbackCatalog);
+  assert.deepEqual(normalizeCatalog({ themes: "x" }), fallbackCatalog);
+});
+
+test("themes: each surface shows the pick, else the server's default, else standard", () => {
+  const catalog = normalizeCatalog({ default: "standard", themes: [dossier, coc, homeOnly] });
+  const none = { home: null, hall: null };
+  assert.equal(surfaceTheme(catalog, none, "home").id, "standard");
+  assert.equal(surfaceTheme(catalog, none, "hall").id, "standard");
+  // The legacy hall pick ("dossier") still works, and a pick of a theme without that surface
+  // falls through.
+  assert.equal(surfaceTheme(catalog, { home: "dossier", hall: "dossier" }, "hall").id, "dossier");
+  assert.equal(surfaceTheme(catalog, { home: "dossier", hall: "dossier" }, "home").id, "standard");
+  // A theme that is gone (uninstalled) falls back to the default.
+  const cocDefault = { ...catalog, default: "coc7-clue-board" };
+  assert.equal(
+    surfaceTheme(cocDefault, { home: "gone", hall: "gone" }, "hall").id,
+    "coc7-clue-board",
+  );
+  assert.equal(surfaceTheme(cocDefault, none, "home").id, "coc7-clue-board");
+  assert.equal(surfaceTheme(cocDefault, { home: "standard", hall: null }, "home").id, "standard");
+});
+
+test("themes: picking a theme changes only the surfaces it provides", () => {
+  let selection = { home: null, hall: null } as { home: string | null; hall: string | null };
+  selection = pickTheme(selection, coc);
+  assert.deepEqual(selection, { home: "coc7-clue-board", hall: "coc7-clue-board" });
+  selection = pickTheme(selection, dossier);
+  assert.deepEqual(selection, { home: "coc7-clue-board", hall: "dossier" });
+  selection = pickTheme(selection, homeOnly);
+  assert.deepEqual(selection, { home: "home-only", hall: "dossier" });
+  selection = pickTheme(selection, fallbackCatalog.themes[0]);
+  assert.deepEqual(selection, { home: "standard", hall: "standard" });
+});
+
+test("themes: buttons lead to platform pages; sign-in buttons hide once signed in", () => {
+  assert.equal(actionTarget("start", false), "/register");
+  assert.equal(actionTarget("start", true), "/workspace");
+  assert.equal(actionTarget("login", false), "/login");
+  assert.equal(actionTarget("login", true), null);
+  assert.equal(actionTarget("gm-login", false), "/login/gm");
+  assert.equal(actionTarget("gm-login", true), null);
+  assert.equal(actionTarget("hall", false), "/workspace");
+  assert.equal(actionTarget("about", true), "/about");
+  assert.equal(actionTarget("https://example.com", false), null);
+});
+
+test("themes: colours, type and background become custom properties", () => {
+  const look = {
+    palette: { background: "#e8dfc5", ink: "#302b24", accent: "javascript:x" },
+    darkPalette: { background: "#1b1814" },
+    typography: { heading: "oldstyle" as const, body: "serif" as const },
+    background: '/api/v1/themes/x/files/a".png',
+  };
+  const day = lookStyle(look, false) as Record<string, string>;
+  assert.equal(day["--theme-background"], "#e8dfc5");
+  assert.equal(day["--theme-ink"], "#302b24");
+  assert.equal(day["--theme-accent"], undefined);
+  assert.equal(day["--theme-font-heading"], fontStacks.oldstyle);
+  assert.equal(day["--theme-font-body"], fontStacks.serif);
+  assert.equal(day["--theme-background-image"], 'url("/api/v1/themes/x/files/a\\".png")');
+  const night = lookStyle(look, true) as Record<string, string>;
+  assert.equal(night["--theme-background"], "#1b1814");
+  assert.equal(night["--theme-ink"], "#302b24");
+  assert.deepEqual(lookStyle(undefined, true), {});
+});
+
+test("board: some cards pinned crooked, some straight, within the theme's tilt", () => {
+  const tilts = Array.from({ length: 10 }, (_, i) => pinnedTilt(i, 4));
+  assert.ok(tilts.some((t) => t === 0));
+  assert.ok(tilts.some((t) => t > 0) && tilts.some((t) => t < 0));
+  assert.ok(tilts.every((t) => Math.abs(t) <= 4));
+  assert.deepEqual(
+    Array.from({ length: 10 }, (_, i) => pinnedTilt(i, 0)),
+    Array(10).fill(0),
+  );
+  assert.ok(Array.from({ length: 10 }, (_, i) => pinnedTilt(i, 99)).every((t) => Math.abs(t) <= 8));
+  assert.equal(pinnedTilt(3, Number.NaN), 0);
+  assert.ok(pinSpot(4) >= 35 && pinSpot(4) <= 65);
+  assert.equal(pinColor(0, undefined), DEFAULT_PINS[0]);
+  assert.equal(pinColor(3, ["#111111", "#222222"]), "#222222");
+});
+
+test("board: notes go among the cards, and the string joins neighbours and rows", () => {
+  const items = boardItems(["ta", "coc7", "dice", "x"], ["n1", "n2", "n3", "n4"]);
+  assert.deepEqual(
+    items.map((item) => (item.kind === "card" ? item.card : item.note)),
+    ["ta", "n1", "coc7", "dice", "n2", "x", "n3", "n4"],
+  );
+  assert.deepEqual(
+    items.map((item) => item.index),
+    [0, 1, 2, 3, 4, 5, 6, 7],
+  );
+  assert.deepEqual(boardItems(["a"], []).length, 1);
+
+  const points = [
+    { x: 100, y: 10 },
+    { x: 400, y: 22 },
+    { x: 700, y: 4 },
+    { x: 100, y: 410 },
+    { x: 400, y: 400 },
+  ];
+  assert.equal(columnsOf(points), 3);
+  assert.equal(columnsOf([]), 0);
+  assert.deepEqual(stringLinks(5, 3), [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [3, 4],
+    [0, 3],
+  ]);
+  // One column (a phone): the chain only.
+  assert.deepEqual(stringLinks(3, 1), [
+    [0, 1],
+    [1, 2],
+  ]);
+  assert.match(stringPath({ x: 0, y: 0 }, { x: 300, y: 0 }), /^M0 0Q150 18 300 0$/);
+  assert.match(stringPath({ x: 0, y: 0 }, { x: 1000, y: 0 }), /Q500 26 /);
+});
+
+test("dossier: folder codes from module ids", () => {
+  assert.equal(dossierCode("ta", 0), "TA");
+  assert.equal(dossierCode("coc7", 1), "COC7");
+  assert.equal(dossierCode("dice-chat", 2), "DICECHAT");
+  assert.equal(dossierCode("a-very-long-module", 3), "AVERYLONGM");
+  assert.equal(dossierCode(null, 4), "#5");
+  assert.equal(dossierCode("---", 5), "#6");
+});

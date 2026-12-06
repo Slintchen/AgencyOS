@@ -1,17 +1,18 @@
-/* "档案袋" hall theme: a clipped stack of paper on a desk, one folder per module.
-   Only the frame is themed. Each module card inside keeps the look its module declares. */
+/* The `dossier` hall layout (the bundled 档案袋 theme): a clipped stack of paper on a desk, one
+   folder per module. Only the frame is themed. Each module card inside keeps the look its module
+   declares. A theme's palette sets the paper, ink, rules and accent; `folder` the folders. */
 
-.platform-main-wrap:has(.module-directory[data-hall-theme="dossier"]) {
+.platform-main-wrap:has(.module-directory[data-hall-layout="dossier"]) {
   background: #e6eaf2;
 }
 
 .platform-app[data-platform-theme="dark"]
-  .platform-main-wrap:has(.module-directory[data-hall-theme="dossier"]) {
+  .platform-main-wrap:has(.module-directory[data-hall-layout="dossier"]) {
   background: #0a1020;
 }
 
-.module-directory[data-hall-theme="dossier"] {
-  --hall-paper: #ffffff;
+.module-directory[data-hall-layout="dossier"] {
+  --hall-paper: var(--theme-surface, #ffffff);
   --hall-sheet-1: #fafbfd;
   --hall-sheet-1-line: #dde3ec;
   --hall-sheet-2: #f4f1ea;
@@ -19,14 +20,14 @@
   --hall-sheet-3: #dce4f3;
   --hall-sheet-3-line: #c3cee4;
   --hall-backing: #1d4fcf;
-  --hall-folder: #1d4fcf;
-  --hall-folder-lip: #4677ea;
+  --hall-folder: var(--theme-folder, #1d4fcf);
+  --hall-folder-lip: color-mix(in srgb, var(--hall-folder) 78%, #ffffff);
   --hall-folder-text: #ffffff;
-  --hall-ink: #13204a;
-  --hall-muted: #4a5470;
-  --hall-rule: #b9c2d3;
-  --hall-blue: #1d4fcf;
-  --hall-accent: #f26a1b;
+  --hall-ink: var(--theme-ink, #13204a);
+  --hall-muted: var(--theme-muted, #4a5470);
+  --hall-rule: var(--theme-line, #b9c2d3);
+  --hall-blue: var(--theme-folder, #1d4fcf);
+  --hall-accent: var(--theme-accent, #f26a1b);
   --hall-clip-wire: #8e97a8;
   --hall-clip-shine: #e4e8ef;
   --hall-scrap: #ffffff;
@@ -42,8 +43,8 @@
   overflow: hidden;
 }
 
-.platform-app[data-platform-theme="dark"] .module-directory[data-hall-theme="dossier"] {
-  --hall-paper: var(--p-surface);
+.platform-app[data-platform-theme="dark"] .module-directory[data-hall-layout="dossier"] {
+  --hall-paper: var(--theme-surface, var(--p-surface));
   --hall-sheet-1: #172033;
   --hall-sheet-1-line: #243049;
   --hall-sheet-2: #1b2232;
@@ -51,12 +52,11 @@
   --hall-sheet-3: #1c2a47;
   --hall-sheet-3-line: #2b3d63;
   --hall-backing: #1a3d9c;
-  --hall-folder: #1c3f9e;
-  --hall-folder-lip: #3a64c9;
-  --hall-ink: var(--p-ink);
-  --hall-muted: var(--p-muted);
-  --hall-rule: #334155;
-  --hall-blue: #7aa2f7;
+  --hall-folder: var(--theme-folder, #1c3f9e);
+  --hall-ink: var(--theme-ink, var(--p-ink));
+  --hall-muted: var(--theme-muted, var(--p-muted));
+  --hall-rule: var(--theme-line, #334155);
+  --hall-blue: var(--theme-folder, #7aa2f7);
   --hall-clip-wire: #7c869a;
   --hall-clip-shine: #c3cad6;
   --hall-scrap: #273249;
@@ -212,7 +212,7 @@
 
 /* Page header */
 
-.module-directory[data-hall-theme="dossier"] .module-directory-head {
+.module-directory[data-hall-layout="dossier"] .module-directory-head {
   align-items: flex-end;
   margin-bottom: 0;
   padding-bottom: 22px;
@@ -231,7 +231,7 @@
   stroke: none;
 }
 
-.module-directory .hall-kicker {
+.module-directory[data-hall-layout="dossier"] .hall-kicker {
   margin: 0;
   color: var(--hall-muted);
   font-family: var(--hall-mono);
@@ -240,16 +240,17 @@
   letter-spacing: 0.14em;
 }
 
-.module-directory[data-hall-theme="dossier"] .p-head h1 {
+.module-directory[data-hall-layout="dossier"] .p-head h1 {
   margin: 2px 0;
   color: var(--hall-ink);
+  font-family: var(--theme-font-heading, inherit);
   font-size: 40px;
   font-weight: 900;
   line-height: 1.15;
   letter-spacing: 0.04em;
 }
 
-.module-directory[data-hall-theme="dossier"] .module-directory-head .p-btn {
+.module-directory[data-hall-layout="dossier"] .module-directory-head .p-btn {
   min-height: 38px;
   border: 1.5px solid var(--hall-blue);
   background: var(--hall-paper);
@@ -257,7 +258,7 @@
   font-weight: 700;
 }
 
-.module-directory[data-hall-theme="dossier"] .module-directory-head .p-btn:hover:not(:disabled) {
+.module-directory[data-hall-layout="dossier"] .module-directory-head .p-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--hall-blue) 8%, var(--hall-paper));
 }
 
@@ -308,7 +309,7 @@
 
 /* Sections */
 
-.module-directory[data-hall-theme="dossier"] .module-directory-resume {
+.module-directory[data-hall-layout="dossier"] .module-directory-resume {
   margin-bottom: 0;
   rotate: -0.3deg;
 }
@@ -337,12 +338,12 @@
   font-weight: 600;
 }
 
-.module-directory[data-hall-theme="dossier"] .module-directory-grid {
+.module-directory[data-hall-layout="dossier"] .module-directory-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 36px 28px;
 }
 
-.module-directory[data-hall-theme="dossier"] .module-directory-version {
+.module-directory[data-hall-layout="dossier"] .module-directory-version {
   margin-top: 40px;
   padding-top: 14px;
   border-top: 1px dashed var(--hall-rule);
@@ -454,7 +455,7 @@
 }
 
 @media (max-width: 960px) {
-  .module-directory[data-hall-theme="dossier"] {
+  .module-directory[data-hall-layout="dossier"] {
     margin-inline: -16px;
     padding: 56px 14px 72px;
   }
@@ -485,7 +486,7 @@
     rotate: -0.2deg;
   }
 
-  .module-directory[data-hall-theme="dossier"] .p-head h1 {
+  .module-directory[data-hall-layout="dossier"] .p-head h1 {
     font-size: 32px;
   }
 

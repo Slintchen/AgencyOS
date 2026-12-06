@@ -110,13 +110,13 @@ export function DossierDesk({ children }: { children: ReactNode }) {
   );
 }
 
-const steps = ["选择模块", "浏览桌列表", "带卡入座", "开始跑团"];
-
-export function DossierSteps() {
+/** The steps a dossier theme lists under its heading, numbered 01, 02, ... */
+export function DossierSteps({ steps }: { steps: readonly string[] }) {
+  if (!steps.length) return null;
   return (
     <ol className="hall-steps" aria-label="跑团流程">
       {steps.map((step, index) => (
-        <li key={step}>
+        <li key={index}>
           <span className="hall-steps-number" aria-hidden="true">
             {String(index + 1).padStart(2, "0")}
           </span>
