@@ -3,7 +3,7 @@
   "format": 1,
   "id": "coc7-clue-board",
   "name": "深渊线索板",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "CoC7 风格：做旧羊皮纸的首页，加上图钉和红线钉满线索的模块大厅。",
   "author": "AgencyOS 示例",
   "stylesheet": "theme.css",
@@ -106,6 +106,22 @@
       "line": "#3a2714"
     },
     "typography": { "heading": "oldstyle", "body": "serif" },
+    "shell": {
+      "palette": {
+        "background": "#1f1914",
+        "surface": "#2c241c",
+        "ink": "#e8dfc5",
+        "muted": "#b3a88f",
+        "accent": "#c9a25a",
+        "line": "#3f3327"
+      },
+      "darkPalette": {
+        "background": "#14100c",
+        "surface": "#211a14",
+        "line": "#2f261d"
+      },
+      "typography": { "heading": "oldstyle", "body": "serif" }
+    },
     "surface": "cork",
     "pins": ["#8b302c", "#b8963e", "#5d6b45", "#3b4a5c"],
     "string": "#a3161b",

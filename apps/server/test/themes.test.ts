@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildApp } from "../src/app.js";
 import { defaultThemeOf, loadThemes, themeList } from "../src/platform/themes.js";
-import { themeFiles, themeManifest } from "../src/sdk/theme.js";
+import { serveTheme, themeFiles, themeManifest } from "../src/sdk/theme.js";
 import { bundledThemes } from "../src/themes.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -124,6 +124,38 @@ test("主题清单：字段校验（颜色、文件名、单行文字、版式�
   assert.ok(themeManifest.safeParse(good).success);
 });
 
+test("主题清单：大厅主题可以给工作区外框（侧边栏、顶栏）单独配色", () => {
+  const manifest = themeManifest.parse(
+    minimal({
+      hall: {
+        layout: "board",
+        shell: {
+          palette: { background: "#211b15", ink: "#e8dfc5" },
+          darkPalette: { background: "#15110d" },
+          typography: { heading: "oldstyle" },
+          background: "wood.png",
+        },
+      },
+    }),
+  );
+  assert.deepEqual(themeFiles(manifest), ["wood.png"]);
+  const served = serveTheme(manifest, false, (name) => `/files/${name}`);
+  assert.equal(served.hall?.shell?.background, "/files/wood.png");
+  assert.equal(served.hall?.shell?.palette?.ink, "#e8dfc5");
+  for (const shell of [
+    { palette: { background: "red" } },
+    { title: "外框" },
+    { background: "../x.png" },
+  ])
+    assert.equal(
+      themeManifest.safeParse(minimal({ hall: { layout: "grid", shell } })).success,
+      false,
+      JSON.stringify(shell),
+    );
+  const dossier = bundledThemes.find((t) => t.id === "dossier")!;
+  assert.ok(dossier.hall?.shell?.palette?.background);
+});
+
 test("GET /themes：默认主题、文件 URL；内置主题没有文件", async () => {
   const { themes } = await loadThemes(bundledThemes, [example], root);
   assert.equal(defaultThemeOf(themes, "coc7-clue-board"), "coc7-clue-board");
@@ -132,11 +164,11 @@ test("GET /themes：默认主题、文件 URL；内置主题没有文件", async
   const list = themeList(themes, "standard");
   assert.equal(list.format, 1);
   const coc = list.themes.find((t) => t.id === "coc7-clue-board")!;
-  assert.equal(coc.stylesheet, "/api/v1/themes/coc7-clue-board/files/theme.css?v=1.0.0");
+  assert.equal(coc.stylesheet, `/api/v1/themes/coc7-clue-board/files/theme.css?v=${coc.version}`);
   const hero = coc.home?.layout === "sections" ? coc.home.sections[0] : undefined;
   assert.equal(
     hero?.type === "hero" && hero.image,
-    "/api/v1/themes/coc7-clue-board/files/seal.svg?v=1.0.0",
+    `/api/v1/themes/coc7-clue-board/files/seal.svg?v=${coc.version}`,
   );
   assert.ok(!("format" in coc) && !("$schema" in coc));
   assert.deepEqual(list.themes[0], {

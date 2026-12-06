@@ -338,6 +338,39 @@
   font-size: 12px;
 }
 
+/* A hall theme's frame: themes/look.ts sets the --p-* colours on the sidebar and the top bar. */
+.platform-sidebar[data-shell-theme],
+.platform-topbar[data-shell-theme] {
+  color: var(--p-ink);
+}
+
+.platform-sidebar[data-shell-tone="dark"],
+.platform-topbar[data-shell-tone="dark"] {
+  color-scheme: dark;
+}
+
+.platform-sidebar[data-shell-tone="light"],
+.platform-topbar[data-shell-tone="light"] {
+  color-scheme: light;
+}
+
+/* Unset, the heading font falls back to the frame's own. */
+.platform-sidebar[data-shell-theme] .platform-brand-text b,
+.platform-topbar[data-shell-theme] .platform-topbar-title {
+  font-family: var(--shell-font-heading);
+}
+
+/* The logo's white is transparent: on a dark frame it sits on a plate of the frame's ink. */
+.platform-sidebar[data-shell-tone="dark"] .platform-brand-mark {
+  background: var(--p-ink);
+  padding: 3px 4px;
+}
+
+.platform-sidebar[data-shell-tone="light"] .platform-brand-mark {
+  background: none;
+  padding: 0;
+}
+
 .platform-main-wrap {
   min-width: 0;
   display: flex;

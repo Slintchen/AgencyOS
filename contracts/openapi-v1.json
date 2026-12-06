@@ -33282,6 +33282,101 @@
                     "minLength": 1,
                     "maxLength": 240
                   },
+                  "shell": {
+                    "type": "object",
+                    "properties": {
+                      "palette": {
+                        "type": "object",
+                        "properties": {
+                          "background": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "surface": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "ink": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "muted": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "line": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "darkPalette": {
+                        "type": "object",
+                        "properties": {
+                          "background": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "surface": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "ink": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "muted": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "line": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "typography": {
+                        "type": "object",
+                        "properties": {
+                          "heading": {
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif",
+                              "mono",
+                              "typewriter",
+                              "oldstyle"
+                            ]
+                          },
+                          "body": {
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif",
+                              "mono",
+                              "typewriter",
+                              "oldstyle"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "background": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
                   "palette": {
                     "type": "object",
                     "properties": {
@@ -33398,6 +33493,101 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 240
+                  },
+                  "shell": {
+                    "type": "object",
+                    "properties": {
+                      "palette": {
+                        "type": "object",
+                        "properties": {
+                          "background": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "surface": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "ink": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "muted": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "line": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "darkPalette": {
+                        "type": "object",
+                        "properties": {
+                          "background": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "surface": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "ink": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "muted": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "line": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "typography": {
+                        "type": "object",
+                        "properties": {
+                          "heading": {
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif",
+                              "mono",
+                              "typewriter",
+                              "oldstyle"
+                            ]
+                          },
+                          "body": {
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif",
+                              "mono",
+                              "typewriter",
+                              "oldstyle"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "background": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
                   },
                   "palette": {
                     "type": "object",
@@ -33528,6 +33718,101 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 240
+                  },
+                  "shell": {
+                    "type": "object",
+                    "properties": {
+                      "palette": {
+                        "type": "object",
+                        "properties": {
+                          "background": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "surface": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "ink": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "muted": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "line": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "darkPalette": {
+                        "type": "object",
+                        "properties": {
+                          "background": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "surface": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "ink": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "muted": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "line": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "typography": {
+                        "type": "object",
+                        "properties": {
+                          "heading": {
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif",
+                              "mono",
+                              "typewriter",
+                              "oldstyle"
+                            ]
+                          },
+                          "body": {
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif",
+                              "mono",
+                              "typewriter",
+                              "oldstyle"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "background": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
                   },
                   "palette": {
                     "type": "object",

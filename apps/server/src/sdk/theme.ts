@@ -142,6 +142,12 @@ function themeShape<I extends z.ZodType, S extends z.ZodType>(image: I, styleshe
     title: line(30).optional(),
     kicker: line(60).optional(),
     intro: lines(240).optional(),
+    /**
+     * The workspace's frame around the hall (its sidebar and top bar), on every page the frame
+     * shows. Without it the frame takes the hall's `surface` as its background, with the hall's
+     * other colours and type.
+     */
+    shell: z.object(surfaceLook(image)).strict().optional(),
   };
   const hall = z.discriminatedUnion("layout", [
     /** A plain grid of module cards. */
@@ -229,6 +235,7 @@ export function themeFiles(theme: ThemeManifest) {
   add(theme.stylesheet);
   add(theme.home?.layout === "sections" ? theme.home.background : undefined);
   add(theme.hall?.background);
+  add(theme.hall?.shell?.background);
   if (theme.home?.layout === "sections")
     for (const section of theme.home.sections) {
       if (section.type === "hero") add(section.image);
@@ -262,7 +269,11 @@ export function serveTheme(
           ),
         }
       : rest.home;
-  const hall = rest.hall && { ...rest.hall, background: file(rest.hall.background) };
+  const hall = rest.hall && {
+    ...rest.hall,
+    background: file(rest.hall.background),
+    shell: rest.hall.shell && { ...rest.hall.shell, background: file(rest.hall.shell.background) },
+  };
   return stripUndefined({
     ...rest,
     stylesheet: file(rest.stylesheet),

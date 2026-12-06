@@ -70,7 +70,7 @@ Web 获取一次目录后随机首条，每 8 秒选择不同于当前的一条�
 | GET | `/themes` | `{data:{format:1,default,themes:[Theme]}}`，内置主题在前；缓存 300 秒 |
 | GET | `/themes/:id/files/:name` | 主题文件夹里的文件原样返回，按扩展名给出类型；缓存一天；不存在时 `404 THEME_FILE_NOT_FOUND` |
 
-两个接口都无需登录。`Theme` 与清单相同，但没有 `$schema` 和 `format`，多了 `bundled`，且每个文件名（`stylesheet`、`background`、`image`、`icon`）都换成了 `/api/v1/themes/{id}/files/{name}?v={version}` 形式的网址。`home.layout` 为 `agency` 或 `sections`，`hall.layout` 为 `grid`、`dossier` 或 `board`；客户端把不认识的布局或区块当作不存在。`stylesheet` 只供官方 Web 客户端使用。文件响应带 `X-Content-Type-Options: nosniff` 和禁止脚本、禁止外部加载的 `Content-Security-Policy`。
+两个接口都无需登录。`Theme` 与清单相同，但没有 `$schema` 和 `format`，多了 `bundled`，且每个文件名（`stylesheet`、`background`、`image`、`icon`，以及大厅外框 `hall.shell` 的 `background`）都换成了 `/api/v1/themes/{id}/files/{name}?v={version}` 形式的网址。`home.layout` 为 `agency` 或 `sections`，`hall.layout` 为 `grid`、`dossier` 或 `board`，`hall.shell` 是工作区侧边栏和顶栏的配色与字体（没有时取大厅的 `surface` 等颜色）；客户端把不认识的布局或区块当作不存在。`stylesheet` 只供官方 Web 客户端使用。文件响应带 `X-Content-Type-Options: nosniff` 和禁止脚本、禁止外部加载的 `Content-Security-Policy`。
 
 用户的选择保存在各自的浏览器里，按首页和大厅分别保存；每个页面依次显示用户的选择、`default`、`standard`。
 

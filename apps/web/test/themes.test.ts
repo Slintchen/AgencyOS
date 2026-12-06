@@ -11,7 +11,13 @@ import {
   stringPath,
 } from "../src/platform/board.ts";
 import { dossierCode } from "../src/platform/dossier.ts";
-import { fontStacks, lookStyle } from "../src/platform/themes/look.ts";
+import {
+  fontStacks,
+  lookStyle,
+  luminance,
+  shellLook,
+  shellStyle,
+} from "../src/platform/themes/look.ts";
 import {
   actionTarget,
   fallbackCatalog,
@@ -201,4 +207,40 @@ test("dossier: folder codes from module ids", () => {
   assert.equal(dossierCode("a-very-long-module", 3), "AVERYLONGM");
   assert.equal(dossierCode(null, 4), "#5");
   assert.equal(dossierCode("---", 5), "#6");
+});
+
+test("工作区外框：大厅主题的 shell 配色写到平台的颜色变量上", () => {
+  assert.ok(luminance("#000000") === 0 && Math.abs(luminance("#ffffff") - 1) < 1e-9);
+  const shell = {
+    palette: { background: "#1f1914", ink: "#e8dfc5", accent: "#c9a25a", line: "#3f3327" },
+    darkPalette: { background: "#14100c" },
+    typography: { heading: "oldstyle" as const, body: "serif" as const },
+  };
+  assert.equal(shellLook({ layout: "board", shell }), shell);
+  const day = shellStyle(shell, false);
+  const style = day.style as Record<string, string>;
+  assert.equal(day.tone, "dark");
+  assert.equal(style["--p-surface"], "#1f1914");
+  assert.match(style["--p-surface-alt"], /color-mix\(in srgb, #1f1914 90%, #ffffff\)/);
+  assert.equal(style["--p-ink"], "#e8dfc5");
+  assert.equal(style["--p-accent"], "#c9a25a");
+  assert.match(style["--p-accent-tint"], /#c9a25a 16%/);
+  assert.equal(style["--p-line"], "#3f3327");
+  assert.equal(style["--shell-font-heading"], fontStacks.oldstyle);
+  assert.equal(style.fontFamily, fontStacks.serif);
+  assert.ok(!("--p-muted" in style), "colours the theme leaves out keep the platform's");
+  assert.equal((shellStyle(shell, true).style as Record<string, string>)["--p-surface"], "#14100c");
+
+  // Without a shell the frame takes the hall's paper and ink; the wall stays the hall's.
+  const derived = shellLook({
+    layout: "grid",
+    palette: { background: "#231d17", surface: "#efe6cf", ink: "#2a2119" },
+  });
+  assert.deepEqual(derived?.palette, { background: "#efe6cf", ink: "#2a2119" });
+  assert.equal(shellStyle(derived, false).tone, "light");
+  assert.equal(shellLook({ layout: "grid" }), undefined);
+  assert.deepEqual(shellStyle(undefined, false), { style: {} });
+  // Only #RRGGBB reaches the page.
+  const bad = shellStyle({ palette: { background: "red;}" as string } }, false);
+  assert.deepEqual(bad, { style: {}, tone: undefined });
 });

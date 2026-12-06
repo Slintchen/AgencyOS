@@ -48,7 +48,13 @@ export type SectionsHome = ThemeLook & {
 };
 export type ThemeHome = { layout: "agency" } | SectionsHome;
 
-export type HallWords = { title?: string; kicker?: string; intro?: string };
+export type HallWords = {
+  title?: string;
+  kicker?: string;
+  intro?: string;
+  /** The workspace's sidebar and top bar while this hall theme is picked. */
+  shell?: ThemeLook;
+};
 export type GridHall = HallWords & ThemeLook & { layout: "grid" };
 export type DossierHall = HallWords &
   ThemeLook & {

@@ -102,6 +102,8 @@ An action is `{"label": "…", "to": "…", "style": "primary" | "secondary"}` w
 
 Every hall layout takes the look fields and three words: `title` (up to 30, default 模块大厅), `kicker` (a line above the title, 60) and `intro` (a line under it, 240, lines allowed).
 
+A hall theme also dresses the workspace's **frame**, the sidebar and the top bar around the hall, so the hall never sits in a frame of another style. The frame keeps that look on every page of the workspace (the hall, the profile, host grants), and takes it off again when the user picks a hall theme without one. Its look is `shell`, with the same fields as the others: `palette` (`background` is the sidebar and top bar, `surface` the toggles and highlighted rows on them, `ink`, `muted`, `accent` and `line` as elsewhere), `darkPalette`, `typography` (`heading` for the platform's name and the top bar's title, `body` for the rest) and `background`. Without `shell` the frame takes the hall's `palette.surface` as its background and the hall's `ink`, `muted`, `accent`, `line` and type. Give a dark frame light `ink`: on a dark background the platform's logo sits on a plate of that colour.
+
 - `{"layout": "grid"}`: the module cards in a plain grid.
 - `{"layout": "dossier"}`: clipped paper on a desk, each module in a folder with a tab and a pocket. Also takes `steps` (up to 6 words of up to 12 characters, shown in order under the heading) and `folder` (the folders' colour).
 - `{"layout": "board"}`: a pin board. Each card is pinned at its own angle, the pins are joined by string, and the theme's notes are pinned among the cards. Also takes:
@@ -120,7 +122,7 @@ Every hall layout takes the look fields and three words: `title` (up to 30, defa
 
 The official Web client loads `stylesheet` while a surface shows the theme and removes it when the user picks another. Other clients ignore it, so a theme should look right without it: put words, colours and type in `theme.json` and use the stylesheet for finishing touches.
 
-- Scope every rule to the element the platform marks with your theme's id: `.theme-home[data-theme="my-theme"]` on the home page, `.module-directory[data-theme="my-theme"]` in the hall. Night mode adds `data-scheme="dark"` on the home page; in the hall use the platform's `.platform-app[data-platform-theme="dark"]`.
+- Scope every rule to the element the platform marks with your theme's id: `.theme-home[data-theme="my-theme"]` on the home page, `.module-directory[data-theme="my-theme"]` in the hall and `.platform-app[data-theme="my-theme"]` for the workspace's frame (the stylesheet stays loaded on every page of the workspace while your hall theme is picked). Night mode adds `data-scheme="dark"` on the home page; in the workspace use the platform's `.platform-app[data-platform-theme="dark"]`.
 - Never style `.module-card` or anything inside it: cards belong to their modules.
 - `url()` is relative to the stylesheet, so `url("rule.svg")` is the file `rule.svg` in your folder.
 - The palette is available as `--theme-background`, `--theme-surface`, `--theme-ink`, `--theme-muted`, `--theme-accent` and `--theme-line` (only the colours the theme gives), the fonts as `--theme-font-heading` and `--theme-font-body`, and the background image as `--theme-background-image`.
@@ -132,6 +134,7 @@ Class names you may rely on:
 | Home (`sections`) | `theme-home`, `theme-home-bar`, `theme-home-brand`, `theme-home-nav`, `theme-home-main`, `theme-home-footer`; `theme-section` with `theme-hero`, `theme-features`, `theme-quote`, `theme-text`, `theme-callout`; `theme-kicker`, `theme-hero-title`, `theme-hero-subtitle`, `theme-hero-body`, `theme-hero-image`, `theme-section-title`, `theme-section-intro`, `theme-feature-list`, `theme-feature`, `theme-feature-icon`, `theme-actions`, `theme-action` (`is-primary`, `is-secondary`), `theme-picker-trigger` |
 | Hall (all layouts) | `module-directory`, `module-directory-head`, `hall-kicker`, `hall-intro`, `module-directory-version` |
 | Hall (`board`) | `hall-board`, `hall-board-head`, `hall-board-field`, `hall-board-strings`, `hall-pinned` (`is-card`, `is-note`), `hall-pin` |
+| Workspace frame | `platform-sidebar`, `platform-brand`, `platform-brand-mark`, `platform-brand-text`, `platform-theme-toggle`, `platform-nav-section`, `platform-nav` (its links; the current page's is `active`), `platform-sidebar-footer`, `platform-topbar`, `platform-topbar-title`, `platform-topbar-right` |
 
 Other class names may change between platform versions.
 

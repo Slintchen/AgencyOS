@@ -12,24 +12,10 @@ import { ModuleCard } from "./ModuleCard";
 import { usePlatform } from "./PlatformProvider";
 import { usePlatformTheme } from "./theme";
 import { lookStyle, useThemeStylesheet } from "./themes/look";
-import { STANDARD_THEME_ID, surfaceTheme } from "./themes/resolve";
 import { ThemePicker } from "./themes/ThemePicker";
-import { useThemeCatalog, useThemeSelection } from "./themes/useThemes";
+import { useHallTheme } from "./themes/useThemes";
 import "../fonts.css";
 import "./module-directory.css";
-
-/**
- * The hall's theme: the one this browser picked for the hall (or the server's default), once
- * the installed themes are known. Until then the standard grid shows, unless another theme was
- * picked, so a picked theme never flashes the grid first.
- */
-function useHallTheme() {
-  const catalog = useThemeCatalog();
-  const { selection } = useThemeSelection();
-  if (catalog) return { theme: surfaceTheme(catalog, selection, "hall"), ready: true };
-  const waiting = !!selection.hall && selection.hall !== STANDARD_THEME_ID;
-  return { theme: null, ready: !waiting };
-}
 
 /** The wall behind a themed hall, when the theme sets one (validated #RRGGBB only). */
 function wallStyle(color: string | undefined) {

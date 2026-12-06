@@ -5,12 +5,38 @@ import agencyOsMark from "../assets/agency-os-mark.svg";
 import { useAuth } from "../Auth";
 import { PlatformProfileLink } from "./PlatformProfileLink";
 import { usePlatformTheme } from "./theme";
+import { shellLook, shellStyle, useThemeStylesheet } from "./themes/look";
+import { STANDARD_THEME_ID } from "./themes/resolve";
+import { useHallTheme } from "./themes/useThemes";
 import "./platform.css";
+
+/**
+ * The hall theme's look on the workspace's frame: the sidebar and the top bar take it on every
+ * page of the workspace, so a themed hall never sits in the standard frame.
+ */
+function useShellTheme(isDark: boolean) {
+  const { theme } = useHallTheme();
+  const themed = theme && theme.id !== STANDARD_THEME_ID ? theme : null;
+  useThemeStylesheet(themed);
+  const look = shellLook(themed?.hall);
+  const typed = !!look?.typography;
+  useEffect(() => {
+    // The type families a theme names (old-style, typewriter, serif) are web fonts.
+    if (typed) void import("../fonts.css");
+  }, [typed]);
+  const { style, tone } = shellStyle(look, isDark);
+  const frame =
+    themed && (tone || Object.keys(style).length)
+      ? { "data-shell-theme": themed.id, "data-shell-tone": tone, style }
+      : {};
+  return { id: themed?.id, frame };
+}
 
 export function PlatformShell() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const { theme, isDark, toggleTheme } = usePlatformTheme();
+  const shell = useShellTheme(isDark);
   const location = useLocation();
   const role = user?.role ?? "player";
   const isPlatformGm = role === "gm";
@@ -33,8 +59,8 @@ export function PlatformShell() {
   );
 
   return (
-    <div className="platform-app" data-platform-theme={theme}>
-      <aside className={`platform-sidebar ${open ? "is-open" : ""}`}>
+    <div className="platform-app" data-platform-theme={theme} data-theme={shell.id}>
+      <aside className={`platform-sidebar ${open ? "is-open" : ""}`} {...shell.frame}>
         <Link to="/workspace" className="platform-brand">
           <img
             className="platform-brand-mark"
@@ -98,7 +124,7 @@ export function PlatformShell() {
       )}
 
       <div className="platform-main-wrap">
-        <header className="platform-topbar">
+        <header className="platform-topbar" {...shell.frame}>
           <button
             type="button"
             className="platform-menu-btn"

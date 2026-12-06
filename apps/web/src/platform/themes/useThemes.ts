@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
-import { fallbackCatalog, normalizeCatalog, pickTheme, type ThemeSelection } from "./resolve";
+import {
+  fallbackCatalog,
+  normalizeCatalog,
+  pickTheme,
+  STANDARD_THEME_ID,
+  surfaceTheme,
+  type ThemeSelection,
+} from "./resolve";
 import type { PlatformThemeInfo, ThemeCatalog, ThemeSurface } from "./types";
 
 // The installed themes (read once per page load) and the themes this browser picked. The pick
@@ -9,10 +16,32 @@ import type { PlatformThemeInfo, ThemeCatalog, ThemeSurface } from "./types";
 let loading: Promise<ThemeCatalog> | null = null;
 let loaded: ThemeCatalog | null = null;
 
+/**
+ * The catalog this browser read last time, shown while the page reads it again, so a picked
+ * theme (and the frame around the hall) does not flash the standard look on every page load.
+ */
+const CATALOG_CACHE_KEY = "agencyos.platform.theme.catalog";
+
+function cachedCatalog(): ThemeCatalog | null {
+  try {
+    const raw = window.localStorage.getItem(CATALOG_CACHE_KEY);
+    return raw ? normalizeCatalog(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** GET /themes, once. A server without themes (or an error) gives the standard theme only. */
 export function loadThemeCatalog(): Promise<ThemeCatalog> {
   loading ??= api<unknown>("/themes")
-    .then(normalizeCatalog)
+    .then((raw) => {
+      try {
+        window.localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(raw));
+      } catch {
+        // Storage refused: the next page load waits for the catalog again.
+      }
+      return normalizeCatalog(raw);
+    })
     .catch(() => {
       // Try again on the next page that asks; this one shows the standard look.
       loading = null;
@@ -24,7 +53,7 @@ export function loadThemeCatalog(): Promise<ThemeCatalog> {
 
 /** The catalog, or null while it loads. */
 export function useThemeCatalog() {
-  const [catalog, setCatalog] = useState<ThemeCatalog | null>(loaded);
+  const [catalog, setCatalog] = useState<ThemeCatalog | null>(() => loaded ?? cachedCatalog());
   useEffect(() => {
     let live = true;
     void loadThemeCatalog().then((next) => live && setCatalog(next));
@@ -95,4 +124,17 @@ export function useThemeSelection() {
   }, []);
 
   return { selection, choose };
+}
+
+/**
+ * The hall's theme: the one this browser picked for the hall (or the server's default), once
+ * the installed themes are known. Until then the standard look shows, unless another theme was
+ * picked, so a picked theme never flashes the grid first. The workspace's frame follows it too.
+ */
+export function useHallTheme() {
+  const catalog = useThemeCatalog();
+  const { selection } = useThemeSelection();
+  if (catalog) return { theme: surfaceTheme(catalog, selection, "hall"), ready: true };
+  const waiting = !!selection.hall && selection.hall !== STANDARD_THEME_ID;
+  return { theme: null, ready: !waiting };
 }

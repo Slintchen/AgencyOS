@@ -24,6 +24,27 @@ export const bundledThemes: readonly ThemeManifest[] = [
       title: "模块大厅",
       kicker: "AGENCYOS · 规则模块档案室",
       steps: ["选择模块", "浏览桌列表", "带卡入座", "开始跑团"],
+      // The frame in the desk's colour, with the folders' ink and blue, so the workspace reads
+      // as one desk.
+      shell: {
+        palette: {
+          background: "#e6eaf2",
+          surface: "#f7f8fb",
+          ink: "#13204a",
+          muted: "#4a5470",
+          accent: "#1d4fcf",
+          line: "#c3cee4",
+        },
+        darkPalette: {
+          background: "#0a1020",
+          surface: "#172033",
+          ink: "#e2e8f0",
+          muted: "#94a3b8",
+          accent: "#7aa2f7",
+          line: "#243049",
+        },
+        typography: { heading: "mono" },
+      },
     },
   },
 ];
