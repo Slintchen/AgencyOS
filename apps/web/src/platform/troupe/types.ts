@@ -180,6 +180,8 @@ export type TroupeOverview = {
   createdTemplates: { total: number; publishedTableTemplates: number };
   diceStats: {
     totalRolls: number;
+    /** Checks the module judged (criticals are counted among these); absent before dice-chat 0.5.0. */
+    checks?: number;
     critSuccess: number;
     critFail: number;
     lastRollAt: string | null;

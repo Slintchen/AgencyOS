@@ -2106,3 +2106,198 @@ test("peer GM/player equality, max-1 portrait widget limit, owned sheets bookshe
   assert.equal(overview.recentSheets.length, 2);
   assert.equal(overview.recentTemplates.length, 1);
 });
+
+test("overview and bookshelf leave out what a deleted table left behind; dice stats stay per user, criticals only from the module's checks", async (t) => {
+  const { req, data, account, db } = await serve(t);
+  const gm = await account("LeftoverGM", "gm");
+  const alice = await account("LeftoverAlice");
+  const bob = await account("LeftoverBob");
+
+  // One real table: the GM hosts, Alice and Bob play, Alice keeps a sheet there.
+  const live = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "真正的桌" }),
+    201,
+  );
+  data(
+    await req("PUT", `/dice-chat/tables/${live.id}/template`, gm.token, {
+      name: "卡面",
+      widgets: [
+        {
+          id: "w_hp",
+          key: "hp",
+          kind: "resource",
+          label: "生命",
+          span: 4,
+          see: "all",
+          edit: "owner",
+        },
+      ],
+    }),
+  );
+  data(await req("POST", `/tables/${live.id}/join`, alice.token, {}));
+  data(await req("POST", `/tables/${live.id}/join`, bob.token, {}));
+  data(
+    await req("PUT", `/dice-chat/tables/${live.id}/custom-sheets/${alice.user.id}`, alice.token, {
+      characterName: "真角色",
+      values: { hp: { current: 5, max: 5 } },
+    }),
+  );
+  data(await req("POST", `/tables/${live.id}/start`, gm.token, {}));
+
+  // What smoke scripts left after deleting only their generic tables: registry records (one
+  // active, one ended) and the module's template, settings and sheets for them, all newer than
+  // the real ones, so nothing but the table check keeps them out; and a sheet for a table that
+  // has no record at all.
+  const later = new Date(Date.now() + 60_000);
+  const smoke = [randomUUID(), randomUUID()];
+  for (const [i, id] of smoke.entries()) {
+    await db.collection("tables").insertOne({
+      _id: id as any,
+      module: "dice-chat",
+      kind: "table",
+      title: i ? "__smoke_dice_cmds2__" : "__smoke_dice_cmds__",
+      status: i ? "ended" : "active",
+      hostIds: [gm.user.id],
+      participantIds: [alice.user.id],
+      participantHistory: [alice.user.id],
+      createdBy: gm.user.id,
+      createdAt: later,
+      updatedAt: later,
+    });
+    await db.collection("dice-chatTableTemplates").insertOne({
+      _id: id as any,
+      name: "smoke",
+      description: "",
+      widgets: [],
+      version: 1,
+      updatedBy: gm.user.id,
+      updatedAt: later,
+    });
+    await db.collection("dice-chatTableSettings").insertOne({
+      _id: id as any,
+      defaultDie: 20,
+      version: 1,
+      updatedBy: gm.user.id,
+      updatedAt: later,
+    });
+  }
+  const nowhere = randomUUID();
+  for (const [tableId, who] of [
+    [smoke[0], gm],
+    [smoke[1], gm],
+    [smoke[0], alice],
+    [nowhere, alice],
+  ] as const)
+    await db.collection("dice-chatCustomSheets").insertOne({
+      _id: `${tableId}:${who.user.id}` as any,
+      tableId,
+      ownerId: who.user.id,
+      ownerName: who.user.displayName,
+      characterName: "烟雾角色",
+      values: {},
+      version: 1,
+      updatedAt: later,
+    });
+  for (const id of [...smoke, nowhere]) {
+    const r = await req("GET", `/tables/${id}`, gm.token);
+    assert.equal(r.statusCode, 404, r.body);
+    assert.equal(r.json().error.code, "TABLE_NOT_FOUND");
+  }
+
+  // The GM's overview counts the one table they host, nothing the smoke left.
+  const gmView = data(await req("GET", "/dice-chat/overview", gm.token));
+  assert.deepEqual(gmView.hostedTables, { total: 1, active: 1, recruiting: 0, ended: 0 });
+  assert.deepEqual(gmView.joinedTables, { total: 0, active: 0, recruiting: 0, ended: 0 });
+  assert.deepEqual(gmView.ownedSheets, { total: 0, withPortrait: 0 });
+  assert.deepEqual(gmView.recentSheets, []);
+  assert.equal(gmView.createdTemplates.publishedTableTemplates, 1);
+  assert.deepEqual(
+    gmView.activeTables.map((x: { id: string }) => x.id),
+    [live.id],
+  );
+  assert.deepEqual(data(await req("GET", "/dice-chat/my-sheets", gm.token)), []);
+
+  // Alice's: the table she plays at and her sheet there, in both views alike.
+  const aliceView = data(await req("GET", "/dice-chat/overview", alice.token));
+  assert.deepEqual(aliceView.joinedTables, { total: 1, active: 1, recruiting: 0, ended: 0 });
+  assert.equal(aliceView.hostedTables.total, 0);
+  assert.equal(aliceView.ownedSheets.total, 1);
+  assert.deepEqual(
+    aliceView.recentSheets.map((s: any) => [s.tableId, s.tableTitle, s.tableStatus]),
+    [[live.id, "真正的桌", "active"]],
+  );
+  const shelf = data(await req("GET", "/dice-chat/my-sheets", alice.token));
+  assert.deepEqual(
+    shelf.map((s: any) => [s.tableId, s.tableTitle, s.tableStatus, s.characterName]),
+    [[live.id, "真正的桌", "active", "真角色"]],
+  );
+
+  // Dice: with a D2 and a target of 1 every check is critical one way or the other (a 1 is 大成功,
+  // a 2 大失败), so the module's counts are known from the rolls.
+  data(await req("POST", `/dice-chat/tables/${live.id}/command`, gm.token, { command: "/set 2" }));
+  const totals: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const r = data(
+      await req("POST", `/dice-chat/tables/${live.id}/command`, alice.token, {
+        command: "/ra 1",
+      }),
+    );
+    totals.push(r.rolls[0].total);
+  }
+  data(await req("POST", `/dice-chat/tables/${live.id}/command`, bob.token, { command: "/ra 1" }));
+  data(
+    await req("POST", "/dice/rolls", alice.token, {
+      tableId: live.id,
+      expression: "1d20",
+      visibility: "table",
+    }),
+    201,
+  );
+  // A roll whose text says 【大成功】 and whose single d20 shows its top face: the platform no
+  // longer reads either, so it is one more roll and no critical.
+  await db.collection("diceRolls").insertOne({
+    _id: randomUUID() as any,
+    kind: "roll",
+    module: "dice-chat",
+    tableId: live.id,
+    actorId: alice.user.id,
+    expression: "1d20",
+    terms: [{ sign: 1, count: 1, sides: 20, keep: null, faces: [20], kept: [true] }],
+    modifier: 0,
+    total: 20,
+    purpose: "旧记录【大成功】",
+    visibility: "table",
+    createdAt: new Date(),
+  });
+
+  const stats = async (who: Account) =>
+    data(await req("GET", "/dice-chat/overview", who.token)).diceStats;
+  const ones = totals.filter((n) => n === 1).length;
+  const aliceStats = await stats(alice);
+  assert.equal(aliceStats.totalRolls, 6);
+  assert.equal(aliceStats.checks, 4);
+  assert.equal(aliceStats.critSuccess, ones);
+  assert.equal(aliceStats.critFail, 4 - ones);
+  assert.ok(aliceStats.lastRollAt);
+  const bobStats = await stats(bob);
+  assert.equal(bobStats.totalRolls, 1);
+  assert.equal(bobStats.checks, 1);
+  assert.equal(bobStats.critSuccess + bobStats.critFail, 1);
+  assert.deepEqual(await stats(gm), {
+    totalRolls: 0,
+    checks: 0,
+    critSuccess: 0,
+    critFail: 0,
+    lastRollAt: null,
+  });
+
+  // A table that ended is still there: her sheet stays on the shelf, marked ended.
+  data(await req("POST", `/tables/${live.id}/end`, gm.token, {}));
+  assert.deepEqual(
+    data(await req("GET", "/dice-chat/my-sheets", alice.token)).map((s: any) => s.tableStatus),
+    ["ended"],
+  );
+  const afterEnd = data(await req("GET", "/dice-chat/overview", alice.token));
+  assert.deepEqual(afterEnd.joinedTables, { total: 1, active: 0, recruiting: 0, ended: 1 });
+  assert.deepEqual(afterEnd.activeTables, []);
+});

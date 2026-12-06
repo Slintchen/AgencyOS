@@ -8,7 +8,7 @@
 
 - 清单：id `dice-chat`、版本 `0.5.0`、编写时的 SDK 版本（`sdk: "0.3.0"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`、`tables.peerHosting: true`（平台 GM 与普通玩家平级，均可直接发起新桌并成为桌级 GM）；
 - 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）。在运行该模块的服务端，`GET /api/v1/openapi.json` 会公开全部 14 项操作、7 项写操作的 JSON 请求体结构和响应模型。仓库中的[内置 OpenAPI 快照](../../../contracts/openapi-v1.json)记录平台和内置模块的契约。
-  - 总览工作台与已持有角色卡书架：`GET /api/v1/dice-chat/overview`（参团数、持卡数、带团数、自建样板数、掷骰战绩与活跃桌）、`GET /api/v1/dice-chat/my-sheets`（已持有角色卡书架视图，按权限提取立绘封面、所属团标题与属性摘要）；
+  - 总览工作台与已持有角色卡书架：`GET /api/v1/dice-chat/overview`（参团数、持卡数、带团数、自建样板数、掷骰战绩与活跃桌）、`GET /api/v1/dice-chat/my-sheets`（已持有角色卡书架视图，按权限提取立绘封面、所属团标题与属性摘要）。两者读的都是 `GET /tables` 列出的桌（经 `ctx.tables.involving` 和 `ctx.tables.find`），模块为已不存在的桌留下的东西在两处都不出现。掷骰战绩里，`totalRolls` 和 `lastRollAt` 是平台统计的本人掷骰；`checks`、`critSuccess` 和 `critFail` 来自模块为每次判定保存的结果（`dice-chatCheckOutcomes`，从 0.5.0 起保存，此前的检定不计入）；
   - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`（GM 与玩家平级开放，各自管理本人创建的样板；每张样板最多允许 1 个立绘组件）；
   - 桌内卡面样板：`GET/PUT /api/v1/dice-chat/tables/{tableId}/template`（每次保存成功都会递增 `version`，版本机制上线前保存的样板读取为 `0`，按查看者权限过滤 `see: "hosts"` 组件）；
   - 桌内默认骰面：`GET/PUT /api/v1/dice-chat/tables/{tableId}/settings`（`defaultDie` 范围 1–1000，带单调递增 `version`）；
@@ -39,7 +39,8 @@ DICE_CHAT_SEATS=8
 - 只用包名 `@agencyos/module-sdk` 导入 SDK，不导入平台的其他文件。在本仓库里这个名字转到服务端的 SDK；SDK 单独发布成包以后，导入方式不变。
 - 让文件能被 Node.js 直接去掉类型运行（类型用 `import type`，不用枚举等需要编译的语法），或者发布 JavaScript。
 - 能力以模块 id 命名（`{id}` 或 `{id}.…`），集合命名为 `{id}Something`（`ctx.storage`）。
-- 掷骰意味着什么由你的规则决定。规则检定在服务端用 `ctx.dice.registerModule()` 返回的句柄发起（使用通用桌流程的模块不传适配器），它们按你给的可见性出现在桌内聊天和掷骰记录里。
+- 掷骰意味着什么由你的规则决定。规则检定在服务端用 `ctx.dice.registerModule()` 返回的句柄发起（使用通用桌流程的模块不传适配器），它们按你给的可见性出现在桌内聊天和掷骰记录里。平台从不解读结果：要统计成功或大成功，就在结算检定时把结果存进自己的集合，本模块就是这样做的。
+- 平台的数据只通过上下文里的服务读取，不读平台集合。使用通用桌流程时，用 `ctx.tables.involving` 列出某人的桌，用 `ctx.tables.find` 按 id 查桌：它们只返回仍然存在的桌，所以你按桌 id 保存的数据不会在桌消失后还出现在你的视图里。
 - 与其写页面，不如声明角色卡：每个客户端都能画。规则推导出的数值放进 `computed` 字段，在 `compute` 里从存储值算出；规则检定写成动作，用 `call.roll` 掷骰（平台把它记在桌上）、用 `call.say` 说明结果。骰式由模块根据卡上的数值拼出；平台只认 `XdN`、`khK`／`klK` 和常数。
 
 代码与其他示例一样采用 [MIT 许可证](../../LICENSE)。

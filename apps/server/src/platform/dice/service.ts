@@ -120,11 +120,13 @@ export type DiceBatch = {
 };
 /** Documents that carry rolls waiting to be recorded. */
 type PendingHolder = Collection<any>;
-/** Per-actor aggregate roll statistics within a single module (scoped strictly to the actor). */
+/**
+ * How many rolls one account made in one module, and when it made the last. The platform counts
+ * rolls and never reads them: what a result means (a success, a critical) is the module's to
+ * decide and, if it wants to count it, to keep in its own collections.
+ */
 export type ModuleDiceActorStats = {
   totalRolls: number;
-  critSuccess: number;
-  critFail: number;
   lastRollAt: Date | null;
 };
 
@@ -161,7 +163,10 @@ export type ModuleDice = {
    * has no record (it predates the dice service); settle the holder first.
    */
   adjust(request: AdjustRequest): Promise<boolean>;
-  /** Aggregate roll statistics for one actor in this module (includes own rolls across all visibilities). */
+  /**
+   * How many rolls `actorId` made in this module (whatever their visibility; adjustments do not
+   * count) and when the last was recorded. Free rolls are recorded once their table admits them.
+   */
   actorStats(actorId: string): Promise<ModuleDiceActorStats>;
 };
 
@@ -523,46 +528,12 @@ export async function createDiceService(
         },
         adjust: (request) => adjust(module.id, request),
         async actorStats(actorId: string): Promise<ModuleDiceActorStats> {
-          let totalRolls = 0;
-          let critSuccess = 0;
-          let critFail = 0;
-          let lastRollAt: Date | null = null;
-          const cursor = entries.find(
-            { module: module.id, kind: "roll", actorId },
-            {
-              projection: {
-                purpose: 1,
-                createdAt: 1,
-                terms: 1,
-                total: 1,
-                modifier: 1,
-                initialAdjustments: 1,
-              },
-            },
-          );
-          for await (const raw of cursor) {
-            const doc = raw as DiceRollDoc;
-            totalRolls += 1;
-            if (doc.createdAt && (!lastRollAt || doc.createdAt > lastRollAt)) {
-              lastRollAt = doc.createdAt;
-            }
-            const purpose = doc.purpose ?? "";
-            if (purpose.includes("【大成功】")) {
-              critSuccess += 1;
-            } else if (purpose.includes("【大失败】")) {
-              critFail += 1;
-            } else if (!purpose.includes("【") && doc.terms?.length === 1 && doc.modifier === 0) {
-              const t = doc.terms[0];
-              if (t && t.count === 1 && t.sides >= 20) {
-                const effectiveTotal =
-                  doc.initialAdjustments?.[doc.initialAdjustments.length - 1]?.result?.to ??
-                  doc.total;
-                if (effectiveTotal === 1) critSuccess += 1;
-                else if (effectiveTotal === t.sides) critFail += 1;
-              }
-            }
-          }
-          return { totalRolls, critSuccess, critFail, lastRollAt };
+          const mine = { module: module.id, kind: "roll" as const, actorId };
+          const [totalRolls, last] = await Promise.all([
+            entries.countDocuments(mine),
+            entries.findOne(mine, { sort: { createdAt: -1 }, projection: { createdAt: 1 } }),
+          ]);
+          return { totalRolls, lastRollAt: last?.createdAt ?? null };
         },
       };
     },

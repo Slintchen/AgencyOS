@@ -821,6 +821,11 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       return tableChannel.emit(module.id, tableId, audience, event, payload);
     },
   });
+  // A module gets the grant service's methods, never its collection: a module keeps its own data
+  // in `ctx.storage` and reads the platform's only through services.
+  const { collection: _grantRecords, ...moduleGrants } = grants;
+  /** The most tables `ctx.tables.involving` lists and `ctx.tables.find` looks up at once. */
+  const moduleTableLimit = 1000;
   // Every module starts at once. Its context fills in what its manifest declares; the dice and
   // table services serve a module only while it is ready. The platform registers the tables of
   // a module that uses its generic flow itself, before the module starts.
@@ -851,8 +856,32 @@ async function assembleApp(options: AppOptions, opened: Opened) {
           });
         },
       },
+      // The table service's methods a module may use, spelled out so that what the service adds
+      // (its collection of records, say) reaches modules only when it is added here.
       tables: {
-        ...tables,
+        seats: tables.seats,
+        module: tables.module,
+        sync: tables.sync,
+        get: tables.get,
+        access: tables.access,
+        accessMany: tables.accessMany,
+        isHost: tables.isHost,
+        refresh: tables.refresh,
+        involving: async (user, options) => {
+          if (!genericHandle)
+            throw new Error(`Module ${module.id} runs its own tables; it lists them itself`);
+          const limit = options?.limit ?? 200;
+          if (!Number.isInteger(limit) || limit < 1 || limit > moduleTableLimit)
+            throw new Error(`ctx.tables.involving lists 1 to ${moduleTableLimit} tables`);
+          return generic.involving(user, module.id, limit);
+        },
+        find: async (user, ids) => {
+          if (!genericHandle)
+            throw new Error(`Module ${module.id} runs its own tables; it finds them itself`);
+          if (ids.length > moduleTableLimit)
+            throw new Error(`ctx.tables.find looks up at most ${moduleTableLimit} tables at once`);
+          return generic.find(user, module.id, ids);
+        },
         registerModule: (adapter) => {
           if (genericHandle)
             throw new Error(
@@ -872,7 +901,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
         },
       },
       sheets: sheetsContextFor(module, storage),
-      grants,
+      grants: moduleGrants,
       accounts,
       realtime: realtimeFor(module),
       mail,
