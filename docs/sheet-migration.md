@@ -99,5 +99,6 @@ starts afresh from `sheets`, and the changes made under the new version the firs
 
 The copy is written right after the table's end. If the database fails at that moment, or the server
 stops in between, the table is marked as still to keep: the next read of its sheets or the next
-start writes the copies then. A sheet its owner changed in the meantime is kept as changed. A copy
+start writes the copies then. A sheet its owner changed in the meantime is kept as changed. A read
+whose keep fails again answers `503 SHEET_UNAVAILABLE`, and the table stays marked. A copy
 once written is never written again.

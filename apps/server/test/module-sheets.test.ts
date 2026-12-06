@@ -29,6 +29,17 @@ import {
 // rules of who reads and changes which field are those of sheets.test.ts, which now runs on the
 // SDK's default implementation.
 const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
+/**
+ * `mongoUri` naming the database `name`, whatever database and options it names itself (a seed
+ * list of several hosts included, which `URL` does not parse).
+ */
+const uriOf = (name: string) => {
+  const at = mongoUri.indexOf("?");
+  const [base, options] = at < 0 ? [mongoUri, ""] : [mongoUri.slice(0, at), mongoUri.slice(at)];
+  const hosts = /^mongodb(?:\+srv)?:\/\/[^/]*/.exec(base);
+  assert.ok(hosts, "TEST_MONGODB_URI is not a MongoDB connection string");
+  return `${hosts[0]}/${name}${options}`;
+};
 const password = "module-sheets-password";
 
 type Account = { token: string; user: { id: string; displayName: string } };
@@ -196,7 +207,14 @@ const actions = [
 function keepModule(
   control: Control,
   id = "keep",
-  options: { peerHosting?: boolean; register?: (sheets: ModuleSheets) => void } = {},
+  options: {
+    peerHosting?: boolean;
+    register?: (sheets: ModuleSheets) => void;
+    /** Hosts may seat `pc` sheets too (a kind players bring and hosts seat, as in dice-chat). */
+    pcHostSeat?: boolean;
+    /** A later version that declares no sheets any more. */
+    noSheets?: boolean;
+  } = {},
 ) {
   const sheets: SheetDeclaration<{ sheets: ModuleSheets }> = {
     format: 1,
@@ -205,6 +223,7 @@ function keepModule(
         id: "pc",
         label: "角色",
         seat: "optional",
+        ...(options.pcHostSeat && { hostSeat: true }),
         limit: 3,
         groups: [{ id: "g", label: "组", fields: [...fields] as any }],
         actions: [...actions] as any,
@@ -240,7 +259,7 @@ function keepModule(
     tables: { openHosting: false, generic: {}, ...(options.peerHosting && { peerHosting: true }) },
     dice: { freeRolls: false },
     realtime: { spectators: true },
-    sheets,
+    ...(!options.noSheets && { sheets }),
     async register(ctx) {
       options.register?.(ctx.sheets);
       return { sheets: ctx.sheets };
@@ -418,14 +437,7 @@ test(
     // The script: this server's modules (the bundled ones, AGENCY_MODULES empty) run no `mig`.
     const script = spawnSync(
       process.execPath,
-      [
-        "--import",
-        "tsx",
-        "src/sheet-migration-report.ts",
-        "--uri",
-        `${mongoUri.replace(/\/+$/, "")}/${first.dbName}`,
-        "--json",
-      ],
+      ["--import", "tsx", "src/sheet-migration-report.ts", "--uri", uriOf(first.dbName), "--json"],
       {
         cwd: fileURLToPath(new URL("..", import.meta.url)),
         env: { ...process.env, AGENCY_MODULES: "" },
@@ -597,6 +609,34 @@ test(
     assert.deepEqual(await adopting, { copied: 0, present: 1, moved: 0 });
     const winner = (await db.collection<any>("migSheets").findOne({ _id: raced._id }))!;
     assert.deepEqual([winner.version, winner.name], [9, "另一台改过"]);
+
+    // Two servers starting at once after a rollback, with a sheet that clashes: both look for a
+    // free place, and the one whose place the other took first looks again instead of failing
+    // the module's start.
+    const crowded = randomUUID();
+    const sheetOfCrowded = (slot: number) => ({
+      ...legacy[3],
+      _id: randomUUID(),
+      module: "mig",
+      ownerId: crowded,
+      slot,
+    });
+    await db.collection<any>("migSheets").insertOne(sheetOfCrowded(0));
+    const clashing = sheetOfCrowded(0);
+    const placing = holdOnce(
+      t,
+      "migSheets",
+      "updateOne",
+      (args) =>
+        args[0]?._id === clashing._id && !!args[2]?.upsert && args[1]?.$setOnInsert?.slot === 1,
+    );
+    const adoptingClash = store.adopt([clashing]);
+    await placing.reached;
+    await db.collection<any>("migSheets").insertOne(sheetOfCrowded(1));
+    placing.open();
+    assert.deepEqual(await adoptingClash, { copied: 0, present: 0, moved: 1 });
+    const placed = (await db.collection<any>("migSheets").findOne({ _id: clashing._id }))!;
+    assert.equal(placed.slot, 2);
   },
 );
 
@@ -953,6 +993,16 @@ test(
     data(await req("POST", sp + "/end", gm.token));
     fails(await req("POST", sp + "/sheets", gm.token, { sheetId: npc.id }), 409, "TABLE_STATUS");
     fails(await req("DELETE", `${sp}/sheets/${more[0].id}`, gm.token), 409, "TABLE_STATUS");
+    // As for a leave, a request that would change nothing answers the table as it is, ended too.
+    const endedVersion = data(await req("GET", sp, gm.token)).version;
+    assert.equal(
+      data(await req("POST", sp + "/sheets", gm.token, { sheetId: more[1].id })).version,
+      endedVersion,
+    );
+    assert.equal(
+      data(await req("DELETE", `${sp}/sheets/${npc.id}`, gm.token)).version,
+      endedVersion,
+    );
     assert.equal(data(await req("GET", sp, gm.token)).npcs.length, 49);
   },
 );
@@ -1130,6 +1180,31 @@ test(
     const marked = (await db.collection<any>("genericTables").findOne({ _id: late.id }))!;
     assert.equal(marked.snapshotDue, undefined);
     assert.ok(marked.snapshotAt);
+    // A keep that fails again when the sheets are read says so (503: try again later) instead of
+    // answering that nothing sat there; the next read keeps them.
+    const failing = data(
+      await req("POST", "/tables", gm.token, { module: "keep", title: "读的时候也没留上" }),
+      201,
+    );
+    data(
+      await req("POST", `/tables/${failing.id}/join`, player.token, { sheetId: playerSheet.id }),
+    );
+    const atEnd = breakOnce(t, "keepSheetSnapshots", "bulkWrite", () => true);
+    data(await req("POST", `/tables/${failing.id}/end`, gm.token));
+    assert.ok(atEnd.taken());
+    atEnd.restore();
+    const atRead = breakOnce(t, "keepSheetSnapshots", "bulkWrite", () => true);
+    fails(await req("GET", `/tables/${failing.id}/sheets`, gm.token), 503, "SHEET_UNAVAILABLE");
+    assert.ok(atRead.taken());
+    atRead.restore();
+    assert.equal(
+      (await db.collection<any>("genericTables").findOne({ _id: failing.id }))!.snapshotDue,
+      true,
+    );
+    assert.deepEqual(
+      data(await req("GET", `/tables/${failing.id}/sheets`, gm.token)).map((v: any) => v.id),
+      [playerSheet.id],
+    );
     // Kept, but not marked (the mark failed): a second keep leaves what was kept.
     const unmarked = data(
       await req("POST", "/tables", gm.token, { module: "keep", title: "没标上的桌" }),
@@ -1178,5 +1253,143 @@ test(
       .collection<any>("genericTables")
       .updateOne({ _id: table.id }, { $unset: { snapshotAt: "" } });
     assert.deepEqual(restarted.data(await restarted.req("GET", tp + "/sheets", gm.token)), []);
+  },
+);
+
+test(
+  "一张卡在一张桌上只坐一处：主持人放上桌的卡，卡主交出主持后不能再作为玩家带进来；玩家带来的卡也不能再放成 NPC",
+  { timeout: 60000 },
+  async (t) => {
+    const control: Control = { calls: [] };
+    let npcSeat: ReturnType<typeof hold> | undefined;
+    const s = await serve(t, {
+      installed: [
+        keepModule(control, "dual", {
+          pcHostSeat: true,
+          // Holds the module's decision on a host's seat, so the table can change meanwhile.
+          register: (sheets) => {
+            const provider = sheets.provider!;
+            sheets.use({
+              ...provider,
+              async seat(user, sheetId, as) {
+                const held = as === "npc" ? npcSeat : undefined;
+                if (held) {
+                  npcSeat = undefined;
+                  held.enter();
+                  await held.released;
+                }
+                return provider.seat(user, sheetId, as);
+              },
+            });
+          },
+        }),
+      ],
+    });
+    const { req, data, fails, db } = s;
+    const first = await s.account("先主持的 GM", "gm");
+    const next = await s.account("接手的 GM", "gm");
+    const own = await sheetOf(s, first, "pc", {}, "dual");
+    const table = data(
+      await req("POST", "/tables", first.token, { module: "dual", title: "一卡一座" }),
+      201,
+    );
+    const tp = "/tables/" + table.id;
+    data(await req("POST", tp + "/sheets", first.token, { sheetId: own.id }));
+    data(
+      await req("POST", "/grants", first.token, {
+        userId: next.user.id,
+        module: "dual",
+        tableId: table.id,
+      }),
+      201,
+    );
+    // The former host no longer hosts the table and never played there: they may join, but not
+    // with the sheet that sits there as an NPC.
+    fails(
+      await req("POST", tp + "/join", first.token, { sheetId: own.id }),
+      409,
+      "TABLE_SHEET_SEATED",
+    );
+    const joined = data(await req("POST", tp + "/join", first.token));
+    assert.deepEqual(
+      joined.players.map((p: any) => [p.id, p.sheetId]),
+      [[first.user.id, null]],
+    );
+    assert.deepEqual(
+      joined.npcs.map((n: any) => n.sheetId),
+      [own.id],
+    );
+    const seen = data(await req("GET", "/sheets/" + own.id, first.token));
+    assert.deepEqual(
+      seen.tables.map((x: any) => [x.id, x.seat]),
+      [[table.id, "npc"]],
+    );
+
+    // The other way round no route reaches (a host never plays at their table), so the seat is
+    // made in the database while the module decides: the write still refuses a second seat.
+    const mine = await sheetOf(s, next, "pc", {}, "dual");
+    const gate = hold();
+    npcSeat = gate;
+    const seating = req("POST", tp + "/sheets", next.token, { sheetId: mine.id });
+    await gate.reached;
+    await db
+      .collection<any>("genericTables")
+      .updateOne(
+        { _id: table.id },
+        { $push: { seats: { userId: next.user.id, sheetId: mine.id } } },
+      );
+    gate.open();
+    fails(await seating, 409, "TABLE_SHEET_SEATED");
+    fails(
+      await req("POST", tp + "/sheets", next.token, { sheetId: mine.id }),
+      409,
+      "TABLE_SHEET_SEATED",
+    );
+    const after = (await db.collection<any>("genericTables").findOne({ _id: table.id }))!;
+    assert.deepEqual(
+      after.npcs.map((n: any) => n.sheetId),
+      [own.id],
+    );
+  },
+);
+
+test(
+  "不再声明角色卡的模块：停机留在桌上的卡面工作登记照样清除，不挡住启动",
+  { timeout: 60000 },
+  async (t) => {
+    const control: Control = { calls: [] };
+    const first = await serve(t, { installed: [keepModule(control, "fade")] }, { keep: true });
+    const gm = await first.account("主持人", "gm");
+    const table = first.data(
+      await first.req("POST", "/tables", gm.token, { module: "fade", title: "停机时有工作" }),
+      201,
+    );
+    const npc = await sheetOf(first, gm, "npc", {}, "fade");
+    first.data(
+      await first.req("POST", `/tables/${table.id}/sheets`, gm.token, { sheetId: npc.id }),
+    );
+    // Work a server that stopped (before servers kept records) left at the table.
+    await first.db.collection<any>("genericTables").updateOne(
+      { _id: table.id },
+      {
+        $push: {
+          _actions: { _id: randomUUID(), sheetId: npc.id, actorId: gm.user.id, role: "host" },
+        },
+      },
+    );
+    await first.close();
+    const later = await serve(
+      t,
+      { installed: [keepModule(control, "fade", { noSheets: true })] },
+      {
+        dbName: first.dbName,
+      },
+    );
+    const listed = later
+      .data(await later.req("GET", "/modules", gm.token))
+      .modules.find((m: any) => m.id === "fade");
+    assert.equal(listed.state, "running");
+    const cleared = (await later.db.collection<any>("genericTables").findOne({ _id: table.id }))!;
+    assert.deepEqual(cleared._actions, []);
   },
 );
