@@ -465,7 +465,24 @@
   }
 
   .hall-dossier-page {
-    padding: 32px 18px 40px;
+    padding: 48px 18px 40px;
+  }
+
+  /* One column makes the page tall, so a smaller fan keeps the sheets near the page. */
+  .hall-dossier-sheets span:nth-child(1) {
+    rotate: 0.5deg;
+  }
+
+  .hall-dossier-sheets span:nth-child(2) {
+    rotate: -0.4deg;
+  }
+
+  .hall-dossier-sheets span:nth-child(3) {
+    rotate: 0.3deg;
+  }
+
+  .hall-dossier-sheets span:nth-child(4) {
+    rotate: -0.2deg;
   }
 
   .module-directory[data-hall-theme="dossier"] .p-head h1 {
