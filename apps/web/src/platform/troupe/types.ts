@@ -38,6 +38,126 @@ export type WidgetKind =
 export type WidgetColor = "red" | "blue" | "green" | "gold" | "purple";
 
 export type SheetStyle = "paper" | "cards";
+export type BackgroundMode = "stretch" | "cover" | "tile";
+
+const SAFE_BG_URL_RE =
+  /^(?:https?:\/\/\S+|data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+)$/i;
+
+/** Returns true when `raw` is a safe http(s) URL or raster image data URI for sheet backgrounds. */
+export function isSafeSheetBackgroundImage(raw: unknown): raw is string {
+  return typeof raw === "string" && raw.trim().length > 0 && SAFE_BG_URL_RE.test(raw.trim());
+}
+
+/** Normalize background mode, defaulting to "cover" (crop to fill). */
+export function normalizeBackgroundMode(raw: unknown): BackgroundMode {
+  if (raw === "stretch" || raw === "tile" || raw === "cover") return raw;
+  return "cover";
+}
+
+/** Build inline CSS background properties for a sheet canvas (stretch / cover / tile). */
+export function resolveSheetBackgroundStyle(
+  backgroundImage?: string | null,
+  backgroundMode?: BackgroundMode,
+): Record<string, string> {
+  if (!isSafeSheetBackgroundImage(backgroundImage)) return {};
+  const safeUrl = backgroundImage.trim().replaceAll("\\", "%5C").replaceAll('"', "%22");
+  const mode = normalizeBackgroundMode(backgroundMode);
+  if (mode === "stretch") {
+    return {
+      backgroundImage: `url("${safeUrl}")`,
+      backgroundSize: "100% 100%",
+      backgroundPosition: "center",
+      backgroundRepeat: "no-repeat",
+    };
+  }
+  if (mode === "tile") {
+    return {
+      backgroundImage: `url("${safeUrl}")`,
+      backgroundSize: "auto",
+      backgroundPosition: "top left",
+      backgroundRepeat: "repeat",
+    };
+  }
+  return {
+    backgroundImage: `url("${safeUrl}")`,
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+  };
+}
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+/** Normalize a uniform widget background hex color (#rrggbb), or null when following the theme. */
+export function normalizeWidgetBgColor(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+/** Normalize uniform widget surface opacity (0..100 integer, default 100). */
+export function normalizeWidgetOpacity(raw: unknown): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return 100;
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
+
+export type WidgetSurfaceTheme = {
+  customized: boolean;
+  hasCustomInk: boolean;
+  vars: Record<string, string>;
+};
+
+/**
+ * Compute CSS custom properties for uniform widget background color and opacity across the entire
+ * character sheet (applies to backgrounds/surfaces only so text, bars, and portraits stay crisp).
+ */
+export function resolveWidgetSurfaceStyle(
+  widgetBgColor?: string | null,
+  widgetOpacity?: number | null,
+): WidgetSurfaceTheme {
+  const color = normalizeWidgetBgColor(widgetBgColor);
+  const opacity = normalizeWidgetOpacity(widgetOpacity);
+  if (color === null && opacity === 100) {
+    return { customized: false, hasCustomInk: false, vars: {} };
+  }
+  const alpha = Number((opacity / 100).toFixed(3));
+  const innerAlpha = opacity === 100 ? 1 : Number(((opacity / 100) * 0.55).toFixed(3));
+  const innerPct = opacity === 100 ? 100 : Math.round(opacity * 0.55);
+
+  if (color === null) {
+    return {
+      customized: true,
+      hasCustomInk: false,
+      vars: {
+        "--px-w-card-bg": `color-mix(in srgb, var(--p-surface) ${opacity}%, transparent)`,
+        "--px-w-surface": `color-mix(in srgb, var(--p-surface-alt) ${opacity}%, transparent)`,
+        "--px-w-input-bg": `color-mix(in srgb, var(--p-surface-alt) ${innerPct}%, transparent)`,
+        "--px-w-solid-bg": "var(--p-surface)",
+      },
+    };
+  }
+
+  const r = Number.parseInt(color.slice(1, 3), 16);
+  const g = Number.parseInt(color.slice(3, 5), 16);
+  const b = Number.parseInt(color.slice(5, 7), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const isDark = lum < 0.48;
+
+  return {
+    customized: true,
+    hasCustomInk: true,
+    vars: {
+      "--px-w-surface": `rgba(${r}, ${g}, ${b}, ${alpha})`,
+      "--px-w-input-bg": `rgba(${r}, ${g}, ${b}, ${innerAlpha})`,
+      "--px-w-solid-bg": color,
+      "--px-w-ink": isDark ? "#f4f6fb" : "#191c26",
+      "--px-w-muted": isDark ? "#d2d8e6" : "#454c5e",
+      "--px-w-subtle": isDark ? "#b0b8cc" : "#666e82",
+      "--px-w-line": isDark ? "rgba(244, 246, 251, 0.28)" : "rgba(25, 28, 38, 0.28)",
+      "--px-w-line-strong": isDark ? "rgba(244, 246, 251, 0.56)" : "rgba(25, 28, 38, 0.72)",
+    },
+  };
+}
 
 export type CustomWidget = {
   id: string;
@@ -78,6 +198,10 @@ export type SavedSheetTemplate = {
   name: string;
   description: string;
   sheetStyle?: SheetStyle;
+  backgroundImage?: string | null;
+  backgroundMode?: BackgroundMode;
+  widgetBgColor?: string | null;
+  widgetOpacity?: number;
   widgets: CustomWidget[];
   builtin?: boolean;
   createdBy: string;
@@ -92,6 +216,10 @@ export type TableSheetTemplate = {
   name: string;
   description: string;
   sheetStyle?: SheetStyle;
+  backgroundImage?: string | null;
+  backgroundMode?: BackgroundMode;
+  widgetBgColor?: string | null;
+  widgetOpacity?: number;
   widgets: CustomWidget[];
   version?: number;
   updatedBy: string;
@@ -159,6 +287,10 @@ export type OwnedBookshelfSheet = {
   characterName: string;
   portraitUrl: string | null;
   sheetStyle: SheetStyle;
+  backgroundImage?: string | null;
+  backgroundMode?: BackgroundMode;
+  widgetBgColor?: string | null;
+  widgetOpacity?: number;
   values: Record<string, unknown>;
   widgets: CustomWidget[];
   summaryStats: Array<{ label: string; value: string }>;

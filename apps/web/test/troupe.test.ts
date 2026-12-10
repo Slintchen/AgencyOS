@@ -12,9 +12,15 @@ import {
   countPortraitWidgets,
   CUSTOM_TROUPE_CAPABILITY,
   isCustomTroupeModule,
+  isSafeSheetBackgroundImage,
   isTemplateAtLeastAsNew,
   MAX_PORTRAIT_WIDGETS,
+  normalizeBackgroundMode,
+  normalizeWidgetBgColor,
+  normalizeWidgetOpacity,
   previewRollExpression,
+  resolveSheetBackgroundStyle,
+  resolveWidgetSurfaceStyle,
   shouldApplyPublishedTemplate,
   type CustomWidget,
   type TableSheetTemplate,
@@ -288,4 +294,82 @@ test("countPortraitWidgets enforces MAX_PORTRAIT_WIDGETS = 1 and custom troupe o
   if (entry?.kind === "generic-tables") {
     assert.equal(entry.sheetsTo, "/workspace/modules/dice-chat/bookshelf");
   }
+});
+
+test("resolveSheetBackgroundStyle supports cover, stretch, tile and rejects unsafe URLs", () => {
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8B8AAAAASUVORK5CYII=";
+  assert.equal(isSafeSheetBackgroundImage(png), true);
+  assert.equal(isSafeSheetBackgroundImage("https://example.com/bg.webp"), true);
+  assert.equal(isSafeSheetBackgroundImage("javascript:alert(1)"), false);
+  assert.equal(isSafeSheetBackgroundImage("data:image/svg+xml;base64,PHN2Zz4="), false);
+  assert.equal(isSafeSheetBackgroundImage(""), false);
+  assert.equal(normalizeBackgroundMode("stretch"), "stretch");
+  assert.equal(normalizeBackgroundMode("tile"), "tile");
+  assert.equal(normalizeBackgroundMode("unknown"), "cover");
+
+  assert.deepEqual(resolveSheetBackgroundStyle(null, "cover"), {});
+  assert.deepEqual(resolveSheetBackgroundStyle("javascript:alert(1)", "stretch"), {});
+
+  assert.deepEqual(resolveSheetBackgroundStyle(png, "cover"), {
+    backgroundImage: `url("${png}")`,
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+  });
+  assert.deepEqual(resolveSheetBackgroundStyle("https://example.com/bg.png", "stretch"), {
+    backgroundImage: 'url("https://example.com/bg.png")',
+    backgroundSize: "100% 100%",
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+  });
+  assert.deepEqual(resolveSheetBackgroundStyle("https://example.com/tile.png", "tile"), {
+    backgroundImage: 'url("https://example.com/tile.png")',
+    backgroundSize: "auto",
+    backgroundPosition: "top left",
+    backgroundRepeat: "repeat",
+  });
+});
+
+test("resolveWidgetSurfaceStyle computes uniform widget surface color, opacity, and contrast ink", () => {
+  assert.equal(normalizeWidgetBgColor("#AABBCC"), "#aabbcc");
+  assert.equal(normalizeWidgetBgColor("red"), null);
+  assert.equal(normalizeWidgetOpacity(75), 75);
+  assert.equal(normalizeWidgetOpacity(150), 100);
+  assert.equal(normalizeWidgetOpacity(-20), 0);
+  assert.equal(normalizeWidgetOpacity(undefined), 100);
+
+  // Default state leaves styling untouched
+  assert.deepEqual(resolveWidgetSurfaceStyle(null, 100), {
+    customized: false,
+    hasCustomInk: false,
+    vars: {},
+  });
+
+  // Opacity-only follows current theme via color-mix without overriding ink
+  const opacityOnly = resolveWidgetSurfaceStyle(null, 70);
+  assert.equal(opacityOnly.customized, true);
+  assert.equal(opacityOnly.hasCustomInk, false);
+  assert.match(
+    opacityOnly.vars["--px-w-card-bg"],
+    /color-mix\(in srgb, var\(--p-surface\) 70%, transparent\)/,
+  );
+  assert.match(
+    opacityOnly.vars["--px-w-surface"],
+    /color-mix\(in srgb, var\(--p-surface-alt\) 70%, transparent\)/,
+  );
+
+  // Dark custom color switches widget ink to light
+  const darkSurface = resolveWidgetSurfaceStyle("#161925", 80);
+  assert.equal(darkSurface.customized, true);
+  assert.equal(darkSurface.hasCustomInk, true);
+  assert.equal(darkSurface.vars["--px-w-surface"], "rgba(22, 25, 37, 0.8)");
+  assert.equal(darkSurface.vars["--px-w-ink"], "#f4f6fb");
+
+  // Light custom color switches widget ink to dark
+  const lightSurface = resolveWidgetSurfaceStyle("#FFFFFF", 60);
+  assert.equal(lightSurface.customized, true);
+  assert.equal(lightSurface.hasCustomInk, true);
+  assert.equal(lightSurface.vars["--px-w-surface"], "rgba(255, 255, 255, 0.6)");
+  assert.equal(lightSurface.vars["--px-w-ink"], "#191c26");
 });

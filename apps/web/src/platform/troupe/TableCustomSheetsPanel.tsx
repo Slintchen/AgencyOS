@@ -313,6 +313,10 @@ export function TableCustomSheetsPanel({
             name: builderTemplate.name,
             description: builderTemplate.description,
             sheetStyle: builderTemplate.sheetStyle ?? "paper",
+            backgroundImage: builderTemplate.backgroundImage ?? null,
+            backgroundMode: builderTemplate.backgroundMode ?? "cover",
+            widgetBgColor: builderTemplate.widgetBgColor ?? null,
+            widgetOpacity: builderTemplate.widgetOpacity ?? 100,
             widgets: builderTemplate.widgets,
             sourceTemplateId: builderTemplate.sourceTemplateId,
           }
@@ -320,6 +324,10 @@ export function TableCustomSheetsPanel({
             name: `${table.title} 角色卡`,
             description: "",
             sheetStyle: "paper",
+            backgroundImage: null,
+            backgroundMode: "cover",
+            widgetBgColor: null,
+            widgetOpacity: 100,
             widgets: [],
             sourceTemplateId: null,
           },
@@ -338,6 +346,10 @@ export function TableCustomSheetsPanel({
         name: draft.name,
         description: draft.description,
         sheetStyle: draft.sheetStyle,
+        backgroundImage: draft.backgroundImage ?? null,
+        backgroundMode: draft.backgroundMode ?? "cover",
+        widgetBgColor: draft.widgetBgColor ?? null,
+        widgetOpacity: draft.widgetOpacity ?? 100,
         widgets: draft.widgets,
         sourceTemplateId: draft.sourceTemplateId,
       });
@@ -400,6 +412,10 @@ export function TableCustomSheetsPanel({
         name: draft.name,
         description: draft.description,
         sheetStyle: draft.sheetStyle,
+        backgroundImage: draft.backgroundImage ?? null,
+        backgroundMode: draft.backgroundMode ?? "cover",
+        widgetBgColor: draft.widgetBgColor ?? null,
+        widgetOpacity: draft.widgetOpacity ?? 100,
         widgets: draft.widgets,
       });
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
@@ -649,6 +665,10 @@ export function TableCustomSheetsPanel({
         <CustomSheetRenderer
           widgets={template.widgets}
           sheetStyle={template.sheetStyle ?? "paper"}
+          backgroundImage={template.backgroundImage ?? null}
+          backgroundMode={template.backgroundMode ?? "cover"}
+          widgetBgColor={template.widgetBgColor ?? null}
+          widgetOpacity={template.widgetOpacity ?? 100}
           defaultDie={defaultDie}
           values={draftValues}
           onChange={(k, v) => setDraftValues((prev) => ({ ...prev, [k]: v }))}

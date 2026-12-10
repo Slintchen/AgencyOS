@@ -13,6 +13,9 @@ import {
 import {
   defaultValueForWidget,
   previewRollExpression,
+  resolveSheetBackgroundStyle,
+  resolveWidgetSurfaceStyle,
+  type BackgroundMode,
   type CustomWidget,
   type SheetStyle,
 } from "./types";
@@ -202,6 +205,10 @@ function PortraitField({
 export function CustomSheetRenderer({
   widgets,
   sheetStyle = "paper",
+  backgroundImage = null,
+  backgroundMode = "cover",
+  widgetBgColor = null,
+  widgetOpacity = 100,
   defaultDie = 100,
   values,
   onChange,
@@ -215,6 +222,14 @@ export function CustomSheetRenderer({
   widgets: CustomWidget[];
   /** Visual framing preset: "paper" (Style A: clean paper) or "cards" (Style B: pixel card modules). */
   sheetStyle?: SheetStyle;
+  /** Optional canvas background image URL or raster data URI. */
+  backgroundImage?: string | null;
+  /** Background image sizing/repeating mode: "cover" (crop), "stretch", or "tile". */
+  backgroundMode?: BackgroundMode;
+  /** Optional uniform hex background color for all sheet widgets (null follows theme). */
+  widgetBgColor?: string | null;
+  /** Uniform widget background opacity percentage (0..100, default 100). */
+  widgetOpacity?: number;
   /** Table's default die sides (1..1000), displayed on `ra` check dice widgets. */
   defaultDie?: number;
   values: Record<string, unknown>;
@@ -681,8 +696,11 @@ export function CustomSheetRenderer({
 
   function renderWidgetShell(w: (typeof visibleWidgets)[number]) {
     const framed = resolveWidgetFramed(w, sheetStyle);
+    const noSurface = w.kind === "spacer" || w.kind === "divider";
     return (
-      <div className={`px-widget-shell ${framed ? "is-framed" : "is-plain"}`}>
+      <div
+        className={`px-widget-shell ${framed ? "is-framed" : "is-plain"} ${noSurface ? "is-no-surface" : ""}`}
+      >
         {renderWidgetContent(w)}
       </div>
     );
@@ -699,6 +717,9 @@ export function CustomSheetRenderer({
 
   const canvasHeightPx = Math.max(120, maxBottomY(visibleWidgets) * UNIT_Y + CELL_GAP);
   const scale = hostWidth > 0 ? Math.min(1, hostWidth / CANVAS_BASE_WIDTH) : 1;
+  const bgStyle = resolveSheetBackgroundStyle(backgroundImage, backgroundMode);
+  const hasBg = Boolean(bgStyle.backgroundImage);
+  const widgetSurface = resolveWidgetSurfaceStyle(widgetBgColor, widgetOpacity);
 
   return (
     <div ref={hostRef} className="px-sheet-paper-host">
@@ -710,12 +731,14 @@ export function CustomSheetRenderer({
         }}
       >
         <div
-          className="px-canvas-live"
+          className={`px-canvas-live ${hasBg ? "has-bg" : ""} ${widgetSurface.customized ? "has-widget-style" : ""} ${widgetSurface.hasCustomInk ? "has-widget-ink" : ""}`}
           style={{
             width: `${CANVAS_BASE_WIDTH}px`,
             height: `${canvasHeightPx}px`,
             transform: scale < 1 ? `scale(${scale})` : undefined,
             transformOrigin: "top left",
+            ...bgStyle,
+            ...widgetSurface.vars,
           }}
         >
           {visibleWidgets.map((w) => (

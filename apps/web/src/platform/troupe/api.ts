@@ -1,6 +1,7 @@
 import { api, del, patch, post, put } from "../../api";
 import type { DiceRoll, DiceVisibility } from "../types";
 import type {
+  BackgroundMode,
   CustomTableSheet,
   CustomWidget,
   OwnedBookshelfSheet,
@@ -20,12 +21,25 @@ export const createSavedTemplate = (body: {
   name: string;
   description: string;
   sheetStyle?: SheetStyle;
+  backgroundImage?: string | null;
+  backgroundMode?: BackgroundMode;
+  widgetBgColor?: string | null;
+  widgetOpacity?: number;
   widgets: CustomWidget[];
 }) => post<SavedSheetTemplate>("/dice-chat/templates", body);
 
 export const updateSavedTemplate = (
   id: string,
-  body: { name?: string; description?: string; sheetStyle?: SheetStyle; widgets?: CustomWidget[] },
+  body: {
+    name?: string;
+    description?: string;
+    sheetStyle?: SheetStyle;
+    backgroundImage?: string | null;
+    backgroundMode?: BackgroundMode;
+    widgetBgColor?: string | null;
+    widgetOpacity?: number;
+    widgets?: CustomWidget[];
+  },
 ) => patch<SavedSheetTemplate>(`/dice-chat/templates/${encodeURIComponent(id)}`, body);
 
 export const deleteSavedTemplate = (id: string) =>
@@ -40,6 +54,10 @@ export const saveTableSheetTemplate = (
     name: string;
     description: string;
     sheetStyle?: SheetStyle;
+    backgroundImage?: string | null;
+    backgroundMode?: BackgroundMode;
+    widgetBgColor?: string | null;
+    widgetOpacity?: number;
     widgets: CustomWidget[];
     sourceTemplateId?: string | null;
   },

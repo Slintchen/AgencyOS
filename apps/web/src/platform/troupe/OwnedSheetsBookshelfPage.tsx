@@ -374,6 +374,10 @@ export function OwnedSheetsBookshelfPage() {
                 <CustomSheetRenderer
                   widgets={selected.widgets}
                   sheetStyle={selected.sheetStyle}
+                  backgroundImage={selected.backgroundImage}
+                  backgroundMode={selected.backgroundMode}
+                  widgetBgColor={selected.widgetBgColor}
+                  widgetOpacity={selected.widgetOpacity}
                   values={selected.values}
                   onChange={() => {}}
                   role={{ isOwner: true, isHost: selected.isHost, canSeeSecrets: selected.isHost }}

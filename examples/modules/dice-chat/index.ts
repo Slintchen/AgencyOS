@@ -8,6 +8,7 @@ import {
   bool,
   date,
   defineModule,
+  detectImage,
   en,
   int,
   nullable,
@@ -538,6 +539,189 @@ type WidgetKind =
   | "note";
 
 type SheetStyle = "paper" | "cards";
+export type BackgroundMode = "stretch" | "cover" | "tile";
+
+export const MAX_BACKGROUND_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB raw image size
+const MAX_BACKGROUND_DATA_URI_LEN = Math.ceil(MAX_BACKGROUND_IMAGE_BYTES / 3) * 4 + 64;
+const MAX_BACKGROUND_URL_LEN = 2048;
+const TEMPLATE_WRITE_BODY_LIMIT = 8 * 1024 * 1024; // 8 MB JSON cap for 5 MB base64 image + widgets
+const DATA_URI_IMAGE_RE =
+  /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/i;
+const PNG_IEND_BYTES = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44]);
+const JPEG_EOI_BYTES = Buffer.from([0xff, 0xd9]);
+
+function hasValidImageStructure(buf: Buffer, mime: string): boolean {
+  if (mime === "image/png") {
+    if (buf.length < 33) return false;
+    if (buf.readUInt32BE(8) !== 13 || buf.toString("ascii", 12, 16) !== "IHDR") return false;
+    const width = buf.readUInt32BE(16);
+    const height = buf.readUInt32BE(20);
+    if (width < 1 || width > 20_000 || height < 1 || height > 20_000) return false;
+    const iend = buf.lastIndexOf(PNG_IEND_BYTES);
+    if (iend < 25) return false;
+    // IEND chunk is 12 bytes (4 len + 4 "IEND" + 4 CRC); reject large appended polyglot payloads.
+    return buf.length - (iend + 12) <= 64;
+  }
+  if (mime === "image/jpeg") {
+    if (buf.length < 16) return false;
+    if (buf[3] < 0xc0 || buf[3] > 0xfe) return false;
+    const eoi = buf.lastIndexOf(JPEG_EOI_BYTES);
+    return eoi >= 4 && buf.length - (eoi + 2) <= 64;
+  }
+  if (mime === "image/webp") {
+    if (buf.length < 20) return false;
+    const chunk = buf.toString("ascii", 12, 16);
+    if (chunk !== "VP8 " && chunk !== "VP8L" && chunk !== "VP8X") return false;
+    const riffSize = buf.readUInt32LE(4);
+    const declaredTotal = riffSize + 8;
+    return riffSize >= 12 && declaredTotal <= buf.length + 1 && buf.length - declaredTotal <= 64;
+  }
+  if (mime === "image/gif") {
+    if (buf.length < 14) return false;
+    const width = buf.readUInt16LE(6);
+    const height = buf.readUInt16LE(8);
+    if (width < 1 || height < 1) return false;
+    let end = buf.length - 1;
+    let zeros = 0;
+    while (end > 12 && buf[end] === 0 && zeros < 16) {
+      end--;
+      zeros++;
+    }
+    return buf[end] === 0x3b;
+  }
+  return false;
+}
+
+/**
+ * Strictly validate an uploaded background image buffer on the backend:
+ * 1) Enforces 1..5 MB binary size limit.
+ * 2) Detects actual file type from binary magic bytes via SDK `detectImage` (ignoring filenames/extensions).
+ * 3) Verifies declared MIME matches detected magic bytes and rejects fake headers or appended polyglots.
+ */
+export function validateBackgroundImageBinary(buf: Buffer, declaredMime?: string): string {
+  if (buf.length === 0) {
+    throw new ApiError(400, "INVALID_TEMPLATE", "背景图文件内容为空。");
+  }
+  if (buf.length > MAX_BACKGROUND_IMAGE_BYTES) {
+    throw new ApiError(400, "INVALID_TEMPLATE", "背景图文件大小不能超过 5 MB。");
+  }
+  const detected = detectImage(buf);
+  if (!detected) {
+    throw new ApiError(
+      400,
+      "INVALID_TEMPLATE",
+      "背景图文件类型不受支持或文件头校验失败：仅允许真实 PNG / JPG / WebP / GIF 图片，禁止上传可执行文件或脚本。",
+    );
+  }
+  if (declaredMime) {
+    const normalizedDeclared =
+      declaredMime.toLowerCase() === "image/jpg" ? "image/jpeg" : declaredMime.toLowerCase();
+    if (normalizedDeclared !== detected) {
+      throw new ApiError(
+        400,
+        "INVALID_TEMPLATE",
+        "背景图声明类型与实际文件内容不符，请上传真实图片文件。",
+      );
+    }
+  }
+  if (!hasValidImageStructure(buf, detected)) {
+    throw new ApiError(
+      400,
+      "INVALID_TEMPLATE",
+      "背景图文件结构损坏或包含异常附加数据，请重新导出正规 PNG / JPG / WebP / GIF 图片后再上传。",
+    );
+  }
+  return detected;
+}
+
+function sanitizeBackgroundImage(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "string") {
+    throw new ApiError(400, "INVALID_TEMPLATE", "背景图格式无效。");
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    if (trimmed.length > MAX_BACKGROUND_URL_LEN || /[\s\u0000-\u001f]/.test(trimmed)) {
+      throw new ApiError(400, "INVALID_TEMPLATE", "背景图链接格式无效或过长。");
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      throw new ApiError(400, "INVALID_TEMPLATE", "背景图链接格式无效。");
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new ApiError(400, "INVALID_TEMPLATE", "背景图链接仅支持 http(s) 协议。");
+    }
+    return trimmed;
+  }
+
+  if (/^data:/i.test(trimmed)) {
+    if (trimmed.length > MAX_BACKGROUND_DATA_URI_LEN) {
+      throw new ApiError(400, "INVALID_TEMPLATE", "背景图文件大小不能超过 5 MB。");
+    }
+    const match = DATA_URI_IMAGE_RE.exec(trimmed);
+    if (!match) {
+      throw new ApiError(
+        400,
+        "INVALID_TEMPLATE",
+        "背景图仅支持上传真实 PNG / JPG / WebP / GIF 图片或 http(s) 图片链接，禁止上传可执行文件、SVG 或脚本。",
+      );
+    }
+    const [, declaredMime, b64] = match;
+    if (b64.length % 4 !== 0) {
+      throw new ApiError(400, "INVALID_TEMPLATE", "背景图编码损坏，请重新上传。");
+    }
+    const buf = Buffer.from(b64, "base64");
+    const canonicalMime = validateBackgroundImageBinary(buf, declaredMime);
+    return `data:${canonicalMime};base64,${b64}`;
+  }
+
+  throw new ApiError(
+    400,
+    "INVALID_TEMPLATE",
+    "背景图仅支持 http(s) 图片链接或上传的 PNG / JPG / WebP / GIF 图片。",
+  );
+}
+
+function sanitizeBackgroundMode(raw: unknown): BackgroundMode {
+  if (raw === "stretch" || raw === "tile" || raw === "cover") return raw;
+  return "cover";
+}
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+function sanitizeWidgetBgColor(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "string") {
+    throw new ApiError(400, "INVALID_TEMPLATE", "控件背景颜色格式无效，请使用 #RRGGBB。");
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!HEX_COLOR_RE.test(trimmed)) {
+    throw new ApiError(400, "INVALID_TEMPLATE", "控件背景颜色格式无效，请使用 #RRGGBB。");
+  }
+  return trimmed.toLowerCase();
+}
+
+function sanitizeWidgetOpacity(raw: unknown): number {
+  if (raw === undefined || raw === null || raw === "") return 100;
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0 || raw > 100) {
+    throw new ApiError(400, "INVALID_TEMPLATE", "控件透明度须为 0 至 100 的数值。");
+  }
+  return Math.round(raw);
+}
+
+function readStoredWidgetBgColor(raw: unknown): string | null {
+  return typeof raw === "string" && HEX_COLOR_RE.test(raw.trim()) ? raw.trim().toLowerCase() : null;
+}
+
+function readStoredWidgetOpacity(raw: unknown): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return 100;
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
 
 type CustomWidget = {
   id: string;
@@ -570,6 +754,10 @@ type TemplateDoc = {
   name: string;
   description: string;
   sheetStyle?: SheetStyle;
+  backgroundImage?: string | null;
+  backgroundMode?: BackgroundMode;
+  widgetBgColor?: string | null;
+  widgetOpacity?: number;
   widgets: CustomWidget[];
   builtin?: boolean;
   createdBy: string;
@@ -818,6 +1006,10 @@ type TableTemplateDoc = {
   name: string;
   description: string;
   sheetStyle?: SheetStyle;
+  backgroundImage?: string | null;
+  backgroundMode?: BackgroundMode;
+  widgetBgColor?: string | null;
+  widgetOpacity?: number;
   widgets: CustomWidget[];
   version?: number;
   updatedBy: string;
@@ -1278,6 +1470,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
               name: str,
               description: str,
               sheetStyle: en("paper", "cards"),
+              backgroundImage: nullable(str),
+              backgroundMode: en("stretch", "cover", "tile"),
+              widgetBgColor: nullable(str),
+              widgetOpacity: int,
               widgets: arr(ref("DiceChatWidget")),
               builtin: bool,
               createdBy: str,
@@ -1305,6 +1501,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
               name: str,
               description: str,
               sheetStyle: en("paper", "cards"),
+              backgroundImage: nullable(str),
+              backgroundMode: en("stretch", "cover", "tile"),
+              widgetBgColor: nullable(str),
+              widgetOpacity: int,
               widgets: arr(ref("DiceChatWidget")),
               version: int,
               updatedBy: str,
@@ -1374,6 +1574,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
               characterName: str,
               portraitUrl: nullable(str),
               sheetStyle: en("paper", "cards"),
+              backgroundImage: nullable(str),
+              backgroundMode: en("stretch", "cover", "tile"),
+              widgetBgColor: nullable(str),
+              widgetOpacity: int,
               values: obj({}),
               widgets: arr(ref("DiceChatWidget")),
               summaryStats: arr(ref("DiceChatStatHighlight")),
@@ -1508,6 +1712,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
                   name: str,
                   description: str,
                   sheetStyle: en("paper", "cards"),
+                  backgroundImage: nullable(str),
+                  backgroundMode: en("stretch", "cover", "tile"),
+                  widgetBgColor: nullable(str),
+                  widgetOpacity: int,
                   widgets: arr(ref("DiceChatWidgetInput")),
                 },
                 ["name"],
@@ -1525,6 +1733,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
                 name: str,
                 description: str,
                 sheetStyle: en("paper", "cards"),
+                backgroundImage: nullable(str),
+                backgroundMode: en("stretch", "cover", "tile"),
+                widgetBgColor: nullable(str),
+                widgetOpacity: int,
                 widgets: arr(ref("DiceChatWidgetInput")),
               }),
             ),
@@ -1554,6 +1766,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
                   name: str,
                   description: str,
                   sheetStyle: en("paper", "cards"),
+                  backgroundImage: nullable(str),
+                  backgroundMode: en("stretch", "cover", "tile"),
+                  widgetBgColor: nullable(str),
+                  widgetOpacity: int,
                   widgets: arr(ref("DiceChatWidgetInput")),
                   sourceTemplateId: nullable(str),
                 },
@@ -2029,6 +2245,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         name: t.name,
         description: t.description,
         sheetStyle: t.sheetStyle === "cards" ? "cards" : "paper",
+        backgroundImage: t.backgroundImage ?? null,
+        backgroundMode: sanitizeBackgroundMode(t.backgroundMode),
+        widgetBgColor: readStoredWidgetBgColor(t.widgetBgColor),
+        widgetOpacity: readStoredWidgetOpacity(t.widgetOpacity),
         widgets: (t.widgets ?? []).map(widgetView),
         builtin: Boolean(t.builtin),
         createdBy: t.createdBy,
@@ -2251,6 +2471,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
                 characterName: doc.characterName,
                 portraitUrl: extractPortraitUrl(visWidgets, visValues),
                 sheetStyle: tpl?.sheetStyle === "cards" ? "cards" : "paper",
+                backgroundImage: tpl?.backgroundImage ?? null,
+                backgroundMode: sanitizeBackgroundMode(tpl?.backgroundMode),
+                widgetBgColor: readStoredWidgetBgColor(tpl?.widgetBgColor),
+                widgetOpacity: readStoredWidgetOpacity(tpl?.widgetOpacity),
                 values: visValues,
                 widgets: visWidgets.map(widgetView),
                 summaryStats: extractSummaryStats(visWidgets, visValues),
@@ -2279,6 +2503,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
 
       app.post(
         "/api/v1/dice-chat/templates",
+        { bodyLimit: TEMPLATE_WRITE_BODY_LIMIT },
         wrap(async (req: any, reply: any) => {
           const body = (req.body ?? {}) as Record<string, unknown>;
           const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
@@ -2286,6 +2511,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           const description =
             typeof body.description === "string" ? body.description.trim().slice(0, 300) : "";
           const sheetStyle: SheetStyle = body.sheetStyle === "cards" ? "cards" : "paper";
+          const backgroundImage = sanitizeBackgroundImage(body.backgroundImage);
+          const backgroundMode = sanitizeBackgroundMode(body.backgroundMode);
+          const widgetBgColor = sanitizeWidgetBgColor(body.widgetBgColor);
+          const widgetOpacity = sanitizeWidgetOpacity(body.widgetOpacity);
           const widgets = sanitizeWidgets(body.widgets ?? []);
           const now = new Date();
           const doc: TemplateDoc = {
@@ -2293,6 +2522,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             name,
             description,
             sheetStyle,
+            backgroundImage,
+            backgroundMode,
+            widgetBgColor,
+            widgetOpacity,
             widgets,
             createdBy: req.user.id,
             createdByName: req.user.displayName,
@@ -2307,6 +2540,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
 
       app.patch(
         "/api/v1/dice-chat/templates/:id",
+        { bodyLimit: TEMPLATE_WRITE_BODY_LIMIT },
         wrap(async (req: any) => {
           const { id } = req.params as { id: string };
           if (BUILTIN_TEMPLATE_IDS.has(id)) {
@@ -2333,15 +2567,54 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             body.sheetStyle === "cards" || body.sheetStyle === "paper"
               ? body.sheetStyle
               : (existing.sheetStyle ?? "paper");
+          const backgroundImage =
+            body.backgroundImage !== undefined
+              ? sanitizeBackgroundImage(body.backgroundImage)
+              : (existing.backgroundImage ?? null);
+          const backgroundMode =
+            body.backgroundMode !== undefined
+              ? sanitizeBackgroundMode(body.backgroundMode)
+              : sanitizeBackgroundMode(existing.backgroundMode);
+          const widgetBgColor =
+            body.widgetBgColor !== undefined
+              ? sanitizeWidgetBgColor(body.widgetBgColor)
+              : readStoredWidgetBgColor(existing.widgetBgColor);
+          const widgetOpacity =
+            body.widgetOpacity !== undefined
+              ? sanitizeWidgetOpacity(body.widgetOpacity)
+              : readStoredWidgetOpacity(existing.widgetOpacity);
           const widgets =
             body.widgets !== undefined ? sanitizeWidgets(body.widgets) : existing.widgets;
           const updatedAt = new Date();
           await templatesCol.updateOne(
             { _id: id },
-            { $set: { name, description, sheetStyle, widgets, updatedAt } },
+            {
+              $set: {
+                name,
+                description,
+                sheetStyle,
+                backgroundImage,
+                backgroundMode,
+                widgetBgColor,
+                widgetOpacity,
+                widgets,
+                updatedAt,
+              },
+            },
           );
           return {
-            data: templateView({ ...existing, name, description, sheetStyle, widgets, updatedAt }),
+            data: templateView({
+              ...existing,
+              name,
+              description,
+              sheetStyle,
+              backgroundImage,
+              backgroundMode,
+              widgetBgColor,
+              widgetOpacity,
+              widgets,
+              updatedAt,
+            }),
           };
         }),
       );
@@ -2391,6 +2664,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
               name: doc.name,
               description: doc.description,
               sheetStyle: doc.sheetStyle === "cards" ? "cards" : "paper",
+              backgroundImage: doc.backgroundImage ?? null,
+              backgroundMode: sanitizeBackgroundMode(doc.backgroundMode),
+              widgetBgColor: readStoredWidgetBgColor(doc.widgetBgColor),
+              widgetOpacity: readStoredWidgetOpacity(doc.widgetOpacity),
               widgets: visibleWidgets.map(widgetView),
               // Pre-versioning templates have no counter. Their first $inc publishes revision 1.
               version: doc.version ?? 0,
@@ -2403,6 +2680,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
 
       app.put(
         "/api/v1/dice-chat/tables/:tableId/template",
+        { bodyLimit: TEMPLATE_WRITE_BODY_LIMIT },
         wrap(async (req: any) => {
           const { tableId } = req.params as { tableId: string };
           const seat = await tables.seats(tableId);
@@ -2420,6 +2698,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           const description =
             typeof body.description === "string" ? body.description.trim().slice(0, 300) : "";
           const sheetStyle: SheetStyle = body.sheetStyle === "cards" ? "cards" : "paper";
+          const backgroundImage = sanitizeBackgroundImage(body.backgroundImage);
+          const backgroundMode = sanitizeBackgroundMode(body.backgroundMode);
+          const widgetBgColor = sanitizeWidgetBgColor(body.widgetBgColor);
+          const widgetOpacity = sanitizeWidgetOpacity(body.widgetOpacity);
           const widgets = sanitizeWidgets(body.widgets ?? []);
           const sourceTemplateId =
             typeof body.sourceTemplateId === "string" && body.sourceTemplateId
@@ -2434,6 +2716,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
                 name,
                 description,
                 sheetStyle,
+                backgroundImage,
+                backgroundMode,
+                widgetBgColor,
+                widgetOpacity,
                 widgets,
                 updatedBy: req.user.id,
                 updatedAt: now,
@@ -2449,6 +2735,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
               name,
               description,
               sheetStyle,
+              backgroundImage,
+              backgroundMode,
+              widgetBgColor,
+              widgetOpacity,
               widgets: widgets.map(widgetView),
               version: updated?.version ?? 1,
               updatedBy: req.user.id,
