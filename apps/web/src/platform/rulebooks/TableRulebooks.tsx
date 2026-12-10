@@ -89,10 +89,13 @@ export default function TableRulebooks({
   tableId,
   isHost,
   ended,
+  kept,
 }: {
   tableId: string;
   isHost: boolean;
   ended: boolean;
+  /** The server keeps the rulebooks after the table ends (otherwise it removes them). */
+  kept: boolean;
 }) {
   const [books, setBooks] = useState<Rulebook[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -202,7 +205,10 @@ export default function TableRulebooks({
     setActionError("");
     try {
       const text =
-        reading?.state === "ready" && reading.kind === "markdown" && reading.bookId === book.id
+        reading?.state === "ready" &&
+        reading.kind === "markdown" &&
+        reading.bookId === book.id &&
+        reading.sha256 === book.sha256
           ? reading.text
           : await (await readRulebook(book)).data.text();
       setDialog({ kind: "edit", book, text });
@@ -217,6 +223,8 @@ export default function TableRulebooks({
   };
 
   const full = books.length >= RULEBOOK_LIMITS.perTable;
+  const used = books.reduce((sum, b) => sum + b.size, 0);
+  const room = RULEBOOK_LIMITS.tableBytes - used;
 
   return (
     <div className="rb-panel">
@@ -229,6 +237,19 @@ export default function TableRulebooks({
             {books.length}/{RULEBOOK_LIMITS.perTable}
           </span>
         </div>
+        {canManage && (
+          <div
+            className={`rb-usage ${room <= 0 ? "is-full" : ""}`}
+            title="这张桌的规则书合计最多 100 MB"
+          >
+            <span
+              style={{ width: `${Math.min(100, (used / RULEBOOK_LIMITS.tableBytes) * 100)}%` }}
+            />
+            <small>
+              已用 {formatBytes(used)} / {formatBytes(RULEBOOK_LIMITS.tableBytes)}
+            </small>
+          </div>
+        )}
         {canManage && (
           <div className="rb-list-actions">
             <button
@@ -263,7 +284,11 @@ export default function TableRulebooks({
           <div className="rb-list-empty">
             {canManage
               ? "还没有规则书。上传一份 PDF，或直接写一篇 Markdown。"
-              : "主持人还没有放规则书。"}
+              : ended
+                ? kept
+                  ? "这张桌没有留下规则书。"
+                  : "这张桌已经结束，服务器已删除它的规则书。"
+                : "主持人还没有放规则书。"}
           </div>
         )}
         <ul className="rb-items">
@@ -327,7 +352,11 @@ export default function TableRulebooks({
         </ul>
         <p className="rb-cache-note">
           读过的规则书会存在这台设备上，版本不变就不再重新下载。
-          {ended ? " 这张桌已经结束，规则书只读。" : ""}
+          {ended
+            ? " 这张桌已经结束，规则书只读。"
+            : kept
+              ? ""
+              : " 桌结束时，服务器会删除这张桌的规则书。"}
         </p>
       </aside>
 
@@ -364,6 +393,7 @@ export default function TableRulebooks({
         <PdfUploadDialog
           tableId={tableId}
           replacing={dialog.kind === "replace" ? dialog.book : null}
+          room={room + (dialog.kind === "replace" ? dialog.book.size : 0)}
           onClose={() => setDialog(null)}
           onDone={done}
         />
@@ -372,6 +402,7 @@ export default function TableRulebooks({
         <MarkdownEditorDialog
           tableId={tableId}
           book={dialog.kind === "edit" ? dialog.book : null}
+          room={room + (dialog.kind === "edit" ? dialog.book.size : 0)}
           initialText={dialog.kind === "edit" ? dialog.text : ""}
           onClose={() => setDialog(null)}
           onDone={done}
@@ -443,11 +474,14 @@ function Modal({
 function PdfUploadDialog({
   tableId,
   replacing,
+  room,
   onClose,
   onDone,
 }: {
   tableId: string;
   replacing: Rulebook | null;
+  /** Bytes the table has left for this file. */
+  room: number;
   onClose: () => void;
   onDone: (book?: Rulebook) => void;
 }) {
@@ -463,6 +497,10 @@ function PdfUploadDialog({
     if (!picked) return;
     if (picked.size > RULEBOOK_LIMITS.pdfBytes)
       return setError(`文件有 ${formatBytes(picked.size)}，PDF 规则书最大 50 MB。`);
+    if (picked.size > room)
+      return setError(
+        `文件有 ${formatBytes(picked.size)}，这张桌只剩 ${formatBytes(Math.max(0, room))}（每桌合计最多 100 MB）。先删掉一些规则书再传。`,
+      );
     const head = new Uint8Array(await picked.slice(0, 1024).arrayBuffer());
     if (!looksLikePdf(head)) return setError("这不是 PDF 文件。");
     setFile(picked);
@@ -563,7 +601,11 @@ function PdfUploadDialog({
         <div className="rb-upload-preview" aria-label="上传效果预览">
           {file ? (
             <Suspense fallback={<div className="rb-reader-empty">正在载入预览…</div>}>
-              <PdfViewer data={file} fileName={file.name} />
+              <PdfViewer
+                key={`${file.name}:${file.size}:${file.lastModified}`}
+                data={file}
+                fileName={file.name}
+              />
             </Suspense>
           ) : (
             <div className="rb-reader-empty">选好文件后在这里预览。</div>
@@ -577,12 +619,15 @@ function PdfUploadDialog({
 function MarkdownEditorDialog({
   tableId,
   book,
+  room,
   initialText,
   onClose,
   onDone,
 }: {
   tableId: string;
   book: Rulebook | null;
+  /** Bytes the table has left for this document. */
+  room: number;
   initialText: string;
   onClose: () => void;
   onDone: (book?: Rulebook) => void;
@@ -594,7 +639,11 @@ function MarkdownEditorDialog({
   const [error, setError] = useState("");
   const bytes = markdownBytes(text);
   const tooLarge = bytes > RULEBOOK_LIMITS.markdownBytes;
-  const dirty = text !== initialText || title !== (book?.title ?? "");
+  const noRoom = !tooLarge && bytes > room;
+  // Compared as they are saved: the title trimmed, line ends normalised.
+  const titleChanged = title.trim() !== (book?.title ?? "");
+  const textChanged = normalizeMarkdown(text) !== normalizeMarkdown(initialText);
+  const dirty = titleChanged || textChanged;
 
   const close = () => {
     if (dirty && !window.confirm("放弃没有保存的修改？")) return;
@@ -606,10 +655,8 @@ function MarkdownEditorDialog({
     try {
       const saved = book
         ? await patchRulebook(tableId, book.id, {
-            ...(title.trim() !== book.title ? { title: title.trim() } : {}),
-            ...(normalizeMarkdown(text) !== normalizeMarkdown(initialText)
-              ? { markdown: text }
-              : {}),
+            ...(titleChanged ? { title: title.trim() } : {}),
+            ...(textChanged ? { markdown: text } : {}),
             version: book.version,
           })
         : await createMarkdownRulebook(tableId, title.trim(), text);
@@ -685,8 +732,10 @@ function MarkdownEditorDialog({
           </div>
         </div>
         <div className="rb-editor-foot">
-          <span className={tooLarge ? "rb-over" : "rb-hint"}>
-            {formatBytes(bytes)} / 200 KB · 支持标题、列表、表格、粗斜体和链接；HTML 会按原文显示
+          <span className={tooLarge || noRoom ? "rb-over" : "rb-hint"}>
+            {noRoom
+              ? `这张桌只剩 ${formatBytes(Math.max(0, room))}（每桌合计最多 100 MB）`
+              : `${formatBytes(bytes)} / 200 KB · 支持标题、列表、表格、粗斜体和链接；HTML 会按原文显示`}
           </span>
           {error && <div className="p-alert error">{error}</div>}
           <div className="p-actions">
@@ -696,7 +745,7 @@ function MarkdownEditorDialog({
             <button
               type="button"
               className="p-btn primary"
-              disabled={saving || tooLarge || !title.trim() || unchanged}
+              disabled={saving || tooLarge || noRoom || !title.trim() || unchanged}
               onClick={() => void save()}
             >
               {saving ? "正在保存…" : "保存"}

@@ -52,6 +52,7 @@ npm run db:status
 | `AGENCY_MODULES` | 空。内置模块之外要安装的规则模块：逗号分隔的入口文件（相对仓库根目录）或包名，例如 `./examples/modules/dice-chat/index.ts`。无法加载或与本服务器不兼容的模块不会加载，`GET /api/v1/modules` 标出原因。模块在服务端进程内运行、权限与平台相同：只安装你信任的模块 |
 | `AGENCY_THEMES` | 空。内置主题之外要安装的平台主题：逗号分隔的主题文件夹（相对仓库根目录），例如 `./examples/themes/coc7-clue-board`。读不了的主题不会加载，原因写在服务端日志里。见[平台主题](themes.zh-CN.md) |
 | `AGENCY_DEFAULT_THEME` | `standard`。用户选择之前显示的主题 |
+| `AGENCY_KEEP_RULEBOOKS_AFTER_END` | 默认关闭：通用桌结束时服务端删除它的规则书和文件。设为 `true` 则保留（结束后仍可阅读，主持人仍能删除） |
 | `API_TARGET` | 可选Vite代理目标，否则由 `PORT` 推导 |
 | `TEST_MONGODB_URI` | 可选的独立测试数据库实例 |
 | `COC7_NETEASE_API_URL` | 可选可信音乐服务基址，不允许由玩家提交任意地址 |

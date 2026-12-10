@@ -87,7 +87,11 @@ const text = (value: unknown) => (typeof value === "string" ? value : null);
  */
 export function moduleList(
   registry: ModuleRegistry,
-  options: { ready(module: AnyModule): boolean; openHosting: boolean },
+  options: {
+    ready(module: AnyModule): boolean;
+    openHosting: boolean;
+    keepRulebooksAfterEnd?: boolean;
+  },
 ) {
   const running = registry.modules.map((m) => {
     const ready = options.ready(m);
@@ -111,6 +115,7 @@ export function moduleList(
         kind: m.tables.generic ? (m.tables.generic.kind ?? "table") : null,
         chat: chatOf(m),
         rulebooks: rulebooksOf(m),
+        rulebooksKept: rulebooksOf(m) && !!options.keepRulebooksAfterEnd,
         spectators: spectatorsOf(m),
         openHosting: {
           supported: m.tables.openHosting || !!m.tables.peerHosting,
@@ -144,6 +149,7 @@ export function moduleList(
         kind: null,
         chat: false,
         rulebooks: false,
+        rulebooksKept: false,
         spectators: false,
         openHosting: { supported: false, enabled: false },
       },

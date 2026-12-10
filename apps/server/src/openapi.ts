@@ -946,9 +946,9 @@ const entries: RouteContract[] = [
     path: "/tables/{id}/rulebooks",
     method: "get",
     summary:
-      "通用桌的规则书（PDF 和 Markdown），先加的在前；主持人、玩家和旁观的平台 GM 可读，桌结束后也可读",
+      "通用桌的规则书（PDF 和 Markdown），先加的在前；主持人、玩家和旁观的平台 GM 可读；桌结束时服务器默认删除它们",
     description:
-      "不含内容：每本给出 sha256（内容的 SHA-256）和 contentUrl（这一版内容的地址，带 ?v=sha256，响应不会再变）。客户端按 sha256 把内容存在本地，列表里的 sha256 不变就不用再下载；变了（主持人换了文件或改了文档）就按新的 contentUrl 取，旧的本地副本可以删掉。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；不使用平台通用桌的模块的桌 404 TABLE_RULEBOOKS_UNSUPPORTED。规则书增删改时桌频道收到 table:rulebooks，之后重新取列表。需要能力 tables.rulebooks-v1。",
+      "不含内容：每本给出 sha256（内容的 SHA-256）和 contentUrl（这一版内容的地址，带 ?v=sha256，响应不会再变）。客户端按 sha256 把内容存在本地，列表里的 sha256 不变就不用再下载；变了（主持人换了文件或改了文档）就按新的 contentUrl 取，旧的本地副本可以删掉。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；不使用平台通用桌的模块的桌 404 TABLE_RULEBOOKS_UNSUPPORTED。每张桌的规则书合计最多 100 MB（size 之和）。桌结束时服务器删除这张桌的规则书和文件（列表变空，桌频道收到 table:rulebooks）；部署设置保留时（GET /modules 的 tables.rulebooksKept 为 true）桌结束后仍可读。规则书增删改时桌频道收到 table:rulebooks，之后重新取列表。需要能力 tables.rulebooks-v1。",
     response: arr(ref("Rulebook")),
   },
   {
@@ -956,7 +956,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "主持人上传一本 PDF 规则书（桌结束前）；multipart file，50 MB 上限，按文件头识别 PDF",
     description:
-      "title 可选，1–80 字，缺省时用文件名（去掉 .pdf）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED），桌已结束 409 TABLE_STATUS，每张桌最多 10 本（409 RULEBOOK_LIMIT，同时上传也不会超出）。不是 PDF 415 RULEBOOK_TYPE，超过 50 MB 413 RULEBOOK_TOO_LARGE，没有文件 400 RULEBOOK_FILE。没有操作编号：不要自动重试，先重新取列表。需要能力 tables.rulebooks-v1。",
+      "title 可选，1–80 字，缺省时用文件名（去掉 .pdf）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED），桌已结束 409 TABLE_STATUS，每张桌最多 10 本（409 RULEBOOK_LIMIT，同时上传也不会超出），合计最多 100 MB（409 RULEBOOK_STORAGE_FULL：桌上已满，或这份文件放不下，读到超出处即答）。不是 PDF 415 RULEBOOK_TYPE，超过 50 MB 413 RULEBOOK_TOO_LARGE，没有文件 400 RULEBOOK_FILE。没有操作编号：不要自动重试，先重新取列表。需要能力 tables.rulebooks-v1。",
     parameters: [
       {
         name: "title",
@@ -974,7 +974,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "主持人写一篇 Markdown 规则书（桌结束前）；正文最大 200 KB（UTF-8）",
     description:
-      "请求体 {title, markdown}：title 1–80 字；markdown 按 UTF-8 不超过 200 KB（413 RULEBOOK_MARKDOWN_TOO_LARGE），换行统一为 \\n 后计算 sha256。客户端渲染时不得执行其中的 HTML：官方 Web 客户端按 CommonMark + GFM 显示，原始 HTML 当作文字，链接只放行 http、https、mailto，图片只放行 https。权限和数量上限同上传 PDF。需要能力 tables.rulebooks-v1。",
+      "请求体 {title, markdown}：title 1–80 字；markdown 按 UTF-8 不超过 200 KB（413 RULEBOOK_MARKDOWN_TOO_LARGE），换行统一为 \\n 后计算 sha256。客户端渲染时不得执行其中的 HTML：官方 Web 客户端按 CommonMark + GFM 显示，原始 HTML 当作文字，链接只放行 http、https、mailto，图片只放行 https。权限、数量和总量上限同上传 PDF。需要能力 tables.rulebooks-v1。",
     response: ref("Rulebook"),
     status: ["201"],
   },
@@ -983,7 +983,7 @@ const entries: RouteContract[] = [
     method: "patch",
     summary: "主持人改规则书的标题，或改 Markdown 规则书的正文（桌结束前）",
     description:
-      "请求体 {title?, markdown?, version?}，title 和 markdown 至少一个。markdown 只用于 Markdown 规则书（PDF 400 RULEBOOK_KIND，换文件用 PUT …/file）。version 可选：与当前版本不同 409 RULEBOOK_VERSION。改了正文 sha256 随之改变。需要能力 tables.rulebooks-v1。",
+      "请求体 {title?, markdown?, version?}，title 和 markdown 至少一个。markdown 只用于 Markdown 规则书（PDF 400 RULEBOOK_KIND，换文件用 PUT …/file）。version 可选：与当前版本不同 409 RULEBOOK_VERSION。改了正文 sha256 随之改变；新正文使这张桌超过 100 MB 时 409 RULEBOOK_STORAGE_FULL。需要能力 tables.rulebooks-v1。",
     response: ref("Rulebook"),
   },
   {
@@ -1000,7 +1000,7 @@ const entries: RouteContract[] = [
     summary:
       "主持人换掉 PDF 规则书的文件（桌结束前）；multipart file，50 MB 上限；sha256 和 contentUrl 随之改变",
     description:
-      "只用于 PDF 规则书（Markdown 400 RULEBOOK_KIND）。权限、文件检查同上传。旧文件删除，旧的 contentUrl 之后答 409 RULEBOOK_STALE。需要能力 tables.rulebooks-v1。",
+      "只用于 PDF 规则书（Markdown 400 RULEBOOK_KIND）。权限、文件检查和总量上限同上传（新文件代替旧文件计入总量）。上传期间桌已结束或不再是主持人时不换（409 TABLE_STATUS / 403 TABLE_HOST_REQUIRED）。旧文件删除，旧的 contentUrl 之后答 409 RULEBOOK_STALE。需要能力 tables.rulebooks-v1。",
     response: ref("Rulebook"),
     upload: 50 * 1024 * 1024,
   },

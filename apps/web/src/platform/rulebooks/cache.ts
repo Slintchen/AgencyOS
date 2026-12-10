@@ -7,11 +7,18 @@ import { evictionOrder, staleEntries, type CachedEntry } from "./helpers";
 // dropped. Without IndexedDB (some private windows) every read downloads.
 
 const DB_NAME = "agencyos-rulebooks";
-const STORE = "content";
+/**
+ * Two stores: `books` holds what is known of each copy (small, read and rewritten freely), `files`
+ * the content (up to 50 MB each), read only to show a book and written only when one arrives.
+ */
+const BOOKS = "books";
+const FILES = "files";
+const VERSION = 2;
 /** The most this cache keeps across all tables; least recently read books go first. */
 const MAX_BYTES = 400 * 1024 * 1024;
 
-type Entry = CachedEntry & { tableId: string; kind: Rulebook["kind"]; data: Blob };
+type Meta = CachedEntry & { tableId: string; kind: Rulebook["kind"] };
+type Content = { bookId: string; data: Blob };
 
 let opening: Promise<IDBDatabase | null> | null = null;
 
@@ -20,10 +27,13 @@ function openDb(): Promise<IDBDatabase | null> {
   const next: Promise<IDBDatabase | null> = new Promise<IDBDatabase | null>((resolve) => {
     try {
       if (typeof indexedDB === "undefined") return resolve(null);
-      const request = indexedDB.open(DB_NAME, 1);
+      const request = indexedDB.open(DB_NAME, VERSION);
       request.onupgradeneeded = () => {
-        const store = request.result.createObjectStore(STORE, { keyPath: "bookId" });
-        store.createIndex("tableId", "tableId");
+        const db = request.result;
+        // Version 1 kept content and what is known of it in one store: start afresh.
+        for (const name of [...db.objectStoreNames]) db.deleteObjectStore(name);
+        db.createObjectStore(BOOKS, { keyPath: "bookId" }).createIndex("tableId", "tableId");
+        db.createObjectStore(FILES, { keyPath: "bookId" });
       };
       request.onsuccess = () => {
         const db = request.result;
@@ -52,19 +62,37 @@ function openDb(): Promise<IDBDatabase | null> {
   return next;
 }
 
+/** Runs `work` in one transaction over `stores`; resolves with its result once committed. */
 function run<T>(
   db: IDBDatabase,
+  stores: string[],
   mode: IDBTransactionMode,
-  work: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
+  work: (tx: IDBTransaction) => IDBRequest<T> | void,
+): Promise<T | undefined> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
-    const request = work(tx.objectStore(STORE));
-    tx.oncomplete = () => resolve(request.result);
+    const tx = db.transaction(stores, mode);
+    const request = work(tx);
+    tx.oncomplete = () => resolve(request ? request.result : undefined);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
 }
+
+const metasOf = (db: IDBDatabase, tableId: string) =>
+  run<Meta[]>(db, [BOOKS], "readonly", (tx) =>
+    tx.objectStore(BOOKS).index("tableId").getAll(IDBKeyRange.only(tableId)),
+  ).then((all) => all ?? []);
+
+/** Drops copies, what is known of them and their content together. */
+const drop = (db: IDBDatabase, bookIds: string[]) =>
+  bookIds.length
+    ? run(db, [BOOKS, FILES], "readwrite", (tx) => {
+        for (const id of bookIds) {
+          tx.objectStore(BOOKS).delete(id);
+          tx.objectStore(FILES).delete(id);
+        }
+      })
+    : Promise.resolve(undefined);
 
 async function hexSha256(blob: Blob) {
   if (typeof crypto === "undefined" || !crypto.subtle) return null;
@@ -77,10 +105,8 @@ export async function cachedBookIds(tableId: string, books: readonly Rulebook[])
   const db = await openDb();
   if (!db) return new Set<string>();
   try {
-    const entries = await run<Entry[]>(db, "readonly", (s) =>
-      s.index("tableId").getAll(IDBKeyRange.only(tableId)),
-    );
     const current = new Map(books.map((b) => [b.id, b.sha256]));
+    const entries = await metasOf(db, tableId);
     return new Set(entries.filter((e) => current.get(e.bookId) === e.sha256).map((e) => e.bookId));
   } catch {
     return new Set<string>();
@@ -92,20 +118,17 @@ export async function pruneTable(tableId: string, books: readonly Rulebook[]) {
   const db = await openDb();
   if (!db) return;
   try {
-    const entries = await run<Entry[]>(db, "readonly", (s) =>
-      s.index("tableId").getAll(IDBKeyRange.only(tableId)),
-    );
-    for (const bookId of staleEntries(entries, books))
-      await run(db, "readwrite", (s) => s.delete(bookId));
+    await drop(db, staleEntries(await metasOf(db, tableId), books));
   } catch {
     // A cache that cannot be tidied is still correct: reads check the hash.
   }
 }
 
 async function evict(db: IDBDatabase) {
-  const entries = await run<Entry[]>(db, "readonly", (s) => s.getAll());
-  for (const bookId of evictionOrder(entries, MAX_BYTES))
-    await run(db, "readwrite", (s) => s.delete(bookId));
+  const entries = await run<Meta[]>(db, [BOOKS], "readonly", (tx) =>
+    tx.objectStore(BOOKS).getAll(),
+  );
+  await drop(db, evictionOrder(entries ?? [], MAX_BYTES));
 }
 
 /**
@@ -116,10 +139,20 @@ export async function readRulebook(book: Rulebook): Promise<{ data: Blob; cached
   const db = await openDb();
   if (db) {
     try {
-      const hit = await run<Entry | undefined>(db, "readonly", (s) => s.get(book.id));
+      const hit = await run<Meta | undefined>(db, [BOOKS], "readonly", (tx) =>
+        tx.objectStore(BOOKS).get(book.id),
+      );
       if (hit && hit.sha256 === book.sha256) {
-        void run(db, "readwrite", (s) => s.put({ ...hit, usedAt: Date.now() })).catch(() => {});
-        return { data: hit.data, cached: true };
+        const file = await run<Content | undefined>(db, [FILES], "readonly", (tx) =>
+          tx.objectStore(FILES).get(book.id),
+        );
+        if (file) {
+          // Only the small record is written again, never the content.
+          void run(db, [BOOKS], "readwrite", (tx) => {
+            tx.objectStore(BOOKS).put({ ...hit, usedAt: Date.now() });
+          }).catch(() => {});
+          return { data: file.data, cached: true };
+        }
       }
     } catch {
       // Read from the server instead.
@@ -129,16 +162,18 @@ export async function readRulebook(book: Rulebook): Promise<{ data: Blob; cached
   const actual = await hexSha256(data).catch(() => null);
   if (actual && actual !== book.sha256) throw new Error("下载的规则书与列表不一致，请刷新后重试。");
   if (db) {
-    const entry: Entry = {
+    const meta: Meta = {
       bookId: book.id,
       tableId: book.tableId,
       sha256: book.sha256,
       kind: book.kind,
       size: data.size,
       usedAt: Date.now(),
-      data,
     };
-    void run(db, "readwrite", (s) => s.put(entry))
+    void run(db, [BOOKS, FILES], "readwrite", (tx) => {
+      tx.objectStore(BOOKS).put(meta);
+      tx.objectStore(FILES).put({ bookId: book.id, data } satisfies Content);
+    })
       .then(() => evict(db))
       .catch(() => {});
   }

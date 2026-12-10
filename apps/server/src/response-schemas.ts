@@ -1429,6 +1429,11 @@ const rulesModuleFields = {
       description:
         "Its tables have the platform's rulebooks (GET /tables/{id}/rulebooks): the modules on the generic flow. Requires capability tables.rulebooks-v1; absent on older servers.",
     },
+    rulebooksKept: {
+      ...bool,
+      description:
+        "Its tables keep their rulebooks on the server after they end (a deployment setting); otherwise the server removes them at the end. Requires capability tables.rulebooks-v1; absent on older servers.",
+    },
     spectators: {
       ...bool,
       description: "Platform GMs who neither host nor play may join its tables' push channels.",

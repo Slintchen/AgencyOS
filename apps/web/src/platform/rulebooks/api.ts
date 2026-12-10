@@ -25,6 +25,8 @@ export const RULEBOOK_LIMITS = {
   pdfBytes: 50 * 1024 * 1024,
   markdownBytes: 200 * 1024,
   perTable: 10,
+  /** The most bytes of rulebooks one table holds together. */
+  tableBytes: 100 * 1024 * 1024,
   title: 80,
 } as const;
 
