@@ -79,6 +79,7 @@ export type SavedSheetTemplate = {
   description: string;
   sheetStyle?: SheetStyle;
   widgets: CustomWidget[];
+  builtin?: boolean;
   createdBy: string;
   createdByName: string;
   createdAt: string;

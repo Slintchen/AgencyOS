@@ -772,7 +772,7 @@ export function SheetTemplateBuilder({
                   <option value="">从样板库载入…</option>
                   {libraryTemplates.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name}（{t.widgets.length} 块）
+                      {t.builtin ? `[内置] ${t.name}` : t.name}（{t.widgets.length} 块）
                     </option>
                   ))}
                 </select>

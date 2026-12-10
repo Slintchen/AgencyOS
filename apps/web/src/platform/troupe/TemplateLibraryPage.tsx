@@ -82,7 +82,14 @@ export function TemplateLibraryPage() {
     setStatusMsg(null);
   }
 
+  const editingTemplate = editingId ? (templates.find((t) => t.id === editingId) ?? null) : null;
+  const isEditingBuiltin = Boolean(editingTemplate?.builtin);
+
   async function handleSave(next: SheetTemplateDraft) {
+    if (isEditingBuiltin) {
+      await handleSaveAsNew(next);
+      return;
+    }
     const gen = sessionGeneration();
     const reqEpoch = editEpochRef.current;
     const targetId = editingId;
@@ -255,24 +262,44 @@ export function TemplateLibraryPage() {
                       gap: 6,
                     }}
                   >
-                    <b style={{ fontSize: 14 }}>{tpl.name}</b>
-                    <button
-                      type="button"
-                      className="px-mini-btn danger"
-                      aria-label={`删除 ${tpl.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleDelete(tpl);
-                      }}
-                    >
-                      <Trash2 size={12} />
-                    </button>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                      <b style={{ fontSize: 14 }}>{tpl.name}</b>
+                      {tpl.builtin && (
+                        <span
+                          style={{
+                            fontSize: 11,
+                            padding: "1px 6px",
+                            border: "1px solid var(--p-accent)",
+                            color: "var(--p-accent)",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          内置示例
+                        </span>
+                      )}
+                    </div>
+                    {!tpl.builtin && (
+                      <button
+                        type="button"
+                        className="px-mini-btn danger"
+                        aria-label={`删除 ${tpl.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDelete(tpl);
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
                   </div>
                   {tpl.description && (
                     <small style={{ color: "var(--p-muted)" }}>{tpl.description}</small>
                   )}
                   <small style={{ color: "var(--p-subtle)" }}>
-                    {tpl.widgets.length} 个组件 · 更新于 {dateTime(tpl.updatedAt)}
+                    {tpl.widgets.length} 个组件 ·{" "}
+                    {tpl.builtin
+                      ? "系统内置 · 只读（载入后可另存）"
+                      : `更新于 ${dateTime(tpl.updatedAt)}`}
                   </small>
                 </div>
               );
@@ -283,10 +310,12 @@ export function TemplateLibraryPage() {
 
       <SheetTemplateBuilder
         initial={draft}
-        primaryActionLabel={editingId ? "保存修改" : "保存到样板库"}
+        primaryActionLabel={
+          isEditingBuiltin ? "另存为我的样板" : editingId ? "保存修改" : "保存到样板库"
+        }
         onSave={handleSave}
-        secondaryActionLabel={editingId ? "另存为新样板" : undefined}
-        onSecondarySave={editingId ? handleSaveAsNew : undefined}
+        secondaryActionLabel={editingId && !isEditingBuiltin ? "另存为新样板" : undefined}
+        onSecondarySave={editingId && !isEditingBuiltin ? handleSaveAsNew : undefined}
         saving={saving}
         statusMsg={statusMsg}
       />

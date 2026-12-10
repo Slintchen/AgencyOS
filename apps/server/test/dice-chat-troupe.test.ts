@@ -4,7 +4,10 @@ import { randomUUID } from "node:crypto";
 import { io, type Socket } from "socket.io-client";
 import { buildApp } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
-import diceChat, { CUSTOM_TROUPE_CAPABILITY } from "../../../examples/modules/dice-chat/index.js";
+import diceChat, {
+  BUILTIN_EXAMPLE_TEMPLATE_ID,
+  CUSTOM_TROUPE_CAPABILITY,
+} from "../../../examples/modules/dice-chat/index.js";
 
 const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
 const password = "troupe-test-password";
@@ -1936,11 +1939,14 @@ test("peer GM/player equality, max-1 portrait widget limit, owned sheets bookshe
     201,
   );
   assert.equal(aliceTpl.createdBy, alice.user.id);
+  assert.equal(aliceTpl.builtin, false);
   const aliceTpls = data(await req("GET", "/dice-chat/templates", alice.token));
-  assert.equal(aliceTpls.length, 1);
-  // Peer isolation: GM does NOT see or edit Alice's private library template
+  assert.equal(aliceTpls.filter((tpl: any) => !tpl.builtin).length, 1);
+  assert.ok(aliceTpls.some((tpl: any) => tpl.id === BUILTIN_EXAMPLE_TEMPLATE_ID && tpl.builtin));
+  // Peer isolation: GM does NOT see or edit Alice's private library template (only built-in examples)
   const gmTpls = data(await req("GET", "/dice-chat/templates", gm.token));
-  assert.equal(gmTpls.length, 0);
+  assert.equal(gmTpls.filter((tpl: any) => !tpl.builtin).length, 0);
+  assert.ok(gmTpls.some((tpl: any) => tpl.id === BUILTIN_EXAMPLE_TEMPLATE_ID && tpl.builtin));
   const gmPatchAliceTpl = await req("PATCH", `/dice-chat/templates/${aliceTpl.id}`, gm.token, {
     name: "篡改",
   });
@@ -2300,4 +2306,117 @@ test("overview and bookshelf leave out what a deleted table left behind; dice st
   const afterEnd = data(await req("GET", "/dice-chat/overview", alice.token));
   assert.deepEqual(afterEnd.joinedTables, { total: 1, active: 0, recruiting: 0, ended: 1 });
   assert.deepEqual(afterEnd.activeTables, []);
+});
+
+test("内置角色卡示例：所有用户默认可见且只读，中文 key 支持 /st 与 /ra 结算", async (t) => {
+  const { req, data, account } = await serve(t);
+  const gm = await account("builtin-gm", "gm");
+  const player = await account("builtin-player", "player");
+
+  for (const who of [gm, player]) {
+    const list = data(await req("GET", "/dice-chat/templates", who.token));
+    const example = list.find((tpl: any) => tpl.id === BUILTIN_EXAMPLE_TEMPLATE_ID);
+    assert.ok(example, "内置示例样板应默认出现在样板库");
+    assert.equal(example.name, "角色卡示例");
+    assert.equal(example.builtin, true);
+    assert.equal(example.sheetStyle, "paper");
+    assert.equal(example.widgets.length, 13);
+    assert.deepEqual(
+      example.widgets.map((w: any) => w.key),
+      [
+        "基础信息标题",
+        "分割线",
+        "名称",
+        "角色立绘",
+        "职业",
+        "力量",
+        "智力",
+        "防御",
+        "速度",
+        "生命值",
+        "魔力值",
+        "角色背景",
+        "随身物品",
+      ],
+    );
+
+    // Built-in template is strictly read-only for both players and platform GMs
+    const patchRes = await req(
+      "PATCH",
+      `/dice-chat/templates/${BUILTIN_EXAMPLE_TEMPLATE_ID}`,
+      who.token,
+      {
+        name: "篡改示例",
+      },
+    );
+    assert.equal(patchRes.statusCode, 403);
+    assert.equal(patchRes.json().error.code, "FORBIDDEN");
+
+    const deleteRes = await req(
+      "DELETE",
+      `/dice-chat/templates/${BUILTIN_EXAMPLE_TEMPLATE_ID}`,
+      who.token,
+    );
+    assert.equal(deleteRes.statusCode, 403);
+    assert.equal(deleteRes.json().error.code, "FORBIDDEN");
+
+    // Overview counts only user-created templates, not built-in read-only examples
+    const overview = data(await req("GET", "/dice-chat/overview", who.token));
+    assert.equal(overview.createdTemplates.total, 0);
+  }
+
+  // Publish built-in example to a table and verify Chinese-key /st and /ra commands work seamlessly
+  const example = data(await req("GET", "/dice-chat/templates", player.token)).find(
+    (tpl: any) => tpl.id === BUILTIN_EXAMPLE_TEMPLATE_ID,
+  );
+  const table = data(
+    await req("POST", "/tables", player.token, { module: "dice-chat", title: "示例卡实战桌" }),
+    201,
+  );
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/template`, player.token, {
+      name: example.name,
+      description: example.description,
+      sheetStyle: example.sheetStyle,
+      sourceTemplateId: example.id,
+      widgets: example.widgets,
+    }),
+  );
+  data(await req("POST", `/tables/${table.id}/start`, player.token, {}));
+  data(
+    await req(
+      "PUT",
+      `/dice-chat/tables/${table.id}/custom-sheets/${player.user.id}`,
+      player.token,
+      {
+        characterName: "见习冒险者",
+        values: { 名称: "阿明", 职业: "剑士", 力量: 50, 生命值: { current: 10, max: 10 } },
+      },
+    ),
+  );
+
+  const stRes = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, player.token, {
+      command: "/st 力量+5 生命值-3",
+    }),
+  );
+  assert.equal(stRes.sheetUpdated, true);
+  const updatedSheet = data(
+    await req("GET", `/dice-chat/tables/${table.id}/custom-sheets`, player.token),
+  ).find((s: any) => s.ownerId === player.user.id);
+  assert.equal(updatedSheet.values["力量"], 55);
+  assert.deepEqual(updatedSheet.values["生命值"], { current: 7, max: 10 });
+
+  const raRes = data(
+    await req("POST", `/dice-chat/tables/${table.id}/command`, player.token, {
+      command: "/ra 力量",
+    }),
+  );
+  assert.equal(raRes.rolls.length, 1);
+  assert.match(String(raRes.rolls[0].purpose), /力量/);
+  const msgsPayload = data(await req("GET", `/tables/${table.id}/messages`, player.token));
+  const msgs = (Array.isArray(msgsPayload) ? msgsPayload : (msgsPayload.items ?? []))
+    .map((m: any) => m.text ?? m.body ?? "")
+    .join("\n");
+  assert.match(msgs, /力量.*\/ 55/);
 });

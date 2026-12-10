@@ -571,11 +571,246 @@ type TemplateDoc = {
   description: string;
   sheetStyle?: SheetStyle;
   widgets: CustomWidget[];
+  builtin?: boolean;
   createdBy: string;
   createdByName: string;
   createdAt: Date;
   updatedAt: Date;
 };
+
+export const BUILTIN_EXAMPLE_TEMPLATE_ID = "builtin-example-sheet";
+const BUILTIN_TEMPLATE_TIME = new Date("2026-12-10T00:00:00.000Z");
+
+const BUILTIN_TEMPLATES: readonly TemplateDoc[] = [
+  {
+    _id: BUILTIN_EXAMPLE_TEMPLATE_ID,
+    name: "角色卡示例",
+    description:
+      "系统内置示例样板：包含基础信息、单立绘、四维属性、生命/魔力资源条、角色背景与随身物品表；可直接载入使用或另存为新样板。",
+    sheetStyle: "paper",
+    builtin: true,
+    createdBy: "system",
+    createdByName: "系统内置",
+    createdAt: BUILTIN_TEMPLATE_TIME,
+    updatedAt: BUILTIN_TEMPLATE_TIME,
+    widgets: [
+      {
+        id: "builtin_heading_info",
+        key: "基础信息标题",
+        kind: "heading",
+        label: "基础信息",
+        span: 12,
+        x: 1,
+        y: 1,
+        h: 3,
+        see: "all",
+        edit: "owner",
+        min: null,
+        max: null,
+        color: "red",
+      },
+      {
+        id: "builtin_divider_top",
+        key: "分割线",
+        kind: "divider",
+        label: "分割线",
+        span: 12,
+        x: 1,
+        y: 4,
+        h: 2,
+        see: "all",
+        edit: "owner",
+        min: null,
+        max: null,
+        color: "red",
+      },
+      {
+        id: "builtin_name",
+        key: "名称",
+        kind: "text",
+        label: "名称",
+        span: 6,
+        x: 1,
+        y: 6,
+        h: 5,
+        hint: "",
+        see: "all",
+        edit: "owner",
+        min: null,
+        max: null,
+        defaultValue: "",
+        color: "red",
+      },
+      {
+        id: "builtin_portrait",
+        key: "角色立绘",
+        kind: "portrait",
+        label: "角色立绘",
+        span: 6,
+        x: 7,
+        y: 6,
+        h: 35,
+        imageFit: "contain",
+        hint: "支持上传本地图片或粘贴图片链接",
+        see: "all",
+        edit: "both",
+        min: null,
+        max: null,
+        defaultValue: "",
+        color: "red",
+      },
+      {
+        id: "builtin_job",
+        key: "职业",
+        kind: "text",
+        label: "职业 / 称号",
+        span: 6,
+        x: 1,
+        y: 11,
+        h: 5,
+        hint: "",
+        see: "all",
+        edit: "owner",
+        min: null,
+        max: null,
+        defaultValue: "",
+        color: "red",
+      },
+      {
+        id: "builtin_str",
+        key: "力量",
+        kind: "number",
+        label: "力量",
+        span: 3,
+        x: 1,
+        y: 17,
+        h: 5,
+        see: "all",
+        edit: "both",
+        min: 0,
+        max: 100,
+        defaultValue: 10,
+        color: "red",
+      },
+      {
+        id: "builtin_int",
+        key: "智力",
+        kind: "number",
+        label: "智力",
+        span: 3,
+        x: 4,
+        y: 17,
+        h: 5,
+        see: "all",
+        edit: "both",
+        min: 0,
+        max: 100,
+        defaultValue: 10,
+        color: "red",
+      },
+      {
+        id: "builtin_def",
+        key: "防御",
+        kind: "number",
+        label: "防御",
+        span: 3,
+        x: 1,
+        y: 22,
+        h: 5,
+        see: "all",
+        edit: "both",
+        min: 0,
+        max: 100,
+        defaultValue: 10,
+        color: "red",
+      },
+      {
+        id: "builtin_spd",
+        key: "速度",
+        kind: "number",
+        label: "速度",
+        span: 3,
+        x: 4,
+        y: 22,
+        h: 5,
+        see: "all",
+        edit: "both",
+        min: 0,
+        max: 100,
+        defaultValue: 10,
+        color: "red",
+      },
+      {
+        id: "builtin_hp",
+        key: "生命值",
+        kind: "resource",
+        label: "生命值 HP",
+        span: 6,
+        x: 1,
+        y: 27,
+        h: 7,
+        see: "all",
+        edit: "both",
+        min: 0,
+        max: 99,
+        defaultValue: { current: 10, max: 10 },
+        color: "red",
+      },
+      {
+        id: "builtin_mp",
+        key: "魔力值",
+        kind: "resource",
+        label: "魔力值 MP",
+        span: 6,
+        x: 1,
+        y: 34,
+        h: 7,
+        see: "all",
+        edit: "both",
+        min: 0,
+        max: 99,
+        defaultValue: { current: 10, max: 10 },
+        color: "blue",
+      },
+      {
+        id: "builtin_bg",
+        key: "角色背景",
+        kind: "textarea",
+        label: "角色背景",
+        span: 12,
+        x: 1,
+        y: 41,
+        h: 9,
+        hint: "",
+        see: "owner",
+        edit: "owner",
+        min: null,
+        max: null,
+        defaultValue: "",
+        color: "red",
+      },
+      {
+        id: "builtin_backpack",
+        key: "随身物品",
+        kind: "list",
+        label: "随身物品 / 技能",
+        span: 12,
+        x: 1,
+        y: 50,
+        h: 11,
+        see: "all",
+        edit: "both",
+        min: null,
+        max: null,
+        defaultValue: [],
+        color: "red",
+        columns: ["名称", "数量", "说明"],
+      },
+    ],
+  },
+];
+
+const BUILTIN_TEMPLATE_IDS = new Set(BUILTIN_TEMPLATES.map((t) => t._id));
 
 type TableTemplateDoc = {
   _id: string; // tableId
@@ -1044,6 +1279,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
               description: str,
               sheetStyle: en("paper", "cards"),
               widgets: arr(ref("DiceChatWidget")),
+              builtin: bool,
               createdBy: str,
               createdByName: str,
               createdAt: date,
@@ -1794,6 +2030,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         description: t.description,
         sheetStyle: t.sheetStyle === "cards" ? "cards" : "paper",
         widgets: (t.widgets ?? []).map(widgetView),
+        builtin: Boolean(t.builtin),
         createdBy: t.createdBy,
         createdByName: t.createdByName,
         createdAt: t.createdAt.toISOString(),
@@ -2026,7 +2263,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         }),
       );
 
-      // 1. Peer reusable sheet template library (both GMs and players manage their own templates)
+      // 1. Peer reusable sheet template library (both GMs and players manage their own templates,
+      // plus read-only built-in example templates visible to every signed-in user)
       app.get(
         "/api/v1/dice-chat/templates",
         wrap(async (req: any) => {
@@ -2035,7 +2273,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             .sort({ updatedAt: -1 })
             .limit(100)
             .toArray();
-          return { data: list.map(templateView) };
+          return { data: [...list.map(templateView), ...BUILTIN_TEMPLATES.map(templateView)] };
         }),
       );
 
@@ -2071,6 +2309,13 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         "/api/v1/dice-chat/templates/:id",
         wrap(async (req: any) => {
           const { id } = req.params as { id: string };
+          if (BUILTIN_TEMPLATE_IDS.has(id)) {
+            throw new ApiError(
+              403,
+              "FORBIDDEN",
+              "系统内置示例样板为只读，无法修改；请另存为新样板后再编辑。",
+            );
+          }
           const existing = await templatesCol.findOne({ _id: id });
           if (!existing) throw new ApiError(404, "NOT_FOUND", "样板不存在。");
           if (existing.createdBy !== req.user.id) {
@@ -2105,6 +2350,9 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         "/api/v1/dice-chat/templates/:id",
         wrap(async (req: any) => {
           const { id } = req.params as { id: string };
+          if (BUILTIN_TEMPLATE_IDS.has(id)) {
+            throw new ApiError(403, "FORBIDDEN", "系统内置示例样板为只读，无法删除。");
+          }
           const existing = await templatesCol.findOne({ _id: id });
           if (!existing) throw new ApiError(404, "NOT_FOUND", "样板不存在。");
           if (existing.createdBy !== req.user.id) {
