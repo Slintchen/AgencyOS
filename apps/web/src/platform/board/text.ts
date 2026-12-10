@@ -37,22 +37,23 @@ export function wrapText(text: string, width: number, font: string): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
     let line = "";
-    for (const token of paragraph.match(/[^\s　-鿿＀-￯]+\s*|\s+|[\s\S]/g) ?? [""]) {
-      if (widthOf(line + token) <= width || line === "") {
-        if (widthOf(token) > width && line === "") {
-          // A word wider than the line: break it between characters.
-          for (const ch of token) {
-            if (widthOf(line + ch) > width && line !== "") {
-              lines.push(line);
-              line = "";
-            }
-            line += ch;
-          }
-        } else line += token;
-      } else {
+    for (const found of paragraph.match(/[^\s　-鿿＀-￯]+\s*|\s+|[\s\S]/g) ?? [""]) {
+      let token = found;
+      if (line !== "" && widthOf(line + token) > width) {
         lines.push(line.trimEnd());
-        line = token.trimStart();
+        line = "";
+        token = token.trimStart();
       }
+      if (line === "" && widthOf(token) > width) {
+        // A word wider than a whole line: break it between characters, wherever it falls.
+        for (const ch of token) {
+          if (line !== "" && widthOf(line + ch) > width) {
+            lines.push(line);
+            line = "";
+          }
+          line += ch;
+        }
+      } else line += token;
     }
     lines.push(line.trimEnd());
   }

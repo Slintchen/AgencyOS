@@ -235,13 +235,13 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/tables/:id/board?since=` | 不带 `since` 为整块板（`reset: true`），带 `since` 为那之后的变化；能读这张桌的人可读，桌结束后也可以 |
-| POST | `/tables/:id/board/ops` | `{ops}`，1–200 个 `put`/`patch`/`delete`，按顺序应用为一次变化；不能应用的列在 `rejected` |
+| POST | `/tables/:id/board/ops` | `{ops}`，1–200 个 `put`/`patch`/`erase`/`delete`/`restore`，按顺序应用为一次变化；不能应用的列在 `rejected` |
 | PUT | `/tables/:id/board/lock` | `{locked}`，主持人锁定或解锁（桌结束前） |
 | DELETE | `/tables/:id/board` | 主持人清空，桌结束后也可以 |
 
-坐标范围两个方向都是 -1000 到 1000（x 向右、y 向下）。对象种类：`stroke`（`points` 为从 `x,y` 起的 `[dx,dy,压力]` 三元组，最多 1500 点，`pressure` 表示来自压感笔）、`rect`、`arrow`、`text`、`card`（线索卡，图钉在上边中点）和 `link`（两张线索卡之间的红线）；颜色为小写 `#rrggbb`。每块板最多 3000 个对象。主持人和玩家可以画，每人只能改删自己放的对象，主持人可以改删全部并可锁定；旁观的平台 GM 只能看（`403 BOARD_WRITE_FORBIDDEN`），锁定时非主持人 `409 BOARD_LOCKED`，桌结束后 `409 TABLE_STATUS`。逐项拒绝的代码：`BOARD_NOT_OWNER`、`BOARD_OBJECT_NOT_FOUND`、`BOARD_KIND`、`BOARD_INVALID`、`BOARD_OUT_OF_RANGE`、`BOARD_FULL`、`BOARD_LINK_TARGET`。删除线索卡时连在上面的红线一并删除。同一块板的写入依次进行（数据库租约），约 5 秒拿不到时 `409 BOARD_BUSY`。存储：`tableBoards`（编号、锁定、最近清空的编号）和 `tableBoardObjects`（每个对象一条，删除后留下墓碑以便按编号补齐）。
+坐标范围两个方向都是 -1000 到 1000（x 向右、y 向下）。对象种类：`stroke`（`points` 为从 `x,y` 起的 `[dx,dy,压力]` 三元组，最多 1500 点，`pressure` 表示来自压感笔）、`rect`、`arrow`、`text`、`card`（线索卡，图钉在上边中点）和 `link`（两张线索卡之间的红线）；颜色为小写 `#rrggbb`。笔迹、方框、箭头和文字可以带 `erase`（橡皮路径 `{w, p}`，相对对象的 `x,y`，最多 64 条、合计 2000 点），客户端用蒙版遮住擦过的地方；`erase` 操作追加路径，`restore` 把删掉的对象放回（撤销），作者不变。每块板最多 3000 个对象。主持人和玩家可以画，每人只能改删自己放的对象，主持人可以改删全部并可锁定；旁观的平台 GM 只能看（`403 BOARD_WRITE_FORBIDDEN`），锁定时非主持人 `409 BOARD_LOCKED`，桌结束后 `409 TABLE_STATUS`。逐项拒绝的代码：`BOARD_NOT_OWNER`、`BOARD_OBJECT_NOT_FOUND`、`BOARD_KIND`、`BOARD_INVALID`、`BOARD_OUT_OF_RANGE`、`BOARD_FULL`、`BOARD_LINK_TARGET`、`BOARD_ERASE_LIMIT`。删除线索卡时连在上面的红线一并删除。同一块板的写入依次进行（数据库租约），约 5 秒拿不到时 `409 BOARD_BUSY`。存储：`tableBoards`（编号、锁定、最近清空的编号）和 `tableBoardObjects`（每个对象一条，删除后留下墓碑以便按编号补齐）。
 
-每次变化以 `table:board`（`BoardChange` 加 `module`）推送给这张桌的整个频道。客户端在编号连续时直接应用，跳号时用 `?since=` 补齐。官方 Web 在桌页右侧放一个可拉出的线索板（懒加载），压感笔按 Pointer Events 的压力绘制（perfect-freehand），识别到笔后手指只拖动和缩放；笔画结束后才发送。
+每次变化以 `table:board`（`BoardChange` 加 `module`）推送给这张桌的整个频道。客户端在编号连续时直接应用，跳号时用 `?since=` 补齐。官方 Web 在桌页右侧放一个可拉出的线索板（懒加载），压感笔按 Pointer Events 的压力绘制（perfect-freehand），识别到笔后手指只拖动和缩放；笔画结束后才发送。橡皮像画图软件一样擦掉经过的区域（笔的橡皮端也可以），整个擦掉的对象被删除；Ctrl+Z 或工具栏的撤销按钮撤销自己最近的改动（最多 50 步，清空线索板后不能撤销之前的）。
 
 示例模块 [`examples/modules/dice-chat`](../../examples/modules/dice-chat/README.zh-CN.md)（MIT）只用这些平台功能：没有自己的规则、路由和页面。
 

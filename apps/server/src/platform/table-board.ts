@@ -14,12 +14,17 @@ import type { TableService } from "./tables.js";
 // what they made; hosts edit and remove anything, may lock the board so only they can change it,
 // and may clear it (also after the end).
 //
-// The board changes object by object. A batch of operations (put, patch, delete) is applied in
-// order under the board's lease and gets the next sequence number; an operation that is not
+// The board changes object by object. A batch of operations (put, patch, erase, delete, restore)
+// is applied in order under the board's lease and gets the next sequence number; an operation that is not
 // allowed (someone else's object, out of the world, ...) is left out and reported, the others are
 // applied. Each change is pushed to the table's channel with the objects it wrote and the ids it
 // removed, and `GET ?since=` gives what changed after a number, so a client that missed a push
 // catches up. Objects lie in the world square from -1000 to 1000 on both axes.
+//
+// The eraser rubs out areas, as on paper: an `erase` operation adds eraser paths to a stroke,
+// rectangle, arrow or text (relative to the object, so they move with it), and clients hide
+// what lies under them. Whoever may change an object may rub parts of it out. `restore` puts a
+// removed object back as it was (undo), by its owner or a host.
 
 export const boardLimits = {
   /** Objects lie within -extent..extent on both axes. */
@@ -33,10 +38,15 @@ export const boardLimits = {
   text: 2000,
   cardTitle: 80,
   cardBody: 1000,
+  /** The most eraser paths on one object, and points in them together. */
+  erasePaths: 64,
+  erasePoints: 2000,
 } as const;
 
 export const boardObjectKinds = ["stroke", "rect", "arrow", "text", "card", "link"] as const;
 export type BoardObjectKind = (typeof boardObjectKinds)[number];
+/** The kinds the eraser rubs parts out of; cards and strings are removed whole. */
+const erasable = new Set<BoardObjectKind>(["stroke", "rect", "arrow", "text"]);
 
 /** Why one operation of a batch was left out. */
 export const boardRejections = [
@@ -47,6 +57,7 @@ export const boardRejections = [
   "BOARD_OUT_OF_RANGE",
   "BOARD_FULL",
   "BOARD_LINK_TARGET",
+  "BOARD_ERASE_LIMIT",
 ] as const;
 type Rejection = (typeof boardRejections)[number];
 const rejectionText: Record<Rejection, string> = {
@@ -57,6 +68,7 @@ const rejectionText: Record<Rejection, string> = {
   BOARD_OUT_OF_RANGE: "对象超出了线索板的范围（-1000 到 1000）。",
   BOARD_FULL: "线索板上的对象已经太多了。",
   BOARD_LINK_TARGET: "红线只能连接线索板上的两张不同的线索卡。",
+  BOARD_ERASE_LIMIT: "这个对象已经擦得太碎了，请整个删掉它或重画。",
 };
 
 // A sane bound for any number; the world's extent is checked per operation.
@@ -71,6 +83,24 @@ const plain = (max: number, min = 0) =>
     .min(min)
     .max(max)
     .refine((s) => !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(s), "包含不能显示的字符。");
+
+/** One eraser path over an object: its width and [dx, dy] pairs from the object's (x, y). */
+const erasePathSchema = z
+  .object({
+    w: z.number().finite().min(1).max(400),
+    p: z
+      .array(coord)
+      .min(2)
+      .max(boardLimits.erasePoints * 2)
+      .refine((p) => p.length % 2 === 0, "p 是 [dx, dy] 两个一组。"),
+  })
+  .strict();
+const erasePoints = (paths: { p: number[] }[]) => paths.reduce((n, e) => n + e.p.length / 2, 0);
+const eraseSchema = z
+  .array(erasePathSchema)
+  .max(boardLimits.erasePaths)
+  .refine((paths) => erasePoints(paths) <= boardLimits.erasePoints, "擦除的点太多了。")
+  .optional();
 
 const strokeSchema = z
   .object({
@@ -90,6 +120,7 @@ const strokeSchema = z
     pressure: z.boolean(),
     color,
     width: lineWidth,
+    erase: eraseSchema,
   })
   .strict();
 const rectSchema = z
@@ -103,6 +134,7 @@ const rectSchema = z
     color,
     width: lineWidth,
     fill: color.nullable(),
+    erase: eraseSchema,
   })
   .strict();
 const arrowSchema = z
@@ -115,6 +147,7 @@ const arrowSchema = z
     dy: coord,
     color,
     width: lineWidth,
+    erase: eraseSchema,
   })
   .strict();
 const textSchema = z
@@ -127,6 +160,7 @@ const textSchema = z
     text: plain(boardLimits.text, 1).refine((s) => s.trim() !== "", "文字不能为空。"),
     size: z.number().finite().min(10).max(96),
     color,
+    erase: eraseSchema,
   })
   .strict();
 const cardSchema = z
@@ -182,6 +216,8 @@ const patchSetSchema = z
     color,
     width: coord,
     fill: color.nullable(),
+    /** All of the object's eraser paths (an empty list shows it whole again, as undo does). */
+    erase: z.array(erasePathSchema),
   })
   .partial()
   .strict()
@@ -190,7 +226,15 @@ const patchSetSchema = z
 const boardOpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("put"), object: boardObjectSchema }).strict(),
   z.object({ op: z.literal("patch"), id: objectId, set: patchSetSchema }).strict(),
+  z
+    .object({
+      op: z.literal("erase"),
+      id: objectId,
+      paths: z.array(erasePathSchema).min(1).max(boardLimits.erasePaths),
+    })
+    .strict(),
   z.object({ op: z.literal("delete"), id: objectId }).strict(),
+  z.object({ op: z.literal("restore"), object: boardObjectSchema }).strict(),
 ]);
 const boardOpsSchema = z
   .object({ ops: z.array(boardOpSchema).min(1).max(boardLimits.ops) })
@@ -259,16 +303,20 @@ export type BoardChangeView = {
 
 /** The fields each kind shows, beside the ones every object has: views list what they show. */
 const kindFields: Record<BoardObjectKind, readonly string[]> = {
-  stroke: ["x", "y", "points", "pressure", "color", "width"],
-  rect: ["x", "y", "w", "h", "color", "width", "fill"],
-  arrow: ["x", "y", "dx", "dy", "color", "width"],
-  text: ["x", "y", "w", "text", "size", "color"],
+  stroke: ["x", "y", "points", "pressure", "color", "width", "erase"],
+  rect: ["x", "y", "w", "h", "color", "width", "fill", "erase"],
+  arrow: ["x", "y", "dx", "dy", "color", "width", "erase"],
+  text: ["x", "y", "w", "text", "size", "color", "erase"],
   card: ["x", "y", "w", "h", "title", "body", "color"],
   link: ["from", "to", "color"],
 };
 
 const objectView = (doc: BoardObjectDoc): BoardObjectView => ({
-  ...Object.fromEntries(kindFields[doc.kind].map((key) => [key, doc.data?.[key]])),
+  ...Object.fromEntries(
+    kindFields[doc.kind]
+      .filter((key) => doc.data?.[key] !== undefined && !(key === "erase" && !hasErase(doc.data)))
+      .map((key) => [key, doc.data?.[key]]),
+  ),
   id: doc.id,
   kind: doc.kind,
   createdBy: doc.createdBy,
@@ -312,15 +360,18 @@ function extentOf(kind: BoardObjectKind, d: ObjectData): [number, number, number
       return null;
   }
 }
+const hasErase = (d: ObjectData | null) => Array.isArray(d?.erase) && d.erase.length > 0;
 const inWorld = (kind: BoardObjectKind, d: ObjectData) => {
   const box = extentOf(kind, d);
-  const e = boardLimits.extent;
+  // Coordinates come in tenths; their sums may land a hair past the edge.
+  const e = boardLimits.extent + 1e-6;
   return !box || (box[0] >= -e && box[1] >= -e && box[2] <= e && box[3] <= e);
 };
 
-/** The fields of an object without its id and kind. */
+/** The fields of an object without its id and kind (nor an empty list of erased areas). */
 function dataOf(object: Record<string, unknown>): ObjectData {
   const { id: _id, kind: _kind, ...rest } = object;
+  if (Array.isArray(rest.erase) && rest.erase.length === 0) delete rest.erase;
   return rest;
 }
 
@@ -371,6 +422,25 @@ export async function createTableBoards(
     const seats = await deps.tables.seats(tableId);
     if (!seats) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
     return { module: seats.module, status: seats.table.status, access: seats.of(user) };
+  }
+  /** Someone who may draw on the board now: a host or player of a table that has not ended. */
+  async function drawer(tableId: string, user: AuthUser) {
+    const at = await seat(tableId, user);
+    if (!at.access.host && !at.access.member)
+      throw new ApiError(
+        403,
+        "BOARD_WRITE_FORBIDDEN",
+        "只有这张桌的主持人和玩家可以在线索板上画。",
+      );
+    if (at.status === "ended") throw wrongStatus();
+    return at;
+  }
+  /** A host of the table; (`ended`) also after its end. */
+  async function hostOf(tableId: string, user: AuthUser, ended = false) {
+    const at = await seat(tableId, user);
+    if (!at.access.host) throw hostRequired();
+    if (!ended && at.status === "ended") throw wrongStatus();
+    return at;
   }
   async function reader(tableId: string, user: AuthUser) {
     const at = await seat(tableId, user);
@@ -452,9 +522,10 @@ export async function createTableBoards(
       const board = await boards.findOne({ _id: tableId });
       if (!board) return { tableId, seq: 0, locked: false, reset: true, objects: [], deleted: [] };
       const whole = since === undefined || since < board.resetSeq || since > board.seq;
+      // Only what changes up to the board's number wrote: a change being written is not yet in.
       if (whole) {
         const live = await objects
-          .find({ tableId, deleted: false })
+          .find({ tableId, deleted: false, seq: { $lte: board.seq } })
           .sort({ seq: 1, createdAt: 1 })
           .toArray();
         return {
@@ -467,7 +538,7 @@ export async function createTableBoards(
         };
       }
       const changed = await objects
-        .find({ tableId, seq: { $gt: since } })
+        .find({ tableId, seq: { $gt: since, $lte: board.seq } })
         .sort({ seq: 1, createdAt: 1 })
         .toArray();
       return {
@@ -481,16 +552,11 @@ export async function createTableBoards(
     },
 
     async apply(tableId: string, user: AuthUser, body: z.infer<typeof boardOpsSchema>) {
-      const at = await seat(tableId, user);
-      if (!at.access.host && !at.access.member)
-        throw new ApiError(
-          403,
-          "BOARD_WRITE_FORBIDDEN",
-          "只有这张桌的主持人和玩家可以在线索板上画。",
-        );
-      if (at.status === "ended") throw wrongStatus();
-      const host = at.access.host;
-      return holding(tableId, at.module, async (board, commit) => {
+      const first = await drawer(tableId, user);
+      return holding(tableId, first.module, async (board, commit) => {
+        // The lease may have taken a while: the table may have ended, the seat been lost.
+        const at = await drawer(tableId, user);
+        const host = at.access.host;
         if (board.locked && !host)
           throw new ApiError(409, "BOARD_LOCKED", "主持人锁定了线索板，现在只有主持人可以修改。");
         const seq = board.seq + 1;
@@ -498,15 +564,16 @@ export async function createTableBoards(
         // Everything the batch names: its objects and the cards its strings hang on.
         const ids = new Set<string>();
         for (const op of body.ops) {
-          const id = op.op === "put" ? op.object.id : op.id;
-          ids.add(id);
-          if (op.op === "put" && op.object.kind === "link") {
-            ids.add(op.object.from);
-            ids.add(op.object.to);
+          const object = op.op === "put" || op.op === "restore" ? op.object : null;
+          ids.add(object ? object.id : (op as { id: string }).id);
+          if (object?.kind === "link") {
+            ids.add(object.from);
+            ids.add(object.to);
           }
         }
         const state = new Map<string, BoardObjectDoc>();
-        for (const doc of await objects.find({ tableId, id: { $in: [...ids] } }).toArray())
+        const keys = [...ids].map((id) => keyOf(tableId, id));
+        for (const doc of await objects.find({ _id: { $in: keys } }).toArray())
           state.set(doc.id, doc);
         let live = await objects.countDocuments({ tableId, deleted: false });
         const changed = new Map<string, BoardObjectDoc>();
@@ -548,11 +615,13 @@ export async function createTableBoards(
         };
 
         for (const [index, op] of body.ops.entries()) {
-          if (op.op === "put") {
+          if (op.op === "put" || op.op === "restore") {
             const { id, kind } = op.object;
             const data = dataOf(op.object);
             const existing = state.get(id);
-            if (existing?.deleted) {
+            // Put adds or replaces a live object; restore brings back a removed one (or replaces
+            // a live one) and never adds one that was not there.
+            if (op.op === "put" ? existing?.deleted : !existing) {
               reject(index, id, "BOARD_OBJECT_NOT_FOUND");
               continue;
             }
@@ -572,11 +641,12 @@ export async function createTableBoards(
               reject(index, id, "BOARD_LINK_TARGET");
               continue;
             }
-            if (!existing && live >= boardLimits.objects) {
+            const adding = !existing || existing.deleted;
+            if (adding && live >= boardLimits.objects) {
               reject(index, id, "BOARD_FULL");
               continue;
             }
-            if (!existing) live++;
+            if (adding) live++;
             write({
               _id: keyOf(tableId, id),
               tableId,
@@ -612,6 +682,35 @@ export async function createTableBoards(
               continue;
             }
             write({ ...existing, data, updatedBy: user.id, updatedAt: now, seq });
+          } else if (op.op === "erase") {
+            const existing = state.get(op.id);
+            if (!existing || existing.deleted) {
+              reject(index, op.id, "BOARD_OBJECT_NOT_FOUND");
+              continue;
+            }
+            if (!erasable.has(existing.kind)) {
+              reject(index, op.id, "BOARD_KIND");
+              continue;
+            }
+            if (!mayEdit(existing)) {
+              reject(index, op.id, "BOARD_NOT_OWNER");
+              continue;
+            }
+            const erase = [...((existing.data?.erase as { p: number[] }[]) ?? []), ...op.paths];
+            if (
+              erase.length > boardLimits.erasePaths ||
+              erasePoints(erase) > boardLimits.erasePoints
+            ) {
+              reject(index, op.id, "BOARD_ERASE_LIMIT");
+              continue;
+            }
+            write({
+              ...existing,
+              data: { ...existing.data, erase },
+              updatedBy: user.id,
+              updatedAt: now,
+              seq,
+            });
           } else {
             const existing = state.get(op.id);
             // Removing what is not there (any more) is done already.
@@ -653,10 +752,9 @@ export async function createTableBoards(
     },
 
     async lock(tableId: string, user: AuthUser, locked: boolean) {
-      const at = await seat(tableId, user);
-      if (!at.access.host) throw hostRequired();
-      if (at.status === "ended") throw wrongStatus();
-      return holding(tableId, at.module, async (board, commit) => {
+      const first = await hostOf(tableId, user);
+      return holding(tableId, first.module, async (board, commit) => {
+        const at = await hostOf(tableId, user);
         const seq = board.seq + 1;
         await commit({ seq, locked });
         const change: BoardChangeView = {
@@ -674,9 +772,9 @@ export async function createTableBoards(
 
     /** Removes everything on the board (hosts, also after the end). */
     async clear(tableId: string, user: AuthUser) {
-      const at = await seat(tableId, user);
-      if (!at.access.host) throw hostRequired();
-      return holding(tableId, at.module, async (board, commit) => {
+      const first = await hostOf(tableId, user, true);
+      return holding(tableId, first.module, async (board, commit) => {
+        const at = await hostOf(tableId, user, true);
         const seq = board.seq + 1;
         await objects.deleteMany({ tableId });
         await commit({ seq, resetSeq: seq });

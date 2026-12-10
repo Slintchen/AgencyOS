@@ -1,12 +1,16 @@
 import { api, del, post, put } from "../../api";
-import type { BoardChange, DraftObject } from "./model";
+import type { BoardChange, DraftObject, ErasePath } from "./model";
 
 // The clue board of a generic table (`tables.board-v1`).
 
 export type BoardOp =
   | { op: "put"; object: DraftObject }
   | { op: "patch"; id: string; set: Record<string, unknown> }
-  | { op: "delete"; id: string };
+  /** Rubs out where the paths pass (relative to the object), adding them to its own. */
+  | { op: "erase"; id: string; paths: ErasePath[] }
+  | { op: "delete"; id: string }
+  /** Puts a removed object back as it was (undo); its owner or a host only. */
+  | { op: "restore"; object: DraftObject };
 
 export type BoardRejection = { index: number; id: string; code: string; message: string };
 export type BoardOpsResult = BoardChange & { rejected: BoardRejection[] };

@@ -2,7 +2,17 @@
 // bounds, hit boxes, and stroke points. No React and no network here, so tests can run it.
 
 export const WORLD = 1000;
-export const LIMITS = { objects: 3000, ops: 200, strokePoints: 1500, text: 2000 } as const;
+export const LIMITS = {
+  objects: 3000,
+  ops: 200,
+  strokePoints: 1500,
+  text: 2000,
+  erasePaths: 64,
+  erasePoints: 2000,
+} as const;
+
+/** An eraser path over an object: its width and [dx, dy] pairs from the object's (x, y). */
+export type ErasePath = { w: number; p: number[] };
 
 type Base = {
   id: string;
@@ -22,6 +32,7 @@ export type StrokeData = {
   pressure: boolean;
   color: string;
   width: number;
+  erase?: ErasePath[];
 };
 export type RectData = {
   kind: "rect";
@@ -32,6 +43,7 @@ export type RectData = {
   color: string;
   width: number;
   fill: string | null;
+  erase?: ErasePath[];
 };
 export type ArrowData = {
   kind: "arrow";
@@ -41,6 +53,7 @@ export type ArrowData = {
   dy: number;
   color: string;
   width: number;
+  erase?: ErasePath[];
 };
 export type TextData = {
   kind: "text";
@@ -50,6 +63,7 @@ export type TextData = {
   text: string;
   size: number;
   color: string;
+  erase?: ErasePath[];
 };
 export type CardData = {
   kind: "card";
@@ -65,6 +79,16 @@ export type LinkData = { kind: "link"; from: string; to: string; color: string }
 export type ObjectData = StrokeData | RectData | ArrowData | TextData | CardData | LinkData;
 export type BoardObject = Base & ObjectData;
 export type DraftObject = { id: string } & ObjectData;
+export type ErasableData = StrokeData | RectData | ArrowData | TextData;
+/** The kinds the eraser rubs parts out of; cards and strings are removed whole. */
+export const isErasable = (o: ObjectData): o is ErasableData =>
+  o.kind === "stroke" || o.kind === "rect" || o.kind === "arrow" || o.kind === "text";
+
+/** An object as an operation sends it: without what the board adds (author, times, number). */
+export function draftOf(o: BoardObject): DraftObject {
+  const { createdBy: _a, createdAt: _b, updatedBy: _c, updatedAt: _d, seq: _e, ...draft } = o;
+  return draft as DraftObject;
+}
 
 export type BoardChange = {
   tableId: string;
@@ -103,10 +127,33 @@ export function applyChange(
   }
   if (change.seq <= state.seq) return { state, gap: false };
   if (change.seq > state.seq + 1 && !catchUp) return { state, gap: true };
+  return {
+    state: { seq: change.seq, locked: change.locked, objects: merged(state, change) },
+    gap: false,
+  };
+}
+
+/** The board's objects with a change's over them, skipping any the board holds newer already. */
+function merged(state: BoardState, change: BoardChange) {
   const objects = new Map(state.objects);
-  for (const o of change.objects) objects.set(o.id, o);
-  for (const id of change.deleted) objects.delete(id);
-  return { state: { seq: change.seq, locked: change.locked, objects }, gap: false };
+  for (const o of change.objects) {
+    const held = objects.get(o.id);
+    if (!held || held.seq <= change.seq) objects.set(o.id, o);
+  }
+  for (const id of change.deleted) {
+    const held = objects.get(id);
+    if (held && held.seq <= change.seq) objects.delete(id);
+  }
+  return objects;
+}
+
+/**
+ * The board with the objects of one's own change folded in although changes before it were
+ * missed: its number stays, so reading since it later brings what was missed (and these again).
+ */
+export function foldOwn(state: BoardState, change: BoardChange): BoardState {
+  if (change.reset || change.seq <= state.seq) return state;
+  return { ...state, objects: merged(state, change) };
 }
 
 /** The objects in drawing order: drawings, then clue cards, then the strings over them. */
@@ -190,10 +237,22 @@ export function clampMove(o: ObjectData, dx: number, dy: number): [number, numbe
   ];
 }
 
-/** The fields that place an object, moved by (dx, dy): what a patch sends. */
+/**
+ * Where `v` (on the 0.1 grid) moved by `d` lands, kept where the box [lo, hi] it carries stays
+ * inside the world: rounded to tenths, then stepped back inside a tenth at a time.
+ */
+function moveAxis(v: number, d: number, lo: number, hi: number) {
+  let next = round(v + d);
+  while (hi + (next - v) > WORLD + 1e-9) next = round(next - 0.1);
+  while (lo + (next - v) < -WORLD - 1e-9) next = round(next + 0.1);
+  return next;
+}
+
+/** The fields that place an object, moved by (dx, dy) and kept in the world: what a patch sends. */
 export function movedBy(o: ObjectData, dx: number, dy: number): { x: number; y: number } | null {
   if (o.kind === "link") return null;
-  return { x: round(o.x + dx), y: round(o.y + dy) };
+  const box = boxOf(o)!;
+  return { x: moveAxis(o.x, dx, box[0], box[2]), y: moveAxis(o.y, dy, box[1], box[3]) };
 }
 
 /**
@@ -234,19 +293,16 @@ export function rectFrom(
   b: [number, number],
   style: { color: string; width: number; fill: string | null },
 ): DraftObject & RectData {
-  const x1 = clampWorld(Math.min(a[0], b[0]));
-  const y1 = clampWorld(Math.min(a[1], b[1]));
-  const x2 = clampWorld(Math.max(a[0], b[0]));
-  const y2 = clampWorld(Math.max(a[1], b[1]));
-  return {
-    id,
-    kind: "rect",
-    x: round(x1),
-    y: round(y1),
-    w: Math.max(1, round(x2 - x1)),
-    h: Math.max(1, round(y2 - y1)),
-    ...style,
+  // Corners rounded first, so the size is what the server adds up; at least 1 wide and high,
+  // and moved back inside where that minimum would pass the edge.
+  const side = (p: number, q: number): [number, number] => {
+    const lo = round(clampWorld(Math.min(p, q)));
+    const size = Math.max(1, round(round(clampWorld(Math.max(p, q))) - lo));
+    return [Math.min(lo, round(WORLD - size)), size];
   };
+  const [x, w] = side(a[0], b[0]);
+  const [y, h] = side(a[1], b[1]);
+  return { id, kind: "rect", x, y, w, h, ...style };
 }
 
 /** An arrow from `a` to `b`, inside the world. */
@@ -293,3 +349,151 @@ export function outlinePath(outline: number[][]) {
 /** The objects a person may change: hosts all of them, others their own. */
 export const mayEdit = (o: { createdBy: string }, me: string, host: boolean) =>
   host || o.createdBy === me;
+
+// ----- The eraser -----
+
+/** Squared distance from (px, py) to the segment from (ax, ay) to (bx, by). */
+function segmentDistance2(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  const ex = ax + t * dx - px;
+  const ey = ay + t * dy - py;
+  return ex * ex + ey * ey;
+}
+
+/** Whether (x, y) lies within `r` of the path `p` ([x, y] pairs). */
+export function nearPath(x: number, y: number, p: readonly number[], r: number) {
+  const r2 = r * r;
+  if (p.length === 2) return (p[0] - x) ** 2 + (p[1] - y) ** 2 <= r2;
+  for (let i = 0; i + 3 < p.length; i += 2)
+    if (segmentDistance2(x, y, p[i], p[i + 1], p[i + 2], p[i + 3]) <= r2) return true;
+  return false;
+}
+
+type Box = [number, number, number, number];
+
+/**
+ * The parts of an eraser's trail (world [x, y] pairs) that pass over `box`, as eraser paths
+ * relative to `origin`: each stretch over the box (grown by the eraser's half width) on its own,
+ * rounded to tenths and thinned to points at least an eighth of the width apart.
+ */
+export function clipTrail(
+  trail: readonly number[],
+  width: number,
+  box: Box,
+  origin: readonly [number, number],
+): ErasePath[] {
+  const r = width / 2;
+  const [minX, minY, maxX, maxY] = [box[0] - r, box[1] - r, box[2] + r, box[3] + r];
+  const over = (x1: number, y1: number, x2: number, y2: number) =>
+    Math.max(x1, x2) >= minX &&
+    Math.min(x1, x2) <= maxX &&
+    Math.max(y1, y2) >= minY &&
+    Math.min(y1, y2) <= maxY;
+  const runs: number[][] = [];
+  if (trail.length === 2) {
+    if (over(trail[0], trail[1], trail[0], trail[1])) runs.push([trail[0], trail[1]]);
+  } else {
+    let run: number[] | null = null;
+    for (let i = 0; i + 3 < trail.length; i += 2) {
+      if (over(trail[i], trail[i + 1], trail[i + 2], trail[i + 3])) {
+        if (!run) {
+          run = [trail[i], trail[i + 1]];
+          runs.push(run);
+        }
+        run.push(trail[i + 2], trail[i + 3]);
+      } else run = null;
+    }
+  }
+  const step = Math.max(0.5, width / 8);
+  return runs.map((points) => {
+    const p: number[] = [];
+    for (let i = 0; i < points.length; i += 2) {
+      const x = round(points[i] - origin[0]);
+      const y = round(points[i + 1] - origin[1]);
+      const last = i + 2 >= points.length;
+      if (p.length && !last && Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) < step)
+        continue;
+      p.push(x, y);
+    }
+    if (p.length === 2) p.push(p[0], p[1]);
+    return { w: round(width), p };
+  });
+}
+
+/** Points along the segment from a to b, at most `step` apart, a and b included. */
+function along(out: number[], ax: number, ay: number, bx: number, by: number, step: number) {
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step));
+  for (let i = 0; i <= n; i++) out.push(ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n);
+}
+
+/**
+ * Points (world [x, y] pairs) where an object puts ink, close enough together that an object
+ * whose every point is rubbed out shows nothing worth keeping. Text needs its height.
+ */
+export function inkPoints(o: ErasableData, textHeight = 0): number[] {
+  const out: number[] = [];
+  switch (o.kind) {
+    case "stroke": {
+      const step = Math.max(1, o.width / 2);
+      if (o.points.length === 3) out.push(o.x + o.points[0], o.y + o.points[1]);
+      for (let i = 0; i + 5 < o.points.length; i += 3)
+        along(
+          out,
+          o.x + o.points[i],
+          o.y + o.points[i + 1],
+          o.x + o.points[i + 3],
+          o.y + o.points[i + 4],
+          step,
+        );
+      return out;
+    }
+    case "rect": {
+      const step = Math.max(2, o.width);
+      const [x1, y1, x2, y2] = [o.x, o.y, o.x + o.w, o.y + o.h];
+      along(out, x1, y1, x2, y1, step);
+      along(out, x2, y1, x2, y2, step);
+      along(out, x2, y2, x1, y2, step);
+      along(out, x1, y2, x1, y1, step);
+      if (o.fill) for (let y = y1; y <= y2; y += 8) along(out, x1, y, x2, y, 8);
+      return out;
+    }
+    case "arrow":
+      along(out, o.x, o.y, o.x + o.dx, o.y + o.dy, Math.max(2, o.width));
+      return out;
+    case "text": {
+      const step = Math.max(4, o.size / 3);
+      const h = Math.max(o.size, textHeight);
+      for (let y = o.y; y <= o.y + h; y += step) along(out, o.x, y, o.x + o.w, y, step);
+      return out;
+    }
+  }
+}
+
+/** Whether eraser paths (relative to the object) cover every point where it puts ink. */
+export function fullyErased(o: ErasableData, paths: readonly ErasePath[], textHeight = 0) {
+  if (!paths.length) return false;
+  const ink = inkPoints(o, textHeight);
+  for (let i = 0; i < ink.length; i += 2) {
+    const x = ink[i] - o.x;
+    const y = ink[i + 1] - o.y;
+    if (!paths.some((e) => nearPath(x, y, e.p, e.w / 2))) return false;
+  }
+  return true;
+}
+
+/** The number of points in eraser paths together. */
+export const erasePoints = (paths: readonly ErasePath[]) =>
+  paths.reduce((n, e) => n + e.p.length / 2, 0);
+
+/** The SVG path of an eraser path's centre line. */
+export function erasePathD(p: readonly number[]) {
+  if (p.length < 2) return "";
+  let d = `M${p[0]},${p[1]}`;
+  for (let i = 2; i + 1 < p.length; i += 2) d += `L${p[i]},${p[i + 1]}`;
+  // A dot: a line too short to see, so its round ends draw a circle.
+  if (p.length === 2 || (p.length === 4 && p[0] === p[2] && p[1] === p[3])) d += "l0.01,0";
+  return d;
+}

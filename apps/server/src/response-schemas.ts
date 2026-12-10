@@ -1250,51 +1250,95 @@ const boardMeta = {
   seq: { ...int, description: "The board change that wrote it last." },
 };
 const boardColor = { ...str, pattern: "^#[0-9a-f]{6}$" };
-const boardObject = (kind: string, description: string, fields: Record<string, Schema>) => ({
-  ...required({ ...boardMeta, kind: en(kind), ...fields }),
+const boardObject = (
+  kind: string,
+  description: string,
+  fields: Record<string, Schema>,
+  optional: Record<string, Schema> = {},
+) => ({
+  ...obj({ ...boardMeta, kind: en(kind), ...fields, ...optional }, [
+    ...Object.keys(boardMeta),
+    "kind",
+    ...Object.keys(fields),
+  ]),
   description,
 });
+const boardErase = {
+  erase: {
+    ...arr(
+      required({
+        w: { ...num, description: "The eraser's width (diameter), in world units." },
+        p: {
+          ...arr(num),
+          description: "The eraser's path: [dx, dy] pairs from the object's (x, y).",
+        },
+      }),
+    ),
+    description:
+      "Areas rubbed out of the object; absent when there are none. Each path, drawn with round ends and joins at its width, hides what lies under it, and moves with the object.",
+  },
+};
 const boardSchemas: Record<string, Schema> = {
   BoardObject: {
     description:
       "One object on a clue board, by kind. World coordinates: x grows to the right, y downwards, everything within -1000..1000. Clients draw a kind they do not know as nothing.",
     anyOf: [
-      boardObject("stroke", "A freehand line: points are [dx, dy, pressure] triples from (x, y).", {
-        x: num,
-        y: num,
-        points: { ...arr(num), description: "[dx, dy, pressure] triples; pressure 0..1." },
-        pressure: {
-          ...bool,
-          description: "The pressures came from a pen; otherwise draw with simulated pressure.",
+      boardObject(
+        "stroke",
+        "A freehand line: points are [dx, dy, pressure] triples from (x, y).",
+        {
+          x: num,
+          y: num,
+          points: { ...arr(num), description: "[dx, dy, pressure] triples; pressure 0..1." },
+          pressure: {
+            ...bool,
+            description: "The pressures came from a pen; otherwise draw with simulated pressure.",
+          },
+          color: boardColor,
+          width: num,
         },
-        color: boardColor,
-        width: num,
-      }),
-      boardObject("rect", "A rectangle (a frame, or filled when fill is a colour).", {
-        x: num,
-        y: num,
-        w: num,
-        h: num,
-        color: boardColor,
-        width: num,
-        fill: nullable(boardColor),
-      }),
-      boardObject("arrow", "An arrow from (x, y) to (x + dx, y + dy).", {
-        x: num,
-        y: num,
-        dx: num,
-        dy: num,
-        color: boardColor,
-        width: num,
-      }),
-      boardObject("text", "Text from its top left corner, wrapped at w.", {
-        x: num,
-        y: num,
-        w: num,
-        text: str,
-        size: { ...num, description: "Font size in world units." },
-        color: boardColor,
-      }),
+        boardErase,
+      ),
+      boardObject(
+        "rect",
+        "A rectangle (a frame, or filled when fill is a colour).",
+        {
+          x: num,
+          y: num,
+          w: num,
+          h: num,
+          color: boardColor,
+          width: num,
+          fill: nullable(boardColor),
+        },
+        boardErase,
+      ),
+      boardObject(
+        "arrow",
+        "An arrow from (x, y) to (x + dx, y + dy).",
+        {
+          x: num,
+          y: num,
+          dx: num,
+          dy: num,
+          color: boardColor,
+          width: num,
+        },
+        boardErase,
+      ),
+      boardObject(
+        "text",
+        "Text from its top left corner, wrapped at w.",
+        {
+          x: num,
+          y: num,
+          w: num,
+          text: str,
+          size: { ...num, description: "Font size in world units." },
+          color: boardColor,
+        },
+        boardErase,
+      ),
       boardObject("card", "A clue card pinned at the middle of its top edge (x + w / 2, y + 10).", {
         x: num,
         y: num,

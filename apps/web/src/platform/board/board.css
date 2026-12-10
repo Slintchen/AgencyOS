@@ -98,6 +98,18 @@
   background: currentColor;
 }
 
+.cb-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+/* Eraser sizes: hollow, as the outline on the board. */
+.cb-eraser-size span {
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+
 .cb-swatch {
   width: 22px;
   height: 22px;
@@ -156,6 +168,21 @@
 .cb-canvas.tool-link,
 .cb-canvas.tool-card {
   cursor: copy;
+}
+
+/* The eraser's outline follows the pointer instead of a cursor. */
+.cb-canvas.tool-eraser {
+  cursor: none;
+}
+
+.cb-eraser-ring {
+  fill: rgb(255 255 255 / 0.35);
+  stroke: #374151;
+  visibility: hidden;
+}
+
+.cb-eraser-ring[data-on] {
+  visibility: visible;
 }
 
 .cb-world {
@@ -329,5 +356,20 @@ rect.cb-hit {
 @media (max-width: 640px) {
   .cb-foot span:last-child {
     display: none;
+  }
+}
+
+/* Fingers and pens on tablets: larger buttons. */
+@media (pointer: coarse) {
+  .cb-tool,
+  .cb-zoom,
+  .cb-width {
+    min-width: 40px;
+    height: 40px;
+  }
+
+  .cb-swatch {
+    width: 28px;
+    height: 28px;
   }
 }

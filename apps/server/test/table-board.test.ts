@@ -407,6 +407,102 @@ test("线索板：同时到达的批次依次编号，一个不少", { timeout: 
   assert.equal(later.objects.length, 12);
 });
 
+test("线索板：橡皮擦掉对象的一部分，撤销时恢复删掉的对象", { timeout: 120000 }, async (t) => {
+  const { req, data, account } = await serve(t, { installed: [diceChat] });
+  const gm = await account("cb-erase-gm", "gm");
+  const player = await account("cb-erase-player");
+  const other = await account("cb-erase-other");
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "橡皮" }),
+    201,
+  );
+  for (const p of [player, other])
+    data(await req("POST", "/tables/" + table.id + "/join", p.token, {}));
+  const at = "/tables/" + table.id + "/board";
+  const ops = async (who: { token: string }, list: unknown[]) =>
+    data(await req("POST", at + "/ops", who.token, { ops: list }));
+
+  const line = stroke(0, 0);
+  const box = rect(100, 100);
+  const note = card(-300, -300);
+  await ops(player, [put(line), put(box), put(note)]);
+  const path = { w: 12, p: [5, 0, 15, 6] };
+
+  // Rubbing out adds the eraser's path to the object; it moves with it.
+  const erased = await ops(player, [{ op: "erase", id: line.id, paths: [path] }]);
+  assert.deepEqual(erased.rejected, []);
+  assert.deepEqual(erased.objects[0].erase, [path]);
+  const moved = await ops(player, [{ op: "patch", id: line.id, set: { x: 40, y: 40 } }]);
+  assert.deepEqual(moved.objects[0].erase, [path]);
+  // Others' objects, cards and too many paths are refused; hosts may rub out anything.
+  const refused = await ops(other, [
+    { op: "erase", id: box.id, paths: [path] },
+    { op: "erase", id: randomUUID(), paths: [path] },
+  ]);
+  assert.deepEqual(
+    refused.rejected.map((r: any) => r.code),
+    ["BOARD_NOT_OWNER", "BOARD_OBJECT_NOT_FOUND"],
+  );
+  const kinds = await ops(gm, [
+    { op: "erase", id: note.id, paths: [path] },
+    { op: "erase", id: box.id, paths: [path, path] },
+  ]);
+  assert.deepEqual(
+    kinds.rejected.map((r: any) => r.code),
+    ["BOARD_KIND"],
+  );
+  assert.equal(kinds.objects[0].erase.length, 2);
+  const many = Array.from({ length: 64 }, () => path);
+  const full = await ops(player, [{ op: "erase", id: line.id, paths: many }]);
+  assert.deepEqual(
+    full.rejected.map((r: any) => r.code),
+    ["BOARD_ERASE_LIMIT"],
+  );
+  // Undo sets the paths back; none at all shows the object whole again.
+  const whole = await ops(player, [{ op: "patch", id: line.id, set: { erase: [] } }]);
+  assert.equal(whole.objects[0].erase, undefined);
+  assert.equal(
+    (
+      await req("POST", at + "/ops", player.token, {
+        ops: [{ op: "patch", id: note.id, set: { erase: [] } }],
+      })
+    ).json().data.rejected[0].code,
+    "BOARD_INVALID",
+  );
+
+  // A removed object comes back as it was, by its owner or a host only; restore adds nothing new.
+  await ops(player, [{ op: "delete", id: line.id }]);
+  const strangers = await ops(other, [{ op: "restore", object: { ...line, x: 40, y: 40 } }]);
+  assert.deepEqual(
+    strangers.rejected.map((r: any) => r.code),
+    ["BOARD_NOT_OWNER"],
+  );
+  const back = await ops(player, [
+    { op: "restore", object: { ...line, x: 40, y: 40, erase: [path] } },
+    { op: "restore", object: stroke(5, 5) },
+  ]);
+  assert.deepEqual(
+    back.rejected.map((r: any) => [r.index, r.code]),
+    [[1, "BOARD_OBJECT_NOT_FOUND"]],
+  );
+  assert.equal(back.objects[0].createdBy, player.user.id);
+  assert.deepEqual(back.objects[0].erase, [path]);
+  // Put does not bring back what was removed.
+  await ops(gm, [{ op: "delete", id: box.id }]);
+  assert.deepEqual(
+    (await ops(gm, [put(box)])).rejected.map((r: any) => r.code),
+    ["BOARD_OBJECT_NOT_FOUND"],
+  );
+  const restored = await ops(gm, [{ op: "restore", object: box }]);
+  assert.equal(restored.objects[0].createdBy, player.user.id);
+  const board = data(await req("GET", at, player.token));
+  assert.deepEqual(board.objects.map((o: any) => o.id).sort(), [line.id, box.id, note.id].sort());
+
+  // Coordinates in tenths may sum a hair past the edge; that is still inside.
+  const edge = await ops(player, [put(rect(900.1, 0, 99.9, 10)), put(rect(10.05, 20, 989.95, 10))]);
+  assert.deepEqual(edge.rejected, []);
+});
+
 test("线索板：对象数有上限", { timeout: 120000 }, async (t) => {
   const { req, data, account, db } = await serve(t, { installed: [diceChat] });
   const gm = await account("cb-full-gm", "gm");
