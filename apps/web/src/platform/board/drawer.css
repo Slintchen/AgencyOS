@@ -1,0 +1,66 @@
+/* The clue board's drawer shell (entry chunk); the board itself is styled in board.css. */
+.cb-drawer-tab {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 7px;
+  transform: translateY(-50%);
+  border: 1px solid var(--p-line);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: var(--p-surface);
+  color: var(--p-ink);
+  box-shadow: -2px 2px 10px rgb(0 0 0 / 12%);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cb-drawer-tab span {
+  writing-mode: vertical-rl;
+  letter-spacing: 2px;
+}
+
+.cb-drawer-tab:hover {
+  background: var(--p-surface-alt);
+}
+
+.cb-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  width: min(1000px, 100vw);
+  border-left: 1px solid var(--p-line);
+  background: var(--p-surface);
+  box-shadow: -8px 0 24px rgb(0 0 0 / 18%);
+  transform: translateX(105%);
+  visibility: hidden;
+  /* Hidden only once it has slid out. */
+  transition:
+    transform 0.22s ease,
+    visibility 0s linear 0.22s;
+}
+
+.cb-drawer.is-open {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.22s ease;
+}
+
+.cb-drawer-loading {
+  padding: 24px;
+  color: var(--p-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-drawer {
+    transition: none;
+  }
+}

@@ -53,6 +53,54 @@ test("R6 bundle & CSS isolation: entry bundle does not inline TA or CoC7 dedicat
   assert.doesNotMatch(allEntryJs, /发布外勤任务/, "Entry JS leaked TA dedicated dashboard code");
 });
 
+test("Rulebooks: pdf.js and the Markdown renderer stay out of the entry bundle", (t) => {
+  if (!existsSync(distAssets)) {
+    t.skip(
+      "apps/web/dist/assets not found; run `npm run build --workspace @triangle-agency/web` first",
+    );
+    return;
+  }
+  const html = readFileSync(join(webRoot, "dist", "index.html"), "utf8");
+  const entry = html.match(/<script[^>]+src="\/assets\/([^"]+\.js)"/)?.[1];
+  assert.ok(entry, "Expected the entry script in dist/index.html");
+  const entryJs = readFileSync(join(distAssets, entry), "utf8");
+  assert.doesNotMatch(entryJs, /GlobalWorkerOptions/, "Entry JS inlined pdf.js");
+  assert.doesNotMatch(entryJs, /micromark/, "Entry JS inlined the Markdown parser");
+  const files = readdirSync(distAssets);
+  assert.ok(
+    files.some((f) => /^PdfViewer-.*\.js$/.test(f)),
+    "Expected a lazy PdfViewer chunk",
+  );
+  assert.ok(
+    files.some((f) => /^pdf\.worker.*\.js$/.test(f)),
+    "Expected the pdf.js worker as a .js asset (served as JavaScript everywhere)",
+  );
+  for (const folder of ["cmaps", "standard_fonts", "wasm"])
+    assert.ok(
+      existsSync(join(webRoot, "dist", "pdfjs", folder)),
+      `Expected pdf.js ${folder} under dist/pdfjs`,
+    );
+});
+
+test("Clue board: the board and perfect-freehand stay out of the entry bundle", (t) => {
+  if (!existsSync(distAssets)) {
+    t.skip(
+      "apps/web/dist/assets not found; run `npm run build --workspace @triangle-agency/web` first",
+    );
+    return;
+  }
+  const html = readFileSync(join(webRoot, "dist", "index.html"), "utf8");
+  const entry = html.match(/<script[^>]+src="\/assets\/([^"]+\.js)"/)?.[1];
+  assert.ok(entry, "Expected the entry script in dist/index.html");
+  const entryJs = readFileSync(join(distAssets, entry), "utf8");
+  // perfect-freehand's option names, and the board's own wording.
+  assert.doesNotMatch(entryJs, /simulatePressure/, "Entry JS inlined perfect-freehand");
+  assert.doesNotMatch(entryJs, /红线连接两张线索卡/, "Entry JS inlined the clue board");
+  const chunk = readdirSync(distAssets).find((f) => /^ClueBoard-.*\.js$/.test(f));
+  assert.ok(chunk, "Expected a lazy ClueBoard chunk");
+  assert.match(readFileSync(join(distAssets, chunk), "utf8"), /simulatePressure/);
+});
+
 test("WP 5 API migration: apps/web/src contains zero unprefixed legacy TA HTTP calls", () => {
   const legacyPattern =
     /\b(?:api|post|patch|put|del|download|useResource)\s*(?:<[^>]*>)?\s*\(\s*["'`]\/(?:missions|rooms|characters|gm\/characters|catalog|dashboard|archives|documents|media)\b/;

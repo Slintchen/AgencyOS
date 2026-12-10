@@ -111,6 +111,12 @@ export type RulesModule = {
     generic: boolean;
     kind: string | null;
     chat: boolean;
+    /** The platform's rulebooks at its tables (`tables.rulebooks-v1`); absent on older servers. */
+    rulebooks?: boolean;
+    /** The server keeps a table's rulebooks after it ends (otherwise it removes them). */
+    rulebooksKept?: boolean;
+    /** The platform's clue board at its tables (`tables.board-v1`); absent on older servers. */
+    board?: boolean;
     spectators: boolean;
     openHosting: {
       supported: boolean;

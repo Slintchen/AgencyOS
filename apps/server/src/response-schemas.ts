@@ -18,6 +18,7 @@ import { servedTheme, themeFormat } from "./sdk/theme.js";
 import { characterPatchSchema, reportSchema, qualityIds } from "./ta/domain.js";
 import { profileSchema, statsSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
 import { npcInput } from "./coc7/npc.js";
+import { boardRejections } from "./platform/table-board.js";
 const importFieldKeys = [
   "STR",
   "CON",
@@ -1238,6 +1239,158 @@ const dashboard = obj(
 );
 
 const required = (properties: Record<string, Schema>) => obj(properties, Object.keys(properties));
+
+// The clue board of a generic table (tables.board-v1).
+const boardMeta = {
+  id: uuid,
+  createdBy: { ...uuid, description: "Who put it on the board; they (and hosts) may change it." },
+  createdAt: date,
+  updatedBy: uuid,
+  updatedAt: date,
+  seq: { ...int, description: "The board change that wrote it last." },
+};
+const boardColor = { ...str, pattern: "^#[0-9a-f]{6}$" };
+const boardObject = (
+  kind: string,
+  description: string,
+  fields: Record<string, Schema>,
+  optional: Record<string, Schema> = {},
+) => ({
+  ...obj({ ...boardMeta, kind: en(kind), ...fields, ...optional }, [
+    ...Object.keys(boardMeta),
+    "kind",
+    ...Object.keys(fields),
+  ]),
+  description,
+});
+const boardErase = {
+  erase: {
+    ...arr(
+      required({
+        w: { ...num, description: "The eraser's width (diameter), in world units." },
+        p: {
+          ...arr(num),
+          description: "The eraser's path: [dx, dy] pairs from the object's (x, y).",
+        },
+      }),
+    ),
+    description:
+      "Areas rubbed out of the object; absent when there are none. Each path, drawn with round ends and joins at its width, hides what lies under it, and moves with the object.",
+  },
+};
+const boardSchemas: Record<string, Schema> = {
+  BoardObject: {
+    description:
+      "One object on a clue board, by kind. World coordinates: x grows to the right, y downwards, everything within -1000..1000. Clients draw a kind they do not know as nothing.",
+    anyOf: [
+      boardObject(
+        "stroke",
+        "A freehand line: points are [dx, dy, pressure] triples from (x, y).",
+        {
+          x: num,
+          y: num,
+          points: { ...arr(num), description: "[dx, dy, pressure] triples; pressure 0..1." },
+          pressure: {
+            ...bool,
+            description: "The pressures came from a pen; otherwise draw with simulated pressure.",
+          },
+          color: boardColor,
+          width: num,
+        },
+        boardErase,
+      ),
+      boardObject(
+        "rect",
+        "A rectangle (a frame, or filled when fill is a colour).",
+        {
+          x: num,
+          y: num,
+          w: num,
+          h: num,
+          color: boardColor,
+          width: num,
+          fill: nullable(boardColor),
+        },
+        boardErase,
+      ),
+      boardObject(
+        "arrow",
+        "An arrow from (x, y) to (x + dx, y + dy).",
+        {
+          x: num,
+          y: num,
+          dx: num,
+          dy: num,
+          color: boardColor,
+          width: num,
+        },
+        boardErase,
+      ),
+      boardObject(
+        "text",
+        "Text from its top left corner, wrapped at w.",
+        {
+          x: num,
+          y: num,
+          w: num,
+          text: str,
+          size: { ...num, description: "Font size in world units." },
+          color: boardColor,
+        },
+        boardErase,
+      ),
+      boardObject("card", "A clue card pinned at the middle of its top edge (x + w / 2, y + 10).", {
+        x: num,
+        y: num,
+        w: num,
+        h: num,
+        title: str,
+        body: str,
+        color: { ...boardColor, description: "The card's paper." },
+      }),
+      boardObject("link", "A red string between the pins of two clue cards.", {
+        from: uuid,
+        to: uuid,
+        color: boardColor,
+      }),
+    ],
+  },
+  BoardChange: required({
+    tableId: uuid,
+    seq: {
+      ...int,
+      description: "The board's last change. Changes are numbered 1, 2, 3, ... per board.",
+    },
+    locked: { ...bool, description: "Only hosts may change the board." },
+    reset: {
+      ...bool,
+      description:
+        "objects is the whole board: drop what you hold first (a read without since, or after the board was cleared).",
+    },
+    objects: { ...arr(ref("BoardObject")), description: "Objects written, as they are now." },
+    deleted: { ...arr(uuid), description: "Ids of objects removed." },
+  }),
+};
+boardSchemas.BoardOpsResult = {
+  ...boardSchemas.BoardChange,
+  properties: {
+    ...boardSchemas.BoardChange.properties,
+    rejected: arr(
+      required({
+        index: { ...int, description: "The operation's place in ops, from 0." },
+        id: uuid,
+        code: en(...boardRejections),
+        message: str,
+      }),
+    ),
+  },
+  required: [...boardSchemas.BoardChange.required, "rejected"],
+};
+boardSchemas.BoardChangeEvent = {
+  ...boardSchemas.BoardChange,
+  properties: { ...boardSchemas.BoardChange.properties, module: str },
+  required: [...boardSchemas.BoardChange.required, "module"],
+};
 const tablePerson = required({ id: uuid, displayName: str });
 
 // Character sheets a rules module declares (GET /modules: sheets) and the sheets themselves.
@@ -1424,6 +1577,21 @@ const rulesModuleFields = {
       description:
         "Its tables have the platform's chat and roll log: the modules on the generic flow.",
     },
+    rulebooks: {
+      ...bool,
+      description:
+        "Its tables have the platform's rulebooks (GET /tables/{id}/rulebooks): the modules on the generic flow. Requires capability tables.rulebooks-v1; absent on older servers.",
+    },
+    rulebooksKept: {
+      ...bool,
+      description:
+        "Its tables keep their rulebooks on the server after they end (a deployment setting); otherwise the server removes them at the end. Requires capability tables.rulebooks-v1; absent on older servers.",
+    },
+    board: {
+      ...bool,
+      description:
+        "Its tables have the platform's clue board (GET /tables/{id}/board): the modules on the generic flow. Requires capability tables.board-v1; absent on older servers.",
+    },
     spectators: {
       ...bool,
       description: "Platform GMs who neither host nor play may join its tables' push channels.",
@@ -1533,6 +1701,32 @@ const platformTableSchemas: Record<string, Schema> = {
     roll: { ...nullable(ref("DiceRoll")), description: "The roll, for kind roll." },
     createdAt: date,
   }),
+  Rulebook: required({
+    id: uuid,
+    tableId: uuid,
+    kind: {
+      ...en("pdf", "markdown"),
+      description: "pdf: an uploaded PDF; markdown: a Markdown document written by a host.",
+    },
+    title: str,
+    size: { ...int, description: "Bytes of the content (the PDF, or the Markdown as UTF-8)." },
+    sha256: {
+      ...str,
+      description:
+        "Lowercase hex SHA-256 of the content. Keep downloaded content under it; a new value means the content changed.",
+    },
+    version: { ...int, description: "Grows with every change of title or content." },
+    contentUrl: {
+      ...str,
+      description:
+        "Path of this version's content on this server (/api/v1/tables/{id}/rulebooks/{rulebookId}/content?v={sha256}); its response is immutable.",
+    },
+    createdBy: uuid,
+    createdAt: date,
+    updatedBy: uuid,
+    updatedAt: date,
+  }),
+  ...boardSchemas,
   ...sheetSchemas,
 };
 

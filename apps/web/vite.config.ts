@@ -1,13 +1,51 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { createReadStream, readdirSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+/**
+ * pdf.js's data files (character maps for CJK text, the standard fonts, its image decoders and
+ * colour profiles), served at /pdfjs/<folder>/ in development and copied there by the build.
+ * The rulebook reader loads them only for a PDF that needs them.
+ */
+function pdfjsAssets(): Plugin {
+  const root = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+  const folders = ["cmaps", "standard_fonts", "wasm", "iccs"];
+  return {
+    name: "agencyos-pdfjs-assets",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const match = /^\/pdfjs\/([a-z_]+)\/([A-Za-z0-9._-]+)$/.exec((req.url ?? "").split("?")[0]);
+        if (!match || !folders.includes(match[1])) return next();
+        const file = path.join(root, match[1], match[2]);
+        if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return next();
+        if (file.endsWith(".wasm")) res.setHeader("Content-Type", "application/wasm");
+        createReadStream(file).pipe(res);
+      });
+    },
+    async generateBundle() {
+      for (const folder of folders)
+        for (const name of readdirSync(path.join(root, folder))) {
+          this.emitFile({
+            type: "asset",
+            fileName: `pdfjs/${folder}/${name}`,
+            source: await readFile(path.join(root, folder, name)),
+          });
+        }
+    },
+  };
+}
 export default defineConfig(({ mode }) => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
   const env = { ...loadEnv(mode, root, ""), ...process.env };
   const target = env.API_TARGET || `http://127.0.0.1:${env.PORT || "3001"}`;
   return {
-    plugins: [react()],
+    plugins: [react(), pdfjsAssets()],
+    // Module workers (the PDF reader's), bundled as ES modules.
+    worker: { format: "es" },
     server: {
       port: 5173,
       strictPort: true,

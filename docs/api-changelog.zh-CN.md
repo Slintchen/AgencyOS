@@ -2,6 +2,26 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.18.0 — 2026-12-10 — 通用桌线索板
+
+兼容新增。不显示线索板的客户端无需修改。
+
+- **线索板**，新能力 `tables.board-v1`。每张通用桌（`GET /modules` 对使用通用桌流程的模块新给出 `tables.board`: true）有一块全桌共享的白板。坐标范围是两个方向的 -1000 到 1000（x 向右、y 向下），客户端打开时以 (0, 0) 为中心。`GET /tables/{id}/board` 返回 `BoardChange`（`tableId`、`seq`、`locked`、`reset`、`objects`、`deleted`），能读这张桌的人都能读，桌结束后也可以：不带 `?since=`（或 `since` 早于最近一次清空、或大于当前编号）时 `reset` 为 true，`objects` 是整块板；带 `since` 时是那之后的变化：对象现在的样子和删掉的 id。`seq` 给板的每次变化编号 1、2、3……（还没画过时为 0）。
+- **对象**（`BoardObject`，按 `kind` 区分，都有 `id`、`createdBy`、`createdAt`、`updatedBy`、`updatedAt`、`seq`）：`stroke`（笔迹：`x`、`y`，`points` 是从 (x, y) 起的 `[dx, dy, 压力]` 三个一组，最多 1500 个点，`pressure` 为 true 表示压力来自压感笔，`color`，`width` 1–48）、`rect`（方框：`x`、`y`、`w`、`h`、`color`、`width`，`fill` 为颜色或 null）、`arrow`（箭头：`x`、`y`、`dx`、`dy`、`color`、`width`）、`text`（文字：`x`、`y`，`w` 40–800，`text` 最多 2000 字，`size` 10–96，`color`）、`card`（钉住的线索卡：`x`、`y`，`w` 120–480，`h` 80–480，`title` 一行最多 80 字，`body` 最多 1000 字，`color` 为纸色；图钉在上边中点往下 10 处）和 `link`（红线：`from`、`to` 为两张不同的线索卡，`color`）。`stroke`、`rect`、`arrow`、`text` 可以带 `erase`：最多 64 条橡皮路径 `{w, p}`（橡皮宽度 1–400，`p` 是从对象 `x, y` 起的 `[dx, dy]` 点，合计最多 2000 个点）。把每条路径按宽 `w`、圆头圆角的线遮住其下的部分（SVG 蒙版即可），擦掉的地方随对象移动。颜色为小写 `#rrggbb`。除红线外都必须在坐标范围内。每块板最多 3000 个对象。不认识的种类不画。
+- **绘制。**`POST /tables/{id}/board/ops {ops}` 按顺序应用 1–200 个操作，算一次变化：`{op: "put", object}`（完整对象，id 由客户端生成 UUID；没有就放上，有就整个替换）、`{op: "patch", id, set}`（改 `x`、`y`、`w`、`h`、`dx`、`dy`、`text`、`size`、`title`、`body`、`color`、`width`、`fill`、`erase` 中的几项，改后仍须合规；`erase` 给出全部路径，`[]` 表示不再擦）、`{op: "erase", id, paths}`（橡皮擦过的地方：把 `paths` 加到对象的 `erase` 上；线索卡和红线不能擦，`BOARD_KIND`）、`{op: "delete", id}`（已经不在的当作已删）和 `{op: "restore", object}`（把删掉的对象按原样放回，用于撤销；作者不变，只有作者和主持人可以；对象还在时等同 `put`）。删除线索卡时连在上面的红线一起删除。主持人和玩家可以画；每人只能改删自己放的对象，主持人可以改删全部。不能应用的操作被跳过，列在 `rejected` 里（`index`、`id`、`code`、`message`；代码 `BOARD_NOT_OWNER`、`BOARD_OBJECT_NOT_FOUND`、`BOARD_KIND`、`BOARD_INVALID`、`BOARD_OUT_OF_RANGE`、`BOARD_FULL`、`BOARD_LINK_TARGET`，以及橡皮路径超过上限时的 `BOARD_ERASE_LIMIT`：请整个删除），其余照常应用。返回这次变化（`BoardOpsResult`）；全部跳过时 `seq` 不变。`put`、`patch`、`delete`、`restore` 可以重复发送，重试是安全的；`erase` 重发会把同样的路径再加一次（看起来不变，但占用上限）。删掉的 id 不能再 `put`，只能 `restore`。笔画画完再发送。
+- **主持人**用 `PUT /tables/{id}/board/lock {locked}` 锁定线索板（锁定后只有主持人能改），用 `DELETE /tables/{id}/board` 清空（桌结束后也可以；这次变化 `reset` 为 true）。
+- **推送。**每次变化以 `table:board`（`BoardChange` 加 `module`）发给这张桌的频道。`seq` 比你手里的大一时应用；更旧的忽略；跳号时读取 `GET /tables/{id}/board?since={你的 seq}`。（重新）加入频道后按你的 `seq` 读取一次。
+- **错误。**`403 BOARD_WRITE_FORBIDDEN`（旁观者）、`404 TABLE_BOARD_UNSUPPORTED`（自己经营桌的模块）、`409 BOARD_LOCKED`、`409 BOARD_BUSY`（约 5 秒内拿不到线索板，请重试）、`409 TABLE_STATUS`（桌结束后绘制或锁定）、`403 TABLE_HOST_REQUIRED`（锁定、清空）。
+
+## 1.17.0 — 2026-12-10 — 通用桌规则书
+
+兼容新增。不显示规则书的客户端无需修改。
+
+- **规则书**，新能力 `tables.rulebooks-v1`。在通用桌上（`GET /modules` 对使用通用桌流程的模块新给出 `tables.rulebooks`: true），主持人为全桌添加规则书：PDF（`POST /tables/{id}/rulebooks/pdf`，multipart 一个文件，最大 50 MB，可加 `?title=`，否则用文件名）或 Markdown 文档（`POST /tables/{id}/rulebooks/markdown {title, markdown}`，UTF-8 最大 200 KB）。每张桌最多 10 本，合计最多 100 MB（`size` 之和；超出为 `409 RULEBOOK_STORAGE_FULL`，PDF 上传到超出处即答）。`GET /tables/{id}/rulebooks` 按添加顺序列出（`Rulebook`：`id`、`tableId`、`kind` 为 `pdf` 或 `markdown`、`title`、`size`、`sha256`、`version`、`contentUrl`、`createdBy`、`createdAt`、`updatedBy`、`updatedAt`），能读这张桌的人（主持人、玩家、旁观的平台 GM）都能读。主持人用 `PATCH /tables/{id}/rulebooks/{rulebookId} {title?, markdown?, version?}` 改名（两种都可以）或改写 Markdown（`version` 过期为 `409 RULEBOOK_VERSION`），用 `PUT /tables/{id}/rulebooks/{rulebookId}/file` 替换 PDF 的文件，用 `DELETE /tables/{id}/rulebooks/{rulebookId}` 删除。桌结束时服务端删除这张桌的规则书和文件（列表变空，频道收到 `table:rulebooks`）。部署者可以用 `AGENCY_KEEP_RULEBOOKS_AFTER_END=true` 改为保留，这时 `GET /modules` 给出 `tables.rulebooksKept`: true；保留的规则书在桌结束后仍可阅读，主持人仍能删除。无论哪种，桌结束后的其他修改都是 `409 TABLE_STATUS`，上传期间桌已结束的 PDF 替换不会生效。
+- **按哈希取内容，只下载一次。**`contentUrl` 是 `GET /tables/{id}/rulebooks/{rulebookId}/content?v={sha256}`：这个版本的内容，`Cache-Control: private, max-age=31536000, immutable`，`ETag` 为哈希（带 `If-None-Match` 返回 `304`）。`v` 已不是这本书的哈希时 `409 RULEBOOK_STALE`（重新读取列表）；不带 `v` 时以 `no-cache` 返回当前内容。客户端按 id 和 `sha256` 保存每本书，只在列表给出另一个哈希时重新下载。PDF 为 `application/pdf`；Markdown 为 `text/markdown; charset=utf-8`，换行统一为 `\n`。文件的前 1 KB 内含有 `%PDF-` 才被当作 PDF 接受。
+- **推送。**每次变化向这张桌的频道发 `table:rulebooks {tableId, module}`：请重新读取列表。（重新）加入频道后读取一次。
+- **错误。**`400 RULEBOOK_FILE`（没有文件）、`400 RULEBOOK_KIND`（给 PDF 发 Markdown，或给 Markdown 文档发文件）、`404 RULEBOOK_NOT_FOUND`、`404 TABLE_RULEBOOKS_UNSUPPORTED`（自己经营桌的模块）、`409 RULEBOOK_LIMIT`、`409 RULEBOOK_STALE`、`409 RULEBOOK_STORAGE_FULL`、`409 RULEBOOK_VERSION`、`413 RULEBOOK_TOO_LARGE`、`413 RULEBOOK_MARKDOWN_TOO_LARGE`、`415 RULEBOOK_TYPE`。
+
 ## 1.16.0 — 2026-12-06 — 平台主题
 
 兼容新增。不绘制主题的客户端无需修改。

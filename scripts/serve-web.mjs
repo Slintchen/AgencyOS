@@ -24,6 +24,8 @@ const types = {
   ".txt": "text/plain; charset=utf-8",
   ".mp3": "audio/mpeg",
   ".mp4": "video/mp4",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".wasm": "application/wasm",
 };
 const spaRoute = /^\/(?:about|register|login|workspace|app|gm|field|coc)(?:\/[^.]*)?\/?$/;
 

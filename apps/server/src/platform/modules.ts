@@ -62,6 +62,12 @@ export const spectatorsOf = (module: AnyModule) =>
 /** Whether the module's tables have the platform's chat and roll log. */
 export const chatOf = (module: AnyModule) => !!module.tables.generic;
 
+/** Whether the module's tables have the platform's rulebooks (`tables.rulebooks-v1`). */
+export const rulebooksOf = (module: AnyModule) => !!module.tables.generic;
+
+/** Whether the module's tables have the platform's clue board (`tables.board-v1`). */
+export const boardOf = (module: AnyModule) => !!module.tables.generic;
+
 const templates = new WeakMap<AnyModule, SheetTemplate | null>();
 /**
  * The module's sheet declaration as `GET /modules` serves it, or null when it declares none. The
@@ -84,7 +90,11 @@ const text = (value: unknown) => (typeof value === "string" ? value : null);
  */
 export function moduleList(
   registry: ModuleRegistry,
-  options: { ready(module: AnyModule): boolean; openHosting: boolean },
+  options: {
+    ready(module: AnyModule): boolean;
+    openHosting: boolean;
+    keepRulebooksAfterEnd?: boolean;
+  },
 ) {
   const running = registry.modules.map((m) => {
     const ready = options.ready(m);
@@ -107,6 +117,9 @@ export function moduleList(
         generic: !!m.tables.generic,
         kind: m.tables.generic ? (m.tables.generic.kind ?? "table") : null,
         chat: chatOf(m),
+        rulebooks: rulebooksOf(m),
+        rulebooksKept: rulebooksOf(m) && !!options.keepRulebooksAfterEnd,
+        board: boardOf(m),
         spectators: spectatorsOf(m),
         openHosting: {
           supported: m.tables.openHosting || !!m.tables.peerHosting,
@@ -139,6 +152,9 @@ export function moduleList(
         generic: false,
         kind: null,
         chat: false,
+        rulebooks: false,
+        rulebooksKept: false,
+        board: false,
         spectators: false,
         openHosting: { supported: false, enabled: false },
       },

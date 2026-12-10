@@ -52,12 +52,20 @@ import { createGenericTables, registerGenericTableRoutes } from "./platform/gene
 import {
   chatOf,
   installedFromEnvironment,
+  rulebooksOf,
+  boardOf,
   loadInstalledModules,
   moduleList,
   sheetsOf,
   spectatorsOf,
 } from "./platform/modules.js";
 import { createTableChat, registerTableChatRoutes, type TableChat } from "./platform/table-chat.js";
+import {
+  createTableRulebooks,
+  registerTableRulebookRoutes,
+  type TableRulebooks,
+} from "./platform/table-rulebooks.js";
+import { createTableBoards, registerTableBoardRoutes } from "./platform/table-board.js";
 import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
 import {
   createSheetRouter,
@@ -103,6 +111,13 @@ export interface AppOptions extends ModuleOptions {
    * it and hosts only their own. Defaults to OPEN_HOSTING=true in the environment; off otherwise.
    */
   openHosting?: boolean;
+  /**
+   * Keep a generic table's rulebooks on the server when it ends (they are removed otherwise).
+   * Defaults to AGENCY_KEEP_RULEBOOKS_AFTER_END=true in the environment; off otherwise.
+   */
+  keepRulebooksAfterEnd?: boolean;
+  /** The most bytes of rulebooks one table holds (tests set less than the 100 MB default). */
+  rulebookTableBytes?: number;
   /** The rules modules to run, in order. Defaults to the registry in modules.ts. */
   modules?: readonly AnyModule[];
   /**
@@ -577,7 +592,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   await registerAnnouncements(app, db, notificationOutbox, notify);
   // The table chat and the sheets, made below once the services they read exist; no roll is
   // recorded and nobody joins a table before.
-  const late: { chat?: TableChat; sheets?: SheetRouter } = {};
+  const late: { chat?: TableChat; sheets?: SheetRouter; rulebooks?: TableRulebooks } = {};
   const dice = await createDiceService(db, {
     // A dice route touching a module that did not initialize answers like that module's routes.
     unavailable: (id) => {
@@ -596,11 +611,14 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const tables = await createTableService(db, { ready });
   const openHosting =
     options.openHosting ?? ["1", "true"].includes((process.env.OPEN_HOSTING ?? "").toLowerCase());
+  const keepRulebooksAfterEnd =
+    options.keepRulebooksAfterEnd ??
+    ["1", "true"].includes((process.env.AGENCY_KEEP_RULEBOOKS_AFTER_END ?? "").toLowerCase());
   const grants = await createGrantService(db, tables, { openHosting });
   registerGrantRoutes(app, grants);
   // The modules this server was asked to run: running, failed to start, or refused (installed).
   app.get("/api/v1/modules", async () => ({
-    data: moduleList(registry, { ready: started.ready, openHosting }),
+    data: moduleList(registry, { ready: started.ready, openHosting, keepRulebooksAfterEnd }),
   }));
   // The account, its host grants in effect, and the modules where it may start a table now.
   app.get("/api/v1/auth/me", async (req, reply) => {
@@ -702,6 +720,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       const notice = { tableId: table.id, module: table.module };
       pushed("tables:changed", notice);
       io.emit("tables:changed", notice);
+      // An ended table's rulebooks go (unless kept). Rulebooks are made below, before serving.
+      void late.rulebooks
+        ?.tableChanged(table.id)
+        .catch((err) => app.log.error({ err }, "Could not remove the rulebooks of an ended table"));
     },
     // The chat is made just below; nothing is admitted before the server serves.
     publish: (message) => late.chat!.publish(message),
@@ -734,6 +756,35 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   late.chat = tableChat;
   registerTableChatRoutes(app, tableChat);
+  // Rulebooks of the generic tables: PDFs and Markdown documents their hosts put there.
+  const rulebooks = await createTableRulebooks(db, {
+    tables,
+    available: (id) => {
+      const module = registry.get(id);
+      if (!module || !started.ready(module)) return "down";
+      return rulebooksOf(module) ? "on" : "off";
+    },
+    push: (module, tableId, audience, event, payload) =>
+      pushToTable(module, tableId, audience, event, payload),
+    log: (err, message) => app.log.error({ err }, message),
+    keepAfterEnd: keepRulebooksAfterEnd,
+    tableBytes: options.rulebookTableBytes,
+  });
+  late.rulebooks = rulebooks;
+  registerTableRulebookRoutes(app, rulebooks);
+  // The clue board of the generic tables: one shared whiteboard per table.
+  const boards = await createTableBoards(db, {
+    tables,
+    available: (id) => {
+      const module = registry.get(id);
+      if (!module || !started.ready(module)) return "down";
+      return boardOf(module) ? "on" : "off";
+    },
+    push: (module, tableId, audience, event, payload) =>
+      pushToTable(module, tableId, audience, event, payload),
+    log: (err, message) => app.log.error({ err }, message),
+  });
+  registerTableBoardRoutes(app, boards);
   // The rules modules keep their sheets (SDK 0.3.0): each module declaring sheets gets the SDK's
   // implementation over its own collection when its start begins (`contextFor`), and may serve
   // them with one of its own instead. The platform routes requests to them.

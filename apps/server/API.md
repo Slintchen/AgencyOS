@@ -214,6 +214,35 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 推送：加入这张桌的频道（`table:join`）后，新的消息和掷骰以 `table:message`（与列表中的条目相同的视图）发给有权读取的人：文字、系统消息和 `table` 掷骰发给整个频道，`hosts` 掷骰发给能看秘密的人和掷骰者，`private` 掷骰只发给掷骰者。通用桌发起、报名、退出、开始、结束或换主持人时，所有连接收到 `tables:changed {tableId,module}`（不含内容，请重新读取）。重连后重新读取最新一页并按 id 合并；掷骰的调整条目在下次读取时出现。
 
+**规则书**（契约 1.17.0，能力 `tables.rulebooks-v1`；只在通用桌，`GET /modules` 的 `tables.rulebooks` 为 true，其他模块的桌返回 `404 TABLE_RULEBOOKS_UNSUPPORTED`）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/tables/:id/rulebooks` | 本桌规则书，按添加顺序；能读这张桌的人可读（`403 TABLE_READ_FORBIDDEN`） |
+| POST | `/tables/:id/rulebooks/pdf?title=` | multipart 一个文件，最大 50 MB，返回 `201`；不给 `title` 时用文件名（去掉 `.pdf`） |
+| POST | `/tables/:id/rulebooks/markdown` | `{title,markdown}`，UTF-8 最大 200 KB，换行统一为 `\n`，返回 `201` |
+| PATCH | `/tables/:id/rulebooks/:rulebookId` | `{title?,markdown?,version?}`，至少一项；`markdown` 只对 Markdown 文档 |
+| PUT | `/tables/:id/rulebooks/:rulebookId/file` | 替换 PDF 的文件（multipart），旧文件删除 |
+| DELETE | `/tables/:id/rulebooks/:rulebookId` | 删除，返回 `{deleted:true}`；桌结束后主持人仍可删除 |
+| GET | `/tables/:id/rulebooks/:rulebookId/content?v=` | 内容：`v` 为列表里的 `sha256` 时 `immutable` 缓存一年，`ETag` 为哈希（`If-None-Match` 返回 `304`）；`v` 过期 `409 RULEBOOK_STALE`；不带 `v` 时 `no-cache` |
+
+规则书为 `{id,tableId,kind,title,size,sha256,version,contentUrl,createdBy,createdAt,updatedBy,updatedAt}`，`kind` 为 `pdf` 或 `markdown`，`contentUrl` 已带 `v`。添加、修改和删除只有主持人能做（`403 TABLE_HOST_REQUIRED`），桌结束后除删除外都是 `409 TABLE_STATUS`。每张桌最多 10 本（`409 RULEBOOK_LIMIT`，同时添加也不会越过），合计最多 100 MB（`409 RULEBOOK_STORAGE_FULL`；替换 PDF 时新文件代替旧文件计入）。桌结束时服务端删除这张桌的规则书和文件；`AGENCY_KEEP_RULEBOOKS_AFTER_END=true` 时保留（`GET /modules` 的 `tables.rulebooksKept` 为 true），结束后仍可阅读，主持人仍能删除。PDF 前 1 KB 内必须有 `%PDF-`（否则 `415 RULEBOOK_TYPE`），超过 50 MB `413 RULEBOOK_TOO_LARGE`，没有文件 `400 RULEBOOK_FILE`；Markdown 超过 200 KB `413 RULEBOOK_MARKDOWN_TOO_LARGE`；对另一种格式用了只适用于一种格式的修改 `400 RULEBOOK_KIND`；`version` 与当前不同 `409 RULEBOOK_VERSION`。内容响应带 `X-Content-Type-Options: nosniff` 和 `Content-Security-Policy: sandbox`，PDF 为 `application/pdf`，Markdown 为 `text/markdown; charset=utf-8`。PDF 存在 GridFS（`tableRulebookFiles`），没被引用超过 1 小时的文件定期清理。
+
+每次变化向这张桌的频道发 `table:rulebooks {tableId,module}`（不含内容，请重新读取列表）；重新加入频道后读取一次。客户端按 id 和 `sha256` 缓存内容，哈希不变就不再下载。官方 Web 把读过的规则书存在 IndexedDB（最多 400 MB，最久没读的先删），PDF 用 pdf.js 显示，Markdown 不渲染 HTML，图片只加载 https。
+
+**线索板**（契约 1.18.0，能力 `tables.board-v1`；只在通用桌，`GET /modules` 的 `tables.board` 为 true，其他模块的桌返回 `404 TABLE_BOARD_UNSUPPORTED`）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/tables/:id/board?since=` | 不带 `since` 为整块板（`reset: true`），带 `since` 为那之后的变化；能读这张桌的人可读，桌结束后也可以 |
+| POST | `/tables/:id/board/ops` | `{ops}`，1–200 个 `put`/`patch`/`erase`/`delete`/`restore`，按顺序应用为一次变化；不能应用的列在 `rejected` |
+| PUT | `/tables/:id/board/lock` | `{locked}`，主持人锁定或解锁（桌结束前） |
+| DELETE | `/tables/:id/board` | 主持人清空，桌结束后也可以 |
+
+坐标范围两个方向都是 -1000 到 1000（x 向右、y 向下）。对象种类：`stroke`（`points` 为从 `x,y` 起的 `[dx,dy,压力]` 三元组，最多 1500 点，`pressure` 表示来自压感笔）、`rect`、`arrow`、`text`、`card`（线索卡，图钉在上边中点）和 `link`（两张线索卡之间的红线）；颜色为小写 `#rrggbb`。笔迹、方框、箭头和文字可以带 `erase`（橡皮路径 `{w, p}`，相对对象的 `x,y`，最多 64 条、合计 2000 点），客户端用蒙版遮住擦过的地方；`erase` 操作追加路径，`restore` 把删掉的对象放回（撤销），作者不变。每块板最多 3000 个对象。主持人和玩家可以画，每人只能改删自己放的对象，主持人可以改删全部并可锁定；旁观的平台 GM 只能看（`403 BOARD_WRITE_FORBIDDEN`），锁定时非主持人 `409 BOARD_LOCKED`，桌结束后 `409 TABLE_STATUS`。逐项拒绝的代码：`BOARD_NOT_OWNER`、`BOARD_OBJECT_NOT_FOUND`、`BOARD_KIND`、`BOARD_INVALID`、`BOARD_OUT_OF_RANGE`、`BOARD_FULL`、`BOARD_LINK_TARGET`、`BOARD_ERASE_LIMIT`。删除线索卡时连在上面的红线一并删除。同一块板的写入依次进行（数据库租约），约 5 秒拿不到时 `409 BOARD_BUSY`。存储：`tableBoards`（编号、锁定、最近清空的编号）和 `tableBoardObjects`（每个对象一条，删除后留下墓碑以便按编号补齐）。
+
+每次变化以 `table:board`（`BoardChange` 加 `module`）推送给这张桌的整个频道。客户端在编号连续时直接应用，跳号时用 `?since=` 补齐。官方 Web 在桌页右侧放一个可拉出的线索板（懒加载），压感笔按 Pointer Events 的压力绘制（perfect-freehand），识别到笔后手指只拖动和缩放；笔画结束后才发送。橡皮像画图软件一样擦掉经过的区域（笔的橡皮端也可以），整个擦掉的对象被删除；Ctrl+Z 或工具栏的撤销按钮撤销自己最近的改动（最多 50 步，清空线索板后不能撤销之前的）。
+
 示例模块 [`examples/modules/dice-chat`](../../examples/modules/dice-chat/README.zh-CN.md)（MIT）只用这些平台功能：没有自己的规则、路由和页面。
 
 ## 模块声明的角色卡

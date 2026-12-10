@@ -1,0 +1,196 @@
+/* The rulebook PDF reader (lazy chunk, with pdf.js). */
+.rb-pdf {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--p-surface-alt);
+}
+
+.rb-pdf.is-fullscreen {
+  background: var(--p-bg, #1f2937);
+}
+
+.rb-pdf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--p-line);
+  background: var(--p-surface);
+}
+
+.rb-pdf-toolbar .p-btn.active {
+  color: var(--p-accent);
+}
+
+.rb-pdf-spacer {
+  flex: 1;
+}
+
+.rb-pdf-page {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--p-muted);
+}
+
+.rb-pdf-page span {
+  white-space: nowrap;
+}
+
+/* Beats the themes' full-width inputs (e.g. .platform-app.is-pixel .p-input). */
+.rb-pdf .rb-pdf-page input.p-input {
+  flex: none;
+  width: 56px;
+  padding: 4px 6px;
+  text-align: center;
+}
+
+.rb-pdf-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.rb-pdf-outline {
+  width: 240px;
+  flex: none;
+  overflow-y: auto;
+  border-right: 1px solid var(--p-line);
+  background: var(--p-surface);
+  padding: 6px 0;
+}
+
+.rb-pdf-outline button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--p-ink);
+  font-size: 13px;
+  padding: 5px 10px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rb-pdf-outline button:hover {
+  background: var(--p-surface-alt);
+}
+
+.rb-pdf-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.rb-pdf-loading {
+  color: var(--p-muted);
+  padding: 40px 0;
+}
+
+.rb-pdf-pagebox {
+  position: relative;
+  flex: none;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+}
+
+.rb-pdf-pagebox canvas {
+  display: block;
+}
+
+.rb-pdf-pageno {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  font-size: 28px;
+}
+
+/* pdf.js's text layer, from its viewer stylesheet: transparent text over the canvas. */
+.rb-pdf .textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.rb-pdf .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.rb-pdf .textLayer > :not(.markedContent),
+.rb-pdf .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.rb-pdf .textLayer .markedContent {
+  display: contents;
+}
+
+.rb-pdf .textLayer ::selection {
+  background: rgba(0, 100, 255, 0.25);
+}
+
+.rb-pdf .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+@media (max-width: 720px) {
+  .rb-pdf-outline {
+    position: absolute;
+    z-index: 5;
+    height: 60%;
+    width: min(280px, 80vw);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+  }
+
+  .rb-pdf-body {
+    position: relative;
+  }
+
+  .rb-hide-narrow {
+    display: none;
+  }
+
+  .rb-pdf-scroll {
+    padding: 8px 6px 20px;
+  }
+}

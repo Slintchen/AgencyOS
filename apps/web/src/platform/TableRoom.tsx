@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  BookOpen,
   Dices,
   FileSpreadsheet,
   KeyRound,
@@ -55,6 +56,7 @@ import { TableNpcSeats } from "./sheets/TableNpcSeats";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
 import { isCustomTroupeModule } from "./troupe/types";
+import BoardDrawer from "./board/BoardDrawer";
 import {
   endedTableSheetsNotice,
   formatSnapshotNotice,
@@ -73,6 +75,9 @@ import type {
   TableMessage,
 } from "./types";
 
+// The rulebook tab (its reader, pdf.js and Markdown rendering) loads only when it is opened.
+const TableRulebooks = lazy(() => import("./rulebooks/TableRulebooks"));
+
 export function TableRoom() {
   const { tableId } = useParams();
   const { user, sessionGen, refreshMe } = useAuth();
@@ -84,7 +89,7 @@ export function TableRoom() {
   const [actionError, setActionError] = useState("");
   const [busyAction, setBusyAction] = useState("");
 
-  const [tab, setTab] = useState<"chat" | "rolls" | "sheets" | "template">("chat");
+  const [tab, setTab] = useState<"chat" | "rolls" | "sheets" | "template" | "rules">("chat");
   const [messages, setMessages] = useState<TableMessage[]>([]);
   const [moreMessages, setMoreMessages] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -147,6 +152,8 @@ export function TableRoom() {
   );
   const module = moduleById(displayedTable?.module);
   const isCustomTroupe = isCustomTroupeModule(module);
+  const hasRulebooks = !!module?.tables?.rulebooks;
+  const wideTab = tab === "template" || (tab === "rules" && hasRulebooks);
   const supportsSheets = !!module && hasSupportedSheets(module);
   const unsupportedSheetFormat = !!module && hasUnsupportedSheetFormat(module);
   const seatedKind = useMemo(
@@ -1121,7 +1128,7 @@ export function TableRoom() {
 
       <div
         className="p-table-layout"
-        style={tab === "template" ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}
+        style={wideTab ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}
       >
         <div>
           {!table.access.viewer ? (
@@ -1177,6 +1184,18 @@ export function TableRoom() {
                   >
                     <Puzzle size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
                     本桌卡面样板
+                  </button>
+                )}
+                {hasRulebooks && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "rules"}
+                    className={`p-tab ${tab === "rules" ? "active" : ""}`}
+                    onClick={() => setTab("rules")}
+                  >
+                    <BookOpen size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                    规则书
                   </button>
                 )}
               </div>
@@ -1600,11 +1619,22 @@ export function TableRoom() {
                   )}
                 </div>
               )}
+              {tab === "rules" && hasRulebooks && (
+                <Suspense fallback={<div className="p-empty">正在载入规则书…</div>}>
+                  <TableRulebooks
+                    key={activeTable.id}
+                    tableId={activeTable.id}
+                    isHost={activeTable.access.host}
+                    ended={activeTable.status === "ended"}
+                    kept={!!module?.tables?.rulebooksKept}
+                  />
+                </Suspense>
+              )}
             </>
           )}
         </div>
 
-        {tab !== "template" && (
+        {!wideTab && (
           <aside style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <section className="p-card">
               <div className="p-card-head">
@@ -1672,6 +1702,22 @@ export function TableRoom() {
           </aside>
         )}
       </div>
+      {/* Those who may read the table: its hosts, players and spectating platform GMs. */}
+      {module?.tables?.board && user && activeTable.access.viewer && (
+        <BoardDrawer
+          key={activeTable.id}
+          tableId={activeTable.id}
+          me={user.id}
+          host={activeTable.access.host}
+          member={activeTable.access.member}
+          ended={activeTable.status === "ended"}
+          names={
+            new Map(
+              [...activeTable.hosts, ...activeTable.players].map((p) => [p.id, p.displayName]),
+            )
+          }
+        />
+      )}
     </div>
   );
 }
