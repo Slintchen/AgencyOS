@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.17.0",
+  "contractVersion": "1.18.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -35,6 +35,21 @@
       "code": "ARCHIVE_NOT_FOUND",
       "status": 404,
       "message": "未找到档案，或当前账号没有阅读权限。"
+    },
+    {
+      "code": "BOARD_BUSY",
+      "status": 409,
+      "message": "线索板正忙，请稍后再试。"
+    },
+    {
+      "code": "BOARD_LOCKED",
+      "status": 409,
+      "message": "主持人锁定了线索板，现在只有主持人可以修改。"
+    },
+    {
+      "code": "BOARD_WRITE_FORBIDDEN",
+      "status": 403,
+      "message": "只有这张桌的主持人和玩家可以在线索板上画。"
     },
     {
       "code": "CANNOT_COMPLETE",
@@ -1085,6 +1100,11 @@
       "code": "SHEET_VERSION",
       "status": 409,
       "message": "这张卡已被修改，请刷新后再试。"
+    },
+    {
+      "code": "TABLE_BOARD_UNSUPPORTED",
+      "status": 404,
+      "message": "这张桌所属的规则模块不使用平台通用桌，没有线索板。"
     },
     {
       "code": "TABLE_BUSY",

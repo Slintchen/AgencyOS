@@ -53,6 +53,7 @@ import {
   chatOf,
   installedFromEnvironment,
   rulebooksOf,
+  boardOf,
   loadInstalledModules,
   moduleList,
   sheetsOf,
@@ -60,6 +61,7 @@ import {
 } from "./platform/modules.js";
 import { createTableChat, registerTableChatRoutes, type TableChat } from "./platform/table-chat.js";
 import { createTableRulebooks, registerTableRulebookRoutes } from "./platform/table-rulebooks.js";
+import { createTableBoards, registerTableBoardRoutes } from "./platform/table-board.js";
 import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
 import {
   createSheetRouter,
@@ -749,6 +751,19 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     log: (err, message) => app.log.error({ err }, message),
   });
   registerTableRulebookRoutes(app, rulebooks);
+  // The clue board of the generic tables: one shared whiteboard per table.
+  const boards = await createTableBoards(db, {
+    tables,
+    available: (id) => {
+      const module = registry.get(id);
+      if (!module || !started.ready(module)) return "down";
+      return boardOf(module) ? "on" : "off";
+    },
+    push: (module, tableId, audience, event, payload) =>
+      pushToTable(module, tableId, audience, event, payload),
+    log: (err, message) => app.log.error({ err }, message),
+  });
+  registerTableBoardRoutes(app, boards);
   // The rules modules keep their sheets (SDK 0.3.0): each module declaring sheets gets the SDK's
   // implementation over its own collection when its start begins (`contextFor`), and may serve
   // them with one of its own instead. The platform routes requests to them.

@@ -56,6 +56,7 @@ import { TableNpcSeats } from "./sheets/TableNpcSeats";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
 import { isCustomTroupeModule } from "./troupe/types";
+import BoardDrawer from "./board/BoardDrawer";
 import {
   endedTableSheetsNotice,
   formatSnapshotNotice,
@@ -1700,6 +1701,22 @@ export function TableRoom() {
           </aside>
         )}
       </div>
+      {/* Those who may read the table: its hosts, players and spectating platform GMs. */}
+      {module?.tables?.board && user && activeTable.access.viewer && (
+        <BoardDrawer
+          key={activeTable.id}
+          tableId={activeTable.id}
+          me={user.id}
+          host={activeTable.access.host}
+          member={activeTable.access.member}
+          ended={activeTable.status === "ended"}
+          names={
+            new Map(
+              [...activeTable.hosts, ...activeTable.players].map((p) => [p.id, p.displayName]),
+            )
+          }
+        />
+      )}
     </div>
   );
 }

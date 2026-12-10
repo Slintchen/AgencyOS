@@ -30,6 +30,8 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "tableRulebookFiles",
   "tableRulebookFiles.files",
   "tableRulebookFiles.chunks",
+  "tableBoards",
+  "tableBoardObjects",
 ]);
 
 const legacyName = /^[A-Za-z][A-Za-z0-9]*(?:\.(?:files|chunks))?$/;

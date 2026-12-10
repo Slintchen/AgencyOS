@@ -65,6 +65,9 @@ export const chatOf = (module: AnyModule) => !!module.tables.generic;
 /** Whether the module's tables have the platform's rulebooks (`tables.rulebooks-v1`). */
 export const rulebooksOf = (module: AnyModule) => !!module.tables.generic;
 
+/** Whether the module's tables have the platform's clue board (`tables.board-v1`). */
+export const boardOf = (module: AnyModule) => !!module.tables.generic;
+
 const templates = new WeakMap<AnyModule, SheetTemplate | null>();
 /**
  * The module's sheet declaration as `GET /modules` serves it, or null when it declares none. The
@@ -111,6 +114,7 @@ export function moduleList(
         kind: m.tables.generic ? (m.tables.generic.kind ?? "table") : null,
         chat: chatOf(m),
         rulebooks: rulebooksOf(m),
+        board: boardOf(m),
         spectators: spectatorsOf(m),
         openHosting: {
           supported: m.tables.openHosting || !!m.tables.peerHosting,
@@ -144,6 +148,7 @@ export function moduleList(
         kind: null,
         chat: false,
         rulebooks: false,
+        board: false,
         spectators: false,
         openHosting: { supported: false, enabled: false },
       },

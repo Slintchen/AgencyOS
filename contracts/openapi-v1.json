@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.17.0",
+    "version": "1.18.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -32717,6 +32717,10 @@
                 "type": "boolean",
                 "description": "Its tables have the platform's rulebooks (GET /tables/{id}/rulebooks): the modules on the generic flow. Requires capability tables.rulebooks-v1; absent on older servers."
               },
+              "board": {
+                "type": "boolean",
+                "description": "Its tables have the platform's clue board (GET /tables/{id}/board): the modules on the generic flow. Requires capability tables.board-v1; absent on older servers."
+              },
               "spectators": {
                 "type": "boolean",
                 "description": "Platform GMs who neither host nor play may join its tables' push channels."
@@ -32743,6 +32747,7 @@
               "kind",
               "chat",
               "rulebooks",
+              "board",
               "spectators",
               "openHosting"
             ],
@@ -34369,6 +34374,634 @@
           "createdAt",
           "updatedBy",
           "updatedAt"
+        ],
+        "additionalProperties": true
+      },
+      "BoardObject": {
+        "description": "One object on a clue board, by kind. World coordinates: x grows to the right, y downwards, everything within -1000..1000. Clients draw a kind they do not know as nothing.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "createdBy": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Who put it on the board; they (and hosts) may change it."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedBy": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "seq": {
+                "type": "integer",
+                "description": "The board change that wrote it last."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stroke"
+                ]
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "[dx, dy, pressure] triples; pressure 0..1."
+              },
+              "pressure": {
+                "type": "boolean",
+                "description": "The pressures came from a pen; otherwise draw with simulated pressure."
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "width": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "createdBy",
+              "createdAt",
+              "updatedBy",
+              "updatedAt",
+              "seq",
+              "kind",
+              "x",
+              "y",
+              "points",
+              "pressure",
+              "color",
+              "width"
+            ],
+            "additionalProperties": true,
+            "description": "A freehand line: points are [dx, dy, pressure] triples from (x, y)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "createdBy": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Who put it on the board; they (and hosts) may change it."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedBy": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "seq": {
+                "type": "integer",
+                "description": "The board change that wrote it last."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rect"
+                ]
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "w": {
+                "type": "number"
+              },
+              "h": {
+                "type": "number"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "width": {
+                "type": "number"
+              },
+              "fill": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^#[0-9a-f]{6}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "createdBy",
+              "createdAt",
+              "updatedBy",
+              "updatedAt",
+              "seq",
+              "kind",
+              "x",
+              "y",
+              "w",
+              "h",
+              "color",
+              "width",
+              "fill"
+            ],
+            "additionalProperties": true,
+            "description": "A rectangle (a frame, or filled when fill is a colour)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "createdBy": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Who put it on the board; they (and hosts) may change it."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedBy": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "seq": {
+                "type": "integer",
+                "description": "The board change that wrote it last."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "arrow"
+                ]
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "dx": {
+                "type": "number"
+              },
+              "dy": {
+                "type": "number"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "width": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "createdBy",
+              "createdAt",
+              "updatedBy",
+              "updatedAt",
+              "seq",
+              "kind",
+              "x",
+              "y",
+              "dx",
+              "dy",
+              "color",
+              "width"
+            ],
+            "additionalProperties": true,
+            "description": "An arrow from (x, y) to (x + dx, y + dy)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "createdBy": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Who put it on the board; they (and hosts) may change it."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedBy": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "seq": {
+                "type": "integer",
+                "description": "The board change that wrote it last."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "w": {
+                "type": "number"
+              },
+              "text": {
+                "type": "string"
+              },
+              "size": {
+                "type": "number",
+                "description": "Font size in world units."
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              }
+            },
+            "required": [
+              "id",
+              "createdBy",
+              "createdAt",
+              "updatedBy",
+              "updatedAt",
+              "seq",
+              "kind",
+              "x",
+              "y",
+              "w",
+              "text",
+              "size",
+              "color"
+            ],
+            "additionalProperties": true,
+            "description": "Text from its top left corner, wrapped at w."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "createdBy": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Who put it on the board; they (and hosts) may change it."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedBy": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "seq": {
+                "type": "integer",
+                "description": "The board change that wrote it last."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "card"
+                ]
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "w": {
+                "type": "number"
+              },
+              "h": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$",
+                "description": "The card's paper."
+              }
+            },
+            "required": [
+              "id",
+              "createdBy",
+              "createdAt",
+              "updatedBy",
+              "updatedAt",
+              "seq",
+              "kind",
+              "x",
+              "y",
+              "w",
+              "h",
+              "title",
+              "body",
+              "color"
+            ],
+            "additionalProperties": true,
+            "description": "A clue card pinned at the middle of its top edge (x + w / 2, y + 10)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "createdBy": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Who put it on the board; they (and hosts) may change it."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedBy": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "seq": {
+                "type": "integer",
+                "description": "The board change that wrote it last."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "link"
+                ]
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              }
+            },
+            "required": [
+              "id",
+              "createdBy",
+              "createdAt",
+              "updatedBy",
+              "updatedAt",
+              "seq",
+              "kind",
+              "from",
+              "to",
+              "color"
+            ],
+            "additionalProperties": true,
+            "description": "A red string between the pins of two clue cards."
+          }
+        ]
+      },
+      "BoardChange": {
+        "type": "object",
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The board's last change. Changes are numbered 1, 2, 3, ... per board."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "Only hosts may change the board."
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "objects is the whole board: drop what you hold first (a read without since, or after the board was cleared)."
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardObject"
+            },
+            "description": "Objects written, as they are now."
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Ids of objects removed."
+          }
+        },
+        "required": [
+          "tableId",
+          "seq",
+          "locked",
+          "reset",
+          "objects",
+          "deleted"
+        ],
+        "additionalProperties": true
+      },
+      "BoardOpsResult": {
+        "type": "object",
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The board's last change. Changes are numbered 1, 2, 3, ... per board."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "Only hosts may change the board."
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "objects is the whole board: drop what you hold first (a read without since, or after the board was cleared)."
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardObject"
+            },
+            "description": "Objects written, as they are now."
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Ids of objects removed."
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "description": "The operation's place in ops, from 0."
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "BOARD_NOT_OWNER",
+                    "BOARD_OBJECT_NOT_FOUND",
+                    "BOARD_KIND",
+                    "BOARD_INVALID",
+                    "BOARD_OUT_OF_RANGE",
+                    "BOARD_FULL",
+                    "BOARD_LINK_TARGET"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "id",
+                "code",
+                "message"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "tableId",
+          "seq",
+          "locked",
+          "reset",
+          "objects",
+          "deleted",
+          "rejected"
+        ],
+        "additionalProperties": true
+      },
+      "BoardChangeEvent": {
+        "type": "object",
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The board's last change. Changes are numbered 1, 2, 3, ... per board."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "Only hosts may change the board."
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "objects is the whole board: drop what you hold first (a read without since, or after the board was cleared)."
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardObject"
+            },
+            "description": "Objects written, as they are now."
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Ids of objects removed."
+          },
+          "module": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tableId",
+          "seq",
+          "locked",
+          "reset",
+          "objects",
+          "deleted",
+          "module"
         ],
         "additionalProperties": true
       },
@@ -48592,6 +49225,812 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
+    "/tables/{id}/board": {
+      "get": {
+        "summary": "通用桌的线索板：不带 since 时是整块板；带 since 时是那之后的变化。主持人、玩家和旁观的平台 GM 可读，桌结束后也可读",
+        "description": "返回 BoardChange。seq 是这块板最后一次变化的编号（从 1 起，每次变化加一；还没画过时为 0）。不带 since、since 早于最近一次清空、或大于当前 seq 时 reset 为 true，objects 是板上全部对象（先丢掉手里的）。否则 reset 为 false，objects 是编号大于 since 的变化写下的对象（现在的样子），deleted 是那之后删掉的对象 id。坐标范围 -1000 到 1000（x 向右、y 向下），默认视图以 (0,0) 为中心。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；不使用平台通用桌的模块的桌 404 TABLE_BOARD_UNSUPPORTED。需要能力 tables.board-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "你手里的 seq：只要那之后的变化。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BoardChange"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_tables_id_board",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "delete": {
+        "summary": "主持人清空线索板；桌结束后也可以",
+        "description": "删除板上的全部对象，算一次变化（reset 为 true）并推送 table:board；之前的编号之后再用 since 读取会得到 reset。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。需要能力 tables.board-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BoardChange"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "delete_tables_id_board",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tables/{id}/board/ops": {
+      "post": {
+        "summary": "在线索板上画、改、删：一批操作（put 放上或整个替换、patch 改几个字段、delete 删除）按顺序应用，得到下一个编号",
+        "description": "请求体 {ops}，1–200 个操作。put {op:'put', object}：object 是一个完整的对象（id 由客户端生成的 UUID，kind 为 stroke、rect、arrow、text、card、link），没有就放上，有就整个替换；patch {op:'patch', id, set}：改几个字段（x、y、w、h、dx、dy、text、size、title、body、color、width、fill），改后的对象仍须合乎它的种类；delete {op:'delete', id}：删除，已经不在的当作已删。删除线索卡时连在它上面的红线一起删除（不论谁拉的）。主持人和玩家可以画（旁观的平台 GM 403 BOARD_WRITE_FORBIDDEN）；桌结束后 409 TABLE_STATUS；主持人锁定线索板时只有主持人可以（409 BOARD_LOCKED）。不能应用的操作被跳过，写在 rejected 里（index、id、code、message），其余照常应用：BOARD_NOT_OWNER（只能改删自己放的对象，主持人可以改删全部）、BOARD_OBJECT_NOT_FOUND（没有或已删除；删掉的对象不能再放回）、BOARD_KIND（不能改变种类）、BOARD_INVALID（patch 后不合规）、BOARD_OUT_OF_RANGE（超出 -1000..1000）、BOARD_FULL（每块板最多 3000 个对象）、BOARD_LINK_TARGET（红线两端必须是两张不同的线索卡）。全部跳过时 seq 不变、不推送。应用了的变化推送 table:board 给整个桌频道。操作本身可以重复发送（同一个 put、patch、delete 再来一次结果相同），所以重试是安全的。约 5 秒拿不到线索板时 409 BOARD_BUSY（稍后重试）。需要能力 tables.board-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BoardOpsResult"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "ops": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "type": "string",
+                              "const": "put"
+                            },
+                            "object": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "stroke"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "points": {
+                                      "minItems": 3,
+                                      "maxItems": 4500,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number",
+                                        "minimum": -100000,
+                                        "maximum": 100000
+                                      }
+                                    },
+                                    "pressure": {
+                                      "type": "boolean"
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-f]{6}$"
+                                    },
+                                    "width": {
+                                      "type": "number",
+                                      "minimum": 1,
+                                      "maximum": 48
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "x",
+                                    "y",
+                                    "points",
+                                    "pressure",
+                                    "color",
+                                    "width"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "rect"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "w": {
+                                      "type": "number",
+                                      "minimum": 1,
+                                      "maximum": 2000
+                                    },
+                                    "h": {
+                                      "type": "number",
+                                      "minimum": 1,
+                                      "maximum": 2000
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-f]{6}$"
+                                    },
+                                    "width": {
+                                      "type": "number",
+                                      "minimum": 1,
+                                      "maximum": 48
+                                    },
+                                    "fill": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^#[0-9a-f]{6}$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "x",
+                                    "y",
+                                    "w",
+                                    "h",
+                                    "color",
+                                    "width",
+                                    "fill"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "arrow"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "dx": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "dy": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-f]{6}$"
+                                    },
+                                    "width": {
+                                      "type": "number",
+                                      "minimum": 1,
+                                      "maximum": 48
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "x",
+                                    "y",
+                                    "dx",
+                                    "dy",
+                                    "color",
+                                    "width"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "text"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "w": {
+                                      "type": "number",
+                                      "minimum": 40,
+                                      "maximum": 800
+                                    },
+                                    "text": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 2000
+                                    },
+                                    "size": {
+                                      "type": "number",
+                                      "minimum": 10,
+                                      "maximum": 96
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-f]{6}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "x",
+                                    "y",
+                                    "w",
+                                    "text",
+                                    "size",
+                                    "color"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "card"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": -100000,
+                                      "maximum": 100000
+                                    },
+                                    "w": {
+                                      "type": "number",
+                                      "minimum": 120,
+                                      "maximum": 480
+                                    },
+                                    "h": {
+                                      "type": "number",
+                                      "minimum": 80,
+                                      "maximum": 480
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 0,
+                                      "maxLength": 80
+                                    },
+                                    "body": {
+                                      "type": "string",
+                                      "minLength": 0,
+                                      "maxLength": 1000
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-f]{6}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "x",
+                                    "y",
+                                    "w",
+                                    "h",
+                                    "title",
+                                    "body",
+                                    "color"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "link"
+                                    },
+                                    "from": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-f]{6}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "from",
+                                    "to",
+                                    "color"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "op",
+                            "object"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "type": "string",
+                              "const": "patch"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "set": {
+                              "type": "object",
+                              "properties": {
+                                "x": {
+                                  "type": "number",
+                                  "minimum": -100000,
+                                  "maximum": 100000
+                                },
+                                "y": {
+                                  "type": "number",
+                                  "minimum": -100000,
+                                  "maximum": 100000
+                                },
+                                "w": {
+                                  "type": "number",
+                                  "minimum": -100000,
+                                  "maximum": 100000
+                                },
+                                "h": {
+                                  "type": "number",
+                                  "minimum": -100000,
+                                  "maximum": 100000
+                                },
+                                "dx": {
+                                  "type": "number",
+                                  "minimum": -100000,
+                                  "maximum": 100000
+                                },
+                                "dy": {
+                                  "type": "number",
+                                  "minimum": -100000,
+                                  "maximum": 100000
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                },
+                                "size": {
+                                  "type": "number",
+                                  "minimum": -100000,
+                                  "maximum": 100000
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                },
+                                "body": {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-f]{6}$"
+                                },
+                                "width": {
+                                  "type": "number",
+                                  "minimum": -100000,
+                                  "maximum": 100000
+                                },
+                                "fill": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-f]{6}$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "op",
+                            "id",
+                            "set"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "type": "string",
+                              "const": "delete"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          },
+                          "required": [
+                            "op",
+                            "id"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "ops"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_tables_id_board_ops",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tables/{id}/board/lock": {
+      "put": {
+        "summary": "主持人锁定或解锁线索板（桌结束前）：锁定时只有主持人可以修改",
+        "description": "请求体 {locked}。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED），桌已结束 409 TABLE_STATUS。算一次变化：seq 加一并推送 table:board（objects、deleted 为空）。需要能力 tables.board-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BoardChange"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "locked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "locked"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "put_tables_id_board_lock",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
     "/sheets": {
       "get": {
         "summary": "本人的角色卡，新的在前；module 只列这个模块的（不运行的模块的卡不列出）",
@@ -59234,6 +60673,9 @@
         ],
         "additionalProperties": true
       },
+      "table:board": {
+        "$ref": "#/components/schemas/BoardChangeEvent"
+      },
       "sheet:changed": {
         "type": "object",
         "properties": {
@@ -59305,6 +60747,7 @@
       "table:message": "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Texts, system messages and table rolls: the whole channel; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
       "tables:changed": "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
       "table:rulebooks": "Table channel (table:join) of a generic table, the whole channel: a rulebook was added, changed or removed; fetch GET /tables/{id}/rulebooks again and download only the rulebooks whose sha256 you do not hold. Carries no content. Requires capability tables.rulebooks-v1.",
+      "table:board": "Table channel (table:join) of a generic table, the whole channel: a change of its clue board, numbered (seq), with the objects it wrote and the ids it removed, as POST /tables/{id}/board/ops answers it. Apply it when seq is one more than the board you hold; ignore it when not newer; when you missed some (seq jumps) fetch GET /tables/{id}/board?since={your seq}. reset: true means the board was cleared. Requires capability tables.board-v1.",
       "sheet:changed": "A character sheet was created or changed (its version is now version): to its owner's own connections, joined automatically, and to the table channel (table:join) of every generic table it is at that has not ended, the whole channel. Fetch GET /sheets/{id} (or GET /tables/{id}/sheets) again; what each reader sees differs, so it carries no values. Requires capability sheets.v1.",
       "coc7:changed": "Table channel of the CoC7 scenario tableId: its topic changed; fetch that view again (chat: GET /coc7/scenarios/{id}/messages and /messages/updates; room and scenario: GET /coc7/scenarios/{id}/room or /coc7/scenarios/{id}; whispers: /whispers/peers and the open thread; combat: /combat; music: /music; npcs: /npcs). Audience: table; secrets for keeper-only messages and NPCs; the two people of a whisper. Unknown topics may be added: ignore them.",
       "coc7:scenarios": "Every connected socket: the listed state of the CoC7 scenario tableId changed (published, edited, joined, left, reviewed, started, ended, handed over); fetch GET /coc7/scenarios (or that scenario) again."
@@ -59318,10 +60761,10 @@
       },
       "checks": "Each socket is checked against an event's audience by its access when the event is sent, not when it joined. A socket whose account is no longer at the table (left, or no longer hosts it) is dropped from the channel. Events of one table are delivered in the order they were sent."
     },
-    "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again."
+    "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.17.0",
+    "contractVersion": "1.18.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

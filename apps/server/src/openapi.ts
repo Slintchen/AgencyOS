@@ -1031,6 +1031,48 @@ const entries: RouteContract[] = [
     },
   },
   {
+    path: "/tables/{id}/board",
+    method: "get",
+    summary:
+      "通用桌的线索板：不带 since 时是整块板；带 since 时是那之后的变化。主持人、玩家和旁观的平台 GM 可读，桌结束后也可读",
+    description:
+      "返回 BoardChange。seq 是这块板最后一次变化的编号（从 1 起，每次变化加一；还没画过时为 0）。不带 since、since 早于最近一次清空、或大于当前 seq 时 reset 为 true，objects 是板上全部对象（先丢掉手里的）。否则 reset 为 false，objects 是编号大于 since 的变化写下的对象（现在的样子），deleted 是那之后删掉的对象 id。坐标范围 -1000 到 1000（x 向右、y 向下），默认视图以 (0,0) 为中心。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；不使用平台通用桌的模块的桌 404 TABLE_BOARD_UNSUPPORTED。需要能力 tables.board-v1。",
+    parameters: [
+      {
+        name: "since",
+        in: "query",
+        schema: { type: "integer", minimum: 0 },
+        description: "你手里的 seq：只要那之后的变化。",
+      },
+    ],
+    response: ref("BoardChange"),
+  },
+  {
+    path: "/tables/{id}/board/ops",
+    method: "post",
+    summary:
+      "在线索板上画、改、删：一批操作（put 放上或整个替换、patch 改几个字段、delete 删除）按顺序应用，得到下一个编号",
+    description:
+      "请求体 {ops}，1–200 个操作。put {op:'put', object}：object 是一个完整的对象（id 由客户端生成的 UUID，kind 为 stroke、rect、arrow、text、card、link），没有就放上，有就整个替换；patch {op:'patch', id, set}：改几个字段（x、y、w、h、dx、dy、text、size、title、body、color、width、fill），改后的对象仍须合乎它的种类；delete {op:'delete', id}：删除，已经不在的当作已删。删除线索卡时连在它上面的红线一起删除（不论谁拉的）。主持人和玩家可以画（旁观的平台 GM 403 BOARD_WRITE_FORBIDDEN）；桌结束后 409 TABLE_STATUS；主持人锁定线索板时只有主持人可以（409 BOARD_LOCKED）。不能应用的操作被跳过，写在 rejected 里（index、id、code、message），其余照常应用：BOARD_NOT_OWNER（只能改删自己放的对象，主持人可以改删全部）、BOARD_OBJECT_NOT_FOUND（没有或已删除；删掉的对象不能再放回）、BOARD_KIND（不能改变种类）、BOARD_INVALID（patch 后不合规）、BOARD_OUT_OF_RANGE（超出 -1000..1000）、BOARD_FULL（每块板最多 3000 个对象）、BOARD_LINK_TARGET（红线两端必须是两张不同的线索卡）。全部跳过时 seq 不变、不推送。应用了的变化推送 table:board 给整个桌频道。操作本身可以重复发送（同一个 put、patch、delete 再来一次结果相同），所以重试是安全的。约 5 秒拿不到线索板时 409 BOARD_BUSY（稍后重试）。需要能力 tables.board-v1。",
+    response: ref("BoardOpsResult"),
+  },
+  {
+    path: "/tables/{id}/board/lock",
+    method: "put",
+    summary: "主持人锁定或解锁线索板（桌结束前）：锁定时只有主持人可以修改",
+    description:
+      "请求体 {locked}。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED），桌已结束 409 TABLE_STATUS。算一次变化：seq 加一并推送 table:board（objects、deleted 为空）。需要能力 tables.board-v1。",
+    response: ref("BoardChange"),
+  },
+  {
+    path: "/tables/{id}/board",
+    method: "delete",
+    summary: "主持人清空线索板；桌结束后也可以",
+    description:
+      "删除板上的全部对象，算一次变化（reset 为 true）并推送 table:board；之前的编号之后再用 since 读取会得到 reset。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。需要能力 tables.board-v1。",
+    response: ref("BoardChange"),
+  },
+  {
     path: "/sheets",
     method: "get",
     summary: "本人的角色卡，新的在前；module 只列这个模块的（不运行的模块的卡不列出）",

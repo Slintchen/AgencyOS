@@ -91,6 +91,7 @@ const nested: Record<string, string[]> = {
   "dice-chatTemplates": ["widgets.$[]"],
   "dice-chatTableTemplates": ["widgets.$[]"],
   "dice-chatCustomSheets": ["values", "values.hp", "values.bag.$[]"],
+  tableBoardObjects: ["data"],
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
 const exempt: Record<string, string> = {
@@ -489,6 +490,40 @@ test(
       }),
       201,
     );
+    // A clue card and a stroke on the table's board.
+    data(
+      await req("POST", gt + "/board/ops", gm.token, {
+        ops: [
+          {
+            op: "put",
+            object: {
+              id: randomUUID(),
+              kind: "card",
+              x: 0,
+              y: 0,
+              w: 200,
+              h: 120,
+              title: "白名单线索",
+              body: "",
+              color: "#fef3c7",
+            },
+          },
+          {
+            op: "put",
+            object: {
+              id: randomUUID(),
+              kind: "stroke",
+              x: 0,
+              y: 0,
+              points: [0, 0, 0.5, 10, 10, 0.5],
+              pressure: false,
+              color: "#1f2937",
+              width: 2,
+            },
+          },
+        ],
+      }),
+    );
     // A sheet of the sample module, brought to the table, with a row and a host's note.
     const sheet = data(
       await req("POST", "/sheets", a.token, {
@@ -648,6 +683,8 @@ test(
       [gt + "/rolls", "/tables/{id}/rolls"],
       [gt + "/sheets", "/tables/{id}/sheets"],
       [gt + "/rulebooks", "/tables/{id}/rulebooks"],
+      [gt + "/board", "/tables/{id}/board"],
+      [gt + "/board?since=0", "/tables/{id}/board"],
       [`${gt}/rulebooks/${rulebook.id}/content`, "/tables/{id}/rulebooks/{rulebookId}/content"],
       [ft, "/tables/{id}"],
       [ft + "/sheets", "/tables/{id}/sheets"],
