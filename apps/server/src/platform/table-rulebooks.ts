@@ -19,6 +19,10 @@ import type { TableService } from "./tables.js";
 // hash and fetch again only when the list shows another one. A replaced file gets a new hash, so
 // old copies are simply never asked for again. PDFs live in the GridFS bucket
 // `tableRulebookFiles`; a Markdown document lives in its record.
+//
+// A table's rulebooks hold at most `tableBytes` together. When a table ends, the server removes
+// its rulebooks (records and files) unless the deployment keeps them (`keepAfterEnd`); kept ones
+// stay readable, and hosts may still remove them.
 
 export const rulebookLimits = {
   /** The largest PDF, in bytes. */
@@ -27,6 +31,8 @@ export const rulebookLimits = {
   markdownBytes: 200 * 1024,
   /** The most rulebooks one table holds. */
   perTable: 10,
+  /** The most bytes of content (PDFs and Markdown together) one table holds. */
+  tableBytes: 100 * 1024 * 1024,
   /** The longest title, in characters. */
   title: 80,
 } as const;
@@ -126,6 +132,8 @@ const wrongStatus = () => new ApiError(409, "TABLE_STATUS", "这张桌当前的�
 const limitReached = () => new ApiError(409, "RULEBOOK_LIMIT", "每张桌最多 10 本规则书。");
 const markdownTooLarge = () =>
   new ApiError(413, "RULEBOOK_MARKDOWN_TOO_LARGE", "Markdown 文档最大 200 KB。");
+const storageFull = () =>
+  new ApiError(409, "RULEBOOK_STORAGE_FULL", "这张桌的规则书总共最多 100 MB，先删掉一些再添加。");
 
 /** A Markdown document as stored: line ends normalised, within the size limit. */
 function markdownOf(text: string) {
@@ -190,8 +198,13 @@ export async function createTableRulebooks(
       payload: unknown,
     ): Promise<void>;
     log(err: unknown, message: string): void;
+    /** Keep a table's rulebooks when it ends (otherwise they are removed). */
+    keepAfterEnd: boolean;
+    /** The most bytes one table holds; `rulebookLimits.tableBytes` unless a test sets less. */
+    tableBytes?: number;
   },
 ) {
+  const tableBytes = deps.tableBytes ?? rulebookLimits.tableBytes;
   const books = db.collection<RulebookDoc>("tableRulebooks");
   const bucket = new GridFSBucket(db, { bucketName: "tableRulebookFiles" });
   await Promise.all([
@@ -252,35 +265,71 @@ export async function createTableRulebooks(
         })
       : Promise.resolve();
 
+  /** Bytes of the rulebooks of a table matching `filter` (all of them by default). */
+  async function bytesOf(tableId: string, filter: Record<string, unknown> = {}) {
+    const [sum] = await books
+      .aggregate<{ bytes: number }>([
+        { $match: { tableId, ...filter } },
+        { $group: { _id: null, bytes: { $sum: "$size" } } },
+      ])
+      .toArray();
+    return sum?.bytes ?? 0;
+  }
+  /** Why `user` may not change the table's rulebooks now (it ended, they lost the seat), if so. */
+  async function refusalNow(tableId: string, user: AuthUser) {
+    const seats = await deps.tables.seats(tableId);
+    if (!seats?.of(user).host) return hostRequired();
+    if (seats.table.status === "ended") return wrongStatus();
+    return null;
+  }
+
   /**
    * Keeps `doc` only if it is among the first `perTable` rulebooks of its table (by creation
-   * time, then id) and the table still has not ended with its creator hosting it: concurrent
-   * additions never leave more, and an addition overtaken by the end leaves nothing.
+   * time, then id), those hold no more than `tableBytes` together, and the table still has not
+   * ended with its creator hosting it: concurrent additions never leave more, and an addition
+   * overtaken by the end leaves nothing.
    */
   async function settle(doc: RulebookDoc, user: AuthUser) {
-    const before = await books.countDocuments({
-      tableId: doc.tableId,
+    const earlier = {
       $or: [
         { createdAt: { $lt: doc.createdAt } },
         { createdAt: doc.createdAt, _id: { $lt: doc._id } },
       ],
-    });
+    };
+    const before = await books.countDocuments({ tableId: doc.tableId, ...earlier });
     let refusal: ApiError | null = before >= rulebookLimits.perTable ? limitReached() : null;
-    if (!refusal) {
-      const seats = await deps.tables.seats(doc.tableId);
-      if (!seats?.of(user).host) refusal = hostRequired();
-      else if (seats.table.status === "ended") refusal = wrongStatus();
-    }
+    if (!refusal && (await bytesOf(doc.tableId, earlier)) + doc.size > tableBytes)
+      refusal = storageFull();
+    refusal ??= await refusalNow(doc.tableId, user);
     if (!refusal) return;
     await books.deleteOne({ _id: doc._id });
     await removeFile(doc.fileId);
     throw refusal;
   }
 
-  /** Stores an uploaded PDF in the bucket: its file id, size and hash. */
-  async function intake(req: FastifyRequest, tableId: string) {
+  /** Removes every rulebook of a table and its files; tells the table when there were some. */
+  async function purge(tableId: string) {
+    const docs = await books.find({ tableId }, { projection: { fileId: 1, module: 1 } }).toArray();
+    if (!docs.length) return;
+    await books.deleteMany({ tableId, _id: { $in: docs.map((d) => d._id) } });
+    for (const doc of docs) await removeFile(doc.fileId);
+    announce(docs[0].module, tableId);
+  }
+  /** After a change of the table: an ended table's rulebooks go, unless the server keeps them. */
+  async function tableChanged(tableId: string) {
+    if (deps.keepAfterEnd) return;
+    if ((await deps.tables.get(tableId))?.status === "ended") await purge(tableId);
+  }
+
+  /**
+   * Stores an uploaded PDF in the bucket: its file id, size and hash. `room` is what the table
+   * has left: a larger file is refused as soon as it passes that.
+   */
+  async function intake(req: FastifyRequest, tableId: string, room: number) {
+    if (room <= 0) throw storageFull();
+    const limit = Math.min(rulebookLimits.pdfBytes, room);
     const part = await req.file({
-      limits: { fileSize: rulebookLimits.pdfBytes, files: 1 },
+      limits: { fileSize: limit, files: 1 },
       throwFileSizeLimit: false,
     });
     if (!part) throw new ApiError(400, "RULEBOOK_FILE", "请选择要上传的 PDF 文件。");
@@ -295,7 +344,9 @@ export async function createTableRulebooks(
       throw err;
     }
     const refusal = part.file.truncated
-      ? new ApiError(413, "RULEBOOK_TOO_LARGE", "PDF 规则书最大 50 MB。")
+      ? limit < rulebookLimits.pdfBytes
+        ? storageFull()
+        : new ApiError(413, "RULEBOOK_TOO_LARGE", "PDF 规则书最大 50 MB。")
       : pdf.rejected || pdf.size === 0
         ? new ApiError(415, "RULEBOOK_TYPE", "只能上传 PDF 文件。")
         : null;
@@ -321,8 +372,16 @@ export async function createTableRulebooks(
     return given || fromName || "规则书";
   }
 
-  /** Removes files no rulebook names that are older than an hour (uploads cut short). */
+  /**
+   * Removes the rulebooks of ended tables (unless kept; in case a removal at the end was cut
+   * short) and files no rulebook names that are older than an hour (uploads cut short).
+   */
   async function sweep() {
+    if (!deps.keepAfterEnd)
+      for (const tableId of await books.distinct("tableId"))
+        await tableChanged(tableId).catch((err) =>
+          deps.log(err, "Could not remove the rulebooks of an ended table"),
+        );
     const cutoff = new Date(Date.now() - 60 * 60 * 1000);
     const files = bucket.find({ uploadDate: { $lt: cutoff } }, { projection: { _id: 1 } });
     for await (const file of files) {
@@ -333,6 +392,7 @@ export async function createTableRulebooks(
 
   return {
     sweep,
+    tableChanged,
     async list(tableId: string, user: AuthUser) {
       await reader(tableId, user);
       const docs = await books
@@ -345,7 +405,7 @@ export async function createTableRulebooks(
       const at = await host(tableId, req.user);
       if ((await books.countDocuments({ tableId })) >= rulebookLimits.perTable)
         throw limitReached();
-      const file = await intake(req, tableId);
+      const file = await intake(req, tableId, tableBytes - (await bytesOf(tableId)));
       const now = new Date();
       const doc: RulebookDoc = {
         _id: randomUUID(),
@@ -377,7 +437,15 @@ export async function createTableRulebooks(
       const current = await find(tableId, id);
       if (current.kind !== "pdf")
         throw new ApiError(400, "RULEBOOK_KIND", "这本规则书不是这种格式，不能这样修改。");
-      const file = await intake(req, tableId);
+      const others = await bytesOf(tableId, { _id: { $ne: id } });
+      const file = await intake(req, tableId, tableBytes - others);
+      // The upload may have taken a while: the table may have ended, the host left.
+      const late = await refusalNow(tableId, req.user);
+      if (late) {
+        await removeFile(file.fileId);
+        throw late;
+      }
+      const updatedAt = new Date();
       const before = await books.findOneAndUpdate(
         { _id: id, tableId, kind: "pdf" },
         {
@@ -386,19 +454,50 @@ export async function createTableRulebooks(
             size: file.size,
             sha256: file.sha256,
             updatedBy: req.user.id,
-            updatedAt: new Date(),
+            updatedAt,
           },
           $inc: { version: 1 },
         },
-        { returnDocument: "before" },
+        { returnDocument: "before", projection: { markdown: 0 } },
       );
       if (!before) {
         await removeFile(file.fileId);
         throw notFound();
       }
+      // As with additions: a replacement overtaken by the end, or by additions that filled the
+      // table meanwhile, is taken back.
+      const refusal =
+        (await refusalNow(tableId, req.user)) ??
+        ((await bytesOf(tableId)) > tableBytes ? storageFull() : null);
+      if (refusal) {
+        const undone = await books.updateOne(
+          { _id: id, fileId: file.fileId },
+          {
+            $set: {
+              fileId: before.fileId,
+              size: before.size,
+              sha256: before.sha256,
+              updatedBy: before.updatedBy,
+              updatedAt: before.updatedAt,
+            },
+            $inc: { version: 1 },
+          },
+        );
+        // Not taken back: it was replaced again or removed since, and the new file with it.
+        await removeFile(undone.matchedCount ? file.fileId : before.fileId);
+        throw refusal;
+      }
       await removeFile(before.fileId);
       announce(at.module, tableId);
-      return rulebookView((await books.findOne({ _id: id }))!);
+      return rulebookView({
+        ...before,
+        fileId: file.fileId,
+        size: file.size,
+        sha256: file.sha256,
+        updatedBy: req.user.id,
+        updatedAt,
+        version: before.version + 1,
+      });
     },
     async createMarkdown(
       tableId: string,
@@ -409,6 +508,7 @@ export async function createTableRulebooks(
       if ((await books.countDocuments({ tableId })) >= rulebookLimits.perTable)
         throw limitReached();
       const content = markdownOf(body.markdown);
+      if ((await bytesOf(tableId)) + content.size > tableBytes) throw storageFull();
       const now = new Date();
       const doc: RulebookDoc = {
         _id: randomUUID(),
@@ -440,7 +540,12 @@ export async function createTableRulebooks(
         throw new ApiError(400, "RULEBOOK_KIND", "这本规则书不是这种格式，不能这样修改。");
       const set: Partial<RulebookDoc> = { updatedBy: user.id, updatedAt: new Date() };
       if (body.title !== undefined) set.title = body.title;
-      if (body.markdown !== undefined) Object.assign(set, markdownOf(body.markdown));
+      if (body.markdown !== undefined) {
+        const content = markdownOf(body.markdown);
+        if ((await bytesOf(tableId, { _id: { $ne: id } })) + content.size > tableBytes)
+          throw storageFull();
+        Object.assign(set, content);
+      }
       const updated = await books.findOneAndUpdate(
         { _id: id, tableId, ...(body.version !== undefined ? { version: body.version } : {}) },
         { $set: set, $inc: { version: 1 } },

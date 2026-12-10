@@ -39,6 +39,34 @@
   color: var(--p-muted);
 }
 
+.rb-usage {
+  position: relative;
+  height: 18px;
+  border-radius: var(--p-radius-s);
+  background: var(--p-surface-alt);
+  overflow: hidden;
+}
+
+.rb-usage span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--p-accent);
+  opacity: 0.3;
+}
+
+.rb-usage.is-full span {
+  background: var(--p-danger, #b42318);
+}
+
+.rb-usage small {
+  position: relative;
+  display: block;
+  font-size: 11.5px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--p-muted);
+}
+
 .rb-list-actions {
   display: flex;
   gap: 6px;

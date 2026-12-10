@@ -1626,6 +1626,7 @@ export function TableRoom() {
                     tableId={activeTable.id}
                     isHost={activeTable.access.host}
                     ended={activeTable.status === "ended"}
+                    kept={!!module?.tables?.rulebooksKept}
                   />
                 </Suspense>
               )}

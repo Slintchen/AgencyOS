@@ -997,6 +997,11 @@
       "message": "这本规则书已经更新，请重新获取规则书列表。"
     },
     {
+      "code": "RULEBOOK_STORAGE_FULL",
+      "status": 409,
+      "message": "这张桌的规则书总共最多 100 MB，先删掉一些再添加。"
+    },
+    {
       "code": "RULEBOOK_TOO_LARGE",
       "status": 413,
       "message": "PDF 规则书最大 50 MB。"

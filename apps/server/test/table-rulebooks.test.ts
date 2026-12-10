@@ -142,6 +142,8 @@ test(
     const { req, upload, data, fails, account, connect, db } = await serve(t, {
       modules: [coc7Module],
       installed: [diceChat],
+      // This deployment keeps rulebooks after the end; the default removes them (tested below).
+      keepRulebooksAfterEnd: true,
     });
     const gm = await account("rb-gm", "gm");
     const player = await account("rb-player");
@@ -149,6 +151,7 @@ test(
 
     const modules = data(await req("GET", "/modules", player.token)).modules;
     assert.equal(modules.find((m: any) => m.id === "dice-chat").tables.rulebooks, true);
+    assert.equal(modules.find((m: any) => m.id === "dice-chat").tables.rulebooksKept, true);
     assert.equal(modules.find((m: any) => m.id === "coc7").tables.rulebooks, false);
     const protocol = data(await req("GET", "/protocol"));
     assert.ok(protocol.capabilities.includes("tables.rulebooks-v1"));
@@ -339,6 +342,77 @@ test(
     assert.equal(data(await req("GET", at, player.token)).length, 1);
   },
 );
+
+test("规则书：每桌内容总量有上限，桌结束时服务器清除规则书", { timeout: 120000 }, async (t) => {
+  const { req, upload, data, fails, account, connect, db } = await serve(t, {
+    installed: [diceChat],
+    rulebookTableBytes: 2048,
+  });
+  const gm = await account("rb-quota-gm", "gm");
+  const player = await account("rb-quota-player");
+  const modules = data(await req("GET", "/modules", gm.token)).modules;
+  assert.equal(modules.find((m: any) => m.id === "dice-chat").tables.rulebooksKept, false);
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "总量" }),
+    201,
+  );
+  const at = "/tables/" + table.id + "/rulebooks";
+  data(await req("POST", "/tables/" + table.id + "/join", player.token, {}));
+  const sized = (bytes: number, text: string) => {
+    const head = pdf(text);
+    return Buffer.concat([head, Buffer.alloc(bytes - head.length, 0x20)]);
+  };
+
+  const big = data(await upload("POST", at + "/pdf", gm.token, sized(1500, "big")), 201);
+  // What would pass the table's total is refused, PDFs as soon as they pass it.
+  fails(
+    await upload("POST", at + "/pdf", gm.token, sized(1000, "over")),
+    409,
+    "RULEBOOK_STORAGE_FULL",
+  );
+  fails(
+    await req("POST", at + "/markdown", gm.token, { title: "长", markdown: "x".repeat(600) }),
+    409,
+    "RULEBOOK_STORAGE_FULL",
+  );
+  const notes = data(
+    await req("POST", at + "/markdown", gm.token, { title: "短", markdown: "x".repeat(400) }),
+    201,
+  );
+  // A replacement counts instead of the file it replaces.
+  const replaced = data(await upload("PUT", `${at}/${big.id}/file`, gm.token, sized(1600, "v2")));
+  assert.equal(replaced.size, 1600);
+  assert.equal(replaced.version, 2);
+  fails(
+    await upload("PUT", `${at}/${big.id}/file`, gm.token, sized(1700, "v3")),
+    409,
+    "RULEBOOK_STORAGE_FULL",
+  );
+  fails(
+    await req("PATCH", `${at}/${notes.id}`, gm.token, { markdown: "y".repeat(500) }),
+    409,
+    "RULEBOOK_STORAGE_FULL",
+  );
+  const list = data(await req("GET", at, player.token));
+  assert.deepEqual(
+    list.map((b: any) => [b.size, b.version]),
+    [
+      [1600, 2],
+      [400, 1],
+    ],
+  );
+  assert.equal(await db.collection("tableRulebookFiles.files").countDocuments(), 1);
+
+  // The end removes the table's rulebooks and their files, and tells the table.
+  const live = await connect(player);
+  assert.deepEqual(await live.join(table.id), { ok: true });
+  data(await req("POST", "/tables/" + table.id + "/end", gm.token));
+  await waitUntil(() => live.notices.length === 1, "the removal notice");
+  assert.deepEqual(data(await req("GET", at, player.token)), []);
+  assert.equal(await db.collection("tableRulebooks").countDocuments(), 0);
+  assert.equal(await db.collection("tableRulebookFiles.files").countDocuments(), 0);
+  fails(await req("GET", replaced.contentUrl.slice(7), player.token), 404, "RULEBOOK_NOT_FOUND");
+});
 
 test("规则书：每桌最多 10 本，同时添加也不会超出", { timeout: 120000 }, async (t) => {
   const { req, upload, data, fails, account } = await serve(t, { installed: [diceChat] });

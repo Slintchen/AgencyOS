@@ -81,8 +81,11 @@ export default function PdfViewer({
 
   useEffect(() => {
     let cancelled = false;
+    // Another file: nothing of the last one's size, zoom or outline carries over.
     setDoc(null);
     setError("");
+    setBase(null);
+    setZoom("fit");
     setOutline([]);
     restoredRef.current = false;
     ensureWorker();
