@@ -2420,3 +2420,221 @@ test("内置角色卡示例：所有用户默认可见且只读，中文 key 支
     .join("\n");
   assert.match(msgs, /力量.*\/ 55/);
 });
+
+test("角色卡样板背景图：支持裁切/拉伸/平铺与清除，书架透传，并拒绝非法 URL", async (t) => {
+  const { req, data, account } = await serve(t);
+  const host = await account("bg-host", "player");
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8B8AAAAASUVORK5CYII=";
+
+  // Create template with background image, tile mode, and uniform widget appearance
+  const created = data(
+    await req("POST", "/dice-chat/templates", host.token, {
+      name: "羊皮纸样板",
+      description: "带背景",
+      sheetStyle: "paper",
+      backgroundImage: png,
+      backgroundMode: "tile",
+      widgetBgColor: "#161925",
+      widgetOpacity: 75,
+      widgets: [{ id: "w_name", key: "名称", kind: "text", label: "名称", span: 6 }],
+    }),
+    201,
+  );
+  assert.equal(created.backgroundImage, png);
+  assert.equal(created.backgroundMode, "tile");
+  assert.equal(created.widgetBgColor, "#161925");
+  assert.equal(created.widgetOpacity, 75);
+
+  // Patch mode to stretch & update widget color/opacity
+  const stretched = data(
+    await req("PATCH", `/dice-chat/templates/${created.id}`, host.token, {
+      backgroundMode: "stretch",
+      widgetBgColor: "#FFFFFF",
+      widgetOpacity: 60,
+    }),
+  );
+  assert.equal(stretched.backgroundImage, png);
+  assert.equal(stretched.backgroundMode, "stretch");
+  assert.equal(stretched.widgetBgColor, "#ffffff");
+  assert.equal(stretched.widgetOpacity, 60);
+
+  // Reject unsafe backgroundImage schemes and invalid widgetBgColor / widgetOpacity
+  for (const badBg of ["javascript:alert(1)", "data:image/svg+xml;base64,PHN2Zz4="]) {
+    const badRes = await req("PATCH", `/dice-chat/templates/${created.id}`, host.token, {
+      backgroundImage: badBg,
+    });
+    assert.equal(badRes.statusCode, 400);
+    assert.equal(badRes.json().error.code, "INVALID_TEMPLATE");
+  }
+  for (const badBody of [
+    { widgetBgColor: "red" },
+    { widgetBgColor: "#fff" },
+    { widgetOpacity: -5 },
+    { widgetOpacity: 101 },
+  ]) {
+    const badRes = await req("PATCH", `/dice-chat/templates/${created.id}`, host.token, badBody);
+    assert.equal(badRes.statusCode, 400);
+    assert.equal(badRes.json().error.code, "INVALID_TEMPLATE");
+  }
+
+  // Publish table template with cover background image & uniform widget styling, verify GET template & bookshelf carry them
+  const table = data(
+    await req("POST", "/tables", host.token, { module: "dice-chat", title: "背景图桌" }),
+    201,
+  );
+  const published = data(
+    await req("PUT", `/dice-chat/tables/${table.id}/template`, host.token, {
+      name: "桌内羊皮纸",
+      description: "",
+      sheetStyle: "cards",
+      backgroundImage: "https://example.com/parchment.webp",
+      backgroundMode: "cover",
+      widgetBgColor: "#faf3e0",
+      widgetOpacity: 80,
+      sourceTemplateId: created.id,
+      widgets: created.widgets,
+    }),
+  );
+  assert.equal(published.backgroundImage, "https://example.com/parchment.webp");
+  assert.equal(published.backgroundMode, "cover");
+  assert.equal(published.widgetBgColor, "#faf3e0");
+  assert.equal(published.widgetOpacity, 80);
+
+  const fetched = data(await req("GET", `/dice-chat/tables/${table.id}/template`, host.token));
+  assert.equal(fetched.backgroundImage, "https://example.com/parchment.webp");
+  assert.equal(fetched.backgroundMode, "cover");
+  assert.equal(fetched.widgetBgColor, "#faf3e0");
+  assert.equal(fetched.widgetOpacity, 80);
+
+  data(
+    await req("PUT", `/dice-chat/tables/${table.id}/custom-sheets/${host.user.id}`, host.token, {
+      characterName: "旅人",
+      values: { 名称: "旅人" },
+    }),
+  );
+  const shelf = data(await req("GET", "/dice-chat/my-sheets", host.token));
+  const entry = shelf.find((s: any) => s.tableId === table.id);
+  assert.equal(entry.backgroundImage, "https://example.com/parchment.webp");
+  assert.equal(entry.backgroundMode, "cover");
+  assert.equal(entry.widgetBgColor, "#faf3e0");
+  assert.equal(entry.widgetOpacity, 80);
+
+  // Clear background image & reset widget color explicitly with null
+  const cleared = data(
+    await req("PATCH", `/dice-chat/templates/${created.id}`, host.token, {
+      backgroundImage: null,
+      widgetBgColor: null,
+      widgetOpacity: 100,
+    }),
+  );
+  assert.equal(cleared.backgroundImage, null);
+  assert.equal(cleared.widgetBgColor, null);
+  assert.equal(cleared.widgetOpacity, 100);
+});
+
+test("角色卡背景图后端安全校验：拦截伪装可执行文件/脚本/尾部拼接多态文件与超 5MB 文件，放行合规 5MB 内图片", async (t) => {
+  const { req, data, account } = await serve(t);
+  const user = await account("bg-sec-user", "player");
+
+  const validPngBuf = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8B8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  // Minimal valid 1x1 GIF89a (ends with 0x3b)
+  const validGifBuf = Buffer.from(
+    "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+    "base64",
+  );
+
+  // 1. Disguised executables, scripts, archives, fake-magic scripts, MIME mismatch, and polyglots must ALL be rejected
+  const maliciousPayloads: Array<[string, string]> = [
+    [
+      "Windows PE/EXE disguised as PNG",
+      `data:image/png;base64,${Buffer.from("MZ\x90\x00\x03\x00\x00\x00PE\x00\x00" + "A".repeat(64), "latin1").toString("base64")}`,
+    ],
+    [
+      "Linux ELF disguised as JPEG",
+      `data:image/jpeg;base64,${Buffer.from("\x7fELF\x02\x01\x01\x00" + "A".repeat(64), "latin1").toString("base64")}`,
+    ],
+    [
+      "Shell script disguised as GIF",
+      `data:image/gif;base64,${Buffer.from("#!/bin/sh\nrm -rf /\n").toString("base64")}`,
+    ],
+    [
+      "ZIP/JAR archive disguised as WebP",
+      `data:image/webp;base64,${Buffer.from("PK\x03\x04\x14\x00\x00\x00" + "B".repeat(64), "latin1").toString("base64")}`,
+    ],
+    [
+      "Fake PNG magic + HTML/JS script",
+      `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("<script>alert(1)</script>")]).toString("base64")}`,
+    ],
+    [
+      "PNG + appended EXE polyglot after IEND",
+      `data:image/png;base64,${Buffer.concat([validPngBuf, Buffer.from("MZ\x90\x00" + "X".repeat(200), "latin1")]).toString("base64")}`,
+    ],
+    [
+      "MIME mismatch: PNG bytes declared as JPEG",
+      `data:image/jpeg;base64,${validPngBuf.toString("base64")}`,
+    ],
+    [
+      "Oversized > 5MB file",
+      `data:image/png;base64,${Buffer.concat([validPngBuf.subarray(0, validPngBuf.length - 12), Buffer.alloc(5 * 1024 * 1024 + 128, 0x41), validPngBuf.subarray(validPngBuf.length - 12)]).toString("base64")}`,
+    ],
+  ];
+
+  for (const [label, payload] of maliciousPayloads) {
+    const res = await req("POST", "/dice-chat/templates", user.token, {
+      name: `bad-${label.slice(0, 12)}`,
+      description: "",
+      backgroundImage: payload,
+      widgets: [],
+    });
+    assert.equal(
+      res.statusCode,
+      400,
+      `${label} should be rejected with 400, got ${res.statusCode}`,
+    );
+    assert.equal(res.json().error.code, "INVALID_TEMPLATE", `${label} error code`);
+  }
+
+  // 2. Valid GIF and valid ~4.5 MB PNG (strictly <= 5 MB) are accepted
+  const gifTpl = data(
+    await req("POST", "/dice-chat/templates", user.token, {
+      name: "合规GIF样板",
+      description: "",
+      backgroundImage: `data:image/gif;base64,${validGifBuf.toString("base64")}`,
+      widgets: [],
+    }),
+    201,
+  );
+  assert.match(gifTpl.backgroundImage, /^data:image\/gif;base64,/);
+
+  // Build a structurally valid ~4.5 MB PNG (insert a benign tEXt/IDAT padding chunk before IEND)
+  const padBytes = 4_500_000;
+  const padLen = Buffer.alloc(4);
+  padLen.writeUInt32BE(padBytes, 0);
+  const padChunk = Buffer.concat([
+    padLen,
+    Buffer.from("IDAT", "ascii"),
+    Buffer.alloc(padBytes, 0),
+    Buffer.alloc(4, 0),
+  ]);
+  const largeValidPng = Buffer.concat([
+    validPngBuf.subarray(0, validPngBuf.length - 12),
+    padChunk,
+    validPngBuf.subarray(validPngBuf.length - 12),
+  ]);
+  assert.ok(largeValidPng.length > 4 * 1024 * 1024 && largeValidPng.length < 5 * 1024 * 1024);
+
+  const largeUpdated = data(
+    await req("PATCH", `/dice-chat/templates/${gifTpl.id}`, user.token, {
+      backgroundImage: `data:image/png;base64,${largeValidPng.toString("base64")}`,
+    }),
+  );
+  assert.match(largeUpdated.backgroundImage, /^data:image\/png;base64,/);
+  assert.equal(
+    Buffer.from(largeUpdated.backgroundImage.split(",")[1], "base64").length,
+    largeValidPng.length,
+  );
+});

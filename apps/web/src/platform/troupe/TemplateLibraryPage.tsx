@@ -16,6 +16,10 @@ const EMPTY_DRAFT: SheetTemplateDraft = {
   name: "",
   description: "",
   sheetStyle: "paper",
+  backgroundImage: null,
+  backgroundMode: "cover",
+  widgetBgColor: null,
+  widgetOpacity: 100,
   widgets: [],
 };
 
@@ -66,7 +70,16 @@ export function TemplateLibraryPage() {
   function startNew() {
     editEpochRef.current++;
     setEditingId(null);
-    setDraft({ name: "", description: "", sheetStyle: "paper", widgets: [] });
+    setDraft({
+      name: "",
+      description: "",
+      sheetStyle: "paper",
+      backgroundImage: null,
+      backgroundMode: "cover",
+      widgetBgColor: null,
+      widgetOpacity: 100,
+      widgets: [],
+    });
     setStatusMsg(null);
   }
 
@@ -77,6 +90,10 @@ export function TemplateLibraryPage() {
       name: tpl.name,
       description: tpl.description,
       sheetStyle: tpl.sheetStyle ?? "paper",
+      backgroundImage: tpl.backgroundImage ?? null,
+      backgroundMode: tpl.backgroundMode ?? "cover",
+      widgetBgColor: tpl.widgetBgColor ?? null,
+      widgetOpacity: tpl.widgetOpacity ?? 100,
       widgets: structuredClone(tpl.widgets),
     });
     setStatusMsg(null);
@@ -102,6 +119,10 @@ export function TemplateLibraryPage() {
           name: next.name,
           description: next.description,
           sheetStyle: next.sheetStyle,
+          backgroundImage: next.backgroundImage ?? null,
+          backgroundMode: next.backgroundMode ?? "cover",
+          widgetBgColor: next.widgetBgColor ?? null,
+          widgetOpacity: next.widgetOpacity ?? 100,
           widgets: next.widgets,
         });
         if (!isCurrentSession(gen)) return;
@@ -114,6 +135,10 @@ export function TemplateLibraryPage() {
           name: next.name,
           description: next.description,
           sheetStyle: next.sheetStyle,
+          backgroundImage: next.backgroundImage ?? null,
+          backgroundMode: next.backgroundMode ?? "cover",
+          widgetBgColor: next.widgetBgColor ?? null,
+          widgetOpacity: next.widgetOpacity ?? 100,
           widgets: next.widgets,
         });
         if (!isCurrentSession(gen)) return;
@@ -145,6 +170,10 @@ export function TemplateLibraryPage() {
         name: next.name,
         description: next.description,
         sheetStyle: next.sheetStyle,
+        backgroundImage: next.backgroundImage ?? null,
+        backgroundMode: next.backgroundMode ?? "cover",
+        widgetBgColor: next.widgetBgColor ?? null,
+        widgetOpacity: next.widgetOpacity ?? 100,
         widgets: next.widgets,
       });
       if (!isCurrentSession(gen)) return;

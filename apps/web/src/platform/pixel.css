@@ -450,6 +450,163 @@
   box-sizing: border-box;
 }
 
+.px-canvas-stage.has-bg,
+.px-canvas-live.has-bg {
+  overflow: hidden;
+}
+
+.px-bg-url-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 2px dashed var(--p-line);
+}
+
+.px-bg-url-bar .p-input {
+  flex: 1 1 260px;
+}
+
+.px-widget-style-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 2px dashed var(--p-line);
+  font-size: 12px;
+}
+
+.px-widget-style-group,
+.px-widget-style-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.px-widget-style-label {
+  gap: 4px;
+  font-weight: 700;
+  color: var(--p-muted);
+  white-space: nowrap;
+}
+
+.px-color-picker,
+.px-color-swatch {
+  height: 24px;
+  border: 2px solid var(--p-line-strong);
+  background: var(--p-surface-alt);
+  cursor: pointer;
+}
+
+.px-color-picker {
+  width: 28px;
+  padding: 1px;
+}
+
+.px-color-swatch {
+  padding: 0 7px;
+  color: var(--p-ink);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.px-color-swatch.active {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 1px;
+}
+
+.px-color-dot {
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.px-opacity-slider {
+  width: 130px;
+  accent-color: var(--p-accent);
+  cursor: pointer;
+}
+
+/* Unified widget surface color & opacity (controls only in paper mode; card + controls in cards mode) */
+.has-widget-style .px-widget-shell.is-plain {
+  --px-w-ctrl-bg: var(--px-w-surface);
+}
+
+.has-widget-style .px-widget-shell.is-framed:not(.is-no-surface) {
+  background: var(--px-w-card-bg, var(--px-w-surface));
+  --px-w-ctrl-bg: var(--px-w-input-bg);
+}
+
+.has-widget-ink .px-widget-shell.is-framed:not(.is-no-surface) {
+  --p-ink: var(--px-w-ink);
+  --p-muted: var(--px-w-muted);
+  --p-subtle: var(--px-w-subtle);
+  --p-line: var(--px-w-line);
+  --p-line-strong: var(--px-w-line-strong);
+  color: var(--px-w-ink);
+}
+
+.has-widget-style
+  .px-widget-shell
+  :is(
+    .p-input,
+    .p-select,
+    .p-textarea,
+    .p-btn:not(.primary, .danger),
+    .px-note-box,
+    .px-bar-track,
+    .px-dot-btn:not(.filled),
+    .p-list-table th,
+    .p-list-table td
+  ) {
+  background-color: var(--px-w-ctrl-bg);
+}
+
+.has-widget-style .px-widget-shell.is-plain .px-heading-banner {
+  background-color: var(--px-w-surface);
+}
+
+.has-widget-style .px-widget-shell.is-framed .px-heading-banner {
+  background: transparent;
+}
+
+.has-widget-style .px-portrait-stage {
+  background-color: var(--px-w-ctrl-bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+.has-widget-ink
+  .px-widget-shell.is-plain
+  :is(
+    .p-input,
+    .p-select,
+    .p-textarea,
+    .p-btn:not(.primary, .danger),
+    .px-heading-banner,
+    .px-note-box,
+    .px-portrait-stage,
+    .px-portrait-placeholder,
+    .p-list-table th,
+    .p-list-table td
+  ) {
+  color: var(--px-w-ink);
+  border-color: var(--px-w-line-strong);
+}
+
+.has-widget-style .px-widget-shell .p-select option {
+  background: var(--px-w-solid-bg);
+  color: var(--px-w-ink, var(--p-ink));
+}
+
 .px-canvas-col-guides {
   position: absolute;
   inset: 0;

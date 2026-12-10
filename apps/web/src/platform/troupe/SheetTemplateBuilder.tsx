@@ -18,10 +18,13 @@ import {
   Heading,
   Image as ImageIcon,
   LayoutGrid,
+  Link2,
   List,
   Maximize2,
   Minus,
+  Palette,
   Pencil,
+  RotateCcw,
   Save,
   Square,
   StickyNote,
@@ -30,6 +33,7 @@ import {
   Type,
   UnfoldVertical,
   Upload,
+  X,
 } from "lucide-react";
 import { CustomSheetRenderer } from "./CustomSheetRenderer";
 import {
@@ -58,10 +62,17 @@ import {
   countPortraitWidgets,
   createWidgetFromKind,
   defaultHForKind,
+  isSafeSheetBackgroundImage,
   MAX_PORTRAIT_WIDGETS,
   minHForKind,
+  normalizeBackgroundMode,
+  normalizeWidgetBgColor,
+  normalizeWidgetOpacity,
   previewRollExpression,
+  resolveSheetBackgroundStyle,
+  resolveWidgetSurfaceStyle,
   WIDGET_PALETTE,
+  type BackgroundMode,
   type CustomWidget,
   type SavedSheetTemplate,
   type SheetStyle,
@@ -119,10 +130,117 @@ const COLOR_CHOICES: { value: WidgetColor; label: string }[] = [
   { value: "purple", label: "秘紫 灵能" },
 ];
 
+const BG_MODE_CHOICES: { value: BackgroundMode; label: string; title: string }[] = [
+  { value: "cover", label: "裁切", title: "保持原比例铺满卡面，超出部分自动裁切" },
+  { value: "stretch", label: "拉伸", title: "按卡面宽高完整拉伸铺满" },
+  { value: "tile", label: "平铺", title: "按图片原尺寸在卡面重复平铺" },
+];
+
+const WIDGET_COLOR_PRESETS: { value: string | null; label: string; swatch?: string }[] = [
+  { value: null, label: "默认" },
+  { value: "#ffffff", label: "纯白", swatch: "#ffffff" },
+  { value: "#faf3e0", label: "暖纸", swatch: "#faf3e0" },
+  { value: "#161925", label: "暗夜", swatch: "#161925" },
+  { value: "#fdf0f5", label: "淡粉", swatch: "#fdf0f5" },
+];
+
+const MAX_BG_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function detectClientImageMime(bytes: Uint8Array): string | null {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return "image/gif";
+  }
+  return null;
+}
+
+async function compressBackgroundFile(file: File): Promise<string> {
+  if (file.size === 0) {
+    throw new Error("所选背景图文件为空。");
+  }
+  if (file.size > MAX_BG_UPLOAD_BYTES) {
+    const mb = (file.size / (1024 * 1024)).toFixed(2);
+    throw new Error(`背景图文件大小不能超过 5 MB（当前 ${mb} MB）。`);
+  }
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const detectedMime = detectClientImageMime(head);
+  if (!detectedMime) {
+    throw new Error("仅支持真实 PNG / JPG / WebP / GIF 图片，禁止上传可执行文件或其他格式文件。");
+  }
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(new Error("读取背景图文件失败"));
+    reader.readAsDataURL(file);
+  });
+  const commaIdx = rawDataUrl.indexOf(",");
+  if (commaIdx < 0) {
+    throw new Error("无法解析背景图编码。");
+  }
+  const canonicalDataUrl = `data:${detectedMime};base64,${rawDataUrl.slice(commaIdx + 1)}`;
+  if (!isSafeSheetBackgroundImage(canonicalDataUrl)) {
+    throw new Error("背景图数据无效，请重新选择图片。");
+  }
+  await new Promise<void>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
+        resolve();
+      } else {
+        reject(new Error("图片尺寸异常，请更换正规图片文件。"));
+      }
+    };
+    img.onerror = () =>
+      reject(new Error("无法解析该图片文件，请确认它是有效的 PNG / JPG / WebP / GIF 图片。"));
+    img.src = canonicalDataUrl;
+  });
+  return canonicalDataUrl;
+}
+
 export type SheetTemplateDraft = {
   name: string;
   description: string;
   sheetStyle?: SheetStyle;
+  backgroundImage?: string | null;
+  backgroundMode?: BackgroundMode;
+  widgetBgColor?: string | null;
+  widgetOpacity?: number;
   widgets: CustomWidget[];
   sourceTemplateId?: string | null;
 };
@@ -158,6 +276,20 @@ export function SheetTemplateBuilder({
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
   const [sheetStyle, setSheetStyle] = useState<SheetStyle>(initial.sheetStyle ?? "paper");
+  const [backgroundImage, setBackgroundImage] = useState<string | null>(
+    initial.backgroundImage ?? null,
+  );
+  const [backgroundMode, setBackgroundMode] = useState<BackgroundMode>(
+    normalizeBackgroundMode(initial.backgroundMode),
+  );
+  const [widgetBgColor, setWidgetBgColor] = useState<string | null>(
+    normalizeWidgetBgColor(initial.widgetBgColor),
+  );
+  const [widgetOpacity, setWidgetOpacity] = useState<number>(
+    normalizeWidgetOpacity(initial.widgetOpacity),
+  );
+  const [bgUrlOpen, setBgUrlOpen] = useState(false);
+  const [bgUrlDraft, setBgUrlDraft] = useState("");
   const [widgets, setWidgets] = useState<PlacedWidget[]>(() =>
     normalizeLayout(structuredClone(initial.widgets)),
   );
@@ -186,24 +318,40 @@ export function SheetTemplateBuilder({
   const paletteDragRef = useRef<{ kind: WidgetKind; span: number; h: number } | null>(null);
   const ghostRef = useRef<GhostState | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const bgFileInputRef = useRef<HTMLInputElement | null>(null);
   const importSeqRef = useRef(0);
+  const bgSeqRef = useRef(0);
   const savingRef = useRef(Boolean(saving));
   savingRef.current = Boolean(saving);
   const initialSnapshotRef = useRef<string>("");
 
   useEffect(() => {
     importSeqRef.current++;
+    bgSeqRef.current++;
     setImporting(false);
     const normalized = normalizeLayout(structuredClone(initial.widgets));
+    const initBgImage = initial.backgroundImage ?? null;
+    const initBgMode = normalizeBackgroundMode(initial.backgroundMode);
+    const initWidgetBgColor = normalizeWidgetBgColor(initial.widgetBgColor);
+    const initWidgetOpacity = normalizeWidgetOpacity(initial.widgetOpacity);
     initialSnapshotRef.current = JSON.stringify({
       name: initial.name,
       description: initial.description,
       sheetStyle: initial.sheetStyle ?? "paper",
+      backgroundImage: initBgImage,
+      backgroundMode: initBgMode,
+      widgetBgColor: initWidgetBgColor,
+      widgetOpacity: initWidgetOpacity,
       widgets: normalized,
     });
     setName(initial.name);
     setDescription(initial.description);
     setSheetStyle(initial.sheetStyle ?? "paper");
+    setBackgroundImage(initBgImage);
+    setBackgroundMode(initBgMode);
+    setWidgetBgColor(initWidgetBgColor);
+    setWidgetOpacity(initWidgetOpacity);
+    setBgUrlOpen(false);
     setWidgets(normalized);
     setSourceTemplateId(initial.sourceTemplateId ?? null);
     setSelectedId(normalized[0]?.id ?? null);
@@ -213,9 +361,28 @@ export function SheetTemplateBuilder({
 
   useEffect(() => {
     if (!onDirtyChange || !initialSnapshotRef.current) return;
-    const current = JSON.stringify({ name, description, sheetStyle, widgets });
+    const current = JSON.stringify({
+      name,
+      description,
+      sheetStyle,
+      backgroundImage,
+      backgroundMode,
+      widgetBgColor,
+      widgetOpacity,
+      widgets,
+    });
     onDirtyChange(current !== initialSnapshotRef.current);
-  }, [name, description, sheetStyle, widgets, onDirtyChange]);
+  }, [
+    name,
+    description,
+    sheetStyle,
+    backgroundImage,
+    backgroundMode,
+    widgetBgColor,
+    widgetOpacity,
+    widgets,
+    onDirtyChange,
+  ]);
 
   useEffect(() => {
     if (saving) {
@@ -556,7 +723,20 @@ export function SheetTemplateBuilder({
   }
 
   function handleExportJson() {
-    const data = JSON.stringify({ name, description, sheetStyle, widgets }, null, 2);
+    const data = JSON.stringify(
+      {
+        name,
+        description,
+        sheetStyle,
+        backgroundImage,
+        backgroundMode,
+        widgetBgColor,
+        widgetOpacity,
+        widgets,
+      },
+      null,
+      2,
+    );
     const blob = new Blob([data], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -564,6 +744,38 @@ export function SheetTemplateBuilder({
     a.download = `${(name || "sheet-template").replace(/[\\/:*?"<>|]/g, "_")}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function handleBackgroundFile(file: File | undefined) {
+    if (!file || savingRef.current) return;
+    const seq = ++bgSeqRef.current;
+    setImportError("");
+    try {
+      const compressed = await compressBackgroundFile(file);
+      if (bgSeqRef.current !== seq || savingRef.current) return;
+      setBackgroundImage(compressed);
+      setBgUrlOpen(false);
+    } catch (err) {
+      if (bgSeqRef.current !== seq) return;
+      setImportError((err as Error).message);
+    }
+  }
+
+  function applyBackgroundUrl() {
+    const trimmed = bgUrlDraft.trim();
+    if (!trimmed) {
+      setBackgroundImage(null);
+      setBgUrlOpen(false);
+      setImportError("");
+      return;
+    }
+    if (!/^https?:\/\/\S+$/i.test(trimmed)) {
+      setImportError("背景图链接须以 http:// 或 https:// 开头。");
+      return;
+    }
+    setImportError("");
+    setBackgroundImage(trimmed);
+    setBgUrlOpen(false);
   }
 
   function handleImportFile(file: File | undefined) {
@@ -591,6 +803,22 @@ export function SheetTemplateBuilder({
         if (parsed.sheetStyle === "paper" || parsed.sheetStyle === "cards") {
           setSheetStyle(parsed.sheetStyle);
         }
+        if (parsed.backgroundImage !== undefined) {
+          setBackgroundImage(
+            isSafeSheetBackgroundImage(parsed.backgroundImage)
+              ? parsed.backgroundImage.trim()
+              : null,
+          );
+        }
+        if (parsed.backgroundMode !== undefined) {
+          setBackgroundMode(normalizeBackgroundMode(parsed.backgroundMode));
+        }
+        if (parsed.widgetBgColor !== undefined) {
+          setWidgetBgColor(normalizeWidgetBgColor(parsed.widgetBgColor));
+        }
+        if (parsed.widgetOpacity !== undefined) {
+          setWidgetOpacity(normalizeWidgetOpacity(parsed.widgetOpacity));
+        }
         const normalized = normalizeLayout(parsed.widgets);
         setWidgets(normalized);
         setSelectedId(normalized[0]?.id ?? null);
@@ -615,10 +843,24 @@ export function SheetTemplateBuilder({
       name: name.trim(),
       description: description.trim(),
       sheetStyle,
+      backgroundImage,
+      backgroundMode,
+      widgetBgColor,
+      widgetOpacity,
       widgets,
       sourceTemplateId,
     };
   }
+
+  const canvasBgStyle = useMemo(
+    () => resolveSheetBackgroundStyle(backgroundImage, backgroundMode),
+    [backgroundImage, backgroundMode],
+  );
+  const hasCanvasBg = Boolean(canvasBgStyle.backgroundImage);
+  const widgetSurface = useMemo(
+    () => resolveWidgetSurfaceStyle(widgetBgColor, widgetOpacity),
+    [widgetBgColor, widgetOpacity],
+  );
 
   const editorLocked = Boolean(saving || importing);
 
@@ -724,6 +966,68 @@ export function SheetTemplateBuilder({
                   模块风
                 </button>
               </div>
+              <button
+                type="button"
+                className="p-btn small"
+                title="上传本地图片作为角色卡背景（PNG / JPG / WebP / GIF，最大 5 MB）"
+                onClick={() => bgFileInputRef.current?.click()}
+              >
+                <ImageIcon size={13} />
+                {hasCanvasBg ? "换背景图" : "背景图"}
+              </button>
+              <button
+                type="button"
+                className={`p-btn small ${bgUrlOpen ? "primary" : ""}`}
+                title="使用图片链接作为角色卡背景"
+                onClick={() => {
+                  setBgUrlDraft(
+                    backgroundImage && /^https?:\/\//i.test(backgroundImage) ? backgroundImage : "",
+                  );
+                  setBgUrlOpen((v) => !v);
+                }}
+              >
+                <Link2 size={13} />
+                背景链接
+              </button>
+              <input
+                ref={bgFileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  void handleBackgroundFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              {hasCanvasBg && (
+                <>
+                  <div className="px-seg-group" role="group" aria-label="背景图适配方式">
+                    {BG_MODE_CHOICES.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`px-seg-btn ${backgroundMode === opt.value ? "active" : ""}`}
+                        title={opt.title}
+                        onClick={() => setBackgroundMode(opt.value)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="p-btn danger small"
+                    title="移除角色卡背景图"
+                    onClick={() => {
+                      setBackgroundImage(null);
+                      setBgUrlOpen(false);
+                    }}
+                  >
+                    <X size={12} />
+                    去背景
+                  </button>
+                </>
+              )}
               {mode === "edit" && (
                 <button
                   type="button"
@@ -763,6 +1067,11 @@ export function SheetTemplateBuilder({
                     setName(chosen.name);
                     setDescription(chosen.description);
                     setSheetStyle(chosen.sheetStyle ?? "paper");
+                    setBackgroundImage(chosen.backgroundImage ?? null);
+                    setBackgroundMode(normalizeBackgroundMode(chosen.backgroundMode));
+                    setWidgetBgColor(normalizeWidgetBgColor(chosen.widgetBgColor));
+                    setWidgetOpacity(normalizeWidgetOpacity(chosen.widgetOpacity));
+                    setBgUrlOpen(false);
                     const normalized = normalizeLayout(structuredClone(chosen.widgets));
                     setWidgets(normalized);
                     setSourceTemplateId(chosen.id);
@@ -839,6 +1148,107 @@ export function SheetTemplateBuilder({
               </button>
             </div>
           </div>
+
+          <div className="px-widget-style-bar" aria-label="统一控件背景颜色与透明度">
+            <div className="px-widget-style-group">
+              <span className="px-widget-style-label">
+                <Palette size={13} />
+                统一控件底色
+              </span>
+              <input
+                type="color"
+                className="px-color-picker"
+                aria-label="自定义所有控件背景颜色"
+                title="点击选择所有角色卡控件的统一背景颜色"
+                value={widgetBgColor ?? "#fffdf8"}
+                onChange={(e) => setWidgetBgColor(normalizeWidgetBgColor(e.target.value))}
+              />
+              {WIDGET_COLOR_PRESETS.map((preset) => {
+                const isActive = widgetBgColor === preset.value;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className={`px-color-swatch ${isActive ? "active" : ""}`}
+                    onClick={() => setWidgetBgColor(preset.value)}
+                  >
+                    {preset.swatch && (
+                      <span className="px-color-dot" style={{ backgroundColor: preset.swatch }} />
+                    )}
+                    {preset.label}
+                  </button>
+                );
+              })}
+              <span style={{ color: "var(--p-subtle)", fontFamily: "var(--p-mono)" }}>
+                {widgetBgColor ?? "跟随主题"}
+              </span>
+            </div>
+
+            <div className="px-widget-style-group">
+              <label htmlFor="px-widget-opacity" className="px-widget-style-label">
+                控件不透明度
+              </label>
+              <input
+                id="px-widget-opacity"
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                className="px-opacity-slider"
+                value={widgetOpacity}
+                onChange={(e) => setWidgetOpacity(normalizeWidgetOpacity(Number(e.target.value)))}
+              />
+              <span
+                style={{
+                  minWidth: 36,
+                  fontWeight: 700,
+                  fontFamily: "var(--p-mono)",
+                  color: "var(--p-ink)",
+                }}
+              >
+                {widgetOpacity}%
+              </span>
+              {(widgetBgColor !== null || widgetOpacity !== 100) && (
+                <button
+                  type="button"
+                  className="p-btn small"
+                  title="恢复所有控件默认底色与不透明度"
+                  onClick={() => {
+                    setWidgetBgColor(null);
+                    setWidgetOpacity(100);
+                  }}
+                >
+                  <RotateCcw size={12} />
+                  重置外观
+                </button>
+              )}
+            </div>
+          </div>
+
+          {bgUrlOpen && (
+            <div className="px-bg-url-bar">
+              <input
+                type="url"
+                className="p-input"
+                placeholder="https://example.com/sheet-background.png"
+                aria-label="角色卡背景图链接"
+                value={bgUrlDraft}
+                onChange={(e) => setBgUrlDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyBackgroundUrl();
+                  }
+                }}
+              />
+              <button type="button" className="p-btn primary small" onClick={applyBackgroundUrl}>
+                应用链接
+              </button>
+              <button type="button" className="p-btn small" onClick={() => setBgUrlOpen(false)}>
+                取消
+              </button>
+            </div>
+          )}
         </section>
 
         {mode === "preview" ? (
@@ -856,6 +1266,10 @@ export function SheetTemplateBuilder({
             <CustomSheetRenderer
               widgets={widgets}
               sheetStyle={sheetStyle}
+              backgroundImage={backgroundImage}
+              backgroundMode={backgroundMode}
+              widgetBgColor={widgetBgColor}
+              widgetOpacity={widgetOpacity}
               defaultDie={defaultDie}
               values={previewValues}
               onChange={(key, value) => setPreviewValues((prev) => ({ ...prev, [key]: value }))}
@@ -944,7 +1358,7 @@ export function SheetTemplateBuilder({
               onDrop={handleCanvasDrop}
             >
               {widgets.length === 0 && !ghost ? (
-                <div className="px-artboard-empty">
+                <div className="px-artboard-empty" style={canvasBgStyle}>
                   <strong style={{ fontSize: 16 }}>
                     把左侧积木拖到画板任意位置，开始拼装角色卡
                   </strong>
@@ -966,12 +1380,14 @@ export function SheetTemplateBuilder({
                 >
                   <div
                     ref={canvasRef}
-                    className="px-canvas-stage"
+                    className={`px-canvas-stage ${hasCanvasBg ? "has-bg" : ""} ${widgetSurface.customized ? "has-widget-style" : ""} ${widgetSurface.hasCustomInk ? "has-widget-ink" : ""}`}
                     style={{
                       width: `${CANVAS_BASE_WIDTH}px`,
                       height: `${canvasHeightPx}px`,
                       transform: activeScale < 1 ? `scale(${activeScale})` : undefined,
                       transformOrigin: "top left",
+                      ...canvasBgStyle,
+                      ...widgetSurface.vars,
                     }}
                     onClick={(e) => {
                       if (e.target === e.currentTarget) setSelectedId(null);
