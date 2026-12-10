@@ -1424,6 +1424,11 @@ const rulesModuleFields = {
       description:
         "Its tables have the platform's chat and roll log: the modules on the generic flow.",
     },
+    rulebooks: {
+      ...bool,
+      description:
+        "Its tables have the platform's rulebooks (GET /tables/{id}/rulebooks): the modules on the generic flow. Requires capability tables.rulebooks-v1; absent on older servers.",
+    },
     spectators: {
       ...bool,
       description: "Platform GMs who neither host nor play may join its tables' push channels.",
@@ -1532,6 +1537,31 @@ const platformTableSchemas: Record<string, Schema> = {
     text: { ...nullable(str), description: "Null for a roll." },
     roll: { ...nullable(ref("DiceRoll")), description: "The roll, for kind roll." },
     createdAt: date,
+  }),
+  Rulebook: required({
+    id: uuid,
+    tableId: uuid,
+    kind: {
+      ...en("pdf", "markdown"),
+      description: "pdf: an uploaded PDF; markdown: a Markdown document written by a host.",
+    },
+    title: str,
+    size: { ...int, description: "Bytes of the content (the PDF, or the Markdown as UTF-8)." },
+    sha256: {
+      ...str,
+      description:
+        "Lowercase hex SHA-256 of the content. Keep downloaded content under it; a new value means the content changed.",
+    },
+    version: { ...int, description: "Grows with every change of title or content." },
+    contentUrl: {
+      ...str,
+      description:
+        "Path of this version's content on this server (/api/v1/tables/{id}/rulebooks/{rulebookId}/content?v={sha256}); its response is immutable.",
+    },
+    createdBy: uuid,
+    createdAt: date,
+    updatedBy: uuid,
+    updatedAt: date,
   }),
   ...sheetSchemas,
 };

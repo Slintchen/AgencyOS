@@ -111,6 +111,8 @@ export type RulesModule = {
     generic: boolean;
     kind: string | null;
     chat: boolean;
+    /** The platform's rulebooks at its tables (`tables.rulebooks-v1`); absent on older servers. */
+    rulebooks?: boolean;
     spectators: boolean;
     openHosting: {
       supported: boolean;

@@ -943,6 +943,94 @@ const entries: RouteContract[] = [
     response: ref("Table"),
   },
   {
+    path: "/tables/{id}/rulebooks",
+    method: "get",
+    summary:
+      "通用桌的规则书（PDF 和 Markdown），先加的在前；主持人、玩家和旁观的平台 GM 可读，桌结束后也可读",
+    description:
+      "不含内容：每本给出 sha256（内容的 SHA-256）和 contentUrl（这一版内容的地址，带 ?v=sha256，响应不会再变）。客户端按 sha256 把内容存在本地，列表里的 sha256 不变就不用再下载；变了（主持人换了文件或改了文档）就按新的 contentUrl 取，旧的本地副本可以删掉。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；不使用平台通用桌的模块的桌 404 TABLE_RULEBOOKS_UNSUPPORTED。规则书增删改时桌频道收到 table:rulebooks，之后重新取列表。需要能力 tables.rulebooks-v1。",
+    response: arr(ref("Rulebook")),
+  },
+  {
+    path: "/tables/{id}/rulebooks/pdf",
+    method: "post",
+    summary: "主持人上传一本 PDF 规则书（桌结束前）；multipart file，50 MB 上限，按文件头识别 PDF",
+    description:
+      "title 可选，1–80 字，缺省时用文件名（去掉 .pdf）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED），桌已结束 409 TABLE_STATUS，每张桌最多 10 本（409 RULEBOOK_LIMIT，同时上传也不会超出）。不是 PDF 415 RULEBOOK_TYPE，超过 50 MB 413 RULEBOOK_TOO_LARGE，没有文件 400 RULEBOOK_FILE。没有操作编号：不要自动重试，先重新取列表。需要能力 tables.rulebooks-v1。",
+    parameters: [
+      {
+        name: "title",
+        in: "query",
+        schema: { type: "string", maxLength: 80 },
+        description: "规则书的标题；缺省用文件名。",
+      },
+    ],
+    response: ref("Rulebook"),
+    status: ["201"],
+    upload: 50 * 1024 * 1024,
+  },
+  {
+    path: "/tables/{id}/rulebooks/markdown",
+    method: "post",
+    summary: "主持人写一篇 Markdown 规则书（桌结束前）；正文最大 200 KB（UTF-8）",
+    description:
+      "请求体 {title, markdown}：title 1–80 字；markdown 按 UTF-8 不超过 200 KB（413 RULEBOOK_MARKDOWN_TOO_LARGE），换行统一为 \\n 后计算 sha256。客户端渲染时不得执行其中的 HTML：官方 Web 客户端按 CommonMark + GFM 显示，原始 HTML 当作文字，链接只放行 http、https、mailto，图片只放行 https。权限和数量上限同上传 PDF。需要能力 tables.rulebooks-v1。",
+    response: ref("Rulebook"),
+    status: ["201"],
+  },
+  {
+    path: "/tables/{id}/rulebooks/{rulebookId}",
+    method: "patch",
+    summary: "主持人改规则书的标题，或改 Markdown 规则书的正文（桌结束前）",
+    description:
+      "请求体 {title?, markdown?, version?}，title 和 markdown 至少一个。markdown 只用于 Markdown 规则书（PDF 400 RULEBOOK_KIND，换文件用 PUT …/file）。version 可选：与当前版本不同 409 RULEBOOK_VERSION。改了正文 sha256 随之改变。需要能力 tables.rulebooks-v1。",
+    response: ref("Rulebook"),
+  },
+  {
+    path: "/tables/{id}/rulebooks/{rulebookId}",
+    method: "delete",
+    summary: "主持人删除一本规则书；桌结束后也可以",
+    description:
+      "只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）；没有这本 404 RULEBOOK_NOT_FOUND。需要能力 tables.rulebooks-v1。",
+    response: obj({ deleted: bool }, ["deleted"]),
+  },
+  {
+    path: "/tables/{id}/rulebooks/{rulebookId}/file",
+    method: "put",
+    summary:
+      "主持人换掉 PDF 规则书的文件（桌结束前）；multipart file，50 MB 上限；sha256 和 contentUrl 随之改变",
+    description:
+      "只用于 PDF 规则书（Markdown 400 RULEBOOK_KIND）。权限、文件检查同上传。旧文件删除，旧的 contentUrl 之后答 409 RULEBOOK_STALE。需要能力 tables.rulebooks-v1。",
+    response: ref("Rulebook"),
+    upload: 50 * 1024 * 1024,
+  },
+  {
+    path: "/tables/{id}/rulebooks/{rulebookId}/content",
+    method: "get",
+    summary: "规则书的内容：PDF 或 Markdown 原文；带 ?v=sha256 时响应不会再变，可以一直缓存",
+    description:
+      "权限同 GET /tables/{id}/rulebooks。v 是列表给的 sha256：与当前内容一致时 Cache-Control: private, max-age=31536000, immutable；不一致 409 RULEBOOK_STALE（重新取列表）。不带 v 时返回当前内容，Cache-Control: private, no-cache。ETag 是带引号的 sha256，If-None-Match 相同时 304。带 X-Content-Type-Options: nosniff 和 Content-Security-Policy: sandbox。需要能力 tables.rulebooks-v1。",
+    parameters: [
+      {
+        name: "v",
+        in: "query",
+        schema: { type: "string", pattern: "^[0-9a-f]{64}$" },
+        description: "列表给出的 sha256。",
+      },
+    ],
+    rawResponse: {
+      description: "The rulebook's content; never JSON. Bearer header required.",
+      content: {
+        "application/pdf": { schema: { type: "string", format: "binary" } },
+        "text/markdown": { schema: { type: "string" } },
+      },
+      headers: {
+        ETag: { schema: { type: "string" } },
+        "Cache-Control": { schema: { type: "string" } },
+      },
+    },
+  },
+  {
     path: "/sheets",
     method: "get",
     summary: "本人的角色卡，新的在前；module 只列这个模块的（不运行的模块的卡不列出）",

@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.16.0",
+  "contractVersion": "1.17.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -952,6 +952,51 @@
       "message": "图片需要关联外勤界面。"
     },
     {
+      "code": "RULEBOOK_FILE",
+      "status": 400,
+      "message": "请选择要上传的 PDF 文件。"
+    },
+    {
+      "code": "RULEBOOK_KIND",
+      "status": 400,
+      "message": "这本规则书不是这种格式，不能这样修改。"
+    },
+    {
+      "code": "RULEBOOK_LIMIT",
+      "status": 409,
+      "message": "每张桌最多 10 本规则书。"
+    },
+    {
+      "code": "RULEBOOK_MARKDOWN_TOO_LARGE",
+      "status": 413,
+      "message": "Markdown 文档最大 200 KB。"
+    },
+    {
+      "code": "RULEBOOK_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到这本规则书。"
+    },
+    {
+      "code": "RULEBOOK_STALE",
+      "status": 409,
+      "message": "这本规则书已经更新，请重新获取规则书列表。"
+    },
+    {
+      "code": "RULEBOOK_TOO_LARGE",
+      "status": 413,
+      "message": "PDF 规则书最大 50 MB。"
+    },
+    {
+      "code": "RULEBOOK_TYPE",
+      "status": 415,
+      "message": "只能上传 PDF 文件。"
+    },
+    {
+      "code": "RULEBOOK_VERSION",
+      "status": 409,
+      "message": "这本规则书已被修改，请重新载入后再保存。"
+    },
+    {
       "code": "SESSION_EXPIRED",
       "status": 401,
       "message": "登录已失效，请重新登录。"
@@ -1130,6 +1175,11 @@
       "code": "TABLE_READ_FORBIDDEN",
       "status": 403,
       "message": "只有这张桌的主持人、玩家和旁观的平台 GM 可以查看它的记录。"
+    },
+    {
+      "code": "TABLE_RULEBOOKS_UNSUPPORTED",
+      "status": 404,
+      "message": "这张桌所属的规则模块不使用平台通用桌，没有桌内规则书。"
     },
     {
       "code": "TABLE_SHEET_INVALID",

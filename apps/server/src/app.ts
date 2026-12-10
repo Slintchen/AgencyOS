@@ -52,12 +52,14 @@ import { createGenericTables, registerGenericTableRoutes } from "./platform/gene
 import {
   chatOf,
   installedFromEnvironment,
+  rulebooksOf,
   loadInstalledModules,
   moduleList,
   sheetsOf,
   spectatorsOf,
 } from "./platform/modules.js";
 import { createTableChat, registerTableChatRoutes, type TableChat } from "./platform/table-chat.js";
+import { createTableRulebooks, registerTableRulebookRoutes } from "./platform/table-rulebooks.js";
 import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
 import {
   createSheetRouter,
@@ -734,6 +736,19 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   late.chat = tableChat;
   registerTableChatRoutes(app, tableChat);
+  // Rulebooks of the generic tables: PDFs and Markdown documents their hosts put there.
+  const rulebooks = await createTableRulebooks(db, {
+    tables,
+    available: (id) => {
+      const module = registry.get(id);
+      if (!module || !started.ready(module)) return "down";
+      return rulebooksOf(module) ? "on" : "off";
+    },
+    push: (module, tableId, audience, event, payload) =>
+      pushToTable(module, tableId, audience, event, payload),
+    log: (err, message) => app.log.error({ err }, message),
+  });
+  registerTableRulebookRoutes(app, rulebooks);
   // The rules modules keep their sheets (SDK 0.3.0): each module declaring sheets gets the SDK's
   // implementation over its own collection when its start begins (`contextFor`), and may serve
   // them with one of its own instead. The platform routes requests to them.

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.16.0",
+    "version": "1.17.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -32713,6 +32713,10 @@
                 "type": "boolean",
                 "description": "Its tables have the platform's chat and roll log: the modules on the generic flow."
               },
+              "rulebooks": {
+                "type": "boolean",
+                "description": "Its tables have the platform's rulebooks (GET /tables/{id}/rulebooks): the modules on the generic flow. Requires capability tables.rulebooks-v1; absent on older servers."
+              },
               "spectators": {
                 "type": "boolean",
                 "description": "Platform GMs who neither host nor play may join its tables' push channels."
@@ -32738,6 +32742,7 @@
               "generic",
               "kind",
               "chat",
+              "rulebooks",
               "spectators",
               "openHosting"
             ],
@@ -34293,6 +34298,77 @@
           "text",
           "roll",
           "createdAt"
+        ],
+        "additionalProperties": true
+      },
+      "Rulebook": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "markdown"
+            ],
+            "description": "pdf: an uploaded PDF; markdown: a Markdown document written by a host."
+          },
+          "title": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "description": "Bytes of the content (the PDF, or the Markdown as UTF-8)."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Lowercase hex SHA-256 of the content. Keep downloaded content under it; a new value means the content changed."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Grows with every change of title or content."
+          },
+          "contentUrl": {
+            "type": "string",
+            "description": "Path of this version's content on this server (/api/v1/tables/{id}/rulebooks/{rulebookId}/content?v={sha256}); its response is immutable."
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "tableId",
+          "kind",
+          "title",
+          "size",
+          "sha256",
+          "version",
+          "contentUrl",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
         ],
         "additionalProperties": true
       },
@@ -47832,6 +47908,690 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
+    "/tables/{id}/rulebooks": {
+      "get": {
+        "summary": "通用桌的规则书（PDF 和 Markdown），先加的在前；主持人、玩家和旁观的平台 GM 可读，桌结束后也可读",
+        "description": "不含内容：每本给出 sha256（内容的 SHA-256）和 contentUrl（这一版内容的地址，带 ?v=sha256，响应不会再变）。客户端按 sha256 把内容存在本地，列表里的 sha256 不变就不用再下载；变了（主持人换了文件或改了文档）就按新的 contentUrl 取，旧的本地副本可以删掉。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；不使用平台通用桌的模块的桌 404 TABLE_RULEBOOKS_UNSUPPORTED。规则书增删改时桌频道收到 table:rulebooks，之后重新取列表。需要能力 tables.rulebooks-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Rulebook"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_tables_id_rulebooks",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tables/{id}/rulebooks/pdf": {
+      "post": {
+        "summary": "主持人上传一本 PDF 规则书（桌结束前）；multipart file，50 MB 上限，按文件头识别 PDF",
+        "description": "title 可选，1–80 字，缺省时用文件名（去掉 .pdf）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED），桌已结束 409 TABLE_STATUS，每张桌最多 10 本（409 RULEBOOK_LIMIT，同时上传也不会超出）。不是 PDF 415 RULEBOOK_TYPE，超过 50 MB 413 RULEBOOK_TOO_LARGE，没有文件 400 RULEBOOK_FILE。没有操作编号：不要自动重试，先重新取列表。需要能力 tables.rulebooks-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "description": "规则书的标题；缺省用文件名。"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Rulebook"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "post_tables_id_rulebooks_pdf",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Maximum 52428800 bytes; file signature checked."
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "x-max-file-bytes": 52428800
+      }
+    },
+    "/tables/{id}/rulebooks/markdown": {
+      "post": {
+        "summary": "主持人写一篇 Markdown 规则书（桌结束前）；正文最大 200 KB（UTF-8）",
+        "description": "请求体 {title, markdown}：title 1–80 字；markdown 按 UTF-8 不超过 200 KB（413 RULEBOOK_MARKDOWN_TOO_LARGE），换行统一为 \\n 后计算 sha256。客户端渲染时不得执行其中的 HTML：官方 Web 客户端按 CommonMark + GFM 显示，原始 HTML 当作文字，链接只放行 http、https、mailto，图片只放行 https。权限和数量上限同上传 PDF。需要能力 tables.rulebooks-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Rulebook"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "markdown": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "markdown"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_tables_id_rulebooks_markdown",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tables/{id}/rulebooks/{rulebookId}": {
+      "patch": {
+        "summary": "主持人改规则书的标题，或改 Markdown 规则书的正文（桌结束前）",
+        "description": "请求体 {title?, markdown?, version?}，title 和 markdown 至少一个。markdown 只用于 Markdown 规则书（PDF 400 RULEBOOK_KIND，换文件用 PUT …/file）。version 可选：与当前版本不同 409 RULEBOOK_VERSION。改了正文 sha256 随之改变。需要能力 tables.rulebooks-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rulebookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Rulebook"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "markdown": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "patch_tables_id_rulebooks_rulebookId",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "delete": {
+        "summary": "主持人删除一本规则书；桌结束后也可以",
+        "description": "只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）；没有这本 404 RULEBOOK_NOT_FOUND。需要能力 tables.rulebooks-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rulebookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "deleted"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "delete_tables_id_rulebooks_rulebookId",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tables/{id}/rulebooks/{rulebookId}/file": {
+      "put": {
+        "summary": "主持人换掉 PDF 规则书的文件（桌结束前）；multipart file，50 MB 上限；sha256 和 contentUrl 随之改变",
+        "description": "只用于 PDF 规则书（Markdown 400 RULEBOOK_KIND）。权限、文件检查同上传。旧文件删除，旧的 contentUrl 之后答 409 RULEBOOK_STALE。需要能力 tables.rulebooks-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rulebookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Rulebook"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "put_tables_id_rulebooks_rulebookId_file",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Maximum 52428800 bytes; file signature checked."
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "x-max-file-bytes": 52428800
+      }
+    },
+    "/tables/{id}/rulebooks/{rulebookId}/content": {
+      "get": {
+        "summary": "规则书的内容：PDF 或 Markdown 原文；带 ?v=sha256 时响应不会再变，可以一直缓存",
+        "description": "权限同 GET /tables/{id}/rulebooks。v 是列表给的 sha256：与当前内容一致时 Cache-Control: private, max-age=31536000, immutable；不一致 409 RULEBOOK_STALE（重新取列表）。不带 v 时返回当前内容，Cache-Control: private, no-cache。ETag 是带引号的 sha256，If-None-Match 相同时 304。带 X-Content-Type-Options: nosniff 和 Content-Security-Policy: sandbox。需要能力 tables.rulebooks-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rulebookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "description": "列表给出的 sha256。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rulebook's content; never JSON. Bearer header required.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_tables_id_rulebooks_rulebookId_content",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
     "/sheets": {
       "get": {
         "summary": "本人的角色卡，新的在前；module 只列这个模块的（不运行的模块的卡不列出）",
@@ -58457,6 +59217,23 @@
         ],
         "additionalProperties": true
       },
+      "table:rulebooks": {
+        "type": "object",
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "module": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tableId",
+          "module"
+        ],
+        "additionalProperties": true
+      },
       "sheet:changed": {
         "type": "object",
         "properties": {
@@ -58527,6 +59304,7 @@
       "notification:created": "Only the recipient's own connections, joined automatically.",
       "table:message": "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Texts, system messages and table rolls: the whole channel; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
       "tables:changed": "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
+      "table:rulebooks": "Table channel (table:join) of a generic table, the whole channel: a rulebook was added, changed or removed; fetch GET /tables/{id}/rulebooks again and download only the rulebooks whose sha256 you do not hold. Carries no content. Requires capability tables.rulebooks-v1.",
       "sheet:changed": "A character sheet was created or changed (its version is now version): to its owner's own connections, joined automatically, and to the table channel (table:join) of every generic table it is at that has not ended, the whole channel. Fetch GET /sheets/{id} (or GET /tables/{id}/sheets) again; what each reader sees differs, so it carries no values. Requires capability sheets.v1.",
       "coc7:changed": "Table channel of the CoC7 scenario tableId: its topic changed; fetch that view again (chat: GET /coc7/scenarios/{id}/messages and /messages/updates; room and scenario: GET /coc7/scenarios/{id}/room or /coc7/scenarios/{id}; whispers: /whispers/peers and the open thread; combat: /combat; music: /music; npcs: /npcs). Audience: table; secrets for keeper-only messages and NPCs; the two people of a whisper. Unknown topics may be added: ignore them.",
       "coc7:scenarios": "Every connected socket: the listed state of the CoC7 scenario tableId changed (published, edited, joined, left, reviewed, started, ended, handed over); fetch GET /coc7/scenarios (or that scenario) again."
@@ -58540,10 +59318,10 @@
       },
       "checks": "Each socket is checked against an event's audience by its access when the event is sent, not when it joined. A socket whose account is no longer at the table (left, or no longer hosts it) is dropped from the channel. Events of one table are delivered in the order they were sent."
     },
-    "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold."
+    "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again."
   },
   "x-compatibility": {
-    "contractVersion": "1.16.0",
+    "contractVersion": "1.17.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

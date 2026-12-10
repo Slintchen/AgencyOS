@@ -25,6 +25,11 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "tableMessages",
   "sheets",
   "workRunners",
+  "tableRulebooks",
+  // The GridFS bucket of rulebook PDFs and its two collections.
+  "tableRulebookFiles",
+  "tableRulebookFiles.files",
+  "tableRulebookFiles.chunks",
 ]);
 
 const legacyName = /^[A-Za-z][A-Za-z0-9]*(?:\.(?:files|chunks))?$/;

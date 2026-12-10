@@ -214,6 +214,22 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 推送：加入这张桌的频道（`table:join`）后，新的消息和掷骰以 `table:message`（与列表中的条目相同的视图）发给有权读取的人：文字、系统消息和 `table` 掷骰发给整个频道，`hosts` 掷骰发给能看秘密的人和掷骰者，`private` 掷骰只发给掷骰者。通用桌发起、报名、退出、开始、结束或换主持人时，所有连接收到 `tables:changed {tableId,module}`（不含内容，请重新读取）。重连后重新读取最新一页并按 id 合并；掷骰的调整条目在下次读取时出现。
 
+**规则书**（契约 1.17.0，能力 `tables.rulebooks-v1`；只在通用桌，`GET /modules` 的 `tables.rulebooks` 为 true，其他模块的桌返回 `404 TABLE_RULEBOOKS_UNSUPPORTED`）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/tables/:id/rulebooks` | 本桌规则书，按添加顺序；能读这张桌的人可读（`403 TABLE_READ_FORBIDDEN`） |
+| POST | `/tables/:id/rulebooks/pdf?title=` | multipart 一个文件，最大 50 MB，返回 `201`；不给 `title` 时用文件名（去掉 `.pdf`） |
+| POST | `/tables/:id/rulebooks/markdown` | `{title,markdown}`，UTF-8 最大 200 KB，换行统一为 `\n`，返回 `201` |
+| PATCH | `/tables/:id/rulebooks/:rulebookId` | `{title?,markdown?,version?}`，至少一项；`markdown` 只对 Markdown 文档 |
+| PUT | `/tables/:id/rulebooks/:rulebookId/file` | 替换 PDF 的文件（multipart），旧文件删除 |
+| DELETE | `/tables/:id/rulebooks/:rulebookId` | 删除，返回 `{deleted:true}`；桌结束后主持人仍可删除 |
+| GET | `/tables/:id/rulebooks/:rulebookId/content?v=` | 内容：`v` 为列表里的 `sha256` 时 `immutable` 缓存一年，`ETag` 为哈希（`If-None-Match` 返回 `304`）；`v` 过期 `409 RULEBOOK_STALE`；不带 `v` 时 `no-cache` |
+
+规则书为 `{id,tableId,kind,title,size,sha256,version,contentUrl,createdBy,createdAt,updatedBy,updatedAt}`，`kind` 为 `pdf` 或 `markdown`，`contentUrl` 已带 `v`。添加、修改和删除只有主持人能做（`403 TABLE_HOST_REQUIRED`），桌结束后除删除外都是 `409 TABLE_STATUS`。每张桌最多 10 本（`409 RULEBOOK_LIMIT`，同时添加也不会越过）。PDF 前 1 KB 内必须有 `%PDF-`（否则 `415 RULEBOOK_TYPE`），超过 50 MB `413 RULEBOOK_TOO_LARGE`，没有文件 `400 RULEBOOK_FILE`；Markdown 超过 200 KB `413 RULEBOOK_MARKDOWN_TOO_LARGE`；对另一种格式用了只适用于一种格式的修改 `400 RULEBOOK_KIND`；`version` 与当前不同 `409 RULEBOOK_VERSION`。内容响应带 `X-Content-Type-Options: nosniff` 和 `Content-Security-Policy: sandbox`，PDF 为 `application/pdf`，Markdown 为 `text/markdown; charset=utf-8`。PDF 存在 GridFS（`tableRulebookFiles`），没被引用超过 1 小时的文件定期清理。
+
+每次变化向这张桌的频道发 `table:rulebooks {tableId,module}`（不含内容，请重新读取列表）；重新加入频道后读取一次。客户端按 id 和 `sha256` 缓存内容，哈希不变就不再下载。官方 Web 把读过的规则书存在 IndexedDB（最多 400 MB，最久没读的先删），PDF 用 pdf.js 显示，Markdown 不渲染 HTML，图片只加载 https。
+
 示例模块 [`examples/modules/dice-chat`](../../examples/modules/dice-chat/README.zh-CN.md)（MIT）只用这些平台功能：没有自己的规则、路由和页面。
 
 ## 模块声明的角色卡

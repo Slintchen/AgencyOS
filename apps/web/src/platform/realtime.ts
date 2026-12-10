@@ -4,7 +4,7 @@ import { api, getToken, onSessionChange } from "../api";
 import type { TableMessage } from "./types";
 
 // Shared Socket.IO transport for generic tables and character sheets (`table:join`, `table:leave`,
-// `table:message`, `tables:changed`, `sheet:changed`). Disconnected cleanly on session changes.
+// `table:message`, `tables:changed`, `sheet:changed`, `table:rulebooks`). Disconnected cleanly on session changes.
 // While disconnected or lacking push capabilities, callers poll at `pollMs`; while live, they
 // reconcile at `fallbackMs` (60 s) so a missed notice is always recovered.
 
@@ -16,6 +16,11 @@ type TableListener = {
 };
 
 type ListListener = (event: { tableId?: string; module?: string }) => void;
+/** A table event other than chat and sheets (`table:rulebooks`), or a rejoin of its channel. */
+type NoticeListener = { event: string; fn: (payload: unknown) => void; onRejoin?: () => void };
+/** The table events `useTableNotice` may listen to. */
+const noticeEvents = ["table:rulebooks"] as const;
+export type TableNoticeEvent = (typeof noticeEvents)[number];
 type SheetListener = (event: { sheetId?: string; module?: string; version?: number }) => void;
 
 let socket: Socket | null = null;
@@ -25,6 +30,7 @@ const joinedTables = new Set<string>();
 const listListeners = new Set<ListListener>();
 const sheetListeners = new Map<string, Set<SheetListener>>();
 const liveWatchers = new Set<() => void>();
+const noticeListeners = new Map<string, Set<NoticeListener>>();
 
 let hasTablePush: boolean | null = null;
 let protocolReq = 0;
@@ -65,6 +71,7 @@ function joinTableChannel(tableId: string) {
         joinedTables.add(tableId);
         // Refetch latest table, chat, rolls, and seated sheets after ack.
         tableListeners.get(tableId)?.forEach((l) => l.onRejoin?.());
+        noticeListeners.get(tableId)?.forEach((l) => l.onRejoin?.());
       } else {
         joinedTables.delete(tableId);
       }
@@ -120,6 +127,13 @@ function ensureSocket() {
       set.forEach((fn) => fn({ sheetId, module: event?.module }));
     }
   });
+  for (const name of noticeEvents)
+    next.on(name, (payload: { tableId?: string } | undefined) => {
+      if (!payload?.tableId) return;
+      noticeListeners.get(payload.tableId)?.forEach((l) => {
+        if (l.event === name) l.fn(payload);
+      });
+    });
   next.on("sheet:changed", (event: { sheetId?: string; module?: string; version?: number }) => {
     if (event?.sheetId) {
       sheetListeners.get(event.sheetId)?.forEach((fn) => fn(event));
@@ -318,3 +332,38 @@ export function useSheetRealtime(
   const poll = useCallback(() => latest.current(undefined), []);
   usePacedPolling(poll, pollMs, fallbackMs, live);
 }
+
+/**
+ * Listens to one kind of event on a table's channel, which the table's room (`useGenericTableRealtime`)
+ * keeps joined: `onEvent` runs for each event, and `onRejoin` after every (re)join, when what the
+ * events describe must be fetched again. Polls nothing itself.
+ */
+export function useTableNotice(
+  tableId: string | undefined,
+  event: TableNoticeEvent,
+  onEvent: (payload: unknown) => void,
+  onRejoin?: () => void,
+) {
+  const latest = useRef({ onEvent, onRejoin });
+  useEffect(() => {
+    latest.current = { onEvent, onRejoin };
+  });
+  useEffect(() => {
+    if (!tableId) return;
+    const listener: NoticeListener = {
+      event,
+      fn: (payload) => latest.current.onEvent(payload),
+      onRejoin: () => latest.current.onRejoin?.(),
+    };
+    let set = noticeListeners.get(tableId);
+    if (!set) noticeListeners.set(tableId, (set = new Set()));
+    set.add(listener);
+    return () => {
+      set?.delete(listener);
+      if (set && set.size === 0) noticeListeners.delete(tableId);
+    };
+  }, [tableId, event]);
+}
+
+/** Whether a table's channel is joined and push is available (else callers poll). */
+export const isTableLive = (tableId: string) => isSocketLive(tableId);

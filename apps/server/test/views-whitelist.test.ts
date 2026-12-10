@@ -481,6 +481,14 @@ test(
       201,
     );
     const gt = "/tables/" + generic.id;
+    // A rulebook of the table, written by its host.
+    const rulebook = data(
+      await req("POST", gt + "/rulebooks/markdown", gm.token, {
+        title: "白名单规则书",
+        markdown: "# 规则\n\n先掷骰。",
+      }),
+      201,
+    );
     // A sheet of the sample module, brought to the table, with a row and a host's note.
     const sheet = data(
       await req("POST", "/sheets", a.token, {
@@ -639,6 +647,8 @@ test(
       [gt + "/messages", "/tables/{id}/messages"],
       [gt + "/rolls", "/tables/{id}/rolls"],
       [gt + "/sheets", "/tables/{id}/sheets"],
+      [gt + "/rulebooks", "/tables/{id}/rulebooks"],
+      [`${gt}/rulebooks/${rulebook.id}/content`, "/tables/{id}/rulebooks/{rulebookId}/content"],
       [ft, "/tables/{id}"],
       [ft + "/sheets", "/tables/{id}/sheets"],
       [`/sheets/${npcSheet.id}`, "/sheets/{id}"],
