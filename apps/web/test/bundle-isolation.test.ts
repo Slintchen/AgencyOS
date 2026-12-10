@@ -35,8 +35,10 @@ test("R6 bundle & CSS isolation: entry bundle does not inline TA or CoC7 dedicat
   assert.ok(entryJs.length >= 1, "Expected entry JS chunk(s)");
 
   const cssContent = readFileSync(join(distAssets, entryCss[0]), "utf8");
+  // platform.css is in the entry. Since the theme SDK it also draws the workspace frame and the
+  // page sheet of the default (standard) theme, so it is needed on the first paint.
   assert.ok(
-    cssContent.length < 40_000,
+    cssContent.length < 44_000,
     `Entry CSS grew unexpectedly large (${cssContent.length} bytes)`,
   );
   assert.doesNotMatch(cssContent, /\.abyss-app\b/, "Entry CSS leaked CoC7 .abyss-app styles");

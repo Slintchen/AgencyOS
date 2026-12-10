@@ -12,6 +12,7 @@ import { SheetPage } from "./platform/sheets/SheetPage";
 import { TableList } from "./platform/TableList";
 import { TableRoom } from "./platform/TableRoom";
 import { TemplateLibraryPage } from "./platform/troupe/TemplateLibraryPage";
+import { HomeRoute } from "./platform/themes/HomeRoute";
 import { FullLogo, Loading } from "./ui";
 
 // Lazy-load official modules (TA & CoC7) and public corporate pages so `/workspace` stays neutral
@@ -22,7 +23,6 @@ const OwnedSheetsBookshelfPage = lazy(() => import("./platform/troupe/OwnedSheet
 const ModuleDirectory = lazy(() =>
   import("./platform/ModuleDirectory").then((module) => ({ default: module.ModuleDirectory })),
 );
-const Landing = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.Landing })));
 const About = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.About })));
 const AuthPage = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.AuthPage })));
 const TaWorkspaceLayout = lazy(() =>
@@ -79,14 +79,7 @@ function AppRoutes() {
     <>
       {user && <NotificationToasts key={user.id} />}
       <Routes>
-        <Route
-          path="/"
-          element={
-            <Lazy label="正在加载首页…">
-              <Landing />
-            </Lazy>
-          }
-        />
+        <Route path="/" element={<HomeRoute />} />
         <Route
           path="/about"
           element={

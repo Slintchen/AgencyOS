@@ -26,9 +26,9 @@ card: {
 }
 ```
 
-Choose any fields. `material` selects the card's frame, panel and controls (`ceramic` for chamfered panels, `enamel` for a square color grid, `paper` for weathered parchment or `pixel` for the troupe table style). The cover becomes a full-card texture, the icon sits beside the heading, and the accent colors the primary button. Use public HTTPS images or static images under `/module-cards/` on the Web host. In this repository, put static images in `apps/web/public/module-cards/`. The Web lobby owns the text and controls. A missing or invalid declaration or an image that cannot load falls back to the default card.
+Choose any fields. `material` selects the card's frame, panel and controls (`ceramic` for chamfered panels, `enamel` for an agency document, a white sheet in an ink outline with a page edge, `paper` for weathered parchment or `pixel` for the troupe table style). The cover becomes a full-card texture, the icon sits beside the heading, and the accent colors the primary button (with `enamel` also the page edge and the heading). Use public HTTPS images or static images under `/module-cards/` on the Web host. In this repository, put static images in `apps/web/public/module-cards/`. The Web lobby owns the text and controls. A missing or invalid declaration or an image that cannot load falls back to the default card.
 
-从 SDK `0.2.5` 起，可在模块清单里声明 `card`，可选 `material`（`ceramic` 斜切拼板、`enamel` 直角色块、`paper` 旧羊皮纸、`pixel` 通用团桌卡风格），也可配满幅背景 `coverUrl`、标题图标 `iconUrl` 和主按钮强调色 `accent`（`#RRGGBB`）。图片可用公开 HTTPS 链接，也可发布到 Web 端的 `/module-cards/` 静态目录。本仓库的对应目录为 `apps/web/public/module-cards/`。大厅统一显示文字和操作。未声明、声明无效或图片加载失败时使用默认卡面。
+从 SDK `0.2.5` 起，可在模块清单里声明 `card`，可选 `material`（`ceramic` 斜切拼板、`enamel` 机构文档（墨线圆角白纸，左侧强调色页边）、`paper` 旧羊皮纸、`pixel` 通用团桌卡风格），也可配满幅背景 `coverUrl`、标题图标 `iconUrl` 和主按钮强调色 `accent`（`#RRGGBB`，`enamel` 的页边和标题也用它）。图片可用公开 HTTPS 链接，也可发布到 Web 端的 `/module-cards/` 静态目录。本仓库的对应目录为 `apps/web/public/module-cards/`。大厅统一显示文字和操作。未声明、声明无效或图片加载失败时使用默认卡面。
 
 ## Character sheets (SDK 0.3.0)
 

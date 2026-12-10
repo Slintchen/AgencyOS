@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <title>An ink seal: an open eye inside a ring of marks</title>
+  <defs>
+    <filter id="ink" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="5"/>
+    </filter>
+    <filter id="wear">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/>
+      <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.35"/>
+      <feComposite in="SourceGraphic" operator="in"/>
+    </filter>
+  </defs>
+  <g filter="url(#ink)">
+    <g filter="url(#wear)" fill="none" stroke="#5a2420" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
+      <circle cx="200" cy="200" r="190" stroke-width="5"/>
+      <circle cx="200" cy="200" r="161" stroke-width="2"/>
+      <circle cx="200" cy="200" r="118" stroke-width="2" stroke-dasharray="1 9"/>
+      <g stroke-width="2.4"><path transform="translate(373.9 219.6) rotate(96.4)" d="M-4 -5L0 5L4 -5"/><path transform="translate(365.2 257.8) rotate(109.3)" d="M-4 0H4M0 -5V5"/><path transform="translate(348.2 293.1) rotate(122.1)" d="M-4 5L0 -5L4 5M-2 1H2"/><path transform="translate(323.7 323.7) rotate(135.0)" d="M-4 -4Q0 6 4 -4"/><path transform="translate(293.1 348.2) rotate(147.9)" d="M-4 -5L0 5L4 -5"/><path transform="translate(257.8 365.2) rotate(160.7)" d="M-4 0H4M0 -5V5"/><path transform="translate(219.6 373.9) rotate(173.6)" d="M-4 5L0 -5L4 5M-2 1H2"/><path transform="translate(180.4 373.9) rotate(186.4)" d="M-4 -4Q0 6 4 -4"/><path transform="translate(142.2 365.2) rotate(199.3)" d="M-4 -5L0 5L4 -5"/><path transform="translate(106.9 348.2) rotate(212.1)" d="M-4 0H4M0 -5V5"/><path transform="translate(76.3 323.7) rotate(225.0)" d="M-4 5L0 -5L4 5M-2 1H2"/><path transform="translate(51.8 293.1) rotate(237.9)" d="M-4 -4Q0 6 4 -4"/><path transform="translate(34.8 257.8) rotate(250.7)" d="M-4 -5L0 5L4 -5"/><path transform="translate(26.1 219.6) rotate(263.6)" d="M-4 0H4M0 -5V5"/><path transform="translate(26.1 180.4) rotate(276.4)" d="M-4 5L0 -5L4 5M-2 1H2"/><path transform="translate(34.8 142.2) rotate(289.3)" d="M-4 -4Q0 6 4 -4"/><path transform="translate(51.8 106.9) rotate(302.1)" d="M-4 -5L0 5L4 -5"/><path transform="translate(76.3 76.3) rotate(315.0)" d="M-4 0H4M0 -5V5"/><path transform="translate(106.9 51.8) rotate(327.9)" d="M-4 5L0 -5L4 5M-2 1H2"/><path transform="translate(142.2 34.8) rotate(340.7)" d="M-4 -4Q0 6 4 -4"/><path transform="translate(180.4 26.1) rotate(353.6)" d="M-4 -5L0 5L4 -5"/><path transform="translate(219.6 26.1) rotate(366.4)" d="M-4 0H4M0 -5V5"/><path transform="translate(257.8 34.8) rotate(379.3)" d="M-4 5L0 -5L4 5M-2 1H2"/><path transform="translate(293.1 51.8) rotate(392.1)" d="M-4 -4Q0 6 4 -4"/><path transform="translate(323.7 76.3) rotate(405.0)" d="M-4 -5L0 5L4 -5"/><path transform="translate(348.2 106.9) rotate(417.9)" d="M-4 0H4M0 -5V5"/><path transform="translate(365.2 142.2) rotate(430.7)" d="M-4 5L0 -5L4 5M-2 1H2"/><path transform="translate(373.9 180.4) rotate(443.6)" d="M-4 -4Q0 6 4 -4"/></g>
+      <path stroke-width="2.6" d="M326.0 200.0L358.0 200.0 M328.0 222.6L343.8 225.4 M322.2 244.5L337.2 249.9 M309.1 263.0L336.8 279.0 M299.6 283.6L311.8 293.8 M283.6 299.6L293.8 311.8 M263.0 309.1L279.0 336.8 M244.5 322.2L249.9 337.2 M222.6 328.0L225.4 343.8 M200.0 326.0L200.0 358.0 M177.4 328.0L174.6 343.8 M155.5 322.2L150.1 337.2 M137.0 309.1L121.0 336.8 M116.4 299.6L106.2 311.8 M100.4 283.6L88.2 293.8 M90.9 263.0L63.2 279.0 M77.8 244.5L62.8 249.9 M72.0 222.6L56.2 225.4 M74.0 200.0L42.0 200.0 M72.0 177.4L56.2 174.6 M77.8 155.5L62.8 150.1 M90.9 137.0L63.2 121.0 M100.4 116.4L88.2 106.2 M116.4 100.4L106.2 88.2 M137.0 90.9L121.0 63.2 M155.5 77.8L150.1 62.8 M177.4 72.0L174.6 56.2 M200.0 74.0L200.0 42.0 M222.6 72.0L225.4 56.2 M244.5 77.8L249.9 62.8 M263.0 90.9L279.0 63.2 M283.6 100.4L293.8 88.2 M299.6 116.4L311.8 106.2 M309.1 137.0L336.8 121.0 M322.2 155.5L337.2 150.1 M328.0 177.4L343.8 174.6"/>
+      <path stroke-width="4" d="M96 200Q200 112 304 200Q200 288 96 200Z"/>
+      <circle cx="200" cy="200" r="42" stroke-width="3"/>
+      <circle cx="200" cy="200" r="17" fill="#5a2420" stroke="none"/>
+      <circle cx="192" cy="192" r="4.5" fill="#e8dfc5" stroke="none"/>
+      <path stroke-width="3" d="M179.1 236C161.1 262 201.1 282 169.6 306S147.9 330 165.8 344 M200.0 236C218.0 262 178.0 282 200.0 306S216.0 330 200.0 344 M220.9 236C238.9 262 198.9 282 230.4 306S252.1 330 234.2 344"/>
+      <path stroke-width="2" d="M150 132Q200 96 250 132M168 118Q200 104 232 118"/>
+    </g>
+  </g>
+</svg>

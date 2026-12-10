@@ -25,6 +25,18 @@ import type { SheetPlatform, SheetProvider } from "./sheet-provider.js";
 import type { ModuleSheet, SheetDeclaration } from "./sheets.js";
 
 export type { ModuleCardAppearance } from "./module-card.js";
+/**
+ * Platform themes: the theme.json schema (`themeManifest`) a deployer's AGENCY_THEMES folders are
+ * checked against, and the form GET /themes serves (`servedTheme`). See docs/themes.md.
+ */
+export {
+  servedTheme,
+  themeFileName,
+  themeFormat,
+  themeManifest,
+  type ServedTheme,
+  type ThemeManifest,
+} from "./theme.js";
 export { sdkVersion } from "./version.js";
 
 declare module "fastify" {

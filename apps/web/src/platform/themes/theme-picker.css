@@ -1,0 +1,178 @@
+/* The theme switch. Its list keeps one neutral look on every page and theme. */
+.theme-picker {
+  position: relative;
+  display: inline-flex;
+}
+
+.theme-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.theme-picker-trigger:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.theme-picker-trigger:focus-visible,
+.theme-picker-option:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.theme-picker-panel {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(340px, calc(100vw - 32px));
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+  font:
+    400 14px/1.5 "HarmonyOS Sans SC",
+    -apple-system,
+    "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+}
+
+.theme-picker-panel[data-placement="above"] {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.theme-picker-note {
+  margin: 2px 4px 8px;
+  color: #475569;
+  font-size: 12px;
+}
+
+.theme-picker-panel :where(ul, li, div, span, button) {
+  max-width: none;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.theme-picker-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.theme-picker-option {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-picker-option:hover {
+  border-color: #94a3b8;
+}
+
+.theme-picker-option[aria-pressed="true"] {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.theme-picker-name {
+  font-weight: 700;
+}
+
+.theme-picker-description,
+.theme-picker-author {
+  color: #475569;
+  font-size: 12px;
+}
+
+.theme-picker-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.theme-picker-tags span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 11px;
+}
+
+.theme-picker-tags span.is-on {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.platform-app[data-platform-theme="dark"] .theme-picker-panel {
+  border-color: #334155;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.platform-app[data-platform-theme="dark"] .theme-picker-note,
+.platform-app[data-platform-theme="dark"] .theme-picker-description,
+.platform-app[data-platform-theme="dark"] .theme-picker-author {
+  color: #94a3b8;
+}
+
+.platform-app[data-platform-theme="dark"] .theme-picker-option {
+  border-color: #334155;
+  background: #111c31;
+}
+
+.platform-app[data-platform-theme="dark"] .theme-picker-option[aria-pressed="true"] {
+  border-color: #60a5fa;
+  background: #172554;
+}
+
+.platform-app[data-platform-theme="dark"] .theme-picker-tags span {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+.platform-app[data-platform-theme="dark"] .theme-picker-tags span.is-on {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+/* On a phone the list opens as a sheet in the middle of the screen. */
+@media (max-width: 640px) {
+  .theme-picker-panel,
+  .theme-picker-panel[data-placement="above"] {
+    position: fixed;
+    top: 50%;
+    right: 12px;
+    bottom: auto;
+    left: 12px;
+    width: auto;
+    max-height: calc(100vh - 48px);
+    overflow: auto;
+    transform: translateY(-50%);
+  }
+}

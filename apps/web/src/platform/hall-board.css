@@ -1,0 +1,347 @@
+/* The `board` hall layout: a framed pin board. Module cards are pinned at their own angles and
+   joined by string; the theme's notes are pinned among them. Only the frame is themed: each module
+   card keeps the look its module declares. Colours come from the theme (--theme-*), with these
+   values standing in for the ones it leaves out. */
+
+.platform-main-wrap:has(.module-directory[data-hall-layout="board"]) {
+  background: #2f251d;
+}
+
+.platform-app[data-platform-theme="dark"]
+  .platform-main-wrap:has(.module-directory[data-hall-layout="board"]) {
+  background: #15100c;
+}
+
+.module-directory[data-hall-layout="board"] {
+  --hb-paper: var(--theme-surface, #f7f0dc);
+  --hb-ink: var(--theme-ink, #2a2119);
+  --hb-muted: var(--theme-muted, #6b5a48);
+  --hb-accent: var(--theme-accent, #b3261e);
+  --hb-frame: var(--theme-line, #6b4423);
+  --hb-cork: #b98b5b;
+  --hb-cork-dark: #8e6639;
+  --hb-felt: #2f5a45;
+  --hb-felt-dark: #23453a;
+  --hb-heading: var(--theme-font-heading, inherit);
+  --hb-body: var(--theme-font-body, inherit);
+  --hb-tilt-scale: 1;
+  margin: -8px -12px 0;
+  padding: 18px 12px 40px;
+  background-image: var(--theme-background-image, none);
+}
+
+.platform-app[data-platform-theme="dark"] .module-directory[data-hall-layout="board"] {
+  --hb-paper: var(--theme-surface, #d9cfb4);
+  --hb-ink: var(--theme-ink, #241c15);
+  --hb-muted: var(--theme-muted, #5c4c3b);
+  --hb-frame: var(--theme-line, #3e2814);
+  --hb-cork: #7c5d3d;
+  --hb-cork-dark: #5b4128;
+  --hb-felt: #1f3d30;
+  --hb-felt-dark: #162c23;
+}
+
+/* The board: cork (or felt) in a wooden frame. */
+.hall-board {
+  position: relative;
+  padding: 34px 34px 40px;
+  border: 14px solid var(--hb-frame);
+  /* Wood grain on the frame. */
+  border-image: repeating-linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--hb-frame) 86%, #ffffff) 0 2px,
+      var(--hb-frame) 2px 11px,
+      color-mix(in srgb, var(--hb-frame) 78%, #000000) 11px 12px,
+      var(--hb-frame) 12px 25px
+    )
+    14;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .22 0 0 0 0 .13 0 0 0 0 .04 0 0 0 .62 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 30% 40%, rgb(255 255 255 / 9%) 0 1px, transparent 1.6px) 0 0 / 11px
+      9px,
+    radial-gradient(circle at 60% 70%, var(--hb-cork-dark) 0 1px, transparent 1.8px) 0 0 / 7px 13px,
+    var(--hb-cork);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 25%),
+    inset 0 10px 24px rgb(0 0 0 / 30%),
+    0 18px 40px rgb(0 0 0 / 45%),
+    0 0 0 1px rgb(0 0 0 / 50%);
+}
+
+.hall-board[data-surface="felt"] {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 .05 0 0 0 0 .02 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 20%, var(--hb-felt) 0, var(--hb-felt-dark) 100%);
+}
+
+/* A pushpin, seen from above: its centre is where the string is tied. */
+.hall-pin {
+  position: absolute;
+  z-index: 3;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 85%) 0 2px, transparent 3.2px),
+    radial-gradient(
+      circle at 40% 36%,
+      color-mix(in srgb, var(--pin-color) 72%, #ffffff) 0,
+      var(--pin-color) 48%,
+      color-mix(in srgb, var(--pin-color) 62%, #000000) 100%
+    );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--pin-color) 55%, #000000),
+    3px 5px 4px rgb(0 0 0 / 38%);
+  pointer-events: none;
+}
+
+/* The heading, a paper strip pinned at both ends. */
+/* The theme's type and ink apply to the board's own paper, never to the module cards. */
+.hall-board-head {
+  position: relative;
+  /* Above the pinned items, so the theme list opens over them. */
+  z-index: 4;
+  color: var(--hb-ink);
+  font-family: var(--hb-body);
+  margin: 0 6px 28px;
+  padding: 22px 26px 18px;
+  background:
+    linear-gradient(transparent 0 calc(100% - 3px), rgb(0 0 0 / 6%) calc(100% - 3px)),
+    var(--hb-paper);
+  box-shadow: 0 8px 16px rgb(0 0 0 / 32%);
+  rotate: -0.4deg;
+}
+
+.hall-board-head .hall-pin {
+  top: -9px;
+}
+
+.hall-board-head .hall-pin.is-left {
+  left: 22px;
+}
+
+.hall-board-head .hall-pin.is-right {
+  right: 22px;
+}
+
+.hall-board-head .module-directory-head {
+  margin: 0;
+  color: var(--hb-ink);
+}
+
+.hall-board-head .module-directory-head h1 {
+  font-family: var(--hb-heading);
+  font-size: 34px;
+  letter-spacing: 0.02em;
+}
+
+.hall-board-head .module-directory-head p {
+  color: var(--hb-muted);
+}
+
+.hall-board-head .hall-kicker {
+  margin: 0 0 4px;
+  color: var(--hb-accent);
+  font-family: var(--hb-heading);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.hall-board-head .hall-intro {
+  max-width: 40em;
+  margin-top: 6px;
+  white-space: pre-line;
+}
+
+.hall-board-head .p-btn,
+.hall-board-head .theme-picker-trigger {
+  border-color: color-mix(in srgb, var(--hb-ink) 45%, transparent);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--hb-ink);
+}
+
+.hall-board-head .p-btn:hover:not(:disabled),
+.hall-board-head .theme-picker-trigger:hover {
+  background: color-mix(in srgb, var(--hb-ink) 9%, transparent);
+}
+
+.hall-board-notices:empty {
+  display: none;
+}
+
+.hall-board-notices {
+  display: grid;
+  gap: 12px;
+  margin: 0 6px 26px;
+}
+
+.hall-board-notices > * {
+  margin: 0;
+  box-shadow: 0 6px 12px rgb(0 0 0 / 28%);
+}
+
+.hall-board > .p-empty {
+  background: var(--hb-paper);
+  color: var(--hb-ink);
+  box-shadow: 0 8px 16px rgb(0 0 0 / 30%);
+}
+
+.hall-board-field {
+  position: relative;
+}
+
+/* The string runs under the cards and notes, from pin to pin. */
+.hall-board-strings {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(1px 3px 1.5px rgb(0 0 0 / 40%));
+}
+
+.hall-board-strings path {
+  fill: none;
+  stroke: var(--board-string, var(--hb-accent));
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.hall-board-items {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 58px 40px;
+  align-items: start;
+  padding-top: 14px;
+}
+
+/* A pinned item turns about its pin. */
+.hall-pinned {
+  position: relative;
+  min-width: 0;
+  rotate: calc(var(--pin-tilt, 0deg) * var(--hb-tilt-scale));
+  transform-origin: var(--pin-x, 50%) 0;
+}
+
+.hall-pinned > .hall-pin {
+  top: -13px;
+  left: var(--pin-x, 50%);
+  translate: -50% 0;
+}
+
+.hall-pinned.is-card > .module-card {
+  box-shadow:
+    0 2px 3px rgb(0 0 0 / 30%),
+    0 14px 24px rgb(0 0 0 / 34%);
+}
+
+/* The theme's notes: an index card, a slip of yellow paper, a newspaper cutting. */
+.hall-pinned.is-note {
+  justify-self: center;
+  width: min(100%, 236px);
+  margin-top: 26px;
+}
+
+.hall-pinned.is-note p {
+  margin: 0;
+  padding: 24px 20px 20px;
+  background: #fbf7ea;
+  box-shadow:
+    0 2px 3px rgb(0 0 0 / 25%),
+    0 10px 18px rgb(0 0 0 / 30%);
+  color: #2c2620;
+  font-family: "Special Elite", "Noto Serif SC", "Courier New", monospace;
+  font-size: 15px;
+  line-height: 1.75;
+  white-space: pre-line;
+}
+
+/* An index card: a red rule at the top, then blue lines the text sits on. */
+.hall-pinned.is-note[data-note-style="0"] p {
+  padding-top: 30px;
+  background:
+    linear-gradient(#e2a3a3, #e2a3a3) 0 16px / 100% 1px no-repeat,
+    repeating-linear-gradient(transparent 0 25px, #b8cce4 25px 26px) 0 30px / 100% 100% no-repeat,
+    #fbf7ea;
+}
+
+.hall-pinned.is-note[data-note-style="1"] p {
+  background: #f3dc7a;
+}
+
+.hall-pinned.is-note[data-note-style="2"] p {
+  background: #e9e4d6;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  clip-path: polygon(
+    0 2%,
+    9% 0,
+    21% 2%,
+    35% 0,
+    52% 1.5%,
+    68% 0,
+    83% 2%,
+    100% 0.5%,
+    99% 97%,
+    86% 100%,
+    70% 98%,
+    54% 100%,
+    37% 98.5%,
+    20% 100%,
+    6% 98%,
+    0 100%
+  );
+}
+
+.platform-app[data-platform-theme="dark"] .hall-pinned.is-note p {
+  filter: brightness(0.84) saturate(0.9);
+}
+
+.hall-board .module-directory-version summary {
+  color: var(--hb-ink);
+}
+
+.hall-board .module-directory-version {
+  display: inline-block;
+  margin-top: 34px;
+  padding: 8px 14px;
+  background: var(--hb-paper);
+  color: var(--hb-ink);
+  box-shadow: 0 6px 12px rgb(0 0 0 / 30%);
+  rotate: 0.6deg;
+}
+
+@media (max-width: 960px) {
+  .module-directory[data-hall-layout="board"] {
+    --hb-tilt-scale: 0.5;
+    margin-inline: -8px;
+    padding-inline: 0;
+  }
+
+  .hall-board {
+    padding: 26px 14px 30px;
+    border-width: 10px;
+  }
+
+  .hall-board-head {
+    margin-inline: 0;
+    padding: 20px 16px 14px;
+  }
+
+  .hall-board-head .module-directory-head h1 {
+    font-size: 28px;
+  }
+
+  .hall-board-items {
+    gap: 50px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hall-pinned.is-card {
+    transition: rotate 180ms ease;
+  }
+}

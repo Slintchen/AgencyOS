@@ -1,0 +1,346 @@
+/* 深渊线索板: the finishing touches the platform's layouts leave to a theme. Everything here is
+   scoped to [data-theme="coc7-clue-board"], the element the platform marks while it shows this
+   theme. Module cards belong to their modules, so nothing here styles .module-card. File URLs
+   are relative to this stylesheet (rule.svg sits next to it). */
+
+/* ---------- Home page: aged parchment ---------- */
+
+.theme-home[data-theme="coc7-clue-board"] {
+  background-image:
+    radial-gradient(ellipse at 50% 38%, transparent 52%, rgb(92 56 22 / 32%) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='s' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .3 0 0 0 0 .12 0 0 0 1.4 -.62'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E");
+  background-attachment: fixed, scroll, scroll;
+}
+
+.theme-home[data-theme="coc7-clue-board"][data-scheme="dark"] {
+  background-image:
+    radial-gradient(ellipse at 50% 30%, rgb(255 196 120 / 7%) 0, transparent 55%),
+    radial-gradient(ellipse at 50% 38%, transparent 48%, rgb(0 0 0 / 55%) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .8 0 0 0 0 .6 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  background-attachment: fixed, fixed, scroll;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-home-bar {
+  border-bottom: 1px solid color-mix(in srgb, var(--th-line) 60%, transparent);
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-home-brand b {
+  font-size: 21px;
+  letter-spacing: 0.04em;
+}
+
+/* A rubber stamp for the kicker. */
+.theme-home[data-theme="coc7-clue-board"] .theme-kicker {
+  display: inline-block;
+  padding: 3px 12px 1px;
+  border: 2px solid var(--th-accent);
+  font-family: "Special Elite", "Noto Serif SC", monospace;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  rotate: -2.5deg;
+  mix-blend-mode: multiply;
+}
+
+.theme-home[data-theme="coc7-clue-board"][data-scheme="dark"] .theme-kicker {
+  mix-blend-mode: normal;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-hero-title {
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 0 rgb(255 248 230 / 45%);
+}
+
+.theme-home[data-theme="coc7-clue-board"][data-scheme="dark"] .theme-hero-title {
+  text-shadow: 0 0 22px rgb(197 87 79 / 22%);
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-hero-subtitle {
+  font-style: italic;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-hero-image img {
+  max-width: 420px;
+  margin-inline: auto;
+  opacity: 0.86;
+  mix-blend-mode: multiply;
+  rotate: 4deg;
+}
+
+.theme-home[data-theme="coc7-clue-board"][data-scheme="dark"] .theme-hero-image img {
+  filter: invert(84%) sepia(28%) saturate(260%) hue-rotate(330deg);
+  mix-blend-mode: screen;
+  opacity: 0.6;
+}
+
+/* Sections are parted by an inked rule instead of a hairline. */
+.theme-home[data-theme="coc7-clue-board"] .theme-section + .theme-section:not(.theme-callout) {
+  border-top: 0;
+  background: url("rule.svg") top center / 320px 24px no-repeat;
+  padding-top: 76px;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-section-title {
+  font-weight: 400;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-quote blockquote {
+  font-style: italic;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-quote blockquote::before,
+.theme-home[data-theme="coc7-clue-board"] .theme-quote blockquote::after {
+  color: var(--th-accent);
+  font-size: 1.4em;
+  line-height: 0;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-quote blockquote::before {
+  content: "“";
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-quote blockquote::after {
+  content: "”";
+}
+
+/* Features as numbered index cards in a typewriter's hand. */
+.theme-home[data-theme="coc7-clue-board"] .theme-feature-list {
+  counter-reset: clue;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-feature {
+  position: relative;
+  counter-increment: clue;
+  border-color: color-mix(in srgb, var(--th-line) 70%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, var(--th-accent) 45%, transparent) 0 0) 0 50px / 100% 1px
+      no-repeat,
+    var(--th-surface);
+  box-shadow:
+    inset 0 0 28px rgb(110 74 30 / 12%),
+    3px 4px 0 rgb(48 43 36 / 12%);
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-feature:nth-child(odd) {
+  rotate: -0.6deg;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-feature:nth-child(even) {
+  rotate: 0.5deg;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-feature::before {
+  content: "No. " counter(clue, decimal-leading-zero);
+  display: block;
+  margin: -6px 0 22px;
+  color: var(--th-accent);
+  font-family: "Special Elite", monospace;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-feature h3 {
+  font-weight: 400;
+}
+
+/* The closing call as a telegram slip. */
+.theme-home[data-theme="coc7-clue-board"] .theme-callout {
+  border: 1px solid var(--th-line);
+  outline: 1px solid var(--th-line);
+  outline-offset: -7px;
+  box-shadow:
+    inset 0 0 40px rgb(110 74 30 / 14%),
+    4px 6px 0 rgb(48 43 36 / 14%);
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-action {
+  border-radius: 0;
+  font-family: "Special Elite", "Noto Serif SC", monospace;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-action.is-primary {
+  box-shadow: 3px 3px 0 rgb(48 43 36 / 30%);
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-picker-trigger {
+  border-radius: 0;
+}
+
+.theme-home[data-theme="coc7-clue-board"] .theme-home-footer {
+  border-top-style: double;
+  border-top-width: 3px;
+}
+
+/* ---------- Module hall: the clue board ---------- */
+
+/* Typewritten labels on the heading strip and the version tag. */
+.module-directory[data-theme="coc7-clue-board"] .hall-kicker {
+  font-family: "Special Elite", "Noto Serif SC", monospace;
+  font-weight: 400;
+}
+
+.module-directory[data-theme="coc7-clue-board"] .module-directory-head h1 {
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+.module-directory[data-theme="coc7-clue-board"] .hall-board-head::after {
+  content: "未结";
+  position: absolute;
+  right: 72px;
+  bottom: 14px;
+  padding: 2px 10px;
+  border: 2px solid var(--hb-accent);
+  color: var(--hb-accent);
+  font-family: "Noto Serif SC", serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  opacity: 0.75;
+  rotate: -8deg;
+  pointer-events: none;
+}
+
+.module-directory[data-theme="coc7-clue-board"] .module-directory-version {
+  font-family: "Special Elite", "Noto Serif SC", monospace;
+}
+
+@media (max-width: 960px) {
+  .module-directory[data-theme="coc7-clue-board"] .hall-board-head::after {
+    display: none;
+  }
+}
+
+/* ---------- Workspace frame: a dark walnut study around the board ---------- */
+
+/* Grain along the sidebar and across the top bar. The colours themselves come from the hall's
+   `shell` in theme.json, so clients without this stylesheet draw the same dark frame. */
+.platform-app[data-theme="coc7-clue-board"] .platform-sidebar {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 226 180 / 3%) 0 1px,
+      transparent 1px 9px,
+      rgb(0 0 0 / 8%) 9px 10px,
+      transparent 10px 23px
+    ),
+    linear-gradient(90deg, rgb(255 226 180 / 4%), transparent 40%, rgb(0 0 0 / 18%));
+  border-right: 1px solid #0b0806;
+  box-shadow: inset -1px 0 0 rgb(201 162 90 / 16%);
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-topbar {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgb(255 226 180 / 3%) 0 1px,
+    transparent 1px 7px,
+    rgb(0 0 0 / 8%) 7px 8px,
+    transparent 8px 13px
+  );
+  border-bottom: 1px solid #0b0806;
+  box-shadow:
+    inset 0 -1px 0 rgb(201 162 90 / 22%),
+    0 6px 18px rgb(0 0 0 / 35%);
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-brand,
+.platform-app[data-theme="coc7-clue-board"] .platform-sidebar-footer {
+  border-color: rgb(201 162 90 / 22%);
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-brand-text b {
+  font-weight: 400;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-topbar-title {
+  letter-spacing: 0.08em;
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-nav-section {
+  font-family: "Special Elite", "Noto Serif SC", monospace;
+  font-weight: 400;
+  letter-spacing: 0.24em;
+}
+
+/* The page you are on is a parchment label pinned to the panel. */
+.platform-app[data-theme="coc7-clue-board"] .platform-nav a.active {
+  background: #efe6cf;
+  color: #2a2119;
+  border-radius: 2px;
+  box-shadow:
+    0 1px 0 rgb(0 0 0 / 25%),
+    0 4px 10px rgb(0 0 0 / 45%);
+  rotate: -0.8deg;
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-nav a.active::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #e9a29c 0 18%, #8b302c 52%, #4a1512 100%);
+  box-shadow: 1px 2px 2px rgb(0 0 0 / 50%);
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-nav a:not(.active):hover {
+  background: rgb(239 230 207 / 8%);
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-avatar {
+  font-family: "Noto Serif SC", serif;
+}
+
+/* ---------- Other workspace pages: a case sheet on the desk ---------- */
+
+/* The profile and host-grant pages sit on a sheet of the hall's parchment (colours from the
+   hall's palette); here it gets the home page's grain and index-card forms. */
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] {
+  background-image:
+    radial-gradient(ellipse at 50% 30%, transparent 55%, rgb(92 56 22 / 18%) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  border-color: #5a3a1e;
+  border-radius: 2px;
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] .p-head h1 {
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+.platform-app[data-theme="coc7-clue-board"]
+  .platform-page[data-page-theme]
+  :is(.p-card-head h2, .p-card-head h3) {
+  font-family: "Special Elite", "Noto Serif SC", monospace;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+
+/* Forms on index cards, with a red rule under the heading. */
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] .p-card {
+  border-radius: 2px;
+  box-shadow:
+    0 1px 0 rgb(0 0 0 / 10%),
+    0 6px 14px rgb(60 36 16 / 18%);
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] .p-card-head {
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(139 48 44 / 55%);
+}
+
+.platform-app[data-theme="coc7-clue-board"]
+  .platform-page[data-page-theme]
+  :is(.p-btn, .p-input, .p-select, .p-textarea, .p-data-table, .platform-modal) {
+  border-radius: 2px;
+}
+
+.platform-app[data-theme="coc7-clue-board"] .platform-page[data-page-theme] .p-btn.primary {
+  letter-spacing: 0.06em;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 22%);
+}

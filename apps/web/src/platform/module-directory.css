@@ -105,20 +105,54 @@
   .module-directory-resume[data-module-material="enamel"] .module-card-heading {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .module-directory-resume[data-module-material="enamel"] .module-card-heading .p-chips {
-    margin: 0 10px 8px;
-  }
-
-  .module-directory-resume[data-module-material="enamel"] .module-card-heading .resume-module-name {
-    border: 1px solid var(--p-line-strong);
-  }
 }
 
 .module-directory-resume .module-card-description {
   min-height: 0;
 }
 
-.module-directory-resume[data-module-material="enamel"] .module-card-description {
-  min-height: 44px;
+/* The heading stays above the cards, so the theme list opens over them. */
+.module-directory-head {
+  position: relative;
+  z-index: 5;
+}
+
+.module-directory-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.module-directory .hall-kicker {
+  margin: 0 0 2px;
+  color: var(--p-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.module-directory .hall-intro {
+  max-width: 44em;
+  margin: 4px 0 0;
+  white-space: pre-line;
+}
+
+/* A theme's type and ink reach the hall's heading only; module cards keep their modules' look. */
+.module-directory[data-hall-layout="grid"] .module-directory-head {
+  color: var(--theme-ink, inherit);
+  font-family: var(--theme-font-body, inherit);
+}
+
+.module-directory[data-hall-layout="grid"] .module-directory-head h1 {
+  font-family: var(--theme-font-heading, inherit);
+}
+
+.module-directory[data-hall-layout="grid"] .hall-kicker {
+  color: var(--theme-accent, var(--p-muted));
+}
+
+/* A theme's background image, behind the whole hall. */
+.module-directory[data-theme] {
+  background-image: var(--theme-background-image, none);
 }

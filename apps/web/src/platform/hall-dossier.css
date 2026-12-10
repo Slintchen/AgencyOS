@@ -1,0 +1,489 @@
+/* The `dossier` hall layout (the bundled 标准 theme): a clipped stack of paper on a desk, one
+   folder per module. Only the frame is themed. Each module card inside keeps the look its module
+   declares. A theme's palette sets the paper, ink, rules and accent; `folder` the folders. */
+
+.platform-main-wrap:has(.module-directory[data-hall-layout="dossier"]) {
+  background: #e6eaf2;
+}
+
+.platform-app[data-platform-theme="dark"]
+  .platform-main-wrap:has(.module-directory[data-hall-layout="dossier"]) {
+  background: #0a1020;
+}
+
+.module-directory[data-hall-layout="dossier"] {
+  --hall-paper: var(--theme-surface, #ffffff);
+  --hall-sheet-1: #fafbfd;
+  --hall-sheet-1-line: #dde3ec;
+  --hall-sheet-2: #f4f1ea;
+  --hall-sheet-2-line: #e2dccf;
+  --hall-sheet-3: #dce4f3;
+  --hall-sheet-3-line: #c3cee4;
+  --hall-backing: #1d4fcf;
+  --hall-folder: var(--theme-folder, #1d4fcf);
+  --hall-folder-lip: color-mix(in srgb, var(--hall-folder) 78%, #ffffff);
+  --hall-folder-text: #ffffff;
+  --hall-ink: var(--theme-ink, #13204a);
+  --hall-muted: var(--theme-muted, #4a5470);
+  --hall-rule: var(--theme-line, #b9c2d3);
+  --hall-blue: var(--theme-folder, #1d4fcf);
+  --hall-accent: var(--theme-accent, #f26a1b);
+  --hall-clip-wire: #8e97a8;
+  --hall-clip-shine: #e4e8ef;
+  --hall-scrap: #ffffff;
+  --hall-scrap-line: #c9d3e6;
+  --hall-scrap-tint: #b9cbf2;
+  --hall-scrap-pale: #dce4f3;
+  --hall-shadow: rgb(19 32 74 / 14%);
+  --hall-scrap-shadow: rgb(19 32 74 / 20%);
+  --hall-mono:
+    "IBM Plex Mono", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  margin: -8px -32px 0;
+  padding: 56px 64px 88px;
+  overflow: hidden;
+}
+
+.platform-app[data-platform-theme="dark"] .module-directory[data-hall-layout="dossier"] {
+  --hall-paper: var(--theme-surface, var(--p-surface));
+  --hall-sheet-1: #172033;
+  --hall-sheet-1-line: #243049;
+  --hall-sheet-2: #1b2232;
+  --hall-sheet-2-line: #2a3247;
+  --hall-sheet-3: #1c2a47;
+  --hall-sheet-3-line: #2b3d63;
+  --hall-backing: #1a3d9c;
+  --hall-folder: var(--theme-folder, #1c3f9e);
+  --hall-ink: var(--theme-ink, var(--p-ink));
+  --hall-muted: var(--theme-muted, var(--p-muted));
+  --hall-rule: var(--theme-line, #334155);
+  --hall-blue: var(--theme-folder, #7aa2f7);
+  --hall-clip-wire: #7c869a;
+  --hall-clip-shine: #c3cad6;
+  --hall-scrap: #273249;
+  --hall-scrap-line: #3a4866;
+  --hall-scrap-tint: #2b4a8f;
+  --hall-scrap-pale: #1f2d4d;
+  --hall-shadow: rgb(0 0 0 / 45%);
+  --hall-scrap-shadow: rgb(0 0 0 / 40%);
+}
+
+/* The stack */
+
+.hall-dossier {
+  position: relative;
+}
+
+.hall-dossier-sheets span {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  box-shadow: 0 3px 8px var(--hall-scrap-shadow);
+  transform-origin: 50% 0;
+}
+
+.hall-dossier-sheets span:nth-child(1) {
+  top: 4px;
+  border-radius: 6px;
+  background: var(--hall-backing);
+  box-shadow: none;
+  rotate: 1.6deg;
+}
+
+.hall-dossier-sheets span:nth-child(2) {
+  top: -6px;
+  border: 1px solid var(--hall-sheet-3-line);
+  background: repeating-linear-gradient(
+    var(--hall-sheet-3) 0 27px,
+    var(--hall-sheet-3-line) 27px 28px
+  );
+  rotate: -1.3deg;
+}
+
+.hall-dossier-sheets span:nth-child(3) {
+  top: -3px;
+  border: 1px solid var(--hall-sheet-2-line);
+  background: var(--hall-sheet-2);
+  rotate: 0.9deg;
+}
+
+.hall-dossier-sheets span:nth-child(4) {
+  border: 1px solid var(--hall-sheet-1-line);
+  background: var(--hall-sheet-1);
+  rotate: -0.5deg;
+}
+
+.hall-dossier-scraps {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hall-scrap {
+  position: absolute;
+  background: var(--hall-scrap);
+  box-shadow: 0 2px 4px var(--hall-scrap-shadow);
+}
+
+.hall-scrap[data-kind="ruled"] {
+  background: repeating-linear-gradient(var(--hall-scrap) 0 5px, var(--hall-scrap-line) 5px 6px);
+}
+
+.hall-scrap[data-kind="dot"] {
+  border-radius: 50%;
+}
+
+.hall-scrap[data-kind="accent"] {
+  background: var(--hall-accent);
+  box-shadow: none;
+}
+
+.hall-scrap[data-kind="tint"] {
+  background: var(--hall-scrap-tint);
+  box-shadow: none;
+}
+
+.hall-scrap[data-kind="pale"] {
+  background: var(--hall-scrap-pale);
+}
+
+.hall-scrap[data-kind="ink"] {
+  background: var(--hall-blue);
+  box-shadow: none;
+}
+
+.hall-scrap[data-kind="torn"] {
+  box-shadow: none;
+  clip-path: polygon(0 10%, 24% 0, 50% 7%, 76% 0, 100% 9%, 97% 100%, 0 94%);
+}
+
+.hall-dossier-page {
+  position: relative;
+  padding: 44px 40px 52px;
+  border-radius: 6px;
+  background: var(--hall-paper);
+  box-shadow:
+    0 1px 0 var(--hall-sheet-1-line),
+    0 22px 48px var(--hall-shadow);
+  color: var(--hall-ink);
+}
+
+/* Paperclips */
+
+.hall-clip {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hall-clip-wire {
+  stroke: var(--hall-clip-wire);
+  stroke-width: 4;
+}
+
+.hall-clip-shine {
+  stroke: var(--hall-clip-shine);
+  stroke-width: 1.2;
+}
+
+.hall-dossier-clip {
+  position: absolute;
+  z-index: 3;
+  top: -44px;
+  width: 34px;
+  height: 86px;
+}
+
+.hall-dossier-clip.is-a {
+  left: 34%;
+}
+
+.hall-dossier-clip.is-b {
+  right: 15%;
+}
+
+.hall-dossier-clip.is-c {
+  top: auto;
+  bottom: -56px;
+  left: -20px;
+  width: 40px;
+  height: 101px;
+  rotate: -42deg;
+}
+
+/* Page header */
+
+.module-directory[data-hall-layout="dossier"] .module-directory-head {
+  align-items: flex-end;
+  margin-bottom: 0;
+  padding-bottom: 22px;
+  border-bottom: 2px solid var(--hall-ink);
+}
+
+.hall-warning-mark {
+  flex: none;
+  width: 60px;
+  height: 55px;
+  stroke: var(--hall-accent);
+}
+
+.hall-warning-mark circle {
+  fill: var(--hall-accent);
+  stroke: none;
+}
+
+.module-directory[data-hall-layout="dossier"] .hall-kicker {
+  margin: 0;
+  color: var(--hall-muted);
+  font-family: var(--hall-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.module-directory[data-hall-layout="dossier"] .p-head h1 {
+  margin: 2px 0;
+  color: var(--hall-ink);
+  font-family: var(--theme-font-heading, inherit);
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+}
+
+.module-directory[data-hall-layout="dossier"] .module-directory-head .p-btn {
+  min-height: 38px;
+  border: 1.5px solid var(--hall-blue);
+  background: var(--hall-paper);
+  color: var(--hall-blue);
+  font-weight: 700;
+}
+
+.module-directory[data-hall-layout="dossier"] .module-directory-head .p-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hall-blue) 8%, var(--hall-paper));
+}
+
+/* Steps */
+
+.hall-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 26px 0 30px;
+  padding: 0;
+  list-style: none;
+}
+
+.hall-steps li {
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+  gap: 10px;
+  color: var(--hall-ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.hall-steps-number {
+  color: var(--hall-muted);
+  font-family: var(--hall-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hall-steps li:not(:last-child)::after {
+  content: "";
+  flex: 1 1 auto;
+  min-width: 32px;
+  height: 12px;
+  background: var(--hall-blue);
+  clip-path: polygon(
+    0 5px,
+    calc(100% - 11px) 5px,
+    calc(100% - 11px) 0,
+    100% 50%,
+    calc(100% - 11px) 100%,
+    calc(100% - 11px) 7px,
+    0 7px
+  );
+}
+
+/* Sections */
+
+.module-directory[data-hall-layout="dossier"] .module-directory-resume {
+  margin-bottom: 0;
+}
+
+.hall-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 40px 0 4px;
+}
+
+.hall-section-head h2 {
+  margin: 0;
+  color: var(--hall-ink);
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.hall-section-head span {
+  color: var(--hall-muted);
+  font-family: var(--hall-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.module-directory[data-hall-layout="dossier"] .module-directory-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 36px 28px;
+}
+
+.module-directory[data-hall-layout="dossier"] .module-directory-version {
+  margin-top: 40px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--hall-rule);
+}
+
+/* Folders */
+
+.hall-folder {
+  position: relative;
+  min-width: 0;
+  padding-top: 34px;
+}
+
+.hall-folder::before {
+  content: "";
+  position: absolute;
+  inset: 34px 0 0;
+  border-radius: 4px 10px 10px;
+  background: var(--hall-folder);
+}
+
+.hall-folder-tab {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  height: 30px;
+  padding: 0 14px;
+  overflow: hidden;
+  border-radius: 10px 10px 0 0;
+  background: var(--hall-folder);
+  color: var(--hall-folder-text);
+  font-family: var(--hall-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.hall-folder-tab i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--hall-folder-mark, var(--hall-accent));
+  box-shadow: 0 0 0 2px var(--hall-folder-text);
+}
+
+/* The card sits straight. Turned, its drop shadow (a filter, so it follows the module's own card
+   shape) is drawn first and then turned as an image, which blurs the card's text. */
+.hall-folder-sheet {
+  position: relative;
+  z-index: 1;
+  margin: 14px 14px 0;
+  filter: drop-shadow(0 8px 12px var(--hall-shadow));
+}
+
+/* Room at the foot of the card for the pocket to cover, so it never hides content. */
+.hall-folder-sheet {
+  --module-card-foot: 30px;
+}
+
+.hall-folder-sheet .module-card-content::after {
+  content: "";
+  flex: none;
+  height: var(--module-card-foot);
+}
+
+.hall-folder-clip {
+  position: absolute;
+  z-index: 2;
+  top: -46px;
+  left: 58%;
+  width: 24px;
+  height: 60px;
+}
+
+.hall-folder-pocket {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  height: 58px;
+  margin-top: -26px;
+  padding: 0 16px 10px;
+  border-top: 3px solid var(--hall-folder-lip);
+  border-radius: 0 0 10px 10px;
+  background: var(--hall-folder);
+  color: var(--hall-folder-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.hall-folder-pocket span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .module-directory[data-hall-layout="dossier"] {
+    margin-inline: -16px;
+    padding: 56px 14px 72px;
+  }
+
+  .hall-scrap[data-side="left"],
+  .hall-scrap[data-side="right"] {
+    display: none;
+  }
+
+  .hall-dossier-page {
+    padding: 48px 18px 40px;
+  }
+
+  /* One column makes the page tall, so a smaller fan keeps the sheets near the page. */
+  .hall-dossier-sheets span:nth-child(1) {
+    rotate: 0.5deg;
+  }
+
+  .hall-dossier-sheets span:nth-child(2) {
+    rotate: -0.4deg;
+  }
+
+  .hall-dossier-sheets span:nth-child(3) {
+    rotate: 0.3deg;
+  }
+
+  .hall-dossier-sheets span:nth-child(4) {
+    rotate: -0.2deg;
+  }
+
+  .module-directory[data-hall-layout="dossier"] .p-head h1 {
+    font-size: 32px;
+  }
+
+  .hall-warning-mark {
+    width: 46px;
+    height: 42px;
+  }
+}

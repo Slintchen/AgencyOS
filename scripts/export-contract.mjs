@@ -85,3 +85,22 @@ if (process.argv.includes("--check")) {
   if ((await fs.readFile("contracts/errors-v1.json", "utf8")) !== errorContent)
     throw new Error("Error-code snapshot differs; review and export the contract.");
 } else await fs.writeFile("contracts/errors-v1.json", errorContent);
+
+// The theme manifest's JSON Schema, for theme authors' editors (theme.json "$schema").
+const { themeManifest } = await import("../apps/server/dist/sdk/theme.js");
+const { z } = await import("zod");
+const themeContent =
+  JSON.stringify(
+    {
+      title: "AgencyOS theme manifest (theme.json), format 1",
+      description:
+        "A platform theme: the home page (home), the module hall (hall) or both. See docs/themes.md. Generated from apps/server/src/sdk/theme.ts by npm run api:export.",
+      ...z.toJSONSchema(themeManifest, { io: "input", unrepresentable: "any" }),
+    },
+    null,
+    2,
+  ) + "\n";
+if (process.argv.includes("--check")) {
+  if ((await fs.readFile("contracts/theme-v1.schema.json", "utf8")) !== themeContent)
+    throw new Error("Theme schema snapshot differs; export the contract.");
+} else await fs.writeFile("contracts/theme-v1.schema.json", themeContent);

@@ -14,6 +14,13 @@ import { registerNotifications, userRoom } from "./notifications.js";
 import { createNotificationOutbox } from "./notification-outbox.js";
 import { createAnnouncementQueries, registerAnnouncements } from "./announcements.js";
 import { registerQuotes } from "./quotes.js";
+import { bundledThemes } from "./themes.js";
+import {
+  defaultThemeOf,
+  loadThemes,
+  registerThemes,
+  themesFromEnvironment,
+} from "./platform/themes.js";
 import { proxyTrust } from "./proxy.js";
 import {
   registerUnavailableRoutes,
@@ -106,6 +113,18 @@ export interface AppOptions extends ModuleOptions {
    * reason by `GET /modules`; the server runs without it.
    */
   installed?: readonly (string | AnyModule)[];
+  /**
+   * Themes the deployer installs besides the bundled ones: theme folders (relative to the
+   * platform's root folder), each holding a theme.json. Defaults to the comma-separated
+   * AGENCY_THEMES in the environment. One that cannot be read or fails a check is refused and
+   * logged; the server runs without it.
+   */
+  themes?: readonly string[];
+  /**
+   * The theme clients show until a user picks one. Defaults to AGENCY_DEFAULT_THEME, and to the
+   * first bundled theme when no theme has that id.
+   */
+  defaultTheme?: string;
 }
 
 /** What a start has opened so far; closed again when the start fails part-way. */
@@ -212,6 +231,13 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       { installed: refused.index + 1, code: refused.code },
       `Installed rules module refused: ${refused.message}`,
     );
+  const themes = await loadThemes(bundledThemes, options.themes ?? themesFromEnvironment());
+  for (const refused of themes.refused)
+    app.log.error({ theme: refused.entry }, `Installed theme refused: ${refused.message}`);
+  const wantedTheme = options.defaultTheme ?? (process.env.AGENCY_DEFAULT_THEME || undefined);
+  const defaultTheme = defaultThemeOf(themes.themes, wantedTheme);
+  if (wantedTheme && wantedTheme !== defaultTheme)
+    app.log.error(`The default theme ${wantedTheme} is not installed; using ${defaultTheme}`);
   // A module that moved under /{id} keeps its old paths for exactly the operations the served
   // contract lists there as deprecated: each is an alias of the route at its new path.
   const deprecated = new Set<string>();
@@ -480,6 +506,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     return { data: { status: "ok", database: "mongodb", apiVersion: "v1" } };
   });
   await registerQuotes(app, db);
+  registerThemes(app, themes.themes, defaultTheme);
   app.get("/api/v1/openapi.json", async () => openapi);
   app.post(
     "/api/v1/auth/register",

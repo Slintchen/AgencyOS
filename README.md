@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform** `v1.0.0-rc.4` · **Public API contract** `1.15.0`
+**Platform** `v1.0.0-rc.4` · **Public API contract** `1.16.0`
 
 AgencyOS is an independent tabletop role-playing platform. It currently ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and is evolving into a general platform that supports third-party rules modules. The project includes an independent API server, a Web app, and an official **Flutter Windows client in preview**. Official and independent clients use the same versioned API. The Electron prototype has been retired.
 
@@ -346,6 +346,7 @@ Full details: **[Excel character sheet support list](docs/coc7-xlsx-support.md)*
 | Development | [Guide](docs/development.md) | [开发指南](docs/development.zh-CN.md) |
 | Third-party clients | [Tutorial](docs/client-development.md) | [接入教程](docs/client-development.zh-CN.md) |
 | Runnable HTTP example | [Example](examples/client/README.md) | [示例说明](examples/client/README.zh-CN.md) |
+| Platform themes | [Theme SDK](docs/themes.md) | [主题 SDK](docs/themes.zh-CN.md) |
 
 Detailed existing references (Chinese): [TA API](apps/server/API.md), [CoC7 API](apps/server/COC7_API.md), [knowledge base](knowledge-base/README.md), [TA verification](docs/verification.md), [CoC verification](docs/coc7-verification.md), [Excel character sheet support list](docs/coc7-xlsx-support.md). [Public OpenAPI 3.1](contracts/openapi-v1.json) provides the versioned field and file contract, also served at `GET /api/v1/openapi.json`. [Compatibility policy](docs/api-compatibility.md) · [Desktop guide](docs/desktop.md) · [Independent PowerShell client](examples/powershell/README.md).
 

@@ -15,6 +15,7 @@ import { browserSessionCookie } from "./platform/browser-session.js";
 import { portraitMaxBytes } from "./coc7/portrait.js";
 import { bundledModules } from "./modules.js";
 import { offlineModules } from "./offline.js";
+import { themeMediaTypes } from "./platform/themes.js";
 import { requestSchemasOf } from "./request-schemas.js";
 import { responseSchemasFor } from "./response-schemas.js";
 import {
@@ -39,6 +40,13 @@ const imageBytes = {
       m,
       { schema: { type: "string", format: "binary" } },
     ]),
+  ),
+};
+const themeFileBytes = {
+  description:
+    "A theme file as it is in the theme's folder: a stylesheet, an image or a font. Never JSON.",
+  content: Object.fromEntries(
+    themeMediaTypes.map((m) => [m, { schema: { type: "string", format: "binary" } }]),
   ),
 };
 const exported = (json?: Schema) => ({
@@ -576,6 +584,24 @@ const entries: RouteContract[] = [
       },
     ],
     response: ref("RandomQuote"),
+  },
+  {
+    path: "/themes",
+    method: "get",
+    summary: "公开：本服务器的平台主题（内置的和部署者安装的），客户端据此改变首页和模块大厅的外观",
+    description:
+      "不需要登录（首页在登录前就要用）。default 是用户还没选主题时显示的主题 id（部署者用 AGENCY_DEFAULT_THEME 设置，默认 standard）。themes 先列内置主题（bundled 为 true），再按 AGENCY_THEMES 的顺序列出安装的主题；加载失败或清单无效的主题不列出，原因写在服务器日志里。每个主题改变首页（home）、模块大厅（hall）或两者：layout 是平台画的版式（首页 agency 是平台自己的首页，sections 是按顺序排列的区块；大厅 grid、dossier、board），其余字段是文字、配色（palette，夜间模式另用 darkPalette 覆盖）、字体族和版式参数。主题没有的部分保持用户原来的选择。stylesheet 和图片字段是本服务器上的 URL（见 GET /themes/{id}/files/{name}）；stylesheet 只给官方 Web 客户端用，其他客户端忽略它。模块卡片在任何版式里都按模块自己声明的外观（GET /modules 的 card）绘制。客户端遇到不认识的 layout 或区块 type 时按内置的 standard 处理或跳过该区块。清单格式见 docs/themes.md。需要能力 themes.v1。",
+    public: true,
+    response: ref("ThemeList"),
+  },
+  {
+    path: "/themes/{id}/files/{name}",
+    method: "get",
+    summary: "公开：主题文件夹里的一个文件（样式表、图片或字体），按扩展名给出类型，可缓存一天",
+    description:
+      "URL 由 GET /themes 给出，带 ?v= 主题版本。文件按原样返回，类型由扩展名决定（css、svg、png、jpg、webp、avif、gif、woff、woff2），带 X-Content-Type-Options: nosniff 和禁止脚本的 Content-Security-Policy。没有这个主题或文件时 404 THEME_FILE_NOT_FOUND。需要能力 themes.v1。",
+    public: true,
+    rawResponse: themeFileBytes,
   },
   {
     path: "/documents",

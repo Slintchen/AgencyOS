@@ -14,6 +14,7 @@ import {
 } from "./sdk/schema.js";
 import { z } from "zod";
 import { moduleCardAppearance } from "./sdk/module-card.js";
+import { servedTheme, themeFormat } from "./sdk/theme.js";
 import { characterPatchSchema, reportSchema, qualityIds } from "./ta/domain.js";
 import { profileSchema, statsSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
 import { npcInput } from "./coc7/npc.js";
@@ -1462,6 +1463,19 @@ const platformTableSchemas: Record<string, Schema> = {
     description:
       "Optional card material, #RRGGBB accent and public HTTPS or /module-cards/ image URLs.",
   },
+  Theme: {
+    ...json(servedTheme),
+    description:
+      "A platform theme: the home page (home), the module hall (hall) or both. Files are URLs on this server. Requires capability themes.v1.",
+  },
+  ThemeList: required({
+    format: {
+      ...int,
+      description: `The theme manifest format this server reads; ${themeFormat} so far.`,
+    },
+    default: { ...str, description: "The id of the theme shown until a user picks one." },
+    themes: arr(ref("Theme")),
+  }),
   ModuleList: required({
     sdk: { ...str, description: "The module SDK version this server runs." },
     modules: arr(ref("RulesModule")),

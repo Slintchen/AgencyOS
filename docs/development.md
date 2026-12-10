@@ -50,6 +50,8 @@ The setup script verifies the downloaded package hash, installs under `.tools/`,
 | `SESSION_TTL_DAYS` | 7; tokens stored hashed on the server |
 | `OPEN_HOSTING` | Off by default. `true` turns on multi-GM mode: every signed-in user may start tables in rules modules that support it (CoC7, not Triangle Agency) and hosts only their own |
 | `AGENCY_MODULES` | Empty. Rules modules to install besides the bundled ones: comma-separated entry files (relative to the repository root) or package names, e.g. `./examples/modules/dice-chat/index.ts`. A module that cannot be loaded or does not fit this server is refused and listed with the reason by `GET /api/v1/modules`. Modules run inside the server with its full rights: install only modules you trust |
+| `AGENCY_THEMES` | Empty. Platform themes to install besides the bundled ones: comma-separated theme folders (relative to the repository root), e.g. `./examples/themes/coc7-clue-board`. A theme that cannot be read is refused with the reason in the server log. See [Platform themes](themes.md) |
+| `AGENCY_DEFAULT_THEME` | `standard`. The theme shown until a user picks one |
 | `API_TARGET` | Optional Vite proxy target; otherwise derived from `PORT` |
 | `TEST_MONGODB_URI` | Dedicated test MongoDB, if supplied |
 | `COC7_NETEASE_API_URL` | Optional trusted music service base URL; not a player-controlled URL |
