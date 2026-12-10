@@ -4,10 +4,22 @@ import addFormats from "ajv-formats";
 import { appendFileSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import type { PublishedContract } from "./rule-readiness.js";
-// The first mismatch is enough. Collecting every error across closed `anyOf` branches (the
-// offline snapshot's resource union over hundreds of cards) takes minutes and gigabytes.
-const ajv = new (Ajv as any)({ strict: false, allErrors: false });
-(addFormats as any)(ajv);
+/**
+ * The Ajv that compiles closed roots. One per contract checker, so what it compiled is freed
+ * with the server that checked against it.
+ *
+ * - `allErrors: false`: the first mismatch is enough. Collecting every error across closed
+ *   `anyOf` branches (the offline snapshot's resource union over hundreds of cards) takes
+ *   minutes and gigabytes.
+ * - `inlineRefs: false`: every referenced schema is a function of its own. By default Ajv
+ *   writes any referenced schema without references of its own back inline, whatever its size,
+ *   which would undo the parts `contractCloser` moves out (see `PART`).
+ */
+export function contractAjv() {
+  const ajv = new (Ajv as any)({ strict: false, allErrors: false, inlineRefs: false });
+  (addFormats as any)(ajv);
+  return ajv;
+}
 
 const prefix = "#/components/schemas/";
 const compositions = new Set(["allOf", "anyOf", "oneOf"]);
@@ -38,9 +50,22 @@ const scope = new Set([
   "$defs",
   "definitions",
 ]);
-// Where the open variants live in a compiled root: apart from the components, so no name a
-// contract declares can collide with one.
+// Where the open variants and the parts moved out live in a compiled root: apart from the
+// components, so no name a contract declares can collide with one.
 const OPEN = "x-agency-open";
+/**
+ * Ajv writes a schema and every subschema it holds inline as one function, and the memory V8's
+ * optimising compilers need for a function grows much faster than its size: the 149 occupation
+ * variants of the CoC7 catalog became one 3.9 MB function, and compiling it with Maglev ran the
+ * process out of memory. So where a schema's inline part is longer than this many characters
+ * of JSON, its largest subschemas move to `#/x-agency-open/parts/…` and are referenced from
+ * where they were: each is a function of its own (with `inlineRefs: false`, see `contractAjv`).
+ * A `$ref` applies its target in place, annotations for `unevaluated*` included, so the check
+ * does not change.
+ */
+const PART = 4000;
+// Smaller subschemas stay inline: a function each would cost more than it saves.
+const KEEP = 400;
 const pointer = (name: string) =>
   encodeURIComponent(name.replaceAll("~", "~0").replaceAll("/", "~1"));
 
@@ -129,16 +154,81 @@ function eachSubschema(schema: any, visit: (subschema: any) => boolean): boolean
   return false;
 }
 
+/** The keys of a local reference (`#/a/b` → `["a", "b"]`), or undefined for any other. */
+function segments(ref: string) {
+  if (!ref.startsWith("#/")) return undefined;
+  return ref
+    .slice(2)
+    .split("/")
+    .map((part) => decodeURIComponent(part).replaceAll("~1", "/").replaceAll("~0", "~"));
+}
+
 /** The schema a local reference (`#/a/b`) names inside `doc`, or undefined. */
 function resolveLocal(doc: any, ref: string) {
-  if (!ref.startsWith("#/")) return undefined;
+  const keys = segments(ref);
+  if (!keys) return undefined;
   let node = doc;
-  for (const part of ref.slice(2).split("/")) {
-    const key = decodeURIComponent(part).replaceAll("~1", "/").replaceAll("~0", "~");
+  for (const key of keys) {
     if (!node || typeof node !== "object" || !Object.hasOwn(node, key)) return undefined;
     node = node[key];
   }
   return node && typeof node === "object" ? node : undefined;
+}
+
+const isSchema = (s: any) => !!s && typeof s === "object" && !Array.isArray(s);
+const define = (target: any, key: string, value: any) =>
+  Object.defineProperty(target, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+
+/** Every `$ref` in `schema` and its subschemas. */
+function refsIn(schema: any) {
+  const refs: string[] = [];
+  eachSubschema(schema, (sub) => {
+    if (typeof sub.$ref === "string") refs.push(sub.$ref);
+    return false;
+  });
+  return refs;
+}
+
+/**
+ * `schema` with its subschemas reduced the same way, and then its largest subschemas handed to
+ * `place` (which stores one and returns a `$ref` to it) until its own inline part is at most
+ * PART characters of JSON, or nothing left is worth moving. The input is never changed.
+ */
+function reduce(schema: any, place: (part: any) => any): { schema: any; size: number } {
+  if (!isSchema(schema)) return { schema, size: JSON.stringify(schema)?.length ?? 0 };
+  const out: any = { ...schema };
+  const held: { schema: any; size: number; put: (s: any) => void }[] = [];
+  const hold = (sub: any, put: (s: any) => void) => {
+    if (!isSchema(sub)) return;
+    const reduced = reduce(sub, place);
+    put(reduced.schema);
+    held.push({ ...reduced, put });
+  };
+  for (const k of oneSubschema) if (isSchema(out[k])) hold(out[k], (s) => (out[k] = s));
+  for (const k of listsOfSubschemas)
+    if (Array.isArray(out[k])) {
+      const list = (out[k] = [...out[k]]);
+      list.forEach((sub, i) => hold(sub, (s) => (list[i] = s)));
+    }
+  for (const k of mapsOfSubschemas)
+    if (isSchema(out[k])) {
+      const map = (out[k] = { ...out[k] });
+      for (const name of Object.keys(map)) hold(map[name], (s) => define(map, name, s));
+    }
+  let size = JSON.stringify(out).length;
+  if (size > PART)
+    for (const sub of held.sort((a, b) => b.size - a.size)) {
+      if (size <= PART || sub.size < KEEP) break;
+      const ref = place(sub.schema);
+      sub.put(ref);
+      size += JSON.stringify(ref).length - sub.size;
+    }
+  return { schema: out, size };
 }
 
 /** The schema being compiled, and the open variants made for its own local references. */
@@ -148,6 +238,26 @@ export function contractCloser(components: any) {
   const source: Record<string, any> = components?.schemas ?? {};
   const variants: Record<string, any> = {};
   let schemas: Record<string, any> | undefined;
+  // The closed components and open variants are shared by every root, so each is reduced once,
+  // into parts every root shares too; and the references in each are found once.
+  const parts: Record<string, any> = {};
+  const reduced = new WeakMap<object, any>();
+  const references = new WeakMap<object, string[]>();
+  const placeShared = (part: any) => {
+    const n = String(Object.keys(parts).length);
+    parts[n] = part;
+    return { $ref: `#/${OPEN}/parts/${n}` };
+  };
+  const shared = (schema: any) => {
+    if (!isSchema(schema)) return schema;
+    if (!reduced.has(schema)) reduced.set(schema, reduce(schema, placeShared).schema);
+    return reduced.get(schema);
+  };
+  const sharedRefs = (schema: any) => {
+    if (!isSchema(schema)) return [];
+    if (!references.has(schema)) references.set(schema, refsIn(schema));
+    return references.get(schema)!;
+  };
 
   // An open variant of a component, shared by every schema this closer compiles.
   function openVariant(name: string) {
@@ -245,22 +355,70 @@ export function contractCloser(components: any) {
     return found;
   }
 
+  /**
+   * The entry of a compiled root that a local reference points into, past the entry's top: a
+   * closed component (`c:Name`), an open variant (`v:Name`), an open variant of the schema's
+   * own (`l:Ref`), or the schema itself (`schema`). Undefined for a reference to an entry's top,
+   * which moving parts out of the entry does not change.
+   */
+  function into(ref: string) {
+    const keys = segments(ref);
+    if (!keys) return undefined;
+    if (keys[0] === "components")
+      return keys[1] === "schemas" && keys.length > 3 ? "c:" + keys[2] : undefined;
+    if (keys[0] === OPEN) {
+      if (keys[1] === "components") return keys.length > 3 ? "v:" + keys[2] : undefined;
+      if (keys[1] === "local") return keys.length > 3 ? "l:" + keys[2] : undefined;
+      return undefined; // Parts are only referenced at their top, by the closer.
+    }
+    return "schema";
+  }
+
   return {
     /**
-     * The root to compile for `schema`: the schema closed, the closed components, and the open
-     * variants it uses (of components, shared; of its own `$defs`, its own). A schema that uses
-     * resources, anchors or references outside the document, itself or through a component, is
-     * returned as published with the published components: it is checked, but not closed.
+     * The root to compile for `schema`: the schema closed, the closed components, the open
+     * variants it uses (of components, shared; of its own `$defs`, its own), and the parts moved
+     * out of all of these (see `PART`). An entry some reference points into past its top
+     * (`#/components/schemas/A/properties/b`) keeps its shape, so that reference still finds its
+     * target. A schema that uses resources, anchors or references outside the document, itself
+     * or through a component, is returned as published with the published components: it is
+     * checked, but not closed.
      */
     root(schema: any) {
       if (unsupported(schema)) return { ...schema, components };
       const doc: Doc = { root: schema, local: {} };
       const closed = close(schema, false, doc);
       schemas ??= Object.fromEntries(Object.entries(source).map(([n, s]) => [n, close(s, false)]));
+      const whole = new Set<string>();
+      const note = (refs: string[]) => {
+        for (const ref of refs) {
+          const entry = into(ref);
+          if (entry) whole.add(entry);
+        }
+      };
+      note(refsIn(closed));
+      for (const s of Object.values(doc.local)) note(refsIn(s));
+      for (const s of Object.values(schemas)) note(sharedRefs(s));
+      for (const s of Object.values(variants)) note(sharedRefs(s));
+      const own: Record<string, any> = {};
+      const placeOwn = (part: any) => {
+        const n = String(Object.keys(own).length);
+        own[n] = part;
+        return { $ref: `#/${OPEN}/own/${n}` };
+      };
+      const each = (entries: Record<string, any>, kind: string, fit: (s: any) => any) =>
+        Object.fromEntries(
+          Object.entries(entries).map(([n, s]) => [n, whole.has(kind + n) ? s : fit(s)]),
+        );
+      const top = whole.has("schema") ? closed : reduce(closed, placeOwn).schema;
+      const local = each(doc.local, "l:", (s) => reduce(s, placeOwn).schema);
+      const closedComponents = each(schemas, "c:", shared);
+      const openVariants = each(variants, "v:", shared);
       return {
-        ...closed,
-        components: { ...components, schemas },
-        [OPEN]: { components: { ...variants }, local: doc.local },
+        ...top,
+        components: { ...components, schemas: closedComponents },
+        // The shared parts as they are once every entry here has been reduced.
+        [OPEN]: { components: openVariants, local, parts: { ...parts }, own },
       };
     },
   };
@@ -280,6 +438,7 @@ function mismatch(key: string, errors: unknown[] | null | undefined) {
 export function registerContractValidator(app: FastifyInstance, openapi: PublishedContract) {
   // Per server: servers with other modules check the same route against other contracts.
   const cache = new Map();
+  const ajv = contractAjv();
   const closer = contractCloser((openapi as any).components);
   app.addHook("onSend", async (req, reply, payload) => {
     if (
@@ -315,6 +474,7 @@ export function registerContractValidator(app: FastifyInstance, openapi: Publish
  */
 export function eventValidator(openapi: PublishedContract) {
   const cache = new Map();
+  const ajv = contractAjv();
   const closer = contractCloser((openapi as any).components);
   const events = (openapi as any)["x-socket-io"]?.serverEvents ?? {};
   return (event: string, payload: unknown) => {

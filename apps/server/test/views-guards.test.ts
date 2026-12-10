@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import Ajv from "ajv/dist/2020.js";
+import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import { contractCloser } from "../src/contract-validator.js";
+import { contractAjv, contractCloser } from "../src/contract-validator.js";
 
 /** A validator of `schema` closed as test:contract closes it, against `components`. */
 function closedCheck(components: any, schema: unknown, closer = contractCloser(components)) {
-  return new (Ajv as any)({ strict: false }).compile(closer.root(schema));
+  return contractAjv().compile(closer.root(schema));
 }
 import { int, obj, project, ref, shapeOf, str } from "../src/sdk/index.js";
 
@@ -362,4 +362,88 @@ test("闭合校验：按引用的实际目标判断是否回退，与编译顺�
     default: { $id: "data" },
   });
   assert.equal(defaulted({ item: { id: "a", extra: 1 } }), false, "still closed");
+});
+
+/** The source length of each function Ajv generated for `validate` and the schemas it refers to. */
+function functionSizes(validate: any) {
+  const sizes = [String(validate).length];
+  for (const env of Object.values(validate.schemaEnv.root.refs) as any[])
+    if (typeof env?.validate === "function") sizes.push(String(env.validate).length);
+  return sizes;
+}
+
+test("闭合校验：大模式拆成各自编译的部分，校验结果不变；引用指向组件内部时组件保持原样", () => {
+  // A union of many object shapes, as one inferred from catalog data has (CoC7 occupations).
+  const shape = (i: number) =>
+    obj(
+      {
+        id: str,
+        [`f${i}`]: int,
+        name: str,
+        detail: obj(
+          { [`n${i}`]: str, label: str, note: str, count: int, more: obj({ a: int, b: str }) },
+          ["label"],
+        ),
+      },
+      ["id", `f${i}`],
+    );
+  const components = {
+    schemas: {
+      Catalog: obj(
+        {
+          items: {
+            type: "array",
+            items: { anyOf: Array.from({ length: 200 }, (_, i) => shape(i)) },
+          },
+        },
+        ["items"],
+      ),
+    },
+  };
+  const good = (i: number, more: object = {}) => ({
+    id: "x",
+    [`f${i}`]: 1,
+    name: "n",
+    detail: { [`n${i}`]: "a", label: "l", note: "", count: 2, more: { a: 1, b: "b", ...more } },
+  });
+  const plain = obj({ data: ref("Catalog") }, ["data"]);
+  const deep = { $ref: "#/components/schemas/Catalog/properties/items" };
+  for (const order of [
+    [plain, deep],
+    [deep, plain],
+  ]) {
+    // One closer per server compiles every route, in whatever order requests come.
+    const closer = contractCloser(components);
+    const roots = new Map(order.map((schema) => [schema, closer.root(schema)]));
+    const ajv = contractAjv();
+    const split = ajv.compile(roots.get(plain));
+    const items = (list: unknown[]) => split({ data: { items: list } });
+    assert.equal(items([good(0), good(150), good(199)]), true, "every shape");
+    assert.equal(items([{ ...good(150), extra: 1 }]), false, "a field no shape declares");
+    assert.equal(items([good(150, { extra: 1 })]), false, "a nested field nobody declares");
+    assert.equal(items([{ ...good(150), f150: "1" }]), false, "a wrong type");
+    assert.equal(items([{ ...good(150), detail: { note: "" } }]), false, "a missing field");
+    const both = { id: "x", f150: 1, f151: 2, detail: { label: "l" } };
+    assert.equal(items([both]), true, "fields declared by two matching shapes");
+    assert.equal(items([{ ...good(150), f151: 1 }]), false, "151's detail fails: f151 is extra");
+    assert.equal(split({ data: { items: [], extra: 1 } }), false, "the component stays closed");
+    assert.ok(Object.keys(roots.get(plain)["x-agency-open"].parts).length >= 100, "moved out");
+    assert.ok(Math.max(...functionSizes(split)) < 100_000, "no function holds the whole union");
+    // A reference into the component, past its top, still finds its target there.
+    const whole = ajv.compile(roots.get(deep));
+    assert.equal(whole([good(150)]), true);
+    assert.equal(whole([{ ...good(150), extra: 1 }]), false, "closed as well");
+    assert.ok(!JSON.stringify(roots.get(deep).components.schemas.Catalog).includes("/parts/"));
+  }
+});
+
+test("闭合校验：CoC7 目录的各种职业编成各自的函数（整块编译曾让 V8 耗尽内存）", async () => {
+  const contract = JSON.parse(
+    await readFile(new URL("../../../contracts/openapi-v1.json", import.meta.url), "utf8"),
+  );
+  const schema =
+    contract.paths["/coc7/catalog"].get.responses["200"].content["application/json"].schema;
+  const sizes = functionSizes(closedCheck(contract.components, schema));
+  // Compiled whole, the occupation union was one function of 3.9 million characters.
+  assert.ok(Math.max(...sizes) < 200_000, `largest function: ${Math.max(...sizes)} characters`);
 });
