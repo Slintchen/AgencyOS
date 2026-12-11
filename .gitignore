@@ -13,17 +13,24 @@ test-results/
 sources/coc7-core-v1.2.1/book.md
 sources/coc7-core-v1.2.1/*.png
 
-# Local AI-assistant instructions, planning notes and user reference material (not published)
+# Local AI-assistant instructions, planning notes, personal todo lists and reference material (not published)
 # Match singular/plural names and casing on every development platform.
 [Aa][Gg][Ee][Nn][Tt].[Mm][Dd]
 [Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
-[Aa][Gg][Ee][Nn][Tt][Ss].local.[Mm][Dd]
 [Cc][Ll][Aa][Uu][Dd][Ee].[Mm][Dd]
-[Cc][Ll][Aa][Uu][Dd][Ee].local.[Mm][Dd]
+[Gg][Ee][Mm][Ii][Nn][Ii].[Mm][Dd]
 [Mm][Ee][Mm][Oo][Rr][Yy].[Mm][Dd]
+[Tt][Oo][Dd][Oo].[Mm][Dd]
+[Tt][Oo][Dd][Oo][_-]*.[Mm][Dd]
+[Tt][Oo][Dd][Oo][Ll][Ii][Ss][Tt]*.[Mm][Dd]
+[Ss][Cc][Rr][Aa][Tt][Cc][Hh]*.[Mm][Dd]
+[Hh][Aa][Nn][Dd][Oo][Vv][Ee][Rr]*.[Mm][Dd]
+*.local.[Mm][Dd]
 .codex/
 .claude/
 .agents/
+.cursor/
+.gemini/
 .memory/
 plans/
 参考图/

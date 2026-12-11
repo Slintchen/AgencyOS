@@ -342,11 +342,13 @@ sudo systemctl restart agencyos-web
 
 | 文档 | English | 简体中文 |
 | --- | --- | --- |
+| 文档总览 | [Docs Index](docs/README.md) | [文档总览](docs/README.zh-CN.md) |
 | 项目介绍 | [README](README.md) | [项目说明](README.zh-CN.md) |
 | 开发与部署 | [Guide](docs/development.md) | [开发指南](docs/development.zh-CN.md) |
+| 模块 SDK | [Module SDK](docs/module-sdk.md) | [模块 SDK](docs/module-sdk.zh-CN.md) |
+| 平台主题 SDK | [Theme SDK](docs/themes.md) | [主题 SDK](docs/themes.zh-CN.md) |
 | 第三方客户端 | [Tutorial](docs/client-development.md) | [接入教程](docs/client-development.zh-CN.md) |
 | 可运行HTTP示例 | [Example](examples/client/README.md) | [示例说明](examples/client/README.zh-CN.md) |
-| 平台主题 | [Theme SDK](docs/themes.md) | [主题 SDK](docs/themes.zh-CN.md) |
 
 现有详细参考为中文：[TA API](apps/server/API.md)、[CoC7 API](apps/server/COC7_API.md)、[知识库](knowledge-base/README.md)、[TA验收](docs/verification.md)、[CoC验收](docs/coc7-verification.md)、[Excel 人物卡支持列表](docs/coc7-xlsx-support.md)。`GET /api/v1/openapi.json` 提供版本化的请求／返回字段、错误、文件与事件契约，仓库快照见 `contracts/openapi-v1.json`。
 
@@ -355,10 +357,13 @@ sudo systemctl restart agencyos-web
 ```text
 apps/server/       Fastify、MongoDB与TA Socket.IO服务端
 apps/web/          React / TypeScript / Vite客户端
-contracts/         经审阅的 OpenAPI 和错误码快照
+packages/module-sdk/ 规则模块 SDK 转发包（@agencyos/module-sdk）
+contracts/         经审阅的 OpenAPI、错误码与主题 JSON Schema 快照
+examples/modules/  可运行示例规则模块（通用团 dice-chat）
+examples/themes/   可运行示例主题（深渊线索板 coc7-clue-board）
 examples/powershell/ 独立 PowerShell 客户端
 examples/client/   无外部依赖的HTTP示例
-docs/              开发、接入与验收文档
+docs/              开发、SDK、接入、发布与验收文档（见 docs/README.zh-CN.md）
 knowledge-base/    规则摘要、引用与设计决策
 sources/           固定版本服务端资料，含剧透
 scripts/           数据库、音乐与知识库工具

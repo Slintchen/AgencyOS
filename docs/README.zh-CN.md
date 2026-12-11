@@ -1,0 +1,76 @@
+# AgencyOS 文档总览
+
+[English](README.md) | **简体中文**
+
+**平台版本**：`v1.0.0-rc.4` · **公开 API 契约**：`1.18.0` · **模块 SDK**：`0.3.0` · **主题格式**：`1`
+
+本目录汇总仓库内所有面向开发者、部署者与客户端作者的公开文档。仅本地使用的 AI 代理指令（如 `AGENTS.md`、`CLAUDE.md`）、本地规划目录（`plans/`）和个人待办清单（`TODO.md`、`*.local.md`）均已在 `.gitignore` 中排除，不进入版本库。
+
+---
+
+## 1. 入门与部署
+
+| 文档 | 说明 | English |
+| --- | --- | --- |
+| [项目说明](../README.zh-CN.md) | 平台概览、功能简介、简易部署与完整生产部署 | [README](../README.md) |
+| [开发与部署指南](development.zh-CN.md) | 本地开发环境、环境变量、MongoDB 与运行命令 | [Guide](development.md) |
+| [Linux 打包更新与回滚](packaged-deployment.zh-CN.md) | 现有 systemd 服务器的打包升级与一键回滚 | [Packaged deployment](packaged-deployment.md) |
+| [调查背景音乐部署](coc7-music.md) | 可选网易云 API Enhanced 本地服务搭建 | — |
+| [守密人网易云 Cookie 登录](music-cookie.zh-CN.md) | 服务端加密密钥配置与 VIP 音源边界 | [Music cookie](music-cookie.md) |
+
+---
+
+## 2. 扩展开发 SDK（模块与主题）
+
+| 文档 | 说明 | English |
+| --- | --- | --- |
+| **[模块 SDK 指南](module-sdk.zh-CN.md)** | `@agencyos/module-sdk`（`0.3.0`）清单、通用桌、角色卡、上下文服务、OpenAPI 契约与安全边界 | **[Module SDK](module-sdk.md)** |
+| **[平台主题 SDK 指南](themes.zh-CN.md)** | `theme.json`（`format: 1`）首页/大厅布局、配色、样式表规范与校验方法 | **[Theme SDK](themes.md)** |
+| [`@agencyos/module-sdk` 包说明](../packages/module-sdk/README.zh-CN.md) | 仓库内包解析方式与许可边界 | [Package README](../packages/module-sdk/README.md) |
+| [示例规则模块（通用团 `dice-chat`）](../examples/modules/dice-chat/README.zh-CN.md) | 含通用桌、自定义样板/背景图/统一控件外观、书架与斜杠骰令的完整参考模块 | [Sample module](../examples/modules/dice-chat/README.md) |
+| [示例主题（深渊线索板 `coc7-clue-board`）](../examples/themes/coc7-clue-board/README.zh-CN.md) | 同时定制首页、线索板大厅、工作区外框与样式表的完整主题示例 | [Example theme](../examples/themes/coc7-clue-board/README.md) |
+| [角色卡迁移说明（SDK `0.3.0`）](sheet-migration.zh-CN.md) | 从 SDK `0.2.x` 迁移到模块自有角色卡存储与干跑报告 | [Sheet migration](sheet-migration.md) |
+
+---
+
+## 3. 公开 API 契约与第三方客户端
+
+| 文档 | 说明 | English |
+| --- | --- | --- |
+| [第三方客户端开发教程](client-development.zh-CN.md) | 从登录、协议协商到实时推送的完整接入步骤 | [Tutorial](client-development.md) |
+| [公开 API 版本兼容约定](api-compatibility.zh-CN.md) | 版本号规则、弃用窗口与兼容保证 | [Compatibility](api-compatibility.md) |
+| [API 变更日志](api-changelog.zh-CN.md) | 公开契约 `1.0.0` 至 `1.18.0` 历次版本变更记录 | [Changelog](api-changelog.md) |
+| [公开离线快照接口](offline-snapshots.zh-CN.md) | 离线快照结构、权限与过期策略 | [Offline snapshots](offline-snapshots.md) |
+| [OpenAPI 3.1 快照](../contracts/openapi-v1.json) | 经审阅的完整公开契约（运行时由 `GET /api/v1/openapi.json` 提供） | — |
+| [可运行 HTTP 示例](../examples/client/README.zh-CN.md) | 无外部依赖的端到端 HTTP 集成示例 | [HTTP example](../examples/client/README.md) |
+| [独立 PowerShell 7 客户端](../examples/powershell/README.zh-CN.md) | CI 契约验真使用的非 JavaScript 独立客户端 | [PowerShell client](../examples/powershell/README.md) |
+
+---
+
+## 4. 内置规则模块与客户端参考
+
+| 文档 | 说明 | English |
+| --- | --- | --- |
+| [三角机构 API 参考](../apps/server/API.md) | `ta` 模块接口与数据模型详细说明 | — |
+| [CoC7「直面深渊」API 参考](../apps/server/COC7_API.md) | `coc7` 模块建卡、审卡、NPC 与调查接口说明 | — |
+| [CoC7 调查掷骰与战斗接口](coc7-play.zh-CN.md) | 自定义骰、燃运、撤回、NPC 发言与战斗轮 | [CoC7 play](coc7-play.md) |
+| [CoC7 Excel 人物卡支持列表](coc7-xlsx-support.md) | `.xlsx` 人物卡模板识别、字段覆盖与安全限制 | — |
+| [Windows 客户端指南](desktop.zh-CN.md) | 官方 Flutter Windows 客户端入口与联调说明 | [Desktop guide](desktop.md) |
+| [规则知识库索引](../knowledge-base/README.md) | 规则摘要、来源固定版本与设计决策 | — |
+| [软件、美术与第三方材料许可](../SOFTWARE_LICENSE.md) | AGPL、MIT、CC BY-SA 4.0 与第三方规则书权利边界 | — |
+
+---
+
+## 5. 发布记录、历史验收与设计备忘
+
+- **发布记录**：
+  - [2026-12-05 · `v1.0.0-rc.4`（通用团工作台）](releases/2026-12-05-generic-troupe-hub.zh-CN.md)（[EN](releases/2026-12-05-generic-troupe-hub.md)）
+  - [2026-11-26 · `v1.0.0-rc.3`（CoC 羊皮纸主题）](releases/2026-11-26-coc-parchment.zh-CN.md)（[EN](releases/2026-11-26-coc-parchment.md)）
+  - [2026-11-24 · Web 界面重制与弹窗草稿](releases/2026-11-24-agency-web.zh-CN.md)（[EN](releases/2026-11-24-agency-web.md)）
+  - [2026-11-16 · CoC7 调查与战斗](releases/2026-11-16-coc7-play.zh-CN.md)（[EN](releases/2026-11-16-coc7-play.md)）
+- **历史验收与存档**：
+  - [首版验收场景](acceptance.md) · [TA 本地验证记录](verification.md) · [CoC7 本地验证记录](coc7-verification.md)
+  - [Windows 客户端 P0 验收记录](windows-client-p0-acceptance.zh-CN.md)（[EN](windows-client-p0-acceptance.md)）· [WinUI 历史状态](windows-client-status.md)
+  - [Electron 原型存档](desktop-electron-archive.zh-CN.md)（[EN](desktop-electron-archive.md)）· [Electron 历史验收](desktop-verification.md)
+- **设计参考与术语**：
+  - [视觉方向与来源](visual-direction.md) · [参考图字段与实现映射](reference-fields.md) · [语雀译本术语对照](terminology-migration.md)

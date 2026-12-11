@@ -1,10 +1,12 @@
-# 平台主题
+# 平台主题 SDK（Theme SDK）
 
 [English](themes.md) | **简体中文**
 
+**主题清单格式**：`format: 1` · **能力标识**：`themes.v1`（契约 `1.16.0+`） · **相关文档**：[模块 SDK](module-sdk.zh-CN.md) · [文档总览](README.zh-CN.md)
+
 主题改变平台**首页**、**模块大厅**或两者的外观。任何人都可以制作主题：主题是一个数据文件夹（清单 `theme.json` 和它用到的文件），不含代码，安装主题不会在服务端运行任何东西。平台为每个页面提供几种布局；主题选一种，填上自己的文字、配色、字体和图片，还可以附一份供官方 Web 客户端使用的样式表。
 
-模块卡片不属于主题。在任何布局里，每张卡片都保持其规则模块声明的样式：无论周围是什么主题，三角机构的卡仍是珐琅风格，CoC7 的卡仍是羊皮纸风格。
+模块卡片不属于主题。在任何布局里，每张卡片都保持其规则模块声明的样式（见[模块 SDK · 模块大厅卡片外观](module-sdk.zh-CN.md#3-模块大厅卡片外观card)）：无论周围是什么主题，三角机构的卡仍是珐琅风格，CoC7 的卡仍是羊皮纸风格。
 
 完整示例见 [`examples/themes/coc7-clue-board`](../examples/themes/coc7-clue-board/README.zh-CN.md)：CoC7 风格的首页，加上线索板大厅，模块卡片以不同角度钉在板上，由红线相连。
 
@@ -141,9 +143,20 @@ my-theme/
 
 其他类名可能随平台版本变化。
 
-## 服务端提供的文件
+## 服务端提供的文件与 SDK 导出
 
-`GET /api/v1/themes`（无需登录）列出已安装的主题，其中每个文件名都换成了网址；`GET /api/v1/themes/{id}/files/{name}` 提供文件。两者都属于公开契约（1.16.0，能力 `themes.v1`），见 [OpenAPI 文档](../contracts/openapi-v1.json)。文件按类型提供，缓存一天，并带有安全策略：单独打开的 SVG 不能运行脚本，也不能从别处加载任何东西。
+- **公开接口**：`GET /api/v1/themes`（无需登录）列出已安装的主题，其中每个文件名都换成了网址；`GET /api/v1/themes/{id}/files/{name}` 提供文件。两者都属于公开契约（1.16.0，能力 `themes.v1`），见 [OpenAPI 文档](../contracts/openapi-v1.json)。文件按类型提供，缓存一天，并带有安全策略：单独打开的 SVG 不能运行脚本，也不能从别处加载任何东西。
+- **JSON Schema 与 SDK 导出**：静态校验 schema 位于 [`contracts/theme-v1.schema.json`](../contracts/theme-v1.schema.json)（由 `npm run api:export` 从 `apps/server/src/sdk/theme.ts` 自动生成）。编写校验工具或第三方集成时，也可直接从 `@agencyos/module-sdk` 导入 `themeFormat`、`themeManifest`、`servedTheme`、`themeFileName` 及类型 `ThemeManifest` / `ServedTheme`。
+
+### 限制与安全速查
+
+| 约束项 | 规则 |
+| --- | --- |
+| 清单文件 `theme.json` | 必需，`format: 1`，最大 `256 KB`，拒绝未知字段 |
+| 静态资源文件 | 每个最大 `4 MB`，必须平铺在主题根目录（禁止子目录） |
+| 允许的扩展名 | `.css`、`.svg`、`.png`、`.jpg`、`.jpeg`、`.webp`、`.avif`、`.gif`、`.woff`、`.woff2` |
+| 样式隔离 | 必须限定在 `[data-theme="<id>"]` 作用域内，禁止修改 `.module-card` |
+| 安全策略 | 服务端不执行主题代码；独立访问 SVG 时禁用脚本与外链加载 |
 
 ## 检查主题
 

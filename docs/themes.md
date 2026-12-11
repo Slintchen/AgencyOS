@@ -1,10 +1,12 @@
-# Platform themes
+# Platform Theme SDK
 
 **English** | [简体中文](themes.zh-CN.md)
 
+**Manifest format**: `format: 1` · **Capability**: `themes.v1` (contract `1.16.0+`) · **Related**: [Module SDK](module-sdk.md) · [Documentation index](README.md)
+
 A theme changes how the platform's **home page**, its **module hall**, or both look. Anyone can make one: a theme is a folder of data (a `theme.json` manifest and the files it uses), never code, so installing it runs nothing on the server. The platform draws a few layouts for each surface; a theme picks one, fills in its words, colours, type and images, and may add a stylesheet for the official Web client.
 
-Module cards are not part of a theme. In every layout each card keeps the look its own rules module declares, so a Triangle Agency card stays enamel and a CoC7 card stays parchment, whatever theme is shown around them.
+Module cards are not part of a theme. In every layout each card keeps the look its own rules module declares (see [Module SDK · Module hall card artwork](module-sdk.md#3-module-hall-card-artwork-card)), so a Triangle Agency card stays enamel and a CoC7 card stays parchment, whatever theme is shown around them.
 
 [`examples/themes/coc7-clue-board`](../examples/themes/coc7-clue-board/README.md) is a complete example: a CoC7-style home page and a clue-board hall where module cards are pinned at different angles and joined by red string.
 
@@ -141,9 +143,20 @@ Class names you may rely on:
 
 Other class names may change between platform versions.
 
-## Files on the server
+## Files on the server & SDK exports
 
-`GET /api/v1/themes` (no sign-in) lists the installed themes with every file name turned into a URL, `GET /api/v1/themes/{id}/files/{name}` serves a file. Both are part of the public contract (1.16.0, capability `themes.v1`) and described in [the OpenAPI document](../contracts/openapi-v1.json). Files are served with their type, cached for a day and with a policy that stops an SVG opened on its own from running script or loading anything from elsewhere.
+- **Public endpoints**: `GET /api/v1/themes` (no sign-in) lists the installed themes with every file name turned into a URL, and `GET /api/v1/themes/{id}/files/{name}` serves a file. Both are part of the public contract (`1.16.0`, capability `themes.v1`) and described in [the OpenAPI document](../contracts/openapi-v1.json). Files are served with their type, cached for a day and with a policy that stops an SVG opened on its own from running script or loading anything from elsewhere.
+- **JSON Schema & SDK exports**: the editor schema lives at [`contracts/theme-v1.schema.json`](../contracts/theme-v1.schema.json) (generated from `apps/server/src/sdk/theme.ts` via `npm run api:export`). Tooling and integrations can also import `themeFormat`, `themeManifest`, `servedTheme`, `themeFileName`, `type ThemeManifest` and `type ServedTheme` directly from `@agencyos/module-sdk`.
+
+### Limits & security quick reference
+
+| Constraint | Rule |
+| --- | --- |
+| Manifest `theme.json` | Required, `format: 1`, max `256 KB`, unknown keys rejected |
+| Asset files | Max `4 MB` each, flat in the theme root folder (no sub-folders) |
+| Allowed extensions | `.css`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.woff`, `.woff2` |
+| Stylesheet scope | Scope every rule under `[data-theme="<id>"]`; never style `.module-card` |
+| Security policy | Themes run zero server code; standalone SVGs disallow scripts and external loads |
 
 ## Checking a theme
 

@@ -342,11 +342,13 @@ Full details: **[Excel character sheet support list](docs/coc7-xlsx-support.md)*
 
 | Guide | English | 简体中文 |
 | --- | --- | --- |
+| Documentation index | [Docs Index](docs/README.md) | [文档总览](docs/README.zh-CN.md) |
 | Project | [README](README.md) | [项目说明](README.zh-CN.md) |
 | Development | [Guide](docs/development.md) | [开发指南](docs/development.zh-CN.md) |
+| Module SDK | [Module SDK](docs/module-sdk.md) | [模块 SDK](docs/module-sdk.zh-CN.md) |
+| Platform Theme SDK | [Theme SDK](docs/themes.md) | [主题 SDK](docs/themes.zh-CN.md) |
 | Third-party clients | [Tutorial](docs/client-development.md) | [接入教程](docs/client-development.zh-CN.md) |
 | Runnable HTTP example | [Example](examples/client/README.md) | [示例说明](examples/client/README.zh-CN.md) |
-| Platform themes | [Theme SDK](docs/themes.md) | [主题 SDK](docs/themes.zh-CN.md) |
 
 Detailed existing references (Chinese): [TA API](apps/server/API.md), [CoC7 API](apps/server/COC7_API.md), [knowledge base](knowledge-base/README.md), [TA verification](docs/verification.md), [CoC verification](docs/coc7-verification.md), [Excel character sheet support list](docs/coc7-xlsx-support.md). [Public OpenAPI 3.1](contracts/openapi-v1.json) provides the versioned field and file contract, also served at `GET /api/v1/openapi.json`. [Compatibility policy](docs/api-compatibility.md) · [Desktop guide](docs/desktop.md) · [Independent PowerShell client](examples/powershell/README.md).
 
@@ -355,10 +357,13 @@ Detailed existing references (Chinese): [TA API](apps/server/API.md), [CoC7 API]
 ```text
 apps/server/       Fastify, MongoDB and TA Socket.IO server
 apps/web/          React / TypeScript / Vite client
-contracts/         Reviewed OpenAPI and error-code snapshots
+packages/module-sdk/ Rules module SDK forwarding package (@agencyos/module-sdk)
+contracts/         Reviewed OpenAPI, error-code and theme JSON Schema snapshots
+examples/modules/  Runnable sample rules module (dice-chat)
+examples/themes/   Runnable sample theme (coc7-clue-board)
 examples/powershell/ Independent non-JavaScript HTTP client
 examples/client/   Dependency-free HTTP integration example
-docs/              Development, integration and verification
+docs/              Development, SDK, integration, release and verification docs (docs/README.md)
 knowledge-base/    Rule summaries, references and design decisions
 sources/           Pinned server-side material; contains spoilers
 scripts/           Database, music and knowledge-base utilities

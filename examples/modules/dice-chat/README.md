@@ -9,8 +9,8 @@ What it shows:
 - the manifest: id `dice-chat`, version `0.5.0`, the SDK version it was written against (`sdk: "0.3.0"`), route prefix `/dice-chat`, capabilities `dice-chat` and `dice-chat.custom-troupe-v1`, and `tables.peerHosting: true` (platform GMs and players are peers for launching tables, with each table's creator becoming its table-level GM);
 - custom troupe routes and runtime OpenAPI (`dice-chat.custom-troupe-v1`). On a server running this module, `GET /api/v1/openapi.json` includes all 14 operations, all 7 JSON request body schemas, and their response models. The repository's [bundled OpenAPI snapshot](../../../contracts/openapi-v1.json) documents the platform and its built-in modules.
   - personal overview workbench & owned sheets bookshelf: `GET /api/v1/dice-chat/overview` (joined/hosted tables, held sheets, created templates, dice stats, and quick-resume tables) and `GET /api/v1/dice-chat/my-sheets` (bookshelf view of all owned character sheets with portrait cover, table title, and visibility-filtered values). Both read the tables `GET /tables` lists, through `ctx.tables.involving` and `ctx.tables.find`; whatever the module still keeps for a table that is gone is left out of both. In the dice stats, `totalRolls` and `lastRollAt` are the platform's count of the caller's rolls; `checks`, `critSuccess` and `critFail` come from the outcomes the module keeps for every check it judges (`dice-chatCheckOutcomes`, from 0.5.0 on, so earlier checks are not counted);
-  - reusable template library: `GET/POST /api/v1/dice-chat/templates`, `PATCH/DELETE /api/v1/dice-chat/templates/{id}` (peer access for GMs and players managing their own templates; at most 1 portrait widget per template);
-  - per-table custom sheet template: `GET/PUT /api/v1/dice-chat/tables/{tableId}/template` (each successful save advances `version`, templates saved before versioning read as `0`, and `see: "hosts"` widgets are filtered by the viewer's permissions);
+  - reusable template library: `GET/POST /api/v1/dice-chat/templates`, `PATCH/DELETE /api/v1/dice-chat/templates/{id}` (peer access for GMs and players managing their own templates; ships a built-in read-only example template `builtin-example-sheet`; at most 1 portrait widget per template; supports template `backgroundImage` + `backgroundMode` (`cover` / `stretch` / `tile`) with a 5 MB upload cap and backend magic-byte + structural validation against spoofed executables/scripts/polyglots, plus uniform `widgetBgColor` and `widgetOpacity`);
+  - per-table custom sheet template: `GET/PUT /api/v1/dice-chat/tables/{tableId}/template` (each successful save advances `version`, templates saved before versioning read as `0`, and `see: "hosts"` widgets are filtered by the viewer's permissions; carries the same background and uniform widget appearance fields);
   - per-table default die settings: `GET/PUT /api/v1/dice-chat/tables/{tableId}/settings` (`defaultDie` `1–1000`, with monotonic `version`);
   - per-table custom sheets & quick rolls: `GET /api/v1/dice-chat/tables/{tableId}/custom-sheets`, `PUT /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`, `POST /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll`;
   - slash dice commands: `POST /api/v1/dice-chat/tables/{tableId}/command` (`/r`, `/ra`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`; `/st` commits drafted dice atomically with `_pendingDice` + `settleCommitted` / `recover`, and post-commit system announcements retry via `retryCommitted`).
@@ -30,11 +30,13 @@ AGENCY_MODULES=./examples/modules/dice-chat/index.ts
 DICE_CHAT_SEATS=8
 ```
 
-Paths are relative to the platform's root folder. `GET /api/v1/modules` then lists `dice-chat` as `running` and `GET /api/v1/openapi.json` exposes all 12 `/dice-chat` operations; if refused, `GET /api/v1/modules` lists it as `refused` with the reason (for example `MODULE_SDK_UNSUPPORTED` when the server's SDK cannot run the version in `sdk`). `DICE_CHAT_SEATS` (default 8) is the module's own setting.
+Paths are relative to the platform's root folder. `GET /api/v1/modules` then lists `dice-chat` as `running` and `GET /api/v1/openapi.json` exposes all 14 `/dice-chat` operations; if refused, `GET /api/v1/modules` lists it as `refused` with the reason (for example `MODULE_SDK_UNSUPPORTED` when the server's SDK cannot run the version in `sdk`). `DICE_CHAT_SEATS` (default 8) is the module's own setting.
 
 **A module runs inside the server with the platform's own rights.** Nothing sandboxes it: install only modules you trust.
 
 ## Write your own
+
+For the full SDK reference, see the **[Module SDK Guide](../../../docs/module-sdk.md)**. Key conventions:
 
 - Import the SDK by its package name, `@agencyos/module-sdk`, and nothing else of the platform. In this repository the name forwards to the server's SDK; it stays the import when the SDK is published as its own package.
 - Keep the file runnable by Node.js type stripping (`import type` for types, no enums or other syntax that needs compiling), or ship JavaScript.

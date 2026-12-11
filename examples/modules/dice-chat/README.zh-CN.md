@@ -9,8 +9,8 @@
 - 清单：id `dice-chat`、版本 `0.5.0`、编写时的 SDK 版本（`sdk: "0.3.0"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`、`tables.peerHosting: true`（平台 GM 与普通玩家平级，均可直接发起新桌并成为桌级 GM）；
 - 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）。在运行该模块的服务端，`GET /api/v1/openapi.json` 会公开全部 14 项操作、7 项写操作的 JSON 请求体结构和响应模型。仓库中的[内置 OpenAPI 快照](../../../contracts/openapi-v1.json)记录平台和内置模块的契约。
   - 总览工作台与已持有角色卡书架：`GET /api/v1/dice-chat/overview`（参团数、持卡数、带团数、自建样板数、掷骰战绩与活跃桌）、`GET /api/v1/dice-chat/my-sheets`（已持有角色卡书架视图，按权限提取立绘封面、所属团标题与属性摘要）。两者读的都是 `GET /tables` 列出的桌（经 `ctx.tables.involving` 和 `ctx.tables.find`），模块为已不存在的桌留下的东西在两处都不出现。掷骰战绩里，`totalRolls` 和 `lastRollAt` 是平台统计的本人掷骰；`checks`、`critSuccess` 和 `critFail` 来自模块为每次判定保存的结果（`dice-chatCheckOutcomes`，从 0.5.0 起保存，此前的检定不计入）；
-  - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`（GM 与玩家平级开放，各自管理本人创建的样板；每张样板最多允许 1 个立绘组件）；
-  - 桌内卡面样板：`GET/PUT /api/v1/dice-chat/tables/{tableId}/template`（每次保存成功都会递增 `version`，版本机制上线前保存的样板读取为 `0`，按查看者权限过滤 `see: "hosts"` 组件）；
+  - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`（GM 与玩家平级开放，各自管理本人创建的样板；默认附带只读系统内置「角色卡示例」`builtin-example-sheet`；每张样板最多允许 1 个立绘组件；支持为样板设置背景图 `backgroundImage` 与填充模式 `backgroundMode`（`cover` 裁切 / `stretch` 拉伸 / `tile` 平铺），上传上限 5 MB 并由后端通过魔数与图片结构校验拦截伪装可执行文件、脚本与尾部拼接多态文件；支持统一控件底色 `widgetBgColor` 与不透明度 `widgetOpacity`）；
+  - 桌内卡面样板：`GET/PUT /api/v1/dice-chat/tables/{tableId}/template`（每次保存成功都会递增 `version`，版本机制上线前保存的样板读取为 `0`，按查看者权限过滤 `see: "hosts"` 组件；同样支持背景图与统一控件外观）；
   - 桌内默认骰面：`GET/PUT /api/v1/dice-chat/tables/{tableId}/settings`（`defaultDie` 范围 1–1000，带单调递增 `version`）；
   - 桌内自定义角色卡与快捷骰：`GET /api/v1/dice-chat/tables/{tableId}/custom-sheets`、`PUT /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}`、`POST /api/v1/dice-chat/tables/{tableId}/custom-sheets/{ownerId}/roll`；
   - 桌内斜杠骰令：`POST /api/v1/dice-chat/tables/{tableId}/command`（支持 `/r`、`/ra`、`/rb`、`/rp`、`/sc`、`/st`、`/set`、`/help`；`/st` 通过 `_pendingDice` 与 `settleCommitted` / `recover` 原子落库骰子，系统消息通过 `retryCommitted` 补发）。
@@ -30,11 +30,13 @@ AGENCY_MODULES=./examples/modules/dice-chat/index.ts
 DICE_CHAT_SEATS=8
 ```
 
-路径相对平台根目录。之后 `GET /api/v1/modules` 会把 `dice-chat` 列为 `running`，同时 `GET /api/v1/openapi.json` 会包含 `/dice-chat` 下的全部 12 项接口定义；若加载被拒，则会列为 `refused` 并附原因（例如服务端的 SDK 不能运行 `sdk` 中的版本时为 `MODULE_SDK_UNSUPPORTED`）。`DICE_CHAT_SEATS`（默认 8）是模块自己的设置。
+路径相对平台根目录。之后 `GET /api/v1/modules` 会把 `dice-chat` 列为 `running`，同时 `GET /api/v1/openapi.json` 会包含 `/dice-chat` 下的全部 14 项接口定义；若加载被拒，则会列为 `refused` 并附原因（例如服务端的 SDK 不能运行 `sdk` 中的版本时为 `MODULE_SDK_UNSUPPORTED`）。`DICE_CHAT_SEATS`（默认 8）是模块自己的设置。
 
 **模块在服务端进程内运行，权限与平台相同。**平台不对它做任何隔离：只安装你信任的模块。
 
 ## 编写自己的模块
+
+完整接口与生命周期说明见 **[模块 SDK 指南](../../../docs/module-sdk.zh-CN.md)**。核心约定：
 
 - 只用包名 `@agencyos/module-sdk` 导入 SDK，不导入平台的其他文件。在本仓库里这个名字转到服务端的 SDK；SDK 单独发布成包以后，导入方式不变。
 - 让文件能被 Node.js 直接去掉类型运行（类型用 `import type`，不用枚举等需要编译的语法），或者发布 JavaScript。

@@ -1,0 +1,30 @@
+# `@agencyos/module-sdk`
+
+[English](README.md) | **简体中文**
+
+AgencyOS 规则模块统一通过该包名导入服务端 SDK：
+
+```ts
+import { ApiError, defineModule, detectImage } from "@agencyos/module-sdk";
+import type { GenericTable, ModuleContext } from "@agencyos/module-sdk";
+```
+
+## 完整文档
+
+- **模块 SDK 完整指南**：[简体中文](../../docs/module-sdk.zh-CN.md) · [English](../../docs/module-sdk.md)
+- **平台主题 SDK 指南**：[简体中文](../../docs/themes.zh-CN.md) · [English](../../docs/themes.md)
+- **角色卡迁移说明（SDK `0.3.0`）**：[简体中文](../../docs/sheet-migration.zh-CN.md) · [English](../../docs/sheet-migration.md)
+- **示例模块（通用团 `dice-chat`）**：[简体中文](../../examples/modules/dice-chat/README.zh-CN.md) · [English](../../examples/modules/dice-chat/README.md)
+
+## 解析方式
+
+在本仓库中，`packages/module-sdk` 将导入转发到当前运行服务端的 SDK（`apps/server/src/sdk/`）：
+
+- **类型定义**：指向 `apps/server/src/sdk/index.ts`。
+- **运行时代码**：指向服务端构建产物 `apps/server/dist/sdk/index.js`；使用 `tsx` 运行时通过 `apps/server/tsconfig.json` 的 `paths` 直接映射到源码。
+
+无论哪种方式，模块拿到的始终是加载它的服务端的同版 SDK（当前为 `0.3.0`）。
+
+## 许可
+
+本目录下的转发文件（`index.js`、`index.d.ts`、`package.json`）采用 [MIT 许可证](LICENSE)。所转发的服务端 SDK 实现（`apps/server/src/sdk/`）仍属于 AgencyOS 服务端组成部分，采用 [AGPL-3.0-or-later](../../LICENSE)。
