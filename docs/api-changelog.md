@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.20.0 — 2026-12-13 — Platform GM settings
+
+- `admin.settings-v1` adds GM-only `/admin` operations for hosting policy, accounts, GM creation, password reset, SMTP configuration and testing, and declarative module installation. `GET /modules` adds optional `tables.openHosting.policy`. Omission preserves existing manifest, deployment and grant behavior. Use `GET /auth/me` → `canLaunch`; existing hosts are not replaced.
+- `auth.temporary-password-v1`: resets invalidate old sessions. Temporary passwords last 30 minutes. On `409 TEMPORARY_PASSWORD` add `newPassword` to the login request before a session can be issued. Older clients can complete this step on the Web. Other logins are unchanged.
+- `admin.sdk-packages-v1`: uploading SDK ZIPs returns a 202 preview only. A platform GM must verify the digest, explicitly trust the code and confirm with their password. `GET /admin/settings` adds `sdkModules`. Declarative packages still return 201.
+
 ## 1.19.0 — 2026-12-13 — Independent table components
 
 - Added `tables.features-v1` and `tables.auto-combat-v1`. `GET /modules` exposes resolved `tables.features`, retaining the `tables.chat`, `tables.rulebooks` and `tables.board` aliases and generic defaults. Module-managed tables can opt in using the same table IDs, access checks, routes and events. Disabled components retain their 404 responses. Do not infer availability from `generic`.

@@ -88,7 +88,7 @@ export function ModuleDirectory() {
           {activeGrants
             .map(
               (grant) =>
-                `${grant.module}（${grant.tableId ? `指定桌 ${grant.tableTitle ?? grant.tableId}` : "可发起新桌"}）`,
+                `${grant.module}（${grant.tableId ? `指定桌 ${grant.tableTitle ?? grant.tableId}` : user?.canLaunch.includes(grant.module) ? "可发起新桌" : "新桌授权暂停使用"}）`,
             )
             .join("；")}
         </div>

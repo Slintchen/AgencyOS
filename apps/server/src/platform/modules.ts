@@ -89,12 +89,14 @@ export function moduleList(
   options: {
     ready(module: AnyModule): boolean;
     openHosting: boolean;
+    policies?: ReadonlyMap<string, boolean>;
     keepRulebooksAfterEnd?: boolean;
   },
 ) {
   const running = registry.modules.map((m) => {
     const ready = options.ready(m);
     const features = featuresOf(m);
+    const override = options.policies?.get(m.id);
     const card = ready ? publicModuleCard(m.card) : undefined;
     return {
       id: m.id,
@@ -120,8 +122,10 @@ export function moduleList(
         board: features.board,
         spectators: spectatorsOf(m),
         openHosting: {
-          supported: m.tables.openHosting || !!m.tables.peerHosting,
-          enabled: !!m.tables.peerHosting || (options.openHosting && m.tables.openHosting),
+          supported: override !== undefined || m.tables.openHosting || !!m.tables.peerHosting,
+          enabled:
+            override ?? (!!m.tables.peerHosting || (options.openHosting && m.tables.openHosting)),
+          ...(override !== undefined && { policy: override ? "peers" : "gm" }),
         },
       },
       dice: { freeRolls: m.dice.freeRolls },

@@ -1,3 +1,4 @@
+import { adminRoutes } from "./platform/admin-contract.js";
 import { completeContract, contractFor, movedTo, operationOf } from "./contract.js";
 import { z } from "zod";
 import { sendMailSchema } from "./mail.js";
@@ -91,6 +92,7 @@ const mediaBody = {
 // declares its own through its manifest, those of the two bundled modules. Every operation
 // states its success response; nothing is inferred from its path.
 const entries: RouteContract[] = [
+  ...adminRoutes,
   {
     path: "/coc7/scenarios/{id}/whispers/{peerId}/dice",
     method: "post",
@@ -685,7 +687,8 @@ const entries: RouteContract[] = [
     path: "/auth/login",
     method: "post",
     summary: "员工或总经理登录，取得 Bearer 会话",
-    description: "可选 keepSignedIn 使同源浏览器收到保持登录 Cookie。",
+    description:
+      "可选 keepSignedIn 使同源浏览器收到保持登录 Cookie。临时密码首次登录返回 409 TEMPORARY_PASSWORD，须同时提交 newPassword 设置正式密码；不能直接取得会话。",
     public: true,
     schema: loginSchema,
     response: ref("Session"),
@@ -727,7 +730,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "平台 GM：授权某位用户主持一张已有的桌，或允许他在某个模块发起一张新桌",
     description:
-      "tableId 为空表示“发起一张”：用一次即用掉，可设到期时间，用掉之前可以撤销。指定 tableId 表示把这张桌交给他主持：授予即算用掉，原主持人不再主持；授权持续到这张桌结束，不能撤销也不会到期。被授权者只在这张桌上是总经理或守密人，授权生效期间可读该模块只给总经理或守密人看的规则资料（读过的内容收不回来）。以玩家身份参加过这张桌的人不能被授权主持它。operationId 可选，重放同一请求返回原授权。",
+      "tableId 为空表示“发起一张”：仅平台 GM 可开桌的模块拒绝发放（409 HOSTING_GM_ONLY），其他情况下用一次即用掉，可设到期时间，用掉之前可以撤销。指定 tableId 表示把这张桌交给他主持：授予即算用掉，原主持人不再主持；授权持续到这张桌结束，不能撤销也不会到期。被授权者只在这张桌上是总经理或守密人，授权生效期间可读该模块只给总经理或守密人看的规则资料（读过的内容收不回来）。以玩家身份参加过这张桌的人不能被授权主持它。operationId 可选，重放同一请求返回原授权。",
     schema: grantSchema,
     response: ref("Grant"),
     status: ["201", "200"],
@@ -825,7 +828,7 @@ const entries: RouteContract[] = [
     summary:
       "本服务器的规则模块：运行中、启动失败或被拒绝加载（附原因），以及能力、桌流程、自由掷骰、多 GM 模式和客户端入口",
     description:
-      "需要登录。按注册表顺序列出内置模块和部署者安装的模块（AGENCY_MODULES），再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；tacticalMap 和 music 为保留项。只用运行中的模块。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
+      "需要登录。按注册表顺序列出内置模块、部署配置和管理界面安装的模块，再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；tacticalMap 和 music 为保留项。只用运行中的模块。tables.openHosting.policy 是系统设置指定的开桌策略（peers 或 gm，省略表示沿用默认）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
     response: ref("ModuleList"),
   },
   {
@@ -847,8 +850,7 @@ const entries: RouteContract[] = [
   {
     path: "/tables",
     method: "post",
-    summary:
-      "发起一张通用桌：平台 GM、持有该模块“发起一张”授权的人，或多 GM 模式开启且模块支持时的所有人；可设密码作为私人桌",
+    summary: "发起一张通用桌：以 GET /auth/me 的 canLaunch 为准，可设密码作为私人桌",
     description:
       "module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
     response: ref("Table"),

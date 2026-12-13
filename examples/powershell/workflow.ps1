@@ -16,6 +16,45 @@ try{
   $null=Invoke-AgencyRequest $player POST '/auth/logout' @{}
   $null=Connect-Agency $player $env:AGENCY_PLAYER_EMAIL $env:AGENCY_PLAYER_PASSWORD
   $checks.Add('login: independent Bearer sessions for GM and player')
+  if($protocol.capabilities -contains 'admin.settings-v1'){
+    $settings=Invoke-AgencyRequest $gm GET '/admin/settings'
+    Assert-Agency ($settings.hosting.id -contains 'ta' -and $settings.hosting.id -contains 'coc7') 'Missing module hosting policies'
+    $directory=Invoke-AgencyRequest $gm GET '/admin/users?role=player&limit=10'
+    Assert-Agency ($playerId -in $directory.items.id) 'Admin directory missing player'
+    $forbidden=$false
+    try{$null=Invoke-AgencyRequest $player GET '/admin/settings'}catch{
+      if($_.Exception.Message -notmatch 'GM_REQUIRED'){throw};$forbidden=$true
+    }
+    Assert-Agency $forbidden 'A player could read platform settings'
+    $pack=@{format=1;id='client-demo';sdk='0.3.1';name='独立验证模块';version='1.0.0';tables=@{generic=@{}};dice=@{freeRolls=$true}}
+    $bytes=[Text.Encoding]::UTF8.GetBytes(($pack|ConvertTo-Json -Depth 8 -Compress))
+    $module=Send-AgencyFile $gm '/admin/modules' $bytes 'module.json'
+    $policy=Invoke-AgencyRequest $gm PUT '/admin/hosting/client-demo' @{policy='peers'}
+    Assert-Agency ($module.id -eq 'client-demo' -and $policy.enabled) 'Module installation or policy failed'
+    $demo=Invoke-AgencyRequest $player POST '/tables' @{module=$module.id;title='独立验证开桌'}
+    Assert-Agency $demo.access.host 'Peer hosting not effective'
+    $checks.Add('settings: platform GM directory, player denial, declarative package and peer hosting')
+  }
+  if($protocol.capabilities -contains 'admin.sdk-packages-v1'){
+    # A preview never invokes module code. Do not auto-confirm executable packages.
+    $archive=[IO.MemoryStream]::new()
+    try{
+      $zip=[IO.Compression.ZipArchive]::new($archive,[IO.Compression.ZipArchiveMode]::Create,$true)
+      try{
+        $files=@{'module.json'='{"format":1,"id":"sdk-check","version":"1.0.0","sdk":"0.3.1","name":"Preview","entry":"index.mjs"}';'index.mjs'='export default {}'}
+        foreach($key in $files.Keys){
+          $stream=$zip.CreateEntry($key).Open()
+          try{$content=[Text.Encoding]::UTF8.GetBytes($files[$key]);$stream.Write($content,0,$content.Length)}finally{$stream.Dispose()}
+        }
+      }finally{$zip.Dispose()}
+      $preview=Send-AgencyFile $gm '/admin/modules' $archive.ToArray() 'sdk-check.zip'
+      Assert-Agency ($preview.requiresTrust -and $preview.sha256.Length -eq 64 -and $preview.entry -eq 'index.mjs') 'Missing SDK consent prompt'
+      $cancel=Invoke-AgencyRequest $gm DELETE "/admin/modules/previews/$($preview.previewId)"
+      $after=Invoke-AgencyRequest $gm GET '/admin/settings'
+      Assert-Agency ($cancel.cancelled -and 'sdk-check' -notin $after.sdkModules.id) 'Cancelled preview unexpectedly installed'
+      $checks.Add('settings: executable ZIP requires confirmation and can be cancelled')
+    }finally{$archive.Dispose()}
+  }
   if($protocol.capabilities -contains 'auth.profile-v1'){
     $changed=Invoke-AgencyRequest $player PATCH '/auth/me' @{displayName='已更新的验证玩家';signature='仅使用公开 API'}
     $profile=Invoke-AgencyRequest $player GET '/auth/me'

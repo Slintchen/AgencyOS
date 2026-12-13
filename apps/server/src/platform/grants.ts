@@ -82,7 +82,11 @@ export type GrantService = Awaited<ReturnType<typeof createGrantService>>;
 export async function createGrantService(
   db: Db,
   tables: TableService,
-  options: { openHosting?: boolean } = {},
+  options: {
+    openHosting?: boolean;
+    policy?: (module: string) => Promise<boolean | undefined>;
+    policies?: () => Promise<ReadonlyMap<string, boolean>>;
+  } = {},
 ) {
   const grants = db.collection<GrantDoc>("hostGrants");
   const users = db.collection<UserDoc>("users");
@@ -176,7 +180,7 @@ export async function createGrantService(
     });
   }
   /** Open hosting is on for this module (either peerHosting or deployment-wide openHosting). */
-  const openIn = (module: string) => {
+  const defaultOpen = (module: string) => {
     const mod = tables.module(module);
     return !!mod?.peerHosting || (!!options.openHosting && !!mod?.openHosting);
   };
@@ -211,6 +215,8 @@ export async function createGrantService(
       requestHash,
     };
     if (!body.tableId) {
+      if ((await options.policy?.(module.id)) === false)
+        throw new ApiError(409, "HOSTING_GM_ONLY", "该模块仅允许平台 GM 开桌，不能发放新桌授权。");
       if (isPlatformGm(user))
         throw new ApiError(409, "GRANT_NOT_NEEDED", "平台 GM 可以直接发起新桌，无需授权。");
       if (body.expiresAt) {
@@ -323,18 +329,30 @@ export async function createGrantService(
     views,
     effective,
     /**
-     * Platform GMs; holders of an unused "start one" grant in this module; and, with open
-     * hosting on, everyone in a module that supports it.
+     * An explicit per-module policy supersedes launch grants and the deployment default.
+     * Neither policy grants platform-wide GM rights or changes existing table hosts.
      */
     async canLaunch(user: AuthUser, module: string) {
-      if (isPlatformGm(user) || openIn(module)) return true;
+      if (isPlatformGm(user)) return true;
+      const override = await options.policy?.(module);
+      if (override !== undefined) return override;
+      if (defaultOpen(module)) return true;
       return !!(await grants.findOne({ userId: user.id, module, ...unused(new Date()) }));
     },
     async launchModules(user: AuthUser, modules: readonly string[]) {
-      const result: string[] = [];
-      for (const module of modules)
-        if (tables.module(module) && (await this.canLaunch(user, module))) result.push(module);
-      return result;
+      const registered = modules.filter((id) => tables.module(id));
+      if (isPlatformGm(user)) return registered;
+      if (!options.policies) {
+        const allowed = await Promise.all(registered.map((id) => this.canLaunch(user, id)));
+        return registered.filter((_id, i) => allowed[i]);
+      }
+      const [overrides, available] = await Promise.all([
+        options.policies(),
+        grants.distinct("module", { userId: user.id, ...unused(new Date()) }),
+      ]);
+      return registered.filter(
+        (id) => overrides.get(id) ?? (defaultOpen(id) || available.includes(id)),
+      );
     },
     /**
      * Starts a table for `user`: `write` stores it under `tableId`, chosen by the module in
@@ -357,7 +375,9 @@ export async function createGrantService(
       write: () => Promise<unknown>,
       written: () => Promise<boolean>,
     ) {
-      const needed = !(isPlatformGm(user) || openIn(module));
+      const override = await options.policy?.(module);
+      if (!isPlatformGm(user) && override === false) return false;
+      const needed = !(isPlatformGm(user) || (override ?? defaultOpen(module)));
       const attempt = randomUUID();
       // A grant an earlier attempt took for this very table, whose write had an unclear
       // outcome: a retry writing the same table takes it over (in the grant record itself)
@@ -405,7 +425,11 @@ export async function createGrantService(
     },
     /** May act as a host somewhere in this module (e.g. keep a keeper's own music login). */
     async canHostIn(user: AuthUser, module: string) {
-      return isPlatformGm(user) || openIn(module) || (await effective(user.id, module)).length > 0;
+      return (
+        isPlatformGm(user) ||
+        ((await options.policy?.(module)) ?? defaultOpen(module)) ||
+        (await effective(user.id, module)).length > 0
+      );
     },
     create,
     async list(query: z.infer<typeof grantQuerySchema>) {

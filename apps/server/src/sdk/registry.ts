@@ -6,6 +6,7 @@ import { sdkVersion } from "./version.js";
 /** Route prefixes under /api/v1 the platform itself serves; no module may claim them. */
 export const platformRoutePrefixes = [
   "/auth",
+  "/admin",
   "/health",
   "/protocol",
   "/openapi.json",
@@ -33,7 +34,7 @@ const version = (v: string) => {
  * version, and nothing newer than this SDK. Before 1.0 every minor version may break modules,
  * so the minor must match and a patch version adds without breaking (as npm reads `^0.1.1`).
  */
-function supported(wanted: string) {
+export function supported(wanted: string) {
   const [major, minor, patch] = version(wanted);
   const [ourMajor, ourMinor, ourPatch] = version(sdkVersion);
   if (major !== ourMajor) return false;

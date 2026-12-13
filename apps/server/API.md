@@ -28,7 +28,7 @@ npm run test --workspace @triangle/server
 
 测试使用随机 `triangle_test_*` 数据库并在结束后清理该测试库；可设置 `TEST_MONGODB_URI` 指向专门测试实例。测试不会清理正式库。
 
-GM 只可由服务端命令创建，普通注册不能指定权限。通过当前进程的 `GM_PASSWORD` 环境变量提供密码（至少 10 位），再执行：
+首个 GM 由服务端命令创建，后续可在系统设置中创建。普通注册不能指定权限。通过当前进程的 `GM_PASSWORD` 环境变量提供密码（至少 10 位），再执行：
 
 ```powershell
 npm run create-gm -- --email gm@example.com --name 总经理
@@ -157,6 +157,28 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 规则检定仍由模块在服务端发起，客户端不能指定结果或重掷。三角机构外勤的标准 6d4 同样经过掷骰服务，记录 `tableId` 为任务 id；现有房间接口的响应不变。只有使用这次掷骰的操作生效时才写入记录：模块把骰子随自己的写入一起保存，随后立即记录。记录未能立即写入时，请求仍返回已发布的掷骰，记录在后台重试，重放该操作或下次启动也会补记；QA 改骰和燃运先补齐原始记录，再扣点。自由骰返回的 id 可以立即读取，记录尚在写入时也按同样的可见性返回。记录写入后不再修改：用 QA 把骰子改为 3、CoC7 燃运等后续调整，作为追加条目列在 `adjustments` 中（`{id,actorId,purpose,faces:[{term,index,from,to}],result:{from,to}|null,createdAt}`）。
 
+## 平台系统设置
+
+契约 1.20.0，`admin.settings-v1`。以下 `/admin` 接口必须登录且为平台 GM（否则 401 或 `403 GM_REQUIRED`）。桌级 GM、持有授权的玩家不能管理平台。返回内容不缓存，不返回密码、哈希或授权码。`currentPassword` 指操作者本人的登录密码。
+
+| 方法 | 路径 | 操作 |
+| --- | --- | --- |
+| GET | `/admin/settings` | 运行中且有桌服务的模块、开桌策略及脱敏 SMTP 配置 |
+| PUT | `/admin/hosting/:id` | `{policy}`：`peers` 允许所有用户创建自己的桌；`gm` 仅平台 GM，可用的单次开桌授权也暂停，不能发新授权；`default` 恢复原清单、环境和授权逻辑。已有桌的主持权不变。 |
+| GET | `/admin/users` | `q` 搜索昵称、邮箱或 ID，`role` 可选 `gm` / `player`，`offset` 默认 0，`limit` 默认 25、最大 100 |
+| POST | `/admin/gms` | `{email, displayName, password, currentPassword}` 创建全新平台 GM，已有邮箱不提权 |
+| POST | `/admin/users/:id/password` | `{currentPassword, temporaryPassword?}` 重置其他账号并注销其旧会话；发信开启时自动生成，不接受手填，关闭时必填。返回 `delivery`、`expiresAt`。自己的密码走 `/auth/password`。 |
+| PUT | `/admin/smtp` | `{host, port, secure, username, from, enabled, password?, currentPassword}`。`secure=true` 为 TLS，`false` 强制 STARTTLS。保留连接配置时留空授权码则省略 `password`。 |
+| POST | `/admin/smtp/test` | 使用已保存设置向当前 GM 自己的邮箱发测试邮件 |
+| POST | `/admin/modules` | `multipart/form-data` 单个 `file`。声明式包返回 201 和 `{id,name,version}`。完整 SDK ZIP 返回 202 预览，不执行代码。见[模块包格式](../../docs/module-sdk.zh-CN.md#14-服务器上的模块放置位置)。 |
+| POST | `/admin/modules/confirm` | `{previewId,sha256,currentPassword,trustServerCode:true}`。同一 GM 会话及 API 实例、5 分钟内仅一次。202 `{id,reloading}` 表示已保存，不是运行成功。 |
+| DELETE | `/admin/modules/previews/:id` | 取消当前会话中的预览，未确认的包不持久化。 |
+| DELETE | `/admin/modules/failed/:id` | 移除启动失败的 SDK 包；不清除桌、角色或模块业务数据。 |
+
+`admin.sdk-packages-v1`：上传后须向管理员展示同权限执行风险、模块标识、版本、入口、SHA-256 及重载影响，不可自动确认。以 `GET /admin/settings` 的 `sdkModules[].state`（`pending`、`loading`、`running`、`failed`）核对结果。重载后刷新模块清单和接口契约。
+
+`auth.temporary-password-v1`：临时密码 30 分钟内一次有效。`POST /auth/login` 验证后可返回 `409 TEMPORARY_PASSWORD`，以原请求加 `newPassword`（10–128 字符）设置不同的正式密码，原子更新后才发放会话。超时请重新重置。SMTP 发送失败返回 `503 SMTP_FAILED` 不改原密码；并发冲突 `409 ADMIN_RESET_CONFLICT` 时本次邮件无效。
+
 ## 身份与主持授权
 
 能力 `grants.v1`。任务和剧本都是平台的**桌**，id 与任务或剧本相同。桌有主持人和玩家，平台还记录曾在这张桌当过玩家的人。
@@ -173,7 +195,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 `tableId` 为空表示允许对方在该模块发起一张新桌：他第一次发布任务（或剧本）时用掉，可设到期时间，用掉之前可撤销。带 `tableId` 表示把这张桌交给他主持：授予即算用掉，并替换原主持人。用于某张桌的授权持续到这张桌结束，不能撤销也不会到期。被授权者只在这张桌上是总经理，授权生效期间还能读档案库中 GM 可见的条目（Playwall 条目和机密文档仍按他自己卡的解锁进度）。在这张桌当过玩家的人不能被授权主持它。`state` 为 `available`（未用且有效）、`pending`（已用于一张写入结果不明、目前不存在的桌：不能再发起别的桌，也不带来权限，桌出现后变为 `active`）、`active`（已用于存在且未结束的桌）、`ended`、`expired` 或 `revoked`。`GET /auth/me` 另返回 `grants`（本人生效中的授权）和 `canLaunch`（本人现在可以发起新桌的规则模块）。公开注册拿不到任何主持权限。
 
-**多 GM 模式**（可选，默认关闭，部署时设 `OPEN_HOSTING=true` 开启）：所有已登录用户都可以在支持该模式的规则模块里发起新桌，并且只能管理自己发起的桌；是否支持由模块声明，CoC7 支持，三角机构不支持（仍然只有平台 GM 和被授权者能发布任务）。这种模式下 `canLaunch` 对每个人都包含 `coc7`，不需要也不消耗授权。
+**多 GM 模式**（仅在没有逐模块覆盖时使用；可选，默认关闭，部署时设 `OPEN_HOSTING=true` 开启）：所有已登录用户都可以在支持该模式的规则模块里发起新桌，并且只能管理自己发起的桌；是否支持由模块声明，CoC7 支持，三角机构不支持（仍然只有平台 GM 和被授权者能发布任务）。这种模式下 `canLaunch` 对每个人都包含 `coc7`，不需要也不消耗授权。
 
 ## 规则模块与通用桌
 

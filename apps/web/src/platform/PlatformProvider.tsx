@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { isCurrentSession, sessionGeneration } from "../api";
 import { useAuth } from "../Auth";
@@ -32,26 +40,28 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const sequence = useRef(0);
   const load = useCallback(async () => {
+    const request = ++sequence.current;
     const gen = sessionGeneration();
     setLoading(true);
     setError("");
     try {
       const proto = await fetchProtocol();
-      if (!isCurrentSession(gen)) return;
+      if (request !== sequence.current || !isCurrentSession(gen)) return;
       setProtocol(proto);
       if (!userId) {
         setModuleList(null);
         return;
       }
       const list = await fetchModules();
-      if (!isCurrentSession(gen)) return;
+      if (request !== sequence.current || !isCurrentSession(gen)) return;
       setModuleList(list);
     } catch (e) {
-      if (!isCurrentSession(gen)) return;
+      if (request !== sequence.current || !isCurrentSession(gen)) return;
       setError((e as Error).message);
     } finally {
-      if (isCurrentSession(gen)) setLoading(false);
+      if (request === sequence.current && isCurrentSession(gen)) setLoading(false);
     }
   }, [userId]);
 
@@ -66,6 +76,19 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     }
     void load();
   }, [userId, sessionGen, load]);
+
+  // An administrator can install modules or change launch policy while this tab is away.
+  useEffect(() => {
+    if (!userId) return;
+    let last = 0;
+    const refetch = () => {
+      if (Date.now() - last < 15000) return;
+      last = Date.now();
+      void load();
+    };
+    window.addEventListener("focus", refetch);
+    return () => window.removeEventListener("focus", refetch);
+  }, [userId, load]);
 
   const modules = useMemo(() => moduleList?.modules ?? [], [moduleList]);
 

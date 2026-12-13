@@ -29,7 +29,9 @@
 
 ## 安装
 
-在 API 服务的环境配置里设置 `AGENCY_MODULES` 后重启。开发环境通常用 `.env`，打包部署见[模块放置位置](../../../docs/module-sdk.zh-CN.md#14-服务器上的模块放置位置)：
+**网页安装**：将本目录的 `module.json` 和 `index.ts` 放在 ZIP 根目录。平台 GM 在「系统设置 → 安装模块」上传 ZIP，核对作者和文件指纹、阅读警告并确认。API 自动重载后查看运行状态。若已经通过环境配置加载通用团，无需重复上传。
+
+**手动安装**：在 API 服务的环境配置里设置 `AGENCY_MODULES` 后重启。开发环境通常用 `.env`，打包部署见[模块放置位置](../../../docs/module-sdk.zh-CN.md#14-服务器上的模块放置位置)：
 
 ```
 AGENCY_MODULES=./examples/modules/dice-chat/index.ts

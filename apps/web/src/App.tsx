@@ -17,6 +17,7 @@ import { FullLogo, Loading } from "./ui";
 
 // Lazy-load official modules (TA & CoC7) and public corporate pages so `/workspace` stays neutral
 // and never pulls module JS/CSS into the initial platform bundle (R6).
+const SystemSettings = lazy(() => import("./platform/SystemSettings"));
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
 const TroupeOverviewPage = lazy(() => import("./platform/troupe/TroupeOverviewPage"));
 const OwnedSheetsBookshelfPage = lazy(() => import("./platform/troupe/OwnedSheetsBookshelfPage"));
@@ -133,6 +134,14 @@ function AppRoutes() {
               }
             />
             <Route element={<AuthGuard role="gm" />}>
+              <Route
+                path="settings"
+                element={
+                  <Lazy label="正在读取系统设置…">
+                    <SystemSettings />
+                  </Lazy>
+                }
+              />
               <Route path="grants" element={<GrantManager />} />
             </Route>
           </Route>

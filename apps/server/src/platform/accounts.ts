@@ -12,6 +12,7 @@ export type UserDoc = {
   displayName: string;
   role: Role;
   passwordHash: string;
+  temporaryPasswordUntil?: Date;
   passwordChange?: { revision: string; sessionId: string };
   signature?: string;
   createdAt: Date;
@@ -41,6 +42,7 @@ export const loginSchema = z
     password: z.string().min(1).max(128),
     role: z.enum(["player", "gm"]).optional(),
     keepSignedIn: z.boolean().optional(),
+    newPassword: newPasswordSchema.optional(),
   })
   .strict();
 export const profilePatchSchema = z

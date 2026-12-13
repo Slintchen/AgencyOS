@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
-import { post } from "./api";
+import { ApiError, post } from "./api";
 import type { User } from "./api";
 import { loginDestination, useAuth } from "./Auth";
 import { AgencyCover } from "./agency/AgencyCover";
@@ -22,6 +22,7 @@ import "./login-options.css";
 
 export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
   const [error, setError] = useState("");
+  const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(cookieChoice);
   const [cookiePrompt, setCookiePrompt] = useState(() => cookieChoice() === null);
@@ -91,6 +92,12 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
     const d = new FormData(e.currentTarget);
     const email = String(d.get("email") ?? "");
     const password = String(d.get("password") ?? "");
+    const newPassword = String(d.get("newPassword") ?? "");
+    if (temporary && (newPassword !== d.get("repeat") || newPassword === password)) {
+      setBusy(false);
+      setError("请确认两次新密码相同，且与临时密码不同。");
+      return;
+    }
     const keep = !register && cookiesAllowed && keepSignedIn;
     try {
       const result = await post<{ user: User; token: string }>(
@@ -98,6 +105,7 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
         {
           email,
           password,
+          ...(temporary && { newPassword }),
           ...(register
             ? { displayName: d.get("displayName") }
             : { role: gm ? "gm" : "player", ...(keep ? { keepSignedIn: true } : {}) }),
@@ -106,11 +114,12 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
       rememberSession(keep);
       if (!register) {
         rememberPassword(allowAutofill);
-        if (allowAutofill) void savePassword(result.user.email, password);
+        if (allowAutofill) void savePassword(result.user.email, temporary ? newPassword : password);
       }
       login(result.user, result.token);
       navigate(loginDestination(result.user));
     } catch (e) {
+      if (e instanceof ApiError && e.code === "TEMPORARY_PASSWORD") setTemporary(true);
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -162,13 +171,14 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
                 type="email"
                 name="email"
                 ref={emailInput}
+                onChange={() => setTemporary(false)}
                 autoComplete={register ? "email" : allowAutofill ? "username" : "off"}
                 placeholder="employee@example.com"
                 required
               />
             </label>
             <label>
-              密码
+              {temporary ? "临时密码" : "密码"}
               <input
                 type="password"
                 name="password"
@@ -181,6 +191,43 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
                 required
               />
             </label>
+            {temporary && (
+              <>
+                <label>
+                  新密码
+                  <input
+                    required
+                    minLength={10}
+                    maxLength={128}
+                    name="newPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="至少 10 个字符"
+                  />
+                </label>
+                <label>
+                  确认新密码
+                  <input
+                    required
+                    minLength={10}
+                    maxLength={128}
+                    name="repeat"
+                    type="password"
+                    autoComplete="new-password"
+                  />
+                </label>
+                <button
+                  className="button secondary small"
+                  type="button"
+                  onClick={() => {
+                    setTemporary(false);
+                    setError("");
+                  }}
+                >
+                  返回普通登录
+                </button>
+              </>
+            )}
             {!register && (
               <div className="auth-login-options">
                 <fieldset aria-label="登录选项" disabled={busy || loading}>
@@ -230,11 +277,13 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
             <button className="button primary full" disabled={busy || loading}>
               {busy
                 ? "正在验证…"
-                : register
-                  ? "提交入职申请"
-                  : gm
-                    ? "进入管理系统"
-                    : "登录员工系统"}
+                : temporary
+                  ? "设置新密码并登录"
+                  : register
+                    ? "提交入职申请"
+                    : gm
+                      ? "进入管理系统"
+                      : "登录员工系统"}
               <ArrowUpRight size={18} />
             </button>
           </form>

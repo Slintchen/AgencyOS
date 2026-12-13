@@ -37,7 +37,8 @@ function coverToneIndex(tableId: string): number {
 
 export function TroupeOverviewPage() {
   const { moduleId = "dice-chat" } = useParams();
-  const { user } = useAuth();
+  const { user, meLoaded } = useAuth();
+  const canLaunch = meLoaded && !!user?.canLaunch.includes(moduleId);
   const { moduleById, loading: modulesLoading } = usePlatform();
   const mod = moduleById(moduleId);
   const supported = isCustomTroupeModule(mod);
@@ -116,19 +117,21 @@ export function TroupeOverviewPage() {
         <div className="trp-hero-main">
           <span className="trp-hero-kicker">
             <LayoutDashboard size={14} />
-            通用团总览工作台 · GM 与玩家平级开放
+            通用团总览工作台{mod?.tables.openHosting.enabled ? " · GM 与玩家平级开放" : ""}
           </span>
           <h1>欢迎回来，{user?.displayName ?? "冒险者"}</h1>
           <p>
-            任何成员都可自由设计角色卡样板与发起新团，建桌者即成为该桌的桌级
-            GM；所有角色卡、团务与掷骰战绩一览无余。
+            所有成员都可以设计角色卡样板。
+            {canLaunch ? "发起新团后，你就是这张桌的主持人。" : "前往桌列表即可加入招募中的团。"}
           </p>
         </div>
         <div className="p-actions">
-          <Link className="p-btn primary" to={createTableHref}>
-            <Plus size={15} />
-            发起新团
-          </Link>
+          {canLaunch && (
+            <Link className="p-btn primary" to={createTableHref}>
+              <Plus size={15} />
+              发起新团
+            </Link>
+          )}
           <Link className="p-btn" to={templatesHref}>
             <Puzzle size={15} />
             设计角色卡样板
@@ -254,12 +257,14 @@ export function TroupeOverviewPage() {
               </div>
               {overview.activeTables.length === 0 ? (
                 <div className="p-empty" style={{ padding: "24px 12px" }}>
-                  <p>当前没有进行中或招募中的团，可以立即发起一桌或前往桌列表加入他人的团。</p>
+                  <p>当前没有进行中或招募中的团。</p>
                   <div className="p-actions" style={{ justifyContent: "center" }}>
-                    <Link className="p-btn primary small" to={createTableHref}>
-                      <Plus size={14} />
-                      发起新团
-                    </Link>
+                    {canLaunch && (
+                      <Link className="p-btn primary small" to={createTableHref}>
+                        <Plus size={14} />
+                        发起新团
+                      </Link>
+                    )}
                     <Link className="p-btn small" to={tablesHref}>
                       浏览全部桌
                     </Link>

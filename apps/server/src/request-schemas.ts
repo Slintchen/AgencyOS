@@ -1,4 +1,5 @@
 // Request body validators for the contract generator: the platform's own and each module's.
+import { adminRequests } from "./platform/admin-contract.js";
 import type { ZodType } from "zod";
 import {
   loginSchema,
@@ -21,6 +22,7 @@ const platformRequestSchemas: Record<string, ZodType> = {
   "POST /auth/login": loginSchema,
   "PATCH /auth/me": profilePatchSchema,
   "POST /auth/password": passwordChangeSchema,
+  ...adminRequests,
   ...diceRequestSchemas,
   ...grantRequestSchemas,
   ...genericTableRequestSchemas,

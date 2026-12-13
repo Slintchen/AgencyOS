@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.1` · **平台公开契约**：`1.19.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.1` · **平台公开契约**：`1.20.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -82,7 +82,29 @@ AGENCY_MODULES=./examples/modules/my-rules.ts
 
 ### 1.4 服务器上的模块放置位置
 
-API 启动时导入 `AGENCY_MODULES` 指定的入口，不会扫描目录自动发现模块，也不能在 Web 大厅上传安装。把模块放在 API 服务用户可读的非公开目录，入口、所需资源和依赖尽量放在同一个模块目录里，不要放进 `apps/web/public/` 或 `apps/web/dist/`。上线可以用构建出的 ESM 入口（例如 `index.mjs`），不依赖生产环境是否直接支持 TypeScript。
+平台 GM 打开「模块大厅 → 系统设置 → 安装模块」。同一个 ID 不能重复安装，网页安装无需修改 `.env`。所有模块均以系统设置中的开桌策略为准，优先于 `peerHosting` 和 `OPEN_HOSTING`。自管桌通过 `ctx.grants.startTable` 创建，不能仅按 `role` 判断。
+
+**声明式包**：上传[示例 JSON](../apps/web/public/module.json) 或只含 `module.json` 的 ZIP。清单提供 `format: 1`、`id`、`name`、`version`、`sdk`、`tables.generic` 和 `dice.freeRolls`。可选 `card`、无需代码的 `sheets`、`tables.peerHosting`，以及 `tables.features` 的 `chat`、`board`、`rulebooks`。不写 `entry`，不含脚本，当前实例立即启用。
+
+**完整 SDK 包**（`admin.sdk-packages-v1`）：把入口、其他源文件和资源放入 ZIP，根目录必须有 `module.json`。不要再套一层文件夹。例如[通用团清单](../examples/modules/dice-chat/module.json)：
+
+```json
+{
+  "format": 1,
+  "id": "dice-chat",
+  "name": "通用团",
+  "version": "0.5.0",
+  "sdk": "0.3.0",
+  "entry": "index.ts"
+}
+```
+
+- `entry` 是 ZIP 内的相对路径，使用 `/` 分隔，支持 `.mjs`、`.js`、`.cjs`、`.ts`、`.mts`。按 SDK 导出默认清单或具名 `module`，`id`、`name`、`version`、`sdk` 须一致。仍可声明自己的路由、事件、桌适配器、卡面和规则钩子。不会自动安装前端页面。
+- ZIP 不超过 8 MiB，展开后总量不超过 24 MiB、最多 256 项，UTF-8 清单不超过 256 KiB。不要包含隐藏文件、软链接、`node_modules` 或加密条目。平台提供 `@agencyos/module-sdk`，其他依赖请打包进产物；平台不执行 `npm install` 或安装脚本。
+- **代码与 API 同权限，能访问文件、数据库和服务密钥。** 上传只检查包结构，不导入代码。核对来源和 SHA-256 后才勾选信任并输入当前 GM 密码；指纹一致不代表代码安全。确认仅限同一会话、同一实例，5 分钟内一次有效。取消或超时不会安装。
+- 确认后包保存在 MongoDB，独立 API 重载并执行 SDK 注册。在线用户可能短暂断线，请避开跑团时段。多实例部署请在其他实例滚动重启，嵌入式服务没有重载回调时需由宿主重启。API 账号须能写入平台的 `var/sdk-modules/`；不要将此目录对外公开。启动失败的包可在设置页移除，不清除团务数据，也不能撤销模块代码已产生的副作用。
+
+**手动安装仍然可用**：API 启动时导入 `AGENCY_MODULES` 列出的入口，不会自动扫描目录。将代码和依赖放在 API 账号可读的私有目录，不能放在 `apps/web/public/` 或 `apps/web/dist/`。建议使用编译后的 ESM 入口（例如 `index.mjs`）。
 
 以 `/opt/triangle-agency` 的[打包部署](packaged-deployment.zh-CN.md)为例，建议每个模块单独放一目录，例如 `/opt/triangle-agency/runtime/modules/my-rules/index.mjs`。打包更新会替换 `examples/` 和平台根目录的 `node_modules/` 等发布文件，但不会替换 `runtime/`。这个路径也便于 Node 向上解析平台提供的 `@agencyos/module-sdk`。平台升级后即使模块文件仍在，也应重新核对 SDK 兼容性。
 

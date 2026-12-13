@@ -29,7 +29,9 @@ These fields belong to `dice-chat` template routes. They are not fields of the p
 
 ## Install it
 
-Set `AGENCY_MODULES` in the API service’s environment and restart it. For local development this is usually `.env`; see [server module placement](../../../docs/module-sdk.md#14-where-to-put-modules-on-a-server) for packaged deployments:
+**Web installation:** zip `module.json` and `index.ts` together at the archive root. As platform GM, upload under **System settings → Install module**, verify provenance and digest, read the warning and confirm. Check status after the API reloads. Do not upload if already loaded from the environment.
+
+**Manual installation:** Set `AGENCY_MODULES` in the API service’s environment and restart it. For local development this is usually `.env`; see [server module placement](../../../docs/module-sdk.md#14-where-to-put-modules-on-a-server) for packaged deployments:
 
 ```
 AGENCY_MODULES=./examples/modules/dice-chat/index.ts

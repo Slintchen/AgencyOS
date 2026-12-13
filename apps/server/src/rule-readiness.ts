@@ -367,6 +367,10 @@ export function startedModules(
   };
   return {
     ready: (module: AnyModule) => started.has(module.id),
+    // Data-only packages have no code, routes, register hooks or plugins to run.
+    activatePackage(id: string) {
+      started.set(id, {});
+    },
     /** The module's instance; a 503 naming the module when it is not running. */
     require(module: AnyModule): unknown {
       if (!started.has(module.id)) throw new RulesUnavailable(module);

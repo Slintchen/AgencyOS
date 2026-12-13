@@ -243,11 +243,13 @@ export function TableList() {
         <div>
           <h1>{module.name ?? moduleId} · 通用桌</h1>
           <p>
-            {isCustomTroupe
-              ? "GM 与玩家平级开放：所有登录用户均可发起新桌并设计角色卡样板，创建者即成为该桌的桌级 GM。"
-              : module.tables.openHosting.enabled
-                ? "已开启多 GM 开放主持，注册用户可发起并管理自己的桌。"
-                : "仅平台 GM 或持有本模块发起授权的用户可发起新桌。"}
+            {module.tables.openHosting.policy === "gm"
+              ? "仅平台 GM 可以发起新桌，已开桌的主持不受影响。"
+              : isCustomTroupe && module.tables.openHosting.enabled
+                ? "GM 与玩家平级开放：所有登录用户均可发起新桌并设计角色卡样板，创建者即成为该桌的桌级 GM。"
+                : module.tables.openHosting.enabled
+                  ? "已开启多 GM 开放主持，注册用户可发起并管理自己的桌。"
+                  : "仅平台 GM 或持有本模块发起授权的用户可发起新桌。"}
           </p>
         </div>
         <div className="p-actions">

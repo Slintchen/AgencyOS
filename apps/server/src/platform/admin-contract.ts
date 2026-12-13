@@ -1,0 +1,194 @@
+import { z } from "zod";
+import { registerSchema } from "./accounts.js";
+import { arr, bool, date, en, int, nullable, obj, str, uuid, type Schema } from "../sdk/schema.js";
+import type { RouteContract } from "../sdk/index.js";
+
+const confirmation = z.string().min(1).max(128);
+export const createGm = registerSchema.extend({ currentPassword: confirmation }).strict();
+export const resetAccount = z
+  .object({
+    currentPassword: confirmation,
+    temporaryPassword: z.string().min(10).max(128).optional(),
+  })
+  .strict();
+export const policyUpdate = z.object({ policy: z.enum(["default", "peers", "gm"]) }).strict();
+export const mailUpdate = z
+  .object({
+    currentPassword: confirmation,
+    host: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .max(253)
+      .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
+    port: z.number().int().min(1).max(65535),
+    secure: z.boolean(),
+    from: z.email().max(254),
+    username: z
+      .string()
+      .trim()
+      .min(1)
+      .max(254)
+      .regex(/^[^\r\n\0]+$/),
+    password: z.string().min(1).max(512).optional(),
+    enabled: z.boolean(),
+  })
+  .strict();
+export const accountsQuery = z
+  .object({
+    q: z.string().trim().max(100).default(""),
+    role: z.enum(["gm", "player"]).optional(),
+    offset: z.coerce.number().int().min(0).max(10000000).default(0),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .strict();
+export const sdkConfirm = z
+  .object({
+    previewId: z.uuid(),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    trustServerCode: z.literal(true),
+    currentPassword: confirmation,
+  })
+  .strict();
+export const adminRequests = {
+  "POST /admin/modules/confirm": sdkConfirm,
+  "POST /admin/gms": createGm,
+  "POST /admin/users/{id}/password": resetAccount,
+  "PUT /admin/hosting/{id}": policyUpdate,
+  "PUT /admin/smtp": mailUpdate,
+};
+const all = (fields: Record<string, Schema>) => obj(fields, Object.keys(fields));
+const user = all({
+  id: uuid,
+  displayName: str,
+  email: str,
+  role: en("player", "gm"),
+  createdAt: date,
+  temporaryPasswordUntil: nullable(date),
+});
+const smtp = all({
+  host: str,
+  port: int,
+  from: str,
+  username: str,
+  secure: bool,
+  enabled: bool,
+  hasPassword: bool,
+});
+const policy = all({
+  id: str,
+  name: str,
+  policy: en("default", "peers", "gm"),
+  enabled: bool,
+  installed: bool,
+});
+export const adminRoutes: RouteContract[] = [
+  {
+    path: "/admin/settings",
+    method: "get",
+    summary: "平台 GM：开桌策略和脱敏发信设置",
+    response: all({
+      hosting: arr(policy),
+      smtp: nullable(smtp),
+      sdkModules: arr(
+        all({
+          id: str,
+          name: str,
+          version: str,
+          sha256: str,
+          state: en("pending", "loading", "running", "failed"),
+        }),
+      ),
+    }),
+  },
+  {
+    path: "/admin/hosting/{id}",
+    method: "put",
+    summary: "平台 GM：逐模块设置开桌权限，gm 禁止凭单次授权新开桌，不影响已有桌",
+    response: policy,
+  },
+  {
+    path: "/admin/users",
+    method: "get",
+    summary: "平台 GM：按昵称、邮箱、玩家 ID 和身份分页查找账号",
+    parameters: Object.entries({ q: str, role: en("gm", "player"), offset: int, limit: int }).map(
+      ([name, schema]) => ({ name, in: "query", schema }),
+    ),
+    response: all({ items: arr(user), total: int, offset: int, limit: int }),
+  },
+  {
+    path: "/admin/gms",
+    method: "post",
+    summary: "平台 GM：验证本人密码并建立新的平台 GM 账号",
+    response: user,
+    status: ["201"],
+  },
+  {
+    path: "/admin/users/{id}/password",
+    method: "post",
+    summary: "平台 GM：核验本人密码，为其他用户重置 30 分钟有效的临时密码，注销其旧会话",
+    description:
+      "开启 SMTP 时自动生成并发送，失败不修改密码；未启用时必须提供 temporaryPassword。登录时用 newPassword 换取正式密码。",
+    response: all({ delivery: en("manual", "email"), expiresAt: date }),
+  },
+  {
+    path: "/admin/smtp",
+    method: "put",
+    summary: "平台 GM：保存发信设置，变更服务器或账号须重新提供授权码",
+    response: smtp,
+  },
+  {
+    path: "/admin/smtp/test",
+    method: "post",
+    summary: "平台 GM：向自己的账号邮箱发送测试邮件",
+    response: all({ sent: bool }),
+  },
+  {
+    path: "/admin/modules",
+    method: "post",
+    summary: "平台 GM：安装声明式模块（201）或只检查完整 SDK 包（202），此时不执行代码",
+    description:
+      "ZIP 最大 8 MiB、展开后最多 24 MiB 和 256 项。根目录 module.json 最大 256 KiB；完整 SDK 包须指定 entry。必须展示同权限代码执行风险，取得明确同意后调用确认接口。",
+    upload: 8388608,
+    status: ["201", "202"],
+    response: {
+      oneOf: [
+        { ...all({ id: str, name: str, version: str }), additionalProperties: false },
+        all({
+          format: int,
+          id: str,
+          name: str,
+          version: str,
+          sdk: str,
+          entry: str,
+          previewId: uuid,
+          sha256: str,
+          expiresAt: date,
+          fileCount: int,
+          requiresTrust: { const: true },
+        }),
+      ],
+    },
+  },
+  {
+    path: "/admin/modules/confirm",
+    method: "post",
+    summary: "平台 GM：核对摘要、确认信任服务端代码并验证本人密码，安装后重载 API",
+    description:
+      "代码与 API 同权限。确认绑定当前会话和 ZIP 指纹，五分钟内仅一次。202 表示已保存，启用结果见管理设置及模块列表。",
+    status: ["202"],
+    response: all({ id: str, reloading: bool }),
+  },
+  {
+    path: "/admin/modules/previews/{id}",
+    method: "delete",
+    summary: "取消当前会话中未确认的 SDK 包",
+    response: all({ cancelled: bool }),
+  },
+  {
+    path: "/admin/modules/failed/{id}",
+    method: "delete",
+    summary: "移除未成功启动的 SDK 包，不删除桌和模块数据",
+    response: all({ removed: bool }),
+  },
+];

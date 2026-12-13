@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台包** `v1.0.0-rc.4` · **公开 API 契约** `1.19.0` · **规则模块 SDK** `0.3.1` · **主题清单格式** `1`
+**平台包** `v1.0.0-rc.4` · **公开 API 契约** `1.20.0` · **规则模块 SDK** `0.3.1` · **主题清单格式** `1`
 
 AgencyOS 是独立跑团平台，由 Web 应用与独立 API 组成，内置 **《三角机构》** 和 **CoC7「直面深渊」**，也可加载第三方规则模块。官方与第三方客户端共用公开 `/api/v1` 和事件协议。
 
@@ -43,13 +43,13 @@ npm run dev
 
 Web默认 **http://localhost:5173**，API默认 **http://127.0.0.1:3001/api/v1**。其他系统请自行提供MongoDB，或用 `docker compose up -d mongodb`；不要在27017端口同时启动两套数据库。
 
-没有默认管理员密码。GM通过服务端命令创建，普通注册只能成为玩家。账号创建、配置和必要来源文件见[开发指南](docs/development.zh-CN.md)，部署到服务器见下方[部署](#部署)。
+没有默认管理员密码。第一个平台 GM 通过服务端命令创建，普通注册只能成为玩家。此后在**模块大厅 → 系统设置**中按模块管理开桌权限、创建平台 GM、重置用户密码、配置发信邮箱和[上传声明式模块或完整 SDK 包](docs/module-sdk.zh-CN.md#14-服务器上的模块放置位置)。账号创建、配置和必要来源文件见[开发指南](docs/development.zh-CN.md)，部署到服务器见下方[部署](#部署)。
 
 音乐是可选服务，见[音乐部署](docs/coc7-music.md)。`npm run dev` 不会启动该独立服务。守密人可选择[用本人的网易云Cookie登录](docs/music-cookie.zh-CN.md)，按账号权限请求完整音源，包括具备授权的VIP歌曲；保存凭证需配置服务端加密密钥，Cookie不会发送给玩家。未部署音乐服务时应取消 `COC7_NETEASE_API_URL` 配置，已标注的公开外链回退不保证所有曲目可播。
 
 自定义骰、燃运、撤回、NPC 发言和战斗轮见 [CoC7 调查功能说明](docs/coc7-play.zh-CN.md)。
 
-要体验选装的通用团或主题，可在服务端 `.env` 加入相应配置后重启：
+通用团可从系统设置安装[完整 SDK ZIP](examples/modules/dice-chat/README.zh-CN.md#安装)。也可在服务端 `.env` 配置通用团或主题后重启；同一模块只选一种安装方式：
 
 ```dotenv
 AGENCY_MODULES=./examples/modules/dice-chat/index.ts

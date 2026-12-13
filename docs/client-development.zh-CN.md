@@ -45,6 +45,10 @@ const me = await client.request('/auth/me');
 
 不要跨模块转换资源。缓存键应包含服务端、账号和模块；退出或换账号时清除私有缓存。
 
+**平台设置**（1.20.0）。`admin.settings-v1` 仅对 `role: "gm"` 显示管理入口。开桌资格以 `GET /auth/me` 的 `canLaunch` 为准，不能用桌 GM 身份推断系统权限。对 `auth.temporary-password-v1`，登录收到 `409 TEMPORARY_PASSWORD` 时，要求输入不同的个人密码，以 `password` 传临时密码，`newPassword` 传新密码，重新登录；不可保存临时密码。`TEMPORARY_EXPIRED` 需平台 GM 重新重置。参见[管理接口](../apps/server/API.md#平台系统设置)。
+
+**SDK 安装**（`admin.sdk-packages-v1`）：上传返回 `202`、`requiresTrust: true` 仅表示检查完成。客户端须展示同权限执行警告、文件指纹、入口和重载影响，不能自动确认。确认成功后用 `GET /admin/settings` 的 `sdkModules` 核实状态，再刷新 `/protocol`、`/modules` 与 `/auth/me`。详见[模块包说明](module-sdk.zh-CN.md#14-服务器上的模块放置位置)。
+
 **桌内组件**（契约 1.19.0，`tables.features-v1`）。只看运行中模块的 `tables.features`：`chat` 控制平台聊天与桌内掷骰记录，`board`、`rulebooks` 分别控制线索板和规则书。老服务端回退到 `tables` 的同名字段。自管桌直接用模块提供的桌 ID 调用 `/tables/{id}/…` 和 `table:join`，不先查通用桌详情。三角机构用任务 ID，CoC7 用剧本 ID。`autoCombat` 表示模块使用 NPC 自律驱动，具体操作走模块接口；老版 CoC7 可按 `coc7.combat-v1` 判断。
 
 三角机构和 CoC7 启用线索板，不启用自定义规则书。`coc7.npc-combat-lines-v1` 的客户端可以用 `GET /modules` 的 `npcLinePresets` 填入 NPC 档案；只显示已触发的台词，详见 [CoC7 自动战斗](coc7-play.zh-CN.md)。

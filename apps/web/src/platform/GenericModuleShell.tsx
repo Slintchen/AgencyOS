@@ -92,7 +92,9 @@ export function GenericModuleShell() {
               <b>{moduleTitle}</b>
               <small>
                 {isPixelTroupe
-                  ? "像素桌游 · 平级开桌制卡"
+                  ? activeModule?.tables.openHosting.enabled
+                    ? "像素桌游 · 平级开桌制卡"
+                    : "像素桌游 · 通用团"
                   : activeModule?.version
                     ? `v${activeModule.version} · 通用模块`
                     : "通用规则模块"}

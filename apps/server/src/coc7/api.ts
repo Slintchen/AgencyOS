@@ -945,7 +945,7 @@ export async function registerCoc7(
       () => scenarios.insertOne(s),
       async () => (await scenarios.countDocuments({ _id: sid }, { limit: 1 })) > 0,
     );
-    if (!started) fail("COC_KEEPER", "发布剧本需要平台 GM 权限，或平台 GM 授予的发起授权。", 403);
+    if (!started) fail("COC_KEEPER", "当前账号不能发布剧本，请联系平台 GM 核对开桌权限。", 403);
     await syncTable(s);
     push.listed(s._id);
     return reply.code(201).send({ data: await scenarioView(s, req) });

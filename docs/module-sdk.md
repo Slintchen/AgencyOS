@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.1` · **Public API contract**: `1.19.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.1` · **Public API contract**: `1.20.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -82,7 +82,29 @@ Read `GET /api/v1/protocol` for advertised capabilities, but use the module’s 
 
 ### 1.4 Where to put modules on a server
 
-The API imports the entry files listed in `AGENCY_MODULES` at startup; it does not scan for modules or install them from the Web lobby. Use a private directory readable by the API service account, not `apps/web/public/` or `apps/web/dist/`. Keep the entry file, required assets and dependencies together. A compiled ESM entry such as `index.mjs` works without assuming the production runtime can load TypeScript.
+Platform GMs can use **Module hall → System settings → Install module** without editing `.env`. IDs cannot replace installed modules. Per-module hosting policy overrides `peerHosting` and `OPEN_HOSTING`. Modules managing their own tables must use `ctx.grants.startTable`, not infer rights from `role` alone.
+
+**Declarative packages:** upload the [sample JSON](../apps/web/public/module.json) or a ZIP containing only `module.json`. Provide `format: 1`, `id`, `name`, `version`, `sdk`, `tables.generic` and `dice.freeRolls`. Optional: `card`, data-only `sheets`, `tables.peerHosting` and `chat`, `board`, `rulebooks` under `tables.features`. Omit `entry`. No code runs and the current instance activates immediately.
+
+**Complete SDK packages** (`admin.sdk-packages-v1`): put the entry, additional files and assets in a ZIP with `module.json` at the root, not inside a wrapper folder. Example [Generic Troupe manifest](../examples/modules/dice-chat/module.json):
+
+```json
+{
+  "format": 1,
+  "id": "dice-chat",
+  "name": "通用团",
+  "version": "0.5.0",
+  "sdk": "0.3.0",
+  "entry": "index.ts"
+}
+```
+
+- `entry` is a relative path using `/`. Supported extensions: `.mjs`, `.js`, `.cjs`, `.ts`, `.mts`. Export the default manifest or a named `module`. Its `id`, `name`, `version` and `sdk` must match. The normal SDK routes, events, table adapters and hooks apply; no new Web pages are installed.
+- ZIP: 8 MiB compressed, 24 MiB expanded, up to 256 entries. UTF-8 manifest: 256 KiB. No hidden files, symlinks, `node_modules` or encrypted entries. The platform provides `@agencyos/module-sdk`. Bundle other dependencies; no package installation or lifecycle scripts run.
+- **Code runs with the API service's rights, including access to files, databases and service secrets.** Upload checks structure only and never imports code. Verify provenance and SHA-256, then explicitly opt in and enter the current GM password. The digest is not a safety endorsement. Confirmation is single-use for five minutes on the same session and API instance. Cancellation and expiry never install the module.
+- The confirmed archive is stored in MongoDB. The standalone API reloads and registers the module; online users may disconnect briefly. Schedule outside active sessions. Restart other API instances and embedded hosts without reload support separately. The service needs write access to private `var/sdk-modules/`. Failed packages may be removed from settings without deleting table data; this cannot undo side effects of code already executed.
+
+**Manual installation is still supported.** The API imports the entries in `AGENCY_MODULES` at startup. Use a private directory readable by the service, not `apps/web/public/` or `apps/web/dist/`. Keep the entry and dependencies together. A compiled ESM entry such as `index.mjs` is recommended.
 
 For the [packaged deployment](packaged-deployment.md) under `/opt/triangle-agency`, use a separate directory for each module, for example `/opt/triangle-agency/runtime/modules/my-rules/index.mjs`. The packaged updater replaces release-managed directories such as `examples/` and the root `node_modules/`, not `runtime/`. Keeping the module here also lets Node resolve `@agencyos/module-sdk` from the platform root. After upgrades, recheck the module’s SDK compatibility even though its files stay in place.
 

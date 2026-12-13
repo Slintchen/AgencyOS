@@ -24,7 +24,7 @@ export const triangleModule = defineModule<Triangle>({
   readyHeader: "X-Agency-TA-Ready",
   // `ta.prefixed-routes`: every route below is served under /api/v1/ta (contract 1.8.0).
   capabilities: ["triangle-agency", "triangle.socketio-v4", "ta.prefixed-routes"],
-  // Missions are started by platform GMs and grant holders only, also under open hosting.
+  // By default only GMs and grant holders start missions. A per-module override takes precedence.
   tables: {
     openHosting: false,
     features: { chat: false, rulebooks: false, board: true, autoCombat: false },

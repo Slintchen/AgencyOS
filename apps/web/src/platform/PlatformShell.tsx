@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { ArrowUpRight, Boxes, KeyRound, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { ArrowUpRight, Boxes, KeyRound, LogOut, Menu, Moon, Settings, Sun, X } from "lucide-react";
 import agencyOsMark from "../assets/agency-os-mark.svg";
 import { useAuth } from "../Auth";
 import { PlatformProfileLink } from "./PlatformProfileLink";
@@ -101,6 +101,12 @@ export function PlatformShell() {
             <Boxes size={18} />
             模块大厅
           </NavLink>
+          {isPlatformGm && (
+            <NavLink to="/workspace/settings">
+              <Settings size={18} />
+              系统设置
+            </NavLink>
+          )}
           {isPlatformGm && (
             <NavLink to="/workspace/grants">
               <KeyRound size={18} />

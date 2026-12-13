@@ -45,6 +45,10 @@ Browser clients need an allowed `WEB_ORIGIN` or same-origin proxy. Native client
 
 Never translate resources between modules. Cache keys must include account, server and module. Clear private caches on logout/account changes.
 
+**Platform settings** (1.20.0). Show `admin.settings-v1` administration only to `role: "gm"`. Use `GET /auth/me` → `canLaunch` for launch rights; being a table host never grants system access. With `auth.temporary-password-v1`, on `409 TEMPORARY_PASSWORD` ask for a different personal password and resubmit login with the temporary `password` and `newPassword`. Do not save temporary passwords. `TEMPORARY_EXPIRED` requires a fresh reset. See the [admin API](../apps/server/API.md#平台系统设置).
+
+**SDK installation** (`admin.sdk-packages-v1`): `202` with `requiresTrust: true` is a preview only. Show an explicit same-privilege code warning, digest, entry and reload impact; never auto-confirm. After confirmation check `sdkModules` in `GET /admin/settings` and refresh `/protocol`, `/modules` and `/auth/me`. See [module packages](module-sdk.md#14-where-to-put-modules-on-a-server).
+
 **Table components** (contract 1.19.0, `tables.features-v1`). Check a running module's `tables.features`: `chat` controls platform chat and roll history, `board` and `rulebooks` enable each tool. Fall back to the same flat `tables` fields on older servers. For module-managed rooms use the module's table ID (TA mission or CoC7 scenario ID) directly with `/tables/{id}/…` and `table:join`, without fetching generic details. `autoCombat` indicates an NPC driver; use module-specific commands. Older CoC7 servers use `coc7.combat-v1`.
 
 TA and CoC7 use the board, not custom rulebooks. With `coc7.npc-combat-lines-v1`, use `npcLinePresets` from `GET /modules` to fill NPC records. Show players only triggered lines. See [CoC7 automation](coc7-play.md).

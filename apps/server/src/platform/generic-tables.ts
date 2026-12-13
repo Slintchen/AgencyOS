@@ -802,7 +802,7 @@ export async function createGenericTables(
       throw new ApiError(
         403,
         "TABLE_LAUNCH_FORBIDDEN",
-        "发起新桌需要平台 GM 权限、平台 GM 授予的发起授权，或部署开启了多 GM 模式。",
+        "此模块当前不允许你发起新桌，请联系平台 GM 核对开桌权限。",
       );
     }
     if (!inserted) {

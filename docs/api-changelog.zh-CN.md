@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.20.0 — 2026-12-13 — 平台 GM 系统设置
+
+- `admin.settings-v1`：新增仅限平台 GM 的 `/admin` 接口，提供开桌策略、账号目录、创建 GM、重置密码、SMTP 设置与测试、声明式模块包安装。`GET /modules` 的 `tables.openHosting.policy` 为可选覆盖值；未设置时保留已有清单、部署与授权行为。开桌以 `GET /auth/me` 的 `canLaunch` 为准。已开的桌不转移主持权。
+- `auth.temporary-password-v1`：重置会注销该账号的旧会话。临时密码有效期 30 分钟，普通登录返回 `409 TEMPORARY_PASSWORD`，原登录请求增加 `newPassword` 后才能获得会话。旧客户端可在 Web 完成首次改密；其他登录不变。
+- `admin.sdk-packages-v1`：完整 SDK ZIP 上传只返回 202 预览，须由平台 GM 明示信任、核对摘要、输入本人密码后另行确认。`GET /admin/settings` 新增 `sdkModules`。声明式安装仍返回 201。
+
 ## 1.19.0 — 2026-12-13 — 独立桌内组件
 
 - 新增 `tables.features-v1`、`tables.auto-combat-v1`。`GET /modules` 的 `tables.features` 为解析后的开关。旧的 `tables.chat`、`tables.rulebooks`、`tables.board` 同步保留；未声明时原有通用桌行为不变。自管桌按需启用，沿用相同的桌 ID、权限、HTTP 接口和事件。未启用的组件仍返回对应的 404，不要根据 `generic` 判断。

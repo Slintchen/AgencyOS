@@ -244,7 +244,7 @@ const responseSchemas: Record<string, Schema> = {
       canLaunch: {
         ...arr(str),
         description:
-          "Rules modules where the caller may start a table now: every module for a platform GM; otherwise modules where the caller holds an available grant.",
+          "Modules where the caller can launch a table now, after per-module settings, platform role, hosting defaults and applicable grants.",
       },
     },
     required: ["id", "displayName", "role", "email", "grants", "canLaunch"],
@@ -1607,7 +1607,10 @@ const rulesModuleFields = {
       ...bool,
       description: "Platform GMs who neither host nor play may join its tables' push channels.",
     },
-    openHosting: required({ supported: bool, enabled: bool }),
+    openHosting: obj({ supported: bool, enabled: bool, policy: en("peers", "gm") }, [
+      "supported",
+      "enabled",
+    ]),
   }),
   dice: required({ freeRolls: bool }),
   offline: { ...bool, description: "GET /offline/snapshot?module={id} is available." },

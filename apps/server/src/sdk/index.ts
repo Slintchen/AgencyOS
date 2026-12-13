@@ -446,7 +446,7 @@ export interface ModuleManifest<Instance = unknown> {
     openHosting: boolean;
     /**
      * When true, platform GMs and players are peers for launching tables in this module even when
-     * deployment-wide `OPEN_HOSTING` is off; whoever creates a table becomes its table-level host.
+     * deployment-wide `OPEN_HOSTING` is off. Admin hosting overrides take precedence. Always use `ctx.grants.startTable` for module-owned tables.
      */
     peerHosting?: boolean;
     /**

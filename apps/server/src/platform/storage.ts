@@ -11,6 +11,9 @@ import type { AnyModule, ModuleStorage } from "../sdk/index.js";
  */
 export const platformCollections: ReadonlySet<string> = new Set([
   "users",
+  "hostingPolicies",
+  "platformSettings",
+  "modulePackages",
   "sessions",
   "tables",
   "hostGrants",

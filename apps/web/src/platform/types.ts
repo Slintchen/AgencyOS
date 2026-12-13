@@ -128,6 +128,7 @@ export type RulesModule = {
     board?: boolean;
     spectators: boolean;
     openHosting: {
+      policy?: "gm" | "peers";
       supported: boolean;
       enabled: boolean;
     };

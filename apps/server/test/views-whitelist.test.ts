@@ -647,6 +647,17 @@ test(
       }),
     );
 
+    // An admin may see the SMTP configuration but never its stored secret.
+    await db.collection<any>("platformSettings").insertOne({
+      _id: "smtp",
+      host: "smtp.example.org",
+      port: 465,
+      secure: true,
+      enabled: false,
+      from: "team@example.org",
+      username: "team",
+      secret: TOKEN,
+    });
     // Every stored document, and the nested parts views project, gain a field no view lists.
     const collections = (await db.listCollections({}, { nameOnly: true }).toArray()).map(
       (c) => c.name,
@@ -704,6 +715,8 @@ test(
       ["/health", "/health"],
       ["/openapi.json", "/openapi.json"],
       ["/auth/me", "/auth/me"],
+      ["/admin/settings", "/admin/settings"],
+      ["/admin/users", "/admin/users"],
       ["/auth/quotes", "/auth/quotes"],
       ["/auth/quotes/random", "/auth/quotes/random"],
       ["/themes", "/themes"],

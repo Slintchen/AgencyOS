@@ -87,6 +87,13 @@ export function GrantManager() {
       setFormError("请选择规则模块。");
       return;
     }
+    if (
+      mode === "launch" &&
+      runningModules.find((m) => m.id === selectedModule)?.tables.openHosting.policy === "gm"
+    ) {
+      setFormError("该模块仅允许平台 GM 开桌。请在系统设置中更改，或选择移交已有桌。");
+      return;
+    }
     const targetTableId = mode === "table" ? tableIdInput.trim() : "";
     if (mode === "table" && !targetTableId) {
       setFormError("请输入或带入要移交主持的桌 ID（UUID）。");
@@ -351,6 +358,9 @@ export function GrantManager() {
                   {runningModules.map((m) => (
                     <option key={m.id!} value={m.id!}>
                       {m.name ?? m.id}（{m.id}）
+                      {mode === "launch" && m.tables.openHosting.policy === "gm"
+                        ? " · 仅平台 GM"
+                        : ""}
                     </option>
                   ))}
                 </select>

@@ -281,3 +281,11 @@ sudo systemctl restart agencyos-web
 更新后，玩家需要刷新已打开的页面。回滚时检出上一个提交，重新执行 `npm ci` 和 `npm run build`，再重启两个服务；如果新版本改动过数据，还要恢复备份：像备份命令那样先载入配置，再执行 `mongorestore --uri "$MONGODB_URI" --gzip --archive=<备份文件> --drop`。配置文件、数据库备份和音乐密钥都要放在受限的存储中，与代码分开保管。
 
 查看日志：`sudo journalctl -u agencyos-api -n 100 --no-pager`。发布前在开发机上运行 `npm test`：测试需要 MongoDB 并会创建临时数据库，不要让它连到正在使用的数据库。NPC 图片 OCR 依赖 Windows，在 Linux 上会提示不可用，NPC 文本导入仍可使用。
+
+## 平台 GM 系统设置
+
+首位平台 GM 登录后，从模块大厅左栏进入。建议先在「发信邮箱」保存公网 SMTP 配置，向自己的账号发送测试邮件，核实收件后再勾选自动发信。使用 TLS（常见端口 465）或强制 STARTTLS（常见端口 587）。发信服务器拒绝时保留旧密码；服务器接收不等于最终投递成功。若用户未收到或临时密码过期，可重新重置或关闭发信后私下交付新的临时密码。
+
+SMTP 授权码加密存储。首次保存时，服务账号在其主目录下自动创建 `.agencyos/smtp.key`。可用 `AGENCY_SMTP_KEY_FILE` 指定受保护的持久路径，父目录须已存在且允许服务账号写入。请与数据库分开备份，勿放进 Web 目录或版本库。多实例须使用相同密钥。开桌策略和声明式模块包随 MongoDB 备份；上传见[模块 SDK](module-sdk.zh-CN.md#14-服务器上的模块放置位置)。
+
+完整 SDK ZIP 与声明式清单均保存在 MongoDB。API 服务用户须能创建和写入平台根目录的 `var/sdk-modules`（仅供运行时解包，禁止通过 Web 暴露）；备份还原包括可执行代码，恢复前核对来源。完整包确认后 API 自动重载，其他实例须滚动重启。

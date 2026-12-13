@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "clock-tower",
+  "name": "钟楼夜话",
+  "version": "1.0.0",
+  "sdk": "0.3.1",
+  "card": { "material": "paper", "accent": "#79563C" },
+  "tables": {
+    "generic": { "kind": "session" },
+    "peerHosting": true,
+    "features": { "chat": true, "rulebooks": true, "board": true }
+  },
+  "dice": { "freeRolls": true },
+  "sheets": {
+    "format": 1,
+    "kinds": [{
+      "id": "visitor",
+      "label": "访客",
+      "seat": "optional",
+      "groups": [{
+        "id": "profile",
+        "label": "访客档案",
+        "fields": [
+          { "id": "identity", "label": "身份", "type": "text" },
+          { "id": "notes", "label": "调查笔记", "type": "text", "multiline": true, "see": "owner" }
+        ]
+      }]
+    }]
+  }
+}

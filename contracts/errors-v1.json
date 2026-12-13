@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.19.0",
+  "contractVersion": "1.20.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -15,6 +15,41 @@
       "code": "ABILITY_QUALITY_CHANGED",
       "status": 409,
       "message": "该能力的相关素质已变化，请刷新能力列表。"
+    },
+    {
+      "code": "ADMIN_CONFIRMATION",
+      "status": 403,
+      "message": "请核对当前平台 GM 的密码。"
+    },
+    {
+      "code": "ADMIN_DELIVERY",
+      "status": 409,
+      "message": "发信设置与当前操作不符，请刷新页面后重试。"
+    },
+    {
+      "code": "ADMIN_MODULE",
+      "status": 404,
+      "message": "该模块不可用或未注册桌服务。"
+    },
+    {
+      "code": "ADMIN_PASSWORD_SAME",
+      "status": 400,
+      "message": "临时密码不能与原密码相同。"
+    },
+    {
+      "code": "ADMIN_RESET_CONFLICT",
+      "status": 409,
+      "message": "账号已被更新，本次临时密码未生效，请重新核对。"
+    },
+    {
+      "code": "ADMIN_SELF_PASSWORD",
+      "status": 409,
+      "message": "请在个人资料中修改自己的密码。"
+    },
+    {
+      "code": "ADMIN_USER",
+      "status": 404,
+      "message": "找不到该用户。"
     },
     {
       "code": "ANNOUNCEMENT_CONFLICT",
@@ -757,6 +792,11 @@
       "message": "此操作需要本任务的总经理权限。"
     },
     {
+      "code": "HOSTING_GM_ONLY",
+      "status": 409,
+      "message": "该模块仅允许平台 GM 开桌，不能发放新桌授权。"
+    },
+    {
       "code": "IMAGE_REQUIRED",
       "status": 400,
       "message": "请选择图片文件。"
@@ -867,9 +907,74 @@
       "message": "总经理尚未分配可花的幕间时间。"
     },
     {
+      "code": "NOT_TEMPORARY",
+      "status": 400,
+      "message": "请使用普通登录方式。"
+    },
+    {
       "code": "OPERATION_CONFLICT",
       "status": 409,
       "message": "该操作编号已用于另一份文档。"
+    },
+    {
+      "code": "PACKAGE_BUSY",
+      "status": 409,
+      "message": "其他管理员正在确认模块，请稍后重试。"
+    },
+    {
+      "code": "PACKAGE_CHANGED",
+      "status": 409,
+      "message": "模块包与确认信息不符，请重新上传。"
+    },
+    {
+      "code": "PACKAGE_CONFLICT",
+      "status": 409,
+      "message": "模块 ID 或路由已存在或被平台保留，不能覆盖安装。"
+    },
+    {
+      "code": "PACKAGE_INVALID",
+      "status": 400,
+      "message": "请选择有效的 JSON 或 ZIP 模块包。完整 SDK 包必须在根目录的 module.json 中指定 entry。"
+    },
+    {
+      "code": "PACKAGE_MANIFEST",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "PACKAGE_NOT_FAILED",
+      "status": 409,
+      "message": "只允许移除未能加载的 SDK 模块包。"
+    },
+    {
+      "code": "PACKAGE_PREPARE",
+      "status": 503,
+      "message": "角色卡存储准备失败，模块未启用。"
+    },
+    {
+      "code": "PACKAGE_PREVIEW_EXPIRED",
+      "status": 409,
+      "message": "确认已过期或文件发生变化，请重新上传检查。"
+    },
+    {
+      "code": "PACKAGE_RESERVED",
+      "status": 409,
+      "message": "不能用上传包替换内置模块或通用团。"
+    },
+    {
+      "code": "PACKAGE_SDK",
+      "status": 409,
+      "message": "该模块要求的 SDK 版本与当前服务端不兼容。"
+    },
+    {
+      "code": "PACKAGE_SHEETS",
+      "status": 400,
+      "message": "角色卡声明无效。网页安装只支持无需执行代码的声明式卡面。"
+    },
+    {
+      "code": "PACKAGE_SIZE",
+      "status": 413,
+      "message": "模块包最大 8 MiB，解压后最大 24 MiB，清单最大 256 KiB，最多 256 项。"
     },
     {
       "code": "PARTICIPANT_MISSING",
@@ -1112,6 +1217,26 @@
       "message": "这张卡已被修改，请刷新后再试。"
     },
     {
+      "code": "SMTP_FAILED",
+      "status": 503,
+      "message": "邮件发送失败。请核对 SMTP 地址、加密方式、授权码及收件地址。账号密码未修改。"
+    },
+    {
+      "code": "SMTP_KEY_UNAVAILABLE",
+      "status": 503,
+      "message": "无法使用本机的邮件加密密钥，请检查服务账号的存储权限。"
+    },
+    {
+      "code": "SMTP_PASSWORD_REQUIRED",
+      "status": 400,
+      "message": "首次配置或变更 SMTP 连接时请填写邮箱授权码。"
+    },
+    {
+      "code": "SMTP_UNCONFIGURED",
+      "status": 409,
+      "message": "请先保存发信邮箱。"
+    },
+    {
       "code": "TABLE_BOARD_UNSUPPORTED",
       "status": 404,
       "message": "这张桌所属的规则模块未启用线索板。"
@@ -1164,7 +1289,7 @@
     {
       "code": "TABLE_LAUNCH_FORBIDDEN",
       "status": 403,
-      "message": "发起新桌需要平台 GM 权限、平台 GM 授予的发起授权，或部署开启了多 GM 模式。"
+      "message": "此模块当前不允许你发起新桌，请联系平台 GM 核对开桌权限。"
     },
     {
       "code": "TABLE_MODULE",
@@ -1235,6 +1360,16 @@
       "code": "TABLE_UNAVAILABLE",
       "status": 503,
       "message": "这张桌所属的规则模块暂不可用。"
+    },
+    {
+      "code": "TEMPORARY_EXPIRED",
+      "status": 409,
+      "message": "临时密码已失效，请使用新密码登录。"
+    },
+    {
+      "code": "TEMPORARY_PASSWORD",
+      "status": 409,
+      "message": "请设置新的个人密码后继续登录。"
     },
     {
       "code": "THEME_FILE_NOT_FOUND",

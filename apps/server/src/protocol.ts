@@ -8,6 +8,9 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
   "public-client-parity",
   "auth.browser-session-v1",
   "auth.profile-v1",
+  "admin.settings-v1",
+  "admin.sdk-packages-v1",
+  "auth.temporary-password-v1",
   ...(offlineModules(modules).length ? ["offline.snapshot-v1"] : []),
   "notifications.feed-v1",
   "dice.v1",
@@ -30,7 +33,7 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
 /** `GET /protocol` for a server running `modules`. */
 export const protocolFor = (modules: readonly AnyModule[]) => ({
   apiVersion: "v1",
-  contractVersion: "1.19.0",
+  contractVersion: "1.20.0",
   minimumClientContract: "1.0.0",
   capabilities: [...platformCapabilities(modules), ...modules.flatMap((m) => m.capabilities)],
   socketIo: { path: "/socket.io", protocolVersion: 5, engineIoVersion: 4 },

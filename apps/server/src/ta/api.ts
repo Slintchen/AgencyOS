@@ -560,7 +560,7 @@ export async function registerTriangle(ctx: TaContext) {
       data: await Promise.all(rows.map((row) => missionView(row, req.user, access.get(row._id)))),
     };
   });
-  // Platform GMs start missions; anyone else needs an unused "start one" grant, which this uses.
+  // Use the shared launch policy and consume a grant only in the default restricted mode.
   app.post("/api/v1/ta/missions", async (req, reply) => {
     const body = triangleRequestSchemas["POST /missions"].parse(req.body);
     const id = randomUUID();
@@ -587,7 +587,7 @@ export async function registerTriangle(ctx: TaContext) {
       async () => (await missions.countDocuments({ _id: id }, { limit: 1 })) > 0,
     );
     if (!started)
-      throw new ApiError(403, "GM_REQUIRED", "发布任务需要总经理权限，或平台 GM 授予的发起授权。");
+      throw new ApiError(403, "GM_REQUIRED", "当前账号不能发布任务，请联系平台 GM 核对开桌权限。");
     await syncTable(mission);
     await emitMission(mission);
     return reply.code(201).send({ data: await missionView(mission, req.user) });

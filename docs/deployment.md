@@ -281,3 +281,11 @@ sudo systemctl restart agencyos-web
 Players should refresh open pages after an update. To roll back, check out the previous commit, run `npm ci` and `npm run build` again, and restart both services. If the release changed data, also restore the backup: load the configuration as in the backup command, then run `mongorestore --uri "$MONGODB_URI" --gzip --archive=<file> --drop`. Keep the configuration file, the database backups and the music key in restricted storage, apart from the code.
 
 Read the logs with `sudo journalctl -u agencyos-api -n 100 --no-pager`. Run `npm test` on a development machine before you release: the tests need MongoDB and create temporary databases, so never point them at the live database. NPC image OCR depends on Windows; on Linux it reports that it is unavailable, and NPC text import still works.
+
+## Platform GM settings
+
+After creating the first GM, use the module hall sidebar. Save a public SMTP endpoint, send a test to your own account and verify delivery before enabling automatic mail. Use TLS (usually 465) or mandatory STARTTLS (usually 587). SMTP rejection leaves the original password unchanged; acceptance does not guarantee inbox delivery. If mail is missing or expires, reset again or disable automatic mail and privately deliver a new temporary password.
+
+SMTP credentials are encrypted at rest. On first save the service account creates `.agencyos/smtp.key` in its home. Set `AGENCY_SMTP_KEY_FILE` to use another protected persistent path with an existing writable parent. Back it up separately from MongoDB; never publish it in Web files or version control. Instances must share the same key. Hosting overrides and declarative packages are part of MongoDB backups. See [module installation](module-sdk.md#14-where-to-put-modules-on-a-server).
+
+MongoDB stores SDK ZIPs and declarative manifests. Allow the service user to create and write private `var/sdk-modules` under the platform root. Never serve it on the Web. Restoring a backup can restore executable code: verify its origin first. After confirming an SDK package, the current standalone API reloads; restart other instances separately.

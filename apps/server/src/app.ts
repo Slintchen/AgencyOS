@@ -1,3 +1,7 @@
+import { hostingPolicies, registerAdmin } from "./platform/admin.js";
+import { sdkRuntime } from "./platform/sdk-packages.js";
+import { packageModule, packagesOf } from "./platform/module-packages.js";
+import type { MailDelivery } from "./platform/sender.js";
 import { protocolFor } from "./protocol.js";
 import { registerOffline } from "./offline.js";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
@@ -105,6 +109,10 @@ export interface AppOptions extends ModuleOptions {
   webOrigin?: string;
   logger?: boolean;
   sessionDays?: number;
+  /** Test delivery transport. Production always uses TLS SMTP. */
+  mailDelivery?: MailDelivery;
+  /** The standalone server schedules an orderly rebuild after acknowledging an SDK install. */
+  reloadApi?: () => void;
   /**
    * Open hosting (multi-GM mode): every signed-in user may start tables in modules that support
    * it and hosts only their own. Defaults to OPEN_HOSTING=true in the environment; off otherwise.
@@ -148,6 +156,7 @@ type Opened = {
   io?: Server;
   dice?: { stop(): void };
   generic?: { stop(): Promise<void> };
+  sdk?: ReturnType<typeof sdkRuntime>;
 };
 
 export async function buildApp(options: AppOptions = {}) {
@@ -165,6 +174,7 @@ export async function buildApp(options: AppOptions = {}) {
       () => opened.generic?.stop(),
       () => opened.io?.close(),
       () => opened.client?.close(),
+      () => opened.sdk?.close(),
     ];
     for (const step of steps)
       try {
@@ -177,8 +187,36 @@ export async function buildApp(options: AppOptions = {}) {
 }
 
 async function assembleApp(options: AppOptions, opened: Opened) {
+  const client = new MongoClient(
+    options.mongoUri ?? process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/triangle_agency",
+    { serverSelectionTimeoutMS: 5000 },
+  );
+  opened.client = client;
+  await client.connect();
+  const db = client.db(options.dbName);
+
   const built = options.modules ?? bundledModules;
   let installed = await loadInstalledModules(options.installed ?? installedFromEnvironment());
+  const packages = packagesOf(db);
+  const sdk = (opened.sdk = sdkRuntime(db));
+  for await (const doc of packages.find().sort({ createdAt: 1, _id: 1 })) {
+    if (doc.sdkPackage) {
+      const before = createModuleRegistry(built, { bundled: bundledModules, installed });
+      installed.push(await sdk.load(doc, installed.length, before));
+      continue;
+    }
+    try {
+      const manifest = packageModule(doc.json);
+      if (manifest.id !== doc._id) throw new Error("Module id mismatch");
+      installed.push({ index: installed.length, manifest });
+    } catch {
+      installed.push({
+        index: installed.length,
+        manifest: { id: doc._id },
+        refusal: { code: "MODULE_INVALID", message: "模块包清单无效。" },
+      });
+    }
+  }
   let registry = createModuleRegistry(built, { bundled: bundledModules, installed });
   // Names the bundled modules older than the SDK keep, refused to every other module also when
   // the module keeping them does not run.
@@ -199,6 +237,11 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     for (const entry of installed) {
       const module = registry.modules.find((m) => m === entry.manifest);
       if (!module || !registry.installed(module)) continue;
+      // Data-only modules add no routes, schema, events or offline views.
+      if (!module.contract && !module.offline) {
+        accepted.push(module);
+        continue;
+      }
       try {
         await contractFor(published, [...accepted, module]);
         accepted.push(module);
@@ -286,14 +329,6 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       throw new Error(`The Socket.IO event ${event} is not in the served contract`);
     checkEvent?.(event, payload);
   };
-  const client = new MongoClient(
-    options.mongoUri ?? process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/triangle_agency",
-    { serverSelectionTimeoutMS: 5000 },
-  );
-  opened.client = client;
-  await client.connect();
-  const db = client.db(options.dbName);
-
   const users = db.collection<UserDoc>("users");
   const sessions = db.collection<SessionDoc>("sessions");
 
@@ -549,13 +584,36 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     { config: { rateLimit: { max: 15, timeWindow: "1 minute" } } },
     async (req, reply) => {
       const body = loginSchema.parse(req.body);
-      const user = await users.findOne({ email: body.email });
+      let user = await users.findOne({ email: body.email });
       const valid = await verifyPassword(
         body.password,
         user?.passwordHash ?? "scrypt:00000000000000000000000000000000:" + "0".repeat(128),
       );
       if (!user || !valid || (body.role && body.role !== user.role))
         throw new ApiError(401, "INVALID_CREDENTIALS", "邮箱、密码或登录入口不匹配。");
+      if (user.temporaryPasswordUntil) {
+        if (user.temporaryPasswordUntil <= new Date())
+          throw new ApiError(409, "TEMPORARY_EXPIRED", "临时密码已过期，请联系平台 GM 重新设置。");
+        if (!body.newPassword)
+          throw new ApiError(409, "TEMPORARY_PASSWORD", "请设置新的个人密码后继续登录。");
+        if (body.newPassword === body.password)
+          throw new ApiError(400, "PASSWORD_UNCHANGED", "请输入与当前密码不同的新密码。");
+        const hash = await hashPassword(body.newPassword);
+        user = await users.findOneAndUpdate(
+          {
+            _id: user._id,
+            passwordHash: user.passwordHash,
+            temporaryPasswordUntil: { $gt: new Date() },
+          },
+          {
+            $set: { passwordHash: hash, passwordChange: { revision: randomUUID(), sessionId: "" } },
+            $unset: { temporaryPasswordUntil: "" },
+          },
+          { returnDocument: "after" },
+        );
+        if (!user)
+          throw new ApiError(409, "TEMPORARY_EXPIRED", "临时密码已失效，请使用新密码登录。");
+      } else if (body.newPassword) throw new ApiError(400, "NOT_TEMPORARY", "请使用普通登录方式。");
       await signedIn(user);
       const session = await sessionFor(user, body.keepSignedIn);
       reply.header("Cache-Control", "no-store");
@@ -630,11 +688,21 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const keepRulebooksAfterEnd =
     options.keepRulebooksAfterEnd ??
     ["1", "true"].includes((process.env.AGENCY_KEEP_RULEBOOKS_AFTER_END ?? "").toLowerCase());
-  const grants = await createGrantService(db, tables, { openHosting });
+  const policies = hostingPolicies(db);
+  const grants = await createGrantService(db, tables, {
+    openHosting,
+    policy: policies.get,
+    policies: policies.all,
+  });
   registerGrantRoutes(app, grants);
   // The modules this server was asked to run: running, failed to start, or refused (installed).
   app.get("/api/v1/modules", async () => ({
-    data: moduleList(registry, { ready: started.ready, openHosting, keepRulebooksAfterEnd }),
+    data: moduleList(registry, {
+      ready: started.ready,
+      openHosting,
+      policies: await policies.all(),
+      keepRulebooksAfterEnd,
+    }),
   }));
   // The account, its host grants in effect, and the modules where it may start a table now.
   app.get("/api/v1/auth/me", async (req, reply) => {
@@ -1034,6 +1102,60 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       void entry.provider
         .started()
         .catch((err) => app.log.error({ err }, `Could not start the sheets of ${module.id}`));
+  // Only data-only modules are safe to attach to the current route set. Complete
+  // SDK packages must go through normal startup and contract composition.
+  await sdk.finish(registry, ready);
+  let installing = false;
+  registerAdmin(app, db, {
+    registry: () => registry,
+    ready,
+    hasTables: (id) => !!tables.module(id),
+    policies,
+    openHosting,
+    deliver: options.mailDelivery,
+    reloadApi: options.reloadApi,
+    disconnect(id, revision) {
+      for (const socket of io.sockets.sockets.values())
+        if (socket.data.user.id === id && socket.data.passwordRevision !== revision)
+          socket.disconnect(true);
+    },
+    async install(json, installedBy) {
+      if (installing) throw new ApiError(409, "PACKAGE_BUSY", "正在安装其他模块，请稍后重试。");
+      installing = true;
+      try {
+        const module = packageModule(json);
+        const next = [...installed, { index: installed.length, manifest: module }];
+        const checked = createModuleRegistry(built, { bundled: bundledModules, installed: next });
+        const refusal = checked.refused.find((r) => r.manifest === module);
+        if (refusal) throw new ApiError(409, refusal.code, refusal.message);
+        if (registry.refused.some((r) => (r.manifest as AnyModule | undefined)?.id === module.id))
+          throw new ApiError(409, "PACKAGE_RESERVED", "该 ID 已被安装配置占用。");
+        // Prepare the data-only store before advertising a usable module. No script is run.
+        if (module.sheets) {
+          sheetsContextFor(module, moduleStorage(db, module, legacy));
+          try {
+            await sheetEntries.get(module)!.store.prepare();
+          } catch {
+            sheetEntries.delete(module);
+            throw new ApiError(503, "PACKAGE_PREPARE", "角色卡存储准备失败，模块未启用。");
+          }
+        }
+        try {
+          await packages.insertOne({ _id: module.id, json, installedBy, createdAt: new Date() });
+        } catch (error) {
+          sheetEntries.delete(module);
+          throw error;
+        }
+        generic.register(module);
+        started.activatePackage(module.id);
+        installed = next;
+        registry = checked;
+        return module;
+      } finally {
+        installing = false;
+      }
+    },
+  });
   registerUnavailableRoutes(app, openapi, registry, started.ready);
   registerOffline(app, {
     registry,
@@ -1126,6 +1248,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     await generic.stop();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     await client.close();
+    await sdk.close();
   });
   return { app, client, db, io, dice, tables, grants };
 }
