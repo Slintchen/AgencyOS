@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台版本**：`v1.0.0-rc.4` · **公开 API 契约**：`1.21.0` · **模块 SDK**：`0.3.2` · **主题格式**：`1`
+**平台版本**：`v1.0.1-rc.1` · **公开 API 契约**：`1.21.0` · **模块 SDK**：`0.3.2` · **主题格式**：`1`
 
 本索引汇总面向开发者、部署者、模块与主题作者及客户端开发者的仓库文档，不收录本地工作笔记或私有部署记录。
 
@@ -66,6 +66,7 @@
 ## 5. 发布记录、历史验收与设计备忘
 
 - **发布记录**：
+  - [2026-12-14 · `v1.0.1-rc.1`（沙盘与调查沙盘）](releases/2026-12-14-tactical-maps.zh-CN.md)（[EN](releases/2026-12-14-tactical-maps.md)）
   - [2026-12-05 · `v1.0.0-rc.4`（通用团工作台）](releases/2026-12-05-generic-troupe-hub.zh-CN.md)（[EN](releases/2026-12-05-generic-troupe-hub.md)）
   - [2026-11-26 · `v1.0.0-rc.3`（CoC 羊皮纸主题）](releases/2026-11-26-coc-parchment.zh-CN.md)（[EN](releases/2026-11-26-coc-parchment.md)）
   - [2026-11-24 · Web 界面重制与弹窗草稿](releases/2026-11-24-agency-web.zh-CN.md)（[EN](releases/2026-11-24-agency-web.md)）
