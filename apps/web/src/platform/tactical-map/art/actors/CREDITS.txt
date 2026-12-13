@@ -1,0 +1,13 @@
+OpenGameArt LPC character subset. AgencyOS cropped walk and final hurt poses
+and rearranged them. Sources and derivatives: CC BY-SA 3.0
+https://creativecommons.org/licenses/by-sa/3.0/
+https://github.com/OpenGameArt/LiberatedPixelCup/tree/f61104a1ecc54e7bce54b82ada7d7ba4c41bc524/sprite
+Skeleton: character/Body/Base/Skeleton/_master.png
+Johannes Sjölund (wulax), rhimlock, Stephen Challener (Redshrike), makrohn, LPC contributors.
+https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+https://opengameart.org/content/lpc-skeleton
+Dark Elf: derivative/dark_elves/DA_male1.png, recolors by Nila122.
+Stephen Challener (Redshrike): walking, hurt, slash and spellcast animations.
+Johannes Sjölund (wulax): shooting and thrusting. Ears drawn by Makrohn,
+with clean-up by David Conway Jr. (Jaidyn Reiman).
+https://opengameart.org/node/20477

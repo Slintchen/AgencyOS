@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowUpRight, BookOpen, Code2, Palette, Type } from "lucide-
 import { Link } from "react-router-dom";
 import { LegalNotice } from "./agency/LegalNotice";
 import { FullLogo, Logo } from "./ui";
+import { investigationRelease } from "./investigationRelease";
 import "./about.css";
 
 export function About() {
@@ -66,6 +67,9 @@ export function About() {
                 rel="noreferrer"
               >
                 CC BY-SA 4.0 许可说明 <ArrowUpRight size={17} />
+              </a>
+              <a href={investigationRelease} target="_blank" rel="noreferrer">
+                调查场景像素素材集 · GitHub Releases <ArrowUpRight size={17} />
               </a>
             </div>
           </article>

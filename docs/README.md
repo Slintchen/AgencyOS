@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform release**: `v1.0.0-rc.4` · **Public API contract**: `1.20.0` · **Module SDK**: `0.3.1` · **Theme format**: `1`
+**Platform release**: `v1.0.0-rc.4` · **Public API contract**: `1.21.0` · **Module SDK**: `0.3.2` · **Theme format**: `1`
 
 This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 
@@ -25,7 +25,8 @@ This index covers repository documentation for deployers, module and theme autho
 
 | Document | Summary | 简体中文 |
 | --- | --- | --- |
-| **[Module SDK Guide](module-sdk.md)** | `@agencyos/module-sdk` (`0.3.0`) manifest, generic tables, sheets, context services, OpenAPI contract and security boundaries | **[模块 SDK 指南](module-sdk.zh-CN.md)** |
+| **[Module SDK Guide](module-sdk.md)** | `@agencyos/module-sdk` (`0.3.2`) manifest, generic tables, sheets, context services, OpenAPI contract and security boundaries | **[模块 SDK 指南](module-sdk.zh-CN.md)** |
+| [Tactical maps](tactical-map.md) | Set up a table, bind sheets, split parties and integrate modules | [战棋地图](tactical-map.zh-CN.md) |
 | **[Platform Theme SDK Guide](themes.md)** | `theme.json` (`format: 1`) home/hall layouts, palettes, stylesheets and validation | **[平台主题 SDK 指南](themes.zh-CN.md)** |
 | [`@agencyos/module-sdk` Package README](../packages/module-sdk/README.md) | In-repo package forwarding and license boundary | [包说明](../packages/module-sdk/README.zh-CN.md) |
 | [Sample Module (`dice-chat`)](../examples/modules/dice-chat/README.md) | Complete reference module with generic tables, custom templates/backgrounds/widget styling, bookshelf and slash commands | [示例规则模块](../examples/modules/dice-chat/README.zh-CN.md) |
@@ -40,7 +41,7 @@ This index covers repository documentation for deployers, module and theme autho
 | --- | --- | --- |
 | [Third-Party Client Tutorial](client-development.md) | End-to-end guide from sign-in and capability discovery to realtime sync | [第三方客户端开发教程](client-development.zh-CN.md) |
 | [Public API Compatibility Policy](api-compatibility.md) | Versioning rules, deprecation windows and compatibility guarantees | [公开 API 版本兼容约定](api-compatibility.zh-CN.md) |
-| [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.18.0` | [API 变更日志](api-changelog.zh-CN.md) |
+| [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.21.0` | [API 变更日志](api-changelog.zh-CN.md) |
 | [Public Offline Snapshots](offline-snapshots.md) | Offline snapshot structure, permissions and expiry | [公开离线快照接口](offline-snapshots.zh-CN.md) |
 | [OpenAPI 3.1 Snapshot](../contracts/openapi-v1.json) | Bundled contract snapshot; target server OpenAPI also includes its installed-module routes | — |
 | [Runnable HTTP Example](../examples/client/README.md) | Dependency-free end-to-end HTTP integration example | [HTTP 示例](../examples/client/README.zh-CN.md) |

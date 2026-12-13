@@ -19,7 +19,7 @@ type ListListener = (event: { tableId?: string; module?: string }) => void;
 /** A table event other than chat and sheets (`table:rulebooks`, `table:board`), or a rejoin of its channel. */
 type NoticeListener = { event: string; fn: (payload: unknown) => void; onRejoin?: () => void };
 /** The table events `useTableNotice` may listen to. */
-const noticeEvents = ["table:rulebooks", "table:board"] as const;
+const noticeEvents = ["table:rulebooks", "table:board", "table:tactical"] as const;
 export type TableNoticeEvent = (typeof noticeEvents)[number];
 type SheetListener = (event: { sheetId?: string; module?: string; version?: number }) => void;
 

@@ -4,6 +4,11 @@
 import { randomInt, randomUUID } from "node:crypto";
 import {
   ApiError,
+  tacticalBinding,
+  tacticalNumber,
+  validateTacticalFormula,
+  type TacticalBinding,
+  type TacticalCard,
   arr,
   bool,
   date,
@@ -26,7 +31,11 @@ import type {
   ModuleSheets,
 } from "@agencyos/module-sdk";
 
-type DiceChat = { chat: ModuleChat; sheets: ModuleSheets };
+type DiceChat = {
+  chat: ModuleChat;
+  sheets: ModuleSheets;
+  cards: (table: GenericTable) => Promise<TacticalCard[]>;
+};
 
 export const defaultSeats = 8;
 /** The most tables the module looks up at once (`ctx.tables.involving` and `ctx.tables.find`). */
@@ -745,6 +754,7 @@ type CustomWidget = {
   color?: "red" | "blue" | "green" | "gold" | "purple";
   options?: string[];
   columns?: string[];
+  tactical?: TacticalBinding;
   expression?: string;
   noteText?: string;
 };
@@ -1179,9 +1189,29 @@ function sanitizeWidgets(raw: unknown): CustomWidget[] {
       ...(color !== undefined ? { color } : {}),
       ...(options !== undefined ? { options } : {}),
       ...(columns !== undefined ? { columns } : {}),
+      ...(r.tactical !== undefined && ["number", "dots", "resource"].includes(kind)
+        ? { tactical: tacticalBinding.parse(r.tactical) }
+        : {}),
       ...(typeof r.expression === "string" ? { expression: r.expression.trim().slice(0, 80) } : {}),
       ...(typeof r.noteText === "string" ? { noteText: r.noteText.slice(0, 1000) } : {}),
     });
+  }
+  try {
+    for (const key of ["movement", "vision"] as const) {
+      const sources = out.filter((w) => w.tactical?.[key]);
+      if (sources.length > 1) throw Error("同一种战棋公式只能配置一次");
+      const expr = sources[0]?.tactical?.[key];
+      if (expr)
+        validateTacticalFormula(expr, (field) => {
+          const ref = out.find((w) => w.key === field);
+          if (!ref || !["number", "resource", "dots"].includes(ref.kind) || ref.see !== "all")
+            throw Error("移动和视野公式仅能引用公开数值字段");
+        });
+    }
+    if (out.some((w) => w.tactical?.downAt !== undefined && w.see !== "all"))
+      throw Error("倒地条件需要公开字段");
+  } catch (e) {
+    throw new ApiError(400, "INVALID_TEMPLATE", (e as Error).message);
   }
   return out;
 }
@@ -1250,6 +1280,7 @@ function widgetView(w: CustomWidget): CustomWidget {
     ...(w.color !== undefined ? { color: w.color } : {}),
     ...(Array.isArray(w.options) ? { options: w.options.map((o) => String(o)) } : {}),
     ...(Array.isArray(w.columns) ? { columns: w.columns.map((c) => String(c)) } : {}),
+    ...(w.tactical ? { tactical: w.tactical } : {}),
     ...(w.expression !== undefined ? { expression: w.expression } : {}),
     ...(w.noteText !== undefined ? { noteText: w.noteText } : {}),
   };
@@ -1388,14 +1419,24 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
   return defineModule<DiceChat>({
     id: "dice-chat",
     name: "通用团",
-    version: "0.5.0",
-    sdk: "0.3.0",
+    version: "0.6.0",
+    sdk: "0.3.2",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
     tables: {
       openHosting: true,
       peerHosting,
+      features: { tacticalMap: true },
+      tactical: {
+        turns: ["shared", "ordered"],
+        downVision: "host",
+        downMove: "host",
+        annotations: 3,
+        volume: 0.35,
+      },
+      tacticalCards: (instance, _table, generic) =>
+        generic ? instance.cards(generic) : Promise.resolve([]),
       generic: {
         kind: "session",
         async join(_module: DiceChat, table: GenericTable) {
@@ -1457,6 +1498,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         color: nullable(en("red", "blue", "green", "gold", "purple")),
         options: nullable(arr(str)),
         columns: nullable(arr(str)),
+        tactical: obj({ movement: str, vision: str, downAt: num, bar: bool }),
         expression: nullable(str),
         noteText: nullable(str),
       };
@@ -2728,6 +2770,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             },
             { upsert: true, returnDocument: "after" },
           );
+          ctx.tactical?.invalidate(tableId);
           return {
             data: {
               tableId,
@@ -2916,6 +2959,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           if (!updatedDoc) {
             throw new ApiError(500, "SAVE_FAILED", "保存角色卡失败。");
           }
+          ctx.tactical?.invalidate(tableId);
           return { data: projectCustomSheet(updatedDoc, tpl, req.user.id, acc) };
         }),
       );
@@ -3445,6 +3489,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             if (!committed) {
               throw new ApiError(409, "CONCURRENT_MODIFICATION", "角色卡并发更新冲突，请重试。");
             }
+            ctx.tactical?.invalidate(tableId);
             if (committedHasPendingDice) {
               await dice.settleCommitted(customSheetsCol, sheetId);
             }
@@ -3626,6 +3671,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
                       "角色卡理智并发更新冲突，请重试。",
                     );
                   }
+                  ctx.tactical?.invalidate(tableId);
                   sheetUpdated = true;
                 }
               }
@@ -3834,7 +3880,100 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         }),
       );
 
-      return { chat: ctx.chat, sheets: ctx.sheets };
+      return {
+        chat: ctx.chat,
+        sheets: ctx.sheets,
+        async cards(table) {
+          const [tpl, docs] = await Promise.all([
+            tableTemplatesCol.findOne({ _id: table.id }),
+            customSheetsCol
+              .find({ tableId: table.id, ownerId: { $in: table.participantIds } })
+              .toArray(),
+          ]);
+          const cards: TacticalCard[] = [];
+          if (tpl)
+            for (const doc of docs) {
+              const values = new Map<string, { current: number; max: number }>();
+              const card: TacticalCard = {
+                id: `player:${doc.ownerId}`,
+                owner: doc.ownerId,
+                name: doc.characterName,
+                bars: [],
+              };
+              for (const w of tpl.widgets) {
+                if (w.kind === "list" && w.see !== "hosts") {
+                  const list = projectWidgetValue(w, doc.values[w.key] ?? w.defaultValue);
+                  if (Array.isArray(list))
+                    for (const row of list) {
+                      const title = String(row[w.columns?.[0] ?? "名称"] ?? "").trim();
+                      if (title && title.length <= 40) (card.equipment ??= []).push(title);
+                    }
+                }
+                if (!["number", "resource", "dots"].includes(w.kind)) continue;
+                const raw = projectWidgetValue(w, doc.values[w.key] ?? w.defaultValue);
+                const v =
+                  typeof raw === "object" && raw !== null
+                    ? (raw as { current: number; max: number })
+                    : { current: Number(raw ?? 0), max: w.max ?? 0 };
+                if (!Number.isFinite(v.current) || !Number.isFinite(v.max)) continue;
+                if (w.see === "all") values.set(w.key, v);
+                if (w.tactical?.bar)
+                  card.bars!.push({
+                    name: w.label || w.key,
+                    field: w.key,
+                    resource: w.kind === "resource",
+                    current: v.current,
+                    max: v.max,
+                    see: w.see ?? "all",
+                    color: w.color ?? "red",
+                  });
+                if (
+                  w.tactical?.downAt !== undefined &&
+                  w.see === "all" &&
+                  v.current <= w.tactical.downAt
+                )
+                  card.down = true;
+              }
+              for (const key of ["movement", "vision"] as const) {
+                const expr = tpl.widgets.find((w) => w.tactical?.[key])?.tactical?.[key];
+                if (expr)
+                  try {
+                    card[key] = Math.max(
+                      0,
+                      Math.floor(tacticalNumber(expr, (k, part) => values.get(k)?.[part] ?? NaN)),
+                    );
+                  } catch {
+                    card[key] = 0;
+                  }
+              }
+              cards.push(card);
+            }
+          for (const player of table.participantIds)
+            if (!cards.some((c) => c.owner === player))
+              cards.push({
+                id: `player:${player}`,
+                owner: player,
+                name: (await ctx.accounts.get(player))?.displayName ?? "玩家",
+              });
+          for (const seat of [...table.seats, ...table.npcs]) {
+            const sheet = await ctx.sheets.get(seat.sheetId);
+            if (!sheet) continue;
+            const npc = table.npcs.includes(seat);
+            if (!npc && docs.some((d) => d.ownerId === seat.userId)) continue;
+            if (!npc) {
+              const previous = cards.findIndex((c) => c.owner === seat.userId);
+              if (previous < 0) continue;
+              cards.splice(previous, 1);
+            }
+            cards.push({
+              id: npc ? `npc:${sheet.id}` : `player:${seat.userId}`,
+              name: sheet.name,
+              owner: npc ? undefined : seat.userId,
+            });
+          }
+          return cards;
+        },
+      };
     },
   });
 }

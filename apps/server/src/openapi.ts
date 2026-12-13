@@ -828,7 +828,7 @@ const entries: RouteContract[] = [
     summary:
       "本服务器的规则模块：运行中、启动失败或被拒绝加载（附原因），以及能力、桌流程、自由掷骰、多 GM 模式和客户端入口",
     description:
-      "需要登录。按注册表顺序列出内置模块、部署配置和管理界面安装的模块，再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；tacticalMap 和 music 为保留项。只用运行中的模块。tables.openHosting.policy 是系统设置指定的开桌策略（peers 或 gm，省略表示沿用默认）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
+      "需要登录。按注册表顺序列出内置模块、部署配置和管理界面安装的模块，再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；战棋（tacticalMap）独立启用，music 为保留项。只用运行中的模块。tables.openHosting.policy 是系统设置指定的开桌策略（peers 或 gm，省略表示沿用默认）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
     response: ref("ModuleList"),
   },
   {
@@ -1038,6 +1038,22 @@ const entries: RouteContract[] = [
         "Cache-Control": { schema: { type: "string" } },
       },
     },
+  },
+  {
+    path: "/tables/{id}/tactical",
+    method: "get",
+    summary: "按本桌身份、所在场景和视野读取战棋",
+    description:
+      "需要 tables.tactical-v1 和模块 tables.features.tacticalMap。主持读取全部场景，玩家只读取其所控制棋子所在场景。招募期间不向玩家发送地图。table:tactical 通知及重连后重新读取。",
+    response: ref("TacticalView"),
+  },
+  {
+    path: "/tables/{id}/tactical",
+    method: "post",
+    summary: "提交一次战棋操作",
+    description:
+      "提交 version 和 action，返回操作后的个人视图。过期版本返回 409 TACTICAL_VERSION，重新读取后再操作。结束后只读。",
+    response: ref("TacticalView"),
   },
   {
     path: "/tables/{id}/board",

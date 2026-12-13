@@ -1,7 +1,10 @@
-import { lazy, Suspense, useState } from "react";
-import { Pin } from "lucide-react";
+import { lazy, Suspense, useState, useEffect } from "react";
+import { Pin, Layers, Map as MapIcon } from "lucide-react";
+import { tacticalPresentation } from "../tactical-map/presentation";
 import "./drawer.css";
 
+import type { TacticalTable, MapRequest } from "../tactical-map/presentation";
+const TacticalRoom = lazy(() => import("../tactical-map/TacticalRoom"));
 const ClueBoard = lazy(() => import("./ClueBoard"));
 
 /**
@@ -9,6 +12,10 @@ const ClueBoard = lazy(() => import("./ClueBoard"));
  * (a lazy chunk) loads on first opening and stays mounted after, so closing keeps the view.
  */
 export default function BoardDrawer({
+  board = true,
+  tactics = false,
+  request,
+  table,
   tableId,
   me,
   host,
@@ -16,6 +23,10 @@ export default function BoardDrawer({
   ended,
   names,
 }: {
+  board?: boolean;
+  tactics?: boolean;
+  table?: TacticalTable;
+  request?: MapRequest;
   tableId: string;
   me: string;
   host: boolean;
@@ -23,41 +34,97 @@ export default function BoardDrawer({
   ended: boolean;
   names: ReadonlyMap<string, string>;
 }) {
+  const { name, pixel } = tacticalPresentation(table?.module);
+  const MapSymbol = pixel || table?.module === "coc7" ? MapIcon : Layers;
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [map, mode] = useState<"closed" | "drawer" | "float" | "window">("closed");
+  const [loaded, load] = useState(false);
+  useEffect(() => {
+    if (request && tactics) {
+      setOpen(false);
+      load(true);
+      mode("drawer");
+    }
+  }, [request, tactics]);
   const show = () => {
+    if (map === "drawer") mode("closed");
     setOpen(true);
     setOpened(true);
   };
   return (
     <>
-      {!open && (
+      {tactics && !open && map === "closed" && (
+        <button
+          className="cb-drawer-tab cb-map-tab"
+          onClick={() => {
+            setOpen(false);
+            load(true);
+            mode("drawer");
+          }}
+          title={`拉出${name}`}
+        >
+          <MapSymbol size={15} />
+          <span>{name}</span>
+        </button>
+      )}
+      {tactics && table && loaded && (
+        <Suspense fallback={<div className="cb-drawer-loading">正在载入{name}…</div>}>
+          <TacticalRoom
+            table={table}
+            me={me}
+            mode={map}
+            request={request}
+            change={(m) => {
+              if (m === "drawer") setOpen(false);
+              mode(m);
+            }}
+            board={board ? show : undefined}
+          />
+        </Suspense>
+      )}
+      {board && !open && map !== "drawer" && (
         <button type="button" className="cb-drawer-tab" onClick={show} title="拉出线索板">
           <Pin size={15} />
           <span>线索板</span>
         </button>
       )}
-      <aside
-        className={`cb-drawer ${open ? "is-open" : ""}`}
-        aria-label="线索板"
-        aria-hidden={!open}
-        inert={!open}
-      >
-        {opened && (
-          <Suspense fallback={<div className="cb-drawer-loading">正在载入线索板…</div>}>
-            <ClueBoard
-              tableId={tableId}
-              me={me}
-              host={host}
-              member={member}
-              ended={ended}
-              names={names}
-              active={open}
-              onClose={() => setOpen(false)}
-            />
-          </Suspense>
-        )}
-      </aside>
+      {board && (
+        <aside
+          className={`cb-drawer ${open ? "is-open" : ""}`}
+          aria-label="线索板"
+          aria-hidden={!open}
+          inert={!open}
+        >
+          {opened && (
+            <Suspense fallback={<div className="cb-drawer-loading">正在载入线索板…</div>}>
+              <ClueBoard
+                tableId={tableId}
+                me={me}
+                host={host}
+                member={member}
+                ended={ended}
+                names={names}
+                active={open}
+                onClose={() => setOpen(false)}
+              />
+            </Suspense>
+          )}
+          {tactics && map === "closed" && (
+            <button
+              className="cb-drawer-tab cb-map-tab"
+              onClick={() => {
+                setOpen(false);
+                load(true);
+                mode("drawer");
+              }}
+            >
+              <MapSymbol size={15} />
+              <span>{name}</span>
+            </button>
+          )}
+        </aside>
+      )}
     </>
   );
 }

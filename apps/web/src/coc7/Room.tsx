@@ -1,4 +1,4 @@
-import { TableTools } from "../platform/TableTools";
+import { InvestigationTools } from "./InvestigationTools";
 import { usePlatform } from "../platform/PlatformProvider";
 import { tableFeatures } from "../platform/tableFeatures";
 import { CombatPanel } from "./CombatPanel";
@@ -262,20 +262,10 @@ export function CocRoom() {
   return (
     <div className="abyss-field">
       {user && id && s.id === id && !loadError && (
-        <TableTools
-          key={`${id}:${user.id}`}
-          moduleId="coc7"
-          tableId={id}
+        <InvestigationTools
+          key={`${id}:${user.id}:${own}:${participant}`}
+          scenario={s}
           me={user.id}
-          host={own}
-          member={participant}
-          ended={s.status === "completed"}
-          names={
-            new Map([
-              [s.keeperId, s.keeperName],
-              ...s.participants.map((p) => [p.userId, p.displayName] as const),
-            ])
-          }
         />
       )}
       <header className="abyss-field-header">

@@ -4,6 +4,7 @@ import { BookOpen, X } from "lucide-react";
 import { usePlatform } from "./PlatformProvider";
 import { usePlatformTheme } from "./theme";
 import { tableFeatures } from "./tableFeatures";
+import type { TacticalTable, MapRequest } from "./tactical-map/presentation";
 import BoardDrawer from "./board/BoardDrawer";
 import "./platform.css";
 import "./table-tools.css";
@@ -19,7 +20,11 @@ export function TableTools({
   ended,
   me,
   names,
+  table,
+  request,
 }: {
+  table?: TacticalTable;
+  request?: MapRequest;
   moduleId: string;
   tableId: string;
   host: boolean;
@@ -34,10 +39,21 @@ export function TableTools({
   const features = tableFeatures(module);
   const books = useRef<HTMLDialogElement>(null);
   const [reading, setReading] = useState(false);
-  if (!features.board && !features.rulebooks) return null;
+  const tactics = !!table && !!features.tacticalMap && (host || member);
+  const board = features.board && table?.status !== "recruiting";
+  if (!board && !features.rulebooks && !tactics) return null;
   return createPortal(
-    <div className="platform-app table-tools" data-platform-theme={theme}>
-      {features.board && <BoardDrawer {...{ tableId, host, member, ended, me, names }} />}
+    <div
+      className="platform-app table-tools"
+      data-tools-module={moduleId}
+      data-platform-theme={theme}
+    >
+      {(board || tactics) && (
+        <BoardDrawer
+          key={`${tableId}:${me}:${host}:${member}`}
+          {...{ tableId, host, member, ended, me, names, table, board, tactics, request }}
+        />
+      )}
       {features.rulebooks && (
         <>
           <button

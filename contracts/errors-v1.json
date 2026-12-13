@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.20.0",
+  "contractVersion": "1.21.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1360,6 +1360,31 @@
       "code": "TABLE_UNAVAILABLE",
       "status": 503,
       "message": "这张桌所属的规则模块暂不可用。"
+    },
+    {
+      "code": "TACTICAL_DISABLED",
+      "status": 404,
+      "message": "该模块没有启用战棋。"
+    },
+    {
+      "code": "TACTICAL_FORBIDDEN",
+      "status": 403,
+      "message": "当前没有这项战棋操作权限。"
+    },
+    {
+      "code": "TACTICAL_FULL",
+      "status": 413,
+      "message": "战棋素材过大，请精简地图或棋子。"
+    },
+    {
+      "code": "TACTICAL_RULE",
+      "status": 409,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "TACTICAL_VERSION",
+      "status": 409,
+      "message": "战棋已更新，已重新读取，请重试。"
     },
     {
       "code": "TEMPORARY_EXPIRED",

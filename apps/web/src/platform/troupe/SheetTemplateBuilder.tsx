@@ -1766,6 +1766,89 @@ export function SheetTemplateBuilder({
                         </div>
                       )}
 
+                    {["number", "resource", "dots"].includes(selected.kind) && (
+                      <details className="p-field" key={selected.id + "tactical"}>
+                        <summary style={{ cursor: "pointer" }}>
+                          沙盘绑定 · 移动、视野、数值条
+                        </summary>
+                        <small>
+                          用 [字段键] 引用公开数值，可用 floor、ceil、round、min、max 和
+                          clamp。每种公式全卡限一条。
+                        </small>
+                        {selected.see !== "hosts" && selected.see !== "owner" && (
+                          <>
+                            {(["movement", "vision"] as const).map((key) => (
+                              <label key={key}>
+                                {key === "movement" ? "每回合移动格数" : "视野半径"}
+                                <input
+                                  className="p-input"
+                                  value={selected.tactical?.[key] ?? ""}
+                                  placeholder={`floor([${selected.key}] / 10) + 2`}
+                                  maxLength={160}
+                                  onChange={(e) =>
+                                    updateWidget(selected.id, {
+                                      tactical: {
+                                        ...selected.tactical,
+                                        [key]: e.target.value || undefined,
+                                      },
+                                    })
+                                  }
+                                />
+                                <button
+                                  className="p-btn small"
+                                  type="button"
+                                  onClick={() =>
+                                    updateWidget(selected.id, {
+                                      tactical: {
+                                        ...selected.tactical,
+                                        [key]: `[${selected.key}]`,
+                                      },
+                                    })
+                                  }
+                                >
+                                  直接用此数值
+                                </button>
+                              </label>
+                            ))}
+                            <label>
+                              倒地阈值（小于等于，留空不触发）
+                              <input
+                                className="p-input"
+                                type="number"
+                                value={selected.tactical?.downAt ?? ""}
+                                onChange={(e) =>
+                                  updateWidget(selected.id, {
+                                    tactical: {
+                                      ...selected.tactical,
+                                      downAt: e.target.value === "" ? undefined : +e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </label>
+                          </>
+                        )}
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={!!selected.tactical?.bar}
+                            onChange={(e) =>
+                              updateWidget(selected.id, {
+                                tactical: { ...selected.tactical, bar: e.target.checked },
+                              })
+                            }
+                          />{" "}
+                          在棋子上显示数值条 · 沿用字段可见权限
+                        </label>
+                        <button
+                          className="p-btn small"
+                          type="button"
+                          onClick={() => updateWidget(selected.id, { tactical: undefined })}
+                        >
+                          清除此字段绑定
+                        </button>
+                      </details>
+                    )}
                     {selected.kind === "number" && (
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                         <div className="p-field">

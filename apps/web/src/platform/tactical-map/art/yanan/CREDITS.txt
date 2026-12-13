@@ -1,0 +1,17 @@
+AgencyOS · 调查场景像素素材集
+
+美术与版权归亚楠观光团团长所有。
+作者主页 https://space.bilibili.com/14678542
+本组四张 PNG 使用知识共享 署名—相同方式共享 4.0 国际许可（CC BY-SA 4.0）。
+许可说明 https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans
+许可全文 https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+使用时请署名「亚楠观光团团长」，保留许可链接并说明是否作过修改。公开分享改编作品时请采用相同许可。其他素材包和平台程序沿用各自的许可。
+
+clinic-lab.png             医疗与实验室
+investigation-street.png   调查与街景
+period-interiors.png       复古室内
+vehicles.png               四向车辆
+
+四张原图仅重命名，文件内容未经修改。每张 768 × 768 像素，透明背景，单格 48 × 48 像素。
+catalog.json 为编辑器配套索引。x、y 从图集左上角的 0、0 起算，width、height 以格为单位。

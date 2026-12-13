@@ -4,6 +4,8 @@
 
 契约 **1.2.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
 
+[调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
+
 ## 掷骰、发言和撤回
 
 下表相对于 `/api/v1/coc7/scenarios/{id}`；所有接口均使用 Bearer 鉴权。调查须已开始，写操作须尚未结束。`operationId` 是客户端生成的 UUID；超时后保留原编号及原正文重试，不能换号重复投骰或扣资源。相同编号不同内容返回 409；原操作回执可能返回当前投影。

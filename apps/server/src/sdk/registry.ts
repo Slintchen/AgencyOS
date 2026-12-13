@@ -1,5 +1,6 @@
 import type { AnyModule } from "./index.js";
 import { sheetTemplateOf } from "./sheets.js";
+import { tacticalPolicy } from "./tactical.js";
 import { tableFeaturesSchema } from "./table-features.js";
 import { sdkVersion } from "./version.js";
 
@@ -152,6 +153,9 @@ function shapeProblem(m: unknown): string | null {
       return `has an invalid tables.features${key ? `.${String(key)}` : ""}`;
     }
   }
+  if (tables.tactical !== undefined && !tacticalPolicy.safeParse(tables.tactical).success)
+    return "has an invalid tables.tactical";
+  if (!optionalFunction(tables.tacticalCards)) return "has an invalid tables.tacticalCards";
   if (tables.generic !== undefined) {
     const generic = tables.generic;
     if (!isObject(generic)) return "has a tables.generic that is not an object";

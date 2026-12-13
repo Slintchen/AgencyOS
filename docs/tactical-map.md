@@ -1,0 +1,69 @@
+# Tactical maps
+
+**English** | [简体中文](tactical-map.zh-CN.md) · [Module SDK](module-sdk.md) · [API contract](../contracts/openapi-v1.json)
+
+## Run a Generic Troupe session
+
+1. Create a Generic Troupe table. During recruitment open the sandbox settings (沙盘设置) and enable the map. Choose turns, grid snapping, fog of war, exploration memory and downed behavior. After the session starts, only turn mode can change. Switching modes resets the round and movement budgets.
+2. Load the three-scene sample or export a complete project from `/tactical-map.html` and publish it in the drawer. Republishing replaces maps, deployments, annotations and exploration history. Keep the original project file.
+3. Players design their token from their sheet using the generator or a three-column PNG with 32 or 64 px frames. Rows represent down, left, right and up. The optional fifth row holds the downed frame in the center column. Apply the chosen design, then save. Players can submit an inventory light or a custom name, radius and angle. The host must approve it before use. Changes require review again. Linked lights are unavailable while the item is missing.
+4. The host selects a card in the deployment panel and clicks its starting position. Players receive control at session start. The host can grant or revoke control of NPCs. A host moving a token manually does not spend its owner's allowance.
+5. In shared rounds the host starts a round, everyone spends their individual allowances and advancing the round replenishes them. Ordered turns advance through a host-adjustable list. Free play allows movement at any time. Grid movement costs one per orthogonal step. Free positioning allows overlap and fractional coordinates and uses straight-line distance. Fog limits destinations to visible cells. A blind token allowed to move can feel its way one step.
+6. Switch between the map and clue board drawers, or float the map or open it in its own window to use both. The map becomes read-only when the session ends.
+
+## CoC7 investigation map
+
+In CoC7 `1.8.0`, the keeper opens the investigation map settings on the recruiting scenario page, enables the map, publishes a project and deploys enrolled investigators and scenario NPCs. Players can design their tokens after joining. Normal card review and scenario start still apply. The map and clue board share the room drawer. Completed investigations are read-only. Spectators cannot access the map.
+
+Bindings follow the enrolled card ID. A different investigator needs a new deployment and light approval. Movement uses the investigator's MOV or a numeric NPC movement value, with table defaults for nonnumeric NPC movement. The keeper sets vision. Zero HP, unconsciousness, dying or death make a token down by default, removing movement and sight contribution. HP, MP and SAN are visible to the owner and keeper only. NPC HP remains keeper-only even on delegation. Use existing CoC7 actions to change resources and combat status. Map rounds and combat rounds advance independently. These are platform map conventions.
+
+Use the scenario ID directly in `/api/v1/tables/{id}/tactical`. Identifiers are `investigator:{characterId}` and `npc:{npcId}`. Refetch the caller's view on `table:tactical`. Keepers also refresh on `coc7:changed` topic `npcs`. Private NPC edits do not trigger a table-wide notice.
+
+## Visibility, secrets and split parties
+
+Hosts see all scenes. Players receive only scenes containing visible tokens they control, including delegated NPCs. This restriction also applies with fog off. Chat remains table-wide.
+
+| Fog mode | Sources in the same scene |
+| --- | --- |
+| `team` | All visible player-controlled tokens |
+| `individual` | The viewer's own visible tokens |
+| `faction` | Visible player-controlled tokens in a faction the viewer controls |
+
+Choose circular sight or a directional cone. A wall cell is visible while cells behind it are obscured. Movement blockers and sight blockers are independent layers. With fog on, fixed lights and approved active carried lights contribute sight. A downed token with `downVision: "none"` contributes neither its own sight nor its lamp. Its player can still receive shared sight. Fixed lights alone do not reveal terrain to a player without an eligible source. Exploration memory preserves the last static terrain seen. It never tracks actors outside current sight.
+
+Right-click a cell to hide its objects and props or reveal them to everyone or one player. Put secrets on those layers because content baked into a background cannot be hidden separately. Set scene weather and a preset effect for reveals. Each client controls volume. A portal moves a single token. To move a group, switch to the destination and choose a named group of spawn points and the tokens to send. If there are too few open points, everyone stays in place. Players have three annotations across the table by default. Use the clue board for longer notes.
+
+## Module policy and sheet bindings
+
+The [Generic Troupe adapter](../examples/modules/dice-chat/index.ts) uses SDK `0.3.2`. Older modules default off. Declarative packages can set `features.tacticalMap` and `tactical`. Omitting `tacticalCards` provides one default token per participant. Full SDK modules can provide an adapter. Modules managing their own tables must keep seats and status synchronized. After a sheet or template write succeeds, call `ctx.tactical?.invalidate(tableId)` so clients refetch their individual views.
+
+```ts
+tables: {
+  openHosting: false,
+  generic: {},
+  features: { tacticalMap: true },
+  tactical: {
+    turns: ["shared", "ordered"],
+    downVision: "host", downMove: "host",
+    annotations: 3, volume: 0.35,
+  },
+  tacticalCards: async (instance, table, generic) =>
+    generic ? instance.cards(generic) : [],
+}
+```
+
+- `turns` defaults to `["shared"]`. Its first entry is the default. Modules may offer only `ordered`. Free play (`turn: "free"`) is independent of free positioning (`settings.free`).
+- `downVision` accepts `none` (default), `half`, `keep` or `host`. `downMove` accepts `deny` (default), `allow` or `host`. Use `host` to let the host decide during recruitment. `annotations` ranges from 0 to 30 and `volume` from 0 to 1.
+- Each [TacticalCard](../apps/server/src/sdk/tactical.ts) has a unique stable table-local `id` and `name`. Set `owner` to the player account ID and omit it for NPCs. Optionally supply `movement`, `vision`, `down`, `equipment` and `bars`. Bars respect `all`, `owner` and `hosts` visibility. Return only current participants' characters and seated NPCs. Keep secrets out of public names, stats and sprites. Modules own their sheet updates and combat rules.
+- Generic Troupe allows one movement and one vision formula per template on number, dots and resource widgets. `movement: "floor([dex]/10)+2"` gives a character with 60 dexterity eight steps. `vision: "floor([per]/10)+2"` gives six cells at 40 perception. `bar: true, downAt: 0` shows a bar and sets the downed state at or below zero.
+- Reference public numeric keys only. `[life]` means `[life.current]` and `[life.max]` reads its maximum. Formulas support arithmetic, parentheses, `floor`, `ceil`, `round`, `min`, `max` and `clamp`. Generic Troupe uses zero for failed calculations and table defaults for absent bindings. Movement is capped at 512 cells and sight at 64.
+
+## Client protocol
+
+Check `tables.tactical-v1` in `GET /api/v1/protocol` and `tables.features.tacticalMap` on a running module in `GET /api/v1/modules`. Hosts and participants access `/api/v1/tables/{id}/tactical`. `GET` returns the caller's view. `POST` accepts `{version, action}` and returns the updated caller's view. A host at version 7 can advance a round with `{"version":7,"action":{"op":"round"}}`.
+
+`version` protects tactical writes. On `409 TACTICAL_VERSION` refetch and confirm before retrying. Sheets, table state and permissions can change independently. Join the table channel and refetch on `table:tactical` (only `module` and `tableId`), reconnect and seat changes. Discard old views on account or table changes and loss of access. The row-major `fog` array uses 0 for unknown, 1 for explored and 2 for visible. Never send a host view to players.
+
+Publish 1–32 scenes, up to 256 cells per side. Web slices backgrounds and custom atlases into PNG fragments. `underlay` and `pictures` are filtered per viewer. Encoded images are limited to 10 MB in Web, writes to 12 MiB, stored state including exploration to 32 MiB and compressed data to 14 MiB. Reduce cell count or image detail for large projects.
+
+See [OpenAPI](../contracts/openapi-v1.json) for actions and fields. The [independent client check](../scripts/verify-tactical.mjs) targets a local preview with Generic Troupe, registration and peer hosting enabled. It creates test accounts and a private table, ends the table and logs out. Test records remain in the preview.

@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.21.0 — 2026-12-14 — 战棋地图
+
+- 新增 `tables.tactical-v1`、`GET/POST /tables/{id}/tactical` 以及失效通知 `table:tactical`。请求、响应与冲突处理见[战棋地图](tactical-map.zh-CN.md)。按当前身份重取个人视图，禁止向其他用户复用。
+- SDK `0.3.2` 开放 `tables.features.tacticalMap`，新增 `tables.tactical` 和 `tables.tacticalCards`。通用团 `0.6.0` 和 CoC7 `1.8.0` 分别按桌和剧本启用。CoC7 直接使用剧本 ID，保留原有审卡、战斗与线索板，未启用自定义规则书。三角机构保持不变。
+- 追加式更新，旧模块默认关闭，旧客户端可忽略新能力。无须迁移已有桌或角色卡。
+
 ## 1.20.0 — 2026-12-13 — 平台 GM 系统设置
 
 - `admin.settings-v1`：新增仅限平台 GM 的 `/admin` 接口，提供开桌策略、账号目录、创建 GM、重置密码、SMTP 设置与测试、声明式模块包安装。`GET /modules` 的 `tables.openHosting.policy` 为可选覆盖值；未设置时保留已有清单、部署与授权行为。开桌以 `GET /auth/me` 的 `canLaunch` 为准。已开的桌不转移主持权。

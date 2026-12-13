@@ -16,8 +16,10 @@ import { z } from "zod";
 import { moduleCardAppearance } from "./sdk/module-card.js";
 import { servedTheme, themeFormat } from "./sdk/theme.js";
 import { characterPatchSchema, reportSchema, qualityIds } from "./ta/domain.js";
-import { profileSchema, statsSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
+import { profileSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
 import { npcInput } from "./coc7/npc.js";
+import { settings as tacticalSettings } from "./platform/tactical-model.js";
+import { tacticalPolicy } from "./sdk/tactical.js";
 import { boardRejections } from "./platform/table-board.js";
 const importFieldKeys = [
   "STR",
@@ -1581,7 +1583,7 @@ const rulesModuleFields = {
         music: bool,
       }),
       description:
-        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap and music are reserved (false).",
+        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap is opt-in. Music is reserved (false).",
     },
     kind: { ...nullable(str), description: "What a generic table is called in this module." },
     chat: {
@@ -1746,6 +1748,162 @@ const platformTableSchemas: Record<string, Schema> = {
     updatedBy: uuid,
     updatedAt: date,
   }),
+  TacticalView: obj(
+    {
+      version: int,
+      round: int,
+      turnId: str,
+      settings: json(tacticalSettings),
+      policy: json(tacticalPolicy),
+      order: arr(str),
+      cards: arr(
+        obj(
+          {
+            id: str,
+            name: str,
+            owner: str,
+            vision: num,
+            movement: num,
+            equipment: arr(str),
+            down: bool,
+            bars: arr(
+              obj({
+                name: str,
+                current: num,
+                max: num,
+                see: str,
+                color: str,
+                field: str,
+                resource: bool,
+              }),
+            ),
+          },
+          ["id", "name"],
+        ),
+      ),
+      designs: arr(
+        obj(
+          {
+            id: str,
+            sprite: str,
+            lamp: obj({ range: int, angle: int, name: str }),
+            approved: bool,
+            fromInventory: bool,
+            on: bool,
+          },
+          ["id"],
+        ),
+      ),
+      scenes: arr(
+        obj(
+          {
+            id: str,
+            name: str,
+            width: int,
+            height: int,
+            ground: arr(int),
+            rugs: arr(int),
+            objects: arr(int),
+            props: arr(int),
+            blocked: arr(int),
+            opaque: arr(int),
+            fog: arr(int),
+            pictures: map(str),
+            underlay: arr(int),
+            secrets: arr(int),
+            privateItems: arr(obj({ i: int, users: arr(str) })),
+            spawns: arr(obj({ x: int, y: int, group: str })),
+            portals: arr(
+              obj({
+                x: int,
+                y: int,
+                target: str,
+                name: str,
+                kind: str,
+                to: obj({ x: int, y: int }),
+              }),
+            ),
+            lights: arr(obj({ x: int, y: int, range: int, angle: num, facing: int, on: bool })),
+            marks: arr(
+              obj({
+                id: str,
+                author: str,
+                scene: str,
+                x: int,
+                y: int,
+                text: str,
+                kind: str,
+                to: obj({ x: int, y: int }),
+              }),
+            ),
+            weather: str,
+            effect: str,
+            effectId: str,
+            pawns: arr(
+              obj(
+                {
+                  id: str,
+                  name: str,
+                  x: int,
+                  y: int,
+                  portrait: int,
+                  player: bool,
+                  locked: bool,
+                  hidden: bool,
+                  down: bool,
+                  controls: bool,
+                  remaining: num,
+                  vision: num,
+                  move: num,
+                  sprite: str,
+                  facing: int,
+                  range: arr(int),
+                  icon: str,
+                  portal: bool,
+                  offset: obj({ x: num, y: num }),
+                  controller: str,
+                  owner: str,
+                  held: bool,
+                  override: bool,
+                  faction: str,
+                  canSwitch: bool,
+                  on: bool,
+                  lamp: obj({ name: str, range: int, angle: int }),
+                  bars: arr(
+                    obj({
+                      name: str,
+                      current: num,
+                      max: num,
+                      see: str,
+                      color: str,
+                      field: str,
+                      resource: bool,
+                    }),
+                  ),
+                },
+                ["id", "x", "y", "name", "player", "locked", "hidden"],
+              ),
+            ),
+          },
+          [
+            "id",
+            "name",
+            "width",
+            "height",
+            "ground",
+            "rugs",
+            "objects",
+            "props",
+            "blocked",
+            "fog",
+            "pawns",
+            "marks",
+          ],
+        ),
+      ),
+    },
+    ["version", "round", "settings", "policy", "cards", "designs", "scenes"],
+  ),
   ...boardSchemas,
   ...sheetSchemas,
 };

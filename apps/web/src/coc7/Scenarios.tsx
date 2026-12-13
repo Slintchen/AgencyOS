@@ -24,6 +24,7 @@ import { clearDraft, useDraftBusy, useDraftEdits, useDraftScope } from "../draft
 import { CocConflict, CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { cardOrigin, statusLabel } from "./types";
+import { InvestigationTools } from "./InvestigationTools";
 import { NpcPanel } from "./Npcs";
 import { CardReview } from "./CardReview";
 import { useScenarioListRefresh } from "./tableEvents";
@@ -430,6 +431,17 @@ export function CocScenarioDetail() {
           {s.era} · 守密人 {s.keeperName}
         </p>
         <div className="abyss-actions">
+          {s.status === "recruiting" &&
+            s.id === id &&
+            !loadError &&
+            user &&
+            (own || participant) && (
+              <InvestigationTools
+                key={`${s.id}:${user.id}:${own}:${participant?.characterId}`}
+                scenario={s}
+                me={user.id}
+              />
+            )}
           {own && s.status === "recruiting" && (
             <>
               <button onClick={() => setEdit(true)}>编辑剧本</button>

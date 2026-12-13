@@ -1,7 +1,6 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import {
   ApiError,
   detectImage,
@@ -15,7 +14,7 @@ import {
   type ModuleDice,
   type ModuleStorage,
 } from "../sdk/index.js";
-import { statNames, text } from "./rules.js";
+import { statNames } from "./rules.js";
 import { npcInput, parseNpcText, type NpcInput } from "./npc.js";
 import { damage, percentile, type CocRollContext } from "./rolls.js";
 import { readImageText } from "./ocr.js";
@@ -24,7 +23,8 @@ import { messageFields, rollFields } from "./views.js";
 import type { Message } from "./api.js";
 import { noPush, type Coc7Push } from "./push.js";
 
-type Npc = NpcInput & {
+export type Npc = NpcInput & {
+  combatStatus?: { condition: string; major: boolean };
   _id: string;
   scenarioId: string;
   keeperId: string;

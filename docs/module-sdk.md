@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.1` · **Public API contract**: `1.20.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.2` · **Public API contract**: `1.21.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -39,7 +39,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "My Rules Module",
   version: "0.1.0",
-  sdk: "0.3.1",
+  sdk: "0.3.2",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -84,7 +84,7 @@ Read `GET /api/v1/protocol` for advertised capabilities, but use the module’s 
 
 Platform GMs can use **Module hall → System settings → Install module** without editing `.env`. IDs cannot replace installed modules. Per-module hosting policy overrides `peerHosting` and `OPEN_HOSTING`. Modules managing their own tables must use `ctx.grants.startTable`, not infer rights from `role` alone.
 
-**Declarative packages:** upload the [sample JSON](../apps/web/public/module.json) or a ZIP containing only `module.json`. Provide `format: 1`, `id`, `name`, `version`, `sdk`, `tables.generic` and `dice.freeRolls`. Optional: `card`, data-only `sheets`, `tables.peerHosting` and `chat`, `board`, `rulebooks` under `tables.features`. Omit `entry`. No code runs and the current instance activates immediately.
+**Declarative packages:** upload the [sample JSON](../apps/web/public/module.json) or a ZIP containing only `module.json`. Provide `format: 1`, `id`, `name`, `version`, `sdk`, `tables.generic` and `dice.freeRolls`. Optional: `card`, data-only `sheets`, `tables.peerHosting`, `tables.tactical` and `chat`, `board`, `rulebooks`, `tacticalMap` under `tables.features`. Omit `entry`. No code runs and the current instance activates immediately.
 
 **Complete SDK packages** (`admin.sdk-packages-v1`): put the entry, additional files and assets in a ZIP with `module.json` at the root, not inside a wrapper folder. Example [Generic Troupe manifest](../examples/modules/dice-chat/module.json):
 
@@ -93,8 +93,8 @@ Platform GMs can use **Module hall → System settings → Install module** with
   "format": 1,
   "id": "dice-chat",
   "name": "通用团",
-  "version": "0.5.0",
-  "sdk": "0.3.0",
+  "version": "0.6.0",
+  "sdk": "0.3.2",
   "entry": "index.ts"
 }
 ```
@@ -127,7 +127,7 @@ Declare manifests with `defineModule(manifest)` to share the `Instance` returned
 | `id` | Yes | Stable unique identifier (lowercase letters, digits, `-`). Scopes tables, grants, dice records, rate-limit buckets and storage collection prefixes. |
 | `name` | Yes | Display name used in messages and default lobby cards. |
 | `version` | Yes | Module semver version (e.g. `"0.5.0"`). |
-| `sdk` | Yes | SDK version the module targets (currently `"0.3.1"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
+| `sdk` | Yes | SDK version the module targets (currently `"0.3.2"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
 | `routePrefixes` | Yes | Prefixes under `/api/v1` owned by the module; third-party modules should use only `["/{id}"]`. Must not claim reserved platform prefixes. |
 | `capabilities` | Yes | Capability identifiers exposed by `GET /api/v1/protocol`; name them `{id}` or `{id}.…`. |
 | `tables` | Yes | Table settings: `openHosting` (supports deployment-wide multi-GM mode), `peerHosting?` (GMs and players are peers for creating tables, with creator as table host), `generic?` (opt into the platform generic table flow), and `features?` (independent table components). |
@@ -182,7 +182,7 @@ Opting into `tables.generic` lets the platform manage table lifecycle and collab
 
 > **Important**: generic-flow modules must not call `ctx.tables.registerModule()`. Always list or look up tables via `ctx.tables.involving(user, { limit? })` and `ctx.tables.find(user, ids)` so data keyed by deleted table IDs never leaks into views.
 
-### Independent table components (`tables.features`, SDK 0.3.1)
+### Independent table components (`tables.features`, SDK 0.3.2)
 
 `generic` chooses who manages the table lifecycle. `features` selects tools independently. This module runs its own tables and chat while using the board; a module may opt into rulebooks or the bounded NPC helper independently:
 
@@ -194,7 +194,7 @@ tables: {
     rulebooks: true,
     board: true,
     autoCombat: true,
-    tacticalMap: false,
+    tacticalMap: true,
     music: false,
   },
 },
@@ -205,7 +205,8 @@ tables: {
 - **Modules must implement their own combat rules.** `autoCombat: true` provides only `ctx.autoCombat.drain(state, adapter)` and `ctx.autoCombat.line(cue, overrides)`. No combat rules or default targeting policy are supplied. CoC7 rules are for CoC7 only and are not an adapter for other modules.
 - Implement [AutoCombatAdapter](../apps/server/src/sdk/auto-combat.ts): `running` gates the loop, `prepare` copies and refreshes the state, `decide` returns a module-defined action or `null` for human input, `apply` performs the action, and `save` version-checks and commits. Persist a `pause` if still running after 40 steps. Modules own permissions, turn order, sides, targets, checks, resources, resolution, end conditions and public operations. The driver never starts combat or updates characters on its own.
 - The line helper supports `opening`, `halfHp`, `down`, `heal` and `attack`. It only returns text; the module decides when to trigger and publish it. Keep untriggered text out of player views. `GET /modules` exposes public `npcLinePresets`; `""` silences a cue.
-- Omit `music` and `tacticalMap` or set them to `false`; CoC7 music is private to that module. Unknown keys, non-booleans or enabling a reserved component yield `MODULE_INVALID`. Clients check `state` and `tables.features` in `GET /modules`, not `generic`.
+- `tacticalMap` defaults off. When enabled, `tables.tactical` declares turns, downed behavior, annotation limits and volume. Full SDK modules can bind sheets and NPCs through `tables.tacticalCards`. See [Tactical maps](tactical-map.md).
+- Omit `music` or set it to `false`; CoC7 music is private to that module. Unknown keys, non-booleans or enabling a reserved component yield `MODULE_INVALID`. Clients check `state` and `tables.features` in `GET /modules`, not `generic`.
 
 ---
 
@@ -275,13 +276,13 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | Salted `scrypt` password hashing matching platform account standards. |
 | `publicDoc(doc)` | Maps MongoDB `_id` to `id`; does not filter other fields. Build or project a safe response first. |
 | `facesOf(roll)` | Extracts raw die faces from a recorded dice roll for rules evaluation. |
-| `sdkVersion` | Current server SDK version constant (`"0.3.1"`). |
+| `sdkVersion` | Current server SDK version constant (`"0.3.2"`). |
 
 ---
 
 ## 8. SDK versioning and security boundaries
 
-- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's (e.g. `0.3.1` refuses `0.2.x` modules with `MODULE_SDK_UNSUPPORTED`). See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
+- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's (e.g. `0.3.2` refuses `0.2.x` modules with `MODULE_SDK_UNSUPPORTED`). See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
 - **Reserved platform prefixes**: `/auth`, `/health`, `/protocol`, `/openapi.json`, `/grants`, `/dice`, `/mail`, `/announcements`, `/notifications`, `/offline`, `/modules`, `/tables` and `/sheets` belong to the platform and cannot be claimed by modules.
 - **Porting from 0.2.x**: replace `ctx.tables.collection` and `ctx.grants.collection` with SDK service calls. Use `ctx.sheets` for module-owned sheets and review the migration and rollback guide before upgrading live data.
 - **Storage naming**: `ctx.storage` enforces `{id}CapitalizedName` for collections and GridFS buckets. Never target other collections via MongoDB aggregation stages (`$lookup`, `$out`, `$merge`).

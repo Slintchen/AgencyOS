@@ -64,3 +64,27 @@
     transition: none;
   }
 }
+
+.cb-drawer-tab.cb-map-tab {
+  top: calc(50% + 114px);
+  background: var(--p-surface);
+  color: var(--p-accent, var(--p-ink));
+}
+
+.platform-app.is-pixel .cb-drawer-tab {
+  border: 2px solid var(--p-line-strong);
+  border-right: 0;
+  border-radius: 0;
+  box-shadow: -2px 2px 0 var(--p-line-strong);
+  font-weight: 700;
+}
+.platform-app.is-pixel .cb-drawer-tab:hover {
+  background: var(--p-accent-tint);
+  color: var(--p-accent-dark);
+}
+.platform-app.is-pixel .cb-map-tab svg {
+  color: var(--p-accent);
+}
+.platform-app.is-pixel .cb-map-tab {
+  color: var(--p-ink);
+}

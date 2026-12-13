@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.21.0 — 2026-12-14 — Tactical maps
+
+- Adds `tables.tactical-v1`, `GET/POST /tables/{id}/tactical` and the `table:tactical` invalidation event. Fetch the current caller's view after changes. Never reuse it for another user. See [Tactical maps](tactical-map.md) for requests, responses and conflicts.
+- SDK `0.3.2` enables `tables.features.tacticalMap` and adds `tables.tactical` and `tables.tacticalCards`. Generic Troupe `0.6.0` and CoC7 `1.8.0` opt in per table. CoC7 uses the scenario ID and keeps its existing review, combat and clue board flows. Custom rulebooks stay off. TA is unchanged.
+- Additive change. Older modules default off and older clients can ignore this capability. Existing tables and sheets need no migration.
+
 ## 1.20.0 — 2026-12-13 — Platform GM settings
 
 - `admin.settings-v1` adds GM-only `/admin` operations for hosting policy, accounts, GM creation, password reset, SMTP configuration and testing, and declarative module installation. `GET /modules` adds optional `tables.openHosting.policy`. Omission preserves existing manifest, deployment and grant behavior. Use `GET /auth/me` → `canLaunch`; existing hosts are not replaced.

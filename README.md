@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform package** `v1.0.0-rc.4` · **Public API contract** `1.20.0` · **Rules module SDK** `0.3.1` · **Theme manifest format** `1`
+**Platform package** `v1.0.0-rc.4` · **Public API contract** `1.21.0` · **Rules module SDK** `0.3.2` · **Theme manifest format** `1`
 
 AgencyOS is an independent tabletop role-playing platform with a Web app and a standalone API. It ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and can load third-party rules modules. Official and independent clients use the same public `/api/v1` and event protocol.
 
@@ -20,14 +20,14 @@ The official Windows client is maintained in **[triangle-agency-client-flutter](
 | Triangle Agency · built in | One agent per player, mission recruitment, room chat, server dice and QA, individual reports and GM settlement. |
 | Face the Abyss · built in | Multiple investigators, [Excel import](docs/coc7-xlsx-support.md), Keeper review, private chat and rolls, NPCs, [combat](docs/coc7-play.md) and optional BGM. |
 | Generic tables · optional | Platform-managed hosting, seats, start and end, with optional declarative sheets. |
-| Shared table components | Generic and module-managed tables can opt into chat and roll history, PDF / Markdown rulebooks, a shared clue board and NPC automation independently. |
+| Shared table components | Generic and module-managed tables can opt into chat and roll history, PDF / Markdown rulebooks, a shared clue board, [tactical maps](docs/tactical-map.md) and NPC automation independently. |
 | Generic Troupe (`dice-chat`) · optional playable module and SDK example | Reusable character-sheet templates, a built-in sample, backgrounds and widget styling, and supported Dice! commands. This module enables peer hosting by default. |
 
 Modules share accounts, **not** character resources or campaigns. Each module implements its own rules; complex or unresolved rulings stay with the GM or Keeper.
 
 ### Try Generic Troupe before writing a module
 
-[Generic Troupe (`dice-chat`)](examples/modules/dice-chat/README.md) is both a runnable SDK example and a full-featured generic module you can use for actual sessions. It already brings together hosting and joining tables, chat and dice, reusable custom character-sheet templates, a personal sheet bookshelf, shared rulebooks and a clue board. If you do not need a dedicated rules implementation, try it first. If it is close to what you need, use it as the base for your own module instead of starting from scratch.
+[Generic Troupe (`dice-chat`)](examples/modules/dice-chat/README.md) is both a runnable SDK example and a full-featured generic module you can use for actual sessions. It already brings together hosting and joining tables, chat and dice, reusable custom character-sheet templates, a personal sheet bookshelf, shared rulebooks, a clue board and multi-scene tactical maps. If you do not need a dedicated rules implementation, try it first. If it is close to what you need, use it as the base for your own module instead of starting from scratch.
 
 ## Quick start
 

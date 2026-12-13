@@ -1,0 +1,1054 @@
+import { useState, useRef, useEffect, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
+import {
+  X,
+  Move,
+  Layers,
+  Map as MapIcon,
+  Settings2,
+  PanelsTopLeft,
+  ExternalLink,
+  Pin,
+  Maximize2,
+  Minimize2,
+  MapPinned,
+  ChevronRight,
+  Upload,
+} from "lucide-react";
+import type { TacticalTable, MapRequest } from "./presentation";
+import { usePlatformTheme } from "../theme";
+import { tacticalPresentation } from "./presentation";
+import Board, { type Tool } from "./Board";
+import { sample } from "./sheets";
+import { saveTableCustomSheet } from "../troupe/api";
+import { type Project } from "./scenes";
+import { type Point, type Scene, at, pawnPosition, single } from "./model";
+import { demo } from "./demo";
+import { publication } from "./publication";
+import { parseMap } from "./projectFile";
+import { useGame, type LiveScene, type Send } from "./live";
+import { Design } from "./Design";
+import { Weather } from "./Weather";
+import { Settings } from "./Settings";
+import { Dialog } from "./MapDialogs";
+import "./preview.css";
+import "./editor.css";
+import "./live.css";
+import "./troupe.css";
+
+const sheets = [sample],
+  stamp = single(1);
+const moods = [
+  ["!", "惊讶"],
+  ["?", "疑惑"],
+  ["spiral", "眩晕"],
+  ["skull", "骷髅"],
+  ["heart", "爱心"],
+  ["sleep", "睡觉"],
+  ["anger", "生气"],
+  ["sweat", "紧张"],
+  ["music", "愉快"],
+  ["dots", "无语"],
+  ["", "清除"],
+];
+const weatherNames = {
+  clear: "晴朗",
+  rain: "雨",
+  snow: "雪",
+  fog: "雾",
+  storm: "雷雨",
+  dust: "飘尘",
+  leaves: "落叶",
+};
+const effects = {
+  none: "无",
+  flash: "闪光",
+  thunder: "雷声与闪光",
+  shake: "震动",
+  fade: "渐暗",
+  door: "门声",
+  steps: "脚步声",
+  glass: "玻璃声",
+};
+type Mode = "closed" | "drawer" | "float" | "window";
+type Props = {
+  table: TacticalTable;
+  me: string;
+  mode: Mode;
+  request?: MapRequest;
+  change: (m: Mode) => void;
+  board?: () => void;
+};
+export default function TacticalRoom({ table, me, mode, request, change, board }: Props) {
+  const { theme } = usePlatformTheme();
+  const { name, bind, pixel } = tacticalPresentation(table.module);
+  const investigation = table.module === "coc7";
+  const hostName = investigation ? "守密人" : "主持";
+  const { view, error, busy, send, read, setError } = useGame(table.id, mode !== "closed");
+  const host = table.access.host,
+    live = table.status === "active",
+    ended = table.status === "ended";
+  const [sceneId, go] = useState(""),
+    [selected, select] = useState(""),
+    [design, designing] = useState(""),
+    [settings, configure] = useState(false),
+    [full, expand] = useState(false);
+  const [dest, deploy] = useState(""),
+    [tool, setTool] = useState<Tool>("move"),
+    [point, inspect] = useState<Point>(),
+    [markers, annotate] = useState(false),
+    [start, from] = useState<Point>(),
+    [kind, markKind] = useState("pin"),
+    [note, write] = useState(""),
+    [group, groupName] = useState("入口"),
+    [party, choose] = useState<string[]>([]);
+  const [volume, adjust] = useState<number>(() => {
+      try {
+        const saved = localStorage.getItem("agencyos:tactical-volume");
+        if (saved !== null) return Math.max(0, Math.min(1, Number(saved)));
+      } catch {
+        /* Use the module default in private browsing. */
+      }
+      return NaN;
+    }),
+    [popup, setPopup] = useState<Window | null>(null),
+    [hide, collapse] = useState(false);
+  const frame = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLInputElement>(null),
+    drag = useRef<Point | null>(null);
+  const followed = selected
+    ? view?.scenes.find((s) => s.pawns.some((p) => p.id === selected))
+    : undefined;
+  const scene = followed ?? view?.scenes.find((s) => s.id === sceneId) ?? view?.scenes[0];
+  const pawn = scene?.pawns.find((p) => p.id === selected);
+  useEffect(() => {
+    if (request?.cardId) designing(request.cardId);
+    else if (request?.owner) designing("player:" + request.owner);
+    if (request?.settings) configure(true);
+  }, [request]);
+  useEffect(() => {
+    void read();
+  }, [read, table.status, table.version]);
+  useEffect(() => {
+    if (mode !== "window" && popup) {
+      popup.close();
+      setPopup(null);
+    }
+  }, [mode, popup]);
+  useEffect(
+    () => () => {
+      popup?.close();
+    },
+    [popup],
+  );
+  useEffect(() => {
+    if (scene?.id) go(scene.id);
+    inspect(undefined);
+    from(undefined);
+  }, [scene?.id]);
+  function windowed() {
+    const w = window.open("", "", "popup,width=1160,height=800");
+    if (!w) {
+      setError("浏览器未允许弹窗，可使用悬浮小窗");
+      return;
+    }
+    w.document.title = `${table.title} · ${name}`;
+    w.document.body.style.margin = "0";
+    for (const node of document.querySelectorAll("style,link[rel=stylesheet]"))
+      w.document.head.append(node.cloneNode(true));
+    w.onpagehide = () => {
+      setPopup(null);
+      change("drawer");
+    };
+    setPopup(w);
+    change("window");
+  }
+  function switchMode(m: Mode) {
+    if (popup) popup.onpagehide = null;
+    change(m);
+    expand(false);
+  }
+  function pulling(e: PointerEvent) {
+    if (!drag.current || !frame.current) return;
+    const f = frame.current;
+    f.style.left =
+      Math.min(Math.max(0, e.clientX - drag.current.x), Math.max(0, innerWidth - f.offsetWidth)) +
+      "px";
+    f.style.top =
+      Math.min(Math.max(0, e.clientY - drag.current.y), Math.max(0, innerHeight - 56)) + "px";
+  }
+  function move(next: Scene) {
+    if (!scene || ended) return;
+    const t = next.pawns.find((p, i) => p !== scene.pawns[i]);
+    if (!t) return;
+    const to = pawnPosition(t, !!view?.settings.free);
+    void send({ op: "move", id: t.id, scene: scene.id, x: to.x, y: to.y });
+  }
+  async function publish(project: Project, assets?: Awaited<ReturnType<typeof parseMap>>) {
+    if (view?.scenes.length && !confirm("重新发布会替换当前地图、部署、标注和探索进度。继续？"))
+      return;
+    try {
+      if (await send({ op: "publish", scenes: await publication(project, assets) })) {
+        go("");
+        select("");
+        deploy("");
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  function pick(p: Point) {
+    if (!scene) return;
+    if (dest) {
+      void send({ op: "deploy", id: dest, scene: scene.id, ...p }).then((ok) => {
+        if (ok) {
+          select(dest);
+          deploy("");
+        }
+      });
+      return;
+    }
+    if (markers) {
+      if (kind !== "pin" && !start) {
+        from(p);
+        return;
+      }
+      void send({
+        op: "mark",
+        scene: scene.id,
+        kind,
+        text: note,
+        ...(start ?? p),
+        to: start ? p : undefined,
+      }).then((ok) => {
+        if (ok) {
+          annotate(false);
+          write("");
+          from(undefined);
+        }
+      });
+      return;
+    }
+    inspect(p);
+  }
+  if (mode === "closed") return null;
+  const s = view?.settings;
+  const actors = view?.scenes.flatMap((m) => m.pawns) ?? [];
+  const content = (
+    <div
+      ref={frame}
+      className={`tm tw ${mode} ${full ? "fullscreen" : ""} ${pixel ? "tw-pixel" : investigation ? "tw-investigation" : ""}`}
+      data-platform-theme={theme}
+      aria-label={name}
+      key={mode}
+    >
+      <div className="tw-top">
+        <strong
+          onPointerDown={(e) => {
+            if (mode !== "float") return;
+            const r = frame.current!.getBoundingClientRect();
+            drag.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={pulling}
+          onLostPointerCapture={() => (drag.current = null)}
+        >
+          {mode === "float" ? <Move /> : pixel || investigation ? <MapIcon /> : <Layers />}
+          {name}
+        </strong>
+        {scene && (
+          <select
+            aria-label={`${name}场景`}
+            value={scene.id}
+            onChange={(e) => {
+              go(e.target.value);
+              select("");
+            }}
+          >
+            {view?.scenes.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <div className="tm-grow" />
+        {board && mode === "drawer" && (
+          <button onClick={board} aria-label="线索板" title="线索板">
+            <Pin />
+            <span>线索板</span>
+          </button>
+        )}
+        {host && !ended && (
+          <button title={`${name}设置`} onClick={() => configure(true)}>
+            <Settings2 />
+          </button>
+        )}
+        {mode !== "window" && (
+          <button
+            title={mode === "float" ? "放回抽屉" : "悬浮小窗"}
+            onClick={() => switchMode(mode === "float" ? "drawer" : "float")}
+          >
+            <PanelsTopLeft />
+          </button>
+        )}
+        {mode !== "window" && (
+          <button title="独立窗口" onClick={windowed}>
+            <ExternalLink />
+          </button>
+        )}
+        {mode === "drawer" && (
+          <button title="切换全屏" onClick={() => expand(!full)}>
+            {full ? <Minimize2 /> : <Maximize2 />}
+          </button>
+        )}
+        <button title={`收起${name}`} onClick={() => switchMode("closed")}>
+          <X />
+        </button>
+      </div>
+      {error && (
+        <button
+          className="tw-error"
+          role="alert"
+          onClick={() => {
+            setError("");
+            void read();
+          }}
+        >
+          {pixel || investigation ? error.replaceAll("战棋", name) : error} ×
+        </button>
+      )}
+      {view && s ? (
+        <>
+          <div className="tw-body" data-hide={hide}>
+            <div className="tw-stage">
+              {scene && s.enabled ? (
+                <>
+                  <Board
+                    key={scene.id}
+                    map={scene}
+                    canvasLabel={`${name}地图画布`}
+                    pixelTheme={pixel ? theme : undefined}
+                    readOnly={ended}
+                    mode={host ? "host" : "player"}
+                    layer="pawns"
+                    stamp={stamp}
+                    sheets={sheets}
+                    tool={tool}
+                    free={s.free}
+                    selected={selected}
+                    select={select}
+                    setTool={setTool}
+                    commit={move}
+                    pick={() => {}}
+                    inspect={host && !ended ? inspect : undefined}
+                    annotate={!ended && (dest || markers) ? pick : undefined}
+                  />
+                  <Weather
+                    key={"fx" + scene.id}
+                    scene={scene}
+                    volume={Number.isFinite(volume) ? volume : (view.policy.volume ?? 0.35)}
+                  />
+                </>
+              ) : (
+                <div className="tw-empty">
+                  <MapPinned />
+                  <h2>
+                    {!s.enabled
+                      ? `本桌尚未启用${name}`
+                      : host
+                        ? "选择要发布的地图"
+                        : !live
+                          ? "等待开团"
+                          : `等待${hostName}部署棋子`}
+                  </h2>
+                  <p>
+                    {host
+                      ? "开团前确认视野与行动规则，发布地图后点击角色卡指定出生点。"
+                      : `可先绑定棋子形象。开团后，${hostName}部署的角色会出现在这里。`}
+                  </p>
+                  {host && !ended && !live && (
+                    <button className="tm-primary" onClick={() => configure(true)}>
+                      {name}设置
+                    </button>
+                  )}
+                </div>
+              )}
+              {scene && (
+                <button className="tw-toggle" title="切换侧栏" onClick={() => collapse(!hide)}>
+                  <ChevronRight />
+                </button>
+              )}
+              {(dest || markers) && (
+                <button
+                  className="tw-tip"
+                  onClick={() => {
+                    deploy("");
+                    annotate(false);
+                    from(undefined);
+                  }}
+                >
+                  {dest ? "点击地图部署棋子" : start ? "选择范围终点" : "点击地图标记"} · 取消
+                </button>
+              )}
+            </div>
+            <div className="tw-panel" aria-busy={busy}>
+              {ended && <p>已结束 · 只读回顾</p>}
+              {host && !live && !ended && s.enabled && (
+                <section>
+                  <h3>场景布置</h3>
+                  <button className="tm-primary" onClick={() => void publish(demo())}>
+                    载入三场景示例
+                  </button>
+                  <small>保留地图里的 NPC，玩家棋子由{hostName}另行部署。</small>
+                  <button onClick={() => input.current?.click()}>
+                    <Upload />
+                    发布地图工程
+                  </button>
+                  <input
+                    ref={input}
+                    hidden
+                    type="file"
+                    accept=".json"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!f) return;
+                      try {
+                        const data = await parseMap(f);
+                        await publish(data.project, data);
+                      } catch (err) {
+                        setError((err as Error).message);
+                      }
+                    }}
+                  />
+                  <a href="/tactical-map.html" target="_blank" rel="noreferrer">
+                    打开地图编辑器 ↗
+                  </a>
+                </section>
+              )}
+              {s.enabled && (
+                <section>
+                  <h3>
+                    {s.turn === "free"
+                      ? pixel || investigation
+                        ? "自由行动"
+                        : "自由战棋"
+                      : `第 ${view.round} 回合 · ${s.turn === "shared" ? "统一" : "顺序"}`}
+                  </h3>
+                  <small>
+                    {s.free ? "自由移动" : "按格移动"} ·{" "}
+                    {s.fog
+                      ? { team: "全队共享", individual: "独立视野", faction: "阵营视野" }[s.share]
+                      : "无迷雾"}
+                  </small>
+                  {host && live && s.turn !== "free" && (
+                    <small>{hostName}移动棋子不扣移动额度。</small>
+                  )}
+                  {s.turn === "ordered" && view.turnId && (
+                    <p>当前行动 · {actors.find((p) => p.id === view.turnId)?.name}</p>
+                  )}
+                  {live && host && s.turn !== "free" && (
+                    <button className="tm-primary" onClick={() => send({ op: "round" })}>
+                      {!view.round
+                        ? "开始回合"
+                        : s.turn === "ordered" && view.order?.at(-1) !== view.turnId
+                          ? "下一位"
+                          : "下一回合"}
+                    </button>
+                  )}
+                  {host && !ended && s.turn === "ordered" && (
+                    <details>
+                      <summary>调整行动顺序</summary>
+                      {view.order?.map((id, i) => (
+                        <button
+                          key={id}
+                          disabled={!i}
+                          onClick={() => {
+                            const ids = view.order!.slice();
+                            [ids[i], ids[i - 1]] = [ids[i - 1], ids[i]];
+                            void send({ op: "order", ids });
+                          }}
+                        >
+                          ↑ {actors.find((p) => p.id === id)?.name}
+                        </button>
+                      ))}
+                    </details>
+                  )}
+                </section>
+              )}
+              <section>
+                <h3>{host ? (investigation ? "调查员与 NPC" : "审卡与部署") : "我的棋子"}</h3>
+                {investigation && (
+                  <small>
+                    移动取自 MOV，视野由守密人设置。生命和状态跟随档案，沙盘回合由守密人单独推进。
+                  </small>
+                )}
+                {view.cards.map((card) => {
+                  const d = view.designs.find((v) => v.id === card.id);
+                  return (
+                    <div className="tw-card" key={card.id}>
+                      <b>
+                        {investigation && !card.owner ? "NPC · " : ""}
+                        {card.name}
+                      </b>
+                      <small>
+                        移动 {card.movement ?? s.move} · 视野 {card.vision ?? s.vision}
+                        {card.down ? " · 倒地" : ""}
+                      </small>
+                      <div className="tm-row">
+                        {!ended && <button onClick={() => designing(card.id)}>{bind}</button>}
+                        {host && scene && !ended && s.enabled && (
+                          <button
+                            aria-pressed={dest === card.id}
+                            onClick={() => {
+                              deploy(card.id);
+                              annotate(false);
+                              setTool("move");
+                            }}
+                          >
+                            部署
+                          </button>
+                        )}
+                      </div>
+                      {d?.lamp && (
+                        <>
+                          <small>
+                            {d.lamp.name} · {d.lamp.range} 格 / {d.lamp.angle}° ·{" "}
+                            {d.fromInventory
+                              ? card.equipment?.includes(d.lamp.name)
+                                ? "背包 · "
+                                : "已移出背包 · "
+                              : "自定义 · "}
+                            {d.approved ? "已批准" : "待审"}
+                          </small>
+                          {host && !ended && (
+                            <button
+                              disabled={!!d.fromInventory && !card.equipment?.includes(d.lamp.name)}
+                              onClick={() =>
+                                send({ op: "approve", id: card.id, allow: !d.approved })
+                              }
+                            >
+                              {d.approved ? "撤销批准" : "批准光源"}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+                {!view.cards.length && <p>玩家加入或{hostName}添加 NPC 后显示。</p>}
+              </section>
+              {scene && s.enabled && (
+                <>
+                  <section>
+                    <h3>场上棋子 · {scene.pawns.length}</h3>
+                    {scene.pawns.map((t) => (
+                      <button
+                        key={t.id}
+                        aria-pressed={t.id === selected}
+                        onClick={() => {
+                          select(t.id);
+                          setTool("move");
+                        }}
+                      >
+                        {t.hidden ? "隐 · " : ""}
+                        {t.name}
+                        {t.remaining !== undefined && s.turn !== "free"
+                          ? ` · ${+t.remaining.toFixed(2)} 格`
+                          : ""}
+                        {t.down ? " · 倒地" : ""}
+                      </button>
+                    ))}
+                    {pawn && (
+                      <PawnTools
+                        {...{ table, pawn, send, host, ended }}
+                        updateBar={async (bar, current) => {
+                          if (!pawn.owner || !bar.field || !Number.isFinite(current)) return;
+                          try {
+                            await saveTableCustomSheet(table.id, pawn.owner, {
+                              values: {
+                                [bar.field]: bar.resource ? { current, max: bar.max } : current,
+                              },
+                            });
+                            await read();
+                            window.dispatchEvent(
+                              new CustomEvent("agencyos-sheet-sync", { detail: table.id }),
+                            );
+                          } catch (e) {
+                            setError((e as Error).message);
+                          }
+                        }}
+                      />
+                    )}
+                  </section>
+                  {host && !ended && (
+                    <section>
+                      <h3>场景工具</h3>
+                      <p>右键地图格可揭示物品、添加光源或修改视线遮挡。</p>
+                      <button
+                        onClick={() => {
+                          deploy("");
+                          annotate(false);
+                          inspect({ x: 0, y: 0 });
+                        }}
+                      >
+                        按坐标设置地图格
+                      </button>
+                      <details>
+                        <summary>集体传送</summary>
+                        <p>切换到目标场景，再选择集结点组和要传送的棋子。</p>
+                        <select
+                          value={
+                            scene.spawns?.some((p) => p.group === group)
+                              ? group
+                              : (scene.spawns?.[0]?.group ?? "")
+                          }
+                          onChange={(e) => groupName(e.target.value)}
+                        >
+                          {[...new Set(scene.spawns?.map((p) => p.group))].map((k) => (
+                            <option key={k}>{k}</option>
+                          ))}
+                        </select>
+                        {actors.map((t) => (
+                          <label key={t.id} className="tw-check">
+                            <input
+                              type="checkbox"
+                              checked={party.includes(t.id)}
+                              onChange={(e) =>
+                                choose(
+                                  e.target.checked
+                                    ? [...party, t.id]
+                                    : party.filter((id) => id !== t.id),
+                                )
+                              }
+                            />
+                            {t.name}
+                          </label>
+                        ))}
+                        <button
+                          disabled={!party.length || !scene.spawns?.length}
+                          onClick={() =>
+                            send({
+                              op: "transfer",
+                              scene: scene.id,
+                              ids: party,
+                              group: scene.spawns?.some((p) => p.group === group)
+                                ? group
+                                : scene.spawns?.[0]?.group,
+                            })
+                          }
+                        >
+                          随机分配落点
+                        </button>
+                      </details>
+                      <details>
+                        <summary>天气与揭示演出</summary>
+                        <label>
+                          天气
+                          <select
+                            value={scene.weather ?? "clear"}
+                            onChange={(e) =>
+                              send({
+                                op: "weather",
+                                scene: scene.id,
+                                weather: e.target.value,
+                                effect: scene.effect ?? "none",
+                              })
+                            }
+                          >
+                            {Object.entries(weatherNames).map(([v, n]) => (
+                              <option key={v} value={v}>
+                                {n}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          揭示物件时
+                          <select
+                            value={scene.effect ?? "none"}
+                            onChange={(e) =>
+                              send({
+                                op: "weather",
+                                scene: scene.id,
+                                weather: scene.weather ?? "clear",
+                                effect: e.target.value,
+                              })
+                            }
+                          >
+                            {Object.entries(effects).map(([v, n]) => (
+                              <option key={v} value={v}>
+                                {n}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </details>
+                    </section>
+                  )}
+                  {!ended && (
+                    <section>
+                      <h3>地图标注</h3>
+                      <input
+                        placeholder="标注内容"
+                        value={note}
+                        maxLength={80}
+                        onChange={(e) => write(e.target.value)}
+                      />
+                      <div className="tw-pair">
+                        <select
+                          value={kind}
+                          onChange={(e) => {
+                            markKind(e.target.value);
+                            from(undefined);
+                          }}
+                        >
+                          <option value="pin">地点</option>
+                          <option value="circle">圆形</option>
+                          <option value="arrow">箭头</option>
+                          <option value="rect">矩形</option>
+                        </select>
+                        <button
+                          onClick={() => {
+                            deploy("");
+                            from(undefined);
+                            annotate(!markers);
+                            setTool("move");
+                          }}
+                        >
+                          标注
+                        </button>
+                      </div>
+                      <small>
+                        玩家每人最多 {view.policy.annotations ?? 3} 个，长期记录推荐使用线索板。
+                      </small>
+                      {scene.marks
+                        ?.filter((a) => host || a.author === me)
+                        .map((a) => (
+                          <button key={a.id} onClick={() => send({ op: "unmark", id: a.id })}>
+                            移除 · {a.text || a.kind}
+                          </button>
+                        ))}
+                    </section>
+                  )}
+                  <section>
+                    <label>
+                      本机音量
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={Number.isFinite(volume) ? volume : (view.policy.volume ?? 0.35)}
+                        onChange={(e) => {
+                          adjust(+e.target.value);
+                          try {
+                            localStorage.setItem("agencyos:tactical-volume", e.target.value);
+                          } catch {
+                            /* Private mode */
+                          }
+                        }}
+                      />
+                    </label>
+                  </section>
+                </>
+              )}
+            </div>
+          </div>
+          {settings && host && (
+            <Settings
+              name={name}
+              investigation={investigation}
+              view={view}
+              live={live}
+              send={send}
+              close={() => configure(false)}
+            />
+          )}
+          {design && !ended && view.cards.some((card) => card.id === design) && (
+            <Design
+              title={bind}
+              view={view}
+              cardId={design}
+              send={send}
+              close={() => designing("")}
+            />
+          )}
+          {point && scene && host && (
+            <CellDialog
+              point={point}
+              table={table}
+              scene={scene}
+              close={() => inspect(undefined)}
+              send={send}
+            />
+          )}
+        </>
+      ) : (
+        <div className="tw-empty">正在读取{name}…</div>
+      )}
+    </div>
+  );
+  return popup && mode === "window"
+    ? createPortal(content, popup.document.body)
+    : createPortal(content, document.body);
+}
+function PawnTools({
+  pawn: t,
+  updateBar,
+  table,
+  host,
+  ended,
+  send,
+}: {
+  pawn: Scene["pawns"][number];
+  updateBar: (bar: import("./model").TacticalBar, current: number) => Promise<void>;
+  table: TacticalTable;
+  host: boolean;
+  ended: boolean;
+  send: Send;
+}) {
+  const act = (op: string, patch: Record<string, unknown>) => send({ op, id: t.id, ...patch });
+  return (
+    <div className="tw-card" key={t.id}>
+      <strong>
+        {t.name} · {t.x}, {t.y}
+      </strong>
+      {t.bars?.map((b, i) => (
+        <small key={i}>
+          {b.name} {b.current} / {b.max}
+          {host && !ended && t.owner && table.module === "dice-chat" && b.field && (
+            <form
+              className="tw-pair"
+              key={b.current}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void updateBar(b, Number(new FormData(e.currentTarget).get("current")));
+              }}
+            >
+              <input
+                name="current"
+                aria-label={b.name + "当前值"}
+                type="number"
+                required
+                defaultValue={b.current}
+              />
+              <button>写回卡片</button>
+            </form>
+          )}
+        </small>
+      ))}
+      {t.controls && (
+        <small>
+          视野 {t.vision} 格 · 移动 {t.move} 格
+        </small>
+      )}
+      {!ended && t.controls && (
+        <>
+          {t.portal && (
+            <button className="tm-primary" onClick={() => act("portal", {})}>
+              通过入口
+            </button>
+          )}
+          {t.canSwitch && (
+            <button aria-pressed={t.on} onClick={() => act("switch", { on: !t.on })}>
+              {t.on ? "关闭光源" : "打开光源"}
+            </button>
+          )}
+          <div className="tw-dir">
+            {["↓", "←", "→", "↑"].map((v, facing) => (
+              <button
+                key={v}
+                aria-pressed={t.facing === facing}
+                onClick={() => act("face", { facing })}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <label>
+            情绪标记
+            <select value={t.icon ?? ""} onChange={(e) => act("emotion", { icon: e.target.value })}>
+              {moods.map(([k, name]) => (
+                <option key={k} value={k}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {host && (
+            <>
+              {!t.owner && (
+                <label>
+                  控制权
+                  <select
+                    value={t.controller ?? ""}
+                    onChange={(e) => act("manage", { controller: e.target.value || null })}
+                  >
+                    <option value="">{table.module === "coc7" ? "守密人" : "主持"}</option>
+                    {table.players.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label>
+                阵营
+                <input
+                  defaultValue={t.faction}
+                  maxLength={24}
+                  onBlur={(e) => {
+                    if (e.target.value.trim() && e.target.value !== t.faction)
+                      void act("manage", { faction: e.target.value });
+                  }}
+                />
+              </label>
+              <div className="tw-pair">
+                <button onClick={() => act("manage", { hidden: !t.hidden })}>
+                  {t.hidden ? "显示" : "隐藏"}
+                </button>
+                <button onClick={() => act("manage", { locked: !t.held })}>
+                  {t.held ? "解锁" : "锁定"}
+                </button>
+              </div>
+              <label>
+                姿态
+                <select
+                  value={t.override === undefined ? "auto" : String(t.override)}
+                  onChange={(e) =>
+                    act("manage", {
+                      override: e.target.value === "auto" ? null : e.target.value === "true",
+                    })
+                  }
+                >
+                  <option value="auto">跟随角色卡</option>
+                  <option value="true">倒地</option>
+                  <option value="false">站立</option>
+                </select>
+              </label>
+              <button
+                className="tm-danger"
+                onClick={() => {
+                  if (confirm("将棋子移出地图？")) void act("manage", { remove: true });
+                }}
+              >
+                移出地图
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+function CellDialog({
+  point,
+  scene,
+  table,
+  close,
+  send,
+}: {
+  point: Point;
+  scene: LiveScene;
+  table: TacticalTable;
+  close: () => void;
+  send: Send;
+}) {
+  const [p, set] = useState(point),
+    [user, target] = useState(table.players[0]?.id ?? ""),
+    [range, distance] = useState(6),
+    [group, name] = useState("入口"),
+    [tile, change] = useState(20),
+    [failed, fail] = useState(false);
+  const i = at(scene, p);
+  const hidden = scene.secrets?.includes(i);
+  const wall = scene.opaque?.[i];
+  const lamp = scene.lights?.find((l) => l.x === p.x && l.y === p.y);
+  const spawn = scene.spawns?.find((l) => l.x === p.x && l.y === p.y);
+  async function cell(kind: string, patch: Record<string, unknown> = {}) {
+    if (await send({ op: "cell", scene: scene.id, ...p, kind, ...patch })) close();
+    else fail(true);
+  }
+  return (
+    <Dialog title="场景格设置" close={close}>
+      <div className="tw-pair">
+        {(["x", "y"] as const).map((k) => (
+          <label key={k}>
+            {k.toUpperCase()}
+            <input
+              type="number"
+              min={0}
+              max={(k === "x" ? scene.width : scene.height) - 1}
+              value={p[k]}
+              onChange={(e) => set({ ...p, [k]: +e.target.value })}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="tw-pair">
+        <button onClick={() => cell(hidden ? "reveal" : "hide")}>
+          {hidden ? "向全员揭示物件" : "隐藏物件和摆件"}
+        </button>
+        <button onClick={() => cell(wall ? "passage" : "wall")}>
+          {wall ? "允许视线穿过" : "遮挡视线"}
+        </button>
+      </div>
+      <div className="tw-pair">
+        <select aria-label="指定玩家" value={user} onChange={(e) => target(e.target.value)}>
+          {table.players.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.displayName}
+            </option>
+          ))}
+        </select>
+        <button disabled={!user} onClick={() => cell("private", { user })}>
+          仅向该玩家揭示
+        </button>
+      </div>
+      <div className="tw-pair">
+        <select value={tile} onChange={(e) => change(+e.target.value)}>
+          {[
+            [20, "宝箱"],
+            [19, "木桶"],
+            [21, "盆栽"],
+            [24, "台灯"],
+            [38, "木箱"],
+            [50, "风景画"],
+            [0, "移除摆件"],
+          ].map(([v, t]) => (
+            <option key={v} value={v}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <button onClick={() => cell("prop", { tile })}>临时摆放</button>
+      </div>
+      <div className="tw-pair">
+        <label>
+          光源半径
+          <input
+            type="number"
+            min={1}
+            max={64}
+            value={range}
+            onChange={(e) => distance(+e.target.value)}
+          />
+        </label>
+        <button onClick={() => cell("light", { range })}>设置光源</button>
+      </div>
+      {lamp && <button onClick={() => cell("removeLight")}>移除光源 · {lamp.range} 格</button>}
+      <div className="tw-pair">
+        <label>
+          集结点组
+          <input value={group} maxLength={30} onChange={(e) => name(e.target.value)} />
+        </label>
+        <button onClick={() => cell("spawn", { group })}>设为集结点</button>
+      </div>
+      {spawn && <button onClick={() => cell("removeSpawn")}>移除集结点 · {spawn.group}</button>}
+      {failed && <p role="alert">未保存，请检查坐标和设置。</p>}
+    </Dialog>
+  );
+}

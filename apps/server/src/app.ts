@@ -68,6 +68,7 @@ import {
   registerTableRulebookRoutes,
   type TableRulebooks,
 } from "./platform/table-rulebooks.js";
+import { registerTactical } from "./platform/table-tactical.js";
 import { createTableBoards, registerTableBoardRoutes } from "./platform/table-board.js";
 import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
 import {
@@ -861,6 +862,18 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     log: (err, message) => app.log.error({ err }, message),
   });
   registerTableBoardRoutes(app, boards);
+  const notifyTactical = (module: string, tableId: string) =>
+    pushToTable(module, tableId, "table", "table:tactical", { module, tableId });
+  registerTactical(app, db, {
+    tables,
+    generic,
+    module: (id) => {
+      const m = registry.get(id);
+      return m && started.ready(m) ? m : undefined;
+    },
+    instance: (m) => started.require(m),
+    notify: notifyTactical,
+  });
   // The rules modules keep their sheets (SDK 0.3.0): each module declaring sheets gets the SDK's
   // implementation over its own collection when its start begins (`contextFor`), and may serve
   // them with one of its own instead. The platform routes requests to them.
@@ -1059,6 +1072,15 @@ async function assembleApp(options: AppOptions, opened: Opened) {
         },
       },
       ...(featuresOf(module).autoCombat ? { autoCombat } : {}),
+      ...(featuresOf(module).tacticalMap
+        ? {
+            tactical: {
+              invalidate(tableId: string) {
+                void notifyTactical(module.id, tableId).catch((e) => app.log.error(e));
+              },
+            },
+          }
+        : {}),
       sheets: sheetsContextFor(module, storage),
       grants: moduleGrants,
       accounts,

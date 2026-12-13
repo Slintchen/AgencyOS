@@ -6,6 +6,27 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Keep the bookmarked Q-style workshop URL without publishing any local planning files.
+function characterLabAlias(): Plugin {
+  const legacy = "plans/character-lab.html";
+  return {
+    name: "agencyos-character-lab-alias",
+    enforce: "post",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url?.split("?")[0] === `/${legacy}`)
+          req.url = req.url.replace(`/${legacy}`, "/character-lab.html");
+        next();
+      });
+    },
+    generateBundle(_options, bundle) {
+      const lab = bundle["character-lab.html"];
+      if (lab?.type === "asset")
+        this.emitFile({ type: "asset", fileName: legacy, source: lab.source });
+    },
+  };
+}
+
 /**
  * pdf.js's data files (character maps for CJK text, the standard fonts, its image decoders and
  * colour profiles), served at /pdfjs/<folder>/ in development and copied there by the build.
@@ -43,7 +64,17 @@ export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, root, ""), ...process.env };
   const target = env.API_TARGET || `http://127.0.0.1:${env.PORT || "3001"}`;
   return {
-    plugins: [react(), pdfjsAssets()],
+    plugins: [react(), pdfjsAssets(), characterLabAlias()],
+    build: {
+      rollupOptions: {
+        input: {
+          index: path.join(root, "apps/web/index.html"),
+          lab: path.join(root, "apps/web/character-lab.html"),
+          tactical: path.join(root, "apps/web/tactical-map.html"),
+          artist: path.join(root, "apps/web/character-artist.html"),
+        },
+      },
+    },
     // Module workers (the PDF reader's), bundled as ES modules.
     worker: { format: "es" },
     server: {

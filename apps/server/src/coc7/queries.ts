@@ -1,5 +1,12 @@
-import { isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import {
+  isPlatformGm,
+  type AuthUser,
+  type ModuleStorage,
+  type TableProjection,
+} from "../sdk/index.js";
 import type { Card, Scenario } from "./api.js";
+import type { Npc } from "./npc-api.js";
+import { investigationCards } from "./tactical.js";
 import { cardView } from "./character-view.js";
 import { cocCatalog } from "./rules.js";
 
@@ -8,6 +15,43 @@ export function createCoc7Queries(storage: ModuleStorage) {
   const scenarios = storage.collection<Scenario>("coc7Scenarios");
   return {
     catalog: cocCatalog,
+    async tacticalCards(table: TableProjection) {
+      const scenario = await scenarios.findOne(
+        { _id: table.id },
+        { projection: { participants: 1, keeperId: 1 } },
+      );
+      if (!scenario || !table.hostIds.includes(scenario.keeperId)) return [];
+      const seats = (scenario.participants ?? []).filter((p) =>
+        table.participantIds.includes(p.userId),
+      );
+      const [enrolled, npcs] = await Promise.all([
+        cards
+          .find(
+            { _id: { $in: seats.map((p) => p.characterId) } },
+            {
+              projection: {
+                ownerId: 1,
+                profile: 1,
+                stats: 1,
+                growth: 1,
+                resources: 1,
+                combatStatus: 1,
+              },
+            },
+          )
+          .toArray(),
+        storage
+          .collection<Npc>("coc7Npcs")
+          .find(
+            { scenarioId: table.id, keeperId: scenario.keeperId },
+            { projection: { name: 1, move: 1, hp: 1, hpMax: 1, combatStatus: 1 } },
+          )
+          .sort({ createdAt: 1 })
+          .limit(500)
+          .toArray(),
+      ]);
+      return investigationCards(seats, enrolled, npcs);
+    },
     async cardsForViewer(user: AuthUser) {
       const rows = await cards
         .find(isPlatformGm(user) ? {} : { ownerId: user.id })

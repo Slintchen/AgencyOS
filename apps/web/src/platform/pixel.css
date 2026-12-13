@@ -1,5 +1,7 @@
 /* Pixel UI for the troupe and any lobby cards that select its material. */
 
+/* The room map can be portalled into a separate browser window. Share the palette there, too. */
+.tm.tw.tw-pixel,
 .platform-app.is-pixel,
 .platform-app.is-pixel .platform-overlay,
 .module-card[data-module-material="pixel"] {
@@ -45,6 +47,7 @@
   image-rendering: pixelated;
 }
 
+.tm.tw.tw-pixel[data-platform-theme="dark"],
 .platform-app.is-pixel[data-platform-theme="dark"],
 .platform-app.is-pixel[data-platform-theme="dark"] .platform-overlay,
 .platform-app[data-platform-theme="dark"] .module-card[data-module-material="pixel"] {

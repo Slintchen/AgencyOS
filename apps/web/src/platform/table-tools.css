@@ -2,8 +2,11 @@
 .platform-app.table-tools {
   display: contents;
 }
-.table-tools:has(.cb-drawer) .cb-drawer-tab:not(.table-books-tab) {
+.table-tools:has(.cb-drawer) .cb-drawer-tab:not(.table-books-tab, .cb-map-tab) {
   top: calc(50% - 65px);
+}
+.table-tools:has(.cb-drawer) .cb-drawer-tab.cb-map-tab {
+  top: calc(50% + 60px);
 }
 .table-tools:has(.cb-drawer) .table-books-tab {
   top: calc(50% + 65px);

@@ -3,6 +3,8 @@ import { Music2, Pause, Play, Plus, Volume2, X } from "lucide-react";
 import { ApiError, api, patch } from "../api";
 import { CocError, useCoc } from "./shared";
 import { MusicAccountPanel } from "./MusicAccountPanel";
+import { useAuth } from "../Auth";
+import { canLaunchModule, canReadModuleGmMaterial } from "../platform/permissions";
 import { useTableRefresh } from "./tableEvents";
 
 type Track = { id: string; songId: string; title: string };
@@ -28,6 +30,9 @@ export function BgmPanel({
   keeper: boolean;
   active: boolean;
 }) {
+  const { user, meLoaded } = useAuth();
+  const canManageAccount =
+    canLaunchModule(user, meLoaded, "coc7") || canReadModuleGmMaterial(user, "coc7");
   const {
     data: music,
     error: loadError,
@@ -82,34 +87,40 @@ export function BgmPanel({
       setBusy(false);
     }
   }
-  function expected(m: MusicState) {
-    const elapsed =
-      m.playing && m.startedAt
-        ? (Date.now() + clockOffset.current - new Date(m.startedAt).getTime()) / 1000
-        : 0;
-    return Math.max(0, m.position + elapsed);
-  }
+  const {
+    serverTime,
+    startedAt,
+    playing,
+    loop,
+    position: startPosition,
+    version,
+    sourceRevision,
+  } = music ?? {};
+  const trackId = track?.id;
   useEffect(() => {
-    if (music) clockOffset.current = new Date(music.serverTime).getTime() - Date.now();
-  }, [music?.serverTime]);
+    if (serverTime) clockOffset.current = new Date(serverTime).getTime() - Date.now();
+  }, [serverTime]);
   useEffect(() => {
     if (audio.current) audio.current.volume = volume;
   }, [volume]);
   useEffect(() => {
     const player = audio.current;
-    if (!player || !music) return;
+    if (!player || startPosition === undefined || loop === undefined) return;
     let live = true;
-    player.loop = music.loop;
-    if (!joined || !active || !music.playing || !track) {
+    player.loop = loop;
+    if (!joined || !active || !playing || !trackId) {
       player.pause();
       localPlaying.current = false;
       return;
     }
     const play = () => {
-      const target = expected(music);
+      const elapsed = startedAt
+        ? (Date.now() + clockOffset.current - new Date(startedAt).getTime()) / 1000
+        : 0;
+      const target = Math.max(0, startPosition + elapsed);
       try {
         if (Number.isFinite(player.duration) && player.duration > 0) {
-          const position = music.loop
+          const position = loop
             ? target % player.duration
             : Math.min(target, Math.max(0, player.duration - 0.1));
           if (Math.abs(player.currentTime - position) > 2) player.currentTime = position;
@@ -132,7 +143,7 @@ export function BgmPanel({
           }
         });
     };
-    const sourceKey = `${scenarioId}:${track.id}:${music.sourceRevision ?? "anonymous"}:${sourceRetry}`;
+    const sourceKey = `${scenarioId}:${trackId}:${sourceRevision ?? "anonymous"}:${sourceRetry}`;
     if (currentSource.current === sourceKey) {
       play();
       return () => {
@@ -142,7 +153,7 @@ export function BgmPanel({
     player.pause();
     setAudioError("");
     setNotice("正在连接音乐来源…");
-    api<{ url: string }>("/coc7/scenarios/" + scenarioId + "/music/tracks/" + track.id + "/source")
+    api<{ url: string }>("/coc7/scenarios/" + scenarioId + "/music/tracks/" + trackId + "/source")
       .then((source) => {
         if (!live) return;
         currentSource.current = sourceKey;
@@ -170,10 +181,13 @@ export function BgmPanel({
     joined,
     active,
     scenarioId,
-    track?.id,
-    music?.playing,
-    music?.version,
-    music?.sourceRevision,
+    trackId,
+    playing,
+    version,
+    sourceRevision,
+    loop,
+    startedAt,
+    startPosition,
     sourceRetry,
   ]);
   useEffect(
@@ -200,7 +214,7 @@ export function BgmPanel({
             {track?.title || "尚未选择音乐"}
             <span>{active && music.playing ? "正在播放" : "已暂停"}</span>
           </p>
-          {keeper && (
+          {keeper && canManageAccount && (
             <MusicAccountPanel
               sourceRevision={music.sourceRevision}
               onChanged={() => {

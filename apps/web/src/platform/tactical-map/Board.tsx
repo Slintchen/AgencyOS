@@ -1,0 +1,715 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import {
+  Brush,
+  BoxSelect,
+  DoorOpen,
+  Eraser,
+  Grid3X3,
+  Hand,
+  Maximize,
+  Minus,
+  MousePointer2,
+  PaintBucket,
+  Pipette,
+  Plus,
+  Ruler,
+  Square,
+  LocateFixed,
+  Scan,
+} from "lucide-react";
+import {
+  at,
+  gridStep,
+  distance,
+  onBoard,
+  hitPawn,
+  pawnPosition,
+  controllable,
+  movePawn,
+  paint,
+  route,
+  sheetStride,
+  surfaces,
+  type LayerFlags,
+  type Pawn,
+  same,
+  type Brush as PaintTool,
+  type Layer,
+  type Mode,
+  type Point,
+  type Scene,
+  type Stamp,
+} from "./model";
+import { draw, type Art } from "./draw";
+import { actorOf, getSheet } from "./library";
+import { walkAt } from "./motion";
+import { compose, isCustomSprite } from "./costume";
+import { readBackground } from "./background";
+import portraits from "./pawns.png";
+import wallAtlas from "./inn-walls.png";
+import { terrainSlot } from "./terrain";
+import type { Sheet } from "./sheets";
+
+import { rawTile } from "./transform";
+import { bounds as boxOf, contains, fits, type Box } from "./editor";
+import type { Region } from "./Region";
+const tools = {
+  select: [BoxSelect, "框选"],
+  portal: [DoorOpen, "传送点"],
+  brush: [Brush, "画笔"],
+  erase: [Eraser, "橡皮"],
+  rect: [Square, "矩形"],
+  fill: [PaintBucket, "填充"],
+  pick: [Pipette, "取样"],
+  move: [MousePointer2, "移动棋子"],
+  measure: [Ruler, "测距"],
+  pan: [Hand, "平移"],
+} as const;
+export type Tool = keyof typeof tools;
+type Props = {
+  canvasLabel?: string;
+  pixelTheme?: "light" | "dark";
+  region?: Region;
+  utility?: (p: Point, remove: boolean) => void;
+  inspect?: (p: Point) => void;
+  annotate?: (p: Point) => void;
+  portal?: (p: Point) => void;
+  hidden?: LayerFlags;
+  readOnly: boolean;
+  map: Scene;
+  mode: Mode;
+  layer: Layer | "pawns";
+  stamp: Stamp;
+  sheets: Sheet[];
+  tool: Tool;
+  free: boolean;
+  selected: string;
+  select: (v: string) => void;
+  setTool: (t: Tool) => void;
+  commit: (next: Scene) => void;
+  pick: (tile: number) => void;
+};
+type Drag =
+  | { id: number; start: Point; box?: Box; region: true }
+  | { id: number; origin: Point; last: Point; base: Scene; current: Scene; brush: PaintTool }
+  | { id: number; start: Point; offset: Point }
+  | { id: number; pawn: string; grab: Point; start?: Point };
+const zero = { x: 0, y: 0 };
+export default function Board({
+  canvasLabel = "战棋地图画布",
+  pixelTheme,
+  hidden,
+  region,
+  inspect,
+  annotate,
+  utility,
+  portal,
+  readOnly,
+  map,
+  mode,
+  layer,
+  stamp,
+  sheets,
+  tool,
+  free,
+  selected,
+  select,
+  setTool,
+  commit,
+  pick,
+}: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const walk = useRef<{ pawn: Pawn; path: Point[]; start: number } | null>(null);
+  const images = useRef(new Map<string, HTMLImageElement>());
+  const [art, setArt] = useState<Art>();
+  const [bounds, setBounds] = useState({ width: 1, height: 1 });
+  const [pan, setPan] = useState(zero);
+  const [zoom, setZoom] = useState(map.background?.zoom ?? 1);
+  const [backdrop, setBackdrop] = useState<HTMLImageElement | null>();
+  const backgroundId = map.background?.id;
+  useEffect(() => {
+    if (!backgroundId) return;
+    let active = true;
+    readBackground(backgroundId).then(
+      (image) => {
+        if (active) setBackdrop(image);
+      },
+      () => {
+        if (active) setBackdrop(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [backgroundId]);
+  const [grid, setGrid] = useState(true);
+  const [cursor, setCursor] = useState<Point | null>(null);
+  const [origin, setOrigin] = useState<Point | null>(null);
+  const [preview, setPreview] = useState<Scene | null>(null);
+  const [space, setSpace] = useState(false);
+  const editing = mode === "edit";
+  const painting = editing && layer !== "pawns";
+  const choosing = tool === "select";
+  const continuous = free && !painting && !choosing && tool !== "portal";
+  const [floating, float] = useState<Box>();
+  const pending = region?.pending;
+  const rect = useMemo(
+    () =>
+      choosing
+        ? (floating ??
+          (pending && cursor
+            ? { ...cursor, width: pending.width, height: pending.height }
+            : region?.box))
+        : undefined,
+    [choosing, floating, pending, cursor, region?.box],
+  );
+  const pendingMap = choosing && pending && cursor ? region?.drop(cursor, false, true) : undefined;
+  const visible = preview ?? pendingMap ?? map;
+  const pass = painting && layer === "blocked";
+  const fit = Math.max(
+    1,
+    Math.min(
+      map.background ? Infinity : 72,
+      Math.floor(Math.min((bounds.width - 36) / map.width, (bounds.height - 36) / map.height)),
+    ),
+  );
+  const cell = Math.max(1, Math.round(fit * zoom));
+  const camera = useMemo(
+    () => ({
+      cell,
+      x: Math.round((bounds.width - map.width * cell) / 2 + pan.x),
+      y: Math.round((bounds.height - map.height * cell) / 2 + pan.y),
+    }),
+    [bounds, cell, map.width, map.height, pan],
+  );
+  const measure = tool === "measure" && origin && cursor;
+  const moving = !continuous && tool === "move" && selected && cursor;
+  const path = useMemo(
+    () => (measure ? [origin!, cursor!] : moving ? route(map, selected, cursor!, mode, free) : []),
+    [measure, moving, origin, cursor, map, selected, mode, free],
+  );
+  const label = measure
+    ? continuous
+      ? `${Math.round(Math.hypot(cursor!.x - origin!.x, cursor!.y - origin!.y) * (map.background?.pitch ?? 48))} px`
+      : `${distance(origin!, cursor!)} 格`
+    : moving && !path
+      ? "无法到达"
+      : moving && path && path.length > 1
+        ? free || editing
+          ? "自由摆放"
+          : `${path.length - 1} 格`
+        : "";
+  const ghost =
+    painting && !readOnly && !pass && !preview && tool === "brush" && !space ? stamp : null;
+  const ratio = Math.min(2, window.devicePixelRatio);
+  useLayoutEffect(() => {
+    const node = canvas.current!;
+    const observer = new ResizeObserver(() =>
+      setBounds({ width: node.clientWidth, height: node.clientHeight }),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const sheetKey = useMemo(() => {
+    const ids = new Set<number>();
+    for (const layer of surfaces.map((key) => visible[key]))
+      for (const id of layer) if (id) ids.add(Math.floor((rawTile(id) - 1) / sheetStride));
+    if (painting && !pass) ids.add(Math.floor((stamp.tile - 1) / sheetStride));
+    return [...ids].sort().join(",");
+  }, [visible, painting, pass, stamp.tile]);
+  const actorKey = [...new Set(visible.pawns.map((p) => p.sprite).filter(Boolean))]
+    .sort()
+    .join("|");
+  useEffect(() => {
+    let disposed = false;
+    const needed = new Set<string>();
+    const pending: Promise<void>[] = [];
+    const cache = images.current;
+    function load(url: string) {
+      needed.add(url);
+      let image = cache.get(url);
+      if (!image) {
+        image = new Image();
+        image.src = url;
+        cache.set(url, image);
+      }
+      if (!image.complete) pending.push(image.decode());
+      return image;
+    }
+    const data: Art = { portraits: load(portraits), sheets: new Map(), actors: new Map() };
+    for (const id of sheetKey.split(",").filter(Boolean).map(Number)) {
+      if (id === 0 || id === terrainSlot) data.innWalls ??= load(wallAtlas);
+      const sheet = getSheet(sheets, id);
+      if (sheet) data.sheets.set(id, { ...sheet, image: load(sheet.url) });
+    }
+    if (map.pictures)
+      data.pictures = new Map(
+        Object.entries(map.pictures).map(([id, url]) => [Number(id), load(url)]),
+      );
+    for (const name of actorKey.split("|")) {
+      if (name.startsWith("data:image/png;base64,")) {
+        data.actors.set(name, load(name));
+        continue;
+      }
+      if (isCustomSprite(name)) {
+        pending.push(
+          compose(name).then(async (url) => {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            data.actors.set(name, image);
+          }),
+        );
+        continue;
+      }
+      const actor = actorOf(name);
+      if (actor) data.actors.set(name, load(actor.url));
+    }
+    for (const url of cache.keys()) if (!needed.has(url)) cache.delete(url);
+    void Promise.allSettled(pending).then(() => {
+      if (!disposed) setArt(data);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [sheetKey, actorKey, sheets, map.pictures]);
+  useLayoutEffect(() => {
+    if (!art) return;
+    let raf = 0;
+    function render(now: number) {
+      if (!art || !canvas.current) return;
+      const motion = walk.current;
+      const step =
+        motion && map.pawns.includes(motion.pawn)
+          ? walkAt(motion.path, now - motion.start)
+          : undefined;
+      if (step) raf = requestAnimationFrame(render);
+      else walk.current = null;
+      draw(canvas.current!, visible, art, camera, {
+        pixelTheme,
+        backdrop: backdrop ?? undefined,
+        free,
+        continuous,
+        hidden,
+        brushLayer: painting && layer !== "blocked" ? layer : undefined,
+        step: step && motion ? { ...step, id: motion.pawn.id } : undefined,
+        grid: grid && !continuous,
+        blocked: choosing ? !!region?.showBlocked : pass && !utility,
+        selection: choosing ? rect : undefined,
+        pawns: choosing || !pass || !!utility,
+        cursor,
+        selected,
+        ghost,
+        path,
+        label,
+      });
+      if (rect) {
+        const ctx = canvas.current.getContext("2d")!;
+        const { x, y, width, height } = rect;
+        const ok = fits(map, rect) && (!pending || !!pendingMap);
+        ctx.save();
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.translate(camera.x + x * cell, camera.y + y * cell);
+        ctx.fillStyle = ok ? "#60ffd629" : "#ff60403d";
+        ctx.fillRect(0, 0, width * cell, height * cell);
+        ctx.strokeStyle = ok ? "#82ffdc" : "#ff806d";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(1, 1, width * cell - 2, height * cell - 2);
+        ctx.restore();
+      }
+    }
+    render(performance.now());
+    return () => cancelAnimationFrame(raf);
+  }, [
+    pixelTheme,
+    preview,
+    visible,
+    rect,
+    ratio,
+    cell,
+    choosing,
+    pending,
+    pendingMap,
+    region?.showBlocked,
+    utility,
+    map,
+    art,
+    camera,
+    grid,
+    pass,
+    cursor,
+    selected,
+    ghost,
+    path,
+    label,
+    hidden,
+    layer,
+    painting,
+    backdrop,
+    free,
+    continuous,
+  ]);
+  function abort() {
+    drag.current = null;
+    setPreview(null);
+    setOrigin(null);
+    float(undefined);
+  }
+  useLayoutEffect(() => {
+    abort();
+    setCursor(null);
+    walk.current = null;
+  }, [mode, layer, tool, readOnly, free]);
+  useLayoutEffect(() => {
+    abort();
+    setCursor(null);
+  }, [map]);
+  useLayoutEffect(() => {
+    setPan(zero);
+    setZoom(map.background?.zoom ?? 1);
+  }, [map.width, map.height, map.background?.zoom]);
+  useEffect(() => {
+    function keyDown(e: KeyboardEvent) {
+      if (e.target instanceof HTMLElement && e.target.closest("input,button,select,dialog")) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        setSpace(true);
+      }
+      if (e.key === "Escape") {
+        abort();
+        select("");
+      }
+    }
+    function release(e: KeyboardEvent) {
+      if (e.code === "Space") setSpace(false);
+    }
+    function blur() {
+      setSpace(false);
+      abort();
+    }
+    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keyup", release);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keyup", release);
+      window.removeEventListener("blur", blur);
+    };
+  }, [select]);
+  function position(e: PointerEvent<HTMLCanvasElement>) {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - box.left - camera.x) / cell,
+      y = (e.clientY - box.top - camera.y) / cell;
+    const p = continuous ? { x: x - 0.5, y: y - 0.5 } : { x: Math.floor(x), y: Math.floor(y) };
+    return onBoard(map, p, continuous) ? p : null;
+  }
+  function destination(active: Extract<Drag, { pawn: string }>, p: Point) {
+    if (!continuous) return p;
+    if (active.start && Math.hypot(p.x - active.start.x, p.y - active.start.y) * cell < 2)
+      return null;
+    const to = { x: p.x - active.grab.x, y: p.y - active.grab.y };
+    return onBoard(map, to, true) ? to : null;
+  }
+  const cellOf = (p: Point) =>
+    continuous ? { x: Math.floor(p.x + 0.5), y: Math.floor(p.y + 0.5) } : p;
+  function down(e: PointerEvent<HTMLCanvasElement>) {
+    if (drag.current) return;
+    const id = e.pointerId;
+    e.currentTarget.focus();
+    e.currentTarget.setPointerCapture(id);
+    const p = position(e);
+    setCursor(p);
+    if (tool === "pan" || space || e.button === 1) {
+      drag.current = { id, start: { x: e.clientX, y: e.clientY }, offset: pan };
+      return;
+    }
+    if (!p) return;
+    if (e.button === 2 && inspect) {
+      inspect(cellOf(p));
+      return;
+    }
+    if (annotate && e.button === 0) {
+      annotate(cellOf(p));
+      return;
+    }
+    if (utility && tool !== "measure" && tool !== "portal" && !choosing) {
+      utility(cellOf(p), tool === "erase" || e.button === 2);
+      return;
+    }
+    if (tool === "portal") {
+      if (e.button === 0) portal?.(p);
+      return;
+    }
+    if (choosing) {
+      if (e.button === 2) {
+        region?.cancel();
+        return;
+      }
+      if (pending) {
+        region?.drop(p, false);
+        return;
+      }
+      const box = region?.box && contains(region?.box, p) ? region?.box : undefined;
+      drag.current = { id, start: p, box, region: true };
+      if (!box) region?.mark(boxOf(p, p));
+      return;
+    }
+    if (tool === "measure") {
+      setOrigin(p);
+      return;
+    }
+    if (tool === "move") {
+      if (e.button === 2) {
+        select("");
+        return;
+      }
+      const target = hitPawn(map, p, continuous, selected);
+      if (target) select(target.id);
+      const pawn = target ?? map.pawns.find((v) => v.id === selected);
+      if (pawn && controllable(pawn, mode)) {
+        const center = pawnPosition(pawn, continuous);
+        drag.current = {
+          id,
+          pawn: pawn.id,
+          start: target ? p : undefined,
+          grab: target ? { x: p.x - center.x, y: p.y - center.y } : zero,
+        };
+      }
+      return;
+    }
+    if (!painting || readOnly) return;
+    if (tool === "pick") {
+      const tile = map[layer][at(map, p)];
+      if (tile) pick(tile);
+      return;
+    }
+    const brush: PaintTool = e.button === 2 ? "erase" : tool;
+    const current = paint(map, layer, brush, stamp, p, p);
+    drag.current = { id, origin: p, last: p, base: map, current, brush };
+    setPreview(current);
+  }
+  function track(e: PointerEvent<HTMLCanvasElement>) {
+    const active = drag.current;
+    if (active && e.pointerId !== active.id) return;
+    const p = position(e);
+    setCursor((prev) => (prev && p && same(prev, p) ? prev : p));
+    if (!active) return;
+    if ("region" in active) {
+      if (p) {
+        const { box, start } = active;
+        if (box) {
+          const r = { ...box, x: box.x + p.x - start.x, y: box.y + p.y - start.y };
+          float(r);
+          setPreview(region?.drop(r, true, true) ?? null);
+        } else region?.mark(boxOf(start, p));
+      }
+      return;
+    }
+    if ("offset" in active) {
+      setPan({
+        x: active.offset.x + e.clientX - active.start.x,
+        y: active.offset.y + e.clientY - active.start.y,
+      });
+      return;
+    }
+    if ("pawn" in active && continuous) {
+      const to = p && destination(active, p);
+      setPreview(to ? movePawn(map, active.pawn, to, mode, true) : null);
+      return;
+    }
+    if (!p || !("brush" in active) || !painting || active.brush === "fill" || same(p, active.last))
+      return;
+    const rect = active.brush === "rect" || (stamp.whole && !pass && active.brush === "brush");
+    active.current = paint(
+      rect ? active.base : active.current,
+      layer,
+      active.brush,
+      stamp,
+      rect ? active.origin : active.last,
+      p,
+    );
+    active.last = p;
+    setPreview(active.current);
+  }
+  function up(e: PointerEvent<HTMLCanvasElement>) {
+    const active = drag.current;
+    if (!active || active.id !== e.pointerId) return;
+    track(e);
+    drag.current = null;
+    setPreview(null);
+    if ("region" in active) {
+      const p = position(e);
+      const { box, start } = active;
+      if (p && box && !same(p, start))
+        region?.drop({ x: box.x + p.x - start.x, y: box.y + p.y - start.y }, true);
+      float(undefined);
+      return;
+    }
+    if ("brush" in active) {
+      if (active.current !== map) commit(active.current);
+    } else if ("pawn" in active) {
+      const pointer = position(e);
+      const p = pointer && destination(active, pointer);
+      if (!p) return;
+      const next = movePawn(map, active.pawn, p, mode, free);
+      if (next !== map) {
+        const pawn = next.pawns.find((t) => t.id === active.pawn)!;
+        const animate =
+          pawn.sprite &&
+          !pawn.down &&
+          !free &&
+          !editing &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        walk.current = animate
+          ? { pawn, path: route(map, active.pawn, p, mode, false)!, start: performance.now() }
+          : null;
+        commit(next);
+      }
+    }
+  }
+  function scale(by: number, x = bounds.width / 2, y = bounds.height / 2) {
+    if (drag.current) return;
+    // At overview scale a 10% step can round back to the same pixel size.
+    const step = by > 1 ? Math.ceil(cell * by) : Math.floor(cell * by);
+    const nextCell = Math.max(1, Math.round(fit / 2), Math.min(Math.max(48, fit * 5), step));
+    const delta = nextCell / cell;
+    setPan({
+      x: pan.x + (x - bounds.width / 2 - pan.x) * (1 - delta),
+      y: pan.y + (y - bounds.height / 2 - pan.y) * (1 - delta),
+    });
+    setZoom(nextCell / fit);
+    setCursor(null);
+  }
+  const hint = choosing
+    ? "拖动框选 · Ctrl+C / X / V · Delete 清空 · Esc 取消"
+    : tool === "portal"
+      ? "点地图设置入口 · 再点入口修改或删除"
+      : tool === "measure"
+        ? "点选起点，指向终点测量横纵格数"
+        : tool === "pan"
+          ? "拖动画布移动视野"
+          : tool === "move"
+            ? "拖动棋子，或选中后点击目标格"
+            : pass
+              ? "绘制阻挡 · 右键恢复通行"
+              : tool === "pick"
+                ? "点击当前图层中的图块取样"
+                : "右键擦除 · 按住空格拖动画布";
+  return (
+    <section className="tm-board">
+      <div className="tm-tools" role="toolbar" aria-label="画布工具">
+        {(Object.keys(tools) as Tool[])
+          .filter(
+            (t) =>
+              (editing && (t === "select" || t === "portal")) ||
+              t === "measure" ||
+              t === "pan" ||
+              (painting
+                ? t !== "move" &&
+                  !(utility && (t === "fill" || t === "rect")) &&
+                  !(pass && t === "pick") &&
+                  !(stamp.width * stamp.height > 1 && !pass && t === "fill") &&
+                  !(stamp.whole && !pass && (t === "rect" || t === "fill"))
+                : t === "move"),
+          )
+          .map((t) => {
+            const [Icon, name] = tools[t];
+            return (
+              <button
+                key={t}
+                title={name}
+                aria-label={name}
+                aria-pressed={tool === t}
+                onClick={() => setTool(t)}
+              >
+                <Icon />
+                {t === tool ? (
+                  <span>{name}</span>
+                ) : (
+                  (t === "select" || t === "portal") && <span className="tm-tool-name">{name}</span>
+                )}
+              </button>
+            );
+          })}
+        <i />
+        {!continuous && (
+          <button
+            title="显示网格"
+            aria-label="显示网格"
+            aria-pressed={grid}
+            onClick={() => setGrid((v) => !v)}
+          >
+            <Grid3X3 />
+          </button>
+        )}
+        <div className="tm-grow" />
+        <button
+          title="原生格距 · 48 px"
+          aria-label="原生格距"
+          aria-pressed={cell === 48}
+          onClick={() => {
+            setZoom(48 / fit);
+            setPan(zero);
+          }}
+        >
+          <Scan />
+        </button>
+        <button title="缩小" onClick={() => scale(0.8)}>
+          <Minus />
+        </button>
+        <span className="tm-value">{Math.round(zoom * 100)}%</span>
+        <button title="放大" onClick={() => scale(1.25)}>
+          <Plus />
+        </button>
+        <button
+          title="适应画布"
+          onClick={() => {
+            setZoom(1);
+            setPan(zero);
+          }}
+        >
+          <Maximize />
+        </button>
+      </div>
+      <canvas
+        ref={canvas}
+        aria-label={canvasLabel}
+        tabIndex={0}
+        style={{
+          cursor: tool === "pan" || space ? "grab" : tool === "move" ? "pointer" : "crosshair",
+        }}
+        width={Math.round(bounds.width * ratio)}
+        height={Math.round(bounds.height * ratio)}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={down}
+        onPointerMove={track}
+        onPointerUp={up}
+        onPointerCancel={abort}
+        onPointerLeave={() => setCursor(null)}
+        onWheel={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          scale(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - box.left, e.clientY - box.top);
+        }}
+      />
+      <footer>
+        <LocateFixed />
+        {continuous ? "自由摆放" : cursor ? `${cursor.x}, ${cursor.y}` : "—, —"}
+        <i />
+        {continuous
+          ? map.background
+            ? `${map.background.width} × ${map.background.height} px`
+            : "无网格"
+          : `${map.width} × ${map.height} 格`}
+        {!continuous && grid && gridStep(cell) > 1 && <small>每 {gridStep(cell)} 格一线</small>}
+        <div className="tm-grow" />
+        {backdrop === null ? (
+          <strong role="alert">底图缺失，请检查浏览器存储</strong>
+        ) : (
+          <span>{readOnly ? "当前图层已锁定或隐藏" : continuous ? "" : hint}</span>
+        )}
+      </footer>
+    </section>
+  );
+}

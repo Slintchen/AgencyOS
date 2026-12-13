@@ -19,6 +19,8 @@ import type { GenericTable, GenericTableEntry } from "../platform/generic-tables
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
+import type { TacticalPolicy, TacticalSource } from "./tactical.js";
+export * from "./tactical.js";
 import type { TableFeatures } from "./table-features.js";
 import type { AutoCombat } from "./auto-combat.js";
 export type { TableFeatures } from "./table-features.js";
@@ -399,6 +401,8 @@ export type ModuleContext = {
   chat: ModuleChat;
   /** Bounded driver and NPC lines; the module must supply its own rules. Only provided with tables.features.autoCombat. */
   autoCombat?: AutoCombat;
+  /** Notify viewers after a module commits a change to its own tactical card source. */
+  tactical?: { invalidate: (tableId: string) => void };
   /** The module's sheets, where the manifest declares them. */
   sheets: ModuleSheets;
   grants: ModuleGrants;
@@ -458,6 +462,8 @@ export interface ModuleManifest<Instance = unknown> {
     generic?: GenericTableFlow<Instance>;
     /** SDK 0.3.1: shared components independent of who owns the table lifecycle. */
     features?: TableFeatures;
+    tactical?: TacticalPolicy;
+    tacticalCards?: TacticalSource<Instance>;
   };
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };

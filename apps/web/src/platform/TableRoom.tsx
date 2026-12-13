@@ -58,6 +58,7 @@ import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/a
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
 import { isCustomTroupeModule } from "./troupe/types";
 import BoardDrawer from "./board/BoardDrawer";
+import { tacticalPresentation } from "./tactical-map/presentation";
 import {
   endedTableSheetsNotice,
   formatSnapshotNotice,
@@ -155,6 +156,13 @@ export function TableRoom() {
   );
   const module = moduleById(displayedTable?.module);
   const isCustomTroupe = isCustomTroupeModule(module);
+  const hasTactics = !!module?.tables.features?.tacticalMap && module.state === "running";
+  const [mapRequest, requestMap] = useState<{
+    scope: string;
+    owner?: string;
+    settings?: boolean;
+  }>();
+  const mapScope = `${displayedTable?.id}:${user?.id}:${displayedTable?.access.host}:${displayedTable?.access.member}`;
   const { chat: hasChat, rulebooks: hasRulebooks, board: hasBoard } = tableFeatures(module);
   const supportsSheets = !!module && hasSupportedSheets(module);
   const tabs = {
@@ -1049,6 +1057,15 @@ export function TableRoom() {
               退出本桌
             </button>
           )}
+          {canStart && hasTactics && (
+            <button
+              type="button"
+              className="p-btn small"
+              onClick={() => requestMap({ scope: mapScope, settings: true })}
+            >
+              {tacticalPresentation(activeTable.module).name}设置
+            </button>
+          )}
           {canStart && (
             <button
               type="button"
@@ -1465,6 +1482,9 @@ export function TableRoom() {
                         key={boundTableId}
                         table={activeTable}
                         mode={tab === "template" ? "template" : "sheets"}
+                        onBindPawn={
+                          hasTactics ? (owner) => requestMap({ scope: mapScope, owner }) : undefined
+                        }
                         visible={panelVisible}
                         defaultDie={defaultDie}
                         refreshNonce={sheetRefreshNonce}
@@ -1755,9 +1775,13 @@ export function TableRoom() {
         )}
       </div>
       {/* Those who may read the table: its hosts, players and spectating platform GMs. */}
-      {hasBoard && user && activeTable.access.viewer && (
+      {(hasBoard || hasTactics) && user && activeTable.access.viewer && (
         <BoardDrawer
-          key={activeTable.id}
+          board={hasBoard}
+          tactics={hasTactics && (activeTable.access.host || activeTable.access.member)}
+          request={mapRequest?.scope === mapScope ? mapRequest : undefined}
+          table={activeTable}
+          key={mapScope}
           tableId={activeTable.id}
           me={user.id}
           host={activeTable.access.host}

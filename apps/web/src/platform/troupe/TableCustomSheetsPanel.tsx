@@ -28,6 +28,7 @@ export function TableCustomSheetsPanel({
   table,
   mode,
   visible = true,
+  onBindPawn,
   defaultDie = 100,
   refreshNonce = 0,
   templateRefreshNonce = 0,
@@ -37,6 +38,7 @@ export function TableCustomSheetsPanel({
   table: GenericTable;
   mode: "sheets" | "template";
   visible?: boolean;
+  onBindPawn?: (owner: string) => void;
   defaultDie?: number;
   refreshNonce?: number;
   templateRefreshNonce?: number;
@@ -214,6 +216,13 @@ export function TableCustomSheetsPanel({
     refreshPanel({ includeTemplate: true });
   }, [templateRefreshNonce, refreshPanel]);
 
+  useEffect(() => {
+    const sync = (e: Event) => {
+      if ((e as CustomEvent).detail === table.id) refreshPanel({ includeTemplate: false });
+    };
+    window.addEventListener("agencyos-sheet-sync", sync);
+    return () => window.removeEventListener("agencyos-sheet-sync", sync);
+  }, [table.id, refreshPanel]);
   // Whenever the user switches back into the sheets tab, refresh both sheets and the latest
   // published template (preserving any unsaved host edits in the template builder).
   useEffect(() => {
@@ -490,6 +499,7 @@ export function TableCustomSheetsPanel({
         copy[idx] = saved;
         return copy;
       });
+      window.dispatchEvent(new CustomEvent("agencyos-tactical-sync", { detail: targetTableId }));
       setSheetMsg({ kind: "ok", text: "角色卡已保存。" });
     } catch (e) {
       if (isCurrentSession(gen) && mountedTableIdRef.current === targetTableId) {
@@ -641,6 +651,11 @@ export function TableCustomSheetsPanel({
               onChange={(e) => setDraftCharName(e.target.value)}
             />
           </div>
+          {canEditThisSheet && onBindPawn && (
+            <button type="button" className="p-btn small" onClick={() => onBindPawn(activeOwnerId)}>
+              绑定棋子
+            </button>
+          )}
           {canEditThisSheet && (
             <button
               type="button"

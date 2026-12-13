@@ -45,6 +45,8 @@ Browser clients need an allowed `WEB_ORIGIN` or same-origin proxy. Native client
 
 Never translate resources between modules. Cache keys must include account, server and module. Clear private caches on logout/account changes.
 
+**[Tactical maps](tactical-map.md)** (1.21.0). Require `tables.tactical-v1` and a running module with `tables.features.tacticalMap`. Read and write `/tables/{id}/tactical`. Refetch on `table:tactical`, reconnection or permission changes. Discard views on table or account changes. On `409 TACTICAL_VERSION`, refresh and let the user decide whether to retry.
+
 **Platform settings** (1.20.0). Show `admin.settings-v1` administration only to `role: "gm"`. Use `GET /auth/me` → `canLaunch` for launch rights; being a table host never grants system access. With `auth.temporary-password-v1`, on `409 TEMPORARY_PASSWORD` ask for a different personal password and resubmit login with the temporary `password` and `newPassword`. Do not save temporary passwords. `TEMPORARY_EXPIRED` requires a fresh reset. See the [admin API](../apps/server/API.md#平台系统设置).
 
 **SDK installation** (`admin.sdk-packages-v1`): `202` with `requiresTrust: true` is a preview only. Show an explicit same-privilege code warning, digest, entry and reload impact; never auto-confirm. After confirmation check `sdkModules` in `GET /admin/settings` and refresh `/protocol`, `/modules` and `/auth/me`. See [module packages](module-sdk.md#14-where-to-put-modules-on-a-server).

@@ -1,6 +1,7 @@
 import { fromBufferPromise } from "yauzl";
 import { crc32 } from "node:zlib";
 import { createHash } from "node:crypto";
+import { tacticalPolicy } from "../sdk/tactical.js";
 import { supported } from "../sdk/registry.js";
 import { z } from "zod";
 import type { FastifyRequest } from "fastify";
@@ -41,11 +42,13 @@ const manifest = z
           .strict(),
         openHosting: z.boolean().default(false),
         peerHosting: z.boolean().optional(),
+        tactical: tacticalPolicy.optional(),
         features: z
           .object({
             chat: z.boolean().optional(),
             rulebooks: z.boolean().optional(),
             board: z.boolean().optional(),
+            tacticalMap: z.boolean().optional(),
           })
           .strict()
           .optional(),

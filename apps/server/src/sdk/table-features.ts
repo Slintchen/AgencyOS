@@ -7,8 +7,7 @@ export const tableFeaturesSchema = z
     rulebooks: z.boolean().optional(),
     board: z.boolean().optional(),
     autoCombat: z.boolean().optional(),
-    // Reserved names, not services. In particular, CoC7's private music is not platform music.
-    tacticalMap: z.literal(false).optional(),
+    tacticalMap: z.boolean().optional(),
     music: z.literal(false).optional(),
   })
   .strict();
@@ -22,7 +21,7 @@ export function resolveTableFeatures(tables: { generic?: unknown; features?: Tab
     rulebooks: features?.rulebooks ?? generic,
     board: features?.board ?? generic,
     autoCombat: features?.autoCombat ?? false,
-    tacticalMap: false,
+    tacticalMap: features?.tacticalMap ?? false,
     music: false,
   };
 }

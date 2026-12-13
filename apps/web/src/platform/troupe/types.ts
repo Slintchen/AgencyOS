@@ -189,6 +189,7 @@ export type CustomWidget = {
   color?: WidgetColor;
   options?: string[];
   columns?: string[];
+  tactical?: { movement?: string; vision?: string; bar?: boolean; downAt?: number };
   expression?: string;
   noteText?: string;
 };

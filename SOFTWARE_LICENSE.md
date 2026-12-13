@@ -27,6 +27,7 @@ Copyright (c) 2026 triangle-agency-platform contributors.
 本站美术设计由[亚楠观光团团长](https://space.bilibili.com/14678542)创作，版权归其所有，采用 [Creative Commons 署名—相同方式共享 4.0 国际（CC BY-SA 4.0）](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans)许可，不适用上述程序许可。使用时请署名“亚楠观光团团长”、附上许可链接并说明是否作过修改；改编作品须以相同许可发布。包括：
 
 - AgencyOS 标识：`apps/web/src/assets/`、`apps/web/public/favicon.svg`。标识借用三角机构的视觉风格，并非官方标识；CC BY-SA 不授予任何第三方商标或标识的权利。
+- [调查场景像素素材集](https://github.com/Slintchen/AgencyOS/releases/tag/assets-investigation-v1.0.0)的四张原创图集位于 `apps/web/src/platform/tactical-map/art/yanan/`，详见[署名与许可说明](apps/web/src/platform/tactical-map/art/yanan/CREDITS.txt)。编辑器内其他图集沿用各自的许可。
 - CoC7 界面图像：`apps/web/src/coc7/assets/`（`investigation-wall.jpg` 除外）与 `apps/web/src/coc7/art/` 中的图形，含复用于 `apps/web/public/module-cards/coc7/` 的卡面素材。逐项来源见 [scripts/coc7-art](scripts/coc7-art/README.md)；不含 Chaosium 或 Miskatonic Repository 的素材、标识与版式。
 
 ## 第三方材料

@@ -3,7 +3,9 @@
  * lying against a dark wet wall. Colours and typefaces of the CoC7 module are defined here only.
  */
 .abyss-app,
-.abyss-overlay {
+.abyss-overlay,
+.tm.tw.tw-investigation,
+.table-tools[data-tools-module="coc7"] .cb-drawer-tab {
   /* The five colours of the design. */
   --paper: #e8dfc5;
   --ink: #302b24;

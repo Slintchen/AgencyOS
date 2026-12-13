@@ -1,0 +1,466 @@
+{
+  "title": "AgencyOS · 调查场景像素素材集",
+  "author": "亚楠观光团团长",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans",
+  "tileSize": 48,
+  "columns": 16,
+  "rows": 16,
+  "sheets": [
+    {
+      "slot": 10015,
+      "name": "医疗与实验室",
+      "file": "clinic-lab.png",
+      "items": [
+        {
+          "name": "病床",
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "检查台",
+          "x": 1,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "输液架",
+          "x": 3,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "药品柜",
+          "x": 4,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "监护仪",
+          "x": 5,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "转运床",
+          "x": 6,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "隔断帘",
+          "x": 8,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "诊室书桌",
+          "x": 10,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "镜面洗手池",
+          "x": 12,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "试管台",
+          "x": 0,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "培养舱",
+          "x": 2,
+          "y": 2,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "显微镜实验台",
+          "x": 3,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "金属操作台",
+          "x": 5,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "通风柜",
+          "x": 7,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "服务器机柜",
+          "x": 9,
+          "y": 2,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "电脑工作台",
+          "x": 10,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "黑板",
+          "x": 12,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "警示储物柜",
+          "x": 14,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        }
+      ]
+    },
+    {
+      "slot": 10016,
+      "name": "调查与街景",
+      "file": "investigation-street.png",
+      "items": [
+        {
+          "name": "电脑桌",
+          "x": 0,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "档案柜",
+          "x": 2,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "线索板",
+          "x": 3,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "问询桌椅",
+          "x": 5,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "铁栅门",
+          "x": 7,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "接待台",
+          "x": 8,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "复印机",
+          "x": 10,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "饮水机",
+          "x": 12,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "资料架",
+          "x": 13,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "路灯",
+          "x": 0,
+          "y": 2,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "消防栓",
+          "x": 1,
+          "y": 2,
+          "width": 1,
+          "height": 1
+        },
+        {
+          "name": "长椅",
+          "x": 2,
+          "y": 2,
+          "width": 2,
+          "height": 1
+        },
+        {
+          "name": "电话亭",
+          "x": 4,
+          "y": 2,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "蓝色邮筒",
+          "x": 5,
+          "y": 2,
+          "width": 1,
+          "height": 1
+        },
+        {
+          "name": "垃圾箱",
+          "x": 6,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "路障",
+          "x": 8,
+          "y": 2,
+          "width": 2,
+          "height": 1
+        },
+        {
+          "name": "绿色邮筒",
+          "x": 10,
+          "y": 2,
+          "width": 1,
+          "height": 1
+        },
+        {
+          "name": "墓碑与围栏",
+          "x": 11,
+          "y": 2,
+          "width": 2,
+          "height": 2
+        }
+      ]
+    },
+    {
+      "slot": 10017,
+      "name": "复古室内",
+      "file": "period-interiors.png",
+      "items": [
+        {
+          "name": "书架",
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "打字机书桌",
+          "x": 1,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "石砌壁炉",
+          "x": 3,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "留声机",
+          "x": 5,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "皮扶手椅",
+          "x": 6,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "落地钟",
+          "x": 7,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "双人床",
+          "x": 8,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        },
+        {
+          "name": "衣帽架",
+          "x": 10,
+          "y": 0,
+          "width": 1,
+          "height": 2
+        },
+        {
+          "name": "玻璃书柜",
+          "x": 11,
+          "y": 0,
+          "width": 2,
+          "height": 2
+        }
+      ]
+    },
+    {
+      "slot": 10018,
+      "name": "四向车辆",
+      "file": "vehicles.png",
+      "items": [
+        {
+          "name": "救护车 · 向下",
+          "x": 0,
+          "y": 0,
+          "width": 2,
+          "height": 3
+        },
+        {
+          "name": "救护车 · 向上",
+          "x": 2,
+          "y": 0,
+          "width": 2,
+          "height": 3
+        },
+        {
+          "name": "救护车 · 向左",
+          "x": 4,
+          "y": 0,
+          "width": 3,
+          "height": 2
+        },
+        {
+          "name": "救护车 · 向右",
+          "x": 7,
+          "y": 0,
+          "width": 3,
+          "height": 2
+        },
+        {
+          "name": "警车 · 向下",
+          "x": 0,
+          "y": 3,
+          "width": 2,
+          "height": 3
+        },
+        {
+          "name": "警车 · 向上",
+          "x": 2,
+          "y": 3,
+          "width": 2,
+          "height": 3
+        },
+        {
+          "name": "警车 · 向左",
+          "x": 4,
+          "y": 3,
+          "width": 3,
+          "height": 2
+        },
+        {
+          "name": "警车 · 向右",
+          "x": 7,
+          "y": 3,
+          "width": 3,
+          "height": 2
+        },
+        {
+          "name": "老爷车 · 向下",
+          "x": 0,
+          "y": 6,
+          "width": 2,
+          "height": 3
+        },
+        {
+          "name": "老爷车 · 向上",
+          "x": 2,
+          "y": 6,
+          "width": 2,
+          "height": 3
+        },
+        {
+          "name": "老爷车 · 向左",
+          "x": 4,
+          "y": 6,
+          "width": 3,
+          "height": 2
+        },
+        {
+          "name": "老爷车 · 向右",
+          "x": 7,
+          "y": 6,
+          "width": 3,
+          "height": 2
+        },
+        {
+          "name": "出租车 · 向下",
+          "x": 0,
+          "y": 9,
+          "width": 2,
+          "height": 3
+        },
+        {
+          "name": "出租车 · 向上",
+          "x": 2,
+          "y": 9,
+          "width": 2,
+          "height": 3
+        },
+        {
+          "name": "出租车 · 向左",
+          "x": 4,
+          "y": 9,
+          "width": 3,
+          "height": 2
+        },
+        {
+          "name": "出租车 · 向右",
+          "x": 7,
+          "y": 9,
+          "width": 3,
+          "height": 2
+        }
+      ]
+    }
+  ]
+}

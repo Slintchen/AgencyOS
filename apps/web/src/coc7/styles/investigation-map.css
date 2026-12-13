@@ -1,0 +1,202 @@
+/* Use the same paper, cover, brass and typefaces as the rest of the investigation. */
+.table-tools[data-tools-module="coc7"] .cb-drawer-tab {
+  background: var(--paper) var(--parchment) center / 480px;
+  border: 1px solid var(--rule-strong);
+  border-right: none;
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 0 3px var(--paper),
+    inset 0 0 0 4px var(--rule),
+    -3px 3px 9px #100e0c66;
+  color: var(--ink);
+  font-weight: 700;
+}
+.table-tools[data-tools-module="coc7"] .cb-drawer-tab:is(:hover, .cb-map-tab) {
+  color: var(--blood-ink);
+}
+.tm.tw.tw-investigation {
+  --bg: var(--char);
+  --panel: var(--paper-light);
+  --border: var(--rule);
+  --text: var(--ink);
+  --muted: var(--ink-soft);
+  --mint: var(--blood-ink);
+  --tint: var(--paper-dark);
+  --inlay: inset 0 0 0 2px var(--paper-light), inset 0 0 0 3px #b8924a8c;
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--paper) var(--parchment) center / 800px;
+  font: 14px/1.6 var(--serif);
+  border-left: 4px double var(--rule-strong);
+}
+.tm.tw.tw-investigation.float {
+  border: 4px double var(--rule-strong);
+  border-radius: 0;
+}
+.tm.tw.tw-investigation.window {
+  border: none;
+}
+.tm.tw-investigation .tw-top {
+  background: var(--char-soft) url("../assets/cover-head.webp") left center / 300px auto;
+  border-bottom: 3px double var(--brass);
+  color: var(--paper-light);
+}
+.tm.tw-investigation .tw-top strong {
+  color: var(--paper-light);
+  letter-spacing: 0.1em;
+}
+.tm.tw-investigation .tw-top strong svg {
+  color: #d7b575;
+}
+.tw-investigation .tw-stage {
+  background: var(--char) var(--wall) center / 720px;
+}
+.tm.tw-investigation .tw-empty {
+  color: var(--text);
+  background: var(--paper) var(--parchment) center / 750px;
+}
+.tm.tw-investigation canvas {
+  background: none;
+}
+.tm.tw-investigation .tw-panel,
+.tm.tw-investigation dialog {
+  background: var(--paper) var(--parchment) center / 740px;
+}
+.tm.tw-investigation .tw-panel {
+  border-left: 3px double var(--rule-strong);
+  scrollbar-color: var(--brass-ink) var(--paper-dark);
+}
+.tm.tw-investigation .tw-panel section {
+  border-bottom: 1px solid var(--rule-strong);
+  gap: 9px;
+}
+.tm.tw-investigation h3 {
+  font-size: 16px;
+  color: var(--blood-ink);
+  letter-spacing: 0.06em;
+}
+.tm.tw-investigation .tw-card {
+  background: #f7efdbb8;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+}
+.tm.tw-investigation .tw-card b {
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.tm.tw-investigation .tw-card .tm-row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tm.tw-investigation .tm-tools,
+.tm.tw-investigation footer {
+  background: var(--paper-light);
+  border-color: var(--rule-strong);
+}
+.tm.tw-investigation i {
+  border-color: var(--rule);
+}
+.tm.tw-investigation :is(button, select, input, dialog, .tm-segment, .tm-figure, .tm-strip) {
+  border-radius: 0;
+}
+.tm.tw-investigation button {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.tm.tw-investigation .tw-top button {
+  color: var(--paper-light);
+}
+.tm.tw-investigation label {
+  color: var(--ink-soft);
+}
+.tm.tw-investigation :is(input, select) {
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-light);
+  color: var(--ink);
+  padding: 7px;
+  accent-color: var(--blood);
+}
+.tm.tw-investigation input[type="checkbox"] {
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+.tm.tw-investigation .tw-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+.tm.tw-investigation :is(.tw-panel, .tm-editor-dialog, .tm-actions, .tm-design-row) button,
+.tm.tw-investigation :is(.tw-toggle, .tw-tip, .tm-play),
+.tm.tw-investigation .tm-mini button:not([aria-pressed="true"]):not(.tm-primary):not(:hover) {
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-light);
+  color: var(--ink);
+  box-shadow: var(--inlay);
+}
+.tm.tw-investigation button[aria-pressed="true"],
+.tm.tw-investigation button:enabled:hover {
+  border-color: var(--blood);
+  background: var(--paper-dark);
+  color: var(--blood-ink);
+}
+.tm.tw-investigation button.tm-primary {
+  background: var(--blood);
+  color: var(--paper-light);
+  border: 1px solid #5d1c19;
+  box-shadow:
+    inset 0 0 0 2px var(--blood),
+    inset 0 0 0 3px #d4b98480;
+}
+.tm.tw-investigation button.tm-primary:enabled:hover {
+  background: var(--blood-ink);
+  color: white;
+}
+.tm.tw-investigation button:disabled {
+  opacity: 0.55;
+}
+.tm.tw-investigation dialog {
+  border: 4px double var(--rule-strong);
+  box-shadow: 0 10px 46px #100c09a8;
+}
+.tm.tw-investigation dialog > .tm-row:first-child {
+  border-bottom: 3px double var(--brass);
+  padding-bottom: 8px;
+  color: var(--blood-ink);
+}
+.tm.tw-investigation dialog > .tm-row:first-child button {
+  padding: 4px;
+}
+.tm.tw-investigation :is(.tm-styles, .tm-strip) {
+  background: var(--paper-light);
+  border: 1px solid var(--rule);
+}
+.tm.tw-investigation .tm-figure {
+  background: repeating-conic-gradient(var(--paper) 0% 25%, var(--paper-dark) 0% 50%) 0 0 / 24px
+    24px;
+}
+.tm.tw-investigation .tm-dyes button {
+  color: white;
+  box-shadow: none;
+}
+.tm.tw-investigation [role="alert"] {
+  color: var(--blood-ink);
+}
+.tm.tw-investigation .tw-error {
+  background: var(--paper-light);
+  color: var(--blood-ink);
+  border: 1px solid var(--blood);
+}
+@media (max-width: 760px) {
+  .tm.tw-investigation .tw-top button span {
+    display: none;
+  }
+  .tm.tw-investigation .tw-top select {
+    max-width: 160px;
+    text-overflow: ellipsis;
+  }
+  .tm.tw-investigation .tw-panel {
+    border-left: 0;
+    border-top: 3px double var(--rule-strong);
+  }
+}

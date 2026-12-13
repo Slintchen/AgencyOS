@@ -127,7 +127,16 @@ test("CoC7 只用清单声明的上下文：不碰 ctx.db，12 个集合都经 c
   // CoC7 gets a context that throws for anything but what it declares it takes (Coc7Context),
   // and its storage records the names asked for. If CoC7 reached for ctx.db, it would fail to
   // start and its routes would answer 503.
-  const allowed = new Set(["app", "storage", "dice", "tables", "grants", "realtime", "autoCombat"]);
+  const allowed = new Set([
+    "app",
+    "storage",
+    "dice",
+    "tables",
+    "grants",
+    "realtime",
+    "autoCombat",
+    "tactical",
+  ]);
   const asked = new Set<string>();
   const taken = new Set<string>();
   const register = coc7Module.register;

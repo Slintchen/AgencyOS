@@ -4,6 +4,8 @@
 
 Contract **1.2.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
 
+The [investigation map](tactical-map.md#coc7-investigation-map) is available per scenario via `tables.tactical-v1` in contract `1.21.0`. Use the same scenario ID.
+
 ## Dice, speech and recall
 
 Paths below are relative to `/api/v1/coc7/scenarios/{id}`. Bearer authentication and room membership are required. Writes require an active investigation. Generate a UUID `operationId` and retain the exact body and ID after an uncertain response; never silently reroll or debit using a new ID. Reusing an ID with different content returns 409; a replay may return the current projection.

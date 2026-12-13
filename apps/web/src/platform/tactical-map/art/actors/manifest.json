@@ -1,0 +1,20 @@
+{
+  "layout": "agencyos-lpc-1",
+  "frame": 64,
+  "anchor": [32, 62],
+  "down": [1, 4],
+  "sheets": [
+    {
+      "file": "elf.png",
+      "sha256": "a2d45ce8f003ddd31578dd555471a40a24e7203baf384cfdc70f33302a257421",
+      "sourceBytes": 77246,
+      "bytes": 7987
+    },
+    {
+      "file": "skeleton.png",
+      "sha256": "02a975452127290dd0cbce2e884dcbce6ad7fb76e8be766228f7bd0daaf3799c",
+      "sourceBytes": 76195,
+      "bytes": 12210
+    }
+  ]
+}

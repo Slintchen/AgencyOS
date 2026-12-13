@@ -33,6 +33,7 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "tableRulebookFiles",
   "tableRulebookFiles.files",
   "tableRulebookFiles.chunks",
+  "tableTacticalMaps",
   "tableBoards",
   "tableBoardObjects",
 ]);

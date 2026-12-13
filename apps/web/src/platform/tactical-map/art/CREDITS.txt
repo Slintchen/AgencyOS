@@ -1,0 +1,39 @@
+AgencyOS tactical map preview | Third-party artwork
+Images retain their own licenses, separate from the application code.
+
+office.png | LPC Revised, Objects | OGA-BY 3.0
+https://static.opengameart.org/OGA-BY-3.0.txt
+https://github.com/ElizaWy/LPC/tree/f07f7f5892e67c932c68f70bb04472f2c64e46bc/Objects
+AgencyOS repacked the following sprites into one atlas without scaling:
+Furniture/Desk, Office: Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling).
+First row based on Sharm's cabinets and countertops, remaining desks by Eliza Wyatt.
+https://opengameart.org/content/lpc-modified-base-tiles
+Furniture/Water Cooler, Copy Machine, Vending Machine; Small Items/Laptop,
+Rotary Phones, Coffee Maker: Eliza Wyatt (DeathsDarling).
+
+tilemap_packed.png | Roguelike Modern City 2.0 | Kenney | CC0 1.0
+https://kenney.nl/assets/roguelike-modern-city | see kenney.txt
+TilesetHouse.png, TilesetNature.png, TilesetWater.png | Ninja Adventure
+Pixel-boy and AAA | CC0 1.0 | https://pixel-boy.itch.io/ninja-adventure-asset-pack
+https://creativecommons.org/publicdomain/zero/1.0/ | see ninja.txt
+
+interior.png | [LPC] House interior and decorations | Tuomo Untinen (Reemax) and contributors
+https://opengameart.org/content/lpc-house-interior-and-decorations
+CC BY-SA 3.0 | https://creativecommons.org/licenses/by-sa/3.0/ | see interior.txt
+
+victorian-mansion.png, victorian-tenement.png | LPC Victorian Buildings
+bluecarrot16, Lanea Zimmerman (Sharm), Casper Nilsson, Lyndsay Takacs (cyanowl), Redshrike.
+https://opengameart.org/content/lpc-victorian-buildings
+CC BY-SA 3.0 | https://creativecommons.org/licenses/by-sa/3.0/ | see architecture.txt
+
+victorian-streets.png | [LPC] Victorian Town Decorations | bluecarrot16 and collaborators
+https://opengameart.org/content/lpc-victorian-town-decorations
+CC BY-SA 4.0 | https://creativecommons.org/licenses/by-sa/4.0/ | see streets.txt
+The attached detailed attribution files form part of these notices.
+
+dark-wood_4.png, blonde-wood_3.png, green-wood.png, white-wood.png
+LPC Wooden Furniture by bluecarrot16, Baŝto, Lanea Zimmerman (Sharm),
+William Thompson, Tuomo Untinen (Reemax), Janna/Lilius/Jannax.
+https://opengameart.org/content/lpc-wooden-furniture
+Unmodified composite PNGs | CC BY-SA 3.0 | https://creativecommons.org/licenses/by-sa/3.0/
+Full attribution and sources: CREDITS-furniture.txt

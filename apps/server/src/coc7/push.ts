@@ -1,4 +1,11 @@
-import { en, obj, uuid, type ModuleRealtime, type TableAudience } from "../sdk/index.js";
+import {
+  en,
+  obj,
+  uuid,
+  type ModuleContext,
+  type ModuleRealtime,
+  type TableAudience,
+} from "../sdk/index.js";
 
 // CoC7 tells clients what changed, never what it changed to: a notice names the scenario and
 // the part of it that changed, and the client fetches the REST view, which applies every
@@ -33,10 +40,16 @@ export const coc7Events = {
 
 export type Coc7Push = ReturnType<typeof createCoc7Push>;
 
-export function createCoc7Push(realtime: Pick<ModuleRealtime, "toTable" | "broadcast">) {
+export function createCoc7Push(
+  realtime: Pick<ModuleRealtime, "toTable" | "broadcast">,
+  tactical?: ModuleContext["tactical"],
+) {
   return {
     /** `topic` changed at the scenario; `audience` is who may know. */
     changed(scenarioId: string, topic: Coc7Topic, audience: TableAudience = "table") {
+      // Private NPC edits and whispers must not generate a public table notice.
+      if (audience === "table" && (topic === "room" || topic === "combat" || topic === "scenario"))
+        tactical?.invalidate(scenarioId);
       void realtime.toTable(scenarioId, audience, "coc7:changed", { tableId: scenarioId, topic });
     },
     /** A chat message changed, told to those who may read it. */

@@ -21,7 +21,6 @@ import {
 } from "../sdk/index.js";
 import { isKeeper } from "./hosts.js";
 import {
-  statKeys,
   statsSchema,
   profileSchema,
   attributeTotal,
@@ -30,7 +29,6 @@ import {
   derived,
   fullSkills,
   validateAllocation,
-  text,
   type Stats,
   type Profile,
 } from "./rules.js";
@@ -53,7 +51,7 @@ import type { createCoc7Queries } from "./queries.js";
 import { registerProgress } from "./progress.js";
 import { registerBackpack } from "./backpack.js";
 import { applyOccupationDefaults } from "./occupation.js";
-import { cardRollSchema, rollForCard } from "./card-roll.js";
+import { rollForCard } from "./card-roll.js";
 import { registerWhispers, whisperExportFilter, whisperExportText } from "./whisper.js";
 import { registerCocMusic } from "./music.js";
 import { registerPortraits } from "./portrait.js";
@@ -97,6 +95,7 @@ export type Card = {
   masteredSkills?: string[];
   /** Set by the portrait routes; see portrait.ts. */
   portrait?: { id: string; mimeType: string; size: number; updatedAt: Date };
+  combatStatus?: { condition: string; major: boolean };
   resources: { hp: number; mp: number; san: number; luck: number };
   resourceHistory?: {
     at: Date;
@@ -234,7 +233,7 @@ export function eligibility(
  */
 export type Coc7Context = Pick<
   ModuleContext,
-  "app" | "storage" | "dice" | "tables" | "grants" | "realtime" | "autoCombat"
+  "app" | "storage" | "dice" | "tables" | "grants" | "realtime" | "autoCombat" | "tactical"
 >;
 
 export async function registerCoc7(
@@ -242,7 +241,7 @@ export async function registerCoc7(
   queries: ReturnType<typeof createCoc7Queries>,
 ) {
   const { app, storage, dice: diceService, tables, grants } = ctx;
-  const push = createCoc7Push(ctx.realtime);
+  const push = createCoc7Push(ctx.realtime, ctx.tactical);
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.url.startsWith("/api/v1/coc7/") && !req.url.includes("/images/")) {
       reply.header("Cache-Control", "private, no-store");
@@ -264,6 +263,7 @@ export async function registerCoc7(
     status: s.status === "completed" ? "ended" : s.status,
     hostIds: [s.keeperId],
     participantIds: (s.participants ?? []).map((p) => p.userId),
+    version: s.version,
     playedIds: s.playedBy,
     createdBy: s.createdBy ?? s.keeperId,
     createdAt: s.createdAt ?? new Date(),
