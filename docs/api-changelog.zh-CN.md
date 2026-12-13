@@ -2,6 +2,13 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.22.0 — 2026-12-14 — 沙盘棋子目录
+
+- 新增 `tokens.library-v1`：每个账号保存自己的战棋棋子外观。`GET /tokens` 按新到旧列出，附 `counts` 和 `limits`。`POST /tokens {kind, name, sprite}` 保存一个（201）：`generated` 为生成器配方（`lpc1:…` 或 `mini1:…`），`uploaded` 为 3 列 5 行序列帧的 PNG data URL（`96×160` 或 `192×320`，不超过 300 KB）。每个账号最多保留 50 个生成的和 10 个上传的棋子，两类互不占用（`409 TOKEN_LIMIT`）。
+- `PATCH /tokens/{tokenId} {name?, sprite?, version?}` 改名或替换外观，外观必须仍是同一类（`400 TOKEN_KIND`），`version` 过期返回 `409 TOKEN_VERSION`。`DELETE /tokens/{tokenId}` 删除并释放名额。别人的棋子一律 `404 TOKEN_NOT_FOUND`。
+- 上传的序列帧从 `imageUrl` 读取，即 `GET /tokens/{tokenId}/image?v={sha256}`：一年内不变，`ETag` 为哈希，`If-None-Match` 命中时返回 `304`；`v` 过期返回 `409 TOKEN_STALE`。用到桌上时仍走原有的 `design` 操作，提交配方或序列帧的 data URL。
+- 追加式更新，不显示棋子目录的客户端无需修改。
+
 ## 1.21.0 — 2026-12-14 — 战棋地图
 
 - 新增 `tables.tactical-v1`、`GET/POST /tables/{id}/tactical` 以及失效通知 `table:tactical`。请求、响应与冲突处理见[战棋地图](tactical-map.zh-CN.md)。按当前身份重取个人视图，禁止向其他用户复用。

@@ -1,5 +1,17 @@
-import { useState, useEffect, useRef, useMemo } from "react";
-import { Check, Download, Shuffle, UserRoundPen, X, ScrollText, RotateCcw } from "lucide-react";
+import { useState, useEffect, useRef, useMemo, type ReactNode } from "react";
+import {
+  Check,
+  Dices,
+  Download,
+  ExternalLink,
+  Palette as PaletteIcon,
+  RotateCcw,
+  ScrollText,
+  Shirt,
+  Sparkles,
+  UserRoundPen,
+  X,
+} from "lucide-react";
 import { decodeMini, miniSheet, miniOptions, miniPresets, miniRecipe, miniPrefix } from "./mini";
 import {
   initialLook,
@@ -13,7 +25,10 @@ import {
   palette,
   skin,
   recipe,
+  type Look,
 } from "./costume";
+import { SpriteControls, SpriteWalker, reducedMotion } from "./SpritePlayer";
+import "./workshop.css";
 
 export function usePreview(key?: string) {
   const [result, setResult] = useState<{ key: string; url: string }>();
@@ -42,239 +57,316 @@ function savePng(url: string, name: string) {
   a.download = name;
   a.click();
 }
-function MiniControls({
-  look,
-  setLook,
-  apply,
+const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+
+/** A row of named choices. */
+function Chips({
+  label,
+  choices,
+  value,
+  set,
 }: {
-  look: number[];
-  setLook: (next: number[]) => void;
-  apply?: (key: string) => void;
+  label: string;
+  choices: readonly (readonly [string, string])[];
+  value: string;
+  set: (value: string) => void;
 }) {
-  const icons = useMemo(() => miniPresets.map((values) => miniSheet(values, "token")), []);
   return (
-    <section className="tm-mini">
-      <div className="tm-row">
-        <h3>试穿预设</h3>
-        <div className="tm-mini-actions">
-          <button onClick={() => setLook(miniPresets[0])}>
-            <RotateCcw />
-            还原
-          </button>
-          <button
-            onClick={() => setLook(miniOptions.map((a) => Math.floor(Math.random() * a.length)))}
-          >
-            <Shuffle />
-            随机生成
-          </button>
-        </div>
-      </div>
-      <div className="tm-mini-presets">
-        {miniPresets.map((preset, i) => (
-          <button
-            key={i}
-            title={`预设 ${i + 1}`}
-            aria-pressed={preset.every((v, j) => look[j] === v)}
-            onClick={() => setLook(preset)}
-          >
-            <img src={icons[i]} alt={`预设 ${i + 1}`} />
+    <fieldset className="ws-group">
+      <legend>{label}</legend>
+      <div className="ws-chips" role="group" aria-label={label}>
+        {choices.map(([id, name]) => (
+          <button type="button" key={id} aria-pressed={value === id} onClick={() => set(id)}>
+            {name}
           </button>
         ))}
       </div>
-      {miniOptions.map((choices, i) => (
-        <div key={i} className="tm-choice">
-          {miniLabels[i]}
-          <div
-            className={i < 4 ? "tm-mini-parts" : "tm-dyes"}
-            role="group"
-            aria-label={miniLabels[i]}
-          >
-            {choices.map((label, j) => {
-              const name = i < 4 ? label : `${miniLabels[i]} ${j + 1}`;
-              return (
-                <button
-                  key={j}
-                  title={name}
-                  aria-label={name}
-                  aria-pressed={look[i] === j}
-                  style={i >= 4 ? { backgroundColor: `#${label}` } : undefined}
-                  onClick={() => setLook(look.map((v, n) => (i === n ? j : v)))}
-                >
-                  {i < 4 ? label : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-      <div className="tm-actions">
-        <button onClick={() => savePng(miniSheet(look, "token"), "pawn.png")}>
-          <Download />
-          导出正面棋子
-        </button>
-        <button
-          className={apply ? "" : "tm-primary"}
-          onClick={() => savePng(miniSheet(look, "walk"), "walk.png")}
-        >
-          <Download />
-          导出行走图 PNG
-        </button>
-        {apply && (
-          <button className="tm-primary" onClick={() => apply(miniRecipe(look))}>
-            <Check />
-            应用到棋子
-          </button>
-        )}
-      </div>
-    </section>
+    </fieldset>
   );
 }
+
+/** A row of colour swatches. */
+function Swatches({
+  label,
+  colors,
+  value,
+  set,
+}: {
+  label: string;
+  colors: readonly string[];
+  value: number;
+  set: (index: number) => void;
+}) {
+  return (
+    <fieldset className="ws-group">
+      <legend>{label}</legend>
+      <div className="ws-swatches" role="group" aria-label={label}>
+        {colors.map((color, i) => (
+          <button
+            type="button"
+            key={color + i}
+            title={`${label} ${i + 1}`}
+            aria-label={`${label} ${i + 1}`}
+            aria-pressed={value === i}
+            style={{ backgroundColor: color }}
+            onClick={() => set(i)}
+          >
+            {value === i && <Check />}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+type Tab = "shape" | "color";
+
+/**
+ * The character generator: a stage that walks the token in every direction on the left, the
+ * choices on the right. `apply` adds 「应用到棋子」; `actions` replaces it (the token catalog's
+ * name and save).
+ */
 export function Workshop({
   current,
   apply,
+  actions,
   defaultMini = false,
 }: {
   current?: string;
   apply?: (key: string) => void;
+  actions?: (key: string, ready: boolean) => ReactNode;
   defaultMini?: boolean;
 }) {
-  const [look, setLook] = useState(() => decodeLook(current) ?? initialLook);
+  const [look, setLook] = useState<Look>(() => decodeLook(current) ?? initialLook);
   const [compact, setCompact] = useState(current ? current.startsWith(miniPrefix) : defaultMini);
   const [mini, setMini] = useState(() => decodeMini(current) ?? miniPresets[0]);
-  const [playing, setPlaying] = useState(
-    () => !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const [playing, setPlaying] = useState(() => !reducedMotion());
+  const [speed, setSpeed] = useState(1);
+  const [row, setRow] = useState(0);
+  const [tab, setTab] = useState<Tab>("shape");
   const key = compact ? miniRecipe(mini) : recipe(look),
     url = usePreview(key);
-  const [row, setRow] = useState(0);
+  const frame = compact ? 32 : 64;
+  const icons = useMemo(() => miniPresets.map((values) => miniSheet(values, "token")), []);
+
   function randomize() {
-    const next = { ...look };
-    for (const name of partNames) {
-      const list = Object.keys(options[name]);
-      next[name] = list[Math.floor(Math.random() * list.length)];
+    if (compact) {
+      setMini(miniOptions.map((a) => Math.floor(Math.random() * a.length)));
+      return;
     }
+    const next = { ...look };
+    for (const name of partNames) next[name] = pick(Object.keys(options[name]));
     for (const name of colorNames)
       next[name] = Math.floor(Math.random() * (name === "skin" ? skin : palette).length);
     setLook(next);
   }
+  function reset() {
+    if (compact) setMini(miniPresets[0]);
+    else setLook(initialLook);
+  }
+
   return (
-    <>
-      <div className="tm-segment tm-styles" role="group" aria-label="角色画风">
-        <button aria-pressed={compact} onClick={() => setCompact(true)}>
-          Q 版像素 · 32 px
-        </button>
-        <button aria-pressed={!compact} onClick={() => setCompact(false)}>
-          LPC · 64 px
-        </button>
+    <div className="ws">
+      <div className="ws-top">
+        <div className="ws-styles" role="group" aria-label="角色画风">
+          <button type="button" aria-pressed={compact} onClick={() => setCompact(true)}>
+            <strong>Q 版像素</strong>
+            <small>32 px · 小巧可爱</small>
+          </button>
+          <button type="button" aria-pressed={!compact} onClick={() => setCompact(false)}>
+            <strong>LPC</strong>
+            <small>64 px · 写实比例</small>
+          </button>
+        </div>
         <a
-          className="tm-artist"
+          className="ws-artist"
           href={`/character-artist.html?look=${encodeURIComponent(key)}`}
           target="_blank"
           rel="noopener noreferrer"
+          title="在画师工作台里逐像素修改（新窗口）"
         >
           <UserRoundPen />
           画师工作台
+          <ExternalLink />
         </a>
       </div>
-      <div className="tm-workshop">
-        <section>
-          <div className="tm-figure">
+      <div className="ws-body">
+        <section className="ws-stage-col" aria-label="预览">
+          <div className="ws-stage" data-style={compact ? "mini" : "lpc"}>
             {url ? (
-              <div
-                key={row}
-                className={row === 4 || !playing ? "" : "stepping"}
-                style={{ backgroundImage: `url(${url})`, backgroundPositionY: `${row * 25}%` }}
+              <SpriteWalker
+                url={url}
+                frame={frame}
+                scale={compact ? 5 : 3}
+                row={row}
+                playing={playing}
+                speed={speed}
+                label="棋子预览"
               />
-            ) : url === "" ? (
-              "部件加载失败"
             ) : (
-              "合成中…"
+              <span className="ws-stage-note">{url === "" ? "部件加载失败" : "合成中…"}</span>
             )}
-            <button className="tm-play" disabled={row === 4} onClick={() => setPlaying(!playing)}>
-              {playing && row !== 4 ? "暂停" : "行走"}
+            <i className="ws-shadow" aria-hidden="true" />
+          </div>
+          <SpriteControls
+            row={row}
+            setRow={setRow}
+            playing={playing}
+            setPlaying={setPlaying}
+            speed={speed}
+            setSpeed={setSpeed}
+          />
+          <div className="ws-stage-actions">
+            <button type="button" onClick={randomize}>
+              <Dices />
+              随机一个
+            </button>
+            <button type="button" onClick={reset}>
+              <RotateCcw />
+              还原
             </button>
           </div>
-          <div className="tm-directions">
-            {["正面", "左", "右", "背面", "倒地"].map((name, i) => (
-              <button key={name} aria-pressed={row === i} onClick={() => setRow(i)}>
-                {name}
-              </button>
-            ))}
+        </section>
+        <section className="ws-controls" aria-label="外观">
+          {compact && (
+            <div className="ws-presets" role="group" aria-label="快速开始">
+              <span>
+                <Sparkles />
+                快速开始
+              </span>
+              <div>
+                {miniPresets.map((preset, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    title={`预设 ${i + 1}`}
+                    aria-pressed={preset.every((v, j) => mini[j] === v)}
+                    onClick={() => setMini(preset)}
+                  >
+                    <img src={icons[i]} alt={`预设 ${i + 1}`} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="ws-tabs" role="tablist" aria-label="外观分类">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "shape"}
+              onClick={() => setTab("shape")}
+            >
+              <Shirt />
+              {compact ? "发型与服装" : "部件"}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "color"}
+              onClick={() => setTab("color")}
+            >
+              <PaletteIcon />
+              配色
+            </button>
           </div>
-          <div className="tm-strip">
-            {url && <img src={url} width="144" height="240" alt="四向三帧和倒地姿势" />}
+          <div className="ws-panel" role="tabpanel">
+            {compact
+              ? miniOptions.map((choices, i) =>
+                  (tab === "shape") === i < 4 ? (
+                    i < 4 ? (
+                      <Chips
+                        key={i}
+                        label={miniLabels[i]}
+                        choices={choices.map((name, j) => [String(j), name] as const)}
+                        value={String(mini[i])}
+                        set={(v) => setMini(mini.map((x, n) => (n === i ? Number(v) : x)))}
+                      />
+                    ) : (
+                      <Swatches
+                        key={i}
+                        label={miniLabels[i]}
+                        colors={choices.map((hex) => `#${hex}`)}
+                        value={mini[i]}
+                        set={(j) => setMini(mini.map((x, n) => (n === i ? j : x)))}
+                      />
+                    )
+                  ) : null,
+                )
+              : tab === "shape"
+                ? partNames.map((k) => (
+                    <Chips
+                      key={k}
+                      label={labels[k]}
+                      choices={Object.entries(options[k])}
+                      value={look[k]}
+                      set={(v) => setLook({ ...look, [k]: v })}
+                    />
+                  ))
+                : colorNames.map((k) => (
+                    <Swatches
+                      key={k}
+                      label={dyes[k]}
+                      colors={k === "skin" ? skin : palette}
+                      value={look[k]}
+                      set={(i) => setLook({ ...look, [k]: i })}
+                    />
+                  ))}
           </div>
         </section>
-        {compact ? (
-          <MiniControls look={mini} setLook={setMini} apply={apply} />
-        ) : (
-          <section>
-            <div className="tm-row">
-              <h3>人物部件</h3>
-              <button onClick={randomize}>
-                <Shuffle />
-                随机生成
+      </div>
+      <footer className="ws-foot">
+        <div className="ws-exports">
+          {compact ? (
+            <>
+              <button type="button" onClick={() => savePng(miniSheet(mini, "walk"), "walk.png")}>
+                <Download />
+                导出行走图
               </button>
-            </div>
-            {partNames.map((k) => (
-              <label className="tm-choice" key={k}>
-                {labels[k]}
-                <select value={look[k]} onChange={(e) => setLook({ ...look, [k]: e.target.value })}>
-                  {Object.entries(options[k]).map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-            {colorNames.map((k) => (
-              <div className="tm-choice" key={k}>
-                {dyes[k]}
-                <div className="tm-dyes">
-                  {(k === "skin" ? skin : palette).map((color, i) => (
-                    <button
-                      key={color}
-                      title={`${dyes[k]} ${i + 1}`}
-                      aria-pressed={look[k] === i}
-                      style={{ background: color }}
-                      onClick={() => setLook({ ...look, [k]: i })}
-                    >
-                      {look[k] === i && <Check />}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <div className="tm-actions">
+              <button type="button" onClick={() => savePng(miniSheet(mini, "token"), "pawn.png")}>
+                <Download />
+                导出正面
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" disabled={!url} onClick={() => savePng(url!, "LPC-pawn.png")}>
+                <Download />
+                导出 PNG
+              </button>
               <button
-                title="下载署名文件"
+                type="button"
+                title="下载 LPC 素材的署名文件"
                 onClick={async () => {
                   const { default: text } = await import("./art/parts/CREDITS.txt?raw");
-                  const a = document.createElement("a");
-                  a.href = "data:text/plain;charset=utf-8," + encodeURIComponent(text);
-                  a.download = "LPC-CREDITS.txt";
-                  a.click();
+                  savePng(
+                    "data:text/plain;charset=utf-8," + encodeURIComponent(text),
+                    "LPC-CREDITS.txt",
+                  );
                 }}
               >
                 <ScrollText />
                 署名
               </button>
-              <button disabled={!url} onClick={() => savePng(url!, "LPC-pawn.png")}>
-                <Download />
-                导出 PNG
-              </button>
-              {apply && (
-                <button className="tm-primary" disabled={!url} onClick={() => apply(key)}>
+            </>
+          )}
+        </div>
+        <div className="ws-primary">
+          {actions
+            ? actions(key, !!url)
+            : apply && (
+                <button
+                  type="button"
+                  className="tm-primary"
+                  disabled={!url}
+                  onClick={() => apply(key)}
+                >
                   <Check />
                   应用到棋子
                 </button>
               )}
-            </div>
-          </section>
-        )}
-      </div>
-    </>
+        </div>
+      </footer>
+    </div>
   );
 }
 export function Tailor({ current, apply }: { current?: string; apply: (key: string) => void }) {

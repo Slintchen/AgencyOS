@@ -122,7 +122,7 @@
 .tw-pixel .tm-design-row label {
   color: var(--muted);
 }
-.tm.tw-pixel :is(button, input, select, dialog, .tm-segment, .tm-strip, .tm-figure) {
+.tm.tw-pixel :is(button, input, select, dialog, .tm-segment) {
   border-radius: 0;
 }
 .tm.tw-pixel :is(input, select) {
@@ -154,19 +154,14 @@
   font-weight: 700;
   letter-spacing: 0.015em;
 }
-.tm.tw-pixel :is(.tw-panel, .tm-editor-dialog, .tm-actions, .tm-design-row) button,
+.tm.tw-pixel :is(.tw-panel, .tm-editor-dialog, .tm-design-row) button,
 .tm.tw-pixel .tw-toggle,
 .tm.tw-pixel .tw-tip,
-.tm.tw-pixel .tm-figure .tm-play,
 .tm.tw-pixel .tw-empty button {
   border: var(--edge);
   background: var(--panel);
   box-shadow: var(--px-shadow-sm);
   color: var(--text);
-}
-.tm.tw-pixel .tm-mini button:not([aria-pressed="true"]):not(.tm-primary):not(:hover) {
-  background-color: var(--panel);
-  border-color: var(--p-line);
 }
 .tm.tw-pixel button:enabled:hover {
   color: var(--text);
@@ -218,21 +213,46 @@
 .tm.tw-pixel dialog > .tm-row:first-child button[title] {
   padding: 4px;
 }
-.tm.tw-pixel .tm-styles,
-.tm.tw-pixel .tm-strip {
+/* The character generator in the pixel skin. */
+.tm.tw-pixel .ws :is(.ws-styles, .sprite-rows, .sprite-speed) {
   border: var(--edge);
+  border-radius: 0;
   background: var(--bg);
 }
-.tm.tw-pixel .tm-figure {
+.tm.tw-pixel .ws .ws-stage {
   border: var(--edge);
+  border-radius: 0;
   background: repeating-conic-gradient(var(--bg) 0% 25%, var(--p-surface-alt) 0% 50%) 0 0/24px 24px;
 }
-.tm.tw-pixel .tm-dyes button {
+.tm.tw-pixel .ws :is(.ws-chips, .ws-presets, .ws-stage-actions, .ws-exports) button,
+.tm.tw-pixel .ws .sprite-play {
+  border: var(--edge);
+  background: var(--panel);
+  box-shadow: var(--px-shadow-sm);
+  font-weight: 600;
+}
+.tm.tw-pixel .ws :is(.ws-chips, .ws-presets) button[aria-pressed="true"] {
+  border-color: var(--p-accent-line);
+  background: var(--tint);
+  color: var(--p-accent-dark);
+}
+.tm.tw-pixel .ws .ws-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.tm.tw-pixel .ws .ws-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--p-accent);
+  color: var(--p-accent-dark);
+}
+.tm.tw-pixel .ws .ws-swatches button {
   border: 1px solid var(--p-line);
+  border-radius: 0;
   color: white;
   box-shadow: none;
 }
-.tm.tw-pixel .tm-dyes button[aria-pressed="true"] {
+.tm.tw-pixel .ws .ws-swatches button[aria-pressed="true"] {
   outline-color: var(--p-accent);
 }
 .tm.tw-pixel [role="alert"] {

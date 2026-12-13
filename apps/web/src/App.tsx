@@ -19,6 +19,8 @@ import { FullLogo, Loading } from "./ui";
 // and never pulls module JS/CSS into the initial platform bundle (R6).
 const SystemSettings = lazy(() => import("./platform/SystemSettings"));
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
+const MapEditorPage = lazy(() => import("./platform/MapEditorPage"));
+const TokenCatalogPage = lazy(() => import("./platform/tokens/TokenCatalogPage"));
 const TroupeOverviewPage = lazy(() => import("./platform/troupe/TroupeOverviewPage"));
 const OwnedSheetsBookshelfPage = lazy(() => import("./platform/troupe/OwnedSheetsBookshelfPage"));
 const ModuleDirectory = lazy(() =>
@@ -130,6 +132,22 @@ function AppRoutes() {
               element={
                 <Lazy label="正在读取个人资料…">
                   <ProfilePage />
+                </Lazy>
+              }
+            />
+            <Route
+              path="map-editor"
+              element={
+                <Lazy label="正在打开地图编辑器…">
+                  <MapEditorPage />
+                </Lazy>
+              }
+            />
+            <Route
+              path="tokens"
+              element={
+                <Lazy label="正在打开沙盘棋子目录…">
+                  <TokenCatalogPage />
                 </Lazy>
               }
             />

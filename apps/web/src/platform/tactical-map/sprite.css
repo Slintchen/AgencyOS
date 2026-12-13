@@ -1,0 +1,148 @@
+/* Sprite sheet previews. They are used inside the editor and the table room (.tm, with its own
+   variables) and on workspace pages (the platform's --p-* tokens), so every colour reads the
+   skin's variable first and the platform's token after it; the in-between greys are mixed from
+   the skin's text and panel colours. */
+.sprite-controls,
+.sprite-sheet {
+  --sp-line: var(--border, var(--p-line));
+  --sp-ink: var(--text, var(--p-ink));
+  --sp-panel: var(--panel, var(--p-surface));
+  --sp-well: var(--tm-well, var(--bg, var(--p-bg)));
+  --sp-btn: var(--tm-btn, var(--muted, var(--p-muted)));
+  --sp-hover: var(--tm-hover, color-mix(in srgb, var(--sp-ink) 8%, transparent));
+  --sp-accent: var(--mint, var(--p-accent));
+  --sp-check-a: var(--tm-check-a, color-mix(in srgb, var(--sp-ink) 7%, var(--sp-panel)));
+  --sp-check-b: var(--tm-check-b, var(--sp-panel));
+}
+.sprite-frame {
+  display: inline-block;
+  flex: none;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.sprite-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sprite-controls .sprite-rows {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--sp-line);
+  background: var(--sp-well);
+}
+.sprite-controls .sprite-rows button,
+.sprite-controls .sprite-speed button {
+  min-width: 0;
+  padding: 5px 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sp-btn);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sprite-controls .sprite-rows button:hover,
+.sprite-controls .sprite-speed button:hover {
+  background: var(--sp-hover);
+  color: var(--sp-ink);
+}
+.sprite-controls .sprite-rows button[aria-pressed="true"],
+.sprite-controls .sprite-speed button[aria-pressed="true"] {
+  background: var(--sp-panel);
+  border-color: var(--sp-line);
+  color: var(--sp-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 14%);
+}
+.sprite-controls .sprite-playback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sprite-controls .sprite-play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--sp-ink) 24%, var(--sp-panel));
+  background: var(--sp-panel);
+  color: var(--sp-accent);
+  cursor: pointer;
+}
+.sprite-controls .sprite-play:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sprite-controls .sprite-play svg {
+  width: 15px;
+  height: 15px;
+}
+.sprite-controls .sprite-speed {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--sp-line);
+  background: var(--sp-well);
+}
+.sprite-controls .sprite-speed button {
+  padding: 4px 0;
+}
+
+/* The sheet with its frames outlined, one row per direction. */
+.sprite-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.sprite-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sprite-sheet-label {
+  width: 30px;
+  flex: none;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--sp-ink) 55%, transparent);
+  text-align: right;
+  padding-right: 4px;
+}
+.sprite-sheet-row[data-active] .sprite-sheet-label {
+  color: var(--sp-accent);
+  font-weight: 600;
+}
+.sprite-sheet .sprite-cell {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px dashed color-mix(in srgb, var(--sp-ink) 24%, var(--sp-panel));
+  background: repeating-conic-gradient(var(--sp-check-a) 0% 25%, var(--sp-check-b) 0% 50%) 0 0 /
+    12px 12px;
+  cursor: pointer;
+}
+.sprite-sheet .sprite-cell:hover {
+  border-style: solid;
+  border-color: var(--sp-accent);
+}
+.sprite-sheet .sprite-cell[aria-pressed="true"] {
+  border: 2px solid var(--sp-accent);
+  padding: 1px;
+}
+.sprite-sheet .sprite-cell:disabled {
+  visibility: hidden;
+}

@@ -1,0 +1,382 @@
+@import "./sprite.css";
+
+/* The character generator. It sits in the editor (dark), the table room (its pixel skin), the
+   standalone workshop page and the token catalog (the workspace's theme), so colours read the
+   editor's variables first and the platform's tokens after them. */
+.ws {
+  /* Every skin the generator sits in (dark editor, pixel room, investigation map, themed page)
+     names --text, --panel, --bg, --border, --muted, --mint and --tint; the in-between greys are
+     mixed from them unless the skin names its own. */
+  --ws-line: var(--border, var(--p-line));
+  --ws-ink: var(--text, var(--p-ink));
+  --ws-muted: var(--muted, var(--p-muted));
+  --ws-panel: var(--panel, var(--p-surface));
+  --ws-line-strong: var(--tm-raised-line, color-mix(in srgb, var(--ws-ink) 24%, var(--ws-panel)));
+  --ws-well: var(--tm-well, var(--bg, var(--p-bg)));
+  --ws-accent: var(--mint, var(--p-accent));
+  --ws-tint: var(--tint, var(--p-accent-tint));
+  --ws-check-a: var(--tm-check-a, color-mix(in srgb, var(--ws-ink) 7%, var(--ws-panel)));
+  --ws-check-b: var(--tm-check-b, var(--ws-panel));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--ws-ink);
+  font-size: 14px;
+}
+.ws button {
+  font: inherit;
+}
+.ws svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* The two art styles, as cards. */
+.ws-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ws-styles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--ws-line);
+  background: var(--ws-well);
+}
+.ws .ws-styles button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 132px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ws-muted);
+  cursor: pointer;
+  text-align: left;
+}
+.ws .ws-styles button strong {
+  font-size: 14px;
+  color: inherit;
+}
+.ws .ws-styles button small {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.ws .ws-styles button:hover {
+  color: var(--ws-ink);
+}
+.ws .ws-styles button[aria-pressed="true"] {
+  background: var(--ws-panel);
+  border-color: var(--ws-line);
+  color: var(--ws-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+}
+.ws .ws-styles button[aria-pressed="true"] strong {
+  color: var(--ws-accent);
+}
+.ws-artist {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: var(--ws-accent);
+  font-size: 13px;
+  text-decoration: none;
+}
+.ws-artist:hover {
+  background: var(--ws-tint);
+}
+.ws .ws-artist svg:last-child {
+  width: 12px;
+  height: 12px;
+  opacity: 0.7;
+}
+
+/* Stage on the left, choices on the right. */
+.ws-body {
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.ws-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+}
+.ws-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 236px;
+  border-radius: 14px;
+  border: 1px solid var(--ws-line);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 60%, var(--ws-tint), transparent 72%),
+    repeating-conic-gradient(var(--ws-check-a) 0% 25%, var(--ws-check-b) 0% 50%) 0 0 / 20px 20px;
+}
+.ws-stage .sprite-frame {
+  position: relative;
+  z-index: 1;
+}
+.ws-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  width: 96px;
+  height: 14px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 18%);
+  filter: blur(3px);
+}
+.ws-stage-note {
+  color: var(--ws-muted);
+  font-size: 13px;
+}
+.ws-stage-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ws .ws-stage-actions button,
+.ws .ws-exports button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ws-line-strong);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.ws .ws-stage-actions button:hover,
+.ws .ws-exports button:enabled:hover {
+  border-color: var(--ws-accent);
+  color: var(--ws-accent);
+}
+.ws .ws-exports button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ws-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ws-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ws-presets > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ws-muted);
+}
+.ws .ws-presets > span svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ws-accent);
+}
+.ws-presets > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 58px));
+  gap: 6px;
+}
+.ws .ws-presets button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--ws-line);
+  background: var(--ws-well);
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    translate 0.12s ease;
+}
+.ws .ws-presets button:hover {
+  border-color: var(--ws-accent);
+  translate: 0 -1px;
+}
+.ws .ws-presets button[aria-pressed="true"] {
+  border: 2px solid var(--ws-accent);
+  background: var(--ws-tint);
+  padding: 2px;
+}
+.ws-presets img {
+  width: 100%;
+  max-width: 46px;
+  image-rendering: pixelated;
+}
+
+.ws-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--ws-line);
+}
+.ws .ws-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ws-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ws .ws-tabs button:hover {
+  color: var(--ws-ink);
+}
+.ws .ws-tabs button[aria-selected="true"] {
+  color: var(--ws-accent);
+  border-bottom-color: var(--ws-accent);
+  font-weight: 600;
+}
+.ws-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 252px;
+}
+.ws-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ws-group legend {
+  padding: 0;
+  margin-bottom: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ws-muted);
+}
+.ws-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws .ws-chips button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ws-line-strong);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease;
+}
+.ws .ws-chips button:hover {
+  border-color: var(--ws-accent);
+}
+.ws .ws-chips button[aria-pressed="true"] {
+  border-color: var(--ws-accent);
+  background: var(--ws-tint);
+  color: var(--ws-accent);
+  font-weight: 600;
+}
+.ws-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.ws .ws-swatches button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgb(0 0 0 / 18%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%);
+  color: #ffffff;
+  cursor: pointer;
+  transition: scale 0.12s ease;
+}
+.ws .ws-swatches button:hover {
+  scale: 1.1;
+}
+.ws .ws-swatches button[aria-pressed="true"] {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+.ws .ws-swatches svg {
+  width: 14px;
+  height: 14px;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 70%));
+}
+
+.ws-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-line);
+}
+.ws-exports,
+.ws-primary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ws .ws-primary .tm-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+}
+
+@media (max-width: 720px) {
+  .ws-body {
+    grid-template-columns: 1fr;
+  }
+  .ws-stage-col {
+    position: static;
+  }
+  .ws-stage {
+    height: 190px;
+  }
+  .ws-artist {
+    margin-left: 0;
+  }
+  .ws .ws-styles button {
+    min-width: 0;
+  }
+  .ws-panel {
+    min-height: 0;
+  }
+}

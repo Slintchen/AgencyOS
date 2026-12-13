@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.21.0",
+    "version": "1.22.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -34449,6 +34449,135 @@
         ],
         "additionalProperties": true
       },
+      "TokenItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "uploaded"
+            ],
+            "description": "generated: a character generator recipe, drawn by the client; uploaded: a PNG sprite sheet."
+          },
+          "name": {
+            "type": "string"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "lpc",
+              "mini",
+              "png"
+            ],
+            "description": "lpc: LPC generator (64 px frames); mini: chibi generator (32 px); png: uploaded sheet."
+          },
+          "frame": {
+            "type": "integer",
+            "description": "Pixels per frame: 32 or 64."
+          },
+          "recipe": {
+            "type": "string",
+            "description": "A generated token's recipe (lpc1:… or mini1:…), the same value POST /tables/{id}/tactical design accepts as sprite."
+          },
+          "imageUrl": {
+            "type": "string",
+            "description": "An uploaded token's PNG on this server (/api/v1/tokens/{tokenId}/image?v={sha256}); its response is immutable."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Lowercase hex SHA-256 of an uploaded token's PNG."
+          },
+          "size": {
+            "type": "integer",
+            "description": "Bytes of an uploaded token's PNG."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Grows with every change of name or sprite."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "style",
+          "frame",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": true
+      },
+      "TokenLibrary": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TokenItem"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "generated": {
+                "type": "integer"
+              },
+              "uploaded": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "generated",
+              "uploaded"
+            ],
+            "additionalProperties": true
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "generated": {
+                "type": "integer"
+              },
+              "uploaded": {
+                "type": "integer"
+              },
+              "pngBytes": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "generated",
+              "uploaded",
+              "pngBytes",
+              "name"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "items",
+          "counts",
+          "limits"
+        ],
+        "additionalProperties": true
+      },
       "Rulebook": {
         "type": "object",
         "properties": {
@@ -51710,6 +51839,439 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
+    "/tokens": {
+      "get": {
+        "summary": "本账号的沙盘棋子目录：生成的棋子（最多 50 个）和上传的序列帧（最多 10 个），新的在前",
+        "description": "items 不含上传图片的内容：上传的棋子给出 sha256 和 imageUrl（这一版图片的地址，带 ?v=sha256，响应不会再变），客户端按 sha256 保存，列表里的 sha256 不变就不用再下载。生成的棋子给出 recipe（角色生成器的配方），客户端按配方绘制。counts 是两类各已保存的数量，limits 是上限（两类互不占用）。只能读自己的目录。需要能力 tokens.library-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokenLibrary"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_tokens",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "post": {
+        "summary": "把一个棋子存进自己的目录：生成器的配方或上传的 PNG 序列帧",
+        "description": "请求体 {kind, name, sprite}：kind 为 generated 时 sprite 是配方（lpc1:… 或 mini1:…，配方无效 400 TOKEN_SPRITE）；为 uploaded 时 sprite 是 data:image/png;base64 的 PNG，尺寸须为 96×160 或 192×320（每帧 32 或 64 像素，三列五行：正面、向左、向右、背面，第五行中间是倒地帧；否则 400 TOKEN_SPRITE），最大 300 KB（413 TOKEN_TOO_LARGE）。name 1–40 字。生成的最多 50 个、上传的最多 10 个，互不占用，满了 409 TOKEN_LIMIT（同时保存也不会超出）。存下的 sprite 可以直接用于战棋的 design 操作。需要能力 tokens.library-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokenItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "generated",
+                      "uploaded"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "sprite": {
+                    "type": "string",
+                    "maxLength": 450000
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "sprite"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_tokens",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tokens/{tokenId}": {
+      "patch": {
+        "summary": "改目录里一个棋子的名字，或换它的配方或序列帧",
+        "description": "请求体 {name?, sprite?, version?}，name 和 sprite 至少一个。sprite 须与棋子的种类一致（生成的换配方，上传的换 PNG，否则 400 TOKEN_KIND），检查同新建。version 可选：与当前版本不同 409 TOKEN_VERSION。换了 PNG 后 sha256 和 imageUrl 随之改变，旧的 imageUrl 之后答 409 TOKEN_STALE。不是自己的或不存在 404 TOKEN_NOT_FOUND。需要能力 tokens.library-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tokenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokenItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "sprite": {
+                    "type": "string",
+                    "maxLength": 450000
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "patch_tokens_tokenId",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "delete": {
+        "summary": "从自己的目录删掉一个棋子；已用在战棋里的形象不受影响",
+        "description": "不是自己的或不存在 404 TOKEN_NOT_FOUND。战棋里的棋子形象是保存时的副本，删掉目录里的棋子不会改变它。需要能力 tokens.library-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tokenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "deleted"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "delete_tokens_tokenId",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tokens/{tokenId}/image": {
+      "get": {
+        "summary": "上传棋子的 PNG 序列帧；带 ?v=sha256 时响应不会再变，可以一直缓存",
+        "description": "只能读自己的目录；生成的棋子没有图片（404 TOKEN_NOT_FOUND）。v 是列表给的 sha256：与当前图片一致时 Cache-Control: private, max-age=31536000, immutable；不一致 409 TOKEN_STALE（重新取列表）。不带 v 时返回当前图片，Cache-Control: private, no-cache。ETag 是带引号的 sha256，If-None-Match 相同时 304。需要能力 tokens.library-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tokenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "description": "列表给出的 sha256。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The token's PNG sprite sheet; never JSON. Bearer header required.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_tokens_tokenId_image",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
     "/tables/{id}/tactical": {
       "get": {
         "summary": "按本桌身份、所在场景和视野读取战棋",
@@ -65129,7 +65691,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.21.0",
+    "contractVersion": "1.22.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

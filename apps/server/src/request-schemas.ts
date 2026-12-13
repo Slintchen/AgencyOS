@@ -12,6 +12,7 @@ import { grantRequestSchemas } from "./platform/grants.js";
 import { genericTableRequestSchemas } from "./platform/generic-tables.js";
 import { tableChatRequestSchemas } from "./platform/table-chat.js";
 import { tableRulebookRequestSchemas } from "./platform/table-rulebooks.js";
+import { tokenLibraryRequestSchemas } from "./platform/token-library.js";
 import { tacticalRequest } from "./platform/tactical-model.js";
 import { tableBoardRequestSchemas } from "./platform/table-board.js";
 import { sheetRequestSchemas } from "./platform/sheets.js";
@@ -29,6 +30,7 @@ const platformRequestSchemas: Record<string, ZodType> = {
   ...genericTableRequestSchemas,
   ...tableChatRequestSchemas,
   ...tableRulebookRequestSchemas,
+  ...tokenLibraryRequestSchemas,
   ...tableBoardRequestSchemas,
   "POST /tables/{id}/tactical": tacticalRequest,
   ...sheetRequestSchemas,

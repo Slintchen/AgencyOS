@@ -1723,6 +1723,44 @@ const platformTableSchemas: Record<string, Schema> = {
     roll: { ...nullable(ref("DiceRoll")), description: "The roll, for kind roll." },
     createdAt: date,
   }),
+  TokenItem: obj(
+    {
+      id: uuid,
+      kind: {
+        ...en("generated", "uploaded"),
+        description:
+          "generated: a character generator recipe, drawn by the client; uploaded: a PNG sprite sheet.",
+      },
+      name: str,
+      style: {
+        ...en("lpc", "mini", "png"),
+        description:
+          "lpc: LPC generator (64 px frames); mini: chibi generator (32 px); png: uploaded sheet.",
+      },
+      frame: { ...int, description: "Pixels per frame: 32 or 64." },
+      recipe: {
+        ...str,
+        description:
+          "A generated token's recipe (lpc1:… or mini1:…), the same value POST /tables/{id}/tactical design accepts as sprite.",
+      },
+      imageUrl: {
+        ...str,
+        description:
+          "An uploaded token's PNG on this server (/api/v1/tokens/{tokenId}/image?v={sha256}); its response is immutable.",
+      },
+      sha256: { ...str, description: "Lowercase hex SHA-256 of an uploaded token's PNG." },
+      size: { ...int, description: "Bytes of an uploaded token's PNG." },
+      version: { ...int, description: "Grows with every change of name or sprite." },
+      createdAt: date,
+      updatedAt: date,
+    },
+    ["id", "kind", "name", "style", "frame", "version", "createdAt", "updatedAt"],
+  ),
+  TokenLibrary: required({
+    items: arr(ref("TokenItem")),
+    counts: required({ generated: int, uploaded: int }),
+    limits: required({ generated: int, uploaded: int, pngBytes: int, name: int }),
+  }),
   Rulebook: required({
     id: uuid,
     tableId: uuid,

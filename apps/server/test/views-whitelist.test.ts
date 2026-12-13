@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 import { buildApp } from "../src/app.js";
 import diceChat from "../../../examples/modules/dice-chat/index.js";
 import { hashPassword } from "../src/platform/accounts.js";
@@ -51,6 +52,29 @@ async function sheetWithGaps() {
 // served contract publishes is read, by every kind of reader, and the field must never appear.
 const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017/triangle_agency";
 const TOKEN = "zzLeakCanary";
+
+/** A blank 96×160 RGBA PNG: a token sheet of 32 px frames. */
+function sheetPng() {
+  const chunk = (type: string, body: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length, 0);
+    head.write(type, 4, "latin1");
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])) >>> 0, 0);
+    return Buffer.concat([head, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(96, 0);
+  ihdr.writeUInt32BE(160, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  const raw = Buffer.alloc(160 * (1 + 96 * 4));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 /** Nested parts of stored documents that views project; `$[]` marks every item of a list. */
 const nested: Record<string, string[]> = {
@@ -490,6 +514,23 @@ test(
         action: { op: "settings", settings: { ...tactical.settings, enabled: true } },
       }),
     );
+    // A player's token catalog: one generated look, one uploaded sheet.
+    const pawn = data(
+      await req("POST", "/tokens", a.token, {
+        kind: "generated",
+        name: "白名单棋子",
+        sprite: "mini1:0:1:0:0:1:1:8:3",
+      }),
+      201,
+    );
+    const sheetToken = data(
+      await req("POST", "/tokens", a.token, {
+        kind: "uploaded",
+        name: "白名单上传",
+        sprite: "data:image/png;base64," + sheetPng().toString("base64"),
+      }),
+      201,
+    );
     // A rulebook of the table, written by its host.
     const rulebook = data(
       await req("POST", gt + "/rulebooks/markdown", gm.token, {
@@ -702,6 +743,8 @@ test(
       [gt + "/rolls", "/tables/{id}/rolls"],
       [gt + "/sheets", "/tables/{id}/sheets"],
       [gt + "/rulebooks", "/tables/{id}/rulebooks"],
+      ["/tokens", "/tokens"],
+      [sheetToken.imageUrl.slice("/api/v1".length), "/tokens/{tokenId}/image"],
       [gt + "/board", "/tables/{id}/board"],
       [tacticalUrl, "/tables/{id}/tactical"],
       [`/tables/${scenario.id}/tactical`, "/tables/{id}/tactical"],
@@ -826,6 +869,7 @@ test(
         values: { str: 70 },
       }),
       await req("POST", gt + "/join", a.token, {}),
+      await req("PATCH", "/tokens/" + pawn.id, a.token, { name: "白名单棋子改" }),
       await req("POST", gt + "/end", gm.token),
       await req("PATCH", "/coc7/imports/" + preview.id, a.token, { values: { APP: 55 } }),
       await req("POST", sp + "/combat/commands", gm.token, {

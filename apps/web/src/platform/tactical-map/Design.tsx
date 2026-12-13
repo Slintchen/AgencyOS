@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { X, UserRoundPen, Upload, Flashlight } from "lucide-react";
 import { Workshop, usePreview } from "./Workshop";
 import { uploadTokenPng } from "./artist/files";
+import { MyTokens } from "../tokens/MyTokens";
 import { type Send, type View } from "./live";
 
 export function Design({
@@ -80,9 +81,16 @@ export function Design({
       <small>
         PNG 每帧 32、48 或 64
         像素，三列四行，依次为正面、向左、向右、背面。可选第五行，中间放倒地帧，左右留空。
-        上传后直接点「保存所选形象」。使用下方生成器时，先点「应用到棋子」。
+        上传或从「我的棋子」选好后直接点「保存所选形象」。使用下方生成器时，先点「应用到棋子」。
       </small>
       {err && <p role="alert">{err}</p>}
+      <MyTokens
+        choose={(v) => {
+          set(v);
+          error("");
+        }}
+        fail={error}
+      />
       <details>
         <summary>
           <Flashlight /> 携带光源 · {d?.approved ? "已审核" : d?.lamp ? "待审核" : "未申请"}

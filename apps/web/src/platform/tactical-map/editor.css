@@ -25,7 +25,7 @@
   align-items: center;
 }
 .tm .tm-transform button {
-  background: #232c36;
+  background: var(--tm-raised, #232c36);
   padding: 6px 8px;
   font-size: 12px;
 }
@@ -39,7 +39,7 @@
 }
 .tm .tm-selection > button {
   white-space: normal;
-  background: #232c36;
+  background: var(--tm-raised, #232c36);
   overflow-wrap: anywhere;
 }
 .tm .tm-selection label {
@@ -69,13 +69,13 @@
 }
 .tm .tm-editor-dialog > button,
 .tm .tm-editor-dialog > .tm-row > button:not([title]) {
-  border-color: #37424d;
+  border-color: var(--tm-raised-line, #37424d);
 }
 .tm .tm-editor-dialog > * {
   flex: none;
 }
 .tm .tm-editor-dialog [role="alert"] {
-  color: #ffb297;
+  color: var(--tm-danger, #ffb297);
 }
 .tm .tm-editor-dialog p {
   overflow-wrap: anywhere;
@@ -96,15 +96,15 @@
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  border-color: #384554;
-  background-color: #202933;
+  border-color: var(--tm-raised-line, #384554);
+  background-color: var(--tm-raised, #202933);
   padding: 10px 10px 14px;
   gap: 7px;
   overflow: hidden;
 }
 .tm .tm-gallery button[aria-pressed="true"] {
   border-color: var(--mint);
-  background: #213e3b;
+  background: var(--tm-tint, #213e3b);
 }
 .tm .tm-gallery button strong,
 .tm .tm-gallery button small {
@@ -116,7 +116,7 @@
 .tm .tm-thumb {
   display: grid;
   place-items: center;
-  background: #10151b;
+  background: var(--tm-sunken, #10151b);
   border-radius: 5px;
   overflow: hidden;
   width: 100%;
@@ -146,7 +146,7 @@
   gap: 5px;
 }
 .tm .tm-anchor button {
-  border-color: #394351;
+  border-color: var(--tm-field-line, #394351);
   aspect-ratio: 1;
 }
 .tm .tm-asset {
@@ -167,11 +167,11 @@
   position: fixed;
   bottom: 55px;
   padding: 10px 16px;
-  background: #263243;
-  color: #fff;
+  background: var(--tm-menu, #263243);
+  color: var(--tm-menu-text, #fff);
   left: 50%;
   transform: translateX(-50%);
-  border: 1px solid #587081;
+  border: 1px solid var(--tm-menu-line, #587081);
   border-radius: 7px;
   z-index: 20;
   box-shadow: 0 4px 20px #0006;

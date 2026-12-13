@@ -2,6 +2,13 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.22.0 — 2026-12-14 — Token catalog
+
+- Adds `tokens.library-v1`: each account keeps its own tactical-map token looks. `GET /tokens` lists them, newest first, with `counts` and `limits`. `POST /tokens {kind, name, sprite}` saves one (201): `generated` takes a generator recipe (`lpc1:…` or `mini1:…`), `uploaded` takes a PNG data URL of a 3×5 sheet (`96×160` or `192×320`, at most 300 KB). Each account keeps at most 50 generated and 10 uploaded tokens; the two never share places (`409 TOKEN_LIMIT`).
+- `PATCH /tokens/{tokenId} {name?, sprite?, version?}` renames or swaps the look; the sprite must stay the same kind (`400 TOKEN_KIND`), a stale `version` is `409 TOKEN_VERSION`. `DELETE /tokens/{tokenId}` frees the place. Other accounts' tokens are `404 TOKEN_NOT_FOUND`.
+- Uploaded sheets are read from `imageUrl`, `GET /tokens/{tokenId}/image?v={sha256}`: immutable for a year, `ETag` the hash, `304` on `If-None-Match`; an old `v` is `409 TOKEN_STALE`. A saved token goes into a table through the existing `design` action, as its recipe or its sheet as a data URL.
+- Additive. Clients that do not show the catalog need no change.
+
 ## 1.21.0 — 2026-12-14 — Tactical maps
 
 - Adds `tables.tactical-v1`, `GET/POST /tables/{id}/tactical` and the `table:tactical` invalidation event. Fetch the current caller's view after changes. Never reuse it for another user. See [Tactical maps](tactical-map.md) for requests, responses and conflicts.

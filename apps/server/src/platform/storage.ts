@@ -36,6 +36,8 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "tableTacticalMaps",
   "tableBoards",
   "tableBoardObjects",
+  "tokenLibrary",
+  "tokenLibraryQuota",
 ]);
 
 const legacyName = /^[A-Za-z][A-Za-z0-9]*(?:\.(?:files|chunks))?$/;

@@ -382,3 +382,58 @@
     flex-wrap: wrap;
   }
 }
+/* The account's token catalog in the bind dialog. */
+.tm-my-tokens {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+}
+.tm-my-tokens .tm-row {
+  justify-content: space-between;
+}
+.tm-my-tokens h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.tm-my-tokens a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--mint);
+  font-size: 12px;
+  text-decoration: none;
+}
+.tm-my-tokens a:hover {
+  text-decoration: underline;
+}
+.tm-my-tokens a svg {
+  width: 12px;
+  height: 12px;
+}
+.tm-my-tokens small {
+  color: var(--muted);
+}
+.tm-my-token-list {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+.tm .tm-my-token {
+  flex-direction: column;
+  flex: none;
+  gap: 4px;
+  width: 72px;
+  padding: 6px 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--tm-sunken, #101820);
+}
+.tm .tm-my-token span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}

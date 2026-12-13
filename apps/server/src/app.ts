@@ -68,6 +68,7 @@ import {
   registerTableRulebookRoutes,
   type TableRulebooks,
 } from "./platform/table-rulebooks.js";
+import { createTokenLibrary, registerTokenLibraryRoutes } from "./platform/token-library.js";
 import { registerTactical } from "./platform/table-tactical.js";
 import { createTableBoards, registerTableBoardRoutes } from "./platform/table-board.js";
 import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
@@ -862,6 +863,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     log: (err, message) => app.log.error({ err }, message),
   });
   registerTableBoardRoutes(app, boards);
+  // Each account's token catalog: the pawn looks it keeps for the tactical map.
+  registerTokenLibraryRoutes(app, await createTokenLibrary(db));
   const notifyTactical = (module: string, tableId: string) =>
     pushToTable(module, tableId, "table", "table:tactical", { module, tableId });
   registerTactical(app, db, {

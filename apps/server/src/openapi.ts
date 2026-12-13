@@ -1040,6 +1040,62 @@ const entries: RouteContract[] = [
     },
   },
   {
+    path: "/tokens",
+    method: "get",
+    summary: "本账号的沙盘棋子目录：生成的棋子（最多 50 个）和上传的序列帧（最多 10 个），新的在前",
+    description:
+      "items 不含上传图片的内容：上传的棋子给出 sha256 和 imageUrl（这一版图片的地址，带 ?v=sha256，响应不会再变），客户端按 sha256 保存，列表里的 sha256 不变就不用再下载。生成的棋子给出 recipe（角色生成器的配方），客户端按配方绘制。counts 是两类各已保存的数量，limits 是上限（两类互不占用）。只能读自己的目录。需要能力 tokens.library-v1。",
+    response: ref("TokenLibrary"),
+  },
+  {
+    path: "/tokens",
+    method: "post",
+    summary: "把一个棋子存进自己的目录：生成器的配方或上传的 PNG 序列帧",
+    description:
+      "请求体 {kind, name, sprite}：kind 为 generated 时 sprite 是配方（lpc1:… 或 mini1:…，配方无效 400 TOKEN_SPRITE）；为 uploaded 时 sprite 是 data:image/png;base64 的 PNG，尺寸须为 96×160 或 192×320（每帧 32 或 64 像素，三列五行：正面、向左、向右、背面，第五行中间是倒地帧；否则 400 TOKEN_SPRITE），最大 300 KB（413 TOKEN_TOO_LARGE）。name 1–40 字。生成的最多 50 个、上传的最多 10 个，互不占用，满了 409 TOKEN_LIMIT（同时保存也不会超出）。存下的 sprite 可以直接用于战棋的 design 操作。需要能力 tokens.library-v1。",
+    response: ref("TokenItem"),
+    status: ["201"],
+  },
+  {
+    path: "/tokens/{tokenId}",
+    method: "patch",
+    summary: "改目录里一个棋子的名字，或换它的配方或序列帧",
+    description:
+      "请求体 {name?, sprite?, version?}，name 和 sprite 至少一个。sprite 须与棋子的种类一致（生成的换配方，上传的换 PNG，否则 400 TOKEN_KIND），检查同新建。version 可选：与当前版本不同 409 TOKEN_VERSION。换了 PNG 后 sha256 和 imageUrl 随之改变，旧的 imageUrl 之后答 409 TOKEN_STALE。不是自己的或不存在 404 TOKEN_NOT_FOUND。需要能力 tokens.library-v1。",
+    response: ref("TokenItem"),
+  },
+  {
+    path: "/tokens/{tokenId}",
+    method: "delete",
+    summary: "从自己的目录删掉一个棋子；已用在战棋里的形象不受影响",
+    description:
+      "不是自己的或不存在 404 TOKEN_NOT_FOUND。战棋里的棋子形象是保存时的副本，删掉目录里的棋子不会改变它。需要能力 tokens.library-v1。",
+    response: obj({ deleted: bool }, ["deleted"]),
+  },
+  {
+    path: "/tokens/{tokenId}/image",
+    method: "get",
+    summary: "上传棋子的 PNG 序列帧；带 ?v=sha256 时响应不会再变，可以一直缓存",
+    description:
+      "只能读自己的目录；生成的棋子没有图片（404 TOKEN_NOT_FOUND）。v 是列表给的 sha256：与当前图片一致时 Cache-Control: private, max-age=31536000, immutable；不一致 409 TOKEN_STALE（重新取列表）。不带 v 时返回当前图片，Cache-Control: private, no-cache。ETag 是带引号的 sha256，If-None-Match 相同时 304。需要能力 tokens.library-v1。",
+    parameters: [
+      {
+        name: "v",
+        in: "query",
+        schema: { type: "string", pattern: "^[0-9a-f]{64}$" },
+        description: "列表给出的 sha256。",
+      },
+    ],
+    rawResponse: {
+      description: "The token's PNG sprite sheet; never JSON. Bearer header required.",
+      content: { "image/png": { schema: { type: "string", format: "binary" } } },
+      headers: {
+        ETag: { schema: { type: "string" } },
+        "Cache-Control": { schema: { type: "string" } },
+      },
+    },
+  },
+  {
     path: "/tables/{id}/tactical",
     method: "get",
     summary: "按本桌身份、所在场景和视野读取战棋",

@@ -86,7 +86,7 @@ export function compose(key: string) {
     cache.delete(key);
     throw err;
   });
-  if (cache.size >= 40) cache.delete(cache.keys().next().value!);
+  if (cache.size >= 80) cache.delete(cache.keys().next().value!);
   cache.set(key, result);
   return result;
 }

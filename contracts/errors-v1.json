@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.21.0",
+  "contractVersion": "1.22.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1405,6 +1405,41 @@
       "code": "TIME_EXHAUSTED",
       "status": 409,
       "message": "分配额度不能超过剩余生涯时间。"
+    },
+    {
+      "code": "TOKEN_KIND",
+      "status": 400,
+      "message": "生成的棋子只能换配方，上传的棋子只能换 PNG。"
+    },
+    {
+      "code": "TOKEN_LIMIT",
+      "status": 409,
+      "message": "上传的棋子最多保存 10 个，先删掉一些再上传。"
+    },
+    {
+      "code": "TOKEN_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到这个棋子。"
+    },
+    {
+      "code": "TOKEN_SPRITE",
+      "status": 400,
+      "message": "请上传 96×160 或 192×320 的 PNG 序列帧（每帧 32 或 64 像素，三列五行）。"
+    },
+    {
+      "code": "TOKEN_STALE",
+      "status": 409,
+      "message": "这张序列帧已经换过了，请重新读取棋子目录。"
+    },
+    {
+      "code": "TOKEN_TOO_LARGE",
+      "status": 413,
+      "message": "PNG 序列帧最大 300 KB。"
+    },
+    {
+      "code": "TOKEN_VERSION",
+      "status": 409,
+      "message": "这个棋子刚刚在别处改过，请重新读取后再改。"
     },
     {
       "code": "TRACK_FULL",

@@ -101,6 +101,30 @@ test("Clue board: the board and perfect-freehand stay out of the entry bundle", 
   assert.match(readFileSync(join(distAssets, chunk), "utf8"), /simulatePressure/);
 });
 
+test("Map editor and token catalog: workspace pages load as their own chunks", (t) => {
+  if (!existsSync(distAssets)) {
+    t.skip(
+      "apps/web/dist/assets not found; run `npm run build --workspace @triangle-agency/web` first",
+    );
+    return;
+  }
+  const html = readFileSync(join(webRoot, "dist", "index.html"), "utf8");
+  const entry = html.match(/<script[^>]+src="\/assets\/([^"]+\.js)"/)?.[1];
+  assert.ok(entry, "Expected the entry script in dist/index.html");
+  const entryJs = readFileSync(join(distAssets, entry), "utf8");
+  assert.doesNotMatch(entryJs, /导入整图/, "Entry JS inlined the map editor");
+  assert.doesNotMatch(entryJs, /还没有自己的棋子/, "Entry JS inlined the token catalog");
+  const files = readdirSync(distAssets);
+  assert.ok(
+    files.some((f) => /^MapEditorPage-.*\.js$/.test(f)),
+    "Expected a lazy MapEditorPage chunk",
+  );
+  assert.ok(
+    files.some((f) => /^TokenCatalogPage-.*\.js$/.test(f)),
+    "Expected a lazy TokenCatalogPage chunk",
+  );
+});
+
 test("WP 5 API migration: apps/web/src contains zero unprefixed legacy TA HTTP calls", () => {
   const legacyPattern =
     /\b(?:api|post|patch|put|del|download|useResource)\s*(?:<[^>]*>)?\s*\(\s*["'`]\/(?:missions|rooms|characters|gm\/characters|catalog|dashboard|archives|documents|media)\b/;

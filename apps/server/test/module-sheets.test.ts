@@ -298,7 +298,7 @@ test("能力与声明：hostSeat 随卡面声明提供，契约 1.15.0 列出 NP
     ],
   );
   const protocol = s.data(await s.req("GET", "/protocol"));
-  assert.equal(protocol.contractVersion, "1.21.0");
+  assert.equal(protocol.contractVersion, "1.22.0");
   for (const capability of ["sheets.v1", "sheets.npc-seats-v1", "sheets.snapshots-v1"])
     assert.ok(protocol.capabilities.includes(capability), capability);
   // Bundled modules retain their own sheet storage across SDK patch versions.

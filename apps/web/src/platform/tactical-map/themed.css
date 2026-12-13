@@ -1,0 +1,120 @@
+/* The map editor and the token tools inside the workspace. They take the workspace's own colour
+   tokens (--p-*), which follow the day and night switch and, on a themed page, the hall theme's
+   paper, ink, line and accent. The standalone pages and the table room keep their own looks: every
+   colour here falls back to the dark editor's value where it is used. The token catalog page sets
+   the same variables (.tm-themed without .tm), so the generator and the sprite previews in it
+   never pick up another module's global --muted or --text. Two classes, so these win over the
+   editor's own .tm values whichever stylesheet loaded first. */
+.tm.tm-themed,
+.tc.tm-themed {
+  --bg: var(--p-bg);
+  --panel: var(--p-surface);
+  --border: var(--p-line);
+  --text: var(--p-ink);
+  --muted: var(--p-subtle);
+  --mint: var(--p-accent);
+  --tint: var(--p-accent-tint);
+  --tm-btn: var(--p-muted);
+  --tm-off: color-mix(in srgb, var(--p-subtle) 55%, transparent);
+  --tm-hover: color-mix(in srgb, var(--p-ink) 7%, transparent);
+  --tm-hover-text: var(--p-ink);
+  --tm-pressed-line: var(--p-accent-line);
+  --tm-link-hover: var(--p-accent-dark);
+  --tm-chrome: var(--p-surface);
+  --tm-chrome-alt: var(--p-surface-alt);
+  --tm-chrome-line: var(--p-line);
+  --tm-chip-line: var(--p-line-strong);
+  --tm-well: var(--p-bg);
+  --tm-on-mint: #ffffff;
+  --tm-mint-hover: var(--p-accent-btn-hover);
+  --tm-raised: var(--p-surface-alt);
+  --tm-raised-line: var(--p-line-strong);
+  --tm-field: var(--p-surface);
+  --tm-field-line: var(--p-line-strong);
+  --tm-danger: var(--p-danger);
+  --tm-scroll: var(--p-line-hover) transparent;
+  --tm-sunken: var(--p-bg);
+  --tm-strong: var(--p-ink);
+  --tm-dot: color-mix(in srgb, var(--p-ink) 13%, transparent);
+  --tm-check-line: var(--p-line-hover);
+  --tm-dialog-line: var(--p-line-strong);
+  --tm-backdrop: rgb(15 23 42 / 45%);
+  --tm-dashed: var(--p-accent-line);
+  --tm-check-a: color-mix(in srgb, var(--p-ink) 7%, var(--p-bg));
+  --tm-check-b: var(--p-bg);
+  --tm-overlay: color-mix(in srgb, var(--p-surface) 90%, transparent);
+  --tm-menu: var(--p-ink);
+  --tm-menu-text: var(--p-surface);
+  --tm-menu-line: var(--p-ink);
+  color-scheme: light;
+}
+[data-platform-theme="dark"] .tm-themed,
+[data-page-tone="dark"] .tm-themed {
+  color-scheme: dark;
+}
+[data-page-tone="light"] .tm-themed {
+  color-scheme: light;
+}
+
+/* The accent fills: the platform's button blue (or the theme's accent) with white text, which
+   reads in both day and night; the plain accent is for text and outlines. */
+.tm.tm-themed nav button[aria-pressed="true"],
+.tm.tm-themed .tm-primary {
+  background: var(--p-accent-btn);
+  color: #ffffff;
+}
+.tm.tm-themed nav button[aria-pressed="true"]:hover,
+.tm.tm-themed .tm-primary:enabled:hover {
+  background: var(--p-accent-btn-hover);
+  color: #ffffff;
+}
+.tm.tm-themed button[aria-pressed="true"] {
+  color: var(--p-accent-dark);
+}
+.tm.tm-themed .tm-check[aria-pressed="true"] span {
+  background: var(--p-accent-btn);
+}
+.tm.tm-themed dialog {
+  box-shadow: var(--p-modal-shadow, 0 24px 60px rgb(15 23 42 / 28%));
+}
+.tm.tm-themed h2,
+.tm.tm-themed h3 {
+  font-family: var(--page-font-heading, inherit);
+}
+
+/* The editor as a workspace page: it fills the page below the top bar. */
+.tm.tm-embedded {
+  height: 100%;
+  min-height: 540px;
+  /* The wide palette is position: fixed; it lines up with the editor, not the window. */
+  contain: layout;
+  border-radius: inherit;
+}
+.platform-page:has(> .platform-tool-page) {
+  max-width: none;
+  padding: 0;
+  height: calc(100dvh - 56px);
+  display: flex;
+  flex-direction: column;
+}
+.platform-page[data-page-theme]:has(> .platform-tool-page) {
+  width: calc(100% - 32px);
+  height: calc(100dvh - 56px - 32px);
+  margin: 16px auto;
+  overflow: hidden;
+}
+.platform-tool-page {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border-radius: inherit;
+}
+.platform-tool-page > .tm {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .tm.tm-embedded {
+    min-height: 0;
+  }
+}
