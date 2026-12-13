@@ -8,7 +8,7 @@ import { ApiError } from "./errors.js";
 import type { TableAudience } from "./realtime.js";
 import type { TableService } from "./tables.js";
 
-// The clue board of a generic table: one whiteboard the whole table shares. Its hosts and players
+// The clue board of an enabled table: one whiteboard the whole table shares. Its hosts and players
 // draw on it (strokes, rectangles, arrows, text, clue cards and red strings between the cards'
 // pins); everyone who may read the table sees it, also after the end. Everyone edits and removes
 // what they made; hosts edit and remove anything, may lock the board so only they can change it,
@@ -387,7 +387,7 @@ export async function createTableBoards(
   db: Db,
   deps: {
     tables: TableService;
-    /** "on": the module runs the generic table flow; "off": it does not; "down": not running. */
+    /** "on": the module enables this component; "off": it does not; "down": not running. */
     available(module: string): "on" | "off" | "down";
     push(
       module: string,
@@ -414,11 +414,7 @@ export async function createTableBoards(
     if (available === "down")
       throw new ApiError(503, "TABLE_UNAVAILABLE", "这张桌所属的规则模块暂不可用。");
     if (available === "off")
-      throw new ApiError(
-        404,
-        "TABLE_BOARD_UNSUPPORTED",
-        "这张桌所属的规则模块不使用平台通用桌，没有线索板。",
-      );
+      throw new ApiError(404, "TABLE_BOARD_UNSUPPORTED", "这张桌所属的规则模块未启用线索板。");
     const seats = await deps.tables.seats(tableId);
     if (!seats) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
     return { module: seats.module, status: seats.table.status, access: seats.of(user) };

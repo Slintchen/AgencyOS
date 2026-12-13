@@ -179,9 +179,13 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 能力 `modules.v1`、`tables.generic-v1`、`tables.chat-v1`（契约 1.10.0）。
 
-**模块列表。**`GET /modules`（需要登录）返回 `{sdk, modules}`：本服务器的模块 SDK 版本，以及按注册表顺序列出的内置模块和部署者安装的模块，最后是被拒绝加载的安装模块。每项含 `id`、`name`、`version`、`sdk`、`bundled`、`state`（`running`、`failed` 启动失败、`refused` 拒绝加载）、`reason`（`{code,message}`：`MODULE_START_FAILED`、`MODULE_LOAD_FAILED`、`MODULE_INVALID`、`MODULE_SDK_UNSUPPORTED`、`MODULE_CONFLICT`）、`capabilities`、`tables`（`generic` 是否使用平台通用桌流程，`kind` 桌的叫法，`chat` 是否有平台聊天与掷骰记录，`spectators` 平台 GM 能否旁观推送频道，`openHosting.supported`／`enabled`）、`dice.freeRolls`、`offline`、`entry`（`api` 模块自己的路由前缀，`web` 官方 Web 里模块自己的页面）。客户端遇到不认识、`tables.generic` 为 true 的模块，用通用桌界面进入。列表不公开（登录后才能读）：它包含部署状态（哪些模块失败、为何被拒、是否开启多 GM 模式），登录前用不到；登录前的能力协商仍用公开的 `GET /protocol`。
+**模块列表。**`GET /modules`（需要登录）返回 `{sdk, modules, npcLinePresets}`：本服务器的模块 SDK 版本，以及按注册表顺序列出的内置模块和部署者安装的模块，最后是被拒绝加载的安装模块。每项含 `id`、`name`、`version`、`sdk`、`bundled`、`state`（`running`、`failed` 启动失败、`refused` 拒绝加载）、`reason`（`{code,message}`：`MODULE_START_FAILED`、`MODULE_LOAD_FAILED`、`MODULE_INVALID`、`MODULE_SDK_UNSUPPORTED`、`MODULE_CONFLICT`）、`capabilities`、`tables`（`generic` 是否使用平台通用桌流程，`kind` 桌的叫法，`chat` 是否有平台聊天与掷骰记录，`spectators` 平台 GM 能否旁观推送频道，`openHosting.supported`／`enabled`）、`dice.freeRolls`、`offline`、`entry`（`api` 模块自己的路由前缀，`web` 官方 Web 里模块自己的页面）。客户端遇到不认识、`tables.generic` 为 true 的模块，用通用桌界面进入。列表不公开（登录后才能读）：它包含部署状态（哪些模块失败、为何被拒、是否开启多 GM 模式），登录前用不到；登录前的能力协商仍用公开的 `GET /protocol`。
 
 **安装模块。**部署者在 `AGENCY_MODULES` 里写要额外装入的模块，例如 `AGENCY_MODULES=./examples/modules/dice-chat/index.ts`：逗号分隔，相对路径按平台根目录（`.env` 所在目录）解析，也可以写已安装的包名。服务端启动时导入每一项的默认导出（清单）。导入失败、清单无效、需要本服务器不能运行的 SDK 版本、与平台或其他模块的 id、路由前缀、能力、契约冲突的模块不会加载，服务端照常启动，`GET /modules` 标出原因，详细错误写入服务端日志。安装的模块的能力必须以模块 id 命名（`{id}` 或 `{id}.…`）。**进程内模块与平台权限相同**：它运行在服务端进程中，能做平台能做的一切，平台不对它做沙箱隔离。只安装你信任的模块。
+
+**独立组件**（契约 1.19.0，`tables.features-v1`）。`GET /modules` 的 `tables.features` 给出 `chat`、`rulebooks`、`board`、`autoCombat`、`tacticalMap`、`music` 布尔值；后三项默认关闭，最后两项预留。只使用 `running` 模块。前三项在 `tables` 下还保留同名兼容字段。`tables.generic` 仅决定桌生命周期；自管桌使用自己的桌 ID（任务或剧本 ID），无需先请求 `GET /tables/:id`。`tables.auto-combat-v1` 仅提供 SDK 有界驱动和台词预设，不提供跨模块战斗写接口或 CoC7 规则；接入模块必须自己实现 action、目标、掷骰、伤害和胜负。CoC7 仍由 KP 在原战斗接口选择模式，关闭自律后指定 `auto` 返回 `409 COC_AUTO_COMBAT_DISABLED`。
+
+**NPC 台词**（`coc7.npc-combat-lines-v1`）。`GET /modules` 的 `npcLinePresets` 仅含公开预设 `{name, lines}`，没有运行中的自律模块时为空数组。CoC7 的 NPC 新建和更新可带 `combatLines: {opening?, halfHp?, down?, heal?, attack?}`，每项最多 200 字符；省略项回退默认，空串静音。更新时省略整个对象不覆盖已有设置。开战时记录快照，触发后单句作为 NPC 发言出现在原有消息接口，参见 [CoC7 战斗接口](../../docs/coc7-play.zh-CN.md)。
 
 **通用桌**（模块在清单中声明 `tables.generic`）：
 
@@ -202,19 +206,19 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 - 开始与结束只有主持人能做（`403 TABLE_HOST_REQUIRED`，状态不对 `409 TABLE_STATUS`）。结束前，已经接受的自由掷骰先记入记录。模块可以在开始和结束后做出反应（例如发系统消息）：同一张桌的钩子依次执行、各一次，开始的钩子总在结束的之前；失败只记日志。
 - 自由掷骰只在桌进行中、且掷骰者仍是这张桌的主持人或玩家时被接受（同一次写入核对）；检查之后被换下的原主持人得到 `404 DICE_TABLE_NOT_FOUND`。
 
-**桌内聊天与掷骰记录**（只在通用桌；三角机构、CoC7 等自带桌流程的模块用各自的聊天，它们的桌返回 `404 TABLE_CHAT_UNSUPPORTED`）：
+**桌内聊天与掷骰记录**（`tables.features.chat` 为 true；三角机构和 CoC7 沿用自有聊天，未启用时返回 `404 TABLE_CHAT_UNSUPPORTED`）：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/tables/:id/messages?before=&limit=` | 文字、系统消息和本桌掷骰按时间合在一起，返回 `{items,more}`，旧的在前；`before` 为上一页最早一条的 id，`limit` 1–100（默认 50） |
-| POST | `/tables/:id/messages` | `{text,operationId?}`，主持人和玩家在桌结束前发言（`403 TABLE_CHAT_FORBIDDEN`，`409 TABLE_ENDED`），返回 `201`；重放同一 `operationId` 返回原消息（桌结束后仍能读这张桌的人也可以重放）。消息在桌上被接受：同一次写入要求桌未结束、发言人仍是主持人或玩家，被结束、退出或换主持人赶上的发言照样报错、不会被读到或推送；结束前已接受的发言先进入聊天，桌结束后不会再出现玩家的新消息 |
+| POST | `/tables/:id/messages` | `{text,operationId?}`，主持人和玩家在桌结束前发言（`403 TABLE_CHAT_FORBIDDEN`，`409 TABLE_ENDED`），返回 `201`；重放同一 `operationId` 返回原消息（桌结束后仍能读这张桌的人也可以重放）。自管桌按当前座位和同步后的桌投影接收消息。通用桌在同一次写入要求桌未结束、发言人仍是主持人或玩家，被结束、退出或换主持人赶上的发言照样报错、不会被读到或推送；结束前已接受的发言先进入聊天，桌结束后不会再出现玩家的新消息 |
 | GET | `/tables/:id/rolls?before=&limit=` | 本桌掷骰记录 `{items,more}`，旧的在前 |
 
 消息为 `{id,tableId,kind,authorId,authorName,text,roll,createdAt}`：`kind` 为 `text`、`system`（规则模块发的，`authorId` 为 null）或 `roll`（`roll` 为掷骰记录，`authorId` 是掷骰者）。按 `createdAt`、再按 `id` 排序。只有主持人、玩家和旁观的平台 GM 能读（`403 TABLE_READ_FORBIDDEN`）；退出的玩家不能再读，退出的平台 GM 按旁观者读。掷骰按可见性过滤，聊天、掷骰记录、`GET /dice/rolls/:id` 和推送一致：`table` 能读这张桌记录的人，`hosts` 能看秘密的人，`private` 只有掷骰者；本人总能看到自己的掷骰。
 
 推送：加入这张桌的频道（`table:join`）后，新的消息和掷骰以 `table:message`（与列表中的条目相同的视图）发给有权读取的人：文字、系统消息和 `table` 掷骰发给整个频道，`hosts` 掷骰发给能看秘密的人和掷骰者，`private` 掷骰只发给掷骰者。通用桌发起、报名、退出、开始、结束或换主持人时，所有连接收到 `tables:changed {tableId,module}`（不含内容，请重新读取）。重连后重新读取最新一页并按 id 合并；掷骰的调整条目在下次读取时出现。
 
-**规则书**（契约 1.17.0，能力 `tables.rulebooks-v1`；只在通用桌，`GET /modules` 的 `tables.rulebooks` 为 true，其他模块的桌返回 `404 TABLE_RULEBOOKS_UNSUPPORTED`）：
+**规则书**（契约 1.17.0，能力 `tables.rulebooks-v1`；`GET /modules` 的 `tables.features.rulebooks` 为 true（当前三角机构和 CoC7 均为 false），其他模块的桌返回 `404 TABLE_RULEBOOKS_UNSUPPORTED`）：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -230,7 +234,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 每次变化向这张桌的频道发 `table:rulebooks {tableId,module}`（不含内容，请重新读取列表）；重新加入频道后读取一次。客户端按 id 和 `sha256` 缓存内容，哈希不变就不再下载。官方 Web 把读过的规则书存在 IndexedDB（最多 400 MB，最久没读的先删），PDF 用 pdf.js 显示，Markdown 不渲染 HTML，图片只加载 https。
 
-**线索板**（契约 1.18.0，能力 `tables.board-v1`；只在通用桌，`GET /modules` 的 `tables.board` 为 true，其他模块的桌返回 `404 TABLE_BOARD_UNSUPPORTED`）：
+**线索板**（契约 1.18.0，能力 `tables.board-v1`；`GET /modules` 的 `tables.features.board` 为 true，其他模块的桌返回 `404 TABLE_BOARD_UNSUPPORTED`）：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |

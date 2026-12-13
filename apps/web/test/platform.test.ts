@@ -1,3 +1,4 @@
+import { tableFeatures } from "../src/platform/tableFeatures.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Me } from "../src/api.ts";
@@ -213,6 +214,30 @@ test("module registry: only ta/coc7 have dedicated adapters; unknown modules use
     sheets: { format: 1, language: "en", kinds: [] },
   };
 
+  assert.equal(tableFeatures(baseModule).chat, true);
+  const legacy = {
+    ...baseModule,
+    capabilities: ["coc7.combat-v1"],
+    tables: { ...baseModule.tables, generic: false, chat: false },
+  };
+  assert.equal(tableFeatures(legacy).autoCombat, true);
+  const custom = {
+    ...legacy,
+    tables: {
+      ...legacy.tables,
+      features: {
+        chat: false,
+        board: true,
+        rulebooks: true,
+        autoCombat: false,
+        tacticalMap: false,
+        music: false,
+      },
+    },
+  };
+  assert.equal(tableFeatures(custom).board, true);
+  assert.equal(tableFeatures(custom).autoCombat, false);
+  assert.equal(tableFeatures({ ...custom, state: "failed" }).board, false);
   const entry = resolveModuleEntry(baseModule, "player");
   assert.deepEqual(entry, {
     kind: "generic-tables",

@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.19.0 — 2026-12-13 — Independent table components
+
+- Added `tables.features-v1` and `tables.auto-combat-v1`. `GET /modules` exposes resolved `tables.features`, retaining the `tables.chat`, `tables.rulebooks` and `tables.board` aliases and generic defaults. Module-managed tables can opt in using the same table IDs, access checks, routes and events. Disabled components retain their 404 responses. Do not infer availability from `generic`.
+- TA and CoC7 enable boards (not custom rulebooks) alongside their own chat. SDK 0.3.1 supplies a reusable NPC driver. CoC7 manual control, stored data and routes are unchanged; selecting auto mode when disabled returns `409 COC_AUTO_COMBAT_DISABLED`. Tactical maps and platform music are not available. No migration required.
+- `coc7.npc-combat-lines-v1`: optional NPC `combatLines` and `GET /modules` → `npcLinePresets`. CoC7 rotates enemy sides and ends auto mode after resolving pending actions when all participating investigators are incapacitated. The SDK does not supply CoC7 rules to other modules.
+
 ## 1.18.0 — 2026-12-10 — Clue board at generic tables
 
 Additive. Clients that do not show the board need no change.

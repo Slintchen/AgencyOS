@@ -18,14 +18,17 @@ export const triangleModule = defineModule<Triangle>({
   id: "ta",
   name: "三角机构",
   version: "1.7.0",
-  sdk: "0.3.0",
+  sdk: "0.3.1",
   card: { material: "enamel", iconUrl: "/module-cards/ta/qa.svg", accent: "#C8102E" },
   routePrefixes: ["/ta"],
   readyHeader: "X-Agency-TA-Ready",
   // `ta.prefixed-routes`: every route below is served under /api/v1/ta (contract 1.8.0).
   capabilities: ["triangle-agency", "triangle.socketio-v4", "ta.prefixed-routes"],
   // Missions are started by platform GMs and grant holders only, also under open hosting.
-  tables: { openHosting: false },
+  tables: {
+    openHosting: false,
+    features: { chat: false, rulebooks: false, board: true, autoCombat: false },
+  },
   // The rules have no free rolls; every roll is a rules check the module makes.
   dice: { freeRolls: false },
   // Players reach their work area at /app, platform GMs at /gm.

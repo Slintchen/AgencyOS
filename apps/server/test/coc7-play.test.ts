@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { coc7Module } from "../src/coc7/module.js";
 import { buildApp } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
 import { customDice, parseDamage, rollDamage } from "../src/coc7/dice.js";
@@ -92,6 +93,7 @@ test("CoC7：角色发言、自定义骰、撤回、燃运、战斗回合与幂�
     return r.json().data;
   };
   const pw = "Play-test-4179!";
+  const originalFeatures = coc7Module.tables.features;
   try {
     const player = data(
         await req("POST", "/auth/register", undefined, {
@@ -557,6 +559,150 @@ test("CoC7：角色发言、自定义骰、撤回、燃运、战斗回合与幂�
       ).statusCode,
       404,
     );
+    // Three hostile factions: the investigator has by far the lowest HP. Neither NPC
+    // should treat the other as an ally, or continue after the last investigator drops.
+    const newNpc = async (name: string, dex: number) =>
+      data(
+        await req("POST", p + "/npcs", gm.token, {
+          name,
+          stats: { DEX: dex, CON: 60 },
+          hp: 50,
+          hpMax: 50,
+          damageBonus: "0",
+          skills: [{ name: "急救", value: 50 }],
+          weapons: [{ name: "测试动作", skill: "斗殴", value: 40, damage: "1" }],
+        }),
+        201,
+      );
+    const blue = await newNpc("蓝方", 60),
+      green = await newNpc("绿方", 40);
+    const lines = {
+      opening: "蓝方开场",
+      halfHp: "蓝方半血",
+      down: "蓝方倒地",
+      heal: "蓝方治疗",
+      attack: "蓝方攻击",
+    };
+    assert.equal(
+      (
+        await req("POST", p + "/npcs", gm.token, {
+          name: "过长",
+          combatLines: { down: "x".repeat(201) },
+        })
+      ).statusCode,
+      400,
+    );
+    assert.equal(
+      (
+        await req("POST", p + "/npcs", gm.token, {
+          name: "未知台词",
+          combatLines: { other: "无效" },
+        })
+      ).statusCode,
+      400,
+    );
+    const savedNpc = data(
+      await req("PATCH", p + "/npcs/" + blue.id, gm.token, { ...blue, combatLines: lines }),
+    );
+    assert.deepEqual(savedNpc.combatLines, lines);
+    assert.equal((await req("GET", p + "/npcs", player.token)).statusCode, 403);
+    const npcTalk = async () =>
+      data(await req("GET", p + "/messages?limit=100", player.token))
+        .items.filter((m: any) => m.npcId === blue.id && m.kind === "text")
+        .map((m: any) => m.content);
+    const changeHp = async (hp: number) => {
+      const latest = data(await req("GET", p + "/npcs", gm.token)).find(
+        (n: any) => n.id === blue.id,
+      );
+      const { combatLines: _omitted, ...oldClient } = latest;
+      const changed = data(
+        await req("PATCH", p + "/npcs/" + blue.id, gm.token, { ...oldClient, hp }),
+      );
+      assert.deepEqual(changed.combatLines, lines);
+    };
+    const three = {
+      operationId: randomUUID(),
+      mode: "auto",
+      members: [
+        { ...start.members[0], armor: 999 },
+        { kind: "npc", id: blue.id, side: "B", armor: 999, defense: "none" },
+        { kind: "npc", id: green.id, side: "C", armor: 999, defense: "none" },
+      ],
+    };
+    battle = data(await req("POST", p + "/combat/start", gm.token, three)).combat;
+    data(await req("POST", p + "/combat/start", gm.token, three));
+    assert.deepEqual(await npcTalk(), [lines.opening]);
+    assert.ok(
+      !JSON.stringify(data(await req("GET", p + "/combat", player.token))).includes(lines.down),
+    );
+    const firstPass = await command("pass", player.token);
+    data(await req("POST", p + "/combat/commands", player.token, firstPass));
+    assert.deepEqual((await npcTalk()).sort(), [lines.opening, lines.attack].sort());
+    assert.equal(
+      battle.pending?.attacker,
+      "npc:" + green.id,
+      "B should act against C before C chooses A",
+    );
+    assert.equal(battle.pending?.target, "investigator:" + card.id);
+    await command("respond", player.token, { defense: "none" });
+    await command("confirm", player.token);
+    // The next round reverses the match-up: B attacks A, C attacks B. No hidden
+    // instruction to focus the investigator, irrespective of relative HP.
+    await command("pass", player.token);
+    assert.equal(battle.pending?.attacker, "npc:" + blue.id);
+    await command("respond", player.token, { defense: "none" });
+    await command("confirm", player.token);
+    assert.equal(battle.pending, null);
+    const log = data(await req("GET", p + "/messages?limit=100", player.token)).items;
+    for (const text of ["蓝方 对 绿方", "绿方 对 蓝方"])
+      assert.ok(
+        log.some((m: any) => m.content.startsWith(text)),
+        text,
+      );
+    await command("condition", gm.token, {
+      target: "investigator:" + card.id,
+      condition: "unconscious",
+      reason: "失去行动能力",
+    });
+    assert.equal(battle.status, "ended");
+    assert.equal(battle.autoPaused, false);
+    assert.equal(battle.pending, null);
+    assert.equal(
+      (await ctx.db.collection<any>("coc7Scenarios").findOne({ _id: scenario.id }))?._combat,
+      undefined,
+    );
+    // Next battle: an edit to the NPC card can cross the half-health threshold. The
+    // module still owns the heal, the KO decision, and the one-shot voice triggers.
+    await ctx.db
+      .collection<any>("coc7Characters")
+      .updateOne({ _id: card.id }, { $set: { "combatStatus.condition": "normal" } });
+    battle = data(
+      await req("POST", p + "/combat/start", gm.token, {
+        ...three,
+        operationId: randomUUID(),
+        members: three.members.slice(0, 2),
+      }),
+    ).combat;
+    await changeHp(25);
+    await command("condition", gm.token, {
+      target: "npc:" + blue.id,
+      condition: "normal",
+      reason: "刷新",
+    });
+    await changeHp(10);
+    await command("pass", player.token);
+    assert.equal(battle.pending, null);
+    const down = await command("condition", gm.token, {
+      target: "npc:" + blue.id,
+      condition: "unconscious",
+      reason: "倒地",
+    });
+    data(await req("POST", p + "/combat/commands", gm.token, down));
+    assert.equal(battle.status, "ended");
+    assert.deepEqual(
+      (await npcTalk()).sort(),
+      [...Object.values(lines), lines.opening, lines.attack].sort(),
+    );
     // Simulate a crash after committed combat Luck and damage, before its message projection was saved.
     const committed = await ctx.db
         .collection<any>("coc7Messages")
@@ -580,6 +726,7 @@ test("CoC7：角色发言、自定义骰、撤回、燃运、战斗回合与幂�
     );
     // Startup reconciliation must not spend Luck or ammunition a second time.
     await ctx.app.close();
+    coc7Module.tables.features = { ...originalFeatures, autoCombat: false };
     ctx = await buildApp({
       mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
       dbName: name,
@@ -589,7 +736,30 @@ test("CoC7：角色发言、自定义骰、撤回、燃运、战斗回合与幂�
       data(await req("GET", "/coc7/characters/" + card.id, player.token)).resources.luck,
       39,
     );
+    // Removing the platform component must not remove CoC7 manual combat or allow
+    // an older client to switch automation back on through either command.
+    const disabled = await req("POST", p + "/combat/start", gm.token, {
+      ...start,
+      operationId: randomUUID(),
+      mode: "auto",
+    });
+    assert.equal(disabled.statusCode, 409);
+    assert.equal(disabled.json().error.code, "COC_AUTO_COMBAT_DISABLED");
+    const manual = data(
+      await req("POST", p + "/combat/start", gm.token, { ...start, operationId: randomUUID() }),
+    ).combat;
+    assert.equal(manual.mode, "manual");
+    const mode = await req("POST", p + "/combat/commands", gm.token, {
+      combatId: manual.combatId,
+      version: manual.version,
+      operationId: randomUUID(),
+      action: "mode",
+      mode: "auto",
+    });
+    assert.equal(mode.json().error.code, "COC_AUTO_COMBAT_DISABLED");
+    assert.equal(data(await req("GET", p + "/combat", gm.token)).combat.version, manual.version);
   } finally {
+    coc7Module.tables.features = originalFeatures;
     await ctx.db.dropDatabase();
     await ctx.app.close();
   }

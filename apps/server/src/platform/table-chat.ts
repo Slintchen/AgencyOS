@@ -7,11 +7,11 @@ import type { AuthUser } from "./accounts.js";
 import type { DiceRollDoc, DiceService, TableLogReader } from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import type { TableAudience } from "./realtime.js";
-import type { AdmittedMessage } from "./generic-tables.js";
+import { messageJournal, type AdmittedMessage } from "./message-journal.js";
 import type { TableAccess, TableService } from "./tables.js";
 
-// The platform's table chat and roll log, at the tables of the generic flow. A host's or player's
-// message is first admitted on the table itself (`admitMessage` in generic-tables.ts: in one write,
+// The platform's table chat and roll log, independent of table ownership. A
+// message is first admitted on the table or its projection (message-journal.ts: in one write,
 // only while the table is open and its author seated) and then published to `tableMessages`; an
 // end publishes what was admitted before it takes effect. Rolls stay where the dice service
 // records them and appear in the chat by their dice visibility, the same rule as
@@ -110,6 +110,7 @@ export async function createTableChat(
     accounts: ModuleAccounts;
     /** "on": the module runs and uses the platform's chat; "off": it does not; "down": not running. */
     chat(module: string): "on" | "off" | "down";
+    generic(module: string): boolean;
     /** Admits a message on its table (generic-tables.ts `admitMessage`). */
     admit(message: AdmittedMessage): Promise<boolean>;
     /**
@@ -155,7 +156,7 @@ export async function createTableChat(
       throw new ApiError(
         404,
         "TABLE_CHAT_UNSUPPORTED",
-        "这张桌所属的规则模块使用自己的聊天，不使用平台的桌内聊天。",
+        "这张桌所属的规则模块未启用平台的桌内聊天。",
       );
     const seats = await deps.tables.seats(tableId);
     if (!seats) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
@@ -243,8 +244,37 @@ export async function createTableChat(
     return view;
   }
 
+  /**
+   * Puts an admitted message into the chat and pushes it, once: a message already there is left
+   * as it is and not pushed again.
+   */
+  async function publish(message: AdmittedMessage) {
+    const { _id, ...fields } = message;
+    const written = await messages.updateOne({ _id }, { $setOnInsert: fields }, { upsert: true });
+    if (!written.upsertedCount || deps.chat(message.module) !== "on") return;
+    const view = messageView(message, await names([message.authorId]));
+    void announce(message.module, message.tableId, view).catch((err) =>
+      deps.log(err, "Could not push a table message"),
+    );
+  }
+
+  const own = messageJournal(db, deps.tables.collection.collectionName, publish);
   return {
     collection: messages,
+    settleOwn: own.settleMessages,
+    async recoverOwn() {
+      const pending = deps.tables.collection.find(
+        { "_messages.0": { $exists: true } },
+        { projection: { _id: 1, module: 1 } },
+      );
+      for await (const doc of pending) {
+        if (deps.chat(doc.module) === "on") {
+          await own
+            .settleMessages(doc._id)
+            .catch((err) => deps.log(err, `Could not recover messages of table ${doc._id}`));
+        }
+      }
+    },
     /** A page of the table's chat, messages and rolls, oldest first; `more` if older ones follow. */
     async list(tableId: string, user: AuthUser, page: z.infer<typeof tablePageSchema>) {
       const { module, reader } = await readerAt(tableId, user);
@@ -311,7 +341,7 @@ export async function createTableChat(
       return { items: log.rolls.reverse(), more: log.more };
     },
     /**
-     * Posts a host's or player's message while the table has not ended. It is admitted on the
+     * Posts a host's or player's message while the table has not ended. On the generic flow it is admitted on the
      * table in one write that requires the table open and the author seated, then published; an
      * end publishes every admitted message before it takes effect, so none appears after it. A
      * copy of a post (the same `operationId`) answers with the first copy's message, also after
@@ -319,6 +349,9 @@ export async function createTableChat(
      */
     async post(tableId: string, user: AuthUser, body: z.infer<typeof postMessageSchema>) {
       const { module, table, access } = await seat(tableId, user);
+      const generic = deps.generic(module);
+      const admitted = generic ? deps.admitted : own.admittedMessage;
+      const settle = () => (generic ? deps.settle(module, tableId) : own.settleMessages(tableId));
       const names = new Map([[user.id, user.displayName]]);
       const refusal = (status: string, at: TableAccess | null) =>
         !at || (!at.host && !at.member)
@@ -335,14 +368,14 @@ export async function createTableChat(
       // the table, then the chat again finds it wherever it is just then.
       const look = async () =>
         (await messages.findOne({ _id: id })) ??
-        (await deps.admitted(tableId, id)) ??
+        (await admitted(tableId, id)) ??
         (await messages.findOne({ _id: id }));
       const final = async () => {
         const stored = await messages.findOne({ _id: id });
         if (stored) return stored;
         // Not on the table either: published between the two looks.
-        if (!(await deps.admitted(tableId, id))) return messages.findOne({ _id: id });
-        await deps.settle(module, tableId);
+        if (!(await admitted(tableId, id))) return messages.findOne({ _id: id });
+        await settle();
         return look();
       };
       const replay = async () => {
@@ -369,7 +402,14 @@ export async function createTableChat(
         createdAt: new Date(),
         attempt: randomUUID(),
       };
-      if (!(await deps.admit(message))) {
+      if (!generic) {
+        // Do not authorize from a possibly stale synchronized projection alone.
+        const now = await seat(tableId, user);
+        const denied = refusal(now.table.status, now.module === module ? now.access : null);
+        if (denied) throw denied;
+      }
+      const admit = generic ? deps.admit : own.admitMessage;
+      if (!(await admit(message))) {
         // A copy was admitted first, or the table ended or the author lost the seat meanwhile.
         const prior = await replay();
         if (prior) return prior;
@@ -384,26 +424,14 @@ export async function createTableChat(
       // Admitted, so final: published now, or else by a retry, the end, the next post or the
       // next start. Which copy's message the chat keeps decides the answer: this post's (201),
       // another copy's with the same text (200), or another copy's with other text (409).
-      await deps.settle(module, tableId);
+      await settle();
       const kept = await final();
       if (!kept || kept.attempt === message.attempt)
         return { view: messageView(message, names), created: true };
       if (kept.text !== body.text) throw conflict();
       return { view: messageView(kept, names), created: false };
     },
-    /**
-     * Puts an admitted message into the chat and pushes it, once: a message already there is left
-     * as it is and not pushed again.
-     */
-    async publish(message: AdmittedMessage) {
-      const { _id, ...fields } = message;
-      const written = await messages.updateOne({ _id }, { $setOnInsert: fields }, { upsert: true });
-      if (!written.upsertedCount) return;
-      const view = messageView(message, await names([message.authorId]));
-      void announce(message.module, message.tableId, view).catch((err) =>
-        deps.log(err, "Could not push a table message"),
-      );
-    },
+    publish,
     /** A module's own system message at one of its tables (`ctx.chat.system`). */
     async system(moduleId: string, tableId: string, text: string, operationId?: string) {
       const body = z.string().trim().min(1).max(2000).safeParse(text);

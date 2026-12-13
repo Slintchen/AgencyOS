@@ -60,13 +60,21 @@ function isSocketLive(tableId?: string) {
   );
 }
 
+const watchingTable = (id: string) => tableListeners.has(id) || noticeListeners.has(id);
+function releaseTableChannel(tableId: string) {
+  if (watchingTable(tableId)) return;
+  joinedTables.delete(tableId);
+  if (socket?.connected) socket.emit("table:leave", { tableId });
+  releaseSocketIfUnused();
+}
+
 function joinTableChannel(tableId: string) {
   const current = socket;
   if (!current?.connected) return;
   current
     .timeout(5000)
     .emit("table:join", { tableId }, (err: Error | null, ack?: { ok: boolean }) => {
-      if (current !== socket || !tableListeners.has(tableId)) return;
+      if (current !== socket || !watchingTable(tableId)) return;
       if (!err && ack?.ok) {
         joinedTables.add(tableId);
         // Refetch latest table, chat, rolls, and seated sheets after ack.
@@ -80,7 +88,12 @@ function joinTableChannel(tableId: string) {
 }
 
 function hasAnyListeners() {
-  return tableListeners.size > 0 || listListeners.size > 0 || sheetListeners.size > 0;
+  return (
+    tableListeners.size > 0 ||
+    noticeListeners.size > 0 ||
+    listListeners.size > 0 ||
+    sheetListeners.size > 0
+  );
 }
 
 function ensureSocket() {
@@ -98,7 +111,8 @@ function ensureSocket() {
   const next = io({ auth: { token } });
   next.on("connect", () => {
     checkCapabilities();
-    for (const tableId of tableListeners.keys()) joinTableChannel(tableId);
+    for (const tableId of new Set([...tableListeners.keys(), ...noticeListeners.keys()]))
+      joinTableChannel(tableId);
     listListeners.forEach((fn) => fn({}));
     for (const [sheetId, set] of sheetListeners.entries()) {
       set.forEach((fn) => fn({ sheetId }));
@@ -267,7 +281,7 @@ export function useGenericTableRealtime(
       onRejoin: () => ref.current.onRejoin(),
     };
     let set = tableListeners.get(tableId);
-    const first = !set;
+    const first = !watchingTable(tableId);
     if (!set) tableListeners.set(tableId, (set = new Set()));
     set.add(listener);
     ensureSocket();
@@ -280,9 +294,7 @@ export function useGenericTableRealtime(
       if (sheetDebounce !== undefined) window.clearTimeout(sheetDebounce);
       if (set && set.size === 0) {
         tableListeners.delete(tableId);
-        joinedTables.delete(tableId);
-        if (socket?.connected) socket.emit("table:leave", { tableId });
-        releaseSocketIfUnused();
+        releaseTableChannel(tableId);
       }
     };
   }, [tableId]);
@@ -334,8 +346,7 @@ export function useSheetRealtime(
 }
 
 /**
- * Listens to one kind of event on a table's channel, which the table's room (`useGenericTableRealtime`)
- * keeps joined: `onEvent` runs for each event, and `onRejoin` after every (re)join, when what the
+ * Holds a shared channel subscription even without a generic table room: `onEvent` runs for each event, and `onRejoin` after every (re)join, when what the
  * events describe must be fetched again. Polls nothing itself.
  */
 export function useTableNotice(
@@ -355,12 +366,18 @@ export function useTableNotice(
       fn: (payload) => latest.current.onEvent(payload),
       onRejoin: () => latest.current.onRejoin?.(),
     };
+    const first = !watchingTable(tableId);
     let set = noticeListeners.get(tableId);
     if (!set) noticeListeners.set(tableId, (set = new Set()));
     set.add(listener);
+    ensureSocket();
+    if (first) joinTableChannel(tableId);
     return () => {
       set?.delete(listener);
-      if (set && set.size === 0) noticeListeners.delete(tableId);
+      if (set && set.size === 0) {
+        noticeListeners.delete(tableId);
+        releaseTableChannel(tableId);
+      }
     };
   }, [tableId, event]);
 }

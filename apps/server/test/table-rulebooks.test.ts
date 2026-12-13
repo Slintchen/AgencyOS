@@ -445,7 +445,7 @@ test("规则书：每桌最多 10 本，同时添加也不会超出", { timeout:
   );
 });
 
-test("规则书：只用于平台通用桌", { timeout: 120000 }, async (t) => {
+test("规则书：未声明组件的自管桌默认关闭", { timeout: 120000 }, async (t) => {
   type Own = { hostId: string; status: "active" | "ended" };
   const own = new Map<string, Own>();
   const ownTables = defineModule({

@@ -49,6 +49,7 @@ import {
   rollAsTableMessage,
 } from "./helpers";
 import { useReportGenericModule } from "./GenericModuleShell";
+import { tableFeatures } from "./tableFeatures";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableRealtime } from "./realtime";
 import { SheetRenderer } from "./sheets/SheetRenderer";
@@ -89,7 +90,9 @@ export function TableRoom() {
   const [actionError, setActionError] = useState("");
   const [busyAction, setBusyAction] = useState("");
 
-  const [tab, setTab] = useState<"chat" | "rolls" | "sheets" | "template" | "rules">("chat");
+  const [selectedTab, setTab] = useState<"chat" | "rolls" | "sheets" | "template" | "rules">(
+    "chat",
+  );
   const [messages, setMessages] = useState<TableMessage[]>([]);
   const [moreMessages, setMoreMessages] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -152,9 +155,25 @@ export function TableRoom() {
   );
   const module = moduleById(displayedTable?.module);
   const isCustomTroupe = isCustomTroupeModule(module);
-  const hasRulebooks = !!module?.tables?.rulebooks;
-  const wideTab = tab === "template" || (tab === "rules" && hasRulebooks);
+  const { chat: hasChat, rulebooks: hasRulebooks, board: hasBoard } = tableFeatures(module);
   const supportsSheets = !!module && hasSupportedSheets(module);
+  const tabs = {
+    chat: hasChat,
+    rolls: hasChat || !!module?.dice.freeRolls,
+    sheets: isCustomTroupe || supportsSheets,
+    template: isCustomTroupe && !!displayedTable?.access.host,
+    rules: hasRulebooks,
+  };
+  const tab = tabs[selectedTab]
+    ? selectedTab
+    : (Object.keys(tabs) as (keyof typeof tabs)[]).find((key) => tabs[key]);
+  const wideTab = tab === "template" || tab === "rules";
+  // The initial refresh may finish before a render with the new table. Read the current
+  // module by its actual id instead of relying on the previous room's render closure.
+  const chatModule = useRef<string | undefined>(undefined);
+  const waitingForModules = useRef(false);
+  const lookup = useRef(moduleById);
+  lookup.current = moduleById;
   const unsupportedSheetFormat = !!module && hasUnsupportedSheetFormat(module);
   const seatedKind = useMemo(
     () =>
@@ -192,6 +211,8 @@ export function TableRoom() {
     prevAccessRef.current = next.access;
     const endedNow = next.status === "ended" && prevStatusRef.current !== "ended";
     prevStatusRef.current = next.status;
+    chatModule.current = next.module;
+    waitingForModules.current = !lookup.current(next.module);
     setTable(next);
     setError("");
     if (!next.access.viewer) {
@@ -242,6 +263,7 @@ export function TableRoom() {
       const gen = opts?.gen ?? sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
+      if (!tableFeatures(lookup.current(chatModule.current)).chat) return;
       if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || !prevAccessRef.current?.viewer) {
         return;
       }
@@ -280,6 +302,7 @@ export function TableRoom() {
       const gen = opts?.gen ?? sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
+      if (!tableFeatures(lookup.current(chatModule.current)).chat) return;
       if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || !prevAccessRef.current?.viewer) {
         return;
       }
@@ -442,6 +465,8 @@ export function TableRoom() {
     prevAccessRef.current = null;
     prevStatusRef.current = null;
     chatOpRef.current = null;
+    chatModule.current = undefined;
+    setTab("chat");
     setLoading(true);
     setTable(null);
     setError("");
@@ -481,6 +506,15 @@ export function TableRoom() {
       prevStatusRef.current = null;
     };
   }, [tableId, refreshAll]);
+
+  // A direct link can load table details before /modules has returned.
+  useEffect(() => {
+    if (waitingForModules.current && hasChat && displayedTable?.access.viewer) {
+      waitingForModules.current = false;
+      void loadLatestMessages();
+      void loadRolls();
+    }
+  }, [hasChat, displayedTable?.access.viewer, loadLatestMessages, loadRolls]);
 
   const applyDefaultDieIfNewer = useCallback(
     (nextDie: number, nextVersion: number | undefined, fallbackSeq?: number): boolean => {
@@ -551,7 +585,7 @@ export function TableRoom() {
 
   useGenericTableRealtime(displayedTable?.access.viewer ? displayedTable.id : undefined, {
     onMessage: (msg) => {
-      if (msg.tableId !== activeTableIdRef.current) return;
+      if (!hasChat || msg.tableId !== activeTableIdRef.current) return;
       if (!canDisplayRealtimeTableMessage(msg, prevAccessRef.current, userIdRef.current)) {
         return;
       }
@@ -1054,7 +1088,7 @@ export function TableRoom() {
       {unsupportedSheetFormat && (
         <div className="p-alert warn">
           该模块声明了卡面格式 {module?.sheets?.format}，当前客户端仅支持格式
-          1；桌内聊天与掷骰仍可正常使用。
+          1；其他已启用的桌内工具仍可使用。
         </div>
       )}
 
@@ -1133,74 +1167,88 @@ export function TableRoom() {
         <div>
           {!table.access.viewer ? (
             <div className="p-empty">
-              <h3>加入后可查看聊天与掷骰记录</h3>
+              <h3>加入后可查看桌内内容</h3>
               <p>只有本桌主持人、入座玩家及旁观的平台 GM 可以查看桌内记录。</p>
             </div>
           ) : (
             <>
-              <div className="p-tabs" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === "chat"}
-                  className={`p-tab ${tab === "chat" ? "active" : ""}`}
-                  onClick={() => setTab("chat")}
-                >
-                  <MessageSquare size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
-                  桌内聊天 ({messages.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === "rolls"}
-                  className={`p-tab ${tab === "rolls" ? "active" : ""}`}
-                  onClick={() => setTab("rolls")}
-                >
-                  <Dices size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
-                  掷骰记录 ({rolls.length})
-                </button>
-                {(isCustomTroupe || supportsSheets) && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "sheets"}
-                    className={`p-tab ${tab === "sheets" ? "active" : ""}`}
-                    onClick={() => setTab("sheets")}
-                  >
-                    <FileSpreadsheet
-                      size={14}
-                      style={{ verticalAlign: "middle", marginRight: 5 }}
-                    />
-                    {isCustomTroupe ? "桌上角色卡" : `桌上角色卡 (${tableSheets.length})`}
-                  </button>
-                )}
-                {isCustomTroupe && table.access.host && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "template"}
-                    className={`p-tab ${tab === "template" ? "active" : ""}`}
-                    onClick={() => setTab("template")}
-                  >
-                    <Puzzle size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
-                    本桌卡面样板
-                  </button>
-                )}
-                {hasRulebooks && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "rules"}
-                    className={`p-tab ${tab === "rules" ? "active" : ""}`}
-                    onClick={() => setTab("rules")}
-                  >
-                    <BookOpen size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
-                    规则书
-                  </button>
-                )}
-              </div>
+              {!tab && module && (
+                <div className="p-empty">
+                  {hasBoard ? "点击右侧「线索板」开始协作。" : "本桌没有启用桌内工具。"}
+                </div>
+              )}
+              {tab && (
+                <div className="p-tabs" role="tablist">
+                  {tabs.chat && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === "chat"}
+                      className={`p-tab ${tab === "chat" ? "active" : ""}`}
+                      onClick={() => setTab("chat")}
+                    >
+                      <MessageSquare
+                        size={14}
+                        style={{ verticalAlign: "middle", marginRight: 5 }}
+                      />
+                      桌内聊天 ({messages.length})
+                    </button>
+                  )}
+                  {tabs.rolls && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === "rolls"}
+                      className={`p-tab ${tab === "rolls" ? "active" : ""}`}
+                      onClick={() => setTab("rolls")}
+                    >
+                      <Dices size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                      {hasChat ? `掷骰记录 (${rolls.length})` : "自由骰"}
+                    </button>
+                  )}
+                  {tabs.sheets && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === "sheets"}
+                      className={`p-tab ${tab === "sheets" ? "active" : ""}`}
+                      onClick={() => setTab("sheets")}
+                    >
+                      <FileSpreadsheet
+                        size={14}
+                        style={{ verticalAlign: "middle", marginRight: 5 }}
+                      />
+                      {isCustomTroupe ? "桌上角色卡" : `桌上角色卡 (${tableSheets.length})`}
+                    </button>
+                  )}
+                  {tabs.template && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === "template"}
+                      className={`p-tab ${tab === "template" ? "active" : ""}`}
+                      onClick={() => setTab("template")}
+                    >
+                      <Puzzle size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                      本桌卡面样板
+                    </button>
+                  )}
+                  {tabs.rules && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === "rules"}
+                      className={`p-tab ${tab === "rules" ? "active" : ""}`}
+                      onClick={() => setTab("rules")}
+                    >
+                      <BookOpen size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                      规则书
+                    </button>
+                  )}
+                </div>
+              )}
 
-              {tab === "chat" && (
+              {tab === "chat" && hasChat && (
                 <div className="p-chat-box">
                   <div className="p-chat-stream" ref={streamRef}>
                     {moreMessages && (
@@ -1377,7 +1425,11 @@ export function TableRoom() {
                     </form>
                   )}
                   {!rolls.length ? (
-                    <div className="p-empty">暂无可见的掷骰记录。</div>
+                    <div className="p-empty">
+                      {hasChat
+                        ? "暂无可见的掷骰记录。"
+                        : "未启用桌内记录，仅显示本次打开页面后的骰点。"}
+                    </div>
                   ) : (
                     rolls.map((r) => (
                       <DiceRollCard
@@ -1387,7 +1439,7 @@ export function TableRoom() {
                       />
                     ))
                   )}
-                  {moreRolls && (
+                  {hasChat && moreRolls && (
                     <button
                       type="button"
                       className="p-btn small"
@@ -1703,7 +1755,7 @@ export function TableRoom() {
         )}
       </div>
       {/* Those who may read the table: its hosts, players and spectating platform GMs. */}
-      {module?.tables?.board && user && activeTable.access.viewer && (
+      {hasBoard && user && activeTable.access.viewer && (
         <BoardDrawer
           key={activeTable.id}
           tableId={activeTable.id}

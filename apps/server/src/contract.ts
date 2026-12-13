@@ -250,9 +250,9 @@ export function completeContract(
       "tables:changed":
         "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
       "table:rulebooks":
-        "Table channel (table:join) of a generic table, the whole channel: a rulebook was added, changed or removed; fetch GET /tables/{id}/rulebooks again and download only the rulebooks whose sha256 you do not hold. Carries no content. Requires capability tables.rulebooks-v1.",
+        "Table channel (table:join) of a table with rulebooks enabled, the whole channel: a rulebook was added, changed or removed; fetch GET /tables/{id}/rulebooks again and download only the rulebooks whose sha256 you do not hold. Carries no content. Requires capability tables.rulebooks-v1.",
       "table:board":
-        "Table channel (table:join) of a generic table, the whole channel: a change of its clue board, numbered (seq), with the objects it wrote and the ids it removed, as POST /tables/{id}/board/ops answers it. Apply it when seq is one more than the board you hold; ignore it when not newer; when you missed some (seq jumps) fetch GET /tables/{id}/board?since={your seq}. reset: true means the board was cleared. Requires capability tables.board-v1.",
+        "Table channel (table:join) of a table with the clue board enabled, the whole channel: a change of its clue board, numbered (seq), with the objects it wrote and the ids it removed, as POST /tables/{id}/board/ops answers it. Apply it when seq is one more than the board you hold; ignore it when not newer; when you missed some (seq jumps) fetch GET /tables/{id}/board?since={your seq}. reset: true means the board was cleared. Requires capability tables.board-v1.",
       "sheet:changed":
         "A character sheet was created or changed (its version is now version): to its owner's own connections, joined automatically, and to the table channel (table:join) of every generic table it is at that has not ended, the whole channel. Fetch GET /sheets/{id} (or GET /tables/{id}/sheets) again; what each reader sees differs, so it carries no values. Requires capability sheets.v1.",
       ...Object.fromEntries(

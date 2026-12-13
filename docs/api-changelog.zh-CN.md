@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.19.0 — 2026-12-13 — 独立桌内组件
+
+- 新增 `tables.features-v1`、`tables.auto-combat-v1`。`GET /modules` 的 `tables.features` 为解析后的开关。旧的 `tables.chat`、`tables.rulebooks`、`tables.board` 同步保留；未声明时原有通用桌行为不变。自管桌按需启用，沿用相同的桌 ID、权限、HTTP 接口和事件。未启用的组件仍返回对应的 404，不要根据 `generic` 判断。
+- 三角机构、CoC7 仅启用线索板，不接入自定义规则书，保留各自聊天。SDK 0.3.1 将 NPC 自律驱动独立提供给模块。CoC7 的手操、数据、路由不变；关闭该组件后请求自动模式返回 `409 COC_AUTO_COMBAT_DISABLED`。战棋和平台音乐未开放。无需迁移。
+- `coc7.npc-combat-lines-v1`：NPC 档案可选 `combatLines`，`GET /modules` 提供 `npcLinePresets`。CoC7 自律轮换敌对阵营，有调查员参战时全员失能即在当前应对结算后结束。SDK 不提供 CoC7 战斗规则，其他模块须自行实现。
+
 ## 1.18.0 — 2026-12-10 — 通用桌线索板
 
 兼容新增。不显示线索板的客户端无需修改。

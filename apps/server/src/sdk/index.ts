@@ -19,6 +19,16 @@ import type { GenericTable, GenericTableEntry } from "../platform/generic-tables
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
+import type { TableFeatures } from "./table-features.js";
+import type { AutoCombat } from "./auto-combat.js";
+export type { TableFeatures } from "./table-features.js";
+export type {
+  AutoCombat,
+  NpcLineCue,
+  NpcLines,
+  AutoCombatLinePresets,
+  AutoCombatAdapter,
+} from "./auto-combat.js";
 import type { ModuleCardAppearance } from "./module-card.js";
 import type { Schema } from "./schema.js";
 import type { SheetPlatform, SheetProvider } from "./sheet-provider.js";
@@ -191,7 +201,7 @@ export type ModuleTables = Pick<
 export type ModuleGrants = Omit<GrantService, "collection">;
 
 /**
- * The platform's table chat at the module's own tables, which have it with the generic flow.
+ * The platform's table chat at the module's own tables, when enabled in the manifest.
  * Players and hosts post there through REST; a module posts as itself.
  */
 export type ModuleChat = {
@@ -387,6 +397,8 @@ export type ModuleContext = {
   tables: ModuleTables;
   /** The platform's table chat at the module's tables, where the manifest turns it on. */
   chat: ModuleChat;
+  /** Bounded driver and NPC lines; the module must supply its own rules. Only provided with tables.features.autoCombat. */
+  autoCombat?: AutoCombat;
   /** The module's sheets, where the manifest declares them. */
   sheets: ModuleSheets;
   grants: ModuleGrants;
@@ -439,11 +451,13 @@ export interface ModuleManifest<Instance = unknown> {
     peerHosting?: boolean;
     /**
      * The platform runs the module's tables with its generic table flow (`/tables`): clients
-     * that do not know the module can list, join, start and end its tables, chat there and roll.
+     * that do not know the module can list, join, start and end its tables. Chat and the roll log are optional.
      * The module may hook into the flow here, and registers no tables of its own. Without it
      * the module creates and runs its own tables (`ctx.tables.registerModule`).
      */
     generic?: GenericTableFlow<Instance>;
+    /** SDK 0.3.1: shared components independent of who owns the table lifecycle. */
+    features?: TableFeatures;
   };
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };

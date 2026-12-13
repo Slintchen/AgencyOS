@@ -234,7 +234,7 @@ export function eligibility(
  */
 export type Coc7Context = Pick<
   ModuleContext,
-  "app" | "storage" | "dice" | "tables" | "grants" | "realtime"
+  "app" | "storage" | "dice" | "tables" | "grants" | "realtime" | "autoCombat"
 >;
 
 export async function registerCoc7(
@@ -1404,7 +1404,7 @@ export async function registerCoc7(
     cardChanged,
   };
   await registerPlay(app, storage, playAccess);
-  await registerCombat(app, storage, playAccess, scenarioCombat);
+  await registerCombat(app, storage, playAccess, scenarioCombat, ctx.autoCombat);
   await registerWhispers(app, storage, dice, push);
   await registerCocMusic(app, storage, {
     canKeepAccount: (user) => grants.canHostIn(user, "coc7"),

@@ -108,6 +108,15 @@ export type RulesModule = {
   reason: RulesModuleReason | null;
   capabilities: string[];
   tables: {
+    /** Resolved switches, independent of the table lifecycle (API 1.19+). */
+    features?: {
+      chat: boolean;
+      board: boolean;
+      rulebooks: boolean;
+      autoCombat: boolean;
+      tacticalMap: boolean;
+      music: boolean;
+    };
     generic: boolean;
     kind: string | null;
     chat: boolean;
@@ -134,7 +143,9 @@ export type RulesModule = {
   sheets: SheetTemplate | null;
 };
 
+export type NpcCombatLines = Record<"opening" | "halfHp" | "down" | "heal" | "attack", string>;
 export type ModuleList = {
+  npcLinePresets?: { name: string; lines: NpcCombatLines }[];
   sdk: string;
   modules: RulesModule[];
 };

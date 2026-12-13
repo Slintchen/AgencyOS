@@ -45,15 +45,14 @@ import {
   passwordChangeSchema,
 } from "./platform/accounts.js";
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
+import { autoCombat } from "./sdk/auto-combat.js";
 import { createTableService } from "./platform/tables.js";
 import { createTableChannel } from "./platform/realtime.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
 import { createGenericTables, registerGenericTableRoutes } from "./platform/generic-tables.js";
 import {
-  chatOf,
+  featuresOf,
   installedFromEnvironment,
-  rulebooksOf,
-  boardOf,
   loadInstalledModules,
   moduleList,
   sheetsOf,
@@ -608,7 +607,24 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   opened.dice = dice;
   registerDiceRoutes(app, dice);
-  const tables = await createTableService(db, { ready });
+  const tables = await createTableService(db, {
+    ready,
+    // Every table owner syncs a final projection, not just the generic lifecycle.
+    ended: async (id, module) => {
+      // Startup replays all historical projections. recoverOwn and the onReady rulebook
+      // sweep handle those in bulk after registration rather than reading each one again.
+      if (!ready(module)) return;
+      const owner = registry.get(module)!;
+      if (!owner.tables.generic && featuresOf(owner).chat) {
+        await late.chat
+          ?.settleOwn(id)
+          .catch((err) => app.log.error({ err }, "Could not publish admitted table messages"));
+      }
+      await late.rulebooks
+        ?.tableChanged(id)
+        .catch((err) => app.log.error({ err }, "Could not remove the rulebooks of an ended table"));
+    },
+  });
   const openHosting =
     options.openHosting ?? ["1", "true"].includes((process.env.OPEN_HOSTING ?? "").toLowerCase());
   const keepRulebooksAfterEnd =
@@ -720,10 +736,6 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       const notice = { tableId: table.id, module: table.module };
       pushed("tables:changed", notice);
       io.emit("tables:changed", notice);
-      // An ended table's rulebooks go (unless kept). Rulebooks are made below, before serving.
-      void late.rulebooks
-        ?.tableChanged(table.id)
-        .catch((err) => app.log.error({ err }, "Could not remove the rulebooks of an ended table"));
     },
     // The chat is made just below; nothing is admitted before the server serves.
     publish: (message) => late.chat!.publish(message),
@@ -736,16 +748,20 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   opened.generic = generic;
   registerGenericTableRoutes(app, generic);
+  const component =
+    (feature: "chat" | "rulebooks" | "board") =>
+    (id: string): "down" | "on" | "off" => {
+      const module = registry.get(id);
+      if (!module || !started.ready(module)) return "down";
+      return featuresOf(module)[feature] ? "on" : "off";
+    };
   const tableChat = await createTableChat(db, {
     tables,
     dice,
     accounts,
-    chat: (id) => {
-      const module = registry.get(id);
-      if (!module || !started.ready(module)) return "down";
-      return chatOf(module) ? "on" : "off";
-    },
+    chat: component("chat"),
     push: pushToTable,
+    generic: (id) => !!registry.get(id)?.tables.generic,
     admit: generic.admitMessage,
     settle: (module, tableId) =>
       generic
@@ -756,14 +772,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   late.chat = tableChat;
   registerTableChatRoutes(app, tableChat);
-  // Rulebooks of the generic tables: PDFs and Markdown documents their hosts put there.
+  // Rulebooks of enabled tables: PDFs and Markdown documents their hosts put there.
   const rulebooks = await createTableRulebooks(db, {
     tables,
-    available: (id) => {
-      const module = registry.get(id);
-      if (!module || !started.ready(module)) return "down";
-      return rulebooksOf(module) ? "on" : "off";
-    },
+    available: component("rulebooks"),
     push: (module, tableId, audience, event, payload) =>
       pushToTable(module, tableId, audience, event, payload),
     log: (err, message) => app.log.error({ err }, message),
@@ -772,14 +784,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   late.rulebooks = rulebooks;
   registerTableRulebookRoutes(app, rulebooks);
-  // The clue board of the generic tables: one shared whiteboard per table.
+  // The clue board of enabled tables: one shared whiteboard per table.
   const boards = await createTableBoards(db, {
     tables,
-    available: (id) => {
-      const module = registry.get(id);
-      if (!module || !started.ready(module)) return "down";
-      return boardOf(module) ? "on" : "off";
-    },
+    available: component("board"),
     push: (module, tableId, audience, event, payload) =>
       pushToTable(module, tableId, audience, event, payload),
     log: (err, message) => app.log.error({ err }, message),
@@ -817,7 +825,11 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     },
     extendWork: (sheetId) => generic.extendWork(sheetId),
     roll: (expression, options) => generic.workRoll(expression, options),
-    say: (text) => generic.workSay(text),
+    say: async (text) => {
+      if (!featuresOf(module).chat)
+        throw new ApiError(404, "TABLE_CHAT_UNSUPPORTED", "未启用桌内聊天。");
+      return generic.workSay(text);
+    },
     table: async (user, tableId) => {
       const { table, access } = await generic.at(user, tableId);
       if (table.module !== module.id)
@@ -978,6 +990,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
           await tableChat.system(module.id, tableId, text, operationId);
         },
       },
+      ...(featuresOf(module).autoCombat ? { autoCombat } : {}),
       sheets: sheetsContextFor(module, storage),
       grants: moduleGrants,
       accounts,
@@ -1010,6 +1023,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   // Only now, with every module through its onReady hooks, do host grants reach module adapters:
   // a module that failed on the way is not running and is left out.
   await grants.reconcile((err, message) => app.log.error({ err }, message));
+  await tableChat.recoverOwn();
   // Free rolls a stop left on generic tables are recorded (in the background, retried).
   for (const module of registry.modules)
     if (module.tables.generic && started.ready(module)) await generic.recover(module);

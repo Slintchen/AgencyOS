@@ -44,7 +44,14 @@ DEX descends, ready firearms gain +50; ties compare the selected combat skill, t
 
 `pending.phase=response` waits for defense. It then becomes `luck`, with attack/defense messages available for adjustment and confirmation. Dodge ties favor the defender; fight-back ties favor the initiating attacker; two failures do no damage. Subsequent melee defenses apply outnumbering bonuses; KP sets monster attacks per round. Successful diving applies a firearm penalty die. Damage uses success level, impaling and armor and produces a damage/HP record.
 
-Auto mode is a bounded strategy: NPCs try first aid at low HP, reload from reserve, attack a low-HP enemy with an available weapon, use their configured defense and emit fixed lines. It pauses for player responses/confirmations. At most 40 automatic transitions occur per request before KP must resume. This is not a generative AI interpreting monster abilities.
+### NPC automation and lines (1.19.0)
+
+`tables.features.autoCombat` controls auto mode; manual combat remains available. This is **CoC7-specific automation**, not an additional book rule or a policy supplied to other modules. The platform only bounds the loop and helps resolve dialogue.
+
+- NPCs rotate across eligible opposing sides in deployment order, then prefer lower current HP within the chosen side. Allies and incapacitated actors are excluded. A Keeper-designated surprise target takes precedence.
+- In auto mode with participating investigators, combat ends when all of them are incapacitated even if multiple NPC sides remain. This extra condition does not apply to NPC-only or manual encounters. Pending responses or confirmations resolve first. Each request advances up to 40 steps before the Keeper resumes it.
+- With `coc7.npc-combat-lines-v1`, the Keeper can edit five lines per NPC or select a preset from `GET /modules` → `npcLinePresets`. `combatLines` is optional on `POST /npcs` and `PATCH /npcs/{npcId}`. Omitting the object on edit preserves it; supplying it replaces it. Each line allows 200 characters. Missing cues use the first preset; an empty string silences that cue. Combat snapshots the lines at start; changes apply next encounter.
+- `opening`, `halfHp` (first crossing to half HP or less), and `down` (first incapacitation) trigger at most once per encounter. Direct incapacitation triggers only `down`. `heal` and `attack` trigger on each attempt. Only triggered text reaches the table as an NPC speech bubble; player combat views exclude the configuration.
 
 ## Rules and automation boundaries
 

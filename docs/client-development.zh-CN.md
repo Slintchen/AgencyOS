@@ -45,6 +45,10 @@ const me = await client.request('/auth/me');
 
 不要跨模块转换资源。缓存键应包含服务端、账号和模块；退出或换账号时清除私有缓存。
 
+**桌内组件**（契约 1.19.0，`tables.features-v1`）。只看运行中模块的 `tables.features`：`chat` 控制平台聊天与桌内掷骰记录，`board`、`rulebooks` 分别控制线索板和规则书。老服务端回退到 `tables` 的同名字段。自管桌直接用模块提供的桌 ID 调用 `/tables/{id}/…` 和 `table:join`，不先查通用桌详情。三角机构用任务 ID，CoC7 用剧本 ID。`autoCombat` 表示模块使用 NPC 自律驱动，具体操作走模块接口；老版 CoC7 可按 `coc7.combat-v1` 判断。
+
+三角机构和 CoC7 启用线索板，不启用自定义规则书。`coc7.npc-combat-lines-v1` 的客户端可以用 `GET /modules` 的 `npcLinePresets` 填入 NPC 档案；只显示已触发的台词，详见 [CoC7 自动战斗](coc7-play.zh-CN.md)。
+
 **不认识的模块**（契约 1.10.0，能力 `modules.v1`）。登录后 `GET /modules` 列出服务端的规则模块：`state`（`running`、`failed`、`refused`，后两者附 `reason`）、`capabilities`、`tables`（`generic`、`kind`、`chat`、`spectators`、`openHosting`）、`dice.freeRolls` 和 `entry`（`api`、`web`）。三角机构和 CoC7 用各自的页面；其他运行中、`tables.generic` 为 true 的模块用通用桌页面，不需要知道它的规则（能力 `tables.generic-v1`、`tables.chat-v1`）：
 
 - 用 `GET /tables?module={id}`（可加 `status`）列桌，`GET /tables/{id}` 读一张；`/auth/me` 的 `canLaunch` 包含该模块时显示“发起新桌”（`POST /tables`，可设 `password`）；

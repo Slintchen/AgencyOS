@@ -1,3 +1,5 @@
+import { npcLinePresets } from "../sdk/auto-combat.js";
+import { resolveTableFeatures } from "../sdk/table-features.js";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -59,14 +61,8 @@ export async function loadInstalledModules(
 export const spectatorsOf = (module: AnyModule) =>
   module.realtime?.spectators ?? !!module.tables.generic;
 
-/** Whether the module's tables have the platform's chat and roll log. */
-export const chatOf = (module: AnyModule) => !!module.tables.generic;
-
-/** Whether the module's tables have the platform's rulebooks (`tables.rulebooks-v1`). */
-export const rulebooksOf = (module: AnyModule) => !!module.tables.generic;
-
-/** Whether the module's tables have the platform's clue board (`tables.board-v1`). */
-export const boardOf = (module: AnyModule) => !!module.tables.generic;
+/** Component defaults live in the SDK, not in the individual services. */
+export const featuresOf = (module: AnyModule) => resolveTableFeatures(module.tables);
 
 const templates = new WeakMap<AnyModule, SheetTemplate | null>();
 /**
@@ -98,6 +94,7 @@ export function moduleList(
 ) {
   const running = registry.modules.map((m) => {
     const ready = options.ready(m);
+    const features = featuresOf(m);
     const card = ready ? publicModuleCard(m.card) : undefined;
     return {
       id: m.id,
@@ -116,10 +113,11 @@ export function moduleList(
       tables: {
         generic: !!m.tables.generic,
         kind: m.tables.generic ? (m.tables.generic.kind ?? "table") : null,
-        chat: chatOf(m),
-        rulebooks: rulebooksOf(m),
-        rulebooksKept: rulebooksOf(m) && !!options.keepRulebooksAfterEnd,
-        board: boardOf(m),
+        features,
+        chat: features.chat,
+        rulebooks: features.rulebooks,
+        rulebooksKept: features.rulebooks && !!options.keepRulebooksAfterEnd,
+        board: features.board,
         spectators: spectatorsOf(m),
         openHosting: {
           supported: m.tables.openHosting || !!m.tables.peerHosting,
@@ -149,6 +147,7 @@ export function moduleList(
       reason: { code: r.code as string, message: r.message },
       capabilities: [],
       tables: {
+        features: resolveTableFeatures({}),
         generic: false,
         kind: null,
         chat: false,
@@ -164,5 +163,11 @@ export function moduleList(
       sheets: null,
     };
   });
-  return { sdk: sdkVersion, modules: [...running, ...refused] };
+  return {
+    sdk: sdkVersion,
+    modules: [...running, ...refused],
+    npcLinePresets: running.some((m) => m.state === "running" && m.tables.features.autoCombat)
+      ? npcLinePresets
+      : [],
+  };
 }

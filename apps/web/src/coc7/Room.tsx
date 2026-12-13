@@ -1,3 +1,6 @@
+import { TableTools } from "../platform/TableTools";
+import { usePlatform } from "../platform/PlatformProvider";
+import { tableFeatures } from "../platform/tableFeatures";
 import { CombatPanel } from "./CombatPanel";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
 import { API } from "../api";
@@ -56,6 +59,8 @@ export function CocRoom() {
     refresh,
   } = useCoc<{ scenario: Scenario; characters: Card[] }>("/scenarios/" + id + "/room");
   const scenario = room?.scenario;
+  const { moduleById } = usePlatform();
+  const features = tableFeatures(moduleById("coc7"));
   useRememberRoom(
     user?.id,
     sessionGen,
@@ -256,6 +261,23 @@ export function CocRoom() {
   );
   return (
     <div className="abyss-field">
+      {user && id && s.id === id && !loadError && (
+        <TableTools
+          key={`${id}:${user.id}`}
+          moduleId="coc7"
+          tableId={id}
+          me={user.id}
+          host={own}
+          member={participant}
+          ended={s.status === "completed"}
+          names={
+            new Map([
+              [s.keeperId, s.keeperName],
+              ...s.participants.map((p) => [p.userId, p.displayName] as const),
+            ])
+          }
+        />
+      )}
       <header className="abyss-field-header">
         <Link to={"/coc/scenarios/" + id}>
           <ArrowLeft size={18} />
@@ -485,6 +507,7 @@ export function CocRoom() {
         </section>
         <aside className="abyss-field-sidebar">
           <CombatPanel
+            autoCombat={features.autoCombat}
             onLuckAvailable={setCombatLuckIds}
             scenarioId={id!}
             keeper={own}

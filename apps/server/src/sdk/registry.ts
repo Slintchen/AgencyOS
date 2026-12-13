@@ -1,5 +1,6 @@
 import type { AnyModule } from "./index.js";
 import { sheetTemplateOf } from "./sheets.js";
+import { tableFeaturesSchema } from "./table-features.js";
 import { sdkVersion } from "./version.js";
 
 /** Route prefixes under /api/v1 the platform itself serves; no module may claim them. */
@@ -142,6 +143,14 @@ function shapeProblem(m: unknown): string | null {
     return "has no tables.openHosting";
   if (tables.peerHosting !== undefined && typeof tables.peerHosting !== "boolean")
     return "has a tables.peerHosting that is not boolean";
+  if (tables.features !== undefined) {
+    const parsed = tableFeaturesSchema.safeParse(tables.features);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const key = issue.code === "unrecognized_keys" ? issue.keys[0] : issue.path[0];
+      return `has an invalid tables.features${key ? `.${String(key)}` : ""}`;
+    }
+  }
   if (tables.generic !== undefined) {
     const generic = tables.generic;
     if (!isObject(generic)) return "has a tables.generic that is not an object";

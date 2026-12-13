@@ -1,0 +1,31 @@
+/* Keep module styles and transformed room shells off the shared drawers. */
+.platform-app.table-tools {
+  display: contents;
+}
+.table-tools:has(.cb-drawer) .cb-drawer-tab:not(.table-books-tab) {
+  top: calc(50% - 65px);
+}
+.table-tools:has(.cb-drawer) .table-books-tab {
+  top: calc(50% + 65px);
+}
+.table-tools .cb-drawer.is-open ~ .table-books-tab {
+  visibility: hidden;
+}
+.table-books {
+  width: min(1200px, 96vw);
+  max-width: 100vw;
+  max-height: 94dvh;
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius-l);
+  background: var(--p-bg);
+  color: var(--p-ink);
+  box-shadow: var(--p-modal-shadow);
+}
+.table-books::backdrop {
+  background: var(--p-overlay);
+}
+.table-books .rb-panel {
+  height: 75dvh;
+}

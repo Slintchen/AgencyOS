@@ -1240,7 +1240,7 @@ const dashboard = obj(
 
 const required = (properties: Record<string, Schema>) => obj(properties, Object.keys(properties));
 
-// The clue board of a generic table (tables.board-v1).
+// The clue board of an enabled table (tables.board-v1).
 const boardMeta = {
   id: uuid,
   createdBy: { ...uuid, description: "Who put it on the board; they (and hosts) may change it." },
@@ -1571,16 +1571,27 @@ const rulesModuleFields = {
       ...bool,
       description: "The platform runs the module's tables: use /tables and the generic table UI.",
     },
+    features: {
+      ...required({
+        chat: bool,
+        rulebooks: bool,
+        board: bool,
+        autoCombat: bool,
+        tacticalMap: bool,
+        music: bool,
+      }),
+      description:
+        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap and music are reserved (false).",
+    },
     kind: { ...nullable(str), description: "What a generic table is called in this module." },
     chat: {
       ...bool,
-      description:
-        "Its tables have the platform's chat and roll log: the modules on the generic flow.",
+      description: "Its tables have the platform's chat and roll log; independent of table flow.",
     },
     rulebooks: {
       ...bool,
       description:
-        "Its tables have the platform's rulebooks (GET /tables/{id}/rulebooks): the modules on the generic flow. Requires capability tables.rulebooks-v1; absent on older servers.",
+        "Its tables have the platform's rulebooks (GET /tables/{id}/rulebooks); independent of table flow. Requires capability tables.rulebooks-v1; absent on older servers.",
     },
     rulebooksKept: {
       ...bool,
@@ -1590,7 +1601,7 @@ const rulesModuleFields = {
     board: {
       ...bool,
       description:
-        "Its tables have the platform's clue board (GET /tables/{id}/board): the modules on the generic flow. Requires capability tables.board-v1; absent on older servers.",
+        "Its tables have the platform's clue board (GET /tables/{id}/board); independent of table flow. Requires capability tables.board-v1; absent on older servers.",
     },
     spectators: {
       ...bool,
@@ -1647,6 +1658,12 @@ const platformTableSchemas: Record<string, Schema> = {
   ModuleList: required({
     sdk: { ...str, description: "The module SDK version this server runs." },
     modules: arr(ref("RulesModule")),
+    npcLinePresets: arr(
+      required({
+        name: str,
+        lines: required({ opening: str, halfHp: str, down: str, heal: str, attack: str }),
+      }),
+    ),
   }),
   Table: required({
     id: uuid,

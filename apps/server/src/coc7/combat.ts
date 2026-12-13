@@ -5,11 +5,14 @@ import {
   fields,
   pick,
   project,
+  type AutoCombat,
+  type NpcLineCue,
   type DiceBatch,
   type DiceRollDoc,
   type Fields,
   type ModuleStorage,
 } from "../sdk/index.js";
+import { eligible, lowHealth, endReason, decideCocTurn } from "./auto-combat.js";
 import { rollFields } from "./views.js";
 import type { Card, Scenario } from "./api.js";
 import type { PlayAccess } from "./play.js";
@@ -112,6 +115,7 @@ export async function registerCombat(
   storage: ModuleStorage,
   access: PlayAccess,
   lifecycle: ScenarioCombatLifecycle,
+  autoCombat?: AutoCombat,
 ) {
   const combats = storage.collection<CombatState>("coc7Combats"),
     cards = storage.collection<Card>("coc7Characters"),
@@ -141,6 +145,11 @@ export async function registerCombat(
   // Luck spend on it can record the original first.
   const stepDice = new WeakMap<CombatState, { batch: DiceBatch; actorId: string }>();
   function withDice(next: CombatState, actorId: string) {
+    // A battle persisted before the component was disabled can still be played manually.
+    if (!autoCombat) {
+      next.mode = "manual";
+      next.autoPaused = false;
+    }
     stepDice.set(next, { batch: access.dice.batch(), actorId });
     return next;
   }
@@ -171,7 +180,8 @@ export async function registerCombat(
       ws: any[],
       stored: any = {},
       condition: any,
-      major: boolean;
+      major: boolean,
+      combatLines: CombatActor["combatLines"];
     if (m.kind === "investigator") {
       const p = s.participants.find((p) => p.characterId === m.id);
       if (!p) bad("调查员未参加本剧本。");
@@ -197,6 +207,7 @@ export async function registerCombat(
       const n = await npcs.findOne({ _id: m.id, scenarioId: s._id, keeperId: s.keeperId });
       if (!n) bad("NPC 不属于本剧本。");
       name = n.name;
+      combatLines = n.combatLines;
       dex = n.stats.DEX;
       con = n.stats.CON;
       hp = n.hp;
@@ -288,6 +299,7 @@ export async function registerCombat(
       bad(`${name} 只有已准备的火器才能获得 DEX+50。`);
     return {
       key: `${m.kind}:${m.id}`,
+      ...(combatLines && { combatLines }),
       kind: m.kind,
       id: m.id,
       ownerId,
@@ -323,11 +335,11 @@ export async function registerCombat(
           combatId: s.combatId,
           version: s.version,
           status: s.status,
-          mode: s.mode,
+          mode: autoCombat ? s.mode : "manual",
           round: s.round,
           index: s.index,
           order: s.order,
-          autoPaused: !!s.autoPaused,
+          autoPaused: !!autoCombat && !!s.autoPaused,
           opening: s.openingDone || !s.opening ? undefined : project(s.opening, openingFields),
           pending: s.pending ? project(s.pending, pendingFields) : null,
           // The sheet behind an actor only for its keeper and its owner.
@@ -348,6 +360,35 @@ export async function registerCombat(
       createdAt: new Date(),
       ...extra,
     });
+  }
+  // Only a triggered line enters the normal outbox, in the same versioned write as
+  // its action. Replaying an operation never creates another copy of the line.
+  function speak(s: CombatState, actor: CombatActor, cue: NpcLineCue) {
+    if (!autoCombat || s.mode !== "auto" || actor.kind !== "npc") return;
+    const text = autoCombat.line(cue, actor.combatLines);
+    if (text)
+      announce(s, text, {
+        kind: "text",
+        npcId: actor.id,
+        author: actor.name,
+        authorRole: "gm",
+        presentation: "bubble",
+      });
+  }
+  function healthLines(previous: CombatState, next: CombatState) {
+    if (!autoCombat || next.mode !== "auto") return;
+    for (const actor of next.actors) {
+      if (actor.kind !== "npc") continue;
+      const old = previous.actors.find((item) => item.key === actor.key);
+      if (!old || !eligible(old)) continue;
+      if (!eligible(actor)) {
+        if (!actor.downSpoken) speak(next, actor, "down");
+        actor.downSpoken = true;
+      } else if (!actor.halfSpoken && old.hp > old.hpMax / 2 && actor.hp <= actor.hpMax / 2) {
+        speak(next, actor, "halfHp");
+        actor.halfSpoken = true;
+      }
+    }
   }
   function effect(s: CombatState, a: CombatActor, hpDelta = 0) {
     s.effects.push({
@@ -436,6 +477,8 @@ export async function registerCombat(
     }
   }
   async function write(old: CombatState, next: CombatState, op: string, hash: string) {
+    healthLines(old, next);
+    victory(next);
     const carried = new Set(
       next.outbox.flatMap((m) => (m._pendingDice ?? []).map((d: DiceRollDoc) => d._id)),
     );
@@ -459,16 +502,21 @@ export async function registerCombat(
     await flush(next);
     return (await combats.findOne({ _id: next._id }))!;
   }
-  const eligible = (a: CombatActor) => a.hp > 0 && a.condition === "normal";
   function completeTurn(s: CombatState, a: CombatActor) {
     a.used++;
     if ((s.opening && !s.openingDone) || a.used >= a.attacks || a.hp <= 0) advance(s);
   }
   function victory(s: CombatState) {
-    if (new Set(s.actors.filter(eligible).map((a) => a.side)).size < 2 && !s.pending) {
-      s.status = "ended";
-      announce(s, "战斗结束：已无两个阵营能够继续行动。倒地、重伤、死亡与后续救治仍由守密人确认。");
-    }
+    const reason = endReason(s);
+    if (!reason) return;
+    s.status = "ended";
+    s.autoPaused = false;
+    announce(
+      s,
+      reason === "investigators"
+        ? "战斗结束：所有参战调查员均已失去行动能力。剩余阵营的后续行动由守密人裁定。"
+        : "战斗结束：已无两个阵营能够继续行动。倒地、重伤、死亡与后续救治仍由守密人确认。",
+    );
   }
   function roll(
     s: CombatState,
@@ -571,7 +619,7 @@ export async function registerCombat(
     p.defense = choice;
     p.phase = "luck";
     p.confirmed = [];
-    if (s.mode === "auto") {
+    if (autoCombat && s.mode === "auto") {
       for (const a of [attacker, target]) if (a.kind === "npc") p.confirmed.push(a.key);
     }
     const addRoll = (a: CombatActor, r: CombatRoll, records: DiceRollDoc[]) => {
@@ -656,7 +704,6 @@ export async function registerCombat(
     } else announce(s, `${attacker.name} 对 ${target.name} 的攻击没有造成伤害。`);
     delete s.pending;
     completeTurn(s, attacker);
-    victory(s);
   }
   function attack(s: CombatState, a: CombatActor, b: any) {
     if (s.pending) bad("请先处理当前攻击与燃运确认。");
@@ -674,6 +721,7 @@ export async function registerCombat(
     if (w!.firearm && (w!.rounds < 1 || w!.jammed)) bad("枪械无弹药或发生故障。");
     if (w!.manualOnly) bad("弓弩、投掷及特殊攻击由 KP 使用普通检定裁定，不套用近战自动应对。");
     if (!w!.firearm && b.range && b.range !== "base") bad("距离档位仅用于火器攻击。");
+    speak(s, a, "attack");
     a.weapon = w!.slot;
     a.readyFirearm = w!.firearm;
     a.initiative = a.dex + (w!.firearm ? 50 : 0);
@@ -694,8 +742,8 @@ export async function registerCombat(
     };
     announce(s, `${a.name} 对 ${target!.name} 发起攻击，等待防守方选择应对。`);
     if (s.opening && !s.openingDone && s.opening.awareness === "unaware") respond(s, "none");
-    else if (s.mode === "auto" && target!.kind === "npc")
-      respond(s, w!.firearm ? (target!.hp < target!.hpMax / 3 ? "dive" : "none") : target!.defense);
+    else if (autoCombat && s.mode === "auto" && target!.kind === "npc")
+      respond(s, w!.firearm ? (lowHealth(target!) ? "dive" : "none") : target!.defense);
   }
   function reload(s: CombatState, a: CombatActor, slot?: number) {
     const w = a.weapons.find((w) => w.slot === (slot ?? a.weapon));
@@ -722,6 +770,7 @@ export async function registerCombat(
       a.aid <= 0
     )
       bad("急救条件不满足；每次伤势只能尝试一次，需具有急救技能。");
+    speak(s, a, "heal");
     target!.aidWound = target!.wound;
     const { roll: r, records } = roll(s, a, a.aid, "急救", `救治 ${target!.name}`, randomUUID());
     let gain = 0;
@@ -744,74 +793,63 @@ export async function registerCombat(
     );
     advance(s);
   }
+  // The SDK bounds the loop. Only this module chooses and resolves a CoC7 action.
   async function drain(initial: CombatState, actorId: string) {
-    let s = initial;
-    for (let i = 0; i < 40 && s.status === "active" && s.mode === "auto"; i++) {
-      const next = withDice(structuredClone(s), actorId);
-      await syncResources(next);
-      const a = currentActor(next);
-      if (!a) break;
-      if (next.pending) {
-        if (
-          next.pending.phase === "luck" &&
-          [next.pending.attacker, next.pending.target].every((k) =>
-            next.pending!.confirmed.includes(k),
-          )
-        )
-          settle(next);
-        else break;
-      } else if (!eligible(a)) {
-        advance(next);
-        victory(next);
-      } else if (a.kind !== "npc") break;
-      else {
-        const enemy = next.actors
-          .filter((x) => x.side !== a.side && eligible(x))
-          .sort((x, y) => x.hp - y.hp || x.tie - y.tie)[0];
-        if (!enemy) {
-          victory(next);
-          if (next.status === "active") advance(next);
-        } else if (a.hp < a.hpMax / 3 && a.aid > 0 && a.aidWound !== a.wound) {
-          announce(next, `${a.name}：「先包扎伤口，再继续。」`);
-          aid(next, a, a.key);
-        } else {
-          let w = a.weapons.find((w) => w.slot === a.weapon);
-          if (w?.firearm && (w.rounds < 1 || w.jammed)) {
-            if (w.reserve > 0 && !w.jammed) {
-              reload(next, a, w.slot);
-              w = undefined;
-            } else {
-              w = a.weapons.find((w) => !w.firearm && !w.manualOnly);
-              if (!w) {
-                announce(next, `${a.name}：「弹药耗尽，暂时退守！」`);
-                advance(next);
-              }
-            }
-          }
-          if (w?.manualOnly) {
+    if (!autoCombat) return initial;
+    return autoCombat.drain(initial, {
+      running: (s) => s.status === "active" && s.mode === "auto" && !s.autoPaused,
+      async prepare(s) {
+        const draft = withDice(structuredClone(s), actorId);
+        await syncResources(draft);
+        return draft;
+      },
+      decide: decideCocTurn,
+      apply(next, decision) {
+        const a = currentActor(next)!;
+        switch (decision.action) {
+          case "settle":
+            return settle(next);
+          case "skip":
+            return advance(next);
+          case "finish":
+            return; // write checks the final state, including a fresh resource sync.
+          case "heal":
+            return aid(next, a, a.key);
+          case "reload":
+            return reload(next, a, decision.slot);
+          case "pass":
+            announce(next, `${a.name} 本轮没有可用的自动行动，跳过本轮。`);
+            return advance(next);
+          case "manual":
             announce(next, `${a.name} 的特殊攻击需由守密人裁定，本轮保留手动处理。`);
             next.mode = "manual";
-            w = undefined;
-          }
-          if (w) {
-            announce(next, `${a.name}：「别想轻易通过这里！」`);
-            attack(next, a, { target: enemy.key, weapon: w.slot, range: "base", bonus: 0 });
-          }
+            return;
+          case "attack":
+            return attack(next, a, {
+              target: decision.target,
+              weapon: decision.slot,
+              range: "base",
+              bonus: 0,
+            });
         }
-      }
-      s = await write(
-        s,
-        next,
-        `auto_${s.version}`,
-        fingerprint({ combatId: s.combatId, version: s.version }),
-      );
-      if (i === 39) {
-        const n = structuredClone(s);
-        n.autoPaused = true;
-        s = await write(s, n, `pause_${s.version}`, "pause");
-      }
-    }
-    return s;
+      },
+      save(s, next, kind) {
+        if (kind === "pause") {
+          next.autoPaused = true;
+          return write(s, next, `pause_${s.version}`, "pause");
+        }
+        return write(
+          s,
+          next,
+          `auto_${s.version}`,
+          fingerprint({ combatId: s.combatId, version: s.version }),
+        );
+      },
+    });
+  }
+  function checkMode(mode: string) {
+    if (mode === "auto" && !autoCombat)
+      throw new ApiError(409, "COC_AUTO_COMBAT_DISABLED", "本模块未启用 NPC 自律，请选择手操。");
   }
   app.get("/api/v1/coc7/scenarios/:id/combat/options", async (req) => {
     const s = await room(req);
@@ -864,6 +902,7 @@ export async function registerCombat(
     const r = await room(req, true);
     keeper(r, req);
     const b = combatStartSchema.parse(req.body);
+    checkMode(b.mode);
     const hash = fingerprint(b);
     const result = await lifecycle.start(r._id, b.operationId, hash, async () => {
       const actors = await Promise.all(b.members.map((m, i) => actorFor(r, m, i)));
@@ -904,6 +943,7 @@ export async function registerCombat(
         s,
         `战斗开始（${b.mode === "auto" ? "NPC 自律" : "KP 手操"}）${b.opening ? "：先处理突袭，察觉结果与优势由 KP 确认" : "：按 DEX 降序，已准备火器 +50；同 DEX 比较战斗技能，再同值按 KP 列表顺序"}。`,
       );
+      for (const actor of s.actors) if (eligible(actor)) speak(s, actor, "opening");
       return s;
     });
     if (result.kind === "closed") return bad("调查已结束。");
@@ -950,6 +990,7 @@ export async function registerCombat(
       keeper(r, req);
       if (b.action === "mode") {
         if (!b.mode) bad("请选择战斗模式。");
+        checkMode(b.mode!);
         next.mode = b.mode!;
         next.autoPaused = false;
         announce(next, `守密人切换为 ${b.mode === "auto" ? "NPC 自律" : "手操"}。`);
@@ -973,8 +1014,9 @@ export async function registerCombat(
         next.status = "ended";
         announce(next, "守密人结束战斗，返回调查模式。");
       } else {
+        const resuming = next.autoPaused;
         next.autoPaused = false;
-        if (!next.pending) {
+        if (!resuming && !next.pending) {
           advance(next);
           announce(next, "守密人推进战斗回合。");
         }
@@ -1016,7 +1058,6 @@ export async function registerCombat(
         announce(next, `${a.name}：${b.reason || "结束本次行动"}。`);
         advance(next);
       }
-      victory(next);
     }
     s = await write(s, next, b.operationId, hash);
     return { data: { combat: view(await drain(s, req.user.id), req, r.keeperId) } };

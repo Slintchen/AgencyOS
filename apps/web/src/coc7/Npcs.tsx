@@ -11,6 +11,8 @@ import {
   useDraftState,
 } from "../drafts";
 import { CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
+import { usePlatform } from "../platform/PlatformProvider";
+import type { NpcCombatLines } from "../platform/types";
 import type { Message } from "./types";
 
 const names: Record<string, string> = {
@@ -51,6 +53,7 @@ type Npc = {
     notes: string;
   }[];
   sourceText: string;
+  combatLines?: Partial<NpcCombatLines>;
 };
 const blank = (): Npc => ({
   name: "",
@@ -66,7 +69,16 @@ const blank = (): Npc => ({
   sourceText: "",
 });
 const npcDraft = (path: string, id = "new") => `coc-npc:${path}:${id}`;
+const npcLineLabels: Record<keyof NpcCombatLines, string> = {
+  opening: "开场",
+  halfHp: "半血",
+  down: "倒地",
+  heal: "治疗",
+  attack: "攻击",
+};
+const cues = Object.keys(npcLineLabels) as (keyof NpcCombatLines)[];
 const npcLabels: Record<string, string> = {
+  combatLines: "自律台词",
   name: "姓名",
   description: "描述",
   notes: "笔记",
@@ -189,7 +201,9 @@ export function NpcPanel({
               添加 NPC
             </button>
           </div>
-          <p className="abyss-muted">NPC 档案和原文仅本剧本守密人可见。调查进行中也可随时补充。</p>
+          <p className="abyss-muted">
+            NPC 档案仅供有权查看剧本秘密的人阅读。只有本剧本守密人可以编辑。
+          </p>
           <div className="abyss-actions">
             <button
               onClick={() => {
@@ -416,6 +430,15 @@ function NpcEditor({
   function stat(k: string, value: string) {
     change("stats." + k, value === "" ? undefined : Number(value));
   }
+  const { moduleList, moduleById } = usePlatform();
+  const module = moduleById("coc7");
+  const presets = moduleList?.npcLinePresets ?? [];
+  const enabled =
+    module?.state === "running" &&
+    module.tables.features?.autoCombat &&
+    module.capabilities.includes("coc7.npc-combat-lines-v1");
+  const shownLines = { ...presets[0]?.lines, ...n.combatLines };
+  const selectedPreset = presets.find((p) => cues.every((cue) => p.lines[cue] === shownLines[cue]));
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -463,6 +486,54 @@ function NpcEditor({
           onChange={(e) => change("description", e.target.value)}
         />
       </label>
+      {enabled && presets.length > 0 && (
+        <details className="abyss-combat-lines">
+          <summary>
+            NPC 自律台词 <small>{selectedPreset?.name ?? "自定义"}</small>
+          </summary>
+          <p className="abyss-muted">
+            自律模式下，触发时以该 NPC 的身份向全桌发言。每句最多 200
+            字，清空该句即静音。修改从下一场战斗生效。
+          </p>
+          <label>
+            台词预设
+            <select
+              value={selectedPreset?.name ?? ""}
+              onChange={(e) => {
+                const preset = presets.find((p) => p.name === e.target.value);
+                if (preset) change("combatLines", { ...preset.lines });
+              }}
+            >
+              <option value="" disabled>
+                自定义
+              </option>
+              {presets.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="npc-lines-grid">
+            {cues.map((cue) => (
+              <label key={cue}>
+                {npcLineLabels[cue]}
+                <input
+                  maxLength={200}
+                  value={shownLines[cue] ?? ""}
+                  onChange={(e) =>
+                    change("combatLines", { ...n.combatLines, [cue]: e.target.value })
+                  }
+                  placeholder="不发言"
+                />
+              </label>
+            ))}
+          </div>
+          <p className="abyss-muted">
+            开场、首次降到半血和首次倒地各说一次；直接倒地只说倒地台词。治疗和攻击在采取行动时触发。
+          </p>
+        </details>
+      )}
       <h3>属性 · 未知项留空</h3>
       <div className="abyss-stat-grid">
         {Object.entries(names).map(([k, label]) => (

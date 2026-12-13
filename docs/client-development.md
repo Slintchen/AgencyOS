@@ -45,6 +45,10 @@ Browser clients need an allowed `WEB_ORIGIN` or same-origin proxy. Native client
 
 Never translate resources between modules. Cache keys must include account, server and module. Clear private caches on logout/account changes.
 
+**Table components** (contract 1.19.0, `tables.features-v1`). Check a running module's `tables.features`: `chat` controls platform chat and roll history, `board` and `rulebooks` enable each tool. Fall back to the same flat `tables` fields on older servers. For module-managed rooms use the module's table ID (TA mission or CoC7 scenario ID) directly with `/tables/{id}/…` and `table:join`, without fetching generic details. `autoCombat` indicates an NPC driver; use module-specific commands. Older CoC7 servers use `coc7.combat-v1`.
+
+TA and CoC7 use the board, not custom rulebooks. With `coc7.npc-combat-lines-v1`, use `npcLinePresets` from `GET /modules` to fill NPC records. Show players only triggered lines. See [CoC7 automation](coc7-play.md).
+
 **Modules you do not know** (contract 1.10.0, capability `modules.v1`). After sign-in, `GET /modules` lists the server's rules modules: `state` (`running`, `failed`, `refused` with a `reason`), `capabilities`, `tables` (`generic`, `kind`, `chat`, `spectators`, `openHosting`), `dice.freeRolls` and `entry` (`api`, `web`). Show TA and CoC7 with their own pages. Show any other running module whose `tables.generic` is true with generic table pages, which need no knowledge of its rules (capabilities `tables.generic-v1`, `tables.chat-v1`):
 
 - list tables with `GET /tables?module={id}` (and `status`), read one with `GET /tables/{id}`; offer "start a table" when `/auth/me` `canLaunch` contains the module (`POST /tables`, optional `password`);

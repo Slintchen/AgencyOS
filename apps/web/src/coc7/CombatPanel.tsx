@@ -68,6 +68,7 @@ type Combat = {
   };
 };
 export function CombatPanel({
+  autoCombat,
   scenarioId,
   keeper,
   userId,
@@ -75,6 +76,7 @@ export function CombatPanel({
   changed,
   onLuckAvailable,
 }: {
+  autoCombat: boolean;
   scenarioId: string;
   keeper: boolean;
   userId: string;
@@ -333,14 +335,16 @@ export function CombatPanel({
             <details>
               <summary>守密人控制</summary>
               <div className="abyss-form">
-                <button
-                  disabled={op.busy}
-                  onClick={() =>
-                    void command("mode", { mode: s.mode === "auto" ? "manual" : "auto" })
-                  }
-                >
-                  切换为 {s.mode === "auto" ? "手操" : "自律"}
-                </button>
+                {autoCombat && (
+                  <button
+                    disabled={op.busy}
+                    onClick={() =>
+                      void command("mode", { mode: s.mode === "auto" ? "manual" : "auto" })
+                    }
+                  >
+                    切换为 {s.mode === "auto" ? "手操" : "自律"}
+                  </button>
+                )}
                 <button disabled={op.busy} onClick={() => void command("next")}>
                   {s.autoPaused ? "继续自律" : "推进／跳过当前行动"}
                 </button>
@@ -403,6 +407,7 @@ export function CombatPanel({
       </p>
       {setup && (
         <CombatSetup
+          autoCombat={autoCombat}
           scenarioId={scenarioId}
           close={() => setSetup(false)}
           saved={() => {
@@ -416,10 +421,12 @@ export function CombatPanel({
   );
 }
 function CombatSetup({
+  autoCombat,
   scenarioId,
   close,
   saved,
 }: {
+  autoCombat: boolean;
   scenarioId: string;
   close: () => void;
   saved: () => void;
@@ -499,7 +506,7 @@ function CombatSetup({
     }
     await op.run(`/coc7/scenarios/${scenarioId}/combat/start`, {
       operationId: crypto.randomUUID(),
-      mode,
+      mode: autoCombat ? mode : "manual",
       members: selected.map((a) => members[a.key]),
       ...(surprise ? { opening: { attacker, target, awareness, advantage } } : {}),
     });
@@ -522,13 +529,21 @@ function CombatSetup({
           <CocDraftNotice scope={scope} locked={locked} outdated={outdated} outcome="请重新勾选" />
           <CocError error={error} />
           {op.notice}
-          <label>
-            NPC 控制
-            <select value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="manual">守密人手动控制</option>
-              <option value="auto">自律（有界固定策略）</option>
-            </select>
-          </label>
+          {autoCombat && (
+            <label>
+              NPC 控制
+              <select value={mode} onChange={(e) => setMode(e.target.value)}>
+                <option value="manual">守密人手动控制</option>
+                <option value="auto">自律（自动行动）</option>
+              </select>
+            </label>
+          )}
+          {autoCombat && mode === "auto" && (
+            <p className="abyss-muted">
+              NPC 按阵营轮换选择对手。参战调查员全部失去行动能力后，战斗结束。可在「NPC
+              档案」中编辑每人的自律台词。
+            </p>
+          )}
           <p>
             不同阵营互为敌方，同一阵营为队友。请核对每把枪的当前弹药与备用弹药；新武器默认满弹仓、零备弹，可在此更正。
           </p>
@@ -612,17 +627,19 @@ function CombatSetup({
                           onChange={(e) => update(a.key, { attacks: Number(e.target.value) })}
                         />
                       </label>
-                      <label>
-                        自律近战应对
-                        <select
-                          value={members[a.key].defense}
-                          onChange={(e) => update(a.key, { defense: e.target.value })}
-                        >
-                          <option value="dodge">闪避</option>
-                          <option value="fight_back">反击</option>
-                          <option value="none">不应对</option>
-                        </select>
-                      </label>
+                      {autoCombat && (
+                        <label>
+                          自律近战应对
+                          <select
+                            value={members[a.key].defense}
+                            onChange={(e) => update(a.key, { defense: e.target.value })}
+                          >
+                            <option value="dodge">闪避</option>
+                            <option value="fight_back">反击</option>
+                            <option value="none">不应对</option>
+                          </select>
+                        </label>
+                      )}
                     </>
                   )}
                   {members[a.key].ammo.map((m: any, i: number) => (

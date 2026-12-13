@@ -157,24 +157,30 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/combat/start",
     method: "post",
     summary: "CoC7：KP 选择调查员、NPC、阵营、武器与突袭裁定并开始战斗",
+    description:
+      "mode=manual 由 KP 控制。mode=auto 需要本模块的 tables.features.autoCombat；关闭时返回 409 COC_AUTO_COMBAT_DISABLED。",
     response: obj({ combat: nullable(ref("Combat")) }, ["combat"]),
   },
   {
     path: "/coc7/scenarios/{id}/combat/commands",
     method: "post",
     summary: "CoC7：按权限及回合执行攻击、应对、结果确认、装填、急救与 KP 控制；版本与 UUID 去重",
+    description:
+      "仅 KP 可切换模式。关闭 tables.features.autoCombat 后仍可手操，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。",
     response: obj({ combat: nullable(ref("Combat")) }, ["combat"]),
   },
   {
     path: "/coc7/scenarios/{id}/npcs",
     method: "get",
-    summary: "CoC7：发布守密人读取本剧本私有 NPC，玩家与其他 GM 不可读",
+    summary: "CoC7：守密人及有权查看秘密的旁观者读取 NPC 档案；普通玩家不可读",
     response: arr(ref("Npc")),
   },
   {
     path: "/coc7/scenarios/{id}/npcs",
     method: "post",
     summary: "CoC7：随时添加简版 NPC，只有姓名必填",
+    description:
+      "combatLines 可分别填写 opening、halfHp、down、heal、attack（每项最多 200 字符，空串静音，省略单项使用默认预设）。仅在自律模式触发后向全桌发送该句。",
     response: ref("Npc"),
     status: ["201"],
   },
@@ -182,6 +188,7 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/npcs/{npcId}",
     method: "patch",
     summary: "CoC7：发布守密人更新 NPC，完整字段与 version 校验",
+    description: "省略 combatLines 保留原设置；传对象整体替换。台词在开战时快照，修改下场生效。",
     response: ref("Npc"),
   },
   {
@@ -818,7 +825,7 @@ const entries: RouteContract[] = [
     summary:
       "本服务器的规则模块：运行中、启动失败或被拒绝加载（附原因），以及能力、桌流程、自由掷骰、多 GM 模式和客户端入口",
     description:
-      "需要登录。按注册表顺序列出内置模块和部署者安装的模块（AGENCY_MODULES），再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
+      "需要登录。按注册表顺序列出内置模块和部署者安装的模块（AGENCY_MODULES），再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；tacticalMap 和 music 为保留项。只用运行中的模块。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
     response: ref("ModuleList"),
   },
   {
@@ -889,7 +896,7 @@ const entries: RouteContract[] = [
     summary:
       "桌内聊天：文字、系统消息和本桌的掷骰按时间合在一起，旧的在前，按掷骰的可见性过滤；主持人、玩家和旁观的平台 GM 可读",
     description:
-      "只用于通用桌（使用平台通用桌流程的规则模块的桌）；其他模块的桌返回 404 TABLE_CHAT_UNSUPPORTED。掷骰的可见性：table 能读这张桌记录的人；hosts 能看秘密的人（主持人和从未在本桌当过玩家的平台 GM）；private 只有掷骰者本人；本人总能看到自己的掷骰。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。按 createdAt、再按 id 排序。需要能力 tables.chat-v1。",
+      "需要 tables.features.chat；未启用的桌返回 404 TABLE_CHAT_UNSUPPORTED。掷骰的可见性：table 能读这张桌记录的人；hosts 能看秘密的人（主持人和从未在本桌当过玩家的平台 GM）；private 只有掷骰者本人；本人总能看到自己的掷骰。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。按 createdAt、再按 id 排序。需要能力 tables.chat-v1。",
     parameters: [
       { name: "before", in: "query", schema: { type: "string", format: "uuid" } },
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
@@ -901,7 +908,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "主持人或玩家在桌上发言（桌结束前）；operationId 可选，重放返回原消息",
     description:
-      "消息在桌上被接受：同一次写入要求桌未结束、发言人仍是主持人或玩家，之后才进入聊天并推送；被结束、退出或换主持人赶上的发言返回 409 TABLE_ENDED 或 403 TABLE_CHAT_FORBIDDEN，不会被读到。结束会先公开已接受的发言，结束后不会再出现玩家的新消息。同一 operationId 的副本返回第一份的消息，桌结束后仍能读这张桌的人也可以重放。",
+      "自管桌在发布前复查模块的当前桌状态和座位。通用桌上，同一次写入要求桌未结束、发言人仍是主持人或玩家，之后才进入聊天并推送；被结束、退出或换主持人赶上的发言返回 409 TABLE_ENDED 或 403 TABLE_CHAT_FORBIDDEN，不会被读到。通用桌结束会先公开已接受的发言，结束后不会再出现玩家的新消息。同一 operationId 的副本返回第一份的消息，桌结束后仍能读这张桌的人也可以重放。",
     response: ref("TableMessage"),
     status: ["201", "200"],
   },
@@ -910,7 +917,7 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "本桌掷骰记录，旧的在前，可见性规则与桌内聊天和 GET /dice/rolls/{id} 相同",
     description:
-      "只用于通用桌。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。需要能力 tables.chat-v1。",
+      "需要 tables.features.chat。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。需要能力 tables.chat-v1。",
     parameters: [
       { name: "before", in: "query", schema: { type: "string", format: "uuid" } },
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
@@ -946,9 +953,9 @@ const entries: RouteContract[] = [
     path: "/tables/{id}/rulebooks",
     method: "get",
     summary:
-      "通用桌的规则书（PDF 和 Markdown），先加的在前；主持人、玩家和旁观的平台 GM 可读；桌结束时服务器默认删除它们",
+      "桌内规则书（PDF 和 Markdown），先加的在前；主持人、玩家和旁观的平台 GM 可读；桌结束时服务器默认删除它们",
     description:
-      "不含内容：每本给出 sha256（内容的 SHA-256）和 contentUrl（这一版内容的地址，带 ?v=sha256，响应不会再变）。客户端按 sha256 把内容存在本地，列表里的 sha256 不变就不用再下载；变了（主持人换了文件或改了文档）就按新的 contentUrl 取，旧的本地副本可以删掉。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；不使用平台通用桌的模块的桌 404 TABLE_RULEBOOKS_UNSUPPORTED。每张桌的规则书合计最多 100 MB（size 之和）。桌结束时服务器删除这张桌的规则书和文件（列表变空，桌频道收到 table:rulebooks）；部署设置保留时（GET /modules 的 tables.rulebooksKept 为 true）桌结束后仍可读。规则书增删改时桌频道收到 table:rulebooks，之后重新取列表。需要能力 tables.rulebooks-v1。",
+      "不含内容：每本给出 sha256（内容的 SHA-256）和 contentUrl（这一版内容的地址，带 ?v=sha256，响应不会再变）。客户端按 sha256 把内容存在本地，列表里的 sha256 不变就不用再下载；变了（主持人换了文件或改了文档）就按新的 contentUrl 取，旧的本地副本可以删掉。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；未启用 tables.features.rulebooks 的桌 404 TABLE_RULEBOOKS_UNSUPPORTED。每张桌的规则书合计最多 100 MB（size 之和）。桌结束时服务器删除这张桌的规则书和文件（列表变空，桌频道收到 table:rulebooks）；部署设置保留时（GET /modules 的 tables.rulebooksKept 为 true）桌结束后仍可读。规则书增删改时桌频道收到 table:rulebooks，之后重新取列表。需要能力 tables.rulebooks-v1。",
     response: arr(ref("Rulebook")),
   },
   {
@@ -1034,9 +1041,9 @@ const entries: RouteContract[] = [
     path: "/tables/{id}/board",
     method: "get",
     summary:
-      "通用桌的线索板：不带 since 时是整块板；带 since 时是那之后的变化。主持人、玩家和旁观的平台 GM 可读，桌结束后也可读",
+      "桌内线索板：不带 since 时是整块板；带 since 时是那之后的变化。主持人、玩家和旁观的平台 GM 可读，桌结束后也可读",
     description:
-      "返回 BoardChange。seq 是这块板最后一次变化的编号（从 1 起，每次变化加一；还没画过时为 0）。不带 since、since 早于最近一次清空、或大于当前 seq 时 reset 为 true，objects 是板上全部对象（先丢掉手里的）。否则 reset 为 false，objects 是编号大于 since 的变化写下的对象（现在的样子），deleted 是那之后删掉的对象 id。坐标范围 -1000 到 1000（x 向右、y 向下），默认视图以 (0,0) 为中心。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；不使用平台通用桌的模块的桌 404 TABLE_BOARD_UNSUPPORTED。需要能力 tables.board-v1。",
+      "返回 BoardChange。seq 是这块板最后一次变化的编号（从 1 起，每次变化加一；还没画过时为 0）。不带 since、since 早于最近一次清空、或大于当前 seq 时 reset 为 true，objects 是板上全部对象（先丢掉手里的）。否则 reset 为 false，objects 是编号大于 since 的变化写下的对象（现在的样子），deleted 是那之后删掉的对象 id。坐标范围 -1000 到 1000（x 向右、y 向下），默认视图以 (0,0) 为中心。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；未启用 tables.features.board 的桌 404 TABLE_BOARD_UNSUPPORTED。需要能力 tables.board-v1。",
     parameters: [
       {
         name: "since",

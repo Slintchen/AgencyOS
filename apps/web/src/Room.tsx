@@ -25,6 +25,7 @@ import {
   upload,
 } from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
+import { TableTools } from "./platform/TableTools";
 import { useAuth } from "./Auth";
 import {
   isMissionHost,
@@ -515,6 +516,25 @@ export function FieldRoom() {
               </div>
             </aside>
           </div>
+        )}
+        {user && id && mission?.id === id && !room.error && (
+          <TableTools
+            key={`${id}:${user.id}`}
+            moduleId="ta"
+            tableId={id}
+            me={user.id}
+            host={isHost}
+            member={isParticipant}
+            ended={mission.status === "completed"}
+            names={
+              new Map(
+                (room.data?.participants ?? []).map((p: { id: string; displayName: string }) => [
+                  p.id,
+                  p.displayName,
+                ]),
+              )
+            }
+          />
         )}
         {rulesOpen && (
           <Suspense

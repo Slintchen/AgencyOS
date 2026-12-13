@@ -8,7 +8,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
   version: "1.7.0",
-  sdk: "0.3.0",
+  sdk: "0.3.1",
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",
@@ -19,6 +19,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.retract",
     "coc7.combat-v1",
     "coc7.npc-speech",
+    "coc7.npc-combat-lines-v1",
     "coc7.custom-weapons",
     "coc7.whispers",
     "coc7.music",
@@ -29,7 +30,10 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.push-v1",
   ],
   // Under open hosting every user may start scenarios; each keeps only their own.
-  tables: { openHosting: true },
+  tables: {
+    openHosting: true,
+    features: { chat: false, rulebooks: false, board: true, autoCombat: true },
+  },
   // Players may make free rolls during an investigation; they go into the scenario's record.
   dice: { freeRolls: true },
   client: { web: "/coc" },

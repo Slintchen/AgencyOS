@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform release**: `v1.0.0-rc.4` · **Public API contract**: `1.18.0` · **Module SDK**: `0.3.0` · **Theme format**: `1`
+**Platform release**: `v1.0.0-rc.4` · **Public API contract**: `1.19.0` · **Module SDK**: `0.3.1` · **Theme format**: `1`
 
 This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 

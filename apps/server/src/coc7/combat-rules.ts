@@ -1,3 +1,4 @@
+import type { NpcLines } from "../sdk/index.js";
 import { z } from "zod";
 import { percentileResult, rollPercentile } from "./rules.js";
 import { rollDamage } from "./dice.js";
@@ -83,6 +84,10 @@ export type CombatWeapon = {
   jammed?: boolean;
 };
 export type CombatActor = {
+  /** Private snapshot. Never include lines or trigger bookkeeping in a combat view. */
+  combatLines?: Partial<NpcLines>;
+  halfSpoken?: boolean;
+  downSpoken?: boolean;
   key: string;
   kind: "investigator" | "npc";
   id: string;

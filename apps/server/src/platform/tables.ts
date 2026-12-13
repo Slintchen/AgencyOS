@@ -100,6 +100,8 @@ export async function createTableService(
      * start) is treated like one that is not installed: its last records stand in for it.
      */
     ready?: (module: string) => boolean;
+    /** Idempotent cleanup, also for a module-owned table syncing its final projection. */
+    ended?: (tableId: string, module: string) => Promise<void>;
   } = {},
 ) {
   const tables = db.collection<TableDoc>("tables");
@@ -173,18 +175,25 @@ export async function createTableService(
       },
     ];
     const write = () =>
-      tables.findOneAndUpdate({ _id: t.id }, update, { upsert: true, returnDocument: "after" });
+      tables.findOneAndUpdate({ _id: t.id }, update, {
+        upsert: true,
+        returnDocument: "after",
+        projection: { _messages: 0 },
+      });
+    let record: TableDoc;
     try {
-      return (await write())!;
+      record = (await write())!;
     } catch (error) {
       // Two first syncs inserting at once: the one that lost updates the record the other made.
       if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
-      return (await write())!;
+      record = (await write())!;
     }
+    if (record.status === "ended") await options.ended?.(record._id, record.module);
+    return record;
   }
   /** The record for a table, created from the module's document when it has none yet. */
   async function get(tableId: string) {
-    const record = await tables.findOne({ _id: tableId });
+    const record = await tables.findOne({ _id: tableId }, { projection: { _messages: 0 } });
     if (record) return record;
     for (const module of modules.values()) {
       if (!running(module.id)) continue;

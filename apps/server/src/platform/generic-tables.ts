@@ -1,3 +1,4 @@
+import { messageJournal, type AdmittedMessage } from "./message-journal.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
@@ -140,21 +141,6 @@ export type WorkContext = {
   module: string;
   actorId: string;
   sheetIds: Set<string>;
-};
-
-/** A player's or host's chat message, as the table admits it (see `_messages`). */
-export type AdmittedMessage = {
-  _id: string;
-  tableId: string;
-  module: string;
-  /** Null for a module's system message, admitted by sheet work (`admitWorkMessage`). */
-  authorId: string | null;
-  kind: "text" | "system";
-  text: string;
-  operationId?: string;
-  createdAt: Date;
-  /** The post that admitted it: copies of one post share the id, never this. Never returned. */
-  attempt: string;
 };
 
 /** What reads of a table leave out: the journals, sheet work, and the start's snapshot. */
@@ -494,20 +480,11 @@ export async function createGenericTables(
     );
   }
 
-  /**
-   * Publishes the chat messages the table admitted and takes them off it; each is in the chat
-   * before it leaves the table, so it is always in one place or the other.
-   */
-  async function settleMessages(tableId: string) {
-    const doc = await col.findOne({ _id: tableId }, { projection: { _messages: 1 } });
-    const admitted = doc?._messages ?? [];
-    if (!admitted.length) return;
-    for (const message of admitted) await deps.publish(message);
-    await col.updateOne(
-      { _id: tableId },
-      { $pull: { _messages: { _id: { $in: admitted.map((m) => m._id) } } } },
-    );
-  }
+  const { admitMessage, admittedMessage, settleMessages } = messageJournal(
+    db,
+    col.collectionName,
+    deps.publish,
+  );
 
   // Sheet work this process runs. An entry whose work is no longer running here is a leftover: its
   // release failed, or its admission landed although the write reported a failure. Each wait for
@@ -1461,23 +1438,8 @@ export async function createGenericTables(
       }
       throw busy();
     },
-    /**
-     * Admits a message to the table's chat: only while the table has not ended and `authorId`
-     * hosts or plays there, in one write on the table, and once per message id. False when not.
-     */
-    async admitMessage(message: AdmittedMessage) {
-      const admitted = await col.updateOne(
-        {
-          _id: message.tableId,
-          status: { $ne: "ended" },
-          // A host's or player's post always has its author.
-          $or: [{ hostIds: message.authorId! }, { participantIds: message.authorId! }],
-          "_messages._id": { $ne: message._id },
-        },
-        { $push: { _messages: message } },
-      );
-      return admitted.matchedCount > 0;
-    },
+    admitMessage,
+    admittedMessage,
     /** Publishes the table's admitted messages (see `settleMessages`). */
     settleMessages,
     /**
@@ -1490,14 +1452,6 @@ export async function createGenericTables(
       await handle.retryCommitted(`publishing the chat messages of table ${tableId}`, () =>
         settleMessages(tableId),
       );
-    },
-    /** An admitted message not yet published, by id. */
-    async admittedMessage(tableId: string, id: string) {
-      const doc = await col.findOne(
-        { _id: tableId, "_messages._id": id },
-        { projection: { _messages: 1 } },
-      );
-      return doc?._messages?.find((m) => m._id === id) ?? null;
     },
     async join(
       user: AuthUser,

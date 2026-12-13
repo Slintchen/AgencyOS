@@ -161,7 +161,7 @@ test(
 
     const modules = data(await req("GET", "/modules", player.token)).modules;
     assert.equal(modules.find((m: any) => m.id === "dice-chat").tables.board, true);
-    assert.equal(modules.find((m: any) => m.id === "coc7").tables.board, false);
+    assert.equal(modules.find((m: any) => m.id === "coc7").tables.board, true);
     assert.ok(data(await req("GET", "/protocol")).capabilities.includes("tables.board-v1"));
 
     const table = data(
@@ -546,7 +546,7 @@ test("线索板：对象数有上限", { timeout: 120000 }, async (t) => {
   );
 });
 
-test("线索板：只用于平台通用桌", { timeout: 120000 }, async (t) => {
+test("线索板：未声明组件的自管桌默认关闭", { timeout: 120000 }, async (t) => {
   type Own = { hostId: string; status: "active" | "ended" };
   const own = new Map<string, Own>();
   const ownTables = defineModule({

@@ -9,7 +9,7 @@ import { ApiError } from "./errors.js";
 import type { TableAudience } from "./realtime.js";
 import type { TableService } from "./tables.js";
 
-// Rulebooks of a generic table: PDFs a host uploads and Markdown documents a host writes, for
+// Rulebooks of an enabled table: PDFs a host uploads and Markdown documents a host writes, for
 // everyone at the table to read. Hosts add, replace, rename and remove them while the table has
 // not ended (and may still remove them afterwards); its hosts, players and observing platform
 // GMs read them, also after the end.
@@ -188,7 +188,7 @@ export async function createTableRulebooks(
   db: Db,
   deps: {
     tables: TableService;
-    /** "on": the module runs the generic table flow; "off": it does not; "down": not running. */
+    /** "on": the module enables this component; "off": it does not; "down": not running. */
     available(module: string): "on" | "off" | "down";
     push(
       module: string,
@@ -223,7 +223,7 @@ export async function createTableRulebooks(
       throw new ApiError(
         404,
         "TABLE_RULEBOOKS_UNSUPPORTED",
-        "这张桌所属的规则模块不使用平台通用桌，没有桌内规则书。",
+        "这张桌所属的规则模块未启用桌内规则书。",
       );
     const seats = await deps.tables.seats(tableId);
     if (!seats) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");

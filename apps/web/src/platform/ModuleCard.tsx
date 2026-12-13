@@ -141,6 +141,10 @@ export function ModuleCard({ module, entry, name, canLaunch, canExportSnapshot }
           {running && (
             <div className="p-chips module-card-capabilities">
               {entry?.to && <span className="p-chip">{entry.badge}</span>}
+              {module.tables.chat && <span className="p-chip">桌内聊天</span>}
+              {module.tables.board && <span className="p-chip">线索板</span>}
+              {module.tables.rulebooks && <span className="p-chip">桌内规则书</span>}
+              {module.tables.features?.autoCombat && <span className="p-chip">NPC 自律</span>}
               {module.dice.freeRolls && <span className="p-chip">自由骰</span>}
               {module.tables.openHosting.enabled && <span className="p-chip">开放多 GM</span>}
               <span className="p-chip">{snapshotModule ? "支持离线快照" : "暂不支持离线导出"}</span>

@@ -2,11 +2,16 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { statKeys, statNames, text } from "./rules.js";
 
+const line = z.string().trim().max(200).optional();
 export const npcInput = z
   .object({
     name: text(80).min(1),
     description: text(6000).default(""),
     notes: text(12000).default(""),
+    combatLines: z
+      .object({ opening: line, halfHp: line, down: line, heal: line, attack: line })
+      .strict()
+      .optional(),
     stats: z.partialRecord(z.enum(statKeys), z.number().int().min(0).max(999)).default({}),
     hp: z.number().int().min(0).max(9999).optional(),
     hpMax: z.number().int().min(0).max(9999).optional(),

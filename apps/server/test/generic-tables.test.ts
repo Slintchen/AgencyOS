@@ -239,6 +239,14 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
       tables: {
         generic: true,
         kind: "session",
+        features: {
+          chat: true,
+          rulebooks: true,
+          board: true,
+          autoCombat: false,
+          tacticalMap: false,
+          music: false,
+        },
         chat: true,
         rulebooks: true,
         rulebooksKept: false,
@@ -258,10 +266,18 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
   assert.deepEqual(coc7.tables, {
     generic: false,
     kind: null,
+    features: {
+      chat: false,
+      rulebooks: false,
+      board: true,
+      autoCombat: true,
+      tacticalMap: false,
+      music: false,
+    },
     chat: false,
     rulebooks: false,
     rulebooksKept: false,
-    board: false,
+    board: true,
     spectators: true,
     openHosting: { supported: true, enabled: false },
   });
@@ -282,6 +298,8 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     "modules.v1",
     "modules.card-v1",
     "tables.generic-v1",
+    "tables.features-v1",
+    "tables.auto-combat-v1",
     "tables.chat-v1",
     "dice-chat",
   ])
@@ -2011,3 +2029,164 @@ test(
     await assert.rejects(own.find(userOf(alice), [kept]), /runs its own tables/);
   },
 );
+
+test("独立组件：自管桌复用聊天、规则书、线索板和 NPC 自律，通用桌可单独关闭", async (t) => {
+  let own!: ModuleContext;
+  let plain!: ModuleContext;
+  const id = randomUUID();
+  let hostId = "",
+    playerId = "";
+  let ended = false;
+  const projection = () => ({
+    id,
+    module: "adventure",
+    kind: "scene",
+    title: "共用工具",
+    status: ended ? ("ended" as const) : ("active" as const),
+    hostIds: [hostId],
+    participantIds: [playerId],
+    createdBy: hostId,
+    createdAt: new Date(0),
+  });
+  const { req, data, fails, account, connect, db } = await serve(t, {
+    modules: [],
+    installed: [
+      testModule("adventure", {
+        tables: {
+          openHosting: false,
+          features: { chat: true, board: true, rulebooks: true, autoCombat: true },
+        },
+        async register(ctx) {
+          own = ctx;
+          ctx.tables.registerModule({
+            load: async (key) => (key === id ? projection() : null),
+            transferHost: async () => "missing",
+          });
+        },
+      }),
+      testModule("plain", {
+        tables: { openHosting: false, generic: {}, features: { chat: false, rulebooks: false } },
+        async register(ctx) {
+          plain = ctx;
+        },
+      }),
+      ...[
+        { board: "false" },
+        { unknown: true },
+        { music: true },
+        { tacticalMap: true },
+        null,
+        [],
+      ].map((features, i) =>
+        testModule(`invalid-${i}`, { tables: { openHosting: false, features: features as any } }),
+      ),
+    ],
+  });
+  const gm = await account("components-gm", "gm");
+  const player = await account("components-player");
+  const outsider = await account("components-outsider");
+  hostId = gm.user.id;
+  playerId = player.user.id;
+  const list = data(await req("GET", "/modules", player.token)).modules;
+  assert.deepEqual(
+    list.map((m: any) => m.state),
+    ["running", "running", ...Array(6).fill("refused")],
+  );
+  for (const m of list.slice(2)) {
+    assert.equal(m.reason.code, "MODULE_INVALID");
+    assert.match(m.reason.message, /tables.features/);
+    assert.ok(Object.values(m.tables.features).every((v) => v === false));
+  }
+  assert.equal(plain.autoCombat, undefined);
+  assert.ok(own.autoCombat);
+  assert.equal(own.autoCombat.line("attack", { attack: "来自其他模块" }), "来自其他模块");
+  assert.equal(
+    await own.autoCombat.drain(0, {
+      running: () => true,
+      prepare: async (value) => value,
+      decide: (value) => (value === 0 ? "collect" : null),
+      apply: (_value, action) => {
+        assert.equal(action, "collect");
+      },
+      save: async (value) => value + 1,
+    }),
+    1,
+  );
+  const at = `/tables/${id}`;
+  fails(await req("GET", at, gm.token), 404, "TABLE_NOT_FOUND");
+  const client = await connect(player);
+  assert.ok((await client.join(id)).ok);
+  const message = { text: "钟楼", operationId: randomUUID() };
+  const copies = await Promise.all(
+    [1, 2].map(() => req("POST", at + "/messages", player.token, message)),
+  );
+  assert.deepEqual(copies.map((r) => r.statusCode).sort(), [200, 201]);
+  await waitUntil(() => client.messages.length === 1, "custom table chat push");
+  await own.chat.system(id, "开场");
+  assert.equal(data(await req("GET", at + "/messages", gm.token)).items.length, 2);
+  fails(
+    await req("POST", at + "/messages", player.token, { ...message, text: "换了内容" }),
+    409,
+    "TABLE_OPERATION_CONFLICT",
+  );
+  data(await req("GET", at + "/rolls", player.token));
+  data(await req("PUT", at + "/board/lock", gm.token, { locked: true }));
+  assert.equal(data(await req("GET", at + "/board", player.token)).locked, true);
+  const book = { title: "开场", markdown: "第一章" };
+  fails(
+    await req("POST", at + "/rulebooks/markdown", player.token, book),
+    403,
+    "TABLE_HOST_REQUIRED",
+  );
+  data(await req("POST", at + "/rulebooks/markdown", gm.token, book), 201);
+  assert.equal(data(await req("GET", at + "/rulebooks", player.token)).length, 1);
+  for (const suffix of ["/board", "/rulebooks", "/messages", "/rolls"])
+    fails(await req("GET", at + suffix, outsider.token), 403, "TABLE_READ_FORBIDDEN");
+  assert.equal(await db.collection("genericTables").countDocuments(), 0);
+  // The live adapter, not a stale synchronized seat, decides whether someone still plays.
+  const former = playerId;
+  playerId = randomUUID();
+  fails(
+    await req("POST", at + "/messages", player.token, { text: "已经离桌" }),
+    403,
+    "TABLE_CHAT_FORBIDDEN",
+  );
+  fails(await req("GET", at + "/board", player.token), 403, "TABLE_READ_FORBIDDEN");
+  playerId = former;
+  // Simulate a stop between admission and publication. The projection returned through the
+  // SDK must not expose pending messages, and ending must finish publishing them.
+  const pending = {
+    _id: randomUUID(),
+    module: "adventure",
+    tableId: id,
+    authorId: playerId,
+    kind: "text",
+    text: "尾声",
+    createdAt: new Date(),
+    attempt: randomUUID(),
+  };
+  await db.collection<any>("tables").updateOne({ _id: id }, { $push: { _messages: pending } });
+  assert.ok(!("_messages" in (await own.tables.get(id))!));
+  assert.ok(!("_messages" in (await own.tables.sync(projection()))));
+  ended = true;
+  await own.tables.sync(projection());
+  assert.ok(
+    data(await req("GET", at + "/messages", player.token)).items.some(
+      (m: any) => m.id === pending._id,
+    ),
+  );
+  assert.deepEqual(data(await req("GET", at + "/rulebooks", gm.token)), []);
+  fails(await req("POST", at + "/messages", player.token, { text: "迟到" }), 409, "TABLE_ENDED");
+  data(await req("POST", at + "/messages", player.token, message));
+  fails(await req("PUT", at + "/board/lock", gm.token, { locked: false }), 409, "TABLE_STATUS");
+  const generic = data(
+    await req("POST", "/tables", gm.token, { module: "plain", title: "只用线索板" }),
+    201,
+  );
+  const path = `/tables/${generic.id}`;
+  data(await req("GET", path + "/board", gm.token));
+  fails(await req("GET", path + "/messages", gm.token), 404, "TABLE_CHAT_UNSUPPORTED");
+  fails(await req("GET", path + "/rolls", gm.token), 404, "TABLE_CHAT_UNSUPPORTED");
+  fails(await req("GET", path + "/rulebooks", gm.token), 404, "TABLE_RULEBOOKS_UNSUPPORTED");
+  await assert.rejects(plain.chat.system(generic.id, "隐藏"), /does not use/);
+});

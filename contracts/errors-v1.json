@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.18.0",
+  "contractVersion": "1.19.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -85,6 +85,11 @@
       "code": "CHARACTER_NOT_FOUND",
       "status": 404,
       "message": "未找到特工档案。"
+    },
+    {
+      "code": "COC_AUTO_COMBAT_DISABLED",
+      "status": 409,
+      "message": "本模块未启用 NPC 自律，请选择手操。"
     },
     {
       "code": "COC_BACKPACK_ACCESS",
@@ -1109,7 +1114,7 @@
     {
       "code": "TABLE_BOARD_UNSUPPORTED",
       "status": 404,
-      "message": "这张桌所属的规则模块不使用平台通用桌，没有线索板。"
+      "message": "这张桌所属的规则模块未启用线索板。"
     },
     {
       "code": "TABLE_BUSY",
@@ -1124,7 +1129,7 @@
     {
       "code": "TABLE_CHAT_UNSUPPORTED",
       "status": 404,
-      "message": "这张桌所属的规则模块使用自己的聊天，不使用平台的桌内聊天。"
+      "message": "这张桌所属的规则模块未启用平台的桌内聊天。"
     },
     {
       "code": "TABLE_CURSOR",
@@ -1204,7 +1209,7 @@
     {
       "code": "TABLE_RULEBOOKS_UNSUPPORTED",
       "status": 404,
-      "message": "这张桌所属的规则模块不使用平台通用桌，没有桌内规则书。"
+      "message": "这张桌所属的规则模块未启用桌内规则书。"
     },
     {
       "code": "TABLE_SHEET_INVALID",

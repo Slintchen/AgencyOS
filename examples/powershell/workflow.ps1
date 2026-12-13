@@ -44,6 +44,16 @@ try{
   $null=Invoke-AgencyRequest $player POST "$m/join" @{}
   $mission=Invoke-AgencyRequest $gm POST "$m/start" @{}
   $checks.Add('triangle: character creation/update, recruitment, join, start')
+  if($protocol.capabilities -contains 'tables.features-v1'){
+    $modules=(Invoke-AgencyRequest $player GET '/modules').modules
+    $ta=($modules|Where-Object{$_.id -eq 'ta' -and $_.state -eq 'running'}).tables
+    Assert-Agency (!$ta.generic -and !$ta.features.chat -and $ta.features.board -and !$ta.features.rulebooks -and !$ta.features.autoCombat) 'TA component declaration mismatch'
+    $tools='/tables/'+$mission.id
+    $locked=Invoke-AgencyRequest $gm PUT "$tools/board/lock" @{locked=$true}
+    $board=Invoke-AgencyRequest $player GET "$tools/board"
+    Assert-Agency ($board.locked -and $board.seq -eq $locked.seq) 'TA shared board state missing'
+    $checks.Add('platform: TA mission board via table id, without generic table flow')
+  }
   $r='/ta/rooms/'+$mission.roomId
   $message=Invoke-AgencyRequest $player POST "$r/messages" @{kind='text';text='来自非 JavaScript 客户端的消息'}
   $history=Invoke-AgencyRequest $gm GET "$r/messages"
@@ -85,6 +95,26 @@ try{
   $bytes=Invoke-AgencyRequest $gm GET "/coc7/characters/$($card.id)/portrait" -AsBytes
   Assert-Agency ([Convert]::ToBase64String($bytes) -eq [Convert]::ToBase64String($png)) 'Portrait bytes differ'
   $null=Invoke-AgencyRequest $gm POST "$s/start" @{}
+  if($protocol.capabilities -contains 'tables.features-v1'){
+    $coc=($modules|Where-Object{$_.id -eq 'coc7' -and $_.state -eq 'running'}).tables
+    Assert-Agency (!$coc.generic -and !$coc.features.chat -and $coc.features.board -and !$coc.features.rulebooks -and $coc.features.autoCombat) 'CoC7 component declaration mismatch'
+    $preset=(Invoke-AgencyRequest $player GET '/modules').npcLinePresets[0]
+    Assert-Agency ($preset.lines.opening -and $preset.lines.halfHp -and $preset.lines.down -and $preset.lines.heal -and $preset.lines.attack) 'Missing line presets'
+    $lines=$preset.lines
+    $lines.opening='独立客户端自定义开场'
+    $lines.down=''
+    $actor=Invoke-AgencyRequest $gm POST "$s/npcs" @{name='引路人'; combatLines=$lines}
+    Assert-Agency ($actor.combatLines.opening -eq $lines.opening -and $actor.combatLines.down -eq '') 'NPC dialogue round trip failed'
+    foreach($id in @($scenario.id,$mission.id)){
+      $disabled=$false
+      try{$null=Invoke-AgencyRequest $gm GET "/tables/$id/rulebooks"}catch{
+        if($_.Exception.Message -notmatch 'TABLE_RULEBOOKS_UNSUPPORTED'){throw}
+        $disabled=$true
+      }
+      Assert-Agency $disabled 'Built-in room unexpectedly supports custom rulebooks'
+    }
+    $checks.Add('platform: CoC7 NPC lines, presets, silencing and both custom rulebook opt-outs')
+  }
   $cleared=Invoke-AgencyRequest $player DELETE "/coc7/characters/$($card.id)/portrait"
   Assert-Agency ($null -eq $cleared.portrait) 'Portrait not removed'
   $checks.Add('coc7: server random batch, character/custom weapon, portrait upload/read/remove, join, current-card review and start')
@@ -105,7 +135,7 @@ try{
   # on the generic table flow with free rolls is used, and the stage is skipped if there is none.
   # A server before contract 1.10.0 has no /modules: the stage is skipped there (or fails when required).
   $generic=@()
-  if($protocol.capabilities -contains 'modules.v1'){$generic=@((Invoke-AgencyRequest $player GET '/modules').modules|Where-Object{$_.state -eq 'running' -and $_.tables.generic -and $_.dice.freeRolls -and (!$env:AGENCY_GENERIC_MODULE -or $_.id -eq $env:AGENCY_GENERIC_MODULE)})}
+  if($protocol.capabilities -contains 'modules.v1'){$generic=@((Invoke-AgencyRequest $player GET '/modules').modules|Where-Object{$_.state -eq 'running' -and $_.tables.generic -and $_.tables.chat -and $_.dice.freeRolls -and (!$env:AGENCY_GENERIC_MODULE -or $_.id -eq $env:AGENCY_GENERIC_MODULE)})}
   if($env:AGENCY_GENERIC_MODULE){Assert-Agency ($generic.Count -eq 1) "Generic module $($env:AGENCY_GENERIC_MODULE) is not running"}
   if($generic.Count -gt 0){
     $moduleId=$generic[0].id
