@@ -482,6 +482,14 @@ test(
       201,
     );
     const gt = "/tables/" + generic.id;
+    const tacticalUrl = gt + "/tactical";
+    const tactical = data(await req("GET", tacticalUrl, gm.token));
+    data(
+      await req("POST", tacticalUrl, gm.token, {
+        version: tactical.version,
+        action: { op: "settings", settings: { ...tactical.settings, enabled: true } },
+      }),
+    );
     // A rulebook of the table, written by its host.
     const rulebook = data(
       await req("POST", gt + "/rulebooks/markdown", gm.token, {
@@ -695,6 +703,8 @@ test(
       [gt + "/sheets", "/tables/{id}/sheets"],
       [gt + "/rulebooks", "/tables/{id}/rulebooks"],
       [gt + "/board", "/tables/{id}/board"],
+      [tacticalUrl, "/tables/{id}/tactical"],
+      [`/tables/${scenario.id}/tactical`, "/tables/{id}/tactical"],
       [gt + "/board?since=0", "/tables/{id}/board"],
       [`${gt}/rulebooks/${rulebook.id}/content`, "/tables/{id}/rulebooks/{rulebookId}/content"],
       [ft, "/tables/{id}"],
