@@ -6,7 +6,7 @@
 
 主题改变平台**首页**、**模块大厅**或两者的外观。任何人都可以制作主题：主题是一个数据文件夹（清单 `theme.json` 和它用到的文件），不含代码，安装主题不会在服务端运行任何东西。平台为每个页面提供几种布局；主题选一种，填上自己的文字、配色、字体和图片，还可以附一份供官方 Web 客户端使用的样式表。
 
-模块卡片不属于主题。在任何布局里，每张卡片都保持其规则模块声明的样式（见[模块 SDK · 模块大厅卡片外观](module-sdk.zh-CN.md#3-模块大厅卡片外观card)）：无论周围是什么主题，三角机构的卡仍是珐琅风格，CoC7 的卡仍是羊皮纸风格。
+大厅主题也可把配色和外框延伸到资料、主持授权等平台工作区页面。模块卡片和续桌卡仍使用所属[模块声明的外观](module-sdk.zh-CN.md#3-模块大厅卡片外观card)。主题清单格式 `1` 与模块 SDK 版本独立；主题不能添加业务操作或授予权限。
 
 完整示例见 [`examples/themes/coc7-clue-board`](../examples/themes/coc7-clue-board/README.zh-CN.md)：CoC7 风格的首页，加上线索板大厅，模块卡片以不同角度钉在板上，由红线相连。
 
@@ -24,7 +24,7 @@ AGENCY_DEFAULT_THEME=coc7-clue-board
 
 服务端在启动时读取主题。读不了的主题（没有 `theme.json`、JSON 无效、清单不符合 schema、文件夹里缺少它用到的文件、文件超过大小限制、id 已被占用）会被拒绝，原因写在服务端日志里，其他主题照常加载。修改主题后需重启服务端。
 
-主题清单不运行代码，但它的样式表会在每位选用这个主题的用户的浏览器里生效。样式表能把页面改成任何样子，也能加载其他网站的图片，所以只安装你信任的主题。
+主题清单不运行服务端代码，但样式表可改变页面并加载外部资源，只安装你信任的主题。目录中符合格式要求的文件可公开读取，不论清单是否引用；不要放凭据、私密手册或 GM 笔记。
 
 ## 用户怎样选主题
 
@@ -43,11 +43,11 @@ my-theme/
 
 ## theme.json
 
-加上 `"$schema"`，写 [`contracts/theme-v1.schema.json`](../contracts/theme-v1.schema.json) 的路径或网址，大多数编辑器会在输入时检查清单；服务端忽略这个字段。
+用 `"$schema"` 指向 [`contracts/theme-v1.schema.json`](../contracts/theme-v1.schema.json)（相对于 `theme.json` 的路径或网址）。编辑器可据此校验，服务端忽略该字段。下例假定清单位于 `examples/themes/my-theme/`。
 
 ```json
 {
-  "$schema": "../../contracts/theme-v1.schema.json",
+  "$schema": "../../../contracts/theme-v1.schema.json",
   "format": 1,
   "id": "my-theme",
   "name": "我的主题",

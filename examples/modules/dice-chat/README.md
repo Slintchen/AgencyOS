@@ -1,8 +1,8 @@
-# Sample rules module: dice and chat
+# Generic Troupe · Playable module and SDK example
 
 **English** | [简体中文](README.zh-CN.md)
 
-`index.ts` is a complete sample AgencyOS rules module. Its tables run on the platform's generic table flow, preserving the generic `sheets.v1` sheet declaration while also serving 14 public operations under `/dice-chat` for a personal overview workbench, owned character sheets bookshelf, custom sheet templates, per-table default dice (`D1–D1000`), and slash dice commands. It is a starting point for third-party modules and the module installed during independent client verification.
+Generic Troupe (`dice-chat`, implemented in `index.ts`) is a ready-to-use module for running generic tabletop sessions and a reference implementation for the SDK. Try it before building your own. Its tables run on the platform's generic table flow, preserving the generic `sheets.v1` sheet declaration while also serving 14 public operations under `/dice-chat` for a personal overview workbench, owned character sheets bookshelf, custom sheet templates, per-table default dice (`D1–D1000`), and slash dice commands. It is a starting point for third-party modules and the module installed during independent client verification.
 
 What it shows:
 
@@ -21,9 +21,15 @@ What it shows:
 - `sheets` (SDK 0.2.3+): one kind of sheet, `character`, which players may bring to a table (`seat: "optional"`) and hosts may seat as an NPC at a table they host (`hostSeat: true`, SDK 0.3.0). The module keeps its sheets through the SDK's default store (`dice-chatSheets`); it does not replace it. Its fields show each type and access rule: a one-line `concept`; `notes` only the owner and hosts read; `hostNote` only hosts read and write; two whole numbers with bounds; `total`, which the module's `compute` hook works out from them; a `luck` pool both the owner and a host may change; a list of `items`. Clients that do not opt into `dice-chat.custom-troupe-v1` keep using the platform's generic `sheets.v1` flow;
 - sheet actions: `roll` asks which number to add and rolls `1d20` plus it with `call.roll`, then says the result with `call.say`; `use` runs on one row of `items` and takes one away through `ctx.sheets.update`, refusing with its own `DICE_CHAT_NONE_LEFT` when none is left. The table's end waits for an action that has started.
 
+## Template appearance is module-specific
+
+The read-only `builtin-example-sheet` is a starting point for the module’s own template editor. For saved and table templates, `backgroundImage` accepts an HTTP(S) image URL or an uploaded PNG, JPEG, WebP or GIF (at most 5 MB of decoded image data); use HTTPS for external images on an HTTPS site. `backgroundMode` defaults to `cover`. `widgetBgColor` takes `#RRGGBB` or `null` for the default; `widgetOpacity` is `0`–`100` and defaults to `100`.
+
+These fields belong to `dice-chat` template routes. They are not fields of the platform Theme SDK or the generic `SheetDeclaration`.
+
 ## Install it
 
-Set `AGENCY_MODULES` in the server's `.env` and restart:
+Set `AGENCY_MODULES` in the API service’s environment and restart it. For local development this is usually `.env`; see [server module placement](../../../docs/module-sdk.md#14-where-to-put-modules-on-a-server) for packaged deployments:
 
 ```
 AGENCY_MODULES=./examples/modules/dice-chat/index.ts
@@ -36,7 +42,9 @@ Paths are relative to the platform's root folder. `GET /api/v1/modules` then lis
 
 ## Write your own
 
-For the full SDK reference, see the **[Module SDK Guide](../../../docs/module-sdk.md)**. Key conventions:
+If Generic Troupe is close to what you need, use its MIT-licensed code as a starting point. To install a fork **alongside** the original, give it a distinct module ID and update the corresponding route, capability and collection names. The stock Web client uses the dedicated Troupe interface only for `dice-chat` with `dice-chat.custom-troupe-v1`; a fork with a different ID gets the supported generic interfaces, not a copy of the dedicated template editor or overview.
+
+See the [Module SDK guide](../../../docs/module-sdk.md) for lifecycle, permissions and compatibility. Key conventions:
 
 - Import the SDK by its package name, `@agencyos/module-sdk`, and nothing else of the platform. In this repository the name forwards to the server's SDK; it stays the import when the SDK is published as its own package.
 - Keep the file runnable by Node.js type stripping (`import type` for types, no enums or other syntax that needs compiling), or ship JavaScript.

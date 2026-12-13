@@ -2,9 +2,11 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.0` · **Public API contract**: `1.18.0` · **Docs map**: [Documentation index](README.md)
+**Current SDK version**: `0.3.0` · **Public API contract**: `1.18.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
+
+This is the **server-side rules SDK**. For styling only, use the [Theme SDK](themes.md). For a Web, desktop or CLI client, use the [public API tutorial](client-development.md).
 
 For a complete runnable reference implementation, see [`examples/modules/dice-chat`](../examples/modules/dice-chat/README.md).
 
@@ -25,12 +27,15 @@ import type { GenericTable, ModuleContext } from "@agencyos/module-sdk";
 
 ### 1.2 Minimal runnable module
 
-Keep TypeScript modules compatible with Node.js 22+ native type stripping (use `import type` for types; avoid `enum` or other emit-requiring syntax), or ship plain ESM JavaScript:
+Save this example as `examples/modules/my-rules.ts`.
+
+Use TypeScript syntax that the target Node runtime can strip (`import type` for types; no `enum` or other emit-requiring syntax). If type stripping is not enabled on that runtime, compile the module to ESM JavaScript before installing it:
 
 ```ts
 import { defineModule } from "@agencyos/module-sdk";
+import type { ModuleChat } from "@agencyos/module-sdk";
 
-export default defineModule({
+export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "My Rules Module",
   version: "0.1.0",
@@ -38,8 +43,7 @@ export default defineModule({
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
-    openHosting: true,
-    peerHosting: true,
+    openHosting: false,
     generic: {
       kind: "session",
       async started(ctx, table) {
@@ -59,25 +63,42 @@ export default defineModule({
 Set `AGENCY_MODULES` in the server `.env` (comma-separated entry paths relative to the platform root, or installed package names) and restart the server:
 
 ```ini
-AGENCY_MODULES=./examples/modules/dice-chat/index.ts
+AGENCY_MODULES=./examples/modules/my-rules.ts
 ```
 
-Call `GET /api/v1/modules` to inspect loaded modules:
+Sign in as a GM to create a test table. Use authenticated `GET /api/v1/modules` to inspect each module’s `state` and `reason`. Entries can export the manifest as `default` or as `module`.
 
-- `running`: initialized cleanly; capabilities are advertised in `GET /api/v1/protocol` and module routes are merged into `GET /api/v1/openapi.json`.
+- `running`: the module initialized successfully.
+- `failed`: startup failed; the module’s routes respond `503` and other modules can still serve.
 - `refused`: rejected at startup with a refusal code:
-  - `MODULE_LOAD_FAILED`: entry could not be imported or did not default-export a manifest.
+  - `MODULE_LOAD_FAILED`: entry could not be imported or did not export a manifest through either supported export.
   - `MODULE_INVALID`: malformed manifest fields (`id`, `version`, `routePrefixes`, `sheets` declaration, etc.).
   - `MODULE_SDK_UNSUPPORTED`: the declared `sdk` version is incompatible with the running server.
   - `MODULE_CONFLICT`: `id`, route prefix or capability collides with the platform or another module.
 
+Read `GET /api/v1/protocol` for advertised capabilities, but use the module’s state or its `/health` readiness header to confirm it started. For installed modules, use the target server’s `GET /api/v1/openapi.json`; the repository snapshot covers the bundled modules.
+
 > **Security boundary**: a rules module runs inside the server process with the platform's own privileges and no sandbox. **Install only modules you trust.**
+
+### 1.4 Where to put modules on a server
+
+The API imports the entry files listed in `AGENCY_MODULES` at startup; it does not scan for modules or install them from the Web lobby. Use a private directory readable by the API service account, not `apps/web/public/` or `apps/web/dist/`. Keep the entry file, required assets and dependencies together. A compiled ESM entry such as `index.mjs` works without assuming the production runtime can load TypeScript.
+
+For the [packaged deployment](packaged-deployment.md) under `/opt/triangle-agency`, use a separate directory for each module, for example `/opt/triangle-agency/runtime/modules/my-rules/index.mjs`. The packaged updater replaces release-managed directories such as `examples/` and the root `node_modules/`, not `runtime/`. Keeping the module here also lets Node resolve `@agencyos/module-sdk` from the platform root. After upgrades, recheck the module’s SDK compatibility even though its files stay in place.
+
+Append the new **entry file** to the existing list in the API service’s effective environment configuration. Relative entries starting with `./` are resolved from the platform root. For example, to keep Generic Troupe and add your rules module:
+
+```dotenv
+AGENCY_MODULES=./examples/modules/dice-chat/index.ts,./runtime/modules/my-rules/index.mjs
+```
+
+For systemd, update the `EnvironmentFile` that supplies the effective `AGENCY_MODULES` value; a later drop-in can override the main environment file. Restart the **API service**, then sign in and check `GET /api/v1/modules` for the server’s `sdk` and the module’s `state` (`running` on success). The module’s `sdk` must be compatible with that server, not just the SDK in your development checkout. A server-side module does not require a Web rebuild to use the supported generic table and sheet interfaces; a new dedicated Web view is a separate client change.
 
 ---
 
 ## 2. Module manifest (`ModuleManifest`)
 
-Declare manifests with `defineModule(manifest)` so the return type of `register` (`Instance`) is inferred automatically across all lifecycle hooks.
+Declare manifests with `defineModule(manifest)` to share the `Instance` returned by `register` across the lifecycle hooks. If a hook reads from that instance, specify the type as in the quick start so strict TypeScript can check it.
 
 | Field | Required | Description |
 | --- | --- | --- |
@@ -91,7 +112,7 @@ Declare manifests with `defineModule(manifest)` so the return type of `register`
 | `dice` | Yes | `{ freeRolls: boolean }`: whether players may roll freely at started tables via `POST /api/v1/dice/rolls`. |
 | `card` | No | Module hall card appearance (`material`, `coverUrl`, `iconUrl`, `accent`). See [Section 3](#3-module-hall-card-artwork-card). |
 | `sheets` | No | Declarative character sheet specification (format `1`). See [Section 5](#5-declarative-character-sheets-sdk-030). |
-| `client` | No | `{ web?: string }`: dedicated page path in the official Web client; omitted generic-flow modules automatically use the platform generic table UI. |
+| `client` | No | `{ web?: string }`: informational dedicated Web path. The official Web client uses its own registered adapters and falls back to supported generic tables or sheets; declaring a path does not install frontend code. |
 | `readyHeader` | No | Header name reported by `GET /api/v1/health` (defaults to `X-Agency-{id}-Ready`). |
 | `contract` | No | `() => Promise<ModuleContract>`: contributes routes, request/response schemas, offline snapshot schemas and Socket.IO event schemas to runtime `GET /api/v1/openapi.json`. |
 | `register` | Yes | `(ctx: ModuleContext) => Promise<Instance>`: attaches routes and registers services. If it fails, module routes answer `503` while the rest of the platform stays up. |
@@ -103,7 +124,7 @@ Declare manifests with `defineModule(manifest)` so the return type of `register`
 
 ## 3. Module hall card artwork (`card`)
 
-Regardless of which [platform theme](themes.md) a player picks, each module card in the hall keeps the appearance declared by its module:
+Regardless of which [platform theme](themes.md) a player picks, each module card in the hall and its resume-table card use the appearance declared by that module:
 
 ```ts
 card: {
@@ -117,7 +138,7 @@ card: {
 | Field | Allowed values | Notes |
 | --- | --- | --- |
 | `material` | `"ceramic"` \| `"enamel"` \| `"paper"` \| `"pixel"` | Card framing style: `ceramic` (chamfered panels), `enamel` (agency document white sheet with ink outline and accent edge), `paper` (weathered parchment), `pixel` (generic troupe tabletop card). |
-| `coverUrl` | `https://…` or `/module-cards/…` | Full-card texture image (`.avif`, `.gif`, `.jpg`, `.jpeg`, `.png`, `.svg`, `.webp`, max 2048 chars). |
+| `coverUrl` | `https://…` or `/module-cards/…` | Full-card texture. For local URLs the permitted extensions are `.avif`, `.gif`, `.jpg`, `.jpeg`, `.png`, `.svg`, `.webp`. URL length ≤ 2048 characters. |
 | `iconUrl` | `https://…` or `/module-cards/…` | Icon rendered beside the card title. |
 | `accent` | `#RRGGBB` | Primary action button accent (also tints page edge and heading on `enamel`). |
 
@@ -133,7 +154,7 @@ Opting into `tables.generic` lets the platform manage table lifecycle and collab
 - **Included platform capabilities**: table CRUD, recruiting, join/leave, start/end (`/api/v1/tables`), table chat (`tables.chat-v1`), roll log (`dice.v1`), **per-table PDF/Markdown rulebooks with a 100 MB table quota** (`tables.rulebooks-v1`), **realtime collaborative clue board** (`tables.board-v1`), and kept read-only sheet snapshots after end (`sheets.snapshots-v1`).
 - **Lifecycle hooks**:
   - `join(instance, table, user, sheet)`: runs before a player joins a recruiting table; throw `ApiError` to refuse (e.g. full seats). Optimistically retried if the table changes concurrently so seat caps cannot race.
-  - `started(instance, table)`: runs sequentially and at most once after a host starts the table (recovered across restarts).
+  - `started(instance, table)`: runs sequentially and at most once after a host starts the table. A restart resumes an unclaimed hook, not a hook that was already claimed or failed.
   - `ended(instance, table)`: runs sequentially and at most once after a host ends the table (always ordered after `started`).
 - **Optional `kind`**: table noun for clients (e.g. `"session"`, `"adventure"`, lowercase letters/digits/dashes, max 32 chars, default `"table"`).
 
@@ -159,7 +180,7 @@ Starting in SDK `0.3.0`, rules modules own their character sheets while the plat
 ### 5.2 Storage & custom `SheetProvider`
 
 - **Default store**: declaring `sheets` automatically serves them from the module's reserved collections `{id}Sheets` and `{id}SheetSnapshots` (kept read-only copies when a table ends). Use `ctx.sheets.get(id)` and `ctx.sheets.update(id, values, { version? })` inside module code.
-- **Custom provider**: call `ctx.sheets.use(provider)` during `register` (typically overriding selected methods of the default: `ctx.sheets.use({ ...ctx.sheets.provider, read })`). Custom providers must enforce viewer visibility, run host edits and actions inside `ctx.sheets.platform.withWork`, and carry the work's `SheetFence` token on writes. Use `createSheetStore` when a module needs a second sheet store of its own.
+- **Custom provider**: call `ctx.sheets.use(provider)` during `register` (typically overriding selected methods of the default: `ctx.sheets.use({ ...ctx.sheets.provider, read })`). Custom providers must enforce viewer visibility, run host edits and actions inside `ctx.sheets.platform.withWork`, and carry the work's `SheetFence` token on writes. `ctx.sheets.get` and `update` still access the default store. See the [provider contracts](../apps/server/src/sdk/sheet-provider.ts) for seat and snapshot semantics. Use `createSheetStore` when a module needs a second sheet store of its own.
 - **Migration from SDK 0.2.x**: see [Moving character sheets into their rules modules](sheet-migration.md).
 
 ---
@@ -176,7 +197,7 @@ Starting in SDK `0.3.0`, rules modules own their character sheets while the plat
 | `ctx.chat` | Generic table system messages: `ctx.chat.system(tableId, text, operationId?)` posts and pushes a table-wide system message; passing an idempotent UUID `operationId` deduplicates retries. |
 | `ctx.dice` | `const dice = ctx.dice.registerModule(adapter?)` (omit `adapter` on generic flow). Supports rules checks, atomic rolls with bonus/penalty adjustments (`recordWithAdjustments`), and `actorStats(actorId)` (`{ totalRolls, lastRollAt }` only — modules record their own check outcomes for success/critical counts). |
 | `ctx.sheets` | Sheet store & provider hooks: `get`, `update`, `provider`, `use`, `platform`. |
-| `ctx.grants` | Host grant read service (without exposing raw platform collections). |
+| `ctx.grants` | Host grant service methods, without direct collection access. |
 | `ctx.accounts` | Read-only account lookup: `find(ids)`, `get(id)`, `countPlayers()`, `players()` (never exposes emails or password hashes). |
 | `ctx.realtime` | At-most-once Socket.IO push: `broadcast`, `toRoom`, `toTable(tableId, audience, event, payload)`. `audience` accepts `"table"`, `"secrets"` (excludes anyone who plays or ever played at the table, including platform GMs), or `{ users: string[] }`. Event names must be prefixed `{id}:` and declared in `contract().events`. |
 | `ctx.mail` / `ctx.announcements` | Unread mail and announcement dashboard previews. |
@@ -194,8 +215,8 @@ Return `routes`, `schemas`, `requestSchemas`, `offline` and `events` from `contr
 import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@agencyos/module-sdk";
 ```
 
-- Declared operations are merged into runtime `GET /api/v1/openapi.json` and checked whenever `AGENCY_VALIDATE_CONTRACT=1` is enabled.
-- Every write route should declare its request body via `schema` (Zod) or `requestBody` (OpenAPI object).
+- Declared operations are merged into runtime `GET /api/v1/openapi.json` and validated with `AGENCY_VALIDATE_CONTRACT=1` outside production.
+- Every write route that accepts a body must declare it via `schema` (Zod), `requestSchemas`, or `requestBody` (OpenAPI object), as appropriate. Use `npm run api:check` for the bundled snapshots and the runtime OpenAPI document for installed-module routes.
 
 ### 7.2 Utility exports
 
@@ -205,7 +226,7 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `detectImage(buffer)` | Detects `image/png`, `image/jpeg`, `image/webp` or `image/gif` strictly from binary magic bytes (ignoring filenames and declared MIME); returns `null` for anything else. |
 | `isPlatformGm(user)` | Checks platform-wide GM role (use `ctx.tables` / `seat.of(user)` for table-level host rights). |
 | `hashPassword` / `verifyPassword` | Salted `scrypt` password hashing matching platform account standards. |
-| `publicDoc(doc)` | Maps MongoDB `_id` to public `id`. |
+| `publicDoc(doc)` | Maps MongoDB `_id` to `id`; does not filter other fields. Build or project a safe response first. |
 | `facesOf(roll)` | Extracts raw die faces from a recorded dice roll for rules evaluation. |
 | `sdkVersion` | Current server SDK version constant (`"0.3.0"`). |
 
@@ -215,5 +236,6 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 
 - **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's (e.g. `0.3.0` refuses `0.2.x` modules with `MODULE_SDK_UNSUPPORTED`). See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
 - **Reserved platform prefixes**: `/auth`, `/health`, `/protocol`, `/openapi.json`, `/grants`, `/dice`, `/mail`, `/announcements`, `/notifications`, `/offline`, `/modules`, `/tables` and `/sheets` belong to the platform and cannot be claimed by modules.
+- **Porting from 0.2.x**: replace `ctx.tables.collection` and `ctx.grants.collection` with SDK service calls. Use `ctx.sheets` for module-owned sheets and review the migration and rollback guide before upgrading live data.
 - **Storage naming**: `ctx.storage` enforces `{id}CapitalizedName` for collections and GridFS buckets. Never target other collections via MongoDB aggregation stages (`$lookup`, `$out`, `$merge`).
 - **Upload validation**: routes accepting uploaded images should combine Fastify route `bodyLimit`, byte-size caps and binary magic-byte + structural checks using `detectImage(buffer)` (see the 5 MB template background validator in `examples/modules/dice-chat/index.ts`).

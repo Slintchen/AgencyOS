@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-The package name that AgencyOS rules modules import the server SDK by:
+The import entry for AgencyOS server-side rules modules. This workspace package is private and is not published as a standalone npm dependency:
 
 ```ts
 import { ApiError, defineModule, detectImage } from "@agencyos/module-sdk";
@@ -12,6 +12,7 @@ import type { GenericTable, ModuleContext } from "@agencyos/module-sdk";
 ## Full documentation
 
 - **Module SDK Guide**: [English](../../docs/module-sdk.md) · [简体中文](../../docs/module-sdk.zh-CN.md)
+- **Client integration**: [English](../../docs/client-development.md) · [简体中文](../../docs/client-development.zh-CN.md) (uses `/api/v1`, not this package)
 - **Theme SDK Guide**: [English](../../docs/themes.md) · [简体中文](../../docs/themes.zh-CN.md)
 - **Sheet Migration (SDK `0.3.0`)**: [English](../../docs/sheet-migration.md) · [简体中文](../../docs/sheet-migration.zh-CN.md)
 - **Sample Module (`dice-chat`)**: [English](../../examples/modules/dice-chat/README.md) · [简体中文](../../examples/modules/dice-chat/README.zh-CN.md)

@@ -6,6 +6,8 @@
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
+这是**服务端规则 SDK**。只改外观请使用[主题 SDK](themes.zh-CN.md)；开发 Web、桌面或命令行客户端请使用[公开 API 接入教程](client-development.zh-CN.md)。
+
 完整可运行参考实现见 [`examples/modules/dice-chat`](../examples/modules/dice-chat/README.zh-CN.md)。
 
 ---
@@ -25,12 +27,15 @@ import type { GenericTable, ModuleContext } from "@agencyos/module-sdk";
 
 ### 1.2 最小可运行模块
 
-模块文件应可直接被 Node.js 22+ 原生剥离类型运行（类型导入使用 `import type`，避免 `enum`、参数属性等需编译语法），或发布为标准 ESM JavaScript：
+将下例保存为 `examples/modules/my-rules.ts`。
+
+上线时可直接使用目标 Node 运行时支持的类型剥离语法（类型导入用 `import type`，避免 `enum`、参数属性等需编译的语法）。如果该运行时没有启用类型剥离，请先构建成 ESM JavaScript：
 
 ```ts
 import { defineModule } from "@agencyos/module-sdk";
+import type { ModuleChat } from "@agencyos/module-sdk";
 
-export default defineModule({
+export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "我的规则模块",
   version: "0.1.0",
@@ -38,8 +43,7 @@ export default defineModule({
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
-    openHosting: true,
-    peerHosting: true,
+    openHosting: false,
     generic: {
       kind: "session",
       async started(ctx, table) {
@@ -59,25 +63,42 @@ export default defineModule({
 在服务端 `.env` 中配置 `AGENCY_MODULES`（逗号分隔，路径相对平台根目录，也支持已安装的包名）并重启服务端：
 
 ```ini
-AGENCY_MODULES=./examples/modules/dice-chat/index.ts
+AGENCY_MODULES=./examples/modules/my-rules.ts
 ```
 
-启动后调用 `GET /api/v1/modules` 查看每个模块的状态：
+用 GM 账号登录后可开测试桌。启动后，通过需要登录的 `GET /api/v1/modules` 查看每个模块的 `state` 和 `reason`。入口可默认导出清单，也可用名为 `module` 的导出。
 
-- `running`：加载并初始化成功，模块能力已合入 `GET /api/v1/protocol`，接口契约已合入 `GET /api/v1/openapi.json`。
+- `running`：模块初始化成功。
+- `failed`：启动失败；该模块的路由返回 `503`，其他模块继续可用。
 - `refused`：启动时被拒绝，附带明确拒绝码：
-  - `MODULE_LOAD_FAILED`：入口文件无法导入，或未默认导出合法清单。
+  - `MODULE_LOAD_FAILED`：入口无法导入，或未通过上述两种方式导出清单。
   - `MODULE_INVALID`：清单字段不合法（如 `id`、`version`、路径前缀、角色卡声明格式错误）。
   - `MODULE_SDK_UNSUPPORTED`：模块声明的 `sdk` 版本与当前服务端 SDK 不兼容。
   - `MODULE_CONFLICT`：`id`、路由前缀或能力标识与平台或其他已安装模块冲突。
 
+用 `GET /api/v1/protocol` 查看公告能力，但模块是否启动成功应以模块状态或 `/health` 就绪响应头为准。选装模块的契约查目标服务器的 `GET /api/v1/openapi.json`；仓库快照只覆盖平台和内置模块。
+
 > **安全边界提示**：规则模块在服务端进程内运行，拥有与平台服务端相同的权限，平台不提供进程沙箱隔离。**请仅安装你完全信任的模块。**
+
+### 1.4 服务器上的模块放置位置
+
+API 启动时导入 `AGENCY_MODULES` 指定的入口，不会扫描目录自动发现模块，也不能在 Web 大厅上传安装。把模块放在 API 服务用户可读的非公开目录，入口、所需资源和依赖尽量放在同一个模块目录里，不要放进 `apps/web/public/` 或 `apps/web/dist/`。上线可以用构建出的 ESM 入口（例如 `index.mjs`），不依赖生产环境是否直接支持 TypeScript。
+
+以 `/opt/triangle-agency` 的[打包部署](packaged-deployment.zh-CN.md)为例，建议每个模块单独放一目录，例如 `/opt/triangle-agency/runtime/modules/my-rules/index.mjs`。打包更新会替换 `examples/` 和平台根目录的 `node_modules/` 等发布文件，但不会替换 `runtime/`。这个路径也便于 Node 向上解析平台提供的 `@agencyos/module-sdk`。平台升级后即使模块文件仍在，也应重新核对 SDK 兼容性。
+
+在 API 服务实际生效的环境配置里，把新模块的**入口文件**追加到现有清单，用逗号分隔。`./` 路径从平台根目录起算。例如保留通用团，再加自己的模块：
+
+```dotenv
+AGENCY_MODULES=./examples/modules/dice-chat/index.ts,./runtime/modules/my-rules/index.mjs
+```
+
+使用 systemd 时，修改实际提供 `AGENCY_MODULES` 的 `EnvironmentFile`；后加载的服务补充配置可能覆盖主配置文件。重启 **API 服务**后登录，查看 `GET /api/v1/modules` 返回的服务端 `sdk` 和模块 `state`，正常应为 `running`。模块声明的 `sdk` 要与这台服务端兼容，不能只看自己开发机的版本。只使用平台支持的通用桌和角色卡界面时，不需要重建 Web；新增专属 Web 界面是另一项客户端改动。
 
 ---
 
 ## 2. 模块清单（`ModuleManifest`）
 
-使用 `defineModule(manifest)` 声明模块清单，自动推导 `register` 返回的 `Instance` 类型并透传给各生命周期钩子。
+使用 `defineModule(manifest)` 声明模块清单，让生命周期钩子使用 `register` 返回的 `Instance`。钩子读取该实例时，像上面的示例一样显式标注实例类型，便于 TypeScript 在严格模式下校验。
 
 | 字段 | 必需 | 说明 |
 | --- | --- | --- |
@@ -91,7 +112,7 @@ AGENCY_MODULES=./examples/modules/dice-chat/index.ts
 | `dice` | 是 | 掷骰配置：`{ freeRolls: boolean }`，决定玩家能否在已开始的桌上通过 `/api/v1/dice/rolls` 自由掷骰。 |
 | `card` | 否 | 模块大厅卡片外观（材质、封面图、图标与强调色）。详见[第 3 节](#3-模块大厅卡片外观card)。 |
 | `sheets` | 否 | 声明式角色卡定义（格式 `1`）。详见[第 5 节](#5-声明式角色卡sdk-030)。 |
-| `client` | 否 | `{ web?: string }`：官方 Web 客户端专属入口路径；未提供且使用通用桌时，自动使用平台通用桌界面。 |
+| `client` | 否 | `{ web?: string }`：专属 Web 路径的说明性元数据。官方 Web 只使用已有适配器，否则按能力使用通用桌或角色卡；声明路径不会安装前端代码。 |
 | `readyHeader` | 否 | `GET /api/v1/health` 报告就绪状态的响应头名称，默认 `X-Agency-{id}-Ready`。 |
 | `contract` | 否 | `() => Promise<ModuleContract>`：向运行时 `GET /api/v1/openapi.json` 注册模块的路由、请求/响应模型、离线快照结构与实时事件。 |
 | `register` | 是 | `(ctx: ModuleContext) => Promise<Instance>`：挂载路由、注册服务并返回模块实例。若失败，该模块路由返回 `503`，不影响平台其他模块运行。 |
@@ -103,7 +124,7 @@ AGENCY_MODULES=./examples/modules/dice-chat/index.ts
 
 ## 3. 模块大厅卡片外观（`card`）
 
-无论用户切换哪种[平台主题](themes.zh-CN.md)，大厅里的模块卡片始终保持其所属规则模块声明的外观：
+无论用户切换哪种[平台主题](themes.zh-CN.md)，大厅里的模块卡片及续桌卡使用所属规则模块声明的外观：
 
 ```ts
 card: {
@@ -133,7 +154,7 @@ card: {
 - **自动获得的平台能力**：建桌/招募/加入/退出/开始/结束（`/api/v1/tables`）、桌内聊天（`tables.chat-v1`）、掷骰记录（`dice.v1`）、**桌内规则书 PDF/Markdown 阅读器与 100 MB/桌配额**（`tables.rulebooks-v1`）、**多人实时共享线索板**（`tables.board-v1`）、以及结团只读角色卡快照（`sheets.snapshots-v1`）。
 - **可挂载的三个钩子**：
   - `join(instance, table, user, sheet)`：玩家报名加入招募中的桌前触发，抛 `ApiError` 即可拒绝（如满员）。平台采用乐观锁，仅当桌状态未变化时写入，否则重跑钩子，天然防止并发超员。
-  - `started(instance, table)`：主持人开桌后按序、至多一次调用（跨重启可恢复）。
+  - `started(instance, table)`：主持人开桌后按序、至多一次调用。重启只补领尚未认领的钩子，不会重跑已经认领或执行失败的钩子。
   - `ended(instance, table)`：主持人结团后按序、至多一次调用（保证在 `started` 之后）。
 - **可选字段 `kind`**：桌在客户端里的类型标识（如 `"session"`、`"adventure"`，小写字母/数字/连字符，最多 32 字符，默认 `"table"`）。
 
@@ -159,7 +180,7 @@ card: {
 ### 5.2 存储实现与自定义 `SheetProvider`
 
 - **默认实现**：声明 `sheets` 后无需额外代码，SDK 自动将角色卡保存在模块集合 `{id}Sheets`（结团只读副本保存在 `{id}SheetSnapshots`，两个集合名为 SDK 保留）。模块内可直接用 `ctx.sheets.get(id)` 与 `ctx.sheets.update(id, values, { version? })` 读写。
-- **自定义实现**：在 `register` 中调用 `ctx.sheets.use(provider)`（通常基于默认实现局部覆写：`ctx.sheets.use({ ...ctx.sheets.provider, read })`）。自定义实现必须遵守平台约束：按查看者权限过滤字段、主持修改与动作必须在 `ctx.sheets.platform.withWork` 内执行并携带写栅栏令牌（`SheetFence`）。如需第二套独立角色卡存储，可使用 SDK 导出的 `createSheetStore`。
+- **自定义实现**：在 `register` 中调用 `ctx.sheets.use(provider)`（通常基于默认实现局部覆写：`ctx.sheets.use({ ...ctx.sheets.provider, read })`）。自定义实现必须遵守平台约束：按查看者权限过滤字段、主持修改与动作必须在 `ctx.sheets.platform.withWork` 内执行并在写入时携带工作令牌（`SheetFence`）。`ctx.sheets.get`／`update` 仍访问默认存储；入座和快照的语义见[提供器契约](../apps/server/src/sdk/sheet-provider.ts)。如需第二套独立角色卡存储，可使用 SDK 导出的 `createSheetStore`。
 - **历史数据迁移**：从 SDK `0.2.x` 升级到 `0.3.0` 的平台角色卡迁移机制见 [角色卡迁移说明](sheet-migration.zh-CN.md)。
 
 ---
@@ -176,7 +197,7 @@ card: {
 | `ctx.chat` | 通用桌系统消息：`ctx.chat.system(tableId, text, operationId?)` 向全桌发布系统消息并推送实时通知；传入幂等 `operationId`（UUID）可在失败重试时避免重复写入。 |
 | `ctx.dice` | `const dice = ctx.dice.registerModule(adapter?)`（通用桌不传 `adapter`）。支持发起规则检定、原子写入带奖惩调整的掷骰（`recordWithAdjustments`）、以及查询玩家基础统计 `actorStats(actorId)`（仅返回 `{ totalRolls, lastRollAt }`，大成功/大失败由模块自行记录统计）。 |
 | `ctx.sheets` | 角色卡读写与提供者：`get`、`update`、`provider`、`use`、`platform`。 |
-| `ctx.grants` | 主持授权查询服务（只读查询，不暴露底层集合）。 |
+| `ctx.grants` | 主持授权服务方法，不暴露底层集合。 |
 | `ctx.accounts` | 账号只读查询：`find(ids)`、`get(id)`、`countPlayers()`、`players()`（永不返回邮箱或密码哈希）。 |
 | `ctx.realtime` | Socket.IO 推送（至多一次送达）：`broadcast`、`toRoom`、`toTable(tableId, audience, event, payload)`。`audience` 支持 `"table"`、`"secrets"`（排除所有曾作为玩家参桌的人，含平台 GM）或 `{ users: string[] }`。推送的事件名必须以 `{id}:` 开头并在 `contract().events` 中声明。 |
 | `ctx.mail` / `ctx.announcements` | 仪表盘未读邮件与公告摘要查询。 |
@@ -194,8 +215,8 @@ card: {
 import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@agencyos/module-sdk";
 ```
 
-- 声明后，运行中的服务端会自动将模块接口合并进 `GET /api/v1/openapi.json`，且在开启 `AGENCY_VALIDATE_CONTRACT=1` 时对全部响应执行契约校验。
-- 所有写操作均应通过 `schema`（Zod）或 `requestBody`（OpenAPI 对象）明确声明请求体结构。
+- 声明后，运行中的服务端会自动将模块接口合并进 `GET /api/v1/openapi.json`，非生产环境可用 `AGENCY_VALIDATE_CONTRACT=1` 检查契约。
+- 接收请求体的写操作须用 `schema`（Zod）、`requestSchemas` 或 `requestBody`（OpenAPI 对象）声明。内置快照用 `npm run api:check` 检查；选装模块用运行时 OpenAPI 检查。
 
 ### 7.2 其他导出工具
 
@@ -205,7 +226,7 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `detectImage(buffer)` | 仅凭真实二进制文件头魔数识别 `image/png` / `image/jpeg` / `image/webp` / `image/gif`，不信任文件名或客户端声明的 MIME；非支持图片返回 `null`。 |
 | `isPlatformGm(user)` | 判断账号是否为平台级 GM（注意桌级权限应使用 `ctx.tables` / `seat.of(user)`）。 |
 | `hashPassword` / `verifyPassword` | 平台同款加盐 `scrypt` 密码哈希与校验（适用于私有桌密码等场景）。 |
-| `publicDoc(doc)` | 将 MongoDB `_id` 转为对外 `id`。 |
+| `publicDoc(doc)` | 将 MongoDB `_id` 转为 `id`，不会过滤其他字段。请先构建或投影安全的对外视图。 |
 | `facesOf(roll)` | 提取掷骰结果中各骰面原始点数数组，供模块规则判定使用。 |
 | `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.0"`）。 |
 
@@ -215,5 +236,6 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 
 - **版本匹配规则**：在 `1.0.0` 之前，次版本号（minor）变更可能引入不兼容改动，因此服务端仅加载主、次版本均一致且补丁版本不高于当前服务端的模块（例如当前 `0.3.0` 会拒绝所有 `0.2.x` 模块，返回 `MODULE_SDK_UNSUPPORTED`）。升级指南见 [角色卡迁移说明](sheet-migration.zh-CN.md)。
 - **平台保留前缀**：`/auth`、`/health`、`/protocol`、`/openapi.json`、`/grants`、`/dice`、`/mail`、`/announcements`、`/notifications`、`/offline`、`/modules`、`/tables`、`/sheets` 归平台保留，任何模块不得占用。
+- **从 0.2.x 移植**：用 SDK 服务接口替换 `ctx.tables.collection` 和 `ctx.grants.collection`；角色卡通过 `ctx.sheets` 访问。更新线上数据前先阅读迁移与回滚指南。
 - **集合命名隔离**：`ctx.storage` 强制要求集合与 GridFS 桶以 `{id}` 开头后接大写字母，且模块不得在聚合管道（`$lookup` / `$out` / `$merge`）中越界访问其他模块或平台集合。
 - **上传与输入安全**：接收图片或富媒体上传的模块应结合 Fastify 路由级 `bodyLimit`、字节大小上限与 `detectImage(buffer)` 魔数校验（可参考 `examples/modules/dice-chat/index.ts` 的 5 MB 背景图魔数与结构校验实现）。

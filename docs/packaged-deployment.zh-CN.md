@@ -2,7 +2,7 @@
 
 [English](packaged-deployment.md) | **简体中文**
 
-此流程适用于已有 `triangle-agency-api.service` 和 `triangle-agency-web.service` 的 systemd 部署。首次安装见[部署指南](../README.zh-CN.md#部署)。发布包包含平台源码、已构建的 API 和 Web，以及固定版本的服务端规则资料。用私有渠道传输发布包，并仅对外提供 `apps/web/dist`。
+此流程适用于已有 `triangle-agency-api.service` 和 `triangle-agency-web.service` 的 systemd 部署。首次安装见[部署指南](deployment.zh-CN.md)。跨模块 SDK `0.3.0` 升级前，先看[角色卡迁移与回滚](sheet-migration.zh-CN.md)。发布包包含平台源码、已构建的 API 和 Web，以及固定版本的服务端规则资料。用私有渠道传输发布包，并仅对外提供 `apps/web/dist`。
 
 先对选定的提交运行平台契约检查。打包机需要 Node 22+、Git 和 tar。
 

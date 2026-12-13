@@ -2,7 +2,7 @@
 
 **English** | [简体中文](client-development.zh-CN.md) · [Development](development.md) · [Runnable example](../examples/client/README.md)
 
-Build a Web, desktop or command-line client against the existing server. You do not need MongoDB credentials or copies of the rulebooks. This tutorial targets the implemented `/api/v1` protocol; it is not a generic TRPG SDK. The complete reviewed field contract is published in `contracts/openapi-v1.json`.
+Build a Web, desktop or command-line client against the same public `/api/v1` and event protocol as the official clients. You do not need MongoDB credentials, rulebook files or an SDK package. The [bundled OpenAPI snapshot](../contracts/openapi-v1.json) covers the platform and bundled modules; query the target server’s `GET /api/v1/openapi.json` for installed-module routes. For server-side rules or visual themes, see the [Module SDK](module-sdk.md) or [Theme SDK](themes.md) instead.
 
 ## 1. Establish the connection
 

@@ -117,7 +117,7 @@ Preserve these invariants:
 
 ## Production packaging and operation
 
-`npm run build` outputs `apps/server/dist` and `apps/web/dist`. Start the API with `npm run start:server`. Serve the Web output with an HTTPS reverse proxy that supports SPA route fallback, `/api` forwarding and Socket.IO upgrades at `/socket.io`. `vite preview` is not the production deployment plan. Step-by-step quick and full server deployments are in the [README](../README.md#deployment).
+`npm run build` outputs `apps/server/dist` and `apps/web/dist`. Start the API with `npm run start:server`. Serve the Web output with an HTTPS reverse proxy that supports SPA route fallback, `/api` forwarding and Socket.IO upgrades at `/socket.io`. `vite preview` is not the production deployment plan. See the [Linux deployment guide](deployment.md) for step-by-step instructions.
 
 Keep the repository-relative server assets alongside the API: `knowledge-base/data/`, pinned TA Markdown sources referenced by the manifest, and `sources/yuque-xiaoxia/catalog.json` plus its document snapshots. Startup verifies/imports rule sources; copying only `dist/` is insufficient. These inputs, MongoDB files, `.env` and server code must not become static Web assets. Keep third-party notices and font licenses with their distributed files.
 

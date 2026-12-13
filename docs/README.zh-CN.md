@@ -4,7 +4,7 @@
 
 **平台版本**：`v1.0.0-rc.4` · **公开 API 契约**：`1.18.0` · **模块 SDK**：`0.3.0` · **主题格式**：`1`
 
-本目录汇总仓库内所有面向开发者、部署者与客户端作者的公开文档。仅本地使用的 AI 代理指令（如 `AGENTS.md`、`CLAUDE.md`）、本地规划目录（`plans/`）和个人待办清单（`TODO.md`、`*.local.md`）均已在 `.gitignore` 中排除，不进入版本库。
+本索引汇总面向开发者、部署者、模块与主题作者及客户端开发者的仓库文档，不收录本地工作笔记或私有部署记录。
 
 ---
 
@@ -12,8 +12,9 @@
 
 | 文档 | 说明 | English |
 | --- | --- | --- |
-| [项目说明](../README.zh-CN.md) | 平台概览、功能简介、简易部署与完整生产部署 | [README](../README.md) |
+| [项目说明](../README.zh-CN.md) | 平台概览、功能简介和快速启动 | [README](../README.md) |
 | [开发与部署指南](development.zh-CN.md) | 本地开发环境、环境变量、MongoDB 与运行命令 | [Guide](development.md) |
+| [Linux 部署](deployment.zh-CN.md) | 首次安装：简易方案与 systemd/nginx 完整方案 | [Linux Deployment](deployment.md) |
 | [Linux 打包更新与回滚](packaged-deployment.zh-CN.md) | 现有 systemd 服务器的打包升级与一键回滚 | [Packaged deployment](packaged-deployment.md) |
 | [调查背景音乐部署](coc7-music.md) | 可选网易云 API Enhanced 本地服务搭建 | — |
 | [守密人网易云 Cookie 登录](music-cookie.zh-CN.md) | 服务端加密密钥配置与 VIP 音源边界 | [Music cookie](music-cookie.md) |
@@ -41,7 +42,7 @@
 | [公开 API 版本兼容约定](api-compatibility.zh-CN.md) | 版本号规则、弃用窗口与兼容保证 | [Compatibility](api-compatibility.md) |
 | [API 变更日志](api-changelog.zh-CN.md) | 公开契约 `1.0.0` 至 `1.18.0` 历次版本变更记录 | [Changelog](api-changelog.md) |
 | [公开离线快照接口](offline-snapshots.zh-CN.md) | 离线快照结构、权限与过期策略 | [Offline snapshots](offline-snapshots.md) |
-| [OpenAPI 3.1 快照](../contracts/openapi-v1.json) | 经审阅的完整公开契约（运行时由 `GET /api/v1/openapi.json` 提供） | — |
+| [OpenAPI 3.1 快照](../contracts/openapi-v1.json) | 内置契约快照；目标服务的运行时 OpenAPI 还包含选装模块路由 | — |
 | [可运行 HTTP 示例](../examples/client/README.zh-CN.md) | 无外部依赖的端到端 HTTP 集成示例 | [HTTP example](../examples/client/README.md) |
 | [独立 PowerShell 7 客户端](../examples/powershell/README.zh-CN.md) | CI 契约验真使用的非 JavaScript 独立客户端 | [PowerShell client](../examples/powershell/README.md) |
 

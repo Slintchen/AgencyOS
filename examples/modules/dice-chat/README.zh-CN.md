@@ -1,8 +1,8 @@
-# 示例规则模块：骰子与聊天
+# 通用团 · 可直接跑团的模块与 SDK 示例
 
 [English](README.md) | **简体中文**
 
-`index.ts` 是一个完整的 AgencyOS 规则模块示例。它的桌运行在平台的通用桌流程上，既保留了通用 `sheets.v1` 角色卡声明，也在 `/dice-chat` 下提供了总览工作台、已持有角色卡书架、自定义卡面样板、桌内默认骰面（D1–D1000）与斜杠骰令等 14 项公开接口。它可以作为第三方模块的起点，也是独立客户端验证时安装的模块。
+通用团（`dice-chat`，入口为 `index.ts`）既是可以直接开团的通用跑团模块，也是 AgencyOS SDK 的参考实现。编写新模块前，可以先用它试团。它的桌运行在平台的通用桌流程上，既保留了通用 `sheets.v1` 角色卡声明，也在 `/dice-chat` 下提供了总览工作台、已持有角色卡书架、自定义卡面样板、桌内默认骰面（D1–D1000）与斜杠骰令等 14 项公开接口。它可以作为第三方模块的起点，也是独立客户端验证时安装的模块。
 
 它演示了：
 
@@ -21,9 +21,15 @@
 - `sheets`（SDK 0.2.3+）：一种卡 `character`，玩家可以带它上桌（`seat: "optional"`），主持人也可以把自己的这种卡作为 NPC 放到自己主持的桌上（`hostSeat: true`，SDK 0.3.0）。模块用 SDK 的默认实现保存它的卡（集合 `dice-chatSheets`），没有换成自己的实现。字段演示了每种类型和权限：单行的 `concept`；只有卡主和主持人能读的 `notes`；只有主持人能读写的 `hostNote`；两个有上下限的整数；由模块的 `compute` 钩子从它们算出的 `total`；卡主和主持人都能改的 `luck` 资源；物品列表 `items`。未启用 `dice-chat.custom-troupe-v1` 的客户端仍可按平台通用 `sheets.v1` 流程渲染与操作；
 - 卡上的动作：`roll` 询问要加哪个数值，用 `call.roll` 掷 `1d20` 加上它，再用 `call.say` 报出结果；`use` 对 `items` 的一行执行，经 `ctx.sheets.update` 减掉一件，用完时以自己的 `DICE_CHAT_NONE_LEFT` 拒绝。桌的结束会等已经开始的动作完成。
 
+## 通用团样板的外观
+
+只读的 `builtin-example-sheet` 是通用团样板编辑器的起点。样板库与桌内样板的 `backgroundImage` 都可用 HTTP(S) 图片链接或上传的 PNG、JPEG、WebP、GIF（按解码后图片字节计算，最大 5 MB）；HTTPS 站点的外链图片也应使用 HTTPS。`backgroundMode` 默认 `cover`。`widgetBgColor` 使用 `#RRGGBB`，`null` 表示默认底色；`widgetOpacity` 取 `0`–`100`，默认 `100`。
+
+这些字段属于 `dice-chat` 的样板接口，不是平台主题或通用 `SheetDeclaration` 的字段。
+
 ## 安装
 
-在服务端的 `.env` 里设置 `AGENCY_MODULES` 后重启：
+在 API 服务的环境配置里设置 `AGENCY_MODULES` 后重启。开发环境通常用 `.env`，打包部署见[模块放置位置](../../../docs/module-sdk.zh-CN.md#14-服务器上的模块放置位置)：
 
 ```
 AGENCY_MODULES=./examples/modules/dice-chat/index.ts
@@ -36,7 +42,9 @@ DICE_CHAT_SEATS=8
 
 ## 编写自己的模块
 
-完整接口与生命周期说明见 **[模块 SDK 指南](../../../docs/module-sdk.zh-CN.md)**。核心约定：
+如果通用团已经接近你的需求，可以从它的 MIT 代码出发。若要让改版与原版**同时安装**，要用不同的模块 ID，并同步调整路由、能力名和集合命名。官方 Web 的专属通用团界面只识别声明 `dice-chat.custom-troupe-v1` 的 `dice-chat`；改用新 ID 后会使用平台支持的通用界面，不会自动获得专属样板编辑器和总览。
+
+生命周期、权限与版本兼容见[模块 SDK 指南](../../../docs/module-sdk.zh-CN.md)。核心约定：
 
 - 只用包名 `@agencyos/module-sdk` 导入 SDK，不导入平台的其他文件。在本仓库里这个名字转到服务端的 SDK；SDK 单独发布成包以后，导入方式不变。
 - 让文件能被 Node.js 直接去掉类型运行（类型用 `import type`，不用枚举等需要编译的语法），或者发布 JavaScript。

@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-AgencyOS 规则模块统一通过该包名导入服务端 SDK：
+AgencyOS 服务端规则模块统一通过该包名导入 SDK。这是私有工作区包，尚未发布为独立 npm 依赖：
 
 ```ts
 import { ApiError, defineModule, detectImage } from "@agencyos/module-sdk";
@@ -12,6 +12,7 @@ import type { GenericTable, ModuleContext } from "@agencyos/module-sdk";
 ## 完整文档
 
 - **模块 SDK 完整指南**：[简体中文](../../docs/module-sdk.zh-CN.md) · [English](../../docs/module-sdk.md)
+- **客户端接入**：[简体中文](../../docs/client-development.zh-CN.md) · [English](../../docs/client-development.md)（使用 `/api/v1`，不用导入此包）
 - **平台主题 SDK 指南**：[简体中文](../../docs/themes.zh-CN.md) · [English](../../docs/themes.md)
 - **角色卡迁移说明（SDK `0.3.0`）**：[简体中文](../../docs/sheet-migration.zh-CN.md) · [English](../../docs/sheet-migration.md)
 - **示例模块（通用团 `dice-chat`）**：[简体中文](../../examples/modules/dice-chat/README.zh-CN.md) · [English](../../examples/modules/dice-chat/README.md)

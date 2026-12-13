@@ -5,7 +5,7 @@
 - [Haunted Table 官方主页](https://www.hauntedtable.games/) 与[官方规则书页面](https://shop.hauntedtable.games/products/digital-triangle-agency-core-rulebook-preorder)：机构员工、异常收容、职场恐怖与日常责任的语境。
 - [版式设计师 Michael Shillingburg 的项目说明](https://www.shilly.co/triangleagency/index.html)：原书采用 ITC Avant Garde 与 Articulat CF，分别呼应复古企业识别与现代几何无衬线；AgencyOS 则借用办公操作系统语言。
 - 官方授权素材包（Agency Document Template、图标与 “Agency Compatible” 兼容标识）及 [Ben Mansky 的原书版面](https://www.benmansky.com/triangle-agency)：红色书脊与页码、红标题配粗线、描边提示框、斜切标签、三角项目符号与斑马表格。
-- 用户提供的 `参考图/`：白色档案纸，红、蓝、黄 ARC 分类，大字标题、三角符号、细线表单和可填写的结构。
+- 用户提供的未随仓库分发的参考图：白色档案纸，红、蓝、黄 ARC 分类，大字标题、三角符号、细线表单和可填写的结构。
 
 ## 本项目转译
 

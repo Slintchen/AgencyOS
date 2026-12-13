@@ -18,14 +18,24 @@ sources/coc7-core-v1.2.1/*.png
 [Aa][Gg][Ee][Nn][Tt].[Mm][Dd]
 [Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
 [Cc][Ll][Aa][Uu][Dd][Ee].[Mm][Dd]
+[Cc][Oo][Dd][Ee][Xx].[Mm][Dd]
+/.github/copilot-instructions.md
 [Gg][Ee][Mm][Ii][Nn][Ii].[Mm][Dd]
 [Mm][Ee][Mm][Oo][Rr][Yy].[Mm][Dd]
 [Tt][Oo][Dd][Oo].[Mm][Dd]
 [Tt][Oo][Dd][Oo][_-]*.[Mm][Dd]
 [Tt][Oo][Dd][Oo][Ll][Ii][Ss][Tt]*.[Mm][Dd]
+[Tt][Oo][Dd][Oo] [Ll][Ii][Ss][Tt]*.[Mm][Dd]
+[Tt][Oo][Dd][Oo].[Ll][Ii][Ss][Tt]*.[Mm][Dd]
+[Tt][Oo]-[Dd][Oo].[Mm][Dd]
+[Tt][Oo]-[Dd][Oo][ _-][Ll][Ii][Ss][Tt]*.[Mm][Dd]
 [Ss][Cc][Rr][Aa][Tt][Cc][Hh]*.[Mm][Dd]
 [Hh][Aa][Nn][Dd][Oo][Vv][Ee][Rr]*.[Mm][Dd]
-*.local.[Mm][Dd]
+[Ll][Oo][Cc][Aa][Ll].[Mm][Dd]
+[Ll][Oo][Cc][Aa][Ll][ _-][Ii][Nn][Ff][Oo].[Mm][Dd]
+[Ll][Oo][Cc][Aa][Ll][ _-][Nn][Oo][Tt][Ee][Ss].[Mm][Dd]
+*.[Ll][Oo][Cc][Aa][Ll].[Mm][Dd]
+*.[Pp][Rr][Ii][Vv][Aa][Tt][Ee].[Mm][Dd]
 .codex/
 .claude/
 .agents/

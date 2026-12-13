@@ -6,7 +6,7 @@
 
 A theme changes how the platform's **home page**, its **module hall**, or both look. Anyone can make one: a theme is a folder of data (a `theme.json` manifest and the files it uses), never code, so installing it runs nothing on the server. The platform draws a few layouts for each surface; a theme picks one, fills in its words, colours, type and images, and may add a stylesheet for the official Web client.
 
-Module cards are not part of a theme. In every layout each card keeps the look its own rules module declares (see [Module SDK · Module hall card artwork](module-sdk.md#3-module-hall-card-artwork-card)), so a Triangle Agency card stays enamel and a CoC7 card stays parchment, whatever theme is shown around them.
+A hall theme can also dress the platform workspace, including the profile and host-grant pages. Module cards and resume-table cards keep their owning module’s [appearance declaration](module-sdk.md#3-module-hall-card-artwork-card). Theme format `1` is independent of the module SDK version. Themes do not add business actions or grant permissions.
 
 [`examples/themes/coc7-clue-board`](../examples/themes/coc7-clue-board/README.md) is a complete example: a CoC7-style home page and a clue-board hall where module cards are pinned at different angles and joined by red string.
 
@@ -24,7 +24,7 @@ AGENCY_DEFAULT_THEME=coc7-clue-board
 
 The server reads themes when it starts. One that cannot be read (no `theme.json`, invalid JSON, a manifest that fails the schema, a file it names that the folder lacks, a file over the size limit, an id already taken) is refused with the reason in the server log; the others load as usual. Restart the server after changing a theme.
 
-A theme's manifest runs no code, but its stylesheet is applied in the browsers of everyone who picks the theme. A stylesheet can make pages look like anything and can load pictures from other sites, so install only themes you trust.
+A theme runs no server code, but its stylesheet can change pages and load external resources. Install only themes you trust. Supported files in the theme directory are publicly readable, even if the manifest does not reference them; do not store secrets, private handouts or GM notes there.
 
 ## How players pick a theme
 
@@ -43,11 +43,11 @@ Every file sits directly in the folder (no sub-folders). Names start with a lett
 
 ## theme.json
 
-Add `"$schema"` with the path or URL of [`contracts/theme-v1.schema.json`](../contracts/theme-v1.schema.json) and most editors check the manifest as you type; the server ignores the field.
+Set `"$schema"` to a relative path from `theme.json` or a URL for [`contracts/theme-v1.schema.json`](../contracts/theme-v1.schema.json). Editors can then validate the manifest; the server ignores this field. The example assumes `examples/themes/my-theme/theme.json`.
 
 ```json
 {
-  "$schema": "../../contracts/theme-v1.schema.json",
+  "$schema": "../../../contracts/theme-v1.schema.json",
   "format": 1,
   "id": "my-theme",
   "name": "我的主题",

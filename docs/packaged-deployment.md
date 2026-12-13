@@ -2,7 +2,7 @@
 
 **English** | [简体中文](packaged-deployment.zh-CN.md)
 
-Use this procedure for the existing systemd installation with `triangle-agency-api.service` and `triangle-agency-web.service`. For a new installation, see the [deployment guide](../README.md#deployment). The release package contains the platform source, built API and Web, and pinned server-side rule files. Keep it in private transfer storage and serve only `apps/web/dist`.
+Use this procedure for the existing systemd installation with `triangle-agency-api.service` and `triangle-agency-web.service`. For a new installation, see the [deployment guide](deployment.md). For an upgrade across Module SDK `0.3.0`, first review [sheet migration and rollback](sheet-migration.md). The release package contains the platform source, built API and Web, and pinned server-side rule files. Keep it in private transfer storage and serve only `apps/web/dist`.
 
 Run the platform contract checks before packaging a reviewed commit. Use Node 22+, Git and tar on the build machine.
 

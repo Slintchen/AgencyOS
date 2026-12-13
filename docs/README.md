@@ -4,7 +4,7 @@
 
 **Platform release**: `v1.0.0-rc.4` · **Public API contract**: `1.18.0` · **Module SDK**: `0.3.0` · **Theme format**: `1`
 
-This index organizes all public documentation in the repository for deployers, module/theme authors and client developers. Local-only AI assistant instructions (`AGENTS.md`, `CLAUDE.md`), local planning folders (`plans/`), and personal todo lists (`TODO.md`, `*.local.md`) are excluded by `.gitignore` and never committed.
+This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 
 ---
 
@@ -12,8 +12,9 @@ This index organizes all public documentation in the repository for deployers, m
 
 | Document | Summary | 简体中文 |
 | --- | --- | --- |
-| [Project README](../README.md) | Overview, features, quick start, simple & full Linux deployment | [项目说明](../README.zh-CN.md) |
+| [Project README](../README.md) | Platform overview, features and quick start | [项目说明](../README.zh-CN.md) |
 | [Development & Deployment Guide](development.md) | Local setup, environment variables, MongoDB and dev scripts | [开发与部署指南](development.zh-CN.md) |
+| [Linux Deployment](deployment.md) | New installations: small-group and full systemd/nginx setups | [Linux 部署](deployment.zh-CN.md) |
 | [Packaged Linux Updates](packaged-deployment.md) | Tarball release updates and rollback for existing systemd hosts | [打包更新与回滚](packaged-deployment.zh-CN.md) |
 | [CoC7 Music Service](coc7-music.md) | Optional local NetEase Cloud Music API service setup (Chinese) | — |
 | [Keeper NetEase Cookie Login](music-cookie.md) | Server-side encryption key setup and VIP audio boundaries | [守密人网易云 Cookie 登录](music-cookie.zh-CN.md) |
@@ -41,7 +42,7 @@ This index organizes all public documentation in the repository for deployers, m
 | [Public API Compatibility Policy](api-compatibility.md) | Versioning rules, deprecation windows and compatibility guarantees | [公开 API 版本兼容约定](api-compatibility.zh-CN.md) |
 | [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.18.0` | [API 变更日志](api-changelog.zh-CN.md) |
 | [Public Offline Snapshots](offline-snapshots.md) | Offline snapshot structure, permissions and expiry | [公开离线快照接口](offline-snapshots.zh-CN.md) |
-| [OpenAPI 3.1 Snapshot](../contracts/openapi-v1.json) | Reviewed public contract (served live at `GET /api/v1/openapi.json`) | — |
+| [OpenAPI 3.1 Snapshot](../contracts/openapi-v1.json) | Bundled contract snapshot; target server OpenAPI also includes its installed-module routes | — |
 | [Runnable HTTP Example](../examples/client/README.md) | Dependency-free end-to-end HTTP integration example | [HTTP 示例](../examples/client/README.zh-CN.md) |
 | [Independent PowerShell 7 Client](../examples/powershell/README.md) | Non-JavaScript independent client used by CI contract verification | [独立 PowerShell 客户端](../examples/powershell/README.zh-CN.md) |
 

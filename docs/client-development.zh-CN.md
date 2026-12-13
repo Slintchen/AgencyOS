@@ -2,7 +2,7 @@
 
 [English](client-development.md) | **简体中文** · [开发指南](development.zh-CN.md) · [可运行示例](../examples/client/README.zh-CN.md)
 
-可以开发Web、桌面或命令行客户端，连接既有服务端，无需数据库凭据或整本规则书。本文针对当前 `/api/v1`，不是通用 TRPG SDK；完整版本化字段契约见 `contracts/openapi-v1.json`。
+Web、桌面与命令行客户端接入官方客户端共用的 `/api/v1` 和事件协议，不需要 MongoDB 凭据、规则书原稿或 SDK 包。[内置 OpenAPI 快照](../contracts/openapi-v1.json)覆盖平台和内置模块；选装模块路由请查目标服务器的 `GET /api/v1/openapi.json`。要编写服务端规则或视觉主题，则分别使用[模块 SDK](module-sdk.zh-CN.md)或[主题 SDK](themes.zh-CN.md)。
 
 ## 1. 连接与响应
 
