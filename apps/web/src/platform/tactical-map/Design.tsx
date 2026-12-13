@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, UserRoundPen, Upload, Flashlight } from "lucide-react";
 import { Workshop, usePreview } from "./Workshop";
-import { canvas, decodePng, readPng } from "./artist/files";
+import { uploadTokenPng } from "./artist/files";
 import { type Send, type View } from "./live";
 
 export function Design({
@@ -29,21 +29,7 @@ export function Design({
   }, []);
   async function upload(file: File) {
     try {
-      if (file.size > 2_000_000) throw Error("PNG 不得超过 2 MB");
-      const data = await readPng(file);
-      const header = new DataView(await file.slice(0, 24).arrayBuffer());
-      const size = header.getUint32(16) === 96 ? 32 : 64;
-      const { image, kind } = await decodePng(data, size);
-      const ctx = canvas(size * 3, size * 5);
-      ctx.drawImage(image, 0, 0);
-      if (kind === "walk") {
-        ctx.save();
-        ctx.translate(size * 2, size * 4);
-        ctx.rotate(Math.PI / 2);
-        ctx.drawImage(image, size, 0, size, size, 0, 0, size, size);
-        ctx.restore();
-      }
-      set(ctx.canvas.toDataURL());
+      set(await uploadTokenPng(file));
       error("");
     } catch (e) {
       error((e as Error).message);
@@ -92,7 +78,9 @@ export function Design({
         </button>
       </div>
       <small>
-        PNG 每帧 32 或 64 像素，三列四向。第五行可选，倒地放中间。选择下方「应用到棋子」后再保存。
+        PNG 每帧 32、48 或 64
+        像素，三列四行，依次为正面、向左、向右、背面。可选第五行，中间放倒地帧，左右留空。
+        上传后直接点「保存所选形象」。使用下方生成器时，先点「应用到棋子」。
       </small>
       {err && <p role="alert">{err}</p>}
       <details>

@@ -5,6 +5,8 @@ import {
   available,
   blank,
   checkSize,
+  tokenFrameSize,
+  tokenPlacement,
   fill,
   frames,
   hasInk,
@@ -26,6 +28,33 @@ test("the artist's frame IDs and pivots match both compact sheets", () => {
     assert.ok(available(size).includes("whole"));
   }
 });
+test("token uploads accept three sizes without changing the artist's selected frame size", () => {
+  for (const size of [32, 48, 64] as const) {
+    for (const rows of [4, 5]) {
+      const w = size * 3,
+        h = size * rows;
+      const frame = tokenFrameSize(w, h);
+      assert.equal(frame, size);
+      assert.equal(checkSize(frame, w, h, false), rows === 4 ? "walk" : "sheet");
+    }
+  }
+  assert.throws(() => tokenFrameSize(128, 192), /32、48 或 64/);
+  assert.throws(() => checkSize(48, 144, 239, false), /144×192.*144×240/);
+  assert.throws(() => checkSize(64, 144, 240, true));
+});
+
+test("48px frames align to the 64px foot line without crossing cells, including the down pose", () => {
+  for (const i of frames) {
+    const { x, y, target } = tokenPlacement(48, i);
+    assert.equal(target, 64);
+    assert.equal(x + 24, (i % 3) * 64 + anchor(64).x);
+    assert.equal(y + 48, Math.floor(i / 3) * 64 + anchor(64).y);
+  }
+  assert.deepEqual(tokenPlacement(48, 13), { x: 72, y: 270, target: 64 });
+  assert.deepEqual(tokenPlacement(32, 13), { x: 32, y: 128, target: 32 });
+  assert.deepEqual(tokenPlacement(64, 13), { x: 64, y: 256, target: 64 });
+});
+
 test("fast pen strokes stay connected, erasers clip at the edge and mirror is lossless", () => {
   const tile = blank(32);
   assert.equal(hasInk(tile), false);

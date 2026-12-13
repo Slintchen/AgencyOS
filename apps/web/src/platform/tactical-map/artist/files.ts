@@ -4,6 +4,8 @@ import {
   available,
   blank,
   checkSize,
+  tokenFrameSize,
+  tokenPlacement,
   frames,
   hasInk,
   slots,
@@ -58,7 +60,7 @@ export function sheet(doc: DocumentState, rows = 5, dye = "") {
 }
 export const rampFor = (slot: Slot) =>
   slot === "head" || slot === "body" ? "skin" : slot === "hair" ? "hair" : "cloth";
-export async function decodePng(url: string, size: Size, allowFrame = false) {
+export async function decodePng(url: string, requested: Size | "token", allowFrame = false) {
   const prefix = "data:image/png;base64,";
   if (typeof url !== "string" || !url.startsWith(prefix) || url.length > 3_000_000)
     throw Error("请选择 PNG 图片。");
@@ -69,7 +71,10 @@ export async function decodePng(url: string, size: Size, allowFrame = false) {
   if (header.length < 24 || new DataView(header.buffer).getUint32(0) !== 0x89504e47)
     throw Error("PNG 文件无效。");
   const view = new DataView(header.buffer);
-  const kind = checkSize(size, view.getUint32(16), view.getUint32(20), allowFrame);
+  const width = view.getUint32(16),
+    height = view.getUint32(20);
+  const size = requested === "token" ? tokenFrameSize(width, height) : requested;
+  const kind = checkSize(size, width, height, allowFrame);
   const im = new Image();
   im.src = url;
   try {
@@ -83,7 +88,29 @@ export async function decodePng(url: string, size: Size, allowFrame = false) {
     ctx.getImageData((i % 3) * size, Math.floor(i / 3) * size, size, size).data;
   if (kind === "sheet" && (hasInk(read(12)) || hasInk(read(14))))
     throw Error("第五行只放中间的倒地帧，请清空左右两格再导入。");
-  return { kind, read, image: ctx.canvas };
+  return { kind, read, image: ctx.canvas, size };
+}
+
+export async function uploadTokenPng(file: File) {
+  if (file.size > 2_000_000) throw Error("PNG 不得超过 2 MB");
+  const { image, size, kind, read } = await decodePng(await readPng(file), "token");
+  const down = tokenPlacement(size, 13);
+  const out = canvas(down.target * 3, down.target * 5);
+  if (size === 48) {
+    for (const i of frames) {
+      if (kind === "walk" && i === 13) continue;
+      const { x, y } = tokenPlacement(size, i);
+      out.drawImage(image, (i % 3) * size, Math.floor(i / 3) * size, size, size, x, y, size, size);
+    }
+  } else {
+    out.drawImage(image, 0, 0);
+  }
+  if (kind === "walk" || !hasInk(read(13))) {
+    out.translate(down.x + size, down.y);
+    out.rotate(Math.PI / 2);
+    out.drawImage(image, size, 0, size, size, 0, 0, size, size);
+  }
+  return out.canvas.toDataURL();
 }
 export function readPng(file: File) {
   return new Promise<string>((resolve, reject) => {

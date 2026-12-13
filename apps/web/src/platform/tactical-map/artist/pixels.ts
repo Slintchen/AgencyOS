@@ -88,11 +88,31 @@ export function available(size: Size) {
     size === 64 ? k !== "face" : !["leg", "feet", "head", "body"].includes(k),
   );
 }
-export function checkSize(size: Size, w: number, h: number, allowFrame: boolean) {
+// A whole token can use 48px frames even though the editable layer sets are 32px and 64px.
+export type TokenFrame = Size | 48;
+export function tokenFrameSize(width: number, height: number): TokenFrame {
+  const size = width / 3;
+  if (size === 32 || size === 48 || size === 64) return size;
+  throw Error(
+    `图片是 ${width}×${height}，请使用三列、四行或五行的 PNG，每帧为 32、48 或 64 像素的正方形。`,
+  );
+}
+
+// Keep the server and older clients on their existing 3 × 5 layouts. Copy each 48px
+// frame at native scale, centered horizontally with its bottom edge on the foot line.
+export function tokenPlacement(size: TokenFrame, index: number) {
+  const target = size === 48 ? 64 : size;
+  return {
+    x: (index % 3) * target + (target - size) / 2,
+    y: Math.floor(index / 3) * target + (size === 48 ? anchor(target).y - size : 0),
+    target,
+  };
+}
+export function checkSize(size: TokenFrame, w: number, h: number, allowFrame: boolean) {
   if (allowFrame && w === size && h === size) return "single";
   if (w === size * 3 && (h === size * 4 || h === size * 5))
     return h === size * 5 ? "sheet" : "walk";
   throw Error(
-    `图片是 ${w}×${h}，请使用 ${allowFrame ? `${size}×${size} 单帧或 ` : ""}${size * 3}×${size * 5} 图集（也可只画前四行）。`,
+    `图片是 ${w}×${h}，请使用 ${allowFrame ? `${size}×${size} 单帧或 ` : ""}${size * 3}×${size * 4} 四行图集或 ${size * 3}×${size * 5} 五行图集。`,
   );
 }
