@@ -58,6 +58,83 @@
 .tm .tm-selection label input:not([type="checkbox"]) {
   flex: 1;
 }
+/* Rally point groups: one row per group, coloured like its markers on the map. */
+.tm .tm-spawn-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 248px;
+  overflow: auto;
+}
+.tm .tm-spawn-groups li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tm .tm-spawn-groups li > input {
+  flex: 1;
+  padding: 6px 8px;
+}
+.tm .tm-spawn-pick {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+}
+.tm .tm-spawn-pick i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--spawn);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 28%);
+}
+.tm .tm-spawn-pick[aria-pressed="true"] i {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 3.5px var(--spawn);
+}
+.tm .tm-spawn-pick span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.tm .tm-spawn-pick small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tm .tm-spawn-tool {
+  flex: none;
+  padding: 6px;
+  color: var(--muted);
+}
+.tm .tm-spawn-tool svg,
+.tm .tm-spawn-add svg {
+  width: 14px;
+  height: 14px;
+}
+.tm .tm-spawn-add {
+  display: flex;
+  gap: 6px;
+}
+.tm .tm-spawn-add input {
+  flex: 1;
+  padding: 7px 9px;
+}
+.tm .tm-spawn-add button {
+  flex: none;
+  gap: 4px;
+  padding: 7px 10px;
+  background: var(--tm-raised, #232c36);
+  border-color: var(--tm-raised-line, #343d4a);
+}
 .tm .tm-editor-dialog {
   width: min(440px, 96vw);
   padding: 22px;

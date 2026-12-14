@@ -17,6 +17,7 @@ import { imageRect } from "./background";
 import { layout } from "./library";
 import { neighborsMask, terrainImage, terrainSlot } from "./terrain";
 import { spriteBox, type Step } from "./motion";
+import { spawnPalette } from "./spawnGroups";
 import { innWall, innWallImage, stoneBrush } from "./walls";
 
 export type Camera = { x: number; y: number; cell: number };
@@ -34,6 +35,8 @@ export type Overlay = {
   free: boolean;
   continuous: boolean;
   hidden?: LayerFlags;
+  /** Only while rally points are being edited: the current group and every group's colour. */
+  spawnView?: { focus: string; colors: ReadonlyMap<string, string> };
   grid: boolean;
   blocked: boolean;
   selection?: import("./editor").Box;
@@ -262,6 +265,27 @@ export function draw(
       }
     }
   }
+  const spawnColor = overlay.spawnView?.colors;
+  /** The group name in the corner of a rally point, shortened to fit the cell or left out. */
+  function spawnTag(text: string, x: number, y: number, max: number, color: string) {
+    ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = "left";
+    const fits = (t: string) => ctx.measureText(t).width + 6 <= max;
+    const chars = Array.from(text);
+    let shown = text;
+    if (!fits(shown)) {
+      while (chars.length > 1 && !fits(chars.join("") + "…")) chars.pop();
+      shown = chars.join("") + "…";
+      if (!fits(shown)) shown = chars[0];
+      if (!fits(shown)) return;
+    }
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, ctx.measureText(shown).width + 6, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = "#0d1319";
+    ctx.fillText(shown, x + 3, y + 11);
+  }
   {
     for (const i of map.secrets ?? []) {
       ctx.fillStyle = "#d479ff60";
@@ -295,9 +319,32 @@ export function draw(
     }
     ctx.restore();
     for (const p of map.spawns ?? []) {
-      ctx.strokeStyle = "#87c7ff";
+      if (!spawnColor) {
+        ctx.strokeStyle = "#87c7ff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x * s + 2, p.y * s + 2, s - 4, s - 4);
+        continue;
+      }
+      // The current group is solid and filled; other groups are dashed and dimmed.
+      const color = spawnColor.get(p.group) ?? spawnPalette[0],
+        focus = p.group === overlay.spawnView?.focus,
+        x = p.x * s,
+        y = p.y * s;
+      ctx.save();
+      ctx.globalAlpha = focus ? 1 : 0.62;
+      if (focus) {
+        ctx.fillStyle = color + "3d";
+        ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
+      } else ctx.setLineDash([5, 3]);
+      ctx.strokeStyle = "#0a0f15b8";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
+      ctx.strokeStyle = color;
       ctx.lineWidth = 2;
-      ctx.strokeRect(p.x * s + 2, p.y * s + 2, s - 4, s - 4);
+      ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
+      ctx.setLineDash([]);
+      spawnTag(p.group, x + 3, y + 3, s - 6, color);
+      ctx.restore();
     }
   }
   const mint = "#7cffe0";
@@ -552,11 +599,15 @@ export function draw(
     }
     for (const show of labels) show();
   }
-  if (
-    overlay.label &&
-    overlay.cursor &&
-    !hitPawn(map, overlay.cursor, overlay.continuous, overlay.selected)
-  )
-    label(overlay.label, overlay.cursor, overlay.path ? mint : "#ffada4");
+  const spawnHover =
+    spawnColor && cursor && map.spawns?.find((p) => p.x === cursor.x && p.y === cursor.y);
+  if (overlay.label && cursor && !hitPawn(map, cursor, overlay.continuous, overlay.selected))
+    label(overlay.label, cursor, overlay.path ? mint : "#ffada4");
+  else if (spawnHover)
+    label(
+      `集结点 · ${spawnHover.group}`,
+      spawnHover,
+      spawnColor.get(spawnHover.group) ?? spawnPalette[0],
+    );
   ctx.restore();
 }

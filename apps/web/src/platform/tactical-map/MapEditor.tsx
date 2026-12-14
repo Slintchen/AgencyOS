@@ -55,6 +55,8 @@ import {
   type Stamp,
 } from "./model";
 import { useRegion } from "./Region";
+import { SpawnPanel } from "./SpawnPanel";
+import { placeSpawn, spawnColorBook, spawnGroups } from "./spawnGroups";
 import { travel, brokenLanding } from "./editor";
 import { orientation, rawTile } from "./transform";
 import { Files, Assets, Resize, PortalForm, Gallery } from "./MapDialogs";
@@ -87,7 +89,8 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
     "" | "opaque" | "secrets" | "lights" | "spawns" | "weather"
   >("");
   const [lampRange, setLampRange] = useState(6),
-    [spawnGroup, setSpawnGroup] = useState("入口");
+    [spawnGroup, setSpawnGroup] = useState("入口"),
+    [spawnColorsFor] = useState(spawnColorBook);
   const [source, portal] = useState<Point>();
   const [notice, notify] = useState("");
   const [epoch, refresh] = useState(0);
@@ -119,6 +122,17 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const editing = mode === "edit";
   const draft = history.scene;
+  const spawnColors = useMemo(
+    () => spawnColorsFor(spawnGroups(draft.spawns, spawnGroup).map((g) => g.name)),
+    [spawnColorsFor, draft.spawns, spawnGroup],
+  );
+  const spawnView = useMemo(
+    () =>
+      editing && channel === "spawns"
+        ? { focus: spawnGroup || "入口", colors: spawnColors }
+        : undefined,
+    [editing, channel, spawnGroup, spawnColors],
+  );
   const map = useMemo(() => {
     if (editing && channel === "opaque")
       return { ...draft, blocked: draft.opaque ?? wallMask(draft) };
@@ -414,6 +428,14 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
                   onClick={() => {
                     switchLayer("blocked");
                     channelSet(v);
+                    // Start on a group this scene already has, not an empty one.
+                    const first = draft.spawns?.[0]?.group;
+                    if (
+                      v === "spawns" &&
+                      first &&
+                      !draft.spawns?.some((p) => p.group === spawnGroup)
+                    )
+                      setSpawnGroup(first);
                   }}
                 >
                   {n}
@@ -506,19 +528,14 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
                 </label>
               </>
             ) : channel === "spawns" ? (
-              <>
-                <h3>集结点 · {draft.spawns?.length ?? 0} / 128</h3>
-                <label>
-                  分组
-                  <input
-                    value={spawnGroup}
-                    maxLength={30}
-                    placeholder="入口"
-                    onChange={(e) => setSpawnGroup(e.target.value)}
-                  />
-                </label>
-                <p>新放下的集结点归入这个分组。同组集结点供全员随机、不重复落位。</p>
-              </>
+              <SpawnPanel
+                spawns={draft.spawns}
+                colors={spawnColors}
+                current={spawnGroup}
+                setCurrent={setSpawnGroup}
+                change={(spawns) => edit({ ...draft, spawns })}
+                notify={notify}
+              />
             ) : channel === "secrets" ? (
               <>
                 <h3>隐藏物件 · {draft.secrets?.length ?? 0}</h3>
@@ -571,7 +588,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
                 </label>
               </>
             )}
-            {channel !== "weather" && <small>左键放置 · 右键移除</small>}
+            {channel !== "weather" && channel !== "spawns" && <small>左键放置 · 右键移除</small>}
           </div>
         ) : editing && tool === "select" ? (
           region.panel
@@ -654,11 +671,9 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
                   edit({ ...draft, lights });
                 }
                 if (channel === "spawns") {
-                  const spawns = (draft.spawns ?? []).filter((l) => !same(l, p));
-                  if (!remove) {
-                    if (spawns.length >= 128) return notify("集结点已达上限");
-                    spawns.push({ ...p, group: spawnGroup.trim() || "入口" });
-                  }
+                  const spawns = placeSpawn(draft.spawns, p, spawnGroup || "入口", remove);
+                  if (!spawns) return;
+                  if (spawns.length > 128) return notify("集结点已达上限");
                   edit({ ...draft, spawns });
                 }
                 if (channel === "secrets") {
@@ -671,6 +686,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
             : undefined
         }
         hidden={editing ? hidden : undefined}
+        spawnView={spawnView}
         readOnly={
           editing && layer !== "blocked" && layer !== "pawns" && !!(hidden[layer] || locked[layer])
         }

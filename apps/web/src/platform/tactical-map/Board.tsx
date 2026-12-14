@@ -75,6 +75,8 @@ type Props = {
   annotate?: (p: Point) => void;
   portal?: (p: Point) => void;
   hidden?: LayerFlags;
+  /** Only while rally points are being edited: the current group and the group colours. */
+  spawnView?: { focus: string; colors: ReadonlyMap<string, string> };
   readOnly: boolean;
   map: Scene;
   mode: Mode;
@@ -99,6 +101,7 @@ export default function Board({
   canvasLabel = "战棋地图画布",
   pixelTheme,
   hidden,
+  spawnView,
   region,
   inspect,
   annotate,
@@ -292,6 +295,7 @@ export default function Board({
         free,
         continuous,
         hidden,
+        spawnView,
         brushLayer: painting && layer !== "blocked" ? layer : undefined,
         step: step && motion ? { ...step, id: motion.pawn.id } : undefined,
         grid: grid && !continuous,
@@ -345,6 +349,7 @@ export default function Board({
     path,
     label,
     hidden,
+    spawnView,
     layer,
     painting,
     backdrop,
