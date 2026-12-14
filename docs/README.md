@@ -66,6 +66,7 @@ This index covers repository documentation for deployers, module and theme autho
 ## 5. Releases, Verification & Historical Records
 
 - **Release notes**:
+  - [2026-12-14 · Token Catalog & Walking Tokens](releases/2026-12-14-token-catalog.md) ([中文](releases/2026-12-14-token-catalog.zh-CN.md))
   - [2026-12-14 · `v1.0.1-rc.1` (Tactical Maps)](releases/2026-12-14-tactical-maps.md) ([中文](releases/2026-12-14-tactical-maps.zh-CN.md))
   - [2026-12-05 · `v1.0.0-rc.4` (Generic Troupe Hub)](releases/2026-12-05-generic-troupe-hub.md) ([中文](releases/2026-12-05-generic-troupe-hub.zh-CN.md))
   - [2026-11-26 · `v1.0.0-rc.3` (CoC Parchment)](releases/2026-11-26-coc-parchment.md) ([中文](releases/2026-11-26-coc-parchment.zh-CN.md))

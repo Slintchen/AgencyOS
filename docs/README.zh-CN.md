@@ -66,6 +66,7 @@
 ## 5. 发布记录、历史验收与设计备忘
 
 - **发布记录**：
+  - [2026-12-14 · 棋子目录与行走动画](releases/2026-12-14-token-catalog.zh-CN.md)（[EN](releases/2026-12-14-token-catalog.md)）
   - [2026-12-14 · `v1.0.1-rc.1`（沙盘与调查沙盘）](releases/2026-12-14-tactical-maps.zh-CN.md)（[EN](releases/2026-12-14-tactical-maps.md)）
   - [2026-12-05 · `v1.0.0-rc.4`（通用团工作台）](releases/2026-12-05-generic-troupe-hub.zh-CN.md)（[EN](releases/2026-12-05-generic-troupe-hub.md)）
   - [2026-11-26 · `v1.0.0-rc.3`（CoC 羊皮纸主题）](releases/2026-11-26-coc-parchment.zh-CN.md)（[EN](releases/2026-11-26-coc-parchment.md)）
