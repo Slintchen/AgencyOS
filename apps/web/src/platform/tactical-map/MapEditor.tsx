@@ -508,12 +508,16 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
             ) : channel === "spawns" ? (
               <>
                 <h3>集结点 · {draft.spawns?.length ?? 0} / 128</h3>
-                <input
-                  value={spawnGroup}
-                  maxLength={30}
-                  onChange={(e) => setSpawnGroup(e.target.value)}
-                />
-                <p>同名集结点用于全员随机、不重复落位。</p>
+                <label>
+                  分组
+                  <input
+                    value={spawnGroup}
+                    maxLength={30}
+                    placeholder="入口"
+                    onChange={(e) => setSpawnGroup(e.target.value)}
+                  />
+                </label>
+                <p>新放下的集结点归入这个分组。同组集结点供全员随机、不重复落位。</p>
               </>
             ) : channel === "secrets" ? (
               <>

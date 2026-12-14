@@ -49,8 +49,14 @@
   font-size: 13px;
 }
 .tm .tm-selection input {
-  width: 16px;
   accent-color: var(--mint);
+}
+/* Only checkboxes are this narrow. Text fields in the panel keep the full width. */
+.tm .tm-selection input[type="checkbox"] {
+  width: 16px;
+}
+.tm .tm-selection label input:not([type="checkbox"]) {
+  flex: 1;
 }
 .tm .tm-editor-dialog {
   width: min(440px, 96vw);
