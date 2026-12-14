@@ -1,8 +1,8 @@
-# AgencyOS map update: token catalog and walking tokens
+# AgencyOS v1.0.1-rc.2
 
 **English** | [简体中文](2026-12-14-token-catalog.zh-CN.md)
 
-This update follows `v1.0.1-rc.1`. Tokens can now be saved per account and walk across the grid at the table, and hosts get a quicker way to work on the map.
+This release candidate brings a per-account token catalog and walking tokens to tactical maps, redesigns the character generator, and gives hosts a right-click menu and spawn point groups.
 
 ## Tokens and tools
 
@@ -24,4 +24,4 @@ This update follows `v1.0.1-rc.1`. Tokens can now be saved per account and walk 
 ## API and upgrading
 
 - **Public API contract `1.22.0`** adds `tokens.library-v1` (the `/tokens` catalog) and an optional `from` field on tactical tokens so clients can play walks. Both are additive, and older clients need no changes. [API changelog](../api-changelog.md) · [Tactical map integration](../tactical-map.md)
-- No data migration is needed. Existing tables and maps work as before.
+- Upgrading from `v1.0.1-rc.1` needs no data migration. Existing tables and maps work as before.
