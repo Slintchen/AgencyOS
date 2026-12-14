@@ -298,3 +298,35 @@
     gap: 3px;
   }
 }
+/* The cell menu: square, with the panels' hard edge and shadow. */
+.tm.tw-pixel .tm-menu {
+  padding: 3px;
+  border: var(--edge);
+  border-radius: 0;
+  box-shadow: var(--px-shadow);
+}
+.tm.tw-pixel .tm-menu-title {
+  border-bottom: 2px solid var(--p-line);
+}
+.tm.tw-pixel .tm-menu [role="separator"] {
+  height: 2px;
+  background: var(--p-line);
+}
+.tm.tw-pixel .tm-menu button {
+  border: 2px solid transparent;
+  border-radius: 0;
+}
+.tm.tw-pixel .tm-menu button:enabled:is(:hover, :focus, [aria-expanded="true"]) {
+  border-color: var(--p-accent-line);
+  background: var(--tint);
+  color: var(--p-accent-dark);
+}
+.tm.tw-pixel .tm-menu button:enabled:active {
+  translate: none;
+}
+.tm.tw-pixel .tm-menu button:disabled {
+  background: none;
+}
+.tm.tw-pixel .tm-menu-swatch {
+  border-radius: 0;
+}

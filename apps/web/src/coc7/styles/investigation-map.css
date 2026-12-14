@@ -214,3 +214,29 @@
     border-top: 3px double var(--rule-strong);
   }
 }
+/* The cell menu, on the same paper as the panels. */
+.tm.tw-investigation .tm-menu {
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper-light);
+  color: var(--ink);
+  box-shadow:
+    var(--inlay),
+    0 10px 28px #100c098c;
+  font-family: var(--serif);
+}
+.tm.tw-investigation .tm-menu-title,
+.tm.tw-investigation .tm-menu [role="separator"] {
+  border-color: var(--rule);
+}
+.tm.tw-investigation .tm-menu button {
+  border: 1px solid transparent;
+  border-radius: 1px;
+  background: none;
+  color: var(--ink);
+}
+.tm.tw-investigation .tm-menu button:enabled:is(:hover, :focus, [aria-expanded="true"]) {
+  border-color: var(--blood);
+  background: var(--paper-dark);
+  color: var(--blood-ink);
+}

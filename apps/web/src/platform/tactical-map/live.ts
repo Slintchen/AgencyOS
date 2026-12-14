@@ -16,7 +16,8 @@ export type Options = {
   downMove: boolean;
   remember: boolean;
 };
-export type LiveScene = Scene & { id: string };
+// Hosts also get the players each hidden cell is shown to.
+export type LiveScene = Scene & { id: string; privateItems?: { i: number; users: string[] }[] };
 export type View = {
   version: number;
   settings: Options;

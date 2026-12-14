@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import {
   Brush,
   BoxSelect,
@@ -70,7 +78,8 @@ type Props = {
   pixelTheme?: "light" | "dark";
   region?: Region;
   utility?: (p: Point, remove: boolean) => void;
-  inspect?: (p: Point) => void;
+  /** Opens the cell menu for a right-click on `p`; `at` is the pointer, in page coordinates. */
+  inspect?: (p: Point, at: { x: number; y: number }) => void;
   annotate?: (p: Point) => void;
   portal?: (p: Point) => void;
   hidden?: LayerFlags;
@@ -122,6 +131,8 @@ export default function Board({
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<Drag | null>(null);
+  // Where the right button went down, so a right-button drag that pans does not open the menu.
+  const press = useRef<{ x: number; y: number } | null>(null);
   const walks = useRef(new Map<string, Walk>());
   const shown = useRef(map);
   const images = useRef(new Map<string, HTMLImageElement>());
@@ -412,7 +423,7 @@ export default function Board({
       window.removeEventListener("blur", blur);
     };
   }, [select]);
-  function position(e: PointerEvent<HTMLCanvasElement>) {
+  function position(e: MouseEvent<HTMLCanvasElement>) {
     const box = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - box.left - camera.x) / cell,
       y = (e.clientY - box.top - camera.y) / cell;
@@ -429,6 +440,7 @@ export default function Board({
   const cellOf = (p: Point) =>
     continuous ? { x: Math.floor(p.x + 0.5), y: Math.floor(p.y + 0.5) } : p;
   function down(e: PointerEvent<HTMLCanvasElement>) {
+    press.current = e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
     if (drag.current) return;
     const id = e.pointerId;
     e.currentTarget.focus();
@@ -440,10 +452,8 @@ export default function Board({
       return;
     }
     if (!p) return;
-    if (e.button === 2 && inspect) {
-      inspect(cellOf(p));
-      return;
-    }
+    // The contextmenu event that follows opens the cell menu, in place of the browser's.
+    if (e.button === 2 && inspect) return;
     if (annotate && e.button === 0) {
       annotate(cellOf(p));
       return;
@@ -689,7 +699,15 @@ export default function Board({
         }}
         width={Math.round(bounds.width * ratio)}
         height={Math.round(bounds.height * ratio)}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const from = press.current;
+          press.current = null;
+          if (!inspect || drag.current) return;
+          if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return;
+          const p = position(e);
+          if (p) inspect(cellOf(p), { x: e.clientX, y: e.clientY });
+        }}
         onPointerDown={down}
         onPointerMove={track}
         onPointerUp={up}

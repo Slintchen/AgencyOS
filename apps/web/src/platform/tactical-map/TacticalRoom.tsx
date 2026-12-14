@@ -22,7 +22,7 @@ import Board, { type Tool } from "./Board";
 import { sample } from "./sheets";
 import { saveTableCustomSheet } from "../troupe/api";
 import { type Project } from "./scenes";
-import { type Point, type Scene, at, pawnPosition, single } from "./model";
+import { type Point, type Scene, pawnPosition, single } from "./model";
 import { demo } from "./demo";
 import { publication } from "./publication";
 import { parseMap } from "./projectFile";
@@ -33,6 +33,8 @@ import { Settings } from "./Settings";
 import { Dialog } from "./MapDialogs";
 import { SpawnChoice } from "./SpawnPanel";
 import { sceneSpawnColors } from "./spawnGroups";
+import { ContextMenu } from "./ContextMenu";
+import { cellMenu, cellProps, cellState, type CellField } from "./menu";
 import "./preview.css";
 import "./editor.css";
 import "./live.css";
@@ -97,7 +99,9 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
     [full, expand] = useState(false);
   const [dest, deploy] = useState(""),
     [tool, setTool] = useState<Tool>("move"),
-    [point, inspect] = useState<Point>(),
+    // The cell settings dialog, and the field to start in.
+    [cellAt, inspect] = useState<{ p: Point; field?: CellField }>(),
+    [menu, openMenu] = useState<{ p: Point; at: Point }>(),
     [markers, annotate] = useState(false),
     [start, from] = useState<Point>(),
     [kind, markKind] = useState("pin"),
@@ -163,6 +167,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
   useEffect(() => {
     if (scene?.id) go(scene.id);
     inspect(undefined);
+    openMenu(undefined);
     from(undefined);
   }, [scene?.id]);
   function windowed() {
@@ -248,7 +253,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
       });
       return;
     }
-    inspect(p);
+    inspect({ p });
   }
   if (mode === "closed") return null;
   const s = view?.settings;
@@ -360,7 +365,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
                     setTool={setTool}
                     commit={move}
                     pick={() => {}}
-                    inspect={host && !ended ? inspect : undefined}
+                    inspect={host && !ended ? (p, at) => openMenu({ p, at }) : undefined}
                     annotate={!ended && (dest || markers) ? pick : undefined}
                     spawnView={spawnView}
                   />
@@ -605,12 +610,12 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
                   {host && !ended && (
                     <section>
                       <h3>场景工具</h3>
-                      <p>右键地图格可揭示物品、添加光源、设置集结点或修改视线遮挡。</p>
+                      <p>右键地图格打开菜单，可揭示物品、添加光源、设置集结点或修改视线遮挡。</p>
                       <button
                         onClick={() => {
                           deploy("");
                           annotate(false);
-                          inspect({ x: 0, y: 0 });
+                          inspect({ p: { x: 0, y: 0 } });
                         }}
                       >
                         按坐标设置地图格
@@ -792,9 +797,31 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
               close={() => designing("")}
             />
           )}
-          {point && scene && host && (
+          {menu && scene && host && !ended && (
+            <ContextMenu
+              key={`${menu.at.x},${menu.at.y}`}
+              label={`场景格 ${menu.p.x}, ${menu.p.y}`}
+              title={`场景格 (${menu.p.x}, ${menu.p.y})`}
+              at={menu.at}
+              items={cellMenu({
+                scene,
+                point: menu.p,
+                players: table.players,
+                colors: spawnColors,
+                current: rally ?? group,
+                remember: groupName,
+                cell: (kind, patch) =>
+                  void send({ op: "cell", scene: scene.id, ...menu.p, kind, ...patch }),
+                more: (field) => inspect({ p: menu.p, field }),
+              })}
+              close={() => openMenu(undefined)}
+            />
+          )}
+          {cellAt && scene && host && (
             <CellDialog
-              point={point}
+              key={`${cellAt.p.x},${cellAt.p.y},${cellAt.field}`}
+              point={cellAt.p}
+              field={cellAt.field}
               table={table}
               scene={scene}
               colors={spawnColors}
@@ -966,6 +993,7 @@ function PawnTools({
 }
 function CellDialog({
   point,
+  field,
   scene,
   table,
   colors,
@@ -975,6 +1003,8 @@ function CellDialog({
   send,
 }: {
   point: Point;
+  /** The field to start in, when the cell menu sent the host here for a value of their own. */
+  field?: CellField;
   scene: LiveScene;
   table: TacticalTable;
   /** The scene's rally group colours, as on the map. */
@@ -993,11 +1023,14 @@ function CellDialog({
     ),
     [tile, change] = useState(20),
     [failed, fail] = useState(false);
-  const i = at(scene, p);
-  const hidden = scene.secrets?.includes(i);
-  const wall = scene.opaque?.[i];
-  const lamp = scene.lights?.find((l) => l.x === p.x && l.y === p.y);
-  const spawn = scene.spawns?.find((l) => l.x === p.x && l.y === p.y);
+  const radius = useRef<HTMLInputElement>(null),
+    naming = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const input = field === "light" ? radius.current : field === "group" ? naming.current : null;
+    input?.focus();
+    input?.select();
+  }, [field]);
+  const { hidden, wall, lamp, spawn } = cellState(scene, p);
   const rally = group.trim();
   async function cell(kind: string, patch: Record<string, unknown> = {}) {
     if (await send({ op: "cell", scene: scene.id, ...p, kind, ...patch })) close();
@@ -1041,15 +1074,7 @@ function CellDialog({
       </div>
       <div className="tw-pair">
         <select value={tile} onChange={(e) => change(+e.target.value)}>
-          {[
-            [20, "宝箱"],
-            [19, "木桶"],
-            [21, "盆栽"],
-            [24, "台灯"],
-            [38, "木箱"],
-            [50, "风景画"],
-            [0, "移除摆件"],
-          ].map(([v, t]) => (
+          {[...cellProps, [0, "移除摆件"] as const].map(([v, t]) => (
             <option key={v} value={v}>
               {t}
             </option>
@@ -1061,6 +1086,7 @@ function CellDialog({
         <label>
           光源半径
           <input
+            ref={radius}
             type="number"
             min={1}
             max={64}
@@ -1075,6 +1101,7 @@ function CellDialog({
         <label>
           集结点组
           <input
+            ref={naming}
             value={group}
             maxLength={30}
             placeholder="新分组名称"

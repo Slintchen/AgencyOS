@@ -437,3 +437,91 @@
   text-overflow: ellipsis;
   font-size: 11px;
 }
+/* The host's right-click cell menu, and its submenus. */
+.tm .tm-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 184px;
+  max-width: min(300px, calc(100vw - 8px));
+  max-height: calc(100dvh - 8px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 12px 32px #0009;
+  font-size: 13px;
+}
+.tm .tm-menu-title {
+  margin-bottom: 4px;
+  padding: 3px 8px 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tm .tm-menu [role="separator"] {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+.tm .tm-menu button {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 7px;
+  padding: 6px 8px 6px 4px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text);
+  text-align: left;
+}
+.tm .tm-menu button:enabled:is(:hover, :focus, [aria-expanded="true"]) {
+  background: var(--tint);
+  color: var(--text);
+}
+.tm .tm-menu button:focus-visible {
+  outline: none;
+}
+.tm .tm-menu button:disabled {
+  color: var(--muted);
+}
+.tm .tm-menu-mark {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 15px;
+}
+.tm .tm-menu-mark svg,
+.tm .tm-menu .tm-menu-more {
+  width: 14px;
+  height: 14px;
+}
+.tm .tm-menu-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--spawn);
+  box-shadow: inset 0 0 0 1px #0005;
+}
+.tm .tm-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm .tm-menu small {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tm .tm-menu .tm-menu-more {
+  margin-left: auto;
+  color: var(--muted);
+}
+.tm .tm-menu small + .tm-menu-more {
+  margin-left: 0;
+}
