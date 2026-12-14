@@ -35181,6 +35181,18 @@
                       "facing": {
                         "type": "integer"
                       },
+                      "from": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "integer"
+                          },
+                          "y": {
+                            "type": "integer"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
                       "range": {
                         "type": "array",
                         "items": {

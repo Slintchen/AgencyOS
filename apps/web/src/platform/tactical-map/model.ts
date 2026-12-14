@@ -58,6 +58,8 @@ export type Pawn = Point & {
   portrait: number;
   sprite?: string;
   facing?: number;
+  /** At a table: the cell a walk set out from, while that walk is the pawn's last change of place. */
+  from?: Point;
   down?: boolean;
   player: boolean;
   hidden: boolean;
@@ -336,8 +338,21 @@ export function route(
     const from = pawnPosition(pawn, true);
     return same(from, to) ? [from] : [from, to];
   }
+  return gridPath(map, pawn, to, mode);
+}
+
+/**
+ * The way a pawn most likely walked to a cell, for showing a move someone else made.
+ * Unlike route it does not ask who may move the pawn or what the viewer can see.
+ */
+export function walkedPath(map: Scene, id: string, to: Point): Point[] | null {
+  const pawn = map.pawns.find((p) => p.id === id);
+  return pawn && inside(map, to) ? gridPath(map, pawn, to, "host") : null;
+}
+
+function gridPath(map: Scene, pawn: Pawn, to: Point, mode: Mode): Point[] | null {
   const occupied = new Set(
-    map.pawns.filter((p) => p.id !== id && !p.hidden).map((p) => at(map, p)),
+    map.pawns.filter((p) => p.id !== pawn.id && !p.hidden).map((p) => at(map, p)),
   );
   const start = at(map, pawn),
     end = at(map, to);

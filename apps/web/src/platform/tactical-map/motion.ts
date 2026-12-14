@@ -1,6 +1,57 @@
-import { direction, type Point } from "./model";
+import { direction, same, walkedPath, type Pawn, type Point, type Scene } from "./model";
 
 export type Step = Point & { row: number; column: number };
+
+/**
+ * A pawn's walk. `start` is unset while a move made on this board waits for the map to show
+ * it, which in a table room is when the server confirms; `queued` is when it was asked for.
+ */
+export type Walk = { path: Point[]; start?: number; queued: number };
+
+/**
+ * Starts walks for a map that replaced `before`. A pawn that changed cells and `walker` accepts
+ * walks from `now`: along the path of a move made here, if one is waiting for exactly this
+ * move, or else, when the table says the pawn walked from where it was shown (`from`), along
+ * the likeliest path on the map before. Anything else is a jump: a door, a transfer, a placing.
+ */
+export function arrive(
+  walks: Map<string, Walk>,
+  before: Scene,
+  after: Scene,
+  now: number,
+  walker: (pawn: Pawn) => boolean,
+) {
+  for (const pawn of after.pawns) {
+    const was = before.pawns.find((p) => p.id === pawn.id);
+    if (!was || same(was, pawn)) continue;
+    const asked = walks.get(pawn.id);
+    walks.delete(pawn.id);
+    if (!walker(pawn)) continue;
+    const path =
+      asked &&
+      asked.start === undefined &&
+      now - asked.queued < 5000 &&
+      same(asked.path[0], was) &&
+      same(asked.path[asked.path.length - 1], pawn)
+        ? asked.path
+        : pawn.from && same(pawn.from, was)
+          ? walkedPath(before, pawn.id, pawn)
+          : null;
+    if (path && path.length > 1) walks.set(pawn.id, { path, start: now, queued: now });
+  }
+}
+
+/** Where each started walk is at `now`, by pawn id. Finished walks are dropped. */
+export function stepsAt(walks: Map<string, Walk>, now: number) {
+  const steps = new Map<string, Step>();
+  for (const [id, walk] of walks) {
+    if (walk.start === undefined) continue;
+    const step = walkAt(walk.path, now - walk.start);
+    if (step) steps.set(id, step);
+    else walks.delete(id);
+  }
+  return steps;
+}
 
 // One step per grid edge; this is visual interpolation, never game state.
 export function walkAt(path: Point[], elapsed: number): Step | undefined {

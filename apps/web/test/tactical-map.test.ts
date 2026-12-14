@@ -35,7 +35,13 @@ test("terrain joins on all sides, excludes gaps and does not wrap across rows", 
   assert.equal(neighborsMask(grid, 5, 3) & 2, 0);
   assert.equal(neighborsMask(grid, 3, 3) & 8, 0);
 });
-import { spriteBox, walkAt } from "../src/platform/tactical-map/motion.ts";
+import {
+  arrive,
+  spriteBox,
+  stepsAt,
+  walkAt,
+  type Walk,
+} from "../src/platform/tactical-map/motion.ts";
 import { oldInn, pawn } from "../src/platform/tactical-map/inn.ts";
 import {
   at,
@@ -48,6 +54,8 @@ import {
   single,
   startHistory,
   visibleScene,
+  walkedPath,
+  type Point,
 } from "../src/platform/tactical-map/model.ts";
 
 const origin = { x: 0, y: 0 };
@@ -80,6 +88,50 @@ test("a walk follows corners and stays facing the last step", () => {
   assert.deepEqual(walkAt(steps, 270), { x: 0.5, y: 1, row: 2, column: 2 });
   assert.equal(walkAt(steps, 720), undefined);
   assert.equal(movePawn(map, "a", goal, "player", false).pawns[0].facing, 3);
+});
+
+test("a table move walks once the table shows it, and only a walk walks", () => {
+  const before = emptyScene("test", 3, 2);
+  before.pawns = [{ ...pawn("a", "test", 0, 0, 0), sprite: "elf.png" }];
+  before.blocked[1] = 1;
+  const path = route(before, "a", goal, "player", false)!;
+  const walks = new Map<string, Walk>();
+  // A move made here waits for the table, then walks the route that was asked for.
+  walks.set("a", { path, queued: 0 });
+  assert.equal(stepsAt(walks, 50).size, 0);
+  arrive(walks, before, movePawn(before, "a", goal, "player", false), 100, () => true);
+  assert.deepEqual(stepsAt(walks, 190).get("a"), walkAt(path, 90));
+  assert.equal(stepsAt(walks, 820).size, 0);
+  assert.equal(walks.size, 0);
+  // A move made elsewhere walks only when the table says it set out from where it was shown.
+  const there = (from?: Point) => ({
+    ...before,
+    pawns: [{ ...before.pawns[0], ...goal, from }],
+  });
+  arrive(walks, before, there(), 0, () => true);
+  arrive(walks, before, there({ x: 0, y: 1 }), 0, () => true);
+  assert.equal(walks.size, 0);
+  arrive(walks, before, there(origin), 0, () => true);
+  assert.deepEqual(walks.get("a")?.path, path);
+  // A move asked for long ago, or one the table finished elsewhere, does not walk its route.
+  walks.set("a", { path, queued: 0 });
+  arrive(walks, before, movePawn(before, "a", goal, "player", false), 6000, () => true);
+  assert.equal(walks.size, 0);
+  walks.set("a", { path: path.slice(0, 2), queued: 0 });
+  arrive(walks, before, there(origin), 100, () => true);
+  assert.deepEqual(walks.get("a")?.path, path);
+  walks.set("a", { path, queued: 0 });
+  arrive(walks, before, there(origin), 100, () => false);
+  assert.equal(walks.size, 0);
+  // Someone else's pawn may walk where this viewer may not lead it.
+  const fogged = {
+    ...before,
+    fog: [2, 2, 2, 2, 0, 2],
+    pawns: [{ ...before.pawns[0], locked: true }],
+  };
+  assert.equal(route(fogged, "a", goal, "player", false), null);
+  assert.deepEqual(walkedPath(fogged, "a", goal), path);
+  assert.equal(walkedPath(fogged, "a", { x: 3, y: 0 }), null);
 });
 
 test("a drag is one history entry, preserves other layers and clips a stamp at the border", () => {

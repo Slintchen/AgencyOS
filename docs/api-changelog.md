@@ -7,7 +7,8 @@
 - Adds `tokens.library-v1`: each account keeps its own tactical-map token looks. `GET /tokens` lists them, newest first, with `counts` and `limits`. `POST /tokens {kind, name, sprite}` saves one (201): `generated` takes a generator recipe (`lpc1:…` or `mini1:…`), `uploaded` takes a PNG data URL of a 3×5 sheet (`96×160` or `192×320`, at most 300 KB). Each account keeps at most 50 generated and 10 uploaded tokens; the two never share places (`409 TOKEN_LIMIT`).
 - `PATCH /tokens/{tokenId} {name?, sprite?, version?}` renames or swaps the look; the sprite must stay the same kind (`400 TOKEN_KIND`), a stale `version` is `409 TOKEN_VERSION`. `DELETE /tokens/{tokenId}` frees the place. Other accounts' tokens are `404 TOKEN_NOT_FOUND`.
 - Uploaded sheets are read from `imageUrl`, `GET /tokens/{tokenId}/image?v={sha256}`: immutable for a year, `ETag` the hash, `304` on `If-None-Match`; an old `v` is `409 TOKEN_STALE`. A saved token goes into a table through the existing `design` action, as its recipe or its sheet as a data URL.
-- Additive. Clients that do not show the catalog need no change.
+- Tactical views: a pawn may carry `from` `{x, y}`, the cell its last grid move set out from, so clients can draw the walk. Portals, group transfers and deploys clear it. Players get it on other tokens only while that cell is in their sight. Clients that ignore it show every move as a jump, as before.
+- Additive. Clients that do not show the catalog or walks need no change.
 
 ## 1.21.0 — 2026-12-14 — Tactical maps
 

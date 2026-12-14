@@ -214,6 +214,8 @@ export type Token = Point & {
   remaining: number;
   icon?: string;
   manual?: boolean;
+  /** The cell a grid walk set out from, while that walk is the token's last change of place. */
+  from?: Point;
 };
 export type Design = {
   id: string;

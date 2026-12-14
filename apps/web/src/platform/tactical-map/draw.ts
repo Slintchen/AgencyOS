@@ -49,7 +49,8 @@ export type Overlay = {
   ghost: Stamp | null;
   path: Point[] | null;
   label: string;
-  step?: Step & { id: string };
+  /** Pawns partway through a walk, by id. */
+  steps?: ReadonlyMap<string, Step>;
 };
 
 export function draw(
@@ -478,7 +479,7 @@ export function draw(
         : undefined;
     const positions = map.pawns.map((pawn) => ({
       pawn,
-      pos: overlay.step?.id === pawn.id ? overlay.step : pawnPosition(pawn, overlay.free),
+      pos: overlay.steps?.get(pawn.id) ?? pawnPosition(pawn, overlay.free),
     }));
     const labels: Array<() => void> = [];
     for (const { pawn, pos } of positions.sort((a, b) => a.pos.y - b.pos.y)) {
@@ -495,7 +496,7 @@ export function draw(
         // two pixels of the standard LPC canvas; use its native source rectangle.
         const frame = sprite.naturalWidth / 3;
         const { anchor } = layout;
-        const step = overlay.step?.id === pawn.id ? overlay.step : undefined;
+        const step = overlay.steps?.get(pawn.id);
         const row = pawn.down ? layout.down[1] : (step?.row ?? pawn.facing ?? 0);
         const column = pawn.down ? layout.down[0] : (step?.column ?? 1);
         // A whole-map overview needs miniatures, not unrelated classic tokens.

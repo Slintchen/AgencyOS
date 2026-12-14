@@ -148,6 +148,28 @@ test("unified and ordered turns debit movement once, enforce ownership and down 
   assert.equal(project(g, down).scenes[0].pawns[0].vision, 1);
   apply(g, { op: "move", scene: "hall", id: "a", x: 7, y: 2 }, down);
 });
+test("a walk tells viewers where it set out; every other change of place is a jump", () => {
+  const g = game();
+  const seen = (c: Context) => project(g, c).scenes[0].pawns.find((p) => p.id === "a");
+  const from = (c: Context) => seen(c)?.from;
+  apply(g, { op: "move", id: "a", scene: "hall", x: 8, y: 2 }, gm);
+  assert.deepEqual(g.tokens[0].from, { x: 2, y: 2 });
+  assert.deepEqual(from(gm), { x: 2, y: 2 });
+  assert.deepEqual(from(user()), { x: 2, y: 2 });
+  // B sees A arrive but not the cell it left.
+  assert.equal(seen(user("b"))?.x, 8);
+  assert.equal(from(user("b")), undefined);
+  apply(g, { op: "move", id: "a", scene: "hall", x: 9, y: 1 }, gm);
+  assert.deepEqual(from(user("b")), { x: 8, y: 2 });
+  apply(g, { op: "deploy", scene: "hall", id: "a", x: 11, y: 2 }, gm);
+  assert.equal(g.tokens[0].from, undefined);
+  assert.equal(from(gm), undefined);
+  apply(g, { op: "move", id: "a", scene: "hall", x: 11, y: 3 }, gm);
+  assert.deepEqual(from(gm), { x: 11, y: 2 });
+  g.settings.free = true;
+  apply(g, { op: "move", id: "a", scene: "hall", x: 11.5, y: 3.5 }, gm);
+  assert.equal(from(gm), undefined);
+});
 test("lamp approval cannot be carried over to modified equipment, icons do not change down state", () => {
   const g = game();
   g.settings.share = "individual";

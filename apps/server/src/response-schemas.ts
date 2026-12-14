@@ -1895,6 +1895,7 @@ const platformTableSchemas: Record<string, Schema> = {
                   move: num,
                   sprite: str,
                   facing: int,
+                  from: obj({ x: int, y: int }),
                   range: arr(int),
                   icon: str,
                   portal: bool,

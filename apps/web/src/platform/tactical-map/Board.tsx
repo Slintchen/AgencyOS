@@ -31,7 +31,6 @@ import {
   sheetStride,
   surfaces,
   type LayerFlags,
-  type Pawn,
   same,
   type Brush as PaintTool,
   type Layer,
@@ -42,7 +41,7 @@ import {
 } from "./model";
 import { draw, type Art } from "./draw";
 import { actorOf, getSheet } from "./library";
-import { walkAt } from "./motion";
+import { arrive, stepsAt, type Walk } from "./motion";
 import { compose, isCustomSprite } from "./costume";
 import { readBackground } from "./background";
 import portraits from "./pawns.png";
@@ -123,7 +122,8 @@ export default function Board({
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<Drag | null>(null);
-  const walk = useRef<{ pawn: Pawn; path: Point[]; start: number } | null>(null);
+  const walks = useRef(new Map<string, Walk>());
+  const shown = useRef(map);
   const images = useRef(new Map<string, HTMLImageElement>());
   const [art, setArt] = useState<Art>();
   const [bounds, setBounds] = useState({ width: 1, height: 1 });
@@ -277,18 +277,27 @@ export default function Board({
       disposed = true;
     };
   }, [sheetKey, actorKey, sheets, map.pictures]);
+  // A move arrives as a new map, from this board or from anyone else at the table.
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = map;
+    if (before === map) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    arrive(
+      walks.current,
+      before,
+      map,
+      performance.now(),
+      (pawn) => !editing && !free && !still && !!pawn.sprite && !pawn.down,
+    );
+  }, [map, editing, free]);
   useLayoutEffect(() => {
     if (!art) return;
     let raf = 0;
     function render(now: number) {
       if (!art || !canvas.current) return;
-      const motion = walk.current;
-      const step =
-        motion && map.pawns.includes(motion.pawn)
-          ? walkAt(motion.path, now - motion.start)
-          : undefined;
-      if (step) raf = requestAnimationFrame(render);
-      else walk.current = null;
+      const steps = stepsAt(walks.current, now);
+      if (steps.size) raf = requestAnimationFrame(render);
       draw(canvas.current!, visible, art, camera, {
         pixelTheme,
         backdrop: backdrop ?? undefined,
@@ -297,7 +306,7 @@ export default function Board({
         hidden,
         spawnView,
         brushLayer: painting && layer !== "blocked" ? layer : undefined,
-        step: step && motion ? { ...step, id: motion.pawn.id } : undefined,
+        steps,
         grid: grid && !continuous,
         blocked: choosing ? !!region?.showBlocked : pass && !utility,
         selection: choosing ? rect : undefined,
@@ -365,7 +374,7 @@ export default function Board({
   useLayoutEffect(() => {
     abort();
     setCursor(null);
-    walk.current = null;
+    walks.current.clear();
   }, [mode, layer, tool, readOnly, free]);
   useLayoutEffect(() => {
     abort();
@@ -560,16 +569,9 @@ export default function Board({
       if (!p) return;
       const next = movePawn(map, active.pawn, p, mode, free);
       if (next !== map) {
-        const pawn = next.pawns.find((t) => t.id === active.pawn)!;
-        const animate =
-          pawn.sprite &&
-          !pawn.down &&
-          !free &&
-          !editing &&
-          !matchMedia("(prefers-reduced-motion: reduce)").matches;
-        walk.current = animate
-          ? { pawn, path: route(map, active.pawn, p, mode, false)!, start: performance.now() }
-          : null;
+        // In a table room the map changes only when the server confirms the move.
+        const path = free || editing ? null : route(map, active.pawn, p, mode, false);
+        if (path) walks.current.set(active.pawn, { path, queued: performance.now() });
         commit(next);
       }
     }

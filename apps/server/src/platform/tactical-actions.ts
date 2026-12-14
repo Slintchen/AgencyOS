@@ -56,10 +56,12 @@ function open(g: Game, m: Scene, p: Point, skip: Token[] = []) {
         !g.tokens.some((t) => !skip.includes(t) && !t.hidden && t.scene === m.id && same(t, p))))
   );
 }
+// Every change of place is a jump unless the move action records a walk afterwards.
 function assign(t: Token, m: Scene, p: Point) {
   t.scene = m.id;
   t.x = p.x;
   t.y = p.y;
+  delete t.from;
 }
 function load(g: Game, scenes: Scene[]) {
   check(new Set(scenes.map((m) => m.id)).size === scenes.length, "场景标识重复");
@@ -420,7 +422,9 @@ export function apply(g: Game, a: Action, c: Context) {
       const dx = to.x - t.x,
         dy = to.y - t.y;
       if (dx || dy) t.facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
+      const from = cell(t);
       assign(t, m, to);
+      if (!s.free) t.from = from;
       break;
     }
   }

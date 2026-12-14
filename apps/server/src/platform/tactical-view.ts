@@ -185,6 +185,8 @@ export function project(g: Game, c: Context) {
         portrait: t.portrait,
         sprite: design?.sprite ?? t.sprite,
         facing: t.facing,
+        // Where a walk began, for drawing it. Others see it only from a cell in their sight.
+        from: t.from && (controls || current(t.from)) ? t.from : undefined,
         hidden: t.hidden,
         locked: !moving,
         player: moving,
