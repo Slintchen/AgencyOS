@@ -75,8 +75,8 @@ type Props = {
   annotate?: (p: Point) => void;
   portal?: (p: Point) => void;
   hidden?: LayerFlags;
-  /** Only while rally points are being edited: the current group and the group colours. */
-  spawnView?: { focus: string; colors: ReadonlyMap<string, string> };
+  /** Rally points in their group colours, with `focus` picking out one group. See draw.ts. */
+  spawnView?: { focus?: string; colors: ReadonlyMap<string, string> };
   readOnly: boolean;
   map: Scene;
   mode: Mode;

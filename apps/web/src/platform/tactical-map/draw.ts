@@ -35,8 +35,11 @@ export type Overlay = {
   free: boolean;
   continuous: boolean;
   hidden?: LayerFlags;
-  /** Only while rally points are being edited: the current group and every group's colour. */
-  spawnView?: { focus: string; colors: ReadonlyMap<string, string> };
+  /**
+   * Draws rally points in their group colours with the group name. `focus` highlights one
+   * group and dims the others. Without spawnView every rally point is a plain blue box.
+   */
+  spawnView?: { focus?: string; colors: ReadonlyMap<string, string> };
   grid: boolean;
   blocked: boolean;
   selection?: import("./editor").Box;
@@ -325,17 +328,21 @@ export function draw(
         ctx.strokeRect(p.x * s + 2, p.y * s + 2, s - 4, s - 4);
         continue;
       }
-      // The current group is solid and filled; other groups are dashed and dimmed.
+      // The focused group is solid and filled, the other groups dashed and dimmed.
+      // With no focus every group is solid.
       const color = spawnColor.get(p.group) ?? spawnPalette[0],
-        focus = p.group === overlay.spawnView?.focus,
+        focus = overlay.spawnView?.focus,
+        lit = p.group === focus,
+        dim = focus !== undefined && !lit,
         x = p.x * s,
         y = p.y * s;
       ctx.save();
-      ctx.globalAlpha = focus ? 1 : 0.62;
-      if (focus) {
+      ctx.globalAlpha = dim ? 0.62 : 1;
+      if (lit) {
         ctx.fillStyle = color + "3d";
         ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
-      } else ctx.setLineDash([5, 3]);
+      }
+      if (dim) ctx.setLineDash([5, 3]);
       ctx.strokeStyle = "#0a0f15b8";
       ctx.lineWidth = 4;
       ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
@@ -599,8 +606,12 @@ export function draw(
     }
     for (const show of labels) show();
   }
+  // A pawn standing on the point has its own name label there.
   const spawnHover =
-    spawnColor && cursor && map.spawns?.find((p) => p.x === cursor.x && p.y === cursor.y);
+    spawnColor &&
+    cursor &&
+    !(overlay.pawns && hitPawn(map, cursor, overlay.continuous, overlay.selected)) &&
+    map.spawns?.find((p) => p.x === cursor.x && p.y === cursor.y);
   if (overlay.label && cursor && !hitPawn(map, cursor, overlay.continuous, overlay.selected))
     label(overlay.label, cursor, overlay.path ? mint : "#ffada4");
   else if (spawnHover)

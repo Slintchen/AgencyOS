@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  byColor,
   placeSpawn,
+  sceneSpawnColors,
   spawnColorBook,
   spawnGroups,
   spawnPalette,
@@ -73,4 +75,30 @@ test("group colours stay put while points move, and survive renames and undo", (
     ),
   );
   assert.equal(colors(names(renamed, "侧门")).get("入口"), first.get("入口"));
+});
+
+test("each scene keeps its own group colours, in the editor and the table room", () => {
+  const colors = sceneSpawnColors();
+  const hall = [...colors("hall", spawns)];
+  assert.deepEqual(hall, [
+    ["入口", spawnPalette[0]],
+    ["后门", spawnPalette[1]],
+  ]);
+  // Another scene starts from the first colour, as it does when opened afresh.
+  assert.deepEqual(
+    [...colors("yard", [{ x: 0, y: 0, group: "后门" }])],
+    [["后门", spawnPalette[0]]],
+  );
+  // The server regroups a point by moving it to the end of the list, so 后门 now comes
+  // first. Neither group changes colour, and the groups stay in colour order.
+  const regrouped = [spawns[1], spawns[2], { ...spawns[0], group: "后门" }];
+  assert.deepEqual(spawnGroups(regrouped)[0].name, "后门");
+  const after = colors("hall", regrouped);
+  assert.deepEqual([...after], hall);
+  assert.deepEqual(
+    byColor(spawnGroups(regrouped), after).map((g) => g.name),
+    ["入口", "后门"],
+  );
+  // The editor's group with no points yet takes the next colour.
+  assert.equal(colors("hall", spawns, "侧门").get("侧门"), spawnPalette[2]);
 });

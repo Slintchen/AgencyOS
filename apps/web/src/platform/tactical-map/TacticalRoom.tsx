@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type PointerEvent } from "react";
+import { useState, useRef, useEffect, useMemo, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -31,6 +31,8 @@ import { Design } from "./Design";
 import { Weather } from "./Weather";
 import { Settings } from "./Settings";
 import { Dialog } from "./MapDialogs";
+import { SpawnChoice } from "./SpawnPanel";
+import { sceneSpawnColors } from "./spawnGroups";
 import "./preview.css";
 import "./editor.css";
 import "./live.css";
@@ -101,6 +103,8 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
     [kind, markKind] = useState("pin"),
     [note, write] = useState(""),
     [group, groupName] = useState("入口"),
+    [transferring, setTransferring] = useState(false),
+    [spawnColorsFor] = useState(sceneSpawnColors),
     [party, choose] = useState<string[]>([]);
   const [volume, adjust] = useState<number>(() => {
       try {
@@ -121,6 +125,21 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
     : undefined;
   const scene = followed ?? view?.scenes.find((s) => s.id === sceneId) ?? view?.scenes[0];
   const pawn = scene?.pawns.find((p) => p.id === selected);
+  // Only the host's view has rally points. Each scene's groups keep their colours while the room is open.
+  const rallyScene = scene?.id,
+    spawns = scene?.spawns;
+  const spawnColors = useMemo(
+    () => (rallyScene && spawns?.length ? spawnColorsFor(rallyScene, spawns) : undefined),
+    [spawnColorsFor, rallyScene, spawns],
+  );
+  // The group picked last, if this scene has it, or else the scene's first group.
+  const rally = spawns?.some((p) => p.group === group) ? group : spawns?.[0]?.group;
+  // While 集体传送 is open the map picks out the group the pawns would land on.
+  const focus = transferring && host && !ended ? rally : undefined;
+  const spawnView = useMemo(
+    () => spawnColors && { focus, colors: spawnColors },
+    [spawnColors, focus],
+  );
   useEffect(() => {
     if (request?.cardId) designing(request.cardId);
     else if (request?.owner) designing("player:" + request.owner);
@@ -343,6 +362,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
                     pick={() => {}}
                     inspect={host && !ended ? inspect : undefined}
                     annotate={!ended && (dest || markers) ? pick : undefined}
+                    spawnView={spawnView}
                   />
                   <Weather
                     key={"fx" + scene.id}
@@ -585,7 +605,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
                   {host && !ended && (
                     <section>
                       <h3>场景工具</h3>
-                      <p>右键地图格可揭示物品、添加光源或修改视线遮挡。</p>
+                      <p>右键地图格可揭示物品、添加光源、设置集结点或修改视线遮挡。</p>
                       <button
                         onClick={() => {
                           deploy("");
@@ -595,21 +615,25 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
                       >
                         按坐标设置地图格
                       </button>
-                      <details>
+                      <details
+                        open={transferring}
+                        onToggle={(e) => setTransferring(e.currentTarget.open)}
+                      >
                         <summary>集体传送</summary>
-                        <p>切换到目标场景，再选择集结点组和要传送的棋子。</p>
-                        <select
-                          value={
-                            scene.spawns?.some((p) => p.group === group)
-                              ? group
-                              : (scene.spawns?.[0]?.group ?? "")
-                          }
-                          onChange={(e) => groupName(e.target.value)}
-                        >
-                          {[...new Set(scene.spawns?.map((p) => p.group))].map((k) => (
-                            <option key={k}>{k}</option>
-                          ))}
-                        </select>
+                        <p>
+                          切换到目标场景，再选择集结点组和要传送的棋子。地图上会突出这一组的集结点。
+                        </p>
+                        {spawnColors ? (
+                          <SpawnChoice
+                            label="集结点组"
+                            spawns={spawns}
+                            colors={spawnColors}
+                            value={rally ?? ""}
+                            pick={groupName}
+                          />
+                        ) : (
+                          <p>这个场景还没有集结点。</p>
+                        )}
                         {actors.map((t) => (
                           <label key={t.id} className="tw-check">
                             <input
@@ -627,16 +651,9 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
                           </label>
                         ))}
                         <button
-                          disabled={!party.length || !scene.spawns?.length}
+                          disabled={!party.length || !rally}
                           onClick={() =>
-                            send({
-                              op: "transfer",
-                              scene: scene.id,
-                              ids: party,
-                              group: scene.spawns?.some((p) => p.group === group)
-                                ? group
-                                : scene.spawns?.[0]?.group,
-                            })
+                            send({ op: "transfer", scene: scene.id, ids: party, group: rally })
                           }
                         >
                           随机分配落点
@@ -780,6 +797,9 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
               point={point}
               table={table}
               scene={scene}
+              colors={spawnColors}
+              current={rally ?? group}
+              remember={groupName}
               close={() => inspect(undefined)}
               send={send}
             />
@@ -948,19 +968,29 @@ function CellDialog({
   point,
   scene,
   table,
+  colors,
+  current,
+  remember,
   close,
   send,
 }: {
   point: Point;
   scene: LiveScene;
   table: TacticalTable;
+  /** The scene's rally group colours, as on the map. */
+  colors?: ReadonlyMap<string, string>;
+  /** The rally group to offer when this cell has no rally point. */
+  current: string;
+  remember: (group: string) => void;
   close: () => void;
   send: Send;
 }) {
   const [p, set] = useState(point),
     [user, target] = useState(table.players[0]?.id ?? ""),
     [range, distance] = useState(6),
-    [group, name] = useState("入口"),
+    [group, name] = useState(
+      () => scene.spawns?.find((l) => l.x === point.x && l.y === point.y)?.group ?? current,
+    ),
     [tile, change] = useState(20),
     [failed, fail] = useState(false);
   const i = at(scene, p);
@@ -968,6 +998,7 @@ function CellDialog({
   const wall = scene.opaque?.[i];
   const lamp = scene.lights?.find((l) => l.x === p.x && l.y === p.y);
   const spawn = scene.spawns?.find((l) => l.x === p.x && l.y === p.y);
+  const rally = group.trim();
   async function cell(kind: string, patch: Record<string, unknown> = {}) {
     if (await send({ op: "cell", scene: scene.id, ...p, kind, ...patch })) close();
     else fail(true);
@@ -1043,10 +1074,32 @@ function CellDialog({
       <div className="tw-pair">
         <label>
           集结点组
-          <input value={group} maxLength={30} onChange={(e) => name(e.target.value)} />
+          <input
+            value={group}
+            maxLength={30}
+            placeholder="新分组名称"
+            onChange={(e) => name(e.target.value)}
+          />
         </label>
-        <button onClick={() => cell("spawn", { group })}>设为集结点</button>
+        <button
+          disabled={!rally || spawn?.group === rally}
+          onClick={() => {
+            remember(rally);
+            void cell("spawn", { group: rally });
+          }}
+        >
+          {spawn?.group === rally ? "已是该组集结点" : "设为集结点"}
+        </button>
       </div>
+      {colors && (
+        <SpawnChoice
+          label="已有的集结点组"
+          spawns={scene.spawns}
+          colors={colors}
+          value={rally}
+          pick={name}
+        />
+      )}
       {spawn && <button onClick={() => cell("removeSpawn")}>移除集结点 · {spawn.group}</button>}
       {failed && <p role="alert">未保存，请检查坐标和设置。</p>}
     </Dialog>

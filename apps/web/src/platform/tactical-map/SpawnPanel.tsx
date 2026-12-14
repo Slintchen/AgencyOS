@@ -1,9 +1,46 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { Scene } from "./model";
-import { spawnGroups, type SpawnGroup } from "./spawnGroups";
+import { byColor, spawnGroups, type SpawnGroup } from "./spawnGroups";
 
 type Spawns = NonNullable<Scene["spawns"]>;
+
+/**
+ * A scene's rally point groups as a row of choices, for the table room. Each one shows
+ * the colour its points have on the map and how many points it has.
+ */
+export function SpawnChoice({
+  label,
+  spawns,
+  colors,
+  value,
+  pick,
+}: {
+  label: string;
+  spawns?: Spawns;
+  colors: ReadonlyMap<string, string>;
+  value: string;
+  pick: (group: string) => void;
+}) {
+  return (
+    <div className="tm-spawn-choice" role="group" aria-label={label}>
+      {byColor(spawnGroups(spawns), colors).map((g) => (
+        <button
+          key={g.name}
+          type="button"
+          className="tm-spawn-pick"
+          aria-pressed={g.name === value}
+          style={{ "--spawn": colors.get(g.name) } as CSSProperties}
+          onClick={() => pick(g.name)}
+        >
+          <i aria-hidden="true" />
+          <span>{g.name}</span>
+          <small>{g.count} 个</small>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /**
  * The rally point panel of the map editor. It lists the scene's groups with the colour
@@ -26,11 +63,7 @@ export function SpawnPanel({
 }) {
   const [name, setName] = useState("");
   const [renaming, setRenaming] = useState("");
-  // Listed in colour order, which stays put while points move between groups.
-  const order = [...colors.keys()];
-  const groups = spawnGroups(spawns, current).sort(
-    (a, b) => order.indexOf(a.name) - order.indexOf(b.name),
-  );
+  const groups = byColor(spawnGroups(spawns, current), colors);
 
   function add(e: FormEvent) {
     e.preventDefault();

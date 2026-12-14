@@ -155,6 +155,20 @@
 .tm.tw-investigation button:disabled {
   opacity: 0.55;
 }
+/*
+ * live.css fills the room's dialog buttons dark with an equally specific rule, and it loads
+ * after this file, so without these the dialog's buttons were dark with dark ink.
+ */
+.tm.tw-investigation .tm-editor-dialog button:not(.tm-primary) {
+  border-color: var(--rule-strong);
+  background: var(--paper-light);
+}
+.tm.tw-investigation
+  .tm-editor-dialog
+  button:not(.tm-primary):is([aria-pressed="true"], :enabled:hover) {
+  border-color: var(--blood);
+  background: var(--paper-dark);
+}
 .tm.tw-investigation dialog {
   border: 4px double var(--rule-strong);
   box-shadow: 0 10px 46px #100c09a8;

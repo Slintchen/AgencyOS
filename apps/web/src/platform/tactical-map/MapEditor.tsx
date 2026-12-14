@@ -56,7 +56,7 @@ import {
 } from "./model";
 import { useRegion } from "./Region";
 import { SpawnPanel } from "./SpawnPanel";
-import { placeSpawn, spawnColorBook, spawnGroups } from "./spawnGroups";
+import { placeSpawn, sceneSpawnColors } from "./spawnGroups";
 import { travel, brokenLanding } from "./editor";
 import { orientation, rawTile } from "./transform";
 import { Files, Assets, Resize, PortalForm, Gallery } from "./MapDialogs";
@@ -90,7 +90,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
   >("");
   const [lampRange, setLampRange] = useState(6),
     [spawnGroup, setSpawnGroup] = useState("入口"),
-    [spawnColorsFor] = useState(spawnColorBook);
+    [spawnColorsFor] = useState(sceneSpawnColors);
   const [source, portal] = useState<Point>();
   const [notice, notify] = useState("");
   const [epoch, refresh] = useState(0);
@@ -123,8 +123,8 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
   const editing = mode === "edit";
   const draft = history.scene;
   const spawnColors = useMemo(
-    () => spawnColorsFor(spawnGroups(draft.spawns, spawnGroup).map((g) => g.name)),
-    [spawnColorsFor, draft.spawns, spawnGroup],
+    () => spawnColorsFor(roomId, draft.spawns, spawnGroup),
+    [spawnColorsFor, roomId, draft.spawns, spawnGroup],
   );
   const spawnView = useMemo(
     () =>

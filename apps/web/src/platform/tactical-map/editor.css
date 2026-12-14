@@ -102,6 +102,7 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
   text-align: left;
 }
@@ -109,6 +110,20 @@
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+/* The same groups as a row of choices, in the table room. */
+.tm .tm-spawn-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tm .tm-spawn-choice .tm-spawn-pick {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+/* The room's side panel is narrow, so there the groups stack like the editor's list. */
+.tm .tw-panel .tm-spawn-choice {
+  flex-direction: column;
 }
 .tm .tm-spawn-tool {
   flex: none;

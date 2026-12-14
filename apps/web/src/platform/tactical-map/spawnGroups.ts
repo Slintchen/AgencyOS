@@ -52,6 +52,26 @@ export function spawnColorBook() {
   };
 }
 
+/** Sorts groups by the order of their colours, which stays put while points move between groups. */
+export function byColor(groups: SpawnGroup[], colors: ReadonlyMap<string, string>) {
+  const order = [...colors.keys()];
+  return groups.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+}
+
+/**
+ * One colour book per scene. Each scene's groups keep their colours while the page stays
+ * open, and a scene opened afresh colours its groups in first-seen order, so the map
+ * editor and the table room show a scene in the same colours.
+ */
+export function sceneSpawnColors() {
+  const books = new Map<string, ReturnType<typeof spawnColorBook>>();
+  return (scene: string, spawns: Scene["spawns"], pending?: string) => {
+    let book = books.get(scene);
+    if (!book) books.set(scene, (book = spawnColorBook()));
+    return book(spawnGroups(spawns, pending).map((g) => g.name));
+  };
+}
+
 /**
  * Puts a rally point of `group` on a cell, or removes the point there. A point that is
  * already on the cell keeps its place in the list and only changes group, so the other
