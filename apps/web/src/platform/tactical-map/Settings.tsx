@@ -19,9 +19,16 @@ export function Settings({
   const [s, update] = useState(view.settings);
   const [failed, setFailed] = useState(false);
   const set = (v: Partial<Options>) => update({ ...s, ...v });
-  const bool = (key: "enabled" | "free" | "downMove" | "remember" | "fog", label: string) => (
+  const bool = (
+    key: "enabled" | "free" | "downMove" | "remember" | "fog" | "sceneChat",
+    label: string,
+  ) => (
     <label className="tw-check">
-      <input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} />
+      <input
+        type="checkbox"
+        checked={!!s[key]}
+        onChange={(e) => set({ [key]: e.target.checked })}
+      />
       {label}
     </label>
   );
@@ -39,6 +46,15 @@ export function Settings({
           ))}
         </select>
       </label>
+      {view.supports?.sceneChat && (
+        <fieldset>
+          {bool("sceneChat", "场景独立聊天 · 每个场景一个频道，全桌频道保留")}
+          <p>
+            玩家只能读到自己棋子所在场景的消息，而且只有自己在场时说过的；主持人可以查看所有场景。
+            开团后也可以随时开关，关闭后已有的场景消息仍只对原来的读者可见。
+          </p>
+        </fieldset>
+      )}
       <fieldset disabled={live}>
         {bool("free", "自由移动 · 不吸附网格，不检查占位")}
         <label>
@@ -124,7 +140,9 @@ export function Settings({
       )}
       <p>
         {live
-          ? "切换行动方式将重置回合。其余选项仅开团前可改。"
+          ? view.supports?.sceneChat
+            ? "切换行动方式将重置回合。除行动方式和场景独立聊天外，其余选项仅开团前可改。"
+            : "切换行动方式将重置回合。其余选项仅开团前可改。"
           : investigation
             ? "随身光源须由守密人批准。开场后锁定视野和移动设置。"
             : "角色卡公式优先于默认值。光源需经主持审核，分开的场景始终单独显示。"}

@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from "react";
 import { ApiError, post } from "../api";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "../drafts";
+import { SceneNote } from "../platform/scene-chat/SceneChannels";
+import type { SceneChannels } from "../platform/scene-chat/useSceneChannels";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Message } from "./types";
 /** Retain the exact operation after a lost receipt; a new button must not silently replace it. */
@@ -24,7 +26,10 @@ export function usePlayOperation(saved: (result: any) => void, scope?: string) {
       saved(result);
     } catch (e) {
       setError((e as Error).message);
-      if (e instanceof ApiError && [400, 401, 403, 404, 413, 422, 429].includes(e.status)) {
+      if (
+        e instanceof ApiError &&
+        ([400, 401, 403, 404, 413, 422, 429].includes(e.status) || e.code === "SCENE_CHAT_OFF")
+      ) {
         pending.current = null;
         setUncertain(false);
       } else setUncertain(true);
@@ -70,14 +75,18 @@ export function usePlayOperation(saved: (result: any) => void, scope?: string) {
 export function CustomDiceDialog({
   scenarioId,
   endpoint,
+  channels,
   close,
   saved,
 }: {
   scenarioId: string;
   endpoint?: string;
+  /** The scene channels the roll may go to; none in a whisper. */
+  channels?: SceneChannels;
   close: () => void;
   saved: (message: Message) => void;
 }) {
+  const [refused, setRefused] = useState("");
   const scope = useDraftScope(`coc-dice:${endpoint ?? scenarioId}`);
   const [count, setCount] = useDraftState(scope, "count", 1),
     [sides, setSides] = useDraftState(scope, "sides", 6),
@@ -98,8 +107,17 @@ export function CustomDiceDialog({
         className="abyss-form"
         onSubmit={(e) => {
           e.preventDefault();
+          let scene: string | undefined;
+          try {
+            scene = channels?.speakIn();
+            setRefused("");
+          } catch (error) {
+            setRefused((error as Error).message);
+            return;
+          }
           void op.run(endpoint ?? `/coc7/scenarios/${scenarioId}/dice`, {
             operationId: crypto.randomUUID(),
+            ...(scene ? { scene } : {}),
             count,
             sides,
             purpose: purpose || "自定义掷骰",
@@ -108,6 +126,8 @@ export function CustomDiceDialog({
       >
         <CocDraftNotice scope={scope} locked={op.busy} />
         {op.notice}
+        <CocError error={refused} />
+        {channels && <SceneNote channels={channels} />}
         <label>
           骰子数量
           <input

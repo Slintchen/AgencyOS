@@ -4,6 +4,9 @@ import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocModal, CocError, useCoc } from "./shared";
 import { usePlayOperation } from "./PlayControls";
 import { useTableRefresh } from "./tableEvents";
+import { SceneTarget } from "../platform/scene-chat/SceneChannels";
+import { SceneLabel } from "../platform/scene-chat/SceneLabel";
+import type { SceneChannels } from "../platform/scene-chat/useSceneChannels";
 type Weapon = {
   slot: number;
   name: string;
@@ -44,6 +47,8 @@ type Combat = {
   order: string[];
   actors: Actor[];
   autoPaused: boolean;
+  /** The scene it is fought in; players elsewhere do not hear of it. */
+  scene?: { id: string; name: string };
   opening?: {
     attacker: string;
   };
@@ -74,6 +79,7 @@ export function CombatPanel({
   userId,
   active,
   changed,
+  channels,
   onLuckAvailable,
 }: {
   autoCombat: boolean;
@@ -82,6 +88,7 @@ export function CombatPanel({
   userId: string;
   active: boolean;
   changed: () => void;
+  channels: SceneChannels;
   onLuckAvailable?: (ids: string[]) => void;
 }) {
   const { data, refresh } = useCoc<{
@@ -117,6 +124,9 @@ export function CombatPanel({
     onLuckAvailable?.(ids);
   }, [s, userId, onLuckAvailable]);
   useTableRefresh(scenarioId, ["combat"], () => void refresh(), 4500);
+  // A fight of one scene comes and goes with the scenes this player is in.
+  const places = channels.channels.scenes.map((s) => s.id).join();
+  useEffect(() => void refresh(), [places, refresh]);
   const current = s?.actors.find((a) => a.key === s.order[s.index]),
     defender = s?.actors.find((a) => a.key === s.pending?.target),
     controller = s?.pending?.phase === "response" ? defender : current;
@@ -148,8 +158,8 @@ export function CombatPanel({
       ) : (
         <>
           <p>
-            <b>第 {s.round} 轮</b> · {s.opening ? "突袭阶段" : "敏捷顺序"} ·{" "}
-            {s.mode === "auto" ? "NPC 自律" : "KP 手操"}
+            {s.scene && <SceneLabel scene={s.scene} />} <b>第 {s.round} 轮</b> ·{" "}
+            {s.opening ? "突袭阶段" : "敏捷顺序"} · {s.mode === "auto" ? "NPC 自律" : "KP 手操"}
           </p>
           <ol className="abyss-combat-order">
             {s.order.map((k) => {
@@ -408,6 +418,7 @@ export function CombatPanel({
       {setup && (
         <CombatSetup
           autoCombat={autoCombat}
+          channels={channels}
           scenarioId={scenarioId}
           close={() => setSetup(false)}
           saved={() => {
@@ -422,11 +433,13 @@ export function CombatPanel({
 }
 function CombatSetup({
   autoCombat,
+  channels,
   scenarioId,
   close,
   saved,
 }: {
   autoCombat: boolean;
+  channels: SceneChannels;
   scenarioId: string;
   close: () => void;
   saved: () => void;
@@ -485,6 +498,13 @@ function CombatSetup({
   const locked = checking || op.busy;
   async function start() {
     setError("");
+    let scene: string | undefined;
+    try {
+      scene = channels.speakIn();
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
     setChecking(true);
     try {
       // Ammunition and weapons were filled in when the dialog opened: check they still hold.
@@ -508,6 +528,7 @@ function CombatSetup({
       operationId: crypto.randomUUID(),
       mode: autoCombat ? mode : "manual",
       members: selected.map((a) => members[a.key]),
+      ...(scene ? { scene } : {}),
       ...(surprise ? { opening: { attacker, target, awareness, advantage } } : {}),
     });
   }
@@ -529,6 +550,14 @@ function CombatSetup({
           <CocDraftNotice scope={scope} locked={locked} outdated={outdated} outcome="请重新勾选" />
           <CocError error={error} />
           {op.notice}
+          {channels.choosing && (
+            <>
+              <SceneTarget channels={channels} />
+              <p className="abyss-muted">
+                在某个场景开战后，只有那里的玩家和参战者能看到战斗面板与战斗记录。
+              </p>
+            </>
+          )}
           {autoCombat && (
             <label>
               NPC 控制

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { SceneNote } from "../platform/scene-chat/SceneChannels";
+import type { SceneChannels } from "../platform/scene-chat/useSceneChannels";
 import type { FormEvent } from "react";
 import { Dices } from "lucide-react";
 import { post } from "../api";
@@ -196,11 +198,14 @@ export function RollForm({
   characters,
   catalog,
   endpoint,
+  channels,
   rolled,
 }: {
   characters: Card[];
   catalog: Catalog;
   endpoint: string;
+  /** The scene channels the roll may go to; none in a whisper. */
+  channels?: SceneChannels;
   rolled: (m: Message) => void;
 }) {
   const scope = useDraftScope(rollDraft(endpoint));
@@ -230,9 +235,17 @@ export function RollForm({
   } | null>(scope, "attempt", null);
   async function submit(e: FormEvent) {
     e.preventDefault();
+    let scene: string | undefined;
+    try {
+      scene = channels?.speakIn();
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
     setBusy(true);
     setError("");
     const fields = {
+      ...(scene ? { scene } : {}),
       characterId,
       kind,
       key,
@@ -347,6 +360,7 @@ export function RollForm({
               placeholder="描述调查员的行动或本次检定原因"
             />
           </label>
+          {channels && <SceneNote channels={channels} />}
           <CocError error={error} />
           <button className="abyss-primary" disabled={busy}>
             <Dices size={18} />
@@ -368,6 +382,7 @@ export function RollDialog({
   catalog: Catalog;
   scenarioId: string;
   endpoint?: string;
+  channels?: SceneChannels;
   close: () => void;
   rolled: (m: Message) => void;
 }) {

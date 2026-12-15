@@ -11,6 +11,7 @@ import type {
   ProtocolInfo,
   Sheet,
   SheetActionResult,
+  TableChannels,
   TableMessage,
   TableMessagePage,
 } from "./types";
@@ -80,29 +81,46 @@ export function endTable(tableId: string) {
   return post<GenericTable>(`/tables/${encodeURIComponent(tableId)}/end`, {});
 }
 
-export function listTableMessages(
-  tableId: string,
-  options: { before?: string; limit?: number } = {},
-) {
+/** One channel of a table's history: the whole table's, or one scene's. Everything without. */
+type ChannelOptions = { channel?: "table"; scene?: string };
+function historyQuery(options: { before?: string; limit?: number } & ChannelOptions) {
   const qs = new URLSearchParams();
   if (options.before) qs.set("before", options.before);
   if (options.limit) qs.set("limit", String(options.limit));
-  const suffix = qs.toString() ? `?${qs.toString()}` : "";
-  return api<TableMessagePage>(`/tables/${encodeURIComponent(tableId)}/messages${suffix}`);
+  if (options.channel) qs.set("channel", options.channel);
+  if (options.scene) qs.set("scene", options.scene);
+  const suffix = qs.toString();
+  return suffix ? `?${suffix}` : "";
 }
 
-export function postTableMessage(tableId: string, input: { text: string; operationId?: string }) {
+export function getTableChannels(tableId: string) {
+  return api<TableChannels>(`/tables/${encodeURIComponent(tableId)}/channels`);
+}
+
+export function listTableMessages(
+  tableId: string,
+  options: { before?: string; limit?: number } & ChannelOptions = {},
+) {
+  return api<TableMessagePage>(
+    `/tables/${encodeURIComponent(tableId)}/messages${historyQuery(options)}`,
+  );
+}
+
+export function postTableMessage(
+  tableId: string,
+  input: { text: string; operationId?: string; scene?: string },
+) {
   const payload: Record<string, unknown> = { text: input.text };
+  if (input.scene) payload.scene = input.scene;
   if (input.operationId) payload.operationId = input.operationId;
   return post<TableMessage>(`/tables/${encodeURIComponent(tableId)}/messages`, payload);
 }
 
-export function listTableRolls(tableId: string, options: { before?: string; limit?: number } = {}) {
-  const qs = new URLSearchParams();
-  if (options.before) qs.set("before", options.before);
-  if (options.limit) qs.set("limit", String(options.limit));
-  const suffix = qs.toString() ? `?${qs.toString()}` : "";
-  return api<DiceRollPage>(`/tables/${encodeURIComponent(tableId)}/rolls${suffix}`);
+export function listTableRolls(
+  tableId: string,
+  options: { before?: string; limit?: number } & ChannelOptions = {},
+) {
+  return api<DiceRollPage>(`/tables/${encodeURIComponent(tableId)}/rolls${historyQuery(options)}`);
 }
 
 /** Free dice roll: never auto-retried; platform returns faces/total without interpreting rules. */
@@ -111,6 +129,7 @@ export function rollFreeDice(input: {
   expression: string;
   purpose?: string;
   visibility: DiceVisibility;
+  scene?: string;
 }) {
   const payload: Record<string, unknown> = {
     tableId: input.tableId,
@@ -118,6 +137,7 @@ export function rollFreeDice(input: {
     visibility: input.visibility,
   };
   if (input.purpose) payload.purpose = input.purpose;
+  if (input.scene) payload.scene = input.scene;
   return post<DiceRoll>("/dice/rolls", payload);
 }
 
@@ -178,11 +198,12 @@ export function patchSheet(
 export function runSheetAction(
   sheetId: string,
   actionId: string,
-  input: { tableId: string; item?: string; params?: Record<string, unknown> },
+  input: { tableId: string; item?: string; params?: Record<string, unknown>; scene?: string },
 ) {
   const payload: Record<string, unknown> = { tableId: input.tableId };
   if (input.item !== undefined) payload.item = input.item;
   if (input.params !== undefined) payload.params = input.params;
+  if (input.scene) payload.scene = input.scene;
   return post<SheetActionResult>(
     `/sheets/${encodeURIComponent(sheetId)}/actions/${encodeURIComponent(actionId)}`,
     payload,

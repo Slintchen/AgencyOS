@@ -96,6 +96,8 @@ export async function registerBackpack(
       }
     }
     const message: Message = {
+      // Told where the investigator is, when the table keeps its scenes apart.
+      ...(await push.scenes.ofCard(s._id, `investigator:${c._id}`)),
       _id: randomUUID(),
       scenarioId: s._id,
       userId: req.user.id,

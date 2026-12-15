@@ -336,6 +336,7 @@ export async function registerCombat(
           version: s.version,
           status: s.status,
           mode: autoCombat ? s.mode : "manual",
+          ...(s.scene ? { scene: s.scene } : {}),
           round: s.round,
           index: s.index,
           order: s.order,
@@ -360,6 +361,15 @@ export async function registerCombat(
       createdAt: new Date(),
       ...extra,
     });
+  }
+  /** Sends what a step announced, with its dice, to the channel of the combat's scene. */
+  async function place(s: CombatState) {
+    if (!s.scene) return;
+    const said = await access.push.scenes.stamp(s.scenarioId, s.scene);
+    for (const m of s.outbox) {
+      Object.assign(m, said);
+      for (const d of m._pendingDice ?? []) Object.assign(d, said);
+    }
   }
   // Only a triggered line enters the normal outbox, in the same versioned write as
   // its action. Replaying an operation never creates another copy of the line.
@@ -449,7 +459,7 @@ export async function registerCombat(
         { $setOnInsert: m },
         { upsert: true },
       );
-      if (written.upsertedCount) access.push.chat(s.scenarioId, m.visibility);
+      if (written.upsertedCount) access.push.chat(s.scenarioId, m);
       if (m._pendingDice?.length) await access.dice.settleCommitted(messages, m._id);
       await combats.updateOne({ _id: s._id }, { $pull: { outbox: { _id: m._id } } });
     }
@@ -484,6 +494,7 @@ export async function registerCombat(
     );
     if (stepDice.get(next)?.batch.drafts.some((d) => !carried.has(d._id)))
       throw new Error("A combat roll is not carried by a message of its step.");
+    await place(next);
     next.version = old.version + 1;
     next.updatedAt = new Date();
     next.operations[op] = { hash };
@@ -896,6 +907,19 @@ export async function registerCombat(
         { scenarioId: r._id, status: { $in: ["active", "ended"] } },
         { sort: { createdAt: -1 } },
       );
+    // A fight in another scene is not shown to players who are neither in it nor fighting there.
+    if (
+      s?.scene &&
+      r.keeperId !== req.user.id &&
+      !s.actors.some((a) => a.ownerId === req.user.id)
+    ) {
+      const { scenes } = await access.push.scenes.reader(r._id, {
+        id: req.user.id,
+        secrets: false,
+        ended: false,
+      });
+      if (!scenes.includes(s.scene.id)) return { data: { combat: null } };
+    }
     return { data: { combat: view(s, req, r.keeperId) } };
   });
   app.post("/api/v1/coc7/scenarios/:id/combat/start", async (req) => {
@@ -905,6 +929,7 @@ export async function registerCombat(
     checkMode(b.mode);
     const hash = fingerprint(b);
     const result = await lifecycle.start(r._id, b.operationId, hash, async () => {
+      const { scene } = await access.push.scenes.tag(r._id, req.user, b.scene);
       const actors = await Promise.all(b.members.map((m, i) => actorFor(r, m, i)));
       if (
         new Set(actors.map((a) => a.key)).size !== actors.length ||
@@ -932,6 +957,7 @@ export async function registerCombat(
         index: 0,
         order,
         actors,
+        ...(scene ? { scene } : {}),
         ...(b.opening ? { opening: b.opening } : {}),
         effects: [],
         outbox: [],
@@ -944,6 +970,7 @@ export async function registerCombat(
         `战斗开始（${b.mode === "auto" ? "NPC 自律" : "KP 手操"}）${b.opening ? "：先处理突袭，察觉结果与优势由 KP 确认" : "：按 DEX 降序，已准备火器 +50；同 DEX 比较战斗技能，再同值按 KP 列表顺序"}。`,
       );
       for (const actor of s.actors) if (eligible(actor)) speak(s, actor, "opening");
+      await place(s);
       return s;
     });
     if (result.kind === "closed") return bad("调查已结束。");

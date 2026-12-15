@@ -55,6 +55,9 @@ import { useGenericTableRealtime } from "./realtime";
 import { SheetRenderer } from "./sheets/SheetRenderer";
 import { TableNpcSeats } from "./sheets/TableNpcSeats";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
+import { SceneTabs, SceneTarget } from "./scene-chat/SceneChannels";
+import { SceneLabel } from "./scene-chat/SceneLabel";
+import { useSceneChannels } from "./scene-chat/useSceneChannels";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
 import { isCustomTroupeModule } from "./troupe/types";
 import BoardDrawer from "./board/BoardDrawer";
@@ -123,7 +126,12 @@ export function TableRoom() {
   // Chat compose with stable operationId per logical send.
   const [chatText, setChatText] = useState("");
   const [sendingChat, setSendingChat] = useState(false);
-  const chatOpRef = useRef<{ tableId: string; text: string; id: string } | null>(null);
+  const chatOpRef = useRef<{
+    tableId: string;
+    text: string;
+    scene: string | undefined;
+    id: string;
+  } | null>(null);
   const streamRef = useRef<HTMLDivElement | null>(null);
 
   // Free dice form (never auto-retried).
@@ -164,6 +172,20 @@ export function TableRoom() {
   }>();
   const mapScope = `${displayedTable?.id}:${user?.id}:${displayedTable?.access.host}:${displayedTable?.access.member}`;
   const { chat: hasChat, rulebooks: hasRulebooks, board: hasBoard } = tableFeatures(module);
+  // The map may give each of its scenes a channel of its own. `messages` and `rolls` hold what
+  // the chosen view shows; a new `generation` means they are to be fetched again from nothing.
+  const channels = useSceneChannels(
+    hasChat && tableFeatures(module).sceneChat && displayedTable?.access.viewer
+      ? displayedTable.id
+      : undefined,
+    {
+      host: !!displayedTable?.access.host,
+      secrets: !!displayedTable?.access.secrets,
+      ended: displayedTable?.status === "ended",
+    },
+  );
+  const { admit, note, query, speakIn, generation } = channels;
+  const channelEpoch = useRef(0);
   const supportsSheets = !!module && hasSupportedSheets(module);
   const tabs = {
     chat: hasChat,
@@ -271,13 +293,16 @@ export function TableRoom() {
       const gen = opts?.gen ?? sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
+      const cEpoch = channelEpoch.current;
       if (!tableFeatures(lookup.current(chatModule.current)).chat) return;
       if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || !prevAccessRef.current?.viewer) {
         return;
       }
       try {
-        const page = await listTableMessages(targetId, { limit: 50 });
+        const page = await listTableMessages(targetId, { limit: 50, ...query() });
         if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+        if (cEpoch !== channelEpoch.current) return;
+        note(page.items);
         if (opts?.replace) {
           setMessages(mergeTableMessages([], page.items));
           setMoreMessages(page.more);
@@ -294,7 +319,7 @@ export function TableRoom() {
         }
       }
     },
-    [isCurrentHistory],
+    [isCurrentHistory, note, query],
   );
 
   const loadRolls = useCallback(
@@ -310,13 +335,16 @@ export function TableRoom() {
       const gen = opts?.gen ?? sessionGeneration();
       const tEpoch = opts?.tEpoch ?? epochsRef.current.table;
       const hEpoch = opts?.hEpoch ?? epochsRef.current.history;
+      const cEpoch = channelEpoch.current;
       if (!tableFeatures(lookup.current(chatModule.current)).chat) return;
       if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch) || !prevAccessRef.current?.viewer) {
         return;
       }
       try {
-        const page = await listTableRolls(targetId, { limit: 50 });
+        const page = await listTableRolls(targetId, { limit: 50, ...query() });
         if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+        if (cEpoch !== channelEpoch.current) return;
+        note(page.items);
         if (opts?.replace) {
           setRolls(mergeDiceRollsNewestFirst([], page.items));
           setMoreRolls(page.more);
@@ -333,7 +361,7 @@ export function TableRoom() {
         }
       }
     },
-    [isCurrentHistory],
+    [isCurrentHistory, note, query],
   );
 
   const loadSeatedSheets = useCallback(
@@ -515,6 +543,20 @@ export function TableRoom() {
     };
   }, [tableId, refreshAll]);
 
+  // Another channel, or other scenes to read: nothing already here or on its way may stay.
+  const shownGeneration = useRef(generation);
+  useEffect(() => {
+    if (shownGeneration.current === generation) return;
+    shownGeneration.current = generation;
+    channelEpoch.current++;
+    setMessages([]);
+    setMoreMessages(false);
+    setRolls([]);
+    setMoreRolls(false);
+    void loadLatestMessages({ replace: true });
+    void loadRolls({ replace: true });
+  }, [generation, loadLatestMessages, loadRolls]);
+
   // A direct link can load table details before /modules has returned.
   useEffect(() => {
     if (waitingForModules.current && hasChat && displayedTable?.access.viewer) {
@@ -597,6 +639,7 @@ export function TableRoom() {
       if (!canDisplayRealtimeTableMessage(msg, prevAccessRef.current, userIdRef.current)) {
         return;
       }
+      if (!admit([msg], true).length) return;
       setMessages((prev) => mergeTableMessages(prev, [msg]));
       if (msg.kind === "roll" && msg.roll) {
         setRolls((prev) => mergeDiceRollsNewestFirst(prev, [msg.roll!]));
@@ -646,10 +689,13 @@ export function TableRoom() {
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     const hEpoch = epochsRef.current.history;
+    const cEpoch = channelEpoch.current;
     setLoadingHistory(true);
     try {
-      const page = await listTableMessages(targetId, { before, limit: 50 });
+      const page = await listTableMessages(targetId, { before, limit: 50, ...query() });
       if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+      if (cEpoch !== channelEpoch.current) return;
+      note(page.items);
       setMessages((prev) => mergeTableMessages(prev, page.items));
       setMoreMessages(page.more);
       requestAnimationFrame(() => {
@@ -673,10 +719,13 @@ export function TableRoom() {
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     const hEpoch = epochsRef.current.history;
+    const cEpoch = channelEpoch.current;
     setLoadingOlderRolls(true);
     try {
-      const page = await listTableRolls(targetId, { before: oldest.id, limit: 50 });
+      const page = await listTableRolls(targetId, { before: oldest.id, limit: 50, ...query() });
       if (!isCurrentHistory(gen, targetId, tEpoch, hEpoch)) return;
+      if (cEpoch !== channelEpoch.current) return;
+      note(page.items);
       setRolls((prev) => mergeDiceRollsNewestFirst(prev, page.items));
       setMoreRolls(page.more);
     } catch (e) {
@@ -798,6 +847,13 @@ export function TableRoom() {
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     const hEpoch = epochsRef.current.history;
+    let scene: string | undefined;
+    try {
+      scene = speakIn();
+    } catch (err) {
+      setActionError((err as Error).message);
+      return;
+    }
 
     // Intercept Dice! slash commands (`/r`, `/ra`, `/rh`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`)
     if (isCustomTroupe && (text.startsWith("/") || text.startsWith("／"))) {
@@ -805,7 +861,7 @@ export function TableRoom() {
       setSendingChat(true);
       setActionError("");
       try {
-        const res = await runTableCommand(targetId, text);
+        const res = await runTableCommand(targetId, text, { scene });
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
         setChatText("");
         if (res.defaultDieChanged && typeof res.defaultDie === "number") {
@@ -820,7 +876,8 @@ export function TableRoom() {
           setSheetRefreshNonce((n) => n + 1);
         }
         if (res.rolls?.length && isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
-          setRolls((prev) => mergeDiceRollsNewestFirst(prev, res.rolls!));
+          const rolled = admit(res.rolls, true);
+          setRolls((prev) => mergeDiceRollsNewestFirst(prev, rolled));
         }
         await loadLatestMessages({ targetId, gen, tEpoch, hEpoch });
       } catch (err) {
@@ -836,20 +893,22 @@ export function TableRoom() {
     if (
       !chatOpRef.current ||
       chatOpRef.current.tableId !== targetId ||
-      chatOpRef.current.text !== text
+      chatOpRef.current.text !== text ||
+      chatOpRef.current.scene !== scene
     ) {
-      chatOpRef.current = { tableId: targetId, text, id: createOperationId() };
+      chatOpRef.current = { tableId: targetId, text, scene, id: createOperationId() };
     }
     const opId = chatOpRef.current.id;
     setSendingChat(true);
     setActionError("");
     try {
-      const posted = await postTableMessage(targetId, { text, operationId: opId });
+      const posted = await postTableMessage(targetId, { text, operationId: opId, scene });
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
       chatOpRef.current = null;
       setChatText("");
       if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
-        setMessages((prev) => mergeTableMessages(prev, [posted]));
+        const shown = admit([posted], true);
+        setMessages((prev) => mergeTableMessages(prev, shown));
       }
     } catch (err) {
       if (isCurrentTable(gen, targetId, tEpoch)) {
@@ -872,6 +931,7 @@ export function TableRoom() {
     setRolling(true);
     setActionError("");
     try {
+      const scene = speakIn();
       const hasD1Term = /(?:^|[+\-*/(\s])(?:\d*)d1(?![0-9])/i.test(expression);
       if (isCustomTroupe && hasD1Term) {
         const purposeText = dicePurpose.trim();
@@ -879,16 +939,18 @@ export function TableRoom() {
           expression,
           purpose: purposeText || undefined,
           visibility: diceVis,
+          scene,
         });
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
         setDicePurpose("");
         if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
           if (res.rolls?.length) {
-            setRolls((prev) => mergeDiceRollsNewestFirst(prev, res.rolls!));
+            const shown = admit(res.rolls, true);
+            setRolls((prev) => mergeDiceRollsNewestFirst(prev, shown));
             setMessages((prev) =>
               mergeTableMessages(
                 prev,
-                res.rolls!.map((r) => rollAsTableMessage(targetId, r, user?.displayName ?? null)),
+                shown.map((r) => rollAsTableMessage(targetId, r, user?.displayName ?? null)),
               ),
             );
           }
@@ -902,15 +964,18 @@ export function TableRoom() {
         expression,
         purpose: dicePurpose.trim() || undefined,
         visibility: diceVis,
+        scene,
       });
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
       setDicePurpose("");
       if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
-        setRolls((prev) => mergeDiceRollsNewestFirst(prev, [rolled]));
+        const shown = admit([rolled], true);
+        setRolls((prev) => mergeDiceRollsNewestFirst(prev, shown));
         setMessages((prev) =>
-          mergeTableMessages(prev, [
-            rollAsTableMessage(targetId, rolled, user?.displayName ?? null),
-          ]),
+          mergeTableMessages(
+            prev,
+            shown.map((r) => rollAsTableMessage(targetId, r, user?.displayName ?? null)),
+          ),
         );
       }
     } catch (err) {
@@ -1265,6 +1330,13 @@ export function TableRoom() {
                 </div>
               )}
 
+              {(tab === "chat" || tab === "rolls") && hasChat && <SceneTabs channels={channels} />}
+              {tab === "sheets" && canPost && channels.choosing && (
+                <div className="sc-target-bar">
+                  <SceneTarget channels={channels} />
+                  <small>从角色卡掷骰和执行动作时，记录会发到这个频道。</small>
+                </div>
+              )}
               {tab === "chat" && hasChat && (
                 <div className="p-chat-box">
                   <div className="p-chat-stream" ref={streamRef}>
@@ -1298,6 +1370,7 @@ export function TableRoom() {
                           <div key={m.id} className={`p-msg ${m.kind}`}>
                             <div className="p-msg-head">
                               <b>{m.kind === "system" ? "系统 / 模块" : m.authorName || "成员"}</b>
+                              <SceneLabel scene={m.scene} />
                               <span style={{ marginLeft: "auto" }}>{dateTime(m.createdAt)}</span>
                             </div>
                             <div className="p-msg-body">{m.text}</div>
@@ -1349,6 +1422,7 @@ export function TableRoom() {
                   )}
                   {canPost ? (
                     <form className="p-chat-compose" onSubmit={handleSendChat}>
+                      <SceneTarget channels={channels} />
                       {isCustomTroupe && (
                         <button
                           type="button"
@@ -1428,12 +1502,15 @@ export function TableRoom() {
                           value={diceVis}
                           onChange={(e) => setDiceVis(e.target.value as DiceVisibility)}
                         >
-                          <option value="table">全桌可见</option>
+                          <option value="table">
+                            {channels.choosing ? "频道内可见" : "全桌可见"}
+                          </option>
                           <option value="hosts">仅主持人可见</option>
                           <option value="private">仅本人可见</option>
                         </select>
                       </div>
                       <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+                        <SceneTarget channels={channels} />
                         <button type="submit" className="p-btn primary small" disabled={rolling}>
                           <Dices size={14} />
                           {rolling ? "掷骰中…" : "掷骰"}
@@ -1490,6 +1567,7 @@ export function TableRoom() {
                         refreshNonce={sheetRefreshNonce}
                         templateRefreshNonce={templateRefreshNonce}
                         onSwitchToTemplateTab={() => setTab("template")}
+                        speakIn={speakIn}
                         onRollResult={(roll) => {
                           if (
                             !isCurrentHistory(
@@ -1501,7 +1579,8 @@ export function TableRoom() {
                           ) {
                             return;
                           }
-                          setRolls((prev) => mergeDiceRollsNewestFirst(prev, [roll]));
+                          const shown = admit([roll], true);
+                          setRolls((prev) => mergeDiceRollsNewestFirst(prev, shown));
                           void loadLatestMessages({
                             targetId: boundTableId,
                             gen: boundGen,
@@ -1579,6 +1658,7 @@ export function TableRoom() {
                               sheet={activeSheet}
                               template={module.sheets}
                               fixedTableId={boundTableId}
+                              speakIn={speakIn}
                               getAuthoritySeq={() =>
                                 sheetAuthoritiesRef.current.get(activeSheet.id)?.authoritySeq ?? 0
                               }
@@ -1639,7 +1719,9 @@ export function TableRoom() {
                                   )
                                 )
                                   return;
-                                const rollMsgs = result.rolls.map((r) =>
+                                const rolled = admit(result.rolls, true);
+                                const said = admit(result.messages, true);
+                                const rollMsgs = rolled.map((r) =>
                                   rollAsTableMessage(
                                     boundTableId,
                                     r,
@@ -1647,10 +1729,10 @@ export function TableRoom() {
                                   ),
                                 );
                                 setMessages((prev) =>
-                                  mergeTableMessages(prev, [...rollMsgs, ...result.messages]),
+                                  mergeTableMessages(prev, [...rollMsgs, ...said]),
                                 );
-                                if (result.rolls.length) {
-                                  setRolls((prev) => mergeDiceRollsNewestFirst(prev, result.rolls));
+                                if (rolled.length) {
+                                  setRolls((prev) => mergeDiceRollsNewestFirst(prev, rolled));
                                 }
                               }}
                               onUncertainAction={() => {

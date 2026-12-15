@@ -4,11 +4,11 @@
 
 通用团（`dice-chat`，入口为 `index.ts`）既是可以直接开团的通用跑团模块，也是 AgencyOS SDK 的参考实现。编写新模块前，可以先用它试团。它的桌运行在平台的通用桌流程上，既保留了通用 `sheets.v1` 角色卡声明，也在 `/dice-chat` 下提供了总览工作台、已持有角色卡书架、自定义卡面样板、桌内默认骰面（D1–D1000）与斜杠骰令等 14 项公开接口。它可以作为第三方模块的起点，也是独立客户端验证时安装的模块。
 
-[沙盘](../../../docs/tactical-map.zh-CN.md)按桌启用。主持在招募期配置回合、视野和倒地规则，发布地图后部署角色。样板作者可把数字、点数和资源条绑定到沙盘。玩家在角色卡上点「绑定棋子」即可制作棋子并送审光源。
+[沙盘](../../../docs/tactical-map.zh-CN.md)按桌启用。主持在招募期配置回合、视野和倒地规则，发布地图后部署角色。样板作者可把数字、点数和资源条绑定到沙盘。玩家在角色卡上点「绑定棋子」即可制作棋子并送审光源。主持还可在沙盘设置里打开「场景独立聊天」，聊天、`/` 指令和角色卡快捷骰都会进入所选场景的频道。
 
 它演示了：
 
-- 清单：id `dice-chat`、版本 `0.6.0`、编写时的 SDK 版本（`sdk: "0.3.2"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`、`tables.peerHosting: true`（平台 GM 与普通玩家平级，均可直接发起新桌并成为桌级 GM）；
+- 清单：id `dice-chat`、版本 `0.7.0`、编写时的 SDK 版本（`sdk: "0.3.3"`）、路由前缀 `/dice-chat`、能力 `dice-chat` 与 `dice-chat.custom-troupe-v1`、`tables.peerHosting: true`（平台 GM 与普通玩家平级，均可直接发起新桌并成为桌级 GM）；
 - 自定义通用团接口与运行时 OpenAPI 契约（`dice-chat.custom-troupe-v1`）。在运行该模块的服务端，`GET /api/v1/openapi.json` 会公开全部 14 项操作、7 项写操作的 JSON 请求体结构和响应模型。仓库中的[内置 OpenAPI 快照](../../../contracts/openapi-v1.json)记录平台和内置模块的契约。
   - 总览工作台与已持有角色卡书架：`GET /api/v1/dice-chat/overview`（参团数、持卡数、带团数、自建样板数、掷骰战绩与活跃桌）、`GET /api/v1/dice-chat/my-sheets`（已持有角色卡书架视图，按权限提取立绘封面、所属团标题与属性摘要）。两者读的都是 `GET /tables` 列出的桌（经 `ctx.tables.involving` 和 `ctx.tables.find`），模块为已不存在的桌留下的东西在两处都不出现。掷骰战绩里，`totalRolls` 和 `lastRollAt` 是平台统计的本人掷骰；`checks`、`critSuccess` 和 `critFail` 来自模块为每次判定保存的结果（`dice-chatCheckOutcomes`，从 0.5.0 起保存，此前的检定不计入）；
   - 可复用样板库：`GET/POST /api/v1/dice-chat/templates`、`PATCH/DELETE /api/v1/dice-chat/templates/{id}`（GM 与玩家平级开放，各自管理本人创建的样板；默认附带只读系统内置「角色卡示例」`builtin-example-sheet`；每张样板最多允许 1 个立绘组件；支持为样板设置背景图 `backgroundImage` 与填充模式 `backgroundMode`（`cover` 裁切 / `stretch` 拉伸 / `tile` 平铺），上传上限 5 MB 并由后端通过魔数与图片结构校验拦截伪装可执行文件、脚本与尾部拼接多态文件；支持统一控件底色 `widgetBgColor` 与不透明度 `widgetOpacity`）；

@@ -11,6 +11,7 @@ import {
   type TacticalCard,
   arr,
   bool,
+  currentScene,
   date,
   defineModule,
   detectImage,
@@ -101,6 +102,7 @@ export type SyntheticRollResult = {
   total: number;
   purpose: string;
   visibility: "table" | "hosts" | "private";
+  scene: { id: string; name: string } | null;
   createdAt: string;
   adjustments: [];
 };
@@ -1419,8 +1421,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
   return defineModule<DiceChat>({
     id: "dice-chat",
     name: "通用团",
-    version: "0.6.0",
-    sdk: "0.3.2",
+    version: "0.7.0",
+    sdk: "0.3.3",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
@@ -2037,6 +2039,23 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           }
         };
 
+      /**
+       * `wrap` for a route of a table that rolls or posts: it runs in the scene channel the request
+       * names (`scene`, a scene of the table's map), so its rolls and messages go there; without
+       * one, to the whole table. What names a scene never falls back to the whole table.
+       */
+      const wrapInChannel = (fn: (req: any) => Promise<unknown>) =>
+        wrap(async (req: any) => {
+          const { scene } = (req.body ?? {}) as { scene?: unknown };
+          if (scene === undefined || scene === null) return fn(req);
+          const scenes = ctx.tactical?.scenes;
+          if (!scenes) throw new ApiError(409, "SCENE_CHAT_OFF", "本桌当前没有开启场景频道。");
+          if (typeof scene !== "string")
+            throw new ApiError(404, "SCENE_NOT_FOUND", "没有找到这个场景。");
+          const { tableId } = req.params as { tableId: string };
+          return scenes.speakIn(tableId, await scenes.tag(tableId, req.user, scene), () => fn(req));
+        });
+
       async function rollAndRecord(request: {
         tableId: string;
         actorId: string;
@@ -2063,6 +2082,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: draft.total,
           purpose: draft.purpose,
           visibility: draft.visibility,
+          scene: draft.scene ?? null,
           createdAt: draft.createdAt.toISOString(),
           adjustments: [] as [],
         };
@@ -2120,6 +2140,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: opts.total,
           purpose: opts.purpose.slice(0, 500),
           visibility: opts.visibility,
+          ...currentScene(opts.tableId),
           createdAt: new Date(),
         };
         await dice.record([doc]);
@@ -2134,6 +2155,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: doc.total,
           purpose: doc.purpose,
           visibility: doc.visibility,
+          scene: doc.scene ?? null,
           createdAt: doc.createdAt.toISOString(),
           adjustments: [],
         };
@@ -2966,7 +2988,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
 
       app.post(
         "/api/v1/dice-chat/tables/:tableId/custom-sheets/:ownerId/roll",
-        wrap(async (req: any) => {
+        wrapInChannel(async (req: any) => {
           const { tableId, ownerId } = req.params as { tableId: string; ownerId: string };
           const seat = await tables.seats(tableId);
           if (!seat || seat.module !== "dice-chat") {
@@ -3090,7 +3112,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
       // 4. Dice! (溯洄骰) slash-command execution inside table chat
       app.post(
         "/api/v1/dice-chat/tables/:tableId/command",
-        wrap(async (req: any) => {
+        wrapInChannel(async (req: any) => {
           const { tableId } = req.params as { tableId: string };
           const seat = await tables.seats(tableId);
           if (!seat || seat.module !== "dice-chat") {

@@ -137,7 +137,7 @@ test("CoC7 tactical invalidation follows public status updates without exposing 
   );
   push.changed("s", "npcs", "secrets");
   push.changed("s", "whispers", { users: ["b", "k"] });
-  push.chat("s", "keeper");
+  push.chat("s", { visibility: "keeper" });
   assert.deepEqual(notices, []);
   push.changed("s", "room");
   push.changed("s", "combat");

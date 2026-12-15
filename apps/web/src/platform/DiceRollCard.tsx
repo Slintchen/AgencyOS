@@ -1,5 +1,6 @@
 import { dateTime } from "../api";
 import { diceVisibilityLabels, formatDiceTerm } from "./helpers";
+import { SceneLabel } from "./scene-chat/SceneLabel";
 import type { DiceRoll } from "./types";
 
 /**
@@ -14,7 +15,12 @@ export function DiceRollCard({ roll, actorLabel }: { roll: DiceRoll; actorLabel?
         <b>{actorLabel || "掷骰"}</b>
         <span>{roll.expression}</span>
         {roll.purpose && <span>· {roll.purpose}</span>}
-        <span className="p-badge">{diceVisibilityLabels[roll.visibility] ?? roll.visibility}</span>
+        <SceneLabel scene={roll.scene} />
+        <span className="p-badge">
+          {roll.scene && roll.visibility === "table"
+            ? "频道内可见"
+            : (diceVisibilityLabels[roll.visibility] ?? roll.visibility)}
+        </span>
         <span style={{ marginLeft: "auto" }}>{dateTime(roll.createdAt)}</span>
       </div>
       <div className="p-dice-faces">

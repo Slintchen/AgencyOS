@@ -25,6 +25,7 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
   "tables.rulebooks-v1",
   "tables.board-v1",
   "tables.tactical-v1",
+  "tables.scene-chat-v1",
   "tokens.library-v1",
   "tokens.character-packs-v1",
   "sheets.v1",
@@ -36,7 +37,7 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
 /** `GET /protocol` for a server running `modules`. */
 export const protocolFor = (modules: readonly AnyModule[]) => ({
   apiVersion: "v1",
-  contractVersion: "1.23.0",
+  contractVersion: "1.24.0",
   minimumClientContract: "1.0.0",
   capabilities: [...platformCapabilities(modules), ...modules.flatMap((m) => m.capabilities)],
   socketIo: { path: "/socket.io", protocolVersion: 5, engineIoVersion: 4 },

@@ -1,0 +1,681 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { io, type Socket } from "socket.io-client";
+import { buildApp } from "../src/app.js";
+import { hashPassword } from "../src/platform/accounts.js";
+import diceChat from "../../../examples/modules/dice-chat/index.js";
+
+// Scene channels: whatever way a player reads the table (history, cursors, the roll log, a roll
+// by id, images, exports, updates, push), they get nothing of a scene they are not in. Hosts read
+// every scene. Checked for the platform's chat (the Generic Troupe) and for CoC7's own.
+const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
+const password = "scene-chat-test-password";
+type Who = { token: string; user: { id: string; displayName: string } };
+
+async function serve(t: test.TestContext) {
+  const dbName = "triangle_scenes_" + randomUUID().replaceAll("-", "");
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, installed: [diceChat] });
+  const sockets: Socket[] = [];
+  t.after(async () => {
+    for (const s of sockets) {
+      s.removeAllListeners();
+      s.disconnect();
+    }
+    try {
+      assert.match(db.databaseName, /^triangle_scenes_[a-f0-9]{32}$/);
+      await db.dropDatabase();
+    } finally {
+      await app.close();
+    }
+  });
+  const req = (method: string, path: string, who?: Who, payload?: unknown) =>
+    app.inject({
+      method: method as "GET",
+      url: "/api/v1" + path,
+      headers: who ? { authorization: "Bearer " + who.token } : {},
+      ...(payload === undefined ? {} : { payload: payload as object }),
+    });
+  const data = (r: Awaited<ReturnType<typeof req>>, status = 200) => {
+    assert.equal(r.statusCode, status, r.body);
+    return r.json().data;
+  };
+  const refused = (r: Awaited<ReturnType<typeof req>>, status: number, code: string) => {
+    assert.equal(r.statusCode, status, r.body);
+    assert.equal(r.json().error.code, code);
+  };
+  const account = async (displayName: string, role = "player"): Promise<Who> => {
+    const email = randomUUID() + "@scene.test";
+    await db.collection<{ _id: string }>("users").insertOne({
+      _id: randomUUID(),
+      email,
+      displayName,
+      role,
+      passwordHash: await hashPassword(password),
+      createdAt: new Date(),
+    } as { _id: string });
+    return data(await req("POST", "/auth/login", undefined, { email, password }));
+  };
+  const address = await app.listen({ host: "127.0.0.1", port: 0 });
+  /** A connection that joined the table's channel and keeps what it is sent. */
+  const listen = async (who: Who, tableId: string) => {
+    const socket = io(address, {
+      auth: { token: who.token },
+      reconnection: false,
+      transports: ["websocket"],
+    });
+    sockets.push(socket);
+    const heard: { event: string; payload: any }[] = [];
+    socket.onAny((event, payload) => heard.push({ event, payload }));
+    await new Promise<void>((resolve, reject) => {
+      socket.once("connect", resolve);
+      socket.once("connect_error", reject);
+    });
+    const ack = await socket.timeout(5000).emitWithAck("table:join", { tableId });
+    assert.equal(ack.ok, true, JSON.stringify(ack));
+    return { socket, heard };
+  };
+  const layer = () => Array(25).fill(0);
+  const map = (id: string) => ({
+    id,
+    name: id === "hall" ? "大厅" : "地窖",
+    width: 5,
+    height: 5,
+    ground: layer(),
+    objects: layer(),
+    rugs: layer(),
+    props: layer(),
+    blocked: layer(),
+  });
+  /** Runs one tactical action as `who` on the map's current version. */
+  const act = async (tableId: string, who: Who, action: object) => {
+    const { version } = data(await req("GET", `/tables/${tableId}/tactical`, who));
+    return data(await req("POST", `/tables/${tableId}/tactical`, who, { version, action }));
+  };
+  const settings = async (tableId: string, host: Who, change: object) => {
+    const view = data(await req("GET", `/tables/${tableId}/tactical`, host));
+    return act(tableId, host, { op: "settings", settings: { ...view.settings, ...change } });
+  };
+  return { app, db, req, data, refused, account, listen, act, settings, map };
+}
+const soon = () => new Promise((resolve) => setTimeout(resolve, 250));
+
+test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰、推送里都只给当前场景的人", async (t) => {
+  const { db, req, data, refused, account, listen, act, settings, map } = await serve(t);
+  const host = await account("主持"),
+    ada = await account("艾达"),
+    ben = await account("本"),
+    watcher = await account("旁观", "gm");
+  const { id } = data(
+    await req("POST", "/tables", host, { module: "dice-chat", title: "分队" }),
+    201,
+  );
+  for (const p of [ada, ben]) data(await req("POST", `/tables/${id}/join`, p, {}));
+  const modules = data(await req("GET", "/modules", host)).modules;
+  assert.equal(modules.find((m: any) => m.id === "dice-chat").tables.features.sceneChat, true);
+  assert.equal(modules.find((m: any) => m.id === "ta").tables.features.sceneChat, false);
+
+  const say = (who: Who, text: string, scene?: string, operationId?: string) =>
+    req("POST", `/tables/${id}/messages`, who, {
+      text,
+      ...(scene ? { scene } : {}),
+      ...(operationId ? { operationId } : {}),
+    });
+  const read = async (who: Who, query = "") =>
+    data(await req("GET", `/tables/${id}/messages?limit=100${query}`, who)).items as any[];
+  const texts = async (who: Who, query = "") =>
+    (await read(who, query)).filter((m) => m.kind === "text").map((m) => m.text);
+  const log = async (who: Who, query = "") =>
+    data(await req("GET", `/tables/${id}/rolls?limit=100${query}`, who)).items as any[];
+  const channels = async (who: Who) => data(await req("GET", `/tables/${id}/channels`, who));
+
+  // Off by default; a table without a map has none.
+  assert.deepEqual(await channels(host), { sceneChat: false, scenes: [] });
+  await settings(id, host, { enabled: true });
+  await act(id, host, { op: "publish", scenes: [map("hall"), map("cellar")] });
+  const view = data(await req("GET", `/tables/${id}/tactical`, host));
+  assert.equal(view.settings.sceneChat, false);
+  assert.deepEqual(view.supports, { sceneChat: true });
+  const cardOf = (who: Who) => view.cards.find((c: any) => c.owner === who.user.id).id as string;
+  const place = (who: Who, scene: string, x: number) =>
+    act(id, host, { op: "deploy", id: cardOf(who), scene, x, y: 1 });
+  await place(ada, "hall", 1);
+  await place(ben, "hall", 2);
+  data(await req("POST", `/tables/${id}/start`, host));
+  refused(await say(ada, "还没开", "hall"), 409, "SCENE_CHAT_OFF");
+  // The host may turn it on after the start; a client that does not know it changes nothing.
+  await settings(id, host, { sceneChat: true });
+  const on = data(await req("GET", `/tables/${id}/tactical`, host));
+  const { sceneChat: _, ...older } = on.settings;
+  await act(id, host, { op: "settings", settings: { ...older, turn: on.settings.turn } });
+  assert.deepEqual(await channels(ada), {
+    sceneChat: true,
+    scenes: [{ id: "hall", name: "大厅", players: null }],
+  });
+  assert.deepEqual(await channels(host), {
+    sceneChat: true,
+    scenes: [
+      { id: "hall", name: "大厅", players: [ada.user.id, ben.user.id] },
+      { id: "cellar", name: "地窖", players: [] },
+    ],
+  });
+  refused(
+    await req("GET", `/tables/${id}/channels`, await account("外人")),
+    403,
+    "TABLE_READ_FORBIDDEN",
+  );
+
+  const live = {
+    host: await listen(host, id),
+    ada: await listen(ada, id),
+    ben: await listen(ben, id),
+    watcher: await listen(watcher, id),
+  };
+  const spoken = (who: keyof typeof live) =>
+    live[who].heard.filter((h) => h.event === "table:message").map((h) => h.payload.text);
+
+  // Together in the hall.
+  data(await say(ada, "全桌一"), 201);
+  const hall = data(await say(ada, "大厅一", "hall"), 201);
+  assert.deepEqual(hall.scene, { id: "hall", name: "大厅" });
+  assert(!JSON.stringify(hall).includes("audience"));
+  assert.deepEqual(await texts(ben), ["全桌一", "大厅一"]);
+
+  // Ben goes down to the cellar.
+  await place(ben, "cellar", 1);
+  refused(await say(ben, "回大厅", "hall"), 403, "SCENE_CHAT_FORBIDDEN");
+  refused(await say(host, "没有这里", "attic"), 404, "SCENE_NOT_FOUND");
+  data(await say(ada, "大厅二", "hall"), 201);
+  const below = data(await say(ben, "地窖一", "cellar"), 201);
+  data(await say(host, "主持在地窖", "cellar"), 201);
+  data(await say(host, "全桌二"), 201);
+  assert.deepEqual(await texts(ada), ["全桌一", "大厅一", "大厅二", "全桌二"]);
+  assert.deepEqual(await texts(ben), ["全桌一", "地窖一", "主持在地窖", "全桌二"]);
+  const all = ["全桌一", "大厅一", "大厅二", "地窖一", "主持在地窖", "全桌二"];
+  assert.deepEqual(await texts(host), all);
+  assert.deepEqual(await texts(watcher), all);
+  await soon();
+  assert.deepEqual(spoken("ada"), ["全桌一", "大厅一", "大厅二", "全桌二"]);
+  assert.deepEqual(spoken("ben"), ["全桌一", "大厅一", "地窖一", "主持在地窖", "全桌二"]);
+  assert.deepEqual(spoken("host"), all);
+  assert.deepEqual(spoken("watcher"), all);
+
+  // One channel at a time; asking for another scene gives nothing of it.
+  assert.deepEqual(await texts(host, "&scene=cellar"), ["地窖一", "主持在地窖"]);
+  assert.deepEqual(await texts(host, "&channel=table"), ["全桌一", "全桌二"]);
+  assert.deepEqual(await texts(ada, "&scene=cellar"), []);
+  // Neither does a cursor into it, nor paging one by one through the whole history.
+  refused(await req("GET", `/tables/${id}/messages?before=${below.id}`, ada), 400, "TABLE_CURSOR");
+  const paged: string[] = [];
+  for (let before = "", more = true; more;) {
+    const page = data(
+      await req("GET", `/tables/${id}/messages?limit=1${before && `&before=${before}`}`, ben),
+    );
+    if (page.items[0]?.kind === "text") paged.unshift(page.items[0].text);
+    before = page.items[0]?.id;
+    more = page.more;
+  }
+  assert.deepEqual(paged, ["全桌一", "地窖一", "主持在地窖", "全桌二"]);
+
+  // Rolls: free rolls, the module's commands and its system lines follow the channel.
+  const roll = data(
+    await req("POST", "/dice/rolls", ada, {
+      tableId: id,
+      expression: "1d6",
+      visibility: "table",
+      scene: "hall",
+    }),
+    201,
+  );
+  assert.deepEqual(roll.scene, { id: "hall", name: "大厅" });
+  refused(
+    await req("POST", "/dice/rolls", ben, {
+      tableId: id,
+      expression: "1d6",
+      visibility: "table",
+      scene: "hall",
+    }),
+    403,
+    "SCENE_CHAT_FORBIDDEN",
+  );
+  assert.equal((await req("GET", `/dice/rolls/${roll.id}`, ben)).statusCode, 404);
+  assert.equal((await req("GET", `/dice/rolls/${roll.id}`, ada)).statusCode, 200);
+  assert.equal((await req("GET", `/dice/rolls/${roll.id}`, host)).statusCode, 200);
+  refused(await req("GET", `/tables/${id}/rolls?before=${roll.id}`, ben), 400, "TABLE_CURSOR");
+  for (const command of ["/r 2d6", "/ra 50 侦查", "/r 2d1"])
+    data(await req("POST", `/dice-chat/tables/${id}/command`, ben, { command, scene: "cellar" }));
+  refused(
+    await req("POST", `/dice-chat/tables/${id}/command`, ben, { command: "/r 1d6", scene: "hall" }),
+    403,
+    "SCENE_CHAT_FORBIDDEN",
+  );
+  // So do the quick dice on the module's own sheets.
+  data(
+    await req("PUT", `/dice-chat/tables/${id}/template`, host, {
+      name: "分队卡",
+      sheetStyle: "paper",
+      widgets: [
+        {
+          id: "w_dice",
+          key: "dice",
+          kind: "dice",
+          label: "搜查",
+          span: 4,
+          see: "all",
+          edit: "owner",
+          expression: "1d20",
+        },
+      ],
+    }),
+  );
+  const sheet = `/dice-chat/tables/${id}/custom-sheets/${ben.user.id}`;
+  data(await req("PUT", sheet, host, { characterName: "本", values: {} }));
+  const quick = data(
+    await req("POST", `${sheet}/roll`, ben, { widgetId: "w_dice", scene: "cellar" }),
+  );
+  assert.deepEqual(quick.scene, { id: "cellar", name: "地窖" });
+  refused(
+    await req("POST", `${sheet}/roll`, ben, { widgetId: "w_dice", scene: "hall" }),
+    403,
+    "SCENE_CHAT_FORBIDDEN",
+  );
+  assert.deepEqual([...new Set((await log(ben)).map((r) => r.scene?.id))], ["cellar"]);
+  assert((await log(ben)).some((r) => r.id === quick.id));
+  assert((await log(ben)).length >= 4);
+  assert.deepEqual(
+    (await log(ada)).map((r) => r.id),
+    [roll.id],
+  );
+  const below2 = (await read(host, "&scene=cellar")).filter((m) => m.kind === "system");
+  assert(below2.length >= 1, "the module's lines go where the command was typed");
+  assert(!(await read(ada)).some((m) => m.scene?.id === "cellar"));
+  await soon();
+  assert(!live.ada.heard.some((h) => h.payload?.scene?.id === "cellar"));
+
+  // Back upstairs: what was said meanwhile stays unheard, the cellar is left behind, and a new
+  // connection reads the same.
+  await place(ben, "hall", 2);
+  const back = [...(await texts(ben))];
+  assert.deepEqual(back, ["全桌一", "大厅一", "全桌二"]);
+  assert.deepEqual(
+    (await log(ben)).map((r) => r.scene?.id ?? null),
+    [],
+  );
+  live.ben.socket.disconnect();
+  data(await say(ada, "大厅三", "hall"), 201); // while Ben is disconnected, but there
+  const again = await listen(ben, id);
+  assert.deepEqual(await texts(ben), [...back, "大厅三"]);
+  assert.deepEqual(
+    again.heard.filter((h) => h.event === "table:message"),
+    [],
+  );
+
+  // A hidden token is nowhere.
+  await act(id, host, { op: "manage", id: cardOf(ben), hidden: true });
+  assert.deepEqual((await channels(ben)).scenes, []);
+  assert.deepEqual(await texts(ben), ["全桌一", "全桌二"]);
+  await act(id, host, { op: "manage", id: cardOf(ben), hidden: false });
+
+  // Repeating an operation in another channel is another message, not a copy.
+  const op = randomUUID();
+  const first = data(await say(ada, "重复", "hall", op), 201);
+  assert.equal(data(await say(ada, "重复", "hall", op)).id, first.id);
+  refused(await say(ada, "重复", undefined, op), 409, "TABLE_OPERATION_CONFLICT");
+
+  // Turned off: no new scene talk, and what was said stays where it was.
+  await settings(id, host, { sceneChat: false });
+  refused(await say(ada, "关了", "hall"), 409, "SCENE_CHAT_OFF");
+  assert.equal((await channels(ada)).sceneChat, false);
+  assert(!(await texts(ada)).includes("地窖一"));
+  await settings(id, host, { sceneChat: true });
+
+  // Without the saved presence nobody but the hosts reads a scene: never the whole table.
+  await db
+    .collection<{ _id: string }>("tableTacticalMaps")
+    .updateOne({ _id: id }, { $unset: { chat: "" } });
+  assert.deepEqual(await texts(ada), ["全桌一", "全桌二"]);
+  await settings(id, host, { sceneChat: true });
+
+  // After the end everyone keeps what they heard, and only that.
+  data(await req("POST", `/tables/${id}/end`, host));
+  assert.deepEqual(await texts(ada), ["全桌一", "大厅一", "大厅二", "全桌二", "大厅三", "重复"]);
+  assert.deepEqual(await texts(ben), [
+    "全桌一",
+    "大厅一",
+    "地窖一",
+    "主持在地窖",
+    "全桌二",
+    "大厅三",
+    "重复",
+  ]);
+  refused(await say(host, "结束后", "hall"), 409, "TABLE_ENDED");
+});
+
+test("角色卡动作的掷骰和说明发到所选场景，重试中的写入也不会落到全桌", async (t) => {
+  const { db, req, data, refused, account, act, settings, map } = await serve(t);
+  const host = await account("主持"),
+    ada = await account("艾达"),
+    ben = await account("本");
+  const { id } = data(
+    await req("POST", "/tables", host, { module: "dice-chat", title: "动作" }),
+    201,
+  );
+  const sheet = data(
+    await req("POST", "/sheets", ada, { module: "dice-chat", kind: "character", name: "甲" }),
+    201,
+  );
+  data(await req("POST", `/tables/${id}/join`, ada, { sheetId: sheet.id }));
+  data(await req("POST", `/tables/${id}/join`, ben, {}));
+  await settings(id, host, { enabled: true, sceneChat: true });
+  await act(id, host, { op: "publish", scenes: [map("hall"), map("cellar")] });
+  const { cards } = data(await req("GET", `/tables/${id}/tactical`, host));
+  for (const [who, scene] of [
+    [ada, "hall"],
+    [ben, "cellar"],
+  ] as const) {
+    const card = cards.find((c: any) => c.owner === who.user.id);
+    await act(id, host, { op: "deploy", id: card.id, scene, x: 1, y: 1 });
+  }
+  data(await req("POST", `/tables/${id}/start`, host));
+  const run = (scene?: string) =>
+    req("POST", `/sheets/${sheet.id}/actions/roll`, ada, {
+      tableId: id,
+      params: { stat: "might" },
+      ...(scene ? { scene } : {}),
+    });
+  refused(await run("cellar"), 403, "SCENE_CHAT_FORBIDDEN");
+  const done = data(await run("hall"), 201);
+  for (const part of [...done.rolls, ...done.messages]) assert.equal(part.scene?.id, "hall");
+  assert(done.rolls.length && done.messages.length);
+  const seen = async (who: Who) =>
+    (
+      data(await req("GET", `/tables/${id}/messages?limit=100`, who)).items as {
+        kind: string;
+        scene: unknown;
+      }[]
+    ).filter((m) => m.scene).length;
+  assert.equal(await seen(ada), done.rolls.length + done.messages.length);
+  assert.equal(await seen(ben), 0);
+  data(await run(), 201);
+  assert.equal(await seen(ben), 0);
+  // Stored copies name their audience; the answers never do.
+  const stored = await db.collection("tableMessages").findOne({ scene: { $exists: true } });
+  assert.deepEqual(stored?.audience, [ada.user.id]);
+  assert(!JSON.stringify(done).includes("audience"));
+});
+
+test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知、导出和战斗", async (t) => {
+  const { db, app, req, data, refused, account, listen, act, settings, map } = await serve(t);
+  const keeper = await account("守密人", "gm"),
+    ada = await account("艾达"),
+    ben = await account("本");
+  const investigator = async (who: Who, name: string) => {
+    const batch = data(await req("POST", "/coc7/generation-batches", who), 201);
+    return data(
+      await req("POST", "/coc7/characters", who, {
+        batchId: batch.id,
+        choice: 0,
+        method: "random",
+        profile: { name, age: 30, occupationId: "occ-2" },
+      }),
+      201,
+    );
+  };
+  const cards = { ada: await investigator(ada, "甲"), ben: await investigator(ben, "乙") };
+  const s = data(
+    await req("POST", "/coc7/scenarios", keeper, {
+      title: "分头调查",
+      capacity: 4,
+      pointBuy: false,
+    }),
+    201,
+  );
+  const base = `/coc7/scenarios/${s.id}`;
+  for (const [who, card] of [
+    [ada, cards.ada],
+    [ben, cards.ben],
+  ] as const) {
+    data(await req("POST", base + "/join", who, { characterId: card.id }));
+    const current = data(await req("GET", `/coc7/characters/${card.id}`, who));
+    data(
+      await req("POST", `${base}/reviews/${who.user.id}`, keeper, {
+        characterId: card.id,
+        cardVersion: current.version,
+        decision: "approved",
+      }),
+    );
+  }
+  await settings(s.id, keeper, { enabled: true, sceneChat: true });
+  await act(s.id, keeper, { op: "publish", scenes: [map("hall"), map("cellar")] });
+  const place = (card: { id: string }, scene: string, x: number) =>
+    act(s.id, keeper, { op: "deploy", id: `investigator:${card.id}`, scene, x, y: 1 });
+  await place(cards.ada, "hall", 1);
+  await place(cards.ben, "cellar", 1);
+  data(await req("POST", base + "/start", keeper, {}));
+
+  const say = (who: Who, content: string, scene?: string) =>
+    req("POST", base + "/messages", who, { content, ...(scene ? { scene } : {}) });
+  const read = async (who: Who, query = "") =>
+    data(await req("GET", `${base}/messages${query}`, who)).items as any[];
+  const contents = async (who: Who) =>
+    (await read(who)).filter((m) => m.kind === "text").map((m) => m.content);
+  assert.deepEqual(data(await req("GET", `/tables/${s.id}/channels`, ben)), {
+    sceneChat: true,
+    scenes: [{ id: "cellar", name: "地窖", players: null }],
+  });
+  const live = { ada: await listen(ada, s.id), ben: await listen(ben, s.id) };
+  const told = (who: keyof typeof live) =>
+    live[who].heard.filter((h) => h.event === "coc7:changed" && h.payload.topic === "chat").length;
+
+  data(await say(keeper, "全桌"), 201);
+  const upstairs = data(await say(ada, "楼上", "hall"), 201);
+  assert.deepEqual(upstairs.scene, { id: "hall", name: "大厅" });
+  refused(await say(ben, "偷听", "hall"), 403, "SCENE_CHAT_FORBIDDEN");
+  data(await say(ben, "楼下", "cellar"), 201);
+  assert.deepEqual(await contents(ada), ["全桌", "楼上"]);
+  assert.deepEqual(await contents(ben), ["全桌", "楼下"]);
+  assert.deepEqual(await contents(keeper), ["全桌", "楼上", "楼下"]);
+  assert.deepEqual(
+    (await read(keeper, "?scene=hall")).map((m) => m.content),
+    ["楼上"],
+  );
+  assert.deepEqual(await read(ben, "?scene=hall"), []);
+  await soon();
+  assert.equal(told("ada"), 2);
+  assert.equal(told("ben"), 2);
+
+  // Every other way to a message of the hall is closed to the one in the cellar.
+  refused(await req("GET", `${base}/messages?before=${upstairs.id}`, ben), 400, "COC_CURSOR");
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const boundary = "scene-boundary";
+  const image = await app.inject({
+    method: "POST",
+    url: `/api/v1${base}/images?scene=hall`,
+    headers: {
+      authorization: "Bearer " + ada.token,
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+    },
+    payload: Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n`,
+      ),
+      png,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]),
+  });
+  const picture = data(image, 201);
+  assert.equal(picture.scene.id, "hall");
+  assert.equal((await req("GET", picture.imageUrl, ada)).statusCode, 200);
+  assert.equal((await req("GET", picture.imageUrl, keeper)).statusCode, 200);
+  refused(await req("GET", picture.imageUrl, ben), 404, "COC_IMAGE");
+  refused(
+    await req("POST", `${base}/messages/${upstairs.id}/retract`, ben, {
+      operationId: randomUUID(),
+    }),
+    404,
+    "COC_MESSAGE",
+  );
+  data(
+    await req("POST", `${base}/messages/${upstairs.id}/retract`, ada, {
+      operationId: randomUUID(),
+    }),
+  );
+  const updates = async (who: Who) =>
+    data(await req("POST", `${base}/messages/updates`, who, { ids: [upstairs.id] })).items.length;
+  assert.equal(await updates(ada), 1);
+  assert.equal(await updates(ben), 0);
+
+  // Dice of every kind, and the records behind them.
+  const check = data(
+    await req("POST", base + "/rolls", ada, {
+      kind: "skill",
+      key: "left-25",
+      purpose: "大厅检定",
+      scene: "hall",
+    }),
+    201,
+  );
+  data(
+    await req("POST", base + "/dice", ada, {
+      operationId: randomUUID(),
+      count: 2,
+      sides: 6,
+      purpose: "大厅自定义",
+      scene: "hall",
+    }),
+    201,
+  );
+  data(
+    await req("POST", "/dice/rolls", ada, {
+      tableId: s.id,
+      expression: "1d8",
+      purpose: "大厅自由",
+      visibility: "table",
+      scene: "hall",
+    }),
+    201,
+  );
+  const npc = data(
+    await req("POST", base + "/npcs", keeper, {
+      name: "管家",
+      stats: { STR: 50, SIZ: 50, DEX: 50, CON: 50 },
+      hp: 10,
+      hpMax: 10,
+      skills: [{ id: randomUUID(), name: "格斗：斗殴", value: 40 }],
+      weapons: [],
+    }),
+    201,
+  );
+  data(
+    await req("POST", `${base}/npcs/${npc.id}/rolls`, keeper, {
+      kind: "attribute",
+      key: "DEX",
+      purpose: "大厅管家",
+      audience: "table",
+      scene: "hall",
+    }),
+    201,
+  );
+  const purposes = async (who: Who) =>
+    (await read(who)).filter((m) => m.kind === "roll").map((m) => m.content.split("：")[1]);
+  assert.deepEqual(await purposes(ada), ["大厅检定", "大厅自定义", "大厅自由", "大厅管家"]);
+  assert.deepEqual(await purposes(ben), []);
+  const records = await db.collection<any>("diceRolls").find({ tableId: s.id }).toArray();
+  assert.equal(records.length, 4);
+  for (const r of records) {
+    assert.equal(r.scene?.id, "hall", r.purpose);
+    assert.equal((await req("GET", `/dice/rolls/${r._id}`, ben)).statusCode, 404);
+    assert.equal((await req("GET", `/dice/rolls/${r._id}`, ada)).statusCode, 200);
+  }
+
+  // Notices about an investigator are told where that investigator is.
+  const card = data(await req("GET", `/coc7/characters/${cards.ada.id}`, keeper));
+  data(
+    await req("PATCH", `/coc7/characters/${cards.ada.id}/resources`, keeper, {
+      operationId: randomUUID(),
+      version: card.version,
+      scenarioId: s.id,
+      reason: "摔倒",
+      ...card.resources,
+      hp: card.resources.hp - 1,
+    }),
+  );
+  const system = async (who: Who, word: string) =>
+    (await read(who)).some((m) => m.kind === "system" && m.content.includes(word));
+  assert.equal(await system(ada, "摔倒"), true);
+  assert.equal(await system(keeper, "摔倒"), true);
+  assert.equal(await system(ben, "摔倒"), false);
+
+  // Luck: the notice follows the roll, also when its roller has walked away since.
+  await db.collection<any>("coc7Messages").updateOne(
+    { _id: check.id },
+    {
+      $set: {
+        "roll.value": 60,
+        "roll.target": 50,
+        "roll.level": "failure",
+        "roll.success": false,
+      },
+    },
+  );
+  await db
+    .collection<any>("coc7Characters")
+    .updateOne({ _id: cards.ada.id }, { $set: { "resources.luck": 50 } });
+  await place(cards.ada, "cellar", 2);
+  await place(cards.ben, "hall", 2);
+  const spent = data(
+    await req("POST", `${base}/rolls/${check.id}/luck`, ada, {
+      operationId: randomUUID(),
+      amount: 10,
+    }),
+  );
+  assert.equal(spent.roll.value, 50);
+  // Ben is in the hall now, and hears nothing of what happened there before he came.
+  assert.equal(await system(ben, "燃烧了"), false);
+  assert.deepEqual(await purposes(ben), []);
+  assert.deepEqual(await contents(ben), ["全桌"]);
+  assert.deepEqual(await contents(ada), ["全桌"]);
+  assert.equal(await system(keeper, "燃烧了"), true);
+
+  // A fight in the cellar, where only Ada and the butler are.
+  const fight = data(
+    await req("POST", base + "/combat/start", keeper, {
+      operationId: randomUUID(),
+      mode: "manual",
+      scene: "cellar",
+      members: [
+        { kind: "investigator", id: cards.ada.id, side: "调查员" },
+        { kind: "npc", id: npc.id, side: "敌人" },
+      ],
+    }),
+  ).combat;
+  assert.deepEqual(fight.scene, { id: "cellar", name: "地窖" });
+  assert.equal(data(await req("GET", base + "/combat", ada)).combat.combatId, fight.combatId);
+  assert.equal(data(await req("GET", base + "/combat", ben)).combat, null);
+  assert.equal(await system(ada, "战斗开始"), true);
+  assert.equal(await system(ben, "战斗开始"), false);
+  data(
+    await req("POST", base + "/combat/commands", keeper, {
+      operationId: randomUUID(),
+      combatId: fight.combatId,
+      version: fight.version,
+      action: "end",
+    }),
+  );
+
+  // Exports while it runs, and after the end.
+  const text = async (who: Who) => (await req("GET", base + "/export", who)).body;
+  assert(!(await text(ben)).includes("大厅检定"));
+  assert(!(await text(ben)).includes("楼下"));
+  assert((await text(keeper)).includes("〔大厅〕"));
+  data(await req("POST", base + "/end", keeper, {}));
+  assert((await text(ben)).includes("楼下"));
+  assert(!(await text(ben)).includes("大厅检定"));
+  assert(!(await text(ben)).includes("战斗开始"));
+  assert((await text(ada)).includes("大厅检定"));
+  assert((await text(ada)).includes("战斗开始"));
+  assert(!(await text(ada)).includes("楼下"));
+});

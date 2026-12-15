@@ -79,7 +79,7 @@ export const saveTableCustomSheet = (
 export const rollCustomSheetWidget = (
   tableId: string,
   ownerId: string,
-  body: { widgetId: string; visibility?: DiceVisibility },
+  body: { widgetId: string; visibility?: DiceVisibility; scene?: string },
 ) =>
   post<DiceRoll>(
     `/dice-chat/tables/${encodeURIComponent(tableId)}/custom-sheets/${encodeURIComponent(ownerId)}/roll`,
@@ -115,6 +115,7 @@ export const runTableCommand = (
     visibility?: "table" | "hosts" | "private";
     expression?: string;
     purpose?: string;
+    scene?: string;
   },
 ) =>
   post<TableCommandResult>(`/dice-chat/tables/${encodeURIComponent(tableId)}/command`, {
@@ -122,4 +123,5 @@ export const runTableCommand = (
     ...(options?.visibility ? { visibility: options.visibility } : {}),
     ...(options?.expression ? { expression: options.expression } : {}),
     ...(options?.purpose ? { purpose: options.purpose } : {}),
+    ...(options?.scene ? { scene: options.scene } : {}),
   });

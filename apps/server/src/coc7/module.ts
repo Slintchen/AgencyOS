@@ -7,8 +7,8 @@ import type { createCoc7Queries } from "./queries.js";
 export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
-  version: "1.8.0",
-  sdk: "0.3.2",
+  version: "1.9.0",
+  sdk: "0.3.3",
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",
@@ -32,7 +32,14 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   // Under open hosting every user may start scenarios; each keeps only their own.
   tables: {
     openHosting: true,
-    features: { chat: false, rulebooks: false, board: true, autoCombat: true, tacticalMap: true },
+    features: {
+      chat: false,
+      rulebooks: false,
+      board: true,
+      autoCombat: true,
+      tacticalMap: true,
+      sceneChat: true,
+    },
     tactical: {
       turns: ["shared", "ordered"],
       downVision: "none",

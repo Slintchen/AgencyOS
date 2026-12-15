@@ -1,11 +1,19 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
-import { ApiError, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
+import type { z } from "zod";
+import {
+  ApiError,
+  sceneFields,
+  sceneFilter,
+  type ModuleDice,
+  type ModuleStorage,
+} from "../sdk/index.js";
 import type { Card, Message, Scenario } from "./api.js";
 import type { Coc7Push } from "./push.js";
 import { custom } from "./rolls.js";
 import {
   customDiceSchema,
+  whisperDiceSchema,
   luckSchema,
   retractSchema,
   messageUpdatesSchema,
@@ -44,7 +52,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
     const changed = (m: any) =>
       privateChannel
         ? a.push.changed(m.scenarioId, "whispers", { users: [m.senderId, m.recipientId] })
-        : a.push.chat(m.scenarioId, m.visibility);
+        : a.push.chat(m.scenarioId, m);
     const room = async (req: FastifyRequest) => {
       const s = await a.loadScenario((req.params as any).id);
       a.roomAccess(s, req);
@@ -56,7 +64,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         throw new ApiError(404, "COC_WHISPER_PEER", "请选择本剧本另一名参与者。");
       return s;
     };
-    const visible = (s: Scenario, req: FastifyRequest) => ({
+    const visible = async (s: Scenario, req: FastifyRequest) => ({
       scenarioId: s._id,
       ...(privateChannel
         ? {
@@ -65,13 +73,24 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
               { senderId: peerId(req), recipientId: req.user.id },
             ],
           }
-        : s.keeperId === req.user.id
-          ? {}
-          : { visibility: { $ne: "keeper" } }),
+        : {
+            ...(s.keeperId === req.user.id ? {} : { visibility: { $ne: "keeper" } }),
+            $and: [
+              sceneFilter(
+                await a.push.scenes.reader(s._id, {
+                  id: req.user.id,
+                  secrets: s.keeperId === req.user.id,
+                  ended: s.status === "completed",
+                }),
+              ),
+            ],
+          }),
     });
     app.post(prefix + "/dice", async (req, reply) => {
       const s = await room(req),
-        b = customDiceSchema.parse(req.body),
+        b: z.infer<typeof customDiceSchema> = (
+          privateChannel ? whisperDiceSchema : customDiceSchema
+        ).parse(req.body),
         fingerprint = hash({
           body: b,
           scenarioId: s._id,
@@ -90,6 +109,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         return same(prior);
       }
       await a.writable(req);
+      const said = await a.push.scenes.tag(s._id, req.user, b.scene);
       const rolls = a.dice.batch();
       const { result: roll, records } = custom(
         rolls,
@@ -97,6 +117,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           tableId: s._id,
           actorId: req.user.id,
           visibility: privateChannel ? "private" : "table",
+          ...said,
         },
         b.count,
         b.sides,
@@ -141,6 +162,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         return reply.code(201).send({
           data: await a.insertMessage(s, req, "roll", `${roll.expression}：${b.purpose}`, {
             _id: b.operationId,
+            ...said,
             roll,
             _requestHash: fingerprint,
             _diceRollIds: diceRollIds,
@@ -156,7 +178,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
       const s = await room(req),
         b = messageUpdatesSchema.parse(req.body);
       const list = await messages
-        .find({ ...visible(s, req), _id: { $in: b.ids }, updatedAt: { $exists: true } })
+        .find({ ...(await visible(s, req)), _id: { $in: b.ids }, updatedAt: { $exists: true } })
         .toArray();
       return { data: { items: list.map((m) => messageView(m, s)) } };
     });
@@ -164,7 +186,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
       const s = await room(req);
       retractSchema.parse(req.body);
       const key = (req.params as any).messageId;
-      const m = await messages.findOne({ _id: key, ...visible(s, req) });
+      const m = await messages.findOne({ _id: key, ...(await visible(s, req)) });
       if (!m) throw new ApiError(404, "COC_MESSAGE", "消息不存在。");
       if ((m.userId ?? m.senderId) !== req.user.id && s.keeperId !== req.user.id)
         throw new ApiError(403, "COC_RETRACT", "只能撤回自己的消息。");
@@ -228,7 +250,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           [`_appliedCocOps.${op.operationId}`]: op.fingerprint,
         });
         if (!combatSlot && charged) {
-          await flushCardMessages(storage, charged);
+          await flushCardMessages(storage, charged, a.push);
           await recordLuck(m, op);
           await messages.updateOne(
             { _id: m._id, "_luckPending.operationId": op.operationId },
@@ -280,7 +302,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         if (c._appliedCocOps?.[op.operationId]) {
           if (c._appliedCocOps[op.operationId] !== op.fingerprint)
             throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号冲突。");
-          await flushCardMessages(storage, c);
+          await flushCardMessages(storage, c, a.push);
           break;
         }
         if (c.resources.luck < op.amount) {
@@ -302,6 +324,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           kind: "system" as const,
           content: `${c.profile.name} 燃烧了 ${op.amount} 幸运，将「${m.roll.label}」从 ${m.roll.value} 调整为 ${op.roll.value}；此检定不获得成长标记。`,
           createdAt: op.at,
+          ...sceneFields(m),
           ...(privateChannel
             ? {
                 _delivery: "whisper",
@@ -326,7 +349,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           { returnDocument: "after" },
         );
         if (done) {
-          await flushCardMessages(storage, done);
+          await flushCardMessages(storage, done, a.push);
           break;
         }
         if (tries === 11) throw new ApiError(409, "COC_STALE", "角色正在更新，请用原编号重试。");
@@ -396,7 +419,13 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           scenarioId: s._id,
           messageId: (req.params as any).messageId,
         });
-      let m = await messages.findOne({ _id: (req.params as any).messageId, ...visible(s, req) });
+      // Their own roll, also after they left the scene they made it in.
+      let m = await messages.findOne({
+        _id: (req.params as any).messageId,
+        ...(privateChannel
+          ? await visible(s, req)
+          : { scenarioId: s._id, userId: req.user.id, visibility: { $ne: "keeper" } }),
+      });
       if (!m || (m.userId ?? m.senderId) !== req.user.id)
         throw new ApiError(403, "COC_LUCK_OWNER", "只能燃运修改自己投出的本人调查员检定。");
       // Record the original roll before anything is reserved or charged; if that fails, the

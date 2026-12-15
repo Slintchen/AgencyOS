@@ -94,11 +94,13 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 | GET `/scenarios/:id/room` | 本剧本守密人／参与者进入，平台 GM 可旁观；守密人和从未参加过的平台 GM 获全体卡，玩家仅本人卡。聊天记录、图片和导出同样允许平台 GM 只读旁观 |
 | POST `/scenarios/:id/characters/:characterId/backpack` | 调查中的物品展示／使用及 KP 交付、遗失或损坏，见下文 |
 | GET `/scenarios/:id/messages?before=<消息ID>` | 最近 100 项正序，hasMore，支持向前分页 |
-| POST `/scenarios/:id/messages` | `{content,presentation?:'bubble'|'narration'}`，最多6000字，仅进行中可写；玩家固定气泡，KP默认叙事横框 |
+| POST `/scenarios/:id/messages` | `{content,presentation?:'bubble'|'narration'}`，最多6000字，仅进行中可写；玩家固定气泡，KP默认叙事横框；可附 `scene`（见下） |
 | POST `/scenarios/:id/rolls` | `{characterId?,kind:'skill'|'attribute'|'sanity'|'luck',key,difficulty:'regular'|'hard'|'extreme',bonus:-2..2,purpose}` |
 | POST `/scenarios/:id/images` | multipart图片，最大1MB；验证PNG/JPEG/GIF/WebP文件头；可附query `presentation`，权限同文字消息 |
 | GET `/scenarios/:id/images/:messageId` | 仅本房间成员读取保护图片 |
 | GET `/scenarios/:id/export` | 纯文本导出，含检定明细；最多 20000 条，图片保留引用说明 |
+
+**场景频道**（契约 1.24.0）。守密人在调查沙盘设置中打开 `sceneChat` 后，消息、`/rolls`、`/dice`、NPC 检定、`/combat/start` 的正文和 `/images` 的 query 可附 `scene`，省略即全桌。`GET /scenarios/:id/messages` 可用 `channel=table` 或 `scene={id}` 筛选。`GET /tables/:id/channels`（用剧本 ID）列出当前可用频道。玩家只读到现在所在场景里、说出时自己在场的内容，翻页、图片、更新、导出和燃运都按此规则。状态、成长、背包记录自动发到该调查员所在场景。在场景内开始的战斗对其他场景且未参战的玩家返回 `null`。私聊不受影响。
 
 本模块的所有掷骰（检定、奖励／惩罚骰、伤害、自定义骰、成长、理智恢复、属性生成）都由平台掷骰服务完成并记录，见 [API.md 的掷骰服务](API.md#掷骰服务)。奖励骰和惩罚骰是模块额外掷的十位 d10，d10 掷出 10 读作数字 0。调查进行中，参与者和本剧本守密人也可以用平台的 `POST /dice/rolls` 自由掷骰（`tableId` 为剧本 id）；可见性为 `table` 的自由骰同时出现在剧本聊天中，沿用自定义骰结构（`roll.kind` 为 `custom`，`results` 按顺序列出全部骰面，`total` 为总和），另含 `diceRollId`、`terms`（`kept` 标出计入总和的骰子）、`modifier`、`purpose`；骰子面数不一时 `sides` 为 0。自由骰与封存在同一次写入中检查剧本状态，封存后不会再写入；封存时若仍有自由骰正在写入，返回 `409 COC_END_PENDING`，重试即可。已经开始的燃运（已扣幸运、尚未写完）用同一操作编号重试即可完成，封存后也可以；封存后的新燃运返回 `409 COC_ROOM_CLOSED`。
 

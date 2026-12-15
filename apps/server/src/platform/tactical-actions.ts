@@ -195,10 +195,14 @@ export function apply(g: Game, a: Action, c: Context) {
       if (active)
         check(
           Object.keys(s).every(
-            (k) => k === "turn" || v[k as keyof typeof v] === s[k as keyof typeof s],
+            (k) =>
+              ["turn", "sceneChat"].includes(k) ||
+              v[k as keyof typeof v] === s[k as keyof typeof s],
           ),
-          "开团后只能切换回合模式",
+          "开团后只能切换回合模式和场景频道",
         );
+      v.sceneChat ??= s.sceneChat ?? false;
+      check(!v.sceneChat || c.sceneChat, "本模块的聊天不支持场景频道");
       check(
         v.turn === "free" || (policy.turns ?? ["shared"]).includes(v.turn),
         "模块未声明此回合模式",

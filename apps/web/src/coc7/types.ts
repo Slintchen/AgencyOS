@@ -280,6 +280,8 @@ export type Message = {
   npcId?: string;
   characterId?: string;
   visibility?: "keeper" | "table";
+  /** The scene channel it was said in; absent for the whole table. */
+  scene?: { id: string; name: string } | null;
   roll?:
     | {
         kind: "custom";

@@ -6,6 +6,8 @@ Contract **1.2.0**, minimum client contract **1.0.0**. Official and third-party 
 
 The [investigation map](tactical-map.md#coc7-investigation-map) is available per scenario via `tables.tactical-v1` in contract `1.21.0`. Use the same scenario ID.
 
+Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.24.0`), `/messages`, `/rolls`, `/dice`, NPC rolls and `/combat/start` accept an optional `scene` in the body, and `/images` in the query. Without it they address the whole table. Whispers take none.
+
 ## Dice, speech and recall
 
 Paths below are relative to `/api/v1/coc7/scenarios/{id}`. Bearer authentication and room membership are required. Writes require an active investigation. Generate a UUID `operationId` and retain the exact body and ID after an uncertain response; never silently reroll or debit using a new ID. Reusing an ID with different content returns 409; a replay may return the current projection.
@@ -26,8 +28,8 @@ Luck cannot affect SAN, Luck, damage or pushed rolls, manufacture a 01 critical,
 ## Combat state machine
 
 1. KP reads `GET /combat/options`. Incomplete actors return `eligible=false` and a reason. DEX, CON, HP/max, weapon chance and executable damage must be present.
-2. KP posts `/combat/start`: `{operationId,mode,members,opening?}`. Each member has `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}` with `ammo=[{slot,rounds,reserve}]`. Different sides are enemies. A new firearm defaults to a full magazine and no reserve; KP must review this. Ammunition and malfunction persist on the source card. One active fight per scenario; one actor cannot fight concurrently in multiple rooms.
-3. Members read `GET /combat` returning `{combat:null|Combat}`. `combatId` identifies this fight; every state change increases `version`. Detailed weapons and defense skills are visible only to the owner and KP.
+2. KP posts `/combat/start`: `{operationId,mode,members,opening?,scene?}`. Each member has `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}` with `ammo=[{slot,rounds,reserve}]`. Different sides are enemies. A new firearm defaults to a full magazine and no reserve; KP must review this. Ammunition and malfunction persist on the source card. One active fight per scenario; one actor cannot fight concurrently in multiple rooms.
+3. Members read `GET /combat` returning `{combat:null|Combat}`. A fight started in a scene reads `null` for players who are neither there nor in it. `combatId` identifies this fight; every state change increases `version`. Detailed weapons and defense skills are visible only to the owner and KP.
 4. Post `/combat/commands` with `{operationId,combatId,version,action,...}`. On `COC_COMBAT_STALE`, refresh and reconcile the original receipt. Do not automatically replace an unknown command's ID/version.
 
 | action | Parameters and authority |

@@ -4,6 +4,8 @@ import {
   uuid,
   type ModuleContext,
   type ModuleRealtime,
+  type ModuleScenes,
+  type SceneFields,
   type TableAudience,
 } from "../sdk/index.js";
 
@@ -40,21 +42,40 @@ export const coc7Events = {
 
 export type Coc7Push = ReturnType<typeof createCoc7Push>;
 
+/** Without a tactical map there are no scenes: everything is said to the whole table. */
+const noScenes: ModuleScenes = {
+  tag: async () => ({}),
+  stamp: async () => ({}),
+  ofCard: async () => ({}),
+  reader: async (_, who) => ({ ...who, scenes: [] }),
+  audiences: async () => ["table"],
+  speakIn: (_, __, task) => task(),
+};
+
 export function createCoc7Push(
   realtime: Pick<ModuleRealtime, "toTable" | "broadcast">,
-  tactical?: ModuleContext["tactical"],
+  tactical?: Partial<NonNullable<ModuleContext["tactical"]>>,
 ) {
+  const scenes = tactical?.scenes ?? noScenes;
   return {
+    /** The scene channels of the scenario's map (ctx.tactical.scenes). */
+    scenes,
     /** `topic` changed at the scenario; `audience` is who may know. */
     changed(scenarioId: string, topic: Coc7Topic, audience: TableAudience = "table") {
       // Private NPC edits and whispers must not generate a public table notice.
       if (audience === "table" && (topic === "room" || topic === "combat" || topic === "scenario"))
-        tactical?.invalidate(scenarioId);
+        tactical?.invalidate?.(scenarioId);
       void realtime.toTable(scenarioId, audience, "coc7:changed", { tableId: scenarioId, topic });
     },
     /** A chat message changed, told to those who may read it. */
-    chat(scenarioId: string, visibility?: "keeper" | "table") {
-      this.changed(scenarioId, "chat", visibility === "keeper" ? "secrets" : "table");
+    chat(scenarioId: string, message: { visibility?: "keeper" | "table" } & SceneFields) {
+      if (message.visibility === "keeper") return this.changed(scenarioId, "chat", "secrets");
+      if (!message.scene) return this.changed(scenarioId, "chat");
+      void scenes
+        .audiences(scenarioId, message)
+        // Those in the scene catch up on their next poll; nobody else is told instead.
+        .catch((): TableAudience[] => ["secrets"])
+        .then((list) => list.forEach((audience) => this.changed(scenarioId, "chat", audience)));
     },
     /**
      * The scenario list changed: a scenario was published, edited, joined, left, reviewed,
@@ -69,4 +90,4 @@ export function createCoc7Push(
 }
 
 /** For code registered without a server to push through (some tests register parts alone). */
-export const noPush: Coc7Push = { changed() {}, chat() {}, listed() {} };
+export const noPush: Coc7Push = { scenes: noScenes, changed() {}, chat() {}, listed() {} };

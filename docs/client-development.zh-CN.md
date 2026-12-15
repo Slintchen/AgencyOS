@@ -47,6 +47,8 @@ const me = await client.request('/auth/me');
 
 **[战棋地图](tactical-map.zh-CN.md)**（1.21.0）。先确认 `tables.tactical-v1`、模块运行中且 `tables.features.tacticalMap` 为真。读写均使用 `/tables/{id}/tactical`。收到 `table:tactical`、重连或身份变化时重新读取，切桌和换号时丢弃旧视图。写入冲突 `409 TACTICAL_VERSION` 后刷新并让用户决定是否重试。
 
+**场景频道**（1.24.0，`tables.scene-chat-v1`）。模块的 `tables.features.sceneChat` 为真时，用 `GET /tables/{id}/channels` 读取可用频道，并在 `table:tactical`、重连和身份变化后重新读取（地图上每走一步都会通知，请合并请求）。发送前始终显示目标频道。玩家的场景列表变化时，丢弃本地聊天和掷骰缓存并重新读取；原来发往场景的内容不要自动改发全桌。
+
 **平台设置**（1.20.0）。`admin.settings-v1` 仅对 `role: "gm"` 显示管理入口。开桌资格以 `GET /auth/me` 的 `canLaunch` 为准，不能用桌 GM 身份推断系统权限。对 `auth.temporary-password-v1`，登录收到 `409 TEMPORARY_PASSWORD` 时，要求输入不同的个人密码，以 `password` 传临时密码，`newPassword` 传新密码，重新登录；不可保存临时密码。`TEMPORARY_EXPIRED` 需平台 GM 重新重置。参见[管理接口](../apps/server/API.md#平台系统设置)。
 
 **SDK 安装**（`admin.sdk-packages-v1`）：上传返回 `202`、`requiresTrust: true` 仅表示检查完成。客户端须展示同权限执行警告、文件指纹、入口和重载影响，不能自动确认。确认成功后用 `GET /admin/settings` 的 `sdkModules` 核实状态，再刷新 `/protocol`、`/modules` 与 `/auth/me`。详见[模块包说明](module-sdk.zh-CN.md#14-服务器上的模块放置位置)。

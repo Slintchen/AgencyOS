@@ -6,6 +6,8 @@
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
 
+守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.24.0`），`/messages`、`/rolls`、`/dice`、NPC 检定和 `/combat/start` 的正文，以及 `/images` 的查询参数可带 `scene`，省略即发到全桌。私聊没有这个参数。
+
 ## 掷骰、发言和撤回
 
 下表相对于 `/api/v1/coc7/scenarios/{id}`；所有接口均使用 Bearer 鉴权。调查须已开始，写操作须尚未结束。`operationId` 是客户端生成的 UUID；超时后保留原编号及原正文重试，不能换号重复投骰或扣资源。相同编号不同内容返回 409；原操作回执可能返回当前投影。
@@ -26,8 +28,8 @@
 ## 战斗状态机
 
 1. KP `GET /combat/options` 读取可选调查员／NPC、武器、缺失字段。`eligible=false` 附原因；缺失 DEX／CON／HP／上限／成功率／可执行伤害公式时不猜测。
-2. KP `POST /combat/start`：`{operationId,mode,members,opening?}`。成员为 `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}`；`ammo=[{slot,rounds,reserve}]`。不同 `side` 互为敌人。新武器默认满弹仓、零备弹，KP 应核对后开始；弹药和故障会写回卡。每剧本至多一场活动战斗，同一人物不能同时参与多场活动战斗。
-3. 成员 `GET /combat` 取得 `{combat:null|Combat}`。`combatId` 是本场 UUID，`version` 随任何状态变化增加；只对本人和 KP 返回完整武器、应对技能等细目。
+2. KP `POST /combat/start`：`{operationId,mode,members,opening?,scene?}`。成员为 `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}`；`ammo=[{slot,rounds,reserve}]`。不同 `side` 互为敌人。新武器默认满弹仓、零备弹，KP 应核对后开始；弹药和故障会写回卡。每剧本至多一场活动战斗，同一人物不能同时参与多场活动战斗。
+3. 成员 `GET /combat` 取得 `{combat:null|Combat}`；在某个场景内开始的战斗，对既不在场也未参战的玩家返回 `null`。`combatId` 是本场 UUID，`version` 随任何状态变化增加；只对本人和 KP 返回完整武器、应对技能等细目。
 4. `POST /combat/commands`：所有命令携带 `{operationId,combatId,version,action,...}`。版本冲突返回 `COC_COMBAT_STALE`，先刷新并核对原请求回执。不要自动改版本重新执行未知结果的命令。
 
 | action | 参数与权限 |

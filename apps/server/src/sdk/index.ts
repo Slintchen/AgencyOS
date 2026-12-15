@@ -18,6 +18,7 @@ import type { DiceModuleOptions, ModuleDice } from "../platform/dice/index.js";
 import type { GenericTable, GenericTableEntry } from "../platform/generic-tables.js";
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
+import type { SceneFields, SceneReader } from "../platform/scene-chat.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
 import type { TacticalPolicy, TacticalSource } from "./tactical.js";
 export * from "./tactical.js";
@@ -103,6 +104,25 @@ export type { TableAccess, TableProjection, TableStatus } from "../platform/tabl
  * one with how a user relates to it (`ctx.tables.involving` and `ctx.tables.find`).
  */
 export type { GenericTable, GenericTableEntry } from "../platform/generic-tables.js";
+/**
+ * Scene channels (SDK 0.3.3), for a module with a chat of its own: what a message said in one
+ * scene of the tactical map carries (`SceneFields`, stored with it) and the rule who reads it, as
+ * a query (`sceneFilter`) and for one in hand (`seesScene`). See `ctx.tactical.scenes`.
+ */
+export {
+  channelFilter,
+  channelQuery,
+  /** The fields of the scene `speakIn` runs in, for a record a module builds itself. */
+  currentScene,
+  sceneFields,
+  sceneFilter,
+  sceneIdSchema,
+  seesScene,
+  type ChannelQuery,
+  type SceneFields,
+  type SceneReader,
+  type SceneTag,
+} from "../platform/scene-chat.js";
 /** Who receives an event a module pushes to one of its tables (`ctx.realtime.toTable`). */
 export type { TableAudience } from "../platform/realtime.js";
 /** A stored document's view: MongoDB's `_id` becomes `id`, as every public view calls it. */
@@ -213,8 +233,38 @@ export type ModuleChat = {
    * table's chat reads it, so never post what only hosts may know. Throws for a table of another
    * module, or when the module has no platform chat.
    * Pass the same operation UUID and text on retry to keep a single history entry for this table.
+   * Inside `ctx.tactical.scenes.speakIn` it goes to that scene's channel instead.
    */
   system(tableId: string, text: string, operationId?: string): Promise<void>;
+};
+
+/**
+ * Scene channels (`tables.features.sceneChat`): on a table whose map turned them on, what is said
+ * in a scene is read by the hosts and by the players whose token was there, while it stays there.
+ * The platform's chat and dice keep to this by themselves; a route of the module that rolls or
+ * posts only has to run its work inside `speakIn`. A module with its own chat stores the fields
+ * with each message and filters every read of it with `reader` and `sceneFilter`/`seesScene`.
+ */
+export type ModuleScenes = {
+  /**
+   * What something `user` says in the scene carries; nothing when `scene` is undefined (the whole
+   * table). Throws 409 `SCENE_CHAT_OFF` when the table has no scene channels now, 403
+   * `SCENE_CHAT_FORBIDDEN` when a player has no visible token there, 404 `SCENE_NOT_FOUND`.
+   */
+  tag(tableId: string, user: AuthUser, scene?: string): Promise<SceneFields>;
+  /** The same for what the module itself announces later in a scene chosen before. */
+  stamp(tableId: string, scene?: { id: string; name: string }): Promise<SceneFields>;
+  /** The same for a notice about one tactical card: the scene its token is in, if any. */
+  ofCard(tableId: string, cardId: string): Promise<SceneFields>;
+  /** How someone reads the table's scene messages now. */
+  reader(
+    tableId: string,
+    who: { id: string; secrets: boolean; ended: boolean },
+  ): Promise<SceneReader>;
+  /** Who may read it now, as audiences for `ctx.realtime.toTable` (send to each of them). */
+  audiences(tableId: string, message: SceneFields): Promise<TableAudience[]>;
+  /** Runs `task`; the rolls it drafts and `ctx.chat.system` at this table go to that scene. */
+  speakIn<T>(tableId: string, scene: SceneFields, task: () => Promise<T>): Promise<T>;
 };
 
 /**
@@ -402,7 +452,11 @@ export type ModuleContext = {
   /** Bounded driver and NPC lines; the module must supply its own rules. Only provided with tables.features.autoCombat. */
   autoCombat?: AutoCombat;
   /** Notify viewers after a module commits a change to its own tactical card source. */
-  tactical?: { invalidate: (tableId: string) => void };
+  tactical?: {
+    invalidate: (tableId: string) => void;
+    /** Scene channels (SDK 0.3.3). */
+    scenes: ModuleScenes;
+  };
   /** The module's sheets, where the manifest declares them. */
   sheets: ModuleSheets;
   grants: ModuleGrants;

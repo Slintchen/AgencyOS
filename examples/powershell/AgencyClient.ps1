@@ -48,6 +48,30 @@ function Send-AgencyFile {
     }finally{$response.Dispose()}
   }finally{$request.Dispose()}
 }
+# Table chat. A table whose map turned scene channels on (tables.scene-chat-v1) has one channel per
+# scene beside the whole table's; the server returns only what this account may read. Name the scene
+# on every send: without one a message goes to the whole table.
+function Get-AgencyChannel {
+  param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$TableId)
+  return Invoke-AgencyRequest $Client GET "/tables/$([Uri]::EscapeDataString($TableId))/channels"
+}
+function Get-AgencyTableHistory {
+  # One page, oldest first (rolls: newest first). -TableOnly: the whole table's channel; -Scene: one scene's; neither: all.
+  param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$TableId,[ValidateSet('messages','rolls')][string]$Kind='messages',[string]$Scene,[switch]$TableOnly,[string]$Before,[ValidateRange(1,100)][int]$Limit=50)
+  if($Scene -and $TableOnly){throw 'Choose -Scene or -TableOnly, not both.'}
+  $query="limit=$Limit"
+  if($Scene){$query+='&scene='+[Uri]::EscapeDataString($Scene)}
+  if($TableOnly){$query+='&channel=table'}
+  if($Before){$query+='&before='+[Uri]::EscapeDataString($Before)}
+  return Invoke-AgencyRequest $Client GET "/tables/$([Uri]::EscapeDataString($TableId))/${Kind}?$query"
+}
+function Send-AgencyTableMessage {
+  # Keep -OperationId to retry the same message after a lost answer.
+  param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$TableId,[Parameter(Mandatory)][string]$Text,[string]$Scene,[string]$OperationId=[Guid]::NewGuid().ToString())
+  $body=@{text=$Text;operationId=$OperationId}
+  if($Scene){$body.scene=$Scene}
+  return Invoke-AgencyRequest $Client POST "/tables/$([Uri]::EscapeDataString($TableId))/messages" $body
+}
 function Connect-Agency {
   param($Client,[string]$Email,[string]$Password)
   $session=Invoke-AgencyRequest $Client POST '/auth/login' @{email=$Email;password=$Password}

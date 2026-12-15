@@ -34,6 +34,7 @@ export function TableCustomSheetsPanel({
   templateRefreshNonce = 0,
   onSwitchToTemplateTab,
   onRollResult,
+  speakIn,
 }: {
   table: GenericTable;
   mode: "sheets" | "template";
@@ -44,6 +45,8 @@ export function TableCustomSheetsPanel({
   templateRefreshNonce?: number;
   onSwitchToTemplateTab?: () => void;
   onRollResult?: (roll: DiceRoll) => void;
+  /** The scene channel a roll goes to; throws while none is chosen. */
+  speakIn?: () => string | undefined;
 }) {
   const { user } = useAuth();
   const [template, setTemplate] = useState<TableSheetTemplate | null>(null);
@@ -522,6 +525,7 @@ export function TableCustomSheetsPanel({
     try {
       const roll = await rollCustomSheetWidget(targetTableId, targetOwnerId, {
         widgetId: widget.id,
+        scene: speakIn?.(),
       });
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
       setLastRoll(roll);

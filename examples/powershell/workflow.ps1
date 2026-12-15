@@ -393,6 +393,48 @@ try{
       $checks.Add("kept sheets ($moduleId): the ended table's host reads read-only copies (snapshot set, nothing editable), a later change does not reach them, a player gets none")
     }
     $checks.Add("generic tables ($moduleId): module list, private table, join with password, start, chat, free rolls (table, hosts) in chat and roll log, end")
+    # Scene channels (contract 1.24.0): a second table whose player walks from one scene to another.
+    if($protocol.capabilities -contains 'tables.scene-chat-v1' -and $generic[0].tables.features.sceneChat -and @($generic[0].sheets.kinds|Where-Object{$_.seat -eq 'required'}).Count -eq 0){
+      $split=Invoke-AgencyRequest $gm POST '/tables' @{module=$moduleId;title='跨语言分队桌'}
+      $s=$split.id
+      $null=Invoke-AgencyRequest $player POST "/tables/$s/join" @{}
+      function Invoke-Map($Action){
+        $now=Invoke-AgencyRequest $gm GET "/tables/$s/tactical"
+        return Invoke-AgencyRequest $gm POST "/tables/$s/tactical" @{version=$now.version;action=$Action}
+      }
+      $settings=(Invoke-AgencyRequest $gm GET "/tables/$s/tactical").settings
+      $settings.enabled=$true;$settings.sceneChat=$true
+      $null=Invoke-Map @{op='settings';settings=$settings}
+      $blank=@(0)*25
+      $scenes=@('hall','cellar')|ForEach-Object{@{id=$_;name="场景-$_";width=5;height=5;ground=$blank;objects=$blank;rugs=$blank;props=$blank;blocked=$blank}}
+      $map=Invoke-Map @{op='publish';scenes=@($scenes)}
+      $card=@($map.cards|Where-Object{$_.owner -eq $playerId})[0].id
+      $null=Invoke-Map @{op='deploy';id=$card;scene='hall';x=1;y=1}
+      $null=Invoke-AgencyRequest $gm POST "/tables/$s/start" @{}
+      $mine=Get-AgencyChannel $player $s
+      Assert-Agency ($mine.sceneChat -and @($mine.scenes).Count -eq 1 -and $mine.scenes[0].id -eq 'hall') 'Player channels are not their scene'
+      Assert-Agency (@((Get-AgencyChannel $gm $s).scenes).Count -eq 2) 'Host channels are not every scene'
+      $hall=Send-AgencyTableMessage $player $s '只在大厅说' 'hall'
+      $cellar=Send-AgencyTableMessage $gm $s '只在地窖说' 'cellar'
+      $whole=Send-AgencyTableMessage $gm $s '全桌都听得到'
+      $sceneRoll=Invoke-AgencyRequest $gm POST '/dice/rolls' @{tableId=$s;expression='1d20';visibility='table';scene='cellar'}
+      Assert-Agency ($hall.scene.id -eq 'hall' -and $null -eq $whole.scene -and $sceneRoll.scene.id -eq 'cellar') 'Messages do not name their scene'
+      $seen=(Get-AgencyTableHistory $player $s).items.id
+      Assert-Agency ($hall.id -in $seen -and $whole.id -in $seen -and $cellar.id -notin $seen -and $sceneRoll.id -notin $seen) 'A player read another scene'
+      Assert-Agency ($sceneRoll.id -notin (Get-AgencyTableHistory $player $s -Kind rolls).items.id) 'A player read a roll of another scene'
+      $only=(Get-AgencyTableHistory $gm $s -Scene 'cellar').items.id
+      Assert-Agency ($cellar.id -in $only -and $hall.id -notin $only -and $whole.id -notin $only) 'Scene filter mismatch'
+      $tableOnly=(Get-AgencyTableHistory $gm $s -TableOnly).items.id
+      Assert-Agency ($whole.id -in $tableOnly -and $hall.id -notin $tableOnly) 'Table filter mismatch'
+      $outside=$false
+      try{$null=Send-AgencyTableMessage $player $s '隔墙喊话' 'cellar'}catch{$outside=$_.Exception.Message.Contains('SCENE_CHAT_FORBIDDEN')}
+      Assert-Agency $outside 'A player spoke in a scene they are not in'
+      $null=Invoke-Map @{op='deploy';id=$card;scene='cellar';x=1;y=1}
+      $moved=(Get-AgencyTableHistory $player $s).items.id
+      Assert-Agency ($hall.id -notin $moved -and $cellar.id -notin $moved -and $whole.id -in $moved) 'History did not follow the player to the new scene'
+      $null=Invoke-AgencyRequest $gm POST "/tables/$s/end" @{}
+      $checks.Add("scene channels ($moduleId): own scene only in history, rolls and after a move; host reads and filters every scene; speaking elsewhere is refused")
+    }
   }else{Write-Output 'SKIP generic tables: no running module uses the platform table flow'}
   $checks|ForEach-Object{Write-Output "PASS $_"}
   Write-Output ('RESULT '+(@{passed=$checks.Count;language='PowerShell 7';businessTransport='HTTP JSON; no official frontend imports'}|ConvertTo-Json -Compress))

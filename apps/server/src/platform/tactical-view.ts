@@ -288,6 +288,7 @@ export function project(g: Game, c: Context) {
     version: g.version,
     settings: s,
     policy: c.policy,
+    supports: { sceneChat: !!c.sceneChat },
     round: g.round,
     turnId:
       host || scenes.some((m) => m.pawns.some((p) => p.id === g.turnId)) ? g.turnId : undefined,

@@ -70,7 +70,18 @@ import {
   type TableRulebooks,
 } from "./platform/table-rulebooks.js";
 import { createTokenLibrary, registerTokenLibraryRoutes } from "./platform/token-library.js";
-import { registerTactical } from "./platform/table-tactical.js";
+import {
+  registerTactical,
+  tacticalCards,
+  tacticalMaps,
+  type StoredMap,
+} from "./platform/table-tactical.js";
+import {
+  createSceneChat,
+  inScene,
+  registerSceneChatRoutes,
+  type SceneChat,
+} from "./platform/scene-chat.js";
 import { createTableBoards, registerTableBoardRoutes } from "./platform/table-board.js";
 import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
 import {
@@ -652,7 +663,12 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   await registerAnnouncements(app, db, notificationOutbox, notify);
   // The table chat and the sheets, made below once the services they read exist; no roll is
   // recorded and nobody joins a table before.
-  const late: { chat?: TableChat; sheets?: SheetRouter; rulebooks?: TableRulebooks } = {};
+  const late: {
+    chat?: TableChat;
+    sheets?: SheetRouter;
+    rulebooks?: TableRulebooks;
+    scenes?: SceneChat;
+  } = {};
   const dice = await createDiceService(db, {
     // A dice route touching a module that did not initialize answers like that module's routes.
     unavailable: (id) => {
@@ -665,9 +681,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     log: (err, message) => app.log.error({ err }, message),
     // Rolls recorded at tables with the platform's chat reach their readers there.
     recorded: (rolls) => late.chat?.rollsRecorded(rolls),
+    scenes: (tableId, who) => late.scenes!.readerAt(tableId, who),
   });
   opened.dice = dice;
-  registerDiceRoutes(app, dice);
+  registerDiceRoutes(app, dice, () => late.scenes!);
   const tables = await createTableService(db, {
     ready,
     // Every table owner syncs a final projection, not just the generic lifecycle.
@@ -819,6 +836,27 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   opened.generic = generic;
   registerGenericTableRoutes(app, generic);
+  const running = (id: string) => {
+    const module = registry.get(id);
+    return module && started.ready(module) ? module : undefined;
+  };
+  // Scene channels: who is in which scene of a table's tactical map, for every chat and roll log.
+  const scenes = createSceneChat({
+    tables,
+    map: (id) =>
+      tacticalMaps(db).findOne({ _id: id }, { projection: { module: 1, chat: 1 } }) as Promise<Pick<
+        StoredMap,
+        "module" | "chat"
+      > | null>,
+    supports: (id) => {
+      const module = running(id);
+      return !!module && featuresOf(module).sceneChat;
+    },
+    cards: (id, table) =>
+      tacticalCards({ generic, instance: (m) => started.require(m) }, running(id)!, table),
+  });
+  late.scenes = scenes;
+  registerSceneChatRoutes(app, scenes);
   const component =
     (feature: "chat" | "rulebooks" | "board") =>
     (id: string): "down" | "on" | "off" => {
@@ -830,6 +868,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     tables,
     dice,
     accounts,
+    scenes,
     chat: component("chat"),
     push: pushToTable,
     generic: (id) => !!registry.get(id)?.tables.generic,
@@ -871,10 +910,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   registerTactical(app, db, {
     tables,
     generic,
-    module: (id) => {
-      const m = registry.get(id);
-      return m && started.ready(m) ? m : undefined;
-    },
+    module: running,
     instance: (m) => started.require(m),
     notify: notifyTactical,
   });
@@ -895,6 +931,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
           .findOne({ _id: id }, { projection: { module: 1 } })
       )?.module ?? null,
     generic,
+    scenes,
   });
   late.sheets = sheets;
   registerSheetRoutes(app, sheets);
@@ -1081,6 +1118,14 @@ async function assembleApp(options: AppOptions, opened: Opened) {
             tactical: {
               invalidate(tableId: string) {
                 void notifyTactical(module.id, tableId).catch((e) => app.log.error(e));
+              },
+              scenes: {
+                tag: scenes.tag,
+                stamp: scenes.stamp,
+                ofCard: scenes.ofCard,
+                reader: scenes.reader,
+                audiences: scenes.audiences,
+                speakIn: inScene,
               },
             },
           }

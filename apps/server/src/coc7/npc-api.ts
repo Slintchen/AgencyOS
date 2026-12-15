@@ -167,8 +167,10 @@ export async function registerNpcs(
       target: number | undefined,
       roll: any,
       records: DiceRollDoc[] = [];
+    const said = await push.scenes.tag(s._id, req.user, b.scene);
     const rolls = dice.batch(),
       context: CocRollContext = {
+        ...said,
         tableId: s._id,
         actorId: req.user.id,
         visibility: b.audience === "table" ? "table" : "hosts",
@@ -232,6 +234,7 @@ export async function registerNpcs(
       npcId: n._id,
       kind: "roll",
       visibility: b.audience,
+      ...said,
       content: `${n.name} · ${label}：${b.purpose}`,
       roll: {
         ...roll,
@@ -245,12 +248,13 @@ export async function registerNpcs(
       _pendingDice: rolls.drafts,
     };
     await messages.insertOne(message);
-    push.chat(s._id, message.visibility);
+    push.chat(s._id, message);
     await dice.settleCommitted(messages, message._id);
     return reply.code(201).send({
       data: {
         id: message._id,
         ...pick(message, messageFields),
+        scene: message.scene ? { id: message.scene.id, name: message.scene.name } : null,
         roll: project(message.roll, rollFields),
       },
     });

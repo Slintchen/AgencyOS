@@ -42,6 +42,7 @@ export function SheetRenderer({
   onActionResult,
   onUncertainAction,
   onDirtyChange,
+  speakIn,
 }: {
   sheet: Sheet;
   template: SheetTemplate;
@@ -61,6 +62,8 @@ export function SheetRenderer({
   onActionResult?: (result: SheetActionResult) => void;
   onUncertainAction?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** The scene channel an action speaks in; throws while none is chosen. */
+  speakIn?: () => string | undefined;
 }) {
   // Committed server snapshot paired with the current draft. Auto-refreshes with the same
   // version never overwrite unsaved edits; newer versions while dirty surface `conflictSheet`.
@@ -656,6 +659,15 @@ export function SheetRenderer({
       });
       return;
     }
+    let scene: string | undefined;
+    try {
+      scene = speakIn?.();
+    } catch (e) {
+      const text = (e as Error).message;
+      setStatusMsg({ kind: "warn", text });
+      setPendingAction((prev) => (prev ? { ...prev, submitError: text } : null));
+      return;
+    }
     const targetSheetId = baseSheetRef.current.id;
     const actionLabel = pickLabel(action.label, template.language) || action.id;
     const tableTitle = targetTableTitle || targetTableId;
@@ -671,6 +683,7 @@ export function SheetRenderer({
         tableId: targetTableId,
         item: rowId,
         params,
+        scene,
       });
       if (!isCurrentSession(gen)) return;
       // Forward result & show completion immediately upon server success so a later or superseded

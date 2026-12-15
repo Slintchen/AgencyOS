@@ -92,6 +92,7 @@ export function rollAsTableMessage(
     text: null,
     roll,
     createdAt: roll.createdAt,
+    ...(roll.scene ? { scene: roll.scene } : {}),
   };
 }
 

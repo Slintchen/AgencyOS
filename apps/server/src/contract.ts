@@ -247,13 +247,13 @@ export function completeContract(
       "mission:updated": "Every connected socket; the view without GM notes, chaos or settlement.",
       "notification:created": "Only the recipient's own connections, joined automatically.",
       "table:message":
-        "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Texts, system messages and table rolls: the whole channel; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
+        "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Texts, system messages and table rolls: the whole channel, or, for one said in a scene (scene not null), those who may read the table's secrets and the players with a visible token in that scene; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
       "tables:changed":
         "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
       "table:rulebooks":
         "Table channel (table:join) of a table with rulebooks enabled, the whole channel: a rulebook was added, changed or removed; fetch GET /tables/{id}/rulebooks again and download only the rulebooks whose sha256 you do not hold. Carries no content. Requires capability tables.rulebooks-v1.",
       "table:tactical":
-        "Table channel invalidation only. Re-fetch the caller-specific GET /tables/{id}/tactical after each notice and rejoin.",
+        "Table channel invalidation only. Re-fetch the caller-specific GET /tables/{id}/tactical and GET /tables/{id}/channels after each notice and rejoin; when a player's scenes changed, drop the scene messages they no longer read and fetch the history again.",
       "table:board":
         "Table channel (table:join) of a table with the clue board enabled, the whole channel: a change of its clue board, numbered (seq), with the objects it wrote and the ids it removed, as POST /tables/{id}/board/ops answers it. Apply it when seq is one more than the board you hold; ignore it when not newer; when you missed some (seq jumps) fetch GET /tables/{id}/board?since={your seq}. reset: true means the board was cleared. Requires capability tables.board-v1.",
       "sheet:changed":

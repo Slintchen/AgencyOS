@@ -15,11 +15,15 @@ export type Options = {
   downVision: "keep" | "half" | "none";
   downMove: boolean;
   remember: boolean;
+  /** Each scene has a chat channel of its own (API 1.24+). */
+  sceneChat?: boolean;
 };
 // Hosts also get the players each hidden cell is shown to.
 export type LiveScene = Scene & { id: string; privateItems?: { i: number; users: string[] }[] };
 export type View = {
   version: number;
+  /** What the module of this table takes part in; absent on older servers. */
+  supports?: { sceneChat: boolean };
   settings: Options;
   round: number;
   turnId?: string;

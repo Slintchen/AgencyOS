@@ -125,7 +125,40 @@ const combatActor = obj(
   },
   ["key", "kind", "id", "ownerId", "name", "side", "dex", "hp", "hpMax", "initiative", "condition"],
 );
+// Views made before contract 1.24.0 (stored copies in clients) have no `scene`.
+const sceneOf = {
+  ...nullable(obj({ id: str, name: str }, ["id", "name"])),
+  description:
+    "The scene of the table's tactical map whose channel it was said in; null for the whole table. Capability tables.scene-chat-v1.",
+};
 const responseSchemas: Record<string, Schema> = {
+  SceneChannels: obj(
+    {
+      sceneChat: {
+        ...bool,
+        description: "Whether messages and rolls can be sent to a scene of this table now.",
+      },
+      scenes: {
+        ...arr(
+          obj(
+            {
+              id: str,
+              name: str,
+              players: {
+                ...nullable(arr(str)),
+                description:
+                  "Players with a visible token there now; null for readers without the table's secrets.",
+              },
+            },
+            ["id", "name", "players"],
+          ),
+        ),
+        description:
+          "Every scene for those who may read the table's secrets; for a player, the scenes they have a visible token in now.",
+      },
+    },
+    ["sceneChat", "scenes"],
+  ),
   DiceTerm: diceTerm,
   DiceAdjustment: obj(
     {
@@ -152,6 +185,7 @@ const responseSchemas: Record<string, Schema> = {
       total: int,
       purpose: str,
       visibility: en("table", "hosts", "private"),
+      scene: sceneOf,
       createdAt: date,
       adjustments: arr(ref("DiceAdjustment")),
     },
@@ -166,6 +200,7 @@ const responseSchemas: Record<string, Schema> = {
       "total",
       "purpose",
       "visibility",
+      "scene",
       "createdAt",
       "adjustments",
     ],
@@ -876,6 +911,10 @@ const responseSchemas: Record<string, Schema> = {
       version: int,
       status: en("active", "ended"),
       mode: en("manual", "auto"),
+      scene: {
+        ...obj({ id: str, name: str }, ["id", "name"]),
+        description: "The scene it takes place in, when it was started in a scene channel.",
+      },
       round: int,
       index: int,
       order: arr(str),
@@ -941,6 +980,7 @@ const responseSchemas: Record<string, Schema> = {
       createdAt: date,
       roll: { anyOf: [ref("PercentileRoll"), ref("DamageRoll"), ref("CustomDice")] },
       visibility: { type: "string", enum: ["keeper", "table"] },
+      scene: sceneOf,
       mimeType: str,
       imageUrl: str,
     },
@@ -1580,10 +1620,11 @@ const rulesModuleFields = {
         board: bool,
         autoCombat: bool,
         tacticalMap: bool,
+        sceneChat: bool,
         music: bool,
       }),
       description:
-        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap is opt-in. Music is reserved (false).",
+        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap is opt-in. sceneChat: tables of this module can turn on scene channels in their map settings. Music is reserved (false).",
     },
     kind: { ...nullable(str), description: "What a generic table is called in this module." },
     chat: {
@@ -1721,6 +1762,7 @@ const platformTableSchemas: Record<string, Schema> = {
     authorName: nullable(str),
     text: { ...nullable(str), description: "Null for a roll." },
     roll: { ...nullable(ref("DiceRoll")), description: "The roll, for kind roll." },
+    scene: sceneOf,
     createdAt: date,
   }),
   TokenItem: obj(
@@ -1793,6 +1835,7 @@ const platformTableSchemas: Record<string, Schema> = {
       turnId: str,
       settings: json(tacticalSettings),
       policy: json(tacticalPolicy),
+      supports: obj({ sceneChat: bool }, ["sceneChat"]),
       order: arr(str),
       cards: arr(
         obj(

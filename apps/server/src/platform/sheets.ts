@@ -13,6 +13,7 @@ import type { AuthUser } from "./accounts.js";
 import { diceRollView } from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import type { GenericTable, GenericTables } from "./generic-tables.js";
+import { inScene, sceneIdSchema, type SceneChat } from "./scene-chat.js";
 
 // The generic routes of character sheets (SDK 0.3.0). The rules modules keep their sheets: each
 // module's sheet provider (by default the SDK's implementation, sdk/sheet-store.ts, over the
@@ -47,6 +48,8 @@ export const runActionSchema = z
     tableId: z.uuid(),
     item: z.uuid().optional(),
     params: values.optional(),
+    // Its rolls and messages go to the channel of this scene of the table's map.
+    scene: sceneIdSchema.optional(),
   })
   .strict();
 export const sheetQuerySchema = z
@@ -80,6 +83,7 @@ export function createSheetRouter(deps: {
   /** The module of a sheet still in the platform's collection of before SDK 0.3.0, if any. */
   legacyModuleOf(id: string): Promise<string | null>;
   generic: GenericTables;
+  scenes: Pick<SceneChat, "tag">;
 }) {
   const reader = (user: AuthUser, module: AnyModule): SheetReader => ({
     user,
@@ -153,9 +157,17 @@ export function createSheetRouter(deps: {
       const { module, provider } = await locate(id);
       return provider.update(reader(user, module), id, body);
     },
-    async run(user: AuthUser, id: string, actionId: string, body: z.infer<typeof runActionSchema>) {
+    async run(
+      user: AuthUser,
+      id: string,
+      actionId: string,
+      { scene, ...body }: z.infer<typeof runActionSchema>,
+    ) {
       const { module, provider } = await locate(id);
-      const outcome = await provider.run(reader(user, module), id, actionId, body);
+      const run = () => provider.run(reader(user, module), id, actionId, body);
+      const outcome = scene
+        ? await inScene(body.tableId, await deps.scenes.tag(body.tableId, user, scene), run)
+        : await run();
       return { rolls: outcome.rolls.map((r) => diceRollView(r)), messages: outcome.messages };
     },
     /**

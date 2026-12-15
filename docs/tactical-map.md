@@ -21,7 +21,21 @@ Use the scenario ID directly in `/api/v1/tables/{id}/tactical`. Identifiers are 
 
 ## Visibility, secrets and split parties
 
-Hosts see all scenes. Players receive only scenes containing visible tokens they control, including delegated NPCs. This restriction also applies with fog off. Chat remains table-wide.
+Hosts see all scenes. Players receive only scenes containing visible tokens they control, including delegated NPCs. This restriction also applies with fog off.
+
+### Scene channels
+
+By default the whole table shares one chat. The host can turn on 场景独立聊天 (scene chat) in the map settings, also after the start. Each scene then gets its own channel beside the whole table's:
+
+- The tabs over the chat show everything, the whole table, or one scene. The 发到 (send to) picker beside the input decides where the next message or roll goes. It follows a player's token to another scene. When the token leaves the map, the player must choose again; nothing is sent to the whole table by itself.
+- Players read only the scene they are in, and only what was said while they were there. Leaving hides that scene's history, and newcomers do not get earlier talk. Losing the connection is not leaving. After the table ends, everyone can reread what they heard.
+- A hidden token is nowhere. Someone controlling tokens in several scenes may use each of those channels.
+- Hosts and spectating platform GMs read every scene.
+- CoC7 notices about status, growth, backpack and luck go to the investigator's scene. A keeper can start a fight in one scene; players elsewhere see neither its panel nor its log. Whispers still cross scenes.
+
+For the client API, see [API change log 1.24.0](api-changelog.md).
+
+### Sight
 
 | Fog mode | Sources in the same scene |
 | --- | --- |
@@ -35,7 +49,7 @@ The host's right-click on a cell opens a menu to hide its objects and props or r
 
 ## Module policy and sheet bindings
 
-The [Generic Troupe adapter](../examples/modules/dice-chat/index.ts) uses SDK `0.3.2`. Older modules default off. Declarative packages can set `features.tacticalMap` and `tactical`. Omitting `tacticalCards` provides one default token per participant. Full SDK modules can provide an adapter. Modules managing their own tables must keep seats and status synchronized. After a sheet or template write succeeds, call `ctx.tactical?.invalidate(tableId)` so clients refetch their individual views.
+The [Generic Troupe adapter](../examples/modules/dice-chat/index.ts) uses SDK `0.3.3`. Older modules default off. Declarative packages can set `features.tacticalMap` and `tactical`. Omitting `tacticalCards` provides one default token per participant. Full SDK modules can provide an adapter. Modules managing their own tables must keep seats and status synchronized. After a sheet or template write succeeds, call `ctx.tactical?.invalidate(tableId)` so clients refetch their individual views.
 
 ```ts
 tables: {

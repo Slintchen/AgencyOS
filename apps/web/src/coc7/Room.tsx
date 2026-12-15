@@ -39,6 +39,9 @@ import type { Card, Catalog, Message, Scenario } from "./types";
 import { canResumeScenario } from "../platform/recent-room";
 import { useRememberRoom } from "../platform/useRememberRoom";
 import { useTableRefresh } from "./tableEvents";
+import { SceneTabs, SceneTarget } from "../platform/scene-chat/SceneChannels";
+import { SceneLabel } from "../platform/scene-chat/SceneLabel";
+import { useSceneChannels } from "../platform/scene-chat/useSceneChannels";
 
 function mergeRoomMessages(rows: Message[]) {
   const map = new Map<string, Message>();
@@ -61,6 +64,19 @@ export function CocRoom() {
   const scenario = room?.scenario;
   const { moduleById } = usePlatform();
   const features = tableFeatures(moduleById("coc7"));
+  const current = scenario?.id === id ? scenario : undefined;
+  const keeps = !!current && isCocScenarioKeeper(current, user?.id),
+    plays = !!current && isCocScenarioParticipant(current, user?.id),
+    watches = !!current && isCocScenarioObserver(current, user);
+  // `messages` and `older` hold what the chosen channel shows; a new `generation` means they
+  // are fetched again from nothing.
+  const channels = useSceneChannels(
+    features.sceneChat && current && current.status !== "recruiting" && (keeps || plays || watches)
+      ? id
+      : undefined,
+    { host: keeps, secrets: keeps || watches, ended: !!current && current.status !== "active" },
+  );
+  const { admit, note, query, speakIn, generation, view } = channels;
   useRememberRoom(
     user?.id,
     sessionGen,
@@ -107,22 +123,44 @@ export function CocRoom() {
     scroller = useRef<HTMLDivElement>(null);
   const lastId = useRef("");
   const paginationInitialized = useRef(false);
+  const history = useRef(0);
   useEffect(() => {
-    let live = true;
-    setMessages([]);
-    setOlder([]);
-    setHasMore(false);
     setNewRoll("");
     setWhisperCount(0);
     setWhispers(false);
+  }, [id]);
+  useEffect(() => {
+    let live = true;
+    const path = (extra: Record<string, string> = {}) => {
+      const q = new URLSearchParams({ ...query(), ...extra }).toString();
+      return `/coc7/scenarios/${id}/messages${q ? "?" + q : ""}`;
+    };
+    history.current++;
+    setMessages([]);
+    setOlder([]);
+    setHasMore(false);
+    loadedIds.current = [];
     paginationInitialized.current = false;
     lastId.current = "";
+    // In one channel, the newest of all of them tells which others have something new.
+    let newest: string | undefined;
+    async function pollOthers() {
+      const r = await api<{ items: Message[] }>(`/coc7/scenarios/${id}/messages`);
+      if (!live) return;
+      const last = r.items.at(-1)?.createdAt ?? "";
+      if (newest !== undefined)
+        admit(
+          r.items.filter((m) => m.createdAt > newest!),
+          true,
+        );
+      else note(r.items);
+      if (newest === undefined || last > newest) newest = last;
+    }
     async function poll() {
       try {
-        const r = await api<{ items: Message[]; hasMore: boolean }>(
-          "/coc7/scenarios/" + id + "/messages",
-        );
+        const r = await api<{ items: Message[]; hasMore: boolean }>(path());
         if (live) {
+          note(r.items);
           const atBottom =
             !scroller.current ||
             scroller.current.scrollHeight -
@@ -159,8 +197,18 @@ export function CocRoom() {
         if (live) setError((e as Error).message);
       }
     }
-    pollNow.current = () => void poll();
-    void poll();
+    const pollAll = () => {
+      void poll();
+      if (view !== "all") void pollOthers().catch(() => {});
+    };
+    pollNow.current = pollAll;
+    pollAll();
+    return () => {
+      live = false;
+    };
+  }, [id, generation, view, admit, note, query]);
+  useEffect(() => {
+    let live = true;
     const pollWhispers = () => {
       void api<WhisperPeer[]>("/coc7/scenarios/" + id + "/whispers/peers")
         .then((peers) => {
@@ -179,18 +227,26 @@ export function CocRoom() {
   useTableRefresh(id, ["chat"], () => pollNow.current(), 4500);
   useTableRefresh(id, ["room", "scenario"], () => void refresh(), 4500);
   useTableRefresh(id, ["whispers"], () => whispersNow.current(), 4500);
+  /** Puts a message just made on the page, if the shown channel is the one it went to. */
+  function show(m: Message) {
+    const shown = admit([m], true);
+    setMessages((v) => [...v.filter((x) => x.id !== m.id), ...shown]);
+  }
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!content.trim()) return;
     setBusy(true);
     setError("");
     try {
+      const scene = speakIn();
+      const asked = history.current;
       const m = await post<Message>("/coc7/scenarios/" + id + "/messages", {
         content,
         presentation,
+        ...(scene ? { scene } : {}),
         ...(npcId ? { npcId } : {}),
       });
-      setMessages((v) => [...v.filter((x) => x.id !== m.id), m]);
+      if (asked === history.current) show(m);
       setContent("");
       setTimeout(() => tail.current?.scrollIntoView({ block: "end" }), 50);
     } catch (e) {
@@ -203,6 +259,8 @@ export function CocRoom() {
     setBusy(true);
     setError("");
     try {
+      const scene = speakIn();
+      const asked = history.current;
       const body = new FormData();
       body.append("file", file);
       const m = await api<Message>(
@@ -210,13 +268,14 @@ export function CocRoom() {
           id +
           "/images?presentation=" +
           presentation +
-          (npcId ? "&npcId=" + encodeURIComponent(npcId) : ""),
+          (npcId ? "&npcId=" + encodeURIComponent(npcId) : "") +
+          (scene ? "&scene=" + encodeURIComponent(scene) : ""),
         {
           method: "POST",
           body,
         },
       );
-      setMessages((v) => [...v, m]);
+      if (asked === history.current) show(m);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -227,9 +286,12 @@ export function CocRoom() {
     try {
       const first = older[0] ?? messages[0];
       if (!first) return;
+      const asked = history.current;
       const r = await api<{ items: Message[]; hasMore: boolean }>(
-        "/coc7/scenarios/" + id + "/messages?before=" + first.id,
+        `/coc7/scenarios/${id}/messages?${new URLSearchParams({ ...query(), before: first.id })}`,
       );
+      if (asked !== history.current) return;
+      note(r.items);
       setOlder((v) => [...r.items, ...v]);
       setHasMore(r.hasMore);
     } catch (e) {
@@ -297,6 +359,7 @@ export function CocRoom() {
               导出记录
             </button>
           </header>
+          <SceneTabs channels={channels} />
           <div className="abyss-messages" ref={scroller}>
             {hasMore && (
               <button className="abyss-load-older" onClick={() => void loadOlder()}>
@@ -311,6 +374,7 @@ export function CocRoom() {
               >
                 <div className="abyss-message-author">
                   <b>{m.author}</b>
+                  <SceneLabel scene={m.scene} />
                   {(m.authorRole === "gm" || m.userId === s.keeperId) && m.kind === "text" && (
                     <span className="abyss-keeper-label">{m.npcId ? "NPC" : "守密人"}</span>
                   )}
@@ -366,7 +430,14 @@ export function CocRoom() {
                 ) : m.kind === "roll" && m.roll ? (
                   <RollResult message={m} animate={newRoll === m.id} />
                 ) : (
-                  <p>{m.content}</p>
+                  <p>
+                    {m.kind === "system" && m.scene && (
+                      <>
+                        <SceneLabel scene={m.scene} />{" "}
+                      </>
+                    )}
+                    {m.content}
+                  </p>
                 )}
               </article>
             ))}
@@ -376,6 +447,7 @@ export function CocRoom() {
           {canInteract ? (
             <form className="abyss-composer" onSubmit={submit}>
               <div className="abyss-composer-tools">
+                <SceneTarget channels={channels} />
                 <button
                   type="button"
                   disabled={busy || !room.characters.length}
@@ -498,6 +570,7 @@ export function CocRoom() {
         <aside className="abyss-field-sidebar">
           <CombatPanel
             autoCombat={features.autoCombat}
+            channels={channels}
             onLuckAvailable={setCombatLuckIds}
             scenarioId={id!}
             keeper={own}
@@ -565,8 +638,9 @@ export function CocRoom() {
               scenarioId={id!}
               active={active}
               compact
+              channels={channels}
               onRolled={(m) => {
-                setMessages((v) => [...v.filter((x) => x.id !== m.id), m]);
+                show(m);
                 setNewRoll(m.id);
               }}
             />
@@ -588,6 +662,7 @@ export function CocRoom() {
       {customDiceOpen && (
         <CustomDiceDialog
           scenarioId={id!}
+          channels={channels}
           close={() => setCustomDiceOpen(false)}
           saved={(m) => {
             setNewRoll(m.id);
@@ -612,9 +687,10 @@ export function CocRoom() {
           characters={room.characters}
           catalog={catalog}
           scenarioId={id!}
+          channels={channels}
           close={() => setRollOpen(false)}
           rolled={(m) => {
-            setMessages((v) => [...v.filter((x) => x.id !== m.id), m]);
+            show(m);
             setNewRoll(m.id);
             setRollOpen(false);
             setTimeout(

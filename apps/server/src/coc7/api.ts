@@ -7,14 +7,20 @@ import {
   ApiError,
   detectImage,
   hashPassword,
+  channelFilter,
+  channelQuery,
   fields,
   isPlatformGm,
   pick,
   project,
+  sceneFields,
+  sceneFilter,
+  sceneIdSchema,
   shapeOf,
   verifyPassword,
   type DiceRollDoc,
   type ModuleDice,
+  type SceneFields,
   type TableAccess,
   type TableProjection,
   type ModuleContext,
@@ -180,7 +186,7 @@ export type Message = {
   _diceRollIds?: string[];
   /** Those records until they are written to the dice service. Internal. */
   _pendingDice?: DiceRollDoc[];
-};
+} & SceneFields;
 
 const id = (req: FastifyRequest) => (req.params as { id: string }).id;
 function fail(code: string, message: string, status = 409): never {
@@ -334,7 +340,7 @@ export async function registerCoc7(
           { $setOnInsert: message },
           { upsert: true },
         );
-        if (written.upsertedCount) push.chat(scenarioId, message.visibility);
+        if (written.upsertedCount) push.chat(scenarioId, message);
       }
       await dice.record([entry.roll]);
       await scenarios.updateOne({ _id: scenarioId }, {
@@ -365,7 +371,11 @@ export async function registerCoc7(
               req,
               "roll",
               `${record.expression}：${record.purpose || "自由掷骰"}`,
-              { roll: freeRollMessage(record), _diceRollIds: [record._id] },
+              {
+                roll: freeRollMessage(record),
+                _diceRollIds: [record._id],
+                ...sceneFields(record),
+              },
             )
           : null;
       const admitted = await scenarios.updateOne({ _id: s._id, status: "active" }, {
@@ -622,12 +632,23 @@ export async function registerCoc7(
       author: historicalName ?? m.author,
       authorRole: m.authorRole ?? (m.userId === s.keeperId ? "gm" : "player"),
       presentation: m.presentation ?? (m.userId === s.keeperId ? "narration" : "bubble"),
+      scene: m.scene ? { id: m.scene.id, name: m.scene.name } : null,
       ...(m.image ? { imageUrl: `/coc7/scenarios/${m.scenarioId}/images/${m._id}` } : {}),
     };
   };
-  const visibleMessages = (s: Scenario, secrets: boolean) => ({
+  /** The scenario chat as `user` may read it now: no keeper messages, and only their scenes'. */
+  const visibleMessages = async (s: Scenario, user: { id: string }, secrets: boolean) => ({
     scenarioId: s._id,
     ...(secrets ? {} : { visibility: { $ne: "keeper" as const } }),
+    $and: [
+      sceneFilter(
+        await push.scenes.reader(s._id, {
+          id: user.id,
+          secrets,
+          ended: s.status === "completed",
+        }),
+      ),
+    ],
   });
   const draftMessage = async (
     s: Scenario,
@@ -669,7 +690,7 @@ export async function registerCoc7(
   ) => {
     const m = await draftMessage(s, req, kind, content, extra);
     await messages.insertOne(m);
-    push.chat(s._id, m.visibility);
+    push.chat(s._id, m);
     if (m._pendingDice?.length) await dice.settleCommitted(messages, m._id);
     return messageView(m, s);
   };
@@ -1239,12 +1260,13 @@ export async function registerCoc7(
   app.get("/api/v1/coc7/scenarios/:id/messages", async (req) => {
     const s = await loadScenario(id(req));
     const { secrets } = await viewRoom(s, req);
-    const q = z.object({ before: z.uuid().optional() }).parse(req.query);
-    let where: any = visibleMessages(s, secrets);
+    const q = z.object({ before: z.uuid().optional(), ...channelQuery }).parse(req.query);
+    const visible = await visibleMessages(s, req.user, secrets);
+    let where: any = { $and: [visible, channelFilter(q)] };
     if (q.before) {
       const m = await messages.findOne({
         _id: q.before,
-        ...visibleMessages(s, secrets),
+        ...visible,
       });
       if (!m) fail("COC_CURSOR", "记录游标无效。", 400);
       where = {
@@ -1273,8 +1295,10 @@ export async function registerCoc7(
   app.post("/api/v1/coc7/scenarios/:id/messages", async (req, reply) => {
     const s = await writable(req);
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/messages"].parse(req.body);
+    const said = await push.scenes.tag(s._id, req.user, b.scene);
     return reply.code(201).send({
       data: await insertMessage(s, req, "text", b.content, {
+        ...said,
         ...(await speech(s, req, b.npcId)),
         presentation:
           req.user.id === s.keeperId
@@ -1289,6 +1313,7 @@ export async function registerCoc7(
       .object({
         presentation: z.enum(["bubble", "narration"]).optional(),
         npcId: z.uuid().optional(),
+        scene: sceneIdSchema.optional(),
       })
       .parse(req.query);
     const part = await req.file({
@@ -1304,8 +1329,10 @@ export async function registerCoc7(
     if (part.file.truncated) fail("COC_IMAGE_TOO_LARGE", "图片不能超过 1 MB。", 413);
     const mime = detectImage(data);
     if (!mime) fail("COC_IMAGE", "仅支持 PNG、JPEG、GIF 或 WebP 图片。", 400);
+    const said = await push.scenes.tag(s._id, req.user, q.scene);
     return reply.code(201).send({
       data: await insertMessage(s, req, "image", "图片", {
+        ...said,
         image: { data, mime },
         ...(await speech(s, req, q.npcId)),
         presentation: req.user.id === s.keeperId ? (presentation ?? "narration") : "bubble",
@@ -1317,7 +1344,7 @@ export async function registerCoc7(
     const { secrets } = await viewRoom(s, req);
     const m = await messages.findOne({
       _id: (req.params as any).messageId,
-      ...visibleMessages(s, secrets),
+      ...(await visibleMessages(s, req.user, secrets)),
     });
     if (!m?.image) fail("COC_IMAGE", "图片不存在。", 404);
     return reply
@@ -1331,7 +1358,7 @@ export async function registerCoc7(
     const s = await loadScenario(id(req));
     const { secrets } = await viewRoom(s, req);
     const list = await messages
-      .find(visibleMessages(s, secrets))
+      .find(await visibleMessages(s, req.user, secrets))
       .sort({ createdAt: 1, _id: 1 })
       .limit(20001)
       .toArray();
@@ -1348,7 +1375,7 @@ export async function registerCoc7(
       ...list.map((m) => ({
         at: m.createdAt,
         id: m._id,
-        body: `[${m.createdAt.toISOString()}] ${m.author}：${m.content}${m.roll ? "\n" + JSON.stringify(project(m.roll, rollFields)) : ""}${m.image ? " [图片保存在房间中]" : ""}`,
+        body: `[${m.createdAt.toISOString()}] ${m.scene ? `〔${m.scene.name}〕` : ""}${m.author}：${m.content}${m.roll ? "\n" + JSON.stringify(project(m.roll, rollFields)) : ""}${m.image ? " [图片保存在房间中]" : ""}`,
       })),
       ...privateList.map((m) => ({
         at: m.createdAt,
@@ -1377,14 +1404,17 @@ export async function registerCoc7(
     if (!participant) fail("COC_ROLL_CHARACTER", "请选择本剧本的调查员。", 400);
     const c = await cards.findOne({ _id: participant.characterId });
     if (!c) fail("COC_CARD", "调查员不存在。", 404);
+    const said = await push.scenes.tag(s._id, req.user, b.scene);
     const rolls = dice.batch();
     const { roll, diceRollIds } = rollForCard(c, b, rolls, {
+      ...said,
       tableId: s._id,
       actorId: req.user.id,
       visibility: "table",
     });
     return reply.code(201).send({
       data: await insertMessage(s, req, "roll", `${c.profile.name} · ${roll.label}：${b.purpose}`, {
+        ...said,
         roll,
         author: c.profile.name,
         characterId: c._id,
