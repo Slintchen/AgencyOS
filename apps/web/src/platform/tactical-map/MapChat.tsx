@@ -31,6 +31,9 @@ const LINGER_MS = 10_000;
 /** How many of its older lines the box asks about at once, to learn what was changed. */
 const ASK = 500;
 
+/** Typing opens the on-screen keyboard, which hides half of a phone: that takes a tap on the input. */
+const byTouch = () => matchMedia("(pointer: coarse)").matches;
+
 const ChatLine = memo(function ChatLine({ line, tagged }: { line: Line; tagged: boolean }) {
   const { scene, faction, who, kind, text } = line;
   return (
@@ -75,7 +78,8 @@ export function MapChat({
     [failed, setFailed] = useState(""),
     [aim, setAim] = useState(noAim);
   const input = useRef<HTMLInputElement>(null),
-    log = useRef<HTMLDivElement>(null);
+    log = useRef<HTMLDivElement>(null),
+    typing = useRef(false);
   // Read by callbacks that outlive a render (push, answers, keys).
   const latest = useRef({ chat, open });
   useEffect(() => {
@@ -174,14 +178,15 @@ export function MapChat({
     // Chosen again, 地点 is the scene on the map, also in the middle of writing.
     setAim(place ? followMap(next, channels, shown, false) : next);
     setFailed("");
-    input.current?.focus({ preventScroll: true });
+    if (!byTouch()) input.current?.focus({ preventScroll: true });
   }
 
   // ---- Opening and closing
-  const show = useCallback(() => {
+  const show = useCallback((type: boolean) => {
+    typing.current = type;
     setOpen(true);
     setUnread(0);
-    input.current?.focus({ preventScroll: true });
+    if (type) input.current?.focus({ preventScroll: true });
   }, []);
   const close = useCallback(() => {
     setOpen(false);
@@ -189,10 +194,10 @@ export function MapChat({
     input.current?.blur();
   }, []);
   useLayoutEffect(() => {
-    // The input can take the focus only once the box is there.
-    if (open) input.current?.focus({ preventScroll: true });
     // The newest lines: this list grows upwards, so its scroll position counts from its end.
-    else log.current?.scrollTo({ top: 0 });
+    if (!open) log.current?.scrollTo({ top: 0 });
+    // The input can take the focus only once the box is there.
+    else if (typing.current) input.current?.focus({ preventScroll: true });
   }, [open]);
   useEffect(() => {
     if (!stage) return;
@@ -220,7 +225,7 @@ export function MapChat({
       if (leaves) return open ? close() : undefined;
       e.preventDefault();
       if (open && chat.closed) close();
-      else show();
+      else show(true);
     };
     page.addEventListener("pointerdown", press, true);
     page.addEventListener("keydown", key);
@@ -229,6 +234,23 @@ export function MapChat({
       page.removeEventListener("keydown", key);
     };
   }, [stage, show, close]);
+
+  // What the keyboard of a phone leaves in sight, for the box that moves there while one types.
+  useEffect(() => {
+    const seen = stage?.ownerDocument.defaultView?.visualViewport;
+    if (!open || !stage || !seen) return;
+    const follow = () => {
+      stage.style.setProperty("--seen-top", `${Math.round(seen.offsetTop)}px`);
+      stage.style.setProperty("--seen-height", `${Math.round(seen.height)}px`);
+    };
+    follow();
+    seen.addEventListener("resize", follow);
+    seen.addEventListener("scroll", follow);
+    return () => {
+      seen.removeEventListener("resize", follow);
+      seen.removeEventListener("scroll", follow);
+    };
+  }, [open, stage]);
 
   // ---- Sending
   const operation = useRef<{ key: string; id: string }>(undefined);
@@ -280,6 +302,8 @@ export function MapChat({
         className="tw-chat"
         data-state={open ? "open" : recent ? "text" : "away"}
         aria-label="沙盘聊天"
+        // A button leaves the focus where it is: in the input, with the keyboard of a phone up.
+        onMouseDown={(e) => (e.target as Element).closest("button") && e.preventDefault()}
       >
         <div className="tw-chat-log" role="log" aria-label="聊天记录" ref={log}>
           <div>
@@ -358,7 +382,7 @@ export function MapChat({
           className="tw-chat-open"
           title="打开聊天（回车）"
           aria-label={unread ? `打开聊天，${unread} 条新消息` : "打开聊天"}
-          onClick={show}
+          onClick={() => show(!byTouch())}
         >
           <MessageSquare />
           {unread > 0 && <b>{unread > 99 ? "99+" : unread}</b>}

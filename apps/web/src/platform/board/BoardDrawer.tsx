@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { Pin, Layers, Map as MapIcon } from "lucide-react";
 import { tacticalPresentation } from "../tactical-map/presentation";
+import { useFullMap } from "../tactical-map/screen";
 import "./drawer.css";
 
 import type { TacticalTable, MapRequest } from "../tactical-map/presentation";
@@ -44,6 +45,14 @@ export default function BoardDrawer({
   const [opened, setOpened] = useState(false);
   const [map, mode] = useState<"closed" | "drawer" | "float" | "window">("closed");
   const [loaded, load] = useState(false);
+  // Going from the map to the clue board and back keeps the screen.
+  const { full, enter, toggle } = useFullMap(open || map === "drawer");
+  const pull = () => {
+    setOpen(false);
+    load(true);
+    mode("drawer");
+    enter();
+  };
   useEffect(() => {
     if (request && tactics) {
       setOpen(false);
@@ -59,15 +68,7 @@ export default function BoardDrawer({
   return (
     <>
       {tactics && !open && map === "closed" && (
-        <button
-          className="cb-drawer-tab cb-map-tab"
-          onClick={() => {
-            setOpen(false);
-            load(true);
-            mode("drawer");
-          }}
-          title={`拉出${name}`}
-        >
+        <button className="cb-drawer-tab cb-map-tab" onClick={pull} title={`拉出${name}`}>
           <MapSymbol size={15} />
           <span>{name}</span>
         </button>
@@ -79,6 +80,8 @@ export default function BoardDrawer({
             me={me}
             mode={map}
             request={request}
+            full={full}
+            toggleFull={toggle}
             change={(m) => {
               if (m === "drawer") setOpen(false);
               mode(m);
@@ -116,14 +119,7 @@ export default function BoardDrawer({
             </Suspense>
           )}
           {tactics && map === "closed" && (
-            <button
-              className="cb-drawer-tab cb-map-tab"
-              onClick={() => {
-                setOpen(false);
-                load(true);
-                mode("drawer");
-              }}
-            >
+            <button className="cb-drawer-tab cb-map-tab" onClick={pull}>
               <MapSymbol size={15} />
               <span>{name}</span>
             </button>

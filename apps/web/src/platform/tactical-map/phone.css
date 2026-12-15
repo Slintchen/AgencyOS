@@ -1,0 +1,205 @@
+/* The map on a phone. These rules must outrank those of the skins, so `:is()` names an id that no
+   element has, as in map-chat.css. */
+
+/* Held sideways there is width to spare and little height: the tools stand beside the map, and
+   nothing is left under it. Never true upright, also when a keyboard shortens the window. */
+@media (min-width: 480px) and (max-height: 500px) {
+  :is(#tw-short, .tw) {
+    grid-template-rows: 40px minmax(0, 1fr);
+  }
+  :is(#tw-short, .tw.drawer) {
+    width: 100%;
+    border-left: 0;
+  }
+  :is(#tw-short, .tw) .tw-top {
+    gap: 4px;
+    padding: 0 6px;
+  }
+  :is(#tw-short, .tw) .tw-top strong {
+    gap: 0;
+    justify-content: center;
+    min-width: 34px;
+    padding: 0;
+    font-size: 0;
+  }
+  :is(#tw-short, .tw) .tw-top select {
+    flex-shrink: 1;
+    width: auto;
+    max-width: 44vw;
+    height: 32px;
+    margin: 0 4px;
+    padding-block: 0;
+  }
+  :is(#tw-short, .tw) .tw-top button {
+    flex: none;
+    min-width: 40px;
+    height: 34px;
+    padding: 0 8px;
+  }
+  :is(#tw-short, .tw) .tw-body {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 236px;
+  }
+  :is(#tw-short, .tw) .tw-body[data-hide="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(#tw-short, .tw) .tw-panel {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+  :is(#tw-short, .tw) .tm-board {
+    grid-template: minmax(0, 1fr) / 44px minmax(0, 1fr);
+  }
+  :is(#tw-short, .tw) .tm-tools {
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0;
+    overflow: hidden auto;
+    border-width: 0 1px 0 0;
+    border-right-style: solid;
+    scrollbar-width: none;
+  }
+  :is(#tw-short, .tw) .tm-tools i {
+    width: 24px;
+    height: 0;
+    margin: 2px 0;
+    border-width: 1px 0 0;
+    border-top-style: solid;
+  }
+  /* Two fingers do what these are for. */
+  :is(#tw-short, .tw) .tm-tools :is(span, .tm-native) {
+    display: none;
+  }
+  :is(#tw-short, .tw) .tm-board footer {
+    grid-column: 1 / -1;
+  }
+  :is(#tw-short, .tw) .tm-board footer:not(:has([role="alert"])) {
+    display: none;
+  }
+  :is(#tw-short, .tw) .tw-atmosphere {
+    inset: 0 0 0 44px;
+  }
+  :is(#tw-short, .tw) :is(.tw-toggle, .tw-error) {
+    top: 8px;
+  }
+  :is(#tw-short, .tw) .tw-tip {
+    bottom: 8px;
+  }
+  :is(#tw-short, .tw) .tw-stage {
+    --chat-right: 8px;
+    --chat-bottom: 8px;
+  }
+  :is(#tw-short, .tw) .tw-stage:has(.tw-tip) {
+    --chat-bottom: 56px;
+  }
+  :is(#tw-short, .tw) .tw-chat {
+    width: min(390px, calc(100% - 60px));
+    height: min(236px, calc(100% - var(--chat-bottom) - 8px));
+  }
+}
+
+@media (pointer: coarse) {
+  :is(#tw-touch, .tw) button {
+    touch-action: manipulation;
+  }
+  :is(#tw-touch, .tw) :is(.tw-panel, .tm-tools) {
+    overscroll-behavior: contain;
+  }
+  /* An iPhone zooms the page into a field with smaller text, and leaves it there. */
+  :is(#tw-touch, .tw) :is(input, select) {
+    font-size: 16px;
+  }
+  :is(#tw-touch, .tw) .tw-toggle {
+    padding: 12px 7px;
+  }
+  :is(#tw-touch, .tw) .tw-chat-open {
+    width: 46px;
+    height: 44px;
+  }
+  :is(#tw-touch, .tw) .tw-chat input {
+    height: 40px;
+  }
+  :is(#tw-touch, .tw) .tw-chat :is(form button, .tw-chat-close) {
+    width: 46px;
+  }
+  :is(#tw-touch, .tw) .tw-chat .tw-chat-row [aria-pressed] {
+    min-height: 36px;
+  }
+}
+
+/* Typing sideways: the keyboard covers more than half of the screen, and a browser in full screen
+   may not tell. The box moves to the top, over everything and less transparent for that, with its
+   tabs and its input in one line. `--seen-top` and `--seen-height` are what MapChat knows of the
+   part still in sight. */
+@media (pointer: coarse) and (min-width: 480px) and (max-height: 500px) {
+  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) {
+    position: fixed;
+    z-index: 4;
+    inset: var(--seen-top, 0px) 0 auto;
+    display: grid;
+    grid-template: minmax(0, 1fr) auto 40px / auto minmax(0, 1fr) auto;
+    width: auto;
+    height: min(136px, var(--seen-height, 136px));
+    border-width: 0 0 1px;
+    background: rgb(12 16 22 / 94%);
+  }
+  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-log {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-failed {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-row {
+    display: contents;
+  }
+  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-row > :first-child {
+    grid-area: 3 / 1;
+    flex-wrap: nowrap;
+    max-width: 45vw;
+    overflow: auto hidden;
+    border-top: 1px solid var(--chat-line);
+  }
+  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) form {
+    grid-area: 3 / 2;
+  }
+  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-close {
+    grid-area: 3 / 3;
+    border: solid var(--chat-line);
+    border-width: 1px 0 0 1px;
+  }
+}
+
+/* Nothing is seen of the page then, so a finger beside the map does not scroll it. Where the
+   browser keeps its bars, scrolling is what makes them small. */
+html:fullscreen {
+  overflow: hidden;
+}
+
+/* The map has the whole screen, but the browser could not turn it. Said once, for a while; the
+   delay is for those that can. */
+.tm.tw .tw-turn {
+  display: none;
+}
+@media (orientation: portrait) {
+  .tm.tw .tw-turn {
+    position: absolute;
+    z-index: 4;
+    inset: 56px 52px auto 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    background: rgb(12 16 22 / 86%);
+    color: #f5f7f9;
+    font-size: 14px;
+    line-height: 1.55;
+    opacity: 0;
+    animation: tw-turn 10s 1.2s;
+    pointer-events: none;
+  }
+}
+@keyframes tw-turn {
+  4%,
+  94% {
+    opacity: 1;
+  }
+}

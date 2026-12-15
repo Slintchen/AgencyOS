@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, type PointerEvent } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -13,6 +13,7 @@ import {
   Minimize2,
   MapPinned,
   ChevronRight,
+  RotateCw,
   Upload,
 } from "lucide-react";
 import type { TacticalTable, MapRequest } from "./presentation";
@@ -27,6 +28,7 @@ import { demo } from "./demo";
 import { publication } from "./publication";
 import { parseMap } from "./projectFile";
 import { useGame, type LiveScene, type Send } from "./live";
+import { onPhone } from "./screen";
 import { Design } from "./Design";
 import { Weather } from "./Weather";
 import { Settings } from "./Settings";
@@ -41,6 +43,7 @@ import "./preview.css";
 import "./editor.css";
 import "./live.css";
 import "./troupe.css";
+import "./phone.css";
 
 const sheets = [sample],
   stamp = single(1);
@@ -81,13 +84,26 @@ type Props = {
   table: TacticalTable;
   me: string;
   mode: Mode;
+  /** Whether the drawer fills the window, and the screen of a phone. */
+  full: boolean;
+  toggleFull: () => void;
   request?: MapRequest;
   change: (m: Mode) => void;
   board?: () => void;
   /** The room's chat, for the box on the map; a room without one has no box. */
   chat?: RoomChat;
 };
-export default function TacticalRoom({ table, me, mode, request, change, board, chat }: Props) {
+export default function TacticalRoom({
+  table,
+  me,
+  mode,
+  full,
+  toggleFull,
+  request,
+  change,
+  board,
+  chat,
+}: Props) {
   const { theme } = usePlatformTheme();
   const { name, bind, pixel } = tacticalPresentation(table.module);
   const investigation = table.module === "coc7";
@@ -99,8 +115,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board, 
   const [sceneId, go] = useState(""),
     [selected, select] = useState(""),
     [design, designing] = useState(""),
-    [settings, configure] = useState(false),
-    [full, expand] = useState(false);
+    [settings, configure] = useState(false);
   const [dest, deploy] = useState(""),
     [tool, setTool] = useState<Tool>("move"),
     // The cell settings dialog, and the field to start in.
@@ -126,6 +141,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board, 
     [popup, setPopup] = useState<Window | null>(null),
     [stage, setStage] = useState<HTMLElement | null>(null),
     [hide, collapse] = useState(false);
+  const sideways = full && onPhone();
   const frame = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     drag = useRef<Point | null>(null);
@@ -175,6 +191,8 @@ export default function TacticalRoom({ table, me, mode, request, change, board, 
     openMenu(undefined);
     from(undefined);
   }, [scene?.id]);
+  // A phone's whole screen is for the map; the side panel waits behind its button.
+  useLayoutEffect(() => collapse(sideways), [sideways]);
   function windowed() {
     const w = window.open("", "", "popup,width=1160,height=800");
     if (!w) {
@@ -195,7 +213,6 @@ export default function TacticalRoom({ table, me, mode, request, change, board, 
   function switchMode(m: Mode) {
     if (popup) popup.onpagehide = null;
     change(m);
-    expand(false);
   }
   function pulling(e: PointerEvent) {
     if (!drag.current || !frame.current) return;
@@ -347,7 +364,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board, 
           </button>
         )}
         {mode === "drawer" && (
-          <button title="切换全屏" onClick={() => expand(!full)}>
+          <button title={full ? "退出全屏" : "切换全屏"} onClick={toggleFull}>
             {full ? <Minimize2 /> : <Maximize2 />}
           </button>
         )}
@@ -431,6 +448,12 @@ export default function TacticalRoom({ table, me, mode, request, change, board, 
                 </button>
               )}
               {failure}
+              {sideways && (
+                <p className="tw-turn" role="status">
+                  <RotateCw />
+                  把手机横过来，地图会更大。画面没有跟着转时，请先关闭手机的竖屏锁定。
+                </p>
+              )}
             </div>
             <div className="tw-panel" aria-busy={busy}>
               {ended && <p>已结束 · 只读回顾</p>}
