@@ -64,7 +64,7 @@ import { useGenericTableRealtime } from "./realtime";
 import { SheetRenderer } from "./sheets/SheetRenderer";
 import { TableNpcSeats } from "./sheets/TableNpcSeats";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
-import { SceneTabs, SceneTarget } from "./scene-chat/SceneChannels";
+import { SceneTabs, SceneTarget, SheetTarget } from "./scene-chat/SceneChannels";
 import { SceneLabel } from "./scene-chat/SceneLabel";
 import { useSceneChannels } from "./scene-chat/useSceneChannels";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
@@ -190,7 +190,6 @@ export function TableRoom() {
       ? displayedTable.id
       : undefined,
     {
-      host: !!displayedTable?.access.host,
       secrets: !!displayedTable?.access.secrets,
       ended: displayedTable?.status === "ended",
     },
@@ -1350,12 +1349,7 @@ export function TableRoom() {
               )}
 
               {(tab === "chat" || tab === "rolls") && hasChat && <SceneTabs channels={channels} />}
-              {tab === "sheets" && canPost && channels.choosing && (
-                <div className="sc-target-bar">
-                  <SceneTarget channels={channels} />
-                  <small>从角色卡掷骰和执行动作时，记录会发到这个频道。</small>
-                </div>
-              )}
+              {tab === "sheets" && canPost && <SheetTarget channels={channels} />}
               {tab === "chat" && hasChat && (
                 <div className="p-chat-box">
                   <div

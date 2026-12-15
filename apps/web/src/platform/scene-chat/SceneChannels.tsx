@@ -56,6 +56,17 @@ export function SceneTarget({ channels: c }: { channels: Channels }) {
   );
 }
 
+/** The same over a character sheet, whose actions post what they rolled. */
+export function SheetTarget({ channels }: { channels: Channels }) {
+  if (!channels.choosing) return null;
+  return (
+    <div className="sc-target-bar">
+      <SceneTarget channels={channels} />
+      <small>从角色卡掷骰和执行动作时，记录会发到这个频道。</small>
+    </div>
+  );
+}
+
 /** Says in a dialog where its roll will go. */
 export function SceneNote({ channels: c }: { channels: Channels }) {
   if (!c.choosing) return null;

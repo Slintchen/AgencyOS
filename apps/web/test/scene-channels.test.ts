@@ -12,13 +12,18 @@ import { tableFeatures } from "../src/platform/tableFeatures";
 import { rollAsTableMessage } from "../src/platform/helpers";
 import type { DiceRoll, RulesModule, TableChannels } from "../src/platform/types";
 
-const player = { host: false, secrets: false, ended: false };
-const host = { host: true, secrets: true, ended: false };
+const player = { secrets: false, ended: false };
+const host = { secrets: true, ended: false };
 const hall = { id: "hall", name: "大厅" };
 const cellar = { id: "cellar", name: "地下室" };
 const at = (...scenes: { id: string; name: string }[]): TableChannels => ({
   sceneChat: true,
   scenes: scenes.map((s) => ({ ...s, players: null })),
+});
+/** The same as a host gets it: with who is in each scene. */
+const all = (...scenes: { id: string; name: string }[]): TableChannels => ({
+  sceneChat: true,
+  scenes: scenes.map((s) => ({ ...s, players: [] })),
 });
 const off: TableChannels = { sceneChat: false, scenes: [] };
 
@@ -51,20 +56,20 @@ test("换场景后要丢弃旧记录重新读取；主持人与首次载入不�
 
 test("发送目标跟随棋子，原来发往场景的话不会自动改发全桌", () => {
   // Entering the room: a player speaks where they stand, a host to the whole table.
-  assert.equal(nextTarget("table", null, at(hall), player), "hall");
-  assert.equal(nextTarget("table", null, at(hall, cellar), host), "table");
-  assert.equal(nextTarget("table", null, off, player), "table");
+  assert.equal(nextTarget("table", null, at(hall)), "hall");
+  assert.equal(nextTarget("table", null, all(hall, cellar)), "table");
+  assert.equal(nextTarget("table", null, off), "table");
   // Moving on.
-  assert.equal(nextTarget("hall", at(hall), at(cellar), player), "cellar");
-  assert.equal(nextTarget("hall", at(hall), at(hall, cellar), player), "hall");
+  assert.equal(nextTarget("hall", at(hall), at(cellar)), "cellar");
+  assert.equal(nextTarget("hall", at(hall), at(hall, cellar)), "hall");
   // Off the map, or the channels turned off: a choice is needed.
-  assert.equal(nextTarget("hall", at(hall), at(), player), null);
-  assert.equal(nextTarget("hall", at(hall), off, player), null);
-  assert.equal(nextTarget(null, off, off, player), null);
-  assert.equal(nextTarget("hall", at(hall, cellar), at(cellar), host), null);
+  assert.equal(nextTarget("hall", at(hall), at()), null);
+  assert.equal(nextTarget("hall", at(hall), off), null);
+  assert.equal(nextTarget(null, off, off), null);
+  assert.equal(nextTarget("hall", all(hall, cellar), all(cellar)), null);
   // The whole table, chosen while in a scene, stays chosen; without a scene it was no choice.
-  assert.equal(nextTarget("table", at(hall), at(cellar), player), "table");
-  assert.equal(nextTarget("table", at(), at(cellar), player), "cellar");
+  assert.equal(nextTarget("table", at(hall), at(cellar)), "table");
+  assert.equal(nextTarget("table", at(), at(cellar)), "cellar");
 });
 
 test("频道标签：进行中的玩家只有当前场景，主持人和结束后还有出现过的场景", () => {

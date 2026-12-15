@@ -9,8 +9,8 @@ export type { SceneTag };
 export type ChannelView = "all" | "table" | (string & {});
 /** The channel a message goes to: "table", a scene id, or null until one is chosen again. */
 export type ChannelTarget = "table" | (string & {}) | null;
-/** How someone takes part: hosts speak in any scene, `secrets` readers read every one. */
-export type ChannelRole = { host: boolean; secrets: boolean; ended: boolean };
+/** How someone reads the table: every scene (`secrets`), or, once it ended, all they heard. */
+export type ChannelRole = { secrets: boolean; ended: boolean };
 
 export const noChannels: TableChannels = { sceneChat: false, scenes: [] };
 
@@ -48,10 +48,10 @@ export function nextTarget(
   target: ChannelTarget,
   prev: TableChannels | null,
   next: TableChannels,
-  role: ChannelRole,
 ): ChannelTarget {
   const here = next.sceneChat ? next.scenes : [];
-  const own = role.host ? undefined : here[0]?.id;
+  // Only those who read every scene are told who is in it; no scene is theirs to follow.
+  const own = here.find((s) => !s.players)?.id;
   if (!prev) return own ?? "table";
   if (target === "table") {
     const had = prev.sceneChat && prev.scenes.length > 0;

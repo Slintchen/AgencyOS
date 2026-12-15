@@ -27,7 +27,7 @@ Hosts see all scenes. Players receive only scenes containing visible tokens they
 
 By default the whole table shares one chat. The host can turn on 场景独立聊天 (scene chat) in the map settings, also after the start. Each scene then gets its own channel beside the whole table's:
 
-- The tabs over the chat show everything, the whole table, or one scene. The 发到 (send to) picker beside the input decides where the next message or roll goes. It follows a player's token to another scene. When the token leaves the map, the player must choose again; nothing is sent to the whole table by itself.
+- The tabs over the chat show everything, the whole table, or one scene. The 发到 (send to) picker beside the input decides where the next message or roll goes; a character sheet opened on its own page has one too. It follows a player's token to another scene. When the token leaves the map, the player must choose again; nothing is sent to the whole table by itself.
 - Players read only the scene they are in, and only what was said while they were there. Leaving hides that scene's history, and newcomers do not get earlier talk. Losing the connection is not leaving. After the table ends, everyone can reread what they heard.
 - A hidden token is nowhere. Someone controlling tokens in several scenes may use each of those channels.
 - Hosts and spectating platform GMs read every scene.

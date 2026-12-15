@@ -83,7 +83,7 @@ export function useSceneChannels(tableId: string | undefined, role: ChannelRole)
       {
         channels,
         view,
-        target: nextTarget(old.target, old.channels, channels, roleRef.current),
+        target: nextTarget(old.target, old.channels, channels),
       },
       reload,
     );
@@ -125,7 +125,7 @@ export function useSceneChannels(tableId: string | undefined, role: ChannelRole)
       r.timer = undefined;
     };
     // The rights at the table decide what the server lists.
-  }, [refresh, role.host, role.secrets, role.ended]);
+  }, [refresh, role.secrets, role.ended]);
 
   useTableNotice(tableId, "table:tactical", refresh);
   useGenericTableRealtime(tableId, {
@@ -210,10 +210,10 @@ export function useSceneChannels(tableId: string | undefined, role: ChannelRole)
   }, [tableId, refresh]);
 
   const channels = state.channels ?? noChannels;
-  const { host, secrets, ended } = role;
+  const { secrets, ended } = role;
   const tabs = useMemo(
-    () => channelTabs(channels, seen, { host, secrets, ended }),
-    [channels, seen, host, secrets, ended],
+    () => channelTabs(channels, seen, { secrets, ended }),
+    [channels, seen, secrets, ended],
   );
   return useMemo(
     () => ({

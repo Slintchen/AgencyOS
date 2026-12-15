@@ -74,7 +74,7 @@ export function CocRoom() {
     features.sceneChat && current && current.status !== "recruiting" && (keeps || plays || watches)
       ? id
       : undefined,
-    { host: keeps, secrets: keeps || watches, ended: !!current && current.status !== "active" },
+    { secrets: keeps || watches, ended: !!current && current.status !== "active" },
   );
   const { admit, note, query, speakIn, generation, view } = channels;
   useRememberRoom(

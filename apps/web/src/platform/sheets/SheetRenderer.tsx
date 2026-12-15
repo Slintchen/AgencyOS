@@ -43,6 +43,7 @@ export function SheetRenderer({
   onUncertainAction,
   onDirtyChange,
   speakIn,
+  onTableChange,
 }: {
   sheet: Sheet;
   template: SheetTemplate;
@@ -64,6 +65,8 @@ export function SheetRenderer({
   onDirtyChange?: (dirty: boolean) => void;
   /** The scene channel an action speaks in; throws while none is chosen. */
   speakIn?: () => string | undefined;
+  /** Told which table the actions are for, when it is chosen here. */
+  onTableChange?: (tableId: string) => void;
 }) {
   // Committed server snapshot paired with the current draft. Auto-refreshes with the same
   // version never overwrite unsaved edits; newer versions while dirty surface `conflictSheet`.
@@ -279,6 +282,8 @@ export function SheetRenderer({
       setSelectedTableId(baseSheet.tables[0]?.id ?? "");
     }
   }, [fixedTableId, baseSheet.tables, selectedTableId]);
+
+  useEffect(() => onTableChange?.(activeTableId), [onTableChange, activeTableId]);
 
   // Cancel an open action-parameter modal immediately if its bound table or action becomes unavailable.
   useEffect(() => {
