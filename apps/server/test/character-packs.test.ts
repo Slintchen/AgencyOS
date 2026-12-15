@@ -31,6 +31,17 @@ test("GM publishing requires a root declaration, an actual body for each group a
     [body]: unzipSync(sample("RPG-style-example"))["TV/Female/TV_Body_p01.png"],
   });
   await invalid({ ...src, "manifest.json": strToU8('{"format":"other"}') });
+  await invalid({ ...src, "parts/标准/hair_p99_hat.png": src["parts/标准/hair_p01.png"] });
+  await invalid({ ...src, "parts/标准/top_p01_hat.png": src["parts/标准/hair_p01.png"] });
+
+  const withHat = {
+    ...src,
+    "parts/标准/hair_p01_hat.png": src["parts/标准/hair_p01.png"],
+    "parts/标准/hair_p01_hat_c.png": src["parts/标准/hair_p01.png"],
+  };
+  const published = await inspectPack(Buffer.from(zipSync(withHat)));
+  assert.ok("parts/标准/hair_p01_hat.png" in unzipSync(published.archive));
+  assert.ok("parts/标准/hair_p01_hat_c.png" in unzipSync(published.archive));
 });
 
 // Exercise the registered API without creating a database or requiring a seeded account.
@@ -70,7 +81,7 @@ test("built-in agencyos-64px is available on a fresh deployment and protected fr
     assert.equal(items.length, 1);
     assert.equal(items[0].id, "agencyos-64px");
     assert.equal(items[0].format, "AgencyOS");
-    assert.equal(items[0].author, "slintchen");
+    assert.equal(items[0].author, "Doby");
     assert.match(items[0].license, /^CC0-1\.0/);
     assert.equal(items[0].redistributable, true);
     const zip = await app.inject("/api/v1/character-packs/agencyos-64px");
@@ -79,7 +90,8 @@ test("built-in agencyos-64px is available on a fresh deployment and protected fr
     assert.equal(zip.rawPayload.length, items[0].size);
     assert.equal(createHash("sha256").update(zip.rawPayload).digest("hex"), items[0].sha256);
     const entries = unzipSync(zip.rawPayload);
-    assert.equal(Object.keys(entries).length, 18);
+    assert.equal(Object.keys(entries).length, 20);
+    assert.equal(Object.keys(entries).filter((key) => key.endsWith("_hat.png")).length, 2);
     assert.equal(Object.keys(entries).filter((key) => key.endsWith("_c.png")).length, 0);
     const body = png.PNG.sync.read(Buffer.from(entries["parts/标准/body_p01.png"]));
     for (let row = 0; row < 5; row++) {
