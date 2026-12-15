@@ -19,6 +19,16 @@ Bindings follow the enrolled card ID. A different investigator needs a new deplo
 
 Use the scenario ID directly in `/api/v1/tables/{id}/tactical`. Identifiers are `investigator:{characterId}` and `npc:{npcId}`. Refetch the caller's view on `table:tactical`. Keepers also refresh on `coc7:changed` topic `npcs`. Private NPC edits do not trigger a table-wide notice.
 
+## On a phone
+
+In the web app, tapping the map's tab (沙盘) on a phone gives the map the whole screen and turns it sideways.
+
+- 退出全屏 (leave full screen) at the top right goes back to the normal window. The map then keeps opening there until you tap 切换全屏 (full screen). Leaving with the phone's own gesture counts for this time only.
+- Drag empty floor with one finger to move the map and pinch with two to zoom; the buttons on the left zoom as well. Tap your token and then a cell, or drag the token. Hosts press and hold a cell for its menu. Placing a token or a note happens when the finger is lifted, so it can slide to the right cell first.
+- The side panel starts closed. The arrow at the top right opens it.
+- The chat box opens for reading; the keyboard comes up when you tap the input. While you type sideways, the box moves to the top of the screen, clear of the keyboard.
+- Some browsers, those on an iPhone among them, let no page go full screen or turn the screen. The map then fills the browser's window, and a note asks you to turn the phone.
+
 ## Visibility, secrets and split parties
 
 Hosts see all scenes. Players receive only scenes containing visible tokens they control, including delegated NPCs. This restriction also applies with fog off.
