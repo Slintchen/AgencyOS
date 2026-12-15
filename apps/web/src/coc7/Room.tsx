@@ -59,6 +59,7 @@ export function CocRoom() {
   const {
     data: room,
     error: loadError,
+    refused,
     refresh,
   } = useCoc<{ scenario: Scenario; characters: Card[] }>("/scenarios/" + id + "/room");
   const scenario = room?.scenario;
@@ -124,6 +125,8 @@ export function CocRoom() {
   const lastId = useRef("");
   const paginationInitialized = useRef(false);
   const history = useRef(0);
+  // What a failed poll put on the page; the next one that succeeds takes it back.
+  const pollError = useRef("");
   useEffect(() => {
     setNewRoll("");
     setWhisperCount(0);
@@ -160,6 +163,9 @@ export function CocRoom() {
       try {
         const r = await api<{ items: Message[]; hasMore: boolean }>(path());
         if (live) {
+          const said = pollError.current;
+          pollError.current = "";
+          if (said) setError((now) => (now === said ? "" : now));
           note(r.items);
           const atBottom =
             !scroller.current ||
@@ -194,7 +200,7 @@ export function CocRoom() {
           lastId.current = next;
         }
       } catch (e) {
-        if (live) setError((e as Error).message);
+        if (live) setError((pollError.current = (e as Error).message));
       }
     }
     const pollAll = () => {
@@ -323,7 +329,7 @@ export function CocRoom() {
   );
   return (
     <div className="abyss-field">
-      {user && id && s.id === id && !loadError && (
+      {user && id && s.id === id && !refused && (
         <InvestigationTools
           key={`${id}:${user.id}:${own}:${participant}`}
           scenario={s}
