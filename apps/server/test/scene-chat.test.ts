@@ -670,6 +670,47 @@ test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知�
       action: "end",
     }),
   );
+  // NPCs fighting by themselves: the log, the dice and the lines they speak stay there too.
+  const guard = data(
+    await req("POST", base + "/npcs", keeper, {
+      name: "护卫",
+      stats: { STR: 50, SIZ: 50, DEX: 40, CON: 50 },
+      hp: 10,
+      hpMax: 10,
+      skills: [{ id: randomUUID(), name: "格斗：斗殴", value: 40 }],
+      weapons: [],
+    }),
+    201,
+  );
+  const ids = async (who: Who) => new Set((await read(who)).map((m) => m.id));
+  const before = await ids(keeper);
+  const brawl = data(
+    await req("POST", base + "/combat/start", keeper, {
+      operationId: randomUUID(),
+      mode: "auto",
+      scene: "cellar",
+      members: [
+        { kind: "npc", id: npc.id, side: "管家" },
+        { kind: "npc", id: guard.id, side: "护卫" },
+      ],
+    }),
+  ).combat;
+  const fought = (await read(keeper)).filter((m) => !before.has(m.id));
+  assert(fought.some((m) => m.kind === "text" && m.npcId === guard.id));
+  assert(fought.some((m) => m.kind === "roll"));
+  for (const m of fought) assert.equal(m.scene?.id, "cellar", m.content);
+  const [near, far] = [await ids(ada), await ids(ben)];
+  assert(fought.some((m) => m.kind === "text" && near.has(m.id)));
+  assert(!fought.some((m) => far.has(m.id)));
+  if (brawl.status === "active")
+    data(
+      await req("POST", base + "/combat/commands", keeper, {
+        operationId: randomUUID(),
+        combatId: brawl.combatId,
+        version: brawl.version,
+        action: "end",
+      }),
+    );
 
   // Exports while it runs, and after the end.
   const text = async (who: Who) => (await req("GET", base + "/export", who)).body;
