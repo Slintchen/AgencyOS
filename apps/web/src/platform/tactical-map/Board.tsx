@@ -141,6 +141,11 @@ export default function Board({
   const grip = useRef<{ view: View; from: [Point, Point] } | null>(null);
   // A finger that touched no pawn it could move. It moves the map once it is clearly no tap.
   const idle = useRef<{ id: number; at: Point } | null>(null);
+  // A finger that rests on a cell asks for its menu. Browsers tell with a contextmenu event, but an
+  // iPhone's does not, so a clock runs as well, for a little longer than theirs.
+  const rest = useRef<{ at: Point; clock: number } | null>(null);
+  // It got the menu, so lifting it is not a tap on what opened under it.
+  const asked = useRef(false);
   const walks = useRef(new Map<string, Walk>());
   const shown = useRef(map);
   const images = useRef(new Map<string, HTMLImageElement>());
@@ -472,10 +477,12 @@ export default function Board({
     if (e.isPrimary) {
       fingers.current.clear();
       grip.current = null;
+      asked.current = false;
     }
     fingers.current.set(e.pointerId, fromMiddle(e));
     if (fingers.current.size < 2) return false;
     // What the first finger had begun was not meant.
+    stir();
     idle.current = null;
     abort();
     setCursor(null);
@@ -483,7 +490,21 @@ export default function Board({
     hold();
     return true;
   }
+  /** The finger does not rest on its cell, or no longer. */
+  function stir() {
+    clearTimeout(rest.current?.clock);
+    rest.current = null;
+  }
+  /** Opens the menu of a cell. What a finger had begun there was not meant. */
+  function ask(p: Point, at: Point) {
+    stir();
+    if (drag.current) abort();
+    idle.current = null;
+    asked.current = true;
+    inspect?.(cellOf(p), at);
+  }
   function lift(e: PointerEvent<HTMLCanvasElement>) {
+    stir();
     idle.current = null;
     fingers.current.delete(e.pointerId);
     if (!fingers.current.size) grip.current = null;
@@ -498,6 +519,11 @@ export default function Board({
     e.currentTarget.setPointerCapture(id);
     const p = position(e);
     setCursor(p);
+    if (touch && p && inspect && !annotate) {
+      const at = { x: e.clientX, y: e.clientY };
+      // Without its canvas the map was closed in the meantime.
+      rest.current = { at, clock: window.setTimeout(() => canvas.current && ask(p, at), 600) };
+    }
     if (tool === "pan" || space || e.button === 1) {
       drag.current = { id, start: { x: e.clientX, y: e.clientY }, offset: pan };
       return;
@@ -579,8 +605,10 @@ export default function Board({
       if (b) look(pinch(grip.current.view, fit, grip.current.from, [a, b]));
       return;
     }
+    const moved = (at: Point) => Math.hypot(e.clientX - at.x, e.clientY - at.y) > 6;
+    if (rest.current && moved(rest.current.at)) stir();
     const from = idle.current;
-    if (from?.id === e.pointerId && Math.hypot(e.clientX - from.at.x, e.clientY - from.at.y) > 6) {
+    if (from?.id === e.pointerId && moved(from.at)) {
       drag.current = { id: from.id, start: from.at, offset: pan };
       idle.current = null;
       setPreview(null);
@@ -775,15 +803,14 @@ export default function Board({
           const from = press.current;
           press.current = null;
           if (!inspect || grip.current) return;
-          if (drag.current) {
-            // A long press asks for the menu, unless the finger is looking for its cell.
-            if (!fingers.current.size || "tap" in drag.current) return;
-            abort();
-          }
-          idle.current = null;
+          // A long press asks for the menu, unless the finger is looking for its cell.
+          if (drag.current && (!fingers.current.size || "tap" in drag.current)) return;
           if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return;
           const p = position(e);
-          if (p) inspect(cellOf(p), { x: e.clientX, y: e.clientY });
+          if (p) ask(p, { x: e.clientX, y: e.clientY });
+        }}
+        onTouchEnd={(e) => {
+          if (asked.current && e.cancelable) e.preventDefault();
         }}
         onPointerDown={down}
         onPointerMove={track}
