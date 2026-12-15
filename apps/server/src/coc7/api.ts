@@ -1427,6 +1427,8 @@ export async function registerCoc7(
   const playAccess = {
     loadScenario,
     roomAccess,
+    viewRoom,
+    visibleMessages,
     writable,
     messageView,
     insertMessage,

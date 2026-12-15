@@ -1050,8 +1050,27 @@ test(
         assert.deepEqual(downloaded.rawPayload, png);
       }
       assert.equal((await req("GET", image.imageUrl, b.token)).statusCode, 403);
-      // Another platform GM observes the scenario's records, images included.
+      // Another platform GM observes the scenario's records, images and later changes included.
       assert.equal((await req("GET", image.imageUrl, other.token)).statusCode, 200);
+      const chat = "/coc7/scenarios/" + limited.id + "/messages";
+      const secret = data(await req("POST", chat, gm.token, { content: "记错了" }), 201);
+      data(
+        await req("POST", `${chat}/${secret.id}/retract`, gm.token, { operationId: randomUUID() }),
+      );
+      for (const token of [other.token, a.token])
+        assert.deepEqual(
+          data(await req("POST", chat + "/updates", token, { ids: [secret.id] })).items.map(
+            (m: any) => m.content,
+          ),
+          ["消息已撤回"],
+        );
+      for (const refusedRequest of [
+        await req("POST", chat + "/updates", b.token, { ids: [secret.id] }),
+        await req("POST", `${chat}/${secret.id}/retract`, other.token, {
+          operationId: randomUUID(),
+        }),
+      ])
+        assert.equal(refusedRequest.statusCode, 403);
       const before = await req(
         "GET",
         "/coc7/scenarios/" + limited.id + "/messages?before=" + image.id,

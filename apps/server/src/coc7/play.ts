@@ -1,13 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import {
-  ApiError,
-  channelFields,
-  readerFilter,
-  type ModuleDice,
-  type ModuleStorage,
-} from "../sdk/index.js";
+import { ApiError, channelFields, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message, Scenario } from "./api.js";
 import type { Coc7Push } from "./push.js";
 import { custom } from "./rolls.js";
@@ -24,6 +18,14 @@ import { flushCardMessages } from "./operations.js";
 export type PlayAccess = {
   loadScenario: (id: string) => Promise<Scenario>;
   roomAccess: (s: Scenario, r: FastifyRequest) => void;
+  /** Lets in whoever may read the records, observing platform GMs included. */
+  viewRoom: (s: Scenario, r: FastifyRequest) => Promise<{ secrets: boolean }>;
+  /** The scenario chat as someone may read it now. */
+  visibleMessages: (
+    s: Scenario,
+    user: { id: string },
+    secrets: boolean,
+  ) => Promise<Record<string, unknown>>;
   writable: (r: FastifyRequest) => Promise<Scenario>;
   messageView: (m: Message, s: Scenario) => any;
   insertMessage: (
@@ -64,28 +66,20 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         throw new ApiError(404, "COC_WHISPER_PEER", "请选择本剧本另一名参与者。");
       return s;
     };
-    const visible = async (s: Scenario, req: FastifyRequest) => ({
-      scenarioId: s._id,
-      ...(privateChannel
+    const visible = async (
+      s: Scenario,
+      req: FastifyRequest,
+      secrets = s.keeperId === req.user.id,
+    ) =>
+      privateChannel
         ? {
+            scenarioId: s._id,
             $or: [
               { senderId: req.user.id, recipientId: peerId(req) },
               { senderId: peerId(req), recipientId: req.user.id },
             ],
           }
-        : {
-            ...(s.keeperId === req.user.id ? {} : { visibility: { $ne: "keeper" } }),
-            $and: [
-              readerFilter(
-                await a.push.scenes.reader(s._id, {
-                  id: req.user.id,
-                  secrets: s.keeperId === req.user.id,
-                  ended: s.status === "completed",
-                }),
-              ),
-            ],
-          }),
-    });
+        : a.visibleMessages(s, req.user, secrets);
     app.post(prefix + "/dice", async (req, reply) => {
       const s = await room(req),
         b: z.infer<typeof customDiceSchema> = (
@@ -175,10 +169,16 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
       }
     });
     app.post(prefix + "/messages/updates", async (req) => {
-      const s = await room(req),
-        b = messageUpdatesSchema.parse(req.body);
+      // Like reading the chat itself, and unlike a whisper, open to observing platform GMs.
+      const s = privateChannel ? await room(req) : await a.loadScenario((req.params as any).id);
+      const secrets = privateChannel ? undefined : (await a.viewRoom(s, req)).secrets;
+      const b = messageUpdatesSchema.parse(req.body);
       const list = await messages
-        .find({ ...(await visible(s, req)), _id: { $in: b.ids }, updatedAt: { $exists: true } })
+        .find({
+          ...(await visible(s, req, secrets)),
+          _id: { $in: b.ids },
+          updatedAt: { $exists: true },
+        })
         .toArray();
       return { data: { items: list.map((m) => messageView(m, s)) } };
     });
