@@ -28,6 +28,8 @@ import {
   type Look,
 } from "./costume";
 import { SpriteControls, SpriteWalker, reducedMotion } from "./SpritePlayer";
+import { usePacks, StylePicker, Share } from "../character-packs/PackPicker";
+import { RpgMakerGenerator } from "./RpgMakerGenerator";
 import "./workshop.css";
 
 export function usePreview(key?: string) {
@@ -127,14 +129,18 @@ type Tab = "shape" | "color";
  * name and save).
  */
 export function Workshop({
+  owner,
+  characterName,
   current,
   apply,
   actions,
   defaultMini = false,
 }: {
+  owner?: string;
+  characterName?: string;
   current?: string;
   apply?: (key: string) => void;
-  actions?: (key: string, ready: boolean) => ReactNode;
+  actions?: (key: string, ready: boolean, kind?: "generated" | "uploaded") => ReactNode;
   defaultMini?: boolean;
 }) {
   const [look, setLook] = useState<Look>(() => decodeLook(current) ?? initialLook);
@@ -144,6 +150,28 @@ export function Workshop({
   const [speed, setSpeed] = useState(1);
   const [row, setRow] = useState(0);
   const [tab, setTab] = useState<Tab>("shape");
+  const [directory, setDirectory] = useState(false);
+  const packs = usePacks(owner);
+  const rpgm = directory && !packs.active;
+  const custom = packs.active || rpgm;
+  const choices = [
+    { key: "mini", name: "Q 版像素", note: "32 px · 小巧可爱" },
+    { key: "lpc", name: "LPC", note: "64 px · 写实比例" },
+    ...(actions && !current
+      ? [{ key: "mv", name: "RPG Maker MV", note: "本机 Generator 素材" }]
+      : []),
+    ...packs.options,
+  ];
+  function choose(value: string) {
+    if (["mini", "lpc", "mv"].includes(value)) {
+      setDirectory(value === "mv");
+      packs.clear();
+      if (value !== "mv") setCompact(value === "mini");
+    } else {
+      setDirectory(false);
+      packs.select(value);
+    }
+  }
   const key = compact ? miniRecipe(mini) : recipe(look),
     url = usePreview(key);
   const frame = compact ? 32 : 64;
@@ -166,206 +194,264 @@ export function Workshop({
   }
 
   return (
-    <div className="ws">
+    <div className="ws" {...packs.drop}>
       <div className="ws-top">
-        <div className="ws-styles" role="group" aria-label="角色画风">
-          <button type="button" aria-pressed={compact} onClick={() => setCompact(true)}>
-            <strong>Q 版像素</strong>
-            <small>32 px · 小巧可爱</small>
-          </button>
-          <button type="button" aria-pressed={!compact} onClick={() => setCompact(false)}>
-            <strong>LPC</strong>
-            <small>64 px · 写实比例</small>
-          </button>
+        <StylePicker
+          options={choices}
+          value={packs.active?.key ?? (rpgm ? "mv" : compact ? "mini" : "lpc")}
+          onChange={choose}
+        />
+        <div className="ws-resource-links">
+          {packs.tools}
+          <a
+            className="ws-artist ws-kit-download"
+            href="/downloads/AgencyOS-Character-Component-Kit.zip"
+            download
+            title="包含空白素体与配件模板、制作规格和带许可说明的 LPC 分层样例；不包含 RPG Maker 官方素材"
+          >
+            <Download />
+            下载素体与配套组件制作包
+          </a>
+          {!custom && (
+            <a
+              className="ws-artist"
+              href={`/character-artist.html?look=${encodeURIComponent(key)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="在画师工作台里逐像素修改（新窗口）"
+            >
+              <UserRoundPen />
+              画师工作台
+              <ExternalLink />
+            </a>
+          )}
         </div>
-        <a
-          className="ws-artist"
-          href={`/character-artist.html?look=${encodeURIComponent(key)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="在画师工作台里逐像素修改（新窗口）"
-        >
-          <UserRoundPen />
-          画师工作台
-          <ExternalLink />
-        </a>
       </div>
-      <div className="ws-body">
-        <section className="ws-stage-col" aria-label="预览">
-          <div className="ws-stage" data-style={compact ? "mini" : "lpc"}>
-            {url ? (
-              <SpriteWalker
-                url={url}
-                frame={frame}
-                scale={compact ? 5 : 3}
-                row={row}
-                playing={playing}
-                speed={speed}
-                label="棋子预览"
-              />
-            ) : (
-              <span className="ws-stage-note">{url === "" ? "部件加载失败" : "合成中…"}</span>
-            )}
-            <i className="ws-shadow" aria-hidden="true" />
-          </div>
-          <SpriteControls
-            row={row}
-            setRow={setRow}
-            playing={playing}
-            setPlaying={setPlaying}
-            speed={speed}
-            setSpeed={setSpeed}
-          />
-          <div className="ws-stage-actions">
-            <button type="button" onClick={randomize}>
-              <Dices />
-              随机一个
-            </button>
-            <button type="button" onClick={reset}>
-              <RotateCcw />
-              还原
-            </button>
-          </div>
-        </section>
-        <section className="ws-controls" aria-label="外观">
-          {compact && (
-            <div className="ws-presets" role="group" aria-label="快速开始">
-              <span>
-                <Sparkles />
-                快速开始
-              </span>
-              <div>
-                {miniPresets.map((preset, i) => (
+      {packs.details}
+      {custom ? (
+        <RpgMakerGenerator
+          key={packs.active?.revision ?? "mv"}
+          pack={packs.active?.pack}
+          back={() => setDirectory(false)}
+          share={
+            packs.sharing && packs.active
+              ? (sprite, outfit, ready) => (
+                  <Share
+                    pack={packs.active!.pack}
+                    digest={packs.active!.digest}
+                    sprite={sprite}
+                    outfit={outfit}
+                    name={characterName ?? ""}
+                    ready={ready && !packs.busy}
+                  />
+                )
+              : undefined
+          }
+          actions={(sprite, ready) =>
+            actions
+              ? actions(sprite, ready && !packs.busy, "uploaded")
+              : apply && (
                   <button
                     type="button"
-                    key={i}
-                    title={`预设 ${i + 1}`}
-                    aria-pressed={preset.every((v, j) => mini[j] === v)}
-                    onClick={() => setMini(preset)}
+                    className="tm-primary"
+                    disabled={!ready || packs.busy}
+                    onClick={() => apply(sprite)}
                   >
-                    <img src={icons[i]} alt={`预设 ${i + 1}`} />
+                    应用到棋子
                   </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="ws-tabs" role="tablist" aria-label="外观分类">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "shape"}
-              onClick={() => setTab("shape")}
-            >
-              <Shirt />
-              {compact ? "发型与服装" : "部件"}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "color"}
-              onClick={() => setTab("color")}
-            >
-              <PaletteIcon />
-              配色
-            </button>
-          </div>
-          <div className="ws-panel" role="tabpanel">
-            {compact
-              ? miniOptions.map((choices, i) =>
-                  (tab === "shape") === i < 4 ? (
-                    i < 4 ? (
-                      <Chips
-                        key={i}
-                        label={miniLabels[i]}
-                        choices={choices.map((name, j) => [String(j), name] as const)}
-                        value={String(mini[i])}
-                        set={(v) => setMini(mini.map((x, n) => (n === i ? Number(v) : x)))}
-                      />
-                    ) : (
-                      <Swatches
-                        key={i}
-                        label={miniLabels[i]}
-                        colors={choices.map((hex) => `#${hex}`)}
-                        value={mini[i]}
-                        set={(j) => setMini(mini.map((x, n) => (n === i ? j : x)))}
-                      />
-                    )
-                  ) : null,
                 )
-              : tab === "shape"
-                ? partNames.map((k) => (
-                    <Chips
-                      key={k}
-                      label={labels[k]}
-                      choices={Object.entries(options[k])}
-                      value={look[k]}
-                      set={(v) => setLook({ ...look, [k]: v })}
-                    />
-                  ))
-                : colorNames.map((k) => (
-                    <Swatches
-                      key={k}
-                      label={dyes[k]}
-                      colors={k === "skin" ? skin : palette}
-                      value={look[k]}
-                      set={(i) => setLook({ ...look, [k]: i })}
-                    />
-                  ))}
-          </div>
-        </section>
-      </div>
-      <footer className="ws-foot">
-        <div className="ws-exports">
-          {compact ? (
-            <>
-              <button type="button" onClick={() => savePng(miniSheet(mini, "walk"), "walk.png")}>
-                <Download />
-                导出行走图
-              </button>
-              <button type="button" onClick={() => savePng(miniSheet(mini, "token"), "pawn.png")}>
-                <Download />
-                导出正面
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" disabled={!url} onClick={() => savePng(url!, "LPC-pawn.png")}>
-                <Download />
-                导出 PNG
-              </button>
-              <button
-                type="button"
-                title="下载 LPC 素材的署名文件"
-                onClick={async () => {
-                  const { default: text } = await import("./art/parts/CREDITS.txt?raw");
-                  savePng(
-                    "data:text/plain;charset=utf-8," + encodeURIComponent(text),
-                    "LPC-CREDITS.txt",
-                  );
-                }}
-              >
-                <ScrollText />
-                署名
-              </button>
-            </>
-          )}
-        </div>
-        <div className="ws-primary">
-          {actions
-            ? actions(key, !!url)
-            : apply && (
+          }
+        />
+      ) : (
+        <>
+          <div className="ws-body">
+            <section className="ws-stage-col" aria-label="预览">
+              <div className="ws-stage" data-style={compact ? "mini" : "lpc"}>
+                {url ? (
+                  <SpriteWalker
+                    url={url}
+                    frame={frame}
+                    scale={compact ? 5 : 3}
+                    row={row}
+                    playing={playing}
+                    speed={speed}
+                    label="棋子预览"
+                  />
+                ) : (
+                  <span className="ws-stage-note">{url === "" ? "部件加载失败" : "合成中…"}</span>
+                )}
+                <i className="ws-shadow" aria-hidden="true" />
+              </div>
+              <SpriteControls
+                row={row}
+                setRow={setRow}
+                playing={playing}
+                setPlaying={setPlaying}
+                speed={speed}
+                setSpeed={setSpeed}
+              />
+              <div className="ws-stage-actions">
+                <button type="button" onClick={randomize}>
+                  <Dices />
+                  随机一个
+                </button>
+                <button type="button" onClick={reset}>
+                  <RotateCcw />
+                  还原
+                </button>
+              </div>
+            </section>
+            <section className="ws-controls" aria-label="外观">
+              {compact && (
+                <div className="ws-presets" role="group" aria-label="快速开始">
+                  <span>
+                    <Sparkles />
+                    快速开始
+                  </span>
+                  <div>
+                    {miniPresets.map((preset, i) => (
+                      <button
+                        type="button"
+                        key={i}
+                        title={`预设 ${i + 1}`}
+                        aria-pressed={preset.every((v, j) => mini[j] === v)}
+                        onClick={() => setMini(preset)}
+                      >
+                        <img src={icons[i]} alt={`预设 ${i + 1}`} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="ws-tabs" role="tablist" aria-label="外观分类">
                 <button
                   type="button"
-                  className="tm-primary"
-                  disabled={!url}
-                  onClick={() => apply(key)}
+                  role="tab"
+                  aria-selected={tab === "shape"}
+                  onClick={() => setTab("shape")}
                 >
-                  <Check />
-                  应用到棋子
+                  <Shirt />
+                  {compact ? "发型与服装" : "部件"}
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "color"}
+                  onClick={() => setTab("color")}
+                >
+                  <PaletteIcon />
+                  配色
+                </button>
+              </div>
+              <div className="ws-panel" role="tabpanel">
+                {compact
+                  ? miniOptions.map((choices, i) =>
+                      (tab === "shape") === i < 4 ? (
+                        i < 4 ? (
+                          <Chips
+                            key={i}
+                            label={miniLabels[i]}
+                            choices={choices.map((name, j) => [String(j), name] as const)}
+                            value={String(mini[i])}
+                            set={(v) => setMini(mini.map((x, n) => (n === i ? Number(v) : x)))}
+                          />
+                        ) : (
+                          <Swatches
+                            key={i}
+                            label={miniLabels[i]}
+                            colors={choices.map((hex) => `#${hex}`)}
+                            value={mini[i]}
+                            set={(j) => setMini(mini.map((x, n) => (n === i ? j : x)))}
+                          />
+                        )
+                      ) : null,
+                    )
+                  : tab === "shape"
+                    ? partNames.map((k) => (
+                        <Chips
+                          key={k}
+                          label={labels[k]}
+                          choices={Object.entries(options[k])}
+                          value={look[k]}
+                          set={(v) => setLook({ ...look, [k]: v })}
+                        />
+                      ))
+                    : colorNames.map((k) => (
+                        <Swatches
+                          key={k}
+                          label={dyes[k]}
+                          colors={k === "skin" ? skin : palette}
+                          value={look[k]}
+                          set={(i) => setLook({ ...look, [k]: i })}
+                        />
+                      ))}
+              </div>
+            </section>
+          </div>
+          <footer className="ws-foot">
+            <div className="ws-exports">
+              {compact ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => savePng(miniSheet(mini, "walk"), "walk.png")}
+                  >
+                    <Download />
+                    导出行走图
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => savePng(miniSheet(mini, "token"), "pawn.png")}
+                  >
+                    <Download />
+                    导出正面
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={!url}
+                    onClick={() => savePng(url!, "LPC-pawn.png")}
+                  >
+                    <Download />
+                    导出 PNG
+                  </button>
+                  <button
+                    type="button"
+                    title="下载 LPC 素材的署名文件"
+                    onClick={async () => {
+                      const { default: text } = await import("./art/parts/CREDITS.txt?raw");
+                      savePng(
+                        "data:text/plain;charset=utf-8," + encodeURIComponent(text),
+                        "LPC-CREDITS.txt",
+                      );
+                    }}
+                  >
+                    <ScrollText />
+                    署名
+                  </button>
+                </>
               )}
-        </div>
-      </footer>
+            </div>
+            <div className="ws-primary">
+              {actions
+                ? actions(key, !!url)
+                : apply && (
+                    <button
+                      type="button"
+                      className="tm-primary"
+                      disabled={!url}
+                      onClick={() => apply(key)}
+                    >
+                      <Check />
+                      应用到棋子
+                    </button>
+                  )}
+            </div>
+          </footer>
+        </>
+      )}
     </div>
   );
 }

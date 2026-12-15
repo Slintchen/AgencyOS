@@ -1,3 +1,4 @@
+import { canvas } from "../sprite-canvas";
 import { decodeLook, initialLook, lpcLayers, lpcOrder, ramps, recipe, tint } from "../costume";
 import { decodeMini, miniPresets, miniRecipe, miniSheet } from "../mini";
 import {
@@ -39,14 +40,7 @@ export function fresh(size: Size, slot: Slot, key?: string): DocumentState {
     tiles: Array.from({ length: 15 }, () => blank(size)),
   };
 }
-export function canvas(w: number, h = w) {
-  const el = document.createElement("canvas");
-  el.width = w;
-  el.height = h;
-  const ctx = el.getContext("2d", { willReadFrequently: true })!;
-  ctx.imageSmoothingEnabled = false;
-  return ctx;
-}
+export { canvas } from "../sprite-canvas";
 export function sheet(doc: DocumentState, rows = 5, dye = "") {
   const { size, tiles, slot } = doc;
   const ctx = canvas(size * 3, size * rows);

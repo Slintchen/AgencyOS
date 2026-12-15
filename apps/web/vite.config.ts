@@ -82,7 +82,11 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       // Workspace discovery must not expose the rulebook, GM knowledge, secrets or Mongo files via /@fs/.
       fs: {
-        allow: [fileURLToPath(new URL(".", import.meta.url)), path.join(root, "node_modules")],
+        allow: [
+          fileURLToPath(new URL(".", import.meta.url)),
+          path.join(root, "node_modules"),
+          path.join(root, "packages/character-pack-format"),
+        ],
         deny: [
           ".env",
           ".env.*",

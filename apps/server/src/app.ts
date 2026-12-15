@@ -1,3 +1,4 @@
+import { registerCharacterPacks } from "./platform/character-packs.js";
 import { hostingPolicies, registerAdmin } from "./platform/admin.js";
 import { sdkRuntime } from "./platform/sdk-packages.js";
 import { packageModule, packagesOf } from "./platform/module-packages.js";
@@ -1181,6 +1182,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       }
     },
   });
+  await registerCharacterPacks(app, db);
   registerUnavailableRoutes(app, openapi, registry, started.ready);
   registerOffline(app, {
     registry,

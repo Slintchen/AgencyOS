@@ -36,6 +36,7 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "tableTacticalMaps",
   "tableBoards",
   "tableBoardObjects",
+  "characterPacks",
   "tokenLibrary",
   "tokenLibraryQuota",
 ]);

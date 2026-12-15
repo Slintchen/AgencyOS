@@ -685,8 +685,11 @@ test("服务端启动时不加载契约生成器、响应结构或任何规则�
         if (!typeOnly) specifier = statement.moduleSpecifier;
       } else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
         specifier = statement.moduleSpecifier;
-      if (specifier && ts.isStringLiteral(specifier) && specifier.text.startsWith("."))
-        queue.push(path.resolve(path.dirname(file), specifier.text.replace(/\.js$/, ".ts")));
+      if (specifier && ts.isStringLiteral(specifier) && specifier.text.startsWith(".")) {
+        const imported = path.resolve(path.dirname(file), specifier.text);
+        const tsFile = imported.replace(/\.js$/, ".ts");
+        queue.push(fs.existsSync(tsFile) ? tsFile : imported);
+      }
     }
   }
   const names = [...loaded].map((f) => path.relative(src, f).replaceAll("\\", "/"));

@@ -10,6 +10,7 @@
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
+    "fflate": "0.8.2",
     "lucide-react": "^0.468.0",
     "pdfjs-dist": "^5.7.284",
     "perfect-freehand": "^1.2.3",

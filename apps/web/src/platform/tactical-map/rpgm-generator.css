@@ -1,0 +1,299 @@
+.ws-styles[data-rpgm="true"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ws .ws-styles[data-rpgm="true"] button {
+  min-width: 0;
+  padding-inline: 10px;
+}
+.ws-rpgm,
+.ws-rpgm-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ws-rpgm-warning {
+  padding: 14px 16px;
+  border: 1px solid var(--ws-line-strong);
+  border-inline-start: 4px solid #b7791f;
+  background: color-mix(in srgb, #f5c451 12%, var(--ws-panel));
+}
+.ws-rpgm-warning h3,
+.ws-rpgm-head h3 {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 15px;
+}
+.ws-rpgm-warning p,
+.ws-rpgm-head p {
+  margin: 0;
+  color: var(--ws-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.ws-rpgm-warning label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ws-ink);
+  font-size: 13px;
+}
+.ws-rpgm-warning input[type="checkbox"] {
+  accent-color: var(--ws-accent);
+}
+.ws-rpgm-fallback {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.ws-rpgm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ws-rpgm-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(250px, 0.8fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.ws-rpgm-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ws-rpgm-sex,
+.ws-rpgm-colors label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+.ws-rpgm-sex select {
+  width: min(100%, 220px);
+  padding: 7px 8px;
+  border: 1px solid var(--ws-line);
+  border-radius: 6px;
+  background: var(--ws-well);
+  color: var(--ws-ink);
+  font: inherit;
+}
+.ws-rpgm-categories {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 1px 8px;
+  border-bottom: 1px solid var(--ws-line);
+  scrollbar-width: thin;
+}
+.ws-rpgm-categories button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--ws-line);
+  border-radius: 7px;
+  background: var(--ws-panel);
+  color: var(--ws-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ws-rpgm-categories button[aria-selected="true"] {
+  border-color: var(--ws-accent);
+  background: color-mix(in srgb, var(--ws-accent) 12%, var(--ws-panel));
+  color: var(--ws-ink);
+}
+.ws-rpgm-categories small {
+  color: var(--ws-muted);
+  font-size: 10px;
+}
+.ws-rpgm-options {
+  min-height: 188px;
+  max-height: 300px;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  background: var(--ws-panel);
+}
+.ws-rpgm-options > p {
+  margin: 0 0 9px;
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+.ws-rpgm-option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 8px;
+}
+.ws-rpgm-option {
+  display: flex;
+  min-width: 0;
+  min-height: 78px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 3px;
+  border: 1px solid var(--ws-line);
+  border-radius: 7px;
+  background: var(--ws-well);
+  color: var(--ws-ink);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.ws-rpgm-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+.ws-rpgm-option[aria-pressed="true"] {
+  border-color: var(--ws-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ws-accent) 25%, transparent);
+}
+.ws-rpgm-option-art {
+  display: block;
+  width: 48px;
+  height: 48px;
+  background-color: var(--ws-check-a);
+  background-image:
+    var(--ws-rpgm-part-image, none),
+    repeating-conic-gradient(var(--ws-check-a) 0% 25%, var(--ws-check-b) 0% 50%);
+  background-size:
+    100% 100%,
+    12px 12px;
+  background-position:
+    center,
+    0 0;
+  background-repeat: no-repeat, repeat;
+  image-rendering: pixelated;
+  place-items: center;
+  color: var(--ws-muted);
+  font-size: 8px;
+  text-align: center;
+}
+.ws-rpgm-none > span:first-child {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px dashed var(--ws-line-strong);
+  color: var(--ws-muted);
+  font-size: 18px;
+}
+.ws-rpgm-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  color: var(--ws-ink);
+}
+.ws-rpgm-colors summary {
+  flex: 0 0 100%;
+  cursor: pointer;
+  font-size: 13px;
+}
+.ws-rpgm-colors[open] {
+  align-items: end;
+}
+.ws-rpgm-colors label {
+  min-width: 78px;
+}
+.ws-rpgm-colors input {
+  width: 58px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--ws-line);
+  background: var(--ws-panel);
+}
+.ws-rpgm-preview {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  background: var(--ws-panel);
+}
+.ws-rpgm-preview h4 {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 14px;
+}
+.ws-rpgm-preview > small {
+  color: var(--ws-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.ws-rpgm-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 288px;
+  overflow: hidden;
+  background: repeating-conic-gradient(var(--ws-check-a) 0% 25%, var(--ws-check-b) 0% 50%) 0 0/18px
+    18px;
+}
+.ws-rpgm-stage .sprite-frame {
+  image-rendering: pixelated;
+}
+.ws-rpgm-directions {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ws-rpgm-directions button {
+  padding: 5px 8px;
+  border: 1px solid var(--ws-line);
+  border-radius: 6px;
+  background: var(--ws-well);
+  color: var(--ws-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ws-rpgm-directions button[aria-pressed="true"] {
+  border-color: var(--ws-accent);
+  background: color-mix(in srgb, var(--ws-accent) 12%, var(--ws-panel));
+  color: var(--ws-ink);
+}
+.ws-rpgm-preview-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .ws-rpgm-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ws-rpgm-preview {
+    order: -1;
+  }
+  .ws-rpgm-stage {
+    min-height: 250px;
+  }
+}
+@media (max-width: 420px) {
+  .ws-rpgm-option-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ws-rpgm-head {
+    flex-direction: column;
+  }
+}

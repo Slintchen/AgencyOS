@@ -115,10 +115,12 @@ const nested: Record<string, string[]> = {
   "dice-chatTemplates": ["widgets.$[]"],
   "dice-chatTableTemplates": ["widgets.$[]"],
   "dice-chatCustomSheets": ["values", "values.hp", "values.bag.$[]"],
+  characterPacks: ["info"],
   tableBoardObjects: ["data"],
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
 const exempt: Record<string, string> = {
+  "/character-packs/{id}": "validated ZIP bytes, not a JSON view",
   "/coc7/characters/{id}/portrait": "image bytes",
   "/coc7/scenarios/{id}/images/{messageId}": "image bytes",
   "/ta/media/{id}": "image bytes",
@@ -514,6 +516,20 @@ test(
         action: { op: "settings", settings: { ...tactical.settings, enabled: true } },
       }),
     );
+    await db.collection("characterPacks").insertOne({
+      _id: "sample-pack" as any,
+      info: {
+        id: "sample-pack",
+        name: "白名单素材包",
+        author: "示例",
+        format: "AgencyOS",
+        art: "pixel",
+        license: "",
+        redistributable: false,
+        size: 1,
+        sha256: "0".repeat(64),
+      },
+    });
     // A player's token catalog: one generated look, one uploaded sheet.
     const pawn = data(
       await req("POST", "/tokens", a.token, {
@@ -744,6 +760,7 @@ test(
       [gt + "/sheets", "/tables/{id}/sheets"],
       [gt + "/rulebooks", "/tables/{id}/rulebooks"],
       ["/tokens", "/tokens"],
+      ["/character-packs", "/character-packs"],
       [sheetToken.imageUrl.slice("/api/v1".length), "/tokens/{tokenId}/image"],
       [gt + "/board", "/tables/{id}/board"],
       [tacticalUrl, "/tables/{id}/tactical"],

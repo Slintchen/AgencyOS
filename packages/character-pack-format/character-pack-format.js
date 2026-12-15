@@ -1,0 +1,122 @@
+// Shared, dependency-free validation for the browser's local imports and the GM upload API.
+export const packLimit = 8 * 1024 * 1024;
+export const expandedLimit = 24 * 1024 * 1024;
+export const officialId = "agencyos-64px";
+export const validId = /^[a-z0-9][a-z0-9-]{0,47}$/;
+export function readManifest(raw) {
+  if (!raw || raw.length > 16384)
+    throw Error("压缩包根目录需要 manifest.json（最多 16 KiB），请勿多套一层文件夹。");
+  let value;
+  try {
+    value = JSON.parse(new globalThis.TextDecoder("utf-8", { fatal: true }).decode(raw));
+  } catch {
+    throw Error("manifest.json 必须为 UTF-8 JSON。");
+  }
+  const {
+    format,
+    id,
+    name,
+    author,
+    license = "",
+    redistributable = false,
+    art = "pixel",
+  } = value ?? {};
+  if (format !== "AgencyOS" && format !== "RPG Maker")
+    throw Error("format 请填写 AgencyOS 或 RPG Maker。");
+  if (typeof id !== "string" || !validId.test(id) || (id === officialId && format !== "AgencyOS"))
+    throw Error("请使用小写字母、数字与短横线组成的包 ID；agencyos-64px 仅用于 AgencyOS。");
+  if (
+    [name, author, license].some((v) => typeof v !== "string" || /[\p{Cc}]/u.test(v)) ||
+    !name.trim() ||
+    !author.trim() ||
+    name.length > 48 ||
+    author.length > 48 ||
+    license.length > 500 ||
+    typeof redistributable !== "boolean" ||
+    (redistributable && !license.trim()) ||
+    !["pixel", "painted"].includes(art)
+  )
+    throw Error("请检查包名、作者、许可及分享声明。允许分享时需注明授权。");
+  return {
+    format,
+    id,
+    name: name.trim(),
+    author: author.trim(),
+    license: license.trim(),
+    redistributable,
+    art,
+  };
+}
+export const nativeSlots = {
+  body: "Body",
+  head: "Head",
+  face: "FacialMark",
+  leg: "Leg",
+  feet: "Feet",
+  top: "Clothing1",
+  hair: "FrontHair1",
+  hat: "Hat",
+  accessory: "AccA",
+  glasses: "Glasses",
+  cloak: "Cloak1",
+  tail: "Tail1",
+  wing: "Wing1",
+  rearHair: "RearHair1",
+};
+const tv =
+  /^TV\/(Female|Male|Kid)\/TV_(Body|RearHair[12]|FrontHair[12]|Clothing[12]|Beard[12]|Glasses|Ears|BeastEars|Acc[AB]|Cloak[12]|Wing[12]|Tail[12]|FacialMark)_p(\d{2,4})(_c)?\.png$/;
+const native = /^parts\/([\p{L}\p{N}_-]{1,32})\/([a-zA-Z]+)_p(\d{2,4})(_c)?\.png$/u;
+export function readLayers(manifest, paths) {
+  const groups = new Set(),
+    bodies = new Set(),
+    keys = new Set();
+  const layers = paths.map((path) => {
+    const mv = manifest.format === "RPG Maker";
+    const match = (mv ? tv : native).exec(path);
+    if (!match || !+match[3] || (!mv && !Object.hasOwn(nativeSlots, match[2])))
+      throw Error(`部件路径不符合 ${manifest.format} 规格：${path.slice(0, 100)}`);
+    const [, group, slot, num, mask] = match;
+    const type = mv ? slot : nativeSlots[slot];
+    const file = `TV_${type}_p${Number(num)}${mask ?? ""}.png`;
+    const key = `${group}/${file}`;
+    if (keys.has(key)) throw Error("存在重复部件编号。");
+    keys.add(key);
+    groups.add(group);
+    if (!mask && type === "Body") bodies.add(group);
+    return { path, group, type, file, mask: !!mask };
+  });
+  if (!groups.size || groups.size !== bodies.size)
+    throw Error("每种体型都需要一张素体图（body 或 TV_Body）。");
+  for (const layer of layers)
+    if (layer.mask && !keys.has(`${layer.group}/${layer.file.replace("_c.png", ".png")}`))
+      throw Error("调色蒙版缺少对应部件。");
+  return layers;
+}
+export function sheetSize(m) {
+  return m.format === "AgencyOS" ? [192, 320] : [144, 192];
+}
+export function checkPng(data, w, h) {
+  const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (
+    data.length < 45 ||
+    data.length > 1000000 ||
+    v.getUint32(0) !== 0x89504e47 ||
+    v.getUint32(4) !== 0x0d0a1a0a ||
+    v.getUint32(8) !== 13 ||
+    v.getUint32(12) !== 0x49484452 ||
+    v.getUint32(16) !== w ||
+    v.getUint32(20) !== h
+  )
+    throw Error(`需要 ${w}×${h} PNG，每个文件最多 1 MB。`);
+}
+export function checkEntry(name, size) {
+  if (
+    !Number.isSafeInteger(size) ||
+    size < 0 ||
+    size > 1000000 ||
+    name.length > 128 ||
+    name.split("/").some((p) => !p || p.startsWith(".") || p === "__proto__") ||
+    /[\\:\p{Cc}]/u.test(name)
+  )
+    throw Error("素材路径或文件大小不符合要求。");
+}

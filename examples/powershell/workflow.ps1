@@ -16,6 +16,32 @@ try{
   $null=Invoke-AgencyRequest $player POST '/auth/logout' @{}
   $null=Connect-Agency $player $env:AGENCY_PLAYER_EMAIL $env:AGENCY_PLAYER_PASSWORD
   $checks.Add('login: independent Bearer sessions for GM and player')
+  if($protocol.capabilities -contains 'tokens.character-packs-v1'){
+    $packs=Invoke-AgencyRequest $player GET '/character-packs'
+    Assert-Agency ($packs.sharing -is [bool] -and $packs.ContainsKey('items')) 'Character pack catalog missing'
+    $official=@($packs.items | Where-Object id -eq 'agencyos-64px')
+    Assert-Agency ($official.Count -eq 1 -and $official[0].format -eq 'AgencyOS') 'Missing built-in AgencyOS-64px'
+    $officialZip=Invoke-AgencyRequest $player GET '/character-packs/agencyos-64px' -AsBytes
+    $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]$officialZip)).ToLowerInvariant()
+    Assert-Agency ($digest -eq $official[0].sha256) 'Built-in pack ZIP checksum differs'
+    $reserved=$false
+    try{$null=Invoke-AgencyRequest $gm DELETE '/admin/character-packs/agencyos-64px'}catch{
+      if($_.Exception.Message -notmatch 'CHARPACK_RESERVED'){throw};$reserved=$true
+    }
+    Assert-Agency $reserved 'Built-in pack must not be removable'
+    $denied=$false
+    try{$null=Invoke-AgencyRequest $player PUT '/admin/character-packs/sharing' @{sharing=$packs.sharing}}catch{
+      if($_.Exception.Message -notmatch 'GM_REQUIRED'){throw};$denied=$true
+    }
+    Assert-Agency $denied 'Only platform GMs may change pack sharing'
+    $sample=[IO.File]::ReadAllBytes((Resolve-Path "$PSScriptRoot/../../apps/web/public/downloads/AgencyOS-64px-example.zip"))
+    $installed=Send-AgencyFile $gm '/admin/character-packs' $sample 'example.zip'
+    try{
+      $zip=Invoke-AgencyRequest $player GET "/character-packs/$($installed.id)" -AsBytes
+      Assert-Agency ($zip.Length -eq $installed.size -and $zip[0] -eq 80 -and $zip[1] -eq 75) 'Pack ZIP mismatch'
+    }finally{$null=Invoke-AgencyRequest $gm DELETE "/admin/character-packs/$($installed.id)"}
+    $checks.Add('character packs: authenticated list, GM upload/remove, binary download and sharing permission')
+  }
   if($protocol.capabilities -contains 'admin.settings-v1'){
     $settings=Invoke-AgencyRequest $gm GET '/admin/settings'
     Assert-Agency ($settings.hosting.id -contains 'ta' -and $settings.hosting.id -contains 'coc7') 'Missing module hosting policies'

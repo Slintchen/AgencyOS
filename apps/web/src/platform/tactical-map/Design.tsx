@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X, UserRoundPen, Upload, Flashlight } from "lucide-react";
+import { useAuth } from "../../Auth";
 import { Workshop, usePreview } from "./Workshop";
 import { uploadTokenPng } from "./artist/files";
 import { MyTokens } from "../tokens/MyTokens";
@@ -18,6 +19,7 @@ export function Design({
   send: Send;
   close: () => void;
 }) {
+  const { user } = useAuth();
   const card = view.cards.find((c) => c.id === cardId);
   const d = view.designs.find((d) => d.id === cardId);
   const [sprite, set] = useState(d?.sprite ?? ""),
@@ -148,6 +150,9 @@ export function Design({
         </div>
       </details>
       <Workshop
+        key={user?.id}
+        owner={user?.id}
+        characterName={card?.name}
         current={sprite}
         apply={(v) => {
           set(v);

@@ -10,6 +10,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useAuth } from "../../Auth";
 import { ApiError } from "../../api";
 import { Workshop, usePreview } from "../tactical-map/Workshop";
 import { uploadTokenPng } from "../tactical-map/artist/files";
@@ -274,19 +275,22 @@ function GeneratorDialog({
   close: () => void;
   saved: (item: TokenItem) => void;
 }) {
+  const { user } = useAuth();
   const [name, setName] = useState(editing?.name ?? `棋子 ${library.counts.generated + 1}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const full = library.counts.generated >= library.limits.generated;
-  async function save(key: string, asNew: boolean) {
+  async function save(key: string, asNew: boolean, kind: "generated" | "uploaded" = "generated") {
     setBusy(true);
     setError("");
     try {
       const clean = name.trim() || "未命名棋子";
       saved(
-        editing && !asNew
-          ? await patchToken(editing.id, { name: clean, sprite: key, version: editing.version })
-          : await createToken({ kind: "generated", name: clean, sprite: key }),
+        kind === "uploaded"
+          ? await createToken({ kind: "uploaded", name: clean, sprite: key })
+          : editing && !asNew
+            ? await patchToken(editing.id, { name: clean, sprite: key, version: editing.version })
+            : await createToken({ kind: "generated", name: clean, sprite: key }),
       );
     } catch (e) {
       setError(message(e));
@@ -301,8 +305,11 @@ function GeneratorDialog({
         </p>
       )}
       <Workshop
+        key={user?.id}
+        owner={editing ? undefined : user?.id}
+        characterName={name}
         current={editing?.recipe}
-        actions={(key, ready) => (
+        actions={(key, ready, kind = "generated") => (
           <>
             <NameField value={name} set={setName} max={library.limits.name} />
             {editing && (
@@ -320,8 +327,14 @@ function GeneratorDialog({
             <button
               type="button"
               className="p-btn primary"
-              disabled={!ready || busy || (!editing && full)}
-              onClick={() => save(key, false)}
+              disabled={
+                !ready ||
+                busy ||
+                (kind === "uploaded"
+                  ? library.counts.uploaded >= library.limits.uploaded
+                  : !editing && full)
+              }
+              onClick={() => save(key, false, kind)}
             >
               <Check />
               {editing ? "保存修改" : "保存到目录"}
@@ -660,7 +673,6 @@ export default function TokenCatalogPage() {
 
   const items = library?.items.filter((i) => filter === "all" || i.kind === filter) ?? [];
   const current = open && "id" in open ? library?.items.find((i) => i.id === open.id) : undefined;
-  const genFull = library ? library.counts.generated >= library.limits.generated : false;
   const upFull = library ? library.counts.uploaded >= library.limits.uploaded : false;
 
   return (
@@ -684,8 +696,7 @@ export default function TokenCatalogPage() {
           <button
             type="button"
             className="p-btn primary"
-            disabled={!library || genFull}
-            title={genFull ? "生成的棋子已满 50 个，删掉一个再新建" : undefined}
+            disabled={!library}
             onClick={() => setOpen({ kind: "create" })}
           >
             <Sparkles size={16} />
@@ -778,7 +789,7 @@ export default function TokenCatalogPage() {
                   open={() => setOpen({ kind: "detail", id: item.id })}
                 />
               ))}
-              {filter !== "uploaded" && !genFull && (
+              {filter !== "uploaded" && (
                 <button
                   type="button"
                   className="tc-card tc-card-new"

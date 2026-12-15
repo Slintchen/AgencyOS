@@ -22,6 +22,7 @@ import {
 import { api, post, put, del, sessionGeneration, isCurrentSession, ApiError } from "../api";
 import { useAuth } from "../Auth";
 import { usePlatform } from "./PlatformProvider";
+import { PackSettings } from "./character-packs/PackSettings";
 import "./system-settings.css";
 
 type Hosting = {
@@ -68,6 +69,7 @@ const sections = [
   { name: "用户列表", icon: Users },
   { name: "发信邮箱", icon: Mail },
   { name: "安装模块", icon: PackagePlus },
+  { name: "角色素材包", icon: Boxes },
 ];
 const policies = [
   ["peers", "玩家与 GM 平级"],
@@ -864,6 +866,7 @@ export default function SystemSettings() {
               onSave={(smtp) => setSettings({ ...settings, smtp })}
             />
           )}
+          {section === 4 && <PackSettings />}
           {section === 3 && (
             <section className="p-card sys-panel">
               <div className="sys-heading">

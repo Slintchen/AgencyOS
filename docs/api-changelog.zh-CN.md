@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.23.0 — 2026-12-15 — 角色素材包
+
+- 新增 `tokens.character-packs-v1`。登录后可 `GET /character-packs` 读取清单与分享开关、`GET /character-packs/{id}` 下载 ZIP。平台 GM 可 `POST /admin/character-packs`（multipart `file`，201）、`DELETE /admin/character-packs/{id}` 和 `PUT /admin/character-packs/sharing`（`{sharing: boolean}`，默认关闭）。个人包与角色卡离线传输，旧客户端不受影响；仅成品走原有上传棋子接口。[制作规格](artist/character-packs.zh-CN.md)
+
+- 目录内置 CC0-1.0 素材包 `agencyos-64px`。GM 不能覆盖或下架该保留 ID（409 `CHARPACK_RESERVED`）。
+
 ## 1.22.0 — 2026-12-14 — 沙盘棋子目录
 
 - 新增 `tokens.library-v1`：每个账号保存自己的战棋棋子外观。`GET /tokens` 按新到旧列出，附 `counts` 和 `limits`。`POST /tokens {kind, name, sprite}` 保存一个（201）：`generated` 为生成器配方（`lpc1:…` 或 `mini1:…`），`uploaded` 为 3 列 5 行序列帧的 PNG data URL（`96×160` 或 `192×320`，不超过 300 KB）。每个账号最多保留 50 个生成的和 10 个上传的棋子，两类互不占用（`409 TOKEN_LIMIT`）。

@@ -408,7 +408,7 @@ test("旧路径与 /api/v1/ta 新路径行为相同，旧路径带 Deprecation�
     }
   assert.equal(oldOperations.length, 40);
   const protocol = (await call("GET", "/api/v1/protocol")).json().data;
-  assert.equal(protocol.contractVersion, "1.22.0");
+  assert.equal(protocol.contractVersion, "1.23.0");
   assert.ok(protocol.capabilities.includes("ta.prefixed-routes"));
 });
 

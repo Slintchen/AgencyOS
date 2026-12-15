@@ -50,7 +50,9 @@ export const sdkConfirm = z
     currentPassword: confirmation,
   })
   .strict();
+export const sharingSchema = z.object({ sharing: z.boolean() }).strict();
 export const adminRequests = {
+  "PUT /admin/character-packs/sharing": sharingSchema,
   "POST /admin/modules/confirm": sdkConfirm,
   "POST /admin/gms": createGm,
   "POST /admin/users/{id}/password": resetAccount,
@@ -82,7 +84,55 @@ const policy = all({
   enabled: bool,
   installed: bool,
 });
+const charPack = all({
+  format: en("AgencyOS", "RPG Maker"),
+  id: str,
+  name: str,
+  author: str,
+  license: str,
+  redistributable: bool,
+  art: en("pixel", "painted"),
+  size: int,
+  sha256: str,
+});
 export const adminRoutes: RouteContract[] = [
+  {
+    method: "get",
+    path: "/character-packs",
+    summary: "角色素材包目录（含内置 AgencyOS-64px）与分享开关（默认关闭）；个人包不经服务器",
+    response: all({ sharing: bool, items: arr(charPack) }),
+  },
+  {
+    method: "get",
+    path: "/character-packs/{id}",
+    summary: "按需读取内置或平台 GM 发布的角色素材包",
+    rawResponse: {
+      description: "ZIP with root manifest.json and PNG layers",
+      content: { "application/zip": { schema: { type: "string", format: "binary" } } },
+    },
+  },
+  {
+    method: "post",
+    path: "/admin/character-packs",
+    summary: "平台 GM：发布角色素材包",
+    description:
+      "根目录 manifest.json，最多 512 项 / 展开 24 MiB。仅发布校验后重编码的 PNG 与声明。ID 重复或使用内置 ID agencyos-64px 均返回 409。",
+    upload: 8388608,
+    status: ["201"],
+    response: charPack,
+  },
+  {
+    method: "delete",
+    path: "/admin/character-packs/{id}",
+    summary: "平台 GM：下架已发布的素材包，不改变既有棋子；不能下架内置包",
+    response: all({ deleted: bool }),
+  },
+  {
+    method: "put",
+    path: "/admin/character-packs/sharing",
+    summary: "平台 GM：允许客户端导出可再分发的角色素材包分享卡",
+    response: all({ sharing: bool }),
+  },
   {
     path: "/admin/settings",
     method: "get",

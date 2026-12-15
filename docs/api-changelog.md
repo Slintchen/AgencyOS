@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.23.0 — 2026-12-15 — Character packs
+
+- `tokens.character-packs-v1` adds authenticated `GET /character-packs` (metadata and sharing policy), `GET /character-packs/{id}` (ZIP), and platform-GM-only `POST /admin/character-packs` (multipart `file`, 201), `DELETE /admin/character-packs/{id}` and `PUT /admin/character-packs/sharing` (`{sharing: boolean}`, default false). Clients without this capability retain their built-in styles. Local packs and PNG cards are exchanged offline; only final sprites use the existing uploaded-token API.
+
+- The catalog ships the CC0-1.0 `agencyos-64px` pack. Platform GMs cannot replace or unpublish its reserved ID (409 `CHARPACK_RESERVED`).
+
 ## 1.22.0 — 2026-12-14 — Token catalog
 
 - Adds `tokens.library-v1`: each account keeps its own tactical-map token looks. `GET /tokens` lists them, newest first, with `counts` and `limits`. `POST /tokens {kind, name, sprite}` saves one (201): `generated` takes a generator recipe (`lpc1:…` or `mini1:…`), `uploaded` takes a PNG data URL of a 3×5 sheet (`96×160` or `192×320`, at most 300 KB). Each account keeps at most 50 generated and 10 uploaded tokens; the two never share places (`409 TOKEN_LIMIT`).

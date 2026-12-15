@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.22.0",
+  "contractVersion": "1.23.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -120,6 +120,31 @@
       "code": "CHARACTER_NOT_FOUND",
       "status": 404,
       "message": "未找到特工档案。"
+    },
+    {
+      "code": "CHARPACK_EXISTS",
+      "status": 409,
+      "message": "该 ID 已发布，需先下架旧包。"
+    },
+    {
+      "code": "CHARPACK_INVALID",
+      "status": 400,
+      "message": "请检查根目录 manifest.json、部件路径和 PNG 尺寸。仅支持自制源 ZIP。"
+    },
+    {
+      "code": "CHARPACK_LIMIT",
+      "status": 413,
+      "message": "素材包限 8 MiB，展开后 24 MiB，最多 512 项。"
+    },
+    {
+      "code": "CHARPACK_MISSING",
+      "status": 404,
+      "message": "该平台素材包已移除。"
+    },
+    {
+      "code": "CHARPACK_RESERVED",
+      "status": 409,
+      "message": "AgencyOS-64px 随平台内置，不能覆盖或下架。"
     },
     {
       "code": "COC_AUTO_COMBAT_DISABLED",
