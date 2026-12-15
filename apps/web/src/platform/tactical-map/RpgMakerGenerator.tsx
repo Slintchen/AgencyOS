@@ -11,6 +11,7 @@ import { FolderOpen, ShieldAlert, X } from "lucide-react";
 import type { Outfit, Pack } from "../character-packs/archive";
 import { readLayers } from "../../../../../packages/character-pack-format/character-pack-format.js";
 import { rowNames, SpriteWalker } from "./SpritePlayer";
+import { clipHairAboveHat, resolveHairFile } from "./hat-hair";
 import "./rpgm-generator.css";
 
 type Sex = "Female" | "Kid" | "Male";
@@ -85,7 +86,7 @@ const categories: PartCategory[] = [
   { type: "Wing1", types: ["Wing2", "Wing1"], name: "翅膀", optional: true },
   { type: "FacialMark", types: ["FacialMark"], name: "面部标记", optional: true },
 ] as const;
-const pattern = /^TV_([A-Za-z0-9]+)_p(\d+)(_c)?\.png$/i;
+const pattern = /^TV_([A-Za-z0-9]+)_p(\d+)(_hat)?(_c)?\.png$/i;
 const key = (r: number, g: number, b: number) => `${r},${g},${b}`;
 
 function PartOption({
@@ -271,7 +272,8 @@ function variants(files: Map<string, FileEntry> | undefined, type: string): Part
     if (
       !name.startsWith(prefix) ||
       !name.toLowerCase().endsWith(".png") ||
-      name.toLowerCase().endsWith("_c.png")
+      name.toLowerCase().endsWith("_c.png") ||
+      name.toLowerCase().endsWith("_hat.png")
     )
       continue;
     const number = name.slice(prefix.length, -4);
@@ -475,12 +477,21 @@ export function RpgMakerGenerator({
         "Hat",
       ];
       const layers = new Map<string, HTMLCanvasElement>();
+      const wearingHat = chosen.some((part) => part.type === "Hat");
+      const autoClipHair = new Set<string>();
       for (const type of order) {
         const choice = chosen.find((part) => part.type === type);
         if (previewJob.current !== job) return;
         if (!choice) continue;
-        const baseImage = await load(choice.file);
+        const { file: activeFile, usesHatVariant } = resolveHairFile(
+          files,
+          type,
+          choice.file,
+          wearingHat,
+        );
+        const baseImage = await load(activeFile);
         if (!baseImage) continue;
+        if (wearingHat && type.includes("Hair") && !usesHatVariant) autoClipHair.add(type);
         const layer = document.createElement("canvas");
         layer.width = width;
         layer.height = height;
@@ -488,7 +499,7 @@ export function RpgMakerGenerator({
         ctx.drawImage(baseImage, 0, 0);
         baseImage.close();
         const pixels = ctx.getImageData(0, 0, width, height);
-        const maskFile = files.get(choice.file.name.replace(/\.png$/i, "_c.png"));
+        const maskFile = files.get(activeFile.name.replace(/\.png$/i, "_c.png"));
         const mask = await load(maskFile);
         if (mask) {
           const m = document.createElement("canvas");
@@ -535,6 +546,20 @@ export function RpgMakerGenerator({
           ctx.putImageData(pixels, 0, 0);
         }
         layers.set(type, layer);
+      }
+      const hatLayer = layers.get("Hat");
+      if (hatLayer && autoClipHair.size) {
+        const hatPixels = hatLayer
+          .getContext("2d", { willReadFrequently: true })!
+          .getImageData(0, 0, width, height).data;
+        for (const hairType of autoClipHair) {
+          const hairLayer = layers.get(hairType);
+          if (!hairLayer) continue;
+          const hairCtx = hairLayer.getContext("2d", { willReadFrequently: true })!;
+          const hairImage = hairCtx.getImageData(0, 0, width, height);
+          clipHairAboveHat(hairImage.data, hatPixels, width, size, native ? 5 : 4);
+          hairCtx.putImageData(hairImage, 0, 0);
+        }
       }
       const raisedLayers = ["Wing2", "Wing1", "Tail2", "Tail1", "Cloak2", "Cloak1"];
       const raisedSet = new Set(raisedLayers);
