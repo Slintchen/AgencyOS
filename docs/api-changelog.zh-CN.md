@@ -2,14 +2,15 @@
 
 [English](api-changelog.md) | **简体中文**
 
-## 1.24.0 — 2026-12-15 — 场景频道
+## 1.24.0 — 2026-12-15 — 场景与阵营频道
 
 - 新增 `tables.scene-chat-v1`。沙盘设置增加 `sceneChat`（默认关闭，主持可在开团前后随时开关）。开启后每个场景有自己的聊天频道，全桌频道保留。`TacticalView.supports.sceneChat` 表示本桌模块是否参与，省略 `settings.sceneChat` 的旧客户端不会改变它。
-- `GET /tables/{id}/channels` 返回调用者现在能用的频道 `{sceneChat, scenes: [{id, name, players}]}`。玩家只得到自己可见棋子所在的场景，`players` 为 `null`；能读取桌内秘密的人得到所有场景和在场玩家。收到 `table:tactical` 或重连后重新读取。`sceneChat` 为 false 时 `scenes` 仍会列出场景，因为那里之前的消息还能读到；只有 `sceneChat` 为 true 时才能把场景作为发送目标。
-- 消息与掷骰增加 `scene` `{id, name}`，全桌内容为 `null` 或不带。发送时可带 `scene`：`POST /tables/{id}/messages`、`POST /dice/rolls`、卡面动作、通用团指令与卡面快捷骰，以及 CoC7 的消息、图片（查询参数）、各类检定、自定义骰和开始战斗。省略即发到全桌。
-- 读取 `GET /tables/{id}/messages`、`GET /tables/{id}/rolls` 和 CoC7 消息时，可用 `channel=table` 或 `scene={id}` 筛选。不筛选时返回自己能读的全部频道。
-- **谁能读到。** 玩家只读到自己**现在**所在场景里、**说出时自己在场**的内容；后来者读不到之前的内容，离开后不再返回，回到场景可继续读取。在场以棋子为准，与是否在线无关。桌结束后，各人可回看自己听到过的内容。历史、游标、掷骰记录、单条掷骰、图片、导出和推送使用同一规则；自己掷出的骰子始终可按 ID 读取。关闭设置不会放宽已有消息的读者。
-- 新增错误 `409 SCENE_CHAT_OFF`、`403 SCENE_CHAT_FORBIDDEN`、`404 SCENE_NOT_FOUND`。被拒绝的内容不会改发全桌，请让用户重新选择频道。
+- 同一设置还让沙盘上的每个阵营拥有跨场景的频道，玩家分属两个以上阵营时才开放。玩家的阵营以自己角色的棋子为准，没有时以移交给他的棋子为准。
+- `GET /tables/{id}/channels` 返回调用者现在能用的频道 `{sceneChat, scenes: [{id, name, players}], factionChat, factions: [{name, players}]}`。玩家只得到自己可见棋子所在的场景，`players` 为 `null`；能读取桌内秘密的人得到所有场景和在场玩家。收到 `table:tactical` 或重连后重新读取。`sceneChat` 为 false 时 `scenes` 仍会列出场景，因为那里之前的消息还能读到；只有 `sceneChat` 为 true 时才能把场景作为发送目标。`factions` 对玩家只含自己所属的阵营，对能读取桌内秘密的人含所有有玩家的阵营；只有 `factionChat` 为 true 时才能把阵营作为发送目标。`sceneChat` 关闭时 `factions` 为空。
+- 消息与掷骰增加 `scene` `{id, name}` 或 `faction`（阵营名），全桌内容两者均为 `null` 或不带。发送时可带 `scene` 或 `faction`：`POST /tables/{id}/messages`、`POST /dice/rolls`、卡面动作、通用团指令与卡面快捷骰，以及 CoC7 的消息、图片（查询参数）、各类检定和自定义骰。开始战斗只接受 `scene`。两者最多带一个，都省略即发到全桌。
+- 读取 `GET /tables/{id}/messages`、`GET /tables/{id}/rolls` 和 CoC7 消息时，可用 `channel=table`、`scene={id}` 或 `faction={名称}` 筛选。不筛选时返回自己能读的全部频道。
+- **谁能读到。** 玩家只读到自己**现在**所在场景里、**说出时自己在场**的内容；后来者读不到之前的内容，离开后不再返回，回到场景可继续读取。在场以棋子为准，与是否在线无关。阵营同理：只读到自己属于该阵营时说出的内容，而且现在仍属于该阵营。桌结束后，各人可回看自己听到过的内容。历史、游标、掷骰记录、单条掷骰、图片、导出和推送使用同一规则；自己掷出的骰子始终可按 ID 读取。关闭设置不会放宽已有消息的读者。
+- 新增错误 `409 SCENE_CHAT_OFF`、`403 SCENE_CHAT_FORBIDDEN`、`404 SCENE_NOT_FOUND`、`403 FACTION_CHAT_FORBIDDEN`、`409 FACTION_CHAT_OFF`（其他阵营没有玩家，或该阵营没有玩家）、`400 CHANNEL_AMBIGUOUS`（同时带了 `scene` 和 `faction`）。被拒绝的内容不会改发全桌，请让用户重新选择频道。
 - CoC7 的状态、成长、背包和幸运记录发到该调查员所在场景。在场景内开始的战斗带 `scene`，`GET /coc7/scenarios/{id}/combat` 对既不在场也未参战的玩家返回 `null`。私聊不受影响。
 - SDK `0.3.3` 新增 `tables.features.sceneChat`（默认随聊天与沙盘开启，可单独关闭）和 `ctx.tactical.scenes`。通用团 `0.7.0`、CoC7 `1.9.0` 参与。三角机构没有沙盘，保持不变。
 - 追加式更新，默认关闭。未适配的客户端照常收发全桌消息，也只会收到自己能读的场景消息。

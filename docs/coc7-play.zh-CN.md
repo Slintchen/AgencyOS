@@ -6,7 +6,7 @@
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
 
-守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.24.0`），`/messages`、`/rolls`、`/dice`、NPC 检定和 `/combat/start` 的正文，以及 `/images` 的查询参数可带 `scene`，省略即发到全桌。私聊没有这个参数。
+守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.24.0`），`/messages`、`/rolls`、`/dice` 和 NPC 检定的正文，以及 `/images` 的查询参数可带 `scene` 或 `faction`，`/combat/start` 只接受 `scene`，都省略即发到全桌。私聊没有这些参数。
 
 ## 掷骰、发言和撤回
 

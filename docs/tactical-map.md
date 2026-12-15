@@ -27,13 +27,25 @@ Hosts see all scenes. Players receive only scenes containing visible tokens they
 
 By default the whole table shares one chat. The host can turn on 场景独立聊天 (scene chat) in the map settings, also after the start. Each scene then gets its own channel beside the whole table's:
 
-- The tabs over the chat show everything, the whole table, or one scene. The 发到 (send to) picker beside the input decides where the next message or roll goes; a character sheet opened on its own page has one too. It follows a player's token to another scene. When the token leaves the map, the player must choose again; nothing is sent to the whole table by itself.
+- The tabs over the chat show everything, the whole table, one scene, or one faction. The 发到 (send to) picker beside the input decides where the next message or roll goes; a character sheet opened on its own page has one too. It follows a player's token to another scene. When the token leaves the map, the player must choose again; nothing is sent to the whole table by itself.
 - Players read only the scene they are in, and only what was said while they were there. Leaving hides that scene's history, and newcomers do not get earlier talk. Losing the connection is not leaving. After the table ends, everyone can reread what they heard.
 - A hidden token is nowhere. Someone controlling tokens in several scenes may use each of those channels.
-- Hosts and spectating platform GMs read every scene.
+- While players are in at least two factions, each faction with players has a channel as well. It reaches its players in every scene, under the same rule: they read what was said while they belonged to it. With players in only one faction there is no faction channel. All player tokens start in the same faction; the host changes it as 阵营 in the token's panel. Players belong to the faction of their own characters, or, without a character on the map, to that of the tokens handed to them.
+- Once faction channels open, players see the name of their own faction and can tell that another one has players.
+- Hosts and spectating platform GMs read every scene and every faction.
 - CoC7 notices about status, growth, backpack and luck go to the investigator's scene. A keeper can start a fight in one scene; players elsewhere see neither its panel nor its log. Whispers still cross scenes.
 
 For the client API, see [API change log 1.24.0](api-changelog.md).
+
+### Chat box on the map
+
+In the web app the map has the table's chat in its lower right corner, also without scene channels. The chat beside the map stays as it is.
+
+- Press Enter on the map to open the box, or use the button in the corner. Enter sends what you typed. With nothing typed, Enter closes the box. Esc and the × button close it too.
+- The box lists every channel you may read; when there are several, each line names its own. The tabs above the input choose where you speak: 全局 (the whole table), 地点 (the scene on the map) or 阵营 (a faction). A tab without a channel is not shown.
+- While the box is closed, a new message appears with those before it as plain text over the map and fades after ten seconds. Clicks go through it to the map.
+- 地点 follows the scene on the map, but not while you are writing: the message goes to the scene you began it for. An unsent message survives closing the box or the map.
+- Dice commands work as in the chat beside the map. You always speak as yourself; a keeper speaks as an NPC in the chat beside it.
 
 ### Sight
 

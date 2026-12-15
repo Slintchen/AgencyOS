@@ -4,7 +4,7 @@
 
 Generic Troupe (`dice-chat`, implemented in `index.ts`) is a ready-to-use module for running generic tabletop sessions and a reference implementation for the SDK. Try it before building your own. Its tables run on the platform's generic table flow, preserving the generic `sheets.v1` sheet declaration while also serving 14 public operations under `/dice-chat` for a personal overview workbench, owned character sheets bookshelf, custom sheet templates, per-table default dice (`D1–D1000`), and slash dice commands. It is a starting point for third-party modules and the module installed during independent client verification.
 
-Enable [tactical maps](../../../docs/tactical-map.md) per table. During recruitment the host chooses turns, visibility and downed behavior, publishes a map and deploys the party. Template authors bind numeric fields, dots and resources. Players design tokens and submit lights for review from their sheet. The host can also turn on 场景独立聊天 (scene chat) in the map settings; chat, slash commands and sheet quick rolls then go to the chosen scene's channel.
+Enable [tactical maps](../../../docs/tactical-map.md) per table. During recruitment the host chooses turns, visibility and downed behavior, publishes a map and deploys the party. Template authors bind numeric fields, dots and resources. Players design tokens and submit lights for review from their sheet. The host can also turn on 场景独立聊天 (scene chat) in the map settings; chat, slash commands and sheet quick rolls then go to the chosen channel: the whole table, a scene or a faction.
 
 What it shows:
 

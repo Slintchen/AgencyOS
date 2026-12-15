@@ -6,7 +6,7 @@ Contract **1.2.0**, minimum client contract **1.0.0**. Official and third-party 
 
 The [investigation map](tactical-map.md#coc7-investigation-map) is available per scenario via `tables.tactical-v1` in contract `1.21.0`. Use the same scenario ID.
 
-Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.24.0`), `/messages`, `/rolls`, `/dice`, NPC rolls and `/combat/start` accept an optional `scene` in the body, and `/images` in the query. Without it they address the whole table. Whispers take none.
+Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.24.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
 
 ## Dice, speech and recall
 
