@@ -5,6 +5,7 @@ import { unzipSync, strToU8, zipSync } from "fflate";
 import { bounds, embed, extract, indexedPng } from "../src/platform/character-packs/png.ts";
 import { unpack } from "../src/platform/character-packs/archive.ts";
 import { clipHairAboveHat, resolveHairFile } from "../src/platform/tactical-map/hat-hair.ts";
+import { adaptiveShade, recolorLayer } from "../src/platform/tactical-map/recolor.ts";
 const demo = readFileSync(
   new URL("../public/downloads/AgencyOS-64px-example.zip", import.meta.url),
 );
@@ -126,4 +127,61 @@ test("hat hair helpers: prefers explicit _hat variant, falls back to above-hat c
   assert.equal(alpha(hairData, 64 + 8, 256 + 30), 0);
   assert.equal(alpha(hairData, 64 + 24, 256 + 30), 255);
   assert.equal(alpha(hairData, 64 + 14, 256 + 44), 255);
+});
+test("recolor helpers: preserves unmasked/disabled regions and normalizes dark/light native layers", () => {
+  // 4 pixels: px0=dark shadow of primary, px1=highlight of primary, px2=secondary accent, px3=unmasked
+  const pixels = new Uint8ClampedArray([
+    28,
+    30,
+    38,
+    255, // dark obsidian hair shadow
+    84,
+    90,
+    108,
+    255, // dark obsidian hair highlight
+    190,
+    150,
+    60,
+    255, // gold accent trim
+    240,
+    220,
+    200,
+    255, // unmasked detail
+  ]);
+  const mask = new Uint8ClampedArray([
+    255,
+    0,
+    0,
+    255, // primary (2 px)
+    255,
+    0,
+    0,
+    255, // primary
+    0,
+    255,
+    0,
+    255, // secondary (1 px)
+    0,
+    0,
+    0,
+    0, // transparent = unmasked
+  ]);
+
+  // Skipping primary (undefined) while tinting secondary leaves primary + unmasked untouched
+  const partial = new Uint8ClampedArray(pixels);
+  recolorLayer(partial, mask, [undefined, "#30a0ff"], true);
+  assert.deepEqual([...partial.subarray(0, 8)], [...pixels.subarray(0, 8)]);
+  assert.deepEqual([...partial.subarray(12, 16)], [...pixels.subarray(12, 16)]);
+  assert.ok(partial[10] > partial[8], "secondary accent should shift blue");
+
+  // Adaptive mode lifts dark obsidian pixels cleanly into bright pink without crushing luminance
+  const adaptive = new Uint8ClampedArray(pixels);
+  recolorLayer(adaptive, mask, ["#f48fb1", undefined], true);
+  assert.ok(adaptive[4] > 230 && adaptive[4] > adaptive[5], "highlight should be bright pink");
+  assert.ok(adaptive[0] < adaptive[4], "shadow stays darker than highlight");
+  assert.deepEqual([...adaptive.subarray(8, 16)], [...pixels.subarray(8, 16)]);
+
+  // Dark target color still gets readable highlight lift at t=1
+  const [hr, hg, hb] = adaptiveShade("#202430", 1);
+  assert.ok(hr > 0x20 && hg > 0x24 && hb > 0x30);
 });

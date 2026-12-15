@@ -14,5 +14,6 @@ This update adds hat-compatible hair handling to the character generator and ref
 
 - **Refined chibi base body**: Adopts artist **[Doby](https://space.bilibili.com/13608679)**'s rounded side-profile base body (calibrated standard sRGB lossless PNG), removing the protruding forehead silhouette and unifying character height across all four walking directions.
 - **Clean standalone layers and alignment**: Removed leaked skin, eye, and torso-outline fragments from individual component PNGs, eliminated bald-crown leaks and walk-frame vertical jitter, and redrew crisp gold-wire round glasses aligned to the updated eye positions.
-- **Included hat-hair variants**: Ships with `hair_p01_hat.png` and `hair_p04_hat.png` alongside the 17 core layers (20 entries total with `manifest.json`).
+- **Surgical recolor masks & adaptive native recoloring**: Ships 18 lossless `*_c.png` masks that exclude eyes, underwear, white dress shirts, socks, and shoes; native AgencyOS packs now preserve hand-painted original colors by default, activate per-channel region-normalized pixel shading as soon as a palette color is picked, and provide a one-click reset to original colors.
+- **Included hat-hair variants**: Ships with `hair_p01_hat.png` and `hair_p04_hat.png` plus matching `_hat_c.png` masks alongside the core layers (38 entries total with `manifest.json`).
 - **Attribution and license**: Both the built-in `AgencyOS-64px` pack and `AgencyOS-64px.zip` in release `assets-v1.1.0` credit **[Doby](https://space.bilibili.com/13608679)** under **CC0-1.0**.

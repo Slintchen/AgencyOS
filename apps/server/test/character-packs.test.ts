@@ -90,9 +90,9 @@ test("built-in agencyos-64px is available on a fresh deployment and protected fr
     assert.equal(zip.rawPayload.length, items[0].size);
     assert.equal(createHash("sha256").update(zip.rawPayload).digest("hex"), items[0].sha256);
     const entries = unzipSync(zip.rawPayload);
-    assert.equal(Object.keys(entries).length, 20);
+    assert.equal(Object.keys(entries).length, 38);
     assert.equal(Object.keys(entries).filter((key) => key.endsWith("_hat.png")).length, 2);
-    assert.equal(Object.keys(entries).filter((key) => key.endsWith("_c.png")).length, 0);
+    assert.equal(Object.keys(entries).filter((key) => key.endsWith("_c.png")).length, 18);
     const body = png.PNG.sync.read(Buffer.from(entries["parts/标准/body_p01.png"]));
     for (let row = 0; row < 5; row++) {
       for (const col of row === 4 ? [1] : [0, 1, 2]) {

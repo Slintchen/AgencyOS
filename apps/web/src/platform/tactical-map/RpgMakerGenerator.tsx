@@ -12,6 +12,7 @@ import type { Outfit, Pack } from "../character-packs/archive";
 import { readLayers } from "../../../../../packages/character-pack-format/character-pack-format.js";
 import { rowNames, SpriteWalker } from "./SpritePlayer";
 import { clipHairAboveHat, resolveHairFile } from "./hat-hair";
+import { recolorLayer } from "./recolor";
 import "./rpgm-generator.css";
 
 type Sex = "Female" | "Kid" | "Male";
@@ -87,7 +88,6 @@ const categories: PartCategory[] = [
   { type: "FacialMark", types: ["FacialMark"], name: "面部标记", optional: true },
 ] as const;
 const pattern = /^TV_([A-Za-z0-9]+)_p(\d+)(_hat)?(_c)?\.png$/i;
-const key = (r: number, g: number, b: number) => `${r},${g},${b}`;
 
 function PartOption({
   choice,
@@ -287,12 +287,6 @@ function bytesOf(url: string) {
     Math.floor((value.length * 3) / 4) - (value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0)
   );
 }
-function shade(color: string, luminance: number) {
-  const value = color.slice(1);
-  return [0, 2, 4].map((i) =>
-    Math.round(parseInt(value.slice(i, i + 2), 16) * (0.34 + luminance * 0.78)),
-  );
-}
 
 export function RpgMakerGenerator({
   pack,
@@ -324,6 +318,13 @@ export function RpgMakerGenerator({
     [hair, setHair] = useState(initial?.colors[1] ?? "#78513c"),
     [cloth, setCloth] = useState(initial?.colors[2] ?? "#39779b"),
     [accent, setAccent] = useState(initial?.colors[3] ?? "#dfa449"),
+    [tinted, setTinted] = useState<[boolean, boolean, boolean, boolean]>(() =>
+      initial?.tinted?.length === 4
+        ? [initial.tinted[0], initial.tinted[1], initial.tinted[2], initial.tinted[3]]
+        : initial || !native
+          ? [true, true, true, true]
+          : [false, false, false, false],
+    ),
     [sheet, setSheet] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -434,8 +435,8 @@ export function RpgMakerGenerator({
     [width, height],
   );
   const recipe = useMemo(
-    () => ({ chosen, skin, hair, cloth, accent }),
-    [chosen, skin, hair, cloth, accent],
+    () => ({ chosen, skin, hair, cloth, accent, tinted }),
+    [chosen, skin, hair, cloth, accent, tinted],
   );
   const [rendered, setRendered] = useState<typeof recipe>();
   const makeSheet = useCallback(async () => {
@@ -509,41 +510,21 @@ export function RpgMakerGenerator({
           mc.drawImage(mask, 0, 0);
           mask.close();
           const map = mc.getImageData(0, 0, width, height).data;
-          const counts = new Map<string, number>();
-          for (let i = 0; i < map.length; i += 4) {
-            if (map[i + 3] !== 255) continue;
-            const k = key(map[i], map[i + 1], map[i + 2]);
-            if (k !== "255,255,255") counts.set(k, (counts.get(k) ?? 0) + 1);
-          }
-          const regions = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([rgb]) => rgb);
           const target =
             type === "Body" || type === "Head"
-              ? [skin]
+              ? [tinted[0] ? skin : undefined]
               : type.includes("Hair")
-                ? [hair]
+                ? [tinted[1] ? hair : undefined]
                 : ["Hat", "Leg", "Feet"].includes(type) ||
                     type.startsWith("Clothing") ||
                     type.startsWith("Cloak") ||
                     type.startsWith("Acc")
-                  ? [cloth, accent]
+                  ? [tinted[2] ? cloth : undefined, tinted[3] ? accent : undefined]
                   : [];
-          const replacement = new Map(
-            regions.map((rgb, index) => [rgb, target[Math.min(index, target.length - 1)]]),
-          );
-          for (let i = 0; i < map.length; i += 4) {
-            const color = replacement.get(key(map[i], map[i + 1], map[i + 2]));
-            if (!color || pixels.data[i + 3] === 0) continue;
-            const light =
-              (pixels.data[i] * 0.2126 +
-                pixels.data[i + 1] * 0.7152 +
-                pixels.data[i + 2] * 0.0722) /
-              255;
-            const [r, g, b] = shade(color, light);
-            pixels.data[i] = r;
-            pixels.data[i + 1] = g;
-            pixels.data[i + 2] = b;
+          if (target.some(Boolean)) {
+            recolorLayer(pixels.data, map, target, native);
+            ctx.putImageData(pixels, 0, 0);
           }
-          ctx.putImageData(pixels, 0, 0);
         }
         layers.set(type, layer);
       }
@@ -626,6 +607,7 @@ export function RpgMakerGenerator({
     hair,
     cloth,
     accent,
+    tinted,
     native,
     width,
     height,
@@ -758,24 +740,46 @@ export function RpgMakerGenerator({
                   {(!pack || [...files.keys()].some((name) => name.endsWith("_c.png"))) && (
                     <details className="ws-rpgm-colors">
                       <summary>调整配色</summary>
-                      {[
-                        ["肤色", skin, setSkin],
-                        ["头发", hair, setHair],
-                        ["衣服", cloth, setCloth],
-                        ["衣服辅色", accent, setAccent],
-                      ].map(([name, value, set]) => (
-                        <label key={name as string}>
-                          {name as string}
+                      {(
+                        [
+                          ["肤色", skin, setSkin, 0],
+                          ["头发", hair, setHair, 1],
+                          ["衣服", cloth, setCloth, 2],
+                          ["衣服辅色", accent, setAccent, 3],
+                        ] as const
+                      ).map(([name, value, set, idx]) => (
+                        <label key={name}>
+                          <span>
+                            {name}
+                            {native && !tinted[idx] && <small>（原色）</small>}
+                          </span>
                           <input
                             type="color"
-                            value={value as string}
+                            value={value}
                             onChange={(e) => {
-                              (set as (x: string) => void)(e.target.value);
+                              set(e.target.value);
+                              if (!tinted[idx]) {
+                                const next: [boolean, boolean, boolean, boolean] = [...tinted];
+                                next[idx] = true;
+                                setTinted(next);
+                              }
                               setPlaying(false);
                             }}
                           />
                         </label>
                       ))}
+                      {native && tinted.some(Boolean) && (
+                        <button
+                          type="button"
+                          className="p-btn ws-rpgm-reset-colors"
+                          onClick={() => {
+                            setTinted([false, false, false, false]);
+                            setPlaying(false);
+                          }}
+                        >
+                          恢复原色
+                        </button>
+                      )}
                     </details>
                   )}
                 </div>
@@ -824,7 +828,12 @@ export function RpgMakerGenerator({
                     {sheet &&
                       share?.(
                         sheet,
-                        { group: sex, picked, colors: [skin, hair, cloth, accent] },
+                        {
+                          group: sex,
+                          picked,
+                          colors: [skin, hair, cloth, accent],
+                          ...(native ? { tinted } : {}),
+                        },
                         ready,
                       )}
                   </div>

@@ -12,7 +12,12 @@ import {
 import { bounds, embed, extract, indexedPng } from "./png";
 import { canvas } from "../tactical-map/sprite-canvas";
 
-export type Outfit = { group: string; picked: Record<string, number>; colors: string[] };
+export type Outfit = {
+  group: string;
+  picked: Record<string, number>;
+  colors: string[];
+  tinted?: boolean[];
+};
 export type Pack = { manifest: Manifest; files: Map<string, File>; outfit?: Outfit };
 type Crop = { x: number; y: number; w: number; h: number; webp?: boolean };
 const json = (data: unknown) => strToU8(JSON.stringify(data));
@@ -75,12 +80,16 @@ export function unpack(bytes: Uint8Array) {
         throw Error("裁切信息无效。");
       crops.set(path, { x, y, w, h, webp });
     }
-    const { group, picked, colors } = data.outfit ?? {};
+    const { group, picked, colors, tinted } = data.outfit ?? {};
     if (
       !layers.some((l) => l.group === group) ||
       !Array.isArray(colors) ||
       colors.length !== 4 ||
       colors.some((c) => typeof c !== "string" || !/^#[0-9a-f]{6}$/i.test(c)) ||
+      (tinted !== undefined &&
+        (!Array.isArray(tinted) ||
+          tinted.length !== 4 ||
+          tinted.some((flag) => typeof flag !== "boolean"))) ||
       !picked ||
       typeof picked !== "object" ||
       Object.entries(picked).some(
@@ -93,7 +102,7 @@ export function unpack(bytes: Uint8Array) {
       )
     )
       throw Error("角色搭配数据有误。");
-    outfit = { group, picked, colors };
+    outfit = tinted ? { group, picked, colors, tinted } : { group, picked, colors };
   }
   const parts = layers.map((layer) => {
     const crop = layout ? crops.get(layer.path) : { x: 0, y: 0, w: width, h: height, webp: false };

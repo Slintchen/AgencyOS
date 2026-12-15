@@ -210,6 +210,15 @@
 .ws-rpgm-colors label {
   min-width: 78px;
 }
+.ws-rpgm-colors label small {
+  font-size: 10px;
+  opacity: 0.78;
+}
+.ws-rpgm-reset-colors {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+}
 .ws-rpgm-colors input {
   width: 58px;
   height: 34px;
