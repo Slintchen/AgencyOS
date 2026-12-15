@@ -630,8 +630,10 @@ test("角色卡动作的掷骰和说明发到所选场景，重试中的写入�
   assert(!JSON.stringify(done).includes("audience"));
 });
 
-test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知、导出和战斗", async (t) => {
-  const { db, app, req, data, refused, account, listen, act, settings, map } = await serve(t);
+/** A CoC7 investigation under way: 甲 (Ada's) is in the hall, 乙 (Ben's) in the cellar. */
+async function investigate(t: test.TestContext) {
+  const served = await serve(t);
+  const { app, req, data, account, act, settings, map } = served;
   const keeper = await account("守密人", "gm"),
     ada = await account("艾达"),
     ben = await account("本");
@@ -679,12 +681,56 @@ test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知�
   await place(cards.ben, "cellar", 1);
   data(await req("POST", base + "/start", keeper, {}));
 
-  const say = (who: Who, content: string, scene?: string) =>
-    req("POST", base + "/messages", who, { content, ...(scene ? { scene } : {}) });
   const read = async (who: Who, query = "") =>
     data(await req("GET", `${base}/messages${query}`, who)).items as any[];
   const contents = async (who: Who) =>
     (await read(who)).filter((m) => m.kind === "text").map((m) => m.content);
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const boundary = "scene-boundary";
+  /** Shows a picture in the channel the query names. */
+  const picture = async (who: Who, query: string) =>
+    data(
+      await app.inject({
+        method: "POST",
+        url: `/api/v1${base}/images?${query}`,
+        headers: {
+          authorization: "Bearer " + who.token,
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: Buffer.concat([
+          Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n`,
+          ),
+          png,
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+      }),
+      201,
+    );
+  const npc = async (name: string, dex = 50) =>
+    data(
+      await req("POST", base + "/npcs", keeper, {
+        name,
+        stats: { STR: 50, SIZ: 50, DEX: dex, CON: 50 },
+        hp: 10,
+        hpMax: 10,
+        skills: [{ id: randomUUID(), name: "格斗：斗殴", value: 40 }],
+        weapons: [],
+      }),
+      201,
+    );
+  const text = async (who: Who) => (await req("GET", base + "/export", who)).body;
+  return { ...served, keeper, ada, ben, cards, s, base, place, read, contents, picture, npc, text };
+}
+
+test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知、导出和战斗", async (t) => {
+  const { db, req, data, refused, listen, ...at } = await investigate(t);
+  const { keeper, ada, ben, cards, s, base, place, read, contents, text } = at;
+  const say = (who: Who, content: string, scene?: string) =>
+    req("POST", base + "/messages", who, { content, ...(scene ? { scene } : {}) });
   assert.deepEqual(data(await req("GET", `/tables/${s.id}/channels`, ben)), {
     sceneChat: true,
     scenes: [{ id: "cellar", name: "地窖", players: null }],
@@ -713,27 +759,7 @@ test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知�
 
   // Every other way to a message of the hall is closed to the one in the cellar.
   refused(await req("GET", `${base}/messages?before=${upstairs.id}`, ben), 400, "COC_CURSOR");
-  const png = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-    "base64",
-  );
-  const boundary = "scene-boundary";
-  const image = await app.inject({
-    method: "POST",
-    url: `/api/v1${base}/images?scene=hall`,
-    headers: {
-      authorization: "Bearer " + ada.token,
-      "content-type": `multipart/form-data; boundary=${boundary}`,
-    },
-    payload: Buffer.concat([
-      Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n`,
-      ),
-      png,
-      Buffer.from(`\r\n--${boundary}--\r\n`),
-    ]),
-  });
-  const picture = data(image, 201);
+  const picture = await at.picture(ada, "scene=hall");
   assert.equal(picture.scene.id, "hall");
   assert.equal((await req("GET", picture.imageUrl, ada)).statusCode, 200);
   assert.equal((await req("GET", picture.imageUrl, keeper)).statusCode, 200);
@@ -785,17 +811,7 @@ test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知�
     }),
     201,
   );
-  const npc = data(
-    await req("POST", base + "/npcs", keeper, {
-      name: "管家",
-      stats: { STR: 50, SIZ: 50, DEX: 50, CON: 50 },
-      hp: 10,
-      hpMax: 10,
-      skills: [{ id: randomUUID(), name: "格斗：斗殴", value: 40 }],
-      weapons: [],
-    }),
-    201,
-  );
+  const npc = await at.npc("管家");
   data(
     await req("POST", `${base}/npcs/${npc.id}/rolls`, keeper, {
       kind: "attribute",
@@ -893,17 +909,7 @@ test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知�
     }),
   );
   // NPCs fighting by themselves: the log, the dice and the lines they speak stay there too.
-  const guard = data(
-    await req("POST", base + "/npcs", keeper, {
-      name: "护卫",
-      stats: { STR: 50, SIZ: 50, DEX: 40, CON: 50 },
-      hp: 10,
-      hpMax: 10,
-      skills: [{ id: randomUUID(), name: "格斗：斗殴", value: 40 }],
-      weapons: [],
-    }),
-    201,
-  );
+  const guard = await at.npc("护卫", 40);
   const ids = async (who: Who) => new Set((await read(who)).map((m) => m.id));
   const before = await ids(keeper);
   const brawl = data(
@@ -935,7 +941,6 @@ test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知�
     );
 
   // Exports while it runs, and after the end.
-  const text = async (who: Who) => (await req("GET", base + "/export", who)).body;
   assert(!(await text(ben)).includes("大厅检定"));
   assert(!(await text(ben)).includes("楼下"));
   assert((await text(keeper)).includes("〔大厅〕"));
@@ -946,4 +951,139 @@ test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知�
   assert((await text(ada)).includes("大厅检定"));
   assert((await text(ada)).includes("战斗开始"));
   assert(!(await text(ada)).includes("楼下"));
+});
+
+test("CoC7：阵营频道跨场景送达，其他阵营没有玩家时不开放，且各种读法都只给本阵营", async (t) => {
+  const { db, req, data, refused, listen, act, ...at } = await investigate(t);
+  const { keeper, ada, ben, cards, s, base, place, read, contents, text } = at;
+  const say = (who: Who, content: string, faction?: string) =>
+    req("POST", base + "/messages", who, { content, ...(faction ? { faction } : {}) });
+  const join = (card: { id: string }, faction: string) =>
+    act(s.id, keeper, { op: "manage", id: `investigator:${card.id}`, faction });
+  const channels = async (who: Who) => data(await req("GET", `/tables/${s.id}/channels`, who));
+
+  // Everyone is in the one default faction.
+  refused(await say(ada, "还没有", "队伍"), 409, "FACTION_CHAT_OFF");
+  refused(await say(keeper, "还没有", "队伍"), 409, "FACTION_CHAT_OFF");
+
+  await join(cards.ben, "教团");
+  assert.deepEqual((await channels(ada)).factions, [{ name: "队伍", players: null }]);
+  assert.deepEqual((await channels(ben)).factions, [{ name: "教团", players: null }]);
+  assert.equal((await channels(keeper)).factionChat, true);
+  const live = { ada: await listen(ada, s.id), ben: await listen(ben, s.id) };
+  const told = (who: keyof typeof live) =>
+    live[who].heard.filter((h) => h.event === "coc7:changed" && h.payload.topic === "chat").length;
+
+  data(await say(keeper, "大家好"), 201);
+  const secret = data(await say(ben, "今晚动手", "教团"), 201);
+  assert.deepEqual([secret.scene, secret.faction], [null, "教团"]);
+  refused(await say(ada, "偷听", "教团"), 403, "FACTION_CHAT_FORBIDDEN");
+  data(await say(keeper, "你们察觉到什么", "队伍"), 201);
+  assert.deepEqual(await contents(ada), ["大家好", "你们察觉到什么"]);
+  assert.deepEqual(await contents(ben), ["大家好", "今晚动手"]);
+  assert.deepEqual(await contents(keeper), ["大家好", "今晚动手", "你们察觉到什么"]);
+  const named = (name: string) => `?faction=${encodeURIComponent(name)}`;
+  assert.deepEqual(
+    (await read(keeper, named("教团"))).map((m) => m.content),
+    ["今晚动手"],
+  );
+  assert.deepEqual(await read(ada, named("教团")), []);
+  await soon();
+  assert.equal(told("ada"), 2);
+  assert.equal(told("ben"), 2);
+
+  // Cursors, pictures, retractions, dice and their records.
+  refused(await req("GET", `${base}/messages?before=${secret.id}`, ada), 400, "COC_CURSOR");
+  const picture = await at.picture(ben, `faction=${encodeURIComponent("教团")}`);
+  assert.equal(picture.faction, "教团");
+  assert.equal((await req("GET", picture.imageUrl, ben)).statusCode, 200);
+  assert.equal((await req("GET", picture.imageUrl, keeper)).statusCode, 200);
+  refused(await req("GET", picture.imageUrl, ada), 404, "COC_IMAGE");
+  const operation = () => ({ operationId: randomUUID() });
+  const retract = `${base}/messages/${secret.id}/retract`;
+  refused(await req("POST", retract, ada, operation()), 404, "COC_MESSAGE");
+  data(await req("POST", retract, ben, operation()));
+  const updates = async (who: Who) =>
+    data(await req("POST", `${base}/messages/updates`, who, { ids: [secret.id] })).items.length;
+  assert.deepEqual([await updates(ben), await updates(ada)], [1, 0]);
+  const check = data(
+    await req("POST", base + "/rolls", ben, {
+      kind: "skill",
+      key: "left-25",
+      purpose: "教团检定",
+      faction: "教团",
+    }),
+    201,
+  );
+  data(
+    await req("POST", base + "/dice", ben, {
+      ...operation(),
+      count: 2,
+      sides: 6,
+      purpose: "教团自定义",
+      faction: "教团",
+    }),
+    201,
+  );
+  const priest = await at.npc("祭司");
+  data(
+    await req("POST", `${base}/npcs/${priest.id}/rolls`, keeper, {
+      kind: "attribute",
+      key: "DEX",
+      purpose: "教团祭司",
+      audience: "table",
+      faction: "教团",
+    }),
+    201,
+  );
+  const purposes = async (who: Who) =>
+    (await read(who)).filter((m) => m.kind === "roll").map((m) => m.content.split("：")[1]);
+  assert.deepEqual(await purposes(ben), ["教团检定", "教团自定义", "教团祭司"]);
+  assert.deepEqual(await purposes(ada), []);
+  const records = await db.collection<any>("diceRolls").find({ tableId: s.id }).toArray();
+  assert.equal(records.length, 3);
+  for (const r of records) {
+    assert.equal(r.faction, "教团", r.purpose);
+    assert.equal((await req("GET", `/dice/rolls/${r._id}`, ada)).statusCode, 404);
+    assert.equal((await req("GET", `/dice/rolls/${r._id}`, ben)).statusCode, 200);
+  }
+
+  // Burning luck on it tells the same faction, wherever its investigators are.
+  await db.collection<any>("coc7Messages").updateOne(
+    { _id: check.id },
+    {
+      $set: {
+        "roll.value": 60,
+        "roll.target": 50,
+        "roll.level": "failure",
+        "roll.success": false,
+      },
+    },
+  );
+  await db
+    .collection<any>("coc7Characters")
+    .updateOne({ _id: cards.ben.id }, { $set: { "resources.luck": 50 } });
+  await place(cards.ben, "hall", 2);
+  data(await req("POST", `${base}/rolls/${check.id}/luck`, ben, { ...operation(), amount: 10 }));
+  const burnt = async (who: Who) =>
+    (await read(who)).some((m) => m.kind === "system" && m.content.includes("燃烧了"));
+  assert.deepEqual([await burnt(ben), await burnt(keeper), await burnt(ada)], [true, true, false]);
+  assert((await text(keeper)).includes("〔阵营：教团〕"));
+  assert(!(await text(ada)).includes("教团"));
+
+  // Ada changes sides: nothing of what was said before she came, and nothing of her old side's.
+  await join(cards.ada, "教团");
+  assert.deepEqual(await contents(ada), ["大家好"]);
+  assert.deepEqual(await purposes(ada), []);
+  assert.equal((await channels(keeper)).factionChat, false);
+  refused(await say(ada, "我来了", "教团"), 409, "FACTION_CHAT_OFF");
+  await join(cards.ada, "队伍");
+  assert.deepEqual(await contents(ada), ["大家好", "你们察觉到什么"]);
+
+  // After the end everyone keeps what was said to them, and no more.
+  data(await req("POST", base + "/end", keeper, {}));
+  assert.deepEqual(await contents(ada), ["大家好", "你们察觉到什么"]);
+  assert(!(await text(ada)).includes("教团"));
+  assert((await text(ben)).includes("教团检定"));
+  assert(!(await text(ben)).includes("你们察觉到什么"));
 });

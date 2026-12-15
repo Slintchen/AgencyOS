@@ -5,6 +5,7 @@ $ErrorActionPreference='Stop'
 function Assert-Agency($Condition,[string]$Message){if(!$Condition){throw $Message}}
 $gm=New-AgencyClient $BaseUrl
 $player=New-AgencyClient $BaseUrl
+$other=New-AgencyClient $BaseUrl
 $checks=[System.Collections.Generic.List[string]]::new()
 try{
   $protocol=Invoke-AgencyRequest $player GET '/protocol'
@@ -393,11 +394,15 @@ try{
       $checks.Add("kept sheets ($moduleId): the ended table's host reads read-only copies (snapshot set, nothing editable), a later change does not reach them, a player gets none")
     }
     $checks.Add("generic tables ($moduleId): module list, private table, join with password, start, chat, free rolls (table, hosts) in chat and roll log, end")
-    # Scene channels (contract 1.24.0): a second table whose player walks from one scene to another.
+    # Scene and faction channels (contract 1.24.0): a second table whose player walks from one scene to another.
     if($protocol.capabilities -contains 'tables.scene-chat-v1' -and $generic[0].tables.features.sceneChat -and @($generic[0].sheets.kinds|Where-Object{$_.seat -eq 'required'}).Count -eq 0){
       $split=Invoke-AgencyRequest $gm POST '/tables' @{module=$moduleId;title='跨语言分队桌'}
       $s=$split.id
       $null=Invoke-AgencyRequest $player POST "/tables/$s/join" @{}
+      # Two players make two factions possible. The second one's account is only for this table.
+      $session=Invoke-AgencyRequest $other POST '/auth/register' @{email="$([Guid]::NewGuid())@example.invalid";password="Aa1-$([Guid]::NewGuid())";displayName='跨语言验证队友'}
+      $other.Token=$session.token
+      $null=Invoke-AgencyRequest $other POST "/tables/$s/join" @{}
       function Invoke-Map($Action){
         $now=Invoke-AgencyRequest $gm GET "/tables/$s/tactical"
         return Invoke-AgencyRequest $gm POST "/tables/$s/tactical" @{version=$now.version;action=$Action}
@@ -409,7 +414,9 @@ try{
       $scenes=@('hall','cellar')|ForEach-Object{@{id=$_;name="场景-$_";width=5;height=5;ground=$blank;objects=$blank;rugs=$blank;props=$blank;blocked=$blank}}
       $map=Invoke-Map @{op='publish';scenes=@($scenes)}
       $card=@($map.cards|Where-Object{$_.owner -eq $playerId})[0].id
+      $otherCard=@($map.cards|Where-Object{$_.owner -eq $session.user.id})[0].id
       $null=Invoke-Map @{op='deploy';id=$card;scene='hall';x=1;y=1}
+      $null=Invoke-Map @{op='deploy';id=$otherCard;scene='hall';x=2;y=1}
       $null=Invoke-AgencyRequest $gm POST "/tables/$s/start" @{}
       $mine=Get-AgencyChannel $player $s
       Assert-Agency ($mine.sceneChat -and @($mine.scenes).Count -eq 1 -and $mine.scenes[0].id -eq 'hall') 'Player channels are not their scene'
@@ -432,10 +439,29 @@ try{
       $null=Invoke-Map @{op='deploy';id=$card;scene='cellar';x=1;y=1}
       $moved=(Get-AgencyTableHistory $player $s).items.id
       Assert-Agency ($hall.id -notin $moved -and $cellar.id -notin $moved -and $whole.id -in $moved) 'History did not follow the player to the new scene'
+      # A faction has a channel only while another faction has players too.
+      $team=(Get-AgencyChannel $player $s)
+      Assert-Agency (!$team.factionChat) 'A faction channel without another faction'
+      $closed=$false
+      try{$null=Send-AgencyTableMessage $player $s '还没有别的阵营' -Faction $team.factions[0].name}catch{$closed=$_.Exception.Message.Contains('FACTION_CHAT_OFF')}
+      Assert-Agency $closed 'A faction channel without another faction took a message'
+      $null=Invoke-Map @{op='manage';id=$otherCard;faction='另一队'}
+      $team=(Get-AgencyChannel $player $s)
+      Assert-Agency ($team.factionChat -and @($team.factions).Count -eq 1 -and @((Get-AgencyChannel $gm $s).factions).Count -eq 2) 'Faction channels mismatch'
+      $own=$team.factions[0].name
+      $plan=Send-AgencyTableMessage $player $s '只给本阵营' -Faction $own
+      Assert-Agency ($plan.faction -eq $own -and $null -eq $plan.scene) 'Message does not name its faction'
+      Assert-Agency ($plan.id -notin (Get-AgencyTableHistory $other $s).items.id) 'A player read another faction'
+      $factionOnly=(Get-AgencyTableHistory $gm $s -Faction $own).items.id
+      Assert-Agency ($plan.id -in $factionOnly -and $whole.id -notin $factionOnly) 'Faction filter mismatch'
+      $outside=$false
+      try{$null=Send-AgencyTableMessage $other $s '混进来' -Faction $own}catch{$outside=$_.Exception.Message.Contains('FACTION_CHAT_FORBIDDEN')}
+      Assert-Agency $outside 'A player spoke to a faction they are not in'
       $null=Invoke-AgencyRequest $gm POST "/tables/$s/end" @{}
       $checks.Add("scene channels ($moduleId): own scene only in history, rolls and after a move; host reads and filters every scene; speaking elsewhere is refused")
+      $checks.Add("faction channels ($moduleId): closed while no other faction has players; then own faction only, across scenes; speaking to another is refused")
     }
   }else{Write-Output 'SKIP generic tables: no running module uses the platform table flow'}
   $checks|ForEach-Object{Write-Output "PASS $_"}
   Write-Output ('RESULT '+(@{passed=$checks.Count;language='PowerShell 7';businessTransport='HTTP JSON; no official frontend imports'}|ConvertTo-Json -Compress))
-}finally{Disconnect-Agency $player;Disconnect-Agency $gm}
+}finally{Disconnect-Agency $player;Disconnect-Agency $other;Disconnect-Agency $gm}

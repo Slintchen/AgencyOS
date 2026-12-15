@@ -49,27 +49,31 @@ function Send-AgencyFile {
   }finally{$request.Dispose()}
 }
 # Table chat. A table whose map turned scene channels on (tables.scene-chat-v1) has one channel per
-# scene beside the whole table's; the server returns only what this account may read. Name the scene
-# on every send: without one a message goes to the whole table.
+# scene beside the whole table's, and one per faction while its players are in at least two
+# (factionChat); the server returns only what this account may read. Name the scene or the faction on
+# every send: without one a message goes to the whole table.
 function Get-AgencyChannel {
   param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$TableId)
   return Invoke-AgencyRequest $Client GET "/tables/$([Uri]::EscapeDataString($TableId))/channels"
 }
 function Get-AgencyTableHistory {
-  # One page, oldest first (rolls: newest first). -TableOnly: the whole table's channel; -Scene: one scene's; neither: all.
-  param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$TableId,[ValidateSet('messages','rolls')][string]$Kind='messages',[string]$Scene,[switch]$TableOnly,[string]$Before,[ValidateRange(1,100)][int]$Limit=50)
-  if($Scene -and $TableOnly){throw 'Choose -Scene or -TableOnly, not both.'}
+  # One page, oldest first (rolls: newest first). -TableOnly: the whole table's channel; -Scene: one scene's; -Faction: one faction's; none of them: all.
+  param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$TableId,[ValidateSet('messages','rolls')][string]$Kind='messages',[string]$Scene,[switch]$TableOnly,[string]$Before,[ValidateRange(1,100)][int]$Limit=50,[string]$Faction)
+  if(@($Scene,$Faction,$TableOnly|Where-Object{$_}).Count -gt 1){throw 'Choose one of -Scene, -Faction and -TableOnly.'}
   $query="limit=$Limit"
   if($Scene){$query+='&scene='+[Uri]::EscapeDataString($Scene)}
+  if($Faction){$query+='&faction='+[Uri]::EscapeDataString($Faction)}
   if($TableOnly){$query+='&channel=table'}
   if($Before){$query+='&before='+[Uri]::EscapeDataString($Before)}
   return Invoke-AgencyRequest $Client GET "/tables/$([Uri]::EscapeDataString($TableId))/${Kind}?$query"
 }
 function Send-AgencyTableMessage {
   # Keep -OperationId to retry the same message after a lost answer.
-  param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$TableId,[Parameter(Mandatory)][string]$Text,[string]$Scene,[string]$OperationId=[Guid]::NewGuid().ToString())
+  param([Parameter(Mandatory)]$Client,[Parameter(Mandatory)][string]$TableId,[Parameter(Mandatory)][string]$Text,[string]$Scene,[string]$OperationId=[Guid]::NewGuid().ToString(),[string]$Faction)
+  if($Scene -and $Faction){throw 'Choose -Scene or -Faction, not both.'}
   $body=@{text=$Text;operationId=$OperationId}
   if($Scene){$body.scene=$Scene}
+  if($Faction){$body.faction=$Faction}
   return Invoke-AgencyRequest $Client POST "/tables/$([Uri]::EscapeDataString($TableId))/messages" $body
 }
 function Connect-Agency {
