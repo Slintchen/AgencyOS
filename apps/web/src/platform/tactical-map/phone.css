@@ -87,13 +87,14 @@
   :is(#tw-short, .tw) .tw-stage {
     --chat-right: 8px;
     --chat-bottom: 8px;
+    --chat-top: 8px;
+    --chat-clear: 58px;
   }
   :is(#tw-short, .tw) .tw-stage:has(.tw-tip) {
     --chat-bottom: 56px;
   }
   :is(#tw-short, .tw) .tw-chat {
-    width: min(390px, calc(100% - 60px));
-    height: min(236px, calc(100% - var(--chat-bottom) - 8px));
+    width: min(var(--chat-width), 100% - 60px);
   }
 }
 
@@ -124,6 +125,13 @@
   :is(#tw-touch, .tw) .tw-chat .tw-chat-row [aria-pressed] {
     min-height: 36px;
   }
+  :is(#tw-touch, .tw) .tw-chat .tw-chat-edge {
+    --out: 16px;
+  }
+  /* A finger that was lifted leaves its `:hover` behind. */
+  :is(#tw-touch, .tw) .tw-chat .tw-chat-edge:not(:active)::after {
+    content: none;
+  }
 }
 
 /* Typing sideways: the keyboard covers more than half of the screen, and a browser in full screen
@@ -141,6 +149,9 @@
     height: min(136px, var(--seen-height, 136px));
     border-width: 0 0 1px;
     background: rgb(12 16 22 / 94%);
+  }
+  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-edge {
+    display: none;
   }
   :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-log {
     grid-area: 1 / 1 / auto / -1;

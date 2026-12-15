@@ -4,6 +4,10 @@
 .tw-stage {
   --chat-right: 12px;
   --chat-bottom: 46px;
+  /* What it leaves free over it: the tools, and the button of the side panel as well once it is
+     taller than usual. */
+  --chat-top: 64px;
+  --chat-clear: 116px;
 }
 /* The note about a pending click on the map keeps its place; the box moves over it. */
 .tw-stage:has(.tw-tip) {
@@ -19,8 +23,15 @@
   bottom: var(--chat-bottom);
   display: flex;
   flex-direction: column;
-  width: min(390px, calc(100% - 2 * var(--chat-right)));
-  height: min(236px, calc(100% - var(--chat-bottom) - 64px));
+  /* As large as it was pulled (chatSize.ts; 236px is its usual height), where the map has the room. */
+  width: min(var(--chat-width), 100% - 2 * var(--chat-right));
+  height: min(
+    var(--chat-height),
+    max(
+      100% - var(--chat-bottom) - var(--chat-clear),
+      min(236px, 100% - var(--chat-bottom) - var(--chat-top))
+    )
+  );
   border: 1px solid var(--chat-line);
   background: rgb(12 16 22 / 70%);
   color: var(--chat-ink);
@@ -55,6 +66,46 @@
 :is(#tw-chat, .tw-chat):not([data-state="open"]) > :not(.tw-chat-log) {
   visibility: hidden;
 }
+/* What it is pulled by: `--out` beside it and a little over its border, which lights up there. */
+:is(#tw-chat, .tw-chat) .tw-chat-edge {
+  --out: 6px;
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="left"] {
+  inset: 8px auto 0 calc(-1 * var(--out));
+  width: calc(var(--out) + 4px);
+  cursor: ew-resize;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="top"] {
+  inset: calc(-1 * var(--out)) 0 auto 8px;
+  height: calc(var(--out) + 4px);
+  cursor: ns-resize;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="corner"] {
+  inset: calc(-1 * var(--out)) auto auto calc(-1 * var(--out));
+  width: calc(var(--out) + 8px);
+  height: calc(var(--out) + 8px);
+  cursor: nwse-resize;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge:is(:hover, :active)::after {
+  position: absolute;
+  inset: calc(var(--out) - 1px) 0 0 calc(var(--out) - 1px);
+  border: 0 solid #a5ecd0;
+  content: "";
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="left"]::after {
+  top: 0;
+  border-left-width: 2px;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="top"]::after {
+  left: 0;
+  border-top-width: 2px;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="corner"]::after {
+  border-width: 2px 0 0 2px;
+}
 /* The list grows upwards from the input: it stays at its newest line by itself, and older lines
    loaded above do not move what is being read. */
 :is(#tw-chat, .tw-chat) .tw-chat-log {
@@ -69,6 +120,10 @@
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   user-select: text;
+}
+/* Pulled taller, it shows more over the lines that are there and does not move them. */
+:is(#tw-chat, .tw-chat):has(.tw-chat-edge:not([data-edge="left"]):active) .tw-chat-log {
+  overflow-anchor: none;
 }
 :is(#tw-chat, .tw-chat):not([data-state="open"]) .tw-chat-log {
   mask-image: linear-gradient(transparent, #000 22px);

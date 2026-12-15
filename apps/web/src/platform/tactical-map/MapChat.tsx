@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -24,6 +25,8 @@ import {
   type RoomChat,
   type Spot,
 } from "./chat";
+import { ChatEdges } from "./ChatEdges";
+import { readSize } from "./chatSize";
 import "./map-chat.css";
 
 /** How long new messages stay over the map while the box is closed. */
@@ -76,7 +79,8 @@ export function MapChat({
     [text, setText] = useState(""),
     [busy, setBusy] = useState(false),
     [failed, setFailed] = useState(""),
-    [aim, setAim] = useState(noAim);
+    [aim, setAim] = useState(noAim),
+    [size, resize] = useState(readSize);
   const input = useRef<HTMLInputElement>(null),
     log = useRef<HTMLDivElement>(null),
     typing = useRef(false);
@@ -302,9 +306,19 @@ export function MapChat({
         className="tw-chat"
         data-state={open ? "open" : recent ? "text" : "away"}
         aria-label="沙盘聊天"
-        // A button leaves the focus where it is: in the input, with the keyboard of a phone up.
-        onMouseDown={(e) => (e.target as Element).closest("button") && e.preventDefault()}
+        style={
+          {
+            "--chat-width": `${size.width}px`,
+            "--chat-height": `${size.height}px`,
+          } as CSSProperties
+        }
+        // A button or an edge leaves the focus where it is: in the input, with the keyboard of a
+        // phone up.
+        onMouseDown={(e) =>
+          (e.target as Element).closest("button, .tw-chat-edge") && e.preventDefault()
+        }
       >
+        <ChatEdges size={size} resize={resize} />
         <div className="tw-chat-log" role="log" aria-label="聊天记录" ref={log}>
           <div>
             {open && more && (
