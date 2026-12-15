@@ -280,8 +280,9 @@ export type Message = {
   npcId?: string;
   characterId?: string;
   visibility?: "keeper" | "table";
-  /** The scene channel it was said in; absent for the whole table. */
+  /** The scene or the faction it was said to; neither for the whole table. */
   scene?: { id: string; name: string } | null;
+  faction?: string | null;
   roll?:
     | {
         kind: "custom";
@@ -344,6 +345,22 @@ export const originLabel = {
   manual: "购点建卡",
   xlsx_self_declared: "表格导入 · 玩家声明",
 };
+export const difficultyLabel: Record<string, string> = {
+  regular: "通常",
+  hard: "困难",
+  extreme: "极难",
+};
+export const levelLabel: Record<string, string> = {
+  critical: "大成功",
+  extreme: "极难成功",
+  hard: "困难成功",
+  regular: "成功",
+  failure: "失败",
+  fumble: "大失败",
+};
+/** Whether a check reached some success, but not the one it was asked for. */
+export const fellShort = (r: { difficulty: string; success: boolean; level: string }) =>
+  r.difficulty !== "regular" && !r.success && r.level !== "failure" && r.level !== "fumble";
 export function cardOrigin(c: Pick<Card, "provenance" | "generationRule">) {
   return c.generationRule === "legacy-uniform-5-90"
     ? "旧版随机（5～90）"

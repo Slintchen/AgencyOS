@@ -205,11 +205,15 @@ export type DiceVisibility = "table" | "hosts" | "private";
 
 /** A scene of a table's tactical map, as the chat names it. */
 export type SceneTag = { id: string; name: string };
-/** The scene channels of a table that the caller may use now (`tables.scene-chat-v1`). */
+/** The channels of a table's map that the caller may use now (`tables.scene-chat-v1`). */
 export type TableChannels = {
+  /** Whether something can be said in the scenes now. */
   sceneChat: boolean;
-  /** `players`: who is in the scene now, told only to those who read every scene. */
+  /** `players`: who is there now, told only to those who read every channel. */
   scenes: (SceneTag & { players: string[] | null })[];
+  /** Whether something can be said to the factions now: players are in at least two. */
+  factionChat: boolean;
+  factions: { name: string; players: string[] | null }[];
 };
 
 export type DiceRoll = {
@@ -225,8 +229,9 @@ export type DiceRoll = {
   visibility: DiceVisibility;
   createdAt: string;
   adjustments: DiceAdjustment[];
-  /** The scene channel it was made in; absent for the whole table (API 1.24+). */
+  /** The scene or the faction it was made for; neither for the whole table (API 1.24+). */
   scene?: SceneTag | null;
+  faction?: string | null;
 };
 
 export type TableMessage = {
@@ -238,8 +243,9 @@ export type TableMessage = {
   text: string | null;
   roll: DiceRoll | null;
   createdAt: string;
-  /** The scene channel it was said in; absent for the whole table (API 1.24+). */
+  /** The scene or the faction it was said to; neither for the whole table (API 1.24+). */
   scene?: SceneTag | null;
+  faction?: string | null;
 };
 
 export type TableMessagePage = {

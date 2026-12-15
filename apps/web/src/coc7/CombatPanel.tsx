@@ -4,9 +4,9 @@ import { clearDraft, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocModal, CocError, useCoc } from "./shared";
 import { usePlayOperation } from "./PlayControls";
 import { useTableRefresh } from "./tableEvents";
-import { SceneTarget } from "../platform/scene-chat/SceneChannels";
-import { SceneLabel } from "../platform/scene-chat/SceneLabel";
-import type { SceneChannels } from "../platform/scene-chat/useSceneChannels";
+import { ChannelTarget } from "../platform/scene-chat/ChannelPicker";
+import { ChannelLabel } from "../platform/scene-chat/ChannelLabel";
+import type { Channels } from "../platform/scene-chat/useChannels";
 type Weapon = {
   slot: number;
   name: string;
@@ -88,7 +88,7 @@ export function CombatPanel({
   userId: string;
   active: boolean;
   changed: () => void;
-  channels: SceneChannels;
+  channels: Channels;
   onLuckAvailable?: (ids: string[]) => void;
 }) {
   const { data, refresh } = useCoc<{
@@ -158,8 +158,8 @@ export function CombatPanel({
       ) : (
         <>
           <p>
-            {s.scene && <SceneLabel scene={s.scene} />} <b>第 {s.round} 轮</b> ·{" "}
-            {s.opening ? "突袭阶段" : "敏捷顺序"} · {s.mode === "auto" ? "NPC 自律" : "KP 手操"}
+            <ChannelLabel of={s} /> <b>第 {s.round} 轮</b> · {s.opening ? "突袭阶段" : "敏捷顺序"} ·{" "}
+            {s.mode === "auto" ? "NPC 自律" : "KP 手操"}
           </p>
           <ol className="abyss-combat-order">
             {s.order.map((k) => {
@@ -439,7 +439,7 @@ function CombatSetup({
   saved,
 }: {
   autoCombat: boolean;
-  channels: SceneChannels;
+  channels: Channels;
   scenarioId: string;
   close: () => void;
   saved: () => void;
@@ -500,7 +500,9 @@ function CombatSetup({
     setError("");
     let scene: string | undefined;
     try {
-      scene = channels.speakIn();
+      const to = channels.speakIn();
+      if (to.faction) throw new Error("战斗不能只对一个阵营进行，请先在「发生在」里选择。");
+      scene = to.scene;
     } catch (e) {
       setError((e as Error).message);
       return;
@@ -552,7 +554,7 @@ function CombatSetup({
           {op.notice}
           {channels.choosing && (
             <>
-              <SceneTarget channels={channels} />
+              <ChannelTarget channels={channels} places />
               <p className="abyss-muted">
                 在某个场景开战后，只有那里的玩家和参战者能看到战斗面板与战斗记录。
               </p>

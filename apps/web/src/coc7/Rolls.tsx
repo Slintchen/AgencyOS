@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { SceneNote } from "../platform/scene-chat/SceneChannels";
-import type { SceneChannels } from "../platform/scene-chat/useSceneChannels";
+import { ChannelNote } from "../platform/scene-chat/ChannelPicker";
+import type { Channels } from "../platform/scene-chat/useChannels";
+import type { ChannelTo } from "../platform/scene-chat/channels";
 import type { FormEvent } from "react";
 import { Dices } from "lucide-react";
 import { post } from "../api";
 import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
+import { difficultyLabel, fellShort, levelLabel } from "./types";
 import type { Card, Catalog, Message } from "./types";
 
 export function RollResult({ message, animate }: { message: Message; animate: boolean }) {
@@ -165,26 +167,11 @@ function PercentileRollResult({
         <strong>{display}</strong>
         <span>
           / {r.target}
-          <small>{{ regular: "通常", hard: "困难", extreme: "极难" }[r.difficulty]}</small>
+          <small>{difficultyLabel[r.difficulty]}</small>
         </span>
-        <b>
-          {done
-            ? ({
-                critical: "大成功",
-                extreme: "极难成功",
-                hard: "困难成功",
-                regular: "成功",
-                failure: "失败",
-                fumble: "大失败",
-              }[r.level] ?? r.level)
-            : "命运揭晓中…"}
-        </b>
+        <b>{done ? (levelLabel[r.level] ?? r.level) : "命运揭晓中…"}</b>
       </div>
-      {done &&
-        r.difficulty !== "regular" &&
-        !r.success &&
-        r.level !== "failure" &&
-        r.level !== "fumble" && <p className="abyss-muted">未达到本次要求的成功等级</p>}
+      {done && fellShort(r) && <p className="abyss-muted">未达到本次要求的成功等级</p>}
       <footer>
         十位 {r.tens.map((t) => String(t * 10).padStart(2, "0")).join(" / ")} · 个位 {r.units}
         {r.bonus !== 0 &&
@@ -205,7 +192,7 @@ export function RollForm({
   catalog: Catalog;
   endpoint: string;
   /** The scene channels the roll may go to; none in a whisper. */
-  channels?: SceneChannels;
+  channels?: Channels;
   rolled: (m: Message) => void;
 }) {
   const scope = useDraftScope(rollDraft(endpoint));
@@ -235,9 +222,9 @@ export function RollForm({
   } | null>(scope, "attempt", null);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    let scene: string | undefined;
+    let to: ChannelTo | undefined;
     try {
-      scene = channels?.speakIn();
+      to = channels?.speakIn();
     } catch (e) {
       setError((e as Error).message);
       return;
@@ -245,7 +232,7 @@ export function RollForm({
     setBusy(true);
     setError("");
     const fields = {
-      ...(scene ? { scene } : {}),
+      ...to,
       characterId,
       kind,
       key,
@@ -360,7 +347,7 @@ export function RollForm({
               placeholder="描述调查员的行动或本次检定原因"
             />
           </label>
-          {channels && <SceneNote channels={channels} />}
+          {channels && <ChannelNote channels={channels} />}
           <CocError error={error} />
           <button className="abyss-primary" disabled={busy}>
             <Dices size={18} />
@@ -382,7 +369,7 @@ export function RollDialog({
   catalog: Catalog;
   scenarioId: string;
   endpoint?: string;
-  channels?: SceneChannels;
+  channels?: Channels;
   close: () => void;
   rolled: (m: Message) => void;
 }) {

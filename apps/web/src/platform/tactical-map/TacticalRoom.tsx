@@ -35,6 +35,8 @@ import { SpawnChoice } from "./SpawnPanel";
 import { sceneSpawnColors } from "./spawnGroups";
 import { ContextMenu } from "./ContextMenu";
 import { cellMenu, cellProps, cellState, type CellField } from "./menu";
+import { MapChat } from "./MapChat";
+import type { RoomChat } from "./chat";
 import "./preview.css";
 import "./editor.css";
 import "./live.css";
@@ -82,8 +84,10 @@ type Props = {
   request?: MapRequest;
   change: (m: Mode) => void;
   board?: () => void;
+  /** The room's chat, for the box on the map; a room without one has no box. */
+  chat?: RoomChat;
 };
-export default function TacticalRoom({ table, me, mode, request, change, board }: Props) {
+export default function TacticalRoom({ table, me, mode, request, change, board, chat }: Props) {
   const { theme } = usePlatformTheme();
   const { name, bind, pixel } = tacticalPresentation(table.module);
   const investigation = table.module === "coc7";
@@ -120,6 +124,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
       return NaN;
     }),
     [popup, setPopup] = useState<Window | null>(null),
+    [stage, setStage] = useState<HTMLElement | null>(null),
     [hide, collapse] = useState(false);
   const frame = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
@@ -255,9 +260,29 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
     }
     inspect({ p });
   }
-  if (mode === "closed") return null;
+  // Beside the map and not in it: a draft outlives the map moving to another window or closing.
+  const box = chat && <MapChat chat={chat} shown={scene?.id} stage={stage} />;
+  if (mode === "closed")
+    return (
+      <>
+        {null}
+        {box}
+      </>
+    );
   const s = view?.settings;
   const actors = view?.scenes.flatMap((m) => m.pawns) ?? [];
+  const failure = error && (
+    <button
+      className="tw-error"
+      role="alert"
+      onClick={() => {
+        setError("");
+        void read();
+      }}
+    >
+      {pixel || investigation ? error.replaceAll("战棋", name) : error} ×
+    </button>
+  );
   const content = (
     <div
       ref={frame}
@@ -330,22 +355,11 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
           <X />
         </button>
       </div>
-      {error && (
-        <button
-          className="tw-error"
-          role="alert"
-          onClick={() => {
-            setError("");
-            void read();
-          }}
-        >
-          {pixel || investigation ? error.replaceAll("战棋", name) : error} ×
-        </button>
-      )}
+      {!(view && s) && failure}
       {view && s ? (
         <>
           <div className="tw-body" data-hide={hide}>
-            <div className="tw-stage">
+            <div className="tw-stage" ref={setStage}>
               {scene && s.enabled ? (
                 <>
                   <Board
@@ -416,6 +430,7 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
                   {dest ? "点击地图部署棋子" : start ? "选择范围终点" : "点击地图标记"} · 取消
                 </button>
               )}
+              {failure}
             </div>
             <div className="tw-panel" aria-busy={busy}>
               {ended && <p>已结束 · 只读回顾</p>}
@@ -837,9 +852,12 @@ export default function TacticalRoom({ table, me, mode, request, change, board }
       )}
     </div>
   );
-  return popup && mode === "window"
-    ? createPortal(content, popup.document.body)
-    : createPortal(content, document.body);
+  return (
+    <>
+      {createPortal(content, popup && mode === "window" ? popup.document.body : document.body)}
+      {box}
+    </>
+  );
 }
 function PawnTools({
   pawn: t,

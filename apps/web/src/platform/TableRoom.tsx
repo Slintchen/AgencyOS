@@ -64,9 +64,11 @@ import { useGenericTableRealtime } from "./realtime";
 import { SheetRenderer } from "./sheets/SheetRenderer";
 import { TableNpcSeats } from "./sheets/TableNpcSeats";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
-import { SceneTabs, SceneTarget, SheetTarget } from "./scene-chat/SceneChannels";
-import { SceneLabel } from "./scene-chat/SceneLabel";
-import { useSceneChannels } from "./scene-chat/useSceneChannels";
+import { ChannelTabs, ChannelTarget, SheetTarget } from "./scene-chat/ChannelPicker";
+import { ChannelLabel } from "./scene-chat/ChannelLabel";
+import type { ChannelTo } from "./scene-chat/channels";
+import { useChannels } from "./scene-chat/useChannels";
+import { createFeed, tableLine, type RoomChat } from "./tactical-map/chat";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
 import { isCustomTroupeModule } from "./troupe/types";
 import BoardDrawer from "./board/BoardDrawer";
@@ -135,12 +137,7 @@ export function TableRoom() {
   // Chat compose with stable operationId per logical send.
   const [chatText, setChatText] = useState("");
   const [sendingChat, setSendingChat] = useState(false);
-  const chatOpRef = useRef<{
-    tableId: string;
-    text: string;
-    scene: string | undefined;
-    id: string;
-  } | null>(null);
+  const chatOpRef = useRef<{ key: string; id: string } | null>(null);
   const streamRef = useRef<HTMLDivElement | null>(null);
   // The chat opens at its newest message and follows new ones, unless its reader scrolled up.
   const atNewest = useRef(true);
@@ -185,7 +182,7 @@ export function TableRoom() {
   const { chat: hasChat, rulebooks: hasRulebooks, board: hasBoard } = tableFeatures(module);
   // The map may give each of its scenes a channel of its own. `messages` and `rolls` hold what
   // the chosen view shows; a new `generation` means they are to be fetched again from nothing.
-  const channels = useSceneChannels(
+  const channels = useChannels(
     hasChat && tableFeatures(module).sceneChat && displayedTable?.access.viewer
       ? displayedTable.id
       : undefined,
@@ -195,6 +192,7 @@ export function TableRoom() {
     },
   );
   const { admit, note, query, speakIn, generation } = channels;
+  const [feed] = useState(createFeed);
   const channelEpoch = useRef(0);
   const supportsSheets = !!module && hasSupportedSheets(module);
   const tabs = {
@@ -656,7 +654,9 @@ export function TableRoom() {
       if (!canDisplayRealtimeTableMessage(msg, prevAccessRef.current, userIdRef.current)) {
         return;
       }
-      if (!admit([msg], true).length) return;
+      const shown = admit([msg], true).length > 0;
+      if (displayedTable) feed.tell(tableLine(msg, displayedTable.hosts, userIdRef.current ?? ""));
+      if (!shown) return;
       setMessages((prev) => mergeTableMessages(prev, [msg]));
       if (msg.kind === "roll" && msg.roll) {
         setRolls((prev) => mergeDiceRollsNewestFirst(prev, [msg.roll!]));
@@ -690,9 +690,11 @@ export function TableRoom() {
     },
     onRejoin: () => {
       void refreshAll();
+      feed.tell();
     },
     onPoll: () => {
       void refreshAll();
+      feed.tell();
     },
   });
 
@@ -854,80 +856,67 @@ export function TableRoom() {
     }
   }
 
-  async function handleSendChat(e: FormEvent) {
-    e.preventDefault();
-    const targetId = displayedTable?.id;
-    if (!targetId || sendingChat) return;
-    const text = chatText.trim();
-    if (!text) return;
-
+  /**
+   * Sends what someone typed, here or over the map: a dice command of the troupe, or a message.
+   * `reply` answers a command and is for its sender alone. Null when the room was left meanwhile;
+   * throws when nothing was sent.
+   */
+  async function sendLine(
+    targetId: string,
+    text: string,
+    to: ChannelTo,
+    operationId: string,
+  ): Promise<{ posted?: TableMessage; reply?: string } | null> {
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     const hEpoch = epochsRef.current.history;
-    let scene: string | undefined;
-    try {
-      scene = speakIn();
-    } catch (err) {
-      setActionError((err as Error).message);
-      return;
-    }
-
-    // Intercept Dice! slash commands (`/r`, `/ra`, `/rh`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`)
-    if (isCustomTroupe && (text.startsWith("/") || text.startsWith("／"))) {
+    // Dice! slash commands (`/r`, `/ra`, `/rh`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`)
+    if (isCustomTroupe && /^[/／]/.test(text)) {
       const setSeq = /^[/／]\s*set\s+\S+/i.test(text) ? ++settingsSeqRef.current : undefined;
-      setSendingChat(true);
-      setActionError("");
-      try {
-        const res = await runTableCommand(targetId, text, { scene });
-        if (!isCurrentTable(gen, targetId, tEpoch)) return;
-        setChatText("");
-        if (res.defaultDieChanged && typeof res.defaultDie === "number") {
-          applyDefaultDieIfNewer(res.defaultDie, res.defaultDieVersion, setSeq);
-        }
-        if (res.reply) {
-          setCmdReply(res.reply);
-        } else {
-          setCmdReply("");
-        }
-        if (res.sheetUpdated) {
-          setSheetRefreshNonce((n) => n + 1);
-        }
-        if (res.rolls?.length && isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
-          const rolled = admit(res.rolls, true);
-          setRolls((prev) => mergeDiceRollsNewestFirst(prev, rolled));
-        }
-        await loadLatestMessages({ targetId, gen, tEpoch, hEpoch });
-      } catch (err) {
-        if (isCurrentTable(gen, targetId, tEpoch)) {
-          setActionError((err as Error).message);
-        }
-      } finally {
-        if (isCurrentTable(gen, targetId, tEpoch)) setSendingChat(false);
+      const res = await runTableCommand(targetId, text, to);
+      if (!isCurrentTable(gen, targetId, tEpoch)) return null;
+      if (res.defaultDieChanged && typeof res.defaultDie === "number") {
+        applyDefaultDieIfNewer(res.defaultDie, res.defaultDieVersion, setSeq);
       }
-      return;
+      if (res.sheetUpdated) {
+        setSheetRefreshNonce((n) => n + 1);
+      }
+      if (res.rolls?.length && isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+        const rolled = admit(res.rolls, true);
+        setRolls((prev) => mergeDiceRollsNewestFirst(prev, rolled));
+      }
+      void loadLatestMessages({ targetId, gen, tEpoch, hEpoch });
+      return { reply: res.reply };
     }
+    const posted = await postTableMessage(targetId, { text, operationId, ...to });
+    if (!isCurrentTable(gen, targetId, tEpoch)) return null;
+    if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
+      const shown = admit([posted], true);
+      setMessages((prev) => mergeTableMessages(prev, shown));
+    }
+    return { posted };
+  }
 
-    if (
-      !chatOpRef.current ||
-      chatOpRef.current.tableId !== targetId ||
-      chatOpRef.current.text !== text ||
-      chatOpRef.current.scene !== scene
-    ) {
-      chatOpRef.current = { tableId: targetId, text, scene, id: createOperationId() };
-    }
-    const opId = chatOpRef.current.id;
+  async function handleSendChat(e: FormEvent) {
+    e.preventDefault();
+    const targetId = displayedTable?.id;
+    const text = chatText.trim();
+    if (!targetId || sendingChat || !text) return;
+    const gen = sessionGeneration();
+    const tEpoch = epochsRef.current.table;
     setSendingChat(true);
     setActionError("");
     try {
-      const posted = await postTableMessage(targetId, { text, operationId: opId, scene });
-      if (!isCurrentTable(gen, targetId, tEpoch)) return;
+      const to = speakIn();
+      const key = JSON.stringify([targetId, text, to]);
+      if (chatOpRef.current?.key !== key) chatOpRef.current = { key, id: createOperationId() };
+      // Whoever speaks is back at the newest message.
+      atNewest.current = true;
+      const sent = await sendLine(targetId, text, to, chatOpRef.current.id);
+      if (!sent) return;
       chatOpRef.current = null;
       setChatText("");
-      if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
-        const shown = admit([posted], true);
-        atNewest.current = true;
-        setMessages((prev) => mergeTableMessages(prev, shown));
-      }
+      if (!sent.posted) setCmdReply(sent.reply ?? "");
     } catch (err) {
       if (isCurrentTable(gen, targetId, tEpoch)) {
         setActionError((err as Error).message);
@@ -949,7 +938,7 @@ export function TableRoom() {
     setRolling(true);
     setActionError("");
     try {
-      const scene = speakIn();
+      const to = speakIn();
       const hasD1Term = /(?:^|[+\-*/(\s])(?:\d*)d1(?![0-9])/i.test(expression);
       if (isCustomTroupe && hasD1Term) {
         const purposeText = dicePurpose.trim();
@@ -957,7 +946,7 @@ export function TableRoom() {
           expression,
           purpose: purposeText || undefined,
           visibility: diceVis,
-          scene,
+          ...to,
         });
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
         setDicePurpose("");
@@ -982,7 +971,7 @@ export function TableRoom() {
         expression,
         purpose: dicePurpose.trim() || undefined,
         visibility: diceVis,
-        scene,
+        ...to,
       });
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
       setDicePurpose("");
@@ -1035,6 +1024,29 @@ export function TableRoom() {
     (activeTable.access.host || activeTable.access.member);
   const isObserver =
     activeTable.access.viewer && !activeTable.access.host && !activeTable.access.member;
+  const readOnly = canPost
+    ? undefined
+    : activeTable.status === "ended"
+      ? "本桌已结束，聊天记录为只读。"
+      : "当前为旁观只读模式。";
+  const mapLine = (m: TableMessage) => tableLine(m, activeTable.hosts, user?.id ?? "");
+  const mapChat: RoomChat | undefined = hasChat
+    ? {
+        channels,
+        role: { secrets: activeTable.access.secrets, ended: activeTable.status === "ended" },
+        limit: 2000,
+        closed: readOnly,
+        async load(before) {
+          const page = await listTableMessages(activeTable.id, { before, limit: 50 });
+          return { lines: page.items.map(mapLine), more: page.more };
+        },
+        async send(text, to, operationId) {
+          const sent = await sendLine(activeTable.id, text, to, operationId);
+          return sent && { line: sent.posted && mapLine(sent.posted), reply: sent.reply };
+        },
+        listen: feed.listen,
+      }
+    : undefined;
 
   return (
     <div>
@@ -1348,7 +1360,9 @@ export function TableRoom() {
                 </div>
               )}
 
-              {(tab === "chat" || tab === "rolls") && hasChat && <SceneTabs channels={channels} />}
+              {(tab === "chat" || tab === "rolls") && hasChat && (
+                <ChannelTabs channels={channels} />
+              )}
               {tab === "sheets" && canPost && <SheetTarget channels={channels} />}
               {tab === "chat" && hasChat && (
                 <div className="p-chat-box">
@@ -1389,7 +1403,7 @@ export function TableRoom() {
                           <div key={m.id} className={`p-msg ${m.kind}`}>
                             <div className="p-msg-head">
                               <b>{m.kind === "system" ? "系统 / 模块" : m.authorName || "成员"}</b>
-                              <SceneLabel scene={m.scene} />
+                              <ChannelLabel of={m} />
                               <span style={{ marginLeft: "auto" }}>{dateTime(m.createdAt)}</span>
                             </div>
                             <div className="p-msg-body">{m.text}</div>
@@ -1441,7 +1455,7 @@ export function TableRoom() {
                   )}
                   {canPost ? (
                     <form className="p-chat-compose" onSubmit={handleSendChat}>
-                      <SceneTarget channels={channels} />
+                      <ChannelTarget channels={channels} />
                       {isCustomTroupe && (
                         <button
                           type="button"
@@ -1482,9 +1496,7 @@ export function TableRoom() {
                         color: "var(--p-subtle)",
                       }}
                     >
-                      {table.status === "ended"
-                        ? "本桌已结束，聊天记录为只读。"
-                        : "当前为旁观只读模式。"}
+                      {readOnly}
                     </div>
                   )}
                 </div>
@@ -1529,7 +1541,7 @@ export function TableRoom() {
                         </select>
                       </div>
                       <div className="p-actions" style={{ justifyContent: "flex-end" }}>
-                        <SceneTarget channels={channels} />
+                        <ChannelTarget channels={channels} />
                         <button type="submit" className="p-btn primary small" disabled={rolling}>
                           <Dices size={14} />
                           {rolling ? "掷骰中…" : "掷骰"}
@@ -1888,6 +1900,7 @@ export function TableRoom() {
           host={activeTable.access.host}
           member={activeTable.access.member}
           ended={activeTable.status === "ended"}
+          chat={mapChat}
           names={
             new Map(
               [...activeTable.hosts, ...activeTable.players].map((p) => [p.id, p.displayName]),

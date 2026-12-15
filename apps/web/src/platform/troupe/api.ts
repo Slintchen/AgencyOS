@@ -1,4 +1,5 @@
 import { api, del, patch, post, put } from "../../api";
+import type { ChannelTo } from "../scene-chat/channels";
 import type { DiceRoll, DiceVisibility } from "../types";
 import type {
   BackgroundMode,
@@ -115,8 +116,7 @@ export const runTableCommand = (
     visibility?: "table" | "hosts" | "private";
     expression?: string;
     purpose?: string;
-    scene?: string;
-  },
+  } & ChannelTo,
 ) =>
   post<TableCommandResult>(`/dice-chat/tables/${encodeURIComponent(tableId)}/command`, {
     command,
@@ -124,4 +124,5 @@ export const runTableCommand = (
     ...(options?.expression ? { expression: options.expression } : {}),
     ...(options?.purpose ? { purpose: options.purpose } : {}),
     ...(options?.scene ? { scene: options.scene } : {}),
+    ...(options?.faction ? { faction: options.faction } : {}),
   });

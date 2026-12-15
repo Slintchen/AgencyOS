@@ -198,6 +198,13 @@
   bottom: 90px;
   z-index: 5;
 }
+/* On the map it stands under the tools: the lower corner is the chat's. */
+.tw-stage .tw-error {
+  top: 66px;
+  bottom: auto;
+  width: max-content;
+  max-width: calc(100% - 76px);
+}
 .tw .tw-toggle {
   top: 66px;
   right: 5px;

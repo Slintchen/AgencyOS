@@ -3,6 +3,7 @@ import { Puzzle, RefreshCw, Save } from "lucide-react";
 import { isCurrentSession, sessionGeneration } from "../../api";
 import { useAuth } from "../../Auth";
 import { DiceRollCard } from "../DiceRollCard";
+import type { ChannelTo } from "../scene-chat/channels";
 import type { DiceRoll, GenericTable } from "../types";
 import {
   createSavedTemplate,
@@ -46,7 +47,7 @@ export function TableCustomSheetsPanel({
   onSwitchToTemplateTab?: () => void;
   onRollResult?: (roll: DiceRoll) => void;
   /** The scene channel a roll goes to; throws while none is chosen. */
-  speakIn?: () => string | undefined;
+  speakIn?: () => ChannelTo;
 }) {
   const { user } = useAuth();
   const [template, setTemplate] = useState<TableSheetTemplate | null>(null);
@@ -525,7 +526,7 @@ export function TableCustomSheetsPanel({
     try {
       const roll = await rollCustomSheetWidget(targetTableId, targetOwnerId, {
         widgetId: widget.id,
-        scene: speakIn?.(),
+        ...speakIn?.(),
       });
       if (!isCurrentSession(gen) || mountedTableIdRef.current !== targetTableId) return;
       setLastRoll(roll);

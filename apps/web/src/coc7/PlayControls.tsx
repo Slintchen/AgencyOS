@@ -1,8 +1,9 @@
 import { useId, useRef, useState } from "react";
 import { ApiError, post } from "../api";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "../drafts";
-import { SceneNote } from "../platform/scene-chat/SceneChannels";
-import type { SceneChannels } from "../platform/scene-chat/useSceneChannels";
+import { ChannelNote } from "../platform/scene-chat/ChannelPicker";
+import type { Channels } from "../platform/scene-chat/useChannels";
+import type { ChannelTo } from "../platform/scene-chat/channels";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Message } from "./types";
 /** Retain the exact operation after a lost receipt; a new button must not silently replace it. */
@@ -82,7 +83,7 @@ export function CustomDiceDialog({
   scenarioId: string;
   endpoint?: string;
   /** The scene channels the roll may go to; none in a whisper. */
-  channels?: SceneChannels;
+  channels?: Channels;
   close: () => void;
   saved: (message: Message) => void;
 }) {
@@ -107,9 +108,9 @@ export function CustomDiceDialog({
         className="abyss-form"
         onSubmit={(e) => {
           e.preventDefault();
-          let scene: string | undefined;
+          let to: ChannelTo | undefined;
           try {
-            scene = channels?.speakIn();
+            to = channels?.speakIn();
             setRefused("");
           } catch (error) {
             setRefused((error as Error).message);
@@ -117,7 +118,7 @@ export function CustomDiceDialog({
           }
           void op.run(endpoint ?? `/coc7/scenarios/${scenarioId}/dice`, {
             operationId: crypto.randomUUID(),
-            ...(scene ? { scene } : {}),
+            ...to,
             count,
             sides,
             purpose: purpose || "自定义掷骰",
@@ -127,7 +128,7 @@ export function CustomDiceDialog({
         <CocDraftNotice scope={scope} locked={op.busy} />
         {op.notice}
         <CocError error={refused} />
-        {channels && <SceneNote channels={channels} />}
+        {channels && <ChannelNote channels={channels} />}
         <label>
           骰子数量
           <input

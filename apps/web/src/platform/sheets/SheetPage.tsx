@@ -6,8 +6,8 @@ import { getSheet } from "../api";
 import { useReportGenericModule } from "../GenericModuleShell";
 import { usePlatform } from "../PlatformProvider";
 import { useSheetRealtime } from "../realtime";
-import { SheetTarget } from "../scene-chat/SceneChannels";
-import { useSceneChannels } from "../scene-chat/useSceneChannels";
+import { SheetTarget } from "../scene-chat/ChannelPicker";
+import { useChannels } from "../scene-chat/useChannels";
 import { tableFeatures } from "../tableFeatures";
 import type { Sheet } from "../types";
 import {
@@ -33,7 +33,7 @@ export function SheetPage() {
   // chosen here: for the table the page was opened from, or the one picked on the sheet.
   const [actionTable, setActionTable] = useState(initialTableId);
   const table = sheet?.tables.find((t) => t.id === actionTable);
-  const channels = useSceneChannels(
+  const channels = useChannels(
     table?.status === "active" &&
       table.actions.length > 0 &&
       tableFeatures(moduleById(sheet?.module)).sceneChat

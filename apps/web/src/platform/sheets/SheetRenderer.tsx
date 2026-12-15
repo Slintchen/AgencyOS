@@ -5,6 +5,7 @@ import { ApiError, isCurrentSession, sessionGeneration } from "../../api";
 import { SUPPORTED_SHEET_FORMAT } from "../../module-ui/registry";
 import { getSheet, patchSheet, runSheetAction } from "../api";
 import { DiceRollCard } from "../DiceRollCard";
+import type { ChannelTo } from "../scene-chat/channels";
 import type { Sheet, SheetAction, SheetActionResult, SheetTemplate } from "../types";
 import {
   buildActionParams,
@@ -64,7 +65,7 @@ export function SheetRenderer({
   onUncertainAction?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   /** The scene channel an action speaks in; throws while none is chosen. */
-  speakIn?: () => string | undefined;
+  speakIn?: () => ChannelTo;
   /** Told which table the actions are for, when it is chosen here. */
   onTableChange?: (tableId: string) => void;
 }) {
@@ -664,9 +665,9 @@ export function SheetRenderer({
       });
       return;
     }
-    let scene: string | undefined;
+    let to: ChannelTo | undefined;
     try {
-      scene = speakIn?.();
+      to = speakIn?.();
     } catch (e) {
       const text = (e as Error).message;
       setStatusMsg({ kind: "warn", text });
@@ -688,7 +689,7 @@ export function SheetRenderer({
         tableId: targetTableId,
         item: rowId,
         params,
-        scene,
+        ...to,
       });
       if (!isCurrentSession(gen)) return;
       // Forward result & show completion immediately upon server success so a later or superseded

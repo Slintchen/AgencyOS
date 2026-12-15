@@ -1,4 +1,5 @@
 import { api, del, download, patch, post } from "../api";
+import type { ChannelTo } from "./scene-chat/channels";
 import type {
   Contact,
   DiceRoll,
@@ -81,14 +82,15 @@ export function endTable(tableId: string) {
   return post<GenericTable>(`/tables/${encodeURIComponent(tableId)}/end`, {});
 }
 
-/** One channel of a table's history: the whole table's, or one scene's. Everything without. */
-type ChannelOptions = { channel?: "table"; scene?: string };
+/** One channel of a table's history: the whole table's, a scene's, a faction's. Everything without. */
+type ChannelOptions = { channel?: "table" } & ChannelTo;
 function historyQuery(options: { before?: string; limit?: number } & ChannelOptions) {
   const qs = new URLSearchParams();
   if (options.before) qs.set("before", options.before);
   if (options.limit) qs.set("limit", String(options.limit));
   if (options.channel) qs.set("channel", options.channel);
   if (options.scene) qs.set("scene", options.scene);
+  if (options.faction) qs.set("faction", options.faction);
   const suffix = qs.toString();
   return suffix ? `?${suffix}` : "";
 }
@@ -108,11 +110,10 @@ export function listTableMessages(
 
 export function postTableMessage(
   tableId: string,
-  input: { text: string; operationId?: string; scene?: string },
+  { text, operationId, ...to }: { text: string; operationId?: string } & ChannelTo,
 ) {
-  const payload: Record<string, unknown> = { text: input.text };
-  if (input.scene) payload.scene = input.scene;
-  if (input.operationId) payload.operationId = input.operationId;
+  const payload: Record<string, unknown> = { text, ...to };
+  if (operationId) payload.operationId = operationId;
   return post<TableMessage>(`/tables/${encodeURIComponent(tableId)}/messages`, payload);
 }
 
@@ -124,21 +125,16 @@ export function listTableRolls(
 }
 
 /** Free dice roll: never auto-retried; platform returns faces/total without interpreting rules. */
-export function rollFreeDice(input: {
+export function rollFreeDice({
+  purpose,
+  ...input
+}: {
   tableId: string;
   expression: string;
   purpose?: string;
   visibility: DiceVisibility;
-  scene?: string;
-}) {
-  const payload: Record<string, unknown> = {
-    tableId: input.tableId,
-    expression: input.expression,
-    visibility: input.visibility,
-  };
-  if (input.purpose) payload.purpose = input.purpose;
-  if (input.scene) payload.scene = input.scene;
-  return post<DiceRoll>("/dice/rolls", payload);
+} & ChannelTo) {
+  return post<DiceRoll>("/dice/rolls", { ...input, ...(purpose ? { purpose } : {}) });
 }
 
 export function listTableSheets(tableId: string) {
@@ -198,15 +194,11 @@ export function patchSheet(
 export function runSheetAction(
   sheetId: string,
   actionId: string,
-  input: { tableId: string; item?: string; params?: Record<string, unknown>; scene?: string },
+  input: { tableId: string; item?: string; params?: Record<string, unknown> } & ChannelTo,
 ) {
-  const payload: Record<string, unknown> = { tableId: input.tableId };
-  if (input.item !== undefined) payload.item = input.item;
-  if (input.params !== undefined) payload.params = input.params;
-  if (input.scene) payload.scene = input.scene;
   return post<SheetActionResult>(
     `/sheets/${encodeURIComponent(sheetId)}/actions/${encodeURIComponent(actionId)}`,
-    payload,
+    input,
   );
 }
 
