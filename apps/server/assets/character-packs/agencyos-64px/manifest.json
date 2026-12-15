@@ -2,8 +2,8 @@
   "format": "AgencyOS",
   "id": "agencyos-64px",
   "name": "AgencyOS-64px",
-  "author": "AgencyOS",
+  "author": "slintchen",
   "art": "pixel",
-  "license": "CC0-1.0（AgencyOS-64px 官方预留基础组件包，含1套Q版素体、6套发型、6套服饰、4套配饰及无损调色蒙版，允许自由使用、修改与再分发）",
+  "license": "CC0-1.0（AgencyOS-64px 官方预留基础组件包，含1套Q版素体、6套发型、6套服饰、4套配饰，原色手绘像素，允许自由使用、修改与再分发）",
   "redistributable": true
 }
