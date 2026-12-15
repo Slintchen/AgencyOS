@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -133,6 +142,8 @@ export function TableRoom() {
     id: string;
   } | null>(null);
   const streamRef = useRef<HTMLDivElement | null>(null);
+  // The chat opens at its newest message and follows new ones, unless its reader scrolled up.
+  const atNewest = useRef(true);
 
   // Free dice form (never auto-retried).
   const [diceExpr, setDiceExpr] = useState("1d20");
@@ -501,6 +512,7 @@ export function TableRoom() {
     prevAccessRef.current = null;
     prevStatusRef.current = null;
     chatOpRef.current = null;
+    atNewest.current = true;
     chatModule.current = undefined;
     setTab("chat");
     setLoading(true);
@@ -549,6 +561,7 @@ export function TableRoom() {
     if (shownGeneration.current === generation) return;
     shownGeneration.current = generation;
     channelEpoch.current++;
+    atNewest.current = true;
     setMessages([]);
     setMoreMessages(false);
     setRolls([]);
@@ -556,6 +569,11 @@ export function TableRoom() {
     void loadLatestMessages({ replace: true });
     void loadRolls({ replace: true });
   }, [generation, loadLatestMessages, loadRolls]);
+
+  useLayoutEffect(() => {
+    const el = streamRef.current;
+    if (el && atNewest.current) el.scrollTop = el.scrollHeight;
+  }, [messages, tab]);
 
   // A direct link can load table details before /modules has returned.
   useEffect(() => {
@@ -908,6 +926,7 @@ export function TableRoom() {
       setChatText("");
       if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
         const shown = admit([posted], true);
+        atNewest.current = true;
         setMessages((prev) => mergeTableMessages(prev, shown));
       }
     } catch (err) {
@@ -1339,7 +1358,13 @@ export function TableRoom() {
               )}
               {tab === "chat" && hasChat && (
                 <div className="p-chat-box">
-                  <div className="p-chat-stream" ref={streamRef}>
+                  <div
+                    className="p-chat-stream"
+                    ref={streamRef}
+                    onScroll={({ currentTarget: el }) => {
+                      atNewest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+                    }}
+                  >
                     {moreMessages && (
                       <button
                         type="button"
