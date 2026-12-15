@@ -13,6 +13,7 @@ import {
   type Aim,
   type Line,
 } from "../src/platform/tactical-map/chat";
+import { keepSize, pulled, readSize, usualSize } from "../src/platform/tactical-map/chatSize";
 import { mapLine } from "../src/coc7/mapLine";
 import type { Message } from "../src/coc7/types";
 import type { DiceRoll, TableChannels, TableMessage } from "../src/platform/types";
@@ -235,4 +236,50 @@ test("调查沙盘聊天框：检定、伤害、图片与暗骰各成一行", ()
   assert.equal(said({ kind: "image", content: "图片", imageUrl: "/x" }), "林远|〔图片〕");
   assert.equal(said({ kind: "image", content: "消息已撤回" }), "林远|消息已撤回");
   assert.equal(said({ kind: "system", author: "战斗记录", content: "第 1 轮" }), "null|第 1 轮");
+});
+
+test("沙盘聊天框：最多拉到默认宽度的两倍、默认高度的三倍", () => {
+  const { width, height } = usualSize;
+  const far = { width: 5000, height: 5000 };
+  assert.deepEqual(pulled(usualSize, "corner", far), { width: 2 * width, height: 3 * height });
+  assert.deepEqual(pulled(usualSize, "corner", { width: 601.4, height: 300.6 }), {
+    width: 601,
+    height: 301,
+  });
+  // Small enough to see the map, and large enough to read and write.
+  const least = pulled(usualSize, "corner", { width: -50, height: 0 });
+  assert.ok(least.width >= 240 && least.width < width);
+  assert.ok(least.height >= 120 && least.height < height);
+  // An edge only changes its own side.
+  assert.deepEqual(pulled(usualSize, "left", far), { width: 2 * width, height });
+  assert.deepEqual(pulled(usualSize, "top", far), { width, height: 3 * height });
+});
+
+test("沙盘聊天框：大小记在浏览器里，读不到时用默认大小", (t) => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  t.after(() => {
+    if (was) Object.defineProperty(globalThis, "localStorage", was);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  let kept: string | null = null;
+  const stand = (value: unknown) =>
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value });
+  stand({ getItem: () => kept, setItem: (_: string, value: string) => (kept = value) });
+  assert.deepEqual(readSize(), usualSize);
+  keepSize({ width: 512, height: 480 });
+  assert.deepEqual(readSize(), { width: 512, height: 480 });
+  // What another version or another page left there.
+  for (const odd of ["", "null", "[]", "{", '{"width":500}', '{"width":"9","height":null}']) {
+    kept = odd;
+    assert.deepEqual(readSize(), usualSize, odd);
+  }
+  kept = '{"width":99999,"height":1}';
+  assert.deepEqual(readSize(), pulled(usualSize, "corner", { width: 99999, height: 1 }));
+  // Private browsing: it works, and forgets.
+  const blocked = () => {
+    throw new Error("blocked");
+  };
+  stand({ getItem: blocked, setItem: blocked });
+  assert.deepEqual(readSize(), usualSize);
+  keepSize({ width: 512, height: 480 });
 });
