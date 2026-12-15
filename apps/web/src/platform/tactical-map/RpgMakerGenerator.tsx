@@ -318,13 +318,33 @@ export function RpgMakerGenerator({
     [hair, setHair] = useState(initial?.colors[1] ?? "#78513c"),
     [cloth, setCloth] = useState(initial?.colors[2] ?? "#39779b"),
     [accent, setAccent] = useState(initial?.colors[3] ?? "#dfa449"),
-    [tinted, setTinted] = useState<[boolean, boolean, boolean, boolean]>(() =>
-      initial?.tinted?.length === 4
-        ? [initial.tinted[0], initial.tinted[1], initial.tinted[2], initial.tinted[3]]
-        : initial || !native
-          ? [true, true, true, true]
-          : [false, false, false, false],
-    ),
+    [cloakColor, setCloakColor] = useState(initial?.colors[4] ?? initial?.colors[2] ?? "#8f2d3e"),
+    [accColor, setAccColor] = useState(initial?.colors[5] ?? initial?.colors[2] ?? "#9b5d34"),
+    [tinted, setTinted] = useState<[boolean, boolean, boolean, boolean, boolean, boolean]>(() => {
+      if (initial?.tinted?.length === 6) {
+        return [
+          initial.tinted[0],
+          initial.tinted[1],
+          initial.tinted[2],
+          initial.tinted[3],
+          initial.tinted[4],
+          initial.tinted[5],
+        ];
+      }
+      if (initial?.tinted?.length === 4) {
+        return [
+          initial.tinted[0],
+          initial.tinted[1],
+          initial.tinted[2],
+          initial.tinted[3],
+          initial.tinted[2],
+          initial.tinted[2],
+        ];
+      }
+      return initial || !native
+        ? [true, true, true, true, true, true]
+        : [false, false, false, false, false, false];
+    }),
     [sheet, setSheet] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -435,8 +455,8 @@ export function RpgMakerGenerator({
     [width, height],
   );
   const recipe = useMemo(
-    () => ({ chosen, skin, hair, cloth, accent, tinted }),
-    [chosen, skin, hair, cloth, accent, tinted],
+    () => ({ chosen, skin, hair, cloth, accent, cloakColor, accColor, tinted }),
+    [chosen, skin, hair, cloth, accent, cloakColor, accColor, tinted],
   );
   const [rendered, setRendered] = useState<typeof recipe>();
   const makeSheet = useCallback(async () => {
@@ -513,14 +533,15 @@ export function RpgMakerGenerator({
           const target =
             type === "Body" || type === "Head"
               ? [tinted[0] ? skin : undefined]
-              : type.includes("Hair")
+              : type.includes("Hair") || type.startsWith("Beard")
                 ? [tinted[1] ? hair : undefined]
-                : ["Hat", "Leg", "Feet"].includes(type) ||
-                    type.startsWith("Clothing") ||
-                    type.startsWith("Cloak") ||
-                    type.startsWith("Acc")
-                  ? [tinted[2] ? cloth : undefined, tinted[3] ? accent : undefined]
-                  : [];
+                : type.startsWith("Cloak")
+                  ? [tinted[4] ? cloakColor : undefined, tinted[3] ? accent : undefined]
+                  : type.startsWith("Acc")
+                    ? [tinted[5] ? accColor : undefined, tinted[3] ? accent : undefined]
+                    : ["Hat", "Leg", "Feet"].includes(type) || type.startsWith("Clothing")
+                      ? [tinted[2] ? cloth : undefined, tinted[3] ? accent : undefined]
+                      : [];
           if (target.some(Boolean)) {
             recolorLayer(pixels.data, map, target, native);
             ctx.putImageData(pixels, 0, 0);
@@ -607,6 +628,8 @@ export function RpgMakerGenerator({
     hair,
     cloth,
     accent,
+    cloakColor,
+    accColor,
     tinted,
     native,
     width,
@@ -740,46 +763,96 @@ export function RpgMakerGenerator({
                   {(!pack || [...files.keys()].some((name) => name.endsWith("_c.png"))) && (
                     <details className="ws-rpgm-colors">
                       <summary>调整配色</summary>
-                      {(
-                        [
-                          ["肤色", skin, setSkin, 0],
-                          ["头发", hair, setHair, 1],
-                          ["衣服", cloth, setCloth, 2],
-                          ["衣服辅色", accent, setAccent, 3],
-                        ] as const
-                      ).map(([name, value, set, idx]) => (
-                        <label key={name}>
-                          <span>
-                            {name}
-                            {native && !tinted[idx] && <small>（原色）</small>}
-                          </span>
-                          <input
-                            type="color"
-                            value={value}
-                            onChange={(e) => {
-                              set(e.target.value);
-                              if (!tinted[idx]) {
-                                const next: [boolean, boolean, boolean, boolean] = [...tinted];
-                                next[idx] = true;
-                                setTinted(next);
-                              }
+                      <div className="ws-rpgm-color-grid">
+                        {(
+                          [
+                            ["肤色", skin, setSkin, 0, true],
+                            ["头发", hair, setHair, 1, true],
+                            ["衣服", cloth, setCloth, 2, true],
+                            ["衣服辅色", accent, setAccent, 3, true],
+                            [
+                              "披风",
+                              cloakColor,
+                              setCloakColor,
+                              4,
+                              !pack ||
+                                [...files.keys()].some((n) => /^TV_Cloak\d+_p\d+_c\.png$/i.test(n)),
+                            ],
+                            [
+                              "配饰",
+                              accColor,
+                              setAccColor,
+                              5,
+                              !pack ||
+                                [...files.keys()].some((n) => /^TV_Acc[AB]_p\d+_c\.png$/i.test(n)),
+                            ],
+                          ] as const
+                        )
+                          .filter(([, , , , visible]) => visible)
+                          .map(([name, value, set, idx]) => (
+                            <label key={name}>
+                              <span className="ws-rpgm-color-label">
+                                {name}
+                                {native && !tinted[idx] && <small>（原色）</small>}
+                                {native && tinted[idx] && (
+                                  <button
+                                    type="button"
+                                    className="ws-rpgm-color-clear"
+                                    title={`恢复${name}原色`}
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      const next: [
+                                        boolean,
+                                        boolean,
+                                        boolean,
+                                        boolean,
+                                        boolean,
+                                        boolean,
+                                      ] = [...tinted];
+                                      next[idx] = false;
+                                      setTinted(next);
+                                      setPlaying(false);
+                                    }}
+                                  >
+                                    原色
+                                  </button>
+                                )}
+                              </span>
+                              <input
+                                type="color"
+                                value={value}
+                                onChange={(e) => {
+                                  set(e.target.value);
+                                  if (!tinted[idx]) {
+                                    const next: [
+                                      boolean,
+                                      boolean,
+                                      boolean,
+                                      boolean,
+                                      boolean,
+                                      boolean,
+                                    ] = [...tinted];
+                                    next[idx] = true;
+                                    setTinted(next);
+                                  }
+                                  setPlaying(false);
+                                }}
+                              />
+                            </label>
+                          ))}
+                        {native && tinted.some(Boolean) && (
+                          <button
+                            type="button"
+                            className="p-btn ws-rpgm-reset-colors"
+                            onClick={() => {
+                              setTinted([false, false, false, false, false, false]);
                               setPlaying(false);
                             }}
-                          />
-                        </label>
-                      ))}
-                      {native && tinted.some(Boolean) && (
-                        <button
-                          type="button"
-                          className="p-btn ws-rpgm-reset-colors"
-                          onClick={() => {
-                            setTinted([false, false, false, false]);
-                            setPlaying(false);
-                          }}
-                        >
-                          恢复原色
-                        </button>
-                      )}
+                          >
+                            全部恢复原色
+                          </button>
+                        )}
+                      </div>
                     </details>
                   )}
                 </div>
@@ -831,7 +904,7 @@ export function RpgMakerGenerator({
                         {
                           group: sex,
                           picked,
-                          colors: [skin, hair, cloth, accent],
+                          colors: [skin, hair, cloth, accent, cloakColor, accColor],
                           ...(native ? { tinted } : {}),
                         },
                         ready,

@@ -84,11 +84,11 @@ export function unpack(bytes: Uint8Array) {
     if (
       !layers.some((l) => l.group === group) ||
       !Array.isArray(colors) ||
-      colors.length !== 4 ||
+      (colors.length !== 4 && colors.length !== 6) ||
       colors.some((c) => typeof c !== "string" || !/^#[0-9a-f]{6}$/i.test(c)) ||
       (tinted !== undefined &&
         (!Array.isArray(tinted) ||
-          tinted.length !== 4 ||
+          tinted.length !== colors.length ||
           tinted.some((flag) => typeof flag !== "boolean"))) ||
       !picked ||
       typeof picked !== "object" ||

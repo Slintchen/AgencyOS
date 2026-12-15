@@ -184,4 +184,46 @@ test("recolor helpers: preserves unmasked/disabled regions and normalizes dark/l
   // Dark target color still gets readable highlight lift at t=1
   const [hr, hg, hb] = adaptiveShade("#202430", 1);
   assert.ok(hr > 0x20 && hg > 0x24 && hb > 0x30);
+
+  // Outfit layout accepts both legacy 4-color and new 6-color (cloak + accessory) arrays
+  const baseFiles = unzipSync(demo);
+  const crops = Object.keys(baseFiles)
+    .filter((k) => k !== "manifest.json")
+    .map((path) => ({ path, x: 0, y: 0, w: 192, h: 320, webp: false }));
+  const makeLayout = (colors: string[], tinted?: boolean[]) =>
+    strToU8(
+      JSON.stringify({
+        version: 1,
+        crops,
+        outfit: { group: "标准", picked: { Body: 1 }, colors, ...(tinted ? { tinted } : {}) },
+      }),
+    );
+  const legacy = unpack(
+    zipSync({
+      ...baseFiles,
+      "layout.json": makeLayout(["#f2c7a4", "#78513c", "#39779b", "#dfa449"]),
+    }),
+  );
+  assert.equal(legacy.outfit?.colors.length, 4);
+  const six = unpack(
+    zipSync({
+      ...baseFiles,
+      "layout.json": makeLayout(
+        ["#f2c7a4", "#78513c", "#39779b", "#dfa449", "#8f2d3e", "#9b5d34"],
+        [false, true, true, false, true, false],
+      ),
+    }),
+  );
+  assert.equal(six.outfit?.colors.length, 6);
+  assert.deepEqual(six.outfit?.tinted, [false, true, true, false, true, false]);
+  assert.throws(
+    () =>
+      unpack(
+        zipSync({
+          ...baseFiles,
+          "layout.json": makeLayout(["#f2c7a4", "#78513c", "#39779b", "#dfa449", "#8f2d3e"]),
+        }),
+      ),
+    /角色搭配/,
+  );
 });
