@@ -1132,7 +1132,7 @@ const entries: RouteContract[] = [
     summary:
       "本桌现在能用的场景频道：主持人看到全部场景和各场景里的玩家，玩家只看到自己棋子所在的场景",
     description:
-      "沙盘设置里打开场景频道（settings.sceneChat，默认关闭）且桌正在进行时 sceneChat 为 true，可以在发言、掷骰和角色卡动作里带 scene。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；没有沙盘的桌返回 sceneChat false 和空列表。收到 table:tactical、（重新）加入桌频道后重新读取：玩家的场景变化后，丢掉手里已不可读的场景消息，再读取记录。需要能力 tables.scene-chat-v1。",
+      "沙盘设置里打开场景频道（settings.sceneChat，默认关闭）且桌正在进行时 sceneChat 为 true，可以在发言、掷骰和角色卡动作里带 scene。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；没有沙盘的桌返回 sceneChat false 和空列表；开关关闭后 scenes 仍列出现在能读的场景，但不能往里发。收到 table:tactical、（重新）加入桌频道后重新读取：玩家的场景变化后，丢掉手里已不可读的场景消息，再读取记录。需要能力 tables.scene-chat-v1。",
     response: ref("SceneChannels"),
   },
   {

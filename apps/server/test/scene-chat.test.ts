@@ -325,7 +325,12 @@ test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰�
   // Turned off: no new scene talk, and what was said stays where it was.
   await settings(id, host, { sceneChat: false });
   refused(await say(ada, "关了", "hall"), 409, "SCENE_CHAT_OFF");
-  assert.equal((await channels(ada)).sceneChat, false);
+  // Her scene is still listed: what she heard there can still be read.
+  assert.deepEqual(await channels(ada), {
+    sceneChat: false,
+    scenes: [{ id: "hall", name: "大厅", players: null }],
+  });
+  assert((await texts(ada)).includes("大厅一"));
   assert(!(await texts(ada)).includes("地窖一"));
   await settings(id, host, { sceneChat: true });
 

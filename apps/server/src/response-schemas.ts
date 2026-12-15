@@ -154,7 +154,7 @@ const responseSchemas: Record<string, Schema> = {
           ),
         ),
         description:
-          "Every scene for those who may read the table's secrets; for a player, the scenes they have a visible token in now.",
+          "Every scene for those who may read the table's secrets; for a player, the scenes they have a visible token in now. Also listed while sceneChat is false: what was said there before can still be read.",
       },
     },
     ["sceneChat", "scenes"],

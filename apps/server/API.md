@@ -207,7 +207,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 **[战棋地图](../../docs/tactical-map.zh-CN.md)**（契约 1.21.0，`tables.tactical-v1`）。运行中模块须声明 `tables.features.tacticalMap`。桌主持和参与者通过 `GET /tables/{id}/tactical` 读取各自的 `TacticalView`，通过 `POST /tables/{id}/tactical` 提交 `{version, action}` 并接收更新后的个人视图。`table:tactical` 仅携带 `{module, tableId}`。版本冲突返回 `409 TACTICAL_VERSION`，重新读取后再决定是否操作。结束的桌只读。
 
-**场景频道**（契约 1.24.0，`tables.scene-chat-v1`）。主持在沙盘设置中打开 `sceneChat` 后，每个场景有独立频道。`GET /tables/{id}/channels` 列出调用者现在能用的频道。`POST /tables/{id}/messages`、`POST /dice/rolls` 和 `POST /sheets/{id}/actions/{actionId}` 可带 `scene`，省略即全桌；`GET /tables/{id}/messages` 与 `GET /tables/{id}/rolls` 可用 `channel=table` 或 `scene={id}` 筛选。玩家只读到现在所在场景里、说出时自己在场的内容，历史、游标、单条掷骰和推送规则相同。拒绝时返回 `409 SCENE_CHAT_OFF`、`403 SCENE_CHAT_FORBIDDEN` 或 `404 SCENE_NOT_FOUND`，内容不会改发全桌。
+**场景频道**（契约 1.24.0，`tables.scene-chat-v1`）。主持在沙盘设置中打开 `sceneChat` 后，每个场景有独立频道。`GET /tables/{id}/channels` 列出调用者现在能读的场景，`sceneChat` 为 true 时才能往里发。`POST /tables/{id}/messages`、`POST /dice/rolls` 和 `POST /sheets/{id}/actions/{actionId}` 可带 `scene`，省略即全桌；`GET /tables/{id}/messages` 与 `GET /tables/{id}/rolls` 可用 `channel=table` 或 `scene={id}` 筛选。玩家只读到现在所在场景里、说出时自己在场的内容，历史、游标、单条掷骰和推送规则相同。拒绝时返回 `409 SCENE_CHAT_OFF`、`403 SCENE_CHAT_FORBIDDEN` 或 `404 SCENE_NOT_FOUND`，内容不会改发全桌。
 
 **角色素材包**（契约 1.23.0，`tokens.character-packs-v1`）。目录自带 CC0-1.0 的 `agencyos-64px`，不能覆盖或下架（409 `CHARPACK_RESERVED`）。登录后可 `GET /character-packs` 读取清单与分享开关、`GET /character-packs/{id}` 下载 ZIP。平台 GM 可 `POST /admin/character-packs`（multipart `file`，201）、`DELETE /admin/character-packs/{id}` 和 `PUT /admin/character-packs/sharing`（`{sharing: boolean}`，默认关闭）。个人包与角色卡离线传输，旧客户端不受影响；仅成品走原有上传棋子接口。[制作规格](../../docs/artist/character-packs.zh-CN.md)
 
