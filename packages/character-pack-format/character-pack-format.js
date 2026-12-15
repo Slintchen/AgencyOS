@@ -63,9 +63,10 @@ export const nativeSlots = {
   wing: "Wing1",
   rearHair: "RearHair1",
 };
+const hairTypes = new Set(["FrontHair1", "FrontHair2", "RearHair1", "RearHair2"]);
 const tv =
-  /^TV\/(Female|Male|Kid)\/TV_(Body|RearHair[12]|FrontHair[12]|Clothing[12]|Beard[12]|Glasses|Ears|BeastEars|Acc[AB]|Cloak[12]|Wing[12]|Tail[12]|FacialMark)_p(\d{2,4})(_c)?\.png$/;
-const native = /^parts\/([\p{L}\p{N}_-]{1,32})\/([a-zA-Z]+)_p(\d{2,4})(_c)?\.png$/u;
+  /^TV\/(Female|Male|Kid)\/TV_(Body|RearHair[12]|FrontHair[12]|Clothing[12]|Beard[12]|Glasses|Ears|BeastEars|Acc[AB]|Cloak[12]|Wing[12]|Tail[12]|FacialMark)_p(\d{2,4})(_hat)?(_c)?\.png$/;
+const native = /^parts\/([\p{L}\p{N}_-]{1,32})\/([a-zA-Z]+)_p(\d{2,4})(_hat)?(_c)?\.png$/u;
 export function readLayers(manifest, paths) {
   const groups = new Set(),
     bodies = new Set(),
@@ -75,21 +76,29 @@ export function readLayers(manifest, paths) {
     const match = (mv ? tv : native).exec(path);
     if (!match || !+match[3] || (!mv && !Object.hasOwn(nativeSlots, match[2])))
       throw Error(`部件路径不符合 ${manifest.format} 规格：${path.slice(0, 100)}`);
-    const [, group, slot, num, mask] = match;
+    const [, group, slot, num, hat, mask] = match;
     const type = mv ? slot : nativeSlots[slot];
-    const file = `TV_${type}_p${Number(num)}${mask ?? ""}.png`;
+    if (hat && !hairTypes.has(type)) throw Error("只有发型图层支持 _hat 戴帽变体。");
+    const file = `TV_${type}_p${Number(num)}${hat ?? ""}${mask ?? ""}.png`;
     const key = `${group}/${file}`;
     if (keys.has(key)) throw Error("存在重复部件编号。");
     keys.add(key);
     groups.add(group);
-    if (!mask && type === "Body") bodies.add(group);
-    return { path, group, type, file, mask: !!mask };
+    if (!mask && !hat && type === "Body") bodies.add(group);
+    return { path, group, type, file, mask: !!mask, hat: !!hat };
   });
   if (!groups.size || groups.size !== bodies.size)
     throw Error("每种体型都需要一张素体图（body 或 TV_Body）。");
-  for (const layer of layers)
+  for (const layer of layers) {
     if (layer.mask && !keys.has(`${layer.group}/${layer.file.replace("_c.png", ".png")}`))
       throw Error("调色蒙版缺少对应部件。");
+    if (
+      layer.hat &&
+      !layer.mask &&
+      !keys.has(`${layer.group}/${layer.file.replace("_hat.png", ".png")}`)
+    )
+      throw Error("戴帽发型变体缺少对应基础发型。");
+  }
   return layers;
 }
 export function sheetSize(m) {

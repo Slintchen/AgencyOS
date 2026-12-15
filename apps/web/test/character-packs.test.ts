@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { unzipSync, strToU8, zipSync } from "fflate";
 import { bounds, embed, extract, indexedPng } from "../src/platform/character-packs/png.ts";
 import { unpack } from "../src/platform/character-packs/archive.ts";
+import { clipHairAboveHat, resolveHairFile } from "../src/platform/tactical-map/hat-hair.ts";
 const demo = readFileSync(
   new URL("../public/downloads/AgencyOS-64px-example.zip", import.meta.url),
 );
@@ -37,4 +38,92 @@ test("local archive requires root declaration, valid body and in-canvas offsets,
   assert.throws(() => unpack(zipSync(files)), /素体/);
   delete files["manifest.json"];
   assert.throws(() => unpack(zipSync(files)), /根目录/);
+});
+test("hat hair variants: unpack validates optional _hat/_hat_c hair layers and rejects invalid targets", () => {
+  const files = unzipSync(demo);
+  const hair = files["parts/标准/hair_p01.png"];
+  assert.ok(hair);
+  const withHat = {
+    ...files,
+    "parts/标准/hair_p01_hat.png": hair,
+    "parts/标准/hair_p01_hat_c.png": hair,
+  };
+  const unpacked = unpack(zipSync(withHat));
+  const hatLayer = unpacked.parts.find((p) => p.path === "parts/标准/hair_p01_hat.png");
+  const hatMask = unpacked.parts.find((p) => p.path === "parts/标准/hair_p01_hat_c.png");
+  assert.equal(hatLayer?.hat, true);
+  assert.equal(hatLayer?.mask, false);
+  assert.equal(hatMask?.hat, true);
+  assert.equal(hatMask?.mask, true);
+
+  assert.throws(
+    () => unpack(zipSync({ ...files, "parts/标准/hair_p99_hat.png": hair })),
+    /基础发型/,
+  );
+  assert.throws(
+    () => unpack(zipSync({ ...files, "parts/标准/top_p01_hat.png": hair })),
+    /只有发型/,
+  );
+  assert.throws(
+    () => unpack(zipSync({ ...files, "parts/标准/hair_p01_hat_c.png": hair })),
+    /调色蒙版/,
+  );
+});
+test("hat hair helpers: prefers explicit _hat variant, falls back to above-hat clipping for rows 0-4", () => {
+  const base = { name: "TV_FrontHair1_p1.png" };
+  const variant = { name: "TV_FrontHair1_p1_hat.png" };
+  const files = new Map([
+    [base.name, base],
+    [variant.name, variant],
+  ]);
+  assert.deepEqual(resolveHairFile(files, "FrontHair1", base, false), {
+    file: base,
+    usesHatVariant: false,
+  });
+  assert.deepEqual(resolveHairFile(files, "FrontHair1", base, true), {
+    file: variant,
+    usesHatVariant: true,
+  });
+  assert.deepEqual(resolveHairFile(new Map([[base.name, base]]), "FrontHair1", base, true), {
+    file: base,
+    usesHatVariant: false,
+  });
+
+  // 192x320 sheet: test upright row 0 col 1 and horizontal downed row 4 col 1
+  const width = 192;
+  const size = 64;
+  const hairData = new Uint8ClampedArray(width * 320 * 4);
+  const hatData = new Uint8ClampedArray(width * 320 * 4);
+  const put = (buf: Uint8ClampedArray, x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    buf[i] = 200;
+    buf[i + 1] = 150;
+    buf[i + 2] = 100;
+    buf[i + 3] = 255;
+  };
+  const alpha = (buf: Uint8ClampedArray, x: number, y: number) => buf[(y * width + x) * 4 + 3];
+
+  // Row 0 col 1 (x0=64, y0=0): hat covers x=20..40, y=14..24
+  for (let x = 20; x <= 40; x++) {
+    for (let y = 14; y <= 24; y++) put(hatData, 64 + x, y);
+  }
+  put(hairData, 64 + 30, 10); // spiky hair above hat crown -> MUST be clipped
+  put(hairData, 64 + 30, 26); // bangs below hat brim -> MUST stay
+  put(hairData, 64 + 45, 18); // ponytail outside hat width -> MUST stay
+
+  // Row 4 col 1 (x0=64, y0=256): downed hat covers y=20..40, x=10..20
+  for (let y = 20; y <= 40; y++) {
+    for (let x = 10; x <= 20; x++) put(hatData, 64 + x, 256 + y);
+  }
+  put(hairData, 64 + 8, 256 + 30); // hair sticking left of downed hat -> MUST be clipped
+  put(hairData, 64 + 24, 256 + 30); // bangs right of downed brim -> MUST stay
+  put(hairData, 64 + 14, 256 + 44); // ponytail below downed hat -> MUST stay
+
+  clipHairAboveHat(hairData, hatData, width, size, 5);
+  assert.equal(alpha(hairData, 64 + 30, 10), 0);
+  assert.equal(alpha(hairData, 64 + 30, 26), 255);
+  assert.equal(alpha(hairData, 64 + 45, 18), 255);
+  assert.equal(alpha(hairData, 64 + 8, 256 + 30), 0);
+  assert.equal(alpha(hairData, 64 + 24, 256 + 30), 255);
+  assert.equal(alpha(hairData, 64 + 14, 256 + 44), 255);
 });

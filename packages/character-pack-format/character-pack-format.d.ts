@@ -30,6 +30,7 @@ export declare function readLayers(
   type: string;
   file: string;
   mask: boolean;
+  hat: boolean;
 }[];
 export declare function sheetSize(m: Manifest): readonly [192, 320] | readonly [144, 192];
 export declare function checkPng(data: Uint8Array, w: number, h: number): void;
