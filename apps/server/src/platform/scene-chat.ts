@@ -21,13 +21,13 @@ import { controller, sceneKey, type Context, type Game, type Token } from "./tac
 
 export type SceneTag = { id: string; name: string };
 /** What a message or roll of a scene carries; nothing on one for the whole table. */
-export type SceneFields = {
+export type ChannelFields = {
   scene?: SceneTag;
   /** Players it was said to. Never returned. */
   audience?: string[];
 };
 /** How one person reads the scene messages of one table. */
-export type SceneReader = {
+export type ChannelReader = {
   id: string;
   secrets: boolean;
   ended: boolean;
@@ -42,10 +42,10 @@ export const channelQuery = {
 };
 export type ChannelQuery = { channel?: "table"; scene?: string };
 
-export const sceneFields = (m: SceneFields): SceneFields =>
+export const channelFields = (m: ChannelFields): ChannelFields =>
   m.scene ? { scene: m.scene, audience: m.audience ?? [] } : {};
 /** The rule above as a query. */
-export const sceneFilter = (reader: SceneReader): Record<string, unknown> =>
+export const readerFilter = (reader: ChannelReader): Record<string, unknown> =>
   reader.secrets
     ? {}
     : {
@@ -58,7 +58,7 @@ export const sceneFilter = (reader: SceneReader): Record<string, unknown> =>
         ],
       };
 /** The rule above for a message or roll in hand. */
-export const seesScene = (m: SceneFields, reader: SceneReader) =>
+export const seesChannel = (m: ChannelFields, reader: ChannelReader) =>
   !m.scene ||
   reader.secrets ||
   (!!m.audience?.includes(reader.id) && (reader.ended || reader.scenes.includes(m.scene.id)));
@@ -73,12 +73,12 @@ export const channelFilter = (query: ChannelQuery): Record<string, unknown> =>
  * The scene the current request speaks in. Rolls drafted and system messages posted for that
  * table while it runs are stamped with it, so a module's command answers where it was typed.
  */
-const speaking = new AsyncLocalStorage<{ tableId: string; fields: SceneFields }>();
-export const inScene = <T>(tableId: string, fields: SceneFields, task: () => Promise<T>) =>
+const speaking = new AsyncLocalStorage<{ tableId: string; fields: ChannelFields }>();
+export const inChannel = <T>(tableId: string, fields: ChannelFields, task: () => Promise<T>) =>
   speaking.run({ tableId, fields }, task);
-export function currentScene(tableId: string | null): SceneFields {
+export function currentChannel(tableId: string | null): ChannelFields {
   const at = speaking.getStore();
-  return at && at.tableId === tableId ? sceneFields(at.fields) : {};
+  return at && at.tableId === tableId ? channelFields(at.fields) : {};
 }
 
 /** What the tactical map keeps beside its compressed data, so chat never has to unpack it. */
@@ -143,7 +143,7 @@ export function createSceneChat(deps: {
     };
   }
   type Place = NonNullable<Awaited<ReturnType<typeof at>>>;
-  const fieldsIn = (place: Place, scene: SceneTag): SceneFields => ({
+  const fieldsIn = (place: Place, scene: SceneTag): ChannelFields => ({
     scene: { id: scene.id, name: scene.name },
     audience: place.players(scene.id),
   });
@@ -151,7 +151,7 @@ export function createSceneChat(deps: {
   async function reader(
     tableId: string,
     who: { id: string; secrets: boolean; ended: boolean },
-  ): Promise<SceneReader> {
+  ): Promise<ChannelReader> {
     if (who.secrets || who.ended) return { ...who, scenes: [] };
     return { ...who, scenes: (await at(tableId))?.of(who.id) ?? [] };
   }
@@ -160,7 +160,7 @@ export function createSceneChat(deps: {
     /** How someone reads this table's scene messages now. */
     reader,
     /** The same for one who does not know whether the table has ended. */
-    async readerAt(tableId: string, who: { id: string; secrets: boolean }): Promise<SceneReader> {
+    async readerAt(tableId: string, who: { id: string; secrets: boolean }): Promise<ChannelReader> {
       const ended = (await deps.tables.seats(tableId))?.table.status === "ended";
       return reader(tableId, { ...who, ended });
     },
@@ -169,7 +169,7 @@ export function createSceneChat(deps: {
      * they have a visible token now. Refused, never sent to the whole table instead. Nothing
      * when no scene is named.
      */
-    async tag(tableId: string, user: AuthUser, sceneId?: string): Promise<SceneFields> {
+    async tag(tableId: string, user: AuthUser, sceneId?: string): Promise<ChannelFields> {
       if (sceneId === undefined) return {};
       const place = await at(tableId);
       if (!place?.on)
@@ -182,20 +182,20 @@ export function createSceneChat(deps: {
       return fieldsIn(place, scene);
     },
     /** The same for something a module does in a scene chosen before, whoever acts now. */
-    async stamp(tableId: string, scene?: SceneTag): Promise<SceneFields> {
+    async stamp(tableId: string, scene?: SceneTag): Promise<ChannelFields> {
       if (!scene) return {};
       // With the map out of reach only the hosts read it; it never widens to the whole table.
       return { scene, audience: (await at(tableId))?.players(scene.id) ?? [] };
     },
     /** For a notice about one tactical card: the scene its token is in, if any. */
-    async ofCard(tableId: string, cardId: string): Promise<SceneFields> {
+    async ofCard(tableId: string, cardId: string): Promise<ChannelFields> {
       const place = await at(tableId);
       const token = place?.on && place.tokens.find((t) => t.id === cardId);
       const scene = token && place.scenes.find((s) => s.id === token.scene);
       return scene ? fieldsIn(place, scene) : {};
     },
     /** Who may read it at this moment, as audiences of the table's channel. */
-    async audiences(tableId: string, m: SceneFields): Promise<TableAudience[]> {
+    async audiences(tableId: string, m: ChannelFields): Promise<TableAudience[]> {
       if (!m.scene) return ["table"];
       const place = await at(tableId);
       const here = new Set(place?.players(m.scene.id));

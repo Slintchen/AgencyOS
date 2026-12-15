@@ -11,7 +11,7 @@ import {
   type TacticalCard,
   arr,
   bool,
-  currentScene,
+  currentChannel,
   date,
   defineModule,
   detectImage,
@@ -2140,7 +2140,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: opts.total,
           purpose: opts.purpose.slice(0, 500),
           visibility: opts.visibility,
-          ...currentScene(opts.tableId),
+          ...currentChannel(opts.tableId),
           createdAt: new Date(),
         };
         await dice.record([doc]);

@@ -10,12 +10,12 @@ import type { TableAudience } from "./realtime.js";
 import {
   channelFilter,
   channelQuery,
-  currentScene,
-  sceneFilter,
+  currentChannel,
+  readerFilter,
   sceneIdSchema,
-  seesScene,
+  seesChannel,
   type SceneChat,
-  type SceneFields,
+  type ChannelFields,
   type SceneTag,
 } from "./scene-chat.js";
 import { messageJournal, type AdmittedMessage } from "./message-journal.js";
@@ -51,7 +51,7 @@ export type TableMessageDoc = {
   attempt?: string;
   /** A replayable system message whose dispatch has not been marked complete. */
   _systemPushPending?: true;
-} & SceneFields;
+} & ChannelFields;
 
 /**
  * The id of a post with an operation id: the same for every copy of the post, so copies admit,
@@ -207,7 +207,7 @@ export async function createTableChat(
   const cursor = () => new ApiError(400, "TABLE_CURSOR", "翻页位置不是这张桌上你能看到的记录。");
   /** A roll the reader may see, as the roll log decides. */
   const sees = (roll: DiceRollDoc, reader: TableLogReader) =>
-    seesScene(roll, reader) &&
+    seesChannel(roll, reader) &&
     (roll.actorId === reader.id ||
       (roll.visibility === "table" && reader.viewer) ||
       (roll.visibility === "hosts" && reader.secrets));
@@ -217,7 +217,7 @@ export async function createTableChat(
     module: string,
     tableId: string,
     view: TableMessageView,
-    said: SceneFields,
+    said: ChannelFields,
   ) {
     const roll = view.roll;
     const send = (audience: TableAudience) =>
@@ -322,7 +322,7 @@ export async function createTableChat(
         const message = await messages.findOne({
           _id: page.before,
           tableId,
-          ...sceneFilter(reader),
+          ...readerFilter(reader),
         });
         const roll = message
           ? null
@@ -338,7 +338,7 @@ export async function createTableChat(
           .find({
             tableId,
             $and: [
-              sceneFilter(reader),
+              readerFilter(reader),
               channelFilter(page),
               ...(before
                 ? [
@@ -410,7 +410,7 @@ export async function createTableChat(
             : null;
       const id = body.operationId ? messageIdOf(tableId, user.id, body.operationId) : randomUUID();
       /** The operation was used to say something else, or somewhere else. */
-      const other = (m: { text: string } & SceneFields) =>
+      const other = (m: { text: string } & ChannelFields) =>
         m.text !== body.text || m.scene?.id !== body.scene;
       const conflict = () =>
         new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
@@ -504,7 +504,7 @@ export async function createTableChat(
           authorId: null,
           kind: "system",
           text: body.data,
-          ...currentScene(tableId),
+          ...currentChannel(tableId),
           createdAt: new Date(),
         },
         operation !== undefined,

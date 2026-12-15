@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import type { z } from "zod";
 import {
   ApiError,
-  sceneFields,
-  sceneFilter,
+  channelFields,
+  readerFilter,
   type ModuleDice,
   type ModuleStorage,
 } from "../sdk/index.js";
@@ -76,7 +76,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         : {
             ...(s.keeperId === req.user.id ? {} : { visibility: { $ne: "keeper" } }),
             $and: [
-              sceneFilter(
+              readerFilter(
                 await a.push.scenes.reader(s._id, {
                   id: req.user.id,
                   secrets: s.keeperId === req.user.id,
@@ -324,7 +324,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           kind: "system" as const,
           content: `${c.profile.name} 燃烧了 ${op.amount} 幸运，将「${m.roll.label}」从 ${m.roll.value} 调整为 ${op.roll.value}；此检定不获得成长标记。`,
           createdAt: op.at,
-          ...sceneFields(m),
+          ...channelFields(m),
           ...(privateChannel
             ? {
                 _delivery: "whisper",

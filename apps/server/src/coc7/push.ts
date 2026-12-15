@@ -5,7 +5,7 @@ import {
   type ModuleContext,
   type ModuleRealtime,
   type ModuleScenes,
-  type SceneFields,
+  type ChannelFields,
   type TableAudience,
 } from "../sdk/index.js";
 
@@ -68,7 +68,7 @@ export function createCoc7Push(
       void realtime.toTable(scenarioId, audience, "coc7:changed", { tableId: scenarioId, topic });
     },
     /** A chat message changed, told to those who may read it. */
-    chat(scenarioId: string, message: { visibility?: "keeper" | "table" } & SceneFields) {
+    chat(scenarioId: string, message: { visibility?: "keeper" | "table" } & ChannelFields) {
       if (message.visibility === "keeper") return this.changed(scenarioId, "chat", "secrets");
       if (!message.scene) return this.changed(scenarioId, "chat");
       void scenes

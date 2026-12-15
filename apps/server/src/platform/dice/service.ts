@@ -4,13 +4,13 @@ import type { Collection, Db } from "mongodb";
 import type { AuthUser } from "../accounts.js";
 import {
   channelFilter,
-  currentScene,
-  sceneFields,
-  sceneFilter,
-  seesScene,
+  currentChannel,
+  channelFields,
+  readerFilter,
+  seesChannel,
   type ChannelQuery,
-  type SceneFields,
-  type SceneReader,
+  type ChannelFields,
+  type ChannelReader,
 } from "../scene-chat.js";
 import { parseDiceExpression, rollParsed, type DiceTerm, type DieSource } from "./expression.js";
 
@@ -42,7 +42,7 @@ export type DiceRollDoc = {
   createdAt: Date;
   /** Initial adjustments persisted atomically with the roll document (never exposed raw). */
   initialAdjustments?: DiceAdjustmentDoc[];
-} & SceneFields;
+} & ChannelFields;
 export type DiceFaceChange = { term: number; index: number; from: number; to: number };
 export type DiceAdjustmentDoc = {
   _id: string;
@@ -69,7 +69,7 @@ export type RollRequest = {
   expression: string;
   purpose?: string;
   visibility: DiceVisibility;
-} & SceneFields;
+} & ChannelFields;
 export type AdjustRequest = {
   rollId: string;
   actorId: string;
@@ -244,7 +244,7 @@ export async function createDiceService(
      */
     recorded?: (rolls: readonly DiceRollDoc[]) => void;
     /** How someone reads the rolls made in the scenes of a table. */
-    scenes?: (tableId: string, who: { id: string; secrets: boolean }) => Promise<SceneReader>;
+    scenes?: (tableId: string, who: { id: string; secrets: boolean }) => Promise<ChannelReader>;
   },
 ) {
   const entries = db.collection<DiceEntryDoc>("diceRolls");
@@ -280,7 +280,7 @@ export async function createDiceService(
       total: outcome.total,
       purpose: (request.purpose ?? "").slice(0, 500),
       visibility: request.visibility,
-      ...(request.scene ? sceneFields(request) : currentScene(request.tableId)),
+      ...(request.scene ? channelFields(request) : currentChannel(request.tableId)),
       createdAt: new Date(),
     };
   }
@@ -468,7 +468,7 @@ export async function createDiceService(
     if (!(access.viewer ?? (access.member || access.host))) return false;
     if (!roll.scene || secrets) return true;
     const reader = await options.scenes?.(roll.tableId, { id: user.id, secrets });
-    return !!reader && seesScene(roll, reader);
+    return !!reader && seesChannel(roll, reader);
   }
   /**
    * `readable` as a query, for a reader whose access gives `viewer` and `secrets` (the tables of
@@ -631,7 +631,7 @@ export async function createDiceService(
           $and: [
             { $or: visibleTo(reader) },
             before(page.before),
-            sceneFilter(reader),
+            readerFilter(reader),
             channelFilter(page),
           ],
         })
@@ -647,4 +647,4 @@ export async function createDiceService(
 }
 
 /** Who reads a table's roll log, as the table's access has them. */
-export type TableLogReader = SceneReader & { viewer: boolean };
+export type TableLogReader = ChannelReader & { viewer: boolean };

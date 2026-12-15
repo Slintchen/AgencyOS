@@ -78,7 +78,7 @@ import {
 } from "./platform/table-tactical.js";
 import {
   createSceneChat,
-  inScene,
+  inChannel,
   registerSceneChatRoutes,
   type SceneChat,
 } from "./platform/scene-chat.js";
@@ -1125,7 +1125,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
                 ofCard: scenes.ofCard,
                 reader: scenes.reader,
                 audiences: scenes.audiences,
-                speakIn: inScene,
+                speakIn: inChannel,
               },
             },
           }

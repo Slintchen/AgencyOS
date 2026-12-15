@@ -206,7 +206,7 @@ tables: {
 - 实现 [AutoCombatAdapter](../apps/server/src/sdk/auto-combat.ts)：`running` 判断能否继续，`prepare` 复制并刷新状态，`decide` 返回本模块定义的行动或 `null`（等待玩家），`apply` 执行行动，`save` 校验版本并提交。单次最多 40 步，仍需继续时由 `save` 持久化 `pause`。权限、先后顺序、阵营、选敌、检定、资源、结算、结束条件和对外接口都归模块。平台不会自动创建战斗或修改角色。
 - 台词辅助支持 `opening`、`halfHp`、`down`、`heal`、`attack`。`line` 只返回文字；模块自行决定何时触发并发布，未触发的台词不应进入玩家视图。`GET /modules` 的 `npcLinePresets` 提供公开预设，`""` 表示静音。
 - `tacticalMap` 默认关闭。启用后，`tables.tactical` 声明回合、倒地规则、标注上限和音量。完整 SDK 模块还可通过 `tables.tacticalCards` 对接角色卡与 NPC。详见[战棋地图](tactical-map.zh-CN.md)。
-- `sceneChat`（SDK 0.3.3）让场景拥有独立聊天频道，由主持按桌开启。有沙盘和平台聊天的模块默认参与，声明 `false` 可退出。平台聊天、自由骰和卡面动作自动处理 `scene`。模块自己的路由若会掷骰或发系统消息，先用 `ctx.tactical.scenes.tag(tableId, user, scene)` 校验，再用 `ctx.tactical.scenes.speakIn(tableId, fields, task)` 执行，期间的掷骰和系统消息就进入该场景。自带聊天的模块须显式声明 `true`，并用 `tag`、`reader`、`audiences` 以及 SDK 导出的 `sceneFilter`、`seesScene`、`channelFilter` 处理写入、读取和推送；完整示例见 [CoC7 模块](../apps/server/src/coc7/api.ts)。
+- `sceneChat`（SDK 0.3.3）让场景拥有独立聊天频道，由主持按桌开启。有沙盘和平台聊天的模块默认参与，声明 `false` 可退出。平台聊天、自由骰和卡面动作自动处理 `scene`。模块自己的路由若会掷骰或发系统消息，先用 `ctx.tactical.scenes.tag(tableId, user, scene)` 校验，再用 `ctx.tactical.scenes.speakIn(tableId, fields, task)` 执行，期间的掷骰和系统消息就进入该场景。自带聊天的模块须显式声明 `true`，并用 `tag`、`reader`、`audiences` 以及 SDK 导出的 `readerFilter`、`seesChannel`、`channelFilter` 处理写入、读取和推送；完整示例见 [CoC7 模块](../apps/server/src/coc7/api.ts)。
 - `music` 仅允许省略或设为 `false`；CoC7 自带音乐不是平台音乐。未知字段、非布尔值或启用预留项会导致 `MODULE_INVALID`。客户端按 `GET /modules` 的 `state` 和 `tables.features` 判断，不要从 `generic` 推断。
 
 ---

@@ -18,7 +18,7 @@ import type { DiceModuleOptions, ModuleDice } from "../platform/dice/index.js";
 import type { GenericTable, GenericTableEntry } from "../platform/generic-tables.js";
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
-import type { SceneFields, SceneReader } from "../platform/scene-chat.js";
+import type { ChannelFields, ChannelReader } from "../platform/scene-chat.js";
 import type { TableModuleOptions, TableService } from "../platform/tables.js";
 import type { TacticalPolicy, TacticalSource } from "./tactical.js";
 export * from "./tactical.js";
@@ -106,21 +106,21 @@ export type { TableAccess, TableProjection, TableStatus } from "../platform/tabl
 export type { GenericTable, GenericTableEntry } from "../platform/generic-tables.js";
 /**
  * Scene channels (SDK 0.3.3), for a module with a chat of its own: what a message said in one
- * scene of the tactical map carries (`SceneFields`, stored with it) and the rule who reads it, as
- * a query (`sceneFilter`) and for one in hand (`seesScene`). See `ctx.tactical.scenes`.
+ * scene of the tactical map carries (`ChannelFields`, stored with it) and the rule who reads it, as
+ * a query (`readerFilter`) and for one in hand (`seesChannel`). See `ctx.tactical.scenes`.
  */
 export {
   channelFilter,
   channelQuery,
   /** The fields of the scene `speakIn` runs in, for a record a module builds itself. */
-  currentScene,
-  sceneFields,
-  sceneFilter,
+  currentChannel,
+  channelFields,
+  readerFilter,
   sceneIdSchema,
-  seesScene,
+  seesChannel,
   type ChannelQuery,
-  type SceneFields,
-  type SceneReader,
+  type ChannelFields,
+  type ChannelReader,
   type SceneTag,
 } from "../platform/scene-chat.js";
 /** Who receives an event a module pushes to one of its tables (`ctx.realtime.toTable`). */
@@ -243,7 +243,7 @@ export type ModuleChat = {
  * in a scene is read by the hosts and by the players whose token was there, while it stays there.
  * The platform's chat and dice keep to this by themselves; a route of the module that rolls or
  * posts only has to run its work inside `speakIn`. A module with its own chat stores the fields
- * with each message and filters every read of it with `reader` and `sceneFilter`/`seesScene`.
+ * with each message and filters every read of it with `reader` and `readerFilter`/`seesChannel`.
  */
 export type ModuleScenes = {
   /**
@@ -251,20 +251,20 @@ export type ModuleScenes = {
    * table). Throws 409 `SCENE_CHAT_OFF` when the table has no scene channels now, 403
    * `SCENE_CHAT_FORBIDDEN` when a player has no visible token there, 404 `SCENE_NOT_FOUND`.
    */
-  tag(tableId: string, user: AuthUser, scene?: string): Promise<SceneFields>;
+  tag(tableId: string, user: AuthUser, scene?: string): Promise<ChannelFields>;
   /** The same for what the module itself announces later in a scene chosen before. */
-  stamp(tableId: string, scene?: { id: string; name: string }): Promise<SceneFields>;
+  stamp(tableId: string, scene?: { id: string; name: string }): Promise<ChannelFields>;
   /** The same for a notice about one tactical card: the scene its token is in, if any. */
-  ofCard(tableId: string, cardId: string): Promise<SceneFields>;
+  ofCard(tableId: string, cardId: string): Promise<ChannelFields>;
   /** How someone reads the table's scene messages now. */
   reader(
     tableId: string,
     who: { id: string; secrets: boolean; ended: boolean },
-  ): Promise<SceneReader>;
+  ): Promise<ChannelReader>;
   /** Who may read it now, as audiences for `ctx.realtime.toTable` (send to each of them). */
-  audiences(tableId: string, message: SceneFields): Promise<TableAudience[]>;
+  audiences(tableId: string, message: ChannelFields): Promise<TableAudience[]>;
   /** Runs `task`; the rolls it drafts and `ctx.chat.system` at this table go to that scene. */
-  speakIn<T>(tableId: string, scene: SceneFields, task: () => Promise<T>): Promise<T>;
+  speakIn<T>(tableId: string, scene: ChannelFields, task: () => Promise<T>): Promise<T>;
 };
 
 /**

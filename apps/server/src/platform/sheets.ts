@@ -13,7 +13,7 @@ import type { AuthUser } from "./accounts.js";
 import { diceRollView } from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import type { GenericTable, GenericTables } from "./generic-tables.js";
-import { inScene, sceneIdSchema, type SceneChat } from "./scene-chat.js";
+import { inChannel, sceneIdSchema, type SceneChat } from "./scene-chat.js";
 
 // The generic routes of character sheets (SDK 0.3.0). The rules modules keep their sheets: each
 // module's sheet provider (by default the SDK's implementation, sdk/sheet-store.ts, over the
@@ -166,7 +166,7 @@ export function createSheetRouter(deps: {
       const { module, provider } = await locate(id);
       const run = () => provider.run(reader(user, module), id, actionId, body);
       const outcome = scene
-        ? await inScene(body.tableId, await deps.scenes.tag(body.tableId, user, scene), run)
+        ? await inChannel(body.tableId, await deps.scenes.tag(body.tableId, user, scene), run)
         : await run();
       return { rolls: outcome.rolls.map((r) => diceRollView(r)), messages: outcome.messages };
     },

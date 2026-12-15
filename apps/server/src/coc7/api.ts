@@ -13,14 +13,14 @@ import {
   isPlatformGm,
   pick,
   project,
-  sceneFields,
-  sceneFilter,
+  channelFields,
+  readerFilter,
   sceneIdSchema,
   shapeOf,
   verifyPassword,
   type DiceRollDoc,
   type ModuleDice,
-  type SceneFields,
+  type ChannelFields,
   type TableAccess,
   type TableProjection,
   type ModuleContext,
@@ -186,7 +186,7 @@ export type Message = {
   _diceRollIds?: string[];
   /** Those records until they are written to the dice service. Internal. */
   _pendingDice?: DiceRollDoc[];
-} & SceneFields;
+} & ChannelFields;
 
 const id = (req: FastifyRequest) => (req.params as { id: string }).id;
 function fail(code: string, message: string, status = 409): never {
@@ -374,7 +374,7 @@ export async function registerCoc7(
               {
                 roll: freeRollMessage(record),
                 _diceRollIds: [record._id],
-                ...sceneFields(record),
+                ...channelFields(record),
               },
             )
           : null;
@@ -641,7 +641,7 @@ export async function registerCoc7(
     scenarioId: s._id,
     ...(secrets ? {} : { visibility: { $ne: "keeper" as const } }),
     $and: [
-      sceneFilter(
+      readerFilter(
         await push.scenes.reader(s._id, {
           id: user.id,
           secrets,
