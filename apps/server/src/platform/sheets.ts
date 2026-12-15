@@ -13,7 +13,7 @@ import type { AuthUser } from "./accounts.js";
 import { diceRollView } from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import type { GenericTable, GenericTables } from "./generic-tables.js";
-import { inChannel, sceneIdSchema, type SceneChat } from "./scene-chat.js";
+import { channelBody, inChannel, type SceneChat } from "./scene-chat.js";
 
 // The generic routes of character sheets (SDK 0.3.0). The rules modules keep their sheets: each
 // module's sheet provider (by default the SDK's implementation, sdk/sheet-store.ts, over the
@@ -48,8 +48,8 @@ export const runActionSchema = z
     tableId: z.uuid(),
     item: z.uuid().optional(),
     params: values.optional(),
-    // Its rolls and messages go to the channel of this scene of the table's map.
-    scene: sceneIdSchema.optional(),
+    // Its rolls and messages go to the channel of a scene or faction of the table's map.
+    ...channelBody,
   })
   .strict();
 export const sheetQuerySchema = z
@@ -161,13 +161,12 @@ export function createSheetRouter(deps: {
       user: AuthUser,
       id: string,
       actionId: string,
-      { scene, ...body }: z.infer<typeof runActionSchema>,
+      { scene, faction, ...body }: z.infer<typeof runActionSchema>,
     ) {
       const { module, provider } = await locate(id);
       const run = () => provider.run(reader(user, module), id, actionId, body);
-      const outcome = scene
-        ? await inChannel(body.tableId, await deps.scenes.tag(body.tableId, user, scene), run)
-        : await run();
+      const said = await deps.scenes.tag(body.tableId, user, { scene, faction });
+      const outcome = await inChannel(body.tableId, said, run);
       return { rolls: outcome.rolls.map((r) => diceRollView(r)), messages: outcome.messages };
     },
     /**

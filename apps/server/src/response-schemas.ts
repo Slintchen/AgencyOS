@@ -125,11 +125,17 @@ const combatActor = obj(
   },
   ["key", "kind", "id", "ownerId", "name", "side", "dex", "hp", "hpMax", "initiative", "condition"],
 );
-// Views made before contract 1.24.0 (stored copies in clients) have no `scene`.
-const sceneOf = {
-  ...nullable(obj({ id: str, name: str }, ["id", "name"])),
-  description:
-    "The scene of the table's tactical map whose channel it was said in; null for the whole table. Capability tables.scene-chat-v1.",
+// Views made before contract 1.24.0 (stored copies in clients) have neither.
+const channelOf = {
+  scene: {
+    ...nullable(obj({ id: str, name: str }, ["id", "name"])),
+    description:
+      "The scene of the table's tactical map whose channel it was said in. Null with faction null: the whole table. Capability tables.scene-chat-v1.",
+  },
+  faction: {
+    ...nullable(str),
+    description: "The faction of the map's tokens it was said to, instead of a scene.",
+  },
 };
 const responseSchemas: Record<string, Schema> = {
   SceneChannels: obj(
@@ -156,8 +162,29 @@ const responseSchemas: Record<string, Schema> = {
         description:
           "Every scene for those who may read the table's secrets; for a player, the scenes they have a visible token in now. Also listed while sceneChat is false: what was said there before can still be read.",
       },
+      factionChat: {
+        ...bool,
+        description:
+          "Whether messages and rolls can be sent to the listed factions now: sceneChat is true and players are in at least two factions.",
+      },
+      factions: {
+        ...arr(
+          obj(
+            {
+              name: str,
+              players: {
+                ...nullable(arr(str)),
+                description: "Players in it now; null for readers without the table's secrets.",
+              },
+            },
+            ["name", "players"],
+          ),
+        ),
+        description:
+          "Every faction that has players for those who may read the table's secrets; for a player, their own. Empty while sceneChat is false.",
+      },
     },
-    ["sceneChat", "scenes"],
+    ["sceneChat", "scenes", "factionChat", "factions"],
   ),
   DiceTerm: diceTerm,
   DiceAdjustment: obj(
@@ -185,7 +212,7 @@ const responseSchemas: Record<string, Schema> = {
       total: int,
       purpose: str,
       visibility: en("table", "hosts", "private"),
-      scene: sceneOf,
+      ...channelOf,
       createdAt: date,
       adjustments: arr(ref("DiceAdjustment")),
     },
@@ -201,6 +228,7 @@ const responseSchemas: Record<string, Schema> = {
       "purpose",
       "visibility",
       "scene",
+      "faction",
       "createdAt",
       "adjustments",
     ],
@@ -980,7 +1008,7 @@ const responseSchemas: Record<string, Schema> = {
       createdAt: date,
       roll: { anyOf: [ref("PercentileRoll"), ref("DamageRoll"), ref("CustomDice")] },
       visibility: { type: "string", enum: ["keeper", "table"] },
-      scene: sceneOf,
+      ...channelOf,
       mimeType: str,
       imageUrl: str,
     },
@@ -1624,7 +1652,7 @@ const rulesModuleFields = {
         music: bool,
       }),
       description:
-        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap is opt-in. sceneChat: tables of this module can turn on scene channels in their map settings. Music is reserved (false).",
+        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap is opt-in. sceneChat: tables of this module can turn on scene chat (a channel for each scene, and for each faction when players are in several) in their map settings. Music is reserved (false).",
     },
     kind: { ...nullable(str), description: "What a generic table is called in this module." },
     chat: {
@@ -1762,7 +1790,7 @@ const platformTableSchemas: Record<string, Schema> = {
     authorName: nullable(str),
     text: { ...nullable(str), description: "Null for a roll." },
     roll: { ...nullable(ref("DiceRoll")), description: "The roll, for kind roll." },
-    scene: sceneOf,
+    ...channelOf,
     createdAt: date,
   }),
   TokenItem: obj(

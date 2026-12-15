@@ -11,6 +11,8 @@ import {
   type TacticalCard,
   arr,
   bool,
+  channelBody,
+  channelView,
   currentChannel,
   date,
   defineModule,
@@ -103,6 +105,7 @@ export type SyntheticRollResult = {
   purpose: string;
   visibility: "table" | "hosts" | "private";
   scene: { id: string; name: string } | null;
+  faction: string | null;
   createdAt: string;
   adjustments: [];
 };
@@ -2040,20 +2043,22 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         };
 
       /**
-       * `wrap` for a route of a table that rolls or posts: it runs in the scene channel the request
-       * names (`scene`, a scene of the table's map), so its rolls and messages go there; without
-       * one, to the whole table. What names a scene never falls back to the whole table.
+       * `wrap` for a route of a table that rolls or posts: it runs in the channel the request names
+       * (`scene` or `faction` of the table's map), so its rolls and messages go there; without one,
+       * to the whole table. What names a channel never falls back to the whole table.
        */
       const wrapInChannel = (fn: (req: any) => Promise<unknown>) =>
         wrap(async (req: any) => {
-          const { scene } = (req.body ?? {}) as { scene?: unknown };
-          if (scene === undefined || scene === null) return fn(req);
+          const { scene, faction } = (req.body ?? {}) as { scene?: unknown; faction?: unknown };
+          const to = {
+            scene: channelBody.scene.parse(scene ?? undefined),
+            faction: channelBody.faction.parse(faction ?? undefined),
+          };
+          if (to.scene === undefined && to.faction === undefined) return fn(req);
           const scenes = ctx.tactical?.scenes;
           if (!scenes) throw new ApiError(409, "SCENE_CHAT_OFF", "本桌当前没有开启场景频道。");
-          if (typeof scene !== "string")
-            throw new ApiError(404, "SCENE_NOT_FOUND", "没有找到这个场景。");
           const { tableId } = req.params as { tableId: string };
-          return scenes.speakIn(tableId, await scenes.tag(tableId, req.user, scene), () => fn(req));
+          return scenes.speakIn(tableId, await scenes.tag(tableId, req.user, to), () => fn(req));
         });
 
       async function rollAndRecord(request: {
@@ -2082,7 +2087,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: draft.total,
           purpose: draft.purpose,
           visibility: draft.visibility,
-          scene: draft.scene ?? null,
+          ...channelView(draft),
           createdAt: draft.createdAt.toISOString(),
           adjustments: [] as [],
         };
@@ -2155,7 +2160,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: doc.total,
           purpose: doc.purpose,
           visibility: doc.visibility,
-          scene: doc.scene ?? null,
+          ...channelView(doc),
           createdAt: doc.createdAt.toISOString(),
           adjustments: [],
         };

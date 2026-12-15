@@ -929,7 +929,7 @@ export async function registerCombat(
     checkMode(b.mode);
     const hash = fingerprint(b);
     const result = await lifecycle.start(r._id, b.operationId, hash, async () => {
-      const { scene } = await access.push.scenes.tag(r._id, req.user, b.scene);
+      const { scene } = await access.push.scenes.tag(r._id, req.user, b);
       const actors = await Promise.all(b.members.map((m, i) => actorFor(r, m, i)));
       if (
         new Set(actors.map((a) => a.key)).size !== actors.length ||

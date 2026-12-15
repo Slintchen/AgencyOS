@@ -109,7 +109,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         return same(prior);
       }
       await a.writable(req);
-      const said = await a.push.scenes.tag(s._id, req.user, b.scene);
+      const said = await a.push.scenes.tag(s._id, req.user, b);
       const rolls = a.dice.batch();
       const { result: roll, records } = custom(
         rolls,

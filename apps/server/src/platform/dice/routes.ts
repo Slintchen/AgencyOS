@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError } from "../errors.js";
-import { sceneIdSchema, type SceneChat } from "../scene-chat.js";
+import { channelBody, type SceneChat } from "../scene-chat.js";
 import { diceLimits, DiceExpressionError, parseDiceExpression } from "./expression.js";
 import { diceVisibilities, diceRollView, type DiceService } from "./service.js";
 
@@ -11,8 +11,8 @@ export const freeRollSchema = z
     tableId: z.uuid(),
     purpose: z.string().trim().max(500).default(""),
     visibility: z.enum(diceVisibilities),
-    // Rolls in the channel of this scene of the table's map, instead of for the whole table.
-    scene: sceneIdSchema.optional(),
+    // Rolls in the channel of a scene or faction of the table's map, instead of for the whole table.
+    ...channelBody,
   })
   .strict();
 
@@ -50,7 +50,7 @@ export function registerDiceRoutes(
         expression: body.expression,
         purpose: body.purpose,
         visibility: body.visibility,
-        ...(await scenes().tag(body.tableId, req.user, body.scene)),
+        ...(await scenes().tag(body.tableId, req.user, body)),
       },
       req,
     );

@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
 import {
   ApiError,
+  channelView,
   detectImage,
   dictionary,
   fields,
@@ -167,7 +168,7 @@ export async function registerNpcs(
       target: number | undefined,
       roll: any,
       records: DiceRollDoc[] = [];
-    const said = await push.scenes.tag(s._id, req.user, b.scene);
+    const said = await push.scenes.tag(s._id, req.user, b);
     const rolls = dice.batch(),
       context: CocRollContext = {
         ...said,
@@ -254,7 +255,7 @@ export async function registerNpcs(
       data: {
         id: message._id,
         ...pick(message, messageFields),
-        scene: message.scene ? { id: message.scene.id, name: message.scene.name } : null,
+        ...channelView(message),
         roll: project(message.roll, rollFields),
       },
     });

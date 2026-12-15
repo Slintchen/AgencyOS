@@ -8,11 +8,12 @@ import type { DiceRollDoc, DiceService, TableLogReader } from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import type { TableAudience } from "./realtime.js";
 import {
+  channelBody,
   channelFilter,
   channelQuery,
+  channelView,
   currentChannel,
   readerFilter,
-  sceneIdSchema,
   seesChannel,
   type SceneChat,
   type ChannelFields,
@@ -67,8 +68,8 @@ export const postMessageSchema = z
   .object({
     text: z.string().trim().min(1).max(2000),
     operationId: z.uuid().optional(),
-    // Said in the channel of this scene of the table's map, instead of to the whole table.
-    scene: sceneIdSchema.optional(),
+    // Said in the channel of a scene or faction of the table's map, instead of to the whole table.
+    ...channelBody,
   })
   .strict();
 export const tablePageSchema = z
@@ -90,8 +91,9 @@ export type TableMessageView = {
   authorName: string | null;
   text: string | null;
   roll: RollView | null;
-  /** The scene it was said in; null for the whole table. */
+  /** The scene or the faction it was said to; both null for the whole table. */
   scene: SceneTag | null;
+  faction: string | null;
   createdAt: Date;
 };
 
@@ -103,7 +105,7 @@ const messageView = (m: TableMessageDoc, names: Map<string, string>): TableMessa
   authorName: m.authorId ? (names.get(m.authorId) ?? "") : null,
   text: m.text,
   roll: null,
-  scene: m.scene ? { id: m.scene.id, name: m.scene.name } : null,
+  ...channelView(m),
   createdAt: m.createdAt,
 });
 const rollItem = (tableId: string, roll: RollView, names: Map<string, string>) => ({
@@ -115,6 +117,7 @@ const rollItem = (tableId: string, roll: RollView, names: Map<string, string>) =
   text: null,
   roll,
   scene: roll.scene,
+  faction: roll.faction,
   createdAt: roll.createdAt,
 });
 /** Newest first: by time, then id (the order both collections are read in). */
@@ -411,7 +414,7 @@ export async function createTableChat(
       const id = body.operationId ? messageIdOf(tableId, user.id, body.operationId) : randomUUID();
       /** The operation was used to say something else, or somewhere else. */
       const other = (m: { text: string } & ChannelFields) =>
-        m.text !== body.text || m.scene?.id !== body.scene;
+        m.text !== body.text || m.scene?.id !== body.scene || m.faction !== body.faction;
       const conflict = () =>
         new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
       // The message of this post's operation as the chat has it: published, or admitted and not
@@ -443,7 +446,7 @@ export async function createTableChat(
       }
       const refused = refusal(table.status, access);
       if (refused) throw refused;
-      const said = await deps.scenes.tag(tableId, user, body.scene);
+      const said = await deps.scenes.tag(tableId, user, body);
       const message: AdmittedMessage = {
         _id: id,
         tableId,

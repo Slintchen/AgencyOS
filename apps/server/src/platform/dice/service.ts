@@ -3,9 +3,11 @@ import type { FastifyRequest } from "fastify";
 import type { Collection, Db } from "mongodb";
 import type { AuthUser } from "../accounts.js";
 import {
-  channelFilter,
-  currentChannel,
   channelFields,
+  channelFilter,
+  channelView,
+  currentChannel,
+  hasChannel,
   readerFilter,
   seesChannel,
   type ChannelQuery,
@@ -199,7 +201,7 @@ export function diceRollView(roll: DiceRollDoc, adjustments: DiceAdjustmentDoc[]
     total: roll.total,
     purpose: roll.purpose,
     visibility: roll.visibility,
-    scene: roll.scene ? { id: roll.scene.id, name: roll.scene.name } : null,
+    ...channelView(roll),
     createdAt: roll.createdAt,
     adjustments: adjustments.map((a) => ({
       id: a._id,
@@ -280,7 +282,7 @@ export async function createDiceService(
       total: outcome.total,
       purpose: (request.purpose ?? "").slice(0, 500),
       visibility: request.visibility,
-      ...(request.scene ? channelFields(request) : currentChannel(request.tableId)),
+      ...(hasChannel(request) ? channelFields(request) : currentChannel(request.tableId)),
       createdAt: new Date(),
     };
   }
@@ -466,7 +468,7 @@ export async function createDiceService(
     const secrets = access.secrets ?? access.host;
     if (roll.visibility !== "table") return secrets;
     if (!(access.viewer ?? (access.member || access.host))) return false;
-    if (!roll.scene || secrets) return true;
+    if (!hasChannel(roll) || secrets) return true;
     const reader = await options.scenes?.(roll.tableId, { id: user.id, secrets });
     return !!reader && seesChannel(roll, reader);
   }

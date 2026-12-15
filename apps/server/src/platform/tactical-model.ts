@@ -9,6 +9,7 @@ export const sceneKey = z
   .max(96)
   .regex(/^[a-zA-Z0-9_:-]+$/);
 const key = sceneKey;
+export const factionName = z.string().trim().min(1).max(24);
 const num = z.number().finite();
 const coord = num.int().min(0).max(255);
 const pos = z.object({ x: coord, y: coord });
@@ -126,7 +127,7 @@ export const actions = z.discriminatedUnion("op", [
     op: z.literal("manage"),
     ...ident,
     controller: key.nullable().optional(),
-    faction: z.string().trim().min(1).max(24).optional(),
+    faction: factionName.optional(),
     hidden: z.boolean().optional(),
     locked: z.boolean().optional(),
     override: z.boolean().nullable().optional(),

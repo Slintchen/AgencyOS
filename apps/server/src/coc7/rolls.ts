@@ -14,7 +14,7 @@ import { randomLuck, randomSet, rollPercentile, statKeys } from "./rules.js";
 
 /**
  * Where a roll is recorded: the scenario (or null outside one), who rolled, who may read it, and
- * the scene it was made in, if that is not the whole table.
+ * the channel it was made in, if that is not the whole table.
  */
 export type CocRollContext = {
   tableId: string | null;

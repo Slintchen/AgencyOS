@@ -480,6 +480,7 @@ test(
         text: "你好",
         roll: null,
         scene: null,
+        faction: null,
         createdAt: undefined,
       },
     );

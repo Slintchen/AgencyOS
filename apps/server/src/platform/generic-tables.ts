@@ -22,7 +22,7 @@ import {
   type ModuleDice,
 } from "./dice/index.js";
 import { ApiError } from "./errors.js";
-import { currentChannel } from "./scene-chat.js";
+import { channelView, currentChannel } from "./scene-chat.js";
 import type { GrantService } from "./grants.js";
 import type { TableAccess, TableProjection, TableService, TransferResult } from "./tables.js";
 
@@ -1347,7 +1347,7 @@ export async function createGenericTables(
         authorName: null,
         text: message.text,
         roll: null,
-        scene: message.scene ?? null,
+        ...channelView(message),
         createdAt: message.createdAt,
       };
     },

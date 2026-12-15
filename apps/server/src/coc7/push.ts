@@ -1,5 +1,6 @@
 import {
   en,
+  hasChannel,
   obj,
   uuid,
   type ModuleContext,
@@ -47,7 +48,7 @@ const noScenes: ModuleScenes = {
   tag: async () => ({}),
   stamp: async () => ({}),
   ofCard: async () => ({}),
-  reader: async (_, who) => ({ ...who, scenes: [] }),
+  reader: async (_, who) => ({ ...who, scenes: [], factions: [] }),
   audiences: async () => ["table"],
   speakIn: (_, __, task) => task(),
 };
@@ -58,7 +59,7 @@ export function createCoc7Push(
 ) {
   const scenes = tactical?.scenes ?? noScenes;
   return {
-    /** The scene channels of the scenario's map (ctx.tactical.scenes). */
+    /** The channels of the scenario's map (ctx.tactical.scenes). */
     scenes,
     /** `topic` changed at the scenario; `audience` is who may know. */
     changed(scenarioId: string, topic: Coc7Topic, audience: TableAudience = "table") {
@@ -70,10 +71,10 @@ export function createCoc7Push(
     /** A chat message changed, told to those who may read it. */
     chat(scenarioId: string, message: { visibility?: "keeper" | "table" } & ChannelFields) {
       if (message.visibility === "keeper") return this.changed(scenarioId, "chat", "secrets");
-      if (!message.scene) return this.changed(scenarioId, "chat");
+      if (!hasChannel(message)) return this.changed(scenarioId, "chat");
       void scenes
         .audiences(scenarioId, message)
-        // Those in the scene catch up on their next poll; nobody else is told instead.
+        // Those in the channel catch up on their next poll; nobody else is told instead.
         .catch((): TableAudience[] => ["secrets"])
         .then((list) => list.forEach((audience) => this.changed(scenarioId, "chat", audience)));
     },

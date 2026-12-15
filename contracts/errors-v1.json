@@ -107,6 +107,11 @@
       "message": "人数上限不能小于已领取人数。"
     },
     {
+      "code": "CHANNEL_AMBIGUOUS",
+      "status": 400,
+      "message": "scene 和 faction 只能指定一个。"
+    },
+    {
       "code": "CHAOS_LOCKED",
       "status": 409,
       "message": "外勤已结束，或有改骰正在处理。请刷新后重试。"
@@ -740,6 +745,16 @@
       "code": "DUPLICATE",
       "status": null,
       "message": "See error.message and validation details; do not infer success from an unknown code."
+    },
+    {
+      "code": "FACTION_CHAT_FORBIDDEN",
+      "status": 403,
+      "message": "你的棋子不属于这个阵营，消息没有发出。"
+    },
+    {
+      "code": "FACTION_CHAT_OFF",
+      "status": 409,
+      "message": "Server-supplied contextual message."
     },
     {
       "code": "GM_FIELDS",

@@ -8,7 +8,8 @@ import diceChat from "../../../examples/modules/dice-chat/index.js";
 
 // Scene channels: whatever way a player reads the table (history, cursors, the roll log, a roll
 // by id, images, exports, updates, push), they get nothing of a scene they are not in. Hosts read
-// every scene. Checked for the platform's chat (the Generic Troupe) and for CoC7's own.
+// every scene. The same holds for the factions of the map, which have channels only while players
+// are in at least two. Checked for the platform's chat (the Generic Troupe) and for CoC7's own.
 const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
 const password = "scene-chat-test-password";
 type Who = { token: string; user: { id: string; displayName: string } };
@@ -99,6 +100,12 @@ async function serve(t: test.TestContext) {
   return { app, db, req, data, refused, account, listen, act, settings, map };
 }
 const soon = () => new Promise((resolve) => setTimeout(resolve, 250));
+/** What GET /tables/{id}/channels adds while every player is in the one default faction. */
+const together = (players: string[] | null) => ({
+  factionChat: false,
+  factions: [{ name: "队伍", players }],
+});
+const noFactions = { factionChat: false, factions: [] };
 
 test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰、推送里都只给当前场景的人", async (t) => {
   const { db, req, data, refused, account, listen, act, settings, map } = await serve(t);
@@ -130,7 +137,7 @@ test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰�
   const channels = async (who: Who) => data(await req("GET", `/tables/${id}/channels`, who));
 
   // Off by default; a table without a map has none.
-  assert.deepEqual(await channels(host), { sceneChat: false, scenes: [] });
+  assert.deepEqual(await channels(host), { sceneChat: false, scenes: [], ...noFactions });
   await settings(id, host, { enabled: true });
   await act(id, host, { op: "publish", scenes: [map("hall"), map("cellar")] });
   const view = data(await req("GET", `/tables/${id}/tactical`, host));
@@ -151,6 +158,7 @@ test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰�
   assert.deepEqual(await channels(ada), {
     sceneChat: true,
     scenes: [{ id: "hall", name: "大厅", players: null }],
+    ...together(null),
   });
   assert.deepEqual(await channels(host), {
     sceneChat: true,
@@ -158,6 +166,7 @@ test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰�
       { id: "hall", name: "大厅", players: [ada.user.id, ben.user.id] },
       { id: "cellar", name: "地窖", players: [] },
     ],
+    ...together([ada.user.id, ben.user.id]),
   });
   refused(
     await req("GET", `/tables/${id}/channels`, await account("外人")),
@@ -329,6 +338,7 @@ test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰�
   assert.deepEqual(await channels(ada), {
     sceneChat: false,
     scenes: [{ id: "hall", name: "大厅", players: null }],
+    ...noFactions,
   });
   assert((await texts(ada)).includes("大厅一"));
   assert(!(await texts(ada)).includes("地窖一"));
@@ -354,6 +364,217 @@ test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰�
     "重复",
   ]);
   refused(await say(host, "结束后", "hall"), 409, "TABLE_ENDED");
+});
+
+test("通用团：阵营频道只在玩家分属至少两个阵营时开放，跨场景送达，且只给本阵营的人", async (t) => {
+  const { req, data, refused, account, listen, act, settings, map } = await serve(t);
+  const host = await account("主持"),
+    ada = await account("艾达"),
+    ben = await account("本"),
+    cyn = await account("辛");
+  const { id } = data(
+    await req("POST", "/tables", host, { module: "dice-chat", title: "两边" }),
+    201,
+  );
+  for (const p of [ada, ben, cyn]) data(await req("POST", `/tables/${id}/join`, p, {}));
+  const say = (who: Who, text: string, to: object = {}, operationId?: string) =>
+    req("POST", `/tables/${id}/messages`, who, {
+      text,
+      ...to,
+      ...(operationId ? { operationId } : {}),
+    });
+  const read = async (who: Who, query = "") =>
+    data(await req("GET", `/tables/${id}/messages?limit=100${query}`, who)).items as any[];
+  const texts = async (who: Who, query = "") =>
+    (await read(who, query)).filter((m) => m.kind === "text").map((m) => m.text);
+  const log = async (who: Who) =>
+    (data(await req("GET", `/tables/${id}/rolls?limit=100`, who)).items as any[]).map((r) => r.id);
+  const channels = async (who: Who) => data(await req("GET", `/tables/${id}/channels`, who));
+  const factions = async (who: Who) => {
+    const { factionChat, factions } = await channels(who);
+    return { factionChat, factions };
+  };
+  const team = { faction: "队伍" },
+    red = { faction: "红队" };
+
+  // Ada and Ben are in different scenes; an NPC stands between them.
+  await settings(id, host, { enabled: true, sceneChat: true });
+  await act(id, host, {
+    op: "publish",
+    scenes: [
+      { ...map("hall"), pawns: [{ x: 3, y: 3, name: "看门人", portrait: 2, hidden: false }] },
+      map("cellar"),
+    ],
+  });
+  const view = data(await req("GET", `/tables/${id}/tactical`, host));
+  const tokenOf = (who: Who) => view.cards.find((c: any) => c.owner === who.user.id).id as string;
+  const npc = view.scenes[0].pawns.find((t: any) => t.name === "看门人").id as string;
+  const manage = (token: string, change: object) =>
+    act(id, host, { op: "manage", id: token, ...change });
+  for (const [who, scene, x] of [
+    [ada, "hall", 1],
+    [ben, "cellar", 1],
+    [cyn, "cellar", 2],
+  ] as const)
+    await act(id, host, { op: "deploy", id: tokenOf(who), scene, x, y: 1 });
+  data(await req("POST", `/tables/${id}/start`, host));
+  const everyone = [ada, ben, cyn].map((p) => p.user.id);
+
+  // One faction: no channel, for nobody. An NPC handed to a player does not make another.
+  await manage(npc, { controller: ada.user.id });
+  assert.deepEqual(await factions(host), together(everyone));
+  assert.deepEqual(await factions(ada), together(null));
+  for (const who of [ada, host]) refused(await say(who, "只有我们", team), 409, "FACTION_CHAT_OFF");
+  refused(await say(ada, "给看门人", { faction: "NPC" }), 403, "FACTION_CHAT_FORBIDDEN");
+  refused(await say(host, "给看门人", { faction: "NPC" }), 409, "FACTION_CHAT_OFF");
+
+  // Cyn changes sides.
+  await manage(tokenOf(cyn), red);
+  assert.deepEqual(await factions(host), {
+    factionChat: true,
+    factions: [
+      { name: "队伍", players: [ada.user.id, ben.user.id] },
+      { name: "红队", players: [cyn.user.id] },
+    ],
+  });
+  assert.deepEqual(await factions(ada), {
+    factionChat: true,
+    factions: [{ name: "队伍", players: null }],
+  });
+  assert.deepEqual(await factions(cyn), {
+    factionChat: true,
+    factions: [{ name: "红队", players: null }],
+  });
+  const live = {
+    host: await listen(host, id),
+    ada: await listen(ada, id),
+    ben: await listen(ben, id),
+    cyn: await listen(cyn, id),
+  };
+  const spoken = (who: keyof typeof live) =>
+    live[who].heard.filter((h) => h.event === "table:message").map((h) => h.payload.text);
+
+  // It reaches across the scenes, and only this side.
+  const plan = data(await say(ada, "从后门进", team), 201);
+  assert.equal(plan.faction, "队伍");
+  assert.equal(plan.scene, null);
+  assert(!JSON.stringify(plan).includes("audience"));
+  data(await say(cyn, "他们来了", red), 201);
+  data(await say(host, "你们看到烟", red), 201);
+  data(await say(ben, "地窖里", { scene: "cellar" }), 201);
+  data(await say(ben, "大家好"), 201);
+  refused(await say(cyn, "偷听", team), 403, "FACTION_CHAT_FORBIDDEN");
+  refused(await say(ada, "没有这队", { faction: "蓝队" }), 403, "FACTION_CHAT_FORBIDDEN");
+  refused(await say(host, "没有这队", { faction: "蓝队" }), 409, "FACTION_CHAT_OFF");
+  refused(await say(ada, "两处", { ...team, scene: "hall" }), 400, "CHANNEL_AMBIGUOUS");
+  refused(await say(ada, "空名", { faction: "  " }), 400, "VALIDATION_ERROR");
+  const expected = {
+    host: ["从后门进", "他们来了", "你们看到烟", "地窖里", "大家好"],
+    ada: ["从后门进", "大家好"],
+    ben: ["从后门进", "地窖里", "大家好"],
+    cyn: ["他们来了", "你们看到烟", "地窖里", "大家好"],
+  };
+  await soon();
+  for (const [name, who] of Object.entries({ host, ada, ben, cyn }) as [keyof typeof live, Who][]) {
+    assert.deepEqual(await texts(who), expected[name], name);
+    assert.deepEqual(spoken(name), expected[name], name + " by push");
+  }
+  const named = (name: string) => `&faction=${encodeURIComponent(name)}`;
+  assert.deepEqual(await texts(host, named("红队")), ["他们来了", "你们看到烟"]);
+  assert.deepEqual(await texts(host, "&channel=table"), ["大家好"]);
+  assert.deepEqual(await texts(cyn, "&channel=table"), ["大家好"]);
+  assert.deepEqual(await texts(cyn, named("队伍")), []);
+  refused(await req("GET", `/tables/${id}/messages?before=${plan.id}`, cyn), 400, "TABLE_CURSOR");
+
+  // Dice: free rolls, the module's commands, and its system lines.
+  const free = (who: Who, to: object) =>
+    req("POST", "/dice/rolls", who, { tableId: id, expression: "1d6", visibility: "table", ...to });
+  const roll = data(await free(ada, team), 201);
+  assert.deepEqual([roll.faction, roll.scene], ["队伍", null]);
+  refused(await free(cyn, team), 403, "FACTION_CHAT_FORBIDDEN");
+  refused(await free(ada, { ...team, scene: "hall" }), 400, "CHANNEL_AMBIGUOUS");
+  assert.equal((await req("GET", `/dice/rolls/${roll.id}`, ben)).statusCode, 200);
+  assert.equal((await req("GET", `/dice/rolls/${roll.id}`, host)).statusCode, 200);
+  assert.equal((await req("GET", `/dice/rolls/${roll.id}`, cyn)).statusCode, 404);
+  refused(await req("GET", `/tables/${id}/rolls?before=${roll.id}`, cyn), 400, "TABLE_CURSOR");
+  const command = (who: Who, text: string, to: object) =>
+    req("POST", `/dice-chat/tables/${id}/command`, who, { command: text, ...to });
+  for (const line of ["/r 2d6", "/ra 50 侦查", "/r 2d1"]) data(await command(cyn, line, red));
+  refused(await command(cyn, "/r 1d6", team), 403, "FACTION_CHAT_FORBIDDEN");
+  refused(await command(cyn, "/r 1d6", { ...red, scene: "cellar" }), 400, "CHANNEL_AMBIGUOUS");
+  refused(await command(cyn, "/r 1d6", { faction: 5 }), 400, "VALIDATION_ERROR");
+  assert.deepEqual(await log(ada), [roll.id]);
+  assert.deepEqual(await log(ben), [roll.id]);
+  assert((await log(cyn)).length >= 3 && !(await log(cyn)).includes(roll.id));
+  const lines = (await read(host, named("红队"))).filter((m) => m.kind === "system");
+  assert(lines.length >= 1, "the module's lines go where the command was typed");
+  assert(!(await read(ada)).some((m) => m.faction === "红队"));
+  await soon();
+  assert(!live.ada.heard.some((h) => h.payload?.faction === "红队"));
+  assert(!live.cyn.heard.some((h) => h.payload?.faction === "队伍"));
+
+  // A hidden token still has its side. One name is not another operation's.
+  await manage(tokenOf(ben), { hidden: true });
+  assert((await texts(ben)).includes("从后门进"));
+  const op = randomUUID();
+  const first = data(await say(ben, "我躲好了", team, op), 201);
+  assert.equal(data(await say(ben, "我躲好了", team, op)).id, first.id);
+  refused(await say(ben, "我躲好了", {}, op), 409, "TABLE_OPERATION_CONFLICT");
+  await manage(tokenOf(ben), { hidden: false });
+
+  // Ben goes over: the plans stay behind, and what the others said before is not his to read.
+  await manage(tokenOf(ben), red);
+  assert.deepEqual(await texts(ben), ["地窖里", "大家好"]);
+  refused(await say(ben, "再见", team), 403, "FACTION_CHAT_FORBIDDEN");
+  data(await say(cyn, "欢迎", red), 201);
+  assert.deepEqual(await texts(ben), ["地窖里", "大家好", "欢迎"]);
+  live.ben.socket.disconnect();
+  data(await say(cyn, "掉线时说的", red), 201);
+  const again = await listen(ben, id);
+  assert.deepEqual(await texts(ben), ["地窖里", "大家好", "欢迎", "掉线时说的"]);
+  assert.deepEqual(
+    again.heard.filter((h) => h.event === "table:message"),
+    [],
+  );
+
+  // All on one side again: the channel closes, and its members keep what they were told there.
+  await manage(tokenOf(ada), red);
+  assert.deepEqual(await factions(ada), {
+    factionChat: false,
+    factions: [{ name: "红队", players: null }],
+  });
+  refused(await say(ada, "都在这边了", red), 409, "FACTION_CHAT_OFF");
+  assert.deepEqual(await texts(cyn), [...expected.cyn, "欢迎", "掉线时说的"]);
+  assert.deepEqual(await texts(ada), ["大家好"]);
+
+  // A player without a character of their own has the side of the tokens handed to them.
+  await act(id, host, { op: "manage", id: tokenOf(ada), remove: true });
+  assert.deepEqual(await factions(ada), {
+    factionChat: true,
+    factions: [{ name: "NPC", players: null }],
+  });
+  data(await say(ada, "看门人在此", { faction: "NPC" }), 201);
+  await manage(npc, { controller: null });
+  assert.deepEqual(await factions(ada), noFactions);
+  assert.deepEqual(await texts(ada), ["大家好"]);
+
+  // Turned off, the names are the host's again; after the end everyone keeps what they heard.
+  await settings(id, host, { sceneChat: false });
+  assert.deepEqual(await factions(host), noFactions);
+  assert.deepEqual(await factions(cyn), noFactions);
+  refused(await say(cyn, "关了", red), 409, "SCENE_CHAT_OFF");
+  assert.deepEqual(await texts(cyn), [...expected.cyn, "欢迎", "掉线时说的"]);
+  data(await req("POST", `/tables/${id}/end`, host));
+  assert.deepEqual(await texts(ada), ["从后门进", "大家好", "我躲好了", "看门人在此"]);
+  assert.deepEqual(await texts(ben), [
+    "从后门进",
+    "地窖里",
+    "大家好",
+    "我躲好了",
+    "欢迎",
+    "掉线时说的",
+  ]);
+  assert.deepEqual(await texts(cyn), [...expected.cyn, "欢迎", "掉线时说的"]);
 });
 
 test("角色卡动作的掷骰和说明发到所选场景，重试中的写入也不会落到全桌", async (t) => {
@@ -467,6 +688,7 @@ test("CoC7：场景频道覆盖记录、图片、更新、撤回、燃运通知�
   assert.deepEqual(data(await req("GET", `/tables/${s.id}/channels`, ben)), {
     sceneChat: true,
     scenes: [{ id: "cellar", name: "地窖", players: null }],
+    ...together(null),
   });
   const live = { ada: await listen(ada, s.id), ben: await listen(ben, s.id) };
   const told = (who: keyof typeof live) =>

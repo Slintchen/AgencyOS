@@ -7,7 +7,7 @@ import {
   messageUpdatesSchema,
 } from "./play-schemas.js";
 import { z } from "zod";
-import { sceneIdSchema } from "../sdk/index.js";
+import { channelBody } from "../sdk/index.js";
 import { randomUUID } from "node:crypto";
 import { profileSchema, statsSchema, statKeys, text } from "./rules.js";
 import { npcInput } from "./npc.js";
@@ -139,9 +139,9 @@ export const cocRequestSchemas = {
     content: text(6000).min(1),
     presentation: z.enum(["bubble", "narration"]).optional(),
     npcId: z.uuid().optional(),
-    scene: sceneIdSchema.optional(),
+    ...channelBody,
   }),
-  "POST /coc7/scenarios/{id}/rolls": cardRollSchema.extend({ scene: sceneIdSchema.optional() }),
+  "POST /coc7/scenarios/{id}/rolls": cardRollSchema.extend(channelBody),
   "PATCH /coc7/characters/{id}/resources": z.object({
     ...bodyBase,
     hp: z.number().int().min(0),
@@ -178,7 +178,7 @@ export const cocRequestSchemas = {
     bonus: z.number().int().min(-2).max(2).default(0),
     purpose: text(500).min(1),
     audience: z.enum(["keeper", "table"]).default("keeper"),
-    scene: sceneIdSchema.optional(),
+    ...channelBody,
   }),
   "POST /coc7/scenarios/{id}/whispers/{peerId}/read": z.object({ messageId: z.uuid() }),
   "POST /coc7/scenarios/{id}/whispers/{peerId}/messages": z.object({
