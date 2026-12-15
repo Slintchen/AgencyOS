@@ -54,6 +54,7 @@ In the web app the map has the table's chat in its lower right corner, also with
 - Press Enter on the map to open the box, or use the button in the corner. Enter sends what you typed. With nothing typed, Enter closes the box. Esc and the × button close it too.
 - The box lists every channel you may read; when there are several, each line names its own. The tabs above the input choose where you speak: 全局 (the whole table), 地点 (the scene on the map) or 阵营 (a faction). A tab without a channel is not shown.
 - While the box is closed, a new message appears with those before it as plain text over the map and fades after ten seconds. Clicks go through it to the map.
+- Drag the box's left edge, its top edge or the corner between them to resize it, up to twice its usual width and three times its usual height, and never beyond the map. A double click on an edge gives back the usual size. The browser remembers the size, and the plain text over the map has it too.
 - 地点 follows the scene on the map, but not while you are writing: the message goes to the scene you began it for. An unsent message survives closing the box or the map.
 - Dice commands work as in the chat beside the map. You always speak as yourself; a keeper speaks as an NPC in the chat beside it.
 
