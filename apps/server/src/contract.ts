@@ -247,7 +247,7 @@ export function completeContract(
       "mission:updated": "Every connected socket; the view without GM notes, chaos or settlement.",
       "notification:created": "Only the recipient's own connections, joined automatically.",
       "table:message":
-        "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Texts, system messages and table rolls: the whole channel; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
+        "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Texts, public system messages and table rolls: the whole channel. Private system replies: only their recipient; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
       "tables:changed":
         "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
       "table:rulebooks":

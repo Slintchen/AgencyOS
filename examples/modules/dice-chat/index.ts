@@ -1420,10 +1420,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
     id: "dice-chat",
     name: "通用团",
     version: "0.6.0",
-    sdk: "0.3.2",
+    sdk: "0.3.3",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
-    capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY],
+    capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY, "dice-chat.dice-bridge-v1"],
     tables: {
       openHosting: true,
       peerHosting,
@@ -3108,6 +3108,14 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           if (!rawCmd.startsWith("/") && !rawCmd.startsWith("／")) {
             throw new ApiError(400, "INVALID_COMMAND", "指令必须以 / 开头。");
           }
+          if (await ctx.diceBridge?.active(tableId)) {
+            throw new ApiError(
+              409,
+              "DICE_BRIDGE_ACTIVE",
+              "本桌已启用独立骰娘，请从公开聊天发送指令。",
+            );
+          }
+
           const stripped = rawCmd.slice(1).trim();
           if (!stripped) {
             return { data: { reply: DICE_HELP_TEXT } };

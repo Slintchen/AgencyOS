@@ -47,3 +47,12 @@ plans/
 
 # Local HarmonyOS build cache (the platform itself has no HarmonyOS workspace).
 .hvigor/
+
+# Local dice connector configuration and standalone build products
+/release/dice-standalone-kit*.zip
+/examples/modules/dice-chat/runtime/build/
+**/connector-config.json
+**/connector-config.json.*
+**/runtime-config.json
+**/connection.json
+**/agencyos-requests/

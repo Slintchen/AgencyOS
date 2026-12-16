@@ -1,3 +1,4 @@
+import { bridgeContract } from "./platform/dice-bridge.js";
 import { adminRoutes } from "./platform/admin-contract.js";
 import { completeContract, contractFor, movedTo, operationOf } from "./contract.js";
 import { z } from "zod";
@@ -93,6 +94,7 @@ const mediaBody = {
 // states its success response; nothing is inferred from its path.
 const entries: RouteContract[] = [
   ...adminRoutes,
+  ...bridgeContract.routes!,
   {
     path: "/coc7/scenarios/{id}/whispers/{peerId}/dice",
     method: "post",
@@ -1553,7 +1555,7 @@ export const openapi = completeContract(
   {
     routes,
     requestSchemas,
-    schemas: responseSchemasFor(offlineModules(bundledModules)),
+    schemas: { ...responseSchemasFor(offlineModules(bundledModules)), ...bridgeContract.schemas },
     offlineModules: offlineModules(bundledModules),
     events,
   },

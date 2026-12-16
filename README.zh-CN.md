@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台包** `v1.0.1-rc.2` · **公开 API 契约** `1.23.0` · **规则模块 SDK** `0.3.2` · **主题清单格式** `1`
+**平台包** `v1.0.1-rc.2` · **公开 API 契约** `1.24.0` · **规则模块 SDK** `0.3.3` · **主题清单格式** `1`
 
 AgencyOS 是独立跑团平台，由 Web 应用与独立 API 组成，内置 **《三角机构》** 和 **CoC7「直面深渊」**，也可加载第三方规则模块。官方与第三方客户端共用公开 `/api/v1` 和事件协议。
 
@@ -103,6 +103,12 @@ npm run kb:validate
 ```
 
 测试需要 MongoDB，会使用并清理独立命名的测试数据库。平台 CI 检查规则快照、公开 API 和独立 PowerShell 客户端。原生客户端的构建及联调入口见[客户端指南](docs/desktop.zh-CN.md)。
+
+## 贡献者
+
+[Doby（@doby00221-hub）](https://github.com/doby00221-hub) 开发了首版 [Dice! 独立骰娘桥接](examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)，并重绘了 [AgencyOS-64px](apps/server/assets/character-packs/README.md) 的角色素体和分层部件。
+
+[查看全部贡献者](https://github.com/Slintchen/AgencyOS/graphs/contributors)
 
 ## 许可与署名
 

@@ -231,7 +231,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
       id: "dice-chat",
       name: "通用团",
       version: "0.6.0",
-      sdk: "0.3.2",
+      sdk: "0.3.3",
       bundled: false,
       state: "running",
       reason: null,
@@ -261,7 +261,11 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
       card: undefined,
     },
   );
-  assert.deepEqual(sample.capabilities, ["dice-chat", "dice-chat.custom-troupe-v1"]);
+  assert.deepEqual(sample.capabilities, [
+    "dice-chat",
+    "dice-chat.custom-troupe-v1",
+    "dice-chat.dice-bridge-v1",
+  ]);
   assert.equal(coc7.bundled, true);
   assert.deepEqual(coc7.tables, {
     generic: false,
@@ -301,6 +305,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     "tables.features-v1",
     "tables.auto-combat-v1",
     "tables.tactical-v1",
+    "tables.dice-bridge-v1",
     "tables.chat-v1",
     "dice-chat",
   ])
@@ -2190,4 +2195,60 @@ test("独立组件：自管桌复用聊天、规则书、线索板和 NPC 自律
   fails(await req("GET", path + "/rolls", gm.token), 404, "TABLE_CHAT_UNSUPPORTED");
   fails(await req("GET", path + "/rulebooks", gm.token), 404, "TABLE_RULEBOOKS_UNSUPPORTED");
   await assert.rejects(plain.chat.system(generic.id, "隐藏"), /does not use/);
+});
+
+test("dice bridge runs with an opted-in third-party module and no dice-chat installation", async (t) => {
+  let bridge: ModuleContext["diceBridge"];
+  const enabled = testModule("club", {
+    capabilities: ["club.dice-bridge-v1"],
+    tables: { openHosting: false, generic: {} },
+    async register(ctx: ModuleContext) {
+      bridge = ctx.diceBridge;
+      return {};
+    },
+  });
+  const disabled = testModule("quiet", { tables: { openHosting: false, generic: {} } });
+  const { app, req, data, account, fails } = await serve(t, {
+    modules: [],
+    installed: [enabled, disabled],
+  });
+  assert.ok(bridge);
+  const gm = await account("clubkeeper", "gm");
+  const make = async (module: string) =>
+    data(await req("POST", "/tables", gm.token, { module, title: module }), 201).id;
+  const tableId = await make("club");
+  const quiet = await make("quiet");
+  const bridgeId = randomUUID(),
+    bridgeToken = "b".repeat(43);
+  data(
+    await req("POST", "/dice-bridge/bots", gm.token, {
+      scope: "personal",
+      package: {
+        format: "agencyos.dice-connection/v1",
+        mode: "onebot",
+        bridgeId,
+        bridgeToken,
+        name: "Club",
+      },
+    }),
+    201,
+  );
+  fails(
+    await req("PUT", `/dice-bridge/tables/${quiet}/bot`, gm.token, { botId: bridgeId }),
+    404,
+    "TABLE_NOT_FOUND",
+  );
+  assert.equal(await bridge.active(tableId), false);
+  data(await req("PUT", `/dice-bridge/tables/${tableId}/bot`, gm.token, { botId: bridgeId }));
+  assert.equal(await bridge.active(tableId), true);
+  assert.equal(await bridge.active(quiet), false);
+  data(await req("POST", `/tables/${tableId}/messages`, gm.token, { text: "/rh d6" }), 201);
+  const inbox = data(
+    await app.inject({
+      url: `/api/v1/dice-bridge/bridges/${bridgeId}/inbox`,
+      headers: { "x-dice-bridge-token": bridgeToken },
+    }),
+  );
+  assert.equal(inbox.message.tableId, tableId);
+  assert.equal(inbox.message.text, "/rh d6");
 });

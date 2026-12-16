@@ -116,6 +116,7 @@ const nested: Record<string, string[]> = {
   "dice-chatTableTemplates": ["widgets.$[]"],
   "dice-chatCustomSheets": ["values", "values.hp", "values.bag.$[]"],
   characterPacks: ["info"],
+  diceBridgeJobs: ["message"],
   tableBoardObjects: ["data"],
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
@@ -723,6 +724,27 @@ test(
       username: "team",
       secret: TOKEN,
     });
+    const bridgeToken = "a".repeat(43);
+    const bot = data(
+      await req("POST", "/dice-bridge/bots", gm.token, {
+        scope: "global",
+        package: {
+          format: "agencyos.dice-connection/v1",
+          name: "Views",
+          bridgeId: randomUUID(),
+          bridgeToken,
+        },
+      }),
+      201,
+    );
+    data(await req("PUT", `/dice-bridge/tables/${generic.id}/bot`, gm.token, { botId: bot.id }));
+    data(await req("POST", gt + "/messages", a.token, { text: "/r d6 public bridge test" }), 201);
+    data(
+      await app.inject({
+        url: `/api/v1/dice-bridge/bridges/${bot.id}/inbox`,
+        headers: { "x-dice-bridge-token": bridgeToken },
+      }),
+    );
     // Every stored document, and the nested parts views project, gain a field no view lists.
     const collections = (await db.listCollections({}, { nameOnly: true }).toArray()).map(
       (c) => c.name,
@@ -749,7 +771,37 @@ test(
     const archive = data(await req("GET", "/ta/archives", gm.token)).items[0];
     const readers = [gm, a, b];
     const seen = new Set<string>();
+    const inbox = data(
+      await app.inject({
+        url: `/api/v1/dice-bridge/bridges/${bot.id}/inbox`,
+        headers: { "x-dice-bridge-token": bridgeToken },
+      }),
+    );
+    assert.ok(inbox.message && !JSON.stringify(inbox).includes(TOKEN));
+    const storedBot = await db.collection("diceBridgeBots").findOne({ _id: bot.id });
+    assert.ok(storedBot?.tokenHash);
+    for (const result of [
+      inbox,
+      data(await req("GET", "/dice-bridge/bots", gm.token)),
+      data(await req("GET", `/dice-bridge/tables/${generic.id}/bot`, a.token)),
+    ]) {
+      const content = JSON.stringify(result);
+      for (const forbidden of ["tokenHash", storedBot.tokenHash, bridgeToken, TOKEN])
+        assert.ok(!content.includes(forbidden));
+    }
+    const connector = await req("GET", "/dice-bridge/connector", gm.token);
+    assert.equal(connector.statusCode, 200);
+    assert.match(String(connector.headers["content-type"]), /^text\/javascript/);
+    assert.ok(
+      !connector.body.includes(storedBot.tokenHash) &&
+        !connector.body.includes(bridgeToken) &&
+        !connector.body.includes(TOKEN),
+    );
+    seen.add("/dice-bridge/connector");
+    seen.add("/dice-bridge/bridges/{bridgeId}/inbox");
     const visits: [string, string][] = [
+      ["/dice-bridge/bots", "/dice-bridge/bots"],
+      [`/dice-bridge/tables/${generic.id}/bot`, "/dice-bridge/tables/{tableId}/bot"],
       ["/protocol", "/protocol"],
       ["/modules", "/modules"],
       ["/tables", "/tables"],

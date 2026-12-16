@@ -56,6 +56,7 @@ import { SheetRenderer } from "./sheets/SheetRenderer";
 import { TableNpcSeats } from "./sheets/TableNpcSeats";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
+import { DiceBridgePanel } from "./troupe/DiceBridgePanel";
 import { isCustomTroupeModule } from "./troupe/types";
 import BoardDrawer from "./board/BoardDrawer";
 import { tacticalPresentation } from "./tactical-map/presentation";
@@ -140,6 +141,7 @@ export function TableRoom() {
   const settingsSeqRef = useRef(0);
   const settingsVersionRef = useRef(-1);
   const saveDieOpRef = useRef(0);
+  const [externalDiceTable, setExternalDiceTable] = useState<string | null>(null);
   const [cmdReply, setCmdReply] = useState<string>("");
   const [cmdHelpOpen, setCmdHelpOpen] = useState(false);
   const [sheetRefreshNonce, setSheetRefreshNonce] = useState(0);
@@ -473,6 +475,7 @@ export function TableRoom() {
     prevAccessRef.current = null;
     prevStatusRef.current = null;
     chatOpRef.current = null;
+    setExternalDiceTable(null);
     chatModule.current = undefined;
     setTab("chat");
     setLoading(true);
@@ -799,8 +802,21 @@ export function TableRoom() {
     const tEpoch = epochsRef.current.table;
     const hEpoch = epochsRef.current.history;
 
+    if (
+      !chatOpRef.current ||
+      chatOpRef.current.tableId !== targetId ||
+      chatOpRef.current.text !== text
+    ) {
+      chatOpRef.current = { tableId: targetId, text, id: createOperationId() };
+    }
+    const commandOperationId = chatOpRef.current.id;
+
     // Intercept Dice! slash commands (`/r`, `/ra`, `/rh`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`)
-    if (isCustomTroupe && (text.startsWith("/") || text.startsWith("／"))) {
+    if (
+      isCustomTroupe &&
+      externalDiceTable !== targetId &&
+      (text.startsWith("/") || text.startsWith("／"))
+    ) {
       const setSeq = /^[/／]\s*set\s+\S+/i.test(text) ? ++settingsSeqRef.current : undefined;
       setSendingChat(true);
       setActionError("");
@@ -824,7 +840,27 @@ export function TableRoom() {
         }
         await loadLatestMessages({ targetId, gen, tEpoch, hEpoch });
       } catch (err) {
-        if (isCurrentTable(gen, targetId, tEpoch)) {
+        if (
+          err instanceof ApiError &&
+          err.code === "DICE_BRIDGE_ACTIVE" &&
+          isCurrentTable(gen, targetId, tEpoch)
+        ) {
+          setExternalDiceTable(targetId);
+          try {
+            const posted = await postTableMessage(targetId, {
+              text,
+              operationId: commandOperationId,
+            });
+            if (!isCurrentTable(gen, targetId, tEpoch)) return;
+            chatOpRef.current = null;
+            setChatText("");
+            setCmdReply("");
+            if (isCurrentHistory(gen, targetId, tEpoch, hEpoch))
+              setMessages((prev) => mergeTableMessages(prev, [posted]));
+          } catch (cause) {
+            if (isCurrentTable(gen, targetId, tEpoch)) setActionError((cause as Error).message);
+          }
+        } else if (isCurrentTable(gen, targetId, tEpoch)) {
           setActionError((err as Error).message);
         }
       } finally {
@@ -841,6 +877,7 @@ export function TableRoom() {
       chatOpRef.current = { tableId: targetId, text, id: createOperationId() };
     }
     const opId = chatOpRef.current.id;
+    if (externalDiceTable === targetId) setCmdReply("");
     setSendingChat(true);
     setActionError("");
     try {
@@ -1267,6 +1304,17 @@ export function TableRoom() {
 
               {tab === "chat" && hasChat && (
                 <div className="p-chat-box">
+                  {module?.capabilities.includes(`${module.id}.dice-bridge-v1`) &&
+                    activeTable.access.viewer &&
+                    user && (
+                      <DiceBridgePanel
+                        onSelection={setExternalDiceTable}
+                        key={`${activeTable.id}:${user.id}`}
+                        table={activeTable}
+                        userId={user.id}
+                        gm={user.role === "gm"}
+                      />
+                    )}
                   <div className="p-chat-stream" ref={streamRef}>
                     {moreMessages && (
                       <button
@@ -1365,9 +1413,11 @@ export function TableRoom() {
                         onChange={(e) => setChatText(e.target.value)}
                         maxLength={2000}
                         placeholder={
-                          isCustomTroupe
-                            ? `输入消息，或使用 /r、/ra、/rh、/rb、/rp、/sc、/st、/set、/help（默认 D${defaultDie}）…`
-                            : "输入消息…"
+                          externalDiceTable === activeTable.id
+                            ? "外部骰娘已启用，/ 或 . 开头的指令全桌可见"
+                            : isCustomTroupe
+                              ? `输入消息，或使用 /r、/ra、/rh、/rb、/rp、/sc、/st、/set、/help（默认 D${defaultDie}）…`
+                              : "输入消息…"
                         }
                         disabled={sendingChat}
                       />

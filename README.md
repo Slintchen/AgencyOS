@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform package** `v1.0.1-rc.2` · **Public API contract** `1.23.0` · **Rules module SDK** `0.3.2` · **Theme manifest format** `1`
+**Platform package** `v1.0.1-rc.2` · **Public API contract** `1.24.0` · **Rules module SDK** `0.3.3` · **Theme manifest format** `1`
 
 AgencyOS is an independent tabletop role-playing platform with a Web app and a standalone API. It ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and can load third-party rules modules. Official and independent clients use the same public `/api/v1` and event protocol.
 
@@ -103,6 +103,12 @@ npm run kb:validate
 ```
 
 Tests require MongoDB and use disposable, separately named test databases. Platform CI checks rule snapshots, the public API and the independent PowerShell client. See the [native client guide](docs/desktop.md) for build and cross-repository verification.
+
+## Contributors
+
+[Doby (@doby00221-hub)](https://github.com/doby00221-hub) built the original [standalone Dice! bridge](examples/modules/dice-chat/DICE-BRIDGE-README.md) and redrew the base body and modular layers for [AgencyOS-64px](apps/server/assets/character-packs/README.md).
+
+[All contributors](https://github.com/Slintchen/AgencyOS/graphs/contributors)
 
 ## License and attribution
 

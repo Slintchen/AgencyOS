@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.24.0 — 2026-12-16 — 外部骰娘
+
+- 新增 `tables.dice-bridge-v1`，平台提供 `/dice-bridge` 下的连接器、个人与全局骰娘、桌内选用、收件箱和回执 API。通用团声明 `dice-chat.dice-bridge-v1`，外部暗骰指令公开，私聊结果仅发起人可读。旧客户端仍可使用公开聊天。详见[双模式接入说明](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。
+
 ## 1.23.0 — 2026-12-15 — 角色素材包
 
 - 新增 `tokens.character-packs-v1`。登录后可 `GET /character-packs` 读取清单与分享开关、`GET /character-packs/{id}` 下载 ZIP。平台 GM 可 `POST /admin/character-packs`（multipart `file`，201）、`DELETE /admin/character-packs/{id}` 和 `PUT /admin/character-packs/sharing`（`{sharing: boolean}`，默认关闭）。个人包与角色卡离线传输，旧客户端不受影响；仅成品走原有上传棋子接口。[制作规格](artist/character-packs.zh-CN.md)

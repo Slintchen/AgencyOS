@@ -399,6 +399,8 @@ export type ModuleContext = {
   tables: ModuleTables;
   /** The platform's table chat at the module's tables, where the manifest turns it on. */
   chat: ModuleChat;
+  /** Available to modules with platform chat and the <id>.dice-bridge-v1 capability. */
+  diceBridge?: { active(tableId: string): Promise<boolean> };
   /** Bounded driver and NPC lines; the module must supply its own rules. Only provided with tables.features.autoCombat. */
   autoCombat?: AutoCombat;
   /** Notify viewers after a module commits a change to its own tactical card source. */

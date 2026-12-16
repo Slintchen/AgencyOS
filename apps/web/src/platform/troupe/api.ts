@@ -1,4 +1,4 @@
-import { api, del, patch, post, put } from "../../api";
+import { api, del, download, patch, post, put } from "../../api";
 import type { DiceRoll, DiceVisibility } from "../types";
 import type {
   BackgroundMode,
@@ -107,6 +107,34 @@ export const getTableSettings = (tableId: string) =>
 
 export const saveTableSettings = (tableId: string, body: { defaultDie: number }) =>
   put<TableDiceSettings>(`/dice-chat/tables/${encodeURIComponent(tableId)}/settings`, body);
+
+export type DiceBot = {
+  mode: "standalone" | "onebot";
+  id: string;
+  name: string;
+  scope: "personal" | "global";
+  ownerId: string;
+  createdAt: string;
+  lastSeenAt: string | null;
+};
+export type DiceConnectionPackage = {
+  mode?: "standalone" | "onebot";
+  format: "agencyos.dice-connection/v1";
+  name: string;
+  bridgeId: string;
+  bridgeToken: string;
+};
+export const listDiceBots = () => api<DiceBot[]>("/dice-bridge/bots");
+export const importDiceBot = (connection: DiceConnectionPackage, scope: "personal" | "global") =>
+  post<DiceBot>("/dice-bridge/bots", { package: connection, scope });
+export const revokeDiceBot = (botId: string) =>
+  del<{ revoked: boolean }>(`/dice-bridge/bots/${encodeURIComponent(botId)}`);
+export const getTableDiceBot = (tableId: string) =>
+  api<{ bot: DiceBot | null }>(`/dice-bridge/tables/${encodeURIComponent(tableId)}/bot`);
+export const selectTableDiceBot = (tableId: string, botId: string | null) =>
+  put<{ bot: DiceBot | null }>(`/dice-bridge/tables/${encodeURIComponent(tableId)}/bot`, { botId });
+export const downloadDiceConnector = () =>
+  download("/dice-bridge/connector", "dice-bridge-connector.mjs");
 
 export const runTableCommand = (
   tableId: string,
