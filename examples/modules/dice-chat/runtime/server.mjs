@@ -98,9 +98,9 @@ function authenticate(request) {
   }
   const fields = {};
   const header = request.headers.authorization ?? "";
-  if (!header.startsWith("Digest ")) return false;
+  if (!/^Digest\s/i.test(header)) return false;
   for (const match of header.matchAll(/([a-z]+)=(?:"((?:\\.|[^"])*)"|([^,\s]+))/gi))
-    fields[match[1]] = match[2] ?? match[3];
+    fields[match[1].toLowerCase()] = match[2] ?? match[3];
   if (
     fields.username !== "admin" ||
     fields.realm !== "DiceWebUI" ||
@@ -217,6 +217,7 @@ const server = createServer(async (request, response) => {
   queued++;
   try {
     let raw = "";
+    request.setEncoding("utf8");
     for await (const chunk of request) {
       raw += chunk;
       if (Buffer.byteLength(raw) > 16384) throw new Error("Request exceeds 16 KB");
@@ -226,8 +227,25 @@ const server = createServer(async (request, response) => {
     tail = result;
     response.end(JSON.stringify(await result));
   } catch (error) {
+    // Retry only transient I/O failures. The request journal still forbids
+    // re-executing a command whose execution has already begun.
+    const transient = [
+      "EBUSY",
+      "EAGAIN",
+      "EMFILE",
+      "ENFILE",
+      "ETIMEDOUT",
+      "ECONNRESET",
+      "EINTR",
+    ].includes(error.code);
+    if (transient) response.writeHead(503, { "Retry-After": "3" });
     response.end(
-      JSON.stringify({ code: -1, protocol: "agencyos.dice/v1", error: error.message, outputs: [] }),
+      JSON.stringify({
+        code: transient ? -2 : -1,
+        protocol: "agencyos.dice/v1",
+        error: transient ? "Temporary I/O error" : error.message,
+        outputs: [],
+      }),
     );
   } finally {
     queued--;

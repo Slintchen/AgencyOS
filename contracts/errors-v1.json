@@ -707,6 +707,11 @@
       "message": "骰娘凭据或桌内权限无效。"
     },
     {
+      "code": "DICE_BRIDGE_LIMIT",
+      "status": 409,
+      "message": "每个账号最多启用 5 个个人骰娘，请先撤销旧连接。"
+    },
+    {
       "code": "DICE_BRIDGE_RESULT_CONFLICT",
       "status": 409,
       "message": "该请求已保存不同的骰娘结果。"

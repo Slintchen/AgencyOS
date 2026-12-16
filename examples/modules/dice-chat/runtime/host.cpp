@@ -9,6 +9,8 @@
 #include <iostream>
 #include <mutex>
 #include <set>
+#include <stdexcept>
+#include <climits>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -39,12 +41,18 @@ UINT coreEncoding = CP_ACP;
 // connector interface always uses UTF-8.
 std::string convert(const std::string& text, UINT from, UINT to) {
     if (text.empty()) return {};
-    const auto length = MultiByteToWideChar(from, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    if (text.size() > INT_MAX) throw std::length_error("Text too long");
+    const int bytes = static_cast<int>(text.size());
+    const auto length = MultiByteToWideChar(from, MB_ERR_INVALID_CHARS, text.data(), bytes, nullptr, 0);
+    if (!length) throw std::runtime_error("Invalid input for Dice! code page");
     std::wstring wide(length, L'\0');
-    MultiByteToWideChar(from, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
+    if (MultiByteToWideChar(from, MB_ERR_INVALID_CHARS, text.data(), bytes, wide.data(), length) != length)
+        throw std::runtime_error("Dice! input decoding failed");
     const auto size = WideCharToMultiByte(to, 0, wide.data(), length, nullptr, 0, nullptr, nullptr);
+    if (!size) throw std::runtime_error("Cannot size converted Dice! text");
     std::string result(size, '\0');
-    WideCharToMultiByte(to, 0, wide.data(), length, result.data(), size, nullptr, nullptr);
+    if (WideCharToMultiByte(to, 0, wide.data(), length, result.data(), size, nullptr, nullptr) != size)
+        throw std::runtime_error("Dice! output encoding failed");
     return result;
 }
 
@@ -53,9 +61,15 @@ const std::string& getRoot() { return root; }
 const char* driverVersion() { return "AgencyOS standalone DiceDriver 1"; }
 const std::string& getNick(long long, long long uid) {
     static const std::string botName = "Dice!";
-    return uid == servant ? botName : nickname;
+    if (uid == servant) return botName;
+    // The core copies this ABI reference after the callback returns. Do not hand
+    // it the shared string whose lifetime extends beyond our lock.
+    thread_local std::string snapshot;
+    std::lock_guard<std::mutex> lock(stateMutex);
+    snapshot = nickname;
+    return snapshot;
 }
-const std::string& getGroupNick(long long, long long, long long) { return nickname; }
+const std::string& getGroupNick(long long, long long, long long uid) { return getNick(0, uid); }
 const std::string& getGroupName(long long, long long) {
     static const std::string tableName = "AgencyOS";
     return tableName;
@@ -69,6 +83,15 @@ const std::set<long long>& emptyIds() {
     return ids;
 }
 const std::set<long long>& getIds(long long) { return emptyIds(); }
+bool badEncoding = false;
+void appendOutput(const char* visibility, const std::string& text) {
+    try {
+        outputs.push_back({ {"visibility", visibility}, {"text", convert(text, coreEncoding, CP_UTF8)} });
+    } catch (const std::exception&) {
+        // Never throw through the external DLL's worker callback.
+        badEncoding = true;
+    }
+}
 void sendPrivate(long long, long long uid, const std::string& text) {
     std::lock_guard<std::mutex> lock(stateMutex);
     if (uid == servant) {
@@ -76,12 +99,26 @@ void sendPrivate(long long, long long uid, const std::string& text) {
         return;
     }
     if (activeUser && uid == activeUser && outputs.size() < 128)
-        outputs.push_back({ {"visibility", "private"}, {"text", convert(text, coreEncoding, CP_UTF8)} });
+        appendOutput("private", text);
 }
 void sendGroup(long long, long long gid, const std::string& text) {
     std::lock_guard<std::mutex> lock(stateMutex);
     if (activeTable && gid == activeTable && outputs.size() < 128)
-        outputs.push_back({ {"visibility", "table"}, {"text", convert(text, coreEncoding, CP_UTF8)} });
+        appendOutput("table", text);
+}
+// Send the marker verbatim to the reserved local identity. Dice! queues .send
+// payloads directly; this does not depend on a roll template retaining its reason.
+bool drain(EventPrivate whisper, const std::string& tag) {
+    unsigned long long before;
+    {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        before = fences;
+        fenceTag = tag;
+    }
+    const auto command = ".send me " + tag;
+    whisper(0, servant, command.c_str());
+    std::unique_lock<std::mutex> lock(stateMutex);
+    return sent.wait_for(lock, std::chrono::seconds(3), [&] { return fences > before; });
 }
 template<class Function> void add(const std::string& name, Function function) {
     apis[name] = reinterpret_cast<void*>(function);
@@ -124,6 +161,12 @@ int wmain(int argc, wchar_t** argv) {
         const auto disable = symbol<EventEnable>(core, "eventDisable");
         start(reinterpret_cast<void*>(getApis), servant);
         enable();
+        if (!drain(whisper, "AGENCYOS-READY")) {
+            std::cerr << "Dice! sender unavailable: check ListenSelfEcho, .send and local master settings." << std::endl;
+            disable();
+            FreeLibrary(core);
+            return 2;
+        }
         std::cout << "AGENCYOS " << json({ {"ready", true} }).dump() << std::endl;
         std::string line;
         while (std::getline(std::cin, line)) {
@@ -138,6 +181,7 @@ int wmain(int argc, wchar_t** argv) {
                 activeTable = gid;
                 nickname = convert(message.at("nick").get<std::string>(), CP_UTF8, coreEncoding);
                 outputs = json::array();
+                badEncoding = false;
             }
             const auto command = convert(message.at("fromMsg").get<std::string>(), CP_UTF8, coreEncoding);
             group(0, gid, uid, command.c_str());
@@ -148,30 +192,28 @@ int wmain(int argc, wchar_t** argv) {
             // appends a fence. Repeat until a complete fence interval has no reply,
             // including form-feed fragments requeued by the core's SendMsg loop.
             size_t previousSize = static_cast<size_t>(-1);
+            bool drained = false;
             for (unsigned probes = 0; probes < 130; ++probes) {
-                unsigned long long before;
-                {
-                    std::lock_guard<std::mutex> lock(stateMutex);
-                    before = fences;
-                    fenceTag = "AGENCYOS-FENCE-" + request.at("requestId").get<std::string>() + "-" + std::to_string(probes);
-                }
-                const auto fenceCommand = ".r 1d1 " + fenceTag;
-                whisper(0, servant, fenceCommand.c_str());
-                std::unique_lock<std::mutex> lock(stateMutex);
-                if (!sent.wait_for(lock, std::chrono::seconds(15), [&] { return fences > before; }))
-                    throw std::runtime_error("Dice! sender fence timed out");
-                if (outputs.size() == previousSize) break;
+                if (!drain(whisper, "AGENCYOS-FENCE-" + request.at("requestId").get<std::string>() + "-" + std::to_string(probes))) break;
+                std::lock_guard<std::mutex> lock(stateMutex);
+                if (outputs.size() == previousSize) { drained = true; break; }
                 previousSize = outputs.size();
-                if (probes == 129) throw std::runtime_error("Dice! output limit reached");
             }
             json result;
             {
                 std::lock_guard<std::mutex> lock(stateMutex);
-                result = { {"code", 0}, {"protocol", "agencyos.dice/v1"},
+                if (!drained || badEncoding) outputs = json::array();
+                result = { {"code", drained && !badEncoding ? 0 : -1}, {"protocol", "agencyos.dice/v1"},
                     {"requestId", request.at("requestId")}, {"outputs", outputs} };
                 activeUser = activeTable = 0;
             }
             std::cout << "AGENCYOS " << result.dump() << std::endl;
+            // Do not let late replies cross into a new request if the queue
+            // cannot be drained. Shut down cleanly instead of forcing exit.
+            if (!drained) {
+                std::cerr << "Dice! queue lost synchronization. Check local .send settings." << std::endl;
+                break;
+            }
         }
         disable();
         // The core owns its worker lifetimes until eventDisable completes.

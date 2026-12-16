@@ -1420,7 +1420,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
     id: "dice-chat",
     name: "通用团",
     version: "0.6.0",
-    sdk: "0.3.2",
+    sdk: "0.3.3",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY, "dice-chat.dice-bridge-v1"],

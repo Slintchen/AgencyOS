@@ -49,6 +49,7 @@ type Bot = {
   ownerId: string;
   scope: "personal" | "global";
   tokenHash: string;
+  personalSlot?: number;
   createdAt: Date;
   lastSeenAt?: Date;
   revokedAt?: Date;
@@ -62,6 +63,7 @@ type Binding = {
   createdAt: Date;
 
   pending?: string;
+  pendingMessageId?: string;
   polledAt: Date;
 };
 type Job = {
@@ -174,7 +176,7 @@ export const bridgeContract: ModuleContract = {
       method: "get",
       public: true,
       parameters: [bridgeHeader],
-      summary: "Poll public messages of explicitly bound tables",
+      summary: "Poll public commands starting with /, ／ or . at explicitly bound tables",
       response: ref("DiceChatBotInbox"),
     },
     {
@@ -211,6 +213,10 @@ export async function registerDiceBridge(
   const jobs = storage.collection<Job>("diceBridgeJobs");
   await Promise.all([
     bots.createIndex({ ownerId: 1, scope: 1 }),
+    bots.createIndex(
+      { ownerId: 1, personalSlot: 1 },
+      { unique: true, partialFilterExpression: { personalSlot: { $exists: true } } },
+    ),
     bindings.createIndex({ botId: 1, polledAt: 1 }),
     jobs.createIndex({ botId: 1, tableId: 1 }),
   ]);
@@ -235,7 +241,7 @@ export async function registerDiceBridge(
     if (!seat || !enabled(seat.module))
       throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
     const access = seat.of(user);
-    if (!access.host && !access.member) throw denied();
+    if (!access.viewer) throw denied();
     return { seat, access };
   }
   async function usable(binding: Binding, bot: Bot) {
@@ -267,10 +273,22 @@ export async function registerDiceBridge(
       const owner = await accounts.get(bot.ownerId);
       if (!owner || !isPlatformGm(owner)) throw denied();
     }
-    await bots.updateOne({ _id: bot._id }, { $set: { lastSeenAt: new Date() } });
+    const cutoff = new Date(Date.now() - 30000);
+    if (!bot.lastSeenAt || bot.lastSeenAt < cutoff)
+      await bots.updateOne(
+        {
+          _id: bot._id,
+          $or: [{ lastSeenAt: { $exists: false } }, { lastSeenAt: { $lt: cutoff } }],
+        },
+        { $set: { lastSeenAt: new Date() } },
+      );
     return bot;
   }
-  const tableIdFrom = (params: unknown) => z.object({ tableId: z.uuid() }).parse(params).tableId;
+  const tableIdFrom = (params: unknown) => {
+    const parsed = z.object({ tableId: z.uuid() }).safeParse(params);
+    if (!parsed.success) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+    return parsed.data.tableId;
+  };
   const bridgeIdFrom = (params: unknown) => z.object({ bridgeId: id }).parse(params).bridgeId;
 
   app.get("/api/v1/dice-bridge/connector", async (_req, reply) => {
@@ -309,15 +327,31 @@ export async function registerDiceBridge(
         tokenHash: hash(body.package.bridgeToken),
         createdAt: new Date(),
       };
-      try {
-        await bots.insertOne(bot);
-      } catch (error) {
-        if ((error as { code?: number }).code !== 11000) throw error;
-        throw new ApiError(
-          409,
-          "DICE_BRIDGE_EXISTS",
-          "此连接包已导入，请在骰娘设备生成新包以轮换凭据。",
-        );
+      // A unique slot index enforces the quota even across simultaneous imports on multiple workers.
+      const personalLimit = 5;
+      for (let slot = 0; slot < personalLimit; slot++) {
+        if (bot.scope === "personal") bot.personalSlot = slot;
+        try {
+          await bots.insertOne(bot);
+          break;
+        } catch (error) {
+          if ((error as { code?: number }).code !== 11000) throw error;
+          if (
+            bot.scope !== "personal" ||
+            (await bots.findOne({ _id: bot._id }, { projection: { _id: 1 } }))
+          )
+            throw new ApiError(
+              409,
+              "DICE_BRIDGE_EXISTS",
+              "此连接包已导入，请在骰娘设备生成新包以轮换凭据。",
+            );
+          if (slot === personalLimit - 1)
+            throw new ApiError(
+              409,
+              "DICE_BRIDGE_LIMIT",
+              "每个账号最多启用 5 个个人骰娘，请先撤销旧连接。",
+            );
+        }
       }
       return reply
         .code(201)
@@ -329,7 +363,10 @@ export async function registerDiceBridge(
     const { botId } = z.object({ botId: id }).parse(req.params);
     const bot = await bots.findOne({ _id: botId });
     if (!bot || (bot.ownerId !== req.user.id && !isPlatformGm(req.user))) throw denied();
-    await bots.updateOne({ _id: botId }, { $set: { revokedAt: new Date() } });
+    await bots.updateOne(
+      { _id: botId },
+      { $set: { revokedAt: new Date() }, $unset: { personalSlot: "" } },
+    );
     return { data: { revoked: true } };
   });
   app.get("/api/v1/dice-bridge/tables/:tableId/bot", async (req) => {
@@ -373,7 +410,8 @@ export async function registerDiceBridge(
       return { data: { bot: bot ? botView(bot) : null } };
     });
   });
-  app.get("/api/v1/dice-bridge/bridges/:bridgeId/inbox", async (req, reply) => {
+  const bridgeLimits = { config: { rateLimit: { max: 180, timeWindow: "1 minute" } } };
+  app.get("/api/v1/dice-bridge/bridges/:bridgeId/inbox", bridgeLimits, async (req, reply) => {
     reply.header("Cache-Control", "private, no-store");
     const bot = await authenticate(bridgeIdFrom(req.params), req.headers["x-dice-bridge-token"]);
     const candidates = await bindings
@@ -384,23 +422,29 @@ export async function registerDiceBridge(
       const job = await serial(candidate._id, async () => {
         const binding = await bindings.findOne({ _id: candidate._id });
         if (!binding || !(await usable(binding, bot))) return null;
-        await bindings.updateOne({ _id: binding._id }, { $set: { polledAt: new Date() } });
         if (binding.pending) {
           const prior = await jobs.findOne({ _id: binding.pending });
-          if (prior?.completed) {
+          if (prior && !prior.completed) {
+            await bindings.updateOne(
+              { _id: binding._id, generation: binding.generation, pending: prior._id },
+              { $set: { polledAt: new Date() } },
+            );
+            return prior;
+          }
+          // Never execute an orphaned roll again. Acknowledge its source and free the slot.
+          const messageId = prior?.message.id ?? binding.pendingMessageId;
+          if (messageId)
             await chat.acknowledgePublicMessage(
               binding.module,
               binding._id,
-              prior.message.id,
+              messageId,
               binding.generation,
             );
-            await bindings.updateOne(
-              { _id: binding._id, generation: binding.generation, pending: prior._id },
-              { $unset: { pending: "" } },
-            );
-            return null;
-          }
-          return prior;
+          const cleared = await bindings.updateOne(
+            { _id: binding._id, generation: binding.generation, pending: binding.pending },
+            { $unset: { pending: "", pendingMessageId: "" } },
+          );
+          if (!cleared.matchedCount) return null;
         }
         const message = await chat.nextBridgePost(
           binding.module,
@@ -418,10 +462,11 @@ export async function registerDiceBridge(
           message,
         };
         await jobs.updateOne({ _id: requestId }, { $setOnInsert: job }, { upsert: true });
-        await bindings.updateOne(
-          { _id: binding._id, generation: binding.generation },
-          { $set: { pending: requestId } },
+        const claimed = await bindings.updateOne(
+          { _id: binding._id, generation: binding.generation, pending: { $exists: false } },
+          { $set: { pending: requestId, pendingMessageId: message.id, polledAt: new Date() } },
         );
+        if (!claimed.matchedCount) return null;
         return jobs.findOne({ _id: requestId });
       });
       if (job) {
@@ -435,14 +480,15 @@ export async function registerDiceBridge(
     }
     return { data: { message: null } };
   });
-  app.post("/api/v1/dice-bridge/bridges/:bridgeId/result", async (req, reply) => {
+  app.post("/api/v1/dice-bridge/bridges/:bridgeId/result", bridgeLimits, async (req, reply) => {
     reply.header("Cache-Control", "private, no-store");
     const bot = await authenticate(bridgeIdFrom(req.params), req.headers["x-dice-bridge-token"]);
     const body = resultBody.parse(req.body);
     const found = await jobs.findOne({ _id: body.requestId, botId: bot._id });
-    if (!found) throw denied();
+    if (!found) throw stale();
     return serial(found.tableId, async () => {
-      const job = (await jobs.findOne({ _id: found._id }))!;
+      const job = await jobs.findOne({ _id: found._id });
+      if (!job) throw stale();
       const binding = await bindings.findOne({ _id: job.tableId });
       if (!binding || binding.generation !== job.generation || !(await usable(binding, bot)))
         throw stale();
@@ -454,7 +500,8 @@ export async function registerDiceBridge(
         { _id: job._id, outputs: { $exists: false } },
         { $set: { outputs: body.outputs } },
       );
-      const stored = (await jobs.findOne({ _id: job._id }))!;
+      const stored = await jobs.findOne({ _id: job._id });
+      if (!stored) throw stale();
       if (JSON.stringify(stored.outputs) !== JSON.stringify(body.outputs))
         throw new ApiError(409, "DICE_BRIDGE_RESULT_CONFLICT", "该请求已保存不同的骰娘结果。");
       for (const [index, output] of stored.outputs!.entries()) {
@@ -486,7 +533,7 @@ export async function registerDiceBridge(
       );
       await bindings.updateOne(
         { _id: job.tableId, generation: job.generation, pending: job._id },
-        { $unset: { pending: "" } },
+        { $unset: { pending: "", pendingMessageId: "" } },
       );
       return { data: { accepted: true } };
     });

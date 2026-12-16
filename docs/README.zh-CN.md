@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台版本**：`v1.0.1-rc.2` · **公开 API 契约**：`1.24.0` · **模块 SDK**：`0.3.2` · **主题格式**：`1`
+**平台版本**：`v1.0.1-rc.2` · **公开 API 契约**：`1.24.0` · **模块 SDK**：`0.3.3` · **主题格式**：`1`
 
 本索引汇总面向开发者、部署者、模块与主题作者及客户端开发者的仓库文档，不收录本地工作笔记或私有部署记录。
 
@@ -25,7 +25,8 @@
 
 | 文档 | 说明 | English |
 | --- | --- | --- |
-| **[模块 SDK 指南](module-sdk.zh-CN.md)** | `@agencyos/module-sdk`（`0.3.2`）清单、通用桌、角色卡、上下文服务、OpenAPI 契约与安全边界 | **[Module SDK](module-sdk.md)** |
+| **[模块 SDK 指南](module-sdk.zh-CN.md)** | `@agencyos/module-sdk`（`0.3.3`）清单、通用桌、角色卡、上下文服务、OpenAPI 契约与安全边界 | **[Module SDK](module-sdk.md)** |
+| [外部骰娘](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md) | 独立 Dice!、OneBot v11 和桌内接入 | [Dice bridge](../examples/modules/dice-chat/DICE-BRIDGE-README.md) |
 | **[平台主题 SDK 指南](themes.zh-CN.md)** | `theme.json`（`format: 1`）首页/大厅布局、配色、样式表规范与校验方法 | **[Theme SDK](themes.md)** |
 | [战棋地图](tactical-map.zh-CN.md) | 通用团开局、角色卡绑定、分场景视野与模块接入 | [Tactical maps](tactical-map.md) |
 | [`@agencyos/module-sdk` 包说明](../packages/module-sdk/README.zh-CN.md) | 仓库内包解析方式与许可边界 | [Package README](../packages/module-sdk/README.md) |

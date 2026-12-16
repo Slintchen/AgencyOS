@@ -28,4 +28,13 @@ Push-Location -LiteralPath $destination
 try { & $env:ComSpec /d /c compile.cmd }
 finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { throw "C++ build failed with exit $LASTEXITCODE" }
+$runtimeDirectory = Join-Path $destination 'runtime'
+New-Item -ItemType Directory -Force -Path $runtimeDirectory | Out-Null
+foreach ($name in @('server.mjs', 'setup.mjs')) {
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $runtimeDirectory
+}
+$moduleRoot = Split-Path -Parent $PSScriptRoot
+foreach ($name in @('dice-bridge-connector.mjs', 'DICE-BRIDGE-README.md', 'DICE-BRIDGE-README.zh-CN.md')) {
+  Copy-Item -LiteralPath (Join-Path $moduleRoot $name) -Destination $destination
+}
 Write-Output (Join-Path $destination 'dice-host.exe')

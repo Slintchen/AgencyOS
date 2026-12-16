@@ -44,6 +44,7 @@ export type TableMessageDoc = {
   privateTo?: string;
   /** Module-owned public message consumer UUIDs that have acknowledged this post. */
   consumedBy?: string[];
+  bridgeCommand?: true;
 };
 
 /**
@@ -138,6 +139,10 @@ export async function createTableChat(
   const messages = db.collection<TableMessageDoc>("tableMessages");
   await Promise.all([
     messages.createIndex({ tableId: 1, createdAt: -1, _id: -1 }),
+    messages.createIndex(
+      { tableId: 1, module: 1, createdAt: 1, _id: 1 },
+      { partialFilterExpression: { bridgeCommand: true } },
+    ),
     messages.createIndex(
       { tableId: 1, authorId: 1, operationId: 1 },
       { unique: true, partialFilterExpression: { operationId: { $exists: true } } },
@@ -279,7 +284,15 @@ export async function createTableChat(
    */
   async function publish(message: AdmittedMessage) {
     const { _id, ...fields } = message;
-    const written = await messages.updateOne({ _id }, { $setOnInsert: fields }, { upsert: true });
+    // Only explicit commands are eligible for an external dice bot. Do not enqueue RP text.
+    const published = /^[/.／]/u.test(fields.text)
+      ? { ...fields, bridgeCommand: true as const }
+      : fields;
+    const written = await messages.updateOne(
+      { _id },
+      { $setOnInsert: published },
+      { upsert: true },
+    );
     if (!written.upsertedCount || deps.chat(message.module) !== "on") return;
     const view = messageView(message, await names([message.authorId]));
     void announce(message.module, message.tableId, view).catch((err) =>
@@ -390,6 +403,7 @@ export async function createTableChat(
           kind: "text",
           privateTo: { $exists: false },
           authorId: { $ne: null },
+          bridgeCommand: true,
           consumedBy: { $ne: `${moduleId}:${consumer}` },
           createdAt: { $gte: since },
         },

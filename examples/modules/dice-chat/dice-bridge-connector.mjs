@@ -350,6 +350,18 @@ export async function runConnector(configPath, signal) {
         console.warn("Discarding one expired table reply. Other tables remain connected.");
         return;
       }
+      // Older servers did not distinguish stale requests from revoked bridges.
+      // Keep the journal if the probe fails, or the same request is still live.
+      if (path === "result" && [403, 404].includes(response.status)) {
+        const inbox = await platform("inbox");
+        if (inbox.message?.requestId !== body.requestId) {
+          console.warn(
+            "Discarding expired reply after confirming this connector is still authorized.",
+          );
+          return;
+        }
+        throw new Error("Pending reply has not yet been accepted");
+      }
       const error = new Error(`Platform HTTP ${response.status}`);
       error.fatal = [401, 403, 404, 409, 400, 422].includes(response.status);
       throw error;

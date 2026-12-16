@@ -121,7 +121,6 @@ const nested: Record<string, string[]> = {
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
 const exempt: Record<string, string> = {
-  "/dice-bridge/connector": "static JavaScript connector, no database view",
   "/character-packs/{id}": "validated ZIP bytes, not a JSON view",
   "/coc7/characters/{id}/portrait": "image bytes",
   "/coc7/scenarios/{id}/images/{messageId}": "image bytes",
@@ -739,7 +738,7 @@ test(
       201,
     );
     data(await req("PUT", `/dice-bridge/tables/${generic.id}/bot`, gm.token, { botId: bot.id }));
-    data(await req("POST", gt + "/messages", a.token, { text: "public bridge test" }), 201);
+    data(await req("POST", gt + "/messages", a.token, { text: "/r d6 public bridge test" }), 201);
     data(
       await app.inject({
         url: `/api/v1/dice-bridge/bridges/${bot.id}/inbox`,
@@ -779,6 +778,26 @@ test(
       }),
     );
     assert.ok(inbox.message && !JSON.stringify(inbox).includes(TOKEN));
+    const storedBot = await db.collection("diceBridgeBots").findOne({ _id: bot.id });
+    assert.ok(storedBot?.tokenHash);
+    for (const result of [
+      inbox,
+      data(await req("GET", "/dice-bridge/bots", gm.token)),
+      data(await req("GET", `/dice-bridge/tables/${generic.id}/bot`, a.token)),
+    ]) {
+      const content = JSON.stringify(result);
+      for (const forbidden of ["tokenHash", storedBot.tokenHash, bridgeToken, TOKEN])
+        assert.ok(!content.includes(forbidden));
+    }
+    const connector = await req("GET", "/dice-bridge/connector", gm.token);
+    assert.equal(connector.statusCode, 200);
+    assert.match(String(connector.headers["content-type"]), /^text\/javascript/);
+    assert.ok(
+      !connector.body.includes(storedBot.tokenHash) &&
+        !connector.body.includes(bridgeToken) &&
+        !connector.body.includes(TOKEN),
+    );
+    seen.add("/dice-bridge/connector");
     seen.add("/dice-bridge/bridges/{bridgeId}/inbox");
     const visits: [string, string][] = [
       ["/dice-bridge/bots", "/dice-bridge/bots"],

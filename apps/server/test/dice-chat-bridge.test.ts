@@ -313,7 +313,9 @@ test("Dice! private replies stay with the triggering player and result replays a
   );
   assert.equal((await poll()).json().data.message, null);
   const later = data(
-    await req("POST", `/tables/${table.id}/messages`, bob.token, { text: "later public anchor" }),
+    await req("POST", `/tables/${table.id}/messages`, bob.token, {
+      text: "/r d6 later public anchor",
+    }),
     201,
   );
   const bobPage = data(
@@ -345,13 +347,14 @@ test("Dice! private replies stay with the triggering player and result replays a
     module: "dice-chat",
     kind: "text",
     authorId: alice.user.id,
-    text: "delayed publication",
+    text: ".r d6 delayed publication",
+    bridgeCommand: true,
     createdAt: binding!.createdAt,
   });
   const delayed = (await poll()).json().data.message;
   assert.equal(delayed.id, delayedId);
   assert.equal((await result({ requestId: delayed.requestId, outputs: [] })).statusCode, 200);
-  assert.equal((await result({ requestId: randomUUID(), outputs })).statusCode, 403);
+  assert.equal((await result({ requestId: randomUUID(), outputs })).statusCode, 409);
   assert.equal(
     (await result({ requestId: pending.requestId, outputs, tableId: randomUUID() })).statusCode,
     400,
@@ -676,7 +679,10 @@ test(
         201,
       );
       data(await req("PUT", `/dice-bridge/tables/${table.id}/bot`, gm.token, { botId: bot.id }));
-      data(await req("POST", `/tables/${table.id}/messages`, gm.token, { text: title }), 201);
+      data(
+        await req("POST", `/tables/${table.id}/messages`, gm.token, { text: "/r d6 " + title }),
+        201,
+      );
       return table.id;
     };
     const first = await make("table one");
@@ -737,5 +743,138 @@ test(
       control.abort();
       await running;
     }
+  },
+);
+
+test("departed player, orphaned job and regular RP never block later dice commands", async (t) => {
+  const { app, db, req, data, account } = await serve(t);
+  const owner = await account("host"),
+    user = await account("player"),
+    viewer = await account("observer", "gm");
+  const table = data(
+    await req("POST", "/tables", owner.token, { module: "dice-chat", title: "Recovery" }),
+    201,
+  );
+  const path = `/dice-bridge/tables/${table.id}/bot`;
+  const { connection } = await createConnection("http://127.0.0.1:3001", "test");
+  const bot = data(
+    await req("POST", "/dice-bridge/bots", owner.token, { scope: "personal", package: connection }),
+    201,
+  );
+  data(await req("PUT", path, owner.token, { botId: bot.id }));
+  assert.equal(data(await req("GET", path, viewer.token)).bot.id, bot.id);
+  assert.equal((await req("PUT", path, viewer.token, { botId: null })).statusCode, 403);
+  assert.equal((await req("GET", "/dice-bridge/tables/invalid/bot", owner.token)).statusCode, 404);
+  const url = `/api/v1/dice-bridge/bridges/${bot.id}`;
+  const headers = { "x-dice-bridge-token": connection.bridgeToken };
+  const poll = async () => data(await app.inject({ url: url + "/inbox", headers })).message;
+  const result = async (requestId: string, outputs: object[]) =>
+    app.inject({ method: "POST", url: url + "/result", headers, payload: { requestId, outputs } });
+  const msg = async (token: string, text: string) =>
+    data(await req("POST", `/tables/${table.id}/messages`, token, { text }), 201);
+  data(await req("POST", `/tables/${table.id}/join`, user.token, {}));
+  await msg(owner.token, "ordinary RP");
+  assert.equal(await poll(), null);
+  const lastSeen = async () =>
+    (await db.collection("diceBridgeBots").findOne({ _id: bot.id }))!.lastSeenAt;
+  const seen = await lastSeen();
+  await msg(user.token, "/rh d100");
+  const first = await poll();
+  assert.deepEqual(await lastSeen(), seen);
+  data(await req("POST", `/tables/${table.id}/leave`, user.token, {}));
+  data(
+    await result(first.requestId, [
+      { visibility: "private", text: "unreachable private" },
+      { visibility: "table", text: "receipt" },
+    ]),
+  );
+  assert.equal(
+    await db
+      .collection("tableMessages")
+      .countDocuments({ tableId: table.id, text: "unreachable private" }),
+    0,
+  );
+  assert.equal(
+    await db.collection("tableMessages").countDocuments({ tableId: table.id, text: "receipt" }),
+    1,
+  );
+  await msg(owner.token, ".r d6");
+  const missing = await poll();
+  await db.collection("diceBridgeJobs").deleteOne({ _id: missing.requestId });
+  assert.equal((await result(missing.requestId, [])).json().error.code, "DICE_BRIDGE_STALE");
+  const last = await msg(owner.token, "／r d8");
+  const next = await poll();
+  assert.equal(next.id, last.id);
+  data(await result(next.requestId, []));
+  assert.equal(await poll(), null);
+});
+
+test("personal bot quota is atomic and revocation frees a slot", async (t) => {
+  const { req, account } = await serve(t);
+  const player = await account("quota");
+  const add = async () =>
+    req("POST", "/dice-bridge/bots", player.token, {
+      scope: "personal",
+      package: (await createConnection("http://127.0.0.1:3001")).connection,
+    });
+  const attempts = await Promise.all(Array.from({ length: 6 }, add));
+  const ok = attempts.filter((r) => r.statusCode === 201);
+  assert.equal(ok.length, 5);
+  assert.equal(attempts.find((r) => r.statusCode === 409)?.json().error.code, "DICE_BRIDGE_LIMIT");
+  assert.equal(
+    (await req("DELETE", `/dice-bridge/bots/${ok[0].json().data.id}`, player.token)).statusCode,
+    200,
+  );
+  assert.equal((await add()).statusCode, 201);
+});
+
+test(
+  "connector confirms legacy stale replies against inbox and preserves pending data on revocation",
+  { timeout: 12000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), "agencyos-legacy-"));
+    const path = join(directory, "config.json");
+    const state = path + ".state.json";
+    const pending = {
+      requestId: randomUUID(),
+      outputs: [{ visibility: "private", text: "pending" }],
+    };
+    let revoked = false,
+      status = 403;
+    const api = createServer((request, response) => {
+      request.resume();
+      response.setHeader("Content-Type", "application/json");
+      if (request.url?.endsWith("/result")) response.writeHead(status).end("{}");
+      else if (revoked) response.writeHead(403).end("{}");
+      else response.end(JSON.stringify({ data: { message: null } }));
+    });
+    api.listen(0, "127.0.0.1");
+    await once(api, "listening");
+    t.after(async () => {
+      api.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const address = api.address() as { port: number };
+    const { config } = await createConnection(`http://127.0.0.1:${address.port}`);
+    await writeFile(path, JSON.stringify(config));
+    for (status of [403, 404]) {
+      await writeFile(state, JSON.stringify(pending));
+      const abort = new AbortController();
+      const running = runConnector(path, abort.signal);
+      try {
+        const deadline = Date.now() + 2500;
+        while (JSON.parse(await readFile(state, "utf8")) !== null) {
+          assert.ok(Date.now() < deadline);
+          await Promise.race([running, new Promise((r) => setTimeout(r, 30))]);
+        }
+      } finally {
+        abort.abort();
+        await running;
+      }
+    }
+    revoked = true;
+    await writeFile(state, JSON.stringify(pending));
+    await assert.rejects(runConnector(path, new AbortController().signal), /Platform HTTP 403/);
+    assert.deepEqual(JSON.parse(await readFile(state, "utf8")), pending);
   },
 );

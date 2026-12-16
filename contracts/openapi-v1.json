@@ -39246,7 +39246,7 @@
     },
     "/dice-bridge/bridges/{bridgeId}/inbox": {
       "get": {
-        "summary": "Poll public messages of explicitly bound tables",
+        "summary": "Poll public commands starting with /, ／ or . at explicitly bound tables",
         "security": [],
         "parameters": [
           {

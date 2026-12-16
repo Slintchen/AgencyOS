@@ -1,6 +1,6 @@
 # Generic Troupe · Playable module and SDK example
 
-[External dice bots](DICE-BRIDGE-README.zh-CN.md) · Choose standalone Dice! or OneBot v11 per table.
+[External dice bots](DICE-BRIDGE-README.md) · Choose standalone Dice! or OneBot v11 per table.
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -10,7 +10,7 @@ Enable [tactical maps](../../../docs/tactical-map.md) per table. During recruitm
 
 What it shows:
 
-- the manifest: id `dice-chat`, version `0.6.0`, the SDK version it was written against (`sdk: "0.3.2"`), route prefix `/dice-chat`, capabilities `dice-chat` and `dice-chat.custom-troupe-v1`, and `tables.peerHosting: true` (platform GMs and players are peers for launching tables, with each table's creator becoming its table-level GM);
+- the manifest: id `dice-chat`, version `0.6.0`, the SDK version it was written against (`sdk: "0.3.3"`), route prefix `/dice-chat`, capabilities `dice-chat` and `dice-chat.custom-troupe-v1` / `dice-chat.dice-bridge-v1`, and `tables.peerHosting: true` (platform GMs and players are peers for launching tables, with each table's creator becoming its table-level GM);
 - custom troupe routes and runtime OpenAPI (`dice-chat.custom-troupe-v1`). On a server running this module, `GET /api/v1/openapi.json` includes all 14 operations, all 7 JSON request body schemas, and their response models. The repository's [bundled OpenAPI snapshot](../../../contracts/openapi-v1.json) documents the platform and its built-in modules.
   - personal overview workbench & owned sheets bookshelf: `GET /api/v1/dice-chat/overview` (joined/hosted tables, held sheets, created templates, dice stats, and quick-resume tables) and `GET /api/v1/dice-chat/my-sheets` (bookshelf view of all owned character sheets with portrait cover, table title, and visibility-filtered values). Both read the tables `GET /tables` lists, through `ctx.tables.involving` and `ctx.tables.find`; whatever the module still keeps for a table that is gone is left out of both. In the dice stats, `totalRolls` and `lastRollAt` are the platform's count of the caller's rolls; `checks`, `critSuccess` and `critFail` come from the outcomes the module keeps for every check it judges (`dice-chatCheckOutcomes`, from 0.5.0 on, so earlier checks are not counted);
   - reusable template library: `GET/POST /api/v1/dice-chat/templates`, `PATCH/DELETE /api/v1/dice-chat/templates/{id}` (peer access for GMs and players managing their own templates; ships a built-in read-only example template `builtin-example-sheet`; at most 1 portrait widget per template; supports template `backgroundImage` + `backgroundMode` (`cover` / `stretch` / `tile`) with a 5 MB upload cap and backend magic-byte + structural validation against spoofed executables/scripts/polyglots, plus uniform `widgetBgColor` and `widgetOpacity`);
