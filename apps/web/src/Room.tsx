@@ -26,7 +26,7 @@ import {
 } from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { TableTools } from "./platform/TableTools";
-import { useAuth } from "./Auth";
+import { useEmployee } from "./Company";
 import {
   isMissionHost,
   isMissionObserver,
@@ -87,7 +87,7 @@ function mergeMessages(current: any[], incoming: any[], liveAt?: number) {
 
 export function FieldRoom() {
   const { id } = useParams();
-  const { user, sessionGen } = useAuth();
+  const { user, sessionGen } = useEmployee();
   const room = useResource<any>(`/ta/rooms/${id}`);
   const [messages, setMessages] = useState<any[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);

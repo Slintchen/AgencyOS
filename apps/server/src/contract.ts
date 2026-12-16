@@ -244,7 +244,8 @@ export function completeContract(
     audiences: {
       "message:created": "Sockets that joined the mission room (room:join).",
       "message:updated": "Sockets that joined the mission room (room:join).",
-      "mission:updated": "Every connected socket; the view without GM notes, chaos or settlement.",
+      "mission:updated":
+        "Only sockets admitted to the mission room. Refresh mission lists by REST. No GM notes, chaos or settlement.",
       "notification:created": "Only the recipient's own connections, joined automatically.",
       "table:message":
         "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Direct bot messages and private replies go only to their recipient. Public texts, public system messages and table rolls: the whole channel, or, for one said in a scene or to a faction (scene or faction not null), those who may read the table's secrets and the players with a visible token in that scene or with characters in that faction; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",

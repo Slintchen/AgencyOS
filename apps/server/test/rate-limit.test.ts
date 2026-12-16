@@ -8,6 +8,7 @@ test("限流按账号和规则模块分别计数，并按网络地址设总上�
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName: "triangle_rate_limit_" + randomUUID().replaceAll("-", ""),
     logger: false,
+    taOpenHeadquarters: true,
   });
   try {
     const request = (
@@ -72,6 +73,7 @@ test("离线快照按 module 参数计入对应规则模块的额度", async () 
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName: "triangle_rate_limit_snapshot_" + randomUUID().replaceAll("-", ""),
     logger: false,
+    taOpenHeadquarters: true,
   });
   try {
     const registered = await ctx.app.inject({

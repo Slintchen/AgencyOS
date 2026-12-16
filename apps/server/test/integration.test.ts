@@ -22,6 +22,7 @@ test(
         "mongodb://127.0.0.1:27017/triangle_agency",
       dbName,
       logger: false,
+      taOpenHeadquarters: true,
     };
     let { app, db } = await buildApp(options);
     const request = async (method: string, url: string, token?: string, payload?: unknown) =>
@@ -412,6 +413,7 @@ test("QA 改骰只由掷骰本人扣点，重算稳定性并在重启后续做",
       "mongodb://127.0.0.1:27017/triangle_agency",
     dbName: "triangle_qa_" + randomUUID().replaceAll("-", ""),
     logger: false,
+    taOpenHeadquarters: true,
   };
   let { app, db } = await buildApp(options);
   const request = (method: "GET" | "POST", url: string, token?: string, payload?: object) =>

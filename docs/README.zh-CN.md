@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台版本**：`v1.0.1-rc.2` · **公开 API 契约**：`1.26.0` · **模块 SDK**：`0.3.4` · **主题格式**：`1`
+**平台版本**：`v1.0.1-rc.2` · **公开 API 契约**：`1.28.0` · **模块 SDK**：`0.3.4` · **主题格式**：`1`
 
 本索引汇总面向开发者、部署者、模块与主题作者及客户端开发者的仓库文档，不收录本地工作笔记或私有部署记录。
 
@@ -20,6 +20,8 @@
 | [守密人网易云 Cookie 登录](music-cookie.zh-CN.md) | 服务端加密密钥配置与 VIP 音源边界 | [Music cookie](music-cookie.md) |
 
 ---
+
+[三角机构分公司、官网与旧数据升级](ta-branches.zh-CN.md)
 
 ## 2. 扩展开发 SDK（模块与主题）
 
@@ -42,7 +44,7 @@
 | --- | --- | --- |
 | [第三方客户端开发教程](client-development.zh-CN.md) | 从登录、协议协商到实时推送的完整接入步骤 | [Tutorial](client-development.md) |
 | [公开 API 版本兼容约定](api-compatibility.zh-CN.md) | 版本号规则、弃用窗口与兼容保证 | [Compatibility](api-compatibility.md) |
-| [API 变更日志](api-changelog.zh-CN.md) | 公开契约 `1.0.0` 至 `1.26.0` 历次版本变更记录 | [Changelog](api-changelog.md) |
+| [API 变更日志](api-changelog.zh-CN.md) | 公开契约 `1.0.0` 至 `1.28.0` 历次版本变更记录 | [Changelog](api-changelog.md) |
 | [公开离线快照接口](offline-snapshots.zh-CN.md) | 离线快照结构、权限与过期策略 | [Offline snapshots](offline-snapshots.md) |
 | [OpenAPI 3.1 快照](../contracts/openapi-v1.json) | 内置契约快照；目标服务的运行时 OpenAPI 还包含选装模块路由 | — |
 | [可运行 HTTP 示例](../examples/client/README.zh-CN.md) | 无外部依赖的端到端 HTTP 集成示例 | [HTTP example](../examples/client/README.md) |

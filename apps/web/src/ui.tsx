@@ -13,7 +13,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <span>
           <b>AgencyOS</b>
-          <small>三角机构跑团平台</small>
+          <small>线上跑团平台</small>
         </span>
       )}
     </span>

@@ -1,5 +1,6 @@
+import { manages, branchOf } from "./branches.js";
 import type { Document, Filter } from "mongodb";
-import { isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { type AuthUser, type ModuleStorage } from "../sdk/index.js";
 import type { MissionDoc, ReportDoc } from "./domain.js";
 
 const count = (condition: unknown) => ({ $sum: { $cond: [condition, 1, 0] } });
@@ -58,7 +59,7 @@ export function createMissionQueries(storage: ModuleStorage) {
     // sees every settlement waiting for a platform GM's approval. Everyone, GMs included, sees
     // the missions they play in and the ones they could join.
     async forDashboard(user: AuthUser, previewLimit: number) {
-      const platformGm = isPlatformGm(user);
+      const platformGm = manages(user);
       const gm = "$hosting";
       const mine = { $or: ["$joined", "$hosting"] };
       const scheduled = { $sort: { scheduledAt: 1, _id: 1 } };
@@ -111,6 +112,7 @@ export function createMissionQueries(storage: ModuleStorage) {
         joined: "$joined",
       };
       const missionPipeline: Document[] = [
+        { $match: { branchId: branchOf(user) } },
         ...(platformGm ? [] : [{ $match: visibleToPlayer(user.id) }]),
         {
           $set: {
@@ -327,20 +329,23 @@ export function createMissionQueries(storage: ModuleStorage) {
 
     async offlineBriefs(user: AuthUser) {
       const rows = await missions
-        .find(isPlatformGm(user) ? {} : visibleToPlayer(user.id), {
-          projection: {
-            _id: 1,
-            code: 1,
-            name: 1,
-            type: 1,
-            summary: 1,
-            scheduledAt: 1,
-            capacity: 1,
-            status: 1,
-            roomId: 1,
-            participantIds: 1,
+        .find(
+          { branchId: branchOf(user), ...(manages(user) ? {} : visibleToPlayer(user.id)) },
+          {
+            projection: {
+              _id: 1,
+              code: 1,
+              name: 1,
+              type: 1,
+              summary: 1,
+              scheduledAt: 1,
+              capacity: 1,
+              status: 1,
+              roomId: 1,
+              participantIds: 1,
+            },
           },
-        })
+        )
         .sort({ createdAt: -1 })
         .limit(200)
         .toArray();

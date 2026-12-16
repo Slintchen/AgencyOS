@@ -15,6 +15,7 @@ test(
       mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
       dbName,
       logger: false,
+      taOpenHeadquarters: true,
     };
     let { app, db } = await buildApp(options);
     const request = (method: string, path: string, token?: string, payload?: unknown) =>

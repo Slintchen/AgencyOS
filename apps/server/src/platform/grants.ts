@@ -234,7 +234,8 @@ export async function createGrantService(
         "主持已有桌的授权持续到这张桌结束，不能设置到期时间。",
       );
     const table = await tables.refresh(module.id, body.tableId);
-    if (!table) throw new ApiError(404, "GRANT_TABLE_NOT_FOUND", "这个模块里没有这张桌。");
+    if (!table || table.privateSeats)
+      throw new ApiError(404, "GRANT_TABLE_NOT_FOUND", "这个模块里没有这张桌。");
     if (table.status === "ended")
       throw new ApiError(409, "GRANT_TABLE_ENDED", "这张桌已经结束，不能再授权主持。");
     if (table.participantHistory.includes(user._id))
@@ -332,11 +333,11 @@ export async function createGrantService(
      * An explicit per-module policy supersedes launch grants and the deployment default.
      * Neither policy grants platform-wide GM rights or changes existing table hosts.
      */
-    async canLaunch(user: AuthUser, module: string) {
+    async canLaunch(user: AuthUser, module: string, defaultForNewRoom = false) {
       if (isPlatformGm(user)) return true;
       const override = await options.policy?.(module);
       if (override !== undefined) return override;
-      if (defaultOpen(module)) return true;
+      if (defaultForNewRoom || defaultOpen(module)) return true;
       return !!(await grants.findOne({ userId: user.id, module, ...unused(new Date()) }));
     },
     async launchModules(user: AuthUser, modules: readonly string[]) {

@@ -18,6 +18,7 @@ async function serve(t: test.TestContext, extra: AppOptions = {}) {
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName,
     logger: false,
+    taOpenHeadquarters: true,
     installed: [diceChat],
     ...extra,
   };

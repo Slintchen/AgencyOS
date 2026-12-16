@@ -18,6 +18,7 @@ export const qualityIds = [
 export type QualityId = (typeof qualityIds)[number];
 export type MissionStatus = "published" | "active" | "awaiting_reports" | "completed";
 export type MissionDoc = {
+  branchId?: string;
   _id: string;
   code: string;
   name: string;
@@ -84,7 +85,7 @@ export type SettlementPlan = {
     approvedAt?: Date;
   };
 };
-export type CharacterDoc = ReturnType<typeof makeCharacter>;
+export type CharacterDoc = ReturnType<typeof makeCharacter> & { branchId?: string };
 export type MessageDoc = {
   _id: string;
   roomId: string;

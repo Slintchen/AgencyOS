@@ -65,6 +65,7 @@ test("档案：权限前置、本人代码授权、模糊检索与分页计数",
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName,
     logger: false,
+    taOpenHeadquarters: true,
     archiveData: fixture,
   });
   const req = (path: string, token?: string) =>

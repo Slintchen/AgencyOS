@@ -1,4 +1,5 @@
-import { useState } from "react";
+import type { Site } from "./Company";
+import { type CSSProperties, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowRight, ArrowUpRight, Menu, ShieldCheck, X } from "lucide-react";
 import { AgencyCover } from "./agency/AgencyCover";
@@ -23,13 +24,18 @@ const departments = [
   ["HOTLINE", "热线客服", "您的来电，对我们很重要。", "专注倾听，为每一种处境找到正确的连接。"],
   ["CLOWN", "小丑", "让所有人保持微笑。", "以出色的演出和积极态度，让世界更轻松一点。"],
 ];
-export function Landing() {
+export function Landing({
+  office,
+}: { office?: { name: string; site: Site; start: () => void } } = {}) {
   const [menu, setMenu] = useState(false);
   const { user, loading } = useAuth();
   return (
-    <div className="corporate-site">
+    <div
+      className="corporate-site"
+      style={office ? ({ "--red": office.site.accent } as CSSProperties) : undefined}
+    >
       <div className="utility-bar">
-        <span>一家致力于公共利益的私人公司</span>
+        <span>{office ? `三角机构 · ${office.name}` : "一家致力于公共利益的私人公司"}</span>
         <span>
           <i className="status-light" />
           现实运行正常 <span className="utility-divider">|</span> AgencyOS
@@ -63,10 +69,16 @@ export function Landing() {
             </>
           )}
         </nav>
-        <Link className="button nav-apply" to={user ? "/workspace" : "/register"}>
-          {user ? "模块大厅" : "加入平台"}
-          <ArrowUpRight size={17} />
-        </Link>
+        {office ? (
+          <button className="button nav-apply" onClick={office.start}>
+            进入员工工作台 <ArrowUpRight size={17} />
+          </button>
+        ) : (
+          <Link className="button nav-apply" to={user ? "/workspace" : "/register"}>
+            {user ? "模块大厅" : "加入平台"}
+            <ArrowUpRight size={17} />
+          </Link>
+        )}
         <button
           className="icon-button hamburger"
           aria-label="切换导航"
@@ -78,27 +90,46 @@ export function Landing() {
       <main>
         <section className="hero">
           <div className="hero-cover">
-            <AgencyCover />
+            {office?.site.cover ? <img src={office.site.cover} alt="公司封面" /> : <AgencyCover />}
             <h1>
-              稳定现实。
-              <br />
-              成就未来。
+              {office ? (
+                office.site.headline
+              ) : (
+                <>
+                  稳定现实。
+                  <br />
+                  成就未来。
+                </>
+              )}
             </h1>
           </div>
           <div className="hero-copy">
             <span className="heading-block">欢迎来到您的未来</span>
             <p className="hero-intro">
-              您所熟悉的世界，
-              <br />
-              值得一份不平凡的努力。
+              {office ? (
+                office.site.intro
+              ) : (
+                <>
+                  您所熟悉的世界，
+                  <br />
+                  值得一份不平凡的努力。
+                </>
+              )}
             </p>
             <p className="hero-body">
-              从您每天经过的街角，到尚未发现的无限可能。三角机构始终在场，让明天如期而至。
+              {office?.site.description ??
+                "从您每天经过的街角，到尚未发现的无限可能。三角机构始终在场，让明天如期而至。"}
             </p>
             <div className="hero-actions">
-              <Link className="button primary" to="/register">
-                开启您的职业生涯 <ArrowUpRight size={20} />
-              </Link>
+              {office ? (
+                <button className="button primary" onClick={office.start}>
+                  进入工作台 <ArrowUpRight size={20} />
+                </button>
+              ) : (
+                <Link className="button primary" to="/register">
+                  开启您的职业生涯 <ArrowUpRight size={20} />
+                </Link>
+              )}
               <a className="text-link" href="#about">
                 了解三角机构 <ArrowDown size={16} />
               </a>
@@ -132,7 +163,8 @@ export function Landing() {
                 也是您平凡生活背后，那份不平凡的保障。
               </p>
               <p>
-                世界偶尔会出现一些难以解释的事。三角机构致力于理解、研究并妥善收容这些异常现象，保护我们共同依赖的现实。
+                {office?.site.about ??
+                  "世界偶尔会出现一些难以解释的事。三角机构致力于理解、研究并妥善收容这些异常现象，保护我们共同依赖的现实。"}
               </p>
               <p>
                 凭借遍布各地的分部、跨越行业的资源，以及始终如一的职业精神，我们让复杂的问题得到专业处理。您只需专注于生活。其余的，交给我们。
@@ -183,7 +215,7 @@ export function Landing() {
                   <br />
                   无论您的专业是什么，我们总有一份工作适合您。
                 </p>
-                <Link to="/register" className="text-link">
+                <Link to={office ? "/ta/branches" : "/register"} className="text-link">
                   查看您的职业可能 <ArrowUpRight size={19} />
                 </Link>
               </div>
@@ -204,42 +236,46 @@ export function Landing() {
             </div>
           </div>
         </section>
-        <section className="join-section">
-          <div className="join-triangle" aria-hidden="true" />
-          <div>
-            <span className="eyebrow light">您的下一章，由此开始</span>
-            <h2>
-              打卡上班。
-              <br />
-              拯救世界。
-            </h2>
-            <p>欢迎来到您余生的第一份工作。</p>
-          </div>
-          <Link className="button cream" to="/register">
-            办理员工入职 <ArrowUpRight size={21} />
-          </Link>
-        </section>
-        <section className="employee-portal section-wrap">
-          <div>
-            <span className="eyebrow">已经是机构的一员？</span>
-            <h3>欢迎归岗。</h3>
-            <p>您的任务、档案和同事，正在等待您。</p>
-          </div>
-          <div className="portal-links">
-            <Link to="/login">
-              <span>
-                员工服务系统<small>外勤、档案与通讯</small>
-              </span>
-              <ArrowUpRight />
-            </Link>
-            <Link to="/login/gm">
-              <span>
-                总经理管理系统<small>任务调度与报告审阅</small>
-              </span>
-              <ShieldCheck size={23} />
-            </Link>
-          </div>
-        </section>
+        {!office && (
+          <>
+            <section className="join-section">
+              <div className="join-triangle" aria-hidden="true" />
+              <div>
+                <span className="eyebrow light">您的下一章，由此开始</span>
+                <h2>
+                  打卡上班。
+                  <br />
+                  拯救世界。
+                </h2>
+                <p>欢迎来到您余生的第一份工作。</p>
+              </div>
+              <Link className="button cream" to="/register">
+                办理员工入职 <ArrowUpRight size={21} />
+              </Link>
+            </section>
+            <section className="employee-portal section-wrap">
+              <div>
+                <span className="eyebrow">已经是机构的一员？</span>
+                <h3>欢迎归岗。</h3>
+                <p>您的任务、档案和同事，正在等待您。</p>
+              </div>
+              <div className="portal-links">
+                <Link to="/login">
+                  <span>
+                    员工服务系统<small>外勤、档案与通讯</small>
+                  </span>
+                  <ArrowUpRight />
+                </Link>
+                <Link to="/login/gm">
+                  <span>
+                    总经理管理系统<small>任务调度与报告审阅</small>
+                  </span>
+                  <ShieldCheck size={23} />
+                </Link>
+              </div>
+            </section>
+          </>
+        )}
       </main>
       <footer className="corporate-footer">
         <div className="footer-top">
@@ -248,7 +284,7 @@ export function Landing() {
           <div className="footer-about-links">
             <Link to="/about">关于平台</Link>
             <a href="#about">返回顶部 ↑</a>
-            <ThemePicker placement="above" />
+            {!office && <ThemePicker placement="above" />}
           </div>
         </div>
         <LegalNotice />

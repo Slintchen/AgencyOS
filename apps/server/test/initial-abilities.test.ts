@@ -60,6 +60,7 @@ test("选定异常自动填入三项能力，并保留已有编辑与成长", { 
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName,
     logger: false,
+    taOpenHeadquarters: true,
   });
   const call = (method: string, path: string, token?: string, payload?: unknown) =>
     app.inject({

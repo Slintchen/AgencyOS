@@ -11,6 +11,7 @@ test("幕间时间、顺序成长、免费奖励、特许与指数偷看处分",
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName,
     logger: false,
+    taOpenHeadquarters: true,
   });
   const call = (method: string, path: string, token?: string, payload?: unknown) =>
     app.inject({

@@ -297,5 +297,5 @@ test("themes: the client's own standard theme is the server's bundled one", () =
   assert.equal(served.id, "standard");
   assert.deepEqual(standardTheme, { ...served, bundled: true });
   assert.equal(standardTheme.hall?.layout, "dossier");
-  assert.deepEqual(standardTheme.home, { layout: "agency" });
+  assert.deepEqual(standardTheme.home, { layout: "platform" });
 });

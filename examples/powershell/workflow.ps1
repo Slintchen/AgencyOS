@@ -1,4 +1,4 @@
-﻿# Creates disposable domain objects; run against an isolated test server, never a live campaign.
+# Creates disposable domain objects; run against an isolated test server, never a live campaign.
 param([string]$BaseUrl=$env:AGENCY_API_BASE)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/AgencyClient.ps1"
@@ -100,6 +100,20 @@ try{
     Assert-Agency ($result.changed -and $profile.id -eq $playerId) 'Password change invalidated the active session'
     $null=Connect-Agency $player $env:AGENCY_PLAYER_EMAIL $nextPassword
     $checks.Add('profile: nickname, signature, current-password verification and new login')
+  }
+  if($protocol.capabilities -contains 'ta.branches-v1'){
+    $gmId=(Invoke-AgencyRequest $gm GET '/auth/me').id
+    $hq=Invoke-AgencyRequest $gm GET '/ta/branches/hq'
+    $null=Invoke-AgencyRequest $player POST '/ta/branches/join' @{invite=$hq.invite}
+    $company=Invoke-AgencyRequest $player POST '/ta/branches' @{name='独立客户端分公司'}
+    $staff=Invoke-AgencyRequest $gm POST '/ta/branches/join' @{invite=$company.invite}
+    Assert-Agency ($company.manager -and !$staff.manager -and !$staff.invite) 'Branch roles did not remain local'
+    $player.Http.DefaultRequestHeaders.Add('X-TA-Branch',$company.id)
+    try{
+      $local=Invoke-AgencyRequest $player GET '/ta/gm/characters'
+      Assert-Agency ($local.Count -eq 1 -and $local[0].ownerId -eq $gmId) 'Branch employee book mismatch'
+    }finally{$null=$player.Http.DefaultRequestHeaders.Remove('X-TA-Branch')}
+    $checks.Add('TA companies: invitation, local GM, isolated employee cards')
   }
   $card=Invoke-AgencyRequest $player GET '/ta/characters/me'
   $catalog=Invoke-AgencyRequest $player GET '/ta/catalog'

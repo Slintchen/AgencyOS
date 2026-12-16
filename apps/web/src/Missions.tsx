@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { ApiError, dateTime, missionStates, missionTypes, taApi, taPatch, taPost } from "./api";
 import type { Mission } from "./api";
-import { useAuth } from "./Auth";
+import { useEmployee, useCompany } from "./Company";
 import {
   canLaunchModule,
   isMissionHost,
@@ -143,7 +143,8 @@ function CreateMission({ onClose, onCreated }: { onClose: () => void; onCreated:
   );
 }
 export function Missions() {
-  const { user, meLoaded, refreshMe } = useAuth();
+  const { user, meLoaded, refreshMe } = useEmployee();
+  const company = useCompany();
   const gm = isPlatformGm(user);
   const canLaunch = canLaunchModule(user, meLoaded, "ta");
   const base = gm ? "/gm" : "/app";
@@ -489,7 +490,7 @@ export function Missions() {
                         查看报告 <FileText size={15} />
                       </Link>
                     )}
-                  {gm && m.status !== "completed" && (
+                  {gm && company?.id === "hq" && m.status !== "completed" && (
                     <Link
                       className="button secondary small"
                       to={`/workspace/grants?module=ta&tableId=${encodeURIComponent(m.id)}`}
@@ -602,7 +603,7 @@ const reportQualities: Record<string, string> = {
 
 export function Reports() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const platformGm = isPlatformGm(user);
   const base = platformGm ? "/gm" : "/app";
   const [searchParams] = useSearchParams();

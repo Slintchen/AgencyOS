@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import type { AgencyIconName } from "./agency/AgencyIcon";
-import { useAuth } from "./Auth";
+import { useEmployee } from "./Company";
 import { canLaunchModule, isPlatformGm } from "./platform/permissions";
 import { Loading, Notice, PageHeading } from "./ui";
 import { dateTime, missionStates, missionTypes } from "./api";
@@ -231,7 +231,7 @@ function MissionRows({
 }
 
 export function Dashboard() {
-  const { user, meLoaded } = useAuth();
+  const { user, meLoaded } = useEmployee();
   const gm = isPlatformGm(user);
   const canLaunchTa = canLaunchModule(user, meLoaded, "ta");
   const base = gm ? "/gm" : "/app";
@@ -717,7 +717,7 @@ export function Dashboard() {
                   { to: "/gm/missions?create=1", label: "发布外勤任务", icon: "briefcase" },
                   { to: "/gm/characters", label: "特工档案室", icon: "dossier" },
                   { to: "/gm/mail", label: "内部邮件", icon: "mail" },
-                  { to: "/gm/announcements", label: "公告管理", icon: "agent-alert" },
+                  { to: "/gm/announcements", label: "平台公告", icon: "agent-alert" },
                   { to: "/gm/archives", label: "全部档案", icon: "manual" },
                 ] as const)
               : ([

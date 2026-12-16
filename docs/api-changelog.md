@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.28.0 — 2026-12-17 — Triangle Agency branches and platform home
+
+- `ta.branches-v1` adds company discovery, founding, invitations and site editing. Use `X-TA-Branch` on TA requests. Older clients default to headquarters. New users must join before accessing headquarters.
+- `mission:updated` now reaches joined mission rooms only. Refresh lists with REST. Existing cards and missions move to headquarters in place. Review the [migration and rollback notes](ta-branches.md) before upgrading.
+- The default home layout is `platform`. The `triangle-agency` theme selects the original `agency` layout.
+
 ## 1.26.0 — 2026-12-16 — Map pawns in the built-in character art
 
 - Adds `tables.dice-bridge-channels-v1`: virtual groups for table, scene and faction, `botPrivate:true` for direct bot messages, and `builtin:true` for Generic Troupe rolls. Update the connector and native host together.

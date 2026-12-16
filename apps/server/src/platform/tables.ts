@@ -14,6 +14,8 @@ export type TableStatus = (typeof tableStatuses)[number];
 
 /** A module's current view of one of its tables. */
 export type TableProjection = {
+  /** Isolated campaigns allow only seats, including for platform administrators. */
+  privateSeats?: boolean;
   id: string;
   module: string;
   kind: string;
@@ -139,6 +141,7 @@ export async function createTableService(
     const update = [
       {
         $set: {
+          ...(t.privateSeats ? { privateSeats: true } : {}),
           module: state("module", t.module),
           kind: state("kind", t.kind),
           title: state("title", t.title),
@@ -208,12 +211,13 @@ export async function createTableService(
     const host = table.hostIds.includes(user.id);
     const member = table.participantIds.includes(user.id);
     const played = member || !!table.playedIds?.includes(user.id) || history.includes(user.id);
+    const observer = !table.privateSeats && isPlatformGm(user);
     return {
       host,
       member,
       played,
-      secrets: host || (isPlatformGm(user) && !played),
-      viewer: host || member || isPlatformGm(user),
+      secrets: host || (observer && !played),
+      viewer: host || member || observer,
     };
   }
   /**

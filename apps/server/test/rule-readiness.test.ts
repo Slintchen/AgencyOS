@@ -47,7 +47,13 @@ test("单个规则模块启动失败时，平台和另一套规则继续服务",
       data,
       async start(archiveData?: AppOptions["archiveData"]) {
         await context?.app.close();
-        context = await buildApp({ mongoUri, dbName, logger: false, archiveData });
+        context = await buildApp({
+          mongoUri,
+          dbName,
+          logger: false,
+          taOpenHeadquarters: true,
+          archiveData,
+        });
       },
       async checkHealth(ta: boolean, coc7: boolean) {
         const response = await request("GET", "/health");

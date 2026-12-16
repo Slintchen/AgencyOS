@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { AgencyIcon } from "./agency/AgencyIcon";
-import { useAuth } from "./Auth";
+import { useEmployee } from "./Company";
 import { canReadModuleGmMaterial, isPlatformGm } from "./platform/permissions";
 import { Loading, Notice } from "./ui";
 import { taApi } from "./api";
@@ -293,7 +293,7 @@ export function ArchiveReader({
 }
 
 export function Archives() {
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const gm = canReadModuleGmMaterial(user, "ta");
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");
@@ -521,7 +521,7 @@ export function Archives() {
 }
 
 export function QuickRules({ onClose }: { onClose: () => void }) {
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const gm = canReadModuleGmMaterial(user, "ta");
   const base = isPlatformGm(user) ? "/gm" : "/app";
   const [query, setQuery] = useState("");

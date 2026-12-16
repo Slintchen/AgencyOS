@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.26.0",
+  "contractVersion": "1.28.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1340,6 +1340,31 @@
       "code": "SMTP_UNCONFIGURED",
       "status": 409,
       "message": "请先保存发信邮箱。"
+    },
+    {
+      "code": "TA_BRANCH_MANAGER",
+      "status": 403,
+      "message": "仅本公司的总经理可以修改官网。"
+    },
+    {
+      "code": "TA_BRANCH_NOT_FOUND",
+      "status": 404,
+      "message": "未找到公司或您尚未加入。"
+    },
+    {
+      "code": "TA_BRANCH_RESTRICTED",
+      "status": 403,
+      "message": "现有平台设置仅允许平台 GM 成立新公司。"
+    },
+    {
+      "code": "TA_BRANCH_VERSION",
+      "status": 409,
+      "message": "官网已更新，请刷新后再编辑。"
+    },
+    {
+      "code": "TA_MISSION_MANAGER",
+      "status": 403,
+      "message": "只有本分公司总经理可以发布任务。"
     },
     {
       "code": "TABLE_BOARD_UNSUPPORTED",

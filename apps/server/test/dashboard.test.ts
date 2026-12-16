@@ -11,6 +11,7 @@ test("工作台：身份隔离、精确计数、有限预览与报告状态更�
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName,
     logger: false,
+    taOpenHeadquarters: true,
   });
   const request = (method: string, path: string, token?: string, payload?: unknown) =>
     app.inject({
@@ -56,6 +57,7 @@ test("工作台：身份隔离、精确计数、有限预览与报告状态更�
       ids: string[] = [],
       reports: Record<string, ReportDoc> = {},
     ): MissionDoc => ({
+      branchId: "hq",
       _id: randomUUID(),
       code,
       name: code,

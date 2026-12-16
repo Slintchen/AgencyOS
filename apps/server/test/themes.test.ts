@@ -70,7 +70,7 @@ test("主题清单：拒绝格式不符、缺文件、重复 id 的主题，其�
     );
     assert.deepEqual(
       themes.map((t) => t.manifest.id),
-      ["standard", "simple", "plain-grid"],
+      ["standard", "simple", "triangle-agency", "plain-grid"],
     );
     const reasons = refused.map((r) => r.message);
     assert.equal(refused.length, 8);
@@ -175,7 +175,7 @@ test("GET /themes：默认主题、文件 URL；内置主题没有文件", async
   const standard = list.themes[0];
   assert.equal(standard.id, "standard");
   assert.equal(standard.name, "标准");
-  assert.deepEqual(standard.home, { layout: "agency" });
+  assert.deepEqual(standard.home, { layout: "platform" });
   assert.equal(standard.hall?.layout, "dossier");
   assert.equal(standard.bundled, true);
   assert.ok(!("stylesheet" in standard));
@@ -184,7 +184,7 @@ test("GET /themes：默认主题、文件 URL；内置主题没有文件", async
     name: "简洁",
     version: "1.0.0",
     description: bundledThemes[1].description,
-    home: { layout: "agency" },
+    home: { layout: "platform" },
     hall: { layout: "grid" },
     bundled: true,
   });
@@ -212,7 +212,7 @@ test("主题接口：公开读取，文件按类型返回并禁止脚本，坏�
     assert.equal(data.default, "coc7-clue-board");
     assert.deepEqual(
       data.themes.map((t: { id: string }) => t.id),
-      ["standard", "simple", "coc7-clue-board", "extra-grid"],
+      ["standard", "simple", "triangle-agency", "coc7-clue-board", "extra-grid"],
     );
 
     const css = await app.inject({

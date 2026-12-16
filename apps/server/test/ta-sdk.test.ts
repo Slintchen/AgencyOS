@@ -104,6 +104,7 @@ test("三角机构清单的旧集合名正好是它代码里用到的那些", as
     for (const m of text.matchAll(/[.]bucket[(]\s*"([A-Za-z0-9_]+)"/g))
       for (const part of ["files", "chunks"]) named.add(`${m[1]}.${part}`);
   }
+  assert.ok(named.delete("taBranches"));
   assert.deepEqual([...named].sort(), [...taCollections].sort());
   assert.deepEqual([...(triangleModule.legacy?.collections ?? [])].sort(), [...named].sort());
   assert.doesNotThrow(() => createModuleRegistry([triangleModule], { bundled: [triangleModule] }));
@@ -140,7 +141,13 @@ test("同 ID 的替代模块拿不到三角机构的旧集合", async (t) => {
     },
   });
   const dbName = "triangle_ta_replacement_" + randomUUID().replaceAll("-", "");
-  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, modules: [replacement] });
+  const { app, db } = await buildApp({
+    mongoUri,
+    dbName,
+    logger: false,
+    taOpenHeadquarters: true,
+    modules: [replacement],
+  });
   t.after(async () => {
     try {
       await db.dropDatabase();
@@ -192,7 +199,12 @@ test(
     await seeded
       .collection("characters")
       .insertMany(players.filter((p) => !missing.includes(p._id)).map((p) => ({ ownerId: p._id })));
-    const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+    const { app, db } = await buildApp({
+      mongoUri,
+      dbName,
+      logger: false,
+      taOpenHeadquarters: true,
+    });
     t.after(() => app.close());
     assert.equal(
       (await app.inject({ url: "/api/v1/health" })).headers["x-agency-ta-ready"],
@@ -255,7 +267,7 @@ test("三角机构只用清单声明的上下文：集合只经 ctx.storage，�
     triangleModule.register = register;
   });
   const dbName = "triangle_ta_sdk_" + randomUUID().replaceAll("-", "");
-  const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, taOpenHeadquarters: true });
   t.after(async () => {
     try {
       await db.dropDatabase();
@@ -266,7 +278,7 @@ test("三角机构只用清单声明的上下文：集合只经 ctx.storage，�
   const flow = await missionFlow(app, db, "/ta");
   assert.equal(flow.health.headers["x-agency-ta-ready"], "true");
   assert.deepEqual([...taken].sort(), [...allowed].sort());
-  assert.deepEqual([...asked].sort(), [...taCollections].sort());
+  assert.deepEqual([...asked].sort(), [...taCollections, "taBranches"].sort());
 });
 
 // The deprecation the old paths announce (docs/api-changelog.md, 1.8.0).
@@ -277,7 +289,7 @@ const successor = (url: string) =>
 
 test("旧路径与 /api/v1/ta 新路径行为相同，旧路径带 Deprecation、Sunset 与迁移 Link", async (t) => {
   const dbName = "triangle_ta_paths_" + randomUUID().replaceAll("-", "");
-  const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, taOpenHeadquarters: true });
   t.after(async () => {
     try {
       await db.dropDatabase();
@@ -408,14 +420,20 @@ test("旧路径与 /api/v1/ta 新路径行为相同，旧路径带 Deprecation�
     }
   assert.equal(oldOperations.length, 40);
   const protocol = (await call("GET", "/api/v1/protocol")).json().data;
-  assert.equal(protocol.contractVersion, "1.26.0");
+  assert.equal(protocol.contractVersion, "1.28.0");
   assert.ok(protocol.capabilities.includes("ta.prefixed-routes"));
 });
 
 test("跨源页面能读到旧路径的 Deprecation、Sunset 与 Link", async (t) => {
   const origin = "https://agency.example";
   const dbName = "triangle_ta_cors_" + randomUUID().replaceAll("-", "");
-  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, webOrigin: origin });
+  const { app, db } = await buildApp({
+    mongoUri,
+    dbName,
+    logger: false,
+    taOpenHeadquarters: true,
+    webOrigin: origin,
+  });
   t.after(async () => {
     try {
       await db.dropDatabase();
@@ -481,7 +499,7 @@ test("旧路径与新路径都等三角机构就绪，并计入同一个限流�
   // TA running: signed-in requests to both paths count in one TA bucket, apart from CoC7's
   // and the platform's. (The catalog is public, and public requests count per address.)
   {
-    const { app } = await buildApp({ mongoUri, dbName, logger: false });
+    const { app } = await buildApp({ mongoUri, dbName, logger: false, taOpenHeadquarters: true });
     try {
       const token = await signUp(app);
       const remaining = async (url: string) => {
@@ -501,7 +519,7 @@ test("旧路径与新路径都等三角机构就绪，并计入同一个限流�
   }
   // TA failing to start: both paths answer 503 naming it; the old one still says it moved.
   fail = true;
-  const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, taOpenHeadquarters: true });
   t.after(async () => {
     try {
       await db.dropDatabase();
@@ -541,7 +559,7 @@ test("别名只给契约列为弃用的旧路径；模块不能自己注册旧�
   });
   const start = async () => {
     const dbName = "triangle_ta_alias_" + randomUUID().replaceAll("-", "");
-    const built = await buildApp({ mongoUri, dbName, logger: false });
+    const built = await buildApp({ mongoUri, dbName, logger: false, taOpenHeadquarters: true });
     t.after(async () => {
       try {
         await built.db.dropDatabase();

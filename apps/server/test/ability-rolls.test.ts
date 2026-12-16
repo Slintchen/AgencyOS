@@ -11,6 +11,7 @@ test("异常能力掷骰：本人能力、绑定素质、必填用途、快照�
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName,
     logger: false,
+    taOpenHeadquarters: true,
   });
   const call = (method: string, path: string, token?: string, payload?: unknown) =>
     app.inject({

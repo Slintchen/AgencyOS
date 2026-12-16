@@ -17,7 +17,7 @@ const dedicatedAdapters = new Map<string, DedicatedModuleAdapter>([
     "ta",
     {
       id: "ta",
-      entryPath: (role) => (role === "gm" ? "/gm" : "/app"),
+      entryPath: () => "/ta/branches",
       badge: "官方专属界面",
     },
   ],

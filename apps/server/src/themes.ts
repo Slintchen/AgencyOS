@@ -12,7 +12,7 @@ export const bundledThemes: readonly ThemeManifest[] = [
     version: "2.0.0",
     description:
       "AgencyOS 的默认外观：平台首页，加上回形针夹起的文件堆，每个模块装在一个档案袋里。",
-    home: { layout: "agency" },
+    home: { layout: "platform" },
     hall: {
       layout: "dossier",
       title: "模块大厅",
@@ -63,7 +63,15 @@ export const bundledThemes: readonly ThemeManifest[] = [
     name: "简洁",
     version: "1.0.0",
     description: "平台首页和简洁的模块卡片网格。",
-    home: { layout: "agency" },
+    home: { layout: "platform" },
     hall: { layout: "grid" },
+  },
+  {
+    format: 1,
+    id: "triangle-agency",
+    name: "三角机构",
+    version: "1.0.0",
+    description: "将三角机构官网设为首页，保留当前模块大厅外观。",
+    home: { layout: "agency" },
   },
 ];

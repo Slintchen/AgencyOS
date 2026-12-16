@@ -1,3 +1,4 @@
+import { branchRoutes } from "./ta/branches.js";
 import { bridgeContract } from "./platform/dice-bridge.js";
 import { adminRoutes } from "./platform/admin-contract.js";
 import { completeContract, contractFor, movedTo, operationOf } from "./contract.js";
@@ -112,6 +113,7 @@ const mediaBody = {
 // states its success response; nothing is inferred from its path.
 const entries: RouteContract[] = [
   ...adminRoutes,
+  ...branchRoutes,
   ...bridgeContract.routes!,
   {
     path: "/coc7/scenarios/{id}/whispers/{peerId}/dice",
@@ -1520,6 +1522,16 @@ for (const route of entries) {
 }
 const routes = new Map<string, RouteContract>();
 for (const route of [...entries, ...successors]) {
+  if (route.path.startsWith("/ta/") && !route.path.startsWith("/ta/branches"))
+    route.parameters = [
+      ...(route.parameters ?? []),
+      {
+        name: "X-TA-Branch",
+        in: "header",
+        schema: str,
+        description: "Company id. Omit for headquarters (hq). Membership required.",
+      },
+    ];
   const key = route.method.toUpperCase() + " " + route.path;
   if (routes.has(key)) throw new Error("Operation declared twice: " + key);
   routes.set(key, route);

@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Plus } from "lucide-react";
 import { taPut } from "./api";
 import type { Mission } from "./api";
-import { useAuth } from "./Auth";
+import { useEmployee } from "./Company";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { Loading, Logo, Notice } from "./ui";
 import { useResource } from "./useResource";
@@ -69,7 +69,7 @@ function draftFrom(report?: Report) {
 
 export function ReportEditor() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const base = user?.role === "gm" ? "/gm" : "/app";
   const mission = useResource<Mission>(`/ta/missions/${id}`);
   const reports = useResource<Report[]>(`/ta/missions/${id}/reports`);

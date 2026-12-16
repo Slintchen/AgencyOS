@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { isCurrentSession } from "../api";
+import { isCurrentSession, selectedCompany } from "../api";
 import { parseRecentRoom, recentRoomKey, type RecentRoomKind } from "./recent-room";
 
 export function useRememberRoom(
@@ -12,7 +12,11 @@ export function useRememberRoom(
   useEffect(() => {
     if (!userId || !id || !eligible || !isCurrentSession(sessionGen)) return;
     try {
-      const value = JSON.stringify({ kind, id });
+      const value = JSON.stringify({
+        kind,
+        id,
+        ...(kind === "ta" ? { branchId: selectedCompany() } : {}),
+      });
       const key = recentRoomKey(userId);
       if (window.localStorage.getItem(key) !== value) window.localStorage.setItem(key, value);
     } catch {

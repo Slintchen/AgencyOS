@@ -11,10 +11,10 @@ import {
   Upload,
   UserRound,
 } from "lucide-react";
-import { API, getToken, taPatch, upload } from "./api";
+import { API, companyHeaders, getToken, taPatch, upload } from "./api";
 import type { Catalog } from "./api";
 import { useTerminology } from "./Terminology";
-import { useAuth } from "./Auth";
+import { useEmployee } from "./Company";
 import { Empty } from "./agency/Empty";
 import { Loading, Modal, Notice, PageHeading } from "./ui";
 import { useResource } from "./useResource";
@@ -37,7 +37,9 @@ export function MediaImage({
     let url = "";
     setSrc("");
     if (id)
-      fetch(`${API}/ta/media/${id}`, { headers: { Authorization: `Bearer ${getToken()}` } })
+      fetch(`${API}/ta/media/${id}`, {
+        headers: { Authorization: `Bearer ${getToken()}`, ...companyHeaders() },
+      })
         .then((r) => {
           if (!r.ok) throw new Error();
           return r.blob();
@@ -701,7 +703,7 @@ function Relationships({ items, onChange }: { items: any[]; onChange: (v: any[])
 }
 export function CharacterEditor({ own = false }: { own?: boolean } = {}) {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const gm = !own && user?.role === "gm" && !!id;
   const resource = useResource<any>(gm ? `/ta/gm/characters/${id}` : "/ta/characters/me");
   const catalog = useResource<Catalog>("/ta/catalog");

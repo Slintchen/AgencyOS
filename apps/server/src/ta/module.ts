@@ -9,6 +9,8 @@ declare module "../sdk/index.js" {
   interface ModuleOptions {
     /** Triangle Agency's archive records. Tests supply fixtures; defaults to the bundled archive. */
     archiveData?: ArchiveData;
+    /** Explicit compatibility mode for deployments with public HQ enrollment. */
+    taOpenHeadquarters?: boolean;
   }
 }
 
@@ -17,13 +19,13 @@ type Triangle = Awaited<ReturnType<typeof registerTriangle>>;
 export const triangleModule = defineModule<Triangle>({
   id: "ta",
   name: "三角机构",
-  version: "1.7.0",
+  version: "1.8.0",
   sdk: "0.3.1",
   card: { material: "enamel", iconUrl: "/module-cards/ta/qa.svg", accent: "#C8102E" },
   routePrefixes: ["/ta"],
   readyHeader: "X-Agency-TA-Ready",
   // `ta.prefixed-routes`: every route below is served under /api/v1/ta (contract 1.8.0).
-  capabilities: ["triangle-agency", "triangle.socketio-v4", "ta.prefixed-routes"],
+  capabilities: ["triangle-agency", "triangle.socketio-v4", "ta.prefixed-routes", "ta.branches-v1"],
   // By default only GMs and grant holders start missions. A per-module override takes precedence.
   tables: {
     openHosting: false,
@@ -31,8 +33,8 @@ export const triangleModule = defineModule<Triangle>({
   },
   // The rules have no free rolls; every roll is a rules check the module makes.
   dice: { freeRolls: false },
-  // Players reach their work area at /app, platform GMs at /gm.
-  client: { web: "/app" },
+  // Pick a company before opening its site and workbench.
+  client: { web: "/ta/branches" },
   legacy: {
     // Deployed before the `{id}Name` rule; renaming them would need a migration of that data.
     // `images` is the GridFS bucket of portraits and room images.
@@ -66,7 +68,10 @@ export const triangleModule = defineModule<Triangle>({
     ],
   },
   contract: async () => ({
-    requestSchemas: (await import("./request-schemas.js")).triangleRequestSchemas,
+    requestSchemas: {
+      ...(await import("./request-schemas.js")).triangleRequestSchemas,
+      ...(await import("./branches.js")).branchRequests,
+    },
   }),
   async register(ctx) {
     const { registerTriangle } = await import("./api.js");
@@ -74,6 +79,7 @@ export const triangleModule = defineModule<Triangle>({
     return registerTriangle(ctx);
   },
   async offline(ta, user) {
+    await ta.requireHeadquarters(user);
     const cards = (await ta.characterQueries.offlineCards(user)).map(offlineTaCard);
     return [
       { path: "/catalog", value: ta.catalog },
@@ -86,10 +92,8 @@ export const triangleModule = defineModule<Triangle>({
   },
   // Mission rooms. Joining any module's table by its id comes with per-table push.
   realtime: { roomAccess: (ta, roomId, user) => ta.roomAccess(roomId, user) },
-  // Every player gets their one card when they sign in. A platform GM may also have one, but
-  // only asks for it (GET /characters/me creates it), so GMs who never play keep an empty card
-  // shelf of their own.
+  // Private headquarters keeps the pre-upgrade staff. New accounts join by invitation.
   async signedIn(ta, user) {
-    if (user.role === "player") await ta.ensureCard(user);
+    if (ta.openHQ && user.role === "player") await ta.ensureCard(user);
   },
 });

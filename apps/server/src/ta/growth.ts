@@ -1,7 +1,8 @@
+import { manages, branchOf } from "./branches.js";
 import { triangleRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { ApiError, isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { ApiError, type AuthUser, type ModuleStorage } from "../sdk/index.js";
 import { publicCharacter } from "./views.js";
 import {
   trackIds,
@@ -82,12 +83,11 @@ export async function registerGrowth(
   nextCodes: (card: CharacterDoc, updates: { workLife?: unknown }) => string[],
 ) {
   app.post("/api/v1/ta/gm/characters/:id/work-life/time", async (req) => {
-    if (!isPlatformGm(req.user))
-      throw new ApiError(403, "GM_REQUIRED", "只有总经理可以分配幕间时间。");
+    if (!manages(req.user)) throw new ApiError(403, "GM_REQUIRED", "只有总经理可以分配幕间时间。");
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const body = triangleRequestSchemas["POST /gm/characters/{id}/work-life/time"].parse(req.body);
     const characters = storage.collection<CharacterDoc>("characters");
-    const card = await characters.findOne({ _id: id });
+    const card = await characters.findOne({ _id: id, branchId: branchOf(req.user) });
     if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
     if (card.timeAllocationIds?.includes(body.operationId)) return { data: publicCharacter(card) };
     if ((card.timeSpent ?? 0) + body.availableTime > 30)

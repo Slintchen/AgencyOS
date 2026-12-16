@@ -45,6 +45,7 @@ test(
       mongoUri,
       dbName,
       logger: false,
+      taOpenHeadquarters: true,
       modules: [triangleModule, coc7Module, pushingModule],
     });
     const sockets: Socket[] = [];
@@ -586,7 +587,7 @@ test("通知失败不影响已保存的修改；成长响应带本次结果", { 
     coc7Module.register = register;
   });
   const dbName = "triangle_push_fail_" + randomUUID().replaceAll("-", "");
-  const { app, db } = await buildApp({ mongoUri, dbName, logger: false });
+  const { app, db } = await buildApp({ mongoUri, dbName, logger: false, taOpenHeadquarters: true });
   t.after(async () => {
     try {
       assert.match(db.databaseName, /^triangle_push_fail_[a-f0-9]{32}$/);

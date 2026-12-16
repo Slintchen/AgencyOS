@@ -78,6 +78,7 @@ function sheetPng() {
 
 /** Nested parts of stored documents that views project; `$[]` marks every item of a list. */
 const nested: Record<string, string[]> = {
+  taBranches: ["site"],
   characters: [
     "qualities.empathy",
     "abilities.$[]",
@@ -135,7 +136,13 @@ test(
   async (t) => {
     const dbName = "triangle_views_" + randomUUID().replaceAll("-", "");
     // With a module on the platform's generic table flow installed, for its table views.
-    const { app, db } = await buildApp({ mongoUri, dbName, logger: false, installed: [diceChat] });
+    const { app, db } = await buildApp({
+      mongoUri,
+      dbName,
+      logger: false,
+      taOpenHeadquarters: true,
+      installed: [diceChat],
+    });
     t.after(async () => {
       try {
         assert.match(db.databaseName, /^triangle_views_[a-f0-9]{32}$/);
@@ -182,6 +189,20 @@ test(
       ),
     );
 
+    data(
+      await req("PUT", "/ta/branches/hq", gm.token, {
+        name: "总公司",
+        version: 0,
+        site: {
+          headline: "总部",
+          intro: "欢迎",
+          description: "首页",
+          about: "介绍",
+          accent: "#aa1122",
+          cover: null,
+        },
+      }),
+    );
     // Triangle Agency: cards, one mission settled with reports, one under way with a room.
     const qualities = Object.fromEntries(
       qualityIds.map((id) => {
@@ -802,6 +823,8 @@ test(
     const visits: [string, string][] = [
       ["/dice-bridge/bots", "/dice-bridge/bots"],
       [`/dice-bridge/tables/${generic.id}/bot`, "/dice-bridge/tables/{tableId}/bot"],
+      ["/ta/branches", "/ta/branches"],
+      ["/ta/branches/hq", "/ta/branches/{id}"],
       ["/protocol", "/protocol"],
       ["/modules", "/modules"],
       ["/tables", "/tables"],

@@ -46,6 +46,7 @@ async function setup(name: string, extra: { openHosting?: boolean } = {}) {
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName: `triangle_${name}_test_` + randomUUID().replaceAll("-", ""),
     logger: false,
+    taOpenHeadquarters: true,
     archiveData,
     openHosting: extra.openHosting ?? false,
   };

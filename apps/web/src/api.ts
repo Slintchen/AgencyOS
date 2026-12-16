@@ -1,4 +1,19 @@
 export const API = "/api/v1";
+const companyKey = "agencyos.ta.branch";
+export function selectedCompany() {
+  return typeof sessionStorage === "undefined"
+    ? "hq"
+    : (sessionStorage.getItem(companyKey) ?? "hq");
+}
+export function companyHeaders(): Record<string, string> {
+  const id = selectedCompany();
+  return id === "hq" ? {} : { "X-TA-Branch": id };
+}
+export function enterCompany(id: string, to: string, replace = false) {
+  sessionStorage.setItem(companyKey, id);
+  if (replace) window.location.replace(to);
+  else window.location.assign(to);
+}
 const TOKEN_KEY = "triangle.agency.session";
 
 let currentSessionGen = 0;
@@ -35,6 +50,7 @@ export function setToken(token: string | null) {
   if (token) sessionStorage.setItem(TOKEN_KEY, token);
   else sessionStorage.removeItem(TOKEN_KEY);
   if (changed) {
+    sessionStorage.removeItem(companyKey);
     currentSessionGen++;
     for (const listener of sessionListeners) listener();
   }
@@ -65,6 +81,9 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
   const token = getToken();
   const gen = currentSessionGen;
   const headers = new Headers(init.headers);
+  if (path.startsWith("/ta/") && !path.startsWith("/ta/branches") && !headers.has("X-TA-Branch")) {
+    for (const [key, value] of Object.entries(companyHeaders())) headers.set(key, value);
+  }
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init.body && !(init.body instanceof FormData))
     headers.set("Content-Type", "application/json");
@@ -145,7 +164,9 @@ export async function upload(
 export async function download(path: string, name: string) {
   const token = getToken();
   const response = await fetch(API + path, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: token
+      ? { Authorization: `Bearer ${token}`, ...(path.startsWith("/ta/") ? companyHeaders() : {}) }
+      : {},
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);

@@ -83,6 +83,7 @@ test(
         "mongodb://127.0.0.1:27017/triangle_agency",
       dbName,
       logger: false,
+      taOpenHeadquarters: true,
     });
     const sockets: Socket[] = [];
     try {

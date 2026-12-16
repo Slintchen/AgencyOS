@@ -1,5 +1,6 @@
+import { manages } from "./branches.js";
 import type { FastifyInstance } from "fastify";
-import { ApiError, isPlatformGm, type AuthUser } from "../sdk/index.js";
+import { ApiError, type AuthUser } from "../sdk/index.js";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -322,7 +323,7 @@ export async function registerArchives(
   // Platform GMs read everything. A temporary GM also reads the GM-only entries while the grant
   // is in effect; Playwall entries still follow their own card, like any employee's.
   async function visible(user: AuthUser) {
-    if (isPlatformGm(user)) return indexed;
+    if (manages(user)) return indexed;
     const [granted, gmMaterial] = await Promise.all([
       access.unlockedCodes(user).then((codes) => new Set(codes)),
       access.canReadGmMaterial(user),
@@ -348,7 +349,7 @@ export async function registerArchives(
       visibility:
         doc.visibility === "public"
           ? "public"
-          : isPlatformGm(user) || doc.visibility === "gm"
+          : manages(user) || doc.visibility === "gm"
             ? "gm"
             : "authorized",
       code: doc.code,

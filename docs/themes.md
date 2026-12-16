@@ -12,7 +12,7 @@ A hall theme can also dress the platform workspace, including the profile and ho
 
 ## Installing a theme
 
-The platform ships two themes, `standard` (标准: the platform's own home page and a hall of clipped paper with each module in a folder; the default) and `simple` (简洁: the platform's own home page and a plain card grid). A deployer installs more in the server's `.env`:
+The built-in themes are `standard` (platform home and dossier hall), `simple` (platform home and grid hall) and `triangle-agency` (corporate home only). Install additional themes in `.env`.
 
 ```
 AGENCY_THEMES=./examples/themes/coc7-clue-board
@@ -28,7 +28,7 @@ A theme runs no server code, but its stylesheet can change pages and load extern
 
 ## How players pick a theme
 
-The official Web client has a **主题** (Theme) button in the home page's top bar, in the platform home page's footer and in the module hall's header. The pick is kept in the browser (not in the account), per surface: picking a theme that changes only the hall leaves the home page as it was. Each surface shows the user's pick, else the deployer's default, else `standard`; a pick that names a theme no longer installed falls back the same way.
+The official Web client has a **主题** (Theme) button in the home page's top bar, in the corporate home page's footer and in the module hall's header. The pick is kept in the browser (not in the account), per surface: picking a theme that changes only the hall leaves the home page as it was. Each surface shows the user's pick, else the deployer's default, else `standard`; a pick that names a theme no longer installed falls back the same way.
 
 ## The folder
 
@@ -63,7 +63,7 @@ Set `"$schema"` to a relative path from `theme.json` or a URL for [`contracts/th
 | Field | |
 | --- | --- |
 | `format` | Required, `1`. A server refuses formats it does not read. |
-| `id` | Required. Lower-case letters, digits and `-`, starting with a letter, 2–40 characters. Unique on the server; `standard` and `simple` are taken. |
+| `id` | Required. Lower-case letters, digits and `-`, starting with a letter, 2–40 characters. Unique on the server; `standard`, `simple` and `triangle-agency` are taken. |
 | `name` | Required. Up to 24 characters, shown in the theme picker. |
 | `version` | Required. `MAJOR.MINOR.PATCH`, optionally with a `-pre-release`. Raise it when you change a file: file URLs carry it, so browsers fetch the new files. |
 | `description` | Up to 240 characters; `\n` breaks a line. |
@@ -87,7 +87,7 @@ A theme needs `home`, `hall` or both. Text fields are trimmed, may not be empty 
 
 ### Home page layouts
 
-- `{"layout": "agency"}`: the platform's own home page. Both bundled themes use it; a third-party theme that changes only the hall simply leaves `home` out.
+- `{"layout":"platform"}` shows the platform home. `{"layout":"agency"}` shows Triangle Agency. Branch sites are edited by their managers independently of personal themes.
 - `{"layout": "sections", ...}`: a page of sections, top to bottom, between the platform's top bar (brand, about, sign-in or module hall, theme picker) and its footer (credits and legal notice, which a theme cannot remove). Besides the look fields it takes `brand` (up to 30 characters, shown next to the platform's name) and `sections` (1–12):
 
 | Section | Fields |

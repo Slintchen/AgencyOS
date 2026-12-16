@@ -8,6 +8,7 @@ test("公开离线快照：按账号和规则隔离，剔除秘密内容，并�
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     dbName: "triangle_offline_" + randomUUID().replaceAll("-", ""),
     logger: false,
+    taOpenHeadquarters: true,
   });
   try {
     const password = "offline-test-password-4179";

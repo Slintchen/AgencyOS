@@ -257,8 +257,8 @@ test("module registry: only ta/coc7 have dedicated adapters; unknown modules use
   assert.equal(resolveModuleEntry(futureFormat, "player")?.kind, "generic-tables");
 
   const taMod: RulesModule = { ...baseModule, id: "ta" };
-  assert.equal(resolveModuleEntry(taMod, "gm")?.to, "/gm");
-  assert.equal(resolveModuleEntry(taMod, "player")?.to, "/app");
+  assert.equal(resolveModuleEntry(taMod, "gm")?.to, "/ta/branches");
+  assert.equal(resolveModuleEntry(taMod, "player")?.to, "/ta/branches");
 
   const failedMod: RulesModule = { ...baseModule, state: "failed", reason: "init failed" };
   assert.equal(resolveModuleEntry(failedMod, "gm"), null);

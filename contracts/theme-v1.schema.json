@@ -47,6 +47,19 @@
           "properties": {
             "layout": {
               "type": "string",
+              "const": "platform"
+            }
+          },
+          "required": [
+            "layout"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "layout": {
+              "type": "string",
               "const": "agency"
             }
           },

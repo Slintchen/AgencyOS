@@ -21,7 +21,7 @@ let loaded: ThemeCatalog | null = null;
  * The catalog this browser read last time, shown while the page reads it again, so a picked
  * theme (and the frame around the hall) does not flash the standard look on every page load.
  */
-const CATALOG_CACHE_KEY = "agencyos.platform.theme.catalog";
+const CATALOG_CACHE_KEY = "agencyos.platform.theme.catalog.v2";
 
 function cachedCatalog(): ThemeCatalog | null {
   try {

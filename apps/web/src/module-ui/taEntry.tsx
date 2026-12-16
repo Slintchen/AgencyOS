@@ -1,4 +1,5 @@
 import "../taStyles";
+import { CompanyGate } from "../Company";
 import { About } from "../About";
 import { Announcements } from "../Announcements";
 import { AuthPage } from "../AuthPage";
@@ -14,17 +15,21 @@ import { WorkspaceShell } from "../WorkspaceShell";
 
 export function TaWorkspaceLayout() {
   return (
-    <TerminologyProvider>
-      <WorkspaceShell />
-    </TerminologyProvider>
+    <CompanyGate>
+      <TerminologyProvider>
+        <WorkspaceShell />
+      </TerminologyProvider>
+    </CompanyGate>
   );
 }
 
 export function TaFieldRoom() {
   return (
-    <TerminologyProvider>
-      <FieldRoom />
-    </TerminologyProvider>
+    <CompanyGate>
+      <TerminologyProvider>
+        <FieldRoom />
+      </TerminologyProvider>
+    </CompanyGate>
   );
 }
 

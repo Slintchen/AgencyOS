@@ -126,6 +126,7 @@ function themeShape<I extends z.ZodType, S extends z.ZodType>(image: I, styleshe
   ]);
   const home = z.discriminatedUnion("layout", [
     /** The platform's own home page. */
+    z.object({ layout: z.literal("platform") }).strict(),
     z.object({ layout: z.literal("agency") }).strict(),
     /** A page of sections, top to bottom, between the platform's bar and footer. */
     z

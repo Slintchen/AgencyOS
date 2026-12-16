@@ -154,6 +154,7 @@ test(
       mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
       dbName,
       logger: false,
+      taOpenHeadquarters: true,
     });
     const call = (method: string, path: string, token?: string, payload?: unknown) =>
       app.inject({
@@ -573,7 +574,7 @@ test(
     let ctx: Awaited<ReturnType<typeof buildApp>> | undefined;
     const start = async () => {
       if (ctx) await ctx.app.close();
-      ctx = await buildApp({ mongoUri, dbName, logger: false });
+      ctx = await buildApp({ mongoUri, dbName, logger: false, taOpenHeadquarters: true });
     };
     const call = (method: string, path: string, token?: string, payload?: unknown) =>
       ctx!.app.inject({

@@ -368,6 +368,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       "Content-Type",
       "Authorization",
       "X-Dice-Bridge-Token",
+      "X-TA-Branch",
       "X-Dice-Bridge-Channels",
     ],
     // A page on an allowed origin may read that a route is deprecated (the onSend hook below).

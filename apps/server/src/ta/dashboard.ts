@@ -1,3 +1,4 @@
+import { manages } from "./branches.js";
 import type { FastifyInstance } from "fastify";
 import type { AuthUser, ModuleAnnouncements, ModuleMail } from "../sdk/index.js";
 import type { createCharacterQueries } from "./character-queries.js";
@@ -26,7 +27,7 @@ export function registerDashboard(app: FastifyInstance, queries: DashboardQuerie
     ]);
     return {
       data: {
-        role: user.role,
+        role: manages(user) ? "gm" : "player",
         generatedAt: new Date(),
         stats: {
           ...mission.stats,

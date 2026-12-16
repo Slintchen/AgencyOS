@@ -1,3 +1,4 @@
+import { HQ, branchOf, manages, registerBranches, migrateBranchIndex } from "./branches.js";
 import type { FastifyRequest } from "fastify";
 import type { ObjectId } from "mongodb";
 import { randomUUID } from "node:crypto";
@@ -7,7 +8,6 @@ import { z } from "zod";
 import {
   ApiError,
   detectImage,
-  isPlatformGm,
   project,
   type Account,
   type AuthUser,
@@ -49,6 +49,7 @@ import {
 } from "./views.js";
 
 type MediaDoc = {
+  branchId?: string;
   _id: string;
   ownerId: string;
   purpose: "portrait" | "chat";
@@ -107,6 +108,7 @@ export async function registerTriangle(ctx: TaContext) {
     id: m._id,
     module: "ta",
     kind: "mission",
+    ...(m.branchId && m.branchId !== HQ ? { privateSeats: true } : {}),
     title: m.name,
     status: tableStatus[m.status],
     hostIds: hostsOf(m),
@@ -134,6 +136,7 @@ export async function registerTriangle(ctx: TaContext) {
         (await missions.findOneAndUpdate(
           {
             _id: id,
+            branchId: HQ,
             status: { $ne: "completed" },
             participantIds: { $ne: user.id },
             playedBy: { $ne: user.id },
@@ -141,7 +144,7 @@ export async function registerTriangle(ctx: TaContext) {
           { $set: { hostIds: [user.id], updatedAt: new Date() } },
           { returnDocument: "after" },
         )) ?? (await missions.findOne({ _id: id }));
-      if (!mission) return "missing";
+      if (!mission || mission.branchId !== HQ) return "missing";
       if (!hostsOf(mission).includes(user.id))
         return mission.status === "completed" ? "ended" : "played";
       await syncTable(mission);
@@ -165,8 +168,9 @@ export async function registerTriangle(ctx: TaContext) {
     },
   });
   await Promise.all([
-    characters.createIndex({ ownerId: 1 }, { unique: true }),
-    missions.createIndex({ code: 1 }, { unique: true }),
+    migrateBranchIndex(characters, "ownerId"),
+    media.updateMany({ branchId: { $exists: false } }, { $set: { branchId: HQ } }),
+    migrateBranchIndex(missions, "code"),
     missions.createIndex({ status: 1, scheduledAt: 1 }),
     missions.createIndex({ participantIds: 1, status: 1, scheduledAt: 1 }),
     messages.createIndex({ roomId: 1, createdAt: -1, _id: -1 }),
@@ -177,9 +181,12 @@ export async function registerTriangle(ctx: TaContext) {
   // Table records for every mission, including those from before tables existed.
   for await (const mission of missions.find()) await syncTable(mission);
 
-  // Platform-wide actions: every character card, other players' portraits, the employee count.
-  const platformGm = (req: FastifyRequest) => {
-    if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "此操作需要总经理权限。");
+  const openHQ = ctx.options.taOpenHeadquarters ?? false;
+  const branches = await registerBranches(app, storage, ensureCard, openHQ, (user) =>
+    grants.canLaunch(user, "ta", true),
+  );
+  const requireManager = (req: FastifyRequest) => {
+    if (!manages(req.user)) throw new ApiError(403, "GM_REQUIRED", "此操作需要总经理权限。");
   };
   // Actions inside one mission belong to its host, never to other platform GMs.
   async function hostOf(req: FastifyRequest, mission: MissionDoc) {
@@ -188,8 +195,8 @@ export async function registerTriangle(ctx: TaContext) {
     return access;
   }
   const params = (req: FastifyRequest) => req.params as Record<string, string>;
-  async function getMission(id: string) {
-    const mission = await missions.findOne({ _id: id });
+  async function getMission(id: string, branchId: string) {
+    const mission = await missions.findOne({ _id: id, branchId });
     if (!mission) throw new ApiError(404, "MISSION_NOT_FOUND", "未找到任务。");
     return mission;
   }
@@ -202,24 +209,30 @@ export async function registerTriangle(ctx: TaContext) {
     return access;
   }
   async function room(id: string, user: AuthUser, write = false) {
-    const found = await getMission(id);
+    const found = await getMission(id, branchOf(user));
     if (!found.roomId || found.status === "published")
       throw new ApiError(404, "ROOM_NOT_STARTED", "任务尚未开始，外勤界面尚未创建。");
     const access = await seat(found, user, write);
     return { mission: await recoverRollAdjustment(found), access };
   }
   async function roomAccess(id: string, user: AuthUser) {
-    return (await room(id, user)).mission;
+    const mission = await missions.findOne({ _id: id });
+    if (!mission || !(await branches.has(mission.branchId ?? HQ, user.id)))
+      throw new ApiError(404, "MISSION_NOT_FOUND", "未找到任务。");
+    if (!mission.roomId || mission.status === "published")
+      throw new ApiError(404, "ROOM_NOT_STARTED", "任务尚未开始，外勤界面尚未创建。");
+    await seat(mission, user);
+    return mission;
   }
-  async function ensureCard(user: Pick<AuthUser, "id" | "displayName">) {
-    let card = await characters.findOne({ ownerId: user.id });
+  async function ensureCard(user: Pick<AuthUser, "id" | "displayName">, branchId = branchOf(user)) {
+    let card = await characters.findOne({ branchId, ownerId: user.id });
     if (!card) {
       await characters.updateOne(
-        { ownerId: user.id },
-        { $setOnInsert: makeCharacter(user.id, user.displayName) },
+        { branchId, ownerId: user.id },
+        { $setOnInsert: { ...makeCharacter(user.id, user.displayName), branchId } },
         { upsert: true },
       );
-      card = await characters.findOne({ ownerId: user.id });
+      card = await characters.findOne({ branchId, ownerId: user.id });
     }
     return card!;
   }
@@ -238,7 +251,7 @@ export async function registerTriangle(ctx: TaContext) {
         }
       : {};
     const reviewFields =
-      access?.secrets || (user && isPlatformGm(user))
+      access?.secrets || (user && manages(user))
         ? {
             ...(settlementPlan?.approval && mission.status !== "completed"
               ? {
@@ -278,16 +291,17 @@ export async function registerTriangle(ctx: TaContext) {
     };
   }
   async function emitMission(mission: MissionDoc) {
-    realtime.broadcast("mission:updated", await missionView(mission));
+    const view = await missionView(mission);
+    realtime.toRoom(mission._id, "mission:updated", view);
   }
-  async function chargeRollQa(pending: PendingRollAdjustment) {
+  async function chargeRollQa(pending: PendingRollAdjustment, branchId: string) {
     const charged = `roll-qa:${pending.id}:charged`;
     const declined = `roll-qa:${pending.id}:declined`;
     const balance = `qualities.${pending.quality}.current`;
     const canSpend = { $gte: [`$${balance}`, 1] };
     const card =
       (await characters.findOneAndUpdate(
-        { ownerId: pending.playerId, qaSpendIds: { $nin: [charged, declined] } },
+        { branchId, ownerId: pending.playerId, qaSpendIds: { $nin: [charged, declined] } },
         [
           {
             $set: {
@@ -304,15 +318,19 @@ export async function registerTriangle(ctx: TaContext) {
           },
         ],
         { returnDocument: "after" },
-      )) ?? (await characters.findOne({ ownerId: pending.playerId }));
+      )) ?? (await characters.findOne({ branchId, ownerId: pending.playerId }));
     return card?.qaSpendIds.includes(charged) ?? false;
   }
   // The mission journals the intent so each document update can be resumed after interruption.
-  async function finishRollAdjustment(missionId: string, pending: PendingRollAdjustment) {
+  async function finishRollAdjustment(
+    missionId: string,
+    pending: PendingRollAdjustment,
+    branchId: string,
+  ) {
     const claim = { _id: missionId, "pendingRollAdjustment.id": pending.id };
     // The roll's record is written before QA is charged, so the change can be appended to it.
     await dice.settle(messages, pending.rollId);
-    if (!pending.unlimitedQa && !(await chargeRollQa(pending))) {
+    if (!pending.unlimitedQa && !(await chargeRollQa(pending, branchId))) {
       await missions.updateOne(claim, { $unset: { pendingRollAdjustment: "" } });
       return null;
     }
@@ -356,8 +374,8 @@ export async function registerTriangle(ctx: TaContext) {
   }
   async function recoverRollAdjustment(mission: MissionDoc) {
     if (!mission.pendingRollAdjustment) return mission;
-    await finishRollAdjustment(mission._id, mission.pendingRollAdjustment);
-    return getMission(mission._id);
+    await finishRollAdjustment(mission._id, mission.pendingRollAdjustment, mission.branchId ?? HQ);
+    return getMission(mission._id, mission.branchId ?? HQ);
   }
   function messageView(message: MessageDoc, secrets: boolean) {
     const view = publicMessage(message);
@@ -394,31 +412,40 @@ export async function registerTriangle(ctx: TaContext) {
     mission: missionQueries,
     mail: ctx.mail,
     announcement: ctx.announcements,
-    employeeCount: (user) => (isPlatformGm(user) ? accounts.countPlayers() : Promise.resolve(0)),
+    employeeCount: (user) =>
+      !manages(user)
+        ? Promise.resolve(0)
+        : branchOf(user) === HQ && openHQ
+          ? accounts.countPlayers()
+          : branches.employeeCount(user),
   });
-  const findCard = (user: Pick<AuthUser, "id">) => characters.findOne({ ownerId: user.id });
+  const findCard = (user: Pick<AuthUser, "id">) =>
+    characters.findOne({ branchId: branchOf(user), ownerId: user.id });
   await ruleDocuments.registerRoutes(app, ensureCard, findCard);
   await registerArchives(
     app,
     {
       // A platform GM without a card of their own has unlocked nothing as an employee.
       unlockedCodes: async (user) => {
-        const card = isPlatformGm(user) ? await findCard(user) : await ensureCard(user);
+        const card = manages(user) ? await findCard(user) : await ensureCard(user);
         return card ? ruleDocuments.getUnlockedCodes(card) : [];
       },
-      canReadGmMaterial: (user) => grants.canReadGmMaterial(user, "ta"),
+      canReadGmMaterial: (user) =>
+        branchOf(user) === HQ
+          ? grants.canReadGmMaterial(user, "ta")
+          : Promise.resolve(manages(user)),
     },
     ctx.options.archiveData,
   );
   await registerGrowth(app, storage, ensureCard, ruleDocuments.nextCodes);
 
-  // Every player has one card; a platform GM gets theirs the first time they ask for it.
+  // An employee has one card per company. Managers can request their own.
   app.get("/api/v1/ta/characters/me", async (req) => {
     return { data: publicCharacter(await ensureCard(req.user)) };
   });
   async function updateCard(req: FastifyRequest, id: string) {
     const body = characterPatchSchema.parse(req.body);
-    const current = await characters.findOne({ _id: id });
+    const current = await characters.findOne({ _id: id, branchId: branchOf(req.user) });
     if (!current) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
     const { version, ...updates } = body;
     if (updates.anomaly && !initialAbilities.has(updates.anomaly))
@@ -437,7 +464,7 @@ export async function registerTriangle(ctx: TaContext) {
       !updates.abilities?.length
     )
       updates.abilities = initialAbilities.make(selectedAnomaly);
-    if (!isPlatformGm(req.user)) {
+    if (!manages(req.user)) {
       if (current.ownerId !== req.user.id)
         throw new ApiError(403, "CHARACTER_FORBIDDEN", "不能修改其他特工的档案。");
       const reserved = [
@@ -476,9 +503,13 @@ export async function registerTriangle(ctx: TaContext) {
           );
       }
     }
-    if (isPlatformGm(req.user)) updates.unlockedCodes = ruleDocuments.nextCodes(current, updates);
+    if (manages(req.user)) updates.unlockedCodes = ruleDocuments.nextCodes(current, updates);
     if (updates.portraitMediaId) {
-      const image = await media.findOne({ _id: updates.portraitMediaId, purpose: "portrait" });
+      const image = await media.findOne({
+        branchId: branchOf(req.user),
+        _id: updates.portraitMediaId,
+        purpose: "portrait",
+      });
       if (!image || image.ownerId !== current.ownerId)
         throw new ApiError(400, "INVALID_PORTRAIT", "请选择该特工已上传的立绘。");
     }
@@ -507,6 +538,7 @@ export async function registerTriangle(ctx: TaContext) {
     await ensureCard(req.user);
     const card = await characters.findOneAndUpdate(
       {
+        branchId: branchOf(req.user),
         ownerId: req.user.id,
         qaSpendIds: { $ne: operationId },
         [`qualities.${body.quality}.current`]: { $gte: body.amount },
@@ -537,35 +569,48 @@ export async function registerTriangle(ctx: TaContext) {
     return { data: { operationId, character: publicCharacter(card), alreadyApplied: false } };
   });
   app.get("/api/v1/ta/gm/characters", async (req) => {
-    platformGm(req);
+    requireManager(req);
     return {
-      data: (await characters.find().sort({ updatedAt: -1 }).toArray()).map(publicCharacter),
+      data: (
+        await characters
+          .find({ branchId: branchOf(req.user) })
+          .sort({ updatedAt: -1 })
+          .toArray()
+      ).map(publicCharacter),
     };
   });
   app.get("/api/v1/ta/gm/characters/:id", async (req) => {
-    platformGm(req);
-    const card = await characters.findOne({ _id: params(req).id });
+    requireManager(req);
+    const card = await characters.findOne({ _id: params(req).id, branchId: branchOf(req.user) });
     if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
     return { data: publicCharacter(card) };
   });
   app.patch("/api/v1/ta/gm/characters/:id", async (req) => {
-    platformGm(req);
+    requireManager(req);
     return updateCard(req, params(req).id);
   });
 
   app.get("/api/v1/ta/missions", async (req) => {
-    const rows = await missions.find().sort({ createdAt: -1 }).limit(200).toArray();
+    const rows = await missions
+      .find({ branchId: branchOf(req.user) })
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .toArray();
     const access = await tables.accessMany(req.user, rows.map(projection));
     return {
       data: await Promise.all(rows.map((row) => missionView(row, req.user, access.get(row._id)))),
     };
   });
-  // Use the shared launch policy and consume a grant only in the default restricted mode.
+  // Headquarters uses legacy mission grants. A branch is a continuing campaign with its own manager.
   app.post("/api/v1/ta/missions", async (req, reply) => {
     const body = triangleRequestSchemas["POST /missions"].parse(req.body);
     const id = randomUUID();
     const now = new Date();
+    const branchId = branchOf(req.user);
+    if (branchId !== HQ && !manages(req.user))
+      throw new ApiError(403, "TA_MISSION_MANAGER", "只有本分公司总经理可以发布任务。");
     const mission: MissionDoc = {
+      branchId,
       _id: id,
       ...body,
       participantIds: [],
@@ -579,13 +624,16 @@ export async function registerTriangle(ctx: TaContext) {
       createdAt: now,
       updatedAt: now,
     };
-    const started = await grants.startTable(
-      req.user,
-      "ta",
-      id,
-      () => missions.insertOne(mission),
-      async () => (await missions.countDocuments({ _id: id }, { limit: 1 })) > 0,
-    );
+    const started =
+      branchId !== HQ
+        ? (await missions.insertOne(mission)).acknowledged
+        : await grants.startTable(
+            req.user,
+            "ta",
+            id,
+            () => missions.insertOne(mission),
+            async () => (await missions.countDocuments({ _id: id }, { limit: 1 })) > 0,
+          );
     if (!started)
       throw new ApiError(403, "GM_REQUIRED", "当前账号不能发布任务，请联系平台 GM 核对开桌权限。");
     await syncTable(mission);
@@ -593,10 +641,10 @@ export async function registerTriangle(ctx: TaContext) {
     return reply.code(201).send({ data: await missionView(mission, req.user) });
   });
   app.get("/api/v1/ta/missions/:id", async (req) => ({
-    data: await missionView(await getMission(params(req).id), req.user),
+    data: await missionView(await getMission(params(req).id, branchOf(req.user)), req.user),
   }));
   app.patch("/api/v1/ta/missions/:id", async (req) => {
-    const current = await getMission(params(req).id);
+    const current = await getMission(params(req).id, branchOf(req.user));
     const access = await hostOf(req, current);
     if (current.status !== "published")
       throw new ApiError(409, "MISSION_LOCKED", "任务开始后不能更改招募信息。");
@@ -621,7 +669,7 @@ export async function registerTriangle(ctx: TaContext) {
   });
   // Any account may play, platform GMs included, except at a mission it hosts.
   app.post("/api/v1/ta/missions/:id/join", async (req) => {
-    const target = await getMission(params(req).id);
+    const target = await getMission(params(req).id, branchOf(req.user));
     if (hostsOf(target).includes(req.user.id))
       throw new ApiError(409, "HOST_CANNOT_JOIN", "总经理主持本任务，不能同时作为特工领取。");
     await ensureCard(req.user);
@@ -643,7 +691,7 @@ export async function registerTriangle(ctx: TaContext) {
       { returnDocument: "after" },
     );
     if (!updated) {
-      const current = await getMission(params(req).id);
+      const current = await getMission(params(req).id, branchOf(req.user));
       if (current.participantIds.includes(req.user.id))
         return { data: await missionView(current, req.user) };
       if (hostsOf(current).includes(req.user.id))
@@ -656,7 +704,7 @@ export async function registerTriangle(ctx: TaContext) {
   });
   app.post("/api/v1/ta/missions/:id/leave", async (req) => {
     const updated = await missions.findOneAndUpdate(
-      { _id: params(req).id, status: "published" },
+      { _id: params(req).id, branchId: branchOf(req.user), status: "published" },
       { $pull: { participantIds: req.user.id }, $set: { updatedAt: new Date() } },
       { returnDocument: "after" },
     );
@@ -666,14 +714,19 @@ export async function registerTriangle(ctx: TaContext) {
     return { data: await missionView(updated, req.user) };
   });
   app.post("/api/v1/ta/missions/:id/start", async (req) => {
-    const access = await hostOf(req, await getMission(params(req).id));
+    const access = await hostOf(req, await getMission(params(req).id, branchOf(req.user)));
     let mission = await missions.findOneAndUpdate(
-      { _id: params(req).id, status: "published", "participantIds.0": { $exists: true } },
+      {
+        _id: params(req).id,
+        branchId: branchOf(req.user),
+        status: "published",
+        "participantIds.0": { $exists: true },
+      },
       { $set: { status: "active", roomId: params(req).id, updatedAt: new Date() } },
       { returnDocument: "after" },
     );
     if (!mission) {
-      mission = await getMission(params(req).id);
+      mission = await getMission(params(req).id, branchOf(req.user));
       if (mission.status !== "active")
         throw new ApiError(409, "CANNOT_START", "请至少招募一名特工，且任务必须处于待开始状态。");
     }
@@ -694,7 +747,7 @@ export async function registerTriangle(ctx: TaContext) {
     return { data: await missionView(mission, req.user, access) };
   });
   app.post("/api/v1/ta/missions/:id/complete", async (req) => {
-    const current = await getMission(params(req).id);
+    const current = await getMission(params(req).id, branchOf(req.user));
     const access = await hostOf(req, current);
     await recoverRollAdjustment(current);
     const mission = await missions.findOneAndUpdate(
@@ -727,7 +780,7 @@ export async function registerTriangle(ctx: TaContext) {
     return { data: await missionView(mission, req.user, access) };
   });
   app.get("/api/v1/ta/missions/:id/reports", async (req) => {
-    const mission = await getMission(params(req).id);
+    const mission = await getMission(params(req).id, branchOf(req.user));
     const access = await seat(mission, req.user);
     return {
       data: Object.values(mission.reportData ?? {})
@@ -736,7 +789,7 @@ export async function registerTriangle(ctx: TaContext) {
     };
   });
   app.put("/api/v1/ta/missions/:id/reports/me", async (req) => {
-    const mission = await getMission(params(req).id);
+    const mission = await getMission(params(req).id, branchOf(req.user));
     if (!(await seat(mission, req.user, true)).member)
       throw new ApiError(403, "PLAYER_REQUIRED", "只有本次任务的参与特工可以提交报告。");
     const body = triangleRequestSchemas["PUT /missions/{id}/reports/me"].parse(req.body);
@@ -763,13 +816,13 @@ export async function registerTriangle(ctx: TaContext) {
   });
   app.patch("/api/v1/ta/missions/:id/reports/:playerId/review", async (req) => {
     const { id, playerId } = params(req);
-    await hostOf(req, await getMission(id));
+    await hostOf(req, await getMission(id, branchOf(req.user)));
     if (!/^[a-f\d-]{36}$/i.test(playerId))
       throw new ApiError(400, "INVALID_PLAYER", "玩家编号不正确。");
     const body = triangleRequestSchemas["PATCH /missions/{id}/reports/{playerId}/review"].parse(
       req.body,
     );
-    const observed = await getMission(id);
+    const observed = await getMission(id, branchOf(req.user));
     const updated = await missions.findOneAndUpdate(
       {
         _id: id,
@@ -795,7 +848,7 @@ export async function registerTriangle(ctx: TaContext) {
   // A platform GM's settlement applies at once. A temporary GM's settlement changes other
   // players' cards, so it waits (202) until a platform GM approves it.
   app.post("/api/v1/ta/missions/:id/finalize", async (req, reply) => {
-    let mission = await getMission(params(req).id);
+    let mission = await getMission(params(req).id, branchOf(req.user));
     const access = await hostOf(req, mission);
     if (mission.status === "completed")
       return { data: await missionView(mission, req.user, access) };
@@ -816,7 +869,12 @@ export async function registerTriangle(ctx: TaContext) {
       for (const extra of body.additionalAwards) {
         const user = await accounts.get(extra.playerId);
         if (!user) throw new ApiError(409, "PARTICIPANT_MISSING", "参与者档案缺失。");
-        rewardGrowth(await ensureCard(user), extra.growth, req.user.id, mission._id);
+        rewardGrowth(
+          await ensureCard(user, mission.branchId ?? HQ),
+          extra.growth,
+          req.user.id,
+          mission._id,
+        );
       }
       const reportBonus = { exemplary: 6, complete: 3, incomplete: 0 }[body.reportQuality];
       const plan: NonNullable<MissionDoc["settlementPlan"]> = {
@@ -835,7 +893,7 @@ export async function registerTriangle(ctx: TaContext) {
           };
         }),
         createdAt: new Date(),
-        ...(isPlatformGm(req.user)
+        ...(manages(req.user)
           ? {}
           : {
               approval: {
@@ -855,7 +913,7 @@ export async function registerTriangle(ctx: TaContext) {
         { $set: { settlementPlan: plan }, $unset: { settlementReview: "" } },
         { returnDocument: "after" },
       );
-      mission = locked ?? (await getMission(mission._id));
+      mission = locked ?? (await getMission(mission._id, branchOf(req.user)));
       if (!mission.settlementPlan)
         throw new ApiError(409, "REPORTS_CHANGED", "报告在结算确认期间发生变化，请重新审核。");
       if (locked) await emitMission(locked);
@@ -869,8 +927,8 @@ export async function registerTriangle(ctx: TaContext) {
     return { data: await missionView(final, req.user, access) };
   });
   app.post("/api/v1/ta/missions/:id/settlement/approve", async (req) => {
-    platformGm(req);
-    let mission = await getMission(params(req).id);
+    requireManager(req);
+    let mission = await getMission(params(req).id, branchOf(req.user));
     if (mission.status === "completed") return { data: await missionView(mission, req.user) };
     const notPending = () =>
       new ApiError(409, "SETTLEMENT_NOT_PENDING", "这个任务没有等待确认的结算。");
@@ -889,7 +947,7 @@ export async function registerTriangle(ctx: TaContext) {
         },
         { returnDocument: "after" },
       );
-      mission = approved ?? (await getMission(mission._id));
+      mission = approved ?? (await getMission(mission._id, branchOf(req.user)));
       if (mission.status === "completed") return { data: await missionView(mission, req.user) };
       if (mission.settlementPlan?.approval?.status !== "approved") throw notPending();
       if (approved)
@@ -905,11 +963,12 @@ export async function registerTriangle(ctx: TaContext) {
     return { data: await missionView(final, req.user) };
   });
   app.post("/api/v1/ta/missions/:id/settlement/reject", async (req) => {
-    platformGm(req);
+    requireManager(req);
     const body = triangleRequestSchemas["POST /missions/{id}/settlement/reject"].parse(req.body);
     const updated = await missions.findOneAndUpdate(
       {
         _id: params(req).id,
+        branchId: branchOf(req.user),
         status: "awaiting_reports",
         "settlementPlan.approval.status": "pending",
       },
@@ -928,7 +987,7 @@ export async function registerTriangle(ctx: TaContext) {
       { returnDocument: "after" },
     );
     if (!updated) {
-      await getMission(params(req).id);
+      await getMission(params(req).id, branchOf(req.user));
       throw new ApiError(409, "SETTLEMENT_NOT_PENDING", "这个任务没有等待确认的结算。");
     }
     await auditLogs.insertOne({
@@ -946,9 +1005,12 @@ export async function registerTriangle(ctx: TaContext) {
     for (const award of mission.settlementPlan!.awards) {
       const user = await accounts.get(award.playerId);
       if (!user) throw new ApiError(409, "PARTICIPANT_MISSING", "参与者档案缺失，请联系管理员。");
-      await ensureCard(user);
+      await ensureCard(user, mission.branchId ?? HQ);
       for (let attempt = 0; ; attempt++) {
-        const card = (await characters.findOne({ ownerId: award.playerId }))!;
+        const card = (await characters.findOne({
+          branchId: mission.branchId ?? HQ,
+          ownerId: award.playerId,
+        }))!;
         if (card.settledMissionIds.includes(mission._id)) break;
         const next = rewardGrowth(card, award.growth, actorId, mission._id);
         const saved = await characters.updateOne(
@@ -1034,7 +1096,7 @@ export async function registerTriangle(ctx: TaContext) {
       current._id,
       `混沌变动 ${delta >= 0 ? "+" : ""}${delta}。原因：${body.reason}`,
     );
-    const mission = await getMission(current._id);
+    const mission = await getMission(current._id, branchOf(req.user));
     await emitMission(mission);
     return { data: await missionView(mission, req.user, access) };
   });
@@ -1088,6 +1150,7 @@ export async function registerTriangle(ctx: TaContext) {
     if (body.kind === "image") {
       const image = await media.findOne({
         _id: body.mediaId,
+        branchId: branchOf(req.user),
         ownerId: req.user.id,
         purpose: "chat",
         roomId: mission._id,
@@ -1259,7 +1322,7 @@ export async function registerTriangle(ctx: TaContext) {
         "ROLL_CHANGED",
         "外勤状态或混沌池已变化。请刷新后重试，若混沌已支出，请由总经理裁定。",
       );
-    const updated = await finishRollAdjustment(id, pending);
+    const updated = await finishRollAdjustment(id, pending, branchOf(req.user));
     if (!updated) throw new ApiError(409, "INSUFFICIENT_QA", "该素质没有足够的 QA。");
     return { data: publicMessage(updated) };
   });
@@ -1328,9 +1391,10 @@ export async function registerTriangle(ctx: TaContext) {
       .parse(req.query);
     let ownerId = req.user.id;
     if (query.ownerId && query.ownerId !== req.user.id) {
-      platformGm(req);
+      requireManager(req);
       const owner = await accounts.get(query.ownerId);
-      if (!owner) throw new ApiError(404, "PLAYER_NOT_FOUND", "未找到特工。");
+      if (!owner || !(await branches.has(branchOf(req.user), owner.id)))
+        throw new ApiError(404, "PLAYER_NOT_FOUND", "未找到特工。");
       ownerId = owner.id;
     }
     if (query.purpose === "chat") {
@@ -1354,6 +1418,7 @@ export async function registerTriangle(ctx: TaContext) {
     await finished(upload);
     try {
       await media.insertOne({
+        branchId: branchOf(req.user),
         _id: id,
         ownerId,
         purpose: query.purpose,
@@ -1372,9 +1437,9 @@ export async function registerTriangle(ctx: TaContext) {
     return reply.code(201).send({ data: { id, mimeType, size: buffer.length, url } });
   });
   app.get("/api/v1/ta/media/:id", async (req, reply) => {
-    const image = await media.findOne({ _id: params(req).id });
+    const image = await media.findOne({ branchId: branchOf(req.user), _id: params(req).id });
     if (!image) throw new ApiError(404, "MEDIA_NOT_FOUND", "未找到图片。");
-    if (!isPlatformGm(req.user) && image.ownerId !== req.user.id) {
+    if (!manages(req.user) && image.ownerId !== req.user.id) {
       if (image.purpose !== "chat" || !image.roomId)
         throw new ApiError(403, "MEDIA_FORBIDDEN", "无权读取此立绘。");
       await roomAccess(image.roomId, req.user);
@@ -1388,27 +1453,34 @@ export async function registerTriangle(ctx: TaContext) {
     return reply.send(bucket.openDownloadStream(image.fileId));
   });
 
-  // A session created during a rules outage still gets its one card when TA recovers. Players
-  // are read from a cursor and checked a batch at a time against their cards (by the unique
-  // ownerId index), so no list of every player or card is held or returned at once.
-  let batch: Account[] = [];
-  const recover = async () => {
-    const ids = batch.map((player) => player.id);
-    const found = characters.find(
-      { ownerId: { $in: ids } },
-      { projection: { _id: 0, ownerId: 1 } },
-    );
-    const owners = new Set((await found.toArray()).map((card) => card.ownerId));
-    for (const player of batch) if (!owners.has(player.id)) await ensureCard(player);
-    batch = [];
-  };
-  for await (const player of accounts.players()) {
-    batch.push(player);
-    if (batch.length === recoveryBatch) await recover();
+  // Recover pre-upgrade accounts only once. In private mode later sign-ups require an invitation.
+  const companies = storage.collection<{ _id: string; legacyRecovered?: boolean }>("taBranches");
+  if (openHQ || !(await companies.findOne({ _id: HQ, legacyRecovered: true }))) {
+    let batch: Account[] = [];
+    const recover = async () => {
+      const ids = batch.map((player) => player.id);
+      const found = characters.find(
+        { branchId: HQ, ownerId: { $in: ids } },
+        { projection: { _id: 0, ownerId: 1 } },
+      );
+      const owners = new Set((await found.toArray()).map((card) => card.ownerId));
+      for (const player of batch) if (!owners.has(player.id)) await ensureCard(player);
+      batch = [];
+    };
+    for await (const player of accounts.players()) {
+      batch.push(player);
+      if (batch.length === recoveryBatch) await recover();
+    }
+    if (batch.length) await recover();
+    await companies.updateOne({ _id: HQ }, { $set: { legacyRecovered: true } });
   }
-  if (batch.length) await recover();
 
   return {
+    openHQ,
+    async requireHeadquarters(user: AuthUser) {
+      if (!(await branches.hqMember(user)))
+        throw new ApiError(404, "TA_BRANCH_NOT_FOUND", "未找到公司或您尚未加入。");
+    },
     ensureCard,
     roomAccess,
     characterQueries,

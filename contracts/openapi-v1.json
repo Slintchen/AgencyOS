@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.26.0",
+    "version": "1.28.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -33178,6 +33178,19 @@
                 "properties": {
                   "layout": {
                     "type": "string",
+                    "const": "platform"
+                  }
+                },
+                "required": [
+                  "layout"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "layout": {
+                    "type": "string",
                     "const": "agency"
                   }
                 },
@@ -39052,6 +39065,809 @@
           }
         },
         "operationId": "delete_admin_modules_failed_id",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/ta/branches": {
+      "get": {
+        "summary": "仅列出本人管理或加入的公司",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "manager": {
+                            "type": "boolean"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "manager",
+                          "version"
+                        ],
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_ta_branches",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "post": {
+        "summary": "成立分公司，创建者成为该公司总经理",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "manager": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "invite": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "site": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "headline": {
+                                  "type": "string"
+                                },
+                                "intro": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "about": {
+                                  "type": "string"
+                                },
+                                "accent": {
+                                  "type": "string"
+                                },
+                                "cover": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "headline",
+                                "intro",
+                                "description",
+                                "about",
+                                "accent",
+                                "cover"
+                              ],
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "manager",
+                        "version",
+                        "invite",
+                        "site"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 36
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_ta_branches",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/ta/branches/join": {
+      "post": {
+        "summary": "使用邀请码加入一家分公司",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "manager": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "invite": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "site": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "headline": {
+                                  "type": "string"
+                                },
+                                "intro": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "about": {
+                                  "type": "string"
+                                },
+                                "accent": {
+                                  "type": "string"
+                                },
+                                "cover": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "headline",
+                                "intro",
+                                "description",
+                                "about",
+                                "accent",
+                                "cover"
+                              ],
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "manager",
+                        "version",
+                        "invite",
+                        "site"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "invite": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{20}$"
+                  }
+                },
+                "required": [
+                  "invite"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_ta_branches_join",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/ta/branches/{id}": {
+      "get": {
+        "summary": "读取本公司官网设置，仅分公司总经理可见邀请码",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "manager": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "invite": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "site": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "headline": {
+                                  "type": "string"
+                                },
+                                "intro": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "about": {
+                                  "type": "string"
+                                },
+                                "accent": {
+                                  "type": "string"
+                                },
+                                "cover": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "headline",
+                                "intro",
+                                "description",
+                                "about",
+                                "accent",
+                                "cover"
+                              ],
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "manager",
+                        "version",
+                        "invite",
+                        "site"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_ta_branches_id",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "put": {
+        "summary": "总经理修改本公司官网，site 为 null 时恢复默认样式",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "manager": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "invite": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "site": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "headline": {
+                                  "type": "string"
+                                },
+                                "intro": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "about": {
+                                  "type": "string"
+                                },
+                                "accent": {
+                                  "type": "string"
+                                },
+                                "cover": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "headline",
+                                "intro",
+                                "description",
+                                "about",
+                                "accent",
+                                "cover"
+                              ],
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "manager",
+                        "version",
+                        "invite",
+                        "site"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 36
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "site": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "headline": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "intro": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "description": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 450
+                          },
+                          "about": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                          },
+                          "cover": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 720000,
+                                "pattern": "^data:image\\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "headline",
+                          "intro",
+                          "description",
+                          "about",
+                          "accent",
+                          "cover"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "version",
+                  "site"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "put_ta_branches_id",
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
@@ -61991,6 +62807,14 @@
               "minimum": 1,
               "maximum": 50
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -62126,6 +62950,14 @@
               "minimum": 1,
               "maximum": 20
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -62241,6 +63073,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -62307,7 +63147,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -62371,7 +63220,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -62443,6 +63301,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -62516,6 +63382,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -62577,7 +63451,16 @@
       "get": {
         "summary": "玩家公开 ARC 目录",
         "security": [],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -62641,7 +63524,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -62703,7 +63595,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -63424,7 +64325,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -63536,7 +64446,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -63611,6 +64530,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -63682,6 +64609,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -64404,7 +65339,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -64469,7 +65413,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "201": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -64601,6 +65554,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -64672,6 +65633,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -64796,6 +65765,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -64870,6 +65847,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -64944,6 +65929,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65018,6 +66011,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65092,6 +66093,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65168,6 +66177,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65380,6 +66397,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65483,6 +66508,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65673,6 +66706,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65747,6 +66788,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65842,6 +66891,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -65915,6 +66972,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -66033,6 +67098,14 @@
               "maximum": 100,
               "default": 50
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -66104,6 +67177,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -66233,6 +67314,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -66370,6 +67459,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -66477,6 +67574,14 @@
               ],
               "default": "txt"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -66612,6 +67717,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -66707,6 +67820,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -66782,7 +67903,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -66897,6 +68027,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -67005,6 +68143,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -67554,7 +68700,7 @@
     "audiences": {
       "message:created": "Sockets that joined the mission room (room:join).",
       "message:updated": "Sockets that joined the mission room (room:join).",
-      "mission:updated": "Every connected socket; the view without GM notes, chaos or settlement.",
+      "mission:updated": "Only sockets admitted to the mission room. Refresh mission lists by REST. No GM notes, chaos or settlement.",
       "notification:created": "Only the recipient's own connections, joined automatically.",
       "table:message": "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Direct bot messages and private replies go only to their recipient. Public texts, public system messages and table rolls: the whole channel, or, for one said in a scene or to a faction (scene or faction not null), those who may read the table's secrets and the players with a visible token in that scene or with characters in that faction; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
       "tables:changed": "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
@@ -67577,7 +68723,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.26.0",
+    "contractVersion": "1.28.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

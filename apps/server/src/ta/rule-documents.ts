@@ -1,9 +1,10 @@
+import { manages, branchOf } from "./branches.js";
 import type { FastifyInstance } from "fastify";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { ApiError, isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { ApiError, type AuthUser, type ModuleStorage } from "../sdk/index.js";
 import type { CharacterDoc } from "./domain.js";
 import { loadYuqueArchiveData, type ArchiveSourceInfo } from "./archives.js";
 
@@ -161,7 +162,7 @@ export async function createRuleDocuments(storage: ModuleStorage) {
     // keeps an employee card has that card's access list, and peeking with it is punished like
     // any employee's; without a card there is nothing to peek with.
     const ownCard = async (user: AuthUser, gmMessage: string) => {
-      const card = isPlatformGm(user) ? await findCard(user) : await ensureCard(user);
+      const card = manages(user) ? await findCard(user) : await ensureCard(user);
       if (!card) throw new ApiError(403, "PLAYER_REQUIRED", gmMessage);
       return card;
     };
@@ -205,15 +206,17 @@ export async function createRuleDocuments(storage: ModuleStorage) {
       };
     });
     app.get("/api/v1/ta/gm/characters/:id/documents", async (req) => {
-      if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "需要总经理权限。");
+      if (!manages(req.user)) throw new ApiError(403, "GM_REQUIRED", "需要总经理权限。");
       const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-      const card = await storage.collection<CharacterDoc>("characters").findOne({ _id: id });
+      const card = await storage
+        .collection<CharacterDoc>("characters")
+        .findOne({ _id: id, branchId: branchOf(req.user) });
       if (!card) throw new ApiError(404, "CHARACTER_NOT_FOUND", "未找到特工档案。");
       return { data: accessView(card, true) };
     });
     app.get("/api/v1/ta/documents/:code", async (req) => {
       const { code } = z.object({ code: codeSchema }).parse(req.params);
-      if (!isPlatformGm(req.user) && !currentCodes(await ensureCard(req.user)).includes(code))
+      if (!manages(req.user) && !currentCodes(await ensureCard(req.user)).includes(code))
         throw new ApiError(
           403,
           "DOCUMENT_LOCKED",

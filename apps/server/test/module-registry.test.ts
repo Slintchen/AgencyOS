@@ -274,6 +274,7 @@ async function start(
     mongoUri,
     dbName,
     logger: false,
+    taOpenHeadquarters: true,
     modules,
     openHosting: extra.openHosting,
   }).finally(() => {

@@ -137,28 +137,28 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
       <section className="auth-form-panel">
         <Link className="back-link" to="/">
           <ArrowLeft size={16} />
-          返回机构首页
+          返回平台首页
         </Link>
         <div className="auth-form-wrap">
           <div className="form-stamp">
-            {register ? "HR-001" : gm ? "GM-003" : "HR-002"} / 人事系统
+            {register ? "HR-001" : gm ? "GM-003" : "HR-002"} / AgencyOS
           </div>
-          <h2>{register ? "员工入职" : gm ? "管理员登录" : "员工登录"}</h2>
+          <h2>{register ? "注册账号" : gm ? "管理员登录" : "用户登录"}</h2>
           <p className="muted">
             {register
-              ? "请提交您的基本资料，机构将为您建立唯一的特工档案。"
+              ? "创建 AgencyOS 账号后，在模块大厅选择规则和跑团房间。"
               : gm
-                ? "仅限经授权的总经理访问。"
-                : "欢迎归岗。请使用员工账户接入您的工作面板。"}
+                ? "仅限平台 GM 使用。分公司总经理请使用普通登录入口。"
+                : "登录后进入模块大厅，继续您的跑团。"}
           </p>
           <form onSubmit={submit}>
             {register && (
               <label>
-                员工姓名
+                昵称
                 <input
                   name="displayName"
                   autoComplete="name"
-                  placeholder="您希望机构如何称呼您"
+                  placeholder="其他玩家如何称呼您"
                   minLength={2}
                   maxLength={40}
                   required
@@ -280,34 +280,34 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
                 : temporary
                   ? "设置新密码并登录"
                   : register
-                    ? "提交入职申请"
+                    ? "创建账号"
                     : gm
                       ? "进入管理系统"
-                      : "登录员工系统"}
+                      : "登录平台"}
               <ArrowUpRight size={18} />
             </button>
           </form>
           <div className="auth-switch">
             {register ? (
               <>
-                已是机构员工？<Link to="/login">员工登录 →</Link>
+                已有账号？<Link to="/login">用户登录 →</Link>
               </>
             ) : (
               <>
-                还没有员工账户？<Link to="/register">办理入职 →</Link>
+                还没有账号？<Link to="/register">注册账号 →</Link>
               </>
             )}
           </div>
           {!gm && (
             <Link className="gm-link" to="/login/gm">
               <ShieldCheck size={14} />
-              总经理专用入口
+              平台 GM 登录
             </Link>
           )}
           <p className="auth-note">
             {register
-              ? "继续即表示您愿意履行外勤职责。您的个人异常将得到机构的妥善管理。"
-              : "请妥善保管登录凭证。机构不会通过聊天索取您的密码。"}
+              ? "加入三角机构的不同公司时，每家公司都有独立的特工档案。"
+              : "请妥善保管登录凭证。平台不会通过聊天索取您的密码。"}
           </p>
           <LegalNotice />
         </div>

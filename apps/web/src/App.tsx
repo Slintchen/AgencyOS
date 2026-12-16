@@ -15,6 +15,7 @@ import { FullLogo, Loading } from "./ui";
 
 // Lazy-load official modules (TA & CoC7) and public corporate pages so `/workspace` stays neutral
 // and never pulls module JS/CSS into the initial platform bundle (R6).
+const Companies = lazy(() => import("./Companies"));
 const SystemSettings = lazy(() => import("./platform/SystemSettings"));
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
 const TableRoom = lazy(() =>
@@ -207,7 +208,23 @@ function AppRoutes() {
         </Route>
 
         {/* Dedicated Triangle Agency (ta) routes — lazy-loaded */}
-        <Route element={<AuthGuard role="player" />}>
+        <Route element={<AuthGuard />}>
+          <Route
+            path="/ta/branches/:id/resume/:missionId"
+            element={
+              <Lazy>
+                <Companies key={user?.id} />
+              </Lazy>
+            }
+          />
+          <Route
+            path="/ta/branches/:id?"
+            element={
+              <Lazy>
+                <Companies key={user?.id} />
+              </Lazy>
+            }
+          />
           <Route
             path="/app"
             element={
@@ -233,7 +250,7 @@ function AppRoutes() {
             <Route path="missions/:id/reports" element={<TaReports />} />
           </Route>
         </Route>
-        <Route element={<AuthGuard role="gm" />}>
+        <Route element={<AuthGuard />}>
           <Route
             path="/gm"
             element={

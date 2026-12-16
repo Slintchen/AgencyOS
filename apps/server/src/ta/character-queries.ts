@@ -1,4 +1,5 @@
-import { isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { manages, branchOf } from "./branches.js";
+import { type AuthUser, type ModuleStorage } from "../sdk/index.js";
 import type { CharacterDoc } from "./domain.js";
 import { publicCharacter } from "./views.js";
 
@@ -11,7 +12,7 @@ export function createCharacterQueries(storage: ModuleStorage, catalog: Characte
     // The caller's own card; null for a platform GM who keeps none.
     async forDashboard(user: AuthUser) {
       const card = await characters.findOne(
-        { ownerId: user.id },
+        { branchId: branchOf(user), ownerId: user.id },
         {
           projection: {
             _id: 1,
@@ -57,7 +58,7 @@ export function createCharacterQueries(storage: ModuleStorage, catalog: Characte
 
     async offlineCards(user: AuthUser) {
       const cards = await characters
-        .find(isPlatformGm(user) ? {} : { ownerId: user.id })
+        .find({ branchId: branchOf(user), ...(manages(user) ? {} : { ownerId: user.id }) })
         .limit(500)
         .toArray();
       return cards.map(publicCharacter);

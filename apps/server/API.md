@@ -184,7 +184,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 能力 `grants.v1`。任务和剧本都是平台的**桌**，id 与任务或剧本相同。桌有主持人和玩家，平台还记录曾在这张桌当过玩家的人。
 
 - **平台 GM**（`role: "gm"`）拥有全部身份，负责全平台动作：管理全部角色卡、公告、全员邮件、主持授权、确认结算。在一张桌上，只有主持这张桌时才是总经理；不主持的桌只能旁观：可读任务、外勤界面、聊天、报告和导出，不能写入。从未在这张桌当过玩家的平台 GM 看到的与主持人相同（GM 笔记、混沌池、全部报告）；正在或曾经当过玩家的，只看到玩家能看到的内容。
-- 平台 GM 也可以当玩家：第一次调用 `GET /ta/characters/me` 时创建他自己的角色卡（每人仍最多一张），之后可以领取别人主持的任务、提交报告、用 QA 改骰、标记成长轨道；用这张卡偷看文档与员工一样受处罚，直接阅读文档不受影响。主持人不能领取自己主持的任务（`409 HOST_CANNOT_JOIN`）。
+- 平台 GM 也可以当玩家：第一次调用 `GET /ta/characters/me` 时创建他自己的角色卡（每家公司最多一张），之后可以领取别人主持的任务、提交报告、用 QA 改骰、标记成长轨道；用这张卡偷看文档与员工一样受处罚，直接阅读文档不受影响。主持人不能领取自己主持的任务（`409 HOST_CANNOT_JOIN`）。
 - 授权接口仅平台 GM 可用：
 
 | 方法 | 路径 | 说明 |
@@ -195,7 +195,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 `tableId` 为空表示允许对方在该模块发起一张新桌：他第一次发布任务（或剧本）时用掉，可设到期时间，用掉之前可撤销。带 `tableId` 表示把这张桌交给他主持：授予即算用掉，并替换原主持人。用于某张桌的授权持续到这张桌结束，不能撤销也不会到期。被授权者只在这张桌上是总经理，授权生效期间还能读档案库中 GM 可见的条目（Playwall 条目和机密文档仍按他自己卡的解锁进度）。在这张桌当过玩家的人不能被授权主持它。`state` 为 `available`（未用且有效）、`pending`（已用于一张写入结果不明、目前不存在的桌：不能再发起别的桌，也不带来权限，桌出现后变为 `active`）、`active`（已用于存在且未结束的桌）、`ended`、`expired` 或 `revoked`。`GET /auth/me` 另返回 `grants`（本人生效中的授权）和 `canLaunch`（本人现在可以发起新桌的规则模块）。公开注册拿不到任何主持权限。
 
-**多 GM 模式**（仅在没有逐模块覆盖时使用；可选，默认关闭，部署时设 `OPEN_HOSTING=true` 开启）：所有已登录用户都可以在支持该模式的规则模块里发起新桌，并且只能管理自己发起的桌；是否支持由模块声明，CoC7 支持，三角机构不支持（仍然只有平台 GM 和被授权者能发布任务）。这种模式下 `canLaunch` 对每个人都包含 `coc7`，不需要也不消耗授权。
+**多 GM 模式**（仅在没有逐模块覆盖时使用；可选，默认关闭，部署时设 `OPEN_HOSTING=true` 开启）：所有已登录用户都可以在支持该模式的规则模块里发起新桌，并且只能管理自己发起的桌；是否支持由模块声明，CoC7 支持，三角机构总公司沿用授权规则，分公司由本公司总经理发布任务。这种模式下 `canLaunch` 对每个人都包含 `coc7`，不需要也不消耗授权。
 
 ## 规则模块与通用桌
 
@@ -333,7 +333,7 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 ## 角色卡
 
-注册创建唯一玩家档案；`ownerId` 数据库唯一索引保证一人一张。重试读取可补齐注册中断时的空卡。GM 不自动创建玩家卡。
+[公司与迁移说明](../../docs/ta-branches.zh-CN.md)。加入公司后按 `(branchId, ownerId)` 保证每人每公司一张卡。登录后先读取 `GET /ta/branches`，在三角机构业务请求中携带 `X-TA-Branch`。总经理按需创建自己的卡。
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
@@ -443,7 +443,7 @@ PATCH 包含当前 `version`。版本过期返回 409，避免覆盖并发修改
 
 媒体：`POST /ta/media?purpose=portrait` 或 `?purpose=chat&roomId=<id>`，multipart 的文件字段名 `file`。GM 代上传立绘可加 `ownerId`。仅接受 PNG、JPEG、WebP、GIF，最大 8MB，校验文件签名字节并拒绝 SVG。返回 `{id,mimeType,size,url}`。读取 `GET /ta/media/:id` 必须 Bearer 鉴权；图片响应 `private,no-store`，不会生成未鉴权静态路径。
 
-Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（公开任务视图，省略混沌池总额和结束快照），以及只发给本人的 `notification:created(Notification)`（见[新消息通知](#新消息通知)）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。
+Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`。客户端事件 `room:join({roomId},ack)`、`room:leave({roomId})`；join 回 `{ok,error?}`。服务端事件包括 `message:created(Message)`、`message:updated(Message)`（已确认的 QA 改骰）、`mission:updated(Mission)`（仅向已加入该外勤房间的连接发送，省略混沌池总额和结束快照），以及只发给本人的 `notification:created(Notification)`（见[新消息通知](#新消息通知)）。消息先落库再广播。重连应重新获取历史，按消息 ID 和改骰记录长度合并。
 
 按桌推送（契约 1.9.0，能力 `tables.push-v1`）：任何规则模块的桌（包括通用桌）都可用 `table:join({tableId},ack)`／`table:leave({tableId})` 加入或离开推送频道。接纳该桌的主持人、玩家，以及模块允许时的旁观者（既不主持也不参加的平台 GM；CoC7 允许，通用桌模块默认允许，三角机构不允许）；错误码 `INVALID_TABLE`、`SESSION_EXPIRED`、`TABLE_NOT_FOUND`、`TABLE_UNAVAILABLE`、`TABLE_FORBIDDEN`、`TABLE_JOIN_SUPERSEDED`（加入核对完成前同一连接又对这张桌发出加入或离开，以后者为准）。模块推送时为每个事件指定受众：全桌、能读秘密的人（主持人和从未在本桌当过玩家的平台 GM；当过玩家的人，包括已退出的平台 GM，永远收不到），或指定账号。受众在发送时按当前权限判断，已不在桌上的连接会被移出频道。三角机构暂不使用桌频道，任务房间的 `room:join` 与上述事件不变。
 
@@ -474,7 +474,7 @@ Socket.IO 默认根命名空间和 `/socket.io` 路径。连接：`auth:{token}`
 | readySettlements | 0 | 全员报告已通过的任务 |
 | awaitingReportsMissions | 本人参与、等待报告／结算的任务 | 全部等待报告／结算的任务 |
 | totalMissions | 本人参与的全部任务 | 全部任务 |
-| employeeCount | 0 | 玩家账号总数（排除 GM） |
+| employeeCount | 0 | 本公司员工数 |
 | unreadMail | 本人未读邮件 | 本人未读邮件 |
 | pendingAnnouncements | 本人未确认的重要公告 | 0 |
 

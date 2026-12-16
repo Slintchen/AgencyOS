@@ -46,7 +46,7 @@ export type SectionsHome = ThemeLook & {
   brand?: string;
   sections: HomeSection[];
 };
-export type ThemeHome = { layout: "agency" } | SectionsHome;
+export type ThemeHome = { layout: "platform" } | { layout: "agency" } | SectionsHome;
 
 export type HallWords = {
   title?: string;

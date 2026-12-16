@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.28.0 — 2026-12-17 — 三角机构分公司与平台首页
+
+- `ta.branches-v1` 新增公司列表、创建、邀请加入及官网编辑。三角机构业务请求增加 `X-TA-Branch`。无此请求头的旧客户端使用总公司，未入职账号须先接受邀请。
+- `mission:updated` 收窄到外勤房间，任务列表改用 REST 刷新。旧卡和历史任务原位归入总公司。升级前请阅读[迁移与回退说明](ta-branches.zh-CN.md)。
+- 首页主题增加 `platform` 布局，原 `agency` 官网可通过 `triangle-agency` 主题主动选择。
+
 ## 1.26.0 — 2026-12-16 — 地图棋子使用内置素材
 
 - 新增 `tables.dice-bridge-channels-v1`：全桌、场景、阵营按虚拟群分发，`botPrivate:true` 私聊骰娘，`builtin:true` 继续使用通用团内置骰。请同步更新连接器及宿主。

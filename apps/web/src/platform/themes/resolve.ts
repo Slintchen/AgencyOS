@@ -24,7 +24,7 @@ export const standardTheme: PlatformThemeInfo = {
   version: "2.0.0",
   description: "AgencyOS 的默认外观：平台首页，加上回形针夹起的文件堆，每个模块装在一个档案袋里。",
   bundled: true,
-  home: { layout: "agency" },
+  home: { layout: "platform" },
   hall: {
     layout: "dossier",
     title: "模块大厅",
@@ -72,7 +72,7 @@ export const fallbackCatalog: ThemeCatalog = {
   themes: [standardTheme],
 };
 
-const homeLayouts = new Set(["agency", "sections"]);
+const homeLayouts = new Set(["platform", "agency", "sections"]);
 const hallLayouts = new Set(["grid", "dossier", "board"]);
 const sectionTypes = new Set(["hero", "features", "quote", "text", "callout"]);
 
@@ -81,6 +81,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 function knownHome(value: unknown): ThemeHome | undefined {
   if (!isObject(value) || !homeLayouts.has(value.layout as string)) return undefined;
+  if (value.layout === "platform") return { layout: "platform" };
   if (value.layout === "agency") return { layout: "agency" };
   const sections = Array.isArray(value.sections)
     ? (value.sections.filter(

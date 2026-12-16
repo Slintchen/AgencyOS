@@ -5,13 +5,14 @@ import { ArrowLeft, LayoutDashboard, Mail, Menu, UserRound } from "lucide-react"
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { LegalNotice } from "./agency/LegalNotice";
 import { ImportantAnnouncementReminder } from "./Announcements";
-import { useAuth } from "./Auth";
+import { useEmployee, useCompany } from "./Company";
 import { SidebarAccountId, SidebarSignature } from "./platform/SidebarSignature";
 import { Logo } from "./ui";
 
 export function WorkspaceShell() {
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const [open, setOpen] = useState(false);
+  const company = useCompany();
   const gm = user?.role === "gm";
   const base = gm ? "/gm" : "/app";
   const hasTaGrant = (user?.grants ?? []).some(
@@ -44,8 +45,8 @@ export function WorkspaceShell() {
             icon: <AgencyIcon name="dossier" />,
           },
         ]),
-    { path: "/mail", label: "内部邮件", icon: <Mail size={22} /> },
-    { path: "/announcements", label: "机构公告", icon: <AgencyIcon name="agent-alert" /> },
+    { path: "/mail", label: "平台邮件", icon: <Mail size={22} /> },
+    { path: "/announcements", label: "平台公告", icon: <AgencyIcon name="agent-alert" /> },
     {
       path: "/archives",
       label: gm || hasTaGrant ? "档案室（含 GM）" : "公开档案",
@@ -100,11 +101,19 @@ export function WorkspaceShell() {
                   <SidebarSignature signature={user.signature} />
                   <SidebarAccountId id={user.id} player={!gm} />
                   <small>
-                    {gm ? "平台 GM · 总经理" : hasTaGrant ? "临时总经理 · 特工" : "外勤特工"}
+                    {gm
+                      ? company?.id === "hq"
+                        ? "平台 GM · 总经理"
+                        : "分公司总经理"
+                      : hasTaGrant
+                        ? "临时总经理 · 特工"
+                        : "外勤特工"}
                   </small>
                 </div>
               </Link>
             )}
+            <Link to={`/ta/branches/${company?.id ?? "hq"}`}>公司官网</Link>
+            <Link to="/ta/branches">切换公司</Link>
             <Link to="/workspace" onClick={() => setOpen(false)}>
               <ArrowLeft size={16} />
               返回模块大厅
@@ -128,7 +137,9 @@ export function WorkspaceShell() {
             >
               <Menu />
             </button>
-            <span>三角机构 / {gm ? "总经理管理系统" : "员工服务系统"}</span>
+            <span>
+              {company?.name ?? "三角机构"} / {gm ? "总经理管理系统" : "员工服务系统"}
+            </span>
             <span>
               <i className="status-light" /> 已安全接入
             </span>
