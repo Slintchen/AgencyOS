@@ -13,16 +13,42 @@ import type {
 
 export const STANDARD_THEME_ID = "standard";
 
-/**
- * The platform's own look, also when the server has no themes (before contract 1.16.0) or they
- * have not loaded yet: the platform's home page, and the module hall as clipped paper on a desk.
- * The same as the server's bundled `standard` (apps/server/src/themes.ts; a test checks).
- */
+// Built-in fallbacks also cover a cold start without a cached theme catalog.
+export const agencyTheme: PlatformThemeInfo = {
+  bundled: true,
+  id: "agencyos",
+  name: "AgencyOS风格",
+  version: "1.0.0",
+  description: "纸白与墨黑，斜切标题和分栏排列的模块封面。",
+  home: { layout: "platform" },
+  hall: {
+    layout: "grid",
+    title: "模块大厅",
+    palette: {
+      background: "#F3F2EE",
+      surface: "#F3F2EE",
+      ink: "#0B0B0C",
+      muted: "#494948",
+      line: "#B9B8B2",
+      accent: "#0D194A",
+    },
+    darkPalette: {
+      background: "#0B0B0C",
+      surface: "#0B0B0C",
+      ink: "#F3F2EE",
+      muted: "#C6C6C4",
+      line: "#555553",
+      accent: "#AABFFA",
+    },
+  },
+};
+export const isAgencyTheme = (theme: PlatformThemeInfo | null | undefined) =>
+  theme?.bundled === true && theme.id === agencyTheme.id && theme.hall?.layout === "grid";
 export const standardTheme: PlatformThemeInfo = {
   id: STANDARD_THEME_ID,
   name: "标准",
   version: "2.0.0",
-  description: "AgencyOS 的默认外观：平台首页，加上回形针夹起的文件堆，每个模块装在一个档案袋里。",
+  description: "经典档案袋大厅，每个模块装在一个文件夹里。",
   bundled: true,
   home: { layout: "platform" },
   hall: {
@@ -68,8 +94,8 @@ export const standardTheme: PlatformThemeInfo = {
 
 export const fallbackCatalog: ThemeCatalog = {
   format: 1,
-  default: STANDARD_THEME_ID,
-  themes: [standardTheme],
+  default: agencyTheme.id,
+  themes: [agencyTheme, standardTheme],
 };
 
 const homeLayouts = new Set(["platform", "agency", "sections"]);
@@ -99,7 +125,7 @@ function knownHall(value: unknown): ThemeHall | undefined {
 
 /**
  * The served catalog with what this client can draw: themes without an id or name are dropped,
- * unknown layouts and sections removed, and the standard theme is always there.
+ * unknown layouts and sections removed, and the built-in fallbacks are always there.
  */
 export function normalizeCatalog(value: unknown): ThemeCatalog {
   if (!isObject(value) || !Array.isArray(value.themes)) return fallbackCatalog;
@@ -118,9 +144,10 @@ export function normalizeCatalog(value: unknown): ThemeCatalog {
     });
   }
   if (!themes.some((t) => t.id === STANDARD_THEME_ID)) themes.unshift(standardTheme);
+  if (!themes.some((t) => t.id === agencyTheme.id)) themes.unshift(agencyTheme);
   return {
     format: typeof value.format === "number" ? value.format : 1,
-    default: typeof value.default === "string" ? value.default : STANDARD_THEME_ID,
+    default: typeof value.default === "string" ? value.default : agencyTheme.id,
     themes,
   };
 }
@@ -130,7 +157,7 @@ export const provides = (theme: PlatformThemeInfo, surface: ThemeSurface) => !!t
 export type ThemeSelection = Record<ThemeSurface, string | null>;
 
 /**
- * The theme a surface shows: the user's pick for it, else the server's default, else standard,
+ * The theme a surface shows: the user's pick for it, else the server's default, else AgencyOS,
  * each only when that theme is installed and provides the surface.
  */
 export function surfaceTheme(
@@ -138,11 +165,11 @@ export function surfaceTheme(
   selection: ThemeSelection,
   surface: ThemeSurface,
 ): PlatformThemeInfo {
-  for (const id of [selection[surface], catalog.default, STANDARD_THEME_ID]) {
+  for (const id of [selection[surface], catalog.default, agencyTheme.id, STANDARD_THEME_ID]) {
     const theme = catalog.themes.find((t) => t.id === id);
     if (theme && provides(theme, surface)) return theme;
   }
-  return standardTheme;
+  return agencyTheme;
 }
 
 /** The selection after picking `theme`: each surface it provides now shows it. */

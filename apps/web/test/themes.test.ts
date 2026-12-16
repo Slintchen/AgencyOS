@@ -25,6 +25,8 @@ import {
   normalizeCatalog,
   pickTheme,
   standardTheme,
+  agencyTheme,
+  isAgencyTheme,
   surfaceTheme,
 } from "../src/platform/themes/resolve.ts";
 import type { PlatformThemeInfo } from "../src/platform/themes/types.ts";
@@ -73,10 +75,10 @@ test("themes: the served catalog keeps what this client can draw", () => {
       { ...paper, name: "重复" },
     ],
   });
-  // No standard theme from the server: the client adds its own, first.
+  // Missing built-in fallbacks are added first.
   assert.deepEqual(
     catalog.themes.map((t) => t.id),
-    ["standard", "paper-hall", "coc7-clue-board", "half", "sections"],
+    ["agencyos", "standard", "paper-hall", "coc7-clue-board", "half", "sections"],
   );
   assert.equal(catalog.default, "coc7-clue-board");
   assert.equal(catalog.themes.find((t) => t.id === "half")?.hall, undefined);
@@ -118,7 +120,7 @@ test("themes: picking a theme changes only the surfaces it provides", () => {
   selection = pickTheme(selection, homeOnly);
   assert.deepEqual(selection, { home: "home-only", hall: "paper-hall" });
   selection = pickTheme(selection, fallbackCatalog.themes[0]);
-  assert.deepEqual(selection, { home: "standard", hall: "standard" });
+  assert.deepEqual(selection, { home: "agencyos", hall: "agencyos" });
 });
 
 test("themes: buttons lead to platform pages; sign-in buttons hide once signed in", () => {
@@ -293,9 +295,28 @@ test("工作区其他页面：大厅的墙面围着一张大厅纸张颜色的�
 });
 
 test("themes: the client's own standard theme is the server's bundled one", () => {
-  const { format: _format, ...served } = bundledThemes[0];
+  const { format: _format, ...served } = bundledThemes[1];
   assert.equal(served.id, "standard");
   assert.deepEqual(standardTheme, { ...served, bundled: true });
   assert.equal(standardTheme.hall?.layout, "dossier");
   assert.deepEqual(standardTheme.home, { layout: "platform" });
+});
+
+test("AgencyOS is the initial hall, preserving explicit choices, home-only themes and deployment overrides", () => {
+  const { format: _format, ...served } = bundledThemes[0];
+  assert.deepEqual(agencyTheme, { ...served, bundled: true });
+  const catalog = normalizeCatalog({
+    themes: [agencyTheme, standardTheme, homeOnly, coc],
+    default: "agencyos",
+  });
+  const none = { home: null, hall: null };
+  assert.ok(isAgencyTheme(surfaceTheme(catalog, none, "hall")));
+  assert.equal(
+    surfaceTheme(catalog, { ...none, hall: "standard" }, "hall").hall?.layout,
+    "dossier",
+  );
+  assert.equal(surfaceTheme({ ...catalog, default: coc.id }, none, "hall").id, coc.id);
+  assert.equal(surfaceTheme({ ...catalog, default: homeOnly.id }, none, "hall").id, "agencyos");
+  assert.equal(surfaceTheme(catalog, { ...none, hall: "removed" }, "hall").id, "agencyos");
+  assert.equal(isAgencyTheme({ ...agencyTheme, bundled: false }), false);
 });

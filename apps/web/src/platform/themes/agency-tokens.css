@@ -1,0 +1,31 @@
+@font-face {
+  font-family: RunSC;
+  src: url("/fonts/run-sc/black.woff2") format("woff2");
+  font-weight: 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: RunPoppins;
+  src: url("/fonts/poppins/poppins_bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+.os-home,
+.agency-workspace {
+  --os-paper: #f3f2ee;
+  --os-ink: #0b0b0c;
+  --os-navy: #0d194a;
+  --os-red: #e92725;
+  --os-muted: #494948;
+  --os-line: #b9b8b2;
+  --os-display: RunPoppins, RunSC, "HarmonyOS Sans SC", sans-serif;
+}
+.os-home.night,
+.agency-workspace[data-platform-theme="dark"] {
+  --os-paper: #0b0b0c;
+  --os-ink: #f3f2ee;
+  --os-muted: #c6c6c4;
+  --os-navy: #aabffa;
+  --os-line: #555553;
+  color-scheme: dark;
+}

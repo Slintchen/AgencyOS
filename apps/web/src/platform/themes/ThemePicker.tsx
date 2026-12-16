@@ -72,7 +72,7 @@ export function ThemePicker({
           aria-label="选择主题"
         >
           <div className="theme-picker-note">
-            主题改变首页和模块大厅的外观，只保存在这个浏览器里。模块卡片始终是各模块自己的样式。
+            主题选择保存在当前浏览器。只更改首页的主题会保留现有大厅外观。
           </div>
           {!catalog || !current ? (
             <div className="theme-picker-note">正在读取主题…</div>
@@ -87,9 +87,18 @@ export function ThemePicker({
                       type="button"
                       className="theme-picker-option"
                       aria-pressed={active}
-                      onClick={() => choose(theme)}
+                      onClick={() => {
+                        choose(theme);
+                        setOpen(false);
+                        trigger.current?.focus();
+                      }}
                     >
-                      <span className="theme-picker-name">{theme.name}</span>
+                      <span className="theme-picker-name">
+                        {theme.name}
+                        {catalog.default === theme.id && (
+                          <span className="theme-default-label"> · 默认</span>
+                        )}
+                      </span>
                       {theme.description && (
                         <span className="theme-picker-description">{theme.description}</span>
                       )}

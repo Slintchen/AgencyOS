@@ -8,10 +8,12 @@ import { recentRoomKey, resolveRecentRoom, type ResumeTarget } from "./recent-ro
 import { readRecentRoom } from "./useRememberRoom";
 
 export function ContinueRoom({
+  agency,
   userId,
   sessionGen,
   refreshVersion,
 }: {
+  agency: boolean;
   userId: string;
   sessionGen: number;
   refreshVersion: number;
@@ -65,6 +67,8 @@ export function ContinueRoom({
   const module = moduleById(target.moduleId);
   return (
     <ModuleCardSurface
+      agency={agency}
+      moduleId={target.moduleId}
       className="module-directory-resume"
       name="继续上次跑团"
       appearance={module?.state === "running" ? module.card : undefined}

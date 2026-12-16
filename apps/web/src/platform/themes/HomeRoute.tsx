@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Loading } from "../../ui";
-import { STANDARD_THEME_ID, surfaceTheme } from "./resolve";
+import { STANDARD_THEME_ID, agencyTheme, surfaceTheme } from "./resolve";
 import { useThemeCatalog, useThemeSelection } from "./useThemes";
 
 const PlatformHome = lazy(() => import("./PlatformHome"));
@@ -12,7 +12,12 @@ export function HomeRoute() {
   const catalog = useThemeCatalog();
   const { selection } = useThemeSelection();
   const theme = catalog && surfaceTheme(catalog, selection, "home");
-  if (!theme && selection.home && selection.home !== STANDARD_THEME_ID)
+  if (
+    !theme &&
+    selection.home &&
+    selection.home !== STANDARD_THEME_ID &&
+    selection.home !== agencyTheme.id
+  )
     return <Loading label="正在加载首页…" />;
   return (
     <Suspense fallback={<Loading label="正在加载首页…" />}>

@@ -15,7 +15,9 @@ import { lookStyle, useThemeStylesheet } from "./themes/look";
 import { ThemePicker } from "./themes/ThemePicker";
 import { useHallTheme } from "./themes/useThemes";
 import "../fonts.css";
+import { isAgencyTheme } from "./themes/resolve";
 import "./module-directory.css";
+import "./themes/agency-hall.css";
 
 export function ModuleDirectory() {
   const { user, meLoaded, sessionGen, refreshMe } = useAuth();
@@ -23,6 +25,7 @@ export function ModuleDirectory() {
   const { protocol, moduleList, modules, loading, error, hasCapability, refreshModules } =
     usePlatform();
   const { theme, ready } = useHallTheme();
+  const agency = isAgencyTheme(theme);
   const { isDark } = usePlatformTheme();
   useThemeStylesheet(theme);
   const hall = theme?.hall ?? { layout: "grid" as const };
@@ -43,7 +46,7 @@ export function ModuleDirectory() {
         <div>
           {hall.kicker && <p className="hall-kicker">{hall.kicker}</p>}
           <h1>{hall.title ?? "模块大厅"}</h1>
-          {moduleList && (
+          {moduleList && !agency && (
             <p>{availableCount ? `${availableCount} 个模块可用` : "暂无可进入的模块"}</p>
           )}
           {hall.intro && <p className="hall-intro">{hall.intro}</p>}
@@ -99,6 +102,7 @@ export function ModuleDirectory() {
           key={`${user.id}:${sessionGen}`}
           userId={user.id}
           sessionGen={sessionGen}
+          agency={agency}
           refreshVersion={roomRefresh}
         />
       )}
@@ -125,6 +129,7 @@ export function ModuleDirectory() {
         entry={entry}
         name={name}
         canLaunch={meLoaded && !!module.id && !!user?.canLaunch.includes(module.id)}
+        agency={agency}
         canExportSnapshot={canExportSnapshot}
       />
     );
@@ -198,6 +203,17 @@ export function ModuleDirectory() {
       <>
         {head}
         {notices}
+        {agency && (
+          <div className="agency-section-head">
+            <h2>规则模块</h2>
+            {moduleList && (
+              <span>
+                {availableCount} 个可用
+                {availableCount !== cards.length && ` · ${cards.length - availableCount} 个不可用`}
+              </span>
+            )}
+          </div>
+        )}
         {placeholder ?? (
           <div className="p-grid module-directory-grid">{moduleCards.map(({ node }) => node)}</div>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -13,6 +13,8 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import agencyLogo from "../assets/run/logo.webp";
+import { isAgencyTheme } from "./themes/resolve";
 import agencyOsMark from "../assets/agency-os-mark.svg";
 import { useAuth } from "../Auth";
 import { PlatformProfileLink } from "./PlatformProfileLink";
@@ -20,6 +22,7 @@ import { usePlatformTheme } from "./theme";
 import { pageStyle, shellLook, shellStyle, useThemeStylesheet } from "./themes/look";
 import { useHallTheme } from "./themes/useThemes";
 import "./platform.css";
+import "./themes/agency-shell.css";
 
 /**
  * The hall theme's look on the rest of the workspace, so a themed hall never sits in the
@@ -29,6 +32,7 @@ import "./platform.css";
 function useShellTheme(isDark: boolean, onHall: boolean) {
   const { theme: themed } = useHallTheme();
   useThemeStylesheet(themed);
+  const agency = isAgencyTheme(themed);
   const look = shellLook(themed?.hall);
   const typed = !!look?.typography;
   useEffect(() => {
@@ -47,15 +51,18 @@ function useShellTheme(isDark: boolean, onHall: boolean) {
     themed && !onHall && (Object.keys(page.wall).length || Object.keys(page.paper).length)
       ? { "data-page-theme": themed.id, "data-page-tone": page.tone, style: page.paper }
       : {};
-  return { id: themed?.id, frame, wall: themed ? wall : undefined, sheet };
+  return { agency, id: themed?.id, frame, wall: themed ? wall : undefined, sheet };
 }
 
 export function PlatformShell() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const { theme, isDark, toggleTheme } = usePlatformTheme();
   const location = useLocation();
-  const shell = useShellTheme(isDark, location.pathname.replace(/\/+$/, "") === "/workspace");
+  const onHall = location.pathname.replace(/\/+$/, "") === "/workspace";
+  const shell = useShellTheme(isDark, onHall);
   const role = user?.role ?? "player";
   const isPlatformGm = role === "gm";
 
@@ -65,8 +72,12 @@ export function PlatformShell() {
 
   useEffect(() => {
     if (!open) return;
+    closeButton.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        menuButton.current?.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -76,13 +87,51 @@ export function PlatformShell() {
     (g) => g.state === "available" || g.state === "active",
   );
 
+  const themeToggle = (
+    <button
+      type="button"
+      className="platform-theme-toggle"
+      aria-pressed={isDark}
+      onClick={toggleTheme}
+    >
+      {isDark ? <Sun size={16} /> : <Moon size={16} />}
+      <span>{isDark ? "切换日间模式" : "切换夜间模式"}</span>
+      <span className={`platform-theme-pill ${isDark ? "is-dark" : ""}`} aria-hidden="true">
+        <span className="platform-theme-thumb" />
+      </span>
+    </button>
+  );
+
   return (
-    <div className="platform-app" data-platform-theme={theme} data-theme={shell.id}>
-      <aside className={`platform-sidebar ${open ? "is-open" : ""}`} {...shell.frame}>
-        <Link to="/workspace" className="platform-brand">
+    <div
+      className={`platform-app${shell.agency ? " agency-workspace" : ""}`}
+      data-on-hall={onHall || undefined}
+      data-platform-theme={theme}
+      data-theme={shell.id}
+    >
+      <aside
+        id="platform-navigation"
+        className={`platform-sidebar ${open ? "is-open" : ""}`}
+        {...shell.frame}
+      >
+        {open && (
+          <button
+            type="button"
+            ref={closeButton}
+            className="platform-menu-btn platform-nav-close"
+            aria-label="收起导航"
+            onClick={() => {
+              setOpen(false);
+              menuButton.current?.focus();
+            }}
+          >
+            <X size={18} />
+          </button>
+        )}
+        <Link to="/workspace" className="platform-brand" onClick={() => setOpen(false)}>
           <img
             className="platform-brand-mark"
-            src={agencyOsMark}
+            src={shell.agency ? agencyLogo : agencyOsMark}
             width={40}
             height={35}
             alt=""
@@ -90,25 +139,13 @@ export function PlatformShell() {
           />
           <span className="platform-brand-text">
             <b>AgencyOS</b>
-            <small>通用跑团平台</small>
+            <small>{shell.agency ? "开源跑团平台" : "通用跑团平台"}</small>
           </span>
         </Link>
 
-        <button
-          type="button"
-          className="platform-theme-toggle"
-          aria-pressed={isDark}
-          onClick={toggleTheme}
-        >
-          {isDark ? <Sun size={16} /> : <Moon size={16} />}
-          <span>{isDark ? "切换日间模式" : "切换夜间模式"}</span>
-          <span className={`platform-theme-pill ${isDark ? "is-dark" : ""}`} aria-hidden="true">
-            <span className="platform-theme-thumb" />
-          </span>
-        </button>
-
-        <div className="platform-nav-section">平台</div>
-        <nav className="platform-nav" aria-label="平台导航">
+        {!shell.agency && themeToggle}
+        {!shell.agency && <div className="platform-nav-section">平台</div>}
+        <nav className="platform-nav" aria-label="平台导航" onClick={() => setOpen(false)}>
           <NavLink end to="/workspace">
             <Boxes size={18} />
             模块大厅
@@ -135,6 +172,7 @@ export function PlatformShell() {
           )}
         </nav>
 
+        {shell.agency && themeToggle}
         <div className="platform-sidebar-footer">
           <PlatformProfileLink
             grantNote={activeGrants.length ? `${activeGrants.length} 项主持授权` : undefined}
@@ -160,14 +198,26 @@ export function PlatformShell() {
           <button
             type="button"
             className="platform-menu-btn"
+            ref={menuButton}
+            aria-controls="platform-navigation"
             aria-label="切换侧边菜单"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
             {open ? <X size={18} /> : <Menu size={18} />}
           </button>
-          <span className="platform-topbar-title">AgencyOS 通用工作区</span>
+          <span className="platform-topbar-title">
+            {shell.agency ? (
+              <>
+                <span className="agency-mobile-brand">AgencyOS</span>
+                <span className="agency-desktop-brand">平台工作区</span>
+              </>
+            ) : (
+              "AgencyOS 通用工作区"
+            )}
+          </span>
           <div className="platform-topbar-right">
+            {shell.agency && <Link to="/about">关于与署名</Link>}
             <Link to="/">
               平台首页 <ArrowUpRight size={13} />
             </Link>

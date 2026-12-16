@@ -12,7 +12,7 @@ A hall theme can also dress the platform workspace, including the profile and ho
 
 ## Installing a theme
 
-The built-in themes are `standard` (platform home and dossier hall), `simple` (platform home and grid hall) and `triangle-agency` (corporate home only). Install additional themes in `.env`.
+The built-in themes are `agencyos` (AgencyOS风格, the default platform home and illustrated grid), `standard` (platform home and dossier hall), `simple` (platform home and grid hall) and `triangle-agency` (corporate home only). Install additional themes in `.env`.
 
 ```
 AGENCY_THEMES=./examples/themes/coc7-clue-board
@@ -20,7 +20,7 @@ AGENCY_DEFAULT_THEME=coc7-clue-board
 ```
 
 - `AGENCY_THEMES`: theme folders, comma separated, relative to the platform's root folder (or absolute). An entry may also name the folder's `theme.json`.
-- `AGENCY_DEFAULT_THEME`: the theme a browser shows until its user picks one. Unset, or naming a theme that is not installed, it is `standard`.
+- `AGENCY_DEFAULT_THEME`: the theme a browser shows until its user picks one. Unset, or naming a theme that is not installed, it is `agencyos`.
 
 The server reads themes when it starts. One that cannot be read (no `theme.json`, invalid JSON, a manifest that fails the schema, a file it names that the folder lacks, a file over the size limit, an id already taken) is refused with the reason in the server log; the others load as usual. Restart the server after changing a theme.
 
@@ -28,7 +28,7 @@ A theme runs no server code, but its stylesheet can change pages and load extern
 
 ## How players pick a theme
 
-The official Web client has a **主题** (Theme) button in the home page's top bar, in the corporate home page's footer and in the module hall's header. The pick is kept in the browser (not in the account), per surface: picking a theme that changes only the hall leaves the home page as it was. Each surface shows the user's pick, else the deployer's default, else `standard`; a pick that names a theme no longer installed falls back the same way.
+The official Web client has a **主题** (Theme) button in the home page's top bar, in the corporate home page's footer and in the module hall's header. The pick is kept in the browser (not in the account), per surface: picking a theme that changes only the hall leaves the home page as it was. Each surface shows the user's pick, else the deployer's default, else `agencyos`; a pick that names a theme no longer installed falls back the same way.
 
 ## The folder
 
@@ -63,7 +63,7 @@ Set `"$schema"` to a relative path from `theme.json` or a URL for [`contracts/th
 | Field | |
 | --- | --- |
 | `format` | Required, `1`. A server refuses formats it does not read. |
-| `id` | Required. Lower-case letters, digits and `-`, starting with a letter, 2–40 characters. Unique on the server; `standard`, `simple` and `triangle-agency` are taken. |
+| `id` | Required. Lower-case letters, digits and `-`, starting with a letter, 2–40 characters. Unique on the server; `agencyos`, `standard`, `simple` and `triangle-agency` are taken. |
 | `name` | Required. Up to 24 characters, shown in the theme picker. |
 | `version` | Required. `MAJOR.MINOR.PATCH`, optionally with a `-pre-release`. Raise it when you change a file: file URLs carry it, so browsers fetch the new files. |
 | `description` | Up to 240 characters; `\n` breaks a line. |

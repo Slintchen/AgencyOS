@@ -6,7 +6,7 @@ import { AuthGuard, AuthProvider, useAuth } from "./Auth";
 import { GenericModuleShell } from "./platform/GenericModuleShell";
 import { GrantManager } from "./platform/GrantManager";
 import { PlatformProvider } from "./platform/PlatformProvider";
-import { PlatformShell } from "./platform/PlatformShell";
+
 import { SheetList } from "./platform/sheets/SheetList";
 import { TableList } from "./platform/TableList";
 import { TemplateLibraryPage } from "./platform/troupe/TemplateLibraryPage";
@@ -16,6 +16,9 @@ import { FullLogo, Loading } from "./ui";
 // Lazy-load official modules (TA & CoC7) and public corporate pages so `/workspace` stays neutral
 // and never pulls module JS/CSS into the initial platform bundle (R6).
 const Companies = lazy(() => import("./Companies"));
+const PlatformShell = lazy(() =>
+  import("./platform/PlatformShell").then((m) => ({ default: m.PlatformShell })),
+);
 const SystemSettings = lazy(() => import("./platform/SystemSettings"));
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
 const TableRoom = lazy(() =>
@@ -122,7 +125,14 @@ function AppRoutes() {
 
         {/* Neutral platform hall & standalone generic module pages */}
         <Route element={<AuthGuard />}>
-          <Route path="/workspace" element={<PlatformShell />}>
+          <Route
+            path="/workspace"
+            element={
+              <Lazy label="正在加载工作区…">
+                <PlatformShell />
+              </Lazy>
+            }
+          >
             <Route
               index
               element={

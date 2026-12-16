@@ -6,6 +6,7 @@ import {
   pickTheme,
   STANDARD_THEME_ID,
   standardTheme,
+  agencyTheme,
   surfaceTheme,
   type ThemeSelection,
 } from "./resolve";
@@ -21,7 +22,7 @@ let loaded: ThemeCatalog | null = null;
  * The catalog this browser read last time, shown while the page reads it again, so a picked
  * theme (and the frame around the hall) does not flash the standard look on every page load.
  */
-const CATALOG_CACHE_KEY = "agencyos.platform.theme.catalog.v2";
+const CATALOG_CACHE_KEY = "agencyos.platform.theme.catalog.v3";
 
 function cachedCatalog(): ThemeCatalog | null {
   try {
@@ -32,9 +33,9 @@ function cachedCatalog(): ThemeCatalog | null {
   }
 }
 
-/** GET /themes, once. A server without themes (or an error) gives the standard theme only. */
+/** GET /themes, once. A server without themes (or an error) gives the built-in fallbacks. */
 export function loadThemeCatalog(): Promise<ThemeCatalog> {
-  loading ??= api<unknown>("/themes")
+  loading ??= api<unknown>("/themes", { cache: "no-cache" })
     .then((raw) => {
       try {
         window.localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(raw));
@@ -44,7 +45,7 @@ export function loadThemeCatalog(): Promise<ThemeCatalog> {
       return normalizeCatalog(raw);
     })
     .catch(() => {
-      // Try again on the next page that asks; this one shows the standard look.
+      // Try again on the next page that asks; this one shows the default look.
       loading = null;
       return fallbackCatalog;
     })
@@ -129,7 +130,7 @@ export function useThemeSelection() {
 
 /**
  * The hall's theme: the one this browser picked for the hall (or the server's default), once
- * the installed themes are known. Until then the standard theme shows, unless another theme
+ * the installed themes are known. Until then the default theme shows, unless another theme
  * was picked: then `theme` is null and `ready` false, so a picked theme never flashes another
  * look first. The workspace's frame and other pages follow it too.
  */
@@ -137,7 +138,8 @@ export function useHallTheme() {
   const catalog = useThemeCatalog();
   const { selection } = useThemeSelection();
   if (catalog) return { theme: surfaceTheme(catalog, selection, "hall"), ready: true };
-  if (!selection.hall || selection.hall === STANDARD_THEME_ID)
-    return { theme: standardTheme, ready: true };
+  if (!selection.hall || selection.hall === agencyTheme.id)
+    return { theme: agencyTheme, ready: true };
+  if (selection.hall === STANDARD_THEME_ID) return { theme: standardTheme, ready: true };
   return { theme: null, ready: false };
 }

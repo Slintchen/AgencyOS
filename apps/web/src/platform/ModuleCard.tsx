@@ -12,9 +12,9 @@ import type { RulesModule } from "./types";
 
 // Local labels for the modules shipped or demonstrated in this Web app.
 const descriptions = new Map([
-  ["ta", "扮演机构特工，执行外勤任务并处理异常。"],
-  ["coc7", "创建调查员，加入守密人主持的调查剧本。"],
-  ["dice-chat", "自定义角色卡，在通用桌聊天和掷骰。"],
+  ["ta", "成立或加入分公司，扮演特工，执行外勤任务并处理异常。"],
+  ["coc7", "创建调查员，加入守密人主持的调查，追踪线索，揭开真相。"],
+  ["dice-chat", "自定义角色卡与规则，在沙盘上探索场景，与同伴聊天和掷骰。"],
 ]);
 
 function playDescription(module: RulesModule, entry: ResolvedModuleEntry | null) {
@@ -26,6 +26,7 @@ function playDescription(module: RulesModule, entry: ResolvedModuleEntry | null)
 }
 
 type ModuleCardProps = {
+  agency: boolean;
   module: RulesModule;
   entry: ResolvedModuleEntry | null;
   name: string;
@@ -33,7 +34,14 @@ type ModuleCardProps = {
   canExportSnapshot: boolean;
 };
 
-export function ModuleCard({ module, entry, name, canLaunch, canExportSnapshot }: ModuleCardProps) {
+export function ModuleCard({
+  agency,
+  module,
+  entry,
+  name,
+  canLaunch,
+  canExportSnapshot,
+}: ModuleCardProps) {
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(
     null,
@@ -57,7 +65,13 @@ export function ModuleCard({ module, entry, name, canLaunch, canExportSnapshot }
   }
 
   return (
-    <ModuleCardSurface appearance={appearance} name={name} unavailable={!running}>
+    <ModuleCardSurface
+      agency={agency}
+      moduleId={module.id}
+      appearance={appearance}
+      name={name}
+      unavailable={!running}
+    >
       <div className="module-card-heading">
         <div className="p-card-head">
           <h2>{name}</h2>

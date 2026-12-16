@@ -1,17 +1,41 @@
-// The themes the platform ships, in the order clients list them. The first is the default look:
-// the platform's own home page and the module hall as clipped paper on a desk, each module in a
-// folder. The second keeps the platform's home page with a plain grid of module cards. A
-// deployer installs others with AGENCY_THEMES (examples/themes/ has one).
+// The first bundled theme is the deployment default. Keep the dossier's original id for saved picks.
 import type { ThemeManifest } from "./sdk/theme.js";
 
 export const bundledThemes: readonly ThemeManifest[] = [
   {
     format: 1,
+    id: "agencyos",
+    name: "AgencyOS风格",
+    version: "1.0.0",
+    description: "纸白与墨黑，斜切标题和分栏排列的模块封面。",
+    home: { layout: "platform" },
+    hall: {
+      layout: "grid",
+      title: "模块大厅",
+      palette: {
+        background: "#F3F2EE",
+        surface: "#F3F2EE",
+        ink: "#0B0B0C",
+        muted: "#494948",
+        line: "#B9B8B2",
+        accent: "#0D194A",
+      },
+      darkPalette: {
+        background: "#0B0B0C",
+        surface: "#0B0B0C",
+        ink: "#F3F2EE",
+        muted: "#C6C6C4",
+        line: "#555553",
+        accent: "#AABFFA",
+      },
+    },
+  },
+  {
+    format: 1,
     id: "standard",
     name: "标准",
     version: "2.0.0",
-    description:
-      "AgencyOS 的默认外观：平台首页，加上回形针夹起的文件堆，每个模块装在一个档案袋里。",
+    description: "经典档案袋大厅，每个模块装在一个文件夹里。",
     home: { layout: "platform" },
     hall: {
       layout: "dossier",
