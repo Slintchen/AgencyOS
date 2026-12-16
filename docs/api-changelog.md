@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.30.0 — 2026-12-17 — Private project backups
+
+`storage.private-backups-v1` adds authenticated personal map and studio snapshots. See [compatibility](api-compatibility.md). Disabled by default. No changes to table visibility.
+
 ## 1.29.0 — 2026-12-17 — Company communications
 
 - `ta.company-comms-v1` scopes internal mail, announcements, pending notifications, contacts and dashboard counts by company. Use `X-TA-Branch` and Socket.IO `auth.taBranchId`. Omission selects headquarters. Set the socket field to null to opt out.

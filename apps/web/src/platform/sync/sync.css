@@ -1,0 +1,91 @@
+.sync-panel {
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.sync-panel fieldset {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.sync-panel legend {
+  font-weight: 700;
+  font-size: 16px;
+}
+.sync-panel :is(select, input, button) {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  border: 1px solid currentColor;
+  background: transparent;
+  padding: 8px;
+  min-height: 40px;
+  border-radius: 0;
+}
+.sync-panel form {
+  display: grid;
+  gap: 9px;
+}
+.sync-panel select option {
+  color: CanvasText;
+  background: Canvas;
+}
+.sync-panel summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+.sync-panel a {
+  display: inline;
+  min-height: 0;
+  color: inherit;
+  text-decoration: underline;
+}
+.sync-panel ol {
+  padding-left: 22px;
+}
+.sync-panel li {
+  margin-bottom: 9px;
+}
+.sync-panel .sync-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sync-panel button {
+  justify-content: center;
+  cursor: pointer;
+}
+.sync-panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sync-panel p {
+  margin: 6px 0;
+}
+.sync-panel [role="alert"] {
+  border-left: 3px solid #e92725;
+  padding-left: 10px;
+}
+
+.profile-sync.p-card {
+  display: block;
+  margin-top: 20px;
+}
+.profile-sync summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.profile-sync .sync-panel {
+  max-width: 640px;
+  margin-top: 18px;
+}
+.sync-panel fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sync-panel input {
+  width: 100%;
+}

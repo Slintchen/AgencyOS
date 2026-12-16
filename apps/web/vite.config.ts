@@ -105,6 +105,7 @@ export default defineConfig(({ mode }) => {
           index: path.join(root, "apps/web/index.html"),
           lab: path.join(root, "apps/web/character-lab.html"),
           tactical: path.join(root, "apps/web/tactical-map.html"),
+          studio: path.join(root, "apps/web/studio-lab.html"),
           artist: path.join(root, "apps/web/character-artist.html"),
         },
       },

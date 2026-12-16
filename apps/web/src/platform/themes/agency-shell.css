@@ -219,7 +219,7 @@
   }
 }
 @media (max-width: 440px) {
-  .agency-workspace .platform-topbar-right a:first-child {
+  .agency-workspace .platform-topbar-right a:first-of-type {
     display: none;
   }
 }

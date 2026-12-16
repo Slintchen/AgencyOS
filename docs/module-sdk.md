@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.4` · **Public API contract**: `1.29.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.4` · **Public API contract**: `1.30.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 

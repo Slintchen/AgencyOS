@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.30.0 — 2026-12-17 — 个人工程备份
+
+新增 `storage.private-backups-v1`，用于登录用户手动备份地图、剧本及素材。平台 GM 默认关闭。详见[兼容约定](api-compatibility.zh-CN.md)。不改变桌内可见性。
+
 ## 1.29.0 — 2026-12-17 — 公司内部通讯
 
 - 新增 `ta.company-comms-v1`。内部邮件、公告与通知使用 `X-TA-Branch`，工作台预览和通讯录以本公司身份为准。Socket.IO 通知连接使用 `auth.taBranchId`，缺省为总公司，`null` 关闭通知。

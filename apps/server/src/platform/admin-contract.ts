@@ -51,7 +51,19 @@ export const sdkConfirm = z
   })
   .strict();
 export const sharingSchema = z.object({ sharing: z.boolean() }).strict();
+export const cloudPolicy = z.object({ enabled: z.boolean() }).strict();
+export const cloudWrite = z
+  .object({
+    revision: z.number().int().min(0).max(2147483646),
+    payload: z
+      .string()
+      .min(1)
+      .max(12 * 1024 * 1024),
+  })
+  .strict();
 export const adminRequests = {
+  "PUT /admin/cloud-storage": cloudPolicy,
+  "PUT /cloud/{kind}": cloudWrite,
   "PUT /admin/character-packs/sharing": sharingSchema,
   "POST /admin/modules/confirm": sdkConfirm,
   "POST /admin/gms": createGm,
@@ -97,6 +109,29 @@ const charPack = all({
 });
 export const adminRoutes: RouteContract[] = [
   {
+    method: "put",
+    path: "/admin/cloud-storage",
+    summary: "平台 GM 启停个人工程云存储，默认关闭",
+    response: all({ enabled: bool }),
+  },
+  {
+    method: "get",
+    path: "/cloud/{kind}",
+    summary: "读取本人 studio 或 map 工程快照，未启用时不返回数据",
+    response: all({
+      enabled: bool,
+      revision: int,
+      payload: nullable(str),
+      updatedAt: nullable(date),
+    }),
+  },
+  {
+    method: "put",
+    path: "/cloud/{kind}",
+    summary: "按修订号保存本人 studio 或 map 工程快照，首次修订号为 0",
+    response: all({ revision: int, updatedAt: date }),
+  },
+  {
     method: "get",
     path: "/character-packs",
     summary: "角色素材包目录（含内置 AgencyOS-64px）与分享开关（默认关闭）；个人包不经服务器",
@@ -138,6 +173,7 @@ export const adminRoutes: RouteContract[] = [
     method: "get",
     summary: "平台 GM：开桌策略和脱敏发信设置",
     response: all({
+      cloudEnabled: bool,
       hosting: arr(policy),
       smtp: nullable(smtp),
       sdkModules: arr(

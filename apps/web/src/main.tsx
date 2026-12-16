@@ -1,3 +1,5 @@
+// Capture installation offers before the lazy workspace loads.
+import "./platform/InstallApp";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";

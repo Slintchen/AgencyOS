@@ -1,3 +1,4 @@
+import { SyncPanel } from "../sync/SyncPanel";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
   Download,
@@ -154,6 +155,22 @@ export function Files({
           }
         }}
       />
+      <details>
+        <summary>云同步 · 地图工程</summary>
+        <SyncPanel
+          kind="map"
+          disabled={busy || unreadable}
+          read={async () => (await exportMap(project, sheets)).text()}
+          restore={async (text) => {
+            prepare(undefined);
+            prepare(
+              await parseMap(
+                new File([text], "backup.agency-map.json", { type: "application/json" }),
+              ),
+            );
+          }}
+        />
+      </details>
       {busy && <p>正在处理图片和地图数据…</p>}
       {error && <p role="alert">{error}</p>}
       {data && (

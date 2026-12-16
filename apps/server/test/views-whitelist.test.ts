@@ -820,7 +820,27 @@ test(
     );
     seen.add("/dice-bridge/connector");
     seen.add("/dice-bridge/bridges/{bridgeId}/inbox");
+    assert.equal(
+      (await req("PUT", "/admin/cloud-storage", a.token, { enabled: true })).statusCode,
+      403,
+    );
+    assert.equal(
+      (await req("PUT", "/cloud/map", a.token, { revision: 0, payload: "test" })).statusCode,
+      403,
+    );
+    data(await req("PUT", "/admin/cloud-storage", gm.token, { enabled: true }));
+    data(await req("PUT", "/cloud/map", a.token, { revision: 0, payload: "sample" }));
+    assert.equal(
+      (await req("PUT", "/cloud/map", a.token, { revision: 0, payload: "test" })).statusCode,
+      409,
+    );
+    await db
+      .collection<{ _id: string; unlisted?: string }>("privateBackups")
+      .updateOne({ _id: `${a.user.id}:map` }, { $set: { unlisted: TOKEN } });
+    assert.equal(data(await req("GET", "/cloud/map", b.token)).payload, null);
+    assert.equal(data(await req("GET", "/cloud/map", a.token)).payload, "sample");
     const visits: [string, string][] = [
+      ["/cloud/map", "/cloud/{kind}"],
       ["/dice-bridge/bots", "/dice-bridge/bots"],
       [`/dice-bridge/tables/${generic.id}/bot`, "/dice-bridge/tables/{tableId}/bot"],
       ["/ta/branches", "/ta/branches"],

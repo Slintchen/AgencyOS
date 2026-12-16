@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.29.0",
+  "contractVersion": "1.30.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -150,6 +150,16 @@
       "code": "CHARPACK_RESERVED",
       "status": 409,
       "message": "AgencyOS-64px 随平台内置，不能覆盖或下架。"
+    },
+    {
+      "code": "CLOUD_CONFLICT",
+      "status": 409,
+      "message": "云端工程已更新，请重新核对版本。"
+    },
+    {
+      "code": "CLOUD_DISABLED",
+      "status": 403,
+      "message": "平台未开启云存储。"
     },
     {
       "code": "COC_AUTO_COMBAT_DISABLED",

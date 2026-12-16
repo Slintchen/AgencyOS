@@ -34,20 +34,38 @@ import rugs from "../../assets/run/rugs.webp";
 import props from "../../assets/run/props.webp";
 import lights from "../../assets/run/lights.webp";
 import cell from "./cell.svg";
-import { sample, resources, type Draft, type Chapter, type Resource } from "./sample";
+import { Cloud, Files, ChevronDown } from "lucide-react";
+import { SyncPanel } from "../sync/SyncPanel";
+import { Blocks, Player, Text, Render } from "./Blocks";
+import {
+  draft as newDraft,
+  chapter as newChapter,
+  saveLocal,
+  load,
+  list,
+  parseDraft,
+  importMarkdown,
+  fromSource,
+  toSource,
+  type Entry,
+  type Chapter,
+  type Saved,
+  type Draft,
+} from "./local";
+import type { Resource } from "./sample";
 import "../base.css";
 import "../themes/agency-tokens.css";
 import "./studio.css";
 
-const storeKey = "agencyos.studio-lab.v1";
-function readDraft(): Draft {
-  try {
-    const saved = sessionStorage.getItem(storeKey);
-    if (saved) return JSON.parse(saved);
-  } catch {
-    /* A temporary draft still works without storage. */
-  }
-  return sample;
+function download(name: string, text: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function report(e: unknown) {
+  alert(e instanceof Error ? e.message : "操作失败，请检查文件和本机存储。");
 }
 const number = (n: number) => String(n + 1).padStart(2, "0");
 function MapImage({ id }: { id: string }) {
@@ -98,60 +116,39 @@ function Modal({
     </dialog>
   );
 }
-function Writing({
-  notes = false,
-  value,
-  change,
-}: {
-  notes?: boolean;
-  value: string;
-  change: (text: string) => void;
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const title = notes ? "主持笔记" : "公开描述";
-  useLayoutEffect(() => {
-    if (CSS.supports("field-sizing", "content")) return;
-    const field = ref.current!;
-    const resize = () => {
-      field.style.height = "auto";
-      field.style.height = `${field.scrollHeight}px`;
-    };
-    resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, [value]);
-  return (
-    <label className={notes ? "writing notes" : "writing"}>
-      <span className="line">
-        {notes ? <LockKeyhole /> : <Eye />}
-        <b>{title}</b>
-        <small>{notes ? "仅主持可见" : "玩家可见"}</small>
-        <span className="count">{value.length} / 4000</span>
-      </span>
-      <textarea
-        aria-label={title}
-        ref={ref}
-        value={value}
-        maxLength={4000}
-        rows={3}
-        placeholder={
-          notes ? "记录剧情分支、触发条件或尚未揭示的秘密…" : "写下玩家进入本章时看到的内容…"
-        }
-        onChange={(e) => change(e.target.value)}
-      />
-    </label>
-  );
-}
 function ResourceIcon({ kind }: { kind: Resource["kind"] }) {
   return kind === "地图" ? <Map /> : kind === "人物" ? <UserRound /> : <Search />;
 }
-type Panel = "目录" | "资源" | "关联资源" | "章节操作" | "玩家预览" | "剧本名称" | Resource;
-function Studio() {
+type Panel =
+  | "目录"
+  | "资源"
+  | "关联资源"
+  | "章节操作"
+  | "玩家预览"
+  | "剧本名称"
+  | "工程"
+  | "同步"
+  | "新资源"
+  | "源码"
+  | Resource;
+function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => void }) {
   const { isDark, toggleTheme } = usePlatformTheme();
-  const [draft, setDraft] = useState(readDraft);
+  const [draft, setDraft] = useState(initial.draft);
+  const resources = draft.library;
   const [index, setIndex] = useState(0);
-  const [dirty, setDirty] = useState(false);
-  const [status, setStatus] = useState(draft === sample ? "本地样稿" : "本页已保存");
+  const [page, setPage] = useState<"outline" | "appendix">();
+  const [fold, collapse] = useState(false);
+  const [search, filter] = useState("");
+  const [books, setBooks] = useState<Entry[]>([]);
+  const [time, setTime] = useState(initial.time);
+  const [auto, setAuto] = useState(() => localStorage.getItem("studio.auto") !== "off");
+  const [error, setError] = useState("");
+
+  const [stored, setStored] = useState(initial);
+  const dirty = draft !== stored.draft;
+  const writing = useRef<Promise<boolean> | null>(null);
+  const pendingDraft = useRef<Draft | null>(null);
+  const [rendered, render] = useState(false);
   const [focus, setFocus] = useState(false);
   const [panel, open] = useState<Panel>();
   const chapter = draft.chapters[index];
@@ -160,23 +157,20 @@ function Studio() {
   const [atNotes, setAtNotes] = useState(false);
   function jump() {
     const area = editor.current!;
-    const target = area.querySelector<HTMLTextAreaElement>(
-      atNotes ? ".writing textarea" : ".notes textarea",
-    )!;
+    const target = area.querySelector<HTMLElement>(atNotes ? ".writing" : ".notes");
+    if (!target) return;
     if (atNotes) area.scrollTop = previousScroll.current;
     else {
       previousScroll.current = area.scrollTop;
       area.querySelector(".notes")?.scrollIntoView({ block: "start" });
     }
-    target.focus({ preventScroll: true });
+    target.querySelector("textarea")?.focus({ preventScroll: true });
     setAtNotes(!atNotes);
   }
   const close = () => open(undefined);
   const linked = resources.filter((r) => chapter.resources.includes(r.id));
   function update(next: Draft) {
     setDraft(next);
-    setStatus("未保存");
-    setDirty(true);
   }
   function edit(patch: Partial<Chapter>) {
     update({
@@ -185,22 +179,68 @@ function Studio() {
     });
   }
   function select(i: number) {
+    setPage(undefined);
     setIndex(i);
     close();
   }
   useLayoutEffect(() => {
     setAtNotes(false);
     editor.current?.scrollTo(0, 0);
-  }, [chapter.id]);
+  }, [chapter.id, page]);
   const save = useCallback(() => {
-    try {
-      sessionStorage.setItem(storeKey, JSON.stringify(draft));
-      setStatus("本页已保存");
-      setDirty(false);
-    } catch {
-      setStatus("保存失败，请复制正文备份");
+    if (writing.current) return writing.current;
+    pendingDraft.current = draft;
+    const task = saveLocal(draft, time, stored.draft.library !== draft.library)
+      .then((t) => {
+        setTime(t);
+        setStored({ draft, time: t });
+        setError("");
+
+        return true;
+      })
+      .catch((e: Error) => {
+        setError("本地保存失败 · " + e.message);
+        return false;
+      })
+      .finally(() => {
+        writing.current = null;
+      });
+    writing.current = task;
+    return task;
+  }, [draft, stored, time]);
+  const tick = useRef(() => {});
+  useLayoutEffect(() => {
+    tick.current = () => {
+      if (auto && (dirty || !time)) void save();
+    };
+  }, [auto, dirty, save, time]);
+  useEffect(() => {
+    const id = setInterval(() => tick.current(), 10000);
+    const hide = () => {
+      if (document.hidden) tick.current();
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, []);
+  async function switchBook(next: Draft | string) {
+    if (writing.current) {
+      if (!(await writing.current)) throw Error("请先导出当前草稿，避免丢失。");
+      if (pendingDraft.current !== draft) throw Error("当前内容仍在修改，请保存后再切换。");
+    } else if ((dirty || !time) && !(await save())) throw Error("请先导出当前草稿，避免丢失。");
+    if (typeof next === "string") {
+      replace(await load(next));
+      return;
     }
-  }, [draft]);
+    replace({ draft: next, time: await saveLocal(next, 0, true) });
+  }
+  async function restore(raw: string) {
+    const next = parseDraft(raw);
+    if (confirm(`将「${next.title}」导入为新的本地副本？共 ${next.chapters.length} 章。`))
+      await switchBook(next);
+  }
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -227,8 +267,17 @@ function Studio() {
       index + 1,
       0,
       copy
-        ? { ...chapter, id, title: chapter.title.slice(0, 95) + " · 副本" }
-        : { id, title: "新章节", text: "", hostNotes: "", resources: [] },
+        ? {
+            ...chapter,
+            id,
+            title: chapter.title.slice(0, 95) + " · 副本",
+            blocks: chapter.blocks.map((b) => ({
+              ...b,
+              id: crypto.randomUUID(),
+              target: b.target === chapter.id ? id : b.target,
+            })),
+          }
+        : newChapter(),
     );
     update({ ...draft, chapters });
     select(index + 1);
@@ -243,6 +292,8 @@ function Studio() {
     select(next);
   }
   function remove() {
+    if (draft.chapters.some((c) => c !== chapter && c.blocks.some((b) => b.target === chapter.id)))
+      return alert("其他章节仍有分支指向本章，请先调整目标。");
     if (!confirm(`删除「${chapter.title}」及其笔记？其他章节和资源不受影响。`)) return;
     const chapters = draft.chapters.filter((c) => c.id !== chapter.id);
     update({ ...draft, chapters });
@@ -262,32 +313,75 @@ function Studio() {
         <b>{draft.title}</b>
         <Pencil />
       </button>
+      <button
+        className="part"
+        aria-pressed={page === "outline"}
+        onClick={() => {
+          setPage("outline");
+          close();
+        }}
+      >
+        <FileText />
+        大纲
+      </button>
       <div className="line heading">
-        章节目录 <small>{draft.chapters.length} / 50</small>
+        <button aria-expanded={!fold} onClick={() => collapse(!fold)}>
+          <ChevronDown />
+          章节目录 <small>{draft.chapters.length}</small>
+        </button>
         <button
-          disabled={draft.chapters.length >= 50}
           aria-label="新增章节"
-          onClick={() => insert(false)}
+          onClick={() => {
+            filter("");
+            collapse(false);
+            insert(false);
+          }}
         >
           <Plus />
         </button>
       </div>
-      <nav aria-label="章节目录">
-        {draft.chapters.map((c, i) => (
-          <button
-            key={c.id}
-            aria-current={i === index ? "step" : undefined}
-            onClick={() => select(i)}
-          >
-            <span>{number(i)}</span>
-            {c.title || "未命名章节"}
-          </button>
-        ))}
-      </nav>
+      {!fold && (
+        <>
+          <input
+            type="search"
+            className="filter"
+            aria-label="查找章节"
+            value={search}
+            onChange={(e) => filter(e.target.value)}
+            placeholder="输入幕号或标题"
+          />
+          <nav aria-label="章节目录">
+            {draft.chapters.map(
+              (c, i) =>
+                (!search || c.title.includes(search) || Number(search) === i + 1) && (
+                  <button
+                    key={c.id}
+                    aria-current={!page && i === index ? "step" : undefined}
+                    onClick={() => select(i)}
+                  >
+                    <span>{number(i)}</span>
+                    {c.title || "未命名章节"}
+                  </button>
+                ),
+            )}
+          </nav>
+        </>
+      )}
+      <button
+        className="part"
+        aria-pressed={page === "appendix"}
+        onClick={() => {
+          setPage("appendix");
+          close();
+        }}
+      >
+        <BookOpen />
+        附录
+      </button>
       <p className="foot">
-        本地原型 · 通用团
+        通用团 · 本机工程
         <br />
-        草稿仅保存在此标签页，关闭后清除。
+        当前浏览器资料共用，请定期导出。
       </p>
     </>
   );
@@ -301,7 +395,7 @@ function Studio() {
       </div>
       {linked.length === 0 && (
         <button className="outline" onClick={() => open("关联资源")}>
-          从示例库关联资源
+          从本地资源库关联
         </button>
       )}
       {(["地图", "人物", "线索"] as const).map((kind) => {
@@ -315,7 +409,11 @@ function Studio() {
               </h3>
               {group.map((r) => (
                 <button key={r.id} className="resource" onClick={() => open(r)}>
-                  {kind === "地图" && <MapImage id={r.id} />}
+                  {r.image ? (
+                    <img src={r.image} alt="" />
+                  ) : (
+                    kind === "地图" && ["cell", "inn"].includes(r.id) && <MapImage id={r.id} />
+                  )}
                   <span className="line">
                     {r.name}
                     <ChevronRight />
@@ -327,7 +425,7 @@ function Studio() {
         );
       })}
       <p className="foot">
-        <LockKeyhole size={14} /> 示例资源仅在编辑时显示。
+        <LockKeyhole size={14} /> 资源仅在编辑时显示。
       </p>
     </>
   );
@@ -344,10 +442,43 @@ function Studio() {
           <strong>AgencyOS</strong>
         </a>
         <b>剧本工作室</b>
-        <span className="status" role="status" title="此原型仅保存在当前标签页，关闭后清除">
-          {dirty && <i />}
-          {status}
-        </span>
+        <button
+          className="file-button"
+          aria-label="本地工程"
+          onClick={() => {
+            void list().then(setBooks).catch(report);
+            open("工程");
+          }}
+        >
+          <Files />
+          <span>工程</span>
+        </button>
+        <div className="saving">
+          <label>
+            <input
+              type="checkbox"
+              checked={auto}
+              onChange={(e) => {
+                setAuto(e.target.checked);
+                localStorage.setItem("studio.auto", e.target.checked ? "on" : "off");
+              }}
+            />
+            自动保存
+          </label>
+          <span className="status" role="status">
+            {time
+              ? `${dirty ? "未保存 · " : ""}上次保存 ${new Date(time).toLocaleTimeString("zh-CN", { hour12: false })}`
+              : "尚未保存"}
+          </span>
+        </div>
+        <button
+          className="sync-button"
+          aria-label="云同步"
+          title="云同步"
+          onClick={() => open("同步")}
+        >
+          <Cloud />
+        </button>
         <button
           className="theme"
           aria-label={isDark ? "切换日间模式" : "切换夜间模式"}
@@ -359,7 +490,7 @@ function Studio() {
           <Eye />
           <span>玩家预览</span>
         </button>
-        <button className="primary" title="保存到本标签页 (Ctrl / ⌘ + S)" onClick={save}>
+        <button className="primary" title="保存到本机 (Ctrl / ⌘ + S)" onClick={save}>
           <Save />
           保存草稿
         </button>
@@ -367,17 +498,24 @@ function Studio() {
       <div className="workspace">
         <aside className="directory">{directory}</aside>
         <main ref={editor}>
+          {error && (
+            <p className="save-error" role="alert">
+              {error}
+            </p>
+          )}
           <div className="paper">
             <div className="tools">
               <button className="show-index" onClick={() => open("目录")}>
                 <List />
                 目录
               </button>
-              <span className="chapter-n">第 {number(index)} 章</span>
-              <button className="jump" onClick={jump} title={atNotes ? "返回正文" : "跳到笔记"}>
-                {atNotes ? <BookOpen /> : <LockKeyhole />}
-                {atNotes ? "返回正文" : "跳到笔记"}
-              </button>
+              <span className="chapter-n">{page ? "仅主持可见" : `第 ${number(index)} 章`}</span>
+              {!page && chapter.blocks.some((b) => ["主持笔记", "演出提示"].includes(b.kind)) && (
+                <button className="jump" onClick={jump} title={atNotes ? "返回正文" : "跳到笔记"}>
+                  {atNotes ? <BookOpen /> : <LockKeyhole />}
+                  {atNotes ? "返回正文" : "跳到笔记"}
+                </button>
+              )}
               <button className="focus" aria-pressed={focus} onClick={() => setFocus(!focus)}>
                 <Focus />
                 {focus ? "退出专注" : "专注"}
@@ -386,46 +524,283 @@ function Studio() {
                 <FolderOpen />
                 资源
               </button>
-              <button onClick={() => open("章节操作")} aria-label="章节操作">
-                <Ellipsis />
-              </button>
+              {!page && (
+                <button onClick={() => open("章节操作")} aria-label="章节操作">
+                  <Ellipsis />
+                </button>
+              )}
             </div>
-            <input
-              className="title"
-              aria-label="章节标题"
-              placeholder="填写章节标题"
-              maxLength={100}
-              value={chapter.title}
-              onChange={(e) => edit({ title: e.target.value })}
-            />
-            <Writing value={chapter.text} change={(text) => edit({ text })} />
-            <Writing notes value={chapter.hostNotes} change={(hostNotes) => edit({ hostNotes })} />
-            <footer>
-              <button disabled={index === 0} onClick={() => select(index - 1)}>
-                <ArrowLeft />
-                上一章
-              </button>
-              <span>
-                {number(index)} / {number(draft.chapters.length - 1)}
-              </span>
-              <button
-                disabled={index === draft.chapters.length - 1}
-                onClick={() => select(index + 1)}
-              >
-                下一章
-                <ChevronRight />
-              </button>
-            </footer>
+            {page ? (
+              <>
+                <h1 className="title">{page === "outline" ? "大纲" : "附录"}</h1>
+                <div className="block-mode">
+                  <small>仅主持可见 · Markdown</small>
+                  <button onClick={() => render(!rendered)}>
+                    {rendered ? "继续编辑" : "排版预览"}
+                  </button>
+                </div>
+                {rendered ? (
+                  <Render text={draft[page]} />
+                ) : (
+                  <Text
+                    name={page === "outline" ? "大纲" : "附录"}
+                    value={draft[page]}
+                    change={(value) => update({ ...draft, [page]: value })}
+                  />
+                )}
+                <button className="outline" onClick={() => select(index)}>
+                  返回章节
+                </button>
+              </>
+            ) : (
+              <>
+                <input
+                  className="title"
+                  aria-label="章节标题"
+                  placeholder="填写章节标题"
+                  maxLength={100}
+                  value={chapter.title}
+                  onChange={(e) => edit({ title: e.target.value })}
+                />
+                <Blocks
+                  key={chapter.id}
+                  chapter={chapter}
+                  chapters={draft.chapters}
+                  change={(blocks) => edit({ blocks })}
+                />
+                <footer>
+                  <button disabled={index === 0} onClick={() => select(index - 1)}>
+                    <ArrowLeft />
+                    上一章
+                  </button>
+                  <span>
+                    {number(index)} / {number(draft.chapters.length - 1)}
+                  </span>
+                  <button
+                    disabled={index === draft.chapters.length - 1}
+                    onClick={() => select(index + 1)}
+                  >
+                    下一章
+                    <ChevronRight />
+                  </button>
+                </footer>
+              </>
+            )}
           </div>
         </main>
-        <aside className="assets">{assets}</aside>
+        <aside className="assets">
+          {page ? (
+            <>
+              <b>剧本资料</b>
+              <p>大纲与附录不会出现在玩家预览中。</p>
+              <button onClick={() => select(index)}>返回章节</button>
+            </>
+          ) : (
+            assets
+          )}
+        </aside>
       </div>
+      {panel === "同步" && (
+        <Modal title="同步设置" close={close}>
+          <SyncPanel kind="studio" read={async () => JSON.stringify(draft)} restore={restore} />
+        </Modal>
+      )}
+      {panel === "源码" && (
+        <Modal title="整章纯文本 · Markdown" close={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              try {
+                edit({
+                  blocks: fromSource(
+                    String(new FormData(e.currentTarget).get("text")),
+                    draft.chapters,
+                  ),
+                });
+                close();
+              } catch (err) {
+                report(err);
+              }
+            }}
+          >
+            <p>
+              保留每块的标记。此文本含主持秘密，请仅与合作作者交换。点击「应用到本章」后才写入草稿。
+            </p>
+            <button
+              type="button"
+              className="outline"
+              onClick={(e) =>
+                download(
+                  chapter.title + ".md",
+                  String(new FormData(e.currentTarget.form!).get("text")),
+                )
+              }
+            >
+              下载本章 Markdown（含主持笔记）
+            </button>
+            <label>
+              读取合作作者发回的本章 Markdown
+              <input
+                type="file"
+                accept=".md,.txt"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  const field = e.target.form?.querySelector<HTMLTextAreaElement>(".source");
+                  e.target.value = "";
+                  if (!file || !field) return;
+                  try {
+                    const text = await file.text();
+                    fromSource(text, draft.chapters);
+                    field.value = text;
+                  } catch (err) {
+                    report(err);
+                  }
+                }}
+              />
+            </label>
+            <textarea
+              name="text"
+              className="source"
+              aria-label="整章 Markdown"
+              defaultValue={toSource(chapter.blocks)}
+            />
+            <button className="primary">应用到本章</button>
+          </form>
+        </Modal>
+      )}
+      {panel === "工程" && (
+        <Modal title="本地工程" close={close}>
+          <div className="project-files">
+            <p>
+              自动保存每 10
+              秒检查更改，只写本机。同一浏览器资料下的使用者共用这些草稿。清理站点数据前请先导出。
+            </p>
+            <button onClick={() => void switchBook(newDraft()).catch(report)}>新建剧本</button>
+            <button
+              onClick={() =>
+                void switchBook({
+                  ...draft,
+                  id: crypto.randomUUID(),
+                  title: draft.title + " · 副本",
+                }).catch(report)
+              }
+            >
+              复制当前剧本
+            </button>
+            <button
+              onClick={() => download(draft.title + ".agency-studio.json", JSON.stringify(draft))}
+            >
+              导出完整工程（含资源和主持笔记）
+            </button>
+            <button
+              onClick={() =>
+                download(
+                  draft.title + ".md",
+                  draft.chapters
+                    .map(
+                      (c) =>
+                        "# " +
+                        c.title +
+                        "\n\n" +
+                        c.blocks
+                          .filter((b) => ["公开描述", "人物对白"].includes(b.kind))
+                          .map((b) => b.text)
+                          .join("\n\n"),
+                    )
+                    .join("\n\n"),
+                )
+              }
+            >
+              导出公开正文 Markdown（所有章节）
+            </button>
+            <label>
+              导入工程或 Markdown（一级标题分章，导入为公开描述）
+              <input
+                type="file"
+                accept=".json,.md,.txt"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f)
+                    void f
+                      .text()
+                      .then((text) =>
+                        f.name.endsWith(".json")
+                          ? restore(text)
+                          : switchBook({
+                              ...newDraft(),
+                              title: f.name.replace(/\.[^.]+$/, ""),
+                              chapters: importMarkdown(text),
+                            }),
+                      )
+                      .catch(report);
+                }}
+              />
+            </label>
+            <h3>最近保存</h3>
+            {books.map((b) => (
+              <button
+                key={b.id}
+                disabled={draft.id === b.id}
+                onClick={() => void switchBook(b.id).catch(report)}
+              >
+                {b.title}
+                <small>{new Date(b.time).toLocaleString()}</small>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {panel === "新资源" && (
+        <Modal title="新建本地资源" close={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const fd = new FormData(form);
+              const file = fd.get("image") as File;
+              const add = (image?: string) => {
+                if (!form.isConnected) return;
+                const item: Resource = {
+                  id: crypto.randomUUID(),
+                  name: String(fd.get("name")),
+                  kind: fd.get("kind") as Resource["kind"],
+                  detail: String(fd.get("detail")),
+                  image,
+                };
+                update({
+                  ...draft,
+                  library: [...resources, item],
+                  chapters: draft.chapters.map((c) =>
+                    c === chapter ? { ...c, resources: [...c.resources, item.id] } : c,
+                  ),
+                });
+                close();
+              };
+              if (!file.size) return add();
+              if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
+                return alert("请选择 PNG、JPEG 或 WebP 图片");
+              const reader = new FileReader();
+              reader.onload = () => add(String(reader.result));
+              reader.onerror = () => alert("图片读取失败");
+              reader.readAsDataURL(file);
+            }}
+          >
+            <select name="kind">
+              <option>地图</option>
+              <option>人物</option>
+              <option>线索</option>
+            </select>
+            <input required placeholder="资源名称" name="name" />
+            <textarea name="detail" placeholder="仅主持可见的说明" />
+            <input type="file" name="image" accept="image/png,image/jpeg,image/webp" />
+            <button className="primary">加入本章</button>
+          </form>
+        </Modal>
+      )}
       {panel === "玩家预览" && (
         <Modal side="preview" title="玩家预览" close={close}>
-          <article>
-            <h1>{chapter.title}</h1>
-            <p>{chapter.text || "本章暂无公开描述。"}</p>
-          </article>
+          <Player first={chapter} chapters={draft.chapters} />
         </Modal>
       )}
       {panel === "目录" && (
@@ -472,7 +847,8 @@ function Studio() {
             <ArrowDown />
             下移一章
           </button>
-          <button disabled={draft.chapters.length >= 50} onClick={() => insert(true)}>
+          <button onClick={() => open("源码")}>整章纯文本 · Markdown</button>
+          <button onClick={() => insert(true)}>
             <Copy />
             复制本章
           </button>
@@ -483,7 +859,11 @@ function Studio() {
         </Modal>
       )}
       {panel === "关联资源" && (
-        <Modal title="关联资源 · 示例库" close={close}>
+        <Modal title="关联资源 · 本机" close={close}>
+          <button className="outline" onClick={() => open("新资源")}>
+            <Plus />
+            新建本地资源
+          </button>
           {resources.map((r) => (
             <button
               className="choice"
@@ -504,7 +884,13 @@ function Studio() {
       {typeof panel === "object" && (
         <Modal title={panel.name} close={close}>
           <div className="detail">
-            {panel.kind === "地图" ? <MapImage id={panel.id} /> : <FileText />}
+            {panel.image ? (
+              <img src={panel.image} alt="" />
+            ) : panel.kind === "地图" && ["cell", "inn"].includes(panel.id) ? (
+              <MapImage id={panel.id} />
+            ) : (
+              <FileText />
+            )}
             <p>{panel.detail}</p>
             <button
               className="outline"
@@ -521,4 +907,33 @@ function Studio() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<Studio />);
+function Lab() {
+  const [initial, set] = useState<Saved>();
+  const [error, fail] = useState("");
+  useEffect(() => {
+    void (async () => {
+      const recent = await list();
+      if (recent.length) return set(await load(recent[0].id));
+      const draft = newDraft(true);
+      const prior = sessionStorage.getItem("agencyos.studio-lab.v1");
+      if (prior) {
+        const old = JSON.parse(prior);
+        draft.title = old.title;
+        draft.chapters = old.chapters.map(
+          (c: { title: string; text: string; hostNotes: string; resources: string[] }) => ({
+            ...newChapter(c.title, c.text, c.hostNotes),
+            resources: c.resources,
+          }),
+        );
+        draft.outline = draft.appendix = "";
+      }
+      set({ draft, time: 0 });
+    })().catch(() => fail("无法读取本地工程，请检查浏览器存储权限。"));
+  }, []);
+  return initial ? (
+    <Studio key={initial.draft.id} initial={initial} replace={set} />
+  ) : (
+    <p>{error || "正在读取本地工程…"}</p>
+  );
+}
+createRoot(document.getElementById("root")!).render(<Lab />);

@@ -1,8 +1,10 @@
+import { InstallApp } from "./InstallApp";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   ArrowUpRight,
   Boxes,
+  BookOpen,
   KeyRound,
   LogOut,
   Map,
@@ -150,6 +152,10 @@ export function PlatformShell() {
             <Boxes size={18} />
             模块大厅
           </NavLink>
+          <a href="/studio-lab.html">
+            <BookOpen size={18} />
+            剧本工作室
+          </a>
           <NavLink to="/workspace/map-editor">
             <Map size={18} />
             地图编辑器
@@ -217,6 +223,7 @@ export function PlatformShell() {
             )}
           </span>
           <div className="platform-topbar-right">
+            <InstallApp />
             {shell.agency && <Link to="/about">关于与署名</Link>}
             <Link to="/">
               平台首页 <ArrowUpRight size={13} />

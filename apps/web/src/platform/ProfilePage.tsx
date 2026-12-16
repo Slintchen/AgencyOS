@@ -1,3 +1,4 @@
+import { SyncPanel } from "./sync/SyncPanel";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -219,6 +220,10 @@ export default function ProfilePage() {
         <ProfileDetails user={user} />
         <PasswordForm email={user.email} />
       </div>
+      <details className="p-card profile-sync" key={`sync-${sessionGen}`}>
+        <summary>云同步设置 · GitHub 私有仓库</summary>
+        <SyncPanel kind="settings" />
+      </details>
     </div>
   );
 }

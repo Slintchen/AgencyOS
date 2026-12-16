@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   TriangleAlert,
   Boxes,
+  Cloud,
   Palette,
   Check,
   ChevronLeft,
@@ -53,6 +54,7 @@ type Preview = SdkPack & {
   requiresTrust: true;
 };
 type Settings = {
+  cloudEnabled?: boolean;
   hosting: Hosting[];
   smtp: Smtp | null;
   sdkModules?: (SdkPack & { state: "running" | "pending" | "loading" | "failed" })[];
@@ -72,6 +74,7 @@ const sections = [
   { name: "发信邮箱", icon: Mail },
   { name: "安装模块", icon: PackagePlus },
   { name: "角色素材包", icon: Palette },
+  { name: "云存储", icon: Cloud },
 ];
 const policies = [
   ["peers", "玩家与 GM 平级"],
@@ -900,6 +903,47 @@ export default function SystemSettings() {
             />
           )}
           {section === 4 && <PackSettings />}
+          {section === 5 && (
+            <section className="p-card sys-panel">
+              <div className="sys-heading">
+                <div>
+                  <h2>平台云存储</h2>
+                  <p>
+                    默认关闭。开启后，登录用户可以手动上传和读取自己的剧本、地图及关联素材。每人每类保留一份快照，单次请求上限
+                    12 MiB。
+                  </p>
+                </div>
+              </div>
+              <label className="sys-toggle">
+                <input
+                  type="checkbox"
+                  disabled={!!busy || settings.cloudEnabled === undefined}
+                  checked={!!settings.cloudEnabled}
+                  onChange={async (e) => {
+                    const enabled = e.target.checked;
+                    setBusy("cloud");
+                    setError("");
+                    setNotice("");
+                    try {
+                      await put("/admin/cloud-storage", { enabled });
+                      setSettings({ ...settings, cloudEnabled: enabled });
+                      setNotice(enabled ? "已开启平台云存储。" : "已关闭平台云存储。");
+                    } catch (err) {
+                      setError(feedback(err));
+                    } finally {
+                      setBusy("");
+                    }
+                  }}
+                />
+                允许用户使用平台云存储
+              </label>
+              <p>
+                {settings.cloudEnabled === undefined
+                  ? "当前服务端尚不支持此功能。"
+                  : "切换立即生效。关闭后保留服务器上的备份，重新开启前无法读取或写入。不会影响本机保存和个人 GitHub 连接。"}
+              </p>
+            </section>
+          )}
           {section === 3 && (
             <section className="p-card sys-panel">
               <div className="sys-heading">

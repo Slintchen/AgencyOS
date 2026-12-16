@@ -1,13 +1,10 @@
-// Local UX study. Only title, text and hostNotes belong to the first studio contract.
-export type Chapter = {
+export type Resource = {
   id: string;
-  title: string;
-  text: string;
-  hostNotes: string;
-  resources: string[];
+  kind: "地图" | "人物" | "线索";
+  name: string;
+  detail: string;
+  image?: string;
 };
-export type Draft = { title: string; chapters: Chapter[] };
-export type Resource = { id: string; kind: "地图" | "人物" | "线索"; name: string; detail: string };
 export const resources: Resource[] = [
   {
     id: "cell",
@@ -46,7 +43,7 @@ export const resources: Resource[] = [
     detail: "她一直说自己没有离开过柜台，但她的鞋底沾着灯塔下才有的红土。",
   },
 ];
-export const sample: Draft = {
+export const sample = {
   title: "雾港来信",
   chapters: [
     {

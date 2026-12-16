@@ -11,6 +11,8 @@ import {
   type UserDoc,
 } from "./accounts.js";
 import {
+  cloudPolicy,
+  cloudWrite,
   accountsQuery,
   createGm,
   mailUpdate,
@@ -76,6 +78,14 @@ export function registerAdmin(
     )
       throw new ApiError(403, "ADMIN_CONFIRMATION", "请核对当前平台 GM 的密码。");
   };
+  const cloud = db.collection<{ _id: string; revision: number; updatedAt: Date; payload: string }>(
+    "privateBackups",
+  );
+  const configuration = db.collection<{ _id: string; enabled: boolean }>("platformSettings");
+  const enabled = async () =>
+    (await configuration.findOne({ _id: "cloudStorage" }))?.enabled === true;
+  const backupId = (req: FastifyRequest) =>
+    `${req.user.id}:${z.object({ kind: z.enum(["map", "studio"]) }).parse(req.params).kind}`;
   const settings = async () => {
     const [policies, installed, smtp] = await Promise.all([
       options.policies.all(),
@@ -123,7 +133,7 @@ export function registerAdmin(
           : pack.state;
       return [{ id: _id, name, version, state, sha256: pack.sha256 }];
     });
-    return { hosting, smtp: sender.view(smtp), sdkModules };
+    return { hosting, smtp: sender.view(smtp), sdkModules, cloudEnabled: await enabled() };
   };
   // Central authorization precedes parsing, including multipart uploads. A table GM
   // and a platform GM are distinct roles even with peer hosting turned on.
@@ -133,6 +143,54 @@ export function registerAdmin(
     if (!req.user || !isPlatformGm(req.user))
       throw new ApiError(403, "GM_REQUIRED", "只有平台 GM 可以管理系统设置。");
   });
+  app.put("/api/v1/admin/cloud-storage", async (req) => {
+    const data = cloudPolicy.parse(req.body);
+    await configuration.updateOne({ _id: "cloudStorage" }, { $set: data }, { upsert: true });
+    return { data };
+  });
+  app.get("/api/v1/cloud/:kind", async (req, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    const _id = backupId(req);
+    const active = await enabled();
+    const item = active ? await cloud.findOne({ _id }) : null;
+    return {
+      data: {
+        enabled: active,
+        revision: item?.revision ?? 0,
+        updatedAt: item?.updatedAt ?? null,
+        payload: item?.payload ?? null,
+      },
+    };
+  });
+  app.put(
+    "/api/v1/cloud/:kind",
+    { bodyLimit: 12 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (req) => {
+      const _id = backupId(req);
+      const { revision, payload } = cloudWrite.parse(req.body);
+      if (!(await enabled())) throw new ApiError(403, "CLOUD_DISABLED", "平台未开启云存储。");
+      const updatedAt = new Date();
+      const conflict = () =>
+        new ApiError(409, "CLOUD_CONFLICT", "云端工程已更新，请重新核对版本。");
+      if (revision === 0) {
+        try {
+          await cloud.insertOne({ _id, revision: 1, payload, updatedAt });
+        } catch (e) {
+          if (e && typeof e === "object" && "code" in e && e.code === 11000) throw conflict();
+          throw e;
+        }
+      } else if (
+        !(
+          await cloud.updateOne(
+            { _id, revision },
+            { $set: { payload, updatedAt }, $inc: { revision: 1 } },
+          )
+        ).matchedCount
+      )
+        throw conflict();
+      return { data: { revision: revision + 1, updatedAt } };
+    },
+  );
   app.get("/api/v1/admin/settings", async () => ({ data: await settings() }));
   app.put("/api/v1/admin/hosting/:id", async (req) => {
     const { id } = z.object({ id: z.string().min(1).max(100) }).parse(req.params);

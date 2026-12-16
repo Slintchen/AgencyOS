@@ -563,3 +563,267 @@ dialog.preview {
     font-size: 16px;
   }
 }
+.saving,
+.saving label,
+.block-mode,
+.block-actions,
+.add-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.saving {
+  margin-left: auto;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.saving input {
+  accent-color: var(--os-navy);
+}
+.saving .status {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.sync-button,
+.file-button {
+  padding-inline: 5px;
+  justify-content: center;
+  min-width: 32px;
+}
+.part {
+  font-weight: 700;
+  flex: none;
+  padding: 6px 8px;
+  min-height: 42px;
+}
+.part[aria-pressed="true"] {
+  background: var(--os-navy);
+  color: var(--os-paper);
+}
+.directory .heading,
+.left .heading {
+  margin: 6px 0;
+  border-top: 1px solid var(--os-line);
+  padding-top: 6px;
+}
+.heading button:first-child {
+  margin-left: 0;
+  padding-left: 0;
+  font-weight: 700;
+}
+.heading button[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.filter,
+.studio select {
+  padding: 8px;
+  border: 1px solid var(--os-line);
+  background: var(--os-paper);
+  color: inherit;
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 14px;
+}
+.filter {
+  width: 100%;
+  margin-bottom: 8px;
+  flex: none;
+}
+.directory nav,
+.left nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 110px;
+  overflow-y: auto;
+  max-height: 50dvh;
+  gap: 3px;
+  border-bottom: 1px solid var(--os-line);
+  padding-bottom: 8px;
+}
+nav button {
+  flex: none;
+  min-height: 41px;
+  padding: 9px;
+}
+.block-mode {
+  justify-content: space-between;
+  margin-bottom: 14px;
+  color: var(--os-muted);
+  font-size: 14px;
+}
+.block-mode button {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.block-actions {
+  gap: 0;
+}
+.block-actions button {
+  width: 30px;
+  min-height: 32px;
+  justify-content: center;
+}
+.block-actions svg {
+  width: 15px;
+}
+.add-block {
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.add-block button {
+  color: var(--os-navy);
+  font-weight: 700;
+}
+.writing + .writing {
+  margin-top: 20px;
+}
+.writing .line {
+  flex-wrap: wrap;
+}
+.writing textarea {
+  min-height: 3lh;
+}
+.writing select {
+  margin-bottom: 10px;
+  width: 100%;
+}
+.markdown {
+  font-size: 16px;
+  line-height: 1.85;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.markdown a {
+  display: inline;
+  text-decoration: underline;
+  color: var(--os-navy);
+}
+.markdown :is(td, th) {
+  border: 1px solid var(--os-line);
+  padding: 4px 9px;
+}
+.markdown pre {
+  overflow: auto;
+  background: var(--wash);
+  padding: 12px;
+}
+.markdown blockquote {
+  margin-left: 0;
+  border-left: 3px solid var(--os-line);
+  padding-left: 12px;
+}
+.preview .outline {
+  margin: 10px 0;
+}
+.project-files {
+  display: grid;
+  gap: 10px;
+}
+.project-files button {
+  padding: 9px;
+  border: 1px solid var(--os-line);
+  text-align: left;
+  justify-content: space-between;
+}
+.project-files input {
+  max-width: 100%;
+}
+.project-files small {
+  font-size: 11px;
+}
+.project-files p,
+dialog p {
+  line-height: 1.65;
+  font-size: 14px;
+}
+dialog form textarea {
+  min-height: 120px;
+  max-height: 42dvh;
+  overflow: auto;
+  border: 1px solid var(--os-line);
+  padding: 8px;
+}
+dialog form .source {
+  height: 45dvh;
+  font: 14px/1.7 monospace;
+}
+dialog:has(.source) {
+  width: min(820px, 96vw);
+}
+.save-error {
+  color: var(--os-ink);
+  border-left: 4px solid var(--os-red);
+  padding: 12px;
+}
+@media (max-width: 1100px) {
+  .bar {
+    gap: 9px;
+  }
+  .bar b {
+    display: none;
+  }
+  .saving {
+    flex-direction: column;
+    gap: 0;
+    align-items: flex-start;
+  }
+  .file-button span {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .bar a img,
+  .bar .primary svg,
+  .bar .outline span {
+    display: none;
+  }
+  .bar {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .bar button {
+    font-size: 13px;
+  }
+  .saving {
+    order: 10;
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .bar .saving .status {
+    margin: 0;
+  }
+  .sync-button {
+    margin-left: auto;
+  }
+  .bar .outline,
+  .bar .primary {
+    padding-inline: 8px;
+  }
+  .bar .theme {
+    min-width: 30px;
+  }
+  .block-actions button {
+    width: 25px;
+  }
+  .notes .count {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .writing .count {
+    display: none;
+  }
+  .writing .block-actions {
+    margin-left: auto;
+  }
+  .writing .line {
+    gap: 5px;
+  }
+  .notes {
+    padding-inline: 10px;
+  }
+}
