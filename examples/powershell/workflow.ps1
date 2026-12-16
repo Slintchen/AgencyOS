@@ -412,12 +412,43 @@ try{
       $null=Invoke-Map @{op='settings';settings=$settings}
       $blank=@(0)*25
       $scenes=@('hall','cellar')|ForEach-Object{@{id=$_;name="场景-$_";width=5;height=5;ground=$blank;objects=$blank;rugs=$blank;props=$blank;blocked=$blank}}
+      # A pawn in the built-in character art (contract 1.25.0). The map carries only a recipe; its parts
+      # are files of the pack that every signed-in client can download.
+      $look=$null
+      if($protocol.capabilities -contains 'tables.pack-pawns-v1'){
+        $look='pack1:agencyos-64px:标准:body1.top3.hair4.hat1:.2c5aa8.b04a5a...'
+        $null,$pack,$body,$parts,$null=$look -split ':'
+        $art=Invoke-AgencyRequest $player GET "/character-packs/$pack" -AsBytes
+        $archive=[IO.Compression.ZipArchive]::new([IO.MemoryStream]::new([byte[]]$art))
+        try{
+          foreach($part in $parts -split '\.'){
+            Assert-Agency ($part -cmatch '^([a-zA-Z]+)([1-9]\d*)$') 'Recipe part malformed'
+            $layer='parts/{0}/{1}_p{2:d2}.png' -f $body,$Matches[1],[int]$Matches[2]
+            Assert-Agency ($null -ne $archive.GetEntry($layer)) "The built-in pack lacks $layer"
+          }
+        }finally{$archive.Dispose()}
+        $clerk=@{x=2;y=2;name='接待员';portrait=0;hidden=$false;sprite=$look}
+        $scenes[0].pawns=@($clerk)
+      }
       $map=Invoke-Map @{op='publish';scenes=@($scenes)}
       $card=@($map.cards|Where-Object{$_.owner -eq $playerId})[0].id
       $otherCard=@($map.cards|Where-Object{$_.owner -eq $session.user.id})[0].id
       $null=Invoke-Map @{op='deploy';id=$card;scene='hall';x=1;y=1}
       $null=Invoke-Map @{op='deploy';id=$otherCard;scene='hall';x=2;y=1}
+      if($look){
+        $refused=$false
+        $clerk.sprite='pack1:my-pack:标准:body1'
+        try{$null=Invoke-Map @{op='publish';scenes=@($scenes)}}catch{$refused=$_.Exception.Message.Contains('TACTICAL_RULE')}
+        Assert-Agency $refused 'A map took art that others may not have'
+      }
       $null=Invoke-AgencyRequest $gm POST "/tables/$s/start" @{}
+      if($look){
+        foreach($viewer in $gm,$player){
+          $shown=@((Invoke-AgencyRequest $viewer GET "/tables/$s/tactical").scenes|Where-Object{$_.id -eq 'hall'}|ForEach-Object{$_.pawns}|Where-Object{$_.name -eq '接待员'})
+          Assert-Agency ($shown.Count -eq 1 -and $shown[0].sprite -ceq $look) 'A published pawn lost its look'
+        }
+        $checks.Add("map pawns ($moduleId): a recipe for the built-in art reaches host and player as published, its parts are in the pack; another pack is refused")
+      }
       $mine=Get-AgencyChannel $player $s
       Assert-Agency ($mine.sceneChat -and @($mine.scenes).Count -eq 1 -and $mine.scenes[0].id -eq 'hall') 'Player channels are not their scene'
       Assert-Agency (@((Get-AgencyChannel $gm $s).scenes).Count -eq 2) 'Host channels are not every scene'

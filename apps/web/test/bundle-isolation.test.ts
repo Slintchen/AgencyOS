@@ -125,6 +125,32 @@ test("Map editor and token catalog: workspace pages load as their own chunks", (
   );
 });
 
+test("Character art: the build brings the built-in pack, and only a map that needs it loads it", (t) => {
+  if (!existsSync(distAssets)) {
+    t.skip(
+      "apps/web/dist/assets not found; run `npm run build --workspace @triangle-agency/web` first",
+    );
+    return;
+  }
+  const address = "/character-packs/agencyos-64px.zip";
+  assert.ok(
+    existsSync(join(webRoot, "dist", address)),
+    "Expected the built-in character pack under dist/character-packs",
+  );
+  const loaders = readdirSync(distAssets).filter(
+    (f) => f.endsWith(".js") && readFileSync(join(distAssets, f), "utf8").includes(address),
+  );
+  assert.equal(loaders.length, 1, "Expected one chunk that fetches the pack");
+  const importers = readdirSync(distAssets).filter(
+    (f) =>
+      f.endsWith(".js") &&
+      new RegExp(`(?:from|import)\\s*"\\./${loaders[0].replace(/[.$]/g, "\\$&")}"`).test(
+        readFileSync(join(distAssets, f), "utf8"),
+      ),
+  );
+  assert.deepEqual(importers, [], "The pack's chunk must only be imported when it is needed");
+});
+
 test("WP 5 API migration: apps/web/src contains zero unprefixed legacy TA HTTP calls", () => {
   const legacyPattern =
     /\b(?:api|post|patch|put|del|download|useResource)\s*(?:<[^>]*>)?\s*\(\s*["'`]\/(?:missions|rooms|characters|gm\/characters|catalog|dashboard|archives|documents|media)\b/;
