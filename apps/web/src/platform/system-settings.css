@@ -75,6 +75,7 @@
   border-radius: 20px;
   white-space: nowrap;
 }
+.sys-tag[data-state="running"],
 .sys-tag.active,
 .sys-success {
   background: var(--p-ok-tint);
@@ -88,7 +89,7 @@
   padding: 19px 0;
   overflow-wrap: anywhere;
 }
-.sys-list > div + div {
+.sys-list > div + div:not(.sys-account-head + div) {
   border-top: 1px solid var(--p-line);
 }
 .sys-policy strong {
@@ -226,6 +227,7 @@
   cursor: pointer;
 }
 .sys-toggle input {
+  flex-shrink: 0;
   width: 17px;
   height: 17px;
   accent-color: var(--p-accent);
@@ -361,6 +363,27 @@
   font-size: 12px;
   user-select: all;
 }
-.sys-trust .sys-toggle input {
-  flex-shrink: 0;
+
+.sys-account-head {
+  display: none;
+}
+.sys-tag[data-state="failed"] {
+  color: var(--p-danger);
+  border-color: var(--p-danger-line);
+  background: var(--p-danger-tint);
+}
+.sys-list h3 {
+  margin: 0;
+  padding-block: 12px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--p-line);
+}
+.sys-form,
+.sys-upload {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.sys-settings .sys-filter label,
+.sys-settings .sys-policy > div {
+  min-width: 0;
 }

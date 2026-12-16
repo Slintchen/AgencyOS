@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   TriangleAlert,
   Boxes,
+  Palette,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -24,6 +25,7 @@ import { useAuth } from "../Auth";
 import { usePlatform } from "./PlatformProvider";
 import { PackSettings } from "./character-packs/PackSettings";
 import "./system-settings.css";
+import "./themes/agency-settings.css";
 
 type Hosting = {
   id: string;
@@ -69,7 +71,7 @@ const sections = [
   { name: "用户列表", icon: Users },
   { name: "发信邮箱", icon: Mail },
   { name: "安装模块", icon: PackagePlus },
-  { name: "角色素材包", icon: Boxes },
+  { name: "角色素材包", icon: Palette },
 ];
 const policies = [
   ["peers", "玩家与 GM 平级"],
@@ -136,11 +138,14 @@ function Accounts({ emailEnabled }: { emailEnabled: boolean }) {
       abort.abort();
     };
   }, [query, role, offset, version]);
+  // Open after the labelled contents mount, so keyboard focus starts inside the form.
+  useEffect(() => {
+    if (editing) dialog.current?.showModal();
+  }, [editing]);
   function show(value: "gm" | Account) {
     setEditing(value);
     setFormError("");
     setNotice("");
-    dialog.current?.showModal();
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -190,7 +195,7 @@ function Accounts({ emailEnabled }: { emailEnabled: boolean }) {
       <div className="sys-heading">
         <div>
           <h2>用户列表</h2>
-          <p>查看所有玩家和平台 GM，按昵称、邮箱或完整玩家 ID 搜索。</p>
+          <p>可按昵称、邮箱或完整玩家 ID 搜索玩家和平台 GM。</p>
         </div>
         <button type="button" className="p-btn primary" onClick={() => show("gm")}>
           <UserPlus size={16} />
@@ -237,11 +242,20 @@ function Accounts({ emailEnabled }: { emailEnabled: boolean }) {
           {error}
         </div>
       ) : !directory ? (
-        <p>正在查询账号…</p>
+        <p role="status">正在查询账号…</p>
       ) : (
         <>
-          {directory.items.length === 0 && <p>没有匹配的账号。</p>}
+          {directory.items.length === 0 && (
+            <p role="status">没有匹配的账号。请更换关键词或身份筛选条件。</p>
+          )}
           <div className="sys-list">
+            {directory.items.length > 0 && (
+              <div className="sys-account-head" aria-hidden="true">
+                <span>账号与身份</span>
+                <span>注册与密码状态</span>
+                <span>操作</span>
+              </div>
+            )}
             {directory.items.map((account) => (
               <div key={account.id} className="sys-account">
                 <div>
@@ -267,7 +281,11 @@ function Accounts({ emailEnabled }: { emailEnabled: boolean }) {
                     个人资料
                   </Link>
                 ) : (
-                  <button className="p-btn small" onClick={() => show(account)}>
+                  <button
+                    className="p-btn small"
+                    aria-label={`重置密码 · ${account.displayName}（${account.email}）`}
+                    onClick={() => show(account)}
+                  >
                     <KeyRound size={14} />
                     重置密码
                   </button>
@@ -327,7 +345,9 @@ function Accounts({ emailEnabled }: { emailEnabled: boolean }) {
             </div>
             {editing === "gm" ? (
               <>
-                <p>新账号可以管理所有用户、模块和发信设置。请只授予可信任的管理员。</p>
+                <p className="sys-caution">
+                  新账号可以管理所有用户、模块和发信设置。请只授予可信任的管理员。
+                </p>
                 <label>
                   昵称
                   <input className="p-input" name="displayName" maxLength={60} required />
@@ -348,7 +368,7 @@ function Accounts({ emailEnabled }: { emailEnabled: boolean }) {
                 <strong>
                   {editing.displayName} · {editing.email}
                 </strong>
-                <p>
+                <p className="sys-caution">
                   重置将注销此账号的所有会话。
                   {emailEnabled
                     ? "系统会自动发邮件，发送失败则保留原密码。"
@@ -399,7 +419,10 @@ function Accounts({ emailEnabled }: { emailEnabled: boolean }) {
               >
                 取消
               </button>
-              <button className="p-btn primary" disabled={busy}>
+              <button
+                className={editing === "gm" ? "p-btn primary" : "p-btn danger"}
+                disabled={busy}
+              >
                 {busy
                   ? "正在处理…"
                   : editing === "gm"
@@ -566,6 +589,7 @@ function MailSettings({ smtp, onSave }: { smtp: Smtp | null; onSave: (s: Smtp) =
             {result}
           </div>
         )}
+        {dirty && !busy && <small role="status">有未保存的更改。请先保存，再发送测试邮件。</small>}
         <div className="p-actions">
           <button disabled={!!busy} className="p-btn primary">
             {busy === "save" ? "保存中…" : "保存设置"}
@@ -598,9 +622,13 @@ export default function SystemSettings() {
   const warning = useRef<HTMLDialogElement>(null);
   const [trustError, setTrustError] = useState("");
   const [trusted, setTrusted] = useState(false);
+  useEffect(() => {
+    if (preview) warning.current?.showModal();
+  }, [preview]);
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
-  const maxUpload = file?.name.toLowerCase().endsWith(".zip") ? 8388608 : 262144;
+  const isZip = file?.name.toLowerCase().endsWith(".zip");
+  const maxUpload = isZip ? 8 * 1024 * 1024 : 256 * 1024;
   function cancelPreview() {
     if (busy || !preview) return;
     warning.current?.close();
@@ -677,7 +705,12 @@ export default function SystemSettings() {
     }
   }
   async function removeFailed(id: string) {
-    if (busy || !window.confirm("只移除未启用的 SDK 包，保留已有数据。API 将短暂重载，继续吗？"))
+    if (
+      busy ||
+      !window.confirm(
+        `移除启动失败的模块「${id}」？已有数据会保留。API 将重载，在线用户会短暂断线。`,
+      )
+    )
       return;
     setBusy("remove");
     setError("");
@@ -743,7 +776,6 @@ export default function SystemSettings() {
         setPreview(installed);
         setTrusted(false);
         setTrustError("");
-        warning.current?.showModal();
         return;
       }
       setNotice(`「${installed.name}」已安装，可以从模块大厅进入。`);
@@ -759,7 +791,7 @@ export default function SystemSettings() {
       <div className="p-head">
         <div>
           <h1>系统设置</h1>
-          <p>仅平台 GM 可以管理这些设置。</p>
+          <p>仅平台 GM 可管理</p>
         </div>
         <button
           className="p-btn small"
@@ -805,7 +837,7 @@ export default function SystemSettings() {
         </div>
       )}
       {!settings ? (
-        busy && <p>正在读取设置…</p>
+        busy && <p role="status">正在读取设置…</p>
       ) : (
         <>
           {section === 0 && (
@@ -817,9 +849,10 @@ export default function SystemSettings() {
                 </div>
                 <span className="sys-tag">{settings.hosting.length} 个模块</span>
               </div>
-              <div className="sys-list">
+              {settings.hosting.length === 0 && <p>暂无可配置开桌权限的模块。</p>}
+              <div className="sys-list sys-hosting">
                 {settings.hosting.map((m) => (
-                  <div key={m.id} className="sys-policy">
+                  <div key={m.id} className="sys-policy" aria-busy={busy === m.id}>
                     <div>
                       <strong>{m.name}</strong>
                       <small>
@@ -839,7 +872,7 @@ export default function SystemSettings() {
                           disabled={!!busy}
                           onClick={() => void change(m, id)}
                         >
-                          {id === m.policy && <Check size={14} />}
+                          {id === m.policy && <Check size={14} aria-hidden="true" />}
                           {label}
                         </button>
                       ))}
@@ -852,8 +885,8 @@ export default function SystemSettings() {
                 <div>
                   <strong>桌 GM 不等于平台 GM</strong>
                   <p>
-                    平级时，开桌者只主持自己的桌。“仅平台
-                    GM”会暂停使用单次开桌授权。“沿用默认”按模块和部署设置判断，通用团默认平级。
+                    平级时，开桌者只能主持自己的桌。选择「仅平台
+                    GM」会暂停单次开桌授权。「沿用默认」按模块和部署设置判断，通用团默认平级。
                   </p>
                 </div>
               </div>
@@ -883,7 +916,11 @@ export default function SystemSettings() {
                 <label>
                   <Upload size={25} />
                   <strong>{file?.name ?? "选择模块包"}</strong>
-                  <small>JSON 清单最大 256 KiB · ZIP 最大 8 MiB</small>
+                  <small>
+                    {file
+                      ? `${Math.ceil(file.size / 1024)} KiB · 点击重新选择`
+                      : "JSON 清单最大 256 KiB · ZIP 最大 8 MiB"}
+                  </small>
                   <input
                     type="file"
                     disabled={!!busy}
@@ -897,7 +934,10 @@ export default function SystemSettings() {
                   />
                 </label>
                 {file && file.size > maxUpload && (
-                  <div className="p-alert error">文件超过此格式的大小限制。</div>
+                  <div className="p-alert error" role="alert">
+                    文件过大。请选择不超过 {isZip ? "8 MiB 的 ZIP 模块包" : "256 KiB 的 JSON 清单"}
+                    。
+                  </div>
                 )}
                 <button
                   className="p-btn primary"
@@ -911,10 +951,10 @@ export default function SystemSettings() {
               <div className="sys-note sys-risk">
                 <TriangleAlert size={18} />
                 <div>
-                  <strong>完整 SDK 包含可执行的服务端代码</strong>
+                  <strong>完整 SDK 模块会在服务器上执行代码</strong>
                   <p>
-                    ZIP 根目录须有
-                    module.json，并指定入口文件。只安装来自可信作者、已检查过的模块。平台不会运行依赖安装脚本或覆盖已有模块。
+                    ZIP 根目录须有指定入口文件的
+                    module.json。请先检查代码并确认来源可信。平台不会运行依赖安装脚本或覆盖已有模块。
                   </p>
                 </div>
               </div>
@@ -930,7 +970,7 @@ export default function SystemSettings() {
                 {preview && (
                   <form key={preview.previewId} className="sys-form" onSubmit={confirmCode}>
                     <div className="sys-heading">
-                      <h2 id="sdk-warning-title">确认安装服务端代码？</h2>
+                      <h2 id="sdk-warning-title">安装服务端代码？</h2>
                       <button
                         className="p-btn ghost small"
                         type="button"
@@ -1005,16 +1045,17 @@ export default function SystemSettings() {
               </dialog>
               {!!settings.sdkModules?.length && (
                 <div className="sys-list">
+                  <h3>服务端 SDK 模块</h3>
                   {settings.sdkModules.map((m) => (
                     <div className="sys-policy" key={m.id}>
                       <div>
                         <strong>
                           {m.name} · {m.version}
                         </strong>
-                        <small>{m.id} · 服务端 SDK</small>
+                        <small>{m.id}</small>
                       </div>
                       <div className="p-actions">
-                        <span className={`sys-tag ${m.state === "running" ? "active" : ""}`}>
+                        <span className="sys-tag" data-state={m.state}>
                           {
                             {
                               pending: "待重载",
@@ -1026,7 +1067,7 @@ export default function SystemSettings() {
                         </span>
                         {m.state === "failed" && (
                           <button
-                            className="p-btn small"
+                            className="p-btn small danger"
                             disabled={!!busy}
                             onClick={() => void removeFailed(m.id)}
                           >
@@ -1045,6 +1086,7 @@ export default function SystemSettings() {
               )}
               {settings.hosting.some((m) => m.installed) && (
                 <div className="sys-list">
+                  <h3>已安装的声明式模块</h3>
                   {settings.hosting
                     .filter((m) => m.installed)
                     .map((m) => (

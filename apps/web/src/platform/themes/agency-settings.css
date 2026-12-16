@@ -1,0 +1,376 @@
+/* Settings use the active workspace palette. Keep module pages and other themes independent. */
+.agency-workspace .platform-page:has(> .sys-settings) {
+  padding: clamp(32px, 4vw, 68px) var(--agency-gutter) 48px;
+  max-width: 1400px;
+}
+.agency-workspace .sys-settings {
+  --p-radius-s: 0;
+  --p-line: var(--os-line);
+  --p-line-strong: color-mix(in srgb, var(--os-ink) 60%, var(--os-paper));
+  --p-line-hover: var(--os-ink);
+  --p-accent-tint: color-mix(in srgb, var(--os-navy) 7%, var(--os-paper));
+  max-width: none;
+  container: settings / inline-size;
+  overflow-wrap: anywhere;
+  & .p-head {
+    align-items: center;
+    margin-bottom: clamp(24px, 2.4vw, 40px);
+  }
+  & .p-head h1 {
+    font: 900 clamp(46px, 5vw, 78px)/1.1 var(--os-display);
+    letter-spacing: -0.055em;
+    margin-bottom: 10px;
+  }
+  & .p-head .p-btn {
+    min-height: 40px;
+    padding-inline: 16px;
+    font-size: 14px;
+  }
+  & .sys-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.17fr);
+    border-block: 3px solid var(--os-ink);
+    border-bottom-width: 1px;
+    margin: 0 0 30px;
+    gap: 0;
+  }
+  & .sys-nav button {
+    position: relative;
+    isolation: isolate;
+    margin: 0;
+    border: none;
+    padding: 14px 6px;
+    color: var(--os-ink);
+    font-weight: 600;
+    font-size: clamp(14px, 1.55cqi, 17px);
+  }
+  & .sys-nav button[aria-pressed="true"] {
+    color: var(--os-paper);
+    padding-right: 26px;
+  }
+  & .sys-nav button[aria-pressed="true"]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--os-navy);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%);
+  }
+  & .sys-nav button[aria-pressed="false"]:hover:not(:disabled),
+  & .sys-switch button[aria-pressed="false"]:hover:not(:disabled),
+  & .sys-account:hover {
+    background: var(--p-accent-tint);
+  }
+  & .sys-panel {
+    background: transparent;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    gap: 22px;
+  }
+  & .sys-heading {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  & .sys-heading > div {
+    flex: 1 1 330px;
+  }
+  & h2 {
+    font-size: clamp(22px, 2.4cqi, 28px);
+    font-weight: 750;
+    line-height: 1.35;
+  }
+  & .sys-heading p,
+  & .sys-form label {
+    font-size: 14px;
+  }
+  & .sys-panel small {
+    font-size: 13px;
+  }
+  & .sys-tag,
+  & .sys-note,
+  & .sys-success,
+  & .sys-dialog,
+  & .sys-upload label {
+    border-radius: 0;
+  }
+  & .sys-tag {
+    font-weight: 600;
+    padding: 2px 8px;
+    display: inline-block;
+  }
+  & .sys-list {
+    border-top: 2px solid var(--os-ink);
+  }
+  & .sys-list h3 {
+    padding: 9px 12px;
+    background: var(--p-surface-alt);
+  }
+  & .sys-policy {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 20px 4px;
+  }
+  & .sys-policy strong,
+  & .sys-account strong {
+    font-size: 17px;
+  }
+  & .sys-hosting:empty {
+    display: none;
+  }
+  & .sys-policy[aria-busy="true"] {
+    background: var(--p-accent-tint);
+  }
+  & .sys-switch {
+    display: grid;
+    grid-template-columns: 1.4fr 1.1fr 1fr;
+    width: 400px;
+    max-width: 100%;
+    background: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    gap: 0;
+  }
+  & .sys-switch button {
+    min-height: 42px;
+    padding: 7px 5px;
+    font-size: 14px;
+    color: var(--os-ink);
+    white-space: normal;
+    border-radius: 0;
+    border: 1px solid var(--p-line-strong);
+    margin-left: -1px;
+  }
+  & .sys-switch button[aria-pressed="true"] {
+    color: var(--os-paper);
+    background: var(--os-navy);
+    border-color: var(--os-navy);
+    box-shadow: none;
+  }
+  & .sys-switch svg {
+    flex-shrink: 0;
+  }
+  & .sys-account,
+  & .sys-account-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 24%) 112px;
+    padding: 15px 12px;
+    gap: 6px 20px;
+  }
+  & .sys-account-head {
+    padding-block: 9px;
+    background: var(--p-surface-alt);
+    color: var(--os-muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  & .sys-account > div:nth-child(2),
+  & .sys-account > .p-btn {
+    grid-area: auto;
+  }
+  & .sys-account > .p-btn,
+  & .sys-account-head span:last-child {
+    justify-self: end;
+  }
+  & .sys-account .sys-tag {
+    vertical-align: 2px;
+    margin-left: 4px;
+  }
+  & .sys-account .sys-id {
+    user-select: all;
+    font-size: 12px;
+  }
+  & .sys-filter {
+    gap: 12px;
+  }
+  & .sys-filter select {
+    width: 160px;
+  }
+  & .sys-columns {
+    gap: 20px 26px;
+    border-block: 2px solid var(--os-ink);
+    border-bottom-width: 1px;
+    padding-block: 22px;
+  }
+  & .sys-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  & .sys-toggle input {
+    margin: 0;
+    width: 19px;
+    height: 19px;
+  }
+  & .sys-form > .p-btn {
+    justify-self: start;
+  }
+  & .sys-form a {
+    color: var(--os-navy);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  & .sys-upload label {
+    border-width: 2px;
+    background: var(--p-accent-tint);
+    color: var(--os-navy);
+    font-size: 16px;
+  }
+  & .sys-upload label:hover {
+    border-color: var(--os-ink);
+  }
+  & .p-input,
+  & .p-select,
+  & .p-btn {
+    min-height: 42px;
+  }
+  & .p-btn {
+    font-weight: 600;
+  }
+  & .p-btn.small {
+    min-height: 36px;
+  }
+  & button:disabled {
+    cursor: not-allowed;
+  }
+  & .sys-panel .p-alert,
+  & .sys-panel .sys-success {
+    margin: 0;
+  }
+  & .sys-note,
+  & .sys-caution,
+  & .p-alert,
+  & .sys-success {
+    border: none;
+    border-left: 4px solid currentColor;
+    padding: 14px 16px;
+    font-size: 14px;
+  }
+  & .sys-caution {
+    background: var(--p-warn-tint);
+    color: var(--p-warn);
+  }
+  & .sys-note p {
+    color: var(--os-ink);
+  }
+  & .sys-dialog {
+    box-shadow: none;
+    border: 2px solid var(--os-ink);
+    border-top-width: 6px;
+  }
+  & .sys-dialog .sys-heading {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  & .sys-dialog h2 {
+    font-size: clamp(18px, 5vw, 22px);
+  }
+  & .sys-dialog .sys-heading button {
+    flex-shrink: 0;
+  }
+  & .sys-dialog.sys-trust {
+    border-top-color: var(--p-warn);
+  }
+  & .sys-dialog::backdrop {
+    background: rgb(0 0 0 / 60%);
+  }
+  & :is(button, a, input, select):focus-visible,
+  & .sys-upload label:focus-within {
+    outline: 3px solid var(--os-red);
+    outline-offset: 2px;
+    z-index: 1;
+  }
+  & :is(button, a, input, select) {
+    scroll-margin-block: 80px 16px;
+  }
+}
+@container settings (max-width: 715px) {
+  .agency-workspace .sys-settings {
+    & .sys-nav button {
+      flex-direction: column;
+      gap: 5px;
+      font-size: 13px;
+      padding: 12px 0;
+    }
+    & .sys-nav button[aria-pressed="true"] {
+      padding-right: 0;
+    }
+    & .sys-nav button[aria-pressed="true"]::before {
+      clip-path: none;
+    }
+    & .sys-switch {
+      width: 100%;
+    }
+    & .sys-account-head {
+      display: none;
+    }
+    & .sys-account {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-inline: 0;
+    }
+    & .sys-account > div:nth-child(2) {
+      grid-column: 1/-1;
+    }
+    & .sys-account > .p-btn {
+      grid-area: 1 / 2;
+    }
+    & .sys-panel {
+      gap: 16px;
+    }
+  }
+}
+@container settings (max-width: 520px) {
+  .agency-workspace .sys-settings {
+    & .p-head h1 {
+      font-size: 42px;
+    }
+    & .sys-nav {
+      margin-bottom: 22px;
+    }
+    & .sys-nav button {
+      font-size: 12px;
+    }
+    & .sys-switch button {
+      font-size: 12px;
+      padding-inline: 2px;
+    }
+    & .sys-form .sys-columns {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+    & .sys-account {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .sys-account > .p-btn {
+      grid-area: auto;
+      justify-self: start;
+      margin-top: 4px;
+    }
+    & .sys-filter label {
+      flex-basis: 100%;
+    }
+    & .sys-filter select {
+      width: 100%;
+    }
+    & .p-input,
+    & .p-select {
+      font-size: 16px;
+    }
+    & .p-btn.small {
+      min-height: 40px;
+    }
+    & .sys-note,
+    & .sys-caution {
+      padding: 12px;
+      font-size: 13px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agency-workspace .sys-settings .p-btn {
+    transition: none;
+  }
+}

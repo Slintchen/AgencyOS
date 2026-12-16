@@ -108,7 +108,7 @@ export function PackSettings() {
                   <span>平台内置 · 随版本更新</span>
                 ) : (
                   <button
-                    className="p-btn small"
+                    className="p-btn small danger"
                     type="button"
                     disabled={busy}
                     onClick={() => {
@@ -119,7 +119,7 @@ export function PackSettings() {
                         });
                     }}
                   >
-                    <Trash2 />
+                    <Trash2 size={15} />
                     下架
                   </button>
                 )}
@@ -127,19 +127,23 @@ export function PackSettings() {
             ))}
           </div>
           <div className="sys-form">
-            <label>
-              选择自制素材包 ZIP（最大 8 MiB）
-              <input
-                type="file"
-                accept=".zip"
-                disabled={busy}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (f) void run(() => preview(f));
-                }}
-              />
-            </label>
+            <div className="sys-upload">
+              <label>
+                <PackagePlus size={25} />
+                <strong>{upload?.file.name ?? "选择自制素材包"}</strong>
+                <small>ZIP 最大 8 MiB{upload && " · 点击重新选择"}</small>
+                <input
+                  type="file"
+                  accept=".zip"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void run(() => preview(f));
+                  }}
+                />
+              </label>
+            </div>
             <p>
               根目录必须有 manifest.json。只接受声明与 PNG 部件，不要上传 RPG Maker 安装目录。
               <a href="/downloads/AgencyOS-Character-Component-Kit.zip" download>
@@ -169,7 +173,7 @@ export function PackSettings() {
                   disabled={!allowed || busy}
                   onClick={() => void run(publish)}
                 >
-                  <PackagePlus />
+                  <PackagePlus size={16} />
                   发布素材包
                 </button>
               </>
