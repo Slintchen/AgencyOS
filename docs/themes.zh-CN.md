@@ -12,7 +12,7 @@
 
 ## 安装主题
 
-内置 `agencyos`（默认「AgencyOS风格」，平台首页和分栏封面大厅）、`standard`（经典档案袋大厅）、`simple`（平台首页和网格大厅）和 `triangle-agency`（只替换为三角机构官网）。可在服务端 `.env` 安装其他主题。
+内置 `agencyos`（默认「AgencyOS风格」，平台首页和分栏卡片大厅）、`standard`（经典档案袋大厅）、`simple`（平台首页和网格大厅）和 `triangle-agency`（只替换为三角机构官网）。可在服务端 `.env` 安装其他主题。
 
 ```
 AGENCY_THEMES=./examples/themes/coc7-clue-board

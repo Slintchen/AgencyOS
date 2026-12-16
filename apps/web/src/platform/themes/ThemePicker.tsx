@@ -72,7 +72,7 @@ export function ThemePicker({
           aria-label="选择主题"
         >
           <div className="theme-picker-note">
-            主题选择保存在当前浏览器。只更改首页的主题会保留现有大厅外观。
+            主题选择保存在当前浏览器。模块卡片和续团卡使用各模块声明的外观。
           </div>
           {!catalog || !current ? (
             <div className="theme-picker-note">正在读取主题…</div>

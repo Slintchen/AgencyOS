@@ -102,7 +102,6 @@ export function ModuleDirectory() {
           key={`${user.id}:${sessionGen}`}
           userId={user.id}
           sessionGen={sessionGen}
-          agency={agency}
           refreshVersion={roomRefresh}
         />
       )}
@@ -129,7 +128,6 @@ export function ModuleDirectory() {
         entry={entry}
         name={name}
         canLaunch={meLoaded && !!module.id && !!user?.canLaunch.includes(module.id)}
-        agency={agency}
         canExportSnapshot={canExportSnapshot}
       />
     );

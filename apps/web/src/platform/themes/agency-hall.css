@@ -1,5 +1,8 @@
-/* All hall styling stays local to the AgencyOS theme and its grid. */
-.agency-workspace .module-directory {
+/* Hall controls and placement only. ModuleCardSurface owns both module and resume card styles. */
+.agency-workspace .module-directory-head,
+.agency-workspace .module-directory-version,
+.agency-workspace .module-directory > .p-empty,
+.agency-workspace .module-directory > .p-alert {
   --p-ink: var(--os-ink);
   --p-muted: var(--os-muted);
   --p-line: var(--os-line);
@@ -7,8 +10,6 @@
   --p-surface: var(--os-paper);
   --p-radius-s: 0;
   --p-radius-m: 0;
-  --p-radius-l: 0;
-  color: var(--os-ink);
 }
 .agency-workspace .module-directory .module-directory-head {
   align-items: center;
@@ -20,7 +21,7 @@
   letter-spacing: -0.055em;
   margin: 0;
 }
-.agency-workspace .module-directory .p-btn {
+.agency-workspace .module-directory-head .p-btn {
   box-shadow: none;
   border-radius: 0;
   border: 1px solid var(--os-ink);
@@ -31,40 +32,11 @@
   min-height: 40px;
   gap: 8px;
 }
-.agency-workspace .module-directory .p-btn:hover:not(:disabled) {
+.agency-workspace .module-directory-head .p-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--os-ink) 7%, transparent);
 }
 .agency-workspace .module-directory-head .p-actions {
   gap: 12px;
-}
-.agency-workspace .module-directory .p-btn.primary {
-  position: relative;
-  justify-content: flex-start;
-  padding: 10px 32px 10px 17px;
-  background: var(--os-ink);
-  color: var(--os-paper);
-  border: 0;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%);
-  font-size: 15px;
-  min-height: 42px;
-}
-.agency-workspace .module-directory .p-btn.primary:before {
-  content: "";
-  width: 13px;
-  height: 15px;
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-  background: var(--os-red);
-}
-.agency-workspace .module-directory .p-btn.primary svg {
-  display: none;
-}
-.agency-workspace .module-directory .p-btn.primary:hover:not(:disabled) {
-  color: var(--os-paper);
-  background: var(--os-navy);
-}
-.agency-workspace .module-directory .p-btn.primary:focus-visible {
-  outline: 3px solid var(--os-red);
-  outline-offset: -4px;
 }
 .agency-section-head {
   border-top: 3px solid var(--os-ink);
@@ -93,244 +65,23 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
   gap: 36px clamp(18px, 2vw, 34px);
   align-items: start;
-  counter-reset: module;
 }
-.agency-workspace .module-directory-grid > .module-card {
-  counter-increment: module;
+.agency-workspace .module-directory-resume {
+  margin-bottom: clamp(24px, 3vw, 40px);
 }
-.agency-workspace .module-directory .module-card {
-  min-width: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  align-self: start;
-}
-.agency-workspace .module-card-panel {
-  gap: 0;
-}
-.agency-workspace .module-card-content {
-  padding: 18px 0 0;
-  gap: 14px;
-  min-width: 0;
-  min-height: 0;
-}
-.agency-workspace .module-card-heading {
-  gap: 8px;
-}
-.agency-workspace .module-card-heading .p-card-head {
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.agency-workspace .module-card-heading h2 {
-  font: 900 clamp(24px, 1.95vw, 32px)/1.25 var(--os-display);
-  letter-spacing: -0.035em;
-  overflow-wrap: anywhere;
-}
-.agency-workspace .module-card-heading .p-chips {
-  order: -1;
-  gap: 10px;
-  align-items: center;
-}
-.agency-workspace .module-card-heading .p-chip {
-  background: none;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  color: var(--os-muted);
-  font-size: 13px;
-}
-.agency-workspace .module-card-heading .p-chip + .p-chip {
-  border-left: 1px solid var(--os-line);
-  padding-left: 10px;
-}
-.agency-workspace .module-card-description {
-  font-size: 15px;
-  line-height: 1.75;
-  color: var(--os-muted);
-  margin: 0 0 6px;
-}
-.agency-workspace .module-card-footer {
-  margin-top: 0;
-  gap: 16px;
-}
-.agency-workspace .module-card-details {
-  border-top: 1px solid var(--os-line);
-  padding-top: 10px;
-}
-.agency-workspace .module-card-details > summary,
 .agency-workspace .module-directory-version > summary {
   font-size: 14px;
   font-weight: 500;
-  color: var(--os-muted);
   min-height: 32px;
-}
-.agency-workspace .module-card-capabilities .p-chip {
-  border-radius: 0;
-  color: var(--os-ink);
-  background: transparent;
-  border-color: var(--os-line);
 }
 .agency-workspace .module-directory-version {
   margin-top: 42px;
   border-top: 2px solid var(--os-ink);
   padding-top: 12px;
 }
-.agency-workspace .module-directory .p-alert {
+.agency-workspace .module-directory > .p-alert {
   border-radius: 0;
   overflow-wrap: anywhere;
-}
-/* The artwork is isolated from the body so a custom cover never reduces text contrast. */
-.agency-module-art {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background: var(--module-accent, #0d194a);
-  aspect-ratio: 2.15;
-  flex: none;
-  border-bottom: 5px solid var(--module-accent, #0d194a);
-}
-.agency-module-art::before,
-.agency-module-art::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.agency-module-art:not([data-cover]):not([data-icon])::before {
-  background: var(--module-accent-text, #fff);
-  opacity: 0.18;
-  clip-path: polygon(0 0, 48% 0, 21% 100%, 0 100%);
-}
-.agency-module-art:not([data-cover]):not([data-icon])::after {
-  background: var(--module-accent-text, #fff);
-  clip-path: polygon(43% 22%, 65% 50%, 43% 78%);
-}
-.agency-workspace .agency-module-art .module-card-cover {
-  opacity: 1;
-  z-index: 0;
-  object-fit: cover;
-}
-.agency-workspace .agency-module-art .module-card-icon {
-  position: relative;
-  inset: auto;
-  z-index: 1;
-  width: auto;
-  height: 54%;
-  max-width: 70%;
-  padding: 7px;
-  background: #fff;
-  border: none;
-  object-fit: contain;
-}
-.agency-module-art[data-art="ta"]:not([data-cover]) {
-  background: #f6e8df;
-}
-.agency-module-art[data-art="ta"]:not([data-cover])::before {
-  background: var(--module-accent, #c8102e);
-  clip-path: polygon(0 0, 55% 0, 28% 100%, 0 100%);
-}
-.agency-module-art[data-art="ta"]:not([data-cover])::after {
-  border-block: 2px solid var(--module-accent, #c8102e);
-  inset: 10% 5%;
-  opacity: 0.7;
-}
-.agency-workspace .agency-module-art[data-art="ta"]:not([data-cover]) .module-card-icon {
-  height: 65%;
-  max-width: 44%;
-  background: none;
-  padding: 0;
-  transform: translateX(53%);
-}
-.agency-module-art[data-art="coc7"][data-cover]:not([data-icon])::after {
-  background: url("../../coc7/art/abyss-mark.svg") center / auto 80% no-repeat;
-  z-index: 1;
-}
-.agency-module-art[data-art="dice-chat"]:not([data-cover]):not([data-icon]) {
-  background: #f1d89e;
-  border-color: var(--module-accent, #22614e);
-}
-.agency-module-art[data-art="dice-chat"]:not([data-cover]):not([data-icon])::before {
-  background: #22614e;
-  opacity: 1;
-  clip-path: polygon(56% 0, 100% 0, 100% 100%, 29% 100%);
-}
-.agency-module-art[data-art="dice-chat"]:not([data-cover]):not([data-icon])::after {
-  background: url("../../assets/run/doby.png") center / 148% auto no-repeat;
-  image-rendering: pixelated;
-  clip-path: inset(0 1%);
-}
-.agency-workspace .module-directory-grid .agency-module-art .agency-serial {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font:
-    700 15px/1 RunPoppins,
-    sans-serif;
-  color: #fff;
-  background: #0b0b0c;
-  padding: 8px 22px 8px 11px;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
-}
-.agency-serial:before {
-  content: counter(module, decimal-leading-zero);
-}
-.agency-workspace .module-directory-resume .agency-serial {
-  display: none;
-}
-.agency-workspace .module-directory .module-directory-resume {
-  margin: 0 0 34px;
-  border-block: 1px solid var(--os-line);
-  padding: 14px 0;
-}
-.agency-workspace .module-directory-resume .module-card-panel {
-  flex-direction: row;
-  align-items: center;
-  gap: 24px;
-}
-.agency-workspace .module-directory-resume .agency-module-art {
-  width: clamp(154px, 16vw, 212px);
-}
-.agency-workspace .module-directory-resume .module-card-content {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 5px 20px;
-  padding: 0;
-}
-.agency-workspace .module-directory-resume .module-card-heading {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-}
-.agency-workspace .module-directory-resume .module-card-heading h2 {
-  font-size: 18px;
-}
-.agency-workspace .module-directory-resume .module-card-heading .p-chips {
-  order: 0;
-}
-.agency-workspace .module-directory-resume .module-card-description {
-  grid-column: 1;
-  min-height: 0;
-  margin: 0;
-  font-weight: 700;
-  line-height: 1.35;
-  font-size: clamp(20px, 2vw, 29px);
-  color: var(--os-ink);
-}
-.agency-workspace .module-directory-resume .module-card-footer {
-  grid-column: 2;
-  grid-row: 1/3;
-  margin: auto 0;
 }
 .agency-workspace .module-directory .theme-picker-panel,
 .agency-workspace .theme-picker-option,
@@ -381,40 +132,13 @@
   .agency-workspace .module-directory-head .p-actions {
     gap: 8px;
   }
-  .agency-workspace .module-directory .p-btn:not(.primary) {
+  .agency-workspace .module-directory-head .p-btn:not(.primary) {
     padding: 7px 10px;
     gap: 5px;
     font-size: 13px;
   }
   .agency-workspace .module-directory .module-directory-head h1 {
     font-size: 42px;
-  }
-  .agency-workspace .module-directory .module-directory-resume {
-    margin-bottom: 24px;
-  }
-  .agency-workspace .module-directory-resume .module-card-panel {
-    gap: 14px;
-  }
-  .agency-workspace .module-directory-resume .agency-module-art {
-    width: 106px;
-  }
-  .agency-workspace .module-directory-resume .module-card-content {
-    display: flex;
-    gap: 6px;
-    align-items: flex-start;
-  }
-  .agency-workspace .module-directory-resume .module-card-heading {
-    gap: 2px 8px;
-  }
-  .agency-workspace .module-directory-resume .module-card-heading h2 {
-    font-size: 15px;
-  }
-  .agency-workspace .module-directory-resume .module-card-description {
-    font-size: 19px;
-  }
-  .agency-workspace .module-directory-resume .p-btn.primary {
-    font-size: 14px;
-    min-height: 38px;
   }
   .agency-workspace .module-directory-grid {
     gap: 28px 18px;
@@ -424,12 +148,6 @@
   }
 }
 @media (max-width: 440px) {
-  .agency-workspace .module-directory-resume .agency-module-art {
-    width: 84px;
-  }
-  .agency-workspace .module-card-description {
-    min-height: 0;
-  }
   .agency-workspace .module-directory .module-directory-head {
     margin-bottom: 24px;
   }

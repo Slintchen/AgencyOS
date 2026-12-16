@@ -7,7 +7,7 @@ export const bundledThemes: readonly ThemeManifest[] = [
     id: "agencyos",
     name: "AgencyOS风格",
     version: "1.0.0",
-    description: "纸白与墨黑，斜切标题和分栏排列的模块封面。",
+    description: "纸白与墨黑，斜切标题。卡片分栏排列，保留各模块的风格。",
     home: { layout: "platform" },
     hall: {
       layout: "grid",

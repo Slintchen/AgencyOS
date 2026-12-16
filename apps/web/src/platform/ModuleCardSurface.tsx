@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { ModuleCardAppearance } from "./types";
+import "./pixel.css";
 import "./module-card-materials.css";
 
 function accentText(color: string) {
@@ -17,8 +18,6 @@ function accentText(color: string) {
 const tileSpans = [2, 1, 1, 1, 1, 2, 1, 1, 1, 1, 3, 1, 1, 1, 2, 2, 1, 1];
 
 type ModuleCardSurfaceProps = {
-  agency: boolean;
-  moduleId: string | null;
   appearance?: ModuleCardAppearance;
   name: string;
   unavailable?: boolean;
@@ -35,8 +34,6 @@ export function ModuleCardSurface(props: ModuleCardSurfaceProps) {
 }
 
 function CardSurface({
-  agency,
-  moduleId,
   appearance,
   name,
   unavailable,
@@ -58,63 +55,45 @@ function CardSurface({
         } as CSSProperties)
       : undefined;
 
-  const images = (
-    <>
-      {coverUrl && !failed && (
-        <img
-          className="module-card-cover"
-          hidden={!themed}
-          src={coverUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          onLoad={() => setCoverLoaded(true)}
-          onError={() => setFailed(true)}
-        />
-      )}
-      {iconUrl && !failed && (
-        <img
-          className="module-card-icon"
-          hidden={!themed}
-          src={iconUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          onLoad={() => setIconLoaded(true)}
-          onError={() => setFailed(true)}
-        />
-      )}
-    </>
-  );
   return (
     <section
       className={["p-card", "module-card", unavailable && "muted", className]
         .filter(Boolean)
         .join(" ")}
-      data-module-material={agency ? undefined : activeMaterial}
-      data-module-icon={!agency && themed && iconUrl ? true : undefined}
+      data-module-material={activeMaterial}
+      data-module-icon={themed && iconUrl ? true : undefined}
       aria-label={name}
       style={style}
     >
       <div className="module-card-panel">
-        {!agency && activeMaterial === "ceramic" && (
+        {activeMaterial === "ceramic" && (
           <div className="module-card-tiles" aria-hidden="true">
             {tileSpans.map((span, index) => (
               <div key={index} style={{ gridColumn: `span ${span}` }} />
             ))}
           </div>
         )}
-        {agency ? (
-          <div
-            aria-hidden="true"
-            className="agency-module-art"
-            data-art={themed ? moduleId : undefined}
-            data-cover={themed && coverUrl ? true : undefined}
-            data-icon={themed && iconUrl ? true : undefined}
-          >
-            <span className="agency-serial" />
-            {images}
-          </div>
-        ) : (
-          images
+        {coverUrl && !failed && (
+          <img
+            className="module-card-cover"
+            hidden={!themed}
+            src={coverUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            onLoad={() => setCoverLoaded(true)}
+            onError={() => setFailed(true)}
+          />
+        )}
+        {iconUrl && !failed && (
+          <img
+            className="module-card-icon"
+            hidden={!themed}
+            src={iconUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            onLoad={() => setIconLoaded(true)}
+            onError={() => setFailed(true)}
+          />
         )}
         <div className="module-card-content">{children}</div>
       </div>

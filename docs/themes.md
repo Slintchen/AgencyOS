@@ -12,7 +12,7 @@ A hall theme can also dress the platform workspace, including the profile and ho
 
 ## Installing a theme
 
-The built-in themes are `agencyos` (AgencyOS风格, the default platform home and illustrated grid), `standard` (platform home and dossier hall), `simple` (platform home and grid hall) and `triangle-agency` (corporate home only). Install additional themes in `.env`.
+The built-in themes are `agencyos` (AgencyOS风格, the default platform home and module card grid), `standard` (platform home and dossier hall), `simple` (platform home and grid hall) and `triangle-agency` (corporate home only). Install additional themes in `.env`.
 
 ```
 AGENCY_THEMES=./examples/themes/coc7-clue-board

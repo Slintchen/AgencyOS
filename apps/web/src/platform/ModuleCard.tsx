@@ -26,7 +26,6 @@ function playDescription(module: RulesModule, entry: ResolvedModuleEntry | null)
 }
 
 type ModuleCardProps = {
-  agency: boolean;
   module: RulesModule;
   entry: ResolvedModuleEntry | null;
   name: string;
@@ -34,14 +33,7 @@ type ModuleCardProps = {
   canExportSnapshot: boolean;
 };
 
-export function ModuleCard({
-  agency,
-  module,
-  entry,
-  name,
-  canLaunch,
-  canExportSnapshot,
-}: ModuleCardProps) {
+export function ModuleCard({ module, entry, name, canLaunch, canExportSnapshot }: ModuleCardProps) {
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(
     null,
@@ -65,13 +57,7 @@ export function ModuleCard({
   }
 
   return (
-    <ModuleCardSurface
-      agency={agency}
-      moduleId={module.id}
-      appearance={appearance}
-      name={name}
-      unavailable={!running}
-    >
+    <ModuleCardSurface appearance={appearance} name={name} unavailable={!running}>
       <div className="module-card-heading">
         <div className="p-card-head">
           <h2>{name}</h2>
