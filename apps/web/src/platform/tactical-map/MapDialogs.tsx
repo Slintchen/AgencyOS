@@ -216,7 +216,10 @@ export function Thumbnail({
       await Promise.all(
         map.pawns.map(async (p) => {
           if (!p.sprite) return;
-          const url = isCustomSprite(p.sprite) ? await compose(p.sprite) : actorOf(p.sprite)?.url;
+          // Without its art a pawn is a classic token, here as on the board.
+          const url = isCustomSprite(p.sprite)
+            ? await compose(p.sprite).catch(() => undefined)
+            : actorOf(p.sprite)?.url;
           if (url) art.actors.set(p.sprite, await image(url));
         }),
       );

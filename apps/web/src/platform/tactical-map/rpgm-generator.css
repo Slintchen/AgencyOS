@@ -1,9 +1,8 @@
-.ws-styles[data-rpgm="true"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.ws .ws-styles[data-rpgm="true"] button {
-  min-width: 0;
-  padding-inline: 10px;
+/* Three styles go side by side where there is room for them. */
+@media (min-width: 721px) {
+  .ws-styles:has(> button:nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .ws-rpgm,
 .ws-rpgm-warning {
@@ -93,7 +92,7 @@
   border-bottom: 1px solid var(--ws-line);
   scrollbar-width: thin;
 }
-.ws-rpgm-categories button {
+.ws .ws-rpgm-categories button {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -107,7 +106,7 @@
   font-size: 12px;
   cursor: pointer;
 }
-.ws-rpgm-categories button[aria-selected="true"] {
+.ws .ws-rpgm-categories button[aria-selected="true"] {
   border-color: var(--ws-accent);
   background: color-mix(in srgb, var(--ws-accent) 12%, var(--ws-panel));
   color: var(--ws-ink);
@@ -286,7 +285,7 @@
   gap: 5px;
   flex-wrap: wrap;
 }
-.ws-rpgm-directions button {
+.ws .ws-rpgm-directions button {
   padding: 5px 8px;
   border: 1px solid var(--ws-line);
   border-radius: 6px;
@@ -296,7 +295,7 @@
   font-size: 11px;
   cursor: pointer;
 }
-.ws-rpgm-directions button[aria-pressed="true"] {
+.ws .ws-rpgm-directions button[aria-pressed="true"] {
   border-color: var(--ws-accent);
   background: color-mix(in srgb, var(--ws-accent) 12%, var(--ws-panel));
   color: var(--ws-ink);
@@ -307,6 +306,10 @@
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+}
+/* A map's own buttons have no outline. */
+.tm .ws-rpgm .p-btn {
+  border-color: var(--ws-line-strong);
 }
 @media (max-width: 760px) {
   .ws-rpgm-editor {

@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { createReadStream, readdirSync, statSync } from "node:fs";
+import { zipSync } from "fflate";
+import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -59,12 +60,45 @@ function pdfjsAssets(): Plugin {
     },
   };
 }
+/**
+ * AgencyOS-64px, the built-in character art, as one file for the pawns of a map (see
+ * src/platform/character-packs/official.ts). The PNGs stay with the server, whose catalog offers
+ * the same pack to signed-in users. They are CC0, and nothing else of that folder is read.
+ */
+function officialPack(): Plugin {
+  const fileName = "character-packs/agencyos-64px.zip";
+  const root = fileURLToPath(
+    new URL("../server/assets/character-packs/agencyos-64px/", import.meta.url),
+  );
+  function archive() {
+    const read = (file: string) => new Uint8Array(readFileSync(path.join(root, file)));
+    const files: Record<string, Uint8Array> = { "manifest.json": read("manifest.json") };
+    for (const group of readdirSync(path.join(root, "parts")).sort())
+      for (const name of readdirSync(path.join(root, "parts", group)).sort())
+        files[`parts/${group}/${name}`] = read(`parts/${group}/${name}`);
+    // PNGs do not get smaller, and a fixed date makes the same art the same file.
+    return zipSync(files, { level: 0, mtime: new Date(2000, 0, 1) });
+  }
+  return {
+    name: "agencyos-official-pack",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if ((req.url ?? "").split("?")[0] !== `/${fileName}`) return next();
+        res.setHeader("Content-Type", "application/zip");
+        res.end(archive());
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName, source: archive() });
+    },
+  };
+}
 export default defineConfig(({ mode }) => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
   const env = { ...loadEnv(mode, root, ""), ...process.env };
   const target = env.API_TARGET || `http://127.0.0.1:${env.PORT || "3001"}`;
   return {
-    plugins: [react(), pdfjsAssets(), characterLabAlias()],
+    plugins: [react(), pdfjsAssets(), officialPack(), characterLabAlias()],
     build: {
       rollupOptions: {
         input: {

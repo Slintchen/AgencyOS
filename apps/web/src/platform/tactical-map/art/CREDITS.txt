@@ -11,6 +11,9 @@ https://opengameart.org/content/lpc-modified-base-tiles
 Furniture/Water Cooler, Copy Machine, Vending Machine; Small Items/Laptop,
 Rotary Phones, Coffee Maker: Eliza Wyatt (DeathsDarling).
 
+character-packs/agencyos-64px.zip | AgencyOS-64px character parts | Doby | CC0 1.0
+https://space.bilibili.com/13608679 | https://creativecommons.org/publicdomain/zero/1.0/
+
 tilemap_packed.png | Roguelike Modern City 2.0 | Kenney | CC0 1.0
 https://kenney.nl/assets/roguelike-modern-city | see kenney.txt
 TilesetHouse.png, TilesetNature.png, TilesetWater.png | Ninja Adventure

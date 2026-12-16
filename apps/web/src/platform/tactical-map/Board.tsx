@@ -252,8 +252,9 @@ export default function Board({
     let disposed = false;
     const needed = new Set<string>();
     const pending: Promise<void>[] = [];
+    const dressing: Promise<void>[] = [];
     const cache = images.current;
-    function load(url: string) {
+    function picture(url: string) {
       needed.add(url);
       let image = cache.get(url);
       if (!image) {
@@ -261,6 +262,10 @@ export default function Board({
         image.src = url;
         cache.set(url, image);
       }
+      return image;
+    }
+    function load(url: string) {
+      const image = picture(url);
       if (!image.complete) pending.push(image.decode());
       return image;
     }
@@ -280,11 +285,10 @@ export default function Board({
         continue;
       }
       if (isCustomSprite(name)) {
-        pending.push(
+        dressing.push(
           compose(name).then(async (url) => {
-            const image = new Image();
-            image.src = url;
-            await image.decode();
+            const image = picture(url);
+            if (!image.complete) await image.decode();
             data.actors.set(name, image);
           }),
         );
@@ -293,10 +297,21 @@ export default function Board({
       const actor = actorOf(name);
       if (actor) data.actors.set(name, load(actor.url));
     }
-    for (const url of cache.keys()) if (!needed.has(url)) cache.delete(url);
-    void Promise.allSettled(pending).then(() => {
-      if (!disposed) setArt(data);
-    });
+    async function show() {
+      await Promise.allSettled(pending);
+      const dressed = Promise.allSettled(dressing).then(() => true);
+      const soon = new Promise<boolean>((resolve) => setTimeout(resolve, 300, false));
+      // Art that has to be downloaded does not hold up the map: its pawns are classic tokens
+      // until it is here.
+      if (!(await Promise.race([dressed, soon]))) {
+        if (!disposed) setArt({ ...data });
+        await dressed;
+      }
+      if (disposed) return;
+      for (const url of cache.keys()) if (!needed.has(url)) cache.delete(url);
+      setArt({ ...data });
+    }
+    void show();
     return () => {
       disposed = true;
     };

@@ -1,7 +1,16 @@
+import {
+  pawnLook,
+  recipePrefix,
+} from "../../../../../packages/character-pack-format/character-pack-format.js";
 import { decodeMini, miniPrefix, miniSheet } from "./mini";
 
+/** The generator's styles by how their recipes start. */
+const styles = { [miniPrefix]: "Q 版像素", "lpc1:": "LPC", [recipePrefix]: "AgencyOS-64px" };
+/** The style a pawn was made in, if the generator made it. */
+export const styleOf = (key?: string) =>
+  Object.entries(styles).find(([prefix]) => key?.startsWith(prefix))?.[1];
 export function isCustomSprite(key?: string): key is string {
-  return !!key && (key.startsWith("lpc1:") || key.startsWith(miniPrefix));
+  return !!styleOf(key);
 }
 
 const parts = import.meta.glob<string>("./art/parts/*.png", {
@@ -93,6 +102,11 @@ export function compose(key: string) {
 async function render(key: string) {
   const mini = decodeMini(key);
   if (mini) return miniSheet(mini, "board");
+  const packed = pawnLook(key);
+  if (packed) {
+    const { pawnSheet } = await import("../character-packs/official");
+    return pawnSheet(packed);
+  }
   const look = decodeLook(key);
   if (!look) throw Error("角色配置无效");
   return (await lpcLayers(look)).toDataURL("image/png");
