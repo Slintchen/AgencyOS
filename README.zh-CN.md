@@ -104,6 +104,12 @@ npm run kb:validate
 
 测试需要 MongoDB，会使用并清理独立命名的测试数据库。平台 CI 检查规则快照、公开 API 和独立 PowerShell 客户端。原生客户端的构建及联调入口见[客户端指南](docs/desktop.zh-CN.md)。
 
+## 贡献者
+
+[Doby（@doby00221-hub）](https://github.com/doby00221-hub) 开发了首版 [Dice! 独立骰娘桥接](examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)，并重绘了 [AgencyOS-64px](apps/server/assets/character-packs/README.md) 的角色素体和分层部件。
+
+[查看全部贡献者](https://github.com/Slintchen/AgencyOS/graphs/contributors)
+
 ## 许可与署名
 
 原创程序代码采用 **AGPL-3.0-or-later**，见 [LICENSE](LICENSE)，并有关于署名、来源与名称的[附加条款](apps/web/public/licenses/AGPL-ADDITIONAL-TERMS.txt)。任何人都可以使用、制作分支并以此盈利；分发修改版，或通过网络让他人使用修改版，须向这些使用者提供完整源码。[示例客户端](examples)仍采用 [MIT 许可](examples/LICENSE)。本站美术设计（含 AgencyOS 标识）版权属于[亚楠观光团团长](https://space.bilibili.com/14678542)所有，采用 **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans)**。官方美术资源来自三角机构官方第三方资源库，权利归 Haunted Table, LLC 所有。各自范围见[软件、美术和第三方材料边界](SOFTWARE_LICENSE.md)。字体、规则书、译文及第三方资产保留各自权利与许可。HarmonyOS Sans署名集中在站点「关于平台」页面，亦可查看[原始字体许可](apps/web/public/fonts/harmonyos-sans/LICENSE.txt)。

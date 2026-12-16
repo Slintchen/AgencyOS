@@ -104,6 +104,12 @@ npm run kb:validate
 
 Tests require MongoDB and use disposable, separately named test databases. Platform CI checks rule snapshots, the public API and the independent PowerShell client. See the [native client guide](docs/desktop.md) for build and cross-repository verification.
 
+## Contributors
+
+[Doby (@doby00221-hub)](https://github.com/doby00221-hub) built the original [standalone Dice! bridge](examples/modules/dice-chat/DICE-BRIDGE-README.md) and redrew the base body and modular layers for [AgencyOS-64px](apps/server/assets/character-packs/README.md).
+
+[All contributors](https://github.com/Slintchen/AgencyOS/graphs/contributors)
+
 ## License and attribution
 
 Original program code is **AGPL-3.0-or-later** with [additional terms](apps/web/public/licenses/AGPL-ADDITIONAL-TERMS.txt) on attribution, origin and names: [LICENSE](LICENSE). Anyone may use, fork and earn money with it; whoever distributes a modified version, or lets others use one over a network, must offer those users its complete source. The [example clients](examples) stay under the [MIT License](examples/LICENSE). The site's art design, including the AgencyOS logo, is © [亚楠观光团团长](https://space.bilibili.com/14678542) under **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)**. Official art resources come from the official Triangle Agency third-party resource library and remain © Haunted Table, LLC. Scope of each: [software, art and third-party boundaries](SOFTWARE_LICENSE.md). Fonts, rulebooks, translations and other third-party materials retain their own rights and licenses. HarmonyOS Sans attribution appears in the application's About page; [original font license](apps/web/public/fonts/harmonyos-sans/LICENSE.txt).
