@@ -1,3 +1,4 @@
+import { bridgeRequests } from "./platform/dice-bridge.js";
 // Request body validators for the contract generator: the platform's own and each module's.
 import { adminRequests } from "./platform/admin-contract.js";
 import type { ZodType } from "zod";
@@ -25,6 +26,7 @@ const platformRequestSchemas: Record<string, ZodType> = {
   "PATCH /auth/me": profilePatchSchema,
   "POST /auth/password": passwordChangeSchema,
   ...adminRequests,
+  ...bridgeRequests,
   ...diceRequestSchemas,
   ...grantRequestSchemas,
   ...genericTableRequestSchemas,

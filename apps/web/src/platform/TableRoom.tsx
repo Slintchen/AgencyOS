@@ -1296,7 +1296,7 @@ export function TableRoom() {
 
               {tab === "chat" && hasChat && (
                 <div className="p-chat-box">
-                  {isCustomTroupe &&
+                  {module?.capabilities.includes(`${module.id}.dice-bridge-v1`) &&
                     (activeTable.access.host || activeTable.access.member) &&
                     user && (
                       <DiceBridgePanel

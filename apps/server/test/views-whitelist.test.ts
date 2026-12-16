@@ -116,10 +116,12 @@ const nested: Record<string, string[]> = {
   "dice-chatTableTemplates": ["widgets.$[]"],
   "dice-chatCustomSheets": ["values", "values.hp", "values.bag.$[]"],
   characterPacks: ["info"],
+  diceBridgeJobs: ["message"],
   tableBoardObjects: ["data"],
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
 const exempt: Record<string, string> = {
+  "/dice-bridge/connector": "static JavaScript connector, no database view",
   "/character-packs/{id}": "validated ZIP bytes, not a JSON view",
   "/coc7/characters/{id}/portrait": "image bytes",
   "/coc7/scenarios/{id}/images/{messageId}": "image bytes",
@@ -723,6 +725,27 @@ test(
       username: "team",
       secret: TOKEN,
     });
+    const bridgeToken = "a".repeat(43);
+    const bot = data(
+      await req("POST", "/dice-bridge/bots", gm.token, {
+        scope: "global",
+        package: {
+          format: "agencyos.dice-connection/v1",
+          name: "Views",
+          bridgeId: randomUUID(),
+          bridgeToken,
+        },
+      }),
+      201,
+    );
+    data(await req("PUT", `/dice-bridge/tables/${generic.id}/bot`, gm.token, { botId: bot.id }));
+    data(await req("POST", gt + "/messages", a.token, { text: "public bridge test" }), 201);
+    data(
+      await app.inject({
+        url: `/api/v1/dice-bridge/bridges/${bot.id}/inbox`,
+        headers: { "x-dice-bridge-token": bridgeToken },
+      }),
+    );
     // Every stored document, and the nested parts views project, gain a field no view lists.
     const collections = (await db.listCollections({}, { nameOnly: true }).toArray()).map(
       (c) => c.name,
@@ -749,7 +772,17 @@ test(
     const archive = data(await req("GET", "/ta/archives", gm.token)).items[0];
     const readers = [gm, a, b];
     const seen = new Set<string>();
+    const inbox = data(
+      await app.inject({
+        url: `/api/v1/dice-bridge/bridges/${bot.id}/inbox`,
+        headers: { "x-dice-bridge-token": bridgeToken },
+      }),
+    );
+    assert.ok(inbox.message && !JSON.stringify(inbox).includes(TOKEN));
+    seen.add("/dice-bridge/bridges/{bridgeId}/inbox");
     const visits: [string, string][] = [
+      ["/dice-bridge/bots", "/dice-bridge/bots"],
+      [`/dice-bridge/tables/${generic.id}/bot`, "/dice-bridge/tables/{tableId}/bot"],
       ["/protocol", "/protocol"],
       ["/modules", "/modules"],
       ["/tables", "/tables"],

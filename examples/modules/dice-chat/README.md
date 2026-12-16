@@ -1,5 +1,7 @@
 # Generic Troupe · Playable module and SDK example
 
+[External dice bots](DICE-BRIDGE-README.zh-CN.md) · Choose standalone Dice! or OneBot v11 per table.
+
 **English** | [简体中文](README.zh-CN.md)
 
 Generic Troupe (`dice-chat`, implemented in `index.ts`) is a ready-to-use module for running generic tabletop sessions and a reference implementation for the SDK. Try it before building your own. Its tables run on the platform's generic table flow, preserving the generic `sheets.v1` sheet declaration while also serving 14 public operations under `/dice-chat` for a personal overview workbench, owned character sheets bookshelf, custom sheet templates, per-table default dice (`D1–D1000`), and slash dice commands. It is a starting point for third-party modules and the module installed during independent client verification.

@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.24.0 — 2026-12-16 — External dice bots
+
+- Adds `tables.dice-bridge-v1` and `/dice-bridge` operations for connector download, personal and global bot management, per-table selection, polling, and receipts. Generic Troupe opts in with `dice-chat.dice-bridge-v1`. Hidden roll commands are public. Private replies go only to the author. Older clients can continue to use public chat.
+
 ## 1.23.0 — 2026-12-15 — Character packs
 
 - `tokens.character-packs-v1` adds authenticated `GET /character-packs` (metadata and sharing policy), `GET /character-packs/{id}` (ZIP), and platform-GM-only `POST /admin/character-packs` (multipart `file`, 201), `DELETE /admin/character-packs/{id}` and `PUT /admin/character-packs/sharing` (`{sharing: boolean}`, default false). Clients without this capability retain their built-in styles. Local packs and PNG cards are exchanged offline; only final sprites use the existing uploaded-token API.

@@ -1,3 +1,4 @@
+import { registerDiceBridge } from "./platform/dice-bridge.js";
 import { registerCharacterPacks } from "./platform/character-packs.js";
 import { hostingPolicies, registerAdmin } from "./platform/admin.js";
 import { sdkRuntime } from "./platform/sdk-packages.js";
@@ -843,6 +844,16 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   late.chat = tableChat;
   registerTableChatRoutes(app, tableChat);
+  const supportsBridge = (id: string) =>
+    !!registry.get(id)?.capabilities.includes(`${id}.dice-bridge-v1`);
+  const diceBridge = await registerDiceBridge(
+    app,
+    db,
+    tables,
+    accounts,
+    tableChat,
+    (id) => supportsBridge(id) && component("chat")(id) === "on",
+  );
   // Rulebooks of enabled tables: PDFs and Markdown documents their hosts put there.
   const rulebooks = await createTableRulebooks(db, {
     tables,
@@ -1074,15 +1085,12 @@ async function assembleApp(options: AppOptions, opened: Opened) {
         system: async (tableId, text, operationId) => {
           await tableChat.system(module.id, tableId, text, operationId);
         },
-        publicMessages: async (tableId, { after, limit, latest, consumer, since } = {}) =>
-          tableChat.publicMessages(module.id, tableId, after, limit, latest, consumer, since),
-        acknowledgePublicMessage: async (tableId, messageId, consumer) => {
-          await tableChat.acknowledgePublicMessage(module.id, tableId, messageId, consumer);
-        },
-        privateSystem: async (tableId, userId, text, operationId) => {
-          await tableChat.privateSystem(module.id, tableId, userId, text, operationId);
-        },
       },
+      ...(supportsBridge(module.id) && featuresOf(module).chat
+        ? {
+            diceBridge: { active: (tableId: string) => diceBridge.active(module.id, tableId) },
+          }
+        : {}),
       ...(featuresOf(module).autoCombat ? { autoCombat } : {}),
       ...(featuresOf(module).tacticalMap
         ? {

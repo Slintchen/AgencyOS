@@ -123,11 +123,166 @@ async function saveJson(path, value) {
   }
   await rename(temp, path);
 }
-export async function createConnection(platformBaseUrl, name = "Dice!") {
+// OneBot v11 forward WS, text-only. The bot is the client; this local endpoint
+// exposes virtual groups and users, never platform sessions or real QQ identities.
+export async function startOneBot(options, signal) {
+  const { WebSocketServer, WebSocket } = await import("ws");
+  const { accessToken, port = 3211, replyWindowMs = 1800, selfId = 10001 } = options;
+  if (
+    typeof accessToken !== "string" ||
+    accessToken.length < 16 ||
+    !Number.isInteger(port) ||
+    port < 0 ||
+    port > 65535 ||
+    !Number.isSafeInteger(selfId) ||
+    selfId < 1 ||
+    !Number.isInteger(replyWindowMs) ||
+    replyWindowMs < 100 ||
+    replyWindowMs > 30000
+  )
+    throw Error("Invalid local OneBot configuration");
+  const peers = new Map();
+  let current,
+    seq = 0;
+  const server = new WebSocketServer({
+    host: "127.0.0.1",
+    port,
+    maxPayload: 128 * 1024,
+    verifyClient({ req }) {
+      const url = new URL(req.url, "http://127.0.0.1");
+      return (
+        ["/", "/event", "/event/", "/api", "/api/"].includes(url.pathname) &&
+        (req.headers.authorization === `Bearer ${accessToken}` ||
+          url.searchParams.get("access_token") === accessToken)
+      );
+    },
+  });
+  function textOf(value) {
+    if (typeof value === "string") return value;
+    if (!Array.isArray(value)) value = [value];
+    if (value.some((part) => part?.type !== "text" || typeof part.data?.text !== "string"))
+      return "";
+    return value.map((part) => part.data.text).join("");
+  }
+  const envelope = () => ({ time: Math.floor(Date.now() / 1000), self_id: selfId });
+  server.on("connection", (socket, req) => {
+    const path = new URL(req.url, "http://127.0.0.1").pathname.replace(/\/$/, "");
+    const roles = path ? [path] : ["/api", "/event"];
+    if (roles.some((role) => peers.has(role))) {
+      socket.close(1008, "Already connected");
+      return;
+    }
+    for (const role of roles) peers.set(role, socket);
+    socket.on("error", () => socket.terminate());
+    socket.on("close", () => {
+      for (const role of roles) if (peers.get(role) === socket) peers.delete(role);
+    });
+    if (roles.includes("/event"))
+      socket.send(
+        JSON.stringify({
+          ...envelope(),
+          post_type: "meta_event",
+          meta_event_type: "lifecycle",
+          sub_type: "connect",
+        }),
+      );
+    if (!roles.includes("/api")) return;
+    socket.on("message", (raw) => {
+      let call;
+      try {
+        call = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (!call || typeof call.action !== "string") return;
+      const reply = (data, retcode = 0) =>
+        socket.send(
+          JSON.stringify({ status: retcode ? "failed" : "ok", retcode, data, echo: call.echo }),
+        );
+      const { action, params } = call;
+      if (action === "get_login_info") return reply({ user_id: selfId, nickname: "AgencyOS" });
+      if (action === "get_status") return reply({ online: true, good: true });
+      if (action === "get_version_info")
+        return reply({ app_name: "AgencyOS", app_version: "1", protocol_version: "v11" });
+      if (!["send_msg", "send_group_msg", "send_private_msg"].includes(action))
+        return reply(null, 1404);
+      const recipient =
+        action === "send_msg"
+          ? (params?.message_type ?? (params?.group_id != null ? "group" : "private"))
+          : action === "send_group_msg"
+            ? "group"
+            : "private";
+      if (
+        !current ||
+        !params ||
+        !["group", "private"].includes(recipient) ||
+        current.api !== socket
+      )
+        return reply(null, 1400);
+      const group = recipient === "group";
+      if (group ? String(params.group_id) !== current.gid : String(params.user_id) !== current.uid)
+        return reply(null, 1400);
+      const text = textOf(params.message).trim();
+      if (!text || current.outputs.length >= 32 || text.length > 2000) return reply(null, 1400);
+      current.outputs.push({ visibility: group ? "table" : "private", text });
+      reply({ message_id: ++seq });
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  const ready = () =>
+    ["/event", "/api"].every((role) => peers.get(role)?.readyState === WebSocket.OPEN);
+  function close() {
+    for (const socket of server.clients) socket.terminate();
+    server.close();
+  }
+  return {
+    port: server.address().port,
+    ready,
+    close,
+    async execute(message, markSent) {
+      if (!ready() || current) throw Error("OneBot client not ready");
+      const { uid, gid, nick, fromMsg } = translateMessage(message);
+      const eventSocket = peers.get("/event");
+      const job = { uid, gid, outputs: [], api: peers.get("/api") };
+      // A OneBot client has no durable request-id handshake. Record dispatch before
+      // sending; a crash must never silently rerun a command with side effects.
+      await markSent();
+      current = job;
+      try {
+        eventSocket.send(
+          JSON.stringify({
+            ...envelope(),
+            post_type: "message",
+            message_type: "group",
+            sub_type: "normal",
+            message_id: ++seq,
+            group_id: Number(gid),
+            user_id: Number(uid),
+            message: [{ type: "text", data: { text: fromMsg } }],
+            raw_message: fromMsg,
+            font: 0,
+            sender: { user_id: Number(uid), nickname: nick, card: nick, role: "member" },
+          }),
+        );
+        await sleep(replyWindowMs, undefined, { signal });
+        return job.outputs;
+      } finally {
+        current = undefined;
+      }
+    },
+  };
+}
+
+export async function createConnection(platformBaseUrl, name = "Dice!", mode = "standalone") {
+  if (!["standalone", "onebot"].includes(mode)) throw Error("Unknown connector mode");
   validateUrl(platformBaseUrl);
   if (!name.trim() || name.length > 80) throw new Error("A bot name must have 1 to 80 characters");
   const connection = {
     format: "agencyos.dice-connection/v1",
+    mode,
     name: name.trim(),
     bridgeId: randomBytes(24).toString("base64url"),
     bridgeToken: randomBytes(32).toString("base64url"),
@@ -135,9 +290,19 @@ export async function createConnection(platformBaseUrl, name = "Dice!") {
   const config = {
     ...connection,
     platformBaseUrl,
-    diceCommanderUrl: "http://127.0.0.1:3210/api/commander",
-    diceWebUiUser: "admin",
-    diceWebUiPassword: "replace-me",
+    ...(mode === "onebot"
+      ? {
+          onebot: {
+            port: 3211,
+            accessToken: randomBytes(32).toString("base64url"),
+            replyWindowMs: 1800,
+          },
+        }
+      : {
+          diceCommanderUrl: "http://127.0.0.1:3210/api/commander",
+          diceWebUiUser: "admin",
+          diceWebUiPassword: "replace-me",
+        }),
     pollIntervalMs: 1000,
   };
   return { connection, config };
@@ -145,7 +310,7 @@ export async function createConnection(platformBaseUrl, name = "Dice!") {
 export async function runConnector(configPath, signal) {
   const config = JSON.parse(await readFile(configPath, "utf8"));
   validateUrl(config.platformBaseUrl);
-  const diceUrl = validateUrl(config.diceCommanderUrl);
+  const diceUrl = config.mode === "onebot" ? null : validateUrl(config.diceCommanderUrl);
   if (
     config.format !== "agencyos.dice-connection/v1" ||
     !/^[A-Za-z0-9_-]{16,80}$/.test(config.bridgeId) ||
@@ -153,7 +318,7 @@ export async function runConnector(configPath, signal) {
   )
     throw new Error("Invalid connector configuration");
   const base = config.platformBaseUrl.replace(/\/$/, "");
-  const api = `${base.endsWith("/api/v1") ? base : `${base}/api/v1`}/dice-chat/bridges/${config.bridgeId}`;
+  const api = `${base.endsWith("/api/v1") ? base : `${base}/api/v1`}/dice-bridge/bridges/${config.bridgeId}`;
   const statePath = `${configPath}.state.json`;
   let pending;
   try {
@@ -176,6 +341,15 @@ export async function runConnector(configPath, signal) {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     if (!response.ok) {
+      const detail = await response.json().catch(() => null);
+      if (
+        path === "result" &&
+        response.status === 409 &&
+        detail?.error?.code === "DICE_BRIDGE_STALE"
+      ) {
+        console.warn("Discarding one expired table reply. Other tables remain connected.");
+        return;
+      }
       const error = new Error(`Platform HTTP ${response.status}`);
       error.fatal = [401, 403, 404, 409, 400, 422].includes(response.status);
       throw error;
@@ -212,39 +386,61 @@ export async function runConnector(configPath, signal) {
     if (!response.ok) throw new Error(`Dice! HTTP ${response.status}`);
     return validateOutputs(await response.json());
   }
-  console.log("Dice! connector running");
-  while (!signal.aborted) {
-    try {
-      if (pending?.outputs) {
-        await platform("result", pending);
-        pending = null;
-        await saveJson(statePath, null);
+  const onebot = config.mode === "onebot" ? await startOneBot(config.onebot, signal) : null;
+  if (onebot) console.log(`OneBot v11 listening on ws://127.0.0.1:${onebot.port}/`);
+  try {
+    console.log("Dice! connector running");
+    while (!signal.aborted) {
+      try {
+        if (pending?.outputs) {
+          await platform("result", pending);
+          pending = null;
+          await saveJson(statePath, null);
+        }
+        if (onebot && !onebot.ready()) {
+          await sleep(500, undefined, { signal });
+          continue;
+        }
+        const inbox = await platform("inbox");
+        if (!inbox?.message) {
+          await sleep(Math.max(500, Math.min(5000, config.pollIntervalMs || 1000)), undefined, {
+            signal,
+          });
+          continue;
+        }
+        const message = inbox.message;
+        // The same request ID is retried at Dice! after a lost response. The adapter
+        // must durably deduplicate it, including a crash during command execution.
+        const requestId = message.requestId;
+        let outputs;
+        if (onebot) {
+          outputs = await onebot.execute(message, async () => {
+            // Reserve an empty result before delivery. On an interrupted dispatch,
+            // settle this exact request first, even when another table is busier.
+            const reservation = { requestId, outputs: [] };
+            await saveJson(statePath, reservation);
+            pending = reservation;
+          });
+        } else outputs = await execute(message);
+        pending = { requestId, outputs };
+        await saveJson(statePath, pending);
+      } catch (error) {
+        if (signal.aborted) break;
+        if (error.fatal) throw error;
+        console.error("Request failed. Retrying the same request in 3 seconds.");
+        await sleep(3000, undefined, { signal }).catch(() => {});
       }
-      const inbox = await platform("inbox");
-      if (!inbox?.message) {
-        await sleep(Math.max(500, Math.min(5000, config.pollIntervalMs || 1000)), undefined, {
-          signal,
-        });
-        continue;
-      }
-      const message = inbox.message;
-      // The same request ID is retried at Dice! after a lost response. The adapter
-      // must durably deduplicate it, including a crash during command execution.
-      pending = { requestId: message.requestId, outputs: await execute(message) };
-      await saveJson(statePath, pending);
-    } catch (error) {
-      if (signal.aborted) break;
-      if (error.fatal) throw error;
-      console.error("Request failed. Retrying the same request in 3 seconds.");
-      await sleep(3000, undefined, { signal }).catch(() => {});
     }
+  } finally {
+    onebot?.close();
   }
 }
 async function main() {
-  if (process.argv[2] === "init") {
+  if (["init", "init-onebot"].includes(process.argv[2])) {
     const { connection, config } = await createConnection(
       process.argv[3] ?? "http://127.0.0.1:3001",
       process.argv[4],
+      process.argv[2] === "init-onebot" ? "onebot" : "standalone",
     );
     // wx prevents an accidental init from replacing a live connector's credentials.
     await writeFile("connector-config.json", JSON.stringify(config, null, 2) + "\n", {
@@ -256,7 +452,9 @@ async function main() {
       mode: 0o600,
     });
     console.log(
-      "Import connection.json into AgencyOS. Configure the local Dice! endpoint in connector-config.json.",
+      config.mode === "onebot"
+        ? "Import connection.json into AgencyOS. Connect your OneBot client to the local endpoint in connector-config.json."
+        : "Import connection.json into AgencyOS. Configure the local Dice! endpoint in connector-config.json.",
     );
     return;
   }

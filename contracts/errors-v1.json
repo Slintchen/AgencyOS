@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.23.0",
+  "contractVersion": "1.24.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -697,6 +697,26 @@
       "message": "Server-supplied contextual message."
     },
     {
+      "code": "DICE_BRIDGE_EXISTS",
+      "status": 409,
+      "message": "此连接包已导入，请在骰娘设备生成新包以轮换凭据。"
+    },
+    {
+      "code": "DICE_BRIDGE_FORBIDDEN",
+      "status": 403,
+      "message": "骰娘凭据或桌内权限无效。"
+    },
+    {
+      "code": "DICE_BRIDGE_RESULT_CONFLICT",
+      "status": 409,
+      "message": "该请求已保存不同的骰娘结果。"
+    },
+    {
+      "code": "DICE_BRIDGE_STALE",
+      "status": 409,
+      "message": "该桌已结束或已切换骰娘，旧请求已作废。"
+    },
+    {
       "code": "DICE_EXPRESSION",
       "status": 400,
       "message": "Server-supplied contextual message."
@@ -1274,6 +1294,11 @@
     {
       "code": "TABLE_CHAT_FORBIDDEN",
       "status": 403,
+      "message": "只有这张桌的主持人和玩家可以发言。"
+    },
+    {
+      "code": "TABLE_CHAT_RECIPIENT_GONE",
+      "status": 403,
       "message": "收件人当前不能查看这张桌。"
     },
     {
@@ -1284,7 +1309,7 @@
     {
       "code": "TABLE_CURSOR",
       "status": 400,
-      "message": "翻页位置不是这张桌的公开消息。"
+      "message": "翻页位置不是这张桌上你能看到的记录。"
     },
     {
       "code": "TABLE_ENDED",

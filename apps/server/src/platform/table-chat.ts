@@ -374,75 +374,36 @@ export async function createTableChat(
       const log = await deps.dice.tableLog(module, tableId, reader, { before, limit: page.limit });
       return { items: log.rolls.reverse(), more: log.more };
     },
-    /** Public text only, for a module-owned integration that must not see private material. */
-    async publicMessages(
-      moduleId: string,
-      tableId: string,
-      afterId?: string,
-      limit = 50,
-      latest = false,
-      consumer?: string,
-      since?: Date,
-    ) {
-      if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
-        throw new Error("Public chat reads are limited to 1 to 1000 messages");
-      if (latest && afterId) throw new Error("The latest-message lookup cannot use a cursor");
-      if (consumer) z.uuid().parse(consumer);
-      if (since) z.date().parse(since);
-      if (deps.chat(moduleId) !== "on")
-        throw new Error(`Module ${moduleId} does not use the platform's table chat`);
+    /** Earliest unacknowledged public post, including late publication after a restart. */
+    async nextBridgePost(moduleId: string, tableId: string, consumer: string, since: Date) {
       const seats = await deps.tables.seats(tableId);
-      if (!seats || seats.module !== moduleId)
-        throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
-      let after: { createdAt: Date; id: string } | undefined;
-      if (afterId) {
-        const cursor = await messages.findOne(
-          {
-            _id: afterId,
-            tableId,
-            module: moduleId,
-            kind: "text",
-            privateTo: { $exists: false },
-            authorId: { $ne: null },
-          },
-          { projection: { _id: 1, createdAt: 1 } },
-        );
-        if (!cursor) throw new ApiError(400, "TABLE_CURSOR", "翻页位置不是这张桌的公开消息。");
-        after = { createdAt: cursor.createdAt, id: cursor._id };
-      }
-      const docs = await messages
-        .find({
+      if (
+        seats?.module !== moduleId ||
+        seats.table.status === "ended" ||
+        deps.chat(moduleId) !== "on"
+      )
+        return null;
+      const message = await messages.findOne(
+        {
           tableId,
           module: moduleId,
           kind: "text",
           privateTo: { $exists: false },
           authorId: { $ne: null },
-          ...(consumer ? { consumedBy: { $ne: `${moduleId}:${consumer}` } } : {}),
-          ...(since ? { createdAt: { $gte: since } } : {}),
-          ...(after
-            ? {
-                $or: [
-                  { createdAt: { $gt: after.createdAt } },
-                  { createdAt: after.createdAt, _id: { $gt: after.id } },
-                ],
-              }
-            : {}),
-        })
-        .sort(latest ? { createdAt: -1, _id: -1 } : { createdAt: 1, _id: 1 })
-        .limit(latest ? 1 : limit + 1)
-        .toArray();
-      const page = latest ? docs.reverse() : docs.slice(0, limit);
-      const people = await names(page.map((message) => message.authorId));
+          consumedBy: { $ne: `${moduleId}:${consumer}` },
+          createdAt: { $gte: since },
+        },
+        { sort: { createdAt: 1, _id: 1 } },
+      );
+      if (!message?.authorId) return null;
+      const { authorId, text, createdAt, _id: id } = message;
       return {
-        items: page.map((message) => ({
-          id: message._id,
-          tableId,
-          authorId: message.authorId!,
-          authorName: people.get(message.authorId!) ?? "",
-          text: message.text,
-          createdAt: message.createdAt,
-        })),
-        more: !latest && docs.length > limit,
+        id,
+        tableId,
+        authorId,
+        authorName: (await names([authorId])).get(authorId) ?? "",
+        text,
+        createdAt,
       };
     },
     async acknowledgePublicMessage(
@@ -599,7 +560,7 @@ export async function createTableChat(
         throw new Error(`Module ${moduleId} may post only at its own tables`);
       const account = await deps.accounts.get(userId);
       if (!account || !seats.of({ ...account, email: "" }).viewer)
-        throw new ApiError(403, "TABLE_CHAT_FORBIDDEN", "收件人当前不能查看这张桌。");
+        throw new ApiError(403, "TABLE_CHAT_RECIPIENT_GONE", "收件人当前不能查看这张桌。");
       const operation = z.uuid().parse(operationId);
       const privateOperation = `private:${userId}:${operation}`;
       return insertSystemMessage(

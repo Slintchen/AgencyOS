@@ -41,4 +41,6 @@ for (const [index, name] of files.entries()) {
   });
 }
 console.log("Created runtime-config.json, connector-config.json and connection.json.");
-console.log("Import connection.json in your table, select the bot, then start the runtime and connector.");
+console.log(
+  "Import connection.json in your table, select the bot, then start the runtime and connector.",
+);

@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.2` · **平台公开契约**：`1.23.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.2` · **平台公开契约**：`1.24.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -287,3 +287,7 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 - **从 0.2.x 移植**：用 SDK 服务接口替换 `ctx.tables.collection` 和 `ctx.grants.collection`；角色卡通过 `ctx.sheets` 访问。更新线上数据前先阅读迁移与回滚指南。
 - **集合命名隔离**：`ctx.storage` 强制要求集合与 GridFS 桶以 `{id}` 开头后接大写字母，且模块不得在聚合管道（`$lookup` / `$out` / `$merge`）中越界访问其他模块或平台集合。
 - **上传与输入安全**：接收图片或富媒体上传的模块应结合 Fastify 路由级 `bodyLimit`、字节大小上限与 `detectImage(buffer)` 魔数校验（可参考 `examples/modules/dice-chat/index.ts` 的 5 MB 背景图魔数与结构校验实现）。
+
+## 外部骰娘
+
+启用平台聊天的模块可在 `capabilities` 增加 `<模块 ID>.dice-bridge-v1`，通过 `await ctx.diceBridge?.active(tableId)` 确认自己的桌是否已启用外部骰娘。将输入发往平台公开聊天即可转发，避免再次执行模块指令。详见[接入说明](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。

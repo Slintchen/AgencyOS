@@ -208,6 +208,29 @@ try{
     $table=Invoke-AgencyRequest $gm POST '/tables' @{module=$moduleId;title='跨语言通用桌';summary='独立客户端发起';password='independent-pw';operationId=[Guid]::NewGuid().ToString()}
     Assert-Agency ($table.status -eq 'recruiting' -and $table.private -and $table.access.host) 'Generic table not created'
     $t='/tables/'+$table.id
+    if($protocol.capabilities -contains 'tables.dice-bridge-v1' -and $generic[0].capabilities -contains "$moduleId.dice-bridge-v1"){
+      $bridgeId=[Guid]::NewGuid().ToString('N')
+      $bridgeToken=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+      $connection=@{format='agencyos.dice-connection/v1';mode='onebot';bridgeId=$bridgeId;bridgeToken=$bridgeToken;name='Independent bot'}
+      $bot=Invoke-AgencyRequest $gm POST '/dice-bridge/bots' @{package=$connection;scope='personal'}
+      $select="/dice-bridge/tables/$($table.id)/bot"
+      try {
+        $selected=Invoke-AgencyRequest $gm PUT $select @{botId=$bot.id}
+        Assert-Agency ($selected.bot.mode -eq 'onebot' -and $selected.bot.id -eq $bridgeId) 'Bridge selection failed'
+        $null=Invoke-AgencyRequest $gm POST "$t/messages" @{text='/rh d100'}
+        $headers=@{'X-Dice-Bridge-Token'=$bridgeToken}
+        $endpoint="$env:AGENCY_API_BASE/dice-bridge/bridges/$bridgeId"
+        $incoming=(Invoke-RestMethod "$endpoint/inbox" -Headers $headers).data.message
+        Assert-Agency ($incoming.text -eq '/rh d100') 'Bridge did not receive public command'
+        $reply=@{requestId=$incoming.requestId;outputs=@(@{visibility='private';text='Private test receipt'})}|ConvertTo-Json -Depth 5
+        $ack=Invoke-RestMethod "$endpoint/result" -Method Post -Headers $headers -ContentType 'application/json' -Body $reply
+        Assert-Agency ($ack.data.accepted) 'Bridge receipt was not accepted'
+        $checks.Add('Dice bridge: module opt-in, OneBot selection, polling and private receipt')
+      } finally {
+        $null=Invoke-AgencyRequest $gm PUT $select @{botId=$null}
+        $null=Invoke-AgencyRequest $gm DELETE "/dice-bridge/bots/$bridgeId"
+      }
+    }
     $listed=@((Invoke-AgencyRequest $player GET "/tables?module=$moduleId")|Where-Object{$_.id -eq $table.id})
     Assert-Agency ($listed.Count -eq 1 -and !$listed[0].access.member) 'Generic table not listed'
     $refused=$false

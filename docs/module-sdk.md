@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.2` · **Public API contract**: `1.23.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.2` · **Public API contract**: `1.24.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -287,3 +287,7 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 - **Porting from 0.2.x**: replace `ctx.tables.collection` and `ctx.grants.collection` with SDK service calls. Use `ctx.sheets` for module-owned sheets and review the migration and rollback guide before upgrading live data.
 - **Storage naming**: `ctx.storage` enforces `{id}CapitalizedName` for collections and GridFS buckets. Never target other collections via MongoDB aggregation stages (`$lookup`, `$out`, `$merge`).
 - **Upload validation**: routes accepting uploaded images should combine Fastify route `bodyLimit`, byte-size caps and binary magic-byte + structural checks using `detectImage(buffer)` (see the 5 MB template background validator in `examples/modules/dice-chat/index.ts`).
+
+## External dice bots
+
+A module with platform chat can advertise `<module-id>.dice-bridge-v1` in `capabilities`. Call `await ctx.diceBridge?.active(tableId)` to check your own table. When enabled, post commands to public table chat and skip local command handling. See the [connector guide](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md).

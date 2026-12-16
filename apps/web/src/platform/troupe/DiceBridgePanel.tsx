@@ -82,9 +82,14 @@ export function DiceBridgePanel({
   }
   return (
     <details className="p-card" style={{ marginBottom: 14 }}>
-      <summary>Dice! 独立骰娘{selected ? ` · ${selected.name}` : " · 未启用"}</summary>
+      <summary>
+        外部骰娘（只读聊天桥）
+        {selected
+          ? ` · ${selected.name} · ${selected.mode === "onebot" ? "OneBot v11" : "独立版"}`
+          : " · 未启用"}
+      </summary>
       <p className="p-muted">
-        连接器运行在骰娘设备上，接收已绑定桌的公开聊天。私骰仅触发玩家可见。
+        启用后，公开聊天会交给外部骰娘。暗骰指令和备注全桌可见，私聊结果只回给发起人。
       </p>
       <div className="p-actions">
         <button
@@ -102,7 +107,7 @@ export function DiceBridgePanel({
           onClick={() =>
             void action(async () => {
               await downloadDiceConnector();
-              return "在骰娘设备执行 node dice-bridge-connector.mjs init，再导入生成的 connection.json。";
+              return "独立版使用 init，已有骰娘使用 init-onebot。请在命令后填写本站地址，再导入生成的 connection.json。";
             })
           }
         >
@@ -154,7 +159,8 @@ export function DiceBridgePanel({
               .filter((b) => b.scope === "global" || b.ownerId === userId)
               .map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name} · {b.scope === "global" ? "全局" : "个人"}
+                  {b.name} · {b.mode === "onebot" ? "OneBot v11" : "独立版"} ·{" "}
+                  {b.scope === "global" ? "全局" : "个人"}
                 </option>
               ))}
           </select>

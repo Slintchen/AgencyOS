@@ -9,8 +9,11 @@ import {
   parseDigestChallenge,
   digestAuthorization,
   runConnector,
+  startOneBot,
 } from "../../../examples/modules/dice-chat/dice-bridge-connector.mjs";
 import { createServer } from "node:http";
+import { once } from "node:events";
+import WebSocket from "ws";
 import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -134,29 +137,33 @@ test("Dice! connection packages enforce owner tables and GM global publication",
   const otherTable = await makeTable(other);
   const { connection } = await createConnection("http://127.0.0.1:3001", "Owner Dice!");
   assert.equal(
-    (await req("POST", "/dice-chat/bots", owner.token, { package: connection, scope: "global" }))
+    (await req("POST", "/dice-bridge/bots", owner.token, { package: connection, scope: "global" }))
       .statusCode,
     403,
   );
   const bot = data(
-    await req("POST", "/dice-chat/bots", owner.token, { package: connection, scope: "personal" }),
+    await req("POST", "/dice-bridge/bots", owner.token, { package: connection, scope: "personal" }),
     201,
   );
   assert.equal(JSON.stringify(bot).includes(connection.bridgeToken), false);
   assert.equal(
-    (await req("POST", "/dice-chat/bots", other.token, { package: connection, scope: "personal" }))
-      .statusCode,
+    (
+      await req("POST", "/dice-bridge/bots", other.token, {
+        package: connection,
+        scope: "personal",
+      })
+    ).statusCode,
     409,
   );
-  assert.deepEqual(data(await req("GET", "/dice-chat/bots", other.token)), []);
+  assert.deepEqual(data(await req("GET", "/dice-bridge/bots", other.token)), []);
   assert.equal(
-    (await req("PUT", `/dice-chat/tables/${otherTable.id}/bot`, other.token, { botId: bot.id }))
+    (await req("PUT", `/dice-bridge/tables/${otherTable.id}/bot`, other.token, { botId: bot.id }))
       .statusCode,
     403,
   );
-  data(await req("PUT", `/dice-chat/tables/${ownTable.id}/bot`, owner.token, { botId: bot.id }));
+  data(await req("PUT", `/dice-bridge/tables/${ownTable.id}/bot`, owner.token, { botId: bot.id }));
   const headers = { "x-dice-bridge-token": connection.bridgeToken };
-  const inbox = `/api/v1/dice-chat/bridges/${bot.id}/inbox`;
+  const inbox = `/api/v1/dice-bridge/bridges/${bot.id}/inbox`;
   assert.equal((await app.inject({ url: inbox })).statusCode, 403);
   assert.equal(
     (await app.inject({ url: inbox, headers: { "x-dice-bridge-token": "x".repeat(43) } }))
@@ -173,22 +180,26 @@ test("Dice! connection packages enforce owner tables and GM global publication",
   assert.equal((await app.inject({ url: inbox, headers })).json().data.message, null);
   const { connection: global } = await createConnection("http://127.0.0.1:3001", "Global Dice!");
   const globalBot = data(
-    await req("POST", "/dice-chat/bots", gm.token, { package: global, scope: "global" }),
+    await req("POST", "/dice-bridge/bots", gm.token, { package: global, scope: "global" }),
     201,
   );
   assert.ok(
-    data(await req("GET", "/dice-chat/bots", other.token)).some((b: any) => b.id === globalBot.id),
+    data(await req("GET", "/dice-bridge/bots", other.token)).some(
+      (b: any) => b.id === globalBot.id,
+    ),
   );
   data(
-    await req("PUT", `/dice-chat/tables/${ownTable.id}/bot`, owner.token, { botId: globalBot.id }),
+    await req("PUT", `/dice-bridge/tables/${ownTable.id}/bot`, owner.token, {
+      botId: globalBot.id,
+    }),
   );
   data(
-    await req("PUT", `/dice-chat/tables/${otherTable.id}/bot`, other.token, {
+    await req("PUT", `/dice-bridge/tables/${otherTable.id}/bot`, other.token, {
       botId: globalBot.id,
     }),
   );
   assert.equal(
-    (await req("DELETE", `/dice-chat/bots/${globalBot.id}`, other.token)).statusCode,
+    (await req("DELETE", `/dice-bridge/bots/${globalBot.id}`, other.token)).statusCode,
     403,
   );
   assert.equal(
@@ -199,15 +210,15 @@ test("Dice! connection packages enforce owner tables and GM global publication",
     ).statusCode,
     409,
   );
-  data(await req("DELETE", `/dice-chat/bots/${globalBot.id}`, gm.token));
+  data(await req("DELETE", `/dice-bridge/bots/${globalBot.id}`, gm.token));
   assert.equal(
-    data(await req("GET", `/dice-chat/tables/${ownTable.id}/bot`, owner.token)).bot,
+    data(await req("GET", `/dice-bridge/tables/${ownTable.id}/bot`, owner.token)).bot,
     null,
   );
   assert.equal(
     (
       await app.inject({
-        url: `/api/v1/dice-chat/bridges/${globalBot.id}/inbox`,
+        url: `/api/v1/dice-bridge/bridges/${globalBot.id}/inbox`,
         headers: { "x-dice-bridge-token": global.bridgeToken },
       })
     ).statusCode,
@@ -232,15 +243,15 @@ test("Dice! private replies stay with the triggering player and result replays a
   );
   const { connection } = await createConnection("http://127.0.0.1:3001", "Synthetic Dice!");
   const bot = data(
-    await req("POST", "/dice-chat/bots", host.token, { package: connection, scope: "personal" }),
+    await req("POST", "/dice-bridge/bots", host.token, { package: connection, scope: "personal" }),
     201,
   );
-  const root = `/api/v1/dice-chat/bridges/${bot.id}`;
+  const root = `/api/v1/dice-bridge/bridges/${bot.id}`;
   const headers = { "x-dice-bridge-token": connection.bridgeToken };
   const poll = () => app.inject({ url: `${root}/inbox`, headers });
   const result = (payload: unknown) =>
     app.inject({ method: "POST", url: `${root}/result`, headers, payload: payload as object });
-  data(await req("PUT", `/dice-chat/tables/${table.id}/bot`, host.token, { botId: bot.id }));
+  data(await req("PUT", `/dice-bridge/tables/${table.id}/bot`, host.token, { botId: bot.id }));
   assert.equal((await poll()).json().data.message, null);
   const aSocket = await connect(alice);
   const hSocket = await connect(host);
@@ -288,6 +299,7 @@ test("Dice! private replies stay with the triggering player and result replays a
   );
   for (const who of [host, alice, bob]) {
     const history = data(await req("GET", `/tables/${table.id}/messages`, who.token));
+    assert.ok(history.items.some((m: any) => m.text === "/rh d100"));
     assert.equal(
       history.items.some((m: any) => m.text === outputs[0].text),
       who === alice,
@@ -325,19 +337,17 @@ test("Dice! private replies stay with the triggering player and result replays a
   assert.equal(queued.id, later.id);
   assert.equal((await result({ requestId: queued.requestId, outputs: [] })).statusCode, 200);
   // A publication arriving after a newer message was consumed must still be read.
-  const binding = await db.collection("dice-chatBotBindings").findOne({ _id: table.id as any });
+  const binding = await db.collection("diceBridgeBindings").findOne({ _id: table.id as any });
   const delayedId = randomUUID();
-  await db
-    .collection("tableMessages")
-    .insertOne({
-      _id: delayedId as any,
-      tableId: table.id,
-      module: "dice-chat",
-      kind: "text",
-      authorId: alice.user.id,
-      text: "delayed publication",
-      createdAt: binding!.createdAt,
-    });
+  await db.collection("tableMessages").insertOne({
+    _id: delayedId as any,
+    tableId: table.id,
+    module: "dice-chat",
+    kind: "text",
+    authorId: alice.user.id,
+    text: "delayed publication",
+    createdAt: binding!.createdAt,
+  });
   const delayed = (await poll()).json().data.message;
   assert.equal(delayed.id, delayedId);
   assert.equal((await result({ requestId: delayed.requestId, outputs: [] })).statusCode, 200);
@@ -347,7 +357,10 @@ test("Dice! private replies stay with the triggering player and result replays a
     400,
   );
   data(await req("POST", `/tables/${table.id}/end`, host.token, {}));
-  assert.equal((await result({ requestId: pending.requestId, outputs })).statusCode, 403);
+  assert.equal(
+    (await result({ requestId: pending.requestId, outputs })).json().error.code,
+    "DICE_BRIDGE_STALE",
+  );
   assert.equal((await poll()).json().data.message, null);
 });
 
@@ -417,10 +430,10 @@ test("Dice! connector retries a stored response without executing the command tw
     "Retry Dice!",
   );
   const bot = data(
-    await req("POST", "/dice-chat/bots", host.token, { package: connection, scope: "personal" }),
+    await req("POST", "/dice-bridge/bots", host.token, { package: connection, scope: "personal" }),
     201,
   );
-  data(await req("PUT", `/dice-chat/tables/${table.id}/bot`, host.token, { botId: bot.id }));
+  data(await req("PUT", `/dice-bridge/tables/${table.id}/bot`, host.token, { botId: bot.id }));
   const directory = await mkdtemp(join(tmpdir(), "agencyos-dice-test-"));
   let executions = 0;
   const dice = createServer(async (request, response) => {
@@ -460,10 +473,11 @@ test("Dice! connector retries a stored response without executing the command tw
   const running = runConnector(configPath, controller.signal);
   try {
     const deadline = Date.now() + 10000;
+    // A persisted chat record can precede the HTTP acknowledgement. Wait for the
+    // connector's atomic journal clear before simulating an orderly shutdown.
     while (
-      !(await db
-        .collection("tableMessages")
-        .findOne({ tableId: table.id, text: "synthetic connector result" }))
+      submissions < 2 ||
+      JSON.parse(await readFile(`${configPath}.state.json`, "utf8")) !== null
     ) {
       assert.ok(Date.now() < deadline, "connector should deliver a reply");
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -505,10 +519,13 @@ test(
     const base = await app.listen({ host: "127.0.0.1", port: 0 });
     const { connection, config } = await createConnection(base, "Official Dice! 2.6.5");
     const bot = data(
-      await req("POST", "/dice-chat/bots", host.token, { package: connection, scope: "personal" }),
+      await req("POST", "/dice-bridge/bots", host.token, {
+        package: connection,
+        scope: "personal",
+      }),
       201,
     );
-    data(await req("PUT", `/dice-chat/tables/${table.id}/bot`, host.token, { botId: bot.id }));
+    data(await req("PUT", `/dice-bridge/tables/${table.id}/bot`, host.token, { botId: bot.id }));
     const before = await db
       .collection("dice-chatCustomSheets")
       .find({ tableId: table.id })
@@ -537,7 +554,7 @@ test(
         while (!complete) {
           if (connectorError) throw connectorError;
           const job = await db
-            .collection("dice-chatBotJobs")
+            .collection("diceBridgeJobs")
             .findOne({ tableId: table.id, "message.text": text, completed: true });
           complete = !!job;
           assert.ok(Date.now() < deadline, `real Dice! should process ${text}`);
@@ -568,6 +585,157 @@ test(
       controller.abort();
       await running;
       await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "OneBot forward WS delivers public commands and routes text replies only to the current group and author",
+  { timeout: 10000 },
+  async (t) => {
+    const { connection, config } = await createConnection(
+      "http://127.0.0.1:3001",
+      "Test",
+      "onebot",
+    );
+    assert.equal(connection.mode, "onebot");
+    assert.equal("onebot" in connection, false);
+    const controller = new AbortController();
+    const ws = await startOneBot(
+      { ...config.onebot, port: 0, replyWindowMs: 800 },
+      controller.signal,
+    );
+    t.after(() => {
+      controller.abort();
+      ws.close();
+    });
+    const client = new WebSocket(`ws://127.0.0.1:${ws.port}/`, {
+      headers: { Authorization: `Bearer ${config.onebot.accessToken}` },
+    });
+    const next = async () => JSON.parse((await once(client, "message"))[0].toString());
+    assert.equal((await next()).sub_type, "connect");
+    assert.ok(ws.ready());
+    let sent = false;
+    const input = { tableId: "a", authorId: "player", authorName: "Alice", text: "/rh d100" };
+    const reply = ws.execute(input, async () => {
+      sent = true;
+    });
+    const event = await next();
+    assert.ok(sent);
+    assert.equal(event.raw_message, ".rh d100");
+    assert.equal(event.message_type, "group");
+    assert.equal(event.sender.nickname, "Alice");
+    assert.notEqual(String(event.user_id), translateMessage({ ...input, tableId: "b" }).uid);
+    async function call(action: string, params: object) {
+      const echo = { id: randomUUID() };
+      client.send(JSON.stringify({ action, params, echo }));
+      const ack = await next();
+      assert.deepEqual(ack.echo, echo);
+      return ack.status;
+    }
+    assert.equal(await call("send_private_msg", { user_id: 42, message: "not my roll" }), "failed");
+    assert.equal(await call("send_group_msg", { group_id: 42, message: "wrong group" }), "failed");
+    assert.equal(
+      await call("send_group_msg", { group_id: event.group_id, message: "hidden roll" }),
+      "ok",
+    );
+    assert.equal(
+      await call("send_msg", {
+        message_type: "private",
+        user_id: event.user_id,
+        message: [{ type: "text", data: { text: "37" } }],
+      }),
+      "ok",
+    );
+    assert.deepEqual(await reply, [
+      { visibility: "table", text: "hidden roll" },
+      { visibility: "private", text: "37" },
+    ]);
+    assert.equal(
+      await call("send_private_msg", { user_id: event.user_id, message: "late" }),
+      "failed",
+    );
+  },
+);
+
+test(
+  "a stale result is discarded on restart and a global connector keeps serving other tables",
+  { timeout: 20000 },
+  async (t) => {
+    const { app, req, data, account } = await serve(t);
+    const gm = await account("GM", "gm");
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    const { connection, config } = await createConnection(address, "Global");
+    const bot = data(
+      await req("POST", "/dice-bridge/bots", gm.token, { scope: "global", package: connection }),
+      201,
+    );
+    const make = async (title: string) => {
+      const table = data(
+        await req("POST", "/tables", gm.token, { module: "dice-chat", title }),
+        201,
+      );
+      data(await req("PUT", `/dice-bridge/tables/${table.id}/bot`, gm.token, { botId: bot.id }));
+      data(await req("POST", `/tables/${table.id}/messages`, gm.token, { text: title }), 201);
+      return table.id;
+    };
+    const first = await make("table one");
+    const headers = { "x-dice-bridge-token": connection.bridgeToken };
+    const old = data(
+      await app.inject({ url: `/api/v1/dice-bridge/bridges/${bot.id}/inbox`, headers }),
+    ).message;
+    data(await req("PUT", `/dice-bridge/tables/${first}/bot`, gm.token, { botId: null }));
+    const second = await make("table two");
+    const directory = await mkdtemp(join(tmpdir(), "agencyos-stale-"));
+    const path = join(directory, "config.json");
+    const dice = createServer((request, response) => {
+      request.resume();
+      response.end(
+        JSON.stringify({
+          code: 0,
+          protocol: "agencyos.dice/v1",
+          outputs: [{ visibility: "table", text: "received by second" }],
+        }),
+      );
+    });
+    dice.listen(0, "127.0.0.1");
+    await once(dice, "listening");
+    const control = new AbortController();
+    t.after(async () => {
+      control.abort();
+      dice.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const port = (dice.address() as { port: number }).port;
+    await writeFile(
+      path,
+      JSON.stringify({ ...config, diceCommanderUrl: `http://127.0.0.1:${port}/api/commander` }),
+    );
+    await writeFile(
+      path + ".state.json",
+      JSON.stringify({
+        requestId: old.requestId,
+        outputs: [{ visibility: "table", text: "stale" }],
+      }),
+    );
+    const running = runConnector(path, control.signal);
+    try {
+      const deadline = Date.now() + 8000;
+      while (true) {
+        const messages = data(await req("GET", `/tables/${second}/messages`, gm.token)).items;
+        if (messages.some((m: any) => m.text === "received by second")) break;
+        assert.ok(Date.now() < deadline, "Should continue polling");
+        await Promise.race([new Promise((resolve) => setTimeout(resolve, 100)), running]);
+      }
+      assert.equal(
+        data(await req("GET", `/tables/${first}/messages`, gm.token)).items.some(
+          (m: any) => m.text === "stale",
+        ),
+        false,
+      );
+    } finally {
+      control.abort();
+      await running;
     }
   },
 );
