@@ -2,7 +2,7 @@
 
 [English](api-compatibility.md) | **简体中文**
 
-这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.28.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.29.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
 
 ## 发现能力与完整字段
 
@@ -30,7 +30,7 @@
 
 409 先重读并核对。结果未知时保留原始请求和操作 UUID；只有明示幂等的操作才能自动用完全相同内容重试。公开聊天和掷骰不普遍支持操作编号，不得对所有 POST 自动重试，否则可能重复消息或重骰。429 退避，413 缩小文件。
 
-三角机构使用 Socket.IO v4 客户端（Socket.IO 协议 5、Engine.IO 4），根命名空间 `/`，路径 `/socket.io`，握手 `auth:{token}`。普通 WebSocket 不兼容。`room:join({roomId}, ack)` 回 `{ok,error?}`；`room:leave({roomId})` 没有业务确认。事件为 `message:created`、`message:updated`、仅发给外勤房间的 `mission:updated`，以及只发给本人连接的 `notification:created`（能力 `notifications.feed-v1`）。系统消息 ID 可能不是 UUID，应视作不透明字符串；TA 分页游标原样传回，不自行解析。
+三角机构使用 Socket.IO v4 客户端（Socket.IO 协议 5、Engine.IO 4），根命名空间 `/`，路径 `/socket.io`，握手 `auth:{token}`。普通 WebSocket 不兼容。`room:join({roomId}, ack)` 回 `{ok,error?}`；`room:leave({roomId})` 没有业务确认。事件为 `message:created`、`message:updated`、仅发给外勤房间的 `mission:updated`，以及只发给本人当前公司连接的 `notification:created`（能力 `notifications.feed-v1`）。系统消息 ID 可能不是 UUID，应视作不透明字符串；TA 分页游标原样传回，不自行解析。
 
 发信或发布成功表示邮件或公告已保存。服务端另行投递收件人通知。发生投递重试时，通知可能稍后才会出现在 `GET /notifications/pending` 或 Socket.IO 事件中。
 

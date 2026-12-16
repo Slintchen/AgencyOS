@@ -1,4 +1,4 @@
-import { manages } from "./branches.js";
+import { branchOf, manages } from "./branches.js";
 import type { FastifyInstance } from "fastify";
 import type { AuthUser, ModuleAnnouncements, ModuleMail } from "../sdk/index.js";
 import type { createCharacterQueries } from "./character-queries.js";
@@ -20,8 +20,8 @@ export function registerDashboard(app: FastifyInstance, queries: DashboardQuerie
     const user = req.user;
     const [mission, mail, announcements, employeeCount, character] = await Promise.all([
       queries.mission.forDashboard(user, previewLimit),
-      queries.mail.unreadPreview(user.id, previewLimit),
-      queries.announcement.forDashboard(user, previewLimit),
+      queries.mail.unreadPreview(user.id, previewLimit, branchOf(user)),
+      queries.announcement.forDashboard(user, previewLimit, branchOf(user), manages(user)),
       queries.employeeCount(user),
       queries.character.forDashboard(user),
     ]);

@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import type { ReactNode } from "react";
 import { Link, Route, Routes } from "react-router-dom";
 import { AuthGuard, AuthProvider, useAuth } from "./Auth";
-import { NotificationToasts } from "./Notifications";
+
 import { GenericModuleShell } from "./platform/GenericModuleShell";
 import { GrantManager } from "./platform/GrantManager";
 import { PlatformProvider } from "./platform/PlatformProvider";
@@ -32,7 +32,7 @@ const ModuleDirectory = lazy(() =>
   import("./platform/ModuleDirectory").then((module) => ({ default: module.ModuleDirectory })),
 );
 const About = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.About })));
-const AuthPage = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.AuthPage })));
+const AuthPage = lazy(() => import("./AuthPage").then((m) => ({ default: m.AuthPage })));
 const TaWorkspaceLayout = lazy(() =>
   import("./module-ui/taEntry").then((m) => ({ default: m.TaWorkspaceLayout })),
 );
@@ -85,7 +85,6 @@ function AppRoutes() {
   const { user } = useAuth();
   return (
     <>
-      {user && <NotificationToasts key={user.id} />}
       <Routes>
         <Route path="/" element={<HomeRoute />} />
         <Route

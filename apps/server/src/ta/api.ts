@@ -1477,6 +1477,7 @@ export async function registerTriangle(ctx: TaContext) {
 
   return {
     openHQ,
+    branches,
     async requireHeadquarters(user: AuthUser) {
       if (!(await branches.hqMember(user)))
         throw new ApiError(404, "TA_BRANCH_NOT_FOUND", "未找到公司或您尚未加入。");

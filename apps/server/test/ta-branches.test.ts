@@ -1,3 +1,4 @@
+import { io } from "socket.io-client";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -121,8 +122,111 @@ test("TA: upgrade headquarters, invite into two companies, separate campaigns an
     assert.equal(company.invite, null);
     assert.equal(company.manager, false);
   };
+  // The branch can already carry the opening scene before there is a single employee or mission.
+  const publication = {
+    operationId: randomUUID(),
+    title: "入职须知",
+    level: "important",
+    content: "第一天",
+  };
+  const opening = await req("POST", "/announcements", owner, a.id, publication, 201);
   await join(a.id, a.invite);
   await join(b.id, b.invite);
+  assert.equal((await req("GET", "/announcements/pending", agent, a.id)).items[0].id, opening.id);
+  assert.equal((await req("GET", "/announcements", agent, b.id)).total, 0);
+  assert.equal((await req("GET", "/notifications/pending", agent, a.id)).total, 0);
+  await req("POST", `/announcements/${opening.id}/acknowledge`, agent, b.id, {}, 404);
+  await req("POST", "/announcements", agent, a.id, publication, 403);
+  const address = await ctx!.app.listen({ host: "127.0.0.1", port: 0 });
+  async function watch(branchId: string) {
+    const received: string[] = [];
+    const socket = io(address, {
+      auth: { token: agent, taBranchId: branchId },
+      transports: ["websocket"],
+      reconnection: false,
+      forceNew: true,
+      autoConnect: false,
+    });
+    t.after(() => {
+      socket.disconnect();
+    });
+    socket.on("notification:created", (note) => received.push(note.sourceId));
+    await new Promise<void>((resolve, reject) => {
+      socket.once("connect", resolve);
+      socket.once("connect_error", reject);
+      socket.connect();
+    });
+    return { socket, received };
+  }
+  const [firstWindow, secondWindow] = await Promise.all([watch(a.id), watch(b.id)]);
+  const next = await req(
+    "POST",
+    "/announcements",
+    owner,
+    b.id,
+    { ...publication, title: "乙的开场" },
+    201,
+  );
+  await req("POST", `/announcements/${opening.id}/acknowledge`, agent, a.id, {});
+  assert.equal((await req("GET", "/announcements/pending", agent, b.id)).items[0].id, next.id);
+  const directory = await req("GET", "/mail/contacts", agent, a.id);
+  assert.equal(directory.length, 2);
+  assert.equal(directory.find((u: any) => u.id !== legacy).role, "gm");
+  const letter = {
+    operationId: randomUUID(),
+    subject: "第一封信",
+    body: "只在甲公司",
+    audience: "all",
+  };
+  await req("POST", "/mail", agent, a.id, letter, 403);
+  const mail = await req("POST", "/mail", owner, a.id, letter, 201);
+  assert.deepEqual(
+    mail.recipients.map((u: any) => u.id),
+    [legacy],
+  );
+  assert.equal((await req("POST", "/mail", owner, a.id, letter)).id, mail.id);
+  await req("GET", `/mail/${mail.id}`, agent, b.id, undefined, 404);
+  await req("PATCH", `/mail/${mail.id}/read`, agent, b.id, {}, 404);
+  assert.equal((await req("GET", "/mail?box=sent", owner, b.id)).total, 0);
+  assert.equal((await req("GET", "/ta/dashboard", agent, a.id)).stats.unreadMail, 1);
+  assert.equal((await req("GET", "/ta/dashboard", agent, b.id)).stats.unreadMail, 0);
+  assert.equal((await req("GET", "/ta/dashboard", agent, b.id)).stats.pendingAnnouncements, 1);
+  assert.equal((await req("GET", "/ta/dashboard", agent, a.id)).stats.pendingAnnouncements, 0);
+  const pending = await req("GET", "/notifications/pending", agent, a.id);
+  assert.deepEqual(
+    pending.items.map((n: any) => n.sourceId),
+    [mail.id],
+  );
+  assert.equal(
+    (await req("POST", "/notifications/delivered", agent, b.id, { ids: [pending.items[0].id] }))
+      .delivered,
+    0,
+  );
+  assert.equal(
+    (await req("GET", "/notifications/pending", agent, b.id)).items[0].sourceId,
+    next.id,
+  );
+  await req(
+    "POST",
+    "/mail",
+    owner,
+    a.id,
+    {
+      ...letter,
+      operationId: randomUUID(),
+      audience: "selected",
+      recipientIds: [(await req("GET", "/auth/me", gm)).id],
+    },
+    400,
+  );
+  await req("POST", list + "/join", gm, "", { invite: a.invite });
+  await req("POST", "/announcements", gm, a.id, publication, 403);
+  assert.equal((await req("GET", "/mail", gm, a.id)).total, 0);
+  assert.equal(
+    (await req("GET", "/mail/contacts", agent, a.id)).filter((x: any) => x.role === "gm").length,
+    1,
+  );
+  assert.equal((await req("GET", "/announcements/pending", gm, a.id)).items[0].id, opening.id);
   await join(a.id, a.invite);
   const edit = {
     version: 0,
@@ -146,7 +250,7 @@ test("TA: upgrade headquarters, invite into two companies, separate campaigns an
   const ca = await req("GET", cardPath, agent, a.id);
   const cb = await req("GET", cardPath, agent, b.id);
   assert.notEqual(ca.id, cb.id);
-  assert.equal((await req("GET", "/ta/gm/characters", owner, a.id)).length, 1);
+  assert.equal((await req("GET", "/ta/gm/characters", owner, a.id)).length, 2);
   await req("GET", "/ta/gm/characters/" + ca.id, owner, b.id, undefined, 404);
   await req("POST", missions, agent, a.id, launch, 403);
   const m = await req("POST", missions, owner, a.id, { ...launch, name: "甲外勤" }, 201);
@@ -176,6 +280,11 @@ test("TA: upgrade headquarters, invite into two companies, separate campaigns an
     reportQuality: "complete",
     additionalAwards: [],
   });
+  // Both sockets belong to the same employee. Only the selected company may push its title.
+  assert.deepEqual(firstWindow.received, [mail.id]);
+  assert.deepEqual(secondWindow.received, [next.id]);
+  firstWindow.socket.disconnect();
+  secondWindow.socket.disconnect();
   await ctx!.app.close();
   await start();
   assert.equal((await req("GET", cardPath, agent, a.id)).commendations, 6);

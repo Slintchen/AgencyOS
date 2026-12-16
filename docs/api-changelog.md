@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.29.0 — 2026-12-17 — Company communications
+
+- `ta.company-comms-v1` scopes internal mail, announcements, pending notifications, contacts and dashboard counts by company. Use `X-TA-Branch` and Socket.IO `auth.taBranchId`. Omission selects headquarters. Set the socket field to null to opt out.
+- Legacy communications belong to headquarters. Announcements remain available to new hires. Mail keeps its original recipients. See [company sites and membership](ta-branches.md).
+
 ## 1.28.0 — 2026-12-17 — Triangle Agency branches and platform home
 
 - `ta.branches-v1` adds company discovery, founding, invitations and site editing. Use `X-TA-Branch` on TA requests. Older clients default to headquarters. New users must join before accessing headquarters.

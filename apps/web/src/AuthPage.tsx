@@ -5,10 +5,8 @@ import { ArrowLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
 import { ApiError, post } from "./api";
 import type { User } from "./api";
 import { loginDestination, useAuth } from "./Auth";
-import { AgencyCover } from "./agency/AgencyCover";
-import { LegalNotice } from "./agency/LegalNotice";
-import { AuthQuote } from "./AuthQuote";
-import { Logo, Notice } from "./ui";
+import { PlatformFrame, TabletopIllustration } from "./platform/themes/PlatformFrame";
+import "./platform/account.css";
 import {
   cookieChoice,
   readSavedPassword,
@@ -126,192 +124,193 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
     }
   }
   return (
-    <div className="auth-page">
-      <section className="auth-brand-panel">
-        <AgencyCover />
-        <Link to="/">
-          <Logo />
-        </Link>
-        <AuthQuote key={mode} />
-      </section>
-      <section className="auth-form-panel">
-        <Link className="back-link" to="/">
-          <ArrowLeft size={16} />
-          返回平台首页
-        </Link>
-        <div className="auth-form-wrap">
-          <div className="form-stamp">
-            {register ? "HR-001" : gm ? "GM-003" : "HR-002"} / AgencyOS
-          </div>
-          <h2>{register ? "注册账号" : gm ? "管理员登录" : "用户登录"}</h2>
-          <p className="muted">
-            {register
-              ? "创建 AgencyOS 账号后，在模块大厅选择规则和跑团房间。"
-              : gm
-                ? "仅限平台 GM 使用。分公司总经理请使用普通登录入口。"
-                : "登录后进入模块大厅，继续您的跑团。"}
-          </p>
-          <form onSubmit={submit}>
-            {register && (
+    <PlatformFrame account>
+      <main className="os-account-main">
+        <section className="os-welcome">
+          <small>AGENCYOS / ONLINE TABLETOP</small>
+          <h1>{register ? "故事从这里开始。" : gm ? "管理你的跑团平台。" : "欢迎回到桌边。"}</h1>
+          <TabletopIllustration />
+        </section>
+        <section className="os-form-panel">
+          <Link className="os-back" to="/">
+            <ArrowLeft size={15} /> 返回首页
+          </Link>
+          <div className="auth-form-wrap">
+            <small>{register ? "CREATE ACCOUNT" : gm ? "PLATFORM GM" : "SIGN IN"}</small>
+            <h2>
+              {temporary ? "设置新密码" : register ? "注册账号" : gm ? "平台 GM 登录" : "用户登录"}
+            </h2>
+            <p className="muted">
+              {temporary
+                ? "首次使用临时密码登录，请设置一个新密码。"
+                : register
+                  ? "创建 AgencyOS 账号后，在模块大厅选择规则和跑团房间。"
+                  : gm
+                    ? "仅限平台 GM 使用。分公司总经理请使用普通登录入口。"
+                    : "登录后进入模块大厅，继续您的跑团。"}
+            </p>
+            <form onSubmit={submit}>
+              {register && (
+                <label>
+                  昵称
+                  <input
+                    name="displayName"
+                    autoComplete="name"
+                    placeholder="其他玩家如何称呼您"
+                    minLength={2}
+                    maxLength={40}
+                    required
+                  />
+                </label>
+              )}
               <label>
-                昵称
+                电子邮箱
                 <input
-                  name="displayName"
-                  autoComplete="name"
-                  placeholder="其他玩家如何称呼您"
-                  minLength={2}
-                  maxLength={40}
+                  type="email"
+                  name="email"
+                  ref={emailInput}
+                  onChange={() => setTemporary(false)}
+                  autoComplete={register ? "email" : allowAutofill ? "username" : "off"}
+                  placeholder="you@example.com"
                   required
                 />
               </label>
-            )}
-            <label>
-              电子邮箱
-              <input
-                type="email"
-                name="email"
-                ref={emailInput}
-                onChange={() => setTemporary(false)}
-                autoComplete={register ? "email" : allowAutofill ? "username" : "off"}
-                placeholder="employee@example.com"
-                required
-              />
-            </label>
-            <label>
-              {temporary ? "临时密码" : "密码"}
-              <input
-                type="password"
-                name="password"
-                ref={passwordInput}
-                autoComplete={
-                  register ? "new-password" : allowAutofill ? "current-password" : "off"
-                }
-                minLength={register ? 10 : 1}
-                placeholder={register ? "至少 10 个字符" : "请输入密码"}
-                required
-              />
-            </label>
-            {temporary && (
-              <>
-                <label>
-                  新密码
-                  <input
-                    required
-                    minLength={10}
-                    maxLength={128}
-                    name="newPassword"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="至少 10 个字符"
-                  />
-                </label>
-                <label>
-                  确认新密码
-                  <input
-                    required
-                    minLength={10}
-                    maxLength={128}
-                    name="repeat"
-                    type="password"
-                    autoComplete="new-password"
-                  />
-                </label>
-                <button
-                  className="button secondary small"
-                  type="button"
-                  onClick={() => {
-                    setTemporary(false);
-                    setError("");
-                  }}
-                >
-                  返回普通登录
-                </button>
-              </>
-            )}
-            {!register && (
-              <div className="auth-login-options">
-                <fieldset aria-label="登录选项" disabled={busy || loading}>
+              <label>
+                {temporary ? "临时密码" : "密码"}
+                <input
+                  type="password"
+                  name="password"
+                  ref={passwordInput}
+                  autoComplete={
+                    register ? "new-password" : allowAutofill ? "current-password" : "off"
+                  }
+                  minLength={register ? 10 : 1}
+                  placeholder={register ? "至少 10 个字符" : "请输入密码"}
+                  required
+                />
+              </label>
+              {temporary && (
+                <>
                   <label>
+                    新密码
                     <input
-                      type="checkbox"
-                      checked={remember}
-                      onChange={(event) => changeLoginOption("remember", event.target.checked)}
+                      required
+                      minLength={10}
+                      maxLength={128}
+                      name="newPassword"
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="至少 10 个字符"
                     />
-                    记住我
                   </label>
                   <label>
+                    确认新密码
                     <input
-                      type="checkbox"
-                      checked={keepSignedIn}
-                      onChange={(event) => changeLoginOption("keep", event.target.checked)}
+                      required
+                      minLength={10}
+                      maxLength={128}
+                      name="repeat"
+                      type="password"
+                      autoComplete="new-password"
                     />
-                    保持登录
                   </label>
-                </fieldset>
-                {remember && <p className="muted">由浏览器密码管理器保存和填充。</p>}
-                {cookieHint && <p role="status">{cookieHint}</p>}
-                {cookiePrompt && (
-                  <section className="auth-cookie-consent" aria-label="Cookies 存储偏好">
-                    <p>是否允许 Cookies？允许后可使用记住我和保持登录。</p>
-                    <div className="auth-cookie-actions">
-                      <button
-                        type="button"
-                        className="button secondary"
-                        onClick={() => chooseCookies("allow")}
-                      >
-                        允许 Cookies
-                      </button>
-                      <button
-                        type="button"
-                        className="button secondary"
-                        onClick={() => chooseCookies("deny")}
-                      >
-                        不允许
-                      </button>
-                    </div>
-                  </section>
-                )}
-              </div>
-            )}
-            {error && <Notice>{error}</Notice>}
-            <button className="button primary full" disabled={busy || loading}>
-              {busy
-                ? "正在验证…"
-                : temporary
-                  ? "设置新密码并登录"
-                  : register
-                    ? "创建账号"
-                    : gm
-                      ? "进入管理系统"
-                      : "登录平台"}
-              <ArrowUpRight size={18} />
-            </button>
-          </form>
-          <div className="auth-switch">
-            {register ? (
-              <>
-                已有账号？<Link to="/login">用户登录 →</Link>
-              </>
-            ) : (
-              <>
-                还没有账号？<Link to="/register">注册账号 →</Link>
-              </>
-            )}
+                  <button
+                    className="button secondary small"
+                    type="button"
+                    onClick={() => {
+                      setTemporary(false);
+                      setError("");
+                    }}
+                  >
+                    返回普通登录
+                  </button>
+                </>
+              )}
+              {!register && (
+                <div className="auth-login-options">
+                  <fieldset aria-label="登录选项" disabled={busy || loading}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={remember}
+                        onChange={(event) => changeLoginOption("remember", event.target.checked)}
+                      />
+                      记住我
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={keepSignedIn}
+                        onChange={(event) => changeLoginOption("keep", event.target.checked)}
+                      />
+                      保持登录
+                    </label>
+                  </fieldset>
+                  {remember && <p className="muted">由浏览器密码管理器保存和填充。</p>}
+                  {cookieHint && <p role="status">{cookieHint}</p>}
+                  {cookiePrompt && (
+                    <section className="auth-cookie-consent" aria-label="Cookies 存储偏好">
+                      <p>是否允许 Cookies？允许后可使用记住我和保持登录。</p>
+                      <div className="auth-cookie-actions">
+                        <button
+                          type="button"
+                          className="button secondary"
+                          onClick={() => chooseCookies("allow")}
+                        >
+                          允许 Cookies
+                        </button>
+                        <button
+                          type="button"
+                          className="button secondary"
+                          onClick={() => chooseCookies("deny")}
+                        >
+                          不允许
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
+              {error && (
+                <p className="os-auth-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <button className="button primary full" disabled={busy || loading}>
+                {busy
+                  ? "正在验证…"
+                  : temporary
+                    ? "设置新密码并登录"
+                    : register
+                      ? "创建账号"
+                      : gm
+                        ? "进入管理系统"
+                        : "登录平台"}
+                <ArrowUpRight size={18} />
+              </button>
+            </form>
+            <div className="auth-switch">
+              {register ? (
+                <>
+                  已有账号？<Link to="/login">用户登录</Link>
+                </>
+              ) : gm ? (
+                <Link to="/login">返回用户登录</Link>
+              ) : (
+                <>
+                  还没有账号？<Link to="/register">注册账号</Link>
+                </>
+              )}
+              {!gm && (
+                <Link className="gm-link" to="/login/gm">
+                  <ShieldCheck size={15} />
+                  平台 GM 登录
+                </Link>
+              )}
+            </div>
           </div>
-          {!gm && (
-            <Link className="gm-link" to="/login/gm">
-              <ShieldCheck size={14} />
-              平台 GM 登录
-            </Link>
-          )}
-          <p className="auth-note">
-            {register
-              ? "加入三角机构的不同公司时，每家公司都有独立的特工档案。"
-              : "请妥善保管登录凭证。平台不会通过聊天索取您的密码。"}
-          </p>
-          <LegalNotice />
-        </div>
-      </section>
-    </div>
+        </section>
+      </main>
+    </PlatformFrame>
   );
 }

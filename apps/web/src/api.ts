@@ -81,7 +81,11 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
   const token = getToken();
   const gen = currentSessionGen;
   const headers = new Headers(init.headers);
-  if (path.startsWith("/ta/") && !path.startsWith("/ta/branches") && !headers.has("X-TA-Branch")) {
+  if (
+    ((path.startsWith("/ta/") && !path.startsWith("/ta/branches")) ||
+      /^\/(mail|announcements|notifications)(?:[/?]|$)/.test(path)) &&
+    !headers.has("X-TA-Branch")
+  ) {
     for (const [key, value] of Object.entries(companyHeaders())) headers.set(key, value);
   }
   if (token) headers.set("Authorization", `Bearer ${token}`);

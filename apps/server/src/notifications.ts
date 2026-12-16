@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { MongoBulkWriteError, type Db } from "mongodb";
+import { companyRoom } from "./company-communications.js";
 import type { Server } from "socket.io";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -14,6 +15,7 @@ export const notificationDeliveredSchema = z
 export type NotificationKind = "mail" | "announcement";
 type Actor = { id: string; displayName: string };
 type NotificationDoc = {
+  branchId: string;
   _id: string;
   userId: string;
   kind: NotificationKind;
@@ -25,6 +27,7 @@ type NotificationDoc = {
   deliveredAt: Date | null;
 };
 export type NotificationSource = {
+  branchId: string;
   kind: NotificationKind;
   sourceId: string;
   title: string;
@@ -70,7 +73,7 @@ export async function registerNotifications(
       .parse(req.query);
     // Allow a normal send followed immediately by a pending read to see its notification.
     await outbox.waitForCurrentDelivery();
-    const filter = { userId: req.user.id, deliveredAt: null };
+    const filter = { branchId: req.office.id, userId: req.user.id, deliveredAt: null };
     const [docs, total] = await Promise.all([
       notifications.find(filter).sort({ createdAt: 1, _id: 1 }).limit(q.limit).toArray(),
       notifications.countDocuments(filter),
@@ -80,7 +83,12 @@ export async function registerNotifications(
   app.post("/api/v1/notifications/delivered", async (req) => {
     const { ids } = notificationDeliveredSchema.parse(req.body);
     const result = await notifications.updateMany(
-      { _id: { $in: [...new Set(ids)] }, userId: req.user.id, deliveredAt: null },
+      {
+        branchId: req.office.id,
+        _id: { $in: [...new Set(ids)] },
+        userId: req.user.id,
+        deliveredAt: null,
+      },
       { $set: { deliveredAt: new Date() } },
     );
     return { data: { delivered: result.modifiedCount } };
@@ -91,6 +99,7 @@ export async function registerNotifications(
       .map((userId) => ({
         _id: randomUUID(),
         userId,
+        branchId: source.branchId,
         kind: source.kind,
         sourceId: source.sourceId,
         title: source.title,
@@ -120,7 +129,7 @@ export async function registerNotifications(
     // Push successful inserts even on partial failure. Retrying only pushes new inserts.
     for (const index of Object.keys(result.upsertedIds)) {
       const doc = docs[Number(index)];
-      io.to(userRoom(doc.userId)).emit("notification:created", view(doc));
+      io.to(companyRoom(doc.branchId, doc.userId)).emit("notification:created", view(doc));
     }
     if (failure) throw failure;
   };

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.28.0",
+    "version": "1.29.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -50286,6 +50286,14 @@
               "minimum": 1,
               "maximum": 50
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -50364,13 +50372,22 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       },
       "post": {
-        "summary": "GM 发布一般或重要公告，operationId 支持幂等重试",
+        "summary": "本公司总经理发布一般或重要公告，operationId 支持幂等重试",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -50495,7 +50512,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -50579,6 +50605,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -51603,13 +51637,22 @@
     },
     "/mail/contacts": {
       "get": {
-        "summary": "内部通讯录：仅账号 ID、显示名与身份，不公开登录邮箱",
+        "summary": "本公司内部通讯录：仅账号 ID、显示名与身份，不公开登录邮箱",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -51704,6 +51747,14 @@
               "minimum": 1,
               "maximum": 50
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -51785,13 +51836,22 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       },
       "post": {
-        "summary": "发送内部邮件；全体员工群发仅限 GM，operationId 防止重试重复发送",
+        "summary": "发送内部邮件；群发仅限本公司总经理，收件人仅限本公司员工，operationId 防止重试重复发送",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -51934,6 +51994,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -52007,6 +52075,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -52082,6 +52158,14 @@
               "minimum": 1,
               "maximum": 50
             }
+          },
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
           }
         ],
         "responses": {
@@ -52163,7 +52247,16 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-TA-Branch",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company id. Omit for headquarters (hq). Membership required."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
@@ -68701,7 +68794,7 @@
       "message:created": "Sockets that joined the mission room (room:join).",
       "message:updated": "Sockets that joined the mission room (room:join).",
       "mission:updated": "Only sockets admitted to the mission room. Refresh mission lists by REST. No GM notes, chaos or settlement.",
-      "notification:created": "Only the recipient's own connections, joined automatically.",
+      "notification:created": "Only the recipient’s connections for the matching company. Set auth.taBranchId to the company ID. Omit for HQ, null to opt out.",
       "table:message": "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Direct bot messages and private replies go only to their recipient. Public texts, public system messages and table rolls: the whole channel, or, for one said in a scene or to a faction (scene or faction not null), those who may read the table's secrets and the players with a visible token in that scene or with characters in that faction; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
       "tables:changed": "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
       "table:rulebooks": "Table channel (table:join) of a table with rulebooks enabled, the whole channel: a rulebook was added, changed or removed; fetch GET /tables/{id}/rulebooks again and download only the rulebooks whose sha256 you do not hold. Carries no content. Requires capability tables.rulebooks-v1.",
@@ -68720,10 +68813,10 @@
       },
       "checks": "Each socket is checked against an event's audience by its access when the event is sent, not when it joined. A socket whose account is no longer at the table (left, or no longer hosts it) is dropped from the channel. Events of one table are delivered in the order they were sent."
     },
-    "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
+    "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.28.0",
+    "contractVersion": "1.29.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

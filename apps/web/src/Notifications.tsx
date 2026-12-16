@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
 import { Mail, Megaphone, X } from "lucide-react";
 import { api, getToken, post } from "./api";
-import { useAuth } from "./Auth";
+import type { Company } from "./Company";
 import "./notifications.css";
 
 export type AgencyNotification = {
@@ -51,8 +51,7 @@ const byTime = (a: AgencyNotification, b: AgencyNotification) =>
  * after every (re)connect the backlog from GET /notifications/pending is replayed oldest first.
  * A notification is reported as shown only when its toast actually appears on a visible page.
  */
-export function NotificationToasts() {
-  const { user } = useAuth();
+export function NotificationToasts({ company }: { company: Company }) {
   const navigate = useNavigate();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const queue = useRef<AgencyNotification[]>([]);
@@ -67,7 +66,7 @@ export function NotificationToasts() {
   const enqueueRef = useRef<(items: AgencyNotification[]) => void>(() => {});
   const arrivedAt = useRef(new Map<string, number>());
   const isPlayer = useRef(false);
-  isPlayer.current = user?.role === "player";
+  isPlayer.current = !company.manager;
 
   const dismiss = useCallback((id: string) => {
     const timer = lifetimes.current.get(id);
@@ -164,7 +163,7 @@ export function NotificationToasts() {
   useEffect(() => {
     const token = getToken();
     if (!token) return;
-    const socket = io({ auth: { token } });
+    const socket = io({ auth: { token, taBranchId: company.id } });
     socket.on("connect", () => void fetchPending());
     socket.on("notification:created", (n: AgencyNotification) => enqueueRef.current([n]));
     socket.on("connect_error", (error) => {
@@ -180,7 +179,7 @@ export function NotificationToasts() {
       if (pumpTimer.current !== undefined) window.clearTimeout(pumpTimer.current);
       pumpTimer.current = undefined;
     };
-  }, [fetchPending, pump]);
+  }, [company.id, fetchPending, pump]);
 
   useEffect(
     () => () => {
@@ -195,7 +194,7 @@ export function NotificationToasts() {
 
   function open(n: Toast) {
     dismiss(n.id);
-    const base = user?.role === "gm" ? "/gm" : "/app";
+    const base = company.manager ? "/gm" : "/app";
     navigate(
       n.kind === "mail"
         ? `${base}/mail?mail=${encodeURIComponent(n.sourceId)}`

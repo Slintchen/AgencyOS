@@ -2,7 +2,7 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.28.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.29.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
 
 ## Discovery and the authoritative contract
 
@@ -30,7 +30,7 @@ Ordinary successes are `{data: ...}`. Errors are `{error:{code,message,details?:
 
 409 means re-read and reconcile. Preserve the exact original request and operation UUID while its outcome is unknown. Only documented idempotent actions may be replayed automatically, with identical content. Public chat/dice do not universally accept operation IDs: blindly retrying them can duplicate messages or reroll dice. Do not implement a generic POST retry policy. 429 requires backoff; 413 requires a smaller file.
 
-TA uses Socket.IO v4 clients (Socket.IO protocol 5, Engine.IO 4), namespace `/`, path `/socket.io`, `auth:{token}`. A bare WebSocket is not compatible. `room:join({roomId}, ack)` returns `{ok,error?}`; `room:leave({roomId})` has no application acknowledgement. Events are `message:created`, `message:updated`, room-only `mission:updated`, and `notification:created`, which goes only to the recipient's own connections (capability `notifications.feed-v1`). Message IDs may be non-UUID system IDs: treat IDs as opaque strings. Do not parse a TA pagination cursor; pass it back unchanged.
+TA uses Socket.IO v4 clients (Socket.IO protocol 5, Engine.IO 4), namespace `/`, path `/socket.io`, `auth:{token}`. A bare WebSocket is not compatible. `room:join({roomId}, ack)` returns `{ok,error?}`; `room:leave({roomId})` has no application acknowledgement. Events are `message:created`, `message:updated`, room-only `mission:updated`, and `notification:created`, which goes only to the recipient's connections for that company (capability `notifications.feed-v1`). Message IDs may be non-UUID system IDs: treat IDs as opaque strings. Do not parse a TA pagination cursor; pass it back unchanged.
 
 A successful send or publication confirms that the mail or announcement was saved. The server delivers recipient notifications separately. A delivery retry may delay their appearance in `GET /notifications/pending` and over Socket.IO.
 

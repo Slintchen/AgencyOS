@@ -195,19 +195,17 @@ export async function registerBranches(
     if (req.method === "OPTIONS" || !req.user) return;
     reply.header("Cache-Control", "private, no-store");
     if (req.routeOptions.url?.startsWith(base)) return;
-    const header = req.headers["x-ta-branch"];
-    if (header === undefined || header === HQ) {
-      if (!(await hqMember(req.user))) throw denied();
-      return;
-    }
-    if (typeof header !== "string" || !z.uuid().safeParse(header).success) throw denied();
-    const b = await branches.findOne(await member(header, req.user), {
-      projection: { managerId: 1 },
-    });
-    if (!b) throw denied();
+    const scope = await resolve(req.user, req.headers["x-ta-branch"]);
     req.user = { ...req.user };
-    scopes.set(req.user, { id: b._id, manager: manager(b, req.user) });
+    scopes.set(req.user, scope);
   });
+  async function resolve(user: AuthUser, header: unknown) {
+    const id = header === undefined ? HQ : header;
+    if (typeof id !== "string" || (id !== HQ && !z.uuid().safeParse(id).success)) throw denied();
+    const b = await branches.findOne(await member(id, user), { projection: { managerId: 1 } });
+    if (!b) throw denied();
+    return { id: b._id, manager: manager(b, user) };
+  }
   app.get(base, async (req) => ({
     data: (
       await branches
@@ -270,6 +268,17 @@ export async function registerBranches(
   });
   return {
     hqMember,
+    resolve,
+    async roster(id: string) {
+      if (id === HQ)
+        return {
+          ids: openHQ ? null : await cards.distinct("ownerId", { branchId: HQ }),
+          managerId: null,
+        };
+      const b = await branches.findOne({ _id: id }, { projection: { managerId: 1, memberIds: 1 } });
+      if (!b) throw denied();
+      return { ids: b.memberIds, managerId: b.managerId };
+    },
     async employeeCount(user: AuthUser) {
       if (branchOf(user) === HQ)
         return cards.countDocuments({ branchId: HQ, ownerId: { $ne: user.id } });

@@ -92,7 +92,13 @@ import {
   type SheetRouter,
 } from "./platform/sheets.js";
 import { legacyCollections, moduleStorage } from "./platform/storage.js";
-import { bundledModules } from "./modules.js";
+import {
+  communicationsPath,
+  companyCommunications,
+  companyRoom,
+  prepareCommunications,
+} from "./company-communications.js";
+import { bundledModules, companyDirectory } from "./modules.js";
 import { contractFor } from "./contract.js";
 import {
   createModuleRegistry,
@@ -664,10 +670,23 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       }
     },
   );
+  const communications = companyCommunications(db, () => companyDirectory(registry, started));
+  await prepareCommunications(db);
+  app.addHook("preHandler", async (req, reply) => {
+    const path = req.routeOptions.url;
+    if (
+      req.method === "OPTIONS" ||
+      !path?.startsWith("/api/v1/") ||
+      !communicationsPath(path.slice(7))
+    )
+      return;
+    req.office = await communications.resolve(req.user, req.headers["x-ta-branch"]);
+    reply.header("Cache-Control", "private, no-store");
+  });
   const notificationOutbox = createNotificationOutbox(app);
   const notify = await registerNotifications(app, db, io, notificationOutbox);
-  await registerMail(app, db, notificationOutbox, notify);
-  await registerAnnouncements(app, db, notificationOutbox, notify);
+  await registerMail(app, db, notificationOutbox, notify, communications);
+  await registerAnnouncements(app, db, notificationOutbox, notify, communications);
   // The table chat and the sheets, made below once the services they read exist; no roll is
   // recorded and nobody joins a table before.
   const late: {
@@ -1273,6 +1292,12 @@ async function assembleApp(options: AppOptions, opened: Opened) {
         typeof socket.handshake.auth.token === "string" ? socket.handshake.auth.token : undefined;
       const auth = await authenticate(token);
       socket.data.user = auth.user;
+      // Connections for other modules remain usable when the user has no TA membership.
+      const requested = socket.handshake.auth.taBranchId;
+      if (requested !== null) {
+        const office = await communications.resolve(auth.user, requested).catch(() => null);
+        if (office) socket.data.companyRoom = companyRoom(office.id, auth.user.id);
+      }
       socket.data.sessionId = auth.session._id;
       socket.data.passwordRevision = auth.session.passwordRevision;
       const timeout = setTimeout(
@@ -1303,6 +1328,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   }
   io.on("connection", (socket) => {
     void socket.join(userRoom(socket.data.user.id));
+    if (socket.data.companyRoom) void socket.join(socket.data.companyRoom);
     socket.on("room:join", async (payload: unknown, ack?: unknown) => {
       const respond = typeof ack === "function" ? ack : () => {};
       try {

@@ -14,7 +14,7 @@ declare module "../sdk/index.js" {
   }
 }
 
-type Triangle = Awaited<ReturnType<typeof registerTriangle>>;
+export type Triangle = Awaited<ReturnType<typeof registerTriangle>>;
 
 export const triangleModule = defineModule<Triangle>({
   id: "ta",
@@ -25,7 +25,13 @@ export const triangleModule = defineModule<Triangle>({
   routePrefixes: ["/ta"],
   readyHeader: "X-Agency-TA-Ready",
   // `ta.prefixed-routes`: every route below is served under /api/v1/ta (contract 1.8.0).
-  capabilities: ["triangle-agency", "triangle.socketio-v4", "ta.prefixed-routes", "ta.branches-v1"],
+  capabilities: [
+    "triangle-agency",
+    "triangle.socketio-v4",
+    "ta.prefixed-routes",
+    "ta.branches-v1",
+    "ta.company-comms-v1",
+  ],
   // By default only GMs and grant holders start missions. A per-module override takes precedence.
   tables: {
     openHosting: false,

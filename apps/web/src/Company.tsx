@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
+import { NotificationToasts } from "./Notifications";
 import { useAuth } from "./Auth";
 import { selectedCompany } from "./api";
 import { useResource } from "./useResource";
@@ -26,6 +27,7 @@ export function useEmployee() {
   return { ...auth, user: { ...u, role, grants: [], canLaunch: c.manager ? ["ta"] : [] } };
 }
 export function CompanyGate({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const { data, error } = useResource<Company[]>("/ta/branches");
   const selected = selectedCompany();
@@ -41,5 +43,10 @@ export function CompanyGate({ children }: { children: ReactNode }) {
   if (!company) return <Navigate to="/ta/branches" replace />;
   if (!pathname.startsWith("/field/") && company.manager !== pathname.startsWith("/gm"))
     return <Navigate replace to={company.manager ? "/gm" : "/app"} />;
-  return <CompanyContext.Provider value={company}>{children}</CompanyContext.Provider>;
+  return (
+    <CompanyContext.Provider value={company}>
+      <NotificationToasts key={`${user?.id}:${company.id}`} company={company} />
+      {children}
+    </CompanyContext.Provider>
+  );
 }

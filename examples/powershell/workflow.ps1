@@ -110,6 +110,17 @@ try{
     Assert-Agency ($company.manager -and !$staff.manager -and !$staff.invite) 'Branch roles did not remain local'
     $player.Http.DefaultRequestHeaders.Add('X-TA-Branch',$company.id)
     try{
+      if($protocol.capabilities -contains 'ta.company-comms-v1'){
+        $gm.Http.DefaultRequestHeaders.Add('X-TA-Branch',$company.id)
+        try{
+          $notice=Invoke-AgencyRequest $player POST '/announcements' @{operationId=[Guid]::NewGuid().ToString();level='important';title='第一天';content='欢迎归岗'}
+          $note=Invoke-AgencyRequest $player POST '/mail' @{operationId=[Guid]::NewGuid().ToString();audience='all';subject='入职信';body='欢迎'}
+          $summary=Invoke-AgencyRequest $gm GET '/ta/dashboard'
+          Assert-Agency ($summary.mail.items[0].id -eq $note.id -and $summary.announcements.items[0].id -eq $notice.id) 'Company dashboard mismatch'
+          $null=Invoke-AgencyRequest $gm POST "/announcements/$($notice.id)/acknowledge" @{}
+          $checks.Add('TA company communications: local manager publishes and sends, employee acknowledges')
+        }finally{$null=$gm.Http.DefaultRequestHeaders.Remove('X-TA-Branch')}
+      }
       $local=Invoke-AgencyRequest $player GET '/ta/gm/characters'
       Assert-Agency ($local.Count -eq 1 -and $local[0].ownerId -eq $gmId) 'Branch employee book mismatch'
     }finally{$null=$player.Http.DefaultRequestHeaders.Remove('X-TA-Branch')}

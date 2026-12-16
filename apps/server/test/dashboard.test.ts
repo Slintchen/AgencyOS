@@ -145,6 +145,7 @@ test("工作台：身份隔离、精确计数、有限预览与报告状态更�
     for (let i = 0; i < 7; i++)
       await db.collection("internalMail").insertOne({
         _id: randomUUID(),
+        branchId: "hq",
         operationId: randomUUID(),
         sender: { id: b.user.id, displayName: "员工 B", role: "player" },
         recipientIds: [a.user.id],
@@ -156,6 +157,7 @@ test("工作台：身份隔离、精确计数、有限预览与报告状态更�
     await db.collection("internalMail").insertMany([
       {
         _id: randomUUID(),
+        branchId: "hq",
         operationId: randomUUID(),
         sender: { id: a.user.id, displayName: "员工 A", role: "player" },
         recipientIds: [b.user.id],
@@ -166,6 +168,7 @@ test("工作台：身份隔离、精确计数、有限预览与报告状态更�
       },
       {
         _id: randomUUID(),
+        branchId: "hq",
         operationId: randomUUID(),
         sender: { id: a.user.id, displayName: "员工 A", role: "player" },
         recipientIds: [gmId],
@@ -177,6 +180,7 @@ test("工作台：身份隔离、精确计数、有限预览与报告状态更�
     ]);
     const notices = Array.from({ length: 8 }, (_, i) => ({
       _id: randomUUID(),
+      branchId: "hq",
       operationId: randomUUID(),
       title: `NOTICE_${i}`,
       content: "PRIVATE_PREVIEW_BODY",

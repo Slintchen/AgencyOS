@@ -45,8 +45,8 @@ export function WorkspaceShell() {
             icon: <AgencyIcon name="dossier" />,
           },
         ]),
-    { path: "/mail", label: "平台邮件", icon: <Mail size={22} /> },
-    { path: "/announcements", label: "平台公告", icon: <AgencyIcon name="agent-alert" /> },
+    { path: "/mail", label: "内部邮件", icon: <Mail size={22} /> },
+    { path: "/announcements", label: "内部公告", icon: <AgencyIcon name="agent-alert" /> },
     {
       path: "/archives",
       label: gm || hasTaGrant ? "档案室（含 GM）" : "公开档案",

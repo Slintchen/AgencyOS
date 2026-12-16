@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Mail, Send, RefreshCw, ArrowLeft, ArrowRight, PenLine, Reply } from "lucide-react";
 import { api, post, patch, dateTime } from "./api";
-import { useAuth } from "./Auth";
+import { useEmployee } from "./Company";
 import { Empty } from "./agency/Empty";
 import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Modal, Notice } from "./ui";
@@ -22,7 +22,7 @@ type Letter = {
 };
 type Mailbox = { items: Letter[]; total: number; unreadCount: number };
 export function InternalMail() {
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const [searchParams] = useSearchParams();
   const requestedMail = searchParams.get("mail") ?? "";
   const [box, setBox] = useState<"inbox" | "sent">("inbox");
@@ -311,7 +311,7 @@ function ComposeMail({
   onClose: () => void;
   onSent: (all: boolean) => void;
 }) {
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const gm = user?.role === "gm";
   const scope = useDraftScope(name);
   const [recipient, setRecipient] = useDraftState(scope, "recipient", to);
@@ -358,16 +358,18 @@ function ComposeMail({
           {gm && (
             <label className="mail-check">
               <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-              发送给全体员工
+              发送给本公司全体员工
             </label>
           )}
           {all ? (
-            <Notice kind="info">将投递给发送时已入职的全部玩家，不包含其他 GM。</Notice>
+            <Notice kind="info">
+              仅投递给发送时已入职的本公司员工。后来加入的人不会收到这封邮件。
+            </Notice>
           ) : (
             <label>
               收件人
               <select required value={recipient} onChange={(e) => setRecipient(e.target.value)}>
-                <option value="">选择机构同事</option>
+                <option value="">选择本公司同事</option>
                 {contacts.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.displayName}

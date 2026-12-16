@@ -2,7 +2,7 @@ import "../taStyles";
 import { CompanyGate } from "../Company";
 import { About } from "../About";
 import { Announcements } from "../Announcements";
-import { AuthPage } from "../AuthPage";
+
 import { Bookshelf, CharacterEditor } from "../Character";
 import { Dashboard } from "../Dashboard";
 import { Landing } from "../Landing";
@@ -36,7 +36,6 @@ export function TaFieldRoom() {
 export {
   About,
   Announcements,
-  AuthPage,
   Bookshelf,
   CharacterEditor,
   Dashboard,

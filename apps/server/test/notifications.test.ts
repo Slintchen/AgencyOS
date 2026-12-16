@@ -26,6 +26,7 @@ test(
       mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
       dbName,
       logger: false,
+      taOpenHeadquarters: true,
     });
     const sockets: Socket[] = [];
     try {
@@ -248,7 +249,7 @@ test(
     const dbName = `triangle_notification_retry_${randomUUID().replaceAll("-", "")}`;
     const client = new MongoClient(mongoUri, { serverSelectionTimeoutMS: 5000 });
     const db = client.db(dbName);
-    const options = { mongoUri, dbName, logger: false };
+    const options = { mongoUri, dbName, logger: false, taOpenHeadquarters: true };
     let context: Awaited<ReturnType<typeof buildApp>> | undefined;
     t.after(async () => {
       try {

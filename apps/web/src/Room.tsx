@@ -148,7 +148,7 @@ export function FieldRoom() {
     setCursor(null);
     historyStarted.current = false;
     void history();
-    const socket = io({ auth: { token: getToken() } });
+    const socket = io({ auth: { token: getToken(), taBranchId: null } });
     socket.on("connect", () => {
       socket.emit("room:join", { roomId: id }, (result: any) => {
         setConnected(result.ok);

@@ -1,3 +1,4 @@
+import { communicationsPath } from "./company-communications.js";
 import { branchRoutes } from "./ta/branches.js";
 import { bridgeContract } from "./platform/dice-bridge.js";
 import { adminRoutes } from "./platform/admin-contract.js";
@@ -672,7 +673,7 @@ const entries: RouteContract[] = [
   {
     path: "/announcements",
     method: "post",
-    summary: "GM 发布一般或重要公告，operationId 支持幂等重试",
+    summary: "本公司总经理发布一般或重要公告，operationId 支持幂等重试",
     schema: announcementSchema,
     response: ref("Announcement"),
     status: ["201", "200"],
@@ -784,7 +785,7 @@ const entries: RouteContract[] = [
   {
     path: "/mail/contacts",
     method: "get",
-    summary: "内部通讯录：仅账号 ID、显示名与身份，不公开登录邮箱",
+    summary: "本公司内部通讯录：仅账号 ID、显示名与身份，不公开登录邮箱",
     response: arr(ref("Contact")),
   },
   {
@@ -801,7 +802,8 @@ const entries: RouteContract[] = [
   {
     path: "/mail",
     method: "post",
-    summary: "发送内部邮件；全体员工群发仅限 GM，operationId 防止重试重复发送",
+    summary:
+      "发送内部邮件；群发仅限本公司总经理，收件人仅限本公司员工，operationId 防止重试重复发送",
     schema: sendMailSchema,
     response: ref("Mail"),
     status: ["201", "200"],
@@ -1522,7 +1524,10 @@ for (const route of entries) {
 }
 const routes = new Map<string, RouteContract>();
 for (const route of [...entries, ...successors]) {
-  if (route.path.startsWith("/ta/") && !route.path.startsWith("/ta/branches"))
+  if (
+    communicationsPath(route.path) ||
+    (route.path.startsWith("/ta/") && !route.path.startsWith("/ta/branches"))
+  )
     route.parameters = [
       ...(route.parameters ?? []),
       {

@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { useLocation } from "react-router-dom";
 import { Megaphone, Pin, Plus, RefreshCw, ArrowLeft, ArrowRight } from "lucide-react";
 import { api, dateTime, post } from "./api";
-import { useAuth } from "./Auth";
+import { useEmployee } from "./Company";
 import { Empty } from "./agency/Empty";
 import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Modal, Notice } from "./ui";
@@ -21,7 +21,7 @@ type Page = { items: Announcement[]; total: number };
 export function Announcements() {
   const location = useLocation();
   const scrolled = useRef("");
-  const { user } = useAuth();
+  const { user } = useEmployee();
   const [page, setPage] = useState<Page | null>(null);
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -57,7 +57,7 @@ export function Announcements() {
         <div>
           <span className="eyebrow">机构通知</span>
           <h1>机构公告</h1>
-          <p className="muted">每一项通知，都与更稳定的明天有关。</p>
+          <p className="muted">本公司发布的公告会保存在这里，新入职的员工也可以查阅。</p>
         </div>
         {user?.role === "gm" && (
           <button className="button primary" onClick={() => setCompose(true)}>

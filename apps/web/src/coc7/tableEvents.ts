@@ -67,7 +67,7 @@ function ensureSocket() {
   joined.clear();
   socketToken = token;
   if (!token || (!watchers.size && !listWatchers.size)) return liveChanged();
-  const next = io({ auth: { token } });
+  const next = io({ auth: { token, taBranchId: null } });
   next.on("connect", () => {
     askServer();
     for (const tableId of watchers.keys()) join(tableId);

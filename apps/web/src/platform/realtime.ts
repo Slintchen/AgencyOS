@@ -108,7 +108,7 @@ function ensureSocket() {
     notifyLive();
     return;
   }
-  const next = io({ auth: { token } });
+  const next = io({ auth: { token, taBranchId: null } });
   next.on("connect", () => {
     checkCapabilities();
     for (const tableId of new Set([...tableListeners.keys(), ...noticeListeners.keys()]))

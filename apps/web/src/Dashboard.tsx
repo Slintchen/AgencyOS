@@ -682,7 +682,7 @@ export function Dashboard() {
           </Panel>
           <Panel
             icon="agent-alert"
-            title="机构公告"
+            title="内部公告"
             link={{ to: `${base}/announcements`, label: "全部" }}
           >
             {!gm && data.announcements.pendingCount > 0 && (
@@ -707,7 +707,7 @@ export function Dashboard() {
                 ))}
               </div>
             ) : (
-              <Quiet>暂无机构公告。</Quiet>
+              <Quiet>暂无内部公告。</Quiet>
             )}
           </Panel>
           <div className="desk-shortcuts">
@@ -717,14 +717,14 @@ export function Dashboard() {
                   { to: "/gm/missions?create=1", label: "发布外勤任务", icon: "briefcase" },
                   { to: "/gm/characters", label: "特工档案室", icon: "dossier" },
                   { to: "/gm/mail", label: "内部邮件", icon: "mail" },
-                  { to: "/gm/announcements", label: "平台公告", icon: "agent-alert" },
+                  { to: "/gm/announcements", label: "内部公告", icon: "agent-alert" },
                   { to: "/gm/archives", label: "全部档案", icon: "manual" },
                 ] as const)
               : ([
                   { to: "/app/missions", label: "领取外勤任务", icon: "briefcase" },
                   { to: "/app/character", label: "角色卡与成长", icon: "dossier" },
                   { to: "/app/mail", label: "内部邮件", icon: "mail" },
-                  { to: "/app/announcements", label: "机构公告", icon: "agent-alert" },
+                  { to: "/app/announcements", label: "内部公告", icon: "agent-alert" },
                   { to: "/app/archives", label: "公开档案", icon: "manual" },
                 ] as const)
             ).map(({ to, label, icon }) => (

@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "./platform/errors.js";
+import type { Communications } from "./company-communications.js";
 import { isPlatformGm, type AuthUser, type UserDoc } from "./platform/accounts.js";
 import type { NotificationOutbox, NotificationOutboxRecord } from "./notification-outbox.js";
 import type { Notify } from "./notifications.js";
@@ -16,6 +17,8 @@ export const announcementSchema = z
   })
   .strict();
 type Announcement = NotificationOutboxRecord & {
+  branchId: string;
+  recipientIds?: string[];
   title: string;
   content: string;
   level: "important" | "normal";
@@ -25,7 +28,13 @@ type Announcement = NotificationOutboxRecord & {
   operationId: string;
   requestHash: string;
 };
-type Receipt = { _id: string; announcementId: string; userId: string; acknowledgedAt: Date };
+type Receipt = {
+  branchId: string;
+  _id: string;
+  announcementId: string;
+  userId: string;
+  acknowledgedAt: Date;
+};
 
 function ownReceiptLookup(userId: string) {
   return {
@@ -50,8 +59,7 @@ function ownReceiptLookup(userId: string) {
 export function createAnnouncementQueries(db: Db) {
   const notices = db.collection<Announcement>("announcements");
   return {
-    async forDashboard(user: AuthUser, limit: number) {
-      const gm = isPlatformGm(user);
+    async forDashboard(user: AuthUser, limit: number, branchId = "hq", gm = isPlatformGm(user)) {
       const row = await notices
         .aggregate<{
           count: { value: number }[];
@@ -60,6 +68,7 @@ export function createAnnouncementQueries(db: Db) {
             acknowledged: boolean;
           })[];
         }>([
+          { $match: { branchId } },
           ...(gm ? [] : [ownReceiptLookup(user.id)]),
           { $set: { acknowledged: gm ? true : { $gt: [{ $size: "$receipts" }, 0] } } },
           {
@@ -93,6 +102,7 @@ export async function registerAnnouncements(
   db: Db,
   outbox: NotificationOutbox,
   notify: Notify,
+  communications: Communications,
 ) {
   const notices = db.collection<Announcement>("announcements");
   const receipts = db.collection<Receipt>("announcementReceipts");
@@ -102,20 +112,24 @@ export async function registerAnnouncements(
     notify(
       {
         kind: "announcement",
+        branchId: n.branchId,
         sourceId: n._id,
         title: n.title,
         actor: n.author,
         level: n.level,
         createdAt: n.createdAt,
       },
-      (
-        await users.find({ createdAt: { $lte: n.createdAt } }, { projection: { _id: 1 } }).toArray()
-      ).map((u) => u._id),
+      n.recipientIds ??
+        (
+          await users
+            .find({ createdAt: { $lte: n.createdAt } }, { projection: { _id: 1 } })
+            .toArray()
+        ).map((u) => u._id),
     ),
   );
   await Promise.all([
-    notices.createIndex({ priority: -1, createdAt: -1, _id: -1 }),
-    notices.createIndex({ "author.id": 1, operationId: 1 }, { unique: true }),
+    notices.createIndex({ branchId: 1, priority: -1, createdAt: -1, _id: -1 }),
+
     receipts.createIndex({ userId: 1, announcementId: 1 }, { unique: true }),
   ]);
   const view = (n: Announcement) => ({
@@ -136,21 +150,20 @@ export async function registerAnnouncements(
       .parse(req.query);
     const [docs, total] = await Promise.all([
       notices
-        .find()
+        .find({ branchId: req.office.id })
         .sort({ priority: -1, createdAt: -1, _id: -1 })
         .skip(q.offset)
         .limit(q.limit)
         .toArray(),
-      notices.countDocuments(),
+      notices.countDocuments({ branchId: req.office.id }),
     ]);
     return { data: { items: docs.map(view), total, offset: q.offset, limit: q.limit } };
   });
   app.get("/api/v1/announcements/pending", async (req) => {
-    if (req.user.role !== "player")
-      throw new ApiError(403, "PLAYER_REQUIRED", "仅员工需要确认重要公告。");
+    if (req.office.manager) throw new ApiError(403, "PLAYER_REQUIRED", "仅员工需要确认重要公告。");
     const docs = await notices
       .aggregate<Announcement>([
-        { $match: { level: "important" } },
+        { $match: { branchId: req.office.id, level: "important" } },
         { $sort: { createdAt: -1, _id: -1 } },
         ownReceiptLookup(req.user.id),
         { $match: { "receipts.0": { $exists: false } } },
@@ -161,10 +174,11 @@ export async function registerAnnouncements(
     return { data: { items: docs.map(view) } };
   });
   app.post("/api/v1/announcements", async (req, reply) => {
-    if (!isPlatformGm(req.user)) throw new ApiError(403, "GM_REQUIRED", "只有总经理可以发布公告。");
+    if (!req.office.manager) throw new ApiError(403, "GM_REQUIRED", "只有总经理可以发布公告。");
     const { operationId, ...body } = announcementSchema.parse(req.body);
     const requestHash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
-    const prior = () => notices.findOne({ "author.id": req.user.id, operationId });
+    const prior = () =>
+      notices.findOne({ branchId: req.office.id, "author.id": req.user.id, operationId });
     const retry = async (n: Announcement) => {
       if (n.requestHash !== requestHash)
         throw new ApiError(409, "ANNOUNCEMENT_CONFLICT", "该发布请求已用于其他公告。");
@@ -176,6 +190,8 @@ export async function registerAnnouncements(
     const notice: Announcement = {
       _id: randomUUID(),
       ...body,
+      branchId: req.office.id,
+      recipientIds: (await communications.contacts(req.office.id)).map((c) => c.id),
       operationId,
       requestHash,
       priority: body.level === "important" ? 1 : 0,
@@ -194,13 +210,13 @@ export async function registerAnnouncements(
     return reply.code(201).send({ data: view(notice) });
   });
   app.post("/api/v1/announcements/:id/acknowledge", async (req) => {
-    if (req.user.role !== "player")
-      throw new ApiError(403, "PLAYER_REQUIRED", "仅员工需要确认重要公告。");
+    if (req.office.manager) throw new ApiError(403, "PLAYER_REQUIRED", "仅员工需要确认重要公告。");
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const notice = await notices.findOne({ _id: id, level: "important" });
+    const notice = await notices.findOne({ branchId: req.office.id, _id: id, level: "important" });
     if (!notice) throw new ApiError(404, "ANNOUNCEMENT_NOT_FOUND", "未找到需要确认的重要公告。");
     const receipt: Receipt = {
       _id: randomUUID(),
+      branchId: req.office.id,
       announcementId: id,
       userId: req.user.id,
       acknowledgedAt: new Date(),

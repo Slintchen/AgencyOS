@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform package** `v1.0.1-rc.2` · **Public API contract** `1.28.0` · **Rules module SDK** `0.3.4` · **Theme manifest format** `1`
+**Platform package** `v1.0.1-rc.2` · **Public API contract** `1.29.0` · **Rules module SDK** `0.3.4` · **Theme manifest format** `1`
 
 AgencyOS is an independent tabletop role-playing platform with a Web app and a standalone API. It ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and can load third-party rules modules. Official and independent clients use the same public `/api/v1` and event protocol.
 
@@ -16,8 +16,8 @@ The official Windows client is maintained in **[triangle-agency-client-flutter](
 
 | Area | Highlights |
 | --- | --- |
-| Platform | Module lobby, themes, profiles, mail and announcements, and a shortcut to the most recently visited table if it is still accessible. |
-| Triangle Agency · built in | [Private branches and company sites](docs/ta-branches.md), one agent per player per company, mission recruitment, room chat, server dice and QA, individual reports and GM settlement. |
+| Platform | Module lobby, themes, profiles, and a shortcut to the most recently visited table if it is still accessible. |
+| Triangle Agency · built in | [Private branches and company sites](docs/ta-branches.md), one agent per player per company, company mail and announcements, mission recruitment, room chat, server dice and QA, individual reports and GM settlement. |
 | Face the Abyss · built in | Multiple investigators, [Excel import](docs/coc7-xlsx-support.md), Keeper review, private chat and rolls, NPCs, [combat](docs/coc7-play.md) and optional BGM. |
 | Generic tables · optional | Platform-managed hosting, seats, start and end, with optional declarative sheets. |
 | Shared table components | Generic and module-managed tables can opt into chat and roll history, PDF / Markdown rulebooks, a shared clue board, [tactical maps](docs/tactical-map.md) and NPC automation independently. |
