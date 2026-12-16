@@ -1,65 +1,150 @@
+import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, BookOpen, Dices, Map, Users } from "lucide-react";
+import { ArrowUpRight, Layers } from "lucide-react";
 import { useAuth } from "../../Auth";
-import { PlatformFrame, TabletopIllustration, repo } from "./PlatformFrame";
+import { PlatformFrame, repo } from "./PlatformFrame";
+import ground from "../../assets/run/ground.webp";
+import rugs from "../../assets/run/rugs.webp";
+import objects from "../../assets/run/objects.webp";
+import props from "../../assets/run/props.webp";
+import blocked from "../../assets/run/blocked.webp";
+import lights from "../../assets/run/lights.webp";
+import pawns from "../../assets/run/pawns.webp";
+import fog from "../../assets/run/fog.webp";
+
+const layers = [
+  [ground, "地面"],
+  [rugs, "铺饰"],
+  [objects, "物件"],
+  [props, "摆件"],
+  [blocked, "阻挡"],
+  [lights, "光源"],
+  [pawns, "棋子"],
+  [fog, "迷雾"],
+] as const;
+// Coordinates and spacing are in the film's projected canvas units. The WebPs only
+// contain the artwork. SVG keeps the construction lines crisp at any viewport size.
+const corners = [
+  [330, 51],
+  [1155, 295],
+  [830, 489],
+  [5, 245],
+];
+const gap = 74;
+function LayerStack() {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <button
+      type="button"
+      className="os-stack"
+      aria-expanded={expanded}
+      aria-label={expanded ? "合拢旧旅馆地图图层" : "拆开旧旅馆地图图层"}
+      onClick={() => setExpanded(!expanded)}
+    >
+      <svg viewBox="-207 0 1574 1058" aria-hidden="true" fill="none">
+        <g className="os-posts" stroke="currentColor" strokeWidth={2} opacity=".4">
+          {corners.map(([x, y]) => (
+            <path key={x} d={`M${x} ${y}v${gap * 7}`} />
+          ))}
+        </g>
+        {layers.map(([src, label], i) => {
+          const left = i % 2 === 1;
+          const [x, y] = corners[left ? 3 : 1];
+          const offset = (7 - i) * gap;
+          return (
+            <g
+              key={label}
+              className="os-layer"
+              style={{ "--lift": `${offset}px`, "--beat": `${i * 65}ms` } as CSSProperties}
+            >
+              <image
+                href={src}
+                width={1160}
+                height={540}
+                className={i === 4 || i === 7 ? "os-overlay" : undefined}
+              />
+              <path
+                className={i === 0 ? "os-ground-plane" : "os-plane"}
+                d="M330 51 1155 295 830 489 5 245Z"
+                stroke="currentColor"
+                strokeWidth={i ? 2 : 3}
+                opacity={i ? 0.51 : 1}
+              />
+              <g className="os-leader" transform={`translate(${x} ${y})`}>
+                <path d={left ? "M0 0H-51" : "M0 0H51"} stroke="currentColor" strokeWidth={3} />
+                <text
+                  textAnchor={left ? "end" : "start"}
+                  x={left ? -64 : 64}
+                  y={22}
+                  fill="currentColor"
+                >
+                  {label}
+                </text>
+              </g>
+            </g>
+          );
+        })}
+      </svg>
+      <span>
+        <Layers size={17} />
+        {expanded ? "合拢图层" : "拆开图层"}
+      </span>
+    </button>
+  );
+}
 const tools = [
-  [
-    Users,
-    "按规则开团",
-    "选择三角机构、CoC7 或通用团。创建角色卡，邀请伙伴，按各自的规则推进故事。",
-  ],
-  [
-    Dices,
-    "在同一张桌上交流",
-    "公开掷骰、暗骰和场景频道各有自己的可见范围。通用团还可以接入外部骰娘。",
-  ],
-  [Map, "把场景铺上桌", "绘制多层地图，摆放棋子，按需开启视野与迷雾。用线索板串起人物和证据。"],
-  [
-    BookOpen,
-    "搭建自己的平台",
-    "自己部署服务，管理成员与模块。通过公开 API 和模块 SDK 接入新规则和客户端。",
-  ],
+  ["选择规则", "用三角机构、CoC7 或通用团开桌，邀请伙伴带着角色卡入座。"],
+  ["交流与掷骰", "队伍分开探索时，各自的场景有独立频道。通用团还可以接入外部骰娘。"],
+  ["绘制沙盘", "铺设地形，摆放棋子，让视野随移动展开。用线索板串起人物和证据。"],
+  ["扩展平台", "在自己的服务器上部署 AgencyOS，用模块 SDK 编写规则，用公开 API 接入客户端。"],
 ] as const;
 export default function PlatformHome() {
   const { user, loading } = useAuth();
   return (
     <PlatformFrame>
-      {" "}
       <main>
         <section className="os-hero">
-          <div>
-            <small>AGENCYOS / ONLINE TABLETOP</small>
+          <div className="os-copy">
             <h1>
-              围坐一桌，
-              <br />
-              一起写下故事。
+              <span>按下运行，</span>
+              <span>开始跑团。</span>
             </h1>
             <p>
-              开源、可自部署的线上跑团平台。用熟悉的规则开团，把角色、地图和每一次掷骰留在同一处。
+              和伙伴在浏览器里开团。
+              <br />
+              从创建角色到探索地图，一张桌就够了。
             </p>
             <div className="os-actions">
               {!loading && (
                 <>
                   <Link className="os-enter" to={user ? "/workspace" : "/login"}>
-                    {user ? "进入模块大厅" : "登录平台"} <ArrowUpRight size={18} />
+                    {user ? "进入模块大厅" : "登录平台"}
                   </Link>
-                  {!user && <Link to="/register">注册账号</Link>}
+                  {!user && (
+                    <Link to="/register">
+                      注册账号 <ArrowUpRight size={18} />
+                    </Link>
+                  )}
                 </>
               )}
-              <a target="_blank" rel="noreferrer" href={`${repo}/blob/main/README.zh-CN.md`}>
-                部署指南 ↗
-              </a>
             </div>
           </div>
-          <TabletopIllustration />{" "}
+          <LayerStack />
         </section>
-        <section id="tools">
-          <small>TABLE TOOLS / 平台功能</small>
+        <section id="tools" aria-labelledby="tools-title">
+          <div className="os-tools-head">
+            <h2 id="tools-title">平台功能</h2>
+            <a target="_blank" rel="noreferrer" href={`${repo}/blob/main/README.zh-CN.md`}>
+              自行部署 <ArrowUpRight size={17} />
+            </a>
+          </div>
           <div className="os-tools">
-            {tools.map(([Icon, title, body]) => (
+            {tools.map(([title, body], i) => (
               <article key={title}>
-                <Icon size={26} />
-                <h2>{title}</h2>
+                <h3>
+                  <span>0{i + 1}</span>
+                  {title}
+                </h3>
                 <p>{body}</p>
               </article>
             ))}

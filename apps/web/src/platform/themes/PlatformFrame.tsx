@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Dices, Github, Moon, Sun } from "lucide-react";
+import { ArrowUpRight, Moon, Sun } from "lucide-react";
 import { usePlatformTheme } from "../theme";
 import { ThemePicker } from "./ThemePicker";
-import mark from "../../assets/agency-os-mark.svg";
+import logo from "../../assets/run/logo.webp";
 import "./platform-home.css";
 export const repo = "https://github.com/Slintchen/AgencyOS";
 export function PlatformFrame({
@@ -17,14 +17,16 @@ export function PlatformFrame({
   return (
     <div className={"os-home" + (isDark ? " night" : "") + (account ? " os-account" : "")}>
       <header>
-        <Link to="/" className="os-brand">
-          <img src={mark} alt="" />
-          AgencyOS
+        <Link to="/" className="os-brand" aria-label="AgencyOS 首页">
+          <img src={logo} alt="" width="60" height="53" />
+          <span>
+            AgencyOS<small>开源跑团平台</small>
+          </span>
         </Link>
-        <nav>
+        <nav aria-label="平台导航">
           {account ? <Link to="/">返回首页</Link> : <a href="#tools">平台功能</a>}
           <a href={repo} target="_blank" rel="noreferrer">
-            <Github size={18} /> GitHub
+            GitHub <ArrowUpRight size={17} />
           </a>
           <ThemePicker />
           <button
@@ -33,7 +35,7 @@ export function PlatformFrame({
             onClick={toggleTheme}
             aria-label={isDark ? "切换日间模式" : "切换夜间模式"}
           >
-            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+            {isDark ? <Sun size={19} /> : <Moon size={19} />}
           </button>
         </nav>
       </header>
@@ -48,33 +50,19 @@ export function PlatformFrame({
     </div>
   );
 }
-export function TabletopIllustration() {
+
+// The opening shot of 按下运行: a twenty-sided die comes to rest on its bottom edge.
+export function RunDie() {
   return (
-    <div className="os-board" aria-hidden="true">
-      <div className="os-sheet">
-        <span>01 / INVESTIGATION</span>
-        <b>旧旅馆</b>
-        <i />
-        <i />
-        <i />
-      </div>
-      <div className="os-map">
-        <span>02 / MAP</span>
-        <svg viewBox="0 0 300 226" fill="none">
-          <path d="M18 30H277V200H177V121H120V200H18Z" stroke="currentColor" strokeWidth="8" />
-          <path
-            d="M121 28V75M176 28V75M18 121H67M234 121H277"
-            stroke="currentColor"
-            strokeWidth="8"
-          />
-          <path d="M72 170V95H220V62" stroke="#f58c42" strokeWidth="4" strokeDasharray="7 6" />
-          <circle cx="72" cy="170" r="13" fill="#f58c42" stroke="#fff" strokeWidth="4" />
-          <circle cx="220" cy="62" r="13" fill="#4878ee" stroke="#fff" strokeWidth="4" />
-        </svg>
-      </div>
-      <div className="os-die">
-        <Dices size={54} />
-      </div>
-    </div>
+    <svg className="os-die" viewBox="-104 -91 208 182" fill="none" aria-hidden="true">
+      <g stroke="currentColor" strokeLinejoin="round">
+        <path strokeWidth="4" d="M100 0 50 86.6H-50L-100 0 -50 -86.6H50Z" />
+        <path
+          strokeWidth="2"
+          d="M-100 0 -30.9 -53.52 -50 -86.6 M-30.9 -53.52 50 -86.6 61.8 0 100 0 M61.8 0 50 86.6 -30.9 53.52 -50 86.6 M-30.9 53.52 -100 0"
+        />
+        <path strokeWidth="2" fill="var(--os-red)" d="M-30.9 -53.52 61.8 0 -30.9 53.52Z" />
+      </g>
+    </svg>
   );
 }

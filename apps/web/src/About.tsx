@@ -80,9 +80,10 @@ export function About() {
             <Type size={28} strokeWidth={1.3} />
             <h2>让每一份档案，清晰可读。</h2>
             <p>
-              本站中文使用 <strong>HarmonyOS Sans SC</strong>，由华为提供；英文与数字标题使用{" "}
-              <strong>Poppins</strong>，采用 SIL Open Font License 1.1。CoC7 界面使用{" "}
-              <strong>Noto Serif SC</strong>、<strong>IM Fell English</strong>
+              平台首页与账号页的大标题使用 <strong>Noto Sans SC Black</strong>{" "}
+              的网页子集。中文正文使用 <strong>HarmonyOS Sans SC</strong>
+              ，由华为提供；英文与数字标题使用 <strong>Poppins</strong>，采用 SIL Open Font License
+              1.1。CoC7 界面使用 <strong>Noto Serif SC</strong>、<strong>IM Fell English</strong>
               （SIL Open Font License 1.1）和 <strong>Special Elite</strong>（Apache License
               2.0），已裁切字符并转换为网页格式。本平台随附字体文件与完整许可。
             </p>
@@ -97,6 +98,9 @@ export function About() {
               </a>
               <a href="/fonts/poppins/OFL.txt" target="_blank" rel="noreferrer">
                 Poppins 许可 <ArrowUpRight size={17} />
+              </a>
+              <a href="/fonts/run-sc/OFL.txt" target="_blank" rel="noreferrer">
+                Noto Sans SC 许可 <ArrowUpRight size={17} />
               </a>
               <a href="/fonts/noto-serif-sc/OFL.txt" target="_blank" rel="noreferrer">
                 Noto Serif SC 许可 <ArrowUpRight size={17} />

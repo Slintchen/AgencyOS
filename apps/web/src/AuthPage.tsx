@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { ApiError, post } from "./api";
 import type { User } from "./api";
 import { loginDestination, useAuth } from "./Auth";
-import { PlatformFrame, TabletopIllustration } from "./platform/themes/PlatformFrame";
+import { PlatformFrame, RunDie } from "./platform/themes/PlatformFrame";
 import "./platform/account.css";
 import {
   cookieChoice,
@@ -126,20 +126,21 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
   return (
     <PlatformFrame account>
       <main className="os-account-main">
-        <section className="os-welcome">
-          <small>AGENCYOS / ONLINE TABLETOP</small>
-          <h1>{register ? "故事从这里开始。" : gm ? "管理你的跑团平台。" : "欢迎回到桌边。"}</h1>
-          <TabletopIllustration />
-        </section>
+        <div className="os-welcome" aria-hidden="true">
+          <div className="os-die-line">
+            <RunDie />
+            <span>按下运行</span>
+          </div>
+          <div className="os-welcome-end">开始跑团。</div>
+        </div>
         <section className="os-form-panel">
           <Link className="os-back" to="/">
             <ArrowLeft size={15} /> 返回首页
           </Link>
           <div className="auth-form-wrap">
-            <small>{register ? "CREATE ACCOUNT" : gm ? "PLATFORM GM" : "SIGN IN"}</small>
-            <h2>
+            <h1>
               {temporary ? "设置新密码" : register ? "注册账号" : gm ? "平台 GM 登录" : "用户登录"}
-            </h2>
+            </h1>
             <p className="muted">
               {temporary
                 ? "首次使用临时密码登录，请设置一个新密码。"
@@ -276,7 +277,7 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
                   {error}
                 </p>
               )}
-              <button className="button primary full" disabled={busy || loading}>
+              <button className="button primary full os-enter" disabled={busy || loading}>
                 {busy
                   ? "正在验证…"
                   : temporary
@@ -286,7 +287,6 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
                       : gm
                         ? "进入管理系统"
                         : "登录平台"}
-                <ArrowUpRight size={18} />
               </button>
             </form>
             <div className="auth-switch">
