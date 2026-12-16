@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.26.0",
+  "contractVersion": "1.27.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1340,6 +1340,36 @@
       "code": "SMTP_UNCONFIGURED",
       "status": 409,
       "message": "请先保存发信邮箱。"
+    },
+    {
+      "code": "STUDIO_ACCESS",
+      "status": 403,
+      "message": "不能查看或修改该桌的剧本进度。"
+    },
+    {
+      "code": "STUDIO_CHAPTER",
+      "status": 409,
+      "message": "该发布版本不包含此章节。"
+    },
+    {
+      "code": "STUDIO_MODULE",
+      "status": 409,
+      "message": "该模块未启用剧本工作室。"
+    },
+    {
+      "code": "STUDIO_NOT_FOUND",
+      "status": 404,
+      "message": "找不到可用的剧本或发布版本。"
+    },
+    {
+      "code": "STUDIO_PROGRESS",
+      "status": 409,
+      "message": "桌内进度或主持状态已变化，请重新读取。"
+    },
+    {
+      "code": "STUDIO_REVISION",
+      "status": 409,
+      "message": "草稿已更新，请重新读取。"
     },
     {
       "code": "TABLE_BOARD_UNSUPPORTED",

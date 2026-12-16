@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.27.0 — 2026-12-16 — Scenario drafts, releases and per-table progress
+
+- Adds `tables.scenario-studio-v1` and reserves `/scenario-studio`. Generic table modules opt in with `<module-id>.scenario-studio-v1`.
+- `POST /tables` accepts an optional `scenarioReleaseId`. Hosts read the pinned release and change chapters via `/tables/{id}/scenario`. After play starts members see the current public chapter only. No changes to launch permissions, existing table views or stored tables. See [client integration](client-development.md#scenario-studio).
+
 ## 1.26.0 — 2026-12-16 — Map pawns in the built-in character art
 
 - Adds `tables.dice-bridge-channels-v1`: virtual groups for table, scene and faction, `botPrivate:true` for direct bot messages, and `builtin:true` for Generic Troupe rolls. Update the connector and native host together.

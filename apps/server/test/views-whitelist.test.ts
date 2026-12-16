@@ -118,6 +118,9 @@ const nested: Record<string, string[]> = {
   characterPacks: ["info"],
   diceBridgeJobs: ["message"],
   tableBoardObjects: ["data"],
+  scenarioDrafts: ["chapters.$[]"],
+  scenarioReleases: ["chapters.$[]"],
+  genericTables: ["scenario"],
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
 const exempt: Record<string, string> = {
@@ -500,10 +503,24 @@ test(
     data(await req("POST", "/grants", gm.token, { userId: b.user.id, module: "coc7" }), 201);
 
     // A generic table: a player, a message, a system message and rolls of each visibility.
+    const draft = data(
+      await req("POST", "/scenario-studio", gm.token, {
+        module: "dice-chat",
+        title: "白名单剧本",
+        chapters: [{ id: randomUUID(), title: "第一章", text: "开场", hostNotes: "秘密" }],
+      }),
+      201,
+    );
+    const release = data(
+      await req("POST", `/scenario-studio/${draft.id}/releases`, gm.token, {
+        revision: draft.revision,
+      }),
+    );
     const generic = data(
       await req("POST", "/tables", gm.token, {
         module: "dice-chat",
         title: "通用桌",
+        scenarioReleaseId: release.id,
         password: "pw-1234",
       }),
       201,
@@ -807,6 +824,9 @@ test(
       ["/tables", "/tables"],
       ["/tables?module=dice-chat&status=active", "/tables"],
       [gt, "/tables/{id}"],
+      ["/scenario-studio", "/scenario-studio"],
+      [`/scenario-studio/${draft.id}`, "/scenario-studio/{id}"],
+      [`${gt}/scenario`, "/tables/{id}/scenario"],
       [gt + "/messages", "/tables/{id}/messages"],
       [gt + "/rolls", "/tables/{id}/rolls"],
       [gt + "/sheets", "/tables/{id}/sheets"],

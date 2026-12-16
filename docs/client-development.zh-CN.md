@@ -80,6 +80,18 @@ const me = await client.request('/auth/me');
 - **线索板**（契约 1.18.0，能力 `tables.board-v1`），可选。`tables.board` 为 true 的模块的桌有一块共享白板。用 `GET /tables/{id}/board` 读取整块板并记下 `seq`；收到 `table:board` 时，`seq` 比你的大一就应用，更旧的忽略，跳号时读取 `GET /tables/{id}/board?since={seq}`（每次（重新）加入频道后也这样读）。`reset: true` 的变化替换整块板。视图打开时以 (0, 0) 为中心，对象保持在 -1000..1000 之内。`stroke` 的点（从 `x, y` 起的 `[dx, dy, 压力]`）在 `pressure` 为 true 时按压力画，否则模拟压力；不认识的种类不画，`link` 只在两张卡都在时画。对象的 `erase` 路径经过的地方要遮住（宽 `w`、圆头的线，相对它的 `x, y`）；橡皮用 `erase` 发送它在每个对象上经过的那段路径，撤销用 `patch` 或 `restore` 放回原样。每画完一笔或一个形状就用 `POST …/board/ops` 发送（id 由客户端生成 UUID；同一批重发是安全的），先显示出来，再以服务器的版本为准；`rejected` 里是没被应用的操作。`access.host` 或 `access.member` 为 true、桌未结束且没有 `locked` 时提供绘制（主持人在锁定时也能画）；每人可以改删自己的对象（`createdBy`），主持人可以改删全部；锁定和清空只给主持人。旁观者只能看。
 - **主题**（契约 1.16.0，能力 `themes.v1`），可选。`GET /themes` 列出部署者安装的平台主题和 `default`（用户选择之前显示的主题）。要绘制主题的客户端在设备上按页面（首页、模块大厅）保存用户的选择，每个页面依次显示用户的选择、`default`、`standard`，跳过不包含这个页面的主题。绘制你认识的布局和区块，其他的当作不存在；大厅四周你自己的外框（导航、标题栏）按 `hall.shell` 配色，没有时以大厅的 `surface` 为背景、沿用它的其他颜色；你的其他工作区界面放在大厅的纸张（`surface`、`ink`）上，四周是它的墙面（`background`）；文件从给出的网址加载。`stylesheet` 只供官方 Web 客户端使用，其他客户端忽略。不要把主题用到模块卡片上，卡片保持其模块的样式。见[平台主题](themes.zh-CN.md)。
 
+<a id="scenario-studio"></a>
+
+### 剧本工作室（1.27.0）
+
+仅当平台支持 `tables.scenario-studio-v1`，且运行中的通用桌模块声明 `<模块 ID>.scenario-studio-v1` 时显示入口。通用团首先接入。以下路径均相对 `/api/v1`。
+
+1. `POST /scenario-studio` 提交 `{module,title,chapters}`。章节按顺序排列，含互不重复的 UUID `id`、`title`、玩家可见的 `text` 和仅主持可见的 `hostNotes`。保存 1–50 章。`GET /scenario-studio` 列出自己最近保存的 200 份草稿摘要。
+2. `GET /scenario-studio/{id}` 返回 `draft` 与 `releases` 列表。`PUT` 同一路径提交 `{revision,title,chapters}` 整体替换，保留已有章节编号。草稿版本从 1 起，冲突时先读回草稿，再决定是否合并修改。
+3. `POST /scenario-studio/{id}/releases` 提交 `{revision}`。同一修订重复发布返回原发布版。发布只冻结版本，不公开分发。开桌时在 `POST /tables` 中附上 `scenarioReleaseId`，仅可使用自己的同模块版本。仍须具备开桌资格，重放同一 `operationId` 时不得换版。
+4. `GET /tables/{id}/scenario` 返回 `{version,chapter}`，当前主持另得完整 `release`。移交后新主持可见该桌发布版，不能编辑他人的草稿。开团前仅主持可读，之后本桌成员可读当前公开章节。未绑定的桌返回 404。仅进行中的桌允许主持 `PATCH` 同一路径，提交 `{version,chapterId}`。各桌从第一章和进度 0 开始，结团后只读。切章不修改角色卡或沙盘回合。
+5. 首版使用 REST 轮询。遇到 409、重连或权限改变时重读。退出、切桌、移交或收到拒绝时清除旧主持视图。
+
 ## 4. 完成业务流程
 
 ```mermaid

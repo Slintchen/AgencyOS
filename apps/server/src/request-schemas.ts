@@ -1,3 +1,4 @@
+import { scenarioRequests } from "./platform/scenario-studio.js";
 import { bridgeRequests } from "./platform/dice-bridge.js";
 // Request body validators for the contract generator: the platform's own and each module's.
 import { adminRequests } from "./platform/admin-contract.js";
@@ -27,6 +28,7 @@ const platformRequestSchemas: Record<string, ZodType> = {
   "POST /auth/password": passwordChangeSchema,
   ...adminRequests,
   ...bridgeRequests,
+  ...scenarioRequests,
   ...diceRequestSchemas,
   ...grantRequestSchemas,
   ...genericTableRequestSchemas,

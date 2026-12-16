@@ -1,3 +1,4 @@
+import { scenarioRoutes, scenarioSchemas } from "./platform/scenario-studio.js";
 import { bridgeContract } from "./platform/dice-bridge.js";
 import { adminRoutes } from "./platform/admin-contract.js";
 import { completeContract, contractFor, movedTo, operationOf } from "./contract.js";
@@ -113,6 +114,7 @@ const mediaBody = {
 const entries: RouteContract[] = [
   ...adminRoutes,
   ...bridgeContract.routes!,
+  ...scenarioRoutes,
   {
     path: "/coc7/scenarios/{id}/whispers/{peerId}/dice",
     method: "post",
@@ -880,7 +882,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "发起一张通用桌：以 GET /auth/me 的 canLaunch 为准，可设密码作为私人桌",
     description:
-      "module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
+      "可选 scenarioReleaseId 指定自己的同模块只读发布版，需 tables.scenario-studio-v1 和模块的 <id>.scenario-studio-v1。每桌独立从第一章开始。module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
     response: ref("Table"),
     status: ["201", "200"],
   },
@@ -1594,7 +1596,11 @@ export const openapi = completeContract(
   {
     routes,
     requestSchemas,
-    schemas: { ...responseSchemasFor(offlineModules(bundledModules)), ...bridgeContract.schemas },
+    schemas: {
+      ...responseSchemasFor(offlineModules(bundledModules)),
+      ...bridgeContract.schemas,
+      ...scenarioSchemas,
+    },
     offlineModules: offlineModules(bundledModules),
     events,
   },

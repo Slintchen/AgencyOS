@@ -2,6 +2,11 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.27.0 — 2026-12-16 — 剧本草稿、发布版与分桌进度
+
+- 新增 `tables.scenario-studio-v1`。通用桌模块以 `<模块 ID>.scenario-studio-v1` 声明接入。`/scenario-studio` 为平台保留前缀。
+- `POST /tables` 可选 `scenarioReleaseId`。主持可通过 `/tables/{id}/scenario` 读取固定版本并切章，参与者开团后只能读取当前公开章节。开桌授权及原有桌视图不变，旧桌无需迁移。详见[接入步骤](client-development.zh-CN.md#scenario-studio)。
+
 ## 1.26.0 — 2026-12-16 — 地图棋子使用内置素材
 
 - 新增 `tables.dice-bridge-channels-v1`：全桌、场景、阵营按虚拟群分发，`botPrivate:true` 私聊骰娘，`builtin:true` 继续使用通用团内置骰。请同步更新连接器及宿主。

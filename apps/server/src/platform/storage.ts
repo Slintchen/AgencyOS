@@ -24,6 +24,8 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "announcementReceipts",
   "agencyQuotes",
   "genericTables",
+  "scenarioDrafts",
+  "scenarioReleases",
   "tableLaunches",
   "tableMessages",
   "diceBridgeBots",

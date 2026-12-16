@@ -1,3 +1,4 @@
+import { createScenarioStudio, type ScenarioProgress } from "./scenario-studio.js";
 import { messageJournal, type AdmittedMessage } from "./message-journal.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
@@ -60,6 +61,7 @@ export type GenericTableDoc = {
   /** The creator's operation id, for replays of the create request. */
   operationId?: string;
   requestHash?: string;
+  scenario?: ScenarioProgress;
   /** Free rolls admitted while the table was active and not yet recorded. */
   _freeRolls?: DiceRollDoc[];
   /**
@@ -222,6 +224,7 @@ export const createTableSchema = z
     // A private table asks players for this password when they join.
     password: z.string().min(4).max(64).optional(),
     operationId: z.uuid().optional(),
+    scenarioReleaseId: z.uuid().optional(),
   })
   .strict();
 export const joinTableSchema = z
@@ -426,6 +429,13 @@ export async function createGenericTables(
     const module = deps.manifest(id);
     return module?.tables.generic ? module : undefined;
   };
+
+  const studio = await createScenarioStudio(db, (id) => {
+    const module = genericModule(id);
+    return (
+      !!module && deps.ready(module) && module.capabilities.includes(`${id}.scenario-studio-v1`)
+    );
+  });
 
   async function sync(t: GenericTableDoc) {
     await deps.tables.sync(projection(t));
@@ -776,6 +786,9 @@ export async function createGenericTables(
       updatedAt: now,
       version: 0,
       ...(operationId ? { operationId, requestHash } : {}),
+      ...(body.scenarioReleaseId
+        ? { scenario: await studio.initial(user.id, module.id, body.scenarioReleaseId) }
+        : {}),
       attempt: randomUUID(),
     };
     let inserted = false;
@@ -868,6 +881,7 @@ export async function createGenericTables(
 
   return {
     collection: col,
+    studio,
     /**
      * Registers a module that uses the generic flow with the table and dice services, before it
      * starts, and returns its dice handle (the module's `ctx.dice.registerModule()`).
@@ -1731,6 +1745,7 @@ const tableId = (params: unknown) => {
 };
 
 export function registerGenericTableRoutes(app: FastifyInstance, generic: GenericTables) {
+  generic.studio.register(app);
   app.get("/api/v1/tables", async (req) => ({
     data: await generic.list(req.user, tableQuerySchema.parse(req.query ?? {})),
   }));
