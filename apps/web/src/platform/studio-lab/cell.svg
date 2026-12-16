@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 222" fill="none">
+ <defs>
+  <pattern id="grid" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 12V0H12" stroke="#516185" stroke-width=".7"/></pattern>
+  <pattern id="brick" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="#98abca" stroke-width="2"/></pattern>
+  <pattern id="stair" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 0V5" stroke="#c1cfde" stroke-width="2"/></pattern>
+  <g id="bed" stroke="#bac9d8"><rect width="32" height="14" rx="1"/><rect x="2" y="2" width="6" height="10"/><path d="M13 0v14m2-14v14"/></g>
+  <g id="door" stroke="#c1cfde"><path d="M0 0v-20a20 20 0 0 1 20 20"/></g>
+ </defs>
+ <path fill="#101e43" d="M0 0H360V222H0z"/><path fill="url(#grid)" d="M0 0H360V222H0z"/>
+ <path fill="#324364" opacity=".6" d="M38 38h251v143H38z"/>
+ <path fill="#6b5269" d="M218 39h70v57h-70z"/>
+ <g stroke="#cedae8" stroke-width="2.3" fill="url(#brick)">
+  <path d="M30 102V30h267v159H30v-61h8v53h251V38H38v64z"/>
+  <path d="M114 38h6v57h24v6H89v-6h25zM38 95h30v6H38zM211 38h6v57h20v6h-72v-6h46zM260 95h29v6h-29zM38 132h28v6H38zM89 132h65v6h-34v43h-6v-43H89zM175 132h65v6h-23v43h-6v-43h-36zM261 132h28v6h-28z"/>
+ </g>
+ <path d="M30 103H5v25h25" fill="url(#stair)" stroke="#a7bce1"/>
+ <use href="#bed" x="127" y="46"/><use href="#bed" x="226" y="46"/><use href="#bed" x="127" y="159"/><use href="#bed" x="225" y="159"/>
+ <use href="#door" x="69" y="98"/><use href="#door" x="145" y="98"/><use href="#door" x="239" y="98"/>
+ <path stroke="#a7bce1" stroke-dasharray="3 4" d="M20 116H248V73"/>
+ <g stroke="#bed2ea"><rect x="60" y="56" width="31" height="17"/><rect x="70" y="74" width="10" height="9"/><path d="M53 147h18v18H53zm0 0 18 18m0-18-18 18m20-18h18v18H73zm0 0 18 18m0-18-18 18"/></g>
+ <circle cx="248" cy="73" r="13" stroke="#ff867f"/><circle cx="248" cy="73" r="6" fill="#ff6258" stroke="#fff"/>
+ <path fill="#fff" d="M329 28l-6 20 6-5 6 5z"/><path stroke="#b1c3dc" d="M276 206h60m-60-5v6m20-6v6m20-6v6m20-6v6"/>
+</svg>
