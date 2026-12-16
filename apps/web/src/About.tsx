@@ -1,200 +1,207 @@
-import { ArrowLeft, ArrowUpRight, BookOpen, Code2, Palette, Type } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowLeft, ArrowUpRight, Download } from "lucide-react";
 import { Link } from "react-router-dom";
 import { LegalNotice } from "./agency/LegalNotice";
-import { FullLogo, Logo } from "./ui";
-import { investigationRelease } from "./investigationRelease";
+import { PlatformFrame, repo, RunDie } from "./platform/themes/PlatformFrame";
+import characters from "./assets/run/doby.png";
+import street from "./assets/run/yanan.png";
 import "./about.css";
 
+const releaseTag = "assets-v1.1.0";
+const artwork = [
+  {
+    artist: "亚楠观光团团长",
+    profile: "https://space.bilibili.com/14678542",
+    role: "平台视觉设计 · 调查场景像素素材集",
+    image: street,
+    alt: "调查街景中的路灯、长椅、电话亭、老爷车和邮筒",
+    description:
+      "设计了 AgencyOS 标识和平台美术。四张 48 像素图集收录了医疗与实验室、调查与街景、复古室内和四向车辆。上图选取了部分图块重新排列。",
+    license: "CC BY-SA 4.0",
+    terms: "https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans",
+    usage: "使用时请署名亚楠观光团团长，附许可链接并注明修改。分享改编作品时请沿用相同许可。",
+    file: "AgencyOS-Investigation-Tiles-1.0.0.zip",
+    pack: "调查场景素材集",
+  },
+  {
+    artist: "Doby",
+    profile: "https://space.bilibili.com/13608679",
+    role: "角色美术 · AgencyOS-64px",
+    image: characters,
+    alt: "使用 AgencyOS-64px 素材组合的六位像素角色",
+    description:
+      "改良了角色生成器的 Q 版素体，重绘了配饰。素材包包含六套发型、六套服饰、四件配饰及分区调色蒙版。",
+    license: "CC0 1.0",
+    terms: "https://creativecommons.org/publicdomain/zero/1.0/",
+    usage: "这套角色素材可自由使用、修改和再分发。欢迎用它制作自己的沙盘棋子。",
+    file: "AgencyOS-64px.zip",
+    pack: "AgencyOS-64px",
+  },
+] as const;
+const fonts = [
+  ["HarmonyOS Sans SC", "中文正文", "harmonyos-sans/LICENSE.txt"],
+  ["Noto Sans SC Black", "平台标题", "run-sc/OFL.txt"],
+  ["Poppins", "英文与数字", "poppins/OFL.txt"],
+  ["Noto Serif SC", "CoC7 中文", "noto-serif-sc/OFL.txt"],
+  ["IM Fell English", "CoC7 英文", "im-fell-english/OFL.txt"],
+  ["Special Elite", "CoC7 打字机字样", "special-elite/LICENSE.txt"],
+] as const;
+function External({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer">
+      {children}
+      <ArrowUpRight size={16} aria-hidden="true" />
+    </a>
+  );
+}
+function Section({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <section className="credits-section">
+      <div className="os-tools-head">
+        <h2>{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
 export function About() {
   return (
-    <div className="corporate-site site-about">
-      <div className="utility-bar">
-        <span>信息公开 · 项目说明</span>
-        <span>AgencyOS</span>
-      </div>
-      <header className="corporate-nav">
-        <Link to="/" aria-label="三角机构首页">
-          <Logo />
-        </Link>
-        <Link className="text-link" to="/">
+    <PlatformFrame page="about">
+      <main className="credits">
+        <Link className="credits-back" to="/">
           <ArrowLeft size={16} />
-          返回机构首页
+          返回平台首页
         </Link>
-      </header>
-      <main className="site-about-main">
-        <section className="site-about-hero">
-          <span className="eyebrow">
-            <span className="tiny-triangle" /> 信息公开
-          </span>
-          <h1>
-            关于这个平台
-            <span>
-              为每一场不平凡的故事，
-              <br />
-              留下一份可靠的记录。
-            </span>
-          </h1>
-          <p>
-            AgencyOS
-            是非官方同人跑团平台，为《三角机构》的特工与总经理提供任务、档案与外勤协作空间，并设有独立的《克苏鲁的呼唤》第七版「直面深渊」模式。
-          </p>
-          <div className="site-about-seal" aria-hidden="true">
-            <FullLogo />
+        <section className="credits-intro">
+          <div>
+            <h1>关于 AgencyOS</h1>
+            <p>
+              AgencyOS 是由 Slintchen
+              发起的开源跑团平台。你可以在浏览器里开桌、建卡、掷骰和绘制沙盘，也可以自行部署服务，接入自己的规则模块。
+            </p>
+            <p>
+              平台内置《三角机构》和
+              CoC7「直面深渊」。通用团既能直接开团，也为模块开发者提供了完整示例。
+            </p>
           </div>
+          <RunDie />
         </section>
-        <section className="site-about-section">
-          <div className="site-about-number">美术</div>
-          <article>
-            <Palette size={28} strokeWidth={1.3} />
-            <h2>本站美术设计：亚楠观光团团长</h2>
-            <p>
-              本站美术设计版权属于<strong>亚楠观光团团长</strong>所有，采用{" "}
-              <strong>CC BY-SA 4.0</strong>
-              （知识共享 署名—相同方式共享 4.0
-              国际）许可。使用时请署名“亚楠观光团团长”、附上许可链接并说明是否作过修改；改编作品须以相同许可发布。
-            </p>
-            <p>
-              三角机构模块使用的官方美术资源来自三角机构官方第三方资源库，权利归 Haunted Table, LLC
-              所有，不在上述美术设计之内。
-            </p>
-            <div className="site-about-links">
-              <a href="https://space.bilibili.com/14678542" target="_blank" rel="noreferrer">
-                亚楠观光团团长的哔哩哔哩主页 <ArrowUpRight size={17} />
-              </a>
-              <a
-                href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans"
-                target="_blank"
-                rel="noreferrer"
-              >
-                CC BY-SA 4.0 许可说明 <ArrowUpRight size={17} />
-              </a>
-              <a href={investigationRelease} target="_blank" rel="noreferrer">
-                调查场景像素素材集 · GitHub Releases <ArrowUpRight size={17} />
-              </a>
+        <Section
+          title="美术与素材"
+          action={<External href={`${repo}/releases/tag/${releaseTag}`}>素材合集 v1.1.0</External>}
+        >
+          <div className="credits-art">
+            {artwork.map((art) => (
+              <article key={art.artist}>
+                <div className="credits-art-row">
+                  <h3>{art.artist}</h3>
+                  <External href={art.profile}>{art.artist} 的哔哩哔哩主页</External>
+                </div>
+                <strong>{art.role}</strong>
+                <img src={art.image} alt={art.alt} width={384} height={64} />
+                <p>{art.description}</p>
+                <div className="credits-art-row">
+                  <a
+                    className="credits-download"
+                    href={`${repo}/releases/download/${releaseTag}/${art.file}`}
+                  >
+                    <Download size={17} aria-hidden="true" />
+                    下载 {art.pack} · ZIP
+                  </a>
+                  <External href={art.terms}>{art.license}</External>
+                </div>
+                <p className="credits-note">{art.usage}</p>
+              </article>
+            ))}
+          </div>
+        </Section>
+        <Section
+          title="字体"
+          action={
+            <External href="https://developer.huawei.com/consumer/cn/design/resource-V1">
+              华为官方字体资源
+            </External>
+          }
+        >
+          <div className="credits-columns">
+            <div>
+              <p>
+                中文正文使用华为提供的 HarmonyOS Sans SC。标题使用 Noto Sans SC Black
+                的网页子集，英文和数字使用 Poppins。
+              </p>
+              <p>
+                Special Elite 采用 Apache License 2.0。Noto Sans SC、Poppins、Noto Serif SC 和 IM
+                Fell English 采用 SIL Open Font License 1.1。
+              </p>
+              <p className="credits-note">
+                Copyright 2021 Huawei Device Co., Ltd.
+                <br />
+                HarmonyOS Sans Fonts License Agreement
+              </p>
             </div>
-          </article>
-        </section>
-        <section className="site-about-section">
-          <div className="site-about-number">字体</div>
-          <article>
-            <Type size={28} strokeWidth={1.3} />
-            <h2>让每一份档案，清晰可读。</h2>
-            <p>
-              平台首页与账号页的大标题使用 <strong>Noto Sans SC Black</strong>{" "}
-              的网页子集。中文正文使用 <strong>HarmonyOS Sans SC</strong>
-              ，由华为提供；英文与数字标题使用 <strong>Poppins</strong>，采用 SIL Open Font License
-              1.1。CoC7 界面使用 <strong>Noto Serif SC</strong>、<strong>IM Fell English</strong>
-              （SIL Open Font License 1.1）和 <strong>Special Elite</strong>（Apache License
-              2.0），已裁切字符并转换为网页格式。本平台随附字体文件与完整许可。
-            </p>
-            <p className="site-about-credit">
-              Copyright 2021 Huawei Device Co., Ltd.
-              <br />
-              HarmonyOS Sans Fonts License Agreement
-            </p>
-            <div className="site-about-links">
-              <a href="/fonts/harmonyos-sans/LICENSE.txt" target="_blank" rel="noreferrer">
-                HarmonyOS Sans 许可 <ArrowUpRight size={17} />
-              </a>
-              <a href="/fonts/poppins/OFL.txt" target="_blank" rel="noreferrer">
-                Poppins 许可 <ArrowUpRight size={17} />
-              </a>
-              <a href="/fonts/run-sc/OFL.txt" target="_blank" rel="noreferrer">
-                Noto Sans SC 许可 <ArrowUpRight size={17} />
-              </a>
-              <a href="/fonts/noto-serif-sc/OFL.txt" target="_blank" rel="noreferrer">
-                Noto Serif SC 许可 <ArrowUpRight size={17} />
-              </a>
-              <a href="/fonts/im-fell-english/OFL.txt" target="_blank" rel="noreferrer">
-                IM Fell English 许可 <ArrowUpRight size={17} />
-              </a>
-              <a href="/fonts/special-elite/LICENSE.txt" target="_blank" rel="noreferrer">
-                Special Elite 许可 <ArrowUpRight size={17} />
-              </a>
-              <a
-                href="https://developer.huawei.com/consumer/cn/design/resource-V1"
-                target="_blank"
-                rel="noreferrer"
-              >
-                华为官方字体资源 <ArrowUpRight size={17} />
-              </a>
+            <ul className="credits-fonts">
+              {fonts.map(([name, use, path]) => (
+                <li key={name}>
+                  <span>{use}</span>
+                  <External href={"/fonts/" + path}>{name} 许可</External>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Section>
+        <Section title="开源许可" action={<External href={repo}>项目源码仓库</External>}>
+          <div className="credits-columns">
+            <div>
+              <h3>AGPL-3.0-or-later</h3>
+              <p>
+                平台原创代码采用 GNU Affero General Public License
+                第三版或后续版本。你可以使用、修改、分发和商用。分发修改版或通过网络向他人提供修改版时，须向使用者提供完整源码。
+              </p>
+              <div className="credits-links">
+                <External href="/licenses/AGPL-3.0.txt">软件许可全文</External>
+                <External href="/licenses/AGPL-ADDITIONAL-TERMS.txt">附加条款</External>
+              </div>
             </div>
-            <div className="site-about-type-sample" aria-label="字体展示">
-              稳定现实，记录未知。<small>HarmonyOS Sans SC · 0123456789</small>
+            <div>
+              <h3>署名与来源</h3>
+              <p>
+                请保留作者署名及来源链接，明确标注修改版与原版的区别，不得歪曲来源或以 AgencyOS
+                官方名义发布、盈利。程序按现状提供，不作担保。完整条件以许可原文及附加条款为准。
+              </p>
+              <div className="credits-links">
+                <External href={`${repo}/blob/main/examples/LICENSE`}>示例客户端 · MIT</External>
+                <External href={`${repo}/blob/main/SOFTWARE_LICENSE.md`}>
+                  软件与素材许可范围
+                </External>
+              </div>
             </div>
-          </article>
-        </section>
-        <section className="site-about-section">
-          <div className="site-about-number">开源</div>
-          <article>
-            <Code2 size={28} strokeWidth={1.3} />
-            <h2>代码共享，故事由你书写。</h2>
-            <p>
-              本项目原创程序代码采用{" "}
-              <strong>GNU Affero General Public License，第三版或后续版本</strong>
-              （AGPL-3.0-or-later）。任何人都可以使用、修改、分发，制作自己的分支，也可以用它盈利；分发修改版，或通过网络让他人使用修改版，都必须向这些使用者提供完整源码。
-            </p>
-            <p>
-              附加条款：须保留作者署名与来源链接；修改版须标明与原版不同，不得歪曲来源；不得以
-              AgencyOS 官方名义发布或盈利。示例客户端采用 MIT License。
-            </p>
-            <p>程序按现状提供，不作担保。完整权利、条件与责任范围以许可原文及附加条款为准。</p>
-            <div className="site-about-license">
-              <span>软件许可</span>
-              <b>
-                AGPL 3.0<span>or later</span>
-              </b>
-              <a href="/licenses/AGPL-3.0.txt" target="_blank" rel="noreferrer">
-                阅读 AGPL 许可全文 <ArrowUpRight size={18} />
-              </a>
+          </div>
+        </Section>
+        <Section title="原作与授权">
+          <div className="credits-columns">
+            <div>
+              <p>
+                《三角机构》属于 Haunted Table 及相关权利人，《克苏鲁的呼唤》属于 Chaosium
+                及相关权利人。AgencyOS 与原作出版方没有官方隶属关系。
+              </p>
+              <p>
+                三角机构模块的官方图标和兼容标识来自官方第三方资源库，权利归 Haunted Table,
+                LLC。规则书、译文、角色卡参考资料和其他第三方材料沿用各自的许可。
+              </p>
             </div>
-            <div className="site-about-links">
-              <a
-                href="https://github.com/Slintchen/triangle-agency-platform"
-                target="_blank"
-                rel="noreferrer"
-              >
-                项目源码仓库 <ArrowUpRight size={17} />
-              </a>
-              <a href="/licenses/AGPL-ADDITIONAL-TERMS.txt" target="_blank" rel="noreferrer">
-                附加条款全文 <ArrowUpRight size={17} />
-              </a>
-            </div>
-          </article>
-        </section>
-        <section className="site-about-section site-about-rights">
-          <div className="site-about-number">原作与授权</div>
-          <article>
-            <BookOpen size={28} strokeWidth={1.3} />
-            <h2>每一个故事，都有它的创作者。</h2>
-            <p>
-              《三角机构》原作属于 Haunted Table 及相关权利人；《克苏鲁的呼唤》属于 Chaosium
-              及相关权利人。本平台与原作出版方没有官方隶属关系。
-            </p>
             <LegalNotice />
-            <p>
-              三角机构模块的图标与兼容标识来自三角机构官方第三方资源库，权利归 Haunted Table,
-              LLC，不随本项目代码再授权。平台不使用 Triangle Agency 主标识；AgencyOS
-              标识由本站美术设计，借用了三角机构的视觉风格，并非官方标识。
-            </p>
-            <p>
-              AGPL 适用于本项目原创程序代码，CC BY-SA 4.0
-              适用于本站美术设计。规则书、译文、角色卡参考资料、字体及其他第三方材料仍遵循各自的许可与权利声明，不因上述许可而改变。
-            </p>
-          </article>
-        </section>
+          </div>
+        </Section>
       </main>
-      <footer className="corporate-footer">
-        <div className="footer-top">
-          <Logo />
-          <p>非官方同人跑团平台</p>
-          <Link to="/">返回机构首页 ↑</Link>
-        </div>
-        <div className="footer-bottom">
-          <span>AgencyOS · 非官方同人跑团平台</span>
-          <span>关于平台 · 字体与开源许可</span>
-        </div>
-      </footer>
-    </div>
+    </PlatformFrame>
   );
 }

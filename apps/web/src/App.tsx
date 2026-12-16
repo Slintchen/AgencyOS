@@ -31,7 +31,7 @@ const OwnedSheetsBookshelfPage = lazy(() => import("./platform/troupe/OwnedSheet
 const ModuleDirectory = lazy(() =>
   import("./platform/ModuleDirectory").then((module) => ({ default: module.ModuleDirectory })),
 );
-const About = lazy(() => import("./module-ui/taEntry").then((m) => ({ default: m.About })));
+const About = lazy(() => import("./About").then((m) => ({ default: m.About })));
 const AuthPage = lazy(() => import("./AuthPage").then((m) => ({ default: m.AuthPage })));
 const TaWorkspaceLayout = lazy(() =>
   import("./module-ui/taEntry").then((m) => ({ default: m.TaWorkspaceLayout })),

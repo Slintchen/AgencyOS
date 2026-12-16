@@ -1,6 +1,5 @@
 import "../taStyles";
 import { CompanyGate } from "../Company";
-import { About } from "../About";
 import { Announcements } from "../Announcements";
 
 import { Bookshelf, CharacterEditor } from "../Character";
@@ -34,7 +33,6 @@ export function TaFieldRoom() {
 }
 
 export {
-  About,
   Announcements,
   Bookshelf,
   CharacterEditor,

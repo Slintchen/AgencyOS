@@ -80,4 +80,4 @@ This index covers repository documentation for deployers, module and theme autho
   - [Windows Client P0 Acceptance](windows-client-p0-acceptance.md) ([中文](windows-client-p0-acceptance.zh-CN.md)) · [WinUI Status](windows-client-status.md)
   - [Electron Prototype Archive](desktop-electron-archive.md) ([中文](desktop-electron-archive.zh-CN.md)) · [Historical Electron Verification](desktop-verification.md)
 - **Design references & terminology (Chinese)**:
-  - [Visual Direction](visual-direction.md) · [Reference Field Mapping](reference-fields.md) · [Terminology Migration](terminology-migration.md)
+  - [Platform visual standard and module art](visual-direction.md) · [Reference Field Mapping](reference-fields.md) · [Terminology Migration](terminology-migration.md)

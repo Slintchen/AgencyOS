@@ -8,14 +8,14 @@ import "./platform-home.css";
 export const repo = "https://github.com/Slintchen/AgencyOS";
 export function PlatformFrame({
   children,
-  account = false,
+  page = "home",
 }: {
   children: ReactNode;
-  account?: boolean;
+  page?: "home" | "account" | "about";
 }) {
   const { isDark, toggleTheme } = usePlatformTheme();
   return (
-    <div className={"os-home" + (isDark ? " night" : "") + (account ? " os-account" : "")}>
+    <div className={"os-home" + (isDark ? " night" : "") + (page === "home" ? "" : ` os-${page}`)}>
       <header>
         <Link to="/" className="os-brand" aria-label="AgencyOS 首页">
           <img src={logo} alt="" width="60" height="53" />
@@ -24,7 +24,7 @@ export function PlatformFrame({
           </span>
         </Link>
         <nav aria-label="平台导航">
-          {account ? <Link to="/">返回首页</Link> : <a href="#tools">平台功能</a>}
+          {page === "home" ? <a href="#tools">平台功能</a> : <Link to="/">返回平台首页</Link>}
           <a href={repo} target="_blank" rel="noreferrer">
             GitHub <ArrowUpRight size={17} />
           </a>
@@ -42,7 +42,7 @@ export function PlatformFrame({
       {children}
       <footer>
         <span>AgencyOS · AGPL-3.0-or-later</span>
-        <Link to="/about">关于与署名</Link>
+        {page === "about" ? <Link to="/">返回平台首页</Link> : <Link to="/about">关于与署名</Link>}
         <a href={repo} target="_blank" rel="noreferrer">
           GitHub 仓库 ↗
         </a>

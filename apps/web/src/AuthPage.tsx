@@ -124,7 +124,7 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
     }
   }
   return (
-    <PlatformFrame account>
+    <PlatformFrame page="account">
       <main className="os-account-main">
         <div className="os-welcome" aria-hidden="true">
           <div className="os-die-line">
@@ -135,7 +135,7 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
         </div>
         <section className="os-form-panel">
           <Link className="os-back" to="/">
-            <ArrowLeft size={15} /> 返回首页
+            <ArrowLeft size={15} /> 返回平台首页
           </Link>
           <div className="auth-form-wrap">
             <h1>

@@ -80,4 +80,4 @@
   - [Windows 客户端 P0 验收记录](windows-client-p0-acceptance.zh-CN.md)（[EN](windows-client-p0-acceptance.md)）· [WinUI 历史状态](windows-client-status.md)
   - [Electron 原型存档](desktop-electron-archive.zh-CN.md)（[EN](desktop-electron-archive.md)）· [Electron 历史验收](desktop-verification.md)
 - **设计参考与术语**：
-  - [视觉方向与来源](visual-direction.md) · [参考图字段与实现映射](reference-fields.md) · [语雀译本术语对照](terminology-migration.md)
+  - [《按下运行》平台视觉规范与模块美术](visual-direction.md) · [参考图字段与实现映射](reference-fields.md) · [语雀译本术语对照](terminology-migration.md)
