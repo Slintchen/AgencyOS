@@ -2,6 +2,13 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.25.0 — 2026-12-16 — Map pawns in the built-in character art
+
+- Adds `tables.pack-pawns-v1`. A pawn's `sprite` may now be a recipe for the built-in character pack: `pack1:agencyos-64px:{body type}:{parts}[:{colours}]`, at most 160 characters. This goes for the pawns of a published scene and for `design`. Views return the recipe as it was sent. [Pawn looks](tactical-map.md#pawn-looks) gives its form and how to draw it.
+- The server checks the form and the pack's ID, not whether the pack has the parts. A malformed recipe, or one for another pack, is `409 TACTICAL_RULE`. Looks from other packs still enter a table as a PNG sheet through `design`.
+- The token catalog is unchanged: `POST /tokens` still takes `lpc1:` and `mini1:` recipes only.
+- Additive, and stored maps need no migration. A client that does not know the recipe draws its plain token and keeps the value as it is. Older servers refuse the recipe with `409 TACTICAL_RULE`, so check the capability before publishing.
+
 ## 1.24.0 — 2026-12-15 — Scene and faction channels
 
 - Adds `tables.scene-chat-v1`. The map settings gain `sceneChat` (off by default; the host may switch it before or after the start). Each scene then has its own chat channel beside the whole table's. `TacticalView.supports.sceneChat` tells whether the table's module takes part. Older clients that omit `settings.sceneChat` leave it unchanged.

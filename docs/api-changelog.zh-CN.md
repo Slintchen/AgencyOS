@@ -2,6 +2,13 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.25.0 — 2026-12-16 — 地图棋子使用内置素材
+
+- 新增 `tables.pack-pawns-v1`。棋子的 `sprite` 可以是内置素材包的配方 `pack1:agencyos-64px:{体型}:{部件}[:{配色}]`，最长 160 字符，发布场景时的棋子和 `design` 都接受。视图原样返回。写法和画法见[棋子外观](tactical-map.zh-CN.md#棋子外观)。
+- 服务端只检查写法和素材包 ID，不检查包里有没有这些部件。写错或用了其他素材包时返回 `409 TACTICAL_RULE`。用其他素材包做的形象照旧以 PNG 序列帧经 `design` 提交。
+- 沙盘棋子目录不变，`POST /tokens` 仍只接受 `lpc1:` 和 `mini1:` 配方。
+- 追加式更新，已有地图无须迁移。不认识这种配方的客户端画自己的普通棋子，并原样保留该值。旧服务端会以 `409 TACTICAL_RULE` 拒绝这种配方，发布前请先检查能力。
+
 ## 1.24.0 — 2026-12-15 — 场景与阵营频道
 
 - 新增 `tables.scene-chat-v1`。沙盘设置增加 `sceneChat`（默认关闭，主持可在开团前后随时开关）。开启后每个场景有自己的聊天频道，全桌频道保留。`TacticalView.supports.sceneChat` 表示本桌模块是否参与，省略 `settings.sceneChat` 的旧客户端不会改变它。

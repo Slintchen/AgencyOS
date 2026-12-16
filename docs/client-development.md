@@ -45,7 +45,7 @@ Browser clients need an allowed `WEB_ORIGIN` or same-origin proxy. Native client
 
 Never translate resources between modules. Cache keys must include account, server and module. Clear private caches on logout/account changes.
 
-**[Tactical maps](tactical-map.md)** (1.21.0). Require `tables.tactical-v1` and a running module with `tables.features.tacticalMap`. Read and write `/tables/{id}/tactical`. Refetch on `table:tactical`, reconnection or permission changes. Discard views on table or account changes. On `409 TACTICAL_VERSION`, refresh and let the user decide whether to retry.
+**[Tactical maps](tactical-map.md)** (1.21.0). Require `tables.tactical-v1` and a running module with `tables.features.tacticalMap`. Read and write `/tables/{id}/tactical`. Refetch on `table:tactical`, reconnection or permission changes. Discard views on table or account changes. On `409 TACTICAL_VERSION`, refresh and let the user decide whether to retry. Pawns may wear the built-in character pack by recipe (1.25.0, `tables.pack-pawns-v1`); see [Pawn looks](tactical-map.md#pawn-looks).
 
 **Scene channels** (1.24.0, `tables.scene-chat-v1`). When the module's `tables.features.sceneChat` is true, read the usable channels from `GET /tables/{id}/channels`, and again on `table:tactical`, reconnection and permission changes. Every step on the map sends that notice, so coalesce the requests. Always show the target channel before sending. Offer the channels in `factions` only while `factionChat` is true. When a player's scenes or factions change, drop cached chat and rolls and refetch. Never redirect content meant for a scene or a faction to the whole table.
 

@@ -45,7 +45,7 @@ const me = await client.request('/auth/me');
 
 不要跨模块转换资源。缓存键应包含服务端、账号和模块；退出或换账号时清除私有缓存。
 
-**[战棋地图](tactical-map.zh-CN.md)**（1.21.0）。先确认 `tables.tactical-v1`、模块运行中且 `tables.features.tacticalMap` 为真。读写均使用 `/tables/{id}/tactical`。收到 `table:tactical`、重连或身份变化时重新读取，切桌和换号时丢弃旧视图。写入冲突 `409 TACTICAL_VERSION` 后刷新并让用户决定是否重试。
+**[战棋地图](tactical-map.zh-CN.md)**（1.21.0）。先确认 `tables.tactical-v1`、模块运行中且 `tables.features.tacticalMap` 为真。读写均使用 `/tables/{id}/tactical`。收到 `table:tactical`、重连或身份变化时重新读取，切桌和换号时丢弃旧视图。写入冲突 `409 TACTICAL_VERSION` 后刷新并让用户决定是否重试。棋子可能以配方使用内置素材包（1.25.0，`tables.pack-pawns-v1`），见[棋子外观](tactical-map.zh-CN.md#棋子外观)。
 
 **场景频道**（1.24.0，`tables.scene-chat-v1`）。模块的 `tables.features.sceneChat` 为真时，用 `GET /tables/{id}/channels` 读取可用频道，并在 `table:tactical`、重连和身份变化后重新读取（地图上每走一步都会通知，请合并请求）。发送前始终显示目标频道，仅在 `factionChat` 为真时提供 `factions` 中的阵营。玩家的场景或阵营变化时，丢弃本地聊天和掷骰缓存并重新读取；原来发往场景或阵营的内容不要自动改发全桌。
 
