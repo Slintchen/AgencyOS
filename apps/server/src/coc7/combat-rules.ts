@@ -1,4 +1,4 @@
-import type { NpcLines } from "../sdk/index.js";
+import { sceneIdSchema, type NpcLines, type SceneTag } from "../sdk/index.js";
 import { z } from "zod";
 import { percentileResult, rollPercentile } from "./rules.js";
 import { rollDamage } from "./dice.js";
@@ -28,6 +28,8 @@ export const combatStartSchema = z
   .object({
     operationId: z.uuid(),
     mode: z.enum(["manual", "auto"]),
+    // The scene it takes place in: its chat lines go to that channel.
+    scene: sceneIdSchema.optional(),
     members: z.array(combatMember).min(2).max(30),
     opening: z
       .object({
@@ -163,6 +165,8 @@ export type CombatState = {
   order: string[];
   actors: CombatActor[];
   pending?: CombatPending;
+  /** The scene it takes place in; without one its lines are for the whole table. */
+  scene?: SceneTag;
   opening?: z.infer<typeof combatStartSchema>["opening"];
   openingDone?: boolean;
   effects: any[];

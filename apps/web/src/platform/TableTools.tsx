@@ -5,6 +5,7 @@ import { usePlatform } from "./PlatformProvider";
 import { usePlatformTheme } from "./theme";
 import { tableFeatures } from "./tableFeatures";
 import type { TacticalTable, MapRequest } from "./tactical-map/presentation";
+import type { RoomChat } from "./tactical-map/chat";
 import BoardDrawer from "./board/BoardDrawer";
 import "./platform.css";
 import "./table-tools.css";
@@ -22,9 +23,12 @@ export function TableTools({
   names,
   table,
   request,
+  chat,
 }: {
   table?: TacticalTable;
   request?: MapRequest;
+  /** The room's chat, for the box on the map. */
+  chat?: RoomChat;
   moduleId: string;
   tableId: string;
   host: boolean;
@@ -51,7 +55,7 @@ export function TableTools({
       {(board || tactics) && (
         <BoardDrawer
           key={`${tableId}:${me}:${host}:${member}`}
-          {...{ tableId, host, member, ended, me, names, table, board, tactics, request }}
+          {...{ tableId, host, member, ended, me, names, table, board, tactics, request, chat }}
         />
       )}
       {features.rulebooks && (

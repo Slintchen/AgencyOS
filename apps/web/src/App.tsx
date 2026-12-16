@@ -8,9 +8,7 @@ import { GrantManager } from "./platform/GrantManager";
 import { PlatformProvider } from "./platform/PlatformProvider";
 import { PlatformShell } from "./platform/PlatformShell";
 import { SheetList } from "./platform/sheets/SheetList";
-import { SheetPage } from "./platform/sheets/SheetPage";
 import { TableList } from "./platform/TableList";
-import { TableRoom } from "./platform/TableRoom";
 import { TemplateLibraryPage } from "./platform/troupe/TemplateLibraryPage";
 import { HomeRoute } from "./platform/themes/HomeRoute";
 import { FullLogo, Loading } from "./ui";
@@ -19,6 +17,12 @@ import { FullLogo, Loading } from "./ui";
 // and never pulls module JS/CSS into the initial platform bundle (R6).
 const SystemSettings = lazy(() => import("./platform/SystemSettings"));
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
+const TableRoom = lazy(() =>
+  import("./platform/TableRoom").then((m) => ({ default: m.TableRoom })),
+);
+const SheetPage = lazy(() =>
+  import("./platform/sheets/SheetPage").then((m) => ({ default: m.SheetPage })),
+);
 const MapEditorPage = lazy(() => import("./platform/MapEditorPage"));
 const TokenCatalogPage = lazy(() => import("./platform/tokens/TokenCatalogPage"));
 const TroupeOverviewPage = lazy(() => import("./platform/troupe/TroupeOverviewPage"));
@@ -182,9 +186,23 @@ function AppRoutes() {
               }
             />
             <Route path="modules/:moduleId/templates" element={<TemplateLibraryPage />} />
-            <Route path="tables/:tableId" element={<TableRoom />} />
+            <Route
+              path="tables/:tableId"
+              element={
+                <Lazy label="正在载入本桌…">
+                  <TableRoom />
+                </Lazy>
+              }
+            />
             <Route path="modules/:moduleId/sheets" element={<SheetList />} />
-            <Route path="sheets/:sheetId" element={<SheetPage />} />
+            <Route
+              path="sheets/:sheetId"
+              element={
+                <Lazy label="正在读取角色卡…">
+                  <SheetPage />
+                </Lazy>
+              }
+            />
           </Route>
         </Route>
 

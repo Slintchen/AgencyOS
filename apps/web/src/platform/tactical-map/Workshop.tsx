@@ -29,6 +29,12 @@ import {
 } from "./costume";
 import { SpriteControls, SpriteWalker, reducedMotion } from "./SpritePlayer";
 import { usePacks, StylePicker, Share } from "../character-packs/PackPicker";
+import { outfitOf, packLibrary } from "../character-packs/sheet";
+import type { Pack } from "../character-packs/archive";
+import {
+  pawnLook,
+  writeRecipe,
+} from "../../../../../packages/character-pack-format/character-pack-format.js";
 import { RpgMakerGenerator } from "./RpgMakerGenerator";
 import "./workshop.css";
 
@@ -121,12 +127,89 @@ function Swatches({
   );
 }
 
+/**
+ * AgencyOS-64px for a pawn of a map. What the pawn wears is kept as a recipe and not as a picture:
+ * the map stays small, and everyone who opens it draws the pawn from their client's own copy.
+ */
+function OfficialPawn({ current, apply }: { current?: string; apply?: (key: string) => void }) {
+  const [pack, setPack] = useState<Pack>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError("");
+    import("../character-packs/official")
+      .then(({ officialPack }) => officialPack())
+      .then(
+        (official) => {
+          if (!active) return;
+          const look = pawnLook(current);
+          const known = look && packLibrary(official).has(look.group);
+          setPack(known ? { ...official, outfit: outfitOf(look) } : official);
+        },
+        (err: Error) => {
+          if (active) setError(err.message);
+        },
+      );
+    return () => {
+      active = false;
+    };
+  }, [current, attempt]);
+  if (!pack)
+    return (
+      <div className="cp-info">
+        {error ? (
+          <>
+            <span role="alert">{error}</span>
+            <button type="button" onClick={() => setAttempt(attempt + 1)}>
+              重试
+            </button>
+          </>
+        ) : (
+          <span role="status">正在读取素材…</span>
+        )}
+      </div>
+    );
+  const { name, author, license } = pack.manifest;
+  return (
+    <>
+      <div className="cp-info">
+        <span>
+          <strong>{name}</strong> · 平台内置 · 作者：{author} / {license}
+        </span>
+      </div>
+      <RpgMakerGenerator
+        pack={pack}
+        back={() => {}}
+        actions={(_sheet, ready, _kind, look) => {
+          const recipe = look && writeRecipe(look);
+          return (
+            apply && (
+              <button
+                type="button"
+                className="tm-primary"
+                disabled={!ready || !recipe}
+                onClick={() => apply(recipe!)}
+              >
+                <Check />
+                应用到棋子
+              </button>
+            )
+          );
+        }}
+      />
+    </>
+  );
+}
+
 type Tab = "shape" | "color";
 
 /**
  * The character generator: a stage that walks the token in every direction on the left, the
  * choices on the right. `apply` adds 「应用到棋子」; `actions` replaces it (the token catalog's
- * name and save).
+ * name and save). With an `owner` it also offers the platform's and this browser's character
+ * packs, and what is made from those is a finished PNG. A map has no room for pictures and is
+ * opened by others: `forMap` offers the built-in pack, whose pawns are recipes.
  */
 export function Workshop({
   owner,
@@ -135,6 +218,7 @@ export function Workshop({
   apply,
   actions,
   defaultMini = false,
+  forMap = false,
 }: {
   owner?: string;
   characterName?: string;
@@ -142,6 +226,7 @@ export function Workshop({
   apply?: (key: string) => void;
   actions?: (key: string, ready: boolean, kind?: "generated" | "uploaded") => ReactNode;
   defaultMini?: boolean;
+  forMap?: boolean;
 }) {
   const [look, setLook] = useState<Look>(() => decodeLook(current) ?? initialLook);
   const [compact, setCompact] = useState(current ? current.startsWith(miniPrefix) : defaultMini);
@@ -151,18 +236,22 @@ export function Workshop({
   const [row, setRow] = useState(0);
   const [tab, setTab] = useState<Tab>("shape");
   const [directory, setDirectory] = useState(false);
+  const [official, setOfficial] = useState(() => forMap && !!pawnLook(current));
   const packs = usePacks(owner);
   const rpgm = directory && !packs.active;
   const custom = packs.active || rpgm;
   const choices = [
     { key: "mini", name: "Q 版像素", note: "32 px · 小巧可爱" },
     { key: "lpc", name: "LPC", note: "64 px · 写实比例" },
+    ...(forMap ? [{ key: "official", name: "AgencyOS-64px", note: "64 px · 官方素材" }] : []),
     ...(actions && !current
       ? [{ key: "mv", name: "RPG Maker MV", note: "本机 Generator 素材" }]
       : []),
     ...packs.options,
   ];
   function choose(value: string) {
+    setOfficial(value === "official");
+    if (value === "official") return;
     if (["mini", "lpc", "mv"].includes(value)) {
       setDirectory(value === "mv");
       packs.clear();
@@ -198,7 +287,9 @@ export function Workshop({
       <div className="ws-top">
         <StylePicker
           options={choices}
-          value={packs.active?.key ?? (rpgm ? "mv" : compact ? "mini" : "lpc")}
+          value={
+            official ? "official" : (packs.active?.key ?? (rpgm ? "mv" : compact ? "mini" : "lpc"))
+          }
           onChange={choose}
         />
         <div className="ws-resource-links">
@@ -212,7 +303,7 @@ export function Workshop({
             <Download />
             下载素体与配套组件制作包
           </a>
-          {!custom && (
+          {!custom && !official && (
             <a
               className="ws-artist"
               href={`/character-artist.html?look=${encodeURIComponent(key)}`}
@@ -228,7 +319,9 @@ export function Workshop({
         </div>
       </div>
       {packs.details}
-      {custom ? (
+      {official ? (
+        <OfficialPawn current={current} apply={apply} />
+      ) : custom ? (
         <RpgMakerGenerator
           key={packs.active?.revision ?? "mv"}
           pack={packs.active?.pack}
@@ -484,6 +577,7 @@ export function Tailor({ current, apply }: { current?: string; apply: (key: stri
         </div>
         {open && (
           <Workshop
+            forMap
             current={current}
             apply={(key) => {
               apply(key);

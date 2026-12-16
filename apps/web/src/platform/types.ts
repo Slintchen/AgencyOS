@@ -115,6 +115,8 @@ export type RulesModule = {
       rulebooks: boolean;
       autoCombat: boolean;
       tacticalMap: boolean;
+      /** Scene channels in the chat, for a table whose map turns them on (API 1.24+). */
+      sceneChat?: boolean;
       music: boolean;
     };
     generic: boolean;
@@ -201,6 +203,19 @@ export type DiceAdjustment = {
 
 export type DiceVisibility = "table" | "hosts" | "private";
 
+/** A scene of a table's tactical map, as the chat names it. */
+export type SceneTag = { id: string; name: string };
+/** The channels of a table's map that the caller may use now (`tables.scene-chat-v1`). */
+export type TableChannels = {
+  /** Whether something can be said in the scenes now. */
+  sceneChat: boolean;
+  /** `players`: who is there now, told only to those who read every channel. */
+  scenes: (SceneTag & { players: string[] | null })[];
+  /** Whether something can be said to the factions now: players are in at least two. */
+  factionChat: boolean;
+  factions: { name: string; players: string[] | null }[];
+};
+
 export type DiceRoll = {
   id: string;
   module: string;
@@ -214,9 +229,13 @@ export type DiceRoll = {
   visibility: DiceVisibility;
   createdAt: string;
   adjustments: DiceAdjustment[];
+  /** The scene or the faction it was made for; neither for the whole table (API 1.24+). */
+  scene?: SceneTag | null;
+  faction?: string | null;
 };
 
 export type TableMessage = {
+  botPrivate?: boolean;
   id: string;
   tableId: string;
   kind: "text" | "system" | "roll";
@@ -225,6 +244,9 @@ export type TableMessage = {
   text: string | null;
   roll: DiceRoll | null;
   createdAt: string;
+  /** The scene or the faction it was said to; neither for the whole table (API 1.24+). */
+  scene?: SceneTag | null;
+  faction?: string | null;
 };
 
 export type TableMessagePage = {

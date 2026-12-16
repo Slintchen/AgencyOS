@@ -2,7 +2,7 @@
   "format": 1,
   "id": "dice-chat",
   "name": "通用团",
-  "version": "0.6.0",
-  "sdk": "0.3.2",
+  "version": "0.7.0",
+  "sdk": "0.3.4",
   "entry": "index.ts"
 }

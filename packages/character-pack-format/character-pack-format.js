@@ -129,3 +129,48 @@ export function checkEntry(name, size) {
   )
     throw Error("素材路径或文件大小不符合要求。");
 }
+
+// A map pawn's look as text, drawn from the pack by every viewer:
+//   pack1:<pack id>:<group>:<parts>[:<colours>]
+//   pack1:agencyos-64px:标准:body1.top3.hair1.hat1:.78513c.39779b...
+// A part is a slot and its number as in the pack's file names (`hair_p03.png` is `hair3`); a slot
+// that is not named stays empty. The colours are skin, hair, clothes, trim, cloak and accessory in
+// hex. An empty one keeps the artist's colour, and without the field all six do.
+// The text is saved in maps, so it never changes its meaning: another notation gets another prefix.
+export const recipePrefix = "pack1:";
+export const recipeLimit = 160;
+const recipe =
+  /^pack1:([a-z0-9][a-z0-9-]{0,47}):([\p{L}\p{N}_-]{1,32}):([a-zA-Z0-9.]+)(?::([0-9a-f.]+))?$/u;
+const part = /^([a-zA-Z]+)([1-9]\d{0,3})$/;
+const hex = /^[0-9a-f]{6}$/;
+export function readRecipe(value) {
+  if (typeof value !== "string" || value.length > recipeLimit) return;
+  const [, pack, group, list, dyes = "....."] = recipe.exec(value) ?? [];
+  if (!pack) return;
+  const parts = {};
+  for (const item of list.split(".")) {
+    const [, slot, number] = part.exec(item) ?? [];
+    if (!Object.hasOwn(nativeSlots, slot) || Object.hasOwn(parts, slot)) return;
+    parts[slot] = Number(number);
+  }
+  const colors = dyes.split(".");
+  if (!parts.body || colors.length !== 6 || colors.some((c) => c && !hex.test(c))) return;
+  return { pack, group, parts, colors: colors.map((c) => (c ? "#" + c : undefined)) };
+}
+// Slots go in a fixed order, so the same look is always the same text. A look that does not fit
+// has no recipe.
+export function writeRecipe({ pack, group, parts, colors }) {
+  const list = Object.keys(nativeSlots)
+    .filter((slot) => parts[slot])
+    .map((slot) => slot + parts[slot])
+    .join(".");
+  const dyes = colors.map((c) => c?.slice(1).toLowerCase() ?? "").join(".");
+  const value = `${recipePrefix}${pack}:${group}:${list}${dyes === "....." ? "" : ":" + dyes}`;
+  if (readRecipe(value)) return value;
+}
+// What a pawn may wear: only the built-in pack can neither be removed nor replaced, so only its
+// parts are there for everyone who opens the map.
+export function pawnLook(value) {
+  const look = readRecipe(value);
+  if (look?.pack === officialId) return look;
+}

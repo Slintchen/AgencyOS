@@ -105,7 +105,10 @@ export function DiceBridgePanel({
           : " · 未启用"}
       </summary>
       <p className="p-muted">
-        只转发以 /、／ 或 . 开头的公开指令。暗骰指令和备注全桌可见，私聊结果只回给发起人。
+        全桌、场景和阵营的回复留在原频道。只识别以半角 <code>/</code>、<code>.</code> 或{" "}
+        <code>{"\\"}</code> 开头的指令，例如 <code>.ra 50 代码不出bug</code>
+        。句中指令不会转发。暗骰指令在频道内可见，私回仅发给自己。用 /内置 r d6 调用内置骰，/bot .r
+        d6 私聊骰娘。
       </p>
       {!spectator && (
         <>

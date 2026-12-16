@@ -74,6 +74,24 @@ const presentation = {
   in: "query",
   schema: { type: "string", enum: ["bubble", "narration"] },
 };
+const sceneQuery = {
+  name: "scene",
+  in: "query",
+  schema: { type: "string", maxLength: 96 },
+};
+const factionQuery = {
+  name: "faction",
+  in: "query",
+  schema: { type: "string", maxLength: 24 },
+};
+/** Narrow a history to one channel: the whole table's, one scene's or one faction's. */
+const channelQueries = [
+  { name: "channel", in: "query", schema: { type: "string", enum: ["table"] } },
+  sceneQuery,
+  factionQuery,
+];
+const channelField =
+  "可选 scene 是沙盘场景的 id，faction 是棋子的阵营名，二者最多带一个（都带时 400 CHANNEL_AMBIGUOUS）：发到该场景或阵营的频道，都不带时发到全桌。桌没有打开场景聊天时 409 SCENE_CHAT_OFF；玩家没有可见棋子在该场景时 403 SCENE_CHAT_FORBIDDEN，不属于该阵营时 403 FACTION_CHAT_FORBIDDEN；场景不存在时 404 SCENE_NOT_FOUND；阵营没有玩家或其他阵营没有玩家时 409 FACTION_CHAT_OFF。被拒绝的消息不会改发全桌。需要能力 tables.scene-chat-v1。";
 const npcIdQuery = { name: "npcId", in: "query", schema: { type: "string", format: "uuid" } };
 // The upload rule in completeContract replaces this body. It is declared because the published
 // operation lists its request body before its operationId, unlike the other uploads.
@@ -124,6 +142,7 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/dice",
     method: "post",
     summary: "CoC7：1～100 枚 D2～D1000，逐枚结果与总计，操作 UUID 幂等",
+    description: channelField,
     response: ref("CocMessage"),
     status: ["201", "200"],
   },
@@ -162,7 +181,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "CoC7：KP 选择调查员、NPC、阵营、武器与突袭裁定并开始战斗",
     description:
-      "mode=manual 由 KP 控制。mode=auto 需要本模块的 tables.features.autoCombat；关闭时返回 409 COC_AUTO_COMBAT_DISABLED。",
+      "mode=manual 由 KP 控制。mode=auto 需要本模块的 tables.features.autoCombat；关闭时返回 409 COC_AUTO_COMBAT_DISABLED。可选 scene 是战斗所在的场景：战斗记录和掷骰进入该场景频道，GET combat 对既不在该场景也没有参战的玩家返回 null。",
     response: obj({ combat: nullable(ref("Combat")) }, ["combat"]),
   },
   {
@@ -212,6 +231,7 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/npcs/{npcId}/rolls",
     method: "post",
     summary: "CoC7：NPC 属性、技能、武器命中、理智或伤害，默认仅守密人可见",
+    description: channelField,
     response: ref("CocMessage"),
     status: ["201"],
   },
@@ -416,13 +436,16 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/messages",
     method: "get",
     summary: "CoC7：成员读取调查记录，before 消息 ID 向前分页",
+    description:
+      "场景和阵营频道的消息和掷骰：能看秘密的人读到全部；玩家只读到发出时自己在该场景（有可见棋子）或该阵营、且现在仍在其中的，桌结束后读到自己当时在其中的全部。before 不在可读范围内时 400 COC_CURSOR。",
     response: obj({ items: arr(ref("CocMessage")), hasMore: bool }, ["items", "hasMore"]),
-    parameters: [beforeCursor],
+    parameters: [beforeCursor, ...channelQueries],
   },
   {
     path: "/coc7/scenarios/{id}/messages",
     method: "post",
     summary: "CoC7：房间文字通讯",
+    description: channelField,
     response: ref("CocMessage"),
     status: ["201"],
     parameters: [beforeCursor],
@@ -502,6 +525,7 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/rolls",
     method: "post",
     summary: "CoC7：技能／属性／理智／幸运百分骰，服务端读取目标值",
+    description: channelField,
     response: ref("CocMessage"),
     status: ["201"],
   },
@@ -512,7 +536,8 @@ const entries: RouteContract[] = [
     response: ref("CocMessage"),
     status: ["201"],
     upload: 1024 * 1024,
-    parameters: [presentation, npcIdQuery],
+    description: channelField,
+    parameters: [presentation, npcIdQuery, sceneQuery, factionQuery],
   },
   {
     path: "/coc7/scenarios/{id}/images/{messageId}",
@@ -813,7 +838,8 @@ const entries: RouteContract[] = [
     summary:
       "自由掷骰：只能在本人参与、已经开始的桌上掷，并计入该桌记录；由桌所属的规则模块决定是否开放",
     description:
-      "表达式支持 XdN、khK/klK、整数常量和加减，例如 6d4、1d100、1d6+1d4+2、2d20kh1；每项最多 100 颗，面数 2–1000，最多 10 项。平台只返回骰面与总和，不判断成败。tableId 目前是任务或剧本的 id。模块不开放自由掷骰时返回 403 DICE_FREE_ROLLS_DISABLED。没有操作编号：不要自动重试，否则会重新掷骰。",
+      "表达式支持 XdN、khK/klK、整数常量和加减，例如 6d4、1d100、1d6+1d4+2、2d20kh1；每项最多 100 颗，面数 2–1000，最多 10 项。平台只返回骰面与总和，不判断成败。tableId 目前是任务或剧本的 id。模块不开放自由掷骰时返回 403 DICE_FREE_ROLLS_DISABLED。没有操作编号：不要自动重试，否则会重新掷骰。" +
+      channelField,
     schema: freeRollSchema,
     response: ref("DiceRoll"),
     status: ["201"],
@@ -830,7 +856,7 @@ const entries: RouteContract[] = [
     summary:
       "本服务器的规则模块：运行中、启动失败或被拒绝加载（附原因），以及能力、桌流程、自由掷骰、多 GM 模式和客户端入口",
     description:
-      "需要登录。按注册表顺序列出内置模块、部署配置和管理界面安装的模块，再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；战棋（tacticalMap）独立启用，music 为保留项。只用运行中的模块。tables.openHosting.policy 是系统设置指定的开桌策略（peers 或 gm，省略表示沿用默认）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
+      "需要登录。按注册表顺序列出内置模块、部署配置和管理界面安装的模块，再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；战棋（tacticalMap）独立启用，场景聊天（sceneChat）表示该模块的桌可以在沙盘设置里打开场景和阵营频道，music 为保留项。只用运行中的模块。tables.openHosting.policy 是系统设置指定的开桌策略（peers 或 gm，省略表示沿用默认）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
     response: ref("ModuleList"),
   },
   {
@@ -900,10 +926,11 @@ const entries: RouteContract[] = [
     summary:
       "桌内聊天：文字、系统消息和本桌的掷骰按时间合在一起，旧的在前，按掷骰的可见性过滤；主持人、玩家和旁观的平台 GM 可读",
     description:
-      "需要 tables.features.chat；未启用的桌返回 404 TABLE_CHAT_UNSUPPORTED。掷骰的可见性：table 能读这张桌记录的人；hosts 能看秘密的人（主持人和从未在本桌当过玩家的平台 GM）；private 只有掷骰者本人；本人总能看到自己的掷骰。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。按 createdAt、再按 id 排序。需要能力 tables.chat-v1。",
+      "需要 tables.features.chat；未启用的桌返回 404 TABLE_CHAT_UNSUPPORTED。掷骰的可见性：table 能读这张桌记录的人；hosts 能看秘密的人（主持人和从未在本桌当过玩家的平台 GM）；private 只有掷骰者本人；本人总能看到自己的掷骰。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。按 createdAt、再按 id 排序。需要能力 tables.chat-v1。场景和阵营频道的消息和掷骰：能看秘密的人读到全部；玩家只读到发出时自己在该场景（有可见棋子）或该阵营、且现在仍在其中的，桌结束后读到自己当时在其中的全部。before 不在可读范围内时 400 TABLE_CURSOR。",
     parameters: [
       { name: "before", in: "query", schema: { type: "string", format: "uuid" } },
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
+      ...channelQueries,
     ],
     response: obj({ items: arr(ref("TableMessage")), more: bool }, ["items", "more"]),
   },
@@ -912,7 +939,8 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "主持人或玩家在桌上发言（桌结束前）；operationId 可选，重放返回原消息",
     description:
-      "自管桌在发布前复查模块的当前桌状态和座位。通用桌上，同一次写入要求桌未结束、发言人仍是主持人或玩家，之后才进入聊天并推送；被结束、退出或换主持人赶上的发言返回 409 TABLE_ENDED 或 403 TABLE_CHAT_FORBIDDEN，不会被读到。通用桌结束会先公开已接受的发言，结束后不会再出现玩家的新消息。同一 operationId 的副本返回第一份的消息，桌结束后仍能读这张桌的人也可以重放。",
+      "自管桌在发布前复查模块的当前桌状态和座位。通用桌上，同一次写入要求桌未结束、发言人仍是主持人或玩家，之后才进入聊天并推送；被结束、退出或换主持人赶上的发言返回 409 TABLE_ENDED 或 403 TABLE_CHAT_FORBIDDEN，不会被读到。通用桌结束会先公开已接受的发言，结束后不会再出现玩家的新消息。同一 operationId 的副本返回第一份的消息，桌结束后仍能读这张桌的人也可以重放。" +
+      channelField,
     response: ref("TableMessage"),
     status: ["201", "200"],
   },
@@ -921,10 +949,11 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "本桌掷骰记录，旧的在前，可见性规则与桌内聊天和 GET /dice/rolls/{id} 相同",
     description:
-      "需要 tables.features.chat。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。需要能力 tables.chat-v1。",
+      "需要 tables.features.chat。before 是上一页最早一条的 id，limit 1–100（默认 50），more 表示还有更早的。需要能力 tables.chat-v1。场景和阵营频道的消息和掷骰：能看秘密的人读到全部；玩家只读到发出时自己在该场景（有可见棋子）或该阵营、且现在仍在其中的，桌结束后读到自己当时在其中的全部。",
     parameters: [
       { name: "before", in: "query", schema: { type: "string", format: "uuid" } },
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
+      ...channelQueries,
     ],
     response: obj({ items: arr(ref("DiceRoll")), more: bool }, ["items", "more"]),
   },
@@ -1106,11 +1135,20 @@ const entries: RouteContract[] = [
     response: ref("TacticalView"),
   },
   {
+    path: "/tables/{id}/channels",
+    method: "get",
+    summary:
+      "本桌现在能用的场景和阵营频道：主持人看到全部场景、有玩家的阵营和各自的玩家，玩家只看到自己所在的",
+    description:
+      "沙盘设置里打开场景聊天（settings.sceneChat，默认关闭）且桌正在进行时 sceneChat 为 true，可以在发言、掷骰和角色卡动作里带 scene。此时若玩家分属至少两个阵营，factionChat 也为 true，可以带 faction；只有一个阵营有玩家时没有阵营频道。玩家的阵营是自己角色的棋子所属的阵营（棋子被隐藏也算），只操控他人交给的棋子时按那些棋子算。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；没有沙盘的桌返回 false 和空列表；开关关闭后 scenes 仍列出现在能读的场景，但不能往里发，factions 为空。收到 table:tactical、（重新）加入桌频道后重新读取：玩家的场景或阵营变化后，丢掉手里已不可读的消息，再读取记录。需要能力 tables.scene-chat-v1。",
+    response: ref("SceneChannels"),
+  },
+  {
     path: "/tables/{id}/tactical",
     method: "post",
     summary: "提交一次战棋操作",
     description:
-      "提交 version 和 action，返回操作后的个人视图。过期版本返回 409 TACTICAL_VERSION，重新读取后再操作。结束后只读。",
+      "提交 version 和 action，返回操作后的个人视图。过期版本返回 409 TACTICAL_VERSION，重新读取后再操作。结束后只读。棋子外观（publish 的 pawns[].sprite 和 design 的 sprite）可以是生成器配方 lpc1:…、mini1:…，或内置素材包 AgencyOS-64px 的配方 pack1:agencyos-64px:…（需要能力 tables.pack-pawns-v1），design 还可以提交 PNG 序列帧。pack1 配方写错或用了其他素材包时 409 TACTICAL_RULE，写法见 docs/tactical-map.zh-CN.md。",
     response: ref("TacticalView"),
   },
   {
@@ -1196,7 +1234,8 @@ const entries: RouteContract[] = [
     summary:
       "在卡所在的一张通用桌上执行卡上的动作：规则模块决定掷什么骰、结果意味着什么，掷骰与说明进入该桌聊天",
     description:
-      "tableId 是卡所在、未结束的桌（否则 409 SHEET_NOT_AT_TABLE）。执行者是动作允许的人：卡的主人（以玩家身份坐在这张桌，或卡是 NPC 而主人主持这张桌）或这张桌的主持人（否则 403 SHEET_ACTION_FORBIDDEN）；activeOnly 的动作在桌开始前 409 SHEET_ACTION_INACTIVE。动作带 list 时 item 是该列表一行的 id（否则 400 SHEET_ACTION_ITEM）。params 按声明的类型检查，缺的取默认值。模块可以用自己的错误码拒绝；模块出错 500 SHEET_ACTION_FAILED。动作先在桌上登记，桌的结束等它完成，所以它的掷骰和消息都在结束之前。返回这次动作的掷骰和系统消息。没有操作编号：不要自动重试，否则会重新掷骰。需要能力 sheets.v1。",
+      "tableId 是卡所在、未结束的桌（否则 409 SHEET_NOT_AT_TABLE）。执行者是动作允许的人：卡的主人（以玩家身份坐在这张桌，或卡是 NPC 而主人主持这张桌）或这张桌的主持人（否则 403 SHEET_ACTION_FORBIDDEN）；activeOnly 的动作在桌开始前 409 SHEET_ACTION_INACTIVE。动作带 list 时 item 是该列表一行的 id（否则 400 SHEET_ACTION_ITEM）。params 按声明的类型检查，缺的取默认值。模块可以用自己的错误码拒绝；模块出错 500 SHEET_ACTION_FAILED。动作先在桌上登记，桌的结束等它完成，所以它的掷骰和消息都在结束之前。返回这次动作的掷骰和系统消息。没有操作编号：不要自动重试，否则会重新掷骰。需要能力 sheets.v1。" +
+      channelField,
     response: ref("SheetActionResult"),
     status: ["201"],
   },

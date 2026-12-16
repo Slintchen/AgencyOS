@@ -22,6 +22,7 @@ import {
   type ModuleDice,
 } from "./dice/index.js";
 import { ApiError } from "./errors.js";
+import { channelView, currentChannel } from "./scene-chat.js";
 import type { GrantService } from "./grants.js";
 import type { TableAccess, TableProjection, TableService, TransferResult } from "./tables.js";
 
@@ -649,6 +650,7 @@ export async function createGenericTables(
       authorId: null,
       kind: "system",
       text,
+      ...currentChannel(work.tableId),
       createdAt: new Date(),
       attempt: randomUUID(),
     };
@@ -1079,6 +1081,10 @@ export async function createGenericTables(
             : ("none" as const),
       };
     },
+    /** A table as its module's hooks see it, whoever asks. */
+    async table(id: string) {
+      return hookView((await load(id)).doc);
+    },
     /**
      * Has the module keep the sheets of an ended table whose snapshot is still due (see `end`),
      * for a read of them: a failure is thrown (and the table stays due).
@@ -1337,10 +1343,12 @@ export async function createGenericTables(
         id: message._id,
         tableId: message.tableId,
         kind: "system" as const,
+        botPrivate: false,
         authorId: null,
         authorName: null,
         text: message.text,
         roll: null,
+        ...channelView(message),
         createdAt: message.createdAt,
       };
     },

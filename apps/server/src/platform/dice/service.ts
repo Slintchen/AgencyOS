@@ -2,6 +2,18 @@ import { randomUUID } from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import type { Collection, Db } from "mongodb";
 import type { AuthUser } from "../accounts.js";
+import {
+  channelFields,
+  channelFilter,
+  channelView,
+  currentChannel,
+  hasChannel,
+  readerFilter,
+  seesChannel,
+  type ChannelQuery,
+  type ChannelFields,
+  type ChannelReader,
+} from "../scene-chat.js";
 import { parseDiceExpression, rollParsed, type DiceTerm, type DieSource } from "./expression.js";
 
 // Every roll any module makes goes through this service and is written once to the shared
@@ -32,7 +44,7 @@ export type DiceRollDoc = {
   createdAt: Date;
   /** Initial adjustments persisted atomically with the roll document (never exposed raw). */
   initialAdjustments?: DiceAdjustmentDoc[];
-};
+} & ChannelFields;
 export type DiceFaceChange = { term: number; index: number; from: number; to: number };
 export type DiceAdjustmentDoc = {
   _id: string;
@@ -59,7 +71,7 @@ export type RollRequest = {
   expression: string;
   purpose?: string;
   visibility: DiceVisibility;
-};
+} & ChannelFields;
 export type AdjustRequest = {
   rollId: string;
   actorId: string;
@@ -189,6 +201,7 @@ export function diceRollView(roll: DiceRollDoc, adjustments: DiceAdjustmentDoc[]
     total: roll.total,
     purpose: roll.purpose,
     visibility: roll.visibility,
+    ...channelView(roll),
     createdAt: roll.createdAt,
     adjustments: adjustments.map((a) => ({
       id: a._id,
@@ -232,6 +245,8 @@ export async function createDiceService(
      * A roll recorded again (a replay, a recovery) may be told again. Must not throw.
      */
     recorded?: (rolls: readonly DiceRollDoc[]) => void;
+    /** How someone reads the rolls made in the scenes of a table. */
+    scenes?: (tableId: string, who: { id: string; secrets: boolean }) => Promise<ChannelReader>;
   },
 ) {
   const entries = db.collection<DiceEntryDoc>("diceRolls");
@@ -267,6 +282,7 @@ export async function createDiceService(
       total: outcome.total,
       purpose: (request.purpose ?? "").slice(0, 500),
       visibility: request.visibility,
+      ...(hasChannel(request) ? channelFields(request) : currentChannel(request.tableId)),
       createdAt: new Date(),
     };
   }
@@ -449,9 +465,12 @@ export async function createDiceService(
     if (!roll.tableId || roll.visibility === "private") return false;
     const access = await modules.get(roll.module)?.table(roll.tableId, user);
     if (!access) return false;
-    return roll.visibility === "table"
-      ? (access.viewer ?? (access.member || access.host))
-      : (access.secrets ?? access.host);
+    const secrets = access.secrets ?? access.host;
+    if (roll.visibility !== "table") return secrets;
+    if (!(access.viewer ?? (access.member || access.host))) return false;
+    if (!hasChannel(roll) || secrets) return true;
+    const reader = await options.scenes?.(roll.tableId, { id: user.id, secrets });
+    return !!reader && seesChannel(roll, reader);
   }
   /**
    * `readable` as a query, for a reader whose access gives `viewer` and `secrets` (the tables of
@@ -604,14 +623,19 @@ export async function createDiceService(
       module: string,
       tableId: string,
       reader: TableLogReader,
-      page: { before?: { createdAt: Date; id: string }; limit: number },
+      page: { before?: { createdAt: Date; id: string }; limit: number } & ChannelQuery,
     ) {
       const found = (await entries
         .find({
           kind: "roll",
           module,
           tableId,
-          $and: [{ $or: visibleTo(reader) }, before(page.before)],
+          $and: [
+            { $or: visibleTo(reader) },
+            before(page.before),
+            readerFilter(reader),
+            channelFilter(page),
+          ],
         })
         .sort({ createdAt: -1, _id: -1 })
         .limit(page.limit + 1)
@@ -625,4 +649,4 @@ export async function createDiceService(
 }
 
 /** Who reads a table's roll log, as the table's access has them. */
-export type TableLogReader = { id: string; viewer: boolean; secrets: boolean };
+export type TableLogReader = ChannelReader & { viewer: boolean };

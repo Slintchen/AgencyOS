@@ -11,6 +11,9 @@ import {
   type TacticalCard,
   arr,
   bool,
+  channelBody,
+  channelView,
+  currentChannel,
   date,
   defineModule,
   detectImage,
@@ -101,6 +104,8 @@ export type SyntheticRollResult = {
   total: number;
   purpose: string;
   visibility: "table" | "hosts" | "private";
+  scene: { id: string; name: string } | null;
+  faction: string | null;
   createdAt: string;
   adjustments: [];
 };
@@ -1419,8 +1424,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
   return defineModule<DiceChat>({
     id: "dice-chat",
     name: "通用团",
-    version: "0.6.0",
-    sdk: "0.3.3",
+    version: "0.7.0",
+    sdk: "0.3.4",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY, "dice-chat.dice-bridge-v1"],
@@ -1883,6 +1888,9 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
               obj(
                 {
                   command: str,
+                  builtin: bool,
+                  scene: str,
+                  faction: str,
                   expression: str,
                   purpose: str,
                   visibility: en("table", "hosts", "private"),
@@ -2037,6 +2045,25 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           }
         };
 
+      /**
+       * `wrap` for a route of a table that rolls or posts: it runs in the channel the request names
+       * (`scene` or `faction` of the table's map), so its rolls and messages go there; without one,
+       * to the whole table. What names a channel never falls back to the whole table.
+       */
+      const wrapInChannel = (fn: (req: any) => Promise<unknown>) =>
+        wrap(async (req: any) => {
+          const { scene, faction } = (req.body ?? {}) as { scene?: unknown; faction?: unknown };
+          const to = {
+            scene: channelBody.scene.parse(scene ?? undefined),
+            faction: channelBody.faction.parse(faction ?? undefined),
+          };
+          if (to.scene === undefined && to.faction === undefined) return fn(req);
+          const scenes = ctx.tactical?.scenes;
+          if (!scenes) throw new ApiError(409, "SCENE_CHAT_OFF", "本桌当前没有开启场景频道。");
+          const { tableId } = req.params as { tableId: string };
+          return scenes.speakIn(tableId, await scenes.tag(tableId, req.user, to), () => fn(req));
+        });
+
       async function rollAndRecord(request: {
         tableId: string;
         actorId: string;
@@ -2063,6 +2090,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: draft.total,
           purpose: draft.purpose,
           visibility: draft.visibility,
+          ...channelView(draft),
           createdAt: draft.createdAt.toISOString(),
           adjustments: [] as [],
         };
@@ -2120,6 +2148,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: opts.total,
           purpose: opts.purpose.slice(0, 500),
           visibility: opts.visibility,
+          ...currentChannel(opts.tableId),
           createdAt: new Date(),
         };
         await dice.record([doc]);
@@ -2134,6 +2163,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           total: doc.total,
           purpose: doc.purpose,
           visibility: doc.visibility,
+          ...channelView(doc),
           createdAt: doc.createdAt.toISOString(),
           adjustments: [],
         };
@@ -2966,7 +2996,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
 
       app.post(
         "/api/v1/dice-chat/tables/:tableId/custom-sheets/:ownerId/roll",
-        wrap(async (req: any) => {
+        wrapInChannel(async (req: any) => {
           const { tableId, ownerId } = req.params as { tableId: string; ownerId: string };
           const seat = await tables.seats(tableId);
           if (!seat || seat.module !== "dice-chat") {
@@ -3090,7 +3120,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
       // 4. Dice! (溯洄骰) slash-command execution inside table chat
       app.post(
         "/api/v1/dice-chat/tables/:tableId/command",
-        wrap(async (req: any) => {
+        wrapInChannel(async (req: any) => {
           const { tableId } = req.params as { tableId: string };
           const seat = await tables.seats(tableId);
           if (!seat || seat.module !== "dice-chat") {
@@ -3104,15 +3134,15 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
             throw new ApiError(409, "TABLE_ENDED", "本桌已结束，不能再执行指令。");
           }
           const body = (req.body ?? {}) as Record<string, unknown>;
-          const rawCmd = typeof body.command === "string" ? body.command.trim() : "";
-          if (!rawCmd.startsWith("/") && !rawCmd.startsWith("／")) {
-            throw new ApiError(400, "INVALID_COMMAND", "指令必须以 / 开头。");
+          const rawCmd = typeof body.command === "string" ? body.command.trimEnd() : "";
+          if (!/^[/.\\]/u.test(rawCmd)) {
+            throw new ApiError(400, "INVALID_COMMAND", "指令必须以半角斜杠、点或反斜杠开头。");
           }
-          if (await ctx.diceBridge?.active(tableId)) {
+          if (body.builtin !== true && (await ctx.diceBridge?.active(tableId))) {
             throw new ApiError(
               409,
               "DICE_BRIDGE_ACTIVE",
-              "本桌已启用独立骰娘，请从公开聊天发送指令。",
+              "本桌已启用外部骰娘，请从所选频道发送指令。",
             );
           }
 

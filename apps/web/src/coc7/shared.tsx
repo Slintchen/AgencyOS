@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { clearDraft, useRestoredDraft } from "../drafts";
 import { useBackdropClose } from "../ui";
 import type { Catalog, Skill, SkillCheck } from "./types";
@@ -17,34 +17,41 @@ export function statNote(catalog: Catalog, key: string, value?: number) {
 
 export function useCoc<T>(path: string) {
   const [data, setData] = useState<T | null>(null),
-    [error, setError] = useState("");
+    [failure, setFailure] = useState<Error | null>(null);
   const refresh = useCallback(async () => {
     try {
       const d = await api<T>("/coc7" + path);
       setData(d);
-      setError("");
+      setFailure(null);
       return d;
     } catch (e) {
-      setError((e as Error).message);
+      setFailure(e as Error);
       return null;
     }
   }, [path]);
   useEffect(() => {
     let live = true;
     setData(null);
-    setError("");
+    setFailure(null);
     api<T>("/coc7" + path)
       .then((d) => {
         if (live) setData(d);
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) setFailure(e);
       });
     return () => {
       live = false;
     };
   }, [path]);
-  return { data, error, refresh, setData };
+  return {
+    data,
+    error: failure?.message ?? "",
+    /** The server no longer shows this to the reader; a lost connection says nothing about that. */
+    refused: failure instanceof ApiError && [401, 403, 404].includes(failure.status),
+    refresh,
+    setData,
+  };
 }
 /** Says that a dialog reopened with unsent contents, and offers a fresh start. */
 /** `locked`: what was typed is being sent, so it can no longer be taken back. */

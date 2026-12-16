@@ -23,7 +23,7 @@ export async function flushCardMessages(
       const w = payload as Message & { senderId?: string; recipientId?: string };
       if (_delivery === "whisper")
         push.changed(w.scenarioId, "whispers", { users: [w.senderId!, w.recipientId!] });
-      else push.chat(w.scenarioId, w.visibility);
+      else push.chat(w.scenarioId, w);
     }
     await cards.updateOne({ _id: card._id }, { $pull: { _pendingMessages: { _id: m._id } } });
   }

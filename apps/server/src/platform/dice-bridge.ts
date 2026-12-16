@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { inChannel } from "./scene-chat.js";
+import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   ApiError,
@@ -123,6 +124,9 @@ export const bridgeContract: ModuleContract = {
           obj(
             {
               requestId: str,
+              virtualUser: str,
+              virtualGroup: nullable(str),
+              direct: bool,
               id: str,
               tableId: str,
               authorId: str,
@@ -130,7 +134,18 @@ export const bridgeContract: ModuleContract = {
               text: str,
               createdAt: date,
             },
-            ["requestId", "id", "tableId", "authorId", "authorName", "text", "createdAt"],
+            [
+              "requestId",
+              "id",
+              "tableId",
+              "authorId",
+              "authorName",
+              "text",
+              "createdAt",
+              "virtualGroup",
+              "virtualUser",
+              "direct",
+            ],
           ),
         ),
       },
@@ -175,8 +190,17 @@ export const bridgeContract: ModuleContract = {
       path: "/dice-bridge/bridges/{bridgeId}/inbox",
       method: "get",
       public: true,
-      parameters: [bridgeHeader],
-      summary: "Poll public commands starting with /, ／ or . at explicitly bound tables",
+      parameters: [
+        bridgeHeader,
+        {
+          name: "X-Dice-Bridge-Channels",
+          in: "header",
+          schema: { type: "string", enum: ["1"] },
+          description:
+            "Required for private or scoped commands. Upgrade the connector on DICE_BRIDGE_UPGRADE.",
+        },
+      ],
+      summary: "Poll channel commands and direct bot messages from bound tables",
       response: ref("DiceChatBotInbox"),
     },
     {
@@ -208,6 +232,42 @@ export async function registerDiceBridge(
   chat: TableChat,
   enabled: (module: string) => boolean,
 ) {
+  // Numbers are strings at the API boundary. The four-digit subchannel suffix is
+  // scoped to a persistent virtual table. No player list or channel title leaves here.
+  const identities = storage.collection<{ _id: string; scope: string; number: string }>(
+    "diceBridgeIdentities",
+  );
+  await identities.createIndex({ scope: 1, number: 1 }, { unique: true });
+  async function allocate(scope: string, key: string, limit: number, width: number) {
+    const _id = JSON.stringify([scope, key]);
+    const existing = await identities.findOne({ _id });
+    if (existing) return existing.number;
+    // Start at random and probe deterministically on collisions, including simultaneous first polls.
+    let candidate =
+      limit === 1e15 ? randomInt(1e8, 1e9) * 1e6 + randomInt(1e6) : randomInt(1, limit);
+    for (let tries = 0; tries < Math.min(limit - 1, 10000); tries++) {
+      const number = String(candidate).padStart(width, "0");
+      try {
+        await identities.insertOne({ _id, scope, number });
+        return number;
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+        const winner = await identities.findOne({ _id });
+        if (winner) return winner.number;
+        candidate = (candidate % (limit - 1)) + 1;
+      }
+    }
+    throw new ApiError(409, "DICE_BRIDGE_ID_LIMIT", "虚拟频道编号已用尽。");
+  }
+  async function address(message: PublicTableMessage) {
+    const { tableId, authorId, scene, faction } = message;
+    const virtualUser = await allocate("user", JSON.stringify([tableId, authorId]), 1e15, 16);
+    if (message.direct) return { direct: true, virtualUser, virtualGroup: null };
+    const table = await allocate("table", tableId, 100000, 5);
+    const key = scene ? `scene:${scene.id}` : faction !== undefined ? `faction:${faction}` : null;
+    const suffix = key ? await allocate(`channel:${tableId}`, key, 10000, 4) : "0000";
+    return { direct: false, virtualUser, virtualGroup: table + suffix };
+  }
   const bots = storage.collection<Bot>("diceBridgeBots");
   const bindings = storage.collection<Binding>("diceBridgeBindings");
   const jobs = storage.collection<Job>("diceBridgeJobs");
@@ -470,10 +530,29 @@ export async function registerDiceBridge(
         return jobs.findOne({ _id: requestId });
       });
       if (job) {
+        // A 1.24 connector would turn a DM into a group event, or mix two channels.
+        if (
+          (job.message.direct || job.message.scene || job.message.faction) &&
+          req.headers["x-dice-bridge-channels"] !== "1"
+        )
+          throw new ApiError(
+            409,
+            "DICE_BRIDGE_UPGRADE",
+            "请更新骰娘连接器以接收场景、阵营和私聊消息。",
+          );
         const { id, tableId, authorId, authorName, text, createdAt } = job.message;
         return {
           data: {
-            message: { id, tableId, authorId, authorName, text, createdAt, requestId: job._id },
+            message: {
+              id,
+              tableId,
+              authorId,
+              authorName,
+              text,
+              createdAt,
+              requestId: job._id,
+              ...(await address(job.message)),
+            },
           },
         };
       }
@@ -506,7 +585,7 @@ export async function registerDiceBridge(
         throw new ApiError(409, "DICE_BRIDGE_RESULT_CONFLICT", "该请求已保存不同的骰娘结果。");
       for (const [index, output] of stored.outputs!.entries()) {
         const operationId = uuid(`${job._id}:${index}`);
-        if (output.visibility === "private") {
+        if (job.message.direct || output.visibility === "private") {
           try {
             await chat.privateSystem(
               binding.module,
@@ -520,7 +599,10 @@ export async function registerDiceBridge(
             if (!(error instanceof ApiError && error.code === "TABLE_CHAT_RECIPIENT_GONE"))
               throw error;
           }
-        } else await chat.system(binding.module, job.tableId, output.text, operationId);
+        } else
+          await inChannel(job.tableId, job.message, () =>
+            chat.system(binding.module, job.tableId, output.text, operationId),
+          );
       }
       // A completed job remains discoverable from the pending slot after a crash.
       // Inbox polling finishes clearing that slot before reading another message.

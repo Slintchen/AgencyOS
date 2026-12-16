@@ -1,4 +1,5 @@
 import { api, del, download, patch, post, put } from "../../api";
+import type { ChannelTo } from "../scene-chat/channels";
 import type { DiceRoll, DiceVisibility } from "../types";
 import type {
   BackgroundMode,
@@ -79,7 +80,7 @@ export const saveTableCustomSheet = (
 export const rollCustomSheetWidget = (
   tableId: string,
   ownerId: string,
-  body: { widgetId: string; visibility?: DiceVisibility },
+  body: { widgetId: string; visibility?: DiceVisibility; scene?: string },
 ) =>
   post<DiceRoll>(
     `/dice-chat/tables/${encodeURIComponent(tableId)}/custom-sheets/${encodeURIComponent(ownerId)}/roll`,
@@ -140,14 +141,18 @@ export const runTableCommand = (
   tableId: string,
   command: string,
   options?: {
+    builtin?: boolean;
     visibility?: "table" | "hosts" | "private";
     expression?: string;
     purpose?: string;
-  },
+  } & ChannelTo,
 ) =>
   post<TableCommandResult>(`/dice-chat/tables/${encodeURIComponent(tableId)}/command`, {
     command,
+    ...(options?.builtin ? { builtin: true } : {}),
     ...(options?.visibility ? { visibility: options.visibility } : {}),
     ...(options?.expression ? { expression: options.expression } : {}),
     ...(options?.purpose ? { purpose: options.purpose } : {}),
+    ...(options?.scene ? { scene: options.scene } : {}),
+    ...(options?.faction ? { faction: options.faction } : {}),
   });

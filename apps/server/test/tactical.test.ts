@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { packageModule } from "../src/platform/module-packages.js";
 import { resolveTableFeatures } from "../src/sdk/table-features.js";
 import { tacticalNumber, validateTacticalFormula } from "../src/sdk/tactical.js";
-import { blankGame, type Context, type Scene, type Game } from "../src/platform/tactical-model.js";
+import {
+  blankGame,
+  tacticalRequest,
+  type Context,
+  type Scene,
+  type Game,
+} from "../src/platform/tactical-model.js";
 import { apply } from "../src/platform/tactical-actions.js";
 import { project, sight, line } from "../src/platform/tactical-view.js";
 
@@ -202,6 +208,46 @@ test("group transfers are all-or-nothing and free positioning uses Euclidean cos
   g.scenes[1].spawns.push({ x: 3, y: 1, group: "stairs" });
   apply(g, transfer, gm);
   assert.notEqual(g.tokens[0].x, g.tokens[1].x);
+});
+
+test("pawns wear the built-in pack by recipe: kept as written, for the host and the players", () => {
+  const recipe = "pack1:agencyos-64px:标准:body1.top3.hair4.hat1:.2c5aa8.b04a5a...";
+  const g = blankGame(gm.policy);
+  g.settings = { ...g.settings, enabled: true, fog: false };
+  const idle = { ...gm, active: false };
+  function publish(sprite: string) {
+    const pawn = { x: 5, y: 2, name: "侦探", portrait: 0, hidden: false, sprite };
+    const action = { op: "publish", scenes: [{ ...scene("hall"), pawns: [pawn] }] };
+    apply(g, tacticalRequest.parse({ version: 0, action }).action, idle);
+  }
+  publish(recipe);
+  apply(g, { op: "deploy", scene: "hall", id: "a", x: 2, y: 2 }, idle);
+  // A player's own pawn takes one too, beside the PNG sheets it always took.
+  apply(g, { op: "design", id: "a", sprite: recipe }, user());
+  for (const viewer of [gm, user()]) {
+    const { pawns } = project(g, viewer).scenes[0];
+    assert.deepEqual(
+      pawns.map((p) => p.sprite),
+      [recipe, recipe],
+    );
+  }
+  // The server does not look into the art: parts a later version adds are the clients' business.
+  publish("pack1:agencyos-64px:新体型:body2.hair99");
+  for (const bad of [
+    "pack1:",
+    "pack1:agencyos-64px:标准:top3",
+    "pack1:agencyos-64px:标准:body1.body2",
+    "pack1:agencyos-64px:标准:body1.sword1",
+    "pack1:agencyos-64px:标准:body1:ffffff",
+    "pack1:agencyos-64px:标准:body1|elf.png",
+    "pack1:agencyos-64px:<b>:body1",
+    // Another pack can be removed or replaced, or is only in one browser.
+    "pack1:my-pack:标准:body1",
+  ]) {
+    assert.throws(() => publish(bad), /配方无效/, bad);
+    assert.throws(() => apply(g, { op: "design", id: "a", sprite: bad }, user()), /配方无效/, bad);
+  }
+  assert.throws(() => publish(recipe.padEnd(161, ".")), /160/);
 });
 
 test("downed players only receive active allies' shared vision and permitted light", () => {

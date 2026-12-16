@@ -816,6 +816,7 @@ test(
       [sheetToken.imageUrl.slice("/api/v1".length), "/tokens/{tokenId}/image"],
       [gt + "/board", "/tables/{id}/board"],
       [tacticalUrl, "/tables/{id}/tactical"],
+      [`${gt}/channels`, "/tables/{id}/channels"],
       [`/tables/${scenario.id}/tactical`, "/tables/{id}/tactical"],
       [gt + "/board?since=0", "/tables/{id}/board"],
       [`${gt}/rulebooks/${rulebook.id}/content`, "/tables/{id}/rulebooks/{rulebookId}/content"],

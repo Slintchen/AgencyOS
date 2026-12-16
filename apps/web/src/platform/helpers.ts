@@ -92,6 +92,8 @@ export function rollAsTableMessage(
     text: null,
     roll,
     createdAt: roll.createdAt,
+    ...(roll.scene ? { scene: roll.scene } : {}),
+    ...(roll.faction ? { faction: roll.faction } : {}),
   };
 }
 
@@ -105,6 +107,10 @@ export function mergeDiceRollsNewestFirst(
   for (const item of incoming) map.set(item.id, item);
   return [...map.values()].sort((a, b) => compareByTimeAndId(b, a));
 }
+
+/** What a roll came to after its last adjustment, if any changed the result. */
+export const adjustedResult = (roll: Pick<DiceRoll, "adjustments">): number | undefined =>
+  [...roll.adjustments].reverse().find((a) => a.result !== null)?.result?.to;
 
 export function formatDiceTerm(term: DiceTerm, index: number): string {
   const prefix = term.sign < 0 ? "-" : index > 0 ? "+" : "";

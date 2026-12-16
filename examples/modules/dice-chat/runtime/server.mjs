@@ -132,7 +132,7 @@ async function execute(body) {
     !/^[0-9]{1,16}$/.test(body.message?.uid ?? "") ||
     !/^[0-9]{1,16}$/.test(body.message?.gid ?? "") ||
     Number(body.message.uid) <= 1 ||
-    Number(body.message.gid) <= 1 ||
+    (body.message.direct === true ? body.message.gid !== "0" : Number(body.message.gid) <= 1) ||
     !Number.isSafeInteger(Number(body.message.uid)) ||
     !Number.isSafeInteger(Number(body.message.gid)) ||
     typeof body.message?.nick !== "string" ||

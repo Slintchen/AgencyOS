@@ -2,11 +2,14 @@ import { z } from "zod";
 import { ApiError } from "./errors.js";
 import type { TacticalPolicy, TacticalCard } from "../sdk/tactical.js";
 
-const key = z
+/** Ids of scenes, tokens and lights. */
+export const sceneKey = z
   .string()
   .min(1)
   .max(96)
   .regex(/^[a-zA-Z0-9_:-]+$/);
+const key = sceneKey;
+export const factionName = z.string().trim().min(1).max(24);
 const num = z.number().finite();
 const coord = num.int().min(0).max(255);
 const pos = z.object({ x: coord, y: coord });
@@ -32,6 +35,8 @@ export const settings = z
     downVision: z.enum(["keep", "half", "none"]),
     downMove: z.boolean(),
     remember: z.boolean(),
+    // Added later: a client that does not know it leaves it as it is.
+    sceneChat: z.boolean().optional(),
   })
   .strict();
 export type Settings = z.infer<typeof settings>;
@@ -49,6 +54,7 @@ export function defaults(policy: TacticalPolicy): Settings {
     downVision: policy.downVision === "host" ? "none" : (policy.downVision ?? "none"),
     downMove: policy.downMove === "allow",
     remember: true,
+    sceneChat: false,
   };
 }
 const cells = z.array(num.int().min(0).max(799999999)).max(65536);
@@ -121,7 +127,7 @@ export const actions = z.discriminatedUnion("op", [
     op: z.literal("manage"),
     ...ident,
     controller: key.nullable().optional(),
-    faction: z.string().trim().min(1).max(24).optional(),
+    faction: factionName.optional(),
     hidden: z.boolean().optional(),
     locked: z.boolean().optional(),
     override: z.boolean().nullable().optional(),
@@ -245,6 +251,8 @@ export type Context = {
   players: string[];
   cards: TacticalCard[];
   policy: TacticalPolicy;
+  /** The module's chat can keep scenes apart (tables.features.sceneChat). */
+  sceneChat?: boolean;
 };
 export const layers = ["ground", "rugs", "objects", "props", "blocked"] as const;
 export function requireRule(ok: unknown, reason: string): asserts ok {

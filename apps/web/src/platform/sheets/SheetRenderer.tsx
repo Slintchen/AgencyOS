@@ -5,6 +5,7 @@ import { ApiError, isCurrentSession, sessionGeneration } from "../../api";
 import { SUPPORTED_SHEET_FORMAT } from "../../module-ui/registry";
 import { getSheet, patchSheet, runSheetAction } from "../api";
 import { DiceRollCard } from "../DiceRollCard";
+import type { ChannelTo } from "../scene-chat/channels";
 import type { Sheet, SheetAction, SheetActionResult, SheetTemplate } from "../types";
 import {
   buildActionParams,
@@ -42,6 +43,8 @@ export function SheetRenderer({
   onActionResult,
   onUncertainAction,
   onDirtyChange,
+  speakIn,
+  onTableChange,
 }: {
   sheet: Sheet;
   template: SheetTemplate;
@@ -61,6 +64,10 @@ export function SheetRenderer({
   onActionResult?: (result: SheetActionResult) => void;
   onUncertainAction?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** The scene channel an action speaks in; throws while none is chosen. */
+  speakIn?: () => ChannelTo;
+  /** Told which table the actions are for, when it is chosen here. */
+  onTableChange?: (tableId: string) => void;
 }) {
   // Committed server snapshot paired with the current draft. Auto-refreshes with the same
   // version never overwrite unsaved edits; newer versions while dirty surface `conflictSheet`.
@@ -276,6 +283,8 @@ export function SheetRenderer({
       setSelectedTableId(baseSheet.tables[0]?.id ?? "");
     }
   }, [fixedTableId, baseSheet.tables, selectedTableId]);
+
+  useEffect(() => onTableChange?.(activeTableId), [onTableChange, activeTableId]);
 
   // Cancel an open action-parameter modal immediately if its bound table or action becomes unavailable.
   useEffect(() => {
@@ -656,6 +665,15 @@ export function SheetRenderer({
       });
       return;
     }
+    let to: ChannelTo | undefined;
+    try {
+      to = speakIn?.();
+    } catch (e) {
+      const text = (e as Error).message;
+      setStatusMsg({ kind: "warn", text });
+      setPendingAction((prev) => (prev ? { ...prev, submitError: text } : null));
+      return;
+    }
     const targetSheetId = baseSheetRef.current.id;
     const actionLabel = pickLabel(action.label, template.language) || action.id;
     const tableTitle = targetTableTitle || targetTableId;
@@ -671,6 +689,7 @@ export function SheetRenderer({
         tableId: targetTableId,
         item: rowId,
         params,
+        ...to,
       });
       if (!isCurrentSession(gen)) return;
       // Forward result & show completion immediately upon server success so a later or superseded

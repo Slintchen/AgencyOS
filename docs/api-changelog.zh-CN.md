@@ -2,6 +2,28 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.26.0 — 2026-12-16 — 地图棋子使用内置素材
+
+- 新增 `tables.dice-bridge-channels-v1`：全桌、场景、阵营按虚拟群分发，`botPrivate:true` 私聊骰娘，`builtin:true` 继续使用通用团内置骰。请同步更新连接器及宿主。
+- 新增 `tables.pack-pawns-v1`。棋子的 `sprite` 可以是内置素材包的配方 `pack1:agencyos-64px:{体型}:{部件}[:{配色}]`，最长 160 字符，发布场景时的棋子和 `design` 都接受。视图原样返回。写法和画法见[棋子外观](tactical-map.zh-CN.md#棋子外观)。
+- 服务端只检查写法和素材包 ID，不检查包里有没有这些部件。写错或用了其他素材包时返回 `409 TACTICAL_RULE`。用其他素材包做的形象照旧以 PNG 序列帧经 `design` 提交。
+- 沙盘棋子目录不变，`POST /tokens` 仍只接受 `lpc1:` 和 `mini1:` 配方。
+- 追加式更新，已有地图无须迁移。不认识这种配方的客户端画自己的普通棋子，并原样保留该值。旧服务端会以 `409 TACTICAL_RULE` 拒绝这种配方，发布前请先检查能力。
+
+## 1.25.0 — 2026-12-16 — 场景与阵营频道
+
+- 新增 `tables.scene-chat-v1`。沙盘设置增加 `sceneChat`（默认关闭，主持可在开团前后随时开关）。开启后每个场景有自己的聊天频道，全桌频道保留。`TacticalView.supports.sceneChat` 表示本桌模块是否参与，省略 `settings.sceneChat` 的旧客户端不会改变它。
+- 同一设置还让沙盘上的每个阵营拥有跨场景的频道，玩家分属两个以上阵营时才开放。玩家的阵营以自己角色的棋子为准，没有时以移交给他的棋子为准。
+- `GET /tables/{id}/channels` 返回调用者现在能用的频道 `{sceneChat, scenes: [{id, name, players}], factionChat, factions: [{name, players}]}`。玩家只得到自己可见棋子所在的场景，`players` 为 `null`；能读取桌内秘密的人得到所有场景和在场玩家。收到 `table:tactical` 或重连后重新读取。`sceneChat` 为 false 时 `scenes` 仍会列出场景，因为那里之前的消息还能读到；只有 `sceneChat` 为 true 时才能把场景作为发送目标。`factions` 对玩家只含自己所属的阵营，对能读取桌内秘密的人含所有有玩家的阵营；只有 `factionChat` 为 true 时才能把阵营作为发送目标。`sceneChat` 关闭时 `factions` 为空。
+- 消息与掷骰增加 `scene` `{id, name}` 或 `faction`（阵营名），全桌内容两者均为 `null` 或不带。发送时可带 `scene` 或 `faction`：`POST /tables/{id}/messages`、`POST /dice/rolls`、卡面动作、通用团指令与卡面快捷骰，以及 CoC7 的消息、图片（查询参数）、各类检定和自定义骰。开始战斗只接受 `scene`。两者最多带一个，都省略即发到全桌。
+- 读取 `GET /tables/{id}/messages`、`GET /tables/{id}/rolls` 和 CoC7 消息时，可用 `channel=table`、`scene={id}` 或 `faction={名称}` 筛选。不筛选时返回自己能读的全部频道。
+- **谁能读到。** 玩家只读到自己**现在**所在场景里、**说出时自己在场**的内容；后来者读不到之前的内容，离开后不再返回，回到场景可继续读取。在场以棋子为准，与是否在线无关。阵营同理：只读到自己属于该阵营时说出的内容，而且现在仍属于该阵营。桌结束后，各人可回看自己听到过的内容。历史、游标、掷骰记录、单条掷骰、图片、导出和推送使用同一规则；自己掷出的骰子始终可按 ID 读取。关闭设置不会放宽已有消息的读者。
+- 新增错误 `409 SCENE_CHAT_OFF`、`403 SCENE_CHAT_FORBIDDEN`、`404 SCENE_NOT_FOUND`、`403 FACTION_CHAT_FORBIDDEN`、`409 FACTION_CHAT_OFF`（其他阵营没有玩家，或该阵营没有玩家）、`400 CHANNEL_AMBIGUOUS`（同时带了 `scene` 和 `faction`）。被拒绝的内容不会改发全桌，请让用户重新选择频道。
+- CoC7 的状态、成长、背包和幸运记录发到该调查员所在场景。在场景内开始的战斗带 `scene`，`GET /coc7/scenarios/{id}/combat` 对既不在场也未参战的玩家返回 `null`。私聊不受影响。
+- 旁观的平台 GM 也可以调用 `POST /coc7/scenarios/{id}/messages/updates`，与读取消息一致；此前返回 403。
+- SDK `0.3.4` 新增 `tables.features.sceneChat`（默认随聊天与沙盘开启，可单独关闭）和 `ctx.tactical.scenes`。通用团 `0.7.0`、CoC7 `1.9.0` 参与。三角机构没有沙盘，保持不变。
+- 追加式更新，默认关闭。未适配的客户端照常收发全桌消息，也只会收到自己能读的场景消息。
+
 ## 1.24.0 — 2026-12-16 — 外部骰娘
 
 - 新增 `tables.dice-bridge-v1`，平台提供 `/dice-bridge` 下的连接器、个人与全局骰娘、桌内选用、收件箱和回执 API。通用团声明 `dice-chat.dice-bridge-v1`，外部暗骰指令公开，私聊结果仅发起人可读。旧客户端仍可使用公开聊天。详见[双模式接入说明](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。

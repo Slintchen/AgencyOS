@@ -49,6 +49,7 @@ const manifest = z
             rulebooks: z.boolean().optional(),
             board: z.boolean().optional(),
             tacticalMap: z.boolean().optional(),
+            sceneChat: z.boolean().optional(),
           })
           .strict()
           .optional(),

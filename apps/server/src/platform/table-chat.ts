@@ -7,6 +7,19 @@ import type { AuthUser } from "./accounts.js";
 import type { DiceRollDoc, DiceService, TableLogReader } from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import type { TableAudience } from "./realtime.js";
+import {
+  channelBody,
+  channelFilter,
+  channelQuery,
+  channelView,
+  currentChannel,
+  channelFields,
+  readerFilter,
+  seesChannel,
+  type SceneChat,
+  type ChannelFields,
+  type SceneTag,
+} from "./scene-chat.js";
 import { messageJournal, type AdmittedMessage } from "./message-journal.js";
 import type { TableAccess, TableService } from "./tables.js";
 
@@ -40,12 +53,12 @@ export type TableMessageDoc = {
   attempt?: string;
   /** A replayable system message whose dispatch has not been marked complete. */
   _systemPushPending?: true;
-  /** If set, only this table reader may see this system message. */
+  /** Only this user can see a direct bot command or private reply. */
   privateTo?: string;
   /** Module-owned public message consumer UUIDs that have acknowledged this post. */
   consumedBy?: string[];
   bridgeCommand?: true;
-};
+} & ChannelFields;
 
 /**
  * The id of a post with an operation id: the same for every copy of the post, so copies admit,
@@ -57,13 +70,27 @@ export function messageIdOf(tableId: string, authorId: string, operationId: stri
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+// Only the literal first character can opt a message into bot handling.
+// Do not search prose, strip leading whitespace or normalize full-width punctuation.
+const dicePrefix = /^[/.\\]/u;
 export const postMessageSchema = z
-  .object({ text: z.string().trim().min(1).max(2000), operationId: z.uuid().optional() })
+  .object({
+    text: z
+      .string()
+      .min(1)
+      .max(2000)
+      .refine((v) => v.trim().length > 0),
+    operationId: z.uuid().optional(),
+    botPrivate: z.boolean().optional(),
+    // Said in the channel of a scene or faction of the table's map, instead of to the whole table.
+    ...channelBody,
+  })
   .strict();
 export const tablePageSchema = z
   .object({
     before: z.uuid().optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
+    ...channelQuery,
   })
   .strict();
 export const tableChatRequestSchemas = { "POST /tables/{id}/messages": postMessageSchema };
@@ -74,10 +101,14 @@ export type TableMessageView = {
   id: string;
   tableId: string;
   kind: "text" | "system" | "roll";
+  botPrivate: boolean;
   authorId: string | null;
   authorName: string | null;
   text: string | null;
   roll: RollView | null;
+  /** The scene or the faction it was said to; both null for the whole table. */
+  scene: SceneTag | null;
+  faction: string | null;
   createdAt: Date;
 };
 
@@ -85,20 +116,25 @@ const messageView = (m: TableMessageDoc, names: Map<string, string>): TableMessa
   id: m._id,
   tableId: m.tableId,
   kind: m.kind,
+  botPrivate: !!m.privateTo,
   authorId: m.authorId,
   authorName: m.authorId ? (names.get(m.authorId) ?? "") : null,
   text: m.text,
   roll: null,
+  ...channelView(m),
   createdAt: m.createdAt,
 });
 const rollItem = (tableId: string, roll: RollView, names: Map<string, string>) => ({
   id: roll.id,
   tableId,
   kind: "roll" as const,
+  botPrivate: false,
   authorId: roll.actorId,
   authorName: names.get(roll.actorId) ?? "",
   text: null,
   roll,
+  scene: roll.scene,
+  faction: roll.faction,
   createdAt: roll.createdAt,
 });
 /** Newest first: by time, then id (the order both collections are read in). */
@@ -112,6 +148,8 @@ export async function createTableChat(
   deps: {
     tables: TableService;
     dice: DiceService;
+    scenes: SceneChat;
+    botActive: (module: string, tableId: string) => Promise<boolean>;
     accounts: ModuleAccounts;
     /** "on": the module runs and uses the platform's chat; "off": it does not; "down": not running. */
     chat(module: string): "on" | "off" | "down";
@@ -181,7 +219,14 @@ export async function createTableChat(
       );
     return {
       ...at,
-      reader: { id: user.id, viewer: at.access.viewer, secrets: at.access.secrets },
+      reader: {
+        ...(await deps.scenes.reader(tableId, {
+          id: user.id,
+          secrets: at.access.secrets,
+          ended: at.table.status === "ended",
+        })),
+        viewer: at.access.viewer,
+      },
     };
   }
   const visibleMessagesTo = (userId: string) => ({
@@ -190,23 +235,27 @@ export async function createTableChat(
   const cursor = () => new ApiError(400, "TABLE_CURSOR", "翻页位置不是这张桌上你能看到的记录。");
   /** A roll the reader may see, as the roll log decides. */
   const sees = (roll: DiceRollDoc, reader: TableLogReader) =>
-    roll.actorId === reader.id ||
-    (roll.visibility === "table" && reader.viewer) ||
-    (roll.visibility === "hosts" && reader.secrets);
+    seesChannel(roll, reader) &&
+    (roll.actorId === reader.id ||
+      (roll.visibility === "table" && reader.viewer) ||
+      (roll.visibility === "hosts" && reader.secrets));
 
   /** Pushes a view to everyone who may read it, by the rule at the top of this file. */
-  async function announce(module: string, tableId: string, view: TableMessageView) {
+  async function announce(
+    module: string,
+    tableId: string,
+    view: TableMessageView,
+    said: ChannelFields & { privateTo?: string },
+  ) {
     const roll = view.roll;
     const send = (audience: TableAudience) =>
       deps.push(module, tableId, audience, "table:message", view);
+    if (said.privateTo) return send({ users: [said.privateTo] });
     if (!roll || roll.visibility === "table") {
-      await send("table");
+      for (const audience of await deps.scenes.audiences(tableId, said)) await send(audience);
       return;
     }
-    if (roll.visibility === "private") {
-      await send({ users: [roll.actorId] });
-      return;
-    }
+    if (roll.visibility === "private") return send({ users: [roll.actorId] });
     // Hosts' rolls: those who may read secrets, and the roller if they are not one of them.
     await send("secrets");
     const [seats, actor] = await Promise.all([
@@ -227,14 +276,10 @@ export async function createTableChat(
     const dispatch = (async () => {
       // Old rows and completed retries have no marker. Check within the per-process single flight.
       if (!(await messages.findOne(filter, { projection: { _id: 1 } }))) return;
-      await deps.push(
-        stored.module,
-        stored.tableId,
-        stored.privateTo ? { users: [stored.privateTo] } : "table",
-        "table:message",
-        view,
-        "throw",
-      );
+      for (const audience of stored.privateTo
+        ? [{ users: [stored.privateTo] }]
+        : await deps.scenes.audiences(stored.tableId, stored))
+        await deps.push(stored.module, stored.tableId, audience, "table:message", view, "throw");
       // Clear only once dispatch succeeds. If clearing fails before writing, a replay can resend
       // this same ID; the history entry stays unique and clients merge it by ID.
       await messages.updateOne(filter, { $unset: { _systemPushPending: "" } });
@@ -263,18 +308,10 @@ export async function createTableChat(
     }
     const view = messageView(stored, new Map());
     if (replayable) await dispatchPendingSystemMessage(stored, view);
-    else {
-      const push = stored.privateTo
-        ? deps.push(
-            stored.module,
-            stored.tableId,
-            { users: [stored.privateTo] },
-            "table:message",
-            view,
-          )
-        : announce(stored.module, stored.tableId, view);
-      void push.catch((err) => deps.log(err, "Could not push a table message"));
-    }
+    else
+      void announce(stored.module, stored.tableId, view, stored).catch((err) =>
+        deps.log(err, "Could not push a table message"),
+      );
     return view;
   }
 
@@ -284,10 +321,8 @@ export async function createTableChat(
    */
   async function publish(message: AdmittedMessage) {
     const { _id, ...fields } = message;
-    // Only explicit commands are eligible for an external dice bot. Do not enqueue RP text.
-    const published = /^[/.／]/u.test(fields.text)
-      ? { ...fields, bridgeCommand: true as const }
-      : fields;
+    const command = message.kind === "text" && dicePrefix.test(message.text);
+    const published = command ? { ...fields, bridgeCommand: true as const } : fields;
     const written = await messages.updateOne(
       { _id },
       { $setOnInsert: published },
@@ -295,7 +330,7 @@ export async function createTableChat(
     );
     if (!written.upsertedCount || deps.chat(message.module) !== "on") return;
     const view = messageView(message, await names([message.authorId]));
-    void announce(message.module, message.tableId, view).catch((err) =>
+    void announce(message.module, message.tableId, view, message).catch((err) =>
       deps.log(err, "Could not push a table message"),
     );
   }
@@ -325,7 +360,7 @@ export async function createTableChat(
         const message = await messages.findOne({
           _id: page.before,
           tableId,
-          ...visibleMessagesTo(user.id),
+          $and: [visibleMessagesTo(user.id), readerFilter(reader)],
         });
         const roll = message
           ? null
@@ -340,20 +375,26 @@ export async function createTableChat(
         messages
           .find({
             tableId,
-            $and: [visibleMessagesTo(user.id)],
-            ...(before
-              ? {
-                  $or: [
-                    { createdAt: { $lt: before.createdAt } },
-                    { createdAt: before.createdAt, _id: { $lt: before.id } },
-                  ],
-                }
-              : {}),
+            $and: [
+              visibleMessagesTo(user.id),
+              readerFilter(reader),
+              channelFilter(page),
+              ...(before
+                ? [
+                    {
+                      $or: [
+                        { createdAt: { $lt: before.createdAt } },
+                        { createdAt: before.createdAt, _id: { $lt: before.id } },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
           })
           .sort({ createdAt: -1, _id: -1 })
           .limit(page.limit + 1)
           .toArray(),
-        deps.dice.tableLog(module, tableId, reader, { before, limit: page.limit }),
+        deps.dice.tableLog(module, tableId, reader, { ...page, before }),
       ]);
       const people = await names([
         ...own.map((m) => m.authorId),
@@ -384,10 +425,10 @@ export async function createTableChat(
         if (!roll || !sees(roll, reader)) throw cursor();
         before = { createdAt: roll.createdAt, id: roll._id };
       }
-      const log = await deps.dice.tableLog(module, tableId, reader, { before, limit: page.limit });
+      const log = await deps.dice.tableLog(module, tableId, reader, { ...page, before });
       return { items: log.rolls.reverse(), more: log.more };
     },
-    /** Earliest unacknowledged public post, including late publication after a restart. */
+    /** Earliest unacknowledged command addressed to the bot, including late publication after a restart. */
     async nextBridgePost(moduleId: string, tableId: string, consumer: string, since: Date) {
       const seats = await deps.tables.seats(tableId);
       if (
@@ -401,9 +442,9 @@ export async function createTableChat(
           tableId,
           module: moduleId,
           kind: "text",
-          privateTo: { $exists: false },
           authorId: { $ne: null },
           bridgeCommand: true,
+          text: dicePrefix,
           consumedBy: { $ne: `${moduleId}:${consumer}` },
           createdAt: { $gte: since },
         },
@@ -417,6 +458,8 @@ export async function createTableChat(
         authorId,
         authorName: (await names([authorId])).get(authorId) ?? "",
         text,
+        ...channelFields(message),
+        direct: !!message.privateTo,
         createdAt,
       };
     },
@@ -436,7 +479,6 @@ export async function createTableChat(
           tableId,
           module: moduleId,
           kind: "text",
-          privateTo: { $exists: false },
           authorId: { $ne: null },
         },
         { $addToSet: { consumedBy: `${moduleId}:${consumer}` } },
@@ -462,6 +504,12 @@ export async function createTableChat(
             ? new ApiError(409, "TABLE_ENDED", "这张桌已经结束。")
             : null;
       const id = body.operationId ? messageIdOf(tableId, user.id, body.operationId) : randomUUID();
+      /** The operation was used to say something else, or somewhere else. */
+      const other = (m: { text: string; privateTo?: string } & ChannelFields) =>
+        !!m.privateTo !== !!body.botPrivate ||
+        m.text !== body.text ||
+        m.scene?.id !== body.scene ||
+        m.faction !== body.faction;
       const conflict = () =>
         new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
       // The message of this post's operation as the chat has it: published, or admitted and not
@@ -484,7 +532,7 @@ export async function createTableChat(
         if (!body.operationId) return null;
         const prior = await final();
         if (!prior) return null;
-        if (prior.text !== body.text) throw conflict();
+        if (other(prior)) throw conflict();
         return { view: messageView(prior, names), created: false };
       };
       if (access.viewer) {
@@ -493,6 +541,17 @@ export async function createTableChat(
       }
       const refused = refusal(table.status, access);
       if (refused) throw refused;
+      if (body.botPrivate && (body.scene || body.faction))
+        throw new ApiError(400, "DICE_BRIDGE_TARGET", "私聊骰娘不能同时指定场景或阵营。");
+      if (body.botPrivate && !(await deps.botActive(module, tableId)))
+        throw new ApiError(409, "DICE_BRIDGE_OFF", "本桌没有启用外部骰娘，私聊没有发出。");
+      if (body.botPrivate && !dicePrefix.test(body.text))
+        throw new ApiError(
+          400,
+          "DICE_BRIDGE_PREFIX",
+          "私聊骰娘的指令必须以半角斜杠、点或反斜杠开头。",
+        );
+      const said = await deps.scenes.tag(tableId, user, body);
       const message: AdmittedMessage = {
         _id: id,
         tableId,
@@ -501,6 +560,8 @@ export async function createTableChat(
         kind: "text",
         text: body.text,
         ...(body.operationId ? { operationId: body.operationId } : {}),
+        ...said,
+        ...(body.botPrivate ? { privateTo: user.id } : {}),
         createdAt: new Date(),
         attempt: randomUUID(),
       };
@@ -530,7 +591,7 @@ export async function createTableChat(
       const kept = await final();
       if (!kept || kept.attempt === message.attempt)
         return { view: messageView(message, names), created: true };
-      if (kept.text !== body.text) throw conflict();
+      if (other(kept)) throw conflict();
       return { view: messageView(kept, names), created: false };
     },
     publish,
@@ -552,6 +613,7 @@ export async function createTableChat(
           authorId: null,
           kind: "system",
           text: body.data,
+          ...currentChannel(tableId),
           createdAt: new Date(),
         },
         operation !== undefined,
@@ -600,7 +662,7 @@ export async function createTableChat(
         void (async () => {
           const [view] = await deps.dice.views([roll]);
           const people = await names([roll.actorId]);
-          await announce(roll.module, tableId, rollItem(tableId, view, people));
+          await announce(roll.module, tableId, rollItem(tableId, view, people), roll);
         })().catch((err) => deps.log(err, "Could not push a table roll"));
       }
     },

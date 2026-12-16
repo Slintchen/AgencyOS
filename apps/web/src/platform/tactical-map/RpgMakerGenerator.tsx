@@ -9,14 +9,22 @@ import {
 } from "react";
 import { FolderOpen, ShieldAlert, X } from "lucide-react";
 import type { Outfit, Pack } from "../character-packs/archive";
-import { readLayers } from "../../../../../packages/character-pack-format/character-pack-format.js";
+import {
+  drawSheet,
+  firstDyes,
+  packLibrary,
+  type LayerFile,
+  type LayerFiles,
+} from "../character-packs/sheet";
+import {
+  nativeSlots,
+  type PackLook,
+} from "../../../../../packages/character-pack-format/character-pack-format.js";
 import { rowNames, SpriteWalker } from "./SpritePlayer";
-import { clipHairAboveHat, resolveHairFile } from "./hat-hair";
-import { recolorLayer } from "./recolor";
 import "./rpgm-generator.css";
 
 type Sex = "Female" | "Kid" | "Male";
-type FileEntry = { kind: "file"; name: string; getFile: () => Promise<File> };
+type FileEntry = LayerFile & { kind: "file" };
 type DirectoryEntry = {
   kind: "directory";
   name: string;
@@ -26,18 +34,8 @@ type DirectoryEntry = {
 type PickerWindow = Window & {
   showDirectoryPicker?: (options?: { mode: "read" }) => Promise<DirectoryEntry>;
 };
-type Library = Map<string, Map<string, FileEntry>>;
-function packLibrary(pack: Pack): Library {
-  const groups: Library = new Map();
-  for (const layer of readLayers(pack.manifest, [...pack.files.keys()])) {
-    const contents = pack.files.get(layer.path)!;
-    const group = groups.get(layer.group) ?? new Map<string, FileEntry>();
-    group.set(layer.file, { kind: "file", name: layer.file, getFile: async () => contents });
-    groups.set(layer.group, group);
-  }
-  return groups;
-}
-type Part = { type: string; number: number; file: FileEntry };
+type Library = Map<string, LayerFiles>;
+type Part = { type: string; number: number; file: LayerFile };
 type PartChoice = { number: number; parts: Part[] };
 type PartCategory = {
   type: string;
@@ -235,7 +233,7 @@ async function indexFolder(root: DirectoryEntry): Promise<Library> {
     } catch {
       continue;
     }
-    const files = new Map<string, FileEntry>();
+    const files: LayerFiles = new Map();
     for await (const [name, file] of entries(folder)) {
       if (++count > 1200) throw Error("TV 文件过多，请选择 RPG Maker MV 的 Generator 文件夹。");
       if (file.kind === "file" && pattern.test(name)) files.set(name, file);
@@ -257,14 +255,14 @@ function indexFallback(list: FileList): Library {
     if (tv < 0 || !(sex in sexNames) || !pattern.test(file.name)) continue;
     let group = out.get(sex);
     if (!group) out.set(sex, (group = new Map()));
-    group.set(file.name, { kind: "file", name: file.name, getFile: async () => file });
+    group.set(file.name, { name: file.name, getFile: async () => file });
     if (++count > 1200) throw Error("选择的 TV PNG 超过 1200 个文件。");
   }
   if (!out.size)
     throw Error("没有找到 TV/{Female,Male,Kid} 下的 PNG 文件，请选择 Generator 文件夹。");
   return out;
 }
-function variants(files: Map<string, FileEntry> | undefined, type: string): Part[] {
+function variants(files: LayerFiles | undefined, type: string): Part[] {
   if (!files) return [];
   const prefix = `TV_${type}_p`;
   const result: Part[] = [];
@@ -296,13 +294,12 @@ export function RpgMakerGenerator({
 }: {
   pack?: Pack;
   share?: (sprite: string, outfit: Outfit, ready: boolean) => ReactNode;
-  actions: (sprite: string, ready: boolean, kind: "uploaded") => ReactNode;
+  /** `look` is what the character wears, for packs in the AgencyOS format. */
+  actions: (sprite: string, ready: boolean, kind: "uploaded", look?: PackLook) => ReactNode;
   back: () => void;
 }) {
   const native = pack?.manifest.format === "AgencyOS";
-  const size = native ? 64 : 48,
-    width = size * 3,
-    height = native ? 320 : 192;
+  const size = native ? 64 : 48;
   const initial = pack?.outfit;
   const [consent, checkConsent] = useState(false),
     [confirmed, confirm] = useState(!!pack),
@@ -314,12 +311,14 @@ export function RpgMakerGenerator({
     [activeType, setActiveType] = useState("Body"),
     [playing, setPlaying] = useState(false),
     [previewRow, setPreviewRow] = useState(0);
-  const [skin, setSkin] = useState(initial?.colors[0] ?? "#f2c7a4"),
-    [hair, setHair] = useState(initial?.colors[1] ?? "#78513c"),
-    [cloth, setCloth] = useState(initial?.colors[2] ?? "#39779b"),
-    [accent, setAccent] = useState(initial?.colors[3] ?? "#dfa449"),
-    [cloakColor, setCloakColor] = useState(initial?.colors[4] ?? initial?.colors[2] ?? "#8f2d3e"),
-    [accColor, setAccColor] = useState(initial?.colors[5] ?? initial?.colors[2] ?? "#9b5d34"),
+  const [skin, setSkin] = useState(initial?.colors[0] ?? firstDyes[0]),
+    [hair, setHair] = useState(initial?.colors[1] ?? firstDyes[1]),
+    [cloth, setCloth] = useState(initial?.colors[2] ?? firstDyes[2]),
+    [accent, setAccent] = useState(initial?.colors[3] ?? firstDyes[3]),
+    [cloakColor, setCloakColor] = useState(
+      initial?.colors[4] ?? initial?.colors[2] ?? firstDyes[4],
+    ),
+    [accColor, setAccColor] = useState(initial?.colors[5] ?? initial?.colors[2] ?? firstDyes[5]),
     [tinted, setTinted] = useState<[boolean, boolean, boolean, boolean, boolean, boolean]>(() => {
       if (initial?.tinted?.length === 6) {
         return [
@@ -385,20 +384,22 @@ export function RpgMakerGenerator({
         .filter((category) => category.items.length),
     [files, native],
   );
+  // The part number per category: the pick, or until there is one the category's default.
+  const worn = useMemo(() => {
+    const numbers: Record<string, number> = {};
+    for (const part of parts) {
+      const first = part.items.find((i) => i.number === part.defaultNumber) ?? part.items[0];
+      numbers[part.type] =
+        picked[part.type] ?? (part.defaultSelected || !part.optional ? first.number : 0);
+    }
+    return numbers;
+  }, [parts, picked]);
   const chosen = useMemo(
     () =>
-      parts.flatMap((part) => {
-        const defaultNumber =
-          part.defaultSelected || !part.optional
-            ? (part.items.find((item) => item.number === part.defaultNumber)?.number ??
-              part.items[0]?.number ??
-              0)
-            : 0;
-        const choice =
-          part.items.find((item) => item.number === (picked[part.type] ?? defaultNumber)) ?? null;
-        return choice?.parts ?? [];
-      }),
-    [parts, picked],
+      parts.flatMap(
+        (part) => part.items.find((item) => item.number === worn[part.type])?.parts ?? [],
+      ),
+    [parts, worn],
   );
   function close() {
     dialog.current?.close();
@@ -439,179 +440,33 @@ export function RpgMakerGenerator({
       setBusy(false);
     }
   }
-  const load = useCallback(
-    async (file?: FileEntry) => {
-      if (!file) return undefined;
-      const input = await file.getFile();
-      if (input.size > 1_000_000) throw Error("单个 TV 图层不得超过 1 MB。");
-      if (input.type && input.type !== "image/png") throw Error("RPG Maker TV 图层应为 PNG。");
-      const image = await createImageBitmap(input);
-      if (image.width !== width || image.height !== height) {
-        image.close();
-        throw Error(`${file.name} 尺寸不是 ${width}×${height}。`);
-      }
-      return image;
-    },
-    [width, height],
+  const dyes = useMemo(
+    () =>
+      [skin, hair, cloth, accent, cloakColor, accColor].map((color, i) =>
+        tinted[i] ? color : undefined,
+      ),
+    [skin, hair, cloth, accent, cloakColor, accColor, tinted],
   );
-  const recipe = useMemo(
-    () => ({ chosen, skin, hair, cloth, accent, cloakColor, accColor, tinted }),
-    [chosen, skin, hair, cloth, accent, cloakColor, accColor, tinted],
-  );
+  const recipe = useMemo(() => ({ chosen, dyes }), [chosen, dyes]);
   const [rendered, setRendered] = useState<typeof recipe>();
   const makeSheet = useCallback(async () => {
     if (!files || !confirmed) return;
     const job = ++previewJob.current;
     setBusy(true);
     setError("");
-    const output = document.createElement("canvas");
-    output.width = 192;
-    output.height = 320;
-    const out = output.getContext("2d", { willReadFrequently: true })!;
-    out.imageSmoothingEnabled = false;
     try {
-      const order = [
-        "Tail2",
-        "Tail1",
-        "Wing2",
-        "Wing1",
-        "Body",
-        "Head",
-        "Leg",
-        "Feet",
-        "RearHair2",
-        "RearHair1",
-        "Clothing2",
-        "Cloak2",
-        "Cloak1",
-        "Clothing1",
-        "Ears",
-        "BeastEars",
-        "FrontHair2",
-        "FrontHair1",
-        "Beard2",
-        "Beard1",
-        "Glasses",
-        "AccA",
-        "AccB",
-        "FacialMark",
-        "Hat",
-      ];
-      const layers = new Map<string, HTMLCanvasElement>();
-      const wearingHat = chosen.some((part) => part.type === "Hat");
-      const autoClipHair = new Set<string>();
-      for (const type of order) {
-        const choice = chosen.find((part) => part.type === type);
-        if (previewJob.current !== job) return;
-        if (!choice) continue;
-        const { file: activeFile, usesHatVariant } = resolveHairFile(
-          files,
-          type,
-          choice.file,
-          wearingHat,
-        );
-        const baseImage = await load(activeFile);
-        if (!baseImage) continue;
-        if (wearingHat && type.includes("Hair") && !usesHatVariant) autoClipHair.add(type);
-        const layer = document.createElement("canvas");
-        layer.width = width;
-        layer.height = height;
-        const ctx = layer.getContext("2d", { willReadFrequently: true })!;
-        ctx.drawImage(baseImage, 0, 0);
-        baseImage.close();
-        const pixels = ctx.getImageData(0, 0, width, height);
-        const maskFile = files.get(activeFile.name.replace(/\.png$/i, "_c.png"));
-        const mask = await load(maskFile);
-        if (mask) {
-          const m = document.createElement("canvas");
-          m.width = width;
-          m.height = height;
-          const mc = m.getContext("2d", { willReadFrequently: true })!;
-          mc.drawImage(mask, 0, 0);
-          mask.close();
-          const map = mc.getImageData(0, 0, width, height).data;
-          const target =
-            type === "Body" || type === "Head"
-              ? [tinted[0] ? skin : undefined]
-              : type.includes("Hair") || type.startsWith("Beard")
-                ? [tinted[1] ? hair : undefined]
-                : type.startsWith("Cloak")
-                  ? [tinted[4] ? cloakColor : undefined, tinted[3] ? accent : undefined]
-                  : type.startsWith("Acc")
-                    ? [tinted[5] ? accColor : undefined, tinted[3] ? accent : undefined]
-                    : ["Hat", "Leg", "Feet"].includes(type) || type.startsWith("Clothing")
-                      ? [tinted[2] ? cloth : undefined, tinted[3] ? accent : undefined]
-                      : [];
-          if (target.some(Boolean)) {
-            recolorLayer(pixels.data, map, target, native);
-            ctx.putImageData(pixels, 0, 0);
-          }
-        }
-        layers.set(type, layer);
-      }
-      const hatLayer = layers.get("Hat");
-      if (hatLayer && autoClipHair.size) {
-        const hatPixels = hatLayer
-          .getContext("2d", { willReadFrequently: true })!
-          .getImageData(0, 0, width, height).data;
-        for (const hairType of autoClipHair) {
-          const hairLayer = layers.get(hairType);
-          if (!hairLayer) continue;
-          const hairCtx = hairLayer.getContext("2d", { willReadFrequently: true })!;
-          const hairImage = hairCtx.getImageData(0, 0, width, height);
-          clipHairAboveHat(hairImage.data, hatPixels, width, size, native ? 5 : 4);
-          hairCtx.putImageData(hairImage, 0, 0);
-        }
-      }
-      const raisedLayers = ["Wing2", "Wing1", "Tail2", "Tail1", "Cloak2", "Cloak1"];
-      const raisedSet = new Set(raisedLayers);
-      for (let row = 0; row < (native ? 5 : 4); row++) {
-        const directionOrder =
-          row === 0
-            ? order
-            : [
-                ...order.filter((type) => !raisedSet.has(type)),
-                ...raisedLayers.filter((type) => order.includes(type)),
-              ];
-        for (const type of directionOrder) {
-          const layer = layers.get(type);
-          if (!layer) continue;
-          for (let col = 0; col < 3; col++) {
-            out.drawImage(
-              layer,
-              col * size,
-              row * size,
-              size,
-              size,
-              col * 64 + (native ? 0 : 8),
-              row * 64 + (native ? 0 : 14),
-              size,
-              size,
-            );
-          }
-        }
-      }
-      // Keep a hand-drawn down pose. Only synthesize a missing fifth row.
-      if (!native || !out.getImageData(64, 256, 64, 64).data.some((n, i) => i % 4 === 3 && n)) {
-        const pose = document.createElement("canvas");
-        pose.width = size;
-        pose.height = size;
-        pose
-          .getContext("2d")!
-          .drawImage(output, native ? 64 : 72, native ? 0 : 14, size, size, 0, 0, size, size);
-        out.save();
-        out.translate(native ? 128 : 120, native ? 256 : 270);
-        out.rotate(Math.PI / 2);
-        out.drawImage(pose, 0, 0);
-        out.restore();
-      }
-      const result = output.toDataURL("image/png");
+      const result = await drawSheet(
+        files,
+        recipe.chosen,
+        recipe.dyes,
+        native,
+        () => previewJob.current !== job,
+      );
+      if (!result || previewJob.current !== job) return;
       if (bytesOf(result) > 285 * 1024) throw Error("合成 PNG 超过棋子目录单图大小限制。");
-      if (previewJob.current === job) {
-        setSheet(result);
-        setRendered(recipe);
-        setPlaying(false);
-      }
+      setSheet(result);
+      setRendered(recipe);
+      setPlaying(false);
     } catch (e) {
       if (previewJob.current === job) {
         setSheet("");
@@ -620,24 +475,7 @@ export function RpgMakerGenerator({
     } finally {
       if (previewJob.current === job) setBusy(false);
     }
-  }, [
-    files,
-    confirmed,
-    chosen,
-    skin,
-    hair,
-    cloth,
-    accent,
-    cloakColor,
-    accColor,
-    tinted,
-    native,
-    width,
-    height,
-    size,
-    load,
-    recipe,
-  ]);
+  }, [files, confirmed, recipe, native]);
   useEffect(() => {
     if (!files || !confirmed) return;
     const timer = window.setTimeout(() => void makeSheet(), 140);
@@ -649,14 +487,19 @@ export function RpgMakerGenerator({
 
   const ready = !!sheet && !busy && rendered === recipe;
   const activePart = parts.find((part) => part.type === activeType) ?? parts[0];
-  const selectedNumber = activePart
-    ? (picked[activePart.type] ??
-      (activePart.defaultSelected || !activePart.optional
-        ? (activePart.items.find((item) => item.number === activePart.defaultNumber)?.number ??
-          activePart.items[0]?.number ??
-          0)
-        : 0))
-    : 0;
+  const selectedNumber = activePart ? worn[activePart.type] : 0;
+  const look: PackLook | undefined = native
+    ? {
+        pack: pack.manifest.id,
+        group: sex,
+        parts: Object.fromEntries(
+          Object.entries(nativeSlots).flatMap(([slot, type]) =>
+            chosen.filter((part) => part.type === type).map((part) => [slot, part.number]),
+          ),
+        ),
+        colors: dyes,
+      }
+    : undefined;
   return (
     <section className="ws-rpgm">
       {!pack && (
@@ -897,7 +740,7 @@ export function RpgMakerGenerator({
                     >
                       {playing ? "暂停序列帧" : "播放序列帧"}
                     </button>
-                    {sheet && actions(sheet, ready, "uploaded")}
+                    {sheet && actions(sheet, ready, "uploaded", look)}
                     {sheet &&
                       share?.(
                         sheet,

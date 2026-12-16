@@ -19,9 +19,46 @@ Bindings follow the enrolled card ID. A different investigator needs a new deplo
 
 Use the scenario ID directly in `/api/v1/tables/{id}/tactical`. Identifiers are `investigator:{characterId}` and `npc:{npcId}`. Refetch the caller's view on `table:tactical`. Keepers also refresh on `coc7:changed` topic `npcs`. Private NPC edits do not trigger a table-wide notice.
 
+## On a phone
+
+In the web app, tapping the map's tab (沙盘) on a phone gives the map the whole screen and turns it sideways.
+
+- 退出全屏 (leave full screen) at the top right goes back to the normal window. The map then keeps opening there until you tap 切换全屏 (full screen). Leaving with the phone's own gesture counts for this time only.
+- Drag empty floor with one finger to move the map and pinch with two to zoom; the buttons on the left zoom as well. Tap your token and then a cell, or drag the token. Hosts press and hold a cell for its menu. Placing a token or a note happens when the finger is lifted, so it can slide to the right cell first.
+- The side panel starts closed. The arrow at the top right opens it.
+- The chat box opens for reading; the keyboard comes up when you tap the input. While you type sideways, the box moves to the top of the screen, clear of the keyboard.
+- Some browsers, those on an iPhone among them, let no page go full screen or turn the screen. The map then fills the browser's window, and a note asks you to turn the phone.
+
 ## Visibility, secrets and split parties
 
-Hosts see all scenes. Players receive only scenes containing visible tokens they control, including delegated NPCs. This restriction also applies with fog off. Chat remains table-wide.
+Hosts see all scenes. Players receive only scenes containing visible tokens they control, including delegated NPCs. This restriction also applies with fog off.
+
+### Scene channels
+
+By default the whole table shares one chat. The host can turn on 场景独立聊天 (scene chat) in the map settings, also after the start. Each scene then gets its own channel beside the whole table's:
+
+- The tabs over the chat show everything, the whole table, one scene, or one faction. The 发到 (send to) picker beside the input decides where the next message or roll goes; a character sheet opened on its own page has one too. It follows a player's token to another scene. When the token leaves the map, the player must choose again; nothing is sent to the whole table by itself.
+- Players read only the scene they are in, and only what was said while they were there. Leaving hides that scene's history, and newcomers do not get earlier talk. Losing the connection is not leaving. After the table ends, everyone can reread what they heard.
+- A hidden token is nowhere. Someone controlling tokens in several scenes may use each of those channels.
+- While players are in at least two factions, each faction with players has a channel as well. It reaches its players in every scene, under the same rule: they read what was said while they belonged to it. With players in only one faction there is no faction channel. All player tokens start in the same faction; the host changes it as 阵营 in the token's panel. Players belong to the faction of their own characters, or, without a character on the map, to that of the tokens handed to them.
+- Once faction channels open, players see the name of their own faction and can tell that another one has players.
+- Hosts and spectating platform GMs read every scene and every faction.
+- CoC7 notices about status, growth, backpack and luck go to the investigator's scene. A keeper can start a fight in one scene; players elsewhere see neither its panel nor its log. Whispers still cross scenes.
+
+For the client API, see [API change log 1.25.0](api-changelog.md).
+
+### Chat box on the map
+
+In the web app the map has the table's chat in its lower right corner, also without scene channels. The chat beside the map stays as it is.
+
+- Press Enter on the map to open the box, or use the button in the corner. Enter sends what you typed. With nothing typed, Enter closes the box. Esc and the × button close it too.
+- The box lists every channel you may read; when there are several, each line names its own. The tabs above the input choose where you speak: 全局 (the whole table), 地点 (the scene on the map) or 阵营 (a faction). A tab without a channel is not shown.
+- While the box is closed, a new message appears with those before it as plain text over the map and fades after ten seconds. Clicks go through it to the map.
+- Drag the box's left edge, its top edge or the corner between them to resize it, up to twice its usual width and three times its usual height, and never beyond the map. A double click on an edge gives back the usual size. The browser remembers the size, and the plain text over the map has it too.
+- 地点 follows the scene on the map, but not while you are writing: the message goes to the scene you began it for. An unsent message survives closing the box or the map.
+- Dice commands work as in the chat beside the map. You always speak as yourself; a keeper speaks as an NPC in the chat beside it.
+
+### Sight
 
 | Fog mode | Sources in the same scene |
 | --- | --- |
@@ -35,7 +72,7 @@ The host's right-click on a cell opens a menu to hide its objects and props or r
 
 ## Module policy and sheet bindings
 
-The [Generic Troupe adapter](../examples/modules/dice-chat/index.ts) uses SDK `0.3.2`. Older modules default off. Declarative packages can set `features.tacticalMap` and `tactical`. Omitting `tacticalCards` provides one default token per participant. Full SDK modules can provide an adapter. Modules managing their own tables must keep seats and status synchronized. After a sheet or template write succeeds, call `ctx.tactical?.invalidate(tableId)` so clients refetch their individual views.
+The [Generic Troupe adapter](../examples/modules/dice-chat/index.ts) uses SDK `0.3.4`. Older modules default off. Declarative packages can set `features.tacticalMap` and `tactical`. Omitting `tacticalCards` provides one default token per participant. Full SDK modules can provide an adapter. Modules managing their own tables must keep seats and status synchronized. After a sheet or template write succeeds, call `ctx.tactical?.invalidate(tableId)` so clients refetch their individual views.
 
 ```ts
 tables: {
@@ -58,6 +95,15 @@ tables: {
 - Generic Troupe allows one movement and one vision formula per template on number, dots and resource widgets. `movement: "floor([dex]/10)+2"` gives a character with 60 dexterity eight steps. `vision: "floor([per]/10)+2"` gives six cells at 40 perception. `bar: true, downAt: 0` shows a bar and sets the downed state at or below zero.
 - Reference public numeric keys only. `[life]` means `[life.current]` and `[life.max]` reads its maximum. Formulas support arithmetic, parentheses, `floor`, `ceil`, `round`, `min`, `max` and `clamp`. Generic Troupe uses zero for failed calculations and table defaults for absent bindings. Movement is capped at 512 cells and sight at 64.
 
+## Dress pawns in the map editor
+
+Select a pawn in the map editor and open 角色生成器 (character generator). It offers Q 版像素 (chibi), LPC and AgencyOS-64px, the platform's own art by [Doby](https://space.bilibili.com/13608679) (CC0-1.0). The look shows in the editor, in 主持试跑 (host run) and 玩家预览 (player preview), and at the table once you publish.
+
+- The project keeps which parts and colours a pawn wears, not a picture of it, so project files stay small. Saving, opening and publishing work as before, and older project files need no change.
+- Packs published by a platform GM or added to your own browser are not offered here, because others who open the map may not have them. Players can still use those for their own token, which is saved as a finished picture.
+- When the art cannot be loaded, the map shows a classic token and the side panel says so. The look stays in the project.
+- A Web version from before this feature refuses a project file with an AgencyOS-64px pawn (角色外观无效). Update it, or change the pawn's look before exporting.
+
 ## Token catalog
 
 The workspace sidebar opens the map editor (地图编辑器, the same editor as `/tactical-map.html`, in the workspace's theme, with the project kept in the browser) and the token catalog (沙盘棋子目录). The catalog keeps each account's own tokens: up to 50 made with the generator and up to 10 uploaded sheets, counted apart. Every token previews all its frames and walks in each direction. Clients use `tokens.library-v1` (`/api/v1/tokens`); see the [API change log](api-changelog.md#1220--2026-12-14--token-catalog).
@@ -71,3 +117,22 @@ Check `tables.tactical-v1` in `GET /api/v1/protocol` and `tables.features.tactic
 Publish 1–32 scenes, up to 256 cells per side. Web slices backgrounds and custom atlases into PNG fragments. `underlay` and `pictures` are filtered per viewer. Encoded images are limited to 10 MB in Web, writes to 12 MiB, stored state including exploration to 32 MiB and compressed data to 14 MiB. Reduce cell count or image detail for large projects.
 
 See [OpenAPI](../contracts/openapi-v1.json) for actions and fields. The [independent client check](../scripts/verify-tactical.mjs) targets a local preview with Generic Troupe, registration and peer hosting enabled. It creates test accounts and a private table, ends the table and logs out. Test records remain in the preview.
+
+### Pawn looks
+
+A pawn's `sprite` says what it looks like. Draw your plain token when it is absent or of a form you do not know, and keep the value as it is when you save or publish the map again.
+
+| `sprite` | Look |
+| --- | --- |
+| `elf.png`, `skeleton.png` | A built-in figure |
+| `lpc1:…`, `mini1:…` | A recipe of the character generator |
+| `pack1:agencyos-64px:…` | A recipe for the built-in pack AgencyOS-64px (1.26.0, `tables.pack-pawns-v1`) |
+| `data:image/png;base64,…` | A finished sheet, `96×160` or `192×320`, sent with `design` |
+
+The pack's recipe is `pack1:agencyos-64px:{body type}:{parts}[:{colours}]`, for example `pack1:agencyos-64px:标准:body1.top3.hair4.hat1:.2c5aa8.b04a5a...`:
+
+- The body type is a folder under `parts/` in the pack. A part is a slot and its number: `hair4` is `hair_p04.png`. Parts are joined with dots and each slot occurs once at most. `body` is required. A slot that is not named stays empty.
+- The colours are six values joined with dots: skin, hair, clothes, trim, cloak and accessories, each as six lower-case hex digits. An empty value keeps the artist's colour. When all six are empty, leave `:{colours}` out.
+- Download the art from `GET /character-packs/agencyos-64px`. [sheet.ts](../apps/web/src/platform/character-packs/sheet.ts) shows the order of the layers, the colour masks and the hair under a hat. Leave out a part that your copy of the pack does not have.
+- The text is 160 characters long at most and never changes its meaning. The parts it names stay in later versions of the pack.
+- The server refuses recipes for other packs with `409 TACTICAL_RULE`, since those can be removed or replaced, or exist in one browser only.

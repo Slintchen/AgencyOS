@@ -269,10 +269,13 @@ test("Dice! private replies stay with the triggering player and result replays a
     "authorId",
     "authorName",
     "createdAt",
+    "direct",
     "id",
     "requestId",
     "tableId",
     "text",
+    "virtualGroup",
+    "virtualUser",
   ]);
   const outputs = [
     { visibility: "private", text: "private synthetic result 37" },
@@ -371,6 +374,11 @@ test("Dice! connector translates native chat, requires explicit visibility and u
   assert.equal(Number.isSafeInteger(Number(numericId("alice", "test"))), true);
   const msg = { tableId: "table", authorId: "alice", authorName: "Alice", text: "/rh d100" };
   assert.equal(translateMessage(msg).fromMsg, ".rh d100");
+  for (const prefix of ["/", ".", "\\"])
+    assert.equal(
+      translateMessage({ ...msg, text: `${prefix}ra 50 代码不出bug` }).fromMsg,
+      ".ra 50 代码不出bug",
+    );
   assert.notEqual(translateMessage(msg).uid, translateMessage({ ...msg, tableId: "other" }).uid);
   assert.throws(() => validateOutputs({ code: 0, msg: "unclassified private canary" }));
   const split = validateOutputs({
@@ -550,8 +558,21 @@ test(
       connectorError = error;
     });
     try {
-      for (const text of ["/r d6", "/st 力量80", "/ra 力量", "/rh d100"]) {
-        data(await req("POST", `/tables/${table.id}/messages`, alice.token, { text }), 201);
+      for (const text of [
+        "/r d6",
+        "/st 力量80",
+        "/ra 力量",
+        "/rh d100",
+        ".ra 50 代码不出bug",
+        ".r d8",
+      ]) {
+        data(
+          await req("POST", `/tables/${table.id}/messages`, alice.token, {
+            text,
+            ...(text === ".r d8" ? { botPrivate: true } : {}),
+          }),
+          201,
+        );
         const deadline = Date.now() + 30000;
         let complete = false;
         while (!complete) {
@@ -568,6 +589,9 @@ test(
         await req("GET", `/tables/${table.id}/messages`, alice.token),
       ).items;
       assert.ok(aliceHistory.some((m: any) => /D6=/.test(m.text)));
+      assert.ok(
+        aliceHistory.some((m: any) => m.botPrivate && m.kind === "system" && /D8=/.test(m.text)),
+      );
       assert.ok(aliceHistory.some((m: any) => /力量.*80/.test(m.text)));
       const privateMessage = await db
         .collection("tableMessages")
@@ -658,6 +682,23 @@ test(
       await call("send_private_msg", { user_id: event.user_id, message: "late" }),
       "failed",
     );
+    const dm = ws.execute(
+      { ...input, direct: true, virtualGroup: null, virtualUser: "0123456789012345" },
+      async () => {},
+    );
+    const privateEvent = await next();
+    assert.equal(privateEvent.message_type, "private");
+    assert.equal(privateEvent.group_id, undefined);
+    assert.equal(privateEvent.user_id, 123456789012345);
+    assert.equal(
+      await call("send_group_msg", { group_id: event.group_id, message: "wrong destination" }),
+      "failed",
+    );
+    assert.equal(
+      await call("send_private_msg", { user_id: privateEvent.user_id, message: "private reply" }),
+      "ok",
+    );
+    assert.deepEqual(await dm, [{ visibility: "private", text: "private reply" }]);
   },
 );
 
@@ -802,7 +843,7 @@ test("departed player, orphaned job and regular RP never block later dice comman
   const missing = await poll();
   await db.collection("diceBridgeJobs").deleteOne({ _id: missing.requestId });
   assert.equal((await result(missing.requestId, [])).json().error.code, "DICE_BRIDGE_STALE");
-  const last = await msg(owner.token, "／r d8");
+  const last = await msg(owner.token, "\\r d8");
   const next = await poll();
   assert.equal(next.id, last.id);
   data(await result(next.requestId, []));

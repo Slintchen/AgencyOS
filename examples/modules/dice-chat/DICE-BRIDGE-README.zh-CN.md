@@ -4,7 +4,12 @@
 
 每桌选一种接入方式，随时可切回平台内置掷骰。选择「独立版」可新建个人或平台全局骰娘。已有支持 OneBot v11 正向 WebSocket 的骰娘，可选择「OneBot v11」。两种方式共用一个平台 API，连接器在骰娘设备上通过 HTTPS 主动轮询。请将下面命令中的示例地址替换为你的站点地址。
 
-**暗骰遵循群聊习惯。** 原始指令与备注全桌可见。骰娘使用私聊接口返回的结果只投递给发起人，群聊返回的内容全桌可见。接入前请确认骰娘正确区分这两类消息。只转发以 `/`、`／` 或 `.` 开头的公开文字，普通 RP 聊天不会转交骰娘。骰娘不读取平台角色卡，`/st` 等指令只操作骰娘自己的数据。
+### 频道和私聊（契约 1.26.0）
+
+- 连接器启用后，全桌、场景和阵营各自使用独立的虚拟群。`/r d6` 发给骰娘，`/内置 r d6` 仍用通用团内置骰。`/rh d100` 的指令和备注在所选频道可见；骰娘通过私聊接口返回的结果只发给触发者。群回复按原频道投递，不随发送者移动，不会扩大到全桌。主持人能跨频道阅读，但不能查看别人的骰娘私聊。
+- 消息的第一个字符必须是半角 `/`、`.` 或 `\`。例如 `.ra 50 代码不出bug` 会完整保留备注；`我试试 .ra 50`、带前导空格或全角标点的消息不触发骰娘。`/bot .r d6` 或 `/骰娘私聊 .r d6` 直接私聊骰娘，不转发玩家间私聊。私信和私回在「全部」里标注为「仅自己」。
+- API `POST /tables/{id}/messages` 接受 `scene`、`faction` 或 `botPrivate:true`，三选一或均不传；私聊不带频道。通用团 `/command` 支持 `builtin:true`。检测 `tables.dice-bridge-channels-v1`，轮询须带 `X-Dice-Bridge-Channels: 1`。旧连接器会收到 `409 DICE_BRIDGE_UPGRADE`，请先更新连接器和独立版宿主。旧环境的虚拟编号不会自动迁移。
+- `virtualGroup` 是五位桌号和四位子频道号组成的字符串。全桌为 `0000`，场景和阵营分别随机分配 `0001`–`9999`，例如 `001270000`、`001270001`。`virtualUser` 是以 0 开头的 16 位十进制字符串，同一玩家在同一桌跨频道共用、跨桌不同。虚拟号保存在数据库中，和真实 QQ 无关。OneBot 和原生宿主按数字传递时前导零不保留。私信 `direct:true`、`virtualGroup:null`，不产生群消息。独立版运行时接收 `direct:true` 和 `gid:"0"`。
 
 ## 已有骰娘接入 OneBot v11
 
@@ -44,7 +49,7 @@ node dice-bridge-connector.mjs connector-config.json
 
 在桌内「外部骰娘」面板导入 `connection.json`，由团长选择。移动运行目录后还需更新 `runtime-config.json` 中的绝对路径。请保留本机 Master、私聊回显和 `.send` 功能，启动自检失败时请先检查这些设置。队列标记使用 `.send me`，无需修改掷骰回复模板。Git 仓库不收录编译后的宿主、第三方核心或运行 ZIP。
 
-聊天中发送 `/r d6`、`/rh d100`、`/st 力量80` 或 `.ra 力量`。连接器把开头的 `/` 转换为 Dice! 的 `.`。Dice! 的角色数据保存在独立运行目录中。
+聊天中发送 `/r d6`、`/rh d100`、`/st 力量80` 或 `.ra 力量`。连接器把开头的半角斜杠和反斜杠转换为 Dice! 的 `.`。Dice! 的角色数据保存在独立运行目录中。
 
 ## 权限与数据
 
@@ -52,7 +57,7 @@ node dice-bridge-connector.mjs connector-config.json
 - 个人骰娘只能由上传者选用于其主持的桌，同桌玩家共用所选骰娘。平台 GM 发布的全局骰娘可由其他团长选用。
 - 每桌只有一个已选骰娘。绑定从当前时间开始，旧历史保留在平台。
 - 全局骰娘通过同一个连接器处理明确绑定的多张桌，虚拟玩家 ID 按桌隔离。
-- 桥接凭据仅允许读取已绑定桌的公开指令和提交当前请求的回复。返回字段只有请求 ID、消息 ID、桌 ID、发言者 ID、显示名、公开文字及时间。
+- 桥接凭据仅允许读取已绑定桌的骰娘指令和骰娘私信和提交当前请求的回复。返回字段只有请求 ID、消息 ID、桌 ID、发言者 ID、显示名、公开文字及时间。
 - 私聊回复的接收人由服务端固定为触发消息的作者。历史读取和 Socket.IO 推送都执行相同的可见性规则。
 - 切换骰娘、撤销连接、结束桌、个人骰娘上传者失去主持权限，都会使旧请求失去提交权限。全局发布者失去平台 GM 角色后，该全局骰娘停止服务。
 - 连接包含平台桥接密钥，应按凭据保管。Dice! 本机密码仅存于骰娘设备的配置文件。平台保存桥接密钥的 SHA-256 摘要。
@@ -70,7 +75,7 @@ node dice-bridge-connector.mjs connector-config.json
 
 ## 平台 API 与第三方模块
 
-使用 SDK `0.3.3`。查询 `GET /api/v1/protocol` 的 `tables.dice-bridge-v1`。需要桥接的模块开启平台桌内聊天，并在 `capabilities` 中声明 `<模块 ID>.dice-bridge-v1`。当 `await ctx.diceBridge?.active(tableId)` 为真时，模块应将聊天输入交给平台公开消息接口，并跳过模块自己的指令解析。通用团已经接入此机制。
+使用 SDK `0.3.4`。查询 `GET /api/v1/protocol` 的 `tables.dice-bridge-v1`。需要桥接的模块开启平台桌内聊天，并在 `capabilities` 中声明 `<模块 ID>.dice-bridge-v1`。当 `await ctx.diceBridge?.active(tableId)` 为真时，模块应将聊天输入交给平台频道消息接口，并跳过模块自己的指令解析。通用团已经接入此机制。
 
 以下接口相对于 `/api/v1/dice-bridge`。普通操作使用平台登录身份。仅最后两项使用连接器专属 `X-Dice-Bridge-Token` 请求头，每项每个来源地址每分钟上限 180 次，同时受平台总量限制。
 
@@ -80,12 +85,12 @@ node dice-bridge-connector.mjs connector-config.json
 | 查看或导入 | `GET /bots`、`POST /bots` | `package` 是连接包，`scope` 为 `personal` 或 `global`，后者仅 GM 可发布 |
 | 撤销 | `DELETE /bots/{botId}` | 由所有者或 GM 操作 |
 | 当前桌选择 | `GET /tables/{tableId}/bot`、`PUT /tables/{tableId}/bot` | 主持提交 `botId`，设为 `null` 关闭 |
-| 取消息 | `GET /bridges/{bridgeId}/inbox` | 待处理的公开指令或 `null` |
+| 取消息 | `GET /bridges/{bridgeId}/inbox` | 待处理的指令或骰娘私信或 `null` |
 | 交回执 | `POST /bridges/{bridgeId}/result` | 提交 `requestId` 和 `outputs`，同一 ID 只重试相同内容。`409 DICE_BRIDGE_STALE` 丢弃单个过期结果，旧版 `403` 或 `404` 再查询收件箱，确认连接仍有效才丢弃失效回执 |
 
 ## 自建兼容运行时
 
-连接器调用本机 HTTP Digest 认证的 `POST /api/commander`。传入的请求具有稳定 UUID，运行时应按该 ID 持久化去重。消息中的 ID 是十进制字符串，平台只提供公开指令。
+连接器调用本机 HTTP Digest 认证的 `POST /api/commander`。传入的请求具有稳定 UUID，运行时应按该 ID 持久化去重。消息中的 ID 是十进制字符串，平台提供频道指令或发给骰娘的私信。
 
 ```json
 {

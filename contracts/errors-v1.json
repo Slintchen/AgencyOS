@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.24.0",
+  "contractVersion": "1.26.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -105,6 +105,11 @@
       "code": "CAPACITY_TOO_LOW",
       "status": 409,
       "message": "人数上限不能小于已领取人数。"
+    },
+    {
+      "code": "CHANNEL_AMBIGUOUS",
+      "status": 400,
+      "message": "scene 和 faction 只能指定一个。"
     },
     {
       "code": "CHAOS_LOCKED",
@@ -707,9 +712,24 @@
       "message": "骰娘凭据或桌内权限无效。"
     },
     {
+      "code": "DICE_BRIDGE_ID_LIMIT",
+      "status": 409,
+      "message": "虚拟频道编号已用尽。"
+    },
+    {
       "code": "DICE_BRIDGE_LIMIT",
       "status": 409,
       "message": "每个账号最多启用 5 个个人骰娘，请先撤销旧连接。"
+    },
+    {
+      "code": "DICE_BRIDGE_OFF",
+      "status": 409,
+      "message": "本桌没有启用外部骰娘，私聊没有发出。"
+    },
+    {
+      "code": "DICE_BRIDGE_PREFIX",
+      "status": 400,
+      "message": "私聊骰娘的指令必须以半角斜杠、点或反斜杠开头。"
     },
     {
       "code": "DICE_BRIDGE_RESULT_CONFLICT",
@@ -720,6 +740,16 @@
       "code": "DICE_BRIDGE_STALE",
       "status": 409,
       "message": "该桌已结束或已切换骰娘，旧请求已作废。"
+    },
+    {
+      "code": "DICE_BRIDGE_TARGET",
+      "status": 400,
+      "message": "私聊骰娘不能同时指定场景或阵营。"
+    },
+    {
+      "code": "DICE_BRIDGE_UPGRADE",
+      "status": 409,
+      "message": "请更新骰娘连接器以接收场景、阵营和私聊消息。"
     },
     {
       "code": "DICE_EXPRESSION",
@@ -765,6 +795,16 @@
       "code": "DUPLICATE",
       "status": null,
       "message": "See error.message and validation details; do not infer success from an unknown code."
+    },
+    {
+      "code": "FACTION_CHAT_FORBIDDEN",
+      "status": 403,
+      "message": "你的棋子不属于这个阵营，消息没有发出。"
+    },
+    {
+      "code": "FACTION_CHAT_OFF",
+      "status": 409,
+      "message": "Server-supplied contextual message."
     },
     {
       "code": "GM_FIELDS",
@@ -1175,6 +1215,21 @@
       "code": "RULEBOOK_VERSION",
       "status": 409,
       "message": "这本规则书已被修改，请重新载入后再保存。"
+    },
+    {
+      "code": "SCENE_CHAT_FORBIDDEN",
+      "status": 403,
+      "message": "你的棋子已不在这个场景，消息没有发出。"
+    },
+    {
+      "code": "SCENE_CHAT_OFF",
+      "status": 409,
+      "message": "本桌当前没有开启场景频道，请改发全桌频道。"
+    },
+    {
+      "code": "SCENE_NOT_FOUND",
+      "status": 404,
+      "message": "没有找到这个场景。"
     },
     {
       "code": "SESSION_EXPIRED",

@@ -1,0 +1,350 @@
+/* The chat box on the map. It looks the same over every skin of the map, so its rules must outrank
+   the skins' button and input rules; `:is()` weighs as its heaviest part, here an id that no
+   element has. */
+.tw-stage {
+  --chat-right: 12px;
+  --chat-bottom: 46px;
+  /* What it leaves free over it: the tools, and the button of the side panel as well once it is
+     taller than usual. */
+  --chat-top: 64px;
+  --chat-clear: 116px;
+}
+/* The note about a pending click on the map keeps its place; the box moves over it. */
+.tw-stage:has(.tw-tip) {
+  --chat-bottom: 92px;
+}
+:is(#tw-chat, .tw-chat) {
+  --chat-ink: #f5f7f9;
+  --chat-dim: #c3ccd6;
+  --chat-line: #ffffff38;
+  position: absolute;
+  z-index: 2;
+  right: var(--chat-right);
+  bottom: var(--chat-bottom);
+  display: flex;
+  flex-direction: column;
+  /* As large as it was pulled (chatSize.ts; 236px is its usual height), where the map has the room. */
+  width: min(var(--chat-width), 100% - 2 * var(--chat-right));
+  height: min(
+    var(--chat-height),
+    max(
+      100% - var(--chat-bottom) - var(--chat-clear),
+      min(236px, 100% - var(--chat-bottom) - var(--chat-top))
+    )
+  );
+  border: 1px solid var(--chat-line);
+  background: rgb(12 16 22 / 70%);
+  color: var(--chat-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  text-shadow:
+    0 0 2px #000,
+    0 1px 3px #000;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+/* Closed: the box is fully transparent and lets the pointer through to the map. Its messages stay
+   where they were, at full strength, until they fade. An outline keeps them readable over any map
+   and over the page's light paper beside it. */
+:is(#tw-chat, .tw-chat):not([data-state="open"]) {
+  --ink-edge: #0b0f14;
+  border-color: transparent;
+  background-color: transparent;
+  text-shadow:
+    1px 0 var(--ink-edge),
+    -1px 0 var(--ink-edge),
+    0 1px var(--ink-edge),
+    0 -1px var(--ink-edge),
+    1px 1px var(--ink-edge),
+    -1px -1px var(--ink-edge),
+    1px -1px var(--ink-edge),
+    -1px 1px var(--ink-edge),
+    0 0 4px var(--ink-edge);
+  pointer-events: none;
+}
+:is(#tw-chat, .tw-chat):not([data-state="open"]) > :not(.tw-chat-log) {
+  visibility: hidden;
+}
+/* What it is pulled by: `--out` beside it and a little over its border, which lights up there. */
+:is(#tw-chat, .tw-chat) .tw-chat-edge {
+  --out: 6px;
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="left"] {
+  inset: 8px auto 0 calc(-1 * var(--out));
+  width: calc(var(--out) + 4px);
+  cursor: ew-resize;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="top"] {
+  inset: calc(-1 * var(--out)) 0 auto 8px;
+  height: calc(var(--out) + 4px);
+  cursor: ns-resize;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="corner"] {
+  inset: calc(-1 * var(--out)) auto auto calc(-1 * var(--out));
+  width: calc(var(--out) + 8px);
+  height: calc(var(--out) + 8px);
+  cursor: nwse-resize;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge:is(:hover, :active)::after {
+  position: absolute;
+  inset: calc(var(--out) - 1px) 0 0 calc(var(--out) - 1px);
+  border: 0 solid #a5ecd0;
+  content: "";
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="left"]::after {
+  top: 0;
+  border-left-width: 2px;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="top"]::after {
+  left: 0;
+  border-top-width: 2px;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-edge[data-edge="corner"]::after {
+  border-width: 2px 0 0 2px;
+}
+/* The list grows upwards from the input: it stays at its newest line by itself, and older lines
+   loaded above do not move what is being read. */
+:is(#tw-chat, .tw-chat) .tw-chat-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  min-height: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #ffffff6b transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  user-select: text;
+}
+/* Pulled taller, it shows more over the lines that are there and does not move them. */
+:is(#tw-chat, .tw-chat):has(.tw-chat-edge:not([data-edge="left"]):active) .tw-chat-log {
+  overflow-anchor: none;
+}
+:is(#tw-chat, .tw-chat):not([data-state="open"]) .tw-chat-log {
+  mask-image: linear-gradient(transparent, #000 22px);
+  scrollbar-color: transparent transparent;
+}
+:is(#tw-chat, .tw-chat)[data-state="away"] .tw-chat-log {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.8s,
+    visibility 0s 0.8s;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line {
+  margin: 0 0 3px;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line b {
+  color: #ffe0a3;
+  font-weight: 700;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line[data-mine] b {
+  color: #a5ecd0;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line i {
+  margin-right: 5px;
+  padding: 0;
+  border: 0;
+  color: #dbe2ea;
+  font-size: 13px;
+  font-style: normal;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line i::before {
+  content: "[";
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line i::after {
+  content: "]";
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line i[data-channel="scene"] {
+  color: #a6e0ff;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line i[data-channel="faction"] {
+  color: #ffc3b3;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-line:is([data-kind="system"], [data-kind="reply"]) {
+  color: #d5e2ee;
+  font-size: 13px;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-failed {
+  margin: 0;
+  padding: 4px 10px;
+  background: #7a2531d9;
+  color: white;
+  font-size: 13px;
+}
+:is(#tw-chat, .tw-chat) button {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--chat-dim);
+  font: inherit;
+  letter-spacing: normal;
+  text-shadow: inherit;
+  translate: none;
+}
+:is(#tw-chat, .tw-chat) button:enabled:hover {
+  background: #ffffff24;
+  color: var(--chat-ink);
+}
+:is(#tw-chat, .tw-chat) :focus-visible {
+  outline: 2px solid #a5ecd0;
+  outline-offset: -2px;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-log button {
+  display: block;
+  margin: 0 auto 6px;
+  padding: 2px 10px;
+  font-size: 12px;
+  text-decoration: underline;
+}
+/* Where it speaks: over the input, with the button that closes the box at its end. A host of many
+   factions gets a second line of them, and from the fourth line on they scroll. */
+:is(#tw-chat, .tw-chat) .tw-chat-row {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  min-height: 30px;
+  border-top: 1px solid var(--chat-line);
+}
+:is(#tw-chat, .tw-chat) .tw-chat-row > :first-child {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-height: 90px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-row > span {
+  align-items: center;
+  padding: 0 10px;
+  color: var(--chat-dim);
+  font-size: 13px;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-row [aria-pressed] {
+  flex: none;
+  gap: 5px;
+  min-height: 30px;
+  padding: 3px 12px;
+  border-right: 1px solid var(--chat-line);
+  font-size: 13px;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-row [aria-pressed="true"] {
+  background: #ffffff33;
+  color: white;
+  font-weight: 700;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-row small {
+  max-width: 7em;
+  overflow: hidden;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(#tw-chat, .tw-chat) .tw-chat-close {
+  flex: none;
+  width: 38px;
+  padding: 0;
+}
+:is(#tw-chat, .tw-chat) form {
+  display: flex;
+  flex: none;
+  margin: 0;
+  border-top: 1px solid var(--chat-line);
+}
+:is(#tw-chat, .tw-chat) input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--chat-ink);
+  font: inherit;
+  text-shadow: inherit;
+  user-select: text;
+}
+:is(#tw-chat, .tw-chat) input::placeholder {
+  color: #c3ccd6b3;
+}
+:is(#tw-chat, .tw-chat) input:focus-visible {
+  outline: none;
+}
+:is(#tw-chat, .tw-chat) form:focus-within {
+  box-shadow: inset 0 0 0 1px #a5ecd0b3;
+}
+:is(#tw-chat, .tw-chat) form button {
+  flex: none;
+  width: 38px;
+  padding: 0;
+  border-left: 1px solid var(--chat-line);
+  color: var(--chat-ink);
+}
+:is(#tw-chat, .tw-chat) form button svg {
+  width: 13px;
+  height: 13px;
+}
+/* The way in without a keyboard, where the send button will be. */
+:is(#tw-chat, .tw-chat-open) {
+  position: absolute;
+  z-index: 2;
+  right: var(--chat-right);
+  bottom: var(--chat-bottom);
+  width: 38px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #ffffff38;
+  border-radius: 0;
+  background: rgb(12 16 22 / 70%);
+  box-shadow: none;
+  color: #f5f7f9;
+}
+:is(#tw-chat, .tw-chat-open):enabled:hover {
+  border-color: #ffffff80;
+  background: rgb(12 16 22 / 88%);
+  color: white;
+}
+:is(#tw-chat, .tw-chat-open) b {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #c33a3a;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+@media (max-width: 760px) {
+  .tw-stage {
+    --chat-right: 8px;
+  }
+  .tw-stage:not(:has(.tw-tip)) {
+    --chat-bottom: 38px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#tw-chat, .tw-chat),
+  :is(#tw-chat, .tw-chat) .tw-chat-log {
+    transition: none;
+  }
+}

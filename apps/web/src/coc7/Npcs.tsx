@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ChannelNote } from "../platform/scene-chat/ChannelPicker";
+import type { Channels } from "../platform/scene-chat/useChannels";
 import type { FormEvent } from "react";
 import { Dices, FileText, ImagePlus, Plus, Trash2, UserRound } from "lucide-react";
 import { api, patch, post } from "../api";
@@ -110,11 +112,14 @@ export function NpcPanel({
   scenarioId,
   active,
   compact = false,
+  channels,
   onRolled,
 }: {
   scenarioId: string;
   active: boolean;
   compact?: boolean;
+  /** In the room: the scene channels a roll may go to. */
+  channels?: Channels;
   onRolled?: (m: Message) => void;
 }) {
   const path = "/scenarios/" + scenarioId + "/npcs";
@@ -301,6 +306,7 @@ export function NpcPanel({
               setBusy={setBusy}
               npc={selected}
               path={path}
+              channels={channels}
               rolled={(m) => {
                 onRolled?.(m);
                 setNotice(
@@ -828,12 +834,14 @@ function NpcEditor({
 function NpcRoll({
   npc: n,
   path,
+  channels,
   rolled,
   busy,
   setBusy,
 }: Busy & {
   npc: Npc;
   path: string;
+  channels?: Channels;
   rolled: (m: Message) => void;
 }) {
   const scope = useDraftScope(npcDraft(path, n.id) + ":roll");
@@ -861,7 +869,9 @@ function NpcRoll({
     setBusy(true);
     setError("");
     try {
+      const to = channels?.speakIn();
       const message = await post<Message>("/coc7" + path + "/" + n.id + "/rolls", {
+        ...to,
         kind,
         key,
         purpose,
@@ -956,6 +966,7 @@ function NpcRoll({
           onChange={(e) => setPurpose(e.target.value)}
         />
       </label>
+      {channels && <ChannelNote channels={channels} />}
       <CocError error={error} />
       <button className="abyss-primary" disabled={busy || !key}>
         <Dices size={17} />

@@ -1,5 +1,6 @@
 import { dateTime } from "../api";
-import { diceVisibilityLabels, formatDiceTerm } from "./helpers";
+import { adjustedResult, diceVisibilityLabels, formatDiceTerm } from "./helpers";
+import { ChannelLabel } from "./scene-chat/ChannelLabel";
 import type { DiceRoll } from "./types";
 
 /**
@@ -7,14 +8,19 @@ import type { DiceRoll } from "./types";
  * visibility, and adjustments. Never judges rule success or failure.
  */
 export function DiceRollCard({ roll, actorLabel }: { roll: DiceRoll; actorLabel?: string | null }) {
-  const finalResult = [...roll.adjustments].reverse().find((a) => a.result !== null)?.result?.to;
+  const finalResult = adjustedResult(roll);
   return (
     <div className="p-msg roll">
       <div className="p-msg-head">
         <b>{actorLabel || "掷骰"}</b>
         <span>{roll.expression}</span>
         {roll.purpose && <span>· {roll.purpose}</span>}
-        <span className="p-badge">{diceVisibilityLabels[roll.visibility] ?? roll.visibility}</span>
+        <ChannelLabel of={roll} />
+        <span className="p-badge">
+          {(roll.scene || roll.faction) && roll.visibility === "table"
+            ? "频道内可见"
+            : (diceVisibilityLabels[roll.visibility] ?? roll.visibility)}
+        </span>
         <span style={{ marginLeft: "auto" }}>{dateTime(roll.createdAt)}</span>
       </div>
       <div className="p-dice-faces">

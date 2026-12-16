@@ -1,11 +1,13 @@
 import { combatStartSchema, combatCommandSchema } from "./combat-rules.js";
 import {
   customDiceSchema,
+  whisperDiceSchema,
   luckSchema,
   retractSchema,
   messageUpdatesSchema,
 } from "./play-schemas.js";
 import { z } from "zod";
+import { channelBody } from "../sdk/index.js";
 import { randomUUID } from "node:crypto";
 import { profileSchema, statsSchema, statKeys, text } from "./rules.js";
 import { npcInput } from "./npc.js";
@@ -94,7 +96,7 @@ export const cocRequestSchemas = {
   "POST /coc7/scenarios/{id}/combat/start": combatStartSchema,
   "POST /coc7/scenarios/{id}/combat/commands": combatCommandSchema,
   "POST /coc7/scenarios/{id}/dice": customDiceSchema,
-  "POST /coc7/scenarios/{id}/whispers/{peerId}/dice": customDiceSchema,
+  "POST /coc7/scenarios/{id}/whispers/{peerId}/dice": whisperDiceSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/luck": luckSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/messages/{messageId}/retract": retractSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/messages/updates": messageUpdatesSchema,
@@ -137,8 +139,9 @@ export const cocRequestSchemas = {
     content: text(6000).min(1),
     presentation: z.enum(["bubble", "narration"]).optional(),
     npcId: z.uuid().optional(),
+    ...channelBody,
   }),
-  "POST /coc7/scenarios/{id}/rolls": cardRollSchema,
+  "POST /coc7/scenarios/{id}/rolls": cardRollSchema.extend(channelBody),
   "PATCH /coc7/characters/{id}/resources": z.object({
     ...bodyBase,
     hp: z.number().int().min(0),
@@ -175,6 +178,7 @@ export const cocRequestSchemas = {
     bonus: z.number().int().min(-2).max(2).default(0),
     purpose: text(500).min(1),
     audience: z.enum(["keeper", "table"]).default("keeper"),
+    ...channelBody,
   }),
   "POST /coc7/scenarios/{id}/whispers/{peerId}/read": z.object({ messageId: z.uuid() }),
   "POST /coc7/scenarios/{id}/whispers/{peerId}/messages": z.object({

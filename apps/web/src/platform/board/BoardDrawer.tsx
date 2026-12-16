@@ -1,9 +1,11 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { Pin, Layers, Map as MapIcon } from "lucide-react";
 import { tacticalPresentation } from "../tactical-map/presentation";
+import { useFullMap } from "../tactical-map/screen";
 import "./drawer.css";
 
 import type { TacticalTable, MapRequest } from "../tactical-map/presentation";
+import type { RoomChat } from "../tactical-map/chat";
 const TacticalRoom = lazy(() => import("../tactical-map/TacticalRoom"));
 const ClueBoard = lazy(() => import("./ClueBoard"));
 
@@ -22,6 +24,7 @@ export default function BoardDrawer({
   member,
   ended,
   names,
+  chat,
 }: {
   board?: boolean;
   tactics?: boolean;
@@ -33,6 +36,8 @@ export default function BoardDrawer({
   member: boolean;
   ended: boolean;
   names: ReadonlyMap<string, string>;
+  /** The room's chat, for the box on the map. */
+  chat?: RoomChat;
 }) {
   const { name, pixel } = tacticalPresentation(table?.module);
   const MapSymbol = pixel || table?.module === "coc7" ? MapIcon : Layers;
@@ -40,6 +45,14 @@ export default function BoardDrawer({
   const [opened, setOpened] = useState(false);
   const [map, mode] = useState<"closed" | "drawer" | "float" | "window">("closed");
   const [loaded, load] = useState(false);
+  // Going from the map to the clue board and back keeps the screen.
+  const { full, enter, toggle } = useFullMap(open || map === "drawer");
+  const pull = () => {
+    setOpen(false);
+    load(true);
+    mode("drawer");
+    enter();
+  };
   useEffect(() => {
     if (request && tactics) {
       setOpen(false);
@@ -55,15 +68,7 @@ export default function BoardDrawer({
   return (
     <>
       {tactics && !open && map === "closed" && (
-        <button
-          className="cb-drawer-tab cb-map-tab"
-          onClick={() => {
-            setOpen(false);
-            load(true);
-            mode("drawer");
-          }}
-          title={`拉出${name}`}
-        >
+        <button className="cb-drawer-tab cb-map-tab" onClick={pull} title={`拉出${name}`}>
           <MapSymbol size={15} />
           <span>{name}</span>
         </button>
@@ -75,11 +80,14 @@ export default function BoardDrawer({
             me={me}
             mode={map}
             request={request}
+            full={full}
+            toggleFull={toggle}
             change={(m) => {
               if (m === "drawer") setOpen(false);
               mode(m);
             }}
             board={board ? show : undefined}
+            chat={chat}
           />
         </Suspense>
       )}
@@ -111,14 +119,7 @@ export default function BoardDrawer({
             </Suspense>
           )}
           {tactics && map === "closed" && (
-            <button
-              className="cb-drawer-tab cb-map-tab"
-              onClick={() => {
-                setOpen(false);
-                load(true);
-                mode("drawer");
-              }}
-            >
+            <button className="cb-drawer-tab cb-map-tab" onClick={pull}>
               <MapSymbol size={15} />
               <span>{name}</span>
             </button>

@@ -38,8 +38,7 @@ import { terrainBase, terrainNames, terrainSlot } from "./terrain";
 import { innWall } from "./walls";
 import tiles from "./inn.png";
 import { Tailor, usePreview } from "./Workshop";
-import { isCustomSprite } from "./costume";
-import { miniPrefix } from "./mini";
+import { styleOf } from "./costume";
 
 function Portrait({ p }: { p: Pawn }) {
   const generated = usePreview(p.sprite);
@@ -484,6 +483,8 @@ export function Roster({
   commit: (scene: Scene) => void;
 }) {
   const current = map.pawns.find((p) => p.id === selected);
+  const style = styleOf(current?.sprite);
+  const undrawn = usePreview(current?.sprite) === "";
   const editable = mode !== "player";
   function patch(part: Partial<Pawn>) {
     commit({ ...map, pawns: map.pawns.map((p) => (p === current ? { ...p, ...part } : p)) });
@@ -565,11 +566,7 @@ export function Roster({
             onChange={(e) => patch({ sprite: e.target.value || undefined, down: false, facing: 0 })}
           >
             <option value="">经典棋子</option>
-            {isCustomSprite(current.sprite) && (
-              <option value={current.sprite}>
-                {current.sprite.startsWith(miniPrefix) ? "Q 版像素" : "LPC"} · 自定义造型
-              </option>
-            )}
+            {style && <option value={current.sprite}>{style} · 自定义造型</option>}
             {actors.map((a) => (
               <option key={a.file} value={a.file}>
                 LPC · {a.name}
@@ -577,6 +574,11 @@ export function Roster({
             ))}
           </select>
           <Tailor key={current.id} current={current.sprite} apply={(sprite) => patch({ sprite })} />
+          {undrawn && (
+            <small role="alert">
+              造型没有画出来，地图上暂时显示经典棋子。造型仍保存在地图里，可以刷新页面重试。
+            </small>
+          )}
           {current.sprite ? (
             <button
               className="tm-check"

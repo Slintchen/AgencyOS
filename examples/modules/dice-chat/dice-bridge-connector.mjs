@@ -76,10 +76,14 @@ export function digestAuthorization(challenge, url, username, password, count) {
 }
 export function translateMessage(message) {
   return {
-    uid: numericId(`${message.tableId}:${message.authorId}`, "agencyos-user"),
-    gid: numericId(message.tableId, "agencyos-table"),
+    uid:
+      message.virtualUser ?? numericId(`${message.tableId}:${message.authorId}`, "agencyos-user"),
+    gid: message.direct
+      ? "0"
+      : (message.virtualGroup ?? numericId(message.tableId, "agencyos-table")),
+    ...(message.direct ? { direct: true } : {}),
     nick: message.authorName,
-    fromMsg: message.text.replace(/^[/／]\s*/, "."),
+    fromMsg: message.text.replace(/^[/\\]\s*/, "."),
   };
 }
 export function validateOutputs(result) {
@@ -220,7 +224,11 @@ export async function startOneBot(options, signal) {
       )
         return reply(null, 1400);
       const group = recipient === "group";
-      if (group ? String(params.group_id) !== current.gid : String(params.user_id) !== current.uid)
+      if (
+        group
+          ? current.direct || Number(params.group_id) !== Number(current.gid)
+          : Number(params.user_id) !== Number(current.uid)
+      )
         return reply(null, 1400);
       const text = textOf(params.message).trim();
       if (!text || current.outputs.length >= 32 || text.length > 2000) return reply(null, 1400);
@@ -246,7 +254,7 @@ export async function startOneBot(options, signal) {
       if (!ready() || current) throw Error("OneBot client not ready");
       const { uid, gid, nick, fromMsg } = translateMessage(message);
       const eventSocket = peers.get("/event");
-      const job = { uid, gid, outputs: [], api: peers.get("/api") };
+      const job = { uid, gid, direct: message.direct, outputs: [], api: peers.get("/api") };
       // A OneBot client has no durable request-id handshake. Record dispatch before
       // sending; a crash must never silently rerun a command with side effects.
       await markSent();
@@ -256,10 +264,10 @@ export async function startOneBot(options, signal) {
           JSON.stringify({
             ...envelope(),
             post_type: "message",
-            message_type: "group",
-            sub_type: "normal",
+            message_type: message.direct ? "private" : "group",
+            sub_type: message.direct ? "friend" : "normal",
             message_id: ++seq,
-            group_id: Number(gid),
+            ...(message.direct ? {} : { group_id: Number(gid) }),
             user_id: Number(uid),
             message: [{ type: "text", data: { text: fromMsg } }],
             raw_message: fromMsg,
@@ -337,7 +345,11 @@ export async function runConnector(configPath, signal) {
   async function platform(path, body) {
     const response = await request(`${api}/${path}`, {
       method: body ? "POST" : "GET",
-      headers: { "X-Dice-Bridge-Token": config.bridgeToken, "Content-Type": "application/json" },
+      headers: {
+        "X-Dice-Bridge-Token": config.bridgeToken,
+        "X-Dice-Bridge-Channels": "1",
+        "Content-Type": "application/json",
+      },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     if (!response.ok) {

@@ -13,6 +13,7 @@ import { inside, portalKinds, sheetStride, surfaces, type Point, type Scene } fr
 import { orientation, rawTile } from "./transform";
 import { restoreProject, serializeProject, type Project } from "./scenes";
 import { importPng, sample, saveDraft, type Sheet } from "./sheets";
+import { pawnLook } from "../../../../../packages/character-pack-format/character-pack-format.js";
 
 const format = "agencyos.map.v1";
 const limit = 96 * 1024 * 1024;
@@ -150,7 +151,8 @@ function validate(m: Scene, sheets: Sheet[], rooms: Set<string>) {
     if (p.facing !== undefined) check([0, 1, 2, 3].includes(p.facing));
     if (p.sprite)
       check(
-        text(p.sprite, 400) && (actorOf(p.sprite) || decodeMini(p.sprite) || decodeLook(p.sprite)),
+        text(p.sprite, 400) &&
+          (actorOf(p.sprite) || decodeMini(p.sprite) || decodeLook(p.sprite) || pawnLook(p.sprite)),
         "角色外观无效",
       );
   }

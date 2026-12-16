@@ -6,6 +6,9 @@ import { getSheet } from "../api";
 import { useReportGenericModule } from "../GenericModuleShell";
 import { usePlatform } from "../PlatformProvider";
 import { useSheetRealtime } from "../realtime";
+import { SheetTarget } from "../scene-chat/ChannelPicker";
+import { useChannels } from "../scene-chat/useChannels";
+import { tableFeatures } from "../tableFeatures";
 import type { Sheet } from "../types";
 import {
   mergeAuthoritativeSheetRead,
@@ -26,6 +29,18 @@ export function SheetPage() {
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState("");
   useReportGenericModule(sheet?.module);
+  // Outside the table's room the sheet still rolls into that table's chat, so the channel is
+  // chosen here: for the table the page was opened from, or the one picked on the sheet.
+  const [actionTable, setActionTable] = useState(initialTableId);
+  const table = sheet?.tables.find((t) => t.id === actionTable);
+  const channels = useChannels(
+    table?.status === "active" &&
+      table.actions.length > 0 &&
+      tableFeatures(moduleById(sheet?.module)).sceneChat
+      ? table.id
+      : undefined,
+    { secrets: !!sheet?.access.secrets, ended: false },
+  );
   const activeSheetIdRef = useRef<string | undefined>(sheetId);
   // Shared synchronous response-order, permission-authority & access-revocation state:
   // tracks the latest accepted permissions/visibility independently from content version and
@@ -228,6 +243,8 @@ export function SheetPage() {
         </div>
       )}
 
+      <SheetTarget channels={channels} />
+
       {(() => {
         const boundSheetId = sheet.id;
         const boundAccessEpoch = reqStateRef.current.accessEpoch;
@@ -237,6 +254,8 @@ export function SheetPage() {
             sheet={sheet}
             template={module.sheets}
             fixedTableId={initialTableId}
+            onTableChange={setActionTable}
+            speakIn={channels.speakIn}
             getAuthoritySeq={() => reqStateRef.current.authority.authoritySeq}
             onRefreshSheet={() =>
               load({

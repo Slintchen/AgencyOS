@@ -1,4 +1,10 @@
-import { facesOf, type DiceBatch, type DiceRollDoc, type DiceVisibility } from "../sdk/index.js";
+import {
+  facesOf,
+  type DiceBatch,
+  type DiceRollDoc,
+  type DiceVisibility,
+  type ChannelFields,
+} from "../sdk/index.js";
 import { customDice, parseDamage, rollDamage } from "./dice.js";
 import { randomLuck, randomSet, rollPercentile, statKeys } from "./rules.js";
 
@@ -6,12 +12,15 @@ import { randomLuck, randomSet, rollPercentile, statKeys } from "./rules.js";
 // penalty dice are extra tens dice, never platform syntax. Every function here rolls into a
 // batch; the caller stores `batch.drafts` with the write that uses the result, then settles it.
 
-/** Where a roll is recorded: the scenario (or null outside one), who rolled, who may read it. */
+/**
+ * Where a roll is recorded: the scenario (or null outside one), who rolled, who may read it, and
+ * the channel it was made in, if that is not the whole table.
+ */
 export type CocRollContext = {
   tableId: string | null;
   actorId: string;
   visibility: DiceVisibility;
-};
+} & ChannelFields;
 type Rolled<T> = { result: T; records: DiceRollDoc[] };
 
 const roll = (batch: DiceBatch, context: CocRollContext, expression: string, purpose: string) =>

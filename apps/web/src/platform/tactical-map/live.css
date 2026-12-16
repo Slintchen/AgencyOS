@@ -19,7 +19,7 @@
 }
 .tm.tw.fullscreen,
 .tm.tw.window {
-  width: 100vw;
+  width: 100%;
 }
 .tm.tw.float {
   inset: 9vh 3vw auto auto;
@@ -198,6 +198,13 @@
   bottom: 90px;
   z-index: 5;
 }
+/* On the map it stands under the tools: the lower corner is the chat's. */
+.tw-stage .tw-error {
+  top: 66px;
+  bottom: auto;
+  width: max-content;
+  max-width: calc(100% - 76px);
+}
 .tw .tw-toggle {
   top: 66px;
   right: 5px;
@@ -347,7 +354,7 @@
 }
 @media (max-width: 760px) {
   .tm.tw {
-    width: 100vw;
+    width: 100%;
   }
   .tw-body {
     grid-template-columns: 100%;

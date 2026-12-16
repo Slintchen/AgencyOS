@@ -4,7 +4,12 @@
 
 Each table can use one external bot or switch back to the platform dice roller. Choose **standalone Dice!** for a new bot or **OneBot v11** to connect an existing bot that acts as a forward WebSocket client. Both modes use the same platform API. The connector runs on the bot owner's machine and polls the platform via HTTPS. Replace the example URL with your site.
 
-Only public posts starting with `/`, `／` or `.` are delivered to the bot. Ordinary roleplay messages stay at the table. Hidden roll commands, including notes, are public. Private replies are delivered only to the initiating player. Group replies are public. Check how your bot classifies replies before play. The bot cannot read or edit platform character sheets. Commands such as `/st` use its own data.
+### Channels and direct messages (contract 1.26.0)
+
+- Table, scene and faction channels have separate virtual groups. Use `/r d6` for the selected bot, or `/builtin r d6` for the built-in roller. Hidden-roll commands and notes appear in the selected channel; private results go only to the initiating user. Group replies retain the original channel and its audience even if the sender moves. A host cannot see another user's direct bot messages.
+- Only commands whose first character is ASCII `/`, `.` or `\` are recognized. `.ra 50 代码不出bug` keeps the whole note. An embedded command such as `I try .ra 50`, leading whitespace and full-width punctuation do not trigger a roll. Use `/bot .r d6` to speak privately to the bot; player-to-player whispers are never forwarded.
+- `POST /tables/{id}/messages` accepts at most one of `scene`, `faction` and `botPrivate:true`. Generic Troupe supports `builtin:true` on `/command`. Check `tables.dice-bridge-channels-v1`. Poll with `X-Dice-Bridge-Channels: 1`. Old connectors receive `409 DICE_BRIDGE_UPGRADE` for scoped or direct messages. Upgrade the connector and native host together. Previous virtual IDs are not migrated automatically.
+- `virtualGroup` combines a five-digit virtual table number and a four-digit suffix: `0000` for the table, random `0001`–`9999` for scenes and factions. `virtualUser` is a 16-digit decimal string starting with zero, stable across channels on the same table and distinct across tables. Assignments persist in the database. Numeric OneBot and native IDs omit leading zeros. Direct messages carry `direct:true` and `virtualGroup:null` (native runtime: `direct:true`, `gid:"0"`).
 
 ## Connect an existing bot
 
@@ -48,7 +53,7 @@ Import `connection.json` and select the bot. The runtime uses absolute paths. Up
 
 ## Public API and module integration
 
-Check `tables.dice-bridge-v1` in `GET /api/v1/protocol`. A module targeting SDK `0.3.3` opts into platform chat and declares `<module-id>.dice-bridge-v1` in its capabilities. When `await ctx.diceBridge?.active(tableId)` is true, submit public commands as table messages and skip the module's own parser. This also works without Generic Troupe installed.
+Check `tables.dice-bridge-v1` in `GET /api/v1/protocol`. A module targeting SDK `0.3.4` opts into platform chat and declares `<module-id>.dice-bridge-v1` in its capabilities. When `await ctx.diceBridge?.active(tableId)` is true, submit commands as channel messages and skip the module's own parser. This also works without Generic Troupe installed.
 
 Routes are relative to `/api/v1/dice-bridge`. Use the signed-in account for the first four rows. The last two use the connector's `X-Dice-Bridge-Token` header and each permits 180 requests per minute per address, subject to platform limits.
 
@@ -58,7 +63,7 @@ Routes are relative to `/api/v1/dice-bridge`. Use the signed-in account for the 
 | List or import | `GET /bots`, `POST /bots` | `package` from `connection.json`, `scope` of `personal` or `global` |
 | Revoke | `DELETE /bots/{botId}` | Owner or platform GM |
 | Selection | `GET /tables/{tableId}/bot`, `PUT /tables/{tableId}/bot` | Submit `botId`, or `null` to disable |
-| Poll | `GET /bridges/{bridgeId}/inbox` | One eligible public command or `null` |
+| Poll | `GET /bridges/{bridgeId}/inbox` | One eligible command or direct bot message or `null` |
 | Reply | `POST /bridges/{bridgeId}/result` | `requestId` and `outputs`, replay identical results only. Drop a single `409 DICE_BRIDGE_STALE` reply. On older servers confirm authorization via inbox before dropping a stale `403` or `404` |
 
 ## Runtime protocol and checks

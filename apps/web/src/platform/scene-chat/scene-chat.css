@@ -1,0 +1,146 @@
+/* Scene channels: tabs over a chat and the "send to" picker. The colours come from the page they
+   stand in: the platform's variables, or CoC7's paper. Loaded with the first room opened, before
+   or after that room's own styles, so no rule here may tie with one of theirs. */
+.sc-tabs,
+.sc-target,
+.sc-target-bar,
+.sc-note {
+  --sc-ink: var(--p-ink, #2a2119);
+  --sc-muted: var(--p-muted, #5a4a38);
+  --sc-line: var(--p-line-strong, #8d7a58);
+  --sc-surface: var(--p-surface, #f6efdd);
+  --sc-accent: var(--p-accent, #8a2b22);
+  --sc-tint: var(--p-accent-tint, #ead9b4);
+  --sc-radius: var(--p-radius-s, 0);
+}
+.sc-tabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+}
+.sc-tabs .sc-tab {
+  position: relative;
+  flex: none;
+  max-width: 14em;
+  min-height: 32px;
+  padding: 5px 14px;
+  overflow: hidden;
+  border: 1px solid var(--sc-line);
+  border-radius: var(--sc-radius);
+  background: var(--sc-surface);
+  box-shadow: none;
+  color: var(--sc-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sc-tabs .sc-tab:hover {
+  color: var(--sc-ink);
+}
+.sc-tabs .sc-tab:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: -3px;
+}
+.sc-tabs .sc-tab[aria-selected="true"] {
+  border-color: var(--sc-accent);
+  background: var(--sc-tint);
+  color: var(--sc-ink);
+  font-weight: 700;
+}
+.sc-unread {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sc-accent);
+}
+.sc-target {
+  display: inline-flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--sc-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.platform-app .sc-target select {
+  width: auto;
+  max-width: 13em;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--sc-line);
+  border-radius: var(--sc-radius);
+  background: var(--sc-surface);
+  color: var(--sc-ink);
+}
+.sc-target-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+  color: var(--sc-muted);
+}
+.sc-note {
+  margin: 0;
+  font-size: 13px;
+}
+/* The pixel rooms frame everything with their thick ink line. */
+.platform-app.is-pixel :is(.sc-tab, .sc-target select) {
+  border-width: 2px;
+}
+/* CoC7: the tabs are part of the journal's paper header. */
+.abyss-chat > .sc-tabs {
+  margin: 0;
+  padding: 7px 14px;
+  border-bottom: 1px solid #17120e;
+  background:
+    linear-gradient(#efe7d4a6, #efe7d4a6),
+    var(--parchment) 0 0 / 420px;
+}
+/* Its forms stack every label over its field; this one stays on the line of the tools. */
+:is(.abyss-app, .abyss-overlay) .sc-target {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+:is(.abyss-app, .abyss-overlay) .sc-target select {
+  width: auto;
+  max-width: 13em;
+  padding: 5px 8px;
+  font-size: 14px;
+}
+/* Nothing can be sent until a channel is chosen again. */
+:is(.platform-app, .abyss-app, .abyss-overlay) .sc-target.is-missing select {
+  border-color: var(--sc-accent);
+  outline: 1px solid var(--sc-accent);
+}
+@media (max-width: 640px) {
+  .p-chat-compose:has(.sc-target) {
+    flex-wrap: wrap;
+  }
+  .p-chat-compose > .sc-target {
+    width: 100%;
+  }
+  .p-chat-compose > .p-input {
+    flex: 1;
+    width: auto;
+  }
+}
+/* The picker takes room from the input, never from the buttons beside it. */
+.p-chat-compose:has(.sc-target) > .p-btn {
+  flex: none;
+  white-space: nowrap;
+}

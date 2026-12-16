@@ -6,6 +6,8 @@
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
 
+守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.25.0`），`/messages`、`/rolls`、`/dice` 和 NPC 检定的正文，以及 `/images` 的查询参数可带 `scene` 或 `faction`，`/combat/start` 只接受 `scene`，都省略即发到全桌。私聊没有这些参数。
+
 ## 掷骰、发言和撤回
 
 下表相对于 `/api/v1/coc7/scenarios/{id}`；所有接口均使用 Bearer 鉴权。调查须已开始，写操作须尚未结束。`operationId` 是客户端生成的 UUID；超时后保留原编号及原正文重试，不能换号重复投骰或扣资源。相同编号不同内容返回 409；原操作回执可能返回当前投影。
@@ -26,8 +28,8 @@
 ## 战斗状态机
 
 1. KP `GET /combat/options` 读取可选调查员／NPC、武器、缺失字段。`eligible=false` 附原因；缺失 DEX／CON／HP／上限／成功率／可执行伤害公式时不猜测。
-2. KP `POST /combat/start`：`{operationId,mode,members,opening?}`。成员为 `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}`；`ammo=[{slot,rounds,reserve}]`。不同 `side` 互为敌人。新武器默认满弹仓、零备弹，KP 应核对后开始；弹药和故障会写回卡。每剧本至多一场活动战斗，同一人物不能同时参与多场活动战斗。
-3. 成员 `GET /combat` 取得 `{combat:null|Combat}`。`combatId` 是本场 UUID，`version` 随任何状态变化增加；只对本人和 KP 返回完整武器、应对技能等细目。
+2. KP `POST /combat/start`：`{operationId,mode,members,opening?,scene?}`。成员为 `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}`；`ammo=[{slot,rounds,reserve}]`。不同 `side` 互为敌人。新武器默认满弹仓、零备弹，KP 应核对后开始；弹药和故障会写回卡。每剧本至多一场活动战斗，同一人物不能同时参与多场活动战斗。
+3. 成员 `GET /combat` 取得 `{combat:null|Combat}`；在某个场景内开始的战斗，对既不在场也未参战的玩家返回 `null`。`combatId` 是本场 UUID，`version` 随任何状态变化增加；只对本人和 KP 返回完整武器、应对技能等细目。
 4. `POST /combat/commands`：所有命令携带 `{operationId,combatId,version,action,...}`。版本冲突返回 `COC_COMBAT_STALE`，先刷新并核对原请求回执。不要自动改版本重新执行未知结果的命令。
 
 | action | 参数与权限 |
@@ -53,7 +55,7 @@
 - NPC 按出场名单中的阵营顺序轮换选择可行动的敌对阵营，再在该阵营内优先选择当前 HP 较低者。同阵营、倒地或已失去行动能力的角色不作为目标；突袭优先遵守 KP 指定的目标。
 - 有调查员参战时，最后一名调查员失去行动能力会结束自律战斗，不再让其他两方继续空转。纯 NPC 对战和手操不按此条件结束。已有待处理的应对或确认须先完成。单请求最多推进 40 步，达到上限由 KP 继续。
 - 开启 `coc7.npc-combat-lines-v1` 时，KP 可在 **NPC 档案 → 查看／编辑 → NPC 自律台词** 填写五句台词，也可先选择 `GET /modules` 的 `npcLinePresets`。`POST /npcs`、`PATCH /npcs/{npcId}` 的 `combatLines` 可选；更新时省略整个对象保留原值，提交对象则整体替换。每句最多 200 字符，省略单项使用第一套预设，空串静音。开战时读取快照，修改从下一场生效。
-- `opening` 开场，`halfHp` 首次从半血以上降至一半或更低，`down` 首次失去行动能力，均每场至多一次；直接倒地只发 `down`。`heal`、`attack` 在尝试治疗、发起攻击时触发。触发的单句以对应 NPC 的文本气泡发到全桌，玩家的战斗视图不含台词配置。
+- `opening` 开场，`halfHp` 首次从半血以上降至一半或更低，`down` 首次失去行动能力，均每场至多一次；直接倒地只发 `down`。`heal`、`attack` 在尝试治疗、发起攻击时触发。触发的单句以对应 NPC 的文本气泡发到战斗所在的频道（未指定场景时为全桌），玩家的战斗视图不含台词配置。
 
 ## 规则和自动化边界
 

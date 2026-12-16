@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import type { ChannelFields } from "./scene-chat.js";
 import type { TableDoc } from "./tables.js";
 
 /** A player's or host's chat message, as the table admits it (see `_messages`). */
@@ -11,10 +12,11 @@ export type AdmittedMessage = {
   kind: "text" | "system";
   text: string;
   operationId?: string;
+  privateTo?: string;
   createdAt: Date;
   /** The post that admitted it: copies of one post share the id, never this. Never returned. */
   attempt: string;
-};
+} & ChannelFields;
 
 // The lifecycle owner and chat must agree on a single write boundary. Generic tables
 // already have one in genericTables. For module-owned tables this is the synchronized

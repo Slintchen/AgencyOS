@@ -15,11 +15,15 @@ export type Options = {
   downVision: "keep" | "half" | "none";
   downMove: boolean;
   remember: boolean;
+  /** Each scene has a chat channel of its own (API 1.24+). */
+  sceneChat?: boolean;
 };
 // Hosts also get the players each hidden cell is shown to.
 export type LiveScene = Scene & { id: string; privateItems?: { i: number; users: string[] }[] };
 export type View = {
   version: number;
+  /** What the module of this table takes part in; absent on older servers. */
+  supports?: { sceneChat: boolean };
   settings: Options;
   round: number;
   turnId?: string;
@@ -58,18 +62,23 @@ export function useGame(tableId: string, active: boolean) {
     [error, setError] = useState(""),
     [busy, working] = useState(false);
   const sequence = useRef(0),
-    writing = useRef(false);
+    writing = useRef(false),
+    // What a failed read said; the next one that succeeds takes it back.
+    missed = useRef("");
   const read = useCallback(async () => {
     if (!active) return;
     const request = ++sequence.current;
     try {
       const next = await api<View>(path);
-      if (request === sequence.current)
-        setView((old) => (old && old.version > next.version ? old : next));
+      if (request !== sequence.current) return;
+      setView((old) => (old && old.version > next.version ? old : next));
+      const said = missed.current;
+      missed.current = "";
+      if (said) setError((now) => (now === said ? "" : now));
     } catch (e) {
       if (request === sequence.current) {
         setView(undefined);
-        setError((e as Error).message);
+        setError((missed.current = (e as Error).message));
       }
     }
   }, [path, active]);

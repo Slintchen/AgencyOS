@@ -2,13 +2,15 @@ import type { FastifyInstance } from "fastify";
 import { MongoServerError, type Db } from "mongodb";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { z } from "zod";
-import type { TableService } from "./tables.js";
+import { resolveTableFeatures } from "../sdk/table-features.js";
+import type { TableProjection, TableService } from "./tables.js";
 import type { GenericTables } from "./generic-tables.js";
 import type { AnyModule } from "../sdk/index.js";
 import type { AuthUser } from "./accounts.js";
 import { ApiError } from "./errors.js";
 import { apply } from "./tactical-actions.js";
 import { project } from "./tactical-view.js";
+import { sceneDigest, type SceneDigest } from "./scene-chat.js";
 import {
   blankGame,
   permitted,
@@ -17,20 +19,38 @@ import {
   type Game,
 } from "./tactical-model.js";
 
-type Stored = { _id: string; module: string; version: number; data: Buffer };
+export type StoredMap = {
+  _id: string;
+  module: string;
+  version: number;
+  data: Buffer;
+  /** Written with every version; maps saved before scene channels have none (and none on). */
+  chat?: SceneDigest;
+};
 const changed = () => new ApiError(409, "TACTICAL_VERSION", "战棋已更新，已重新读取，请重试。");
-export function registerTactical(
-  app: FastifyInstance,
-  db: Db,
-  deps: {
-    tables: TableService;
-    generic: GenericTables;
-    module: (id: string) => AnyModule | undefined;
-    instance: (m: AnyModule) => unknown;
-    notify: (module: string, id: string) => Promise<void>;
-  },
+type Deps = {
+  tables: TableService;
+  generic: GenericTables;
+  /** A running module, by id. */
+  module: (id: string) => AnyModule | undefined;
+  instance: (m: AnyModule) => unknown;
+  notify: (module: string, id: string) => Promise<void>;
+};
+export const tacticalMaps = (db: Db) => db.collection<StoredMap>("tableTacticalMaps");
+/** The tactical cards at a table, as its module gives them. */
+export async function tacticalCards(
+  deps: Pick<Deps, "generic" | "instance">,
+  module: AnyModule,
+  table: TableProjection,
 ) {
-  const maps = db.collection<Stored>("tableTacticalMaps");
+  const generic = module.tables.generic ? await deps.generic.table(table.id) : undefined;
+  return (
+    (await module.tables.tacticalCards?.(deps.instance(module), table, generic)) ??
+    table.participantIds.map((owner) => ({ id: `player:${owner}`, name: "玩家", owner }))
+  );
+}
+export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
+  const maps = tacticalMaps(db);
   async function context(id: string, user: AuthUser) {
     const seat = await deps.tables.seats(id);
     if (!seat) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
@@ -40,10 +60,7 @@ export function registerTactical(
     const access = seat.of(user);
     permitted(access.host || access.member);
     const { table } = seat;
-    const generic = module.tables.generic ? (await deps.generic.at(user, id)).table : undefined;
-    const cards =
-      (await module.tables.tacticalCards?.(deps.instance(module), table, generic)) ??
-      table.participantIds.map((owner) => ({ id: `player:${owner}`, name: "玩家", owner }));
+    const cards = await tacticalCards(deps, module, table);
     const c: Context = {
       user: user.id,
       host: access.host,
@@ -52,12 +69,14 @@ export function registerTactical(
       players: table.participantIds,
       cards,
       policy: module.tables.tactical ?? {},
+      sceneChat: resolveTableFeatures(module.tables).sceneChat,
     };
     return { table, c };
   }
   async function load(id: string, module: string, c: Context) {
     const saved = await maps.findOne({ _id: id, module }, { promoteBuffers: true });
     const g: Game = saved ? JSON.parse(gunzipSync(saved.data).toString()) : blankGame(c.policy);
+    g.settings.sceneChat ??= false;
     // A withdrawn seat no longer grants control, vision or a place in the initiative list.
     g.tokens = g.tokens.filter((t) => t.manual || c.cards.some((v) => v.id === t.id));
     g.designs = g.designs.filter((d) => c.cards.some((card) => card.id === d.id));
@@ -104,7 +123,7 @@ export function registerTactical(
     try {
       const saved = await maps.updateOne(
         { _id: id, module: table.module, version },
-        { $set: { data, version: g.version } },
+        { $set: { data, version: g.version, chat: sceneDigest(g) } },
         { upsert: version === 0 },
       );
       if (!saved.matchedCount && !saved.upsertedCount) throw changed();

@@ -2,6 +2,28 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.26.0 — 2026-12-16 — Map pawns in the built-in character art
+
+- Adds `tables.dice-bridge-channels-v1`: virtual groups for table, scene and faction, `botPrivate:true` for direct bot messages, and `builtin:true` for Generic Troupe rolls. Update the connector and native host together.
+- Adds `tables.pack-pawns-v1`. A pawn's `sprite` may now be a recipe for the built-in character pack: `pack1:agencyos-64px:{body type}:{parts}[:{colours}]`, at most 160 characters. This goes for the pawns of a published scene and for `design`. Views return the recipe as it was sent. [Pawn looks](tactical-map.md#pawn-looks) gives its form and how to draw it.
+- The server checks the form and the pack's ID, not whether the pack has the parts. A malformed recipe, or one for another pack, is `409 TACTICAL_RULE`. Looks from other packs still enter a table as a PNG sheet through `design`.
+- The token catalog is unchanged: `POST /tokens` still takes `lpc1:` and `mini1:` recipes only.
+- Additive, and stored maps need no migration. A client that does not know the recipe draws its plain token and keeps the value as it is. Older servers refuse the recipe with `409 TACTICAL_RULE`, so check the capability before publishing.
+
+## 1.25.0 — 2026-12-16 — Scene and faction channels
+
+- Adds `tables.scene-chat-v1`. The map settings gain `sceneChat` (off by default; the host may switch it before or after the start). Each scene then has its own chat channel beside the whole table's. `TacticalView.supports.sceneChat` tells whether the table's module takes part. Older clients that omit `settings.sceneChat` leave it unchanged.
+- The same setting gives each faction of the map a channel of its own, across scenes, while players are in at least two factions. A player belongs to the faction of the tokens of their own characters, or of the tokens handed to them when they have none.
+- `GET /tables/{id}/channels` returns the channels the caller may use now: `{sceneChat, scenes: [{id, name, players}], factionChat, factions: [{name, players}]}`. Players get only scenes holding a visible token of theirs, with `players` `null`. Those who may read the table's secrets get every scene and who is there. Refetch on `table:tactical` and after reconnecting. `scenes` is also filled while `sceneChat` is false, since earlier scene messages can still be read there; offer a scene as a target only while `sceneChat` is true. In `factions` players get only those they belong to, and those who may read secrets get every faction that has players. Offer a faction as a target only while `factionChat` is true. With `sceneChat` off, `factions` is empty.
+- Messages and rolls carry `scene` `{id, name}` or `faction` (its name); both are `null` or absent for the whole table. `scene` or `faction` may be sent with `POST /tables/{id}/messages`, `POST /dice/rolls`, sheet actions, Generic Troupe commands and sheet quick rolls, and with CoC7 messages, images (as a query parameter), checks, custom dice and NPC checks. Combat start takes only `scene`. Name one channel at most; without one, the content goes to the whole table.
+- `GET /tables/{id}/messages`, `GET /tables/{id}/rolls` and CoC7 messages accept `channel=table`, `scene={id}` or `faction={name}`. Unfiltered reads return every channel the caller may read.
+- **Who reads what.** A player reads what was said in the scene they are in **now**, while they were **there to hear it**. Newcomers do not get earlier talk. After leaving, it is no longer returned; after coming back, it is. Presence is the token's place, not the connection. Factions follow the same rule: one reads what was said to a faction while one belonged to it, and only while one still does. Once the table ends, each player can reread what they heard. History, cursors, the roll log, single rolls, images, exports and push all follow this rule; a roll someone made stays readable to them by its ID. Switching the setting off never widens the readers of existing messages.
+- New errors: `409 SCENE_CHAT_OFF`, `403 SCENE_CHAT_FORBIDDEN`, `404 SCENE_NOT_FOUND`, `403 FACTION_CHAT_FORBIDDEN`, `409 FACTION_CHAT_OFF` (no other faction has players, or this one has none) and `400 CHANNEL_AMBIGUOUS` (both `scene` and `faction`). Refused content is never sent to the whole table instead. Let the user choose a channel again.
+- CoC7 notices about status, growth, backpack and luck go to the scene the investigator is in. A fight started in a scene carries `scene`, and `GET /coc7/scenarios/{id}/combat` returns `null` to players who are neither there nor fighting. Whispers are unaffected.
+- `POST /coc7/scenarios/{id}/messages/updates` also answers platform GMs who observe, as the messages themselves do. It returned 403 to them before.
+- SDK `0.3.4` adds `tables.features.sceneChat` (on by default with chat and the tactical map; may be declared off) and `ctx.tactical.scenes`. Generic Troupe `0.7.0` and CoC7 `1.9.0` take part. TA has no tactical map and is unchanged.
+- Additive and off by default. Clients that do not support it keep using the whole table's channel and receive only the scene messages they may read.
+
 ## 1.24.0 — 2026-12-16 — External dice bots
 
 - Adds `tables.dice-bridge-v1` and `/dice-bridge` operations for connector download, personal and global bot management, per-table selection, polling, and receipts. Generic Troupe opts in with `dice-chat.dice-bridge-v1`. Hidden roll commands are public. Private replies go only to the author. Older clients can continue to use public chat.

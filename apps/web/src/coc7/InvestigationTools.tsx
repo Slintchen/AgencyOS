@@ -4,6 +4,7 @@ import { usePlatform } from "../platform/PlatformProvider";
 import { TableTools } from "../platform/TableTools";
 import { tableFeatures } from "../platform/tableFeatures";
 import type { MapRequest, TacticalTable } from "../platform/tactical-map/presentation";
+import type { RoomChat } from "../platform/tactical-map/chat";
 import type { Scenario } from "./types";
 import { useTableRefresh } from "./tableEvents";
 
@@ -18,7 +19,16 @@ export function investigationTable(s: Scenario, me: string): TacticalTable {
     players: s.participants.map(({ userId, displayName }) => ({ id: userId, displayName })),
   };
 }
-export function InvestigationTools({ scenario: s, me }: { scenario: Scenario; me: string }) {
+export function InvestigationTools({
+  scenario: s,
+  me,
+  chat,
+}: {
+  scenario: Scenario;
+  me: string;
+  /** The room's chat, once the investigation has one. */
+  chat?: RoomChat;
+}) {
   const { moduleById } = usePlatform();
   const enabled = tableFeatures(moduleById("coc7")).tacticalMap;
   const table = investigationTable(s, me);
@@ -62,6 +72,7 @@ export function InvestigationTools({ scenario: s, me }: { scenario: Scenario; me
         }
         table={table}
         request={request}
+        chat={chat}
       />
     </>
   );

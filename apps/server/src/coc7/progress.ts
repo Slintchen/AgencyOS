@@ -70,8 +70,15 @@ export async function registerProgress(
       throw new ApiError(403, "COC_PROGRESS_ROOM", "只有本剧本守密人可以更新当前参与者。");
     return list;
   }
-  function announcement(req: FastifyRequest, room: any, content: string): Message {
+  /** Told where the investigator is, when the table keeps its scenes apart. */
+  async function announcement(
+    req: FastifyRequest,
+    room: any,
+    c: Card,
+    content: string,
+  ): Promise<Message> {
     return {
+      ...(await push.scenes.ofCard(room._id, `investigator:${c._id}`)),
       _id: randomUUID(),
       scenarioId: room._id,
       userId: req.user.id,
@@ -107,11 +114,14 @@ export async function registerProgress(
           `${next[k] > c.resources[k] ? "恢复／增加" : "失去"}了 ${Math.abs(next[k] - c.resources[k])} ${{ hp: "HP", mp: "MP", san: "理智", luck: "幸运" }[k]}（${c.resources[k]} → ${next[k]}）`,
       );
     const targets = await rooms(req, c, b.scenarioId),
-      events = targets.map((s) =>
-        announcement(
-          req,
-          s,
-          `调查员 ${c.profile.name} 因为「${b.reason}」${deltas.length ? deltas.join("，") : "确认了当前状态（数值未变）"}。`,
+      events = await Promise.all(
+        targets.map((s) =>
+          announcement(
+            req,
+            s,
+            c,
+            `调查员 ${c.profile.name} 因为「${b.reason}」${deltas.length ? deltas.join("，") : "确认了当前状态（数值未变）"}。`,
+          ),
         ),
       );
     const updated = await cards.findOneAndUpdate(
@@ -184,6 +194,7 @@ export async function registerProgress(
         tableId,
         actorId: req.user.id,
         visibility: tableId ? "table" : "private",
+        ...(tableId ? await push.scenes.ofCard(tableId, `investigator:${c._id}`) : {}),
       };
     const result = growthResult(
       skill.value,
@@ -213,11 +224,14 @@ export async function registerProgress(
       b.mode === "check"
         ? `成长检定 D100=${result.check}，${result.success ? `成功并掷得 1D10=${result.gain}` : "未能成长"}`
         : `由 KP 增加 ${result.gain} 点`;
-    const events = targets.map((s) =>
-      announcement(
-        req,
-        s,
-        `调查员 ${c.profile.name} 因为「${b.reason}」，${skill.name}${skill.specialty ? `（${skill.specialty}）` : ""} ${outcome}：${result.before} → ${result.after}。${sanDice.length ? `首次达到 90，恢复理智 2D6=${sanDice.join("+")}，SAN ${c.resources.san} → ${san}。` : san !== c.resources.san ? `理智上限变化，SAN ${c.resources.san} → ${san}。` : ""}`,
+    const events = await Promise.all(
+      targets.map((s) =>
+        announcement(
+          req,
+          s,
+          c,
+          `调查员 ${c.profile.name} 因为「${b.reason}」，${skill.name}${skill.specialty ? `（${skill.specialty}）` : ""} ${outcome}：${result.before} → ${result.after}。${sanDice.length ? `首次达到 90，恢复理智 2D6=${sanDice.join("+")}，SAN ${c.resources.san} → ${san}。` : san !== c.resources.san ? `理智上限变化，SAN ${c.resources.san} → ${san}。` : ""}`,
+        ),
       ),
     );
     const updated = await cards.findOneAndUpdate(
