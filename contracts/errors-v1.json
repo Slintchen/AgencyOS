@@ -1274,7 +1274,7 @@
     {
       "code": "TABLE_CHAT_FORBIDDEN",
       "status": 403,
-      "message": "只有这张桌的主持人和玩家可以发言。"
+      "message": "收件人当前不能查看这张桌。"
     },
     {
       "code": "TABLE_CHAT_UNSUPPORTED",
@@ -1284,7 +1284,7 @@
     {
       "code": "TABLE_CURSOR",
       "status": 400,
-      "message": "翻页位置不是这张桌上你能看到的记录。"
+      "message": "翻页位置不是这张桌的公开消息。"
     },
     {
       "code": "TABLE_ENDED",

@@ -242,7 +242,7 @@ tables: {
 | `ctx.app` | 模块隔离边界内的 Fastify 实例：路由仅允许挂在 `routePrefixes` 下，请求钩子仅影响本模块请求，`onReady` 钩子在插件加载完成后运行。 |
 | `ctx.storage` | 模块私有存储：`collection(name)` 与 `bucket(name)`（GridFS）。名称必须严格遵循 `{id}CapitalizedName`（如 `my-rulesCards`），防止与其他模块或平台集合冲突。 |
 | `ctx.tables` | 桌访问与权限查询：`seats`、`access`、`accessMany`、`isHost`、`get`、`sync`、`refresh`；通用桌专用 `involving(user, { limit? })` 与 `find(user, ids)`；自管桌模块调用 `registerModule(adapter)`。 |
-| `ctx.chat` | 启用平台聊天的桌：`ctx.chat.system(tableId, text, operationId?)` 向全桌发布系统消息并推送实时通知；传入幂等 `operationId`（UUID）可在失败重试时避免重复写入。 |
+| `ctx.chat` | 启用平台聊天的桌：`ctx.chat.system(tableId, text, operationId?)` 向模块自己的桌发布系统消息并推送实时通知；传入幂等 `operationId`（UUID）可在失败重试时避免重复写入。 |
 | `ctx.dice` | `const dice = ctx.dice.registerModule(adapter?)`（通用桌不传 `adapter`）。支持发起规则检定、原子写入带奖惩调整的掷骰（`recordWithAdjustments`）、以及查询玩家基础统计 `actorStats(actorId)`（仅返回 `{ totalRolls, lastRollAt }`，大成功/大失败由模块自行记录统计）。 |
 | `ctx.sheets` | 角色卡读写与提供者：`get`、`update`、`provider`、`use`、`platform`。 |
 | `ctx.grants` | 主持授权服务方法，不暴露底层集合。 |

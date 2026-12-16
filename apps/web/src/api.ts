@@ -142,10 +142,14 @@ export async function upload(
   );
 }
 
-export async function download(path: string, name: string) {
+export async function download(path: string, name: string, init: RequestInit = {}) {
   const token = getToken();
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const response = await fetch(API + path, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    ...init,
+    headers,
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);

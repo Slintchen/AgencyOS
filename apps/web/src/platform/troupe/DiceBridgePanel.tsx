@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from "react";
+import { isCurrentSession, sessionGeneration } from "../../api";
+import {
+  downloadDiceConnector,
+  getTableDiceBot,
+  importDiceBot,
+  listDiceBots,
+  revokeDiceBot,
+  selectTableDiceBot,
+  type DiceBot,
+  type DiceConnectionPackage,
+} from "./api";
+import type { GenericTable } from "../types";
+
+export function DiceBridgePanel({
+  table,
+  userId,
+  gm,
+}: {
+  table: GenericTable;
+  userId: string;
+  gm: boolean;
+}) {
+  const [bots, setBots] = useState<DiceBot[]>([]);
+  const [selected, setSelected] = useState<DiceBot | null>(null);
+  const [scope, setScope] = useState<"personal" | "global">("personal");
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const epoch = useRef(0);
+  const host = table.access.host;
+  useEffect(() => {
+    const request = ++epoch.current;
+    const generation = sessionGeneration();
+    setBusy(true);
+    void Promise.all([listDiceBots(), getTableDiceBot(table.id)])
+      .then(([list, selection]) => {
+        if (epoch.current !== request || !isCurrentSession(generation)) return;
+        setBots(list);
+        setSelected(selection.bot);
+        setError("");
+      })
+      .catch((cause: unknown) => {
+        if (epoch.current === request && isCurrentSession(generation))
+          setError((cause as Error).message);
+      })
+      .finally(() => {
+        if (epoch.current === request && isCurrentSession(generation)) setBusy(false);
+      });
+    return () => {
+      epoch.current = request + 1;
+    };
+  }, [table.id, userId]);
+
+  async function action(run: () => Promise<string>) {
+    const request = epoch.current;
+    const generation = sessionGeneration();
+    const current = () => epoch.current === request && isCurrentSession(generation);
+    setBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      const message = await run();
+      const [list, selection] = await Promise.all([listDiceBots(), getTableDiceBot(table.id)]);
+      if (!current()) return;
+      setBots(list);
+      setSelected(selection.bot);
+      setStatus(message);
+    } catch (cause) {
+      if (current()) setError(cause instanceof Error ? cause.message : "骰娘操作失败。");
+    } finally {
+      if (current()) setBusy(false);
+    }
+  }
+  async function importFile(file: File) {
+    await action(async () => {
+      if (file.size > 8192) throw new Error("连接包限 8 KB JSON 文件。");
+      const connection = JSON.parse(await file.text()) as DiceConnectionPackage;
+      await importDiceBot(connection, scope);
+      return "连接包已导入。团长可在下方选用骰娘。";
+    });
+  }
+  return (
+    <details className="p-card" style={{ marginBottom: 14 }}>
+      <summary>Dice! 独立骰娘{selected ? ` · ${selected.name}` : " · 未启用"}</summary>
+      <p className="p-muted">
+        连接器运行在骰娘设备上，接收已绑定桌的公开聊天。私骰仅触发玩家可见。
+      </p>
+      <div className="p-actions">
+        <button
+          type="button"
+          className="p-btn small"
+          disabled={busy}
+          onClick={() => void action(async () => "连接状态已刷新。")}
+        >
+          刷新状态
+        </button>
+        <button
+          type="button"
+          className="p-btn small"
+          disabled={busy}
+          onClick={() =>
+            void action(async () => {
+              await downloadDiceConnector();
+              return "在骰娘设备执行 node dice-bridge-connector.mjs init，再导入生成的 connection.json。";
+            })
+          }
+        >
+          下载连接器
+        </button>
+        {gm && (
+          <select
+            aria-label="导入范围"
+            value={scope}
+            disabled={busy}
+            onChange={(e) => setScope(e.target.value as "personal" | "global")}
+          >
+            <option value="personal">个人骰娘</option>
+            <option value="global">发布全局骰娘</option>
+          </select>
+        )}
+        <label className="p-btn small">
+          导入连接包
+          <input
+            type="file"
+            accept=".json,application/json"
+            disabled={busy}
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void importFile(file);
+            }}
+          />
+        </label>
+      </div>
+      {host && (
+        <label>
+          本桌使用的骰娘
+          <select
+            aria-label="本桌使用的骰娘"
+            value={selected?.id ?? ""}
+            disabled={busy || table.status === "ended"}
+            onChange={(e) => {
+              const id = e.target.value || null;
+              void action(async () => {
+                await selectTableDiceBot(table.id, id);
+                return "本桌骰娘设置已保存。";
+              });
+            }}
+          >
+            <option value="">平台内置掷骰</option>
+            {bots
+              .filter((b) => b.scope === "global" || b.ownerId === userId)
+              .map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} · {b.scope === "global" ? "全局" : "个人"}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {bots.map((bot) => (
+        <div key={bot.id} style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 10 }}>
+          <div style={{ flex: 1 }}>
+            <strong>{bot.name}</strong>
+            <div className="p-muted">
+              {bot.scope === "global" ? "全局骰娘" : "个人骰娘，仅限上传者主持的桌"}
+              {" · "}
+              {bot.lastSeenAt
+                ? `最近连接 ${new Date(bot.lastSeenAt).toLocaleString()}`
+                : "等待连接器上线"}
+            </div>
+          </div>
+          {(bot.ownerId === userId || gm) && (
+            <button
+              type="button"
+              className="p-btn small"
+              disabled={busy}
+              onClick={() =>
+                void action(async () => {
+                  await revokeDiceBot(bot.id);
+                  return "连接已撤销。";
+                })
+              }
+            >
+              撤销
+            </button>
+          )}
+        </div>
+      ))}
+      {error && (
+        <div className="p-alert error" role="alert">
+          {error}
+        </div>
+      )}
+      {status && (
+        <div className="p-alert info" role="status">
+          {status}
+        </div>
+      )}
+    </details>
+  );
+}

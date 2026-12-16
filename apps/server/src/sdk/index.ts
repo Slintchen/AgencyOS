@@ -215,6 +215,24 @@ export type ModuleChat = {
    * Pass the same operation UUID and text on retry to keep a single history entry for this table.
    */
   system(tableId: string, text: string, operationId?: string): Promise<void>;
+  /** Reads only player/host-authored public text posts at this module's own tables. */
+  publicMessages(
+    tableId: string,
+    options?: { after?: string; limit?: number; latest?: boolean; consumer?: string; since?: Date },
+  ): Promise<{ items: PublicTableMessage[]; more: boolean }>;
+  /** Acknowledge a public post for a module-owned consumer UUID, without a chronological cursor. */
+  acknowledgePublicMessage(tableId: string, messageId: string, consumer: string): Promise<void>;
+  /** Sends a private system message to one current table reader. */
+  privateSystem(tableId: string, userId: string, text: string, operationId: string): Promise<void>;
+};
+
+export type PublicTableMessage = {
+  id: string;
+  tableId: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: Date;
 };
 
 /**

@@ -2,6 +2,7 @@
 // 通用团: generic tabletop module with pixel RPG UI, reusable GM sheet templates,
 // per-table custom sheet layouts, per-table default die, and Dice! slash commands.
 import { randomInt, randomUUID } from "node:crypto";
+import { bridgeContract, registerDiceBridge } from "./bridge.js";
 import {
   ApiError,
   tacticalBinding,
@@ -1721,8 +1722,10 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
               "recentTemplates",
             ],
           ),
+          ...bridgeContract.schemas,
         },
         routes: [
+          ...bridgeContract.routes!,
           {
             path: "/dice-chat/overview",
             method: "get",
@@ -2011,6 +2014,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
       const tableSettingsCol = storage.collection<TableSettingsDoc>("dice-chatTableSettings");
       const outcomesCol = storage.collection<CheckOutcomeDoc>("dice-chatCheckOutcomes");
       await outcomesCol.createIndex({ actorId: 1, tier: 1 });
+      const bridge = await registerDiceBridge(ctx);
       await dice.recover(customSheetsCol);
 
       function postCommittedSystem(label: string, tableId: string, text: string) {
@@ -3108,6 +3112,14 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
           if (!rawCmd.startsWith("/") && !rawCmd.startsWith("／")) {
             throw new ApiError(400, "INVALID_COMMAND", "指令必须以 / 开头。");
           }
+          if (await bridge.selected(tableId)) {
+            throw new ApiError(
+              409,
+              "DICE_BRIDGE_ACTIVE",
+              "本桌已启用独立骰娘，请从公开聊天发送指令。",
+            );
+          }
+
           const stripped = rawCmd.slice(1).trim();
           if (!stripped) {
             return { data: { reply: DICE_HELP_TEXT } };

@@ -352,7 +352,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     origin: origins,
     credentials: false,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Dice-Bridge-Token"],
     // A page on an allowed origin may read that a route is deprecated (the onSend hook below).
     exposedHeaders: ["Deprecation", "Sunset", "Link"],
   });
@@ -1073,6 +1073,14 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       chat: {
         system: async (tableId, text, operationId) => {
           await tableChat.system(module.id, tableId, text, operationId);
+        },
+        publicMessages: async (tableId, { after, limit, latest, consumer, since } = {}) =>
+          tableChat.publicMessages(module.id, tableId, after, limit, latest, consumer, since),
+        acknowledgePublicMessage: async (tableId, messageId, consumer) => {
+          await tableChat.acknowledgePublicMessage(module.id, tableId, messageId, consumer);
+        },
+        privateSystem: async (tableId, userId, text, operationId) => {
+          await tableChat.privateSystem(module.id, tableId, userId, text, operationId);
         },
       },
       ...(featuresOf(module).autoCombat ? { autoCombat } : {}),

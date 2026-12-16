@@ -40,6 +40,10 @@ export type TableMessageDoc = {
   attempt?: string;
   /** A replayable system message whose dispatch has not been marked complete. */
   _systemPushPending?: true;
+  /** If set, only this table reader may see this system message. */
+  privateTo?: string;
+  /** Module-owned public message consumer UUIDs that have acknowledged this post. */
+  consumedBy?: string[];
 };
 
 /**
@@ -175,6 +179,9 @@ export async function createTableChat(
       reader: { id: user.id, viewer: at.access.viewer, secrets: at.access.secrets },
     };
   }
+  const visibleMessagesTo = (userId: string) => ({
+    $or: [{ privateTo: { $exists: false } }, { privateTo: userId }],
+  });
   const cursor = () => new ApiError(400, "TABLE_CURSOR", "翻页位置不是这张桌上你能看到的记录。");
   /** A roll the reader may see, as the roll log decides. */
   const sees = (roll: DiceRollDoc, reader: TableLogReader) =>
@@ -187,8 +194,14 @@ export async function createTableChat(
     const roll = view.roll;
     const send = (audience: TableAudience) =>
       deps.push(module, tableId, audience, "table:message", view);
-    if (!roll || roll.visibility === "table") return send("table");
-    if (roll.visibility === "private") return send({ users: [roll.actorId] });
+    if (!roll || roll.visibility === "table") {
+      await send("table");
+      return;
+    }
+    if (roll.visibility === "private") {
+      await send({ users: [roll.actorId] });
+      return;
+    }
     // Hosts' rolls: those who may read secrets, and the roller if they are not one of them.
     await send("secrets");
     const [seats, actor] = await Promise.all([
@@ -209,7 +222,14 @@ export async function createTableChat(
     const dispatch = (async () => {
       // Old rows and completed retries have no marker. Check within the per-process single flight.
       if (!(await messages.findOne(filter, { projection: { _id: 1 } }))) return;
-      await deps.push(stored.module, stored.tableId, "table", "table:message", view, "throw");
+      await deps.push(
+        stored.module,
+        stored.tableId,
+        stored.privateTo ? { users: [stored.privateTo] } : "table",
+        "table:message",
+        view,
+        "throw",
+      );
       // Clear only once dispatch succeeds. If clearing fails before writing, a replay can resend
       // this same ID; the history entry stays unique and clients merge it by ID.
       await messages.updateOne(filter, { $unset: { _systemPushPending: "" } });
@@ -231,16 +251,25 @@ export async function createTableChat(
         module: doc.module,
         kind: "system",
         authorId: null,
+        ...(doc.privateTo ? { privateTo: doc.privateTo } : { privateTo: { $exists: false } }),
       });
       if (!existing || existing.text !== doc.text) throw error;
       stored = existing;
     }
     const view = messageView(stored, new Map());
     if (replayable) await dispatchPendingSystemMessage(stored, view);
-    else
-      void announce(stored.module, stored.tableId, view).catch((err) =>
-        deps.log(err, "Could not push a table message"),
-      );
+    else {
+      const push = stored.privateTo
+        ? deps.push(
+            stored.module,
+            stored.tableId,
+            { users: [stored.privateTo] },
+            "table:message",
+            view,
+          )
+        : announce(stored.module, stored.tableId, view);
+      void push.catch((err) => deps.log(err, "Could not push a table message"));
+    }
     return view;
   }
 
@@ -280,7 +309,11 @@ export async function createTableChat(
       const { module, reader } = await readerAt(tableId, user);
       let before: { createdAt: Date; id: string } | undefined;
       if (page.before) {
-        const message = await messages.findOne({ _id: page.before, tableId });
+        const message = await messages.findOne({
+          _id: page.before,
+          tableId,
+          ...visibleMessagesTo(user.id),
+        });
         const roll = message
           ? null
           : await deps.dice
@@ -294,6 +327,7 @@ export async function createTableChat(
         messages
           .find({
             tableId,
+            $and: [visibleMessagesTo(user.id)],
             ...(before
               ? {
                   $or: [
@@ -339,6 +373,99 @@ export async function createTableChat(
       }
       const log = await deps.dice.tableLog(module, tableId, reader, { before, limit: page.limit });
       return { items: log.rolls.reverse(), more: log.more };
+    },
+    /** Public text only, for a module-owned integration that must not see private material. */
+    async publicMessages(
+      moduleId: string,
+      tableId: string,
+      afterId?: string,
+      limit = 50,
+      latest = false,
+      consumer?: string,
+      since?: Date,
+    ) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
+        throw new Error("Public chat reads are limited to 1 to 1000 messages");
+      if (latest && afterId) throw new Error("The latest-message lookup cannot use a cursor");
+      if (consumer) z.uuid().parse(consumer);
+      if (since) z.date().parse(since);
+      if (deps.chat(moduleId) !== "on")
+        throw new Error(`Module ${moduleId} does not use the platform's table chat`);
+      const seats = await deps.tables.seats(tableId);
+      if (!seats || seats.module !== moduleId)
+        throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+      let after: { createdAt: Date; id: string } | undefined;
+      if (afterId) {
+        const cursor = await messages.findOne(
+          {
+            _id: afterId,
+            tableId,
+            module: moduleId,
+            kind: "text",
+            privateTo: { $exists: false },
+            authorId: { $ne: null },
+          },
+          { projection: { _id: 1, createdAt: 1 } },
+        );
+        if (!cursor) throw new ApiError(400, "TABLE_CURSOR", "翻页位置不是这张桌的公开消息。");
+        after = { createdAt: cursor.createdAt, id: cursor._id };
+      }
+      const docs = await messages
+        .find({
+          tableId,
+          module: moduleId,
+          kind: "text",
+          privateTo: { $exists: false },
+          authorId: { $ne: null },
+          ...(consumer ? { consumedBy: { $ne: `${moduleId}:${consumer}` } } : {}),
+          ...(since ? { createdAt: { $gte: since } } : {}),
+          ...(after
+            ? {
+                $or: [
+                  { createdAt: { $gt: after.createdAt } },
+                  { createdAt: after.createdAt, _id: { $gt: after.id } },
+                ],
+              }
+            : {}),
+        })
+        .sort(latest ? { createdAt: -1, _id: -1 } : { createdAt: 1, _id: 1 })
+        .limit(latest ? 1 : limit + 1)
+        .toArray();
+      const page = latest ? docs.reverse() : docs.slice(0, limit);
+      const people = await names(page.map((message) => message.authorId));
+      return {
+        items: page.map((message) => ({
+          id: message._id,
+          tableId,
+          authorId: message.authorId!,
+          authorName: people.get(message.authorId!) ?? "",
+          text: message.text,
+          createdAt: message.createdAt,
+        })),
+        more: !latest && docs.length > limit,
+      };
+    },
+    async acknowledgePublicMessage(
+      moduleId: string,
+      tableId: string,
+      messageId: string,
+      consumer: string,
+    ) {
+      z.uuid().parse(consumer);
+      const seats = await deps.tables.seats(tableId);
+      if (seats?.module !== moduleId || deps.chat(moduleId) !== "on")
+        throw new Error("Public message acknowledgement requires the module's own table chat");
+      await messages.updateOne(
+        {
+          _id: messageId,
+          tableId,
+          module: moduleId,
+          kind: "text",
+          privateTo: { $exists: false },
+          authorId: { $ne: null },
+        },
+        { $addToSet: { consumedBy: `${moduleId}:${consumer}` } },
+      );
     },
     /**
      * Posts a host's or player's message while the table has not ended. On the generic flow it is admitted on the
@@ -453,6 +580,41 @@ export async function createTableChat(
           createdAt: new Date(),
         },
         operation !== undefined,
+      );
+    },
+    /** Stores and pushes one replay-safe response to exactly its triggering table reader. */
+    async privateSystem(
+      moduleId: string,
+      tableId: string,
+      userId: string,
+      text: string,
+      operationId: string,
+    ) {
+      const body = z.string().trim().min(1).max(2000).safeParse(text);
+      if (!body.success) throw new Error("A private system message has 1 to 2000 characters");
+      if (deps.chat(moduleId) !== "on")
+        throw new Error(`Module ${moduleId} does not use the platform's table chat`);
+      const seats = await deps.tables.seats(tableId);
+      if (seats?.module !== moduleId)
+        throw new Error(`Module ${moduleId} may post only at its own tables`);
+      const account = await deps.accounts.get(userId);
+      if (!account || !seats.of({ ...account, email: "" }).viewer)
+        throw new ApiError(403, "TABLE_CHAT_FORBIDDEN", "收件人当前不能查看这张桌。");
+      const operation = z.uuid().parse(operationId);
+      const privateOperation = `private:${userId}:${operation}`;
+      return insertSystemMessage(
+        {
+          _id: messageIdOf(tableId, `system:${moduleId}:${userId}`, operation),
+          tableId,
+          module: moduleId,
+          authorId: null,
+          kind: "system",
+          text: body.data,
+          createdAt: new Date(),
+          operationId: privateOperation,
+          privateTo: userId,
+        },
+        true,
       );
     },
     /** Pushes rolls just recorded at tables with the platform's chat to their readers. */
