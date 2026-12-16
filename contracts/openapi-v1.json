@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.24.0",
+    "version": "1.25.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -35102,7 +35102,8 @@
                   "type": "string"
                 },
                 "sprite": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The pawn's look: a built-in figure (elf.png, skeleton.png), a recipe the client draws (lpc1:…, mini1:…, or pack1:agencyos-64px:… for the built-in character pack) or a PNG sheet as a data URL. docs/tactical-map.md describes them. Draw a plain token when it is absent or of a form you do not know."
                 },
                 "lamp": {
                   "type": "object",
@@ -35407,7 +35408,8 @@
                         "type": "number"
                       },
                       "sprite": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "The pawn's look: a built-in figure (elf.png, skeleton.png), a recipe the client draws (lpc1:…, mini1:…, or pack1:agencyos-64px:… for the built-in character pack) or a PNG sheet as a data URL. docs/tactical-map.md describes them. Draw a plain token when it is absent or of a form you do not know."
                       },
                       "facing": {
                         "type": "integer"
@@ -53267,7 +53269,7 @@
       },
       "post": {
         "summary": "提交一次战棋操作",
-        "description": "提交 version 和 action，返回操作后的个人视图。过期版本返回 409 TACTICAL_VERSION，重新读取后再操作。结束后只读。",
+        "description": "提交 version 和 action，返回操作后的个人视图。过期版本返回 409 TACTICAL_VERSION，重新读取后再操作。结束后只读。棋子外观（publish 的 pawns[].sprite 和 design 的 sprite）可以是生成器配方 lpc1:…、mini1:…，或内置素材包 AgencyOS-64px 的配方 pack1:agencyos-64px:…（需要能力 tables.pack-pawns-v1），design 还可以提交 PNG 序列帧。pack1 配方写错或用了其他素材包时 409 TACTICAL_RULE，写法见 docs/tactical-map.zh-CN.md。",
         "security": [
           {
             "bearerAuth": []
@@ -66699,7 +66701,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created goes only to the recipient's own connections, joined automatically; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.24.0",
+    "contractVersion": "1.25.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

@@ -137,6 +137,11 @@ const channelOf = {
     description: "The faction of the map's tokens it was said to, instead of a scene.",
   },
 };
+const pawnLook = {
+  ...str,
+  description:
+    "The pawn's look: a built-in figure (elf.png, skeleton.png), a recipe the client draws (lpc1:…, mini1:…, or pack1:agencyos-64px:… for the built-in character pack) or a PNG sheet as a data URL. docs/tactical-map.md describes them. Draw a plain token when it is absent or of a form you do not know.",
+};
 const responseSchemas: Record<string, Schema> = {
   SceneChannels: obj(
     {
@@ -1894,7 +1899,7 @@ const platformTableSchemas: Record<string, Schema> = {
         obj(
           {
             id: str,
-            sprite: str,
+            sprite: pawnLook,
             lamp: obj({ range: int, angle: int, name: str }),
             approved: bool,
             fromInventory: bool,
@@ -1964,7 +1969,7 @@ const platformTableSchemas: Record<string, Schema> = {
                   remaining: num,
                   vision: num,
                   move: num,
-                  sprite: str,
+                  sprite: pawnLook,
                   facing: int,
                   from: obj({ x: int, y: int }),
                   range: arr(int),

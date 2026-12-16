@@ -19,6 +19,10 @@ import {
   type Context,
 } from "./tactical-model.js";
 import { distances, explore, sight } from "./tactical-view.js";
+import {
+  pawnLook,
+  recipePrefix,
+} from "../../../../packages/character-pack-format/character-pack-format.js";
 
 function sprite(value: string) {
   if (
@@ -26,6 +30,10 @@ function sprite(value: string) {
     ["elf.png", "skeleton.png"].includes(value)
   )
     return value;
+  if (value.startsWith(recipePrefix)) {
+    check(pawnLook(value), "角色配方无效，地图棋子只能使用平台内置的 AgencyOS-64px");
+    return value;
+  }
   check(/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(value), "请选择标准 PNG 序列帧");
   const bytes = Buffer.from(value.slice(22), "base64");
   check(

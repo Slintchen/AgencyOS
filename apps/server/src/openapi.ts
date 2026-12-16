@@ -1146,7 +1146,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "提交一次战棋操作",
     description:
-      "提交 version 和 action，返回操作后的个人视图。过期版本返回 409 TACTICAL_VERSION，重新读取后再操作。结束后只读。",
+      "提交 version 和 action，返回操作后的个人视图。过期版本返回 409 TACTICAL_VERSION，重新读取后再操作。结束后只读。棋子外观（publish 的 pawns[].sprite 和 design 的 sprite）可以是生成器配方 lpc1:…、mini1:…，或内置素材包 AgencyOS-64px 的配方 pack1:agencyos-64px:…（需要能力 tables.pack-pawns-v1），design 还可以提交 PNG 序列帧。pack1 配方写错或用了其他素材包时 409 TACTICAL_RULE，写法见 docs/tactical-map.zh-CN.md。",
     response: ref("TacticalView"),
   },
   {
