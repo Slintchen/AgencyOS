@@ -29,19 +29,27 @@ node dice-bridge-connector.mjs connector-config.json
 
 ## 独立版运行环境
 
-已验证 Windows x64、Node.js 24.19.0、官方 Dice! v2.6.5 x64 核心。连接器要求 Node.js 22 或更新版本。Linux、macOS 自建运行时可实现文末协议接入，附带原生宿主当前支持 Windows x64。
+已验证 Windows x64（Node.js 24.19.0）与 Ubuntu Linux x64（Node.js 22、GCC 13）下的官方 Dice! v2.6.5 核心。连接器要求 Node.js 22 或更新版本。附带原生宿主支持 Windows x64 与 Linux x64；macOS 等其他平台可按文末协议自建兼容运行时。
 
 ## 独立版安装
 
-安装 Node.js 22 或更高版本、Visual Studio C++ x64 构建工具。独立版需要自行取得 [Dice! 2.6.5 源码和 Windows x64 核心](https://github.com/Dice-Developer-Team/Dice/releases/tag/v2.6.5)。源码目录须包含 `Dice/json.hpp`。在仓库根目录编译宿主，脚本会将运行脚本和连接器复制到输出目录。
+安装 Node.js 22 或更高版本，并自行取得对应平台的 [Dice! 2.6.5 核心](https://github.com/Dice-Developer-Team/Dice/releases/tag/v2.6.5)。
+
+- **Windows x64**：安装 Visual Studio C++ x64 构建工具，取得 Dice! 源码（须包含 `Dice/json.hpp`）及 `w4123.Dice.windows.amd64.dll`。在仓库根目录执行：
 
 ```powershell
 ./examples/modules/dice-chat/runtime/build.ps1 -DiceSource .runtime/dice-source -OutputDirectory .runtime/dice-standalone
 ```
 
-将 `w4123.Dice.windows.amd64.dll` 放进输出目录，与 `dice-host.exe` 同级。进入该目录，首次使用执行初始化命令，再分别在两个终端运行服务和连接器。
+- **Linux x64**：安装 `g++` 与 `nlohmann-json3-dev`（或通过 `--dice-source` 指定包含 `Dice/json.hpp` 的源码目录），并取得 `w4123.Dice.linux.amd64.dll`。在仓库根目录执行：
 
-```powershell
+```sh
+./examples/modules/dice-chat/runtime/build.sh --output .runtime/dice-standalone
+```
+
+将 `w4123.Dice.windows.amd64.dll`（与 `dice-host.exe` 同级）或 `w4123.Dice.linux.amd64.dll`（与 `dice-host` 同级）放进输出目录。Linux 宿主通过 glibc `iconv` 自动在 UTF-8 与 Dice! 内部 GB18030 之间转换。进入该目录执行一次初始化，再分别启动运行时与连接器（Linux 服务器可配置为两个 systemd 服务）：
+
+```sh
 node runtime/setup.mjs https://play.example.com "我的 Dice!"
 node runtime/server.mjs runtime-config.json
 node dice-bridge-connector.mjs connector-config.json
@@ -124,7 +132,7 @@ node dice-bridge-connector.mjs connector-config.json
 
 无回复使用空 `outputs`。每次请求最多 32 条平台消息，每条上限 2000 个 UTF-16 代码单元，连接器对长回复分段。超限或缺少可见性的返回会导致请求失败。临时 I/O 错误使用 HTTP 503 重试。不可恢复的执行错误返回 `code: -1`，连接器停止并提示检查运行时日志。
 
-当前原生宿主使用 DiceDriver ABI 加载核心，已验证官方 v2.6.5 Windows x64 DLL。兼容修改版可以使用相同 ABI，或直接实现上述 HTTP 协议。原生 ABI 的延迟异步脚本回复可能超出当前同步请求窗口，此类扩展需使用显式请求关联协议。
+当前原生宿主使用 DiceDriver ABI 加载核心，已验证官方 v2.6.5 Windows x64 与 Linux x64 核心。兼容修改版可以使用相同 ABI，或直接实现上述 HTTP 协议。原生 ABI 的延迟异步脚本回复可能超出当前同步请求窗口，此类扩展需使用显式请求关联协议。
 
 ## 验证
 

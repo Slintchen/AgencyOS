@@ -27,17 +27,25 @@ node dice-bridge-connector.mjs connector-config.json
 
 The [OneBot v11 forward WebSocket](https://github.com/botuniverse/onebot-11/blob/master/communication/ws.md) text subset includes group message events, `get_login_info`, `get_status`, `get_version_info`, `send_msg`, `send_group_msg`, `send_private_msg` and `echo`. Replies are limited to the current virtual group or author. Requests are serialized. `onebot.replyWindowMs` defaults to 1,800 ms and accepts 100–30,000 ms. Unsolicited messages outside the window are rejected. Once delivery starts, interrupted commands are not replayed automatically. Incomplete replies may be lost.
 
-## Build a standalone bot on Windows x64
+## Build a standalone bot on Windows x64 or Linux x64
 
-Install Node.js 22 or later and the Visual Studio x64 C++ tools. Obtain the [Dice! v2.6.5 source and Windows x64 core](https://github.com/Dice-Developer-Team/Dice/releases/tag/v2.6.5) separately. The source directory passed as `DiceSource` must contain `Dice/json.hpp`. From the repository root, prepare a clean local kit.
+Install Node.js 22 or later. Obtain the [Dice! v2.6.5 core](https://github.com/Dice-Developer-Team/Dice/releases/tag/v2.6.5) separately for your platform.
+
+- **Windows x64**: install the Visual Studio x64 C++ tools and download the Dice! source (`Dice/json.hpp`) plus `w4123.Dice.windows.amd64.dll`. From the repository root:
 
 ```powershell
 ./examples/modules/dice-chat/runtime/build.ps1 -DiceSource .runtime/dice-source -OutputDirectory .runtime/dice-standalone
 ```
 
-Copy `w4123.Dice.windows.amd64.dll` to the output directory alongside `dice-host.exe`. From that directory run the setup once. Start the runtime and connector in separate terminals.
+- **Linux x64**: install `g++` and `nlohmann-json3-dev` (or pass `--dice-source` pointing to a directory containing `Dice/json.hpp`), and download `w4123.Dice.linux.amd64.dll`. From the repository root:
 
-```powershell
+```sh
+./examples/modules/dice-chat/runtime/build.sh --output .runtime/dice-standalone
+```
+
+Copy `w4123.Dice.windows.amd64.dll` (beside `dice-host.exe`) or `w4123.Dice.linux.amd64.dll` (beside `dice-host`) into the output directory. On Linux, the host converts between UTF-8 and Dice!'s internal GB18030 encoding via `iconv`. From that directory run the setup once, then start the runtime and connector in separate terminals (or as systemd services on Linux).
+
+```sh
 node runtime/setup.mjs https://play.example.com "Standalone Dice!"
 node runtime/server.mjs runtime-config.json
 node dice-bridge-connector.mjs connector-config.json

@@ -19,13 +19,20 @@ for (const name of files) {
     if (error.code !== "ENOENT") throw error;
   }
 }
-await access(join(directory, "dice-host.exe"));
-await access(join(directory, "w4123.Dice.windows.amd64.dll"));
+const archMap = { x64: "amd64", arm64: "aarch64", arm: "arm", ia32: "i386" };
+const coreArch = archMap[process.arch] ?? process.arch;
+const hostName = process.platform === "win32" ? "dice-host.exe" : "dice-host";
+const coreName =
+  process.platform === "win32"
+    ? `w4123.Dice.windows.${coreArch}.dll`
+    : `w4123.Dice.linux.${coreArch}.dll`;
+await access(join(directory, hostName));
+await access(join(directory, coreName));
 const password = randomBytes(32).toString("base64url");
 const values = [
   {
-    hostExecutable: join(directory, "dice-host.exe"),
-    coreLibrary: join(directory, "w4123.Dice.windows.amd64.dll"),
+    hostExecutable: join(directory, hostName),
+    coreLibrary: join(directory, coreName),
     dataRoot: join(directory, "data"),
     coreEncoding: "ansi",
     port: 3210,
