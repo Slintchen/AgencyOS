@@ -14,6 +14,7 @@ import {
 import { api, del, post, put } from "../../api";
 import { useAuth } from "../../Auth";
 import logo from "../../assets/run/logo.webp";
+import { prepareCover } from "./cover";
 import "./shelf.css";
 
 type Publication = { author: string; summary: string; license: string };
@@ -33,21 +34,6 @@ const path = (b: Book) => `/bookshelf/${b.id}`;
 const size = (v: number) =>
   v >= 1048576 ? `${+(v / 1048576).toFixed(2)} MiB` : v ? `${Math.ceil(v / 1024)} KiB` : "0 MiB";
 const message = (e: unknown) => (e instanceof Error ? e.message : "操作未完成，请稍后重试。");
-async function image(file: File) {
-  if (!file.size) return null;
-  if (!["image/png", "image/webp", "image/jpeg"].includes(file.type))
-    throw Error("请选择 PNG、JPEG 或 WebP 图片。");
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 900 / bitmap.width, 1200 / bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const png = canvas.toDataURL("image/png").split(",")[1];
-  if (png.length > 2796204) throw Error("处理后封面仍超过 2 MiB，请换一张较小的图片。");
-  return png;
-}
 async function readBook(b: Book) {
   return (await api<{ payload: string }>(path(b), { cache: "no-store" })).payload;
 }
@@ -207,7 +193,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
       });
       return "已上架，本站用户现在可以下载完整工程。";
     }
-    const cover = await image(form.get("cover") as File);
+    const cover = await prepareCover(form.get("cover") as File);
     if (selected) {
       await put(path(selected) + "/cover", { cover });
       return "封面已更新。";
@@ -425,7 +411,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
                     })
                   }
                 >
-                  在工作室打开副本
+                  {personal ? "下载并导入工作室" : "在工作室打开副本"}
                 </button>
                 <button
                   className="p-btn"

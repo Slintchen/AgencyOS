@@ -1,16 +1,15 @@
 import { useState, useEffect, useRef } from "react";
-import { getToken, api, post } from "../../api";
-import { github, seal, unlock, type Vault, type Category, type StorageProvider } from "./providers";
+import { getToken, api } from "../../api";
+import { github, seal, unlock, type Vault, type StorageProvider } from "./providers";
 import "./sync.css";
 
 type Props =
-  | { kind: "settings"; read?: never; restore?: never; disabled?: never }
-  | {
-      kind: Category;
+  | { kind: "settings"; read?: never; restore?: never; disabled?: never; exportToShelf?: never }
+  | ({
       read: () => Promise<string>;
       restore: (data: string) => Promise<void>;
       disabled?: boolean;
-    };
+    } & ({ kind: "studio"; exportToShelf: () => void } | { kind: "map"; exportToShelf?: never }));
 const vaultKey = "agencyos.sync.vault.v1";
 function readVault(): Vault | null {
   try {
@@ -19,7 +18,7 @@ function readVault(): Vault | null {
     return null;
   }
 }
-export function SyncPanel({ kind, read, restore, disabled }: Props) {
+export function SyncPanel({ kind, read, restore, disabled, exportToShelf }: Props) {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -229,21 +228,8 @@ export function SyncPanel({ kind, read, restore, disabled }: Props) {
         )}
         {kind === "studio" && destination === "platform" && (
           <div className="sync-actions">
-            <button
-              type="button"
-              disabled={!getToken()}
-              onClick={() =>
-                void run(async () => {
-                  if (
-                    !confirm("上传完整剧本及所有资源到个人书架？每次上传都新增一本，包含主持秘密。")
-                  )
-                    return "已取消。";
-                  await post("/bookshelf", { payload: await read() });
-                  return "已加入个人书架，可在个人资料中更换封面和分享。";
-                })
-              }
-            >
-              加入个人书架
+            <button type="button" disabled={!getToken()} onClick={exportToShelf}>
+              导出到书架
             </button>
             <a href="/workspace/profile">管理书架</a>
           </div>

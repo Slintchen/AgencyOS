@@ -5,6 +5,8 @@ import {
   ArrowUp,
   ArrowDown,
   BookOpen,
+  LibraryBig,
+  ImagePlus,
   Check,
   ChevronRight,
   Copy,
@@ -35,6 +37,8 @@ import props from "../../assets/run/props.webp";
 import lights from "../../assets/run/lights.webp";
 import cell from "./cell.svg";
 import { Cloud, Files, ChevronDown } from "lucide-react";
+import { getToken, post } from "../../api";
+import { prepareCover } from "../shelf/cover";
 import { SyncPanel } from "../sync/SyncPanel";
 import { Blocks, Player, Text, Render } from "./Blocks";
 import {
@@ -84,11 +88,13 @@ function Modal({
   close,
   children,
   side,
+  busy = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   side?: "left" | "right" | "preview";
+  busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -103,17 +109,156 @@ function Modal({
       className={side}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (!busy) close();
       }}
     >
       <header>
         <strong>{title}</strong>
-        <button aria-label="关闭" onClick={close}>
+        <button aria-label="关闭" disabled={busy} onClick={close}>
           <X />
         </button>
       </header>
       {children}
     </dialog>
+  );
+}
+function ShelfExport({ draft, close }: { draft: Draft; close: () => void }) {
+  const [step, setStep] = useState<"confirm" | "cover" | "done">("confirm");
+  const [cover, setCover] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  async function choose(image: File) {
+    setBusy(true);
+    setError("");
+    setCover(null);
+    try {
+      const png = await prepareCover(image);
+      if (!png) throw Error("封面文件为空，请重新选择。");
+      setCover(png);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "无法读取封面。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await post("/bookshelf", { payload: JSON.stringify(draft), cover });
+      setStep("done");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "导出失败，请稍后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={step === "done" ? "已导出到书架" : "导出到书架"} close={close} busy={busy}>
+      <div className="shelf-export" aria-live="polite">
+        {step === "confirm" && (
+          <>
+            <p>
+              请确认您的剧本已完成，书架内剧本无法直接编辑，需下载后重新导入剧本工作室才可编辑。
+            </p>
+            <p className="shelf-hint">
+              《{draft.title}》共 {draft.chapters.length}{" "}
+              章。每次导出都会新增一本，包含主持笔记与全部资源，默认仅自己可见。
+            </p>
+            <div className="export-actions">
+              <button className="outline" onClick={close}>
+                取消
+              </button>
+              <button className="primary" onClick={() => setStep("cover")}>
+                确认
+              </button>
+            </div>
+          </>
+        )}
+        {step === "cover" && (
+          <>
+            <p>是否上传封面？</p>
+            <p className="shelf-hint">
+              建议使用 3:4 竖图，支持 PNG、JPEG 和 WebP。跳过后将使用默认封面。
+            </p>
+            <div className="cover-choice">
+              <div className="cover-sample">
+                <img
+                  className={cover ? "" : "default"}
+                  src={cover ? "data:image/png;base64," + cover : logo}
+                  alt={cover ? "封面预览" : "默认封面"}
+                />
+              </div>
+              <div>
+                <input
+                  ref={file}
+                  type="file"
+                  hidden
+                  accept="image/png,image/jpeg,image/webp"
+                  aria-label="选择封面文件"
+                  onChange={(e) => {
+                    const image = e.target.files?.[0];
+                    e.target.value = "";
+                    if (image) void choose(image);
+                  }}
+                />
+                <button className="outline" disabled={busy} onClick={() => file.current?.click()}>
+                  <ImagePlus />
+                  {cover ? "更换封面" : "上传封面"}
+                </button>
+                {cover && (
+                  <button
+                    className="clear-cover"
+                    disabled={busy}
+                    onClick={() => {
+                      setCover(null);
+                      setError("");
+                    }}
+                  >
+                    使用默认封面
+                  </button>
+                )}
+              </div>
+            </div>
+            {!getToken() && (
+              <p className="export-error">请先登录平台，再从模块大厅进入剧本工作室导出。</p>
+            )}
+            {error && (
+              <p className="export-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="export-actions">
+              <button className="outline" disabled={busy} onClick={close}>
+                取消
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !getToken()}
+                onClick={() => void submit()}
+              >
+                {busy ? "处理中…" : cover ? "确认导出" : "不上传，直接导出"}
+              </button>
+            </div>
+          </>
+        )}
+        {step === "done" && (
+          <>
+            <p>《{draft.title}》已加入个人书架。本机工程仍可继续编辑。</p>
+            <div className="export-actions">
+              <a className="outline" href="/workspace/profile">
+                查看书架
+              </a>
+              <button className="primary" onClick={close}>
+                继续编辑
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
   );
 }
 function ResourceIcon({ kind }: { kind: Resource["kind"] }) {
@@ -128,6 +273,7 @@ type Panel =
   | "剧本名称"
   | "工程"
   | "同步"
+  | "导出到书架"
   | "新资源"
   | "源码"
   | Resource;
@@ -382,6 +528,8 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         通用团 · 本机工程
         <br />
         当前浏览器资料共用，请定期导出。
+        <br />
+        剧本工作室内工程文件均保留在您本机，请注意不要清除浏览器缓存，如有需要请先导出工程。
       </p>
     </>
   );
@@ -452,6 +600,15 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         >
           <Files />
           <span>工程</span>
+        </button>
+        <button
+          className="shelf-button"
+          aria-label="导出到书架"
+          title="导出到书架"
+          onClick={() => open("导出到书架")}
+        >
+          <LibraryBig />
+          <span>导出到书架</span>
         </button>
         <div className="saving">
           <label>
@@ -600,9 +757,15 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
           )}
         </aside>
       </div>
+      {panel === "导出到书架" && <ShelfExport draft={draft} close={close} />}
       {panel === "同步" && (
         <Modal title="同步设置" close={close}>
-          <SyncPanel kind="studio" read={async () => JSON.stringify(draft)} restore={restore} />
+          <SyncPanel
+            kind="studio"
+            exportToShelf={() => open("导出到书架")}
+            read={async () => JSON.stringify(draft)}
+            restore={restore}
+          />
         </Modal>
       )}
       {panel === "源码" && (
