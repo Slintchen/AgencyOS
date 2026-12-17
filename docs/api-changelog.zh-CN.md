@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.31.0 — 2026-12-17 — 个人剧本书架与共享商店
+
+`storage.scenario-shelf-v1` 增加 `/bookshelf` 与 `/scenario-store`，仅接收完整剧本。`PUT /admin/cloud-storage` 支持可选的 `quotaMiB`。旧版 `/cloud/{kind}` 保留读取，写入返回 410。
+
 ## 1.30.0 — 2026-12-17 — 个人工程备份
 
 新增 `storage.private-backups-v1`，用于登录用户手动备份地图、剧本及素材。平台 GM 默认关闭。详见[兼容约定](api-compatibility.zh-CN.md)。不改变桌内可见性。

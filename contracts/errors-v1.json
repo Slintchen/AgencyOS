@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.30.0",
+  "contractVersion": "1.31.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -152,14 +152,9 @@
       "message": "AgencyOS-64px 随平台内置，不能覆盖或下架。"
     },
     {
-      "code": "CLOUD_CONFLICT",
-      "status": 409,
-      "message": "云端工程已更新，请重新核对版本。"
-    },
-    {
-      "code": "CLOUD_DISABLED",
-      "status": 403,
-      "message": "平台未开启云存储。"
+      "code": "CLOUD_ARCHIVED",
+      "status": 410,
+      "message": "旧快照只读。请通过个人书架上传完整剧本，独立地图可使用本机或个人 GitHub。"
     },
     {
       "code": "COC_AUTO_COMBAT_DISABLED",
@@ -1330,6 +1325,46 @@
       "code": "SHEET_VERSION",
       "status": 409,
       "message": "这张卡已被修改，请刷新后再试。"
+    },
+    {
+      "code": "SHELF_CHANGED",
+      "status": 409,
+      "message": "书架内容已更新，请刷新后重试。"
+    },
+    {
+      "code": "SHELF_COVER",
+      "status": 400,
+      "message": "请使用 2048 像素以内且不超过 2 MiB 的 PNG 封面。"
+    },
+    {
+      "code": "SHELF_DISABLED",
+      "status": 403,
+      "message": "平台尚未开启剧本书架存储。"
+    },
+    {
+      "code": "SHELF_MISSING",
+      "status": 404,
+      "message": "剧本不存在或已停止分享。"
+    },
+    {
+      "code": "SHELF_PROJECT",
+      "status": 400,
+      "message": "需要完整剧本工程，请检查章节、标题、资源和分支目标。"
+    },
+    {
+      "code": "SHELF_QUOTA",
+      "status": 413,
+      "message": "书架剩余空间不足，请移除旧工程或缩小封面。"
+    },
+    {
+      "code": "SHELF_SHARED",
+      "status": 409,
+      "message": "请先撤回分享再修改或删除。"
+    },
+    {
+      "code": "SHELF_SIZE",
+      "status": 413,
+      "message": "单个工程最大 100 MiB。"
     },
     {
       "code": "SMTP_FAILED",

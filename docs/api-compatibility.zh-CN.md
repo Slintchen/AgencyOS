@@ -2,9 +2,13 @@
 
 [English](api-compatibility.md) | **简体中文**
 
-这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.30.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.31.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
 
-## 1.30.0
+## 1.31.0
+
+`storage.scenario-shelf-v1` 增加 `/bookshelf` 与 `/scenario-store`，仅接收完整剧本。`PUT /admin/cloud-storage` 支持可选的 `quotaMiB`。旧版 `/cloud/{kind}` 保留读取，写入返回 410。
+
+## 1.30.0 (历史版本)
 
 个人工程备份 `storage.private-backups-v1` 默认关闭。平台 GM 通过 `PUT /admin/cloud-storage` 设置 `{enabled}`。登录用户通过 `GET /cloud/{kind}` 和 `PUT /cloud/{kind}` 读写本人最新的 `studio` 或 `map` 快照。请求传入字符串 `payload` 与读取时的 `revision`（首次为 0），请求体最多 12 MiB。版本冲突返回 409。关闭后保留旧备份，隐藏内容并拒绝写入（403）。
 

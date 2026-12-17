@@ -1,3 +1,4 @@
+import { Bookshelf } from "./shelf/StorePage";
 import { SyncPanel } from "./sync/SyncPanel";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -216,6 +217,7 @@ export default function ProfilePage() {
           <ArrowLeft size={15} aria-hidden="true" /> 返回模块大厅
         </Link>
       </div>
+      <Bookshelf key={`shelf-${sessionGen}`} />
       <div className="profile-grid" key={sessionGen}>
         <ProfileDetails user={user} />
         <PasswordForm email={user.email} />

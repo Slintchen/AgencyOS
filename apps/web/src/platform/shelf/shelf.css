@@ -1,0 +1,249 @@
+.book-shelf {
+  color: var(--p-ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: 15px;
+}
+.book-shelf.mine {
+  margin-bottom: 34px;
+  padding-block: 18px;
+  border-block: 2px solid var(--p-ink);
+}
+.shelf-row,
+.shelf-actions,
+.shelf-space,
+.shelf-head h2,
+.shelf-rule,
+.shelf-tools label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.shelf-row,
+.shelf-rule {
+  justify-content: space-between;
+}
+.shelf-row h1,
+.shelf-row h2,
+.shelf-item p,
+.shelf-row p,
+.shelf-dialog h3 {
+  margin: 0;
+}
+.shelf-row p,
+.shelf-space,
+.shelf-item small,
+.shelf-item p,
+.shelf-info small {
+  color: var(--p-muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.shelf-row p {
+  margin-top: 7px;
+}
+.shelf-space {
+  margin-block: 18px;
+  font-size: 13px;
+}
+.shelf-space progress {
+  height: 10px;
+  accent-color: var(--p-accent);
+  width: min(100%, 290px);
+}
+.shelf-tools {
+  margin: 30px auto 20px;
+}
+.shelf-tools label {
+  border: 1px solid var(--p-line-strong);
+  padding-inline: 13px;
+  flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.shelf-tools input {
+  font: inherit;
+  background: transparent;
+  border: 0;
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+  padding: 12px 0;
+}
+.shelf-rule {
+  border-top: 3px solid var(--p-ink);
+  margin-block: 20px 26px;
+  font-size: 14px;
+}
+.shelf-rule b {
+  background: var(--p-accent-btn);
+  color: white;
+  font-size: 19px;
+  padding: 9px 22px;
+}
+.shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 212px), 1fr));
+  gap: 32px 26px;
+  align-items: stretch;
+}
+.mine .shelf-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 174px), 1fr));
+  margin-bottom: 10px;
+  gap: 24px;
+}
+.shelf-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.book-face {
+  text-align: left;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.book-face strong {
+  display: block;
+  font-size: 19px;
+  margin-top: 12px;
+}
+.book-face:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.shelf-cover {
+  display: grid;
+  aspect-ratio: 3/4;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--p-line-strong);
+  background: var(--p-surface-alt);
+}
+.shelf-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 0;
+}
+.shelf-cover.blank img {
+  width: 46%;
+  height: auto;
+  object-fit: contain;
+}
+.shelf-item .shelf-actions {
+  margin-top: auto;
+  padding-top: 11px;
+}
+.shelf-item .p-btn {
+  min-height: 36px;
+  flex: 1;
+  white-space: nowrap;
+}
+.shelf-dialog {
+  background: var(--p-surface);
+  color: var(--p-ink);
+  padding: 24px 26px;
+  border: 2px solid var(--p-ink);
+  width: min(510px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  margin: auto;
+}
+.shelf-dialog::backdrop {
+  background: rgb(0 0 0 / 56%);
+}
+.shelf-dialog .shelf-row {
+  border-bottom: 2px solid;
+  padding-bottom: 12px;
+  margin-bottom: 20px;
+}
+.shelf-dialog fieldset {
+  padding: 0;
+  border: none;
+  min-width: 0;
+  margin: 0;
+}
+.shelf-dialog form fieldset {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.shelf-dialog form p {
+  margin: 0;
+}
+.shelf-dialog input[type="file"] {
+  display: block;
+  max-width: 100%;
+  margin-top: 8px;
+}
+.shelf-dialog :is(input, textarea) {
+  margin-top: 5px;
+}
+.shelf-dialog textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+.shelf-info {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 19px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+.shelf-info p {
+  margin: 7px 0;
+}
+.shelf-dialog [role="alert"] {
+  margin-top: 15px;
+}
+.agency-workspace .book-shelf {
+  --p-radius-s: 0;
+  --p-line-strong: var(--os-line);
+}
+.agency-workspace .platform-page:has(> .book-shelf.store) {
+  padding: clamp(32px, 4vw, 68px) var(--agency-gutter) 48px;
+  max-width: 1620px;
+}
+.agency-workspace .shelf-head h1 {
+  font: 900 clamp(42px, 5vw, 76px)/1.12 var(--os-display);
+  letter-spacing: -0.05em;
+}
+.agency-workspace .shelf-rule b {
+  background: var(--os-navy);
+  color: var(--os-paper);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%);
+  padding-right: 42px;
+}
+.agency-workspace .book-shelf :is(button, a, input):focus-visible {
+  outline: 3px solid var(--os-red);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .shelf-grid,
+  .mine .shelf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 14px;
+  }
+  .shelf-item .p-btn {
+    min-height: 39px;
+  }
+  .book-face strong {
+    font-size: 16px;
+  }
+  .shelf-item p,
+  .shelf-item small {
+    font-size: 13px;
+  }
+  .shelf-dialog {
+    padding: 18px;
+  }
+  .shelf-head .p-actions {
+    margin-top: 8px;
+  }
+}

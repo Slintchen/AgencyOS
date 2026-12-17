@@ -55,6 +55,7 @@ type Preview = SdkPack & {
 };
 type Settings = {
   cloudEnabled?: boolean;
+  cloudQuotaMiB?: number;
   hosting: Hosting[];
   smtp: Smtp | null;
   sdkModules?: (SdkPack & { state: "running" | "pending" | "loading" | "failed" })[];
@@ -909,8 +910,8 @@ export default function SystemSettings() {
                 <div>
                   <h2>平台云存储</h2>
                   <p>
-                    默认关闭。开启后，登录用户可以手动上传和读取自己的剧本、地图及关联素材。每人每类保留一份快照，单次请求上限
-                    12 MiB。
+                    仅存放完整剧本工程和封面。独立地图仍保存在本机或个人
+                    GitHub。关闭后，本站作者的分享也会暂停，仓库作品仍可浏览。
                   </p>
                 </div>
               </div>
@@ -937,6 +938,46 @@ export default function SystemSettings() {
                 />
                 允许用户使用平台云存储
               </label>
+              <form
+                className="sys-form"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const quotaMiB = Number(new FormData(e.currentTarget).get("quotaMiB"));
+                  setBusy("quota");
+                  setNotice("");
+                  setError("");
+                  try {
+                    await put("/admin/cloud-storage", { enabled: settings.cloudEnabled, quotaMiB });
+                    setSettings({ ...settings, cloudQuotaMiB: quotaMiB });
+                    setNotice(`每人剧本书架容量已调整为 ${quotaMiB} MiB。`);
+                  } catch (err) {
+                    setError(feedback(err));
+                  } finally {
+                    setBusy("");
+                  }
+                }}
+              >
+                <label>
+                  每位用户的剧本书架容量（MiB）
+                  <input
+                    className="p-input"
+                    type="number"
+                    min={1}
+                    max={10240}
+                    step={1}
+                    required
+                    name="quotaMiB"
+                    defaultValue={settings.cloudQuotaMiB ?? 50}
+                  />
+                </label>
+                <p>默认每人 50 MiB。调低后保留已有作品，超额用户需释放空间才能继续上传。</p>
+                <button
+                  className="p-btn primary"
+                  disabled={!!busy || settings.cloudQuotaMiB === undefined}
+                >
+                  保存容量
+                </button>
+              </form>
               <p>
                 {settings.cloudEnabled === undefined
                   ? "当前服务端尚不支持此功能。"

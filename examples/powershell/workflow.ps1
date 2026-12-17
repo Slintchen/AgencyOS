@@ -17,14 +17,21 @@ try{
   $null=Invoke-AgencyRequest $player POST '/auth/logout' @{}
   $null=Connect-Agency $player $env:AGENCY_PLAYER_EMAIL $env:AGENCY_PLAYER_PASSWORD
   $checks.Add('login: independent Bearer sessions for GM and player')
-  if($protocol.capabilities -contains 'storage.private-backups-v1'){
+  if($protocol.capabilities -contains 'storage.scenario-shelf-v1'){
     $before=(Invoke-AgencyRequest $gm GET '/admin/settings').cloudEnabled
     try {
       $null=Invoke-AgencyRequest $gm PUT '/admin/cloud-storage' @{enabled=$true}
-      $r=Invoke-AgencyRequest $player PUT '/cloud/studio' @{revision=0;payload='{"demo":1}'}
-      $copy=Invoke-AgencyRequest $player GET '/cloud/studio'
-      Assert-Agency ($r.revision -eq 1 -and $copy.payload -eq '{"demo":1}') 'Private backup mismatch'
-      $checks.Add('private project backup: authenticated write and read')
+      $payload='{"id":"one","title":"Story","outline":"","appendix":"","library":[],"chapters":[{"id":"c","title":"Wake","resources":[],"blocks":[{"id":"b","kind":"公开描述","text":"Hi"}]}]}'
+      $book=Invoke-AgencyRequest $player POST '/bookshelf' @{payload=$payload}
+      $path="/bookshelf/$($book.id)"
+      $copy=Invoke-AgencyRequest $player GET $path
+      Assert-Agency ($copy.payload -eq $payload) 'Shelf mismatch'
+      $null=Invoke-AgencyRequest $player PUT "$path/sharing" @{shared=$true;completed=$true;consent=$true;author='Sample';license='CC0';summary='Story'}
+      $store=Invoke-AgencyRequest $gm GET '/scenario-store'
+      Assert-Agency ($store.items.id -contains $book.id) 'Shared book missing'
+      $null=Invoke-AgencyRequest $player PUT "$path/sharing" @{shared=$false}
+      $null=Invoke-AgencyRequest $player DELETE $path
+      $checks.Add('scenario shelf: upload, read, publish, withdraw and delete')
     }finally{$null=Invoke-AgencyRequest $gm PUT '/admin/cloud-storage' @{enabled=$before}}
   }
   if($protocol.capabilities -contains 'tokens.character-packs-v1'){

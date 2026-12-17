@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Boxes,
   BookOpen,
+  LibraryBig,
   KeyRound,
   LogOut,
   Map,
@@ -156,6 +157,10 @@ export function PlatformShell() {
             <BookOpen size={18} />
             剧本工作室
           </a>
+          <NavLink to="/workspace/store">
+            <LibraryBig size={18} />
+            剧本商店
+          </NavLink>
           <NavLink to="/workspace/map-editor">
             <Map size={18} />
             地图编辑器

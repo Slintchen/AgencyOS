@@ -824,22 +824,46 @@ test(
       (await req("PUT", "/admin/cloud-storage", a.token, { enabled: true })).statusCode,
       403,
     );
-    assert.equal(
-      (await req("PUT", "/cloud/map", a.token, { revision: 0, payload: "test" })).statusCode,
-      403,
-    );
+    const payload = JSON.stringify({
+      id: "story",
+      title: "港湾",
+      outline: "",
+      appendix: "",
+      library: [],
+      chapters: [
+        {
+          id: "one",
+          title: "醒来",
+          resources: [],
+          blocks: [{ id: "start", kind: "公开描述", text: "潮声" }],
+        },
+      ],
+    });
+    assert.equal((await req("POST", "/bookshelf", a.token, { payload })).statusCode, 403);
     data(await req("PUT", "/admin/cloud-storage", gm.token, { enabled: true }));
-    data(await req("PUT", "/cloud/map", a.token, { revision: 0, payload: "sample" }));
-    assert.equal(
-      (await req("PUT", "/cloud/map", a.token, { revision: 0, payload: "test" })).statusCode,
-      409,
+    assert.equal(data(await req("GET", "/bookshelf", a.token)).limitBytes, 50 * 1024 * 1024);
+    const book = data(await req("POST", "/bookshelf", a.token, { payload }));
+    const path = `/bookshelf/${book.id}`;
+    assert.equal((await req("GET", path, b.token)).statusCode, 404);
+    data(
+      await req("PUT", path + "/sharing", a.token, {
+        shared: true,
+        completed: true,
+        consent: true,
+        author: "GM",
+        summary: "故事",
+        license: "CC0",
+      }),
     );
     await db
-      .collection<{ _id: string; unlisted?: string }>("privateBackups")
-      .updateOne({ _id: `${a.user.id}:map` }, { $set: { unlisted: TOKEN } });
-    assert.equal(data(await req("GET", "/cloud/map", b.token)).payload, null);
-    assert.equal(data(await req("GET", "/cloud/map", a.token)).payload, "sample");
+      .collection<{ _id: string }>("scenarioShelves")
+      .updateOne({ _id: a.user.id }, { $set: { "books.0.unlisted": TOKEN } });
+    assert.equal(data(await req("GET", path, b.token)).payload, payload);
     const visits: [string, string][] = [
+      ["/bookshelf", "/bookshelf"],
+      ["/scenario-store", "/scenario-store"],
+      [path, "/bookshelf/{id}"],
+      [path + "/cover", "/bookshelf/{id}/cover"],
       ["/cloud/map", "/cloud/{kind}"],
       ["/dice-bridge/bots", "/dice-bridge/bots"],
       [`/dice-bridge/tables/${generic.id}/bot`, "/dice-bridge/tables/{tableId}/bot"],

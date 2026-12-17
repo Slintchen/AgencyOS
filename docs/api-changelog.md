@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.31.0 — 2026-12-17 — Personal scenario shelf and shared store
+
+`storage.scenario-shelf-v1` adds `/bookshelf` and `/scenario-store` for full studio projects. `PUT /admin/cloud-storage` accepts optional `quotaMiB`. Legacy `/cloud/{kind}` reads remain available and writes return 410.
+
 ## 1.30.0 — 2026-12-17 — Private project backups
 
 `storage.private-backups-v1` adds authenticated personal map and studio snapshots. See [compatibility](api-compatibility.md). Disabled by default. No changes to table visibility.

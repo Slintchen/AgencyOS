@@ -20,6 +20,7 @@ const PlatformShell = lazy(() =>
   import("./platform/PlatformShell").then((m) => ({ default: m.PlatformShell })),
 );
 const SystemSettings = lazy(() => import("./platform/SystemSettings"));
+const StorePage = lazy(() => import("./platform/shelf/StorePage"));
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
 const TableRoom = lazy(() =>
   import("./platform/TableRoom").then((m) => ({ default: m.TableRoom })),
@@ -138,6 +139,14 @@ function AppRoutes() {
               element={
                 <Lazy label="正在加载模块大厅…">
                   <ModuleDirectory />
+                </Lazy>
+              }
+            />
+            <Route
+              path="store"
+              element={
+                <Lazy label="正在读取共享剧本…">
+                  <StorePage />
                 </Lazy>
               }
             />

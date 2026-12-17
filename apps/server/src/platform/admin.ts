@@ -1,3 +1,4 @@
+import { defaultShelfMiB, registerShelf } from "./bookshelf.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "mongodb";
@@ -12,7 +13,6 @@ import {
 } from "./accounts.js";
 import {
   cloudPolicy,
-  cloudWrite,
   accountsQuery,
   createGm,
   mailUpdate,
@@ -81,7 +81,11 @@ export function registerAdmin(
   const cloud = db.collection<{ _id: string; revision: number; updatedAt: Date; payload: string }>(
     "privateBackups",
   );
-  const configuration = db.collection<{ _id: string; enabled: boolean }>("platformSettings");
+  const configuration = db.collection<{ _id: string; enabled: boolean; quotaMiB?: number }>(
+    "platformSettings",
+  );
+  const quota = async () =>
+    (await configuration.findOne({ _id: "cloudStorage" }))?.quotaMiB ?? defaultShelfMiB;
   const enabled = async () =>
     (await configuration.findOne({ _id: "cloudStorage" }))?.enabled === true;
   const backupId = (req: FastifyRequest) =>
@@ -133,7 +137,13 @@ export function registerAdmin(
           : pack.state;
       return [{ id: _id, name, version, state, sha256: pack.sha256 }];
     });
-    return { hosting, smtp: sender.view(smtp), sdkModules, cloudEnabled: await enabled() };
+    return {
+      hosting,
+      smtp: sender.view(smtp),
+      sdkModules,
+      cloudEnabled: await enabled(),
+      cloudQuotaMiB: await quota(),
+    };
   };
   // Central authorization precedes parsing, including multipart uploads. A table GM
   // and a platform GM are distinct roles even with peer hosting turned on.
@@ -143,10 +153,11 @@ export function registerAdmin(
     if (!req.user || !isPlatformGm(req.user))
       throw new ApiError(403, "GM_REQUIRED", "只有平台 GM 可以管理系统设置。");
   });
+  registerShelf(app, db);
   app.put("/api/v1/admin/cloud-storage", async (req) => {
     const data = cloudPolicy.parse(req.body);
     await configuration.updateOne({ _id: "cloudStorage" }, { $set: data }, { upsert: true });
-    return { data };
+    return { data: { enabled: data.enabled, quotaMiB: await quota() } };
   });
   app.get("/api/v1/cloud/:kind", async (req, reply) => {
     reply.header("Cache-Control", "private, no-store");
@@ -162,35 +173,13 @@ export function registerAdmin(
       },
     };
   });
-  app.put(
-    "/api/v1/cloud/:kind",
-    { bodyLimit: 12 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
-    async (req) => {
-      const _id = backupId(req);
-      const { revision, payload } = cloudWrite.parse(req.body);
-      if (!(await enabled())) throw new ApiError(403, "CLOUD_DISABLED", "平台未开启云存储。");
-      const updatedAt = new Date();
-      const conflict = () =>
-        new ApiError(409, "CLOUD_CONFLICT", "云端工程已更新，请重新核对版本。");
-      if (revision === 0) {
-        try {
-          await cloud.insertOne({ _id, revision: 1, payload, updatedAt });
-        } catch (e) {
-          if (e && typeof e === "object" && "code" in e && e.code === 11000) throw conflict();
-          throw e;
-        }
-      } else if (
-        !(
-          await cloud.updateOne(
-            { _id, revision },
-            { $set: { payload, updatedAt }, $inc: { revision: 1 } },
-          )
-        ).matchedCount
-      )
-        throw conflict();
-      return { data: { revision: revision + 1, updatedAt } };
-    },
-  );
+  app.put("/api/v1/cloud/:kind", { bodyLimit: 12 * 1024 * 1024 }, async () => {
+    throw new ApiError(
+      410,
+      "CLOUD_ARCHIVED",
+      "旧快照只读。请通过个人书架上传完整剧本，独立地图可使用本机或个人 GitHub。",
+    );
+  });
   app.get("/api/v1/admin/settings", async () => ({ data: await settings() }));
   app.put("/api/v1/admin/hosting/:id", async (req) => {
     const { id } = z.object({ id: z.string().min(1).max(100) }).parse(req.params);

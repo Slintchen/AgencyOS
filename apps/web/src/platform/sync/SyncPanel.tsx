@@ -1,14 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { getToken } from "../../api";
-import {
-  github,
-  platform,
-  seal,
-  unlock,
-  type Vault,
-  type Category,
-  type StorageProvider,
-} from "./providers";
+import { getToken, api, post } from "../../api";
+import { github, seal, unlock, type Vault, type Category, type StorageProvider } from "./providers";
 import "./sync.css";
 
 type Props =
@@ -39,13 +31,13 @@ export function SyncPanel({ kind, read, restore, disabled }: Props) {
   const [git, setGit] = useState<StorageProvider>();
   const [repo, setRepo] = useState(vault?.repo ?? "");
   const [destination, setDestination] = useState(
-    kind === "settings" || vault || !getToken() ? "github" : "platform",
+    kind !== "studio" || vault || !getToken() ? "github" : "platform",
   );
   const [busy, working] = useState(false);
   const [status, message] = useState("");
   const [error, fail] = useState("");
   const label = kind === "studio" ? "剧本" : "地图";
-  const provider = destination === "github" ? git : platform;
+  const provider = git;
   async function run(task: () => Promise<string>) {
     working(true);
     message("");
@@ -60,7 +52,7 @@ export function SyncPanel({ kind, read, restore, disabled }: Props) {
   }
   async function transfer(upload: boolean) {
     if (!provider || kind === "settings") return "";
-    const target = destination === "github" ? repo : "平台个人空间";
+    const target = repo;
     if (
       upload &&
       !confirm(
@@ -101,8 +93,10 @@ export function SyncPanel({ kind, read, restore, disabled }: Props) {
           <>
             <legend>云同步 · {label}</legend>
             <p>
-              每个位置保留一份{label}
-              快照。仅在点击上传时传输，包含非公开内容。云端管理员可能读取文件。
+              {kind === "studio"
+                ? "个人书架接受完整剧本和封面，上传后仅自己可见。"
+                : "单独的地图仅支持本机或个人 GitHub。"}{" "}
+              GitHub 每类保留一份快照，手动上传包含非公开内容。
             </p>
             <select
               aria-label="存储位置"
@@ -113,7 +107,7 @@ export function SyncPanel({ kind, read, restore, disabled }: Props) {
                 message("");
               }}
             >
-              <option value="platform">平台个人空间</option>
+              {kind === "studio" && <option value="platform">个人剧本书架</option>}
               <option value="github">GitHub 私有仓库</option>
             </select>
           </>
@@ -233,18 +227,57 @@ export function SyncPanel({ kind, read, restore, disabled }: Props) {
             )}
           </>
         )}
-        {kind !== "settings" && (
+        {kind === "studio" && destination === "platform" && (
           <div className="sync-actions">
             <button
               type="button"
-              disabled={!provider || (destination === "platform" && !getToken())}
+              disabled={!getToken()}
+              onClick={() =>
+                void run(async () => {
+                  if (
+                    !confirm("上传完整剧本及所有资源到个人书架？每次上传都新增一本，包含主持秘密。")
+                  )
+                    return "已取消。";
+                  await post("/bookshelf", { payload: await read() });
+                  return "已加入个人书架，可在个人资料中更换封面和分享。";
+                })
+              }
+            >
+              加入个人书架
+            </button>
+            <a href="/workspace/profile">管理书架</a>
+          </div>
+        )}
+        {kind !== "settings" && getToken() && (
+          <details>
+            <summary>取回旧版平台快照</summary>
+            <button
+              type="button"
+              onClick={() =>
+                void run(async () => {
+                  const r = await api<{ payload: string | null }>(`/cloud/${kind}`);
+                  if (!r.payload) throw Error("没有可用的旧快照。");
+                  await restore(r.payload);
+                  return "已读取旧快照。";
+                })
+              }
+            >
+              取回旧{label}
+            </button>
+          </details>
+        )}
+        {kind !== "settings" && destination === "github" && (
+          <div className="sync-actions">
+            <button
+              type="button"
+              disabled={!provider}
               onClick={() => void run(() => transfer(true))}
             >
               上传当前{label}
             </button>
             <button
               type="button"
-              disabled={!provider || (destination === "platform" && !getToken())}
+              disabled={!provider}
               onClick={() => void run(() => transfer(false))}
             >
               读取云端备份

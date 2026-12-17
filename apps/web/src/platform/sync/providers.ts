@@ -1,27 +1,9 @@
-import { api, put } from "../../api";
-
 export type Category = "studio" | "map";
 export type Snapshot = { version: string; contents: string };
 export interface StorageProvider {
   read(kind: Category): Promise<Snapshot | null>;
   write(kind: Category, contents: string, version?: string): Promise<void>;
 }
-export const platform: StorageProvider = {
-  async read(kind) {
-    const r = await api<{ enabled: boolean; revision: number; payload: string | null }>(
-      `/cloud/${kind}`,
-      { cache: "no-store" },
-    );
-    if (!r.enabled) throw Error("平台 GM 尚未启用云存储。仍可使用本地文件或 GitHub。");
-    return r.payload === null ? null : { version: String(r.revision), contents: r.payload };
-  },
-  async write(kind, payload, version) {
-    const body = { revision: Number(version ?? 0), payload };
-    if (new Blob([JSON.stringify(body)]).size > 12 * 1024 * 1024)
-      throw Error("超过平台 12 MiB 请求限制，请导出本地文件。");
-    await put(`/cloud/${kind}`, body);
-  },
-};
 function encode(data: Uint8Array) {
   let text = "";
   for (let i = 0; i < data.length; i += 16384)

@@ -51,7 +51,9 @@ export const sdkConfirm = z
   })
   .strict();
 export const sharingSchema = z.object({ sharing: z.boolean() }).strict();
-export const cloudPolicy = z.object({ enabled: z.boolean() }).strict();
+export const cloudPolicy = z
+  .object({ enabled: z.boolean(), quotaMiB: z.number().int().min(1).max(10240).optional() })
+  .strict();
 export const cloudWrite = z
   .object({
     revision: z.number().int().min(0).max(2147483646),
@@ -111,8 +113,8 @@ export const adminRoutes: RouteContract[] = [
   {
     method: "put",
     path: "/admin/cloud-storage",
-    summary: "平台 GM 启停个人工程云存储，默认关闭",
-    response: all({ enabled: bool }),
+    summary: "平台 GM 启停剧本书架云存储，设置每人配额（MiB，默认 50）",
+    response: all({ enabled: bool, quotaMiB: int }),
   },
   {
     method: "get",
@@ -128,7 +130,7 @@ export const adminRoutes: RouteContract[] = [
   {
     method: "put",
     path: "/cloud/{kind}",
-    summary: "按修订号保存本人 studio 或 map 工程快照，首次修订号为 0",
+    summary: "旧版快照已停止写入，请通过书架上传完整剧本",
     response: all({ revision: int, updatedAt: date }),
   },
   {
@@ -174,6 +176,7 @@ export const adminRoutes: RouteContract[] = [
     summary: "平台 GM：开桌策略和脱敏发信设置",
     response: all({
       cloudEnabled: bool,
+      cloudQuotaMiB: int,
       hosting: arr(policy),
       smtp: nullable(smtp),
       sdkModules: arr(

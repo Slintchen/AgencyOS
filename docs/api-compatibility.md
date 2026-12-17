@@ -2,9 +2,13 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.30.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.31.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
 
-## 1.30.0
+## 1.31.0
+
+`storage.scenario-shelf-v1` adds `/bookshelf` and `/scenario-store` for full studio projects. `PUT /admin/cloud-storage` accepts optional `quotaMiB`. Legacy `/cloud/{kind}` reads remain available and writes return 410.
+
+## 1.30.0 (historical)
 
 Private project backups (`storage.private-backups-v1`) are off by default. Platform GMs toggle `PUT /admin/cloud-storage` with `{enabled}`. Authenticated `GET /cloud/{kind}` and `PUT /cloud/{kind}` address only the caller’s latest `studio` or `map` snapshot. Send an opaque string `payload` and the last `revision` (initially 0), up to 12 MiB per request. Stale writes return 409. Disabled storage hides previous data and rejects writes (403).
 
