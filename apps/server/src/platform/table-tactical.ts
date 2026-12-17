@@ -74,6 +74,39 @@ export async function tacticalCards(
     table.participantIds.map((owner) => ({ id: `player:${owner}`, name: "玩家", owner }))
   );
 }
+
+function settlePreviewEvents(
+  current: StoredTacticalEvents | undefined,
+  game: Game,
+  context: Context,
+  tableId: string,
+  at: string,
+) {
+  let state = normalizeStoredTacticalEvents(current);
+  for (const run of state.runs) if (run.status === "running") run.skipPresentation = true;
+
+  for (let attempt = 0; attempt < 4096; attempt++) {
+    const localStep = settleNextLocalEventStep(state, game, context, at);
+    if (localStep) {
+      state = localStep;
+      continue;
+    }
+
+    const pending = nextPendingAction(state, tableId);
+    if (!pending) return state;
+    const before = structuredClone(game);
+    if (pending.step.kind === "tactical_action") apply(game, pending.step.action, context);
+    const completed = completePendingAction(state, pending.event.id, pending.step.id);
+    if (!completed) continue;
+    state =
+      pending.step.kind === "tactical_action"
+        ? settleAutomaticTriggers(completed, before, game, pending.step.action, context, at).state
+        : completed;
+  }
+
+  throw new ApiError(409, "TACTICAL_EVENT_LIMIT", "预演超过单次事件执行步数上限。");
+}
+
 export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
   const maps = tacticalMaps(db);
   async function context(id: string, user: AuthUser) {
@@ -154,7 +187,29 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       if (!pending) return;
       if (pending.step.kind === "tactical_action") {
         const before = structuredClone(game);
-        apply(game, pending.step.action, c);
+        try {
+          apply(game, pending.step.action, c);
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          const paused = controlEvent(current, pending.event.id, "pause");
+          const result = await maps.updateOne(
+            {
+              _id: id,
+              module: moduleId,
+              version: saved.version,
+              "events.revision": current.revision,
+            },
+            { $set: { events: paused } },
+          );
+          if (result.matchedCount) {
+            app.log.warn(
+              { error, tableId: id, eventId: pending.event.id, stepId: pending.step.id },
+              "Paused tactical event after a deterministic action error",
+            );
+            await deps.notify(moduleId, id);
+          }
+          continue;
+        }
         const completed = completePendingAction(current, pending.event.id, pending.step.id);
         if (!completed) continue;
         const automatic = settleAutomaticTriggers(completed, before, game, pending.step.action, c);
@@ -342,12 +397,22 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       const action = actions.parse(body.action);
       const before = structuredClone(game);
       apply(game, action, c);
-      const preview = settleAutomaticTriggers(saved?.events, before, game, action, c);
+      const at = new Date().toISOString();
+      const previewContext = { ...c, active: true };
+      const triggered = settleAutomaticTriggers(
+        saved?.events,
+        before,
+        game,
+        action,
+        previewContext,
+        at,
+      );
+      const preview = settlePreviewEvents(triggered.state, game, previewContext, id, at);
       return {
         data: {
           preview: true,
           tactical: project(game, c),
-          events: projectTacticalEvents(preview.state, c),
+          events: projectTacticalEvents(preview, c),
         },
       };
     },
@@ -481,7 +546,8 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     }
     if (eventsChanged) await pumpEventActions(id, table.module);
     void deps.notify(table.module, id).catch((e) => app.log.error(e));
-    return { data: project(g, c) };
+    const result = eventsChanged ? await load(id, table.module, c) : g;
+    return { data: project(result, c) };
   });
   let recovering = false;
   const recoverPendingActions = async () => {
@@ -492,7 +558,16 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
         { "events.runs.status": "running" },
         { projection: { _id: 1, module: 1 } },
       );
-      for await (const item of pending) await pumpEventActions(item._id, item.module);
+      for await (const item of pending) {
+        try {
+          await pumpEventActions(item._id, item.module);
+        } catch (error) {
+          app.log.error(
+            { error, tableId: item._id, module: item.module },
+            "Failed to recover table events",
+          );
+        }
+      }
     } finally {
       recovering = false;
     }

@@ -2259,3 +2259,233 @@ test("dice bridge runs with an opted-in third-party module and no dice-chat inst
   assert.equal(inbox.message.tableId, tableId);
   assert.equal(inbox.message.text, "/rh d6");
 });
+
+test(
+  "HTTP tactical events: recruiting preview is isolated, blocked runs do not starve, and action versions stay current",
+  { timeout: 120000 },
+  async (t) => {
+    const tactical = testModule("event-table", {
+      tables: { openHosting: false, generic: {}, features: { tacticalMap: true } },
+    });
+    const { req, data, fails, account } = await serve(t, { modules: [], installed: [tactical] });
+    const gm = await account("event-gm", "gm");
+    const player = await account("event-player");
+    const table = data(
+      await req("POST", "/tables", gm.token, { module: "event-table", title: "事件状态" }),
+      201,
+    );
+    const tablePath = "/tables/" + table.id;
+    data(await req("POST", tablePath + "/join", player.token, {}));
+
+    const mapAction = async (action: object) => {
+      const current = data(await req("GET", tablePath + "/tactical", gm.token));
+      return data(
+        await req("POST", tablePath + "/tactical", gm.token, {
+          version: current.version,
+          action,
+        }),
+      );
+    };
+    const initial = data(await req("GET", tablePath + "/tactical", gm.token));
+    const settings = { ...initial.settings, enabled: true };
+    await mapAction({ op: "settings", settings });
+    const blank = Array(25).fill(0);
+    await mapAction({
+      op: "publish",
+      scenes: [
+        {
+          id: "hall",
+          name: "Hall",
+          width: 5,
+          height: 5,
+          ground: blank,
+          rugs: blank,
+          objects: blank,
+          props: blank,
+          blocked: blank,
+        },
+      ],
+    });
+    const map = data(await req("GET", tablePath + "/tactical", gm.token));
+    const playerCard = map.cards.find((card: any) => card.owner === player.user.id);
+    assert.ok(playerCard);
+    await mapAction({ op: "deploy", id: playerCard.id, scene: "hall", x: 1, y: 1 });
+
+    const variables = data(
+      await req("PUT", tablePath + "/tactical-variables", gm.token, {
+        revision: 0,
+        utcOffsetMinutes: 0,
+        variables: [{ id: "count", name: "Count", scope: "global", type: "int", initialValue: 0 }],
+      }),
+    );
+    const eventState = data(
+      await req("PUT", tablePath + "/tactical-events", gm.token, {
+        revision: variables.revision,
+        events: [
+          {
+            id: "waiting",
+            title: "Waiting",
+            audience: { kind: "host" },
+            triggers: [{ id: "manual", type: "manual" }],
+            steps: [{ id: "dialogue", kind: "presentation", text: "A prior event waits." }],
+          },
+          {
+            id: "witnessed",
+            title: "Witnessed",
+            audience: { kind: "witnesses", scene: "hall", x: 2, y: 1 },
+            triggers: [{ id: "manual", type: "manual" }],
+            steps: [
+              {
+                id: "increment",
+                kind: "variable",
+                variable: "count",
+                operation: { type: "add", amount: 1 },
+              },
+              { id: "notice", kind: "presentation", text: "A witness sees the event." },
+            ],
+          },
+          {
+            id: "preview",
+            title: "Preview",
+            audience: { kind: "host" },
+            triggers: [{ id: "entry", type: "enter_zone", scene: "hall", x: 3, y: 1, radius: 0 }],
+            steps: [
+              {
+                id: "condition",
+                kind: "condition",
+                branches: [
+                  {
+                    id: "early",
+                    condition: { op: "compare", variable: "round", comparator: "lte", value: 20 },
+                    steps: [
+                      {
+                        id: "preview-increment",
+                        kind: "variable",
+                        variable: "count",
+                        operation: { type: "add", amount: 10 },
+                      },
+                      {
+                        id: "weather",
+                        kind: "tactical_action",
+                        action: { op: "weather", scene: "hall", weather: "rain", effect: "flash" },
+                      },
+                    ],
+                  },
+                ],
+              },
+              { id: "finish", kind: "presentation", text: "Preview finished." },
+            ],
+          },
+          {
+            id: "teleport-witness",
+            title: "Teleport witness",
+            audience: { kind: "witnesses", scene: "hall", x: 2, y: 1 },
+            triggers: [{ id: "teleport", type: "teleport" }],
+            steps: [],
+          },
+          {
+            id: "round-witness",
+            title: "Round witness",
+            audience: { kind: "witnesses", scene: "hall", x: 2, y: 1 },
+            triggers: [{ id: "round", type: "round", round: 1 }],
+            steps: [],
+          },
+          {
+            id: "invalid-action",
+            title: "Invalid action",
+            audience: { kind: "host" },
+            triggers: [{ id: "manual", type: "manual" }],
+            steps: [
+              {
+                id: "invalid-portal",
+                kind: "tactical_action",
+                action: { op: "portal", id: playerCard.id },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    assert.equal(eventState.revision, variables.revision + 1);
+
+    const beforePreview = data(await req("GET", tablePath + "/tactical", gm.token));
+    const preview = data(
+      await req("POST", tablePath + "/tactical-events/preview", gm.token, {
+        version: beforePreview.version,
+        action: { op: "move", id: playerCard.id, scene: "hall", x: 3, y: 1 },
+      }),
+    );
+    assert.equal(preview.preview, true);
+    assert.equal(preview.tactical.scenes[0].weather, "rain");
+    assert.equal(
+      preview.events.runs.find((run: any) => run.eventId === "preview").status,
+      "completed",
+    );
+    assert.equal(
+      data(await req("GET", tablePath + "/tactical", gm.token)).version,
+      beforePreview.version,
+    );
+    const afterPreview = data(await req("GET", tablePath + "/tactical-variables", gm.token));
+    assert.equal(afterPreview.globalValues.count, 0);
+    assert.equal(data(await req("GET", tablePath + "/tactical-events", gm.token)).runs.length, 0);
+
+    data(await req("POST", tablePath + "/start", gm.token, {}));
+    const invalidAction = data(
+      await req("POST", tablePath + "/tactical-events/invalid-action/trigger", gm.token, {
+        revision: eventState.revision,
+        triggerId: "manual",
+      }),
+    );
+    assert.equal(
+      invalidAction.runs.find((run: any) => run.eventId === "invalid-action").status,
+      "paused",
+    );
+    const startedEvents = data(await req("GET", tablePath + "/tactical-events", gm.token));
+    const first = data(
+      await req("POST", tablePath + "/tactical-events/waiting/trigger", gm.token, {
+        revision: startedEvents.revision,
+        triggerId: "manual",
+      }),
+    );
+    const second = data(
+      await req("POST", tablePath + "/tactical-events/witnessed/trigger", gm.token, {
+        revision: first.revision,
+        triggerId: "manual",
+      }),
+    );
+    assert.equal(second.runs.find((run: any) => run.eventId === "waiting").status, "running");
+    assert.equal(second.runs.find((run: any) => run.eventId === "witnessed").status, "running");
+    assert.equal(
+      data(await req("GET", tablePath + "/tactical-variables", gm.token)).globalValues.count,
+      1,
+    );
+    fails(
+      await req("GET", tablePath + "/tactical-variables", player.token),
+      403,
+      "TACTICAL_FORBIDDEN",
+    );
+    const playerEvents = data(await req("GET", tablePath + "/tactical-events", player.token));
+    assert.ok(JSON.stringify(playerEvents).includes("A witness sees the event."));
+    assert.ok(!JSON.stringify(playerEvents).includes("A prior event waits."));
+
+    const beforeMove = data(await req("GET", tablePath + "/tactical", gm.token));
+    const moved = data(
+      await req("POST", tablePath + "/tactical", gm.token, {
+        version: beforeMove.version,
+        action: { op: "move", id: playerCard.id, scene: "hall", x: 3, y: 1 },
+      }),
+    );
+    const afterMove = data(await req("GET", tablePath + "/tactical", gm.token));
+    assert.equal(afterMove.version, moved.version);
+    assert.equal(afterMove.scenes[0].weather, "rain");
+    assert.equal(
+      data(
+        await req("POST", tablePath + "/tactical", gm.token, {
+          version: moved.version,
+          action: { op: "weather", scene: "hall", weather: "clear", effect: "none" },
+        }),
+      ).version,
+      moved.version + 1,
+    );
+  },
+);

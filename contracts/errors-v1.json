@@ -1602,6 +1602,11 @@
       "message": "这个事件已经结算完成。"
     },
     {
+      "code": "TACTICAL_EVENT_LIMIT",
+      "status": 409,
+      "message": "预演超过单次事件执行步数上限。"
+    },
+    {
       "code": "TACTICAL_EVENT_LOCKED",
       "status": 409,
       "message": "已有事件触发，不能再替换本桌变量配置。"

@@ -631,3 +631,170 @@ test("configuration validation locates missing and wrongly typed references", ()
     /events\[0\]\.steps\[0\]\.operation\.value/,
   );
 });
+
+test("a waiting presentation does not block local steps in later event runs", () => {
+  const state = eventState([
+    {
+      id: "waiting",
+      title: "Waiting",
+      audience: { kind: "table" },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [{ id: "dialogue", kind: "presentation", text: "The first event waits." }],
+    },
+    {
+      id: "pending-module-action",
+      title: "Pending module action",
+      audience: { kind: "table" },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [{ id: "action", kind: "action", action: "set-condition", payload: {} }],
+    },
+    {
+      id: "pending-tactical-action",
+      title: "Pending tactical action",
+      audience: { kind: "table" },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [
+        {
+          id: "action",
+          kind: "tactical_action",
+          action: { op: "weather", scene: "hall", weather: "clear", effect: "none" },
+        },
+      ],
+    },
+    {
+      id: "counter",
+      title: "Counter",
+      audience: { kind: "table" },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [
+        {
+          id: "increase",
+          kind: "variable",
+          variable: "count",
+          operation: { type: "add", amount: 1 },
+        },
+      ],
+    },
+  ]);
+  state.variableDefinitions = tacticalVariableDefinitions.parse([
+    { id: "count", name: "Count", scope: "global", type: "int", initialValue: 0 },
+  ]);
+  const game = blankGame({});
+  game.scenes = [
+    {
+      id: "hall",
+      name: "Hall",
+      width: 1,
+      height: 1,
+      ground: [0],
+      rugs: [0],
+      objects: [0],
+      props: [0],
+      blocked: [0],
+    },
+  ];
+  resetTacticalVariableValues(state, state.variableDefinitions, game);
+  const first = settleManualTrigger(state, "waiting", "manual", context, game).state;
+  const second = settleManualTrigger(first, "pending-module-action", "manual", context, game).state;
+  const third = settleManualTrigger(
+    second,
+    "pending-tactical-action",
+    "manual",
+    context,
+    game,
+  ).state;
+  const fourth = settleManualTrigger(third, "counter", "manual", context, game).state;
+  const progressed = settleNextLocalEventStep(fourth, game, context);
+
+  assert.equal(progressed?.globalValues.count, 1);
+  assert.equal(progressed?.runs[0].cursor, 0);
+  assert.equal(progressed?.runs[1].cursor, 0);
+  assert.equal(progressed?.runs[2].cursor, 0);
+  assert.equal(progressed?.runs[3].status, "completed");
+});
+
+test("witness audiences accept manual triggers and float equality uses the declared precision", () => {
+  const game = blankGame({});
+  game.scenes = [
+    {
+      id: "hall",
+      name: "Hall",
+      width: 1,
+      height: 1,
+      ground: [0],
+      rugs: [0],
+      objects: [0],
+      props: [0],
+      blocked: [0],
+    },
+  ];
+  const definitions = tacticalEventDefinitions.parse([
+    {
+      id: "precision",
+      title: "Precision",
+      audience: { kind: "witnesses", scene: "hall", x: 0, y: 0 },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [
+        {
+          id: "check",
+          kind: "condition",
+          branches: [
+            {
+              id: "equal",
+              condition: { op: "compare", variable: "weight", comparator: "eq", value: 0.1 },
+              steps: [{ id: "match", kind: "presentation", text: "Equal." }],
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  const variables = tacticalVariableDefinitions.parse([
+    { id: "weight", name: "Global weight", scope: "global", type: "float", initialValue: 0.1 },
+    {
+      id: "weight",
+      name: "Map weight",
+      scope: "scene",
+      scene: "hall",
+      type: "float",
+      initialValue: 0.2,
+    },
+  ]);
+  validateTacticalEventConfiguration(definitions, variables, game);
+  const state = emptyTacticalEvents();
+  state.definitions = definitions;
+  state.variableDefinitions = variables;
+  resetTacticalVariableValues(state, variables, game);
+  const started = settleManualTrigger(state, "precision", "manual", context, game).state;
+  const resolved = settleNextLocalEventStep(started, game, context);
+  assert.deepEqual(resolved?.runs[0].plan, ["match"]);
+
+  const invalidAmount = tacticalEventDefinitions.parse([
+    {
+      id: "invalid-amount",
+      title: "Invalid amount",
+      audience: { kind: "host" },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [
+        {
+          id: "increase",
+          kind: "variable",
+          variable: "count",
+          operation: { type: "add", amount: 1.5 },
+        },
+      ],
+    },
+  ]);
+  assert.throws(
+    () =>
+      validateTacticalEventConfiguration(
+        invalidAmount,
+        tacticalVariableDefinitions.parse([
+          ...variables,
+          { id: "count", name: "Count", scope: "global", type: "int", initialValue: 0 },
+        ]),
+        game,
+      ),
+    /safe integer for int variables/,
+  );
+});

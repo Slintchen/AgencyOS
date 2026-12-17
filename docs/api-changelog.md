@@ -8,6 +8,7 @@
 - Tactical rounds, zone entry, and teleport triggers commit with map state under the same optimistic write. Trigger receipts, branch locks, and step progress are table-scoped and survive reconnects.
 - Adds server-side event projection. Player responses contain only presentation text authorized at trigger time. Host notes, action payloads, and untriggered events stay private.
 - Rules-module event actions use stable idempotency keys, with the module applying its own rules. Skip bypasses presentation while retaining state-action settlement.
+- Preview settles conditions, variables and platform tactical actions in memory without persisting state or calling module action hooks. A preview over 4,096 settlement steps returns `409 TACTICAL_EVENT_LIMIT`; witness audiences use their configured scene independently of trigger geometry.
 
 ## 1.33.0 — 2026-12-17 — Bot management and selection at table creation
 

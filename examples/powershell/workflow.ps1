@@ -272,6 +272,32 @@ try{
     $table=Invoke-AgencyRequest $gm POST '/tables' $launchBody
     Assert-Agency ($table.status -eq 'recruiting' -and $table.private -and $table.access.host) 'Generic table not created'
     $t='/tables/'+$table.id
+    $tacticalEventsEnabled = $protocol.capabilities -contains 'tables.tactical-events-v1' -and $generic[0].tables.features.tacticalMap
+    if ($tacticalEventsEnabled) {
+      $variables = Invoke-AgencyRequest $gm PUT "$t/tactical-variables" @{
+        revision = 0
+        utcOffsetMinutes = 480
+        variables = @(@{id = 'count'; name = 'Count'; scope = 'global'; type = 'int'; initialValue = 0})
+      }
+      $eventConfig = Invoke-AgencyRequest $gm PUT "$t/tactical-events" @{
+        revision = $variables.revision
+        events = @(
+          @{
+            id = 'client-check'
+            title = '独立客户端校验'
+            audience = @{kind = 'table'}
+            triggers = @(@{id = 'manual'; type = 'manual'})
+            steps = @(
+              @{id = 'increment'; kind = 'variable'; variable = 'count'; operation = @{type = 'add'; amount = 1}},
+              @{id = 'notice'; kind = 'presentation'; text = '事件变量已提交'}
+            )
+          }
+        )
+      }
+      Assert-Agency (
+        $variables.utcOffsetMinutes -eq 480 -and $variables.globalValues.count -eq 0
+      ) 'Tactical variable setup failed'
+    }
     if($bridgeEnabled){
       $select="/dice-bridge/tables/$($table.id)/bot"
       try {
@@ -333,6 +359,26 @@ try{
       $checks.Add("scenario studio ($moduleId): publish, launch, advance and player read")
     }
     Assert-Agency ($started.status -eq 'active') 'Generic table not started'
+    if ($tacticalEventsEnabled) {
+      $triggered = Invoke-AgencyRequest $gm POST "$t/tactical-events/client-check/trigger" @{
+        revision = $eventConfig.revision
+        triggerId = 'manual'
+      }
+      $hostVariables = Invoke-AgencyRequest $gm GET "$t/tactical-variables"
+      $playerEvents = Invoke-AgencyRequest $player GET "$t/tactical-events"
+      $run = @($triggered.runs | Where-Object {$_.eventId -eq 'client-check'})
+      Assert-Agency ($hostVariables.globalValues.count -eq 1 -and $run.Count -eq 1) 'Tactical event did not update its variable'
+      $playerEventJson = ConvertTo-Json -InputObject $playerEvents -Depth 20 -Compress
+      Assert-Agency ($playerEventJson.Contains('事件变量已提交')) 'Player event projection omitted its public presentation'
+      $denied = $false
+      try {
+        $null = Invoke-AgencyRequest $player GET "$t/tactical-variables"
+      } catch {
+        $denied = $_.Exception.Message -match 'TACTICAL_FORBIDDEN'
+      }
+      Assert-Agency $denied 'A player read the host-only variable table'
+      $checks.Add("tactical events ($moduleId): independent client configures variables and events, commits a variable step, reads public text, and cannot read host variables")
+    }
     $said=Invoke-AgencyRequest $player POST "$t/messages" @{text='通用桌上的独立客户端消息';operationId=[Guid]::NewGuid().ToString()}
     $open=Invoke-AgencyRequest $player POST '/dice/rolls' @{expression='2d6+1';tableId=$table.id;visibility='table';purpose='通用桌自由掷骰'}
     Assert-Agency ($open.total -ge 3 -and $open.total -le 13 -and $open.terms[0].faces.Count -eq 2) 'Generic free roll shape failed'

@@ -320,10 +320,6 @@ export const tacticalEventDefinition = z
         code: "custom",
         message: "trigger, branch, and step ids must be unique within the event",
       });
-    if (event.audience.kind === "host" || event.audience.kind === "table") return;
-    const scenes = event.triggers.flatMap((item) => ("scene" in item ? [item.scene] : []));
-    if (event.audience.kind === "witnesses" && !scenes.includes(event.audience.scene))
-      ctx.addIssue({ code: "custom", message: "witness audience must match a trigger scene" });
   });
 export const tacticalEventDefinitions = z
   .array(tacticalEventDefinition)
@@ -454,9 +450,9 @@ function variableFor(
   const matches = definitions.filter(
     (variable) =>
       variable.id === variableId &&
-      (variable.scope === "global"
-        ? scene === undefined
-        : scene === undefined || variable.scene === scene),
+      (scene === undefined
+        ? variable.scope === "global"
+        : variable.scope === "scene" && variable.scene === scene),
   );
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -599,6 +595,16 @@ export function validateTacticalEventConfiguration(
               "TACTICAL_EVENT_REFERENCE",
               `${location}.operation is not supported for ${variable.type}`,
             );
+          if (
+            variable.type === "int" &&
+            (item.operation.type === "add" || item.operation.type === "subtract") &&
+            !Number.isSafeInteger(item.operation.amount)
+          )
+            throw new ApiError(
+              409,
+              "TACTICAL_EVENT_REFERENCE",
+              `${location}.operation.amount must be a safe integer for int variables`,
+            );
           if (item.operation.type === "toggle" && variable.type !== "boolean")
             throw new ApiError(
               409,
@@ -729,13 +735,18 @@ function evaluateCondition(
       "TACTICAL_EVENT_REFERENCE",
       `condition references missing variable ${condition.variable}`,
     );
-  if (condition.comparator === "eq") return left === condition.value;
-  if (condition.comparator === "ne") return left !== condition.value;
-  if (typeof left !== typeof condition.value || typeof left === "boolean") return false;
-  if (condition.comparator === "lt") return left < condition.value;
-  if (condition.comparator === "lte") return left <= condition.value;
-  if (condition.comparator === "gt") return left > condition.value;
-  return left >= condition.value;
+  const definition = variableFor(state.variableDefinitions, condition.variable, condition.scene);
+  const right =
+    definition?.type === "float" && typeof condition.value === "number"
+      ? Math.fround(condition.value)
+      : condition.value;
+  if (condition.comparator === "eq") return left === right;
+  if (condition.comparator === "ne") return left !== right;
+  if (typeof left !== typeof right || typeof left === "boolean") return false;
+  if (condition.comparator === "lt") return left < right;
+  if (condition.comparator === "lte") return left <= right;
+  if (condition.comparator === "gt") return left > right;
+  return left >= right;
 }
 
 function setVariableValue(
@@ -1202,10 +1213,10 @@ export function settleNextLocalEventStep(
         `run ${run.eventId} references missing step ${stepId}`,
       );
     if (item.kind === "presentation") {
-      if (!run.skipPresentation) return null;
+      if (!run.skipPresentation) continue;
       run.stepStatus[stepKey(item.id)] = "skipped";
       run.cursor++;
-    } else if (item.kind === "action" || item.kind === "tactical_action") return null;
+    } else if (item.kind === "action" || item.kind === "tactical_action") continue;
     else if (item.kind === "condition") {
       const branch = item.branches.find((candidate) =>
         evaluateCondition(candidate.condition, state, game, context, at),
