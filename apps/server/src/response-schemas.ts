@@ -2024,6 +2024,78 @@ const platformTableSchemas: Record<string, Schema> = {
     },
     ["version", "round", "settings", "policy", "cards", "designs", "scenes"],
   ),
+  TacticalEventHostRun: obj(
+    {
+      eventId: str,
+      triggerId: str,
+      triggerType: en("manual", "teleport", "enter_zone", "round"),
+      triggeredAt: date,
+      status: en("running", "paused", "completed"),
+      cursor: int,
+      plan: arr(str),
+      branchDecisions: map(str),
+      stepStatus: map(en("done", "skipped")),
+      skipPresentation: bool,
+    },
+    [
+      "eventId",
+      "triggerId",
+      "triggerType",
+      "triggeredAt",
+      "status",
+      "cursor",
+      "plan",
+      "branchDecisions",
+      "stepStatus",
+    ],
+  ),
+  TacticalEventVisibleStep: obj(
+    { id: str, kind: { const: "presentation" }, text: str, status: en("done", "skipped") },
+    ["id", "kind", "text", "status"],
+  ),
+  TacticalEventVisibleRun: obj(
+    {
+      id: str,
+      title: str,
+      triggeredAt: date,
+      status: en("running", "paused", "completed"),
+      steps: arr(ref("TacticalEventVisibleStep")),
+      currentStep: obj({ id: str, text: str }, ["id", "text"]),
+    },
+    ["id", "title", "triggeredAt", "status", "steps"],
+  ),
+  TacticalEvents: obj(
+    {
+      revision: int,
+      definitions: arr(ref("JsonValue")),
+      variables: obj(
+        {
+          definitions: arr(ref("JsonValue")),
+          globalValues: map({ anyOf: [str, num, bool] }),
+          sceneValues: map(map({ anyOf: [str, num, bool] })),
+          utcOffsetMinutes: int,
+        },
+        ["definitions", "globalValues", "sceneValues", "utcOffsetMinutes"],
+      ),
+      runs: arr({ anyOf: [ref("TacticalEventHostRun"), ref("TacticalEventVisibleRun")] }),
+    },
+    ["revision", "runs"],
+  ),
+  TacticalVariables: obj(
+    {
+      revision: int,
+      utcOffsetMinutes: int,
+      variables: arr(ref("JsonValue")),
+      globalValues: map({ anyOf: [str, num, bool] }),
+      sceneValues: map(map({ anyOf: [str, num, bool] })),
+      builtins: obj({ round: int, current_time: str }, ["round", "current_time"]),
+    },
+    ["revision", "utcOffsetMinutes", "variables", "globalValues", "sceneValues", "builtins"],
+  ),
+  TacticalEventPreview: obj(
+    { preview: { const: true }, tactical: ref("TacticalView"), events: ref("TacticalEvents") },
+    ["preview", "tactical", "events"],
+  ),
   ...boardSchemas,
   ...sheetSchemas,
 };

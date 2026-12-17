@@ -21,7 +21,7 @@ import type { GenericTable, GenericTableEntry } from "../platform/generic-tables
 import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { ChannelBody, ChannelFields, ChannelReader } from "../platform/scene-chat.js";
-import type { TableModuleOptions, TableService } from "../platform/tables.js";
+import type { TableModuleOptions, TableProjection, TableService } from "../platform/tables.js";
 import type { TacticalPolicy, TacticalSource } from "./tactical.js";
 export * from "./tactical.js";
 import type { TableFeatures } from "./table-features.js";
@@ -198,6 +198,18 @@ export type DiceAdapter = Omit<DiceModuleOptions, "id" | "freeRolls">;
  */
 export type ModuleDiceService = { registerModule(adapter?: DiceAdapter): ModuleDice };
 export type TableAdapter = Omit<TableModuleOptions, "id" | "openHosting">;
+/**
+ * A real-state action requested by a tactical event. The platform retries an unsettled step
+ * with the same idempotency key after failures or restarts. Implementations must deduplicate
+ * that key in the module's own durable state before applying any rules or sheet changes.
+ */
+export type TacticalEventAction = {
+  eventId: string;
+  stepId: string;
+  action: string;
+  payload: Record<string, unknown>;
+  idempotencyKey: string;
+};
 /**
  * The table service, with registration filled in from the manifest. A module that uses the
  * platform's generic table flow does not register: the platform does, and `registerModule` throws.
@@ -530,6 +542,16 @@ export interface ModuleManifest<Instance = unknown> {
     features?: TableFeatures;
     tactical?: TacticalPolicy;
     tacticalCards?: TacticalSource<Instance>;
+    /**
+     * Optional durable action handler for tactical event steps. The handler is called only
+     * after the trigger and step are committed by the platform. It must persist deduplication
+     * by `idempotencyKey` with its rule-state changes before returning.
+     */
+    tacticalEventAction?: (
+      instance: Instance,
+      table: TableProjection,
+      action: TacticalEventAction,
+    ) => Promise<void>;
   };
   /** Dice service settings: whether players may make free rolls at the module's tables. */
   dice: { freeRolls: boolean };

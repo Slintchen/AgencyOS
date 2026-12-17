@@ -2,6 +2,13 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.34.0 — 2026-12-17 — Per-table tactical event state
+
+- Adds `tables.tactical-events-v1` and per-table event definition, preview, read, manual-trigger, and step-control routes.
+- Tactical rounds, zone entry, and teleport triggers commit with map state under the same optimistic write. Trigger receipts, branch locks, and step progress are table-scoped and survive reconnects.
+- Adds server-side event projection. Player responses contain only presentation text authorized at trigger time. Host notes, action payloads, and untriggered events stay private.
+- Rules-module event actions use stable idempotency keys, with the module applying its own rules. Skip bypasses presentation while retaining state-action settlement.
+
 ## 1.33.0 — 2026-12-17 — Bot management and selection at table creation
 
 New capability `tables.dice-bot-setup-v1`. Generic modules with chat and `<module-id>.dice-bridge-v1` accept an optional `diceBotId` in `POST /tables` for a personal or global bot. Omit it for built-in rolls. `PATCH /dice-bridge/bots/{botId}` takes `{name,description}`. Owners manage personal connections and platform GMs manage global ones. Existing table binding routes remain available.

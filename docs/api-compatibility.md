@@ -2,7 +2,11 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.33.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.34.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.34.0
+
+Adds `tables.tactical-events-v1`. Tactical-enabled tables can store independent event state with four trigger sources, nested condition branches, resumable ordered steps, and stable step IDs. Host-only variable routes provide table-global and scene-scoped values, five strongly typed value kinds, and server-evaluated time with a table UTC offset. Event and variable routes share a revision and CAS writes, and variable steps commit atomically with the execution cursor. Preview runs on an in-memory copy. Hosts can pause, resume, advance, or skip presentation steps. Skipping still settles variable and rules-module state actions. Players receive only presentation steps authorized by the server at trigger time through `GET /tables/{id}/tactical-events`; variable tables, untriggered definitions, host notes, and action payloads are omitted. Rules modules can implement event actions with a stable idempotency key.
 
 ## 1.33.0
 

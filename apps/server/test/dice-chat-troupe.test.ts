@@ -1016,12 +1016,12 @@ test("dynamic dice count and sides in /st, pure constant rolls, settings version
   const gm = await account("DynGM", "gm");
   const alice = await account("DynAlice", "player");
 
-  // 1. Server SDK 0.3.4 runs dice-chat 0.7.0 (sdk 0.3.4) cleanly.
+  // Server SDK 0.3.5 runs dice-chat 0.7.0 (sdk 0.3.4) cleanly.
   const modList = data(await req("GET", "/modules", gm.token)) as {
     sdk: string;
     modules: Array<{ id: string; sdk: string }>;
   };
-  assert.equal(modList.sdk, "0.3.4");
+  assert.equal(modList.sdk, "0.3.5");
   assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.3.4");
 
   const table = data(

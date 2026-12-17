@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.33.0",
+  "contractVersion": "1.34.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1585,6 +1585,56 @@
       "code": "TACTICAL_DISABLED",
       "status": 404,
       "message": "该模块没有启用战棋。"
+    },
+    {
+      "code": "TACTICAL_EVENT_ACTION",
+      "status": 409,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "TACTICAL_EVENT_ACTION_UNSUPPORTED",
+      "status": 409,
+      "message": "当前规则模块尚未实现事件状态动作。"
+    },
+    {
+      "code": "TACTICAL_EVENT_COMPLETE",
+      "status": 409,
+      "message": "这个事件已经结算完成。"
+    },
+    {
+      "code": "TACTICAL_EVENT_LOCKED",
+      "status": 409,
+      "message": "已有事件触发，不能再替换本桌变量配置。"
+    },
+    {
+      "code": "TACTICAL_EVENT_NOT_FOUND",
+      "status": 404,
+      "message": "这个事件还没有触发。"
+    },
+    {
+      "code": "TACTICAL_EVENT_REFERENCE",
+      "status": 409,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "TACTICAL_EVENT_STEP",
+      "status": 409,
+      "message": "当前步骤不是可推进的演出步骤。"
+    },
+    {
+      "code": "TACTICAL_EVENT_TRIGGER",
+      "status": 409,
+      "message": "这个事件没有对应的手动触发条件。"
+    },
+    {
+      "code": "TACTICAL_EVENT_VALUE",
+      "status": 409,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "TACTICAL_EVENT_VERSION",
+      "status": 409,
+      "message": "事件状态已更新，请重新读取。"
     },
     {
       "code": "TACTICAL_FORBIDDEN",

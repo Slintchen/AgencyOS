@@ -136,3 +136,17 @@ tables: {
 - 从 `GET /character-packs/agencyos-64px` 下载素材。图层顺序、调色蒙版和戴帽发型的处理见 [sheet.ts](../apps/web/src/platform/character-packs/sheet.ts)。手里的素材包没有某个部件时，不画这个部件。
 - 配方最长 160 字符，含义永不改变。它写到的部件在以后的素材包里都会保留。
 - 其他素材包可能被下架、替换，或只存在于某个浏览器，服务端以 `409 TACTICAL_RULE` 拒绝它们的配方。
+
+## 每桌事件
+
+先在 `GET /api/v1/protocol` 检查 `tables.tactical-events-v1`。主持人在招募阶段通过 `PUT /api/v1/tables/{id}/tactical-events` 配置事件，并通过独立的 `GET/PUT /api/v1/tables/{id}/tactical-variables` 配置变量。两组接口共享 `revision` 和每桌事件文档的 CAS 写入。变量定义或事件被首次触发后，招募配置锁定。新桌从各定义的 `initialValue` 初始化运行值，同剧本开的其他桌有独立变量和事件进度。
+
+变量有全局和地图两种作用域。全局值跨场景共享，地图值按 `scene` 分开保存。类型为 `int`、`float`、`double`、`string` 和 `boolean`，运行时赋值、增减和布尔切换都按声明类型校验。内置只读全局变量 `round` 读取沙盘回合，`current_time` 返回服务端计算的 ISO 时间；`utcOffsetMinutes` 设置桌内 UTC 偏移，可为负值。普通玩家响应不包含变量定义或值，只有主持人能读取变量接口。
+
+事件包含稳定 `id`、`title`、`audience`、`triggers` 与有序 `steps`。触发类型为 `manual`、`teleport`、`enter_zone`（`scene`、`x`、`y`、`radius`）和 `round`。`round` 是沙盘回合，与规则模块的战斗轮分开计数。步骤可包含嵌套 `condition` 节点，每个分支带稳定 ID 与条件表达式，按数组顺序执行首个为真的分支，并可设置 `else`。条件支持 `all`、`any`、`not`、`players_in_scene` 和强类型变量比较。嵌套层数上限为 8，每事件最多 256 个步骤节点。引用的场景、变量及赋值类型在配置保存时校验，错误包含事件步骤路径。互斥触发结局使用相同 `branchGroup`，由服务端先提交的触发锁定分支。
+
+演出文字放在 `presentation` 步骤，变量变更由平台原子地与步骤游标一起持久化。其他真实状态变化放在 `action` 步骤。规则模块可选实现 `tables.tacticalEventAction(instance, table, action)`，接收 `eventId`、`stepId`、`action`、`payload` 和稳定的桌内 `idempotencyKey`。模块必须把幂等记录与规则状态变更一起持久化后再返回。服务端会在重启后恢复尚未完成的动作。规则裁定与角色卡写入始终由规则模块负责。
+
+`POST /api/v1/tables/{id}/tactical-events/preview` 会在内存副本上应用一次沙盘操作并检查触发条件，不保存状态，也不调用模块动作钩子。开团后，主持人可通过 `/tactical-events/{eventId}/trigger` 手动触发 `manual` 条件，再通过 `/tactical-events/{eventId}/control` 暂停、恢复、推进或跳过。跳过会标记演出步骤，之后仍按顺序执行待处理的真实状态动作。
+
+重连和收到 `table:tactical` 后读取 `GET /api/v1/tables/{id}/tactical-events`。主持人读取事件定义与进度。玩家只收到已触发且在触发时获服务端授权的演出文本。`host`、`table`、`scene`、`faction` 和 `witnesses` 可见范围均由服务端裁定；目击者名单按触发时的视野固定。实时推送仍只含桌状态失效标记，不携带事件文本或完整定义。

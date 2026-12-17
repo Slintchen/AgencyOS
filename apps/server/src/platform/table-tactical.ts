@@ -12,7 +12,30 @@ import { apply } from "./tactical-actions.js";
 import { project } from "./tactical-view.js";
 import { sceneDigest, type SceneDigest } from "./scene-chat.js";
 import {
+  completePendingAction,
+  controlEvent,
+  initializeAddedSceneVariables,
+  normalizeStoredTacticalEvents,
+  nextPendingAction,
+  projectTacticalEvents,
+  projectTacticalVariables,
+  resetTacticalVariableValues,
+  settleNextLocalEventStep,
+  settleAutomaticTriggers,
+  settleManualTrigger,
+  tacticalEventControlRequest,
+  tacticalEventDefinitionRequest,
+  tacticalEventPreviewRequest,
+  tacticalEventTriggerRequest,
+  tacticalEventTriggerKey,
+  tacticalVariableDefinitionRequest,
+  validateTacticalEventActions,
+  validateTacticalEventConfiguration,
+  type StoredTacticalEvents,
+} from "./tactical-events.js";
+import {
   blankGame,
+  actions,
   permitted,
   tacticalRequest,
   type Context,
@@ -26,6 +49,8 @@ export type StoredMap = {
   data: Buffer;
   /** Written with every version; maps saved before scene channels have none (and none on). */
   chat?: SceneDigest;
+  /** Event and variable definitions plus their transactional progress belong to this table's map record. */
+  events?: StoredTacticalEvents;
 };
 const changed = () => new ApiError(409, "TACTICAL_VERSION", "战棋已更新，已重新读取，请重试。");
 type Deps = {
@@ -71,9 +96,9 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       policy: module.tables.tactical ?? {},
       sceneChat: resolveTableFeatures(module.tables).sceneChat,
     };
-    return { table, c };
+    return { table, c, module };
   }
-  async function load(id: string, module: string, c: Context) {
+  async function loadStored(id: string, module: string, c: Context) {
     const saved = await maps.findOne({ _id: id, module }, { promoteBuffers: true });
     const g: Game = saved ? JSON.parse(gunzipSync(saved.data).toString()) : blankGame(c.policy);
     g.settings.sceneChat ??= false;
@@ -88,7 +113,87 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       }
     }
     if (g.turnId && !g.tokens.some((t) => t.id === g.turnId)) g.turnId = g.tokens[0]?.id;
-    return g;
+    return { saved, game: g };
+  }
+  async function load(id: string, module: string, c: Context) {
+    return (await loadStored(id, module, c)).game;
+  }
+  async function pumpEventActions(id: string, moduleId: string) {
+    for (let attempt = 0; attempt < 512; attempt++) {
+      const saved = await maps.findOne({ _id: id, module: moduleId }, { promoteBuffers: true });
+      if (!saved?.events) return;
+      const seat = await deps.tables.seats(id);
+      const module = seat && deps.module(seat.module);
+      if (!seat || seat.table.status !== "active" || !module) return;
+      const c: Context = {
+        user: "",
+        host: true,
+        active: true,
+        players: seat.table.participantIds,
+        cards: await tacticalCards(deps, module, seat.table),
+        policy: module.tables.tactical ?? {},
+        sceneChat: resolveTableFeatures(module.tables).sceneChat,
+      };
+      const { game } = await loadStored(id, moduleId, c);
+      const current = normalizeStoredTacticalEvents(saved.events);
+      const localStep = settleNextLocalEventStep(current, game, c);
+      if (localStep) {
+        const result = await maps.updateOne(
+          {
+            _id: id,
+            module: moduleId,
+            version: saved.version,
+            "events.revision": current.revision,
+          },
+          { $set: { events: localStep } },
+        );
+        if (result.matchedCount) await deps.notify(moduleId, id);
+        continue;
+      }
+      const pending = nextPendingAction(current, id);
+      if (!pending) return;
+      if (pending.step.kind === "tactical_action") {
+        const before = structuredClone(game);
+        apply(game, pending.step.action, c);
+        const completed = completePendingAction(current, pending.event.id, pending.step.id);
+        if (!completed) continue;
+        const automatic = settleAutomaticTriggers(completed, before, game, pending.step.action, c);
+        const result = await maps.updateOne(
+          {
+            _id: id,
+            module: moduleId,
+            version: saved.version,
+            "events.revision": current.revision,
+          },
+          {
+            $set: {
+              data: gzipSync(JSON.stringify(game), { level: 1 }),
+              version: game.version,
+              chat: sceneDigest(game),
+              events: automatic.state,
+            },
+          },
+        );
+        if (result.matchedCount) await deps.notify(moduleId, id);
+        continue;
+      }
+      const actionHandler = module.tables.tacticalEventAction;
+      if (!actionHandler) return;
+      await actionHandler(deps.instance(module), seat.table, {
+        eventId: pending.event.id,
+        stepId: pending.step.id,
+        action: pending.step.action,
+        payload: pending.step.payload,
+        idempotencyKey: pending.idempotencyKey,
+      });
+      const next = completePendingAction(current, pending.event.id, pending.step.id);
+      if (!next) continue;
+      const updated = await maps.updateOne(
+        { _id: id, module: moduleId, "events.revision": current.revision },
+        { $set: { events: next } },
+      );
+      if (updated.matchedCount) await deps.notify(moduleId, id);
+    }
   }
   const idOf = (p: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(p).id;
   app.get("/api/v1/tables/:id/tactical", async (req) => {
@@ -96,14 +201,247 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     const { table, c } = await context(id, req.user);
     return { data: project(await load(id, table.module, c), c) };
   });
+  app.get("/api/v1/tables/:id/tactical-events", async (req) => {
+    const id = idOf(req.params);
+    const { table, c } = await context(id, req.user);
+    const saved = await maps.findOne({ _id: id, module: table.module });
+    return { data: projectTacticalEvents(normalizeStoredTacticalEvents(saved?.events), c) };
+  });
+  app.get("/api/v1/tables/:id/tactical-variables", async (req) => {
+    const id = idOf(req.params);
+    const { table, c } = await context(id, req.user);
+    permitted(c.host);
+    const { game } = await loadStored(id, table.module, c);
+    const saved = await maps.findOne({ _id: id, module: table.module });
+    const variables = projectTacticalVariables(normalizeStoredTacticalEvents(saved?.events), game);
+    return { data: variables };
+  });
+  app.put("/api/v1/tables/:id/tactical-events", { bodyLimit: 1024 * 1024 }, async (req) => {
+    const id = idOf(req.params);
+    const { table, c, module } = await context(id, req.user);
+    permitted(c.host);
+    permitted(table.status === "recruiting");
+    const body = tacticalEventDefinitionRequest.parse(req.body);
+    validateTacticalEventActions(body.events, !!module.tables.tacticalEventAction);
+    const { saved, game } = await loadStored(id, table.module, c);
+    const current = normalizeStoredTacticalEvents(saved?.events);
+    if (body.revision !== current.revision)
+      throw new ApiError(409, "TACTICAL_EVENT_VERSION", "事件配置已更新，请重新读取。");
+    if (current.runs.length)
+      throw new ApiError(409, "TACTICAL_EVENT_LOCKED", "已有事件触发，不能再替换本桌事件配置。");
+    validateTacticalEventConfiguration(body.events, current.variableDefinitions, game);
+    const latest = await deps.tables.seats(id);
+    if (
+      !latest ||
+      latest.module !== table.module ||
+      latest.table.status !== "recruiting" ||
+      latest.table.version !== table.version ||
+      !latest.of(req.user).host
+    )
+      throw changed();
+    const next: StoredTacticalEvents = {
+      ...current,
+      revision: current.revision + 1,
+      definitions: body.events,
+      consumed: [],
+      branches: {},
+      runs: [],
+    };
+    const filter: Record<string, unknown> = {
+      _id: id,
+      module: table.module,
+      version: saved?.version ?? 0,
+    };
+    if (saved?.events) filter["events.revision"] = saved.events.revision;
+    else filter.events = { $exists: false };
+    try {
+      const result = await maps.updateOne(
+        filter,
+        {
+          $set: { events: next },
+          $setOnInsert: {
+            data: gzipSync(JSON.stringify(game), { level: 1 }),
+            version: 0,
+            chat: sceneDigest(game),
+          },
+        },
+        { upsert: !saved },
+      );
+      if (!result.matchedCount && !result.upsertedCount) throw changed();
+    } catch (error) {
+      if (error instanceof MongoServerError && error.code === 11000) throw changed();
+      throw error;
+    }
+    void deps.notify(table.module, id).catch((error) => app.log.error(error));
+    return { data: projectTacticalEvents(next, c) };
+  });
+  app.put("/api/v1/tables/:id/tactical-variables", { bodyLimit: 256 * 1024 }, async (req) => {
+    const id = idOf(req.params);
+    const { table, c } = await context(id, req.user);
+    permitted(c.host);
+    permitted(table.status === "recruiting");
+    const body = tacticalVariableDefinitionRequest.parse(req.body);
+    const { saved, game } = await loadStored(id, table.module, c);
+    const current = normalizeStoredTacticalEvents(saved?.events);
+    if (body.revision !== current.revision)
+      throw new ApiError(409, "TACTICAL_EVENT_VERSION", "变量配置已更新，请重新读取。");
+    if (current.runs.length)
+      throw new ApiError(409, "TACTICAL_EVENT_LOCKED", "已有事件触发，不能再替换本桌变量配置。");
+    validateTacticalEventConfiguration(current.definitions, body.variables, game);
+    const latest = await deps.tables.seats(id);
+    if (
+      !latest ||
+      latest.module !== table.module ||
+      latest.table.status !== "recruiting" ||
+      latest.table.version !== table.version ||
+      !latest.of(req.user).host
+    )
+      throw changed();
+    const next = structuredClone(current);
+    next.revision++;
+    next.utcOffsetMinutes = body.utcOffsetMinutes;
+    resetTacticalVariableValues(next, body.variables, game);
+    const filter: Record<string, unknown> = {
+      _id: id,
+      module: table.module,
+      version: saved?.version ?? 0,
+    };
+    if (saved?.events) filter["events.revision"] = current.revision;
+    else filter.events = { $exists: false };
+    try {
+      const result = await maps.updateOne(
+        filter,
+        {
+          $set: { events: next },
+          $setOnInsert: {
+            data: gzipSync(JSON.stringify(game), { level: 1 }),
+            version: 0,
+            chat: sceneDigest(game),
+          },
+        },
+        { upsert: !saved },
+      );
+      if (!result.matchedCount && !result.upsertedCount) throw changed();
+    } catch (error) {
+      if (error instanceof MongoServerError && error.code === 11000) throw changed();
+      throw error;
+    }
+    void deps.notify(table.module, id).catch((error) => app.log.error(error));
+    return { data: projectTacticalVariables(next, game) };
+  });
+  app.post(
+    "/api/v1/tables/:id/tactical-events/preview",
+    { bodyLimit: 12 * 1024 * 1024 },
+    async (req) => {
+      const id = idOf(req.params);
+      const { table, c } = await context(id, req.user);
+      permitted(c.host);
+      const body = tacticalEventPreviewRequest.parse(req.body);
+      const { saved, game } = await loadStored(id, table.module, c);
+      if (body.version !== game.version) throw changed();
+      const action = actions.parse(body.action);
+      const before = structuredClone(game);
+      apply(game, action, c);
+      const preview = settleAutomaticTriggers(saved?.events, before, game, action, c);
+      return {
+        data: {
+          preview: true,
+          tactical: project(game, c),
+          events: projectTacticalEvents(preview.state, c),
+        },
+      };
+    },
+  );
+  app.post(
+    "/api/v1/tables/:id/tactical-events/:eventId/trigger",
+    { bodyLimit: 16 * 1024 },
+    async (req) => {
+      const id = idOf(req.params);
+      const { table, c } = await context(id, req.user);
+      permitted(c.host && table.status === "active");
+      const eventId = z.object({ eventId: z.string().min(1).max(64) }).parse(req.params).eventId;
+      const body = tacticalEventTriggerRequest.parse(req.body);
+      const { saved, game } = await loadStored(id, table.module, c);
+      const current = saved?.events ? normalizeStoredTacticalEvents(saved.events) : undefined;
+      if (!current) throw new ApiError(404, "TACTICAL_EVENT_NOT_FOUND", "没有找到这个事件。");
+      const event = current.definitions.find((item) => item.id === eventId);
+      if (!event?.triggers.some((item) => item.id === body.triggerId && item.type === "manual"))
+        throw new ApiError(404, "TACTICAL_EVENT_NOT_FOUND", "没有找到这个手动触发条件。");
+      const alreadySettled =
+        current.consumed.includes(tacticalEventTriggerKey(eventId, body.triggerId)) ||
+        current.runs.some((run) => run.eventId === eventId);
+      if (alreadySettled) return { data: projectTacticalEvents(current, c) };
+      if (body.revision !== current.revision)
+        throw new ApiError(409, "TACTICAL_EVENT_VERSION", "事件状态已更新，请重新读取。");
+      const result = settleManualTrigger(current, eventId, body.triggerId, c, game);
+      if (!result.changed) return { data: projectTacticalEvents(result.state, c) };
+      const savedResult = await maps.updateOne(
+        {
+          _id: id,
+          module: table.module,
+          version: saved?.version ?? 0,
+          "events.revision": current.revision,
+        },
+        { $set: { events: result.state } },
+      );
+      if (!savedResult.matchedCount)
+        throw new ApiError(409, "TACTICAL_EVENT_VERSION", "事件状态已更新，请重新读取。");
+      await pumpEventActions(id, table.module);
+      void deps.notify(table.module, id).catch((error) => app.log.error(error));
+      const latest = await maps.findOne({ _id: id, module: table.module });
+      return { data: projectTacticalEvents(latest?.events, c) };
+    },
+  );
+  app.post(
+    "/api/v1/tables/:id/tactical-events/:eventId/control",
+    { bodyLimit: 16 * 1024 },
+    async (req) => {
+      const id = idOf(req.params);
+      const { table, c } = await context(id, req.user);
+      permitted(c.host && table.status === "active");
+      const eventId = z.object({ eventId: z.string().min(1).max(64) }).parse(req.params).eventId;
+      const body = tacticalEventControlRequest.parse(req.body);
+      const saved = await maps.findOne({ _id: id, module: table.module });
+      const current = saved?.events ? normalizeStoredTacticalEvents(saved.events) : undefined;
+      if (!current) throw new ApiError(404, "TACTICAL_EVENT_NOT_FOUND", "没有找到这个事件。");
+      if (body.revision !== current.revision)
+        throw new ApiError(409, "TACTICAL_EVENT_VERSION", "事件状态已更新，请重新读取。");
+      const next = controlEvent(current, eventId, body.action);
+      const result = await maps.updateOne(
+        { _id: id, module: table.module, "events.revision": current.revision },
+        { $set: { events: next } },
+      );
+      if (!result.matchedCount)
+        throw new ApiError(409, "TACTICAL_EVENT_VERSION", "事件状态已更新，请重新读取。");
+      await pumpEventActions(id, table.module);
+      void deps.notify(table.module, id).catch((error) => app.log.error(error));
+      const latest = await maps.findOne({ _id: id, module: table.module });
+      return { data: projectTacticalEvents(latest?.events, c) };
+    },
+  );
   app.post("/api/v1/tables/:id/tactical", { bodyLimit: 12 * 1024 * 1024 }, async (req) => {
     const id = idOf(req.params);
     const { table, c } = await context(id, req.user);
     permitted(table.status === "recruiting" || c.active);
     const { version, action } = tacticalRequest.parse(req.body);
-    const g = await load(id, table.module, c);
+    const { saved, game: g } = await loadStored(id, table.module, c);
     if (g.version !== version) throw changed();
+    const before = structuredClone(g);
     apply(g, action, c);
+    const automatic = settleAutomaticTriggers(saved?.events, before, g, action, c);
+    let eventsChanged = automatic.changed;
+    let eventState = automatic.state;
+    if (action.op === "publish" && saved?.events) {
+      const currentEvents = normalizeStoredTacticalEvents(saved.events);
+      validateTacticalEventConfiguration(
+        currentEvents.definitions,
+        currentEvents.variableDefinitions,
+        g,
+      );
+      eventState = structuredClone(automatic.state);
+      eventsChanged = initializeAddedSceneVariables(eventState, g) || eventsChanged;
+      if (eventsChanged && !automatic.changed) eventState.revision++;
+    }
     const json = JSON.stringify(g);
     if (Buffer.byteLength(json) > 32 * 1024 * 1024)
       throw new ApiError(413, "TACTICAL_FULL", "本桌地图与探索记录超过 32 MB。");
@@ -120,10 +458,20 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       (!c.host && !latest.of(req.user).member)
     )
       throw changed();
+    const filter: Record<string, unknown> = { _id: id, module: table.module, version };
+    if (saved?.events) filter["events.revision"] = saved.events.revision;
+    else filter.events = { $exists: false };
     try {
       const saved = await maps.updateOne(
-        { _id: id, module: table.module, version },
-        { $set: { data, version: g.version, chat: sceneDigest(g) } },
+        filter,
+        {
+          $set: {
+            data,
+            version: g.version,
+            chat: sceneDigest(g),
+            ...(eventsChanged ? { events: eventState } : {}),
+          },
+        },
         { upsert: version === 0 },
       );
       if (!saved.matchedCount && !saved.upsertedCount) throw changed();
@@ -131,7 +479,28 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       if (e instanceof MongoServerError && e.code === 11000) throw changed();
       throw e;
     }
+    if (eventsChanged) await pumpEventActions(id, table.module);
     void deps.notify(table.module, id).catch((e) => app.log.error(e));
     return { data: project(g, c) };
   });
+  let recovering = false;
+  const recoverPendingActions = async () => {
+    if (recovering) return;
+    recovering = true;
+    try {
+      const pending = maps.find(
+        { "events.runs.status": "running" },
+        { projection: { _id: 1, module: 1 } },
+      );
+      for await (const item of pending) await pumpEventActions(item._id, item.module);
+    } finally {
+      recovering = false;
+    }
+  };
+  const recoveryTimer = setInterval(() => {
+    void recoverPendingActions().catch((error) => app.log.error(error));
+  }, 2_000);
+  recoveryTimer.unref();
+  app.addHook("onClose", async () => clearInterval(recoveryTimer));
+  void recoverPendingActions().catch((error) => app.log.error(error));
 }

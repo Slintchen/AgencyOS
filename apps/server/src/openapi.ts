@@ -1143,6 +1143,62 @@ const entries: RouteContract[] = [
     response: ref("TacticalView"),
   },
   {
+    path: "/tables/{id}/tactical-variables",
+    method: "get",
+    summary: "读取本桌主持人可见的地图与全局变量",
+    description:
+      "需要 tables.tactical-events-v1 和模块 tables.features.tacticalMap。仅主持人可读，返回变量定义、初始值、持久化运行值、沙盘回合数与按桌 UTC 偏移计算的当前时间。玩家接口不包含变量表。",
+    response: ref("TacticalVariables"),
+  },
+  {
+    path: "/tables/{id}/tactical-variables",
+    method: "put",
+    summary: "设置招募阶段的本桌变量定义与时区偏移",
+    description:
+      "仅本桌主持人可在招募阶段设置。revision 与事件定义共享。修改后变量运行值从新定义的初始值重置，事件开始触发后配置锁定。",
+    response: ref("TacticalVariables"),
+  },
+  {
+    path: "/tables/{id}/tactical-events",
+    method: "get",
+    summary: "按本桌身份读取已触发事件与步骤进度",
+    description:
+      "需要 tables.tactical-events-v1 和模块 tables.features.tacticalMap。主持人读取事件、变量定义、运行值和全部状态；玩家只读取触发时服务端白名单授权给自己的演出文本。未触发事件、主持秘密备注、动作负载和变量表不会返回。条件支持嵌套分支，重连后读取此接口恢复状态。",
+    response: ref("TacticalEvents"),
+  },
+  {
+    path: "/tables/{id}/tactical-events",
+    method: "put",
+    summary: "设置招募阶段的本桌事件定义",
+    description:
+      "仅本桌主持人可在招募阶段设置，revision 使用 GET 读取的值；有事件触发后配置锁定。四种触发条件为 manual、teleport、enter_zone 和沙盘 round。变量定义通过独立的 tactical-variables 接口维护。",
+    response: ref("TacticalEvents"),
+  },
+  {
+    path: "/tables/{id}/tactical-events/preview",
+    method: "post",
+    summary: "在内存副本中预演一次沙盘操作与事件匹配",
+    description:
+      "仅本桌主持人可用。按当前 version 应用一次战棋操作并计算触发结果，返回预演视图，不保存地图或事件状态，也不执行模块真实状态动作。",
+    response: ref("TacticalEventPreview"),
+  },
+  {
+    path: "/tables/{id}/tactical-events/{eventId}/trigger",
+    method: "post",
+    summary: "由主持人手动触发事件条件",
+    description:
+      "仅进行中的本桌主持人可触发定义为 manual 的条件。相同事件条件重复提交不会重复触发。真实状态动作使用稳定幂等键交由规则模块执行。",
+    response: ref("TacticalEvents"),
+  },
+  {
+    path: "/tables/{id}/tactical-events/{eventId}/control",
+    method: "post",
+    summary: "暂停、恢复、推进或跳过事件演出",
+    description:
+      "仅进行中的本桌主持人可控制。skip 只跳过演出步骤，仍按序结算待执行的规则模块状态动作。",
+    response: ref("TacticalEvents"),
+  },
+  {
     path: "/tables/{id}/channels",
     method: "get",
     summary:

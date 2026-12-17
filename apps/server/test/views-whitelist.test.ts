@@ -122,6 +122,7 @@ const nested: Record<string, string[]> = {
   scenarioDrafts: ["chapters.$[]"],
   scenarioReleases: ["chapters.$[]"],
   genericTables: ["scenario"],
+  tableTacticalMaps: ["events.definitions.$[]", "events.runs.$[]", "events.runs.$[].stepStatus"],
 };
 /** GET routes that hand out no JSON view of stored documents, and why. */
 const exempt: Record<string, string> = {
@@ -555,6 +556,71 @@ test(
         action: { op: "settings", settings: { ...tactical.settings, enabled: true } },
       }),
     );
+    const configuredTactical = data(await req("GET", tacticalUrl, gm.token));
+    const mapCells = Array(25).fill(0);
+    data(
+      await req("POST", tacticalUrl, gm.token, {
+        version: configuredTactical.version,
+        action: {
+          op: "publish",
+          scenes: [
+            {
+              id: "hall",
+              name: "Hall",
+              width: 5,
+              height: 5,
+              ground: mapCells,
+              rugs: mapCells,
+              objects: mapCells,
+              props: mapCells,
+              blocked: mapCells,
+            },
+          ],
+        },
+      }),
+    );
+    data(
+      await req("PUT", gt + "/tactical-events", gm.token, {
+        revision: 0,
+        events: [
+          {
+            id: "public-event",
+            title: "公开演出",
+            audience: { kind: "table" },
+            triggers: [{ id: "manual", type: "manual" }],
+            steps: [{ id: "intro", kind: "presentation", text: "灯光亮起。" }],
+          },
+          {
+            id: "untriggered-secret",
+            title: "未触发的秘密事件",
+            secretNotes: "主持人的内部备注",
+            audience: { kind: "host" },
+            triggers: [{ id: "manual", type: "manual" }],
+            steps: [{ id: "secret", kind: "presentation", text: "只给主持人。" }],
+          },
+        ],
+      }),
+    );
+    const variables = data(
+      await req("PUT", gt + "/tactical-variables", gm.token, {
+        revision: 1,
+        utcOffsetMinutes: 480,
+        variables: [
+          { id: "clueCount", name: "线索数", scope: "global", type: "int", initialValue: 0 },
+          {
+            id: "doorOpen",
+            name: "门开着",
+            scope: "scene",
+            scene: "hall",
+            type: "boolean",
+            initialValue: false,
+          },
+        ],
+      }),
+    );
+    assert.equal(variables.globalValues.clueCount, 0);
+    assert.equal(variables.utcOffsetMinutes, 480);
+    assert.equal((await req("GET", gt + "/tactical-variables", a.token)).statusCode, 403);
     await db.collection("characterPacks").insertOne({
       _id: "sample-pack" as any,
       info: {
@@ -643,6 +709,28 @@ test(
       await req("PATCH", "/sheets/" + sheet.id, gm.token, { values: { hostNote: "主持人备注" } }),
     );
     data(await req("POST", gt + "/start", gm.token));
+    const eventState = data(await req("GET", gt + "/tactical-events", gm.token));
+    assert.equal(eventState.revision, 2);
+    assert.equal(eventState.variables.globalValues.clueCount, 0);
+    data(
+      await req("POST", `${gt}/tactical-events/public-event/trigger`, gm.token, {
+        revision: eventState.revision,
+        triggerId: "manual",
+      }),
+    );
+    const playerEvents = data(await req("GET", gt + "/tactical-events", a.token));
+    assert.equal(playerEvents.runs[0].title, "公开演出");
+    assert(!JSON.stringify(playerEvents).includes("未触发的秘密事件"));
+    assert(!JSON.stringify(playerEvents).includes("主持人的内部备注"));
+    assert.equal(
+      (
+        await req("POST", `${gt}/tactical-events/public-event/trigger`, gm.token, {
+          revision: eventState.revision,
+          triggerId: "manual",
+        })
+      ).statusCode,
+      200,
+    );
     data(await req("POST", gt + "/messages", a.token, { text: "通用桌发言" }), 201);
     // A table that ended with that sheet and a host's NPC at it: what it kept is read back.
     const npcSheet = data(
@@ -903,6 +991,8 @@ test(
       [sheetToken.imageUrl.slice("/api/v1".length), "/tokens/{tokenId}/image"],
       [gt + "/board", "/tables/{id}/board"],
       [tacticalUrl, "/tables/{id}/tactical"],
+      [gt + "/tactical-events", "/tables/{id}/tactical-events"],
+      [gt + "/tactical-variables", "/tables/{id}/tactical-variables"],
       [`${gt}/channels`, "/tables/{id}/channels"],
       [`/tables/${scenario.id}/tactical`, "/tables/{id}/tactical"],
       [gt + "/board?since=0", "/tables/{id}/board"],
