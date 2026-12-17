@@ -248,7 +248,15 @@ try{
   if($generic.Count -gt 0){
     $moduleId=$generic[0].id
     Assert-Agency ($protocol.capabilities -contains 'tables.generic-v1' -and $protocol.capabilities -contains 'tables.chat-v1') 'Generic table capabilities missing'
-    $table=Invoke-AgencyRequest $gm POST '/tables' @{module=$moduleId;title='跨语言通用桌';summary='独立客户端发起';password='independent-pw';operationId=[Guid]::NewGuid().ToString()}
+    $launchBody=@{module=$moduleId;title='跨语言通用桌';summary='独立客户端发起';password='independent-pw';operationId=[Guid]::NewGuid().ToString()}
+    $studioEnabled=$protocol.capabilities -contains 'tables.scenario-studio-v1' -and $generic[0].capabilities -contains "$moduleId.scenario-studio-v1"
+    if($studioEnabled){
+      $chapters=@(@{id=[Guid]::NewGuid().ToString();title='序章';text='落雨';hostNotes='保密'},@{id=[Guid]::NewGuid().ToString();title='清晨';blocks=@(@{id='intro';kind='公开描述';text='天亮了'},@{id='secret';kind='主持笔记';text='秘密'})})
+      $draft=Invoke-AgencyRequest $gm POST '/scenario-studio' @{module=$moduleId;title='旧旅馆';chapters=$chapters}
+      $edition=Invoke-AgencyRequest $gm POST "/scenario-studio/$($draft.id)/releases" @{revision=$draft.revision}
+      $launchBody.scenarioReleaseId=$edition.id
+    }
+    $table=Invoke-AgencyRequest $gm POST '/tables' $launchBody
     Assert-Agency ($table.status -eq 'recruiting' -and $table.private -and $table.access.host) 'Generic table not created'
     $t='/tables/'+$table.id
     if($protocol.capabilities -contains 'tables.dice-bridge-v1' -and $generic[0].capabilities -contains "$moduleId.dice-bridge-v1"){
@@ -307,6 +315,14 @@ try{
     Assert-Agency ($joined.access.member -and $joined.players.id -contains $playerId) 'Generic join failed'
     if($sheet){Assert-Agency (@($joined.players|Where-Object{$_.id -eq $playerId})[0].sheetId -eq $sheet.id) 'Seated sheet missing from the table'}
     $started=Invoke-AgencyRequest $gm POST "$t/start" @{}
+    if($studioEnabled){
+      $initial=Invoke-AgencyRequest $gm GET "$t/scenario"
+      Assert-Agency ($initial.release.id -eq $edition.id -and $initial.chapter.id -eq $chapters[0].id) 'Wrong initial scenario'
+      $null=Invoke-AgencyRequest $gm PATCH "$t/scenario" @{version=$initial.version;chapterId=$chapters[1].id}
+      $shown=Invoke-AgencyRequest $player GET "$t/scenario"
+      Assert-Agency ($shown.chapter.text -eq '天亮了' -and !$shown.ContainsKey('release') -and !$shown.chapter.ContainsKey('hostNotes') -and !$shown.chapter.ContainsKey('blocks')) 'Wrong player chapter projection'
+      $checks.Add("scenario studio ($moduleId): publish, launch, advance and player read")
+    }
     Assert-Agency ($started.status -eq 'active') 'Generic table not started'
     $said=Invoke-AgencyRequest $player POST "$t/messages" @{text='通用桌上的独立客户端消息';operationId=[Guid]::NewGuid().ToString()}
     $open=Invoke-AgencyRequest $player POST '/dice/rolls' @{expression='2d6+1';tableId=$table.id;visibility='table';purpose='通用桌自由掷骰'}

@@ -170,6 +170,7 @@ export type GenericTable = {
   title: string;
   summary: string;
   status: GenericTableStatus;
+  hasScenario?: boolean;
   private: boolean;
   hosts: { id: string; displayName: string }[];
   players: { id: string; displayName: string; sheetId: string | null }[];

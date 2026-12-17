@@ -19,6 +19,7 @@ export const platformRoutePrefixes = [
   "/offline",
   "/modules",
   "/tables",
+  "/scenario-studio",
   "/sheets",
 ] as const;
 

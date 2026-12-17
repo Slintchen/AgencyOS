@@ -131,8 +131,61 @@ export function importMarkdown(text: string) {
 export function visible(blocks: Block[]) {
   return blocks.filter((b) => ["公开描述", "人物对白", "分支选择"].includes(b.kind));
 }
+// Pass only this projection across the preview boundary. In particular no resource
+// references, outline, appendix, extra metadata or host-only blocks are carried over.
+export function playerChapters(chapters: Chapter[]) {
+  return chapters.map(({ id, title, blocks }) => ({
+    id,
+    title,
+    blocks: visible(blocks).map(({ id, kind, text, target }) => ({
+      id,
+      kind,
+      text,
+      ...(kind === "分支选择" && target ? { target } : {}),
+    })),
+  }));
+}
+export type PlayerChapter = ReturnType<typeof playerChapters>[number];
+export function copyDraft(source: Draft, title: string): Draft {
+  // A chapter ID is scoped to its project. Keep it stable for Markdown round trips
+  // and branch targets, but never share a mutable object with the source.
+  return { ...structuredClone(source), id: crypto.randomUUID(), title };
+}
+export type Position = { chapterId: string; page?: "outline" | "appendix" };
+export function remember(id: string, position: Position) {
+  try {
+    localStorage.setItem("agencyos.studio.position." + id, JSON.stringify(position));
+    localStorage.setItem("agencyos.studio.current", id);
+  } catch {
+    /* IndexedDB content does not depend on this preference. */
+  }
+}
+export function lastPosition(d: Draft) {
+  try {
+    const v = JSON.parse(localStorage.getItem("agencyos.studio.position." + d.id) ?? "null");
+    return {
+      index: Math.max(
+        0,
+        d.chapters.findIndex((c) => c.id === v?.chapterId),
+      ),
+      page:
+        v?.page === "outline" || v?.page === "appendix" ? (v.page as Position["page"]) : undefined,
+    };
+  } catch {
+    return { index: 0, page: undefined };
+  }
+}
+export function recentId(entries: Entry[]) {
+  try {
+    const current = localStorage.getItem("agencyos.studio.current");
+    if (current && entries.some((e) => e.id === current)) return current;
+  } catch {
+    /* Fall back to the last saved draft. */
+  }
+  return entries[0]?.id;
+}
 export type Saved = { draft: Draft; time: number };
-export type Entry = { id: string; title: string; time: number };
+export type Entry = { id: string; title: string; time: number; chapterCount?: number };
 function database() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open("agencyos.studio.local", 1);
@@ -189,7 +242,7 @@ export async function saveLocal(d: Draft, expected: number, writeResources: bool
           return;
         }
         const { library, ...text } = d;
-        index.put({ id: d.id, title: d.title, time }, d.id);
+        index.put({ id: d.id, title: d.title, time, chapterCount: d.chapters.length }, d.id);
         tx.objectStore("text").put(text, d.id);
         if (writeResources || !expected) tx.objectStore("library").put(library, d.id);
       };

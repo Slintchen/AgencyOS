@@ -403,9 +403,11 @@ function Collection({ personal = false }: { personal?: boolean }) {
                   className="p-btn primary"
                   onClick={() =>
                     void run(async () => {
-                      const { parseDraft, saveLocal } = await import("../studio-lab/local");
+                      const { parseDraft, saveLocal, remember } =
+                        await import("../studio-lab/local");
                       const d = parseDraft(await readBook(selected));
                       await saveLocal(d, 0, true);
+                      remember(d.id, { chapterId: d.chapters[0].id });
                       window.location.assign("/studio-lab.html");
                       return "";
                     })

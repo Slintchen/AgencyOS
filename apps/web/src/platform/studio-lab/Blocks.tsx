@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowUp, ArrowDown, Trash2, LockKeyhole, Eye, Plus } from "lucide-react";
-import { block, kinds, visible, type Block, type Chapter, type Kind } from "./local";
+import {
+  block,
+  kinds,
+  visible,
+  type Block,
+  type Chapter,
+  type PlayerChapter,
+  type Kind,
+} from "./local";
 export function Render({ text }: { text: string }) {
   return (
     <div className="markdown">
@@ -26,12 +34,13 @@ export function Render({ text }: { text: string }) {
     </div>
   );
 }
-export function Player({ first, chapters }: { first: Chapter; chapters: Chapter[] }) {
-  const [current, go] = useState(first);
+export function Player({ first, chapters }: { first: number; chapters: PlayerChapter[] }) {
+  const [current, go] = useState(chapters[first]);
   return (
     <article>
       <h1>{current.title}</h1>
-      {visible(current.blocks).map((b) => {
+      {!current.blocks.length && <p>本章暂无公开内容。</p>}
+      {current.blocks.map((b) => {
         if (b.kind === "分支选择") {
           const next = chapters.find((c) => c.id === b.target);
           return next ? (

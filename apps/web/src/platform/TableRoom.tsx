@@ -1,3 +1,4 @@
+import { CurrentChapter } from "./CurrentChapter";
 import {
   lazy,
   Suspense,
@@ -1233,6 +1234,13 @@ export function TableRoom() {
 
       {error && <div className="p-alert error">{error}</div>}
       {actionError && <div className="p-alert error">{actionError}</div>}
+      {table.hasScenario && (table.access.host || table.access.member) && (
+        <CurrentChapter
+          key={`${sessionGen}:${table.id}:${table.access.host}:${table.status}`}
+          tableId={table.id}
+          host={table.access.host}
+        />
+      )}
       {unsupportedSheetFormat && (
         <div className="p-alert warn">
           该模块声明了卡面格式 {module?.sheets?.format}，当前客户端仅支持格式

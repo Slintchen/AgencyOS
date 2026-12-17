@@ -2,9 +2,11 @@
 
 **English** | [简体中文](studio.zh-CN.md)
 
-Open Scenario Studio from the module hall. Use the project menu to create, reopen, duplicate or export a project. Search the collapsible chapter list by number or title. Branches use stable chapter IDs. The editor has no chapter count limit. Browser storage and memory determine practical capacity.
+Open Scenario Studio from the hall, Generic Troupe overview or table list. Name the project and opening chapter. Recent projects show chapter counts and timestamps, with search above four entries. Reopening restores your last chapter, outline or appendix. Copies retain independent notes, branches and assets. Use the project menu to create, reopen, duplicate or export a project. Search the collapsible chapter list by number or title. Branches use stable chapter IDs. The editor has no chapter count limit. Browser storage and memory determine practical capacity.
 
 Player preview includes public descriptions, dialogue and choices. The outline, appendix, host notes, staging cues and linked resources stay in the editor. Staging cues are text only. Use the chapter menu to exchange Markdown with co-authors, retaining the block headers and blank lines. This format includes secrets. For a full handover, export the complete project first. Plain Markdown import splits on level-one headings and treats prose as public. Public Markdown export includes descriptions and dialogue from **every chapter**, including spoilers.
+
+In a bound generic table, open Current chapter to read its public text. Only the current host sees the notes. Trying choices in the editor preview does not advance a live table. Never share a complete bookshelf file as a player handout.
 
 Autosave checks for changes every ten seconds and stores changes locally in IndexedDB. Ctrl / Cmd + S saves manually. Switching projects saves the current draft. Local drafts are shared by users of the same site and browser profile. Export before clearing site data or changing devices or origins.
 

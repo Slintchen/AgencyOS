@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.32.0 — 2026-12-17 — 剧本工作室与章节权限
+
+通用团首接 `tables.scenario-studio-v1` 与 `<模块 ID>.scenario-studio-v1`。新增个人剧本、只读发布版和桌进度接口。桌视图的 `hasScenario` 表示当前用户可读取本桌章节。玩家只能获得当前章节的标题、编号与公开文本。参见[接入说明](client-development.zh-CN.md#scenario-studio)。
+
 ## 1.31.0 — 2026-12-17 — 个人剧本书架与共享商店
 
 `storage.scenario-shelf-v1` 增加 `/bookshelf` 与 `/scenario-store`，仅接收完整剧本。`PUT /admin/cloud-storage` 支持可选的 `quotaMiB`。旧版 `/cloud/{kind}` 保留读取，写入返回 410。

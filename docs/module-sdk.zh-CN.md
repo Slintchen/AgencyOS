@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.4` · **平台公开契约**：`1.31.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.4` · **平台公开契约**：`1.32.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -170,6 +170,8 @@ card: {
 ---
 
 ## 4. 通用桌流程（`tables.generic`）
+
+通用桌模块可以在 `capabilities` 声明 `<模块 ID>.scenario-studio-v1` 接入剧本工作室。客户端同时检查平台能力 `tables.scenario-studio-v1`。草稿和发布版由平台保存，主持身份跟随桌移交，草稿仍属于原作者。详见[客户端接入](client-development.zh-CN.md#scenario-studio)。
 
 配置 `tables.generic` 后，模块无需自己维护桌表与房间状态，平台直接提供完整通用桌能力：
 

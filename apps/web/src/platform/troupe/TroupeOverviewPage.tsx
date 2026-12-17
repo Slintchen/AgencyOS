@@ -39,7 +39,7 @@ export function TroupeOverviewPage() {
   const { moduleId = "dice-chat" } = useParams();
   const { user, meLoaded } = useAuth();
   const canLaunch = meLoaded && !!user?.canLaunch.includes(moduleId);
-  const { moduleById, loading: modulesLoading } = usePlatform();
+  const { moduleById, hasCapability, loading: modulesLoading } = usePlatform();
   const mod = moduleById(moduleId);
   const supported = isCustomTroupeModule(mod);
 
@@ -132,6 +132,13 @@ export function TroupeOverviewPage() {
               发起新团
             </Link>
           )}
+          {hasCapability("tables.scenario-studio-v1") &&
+            mod?.capabilities.includes(`${moduleId}.scenario-studio-v1`) && (
+              <a className="p-btn" href="/studio-lab.html">
+                <ScrollText size={15} />
+                剧本工作室
+              </a>
+            )}
           <Link className="p-btn" to={templatesHref}>
             <Puzzle size={15} />
             设计角色卡样板

@@ -43,6 +43,11 @@ import { SyncPanel } from "../sync/SyncPanel";
 import { Blocks, Player, Text, Render } from "./Blocks";
 import {
   draft as newDraft,
+  copyDraft,
+  lastPosition,
+  remember,
+  recentId,
+  playerChapters,
   chapter as newChapter,
   saveLocal,
   load,
@@ -272,6 +277,8 @@ type Panel =
   | "玩家预览"
   | "剧本名称"
   | "工程"
+  | "新建剧本"
+  | "复制当前剧本"
   | "同步"
   | "导出到书架"
   | "新资源"
@@ -281,8 +288,12 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
   const { isDark, toggleTheme } = usePlatformTheme();
   const [draft, setDraft] = useState(initial.draft);
   const resources = draft.library;
-  const [index, setIndex] = useState(0);
-  const [page, setPage] = useState<"outline" | "appendix">();
+  const [position] = useState(() => lastPosition(initial.draft));
+  const [index, setIndex] = useState(position.index);
+  const [page, setPage] = useState(position.page);
+  const [bookQuery, setBookQuery] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const [bookError, setBookError] = useState("");
   const [fold, collapse] = useState(false);
   const [search, filter] = useState("");
   const [books, setBooks] = useState<Entry[]>([]);
@@ -300,6 +311,19 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
   const chapter = draft.chapters[index];
   const editor = useRef<HTMLElement>(null);
   const previousScroll = useRef(0);
+  const previewScroll = useRef<number | null>(null);
+  useEffect(() => {
+    if (time) remember(draft.id, { chapterId: chapter.id, page });
+  }, [chapter.id, draft.id, page, time]);
+  useLayoutEffect(() => {
+    if (!panel && previewScroll.current !== null && editor.current) {
+      editor.current.scrollTop = previewScroll.current;
+      previewScroll.current = null;
+      document
+        .querySelector<HTMLButtonElement>('.bar [aria-label="玩家预览"]')
+        ?.focus({ preventScroll: true });
+    }
+  }, [panel]);
   const [atNotes, setAtNotes] = useState(false);
   function jump() {
     const area = editor.current!;
@@ -382,6 +406,18 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
     }
     replace({ draft: next, time: await saveLocal(next, 0, true) });
   }
+  async function openProject(next: string | Draft) {
+    if (switching) return;
+    setSwitching(true);
+    setBookError("");
+    try {
+      await switchBook(next);
+    } catch (e) {
+      setBookError(e instanceof Error ? e.message : "无法打开本机工程。");
+    } finally {
+      setSwitching(false);
+    }
+  }
   async function restore(raw: string) {
     const next = parseDraft(raw);
     if (confirm(`将「${next.title}」导入为新的本地副本？共 ${next.chapters.length} 章。`))
@@ -452,6 +488,17 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         : [...chapter.resources, id],
     });
   }
+  if (panel === "玩家预览")
+    return (
+      <div className="agency-workspace studio" data-platform-theme={isDark ? "dark" : "light"}>
+        <Modal side="preview" title="玩家预览" close={close}>
+          <Player first={index} chapters={playerChapters(draft.chapters)} />
+        </Modal>
+      </div>
+    );
+  const matchingBooks = books.filter((b) =>
+    b.title.toLowerCase().includes(bookQuery.trim().toLowerCase()),
+  );
   const directory = (
     <>
       <button className="book" onClick={() => open("剧本名称")}>
@@ -594,6 +641,8 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
           className="file-button"
           aria-label="本地工程"
           onClick={() => {
+            setBookQuery("");
+            setBookError("");
             void list().then(setBooks).catch(report);
             open("工程");
           }}
@@ -643,7 +692,16 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         >
           {isDark ? <Sun /> : <Moon />}
         </button>
-        <button className="outline" aria-label="玩家预览" onClick={() => open("玩家预览")}>
+        <button
+          className="outline"
+          aria-label="玩家预览"
+          disabled={!!page}
+          title={page ? "大纲和附录仅主持可见，请切回章节预览。" : "预览当前章节"}
+          onClick={() => {
+            previewScroll.current = editor.current?.scrollTop ?? 0;
+            open("玩家预览");
+          }}
+        >
           <Eye />
           <span>玩家预览</span>
         </button>
@@ -831,25 +889,125 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
           </form>
         </Modal>
       )}
-      {panel === "工程" && (
-        <Modal title="本地工程" close={close}>
-          <div className="project-files">
-            <p>
-              自动保存每 10
-              秒检查更改，只写本机。同一浏览器资料下的使用者共用这些草稿。清理站点数据前请先导出。
-            </p>
-            <button onClick={() => void switchBook(newDraft()).catch(report)}>新建剧本</button>
-            <button
-              onClick={() =>
-                void switchBook({
-                  ...draft,
-                  id: crypto.randomUUID(),
-                  title: draft.title + " · 副本",
-                }).catch(report)
+      {(panel === "新建剧本" || panel === "复制当前剧本") && (
+        <Modal title={panel} close={close} busy={switching}>
+          <form
+            className="project-name"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const values = new FormData(e.currentTarget);
+              const title = String(values.get("title")).trim();
+              if (!title) return;
+              if (panel === "复制当前剧本") {
+                void openProject(copyDraft(draft, title));
+                return;
               }
-            >
-              复制当前剧本
-            </button>
+              const first = String(values.get("first")).trim();
+              if (first) void openProject({ ...newDraft(), title, chapters: [newChapter(first)] });
+            }}
+          >
+            <label>
+              剧本名称
+              <input
+                required
+                name="title"
+                pattern=".*\S.*"
+                placeholder="输入剧本名称"
+                maxLength={100}
+                defaultValue={panel === "复制当前剧本" ? draft.title.slice(0, 95) + " · 副本" : ""}
+              />
+            </label>
+            {panel === "新建剧本" ? (
+              <label>
+                首章标题
+                <input
+                  name="first"
+                  required
+                  pattern=".*\S.*"
+                  maxLength={100}
+                  defaultValue="第一幕"
+                />
+              </label>
+            ) : (
+              <p>复制全部 {draft.chapters.length} 章、主持笔记和本地资源。副本与原稿可分别修改。</p>
+            )}
+            {bookError && (
+              <p role="alert" className="save-error">
+                {bookError}
+              </p>
+            )}
+            <div className="export-actions">
+              <button
+                type="button"
+                className="outline"
+                disabled={switching}
+                onClick={() => open("工程")}
+              >
+                返回
+              </button>
+              <button className="primary" disabled={switching}>
+                {switching ? "保存中…" : panel === "新建剧本" ? "创建并编辑" : "创建副本"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {panel === "工程" && (
+        <Modal title="本地工程" close={close} busy={switching}>
+          <div className="project-files">
+            <div className="project-create">
+              <button onClick={() => open("新建剧本")} disabled={switching}>
+                <Plus />
+                新建剧本
+              </button>
+              <button onClick={() => open("复制当前剧本")} disabled={switching}>
+                <Copy />
+                复制当前剧本
+              </button>
+            </div>
+            <p>切换前会保存当前工程。草稿和资源只保存在本机，清除站点数据前请先导出。</p>
+            <div className="project-heading">
+              <h3>最近保存</h3>
+              <span>{books.length} 份</span>
+            </div>
+            {books.length > 4 && (
+              <input
+                aria-label="搜索本机工程"
+                type="search"
+                placeholder="按剧本名称查找"
+                value={bookQuery}
+                onChange={(e) => setBookQuery(e.target.value)}
+              />
+            )}
+            {bookError && (
+              <p role="alert" className="save-error">
+                {bookError}
+              </p>
+            )}
+            <div className="project-list">
+              {matchingBooks.map((b) => (
+                <button
+                  key={b.id}
+                  aria-current={draft.id === b.id ? "true" : undefined}
+                  disabled={switching || draft.id === b.id}
+                  onClick={() => void openProject(b.id)}
+                >
+                  <span>
+                    <strong>{b.title}</strong>
+                    <small>
+                      {b.chapterCount ? `${b.chapterCount} 章 · ` : ""}
+                      {new Date(b.time).toLocaleString("zh-CN")}
+                    </small>
+                  </span>
+                  {draft.id === b.id ? "当前" : <ChevronRight />}
+                </button>
+              ))}
+              {!books.length && <small>保存后可在这里重新打开剧本。</small>}
+              {bookQuery && !matchingBooks.length && <small>没有匹配的剧本。</small>}
+            </div>
+            <div className="project-heading">
+              <h3>导入与导出</h3>
+            </div>
             <button
               onClick={() => download(draft.title + ".agency-studio.json", JSON.stringify(draft))}
             >
@@ -900,17 +1058,6 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                 }}
               />
             </label>
-            <h3>最近保存</h3>
-            {books.map((b) => (
-              <button
-                key={b.id}
-                disabled={draft.id === b.id}
-                onClick={() => void switchBook(b.id).catch(report)}
-              >
-                {b.title}
-                <small>{new Date(b.time).toLocaleString()}</small>
-              </button>
-            ))}
           </div>
         </Modal>
       )}
@@ -959,11 +1106,6 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
             <input type="file" name="image" accept="image/png,image/jpeg,image/webp" />
             <button className="primary">加入本章</button>
           </form>
-        </Modal>
-      )}
-      {panel === "玩家预览" && (
-        <Modal side="preview" title="玩家预览" close={close}>
-          <Player first={chapter} chapters={draft.chapters} />
         </Modal>
       )}
       {panel === "目录" && (
@@ -1076,7 +1218,8 @@ function Lab() {
   useEffect(() => {
     void (async () => {
       const recent = await list();
-      if (recent.length) return set(await load(recent[0].id));
+      const last = recentId(recent);
+      if (last) return set(await load(last));
       const draft = newDraft(true);
       const prior = sessionStorage.getItem("agencyos.studio-lab.v1");
       if (prior) {

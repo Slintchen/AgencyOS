@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   chapter,
+  copyDraft,
+  playerChapters,
   draft,
   visible,
   toSource,
@@ -54,4 +56,29 @@ test("GitHub: sealed credentials require the local passphrase and original repos
   await assert.rejects(unlock({ ...vault, repo: "sample/other" }, pass));
   await assert.rejects(unlock(vault, "other"));
   assert.throws(() => github("sample/../other", "fixture"));
+});
+
+test("STU-01: editing the copy cannot change original notes, branches or resources", () => {
+  const original = draft(true);
+  const copy = copyDraft(original, "独立副本");
+  assert.notEqual(copy.id, original.id);
+  assert.equal(copy.chapters[0].blocks.at(-1)?.target, copy.chapters[1].id);
+  copy.chapters[0].blocks[1].text = "副本笔记";
+  copy.library[0].detail = "仅在副本中修改";
+  original.chapters[1].title = "原稿第二章";
+  assert.notEqual(original.chapters[0].blocks[1].text, "副本笔记");
+  assert.notEqual(original.library[0].detail, "仅在副本中修改");
+  assert.notEqual(copy.chapters[1].title, original.chapters[1].title);
+});
+test("STU-01: preview receives no host notes, effects, resources or private metadata", () => {
+  const c = chapter("第一章", "正文", "秘密");
+  c.resources.push("秘密");
+  c.blocks.push(block("演出提示", "秘密"), block("人物对白", "对白"));
+  Object.assign(c.blocks[0], { extra: "秘密", target: "秘密" });
+  const preview = playerChapters([c]);
+  assert.equal(JSON.stringify(preview).includes("秘密"), false);
+  assert.deepEqual(
+    preview[0].blocks.map((b) => b.text),
+    ["正文", "对白"],
+  );
 });

@@ -1,3 +1,4 @@
+import { scenarioRequests } from "./platform/scenario-studio.js";
 import { bridgeRequests } from "./platform/dice-bridge.js";
 // Request body validators for the contract generator: the platform's own and each module's.
 import { shelfRequests } from "./platform/bookshelf.js";
@@ -29,6 +30,7 @@ const platformRequestSchemas: Record<string, ZodType> = {
   ...adminRequests,
   ...shelfRequests,
   ...bridgeRequests,
+  ...scenarioRequests,
   ...diceRequestSchemas,
   ...grantRequestSchemas,
   ...genericTableRequestSchemas,

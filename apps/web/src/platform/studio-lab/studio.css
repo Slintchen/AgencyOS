@@ -911,3 +911,89 @@ dialog:has(.source) {
     padding-inline: 10px;
   }
 }
+
+.project-files,
+.project-name {
+  grid-template-columns: minmax(0, 1fr);
+}
+.project-files .project-create {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.project-create button {
+  justify-content: center;
+  min-height: 44px;
+}
+.project-create button:first-child {
+  background: var(--os-navy);
+  color: var(--os-paper);
+  border-color: var(--os-navy);
+}
+.project-files p {
+  margin: 4px 0;
+  color: var(--os-muted);
+}
+.project-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 2px solid var(--os-ink);
+  padding-top: 9px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.project-heading h3 {
+  margin: 0;
+  color: var(--os-ink);
+  font-size: 16px;
+}
+.project-list {
+  max-height: min(32dvh, 320px);
+  overflow: auto;
+}
+.project-list button {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--os-line);
+  font-size: 13px;
+}
+.project-list button[aria-current] {
+  color: var(--os-navy);
+  background: var(--wash);
+  opacity: 1;
+}
+.project-list button span {
+  min-width: 0;
+  max-width: 84%;
+}
+.project-list strong,
+.project-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.project-list strong {
+  font-size: 16px;
+}
+.project-list small {
+  margin-top: 5px;
+  color: var(--os-muted);
+  font-size: 12px;
+}
+.project-name label {
+  display: grid;
+  gap: 6px;
+}
+.project-name .export-actions {
+  margin: 0;
+}
+.project-files input[type="file"] {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+@media (max-width: 420px) {
+  .project-files .project-create {
+    grid-template-columns: 1fr;
+  }
+}

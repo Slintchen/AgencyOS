@@ -1752,6 +1752,10 @@ const platformTableSchemas: Record<string, Schema> = {
     summary: str,
     status: en("recruiting", "active", "ended"),
     private: { ...bool, description: "Joining needs the table's password." },
+    hasScenario: {
+      ...bool,
+      description: "This caller can read the current chapter at GET /tables/{id}/scenario.",
+    },
     hosts: arr(tablePerson),
     players: arr(
       required({

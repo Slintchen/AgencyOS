@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
+  BookOpen,
   ArrowUpRight,
   FileSpreadsheet,
   Lock,
@@ -253,6 +254,13 @@ export function TableList() {
           </p>
         </div>
         <div className="p-actions">
+          {hasCapability("tables.scenario-studio-v1") &&
+            module.capabilities.includes(`${moduleId}.scenario-studio-v1`) && (
+              <a className="p-btn" href="/studio-lab.html">
+                <BookOpen size={15} />
+                剧本工作室
+              </a>
+            )}
           {isCustomTroupe ? (
             <Link
               className="p-btn"

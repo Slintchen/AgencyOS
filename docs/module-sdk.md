@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.4` · **Public API contract**: `1.31.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.4` · **Public API contract**: `1.32.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -170,6 +170,8 @@ card: {
 ---
 
 ## 4. Generic table flow (`tables.generic`)
+
+Generic table modules can declare `<module-id>.scenario-studio-v1` in `capabilities` to opt into Scenario Studio. Clients must also check `tables.scenario-studio-v1`. The platform stores drafts and immutable releases. Table handover transfers access to that table’s release, not ownership of the draft. See [client integration](client-development.md#scenario-studio).
 
 Opting into `tables.generic` lets the platform manage table lifecycle and collaboration out of the box:
 

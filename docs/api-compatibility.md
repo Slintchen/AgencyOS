@@ -2,7 +2,11 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.31.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.32.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.32.0
+
+Generic Troupe opts into `tables.scenario-studio-v1` and `<module-id>.scenario-studio-v1`. New routes manage authored scripts, immutable releases and table progress. Table `hasScenario` signals that the caller may read the chapter. Members see only the current chapter ID, title and public text. See [integration](client-development.md#scenario-studio).
 
 ## 1.31.0
 

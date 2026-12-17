@@ -1428,7 +1428,12 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
     sdk: "0.3.4",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
-    capabilities: ["dice-chat", CUSTOM_TROUPE_CAPABILITY, "dice-chat.dice-bridge-v1"],
+    capabilities: [
+      "dice-chat",
+      CUSTOM_TROUPE_CAPABILITY,
+      "dice-chat.dice-bridge-v1",
+      "dice-chat.scenario-studio-v1",
+    ],
     tables: {
       openHosting: true,
       peerHosting,

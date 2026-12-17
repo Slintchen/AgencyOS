@@ -8,6 +8,8 @@
 // realtime push, the module's collections) come on the context; stateless helpers every module
 // may call (the error to throw, platform GM checks, image recognition, password hashing) are
 // exported here. Splitting this folder into its own package is a later step.
+// Module-only typechecks do not load app.ts, which registers the multipart plugin.
+import type {} from "@fastify/multipart";
 import type { FastifyInstance } from "fastify";
 import type { Collection, Document, GridFSBucket } from "mongodb";
 import type { ZodType } from "zod";

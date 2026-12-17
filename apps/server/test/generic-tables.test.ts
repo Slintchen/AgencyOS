@@ -266,6 +266,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     "dice-chat",
     "dice-chat.custom-troupe-v1",
     "dice-chat.dice-bridge-v1",
+    "dice-chat.scenario-studio-v1",
   ]);
   assert.equal(coc7.bundled, true);
   assert.deepEqual(coc7.tables, {
@@ -304,6 +305,7 @@ test("GET /modules：运行中、启动失败和被拒绝的模块各附原因",
     "modules.v1",
     "modules.card-v1",
     "tables.generic-v1",
+    "tables.scenario-studio-v1",
     "tables.features-v1",
     "tables.auto-combat-v1",
     "tables.tactical-v1",
