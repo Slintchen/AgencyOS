@@ -77,6 +77,7 @@ test("公开离线快照：按账号和规则隔离，剔除秘密内容，并�
     };
     const missions = ["published", "active", "active"].map((status, i) => ({
       _id: randomUUID(),
+      branchId: "hq",
       code: "SNAPSHOT-" + i,
       name: "快照任务 " + i,
       type: "retrieval",
@@ -90,7 +91,12 @@ test("公开离线快照：按账号和规则隔离，剔除秘密内容，并�
       gmNotes: "SECRET_GM_MISSION",
       reportData: { [other.user.id]: { narrative: "SECRET_REPORT" } },
     }));
-    await ctx.db.collection("missions").insertMany(missions);
+    // The fixture is inserted after the HQ migration. A published mission in
+    // another company must stay out of both player and GM headquarters snapshots.
+    await ctx.db.collection("missions").insertMany([
+      ...missions,
+      { ...missions[0], _id: randomUUID(), branchId: randomUUID() },
+    ]);
     await ctx.db.collection("coc7Characters").updateOne(
       { _id: cocCardIds[0] },
       {

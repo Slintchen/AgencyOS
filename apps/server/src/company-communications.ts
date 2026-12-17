@@ -19,7 +19,9 @@ export function companyCommunications(db: Db, lookup: () => Directory | undefine
     if (!d) throw new ApiError(503, "TA_COMMS_UNAVAILABLE", "公司通讯暂不可用。");
     return d;
   }
-  const resolve = (u: AuthUser, id: unknown) => directory().resolve(u, id);
+  // Directory lookup can throw synchronously when TA is absent. Expose that as
+  // a rejection too: sockets can skip company rooms without losing the session.
+  const resolve = async (u: AuthUser, id: unknown) => directory().resolve(u, id);
   async function contacts(id: string, selected?: string[], employeesOnly = false) {
     const { ids, managerId } = await directory().roster(id);
     const membership: Filter<UserDoc> =
