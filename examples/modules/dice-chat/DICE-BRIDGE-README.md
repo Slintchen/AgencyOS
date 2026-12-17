@@ -2,7 +2,7 @@
 
 **English** | [简体中文](DICE-BRIDGE-README.zh-CN.md)
 
-Each table can use one external bot or switch back to the platform dice roller. Choose **standalone Dice!** for a new bot or **OneBot v11** to connect an existing bot that acts as a forward WebSocket client. Both modes use the same platform API. The connector runs on the bot owner's machine and polls the platform via HTTPS. Replace the example URL with your site.
+When creating a table, choose the built-in roller, a personal bot or a platform bot. The chat panel displays the current connection without management controls. Choose **standalone Dice!** for a new bot or **OneBot v11** to connect an existing bot that acts as a forward WebSocket client. Both modes use the same platform API. The connector runs on the bot owner's machine and polls the platform via HTTPS. Replace the example URL with your site.
 
 ### Channels and direct messages (contract 1.26.0)
 
@@ -13,7 +13,7 @@ Each table can use one external bot or switch back to the platform dice roller. 
 
 ## Connect an existing bot
 
-Download `dice-bridge-connector.mjs` from the table's external bot panel. Put it in a new directory and run these commands there with Node.js 22 or later.
+Download `dice-bridge-connector.mjs` from My Bots in the module hall or System Settings → Platform Bots. Put it in a new directory and run these commands there with Node.js 22 or later.
 
 ```powershell
 npm install --no-save ws@8.21.3
@@ -22,7 +22,7 @@ node dice-bridge-connector.mjs connector-config.json
 ```
 
 1. Add `ws://127.0.0.1:3211/` as a forward WebSocket connection in the bot. Set its Access Token to `onebot.accessToken` in `connector-config.json`. The local endpoint also accepts separate `/api` and `/event` connections, one client per role.
-2. Import only `connection.json` in the table panel. Keep `connector-config.json` on the bot device. A platform GM may publish a global bot. The host selects the bot for the table.
+2. Import only `connection.json` in My Bots or, for a global bot, in System Settings → Platform Bots. Keep `connector-config.json` on the bot device. A platform GM may publish a global bot. The host selects the bot for the table.
 3. Test `/r d6` and `/rh d100`. The connector translates the leading slash into a dot. Virtual groups and user IDs are scoped to a table. Existing QQ records do not sync, and nothing is broadcast to real QQ groups.
 
 The [OneBot v11 forward WebSocket](https://github.com/botuniverse/onebot-11/blob/master/communication/ws.md) text subset includes group message events, `get_login_info`, `get_status`, `get_version_info`, `send_msg`, `send_group_msg`, `send_private_msg` and `echo`. Replies are limited to the current virtual group or author. Requests are serialized. `onebot.replyWindowMs` defaults to 1,800 ms and accepts 100–30,000 ms. Unsolicited messages outside the window are rejected. Once delivery starts, interrupted commands are not replayed automatically. Incomplete replies may be lost.
@@ -43,7 +43,7 @@ node runtime/server.mjs runtime-config.json
 node dice-bridge-connector.mjs connector-config.json
 ```
 
-Import `connection.json` and select the bot. The runtime uses absolute paths. Update them if you move it. Keep the runtime's local master, self echo and `.send` available. Startup checks the queue before accepting commands. A failed check stops startup with a diagnostic. The host uses `.send me` for delivery markers, independent of the roll template. The core, compiled host and distribution ZIP are excluded from source control.
+Import `connection.json` in My Bots or Platform Bots and select it when starting a table. The runtime uses absolute paths. Update them if you move it. Keep the runtime's local master, self echo and `.send` available. Startup checks the queue before accepting commands. A failed check stops startup with a diagnostic. The host uses `.send me` for delivery markers, independent of the roll template. The core, compiled host and distribution ZIP are excluded from source control.
 
 ## Permissions and recovery
 
@@ -55,13 +55,16 @@ Import `connection.json` and select the bot. The runtime uses absolute paths. Up
 
 Check `tables.dice-bridge-v1` in `GET /api/v1/protocol`. A module targeting SDK `0.3.4` opts into platform chat and declares `<module-id>.dice-bridge-v1` in its capabilities. When `await ctx.diceBridge?.active(tableId)` is true, submit commands as channel messages and skip the module's own parser. This also works without Generic Troupe installed.
 
-Routes are relative to `/api/v1/dice-bridge`. Use the signed-in account for the first four rows. The last two use the connector's `X-Dice-Bridge-Token` header and each permits 180 requests per minute per address, subject to platform limits.
+New capability `tables.dice-bot-setup-v1`. Generic modules with chat and `<module-id>.dice-bridge-v1` accept an optional `diceBotId` in `POST /tables` for a personal or global bot. Omit it for built-in rolls. `PATCH /dice-bridge/bots/{botId}` takes `{name,description}`. Owners manage personal connections and platform GMs manage global ones. Existing table binding routes remain available.
+
+Routes are relative to `/api/v1/dice-bridge`. Use the signed-in account for the first five rows. The last two use the connector's `X-Dice-Bridge-Token` header and each permits 180 requests per minute per address, subject to platform limits.
 
 | Operation | Endpoint | Behavior |
 | --- | --- | --- |
 | Download | `GET /connector` | JavaScript connector |
 | List or import | `GET /bots`, `POST /bots` | `package` from `connection.json`, `scope` of `personal` or `global` |
-| Revoke | `DELETE /bots/{botId}` | Owner or platform GM |
+| Edit | `PATCH /bots/{botId}` | Name (1–80) and description (0–200) without changing credentials or scope |
+| Revoke | `DELETE /bots/{botId}` | Personal bot owner or, for global bots, platform GM |
 | Selection | `GET /tables/{tableId}/bot`, `PUT /tables/{tableId}/bot` | Submit `botId`, or `null` to disable |
 | Poll | `GET /bridges/{bridgeId}/inbox` | One eligible command or direct bot message or `null` |
 | Reply | `POST /bridges/{bridgeId}/result` | `requestId` and `outputs`, replay identical results only. Drop a single `409 DICE_BRIDGE_STALE` reply. On older servers confirm authorization via inbox before dropping a stale `403` or `404` |

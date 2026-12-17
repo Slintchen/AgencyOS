@@ -839,6 +839,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     return tableChannel.emit(module, tableId, audience, event, payload, onFailure);
   };
   const generic = await createGenericTables(db, {
+    validateDiceBot: (module, userId, botId): Promise<void> =>
+      diceBridge.validateLaunch(module, userId, botId),
+    bindDiceBot: (tableId, module, userId, botId, createdAt): Promise<void> =>
+      diceBridge.bindAtLaunch(tableId, module, userId, botId, createdAt),
     tables,
     dice,
     grants,

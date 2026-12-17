@@ -4,6 +4,7 @@ import {
   TriangleAlert,
   Boxes,
   Cloud,
+  Dices,
   Palette,
   Check,
   ChevronLeft,
@@ -24,6 +25,7 @@ import {
 import { api, post, put, del, sessionGeneration, isCurrentSession, ApiError } from "../api";
 import { useAuth } from "../Auth";
 import { usePlatform } from "./PlatformProvider";
+import { BotManager } from "./dice-bots/BotManager";
 import { PackSettings } from "./character-packs/PackSettings";
 import "./system-settings.css";
 import "./themes/agency-settings.css";
@@ -76,6 +78,7 @@ const sections = [
   { name: "安装模块", icon: PackagePlus },
   { name: "角色素材包", icon: Palette },
   { name: "云存储", icon: Cloud },
+  { name: "平台级骰娘", icon: Dices },
 ];
 const policies = [
   ["peers", "玩家与 GM 平级"],
@@ -904,6 +907,7 @@ export default function SystemSettings() {
             />
           )}
           {section === 4 && <PackSettings />}
+          {section === 6 && <BotManager scope="global" />}
           {section === 5 && (
             <section className="p-card sys-panel">
               <div className="sys-heading">

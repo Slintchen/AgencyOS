@@ -35,6 +35,9 @@ const manifest = z
   })
   .strict();
 const importBody = z.object({ package: manifest, scope: z.enum(["personal", "global"]) }).strict();
+const editBot = z
+  .object({ name: manifest.shape.name, description: z.string().trim().max(200) })
+  .strict();
 const bindBody = z.object({ botId: id.nullable() }).strict();
 const outputSchema = z
   .object({ visibility: z.enum(["table", "private"]), text: z.string().trim().min(1).max(2000) })
@@ -47,6 +50,7 @@ type Bot = {
   _id: string;
   mode: "standalone" | "onebot";
   name: string;
+  description?: string;
   ownerId: string;
   scope: "personal" | "global";
   tokenHash: string;
@@ -84,6 +88,7 @@ function uuid(value: string) {
 const botView = (b: Bot) => ({
   id: b._id,
   name: b.name,
+  description: b.description ?? "",
   mode: b.mode,
   ownerId: b.ownerId,
   scope: b.scope,
@@ -100,6 +105,7 @@ const bridgeHeader = {
 };
 export const bridgeRequests = {
   "POST /dice-bridge/bots": importBody,
+  "PATCH /dice-bridge/bots/{botId}": editBot,
   "PUT /dice-bridge/tables/{tableId}/bot": bindBody,
   "POST /dice-bridge/bridges/{bridgeId}/result": resultBody,
 };
@@ -109,13 +115,14 @@ export const bridgeContract: ModuleContract = {
       {
         id: str,
         name: str,
+        description: str,
         mode: en("standalone", "onebot"),
         ownerId: str,
         scope: en("personal", "global"),
         createdAt: date,
         lastSeenAt: nullable(date),
       },
-      ["id", "name", "mode", "ownerId", "scope", "createdAt", "lastSeenAt"],
+      ["id", "name", "description", "mode", "ownerId", "scope", "createdAt", "lastSeenAt"],
     ),
     DiceChatBotSelection: obj({ bot: nullable(ref("DiceChatBot")) }, ["bot"]),
     DiceChatBotInbox: obj(
@@ -165,6 +172,13 @@ export const bridgeContract: ModuleContract = {
       summary: "Import a Dice! connection package",
       schema: importBody,
       status: ["201"],
+      response: ref("DiceChatBot"),
+    },
+    {
+      path: "/dice-bridge/bots/{botId}",
+      method: "patch",
+      summary: "Update a personal or platform bot's display name and description",
+      schema: editBot,
       response: ref("DiceChatBot"),
     },
     {
@@ -304,6 +318,38 @@ export async function registerDiceBridge(
     if (!access.viewer) throw denied();
     return { seat, access };
   }
+  async function selectable(userId: string, botId: string) {
+    const bot = await bots.findOne({ _id: botId, revokedAt: { $exists: false } });
+    if (!bot || (bot.scope === "personal" && bot.ownerId !== userId)) throw denied();
+    if (bot.scope === "global") {
+      const owner = await accounts.get(bot.ownerId);
+      if (!owner || !isPlatformGm(owner)) throw denied();
+    }
+    return bot;
+  }
+  async function validateLaunch(module: string, userId: string, botId: string) {
+    if (!enabled(module))
+      throw new ApiError(400, "TABLE_DICE_BOT_UNSUPPORTED", "该模块不支持外部骰娘。");
+    await selectable(userId, botId);
+  }
+  function bindingFor(module: string, createdBy: string, botId: string | null, createdAt: Date) {
+    return { module, botId, generation: randomUUID(), createdBy, createdAt, polledAt: new Date(0) };
+  }
+  // The launch receipt can be replayed or recovered after a restart. Never
+  // replace a selection explicitly changed by the host via the existing API.
+  async function bindAtLaunch(
+    tableId: string,
+    module: string,
+    userId: string,
+    botId: string,
+    createdAt: Date,
+  ) {
+    await bindings.updateOne(
+      { _id: tableId },
+      { $setOnInsert: bindingFor(module, userId, botId, createdAt) },
+      { upsert: true },
+    );
+  }
   async function usable(binding: Binding, bot: Bot) {
     if (binding.botId !== bot._id || bot.revokedAt) return false;
     const seat = await tables.seats(binding._id);
@@ -419,14 +465,32 @@ export async function registerDiceBridge(
         .send({ data: botView(bot) });
     },
   );
-  app.delete("/api/v1/dice-bridge/bots/:botId", async (req) => {
-    const { botId } = z.object({ botId: id }).parse(req.params);
-    const bot = await bots.findOne({ _id: botId });
-    if (!bot || (bot.ownerId !== req.user.id && !isPlatformGm(req.user))) throw denied();
-    await bots.updateOne(
-      { _id: botId },
-      { $set: { revokedAt: new Date() }, $unset: { personalSlot: "" } },
+  function managedBot(user: AuthUser, params: unknown) {
+    const { botId } = z.object({ botId: id }).parse(params);
+    return {
+      _id: botId,
+      revokedAt: { $exists: false as const },
+      $or: [
+        { scope: "personal" as const, ownerId: user.id },
+        ...(isPlatformGm(user) ? [{ scope: "global" as const }] : []),
+      ],
+    };
+  }
+  app.patch("/api/v1/dice-bridge/bots/:botId", async (req) => {
+    const updated = await bots.findOneAndUpdate(
+      managedBot(req.user, req.params),
+      { $set: editBot.parse(req.body) },
+      { returnDocument: "after" },
     );
+    if (!updated) throw denied();
+    return { data: botView(updated) };
+  });
+  app.delete("/api/v1/dice-bridge/bots/:botId", async (req) => {
+    const result = await bots.updateOne(managedBot(req.user, req.params), {
+      $set: { revokedAt: new Date() },
+      $unset: { personalSlot: "" },
+    });
+    if (!result.matchedCount) throw denied();
     return { data: { revoked: true } };
   });
   app.get("/api/v1/dice-bridge/tables/:tableId/bot", async (req) => {
@@ -443,28 +507,13 @@ export async function registerDiceBridge(
       if (!access.host) throw denied();
       if (seat.table.status === "ended")
         throw new ApiError(409, "TABLE_ENDED", "已结束的桌不能设置骰娘。");
-      const bot = body.botId
-        ? await bots.findOne({ _id: body.botId, revokedAt: { $exists: false } })
-        : null;
-      if (body.botId && (!bot || (bot.scope === "personal" && bot.ownerId !== req.user.id)))
-        throw denied();
-      if (bot?.scope === "global") {
-        const owner = await accounts.get(bot.ownerId);
-        if (!owner || !isPlatformGm(owner)) throw denied();
-      }
+      const bot = body.botId ? await selectable(req.user.id, body.botId) : null;
       const current = await bindings.findOne({ _id: tableId });
       if (current?.botId === body.botId) return { data: { bot: bot ? botView(bot) : null } };
 
       await bindings.replaceOne(
         { _id: tableId },
-        {
-          module: seat.module,
-          botId: body.botId,
-          generation: randomUUID(),
-          createdBy: req.user.id,
-          createdAt: new Date(),
-          polledAt: new Date(0),
-        },
+        bindingFor(seat.module, req.user.id, body.botId, new Date()),
         { upsert: true },
       );
       return { data: { bot: bot ? botView(bot) : null } };
@@ -620,5 +669,9 @@ export async function registerDiceBridge(
       return { data: { accepted: true } };
     });
   });
-  return { active: async (module: string, tableId: string) => !!(await selected(tableId, module)) };
+  return {
+    validateLaunch,
+    bindAtLaunch,
+    active: async (module: string, tableId: string) => !!(await selected(tableId, module)),
+  };
 }

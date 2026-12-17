@@ -113,6 +113,7 @@ export type DiceBot = {
   mode: "standalone" | "onebot";
   id: string;
   name: string;
+  description?: string;
   scope: "personal" | "global";
   ownerId: string;
   createdAt: string;
@@ -132,8 +133,8 @@ export const revokeDiceBot = (botId: string) =>
   del<{ revoked: boolean }>(`/dice-bridge/bots/${encodeURIComponent(botId)}`);
 export const getTableDiceBot = (tableId: string) =>
   api<{ bot: DiceBot | null }>(`/dice-bridge/tables/${encodeURIComponent(tableId)}/bot`);
-export const selectTableDiceBot = (tableId: string, botId: string | null) =>
-  put<{ bot: DiceBot | null }>(`/dice-bridge/tables/${encodeURIComponent(tableId)}/bot`, { botId });
+export const updateDiceBot = (id: string, name: string, description: string) =>
+  patch<DiceBot>(`/dice-bridge/bots/${encodeURIComponent(id)}`, { name, description });
 export const downloadDiceConnector = () =>
   download("/dice-bridge/connector", "dice-bridge-connector.mjs");
 

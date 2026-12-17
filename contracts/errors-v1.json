@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.32.0",
+  "contractVersion": "1.33.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1475,6 +1475,11 @@
       "code": "TABLE_CURSOR",
       "status": 400,
       "message": "翻页位置不是这张桌上你能看到的记录。"
+    },
+    {
+      "code": "TABLE_DICE_BOT_UNSUPPORTED",
+      "status": 400,
+      "message": "该模块不支持外部骰娘。"
     },
     {
       "code": "TABLE_ENDED",

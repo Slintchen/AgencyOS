@@ -6,6 +6,7 @@ import {
   Boxes,
   BookOpen,
   LibraryBig,
+  Dices,
   KeyRound,
   LogOut,
   Map,
@@ -168,6 +169,10 @@ export function PlatformShell() {
           <NavLink to="/workspace/tokens">
             <PersonStanding size={18} />
             沙盘棋子目录
+          </NavLink>
+          <NavLink to="/workspace/dice-bots">
+            <Dices size={18} />
+            我的骰娘
           </NavLink>
           {isPlatformGm && (
             <NavLink to="/workspace/settings">

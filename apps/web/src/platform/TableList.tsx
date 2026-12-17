@@ -19,6 +19,8 @@ import { createOperationId, createTable, listTables } from "./api";
 import { genericTableStatusLabels } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableListRealtime } from "./realtime";
+import { BotPicker, builtin, type BotChoice } from "./dice-bots/BotPicker";
+import { tableFeatures } from "./tableFeatures";
 import { saveTableSettings } from "./troupe/api";
 import { isCustomTroupeModule } from "./troupe/types";
 import type { GenericTable, GenericTableStatus } from "./types";
@@ -41,6 +43,12 @@ export function TableList() {
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [password, setPassword] = useState("");
+  const [choice, choose] = useState<BotChoice>(builtin);
+  const supportsBots =
+    hasCapability("tables.dice-bot-setup-v1") &&
+    tableFeatures(module).chat &&
+    module?.capabilities.includes(`${moduleId}.dice-bridge-v1`);
+  const external = supportsBots && choice.source !== "builtin";
   const [defaultDie, setDefaultDie] = useState("100");
   const [createError, setCreateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -106,6 +114,7 @@ export function TableList() {
     opRef.current = null;
     setCreatedPendingDie(null);
     setCreateError("");
+    choose(builtin);
     setCreating(true);
     const next = new URLSearchParams(searchParams);
     next.delete("create");
@@ -149,7 +158,15 @@ export function TableList() {
     e.preventDefault();
     if (!moduleId || submitting) return;
     const parsedDie = Number(defaultDie.trim());
-    if (isCustomTroupe && (!Number.isInteger(parsedDie) || parsedDie < 1 || parsedDie > 1000)) {
+    if (external && !choice.id) {
+      setCreateError("请选择可用的骰娘，或改用内置掷骰。");
+      return;
+    }
+    if (
+      isCustomTroupe &&
+      !external &&
+      (!Number.isInteger(parsedDie) || parsedDie < 1 || parsedDie > 1000)
+    ) {
       setCreateError("默认骰面必须是 1 到 1000 之间的整数。");
       return;
     }
@@ -191,7 +208,8 @@ export function TableList() {
       trimmedSummary,
       hasPw: !!password,
       password,
-      defaultDie: isCustomTroupe ? parsedDie : undefined,
+      defaultDie: isCustomTroupe && !external ? parsedDie : undefined,
+      diceBotId: external ? choice.id : undefined,
     });
     if (!opRef.current || opRef.current.key !== key) {
       opRef.current = { key, id: createOperationId() };
@@ -205,10 +223,11 @@ export function TableList() {
         summary: trimmedSummary || undefined,
         password: password || undefined,
         operationId: opRef.current.id,
+        diceBotId: external ? choice.id : undefined,
       });
       opRef.current = null;
       void refreshMe();
-      if (isCustomTroupe) {
+      if (isCustomTroupe && !external) {
         try {
           await saveTableSettings(created.id, { defaultDie: parsedDie });
         } catch (dieErr) {
@@ -292,6 +311,7 @@ export function TableList() {
                 opRef.current = null;
                 setCreatedPendingDie(null);
                 setCreateError("");
+                choose(builtin);
                 setCreating(true);
               }}
             >
@@ -425,7 +445,18 @@ export function TableList() {
                   placeholder="说明招募信息或跑团安排"
                 />
               </div>
-              {isCustomTroupe && (
+              {supportsBots && (
+                <BotPicker
+                  key={`${moduleId}:${user?.id}`}
+                  choice={choice}
+                  choose={(value) => {
+                    choose(value);
+                    setCreateError("");
+                  }}
+                  disabled={submitting || !!createdPendingDie}
+                />
+              )}
+              {isCustomTroupe && !external && (
                 <div className="p-field">
                   <label htmlFor="new-table-default-die">默认骰面（1–1000）</label>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
@@ -502,7 +533,11 @@ export function TableList() {
                     >
                       取消
                     </button>
-                    <button type="submit" className="p-btn primary" disabled={submitting}>
+                    <button
+                      type="submit"
+                      className="p-btn primary"
+                      disabled={submitting || !!(external && !choice.id)}
+                    >
                       {submitting ? "正在创建…" : "确认创建"}
                     </button>
                   </>

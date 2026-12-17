@@ -19,6 +19,7 @@ const Companies = lazy(() => import("./Companies"));
 const PlatformShell = lazy(() =>
   import("./platform/PlatformShell").then((m) => ({ default: m.PlatformShell })),
 );
+const MyDiceBots = lazy(() => import("./platform/dice-bots/BotManager"));
 const SystemSettings = lazy(() => import("./platform/SystemSettings"));
 const StorePage = lazy(() => import("./platform/shelf/StorePage"));
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
@@ -147,6 +148,14 @@ function AppRoutes() {
               element={
                 <Lazy label="正在读取共享剧本…">
                   <StorePage />
+                </Lazy>
+              }
+            />
+            <Route
+              path="dice-bots"
+              element={
+                <Lazy label="正在读取我的骰娘…">
+                  <MyDiceBots />
                 </Lazy>
               }
             />

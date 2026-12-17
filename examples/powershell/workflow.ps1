@@ -256,17 +256,26 @@ try{
       $edition=Invoke-AgencyRequest $gm POST "/scenario-studio/$($draft.id)/releases" @{revision=$draft.revision}
       $launchBody.scenarioReleaseId=$edition.id
     }
-    $table=Invoke-AgencyRequest $gm POST '/tables' $launchBody
-    Assert-Agency ($table.status -eq 'recruiting' -and $table.private -and $table.access.host) 'Generic table not created'
-    $t='/tables/'+$table.id
-    if($protocol.capabilities -contains 'tables.dice-bridge-v1' -and $generic[0].capabilities -contains "$moduleId.dice-bridge-v1"){
+    $bridgeEnabled=$protocol.capabilities -contains 'tables.dice-bridge-v1' -and $generic[0].capabilities -contains "$moduleId.dice-bridge-v1"
+    $botSetup=$bridgeEnabled -and $protocol.capabilities -contains 'tables.dice-bot-setup-v1'
+    if($bridgeEnabled){
       $bridgeId=[Guid]::NewGuid().ToString('N')
       $bridgeToken=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
       $connection=@{format='agencyos.dice-connection/v1';mode='onebot';bridgeId=$bridgeId;bridgeToken=$bridgeToken;name='Independent bot'}
       $bot=Invoke-AgencyRequest $gm POST '/dice-bridge/bots' @{package=$connection;scope='personal'}
+      if($botSetup){
+        $bot=Invoke-AgencyRequest $gm PATCH "/dice-bridge/bots/$bridgeId" @{name='Independent bot';description='Cross-client verification'}
+        Assert-Agency ($bot.description -eq 'Cross-client verification') 'Dice bot edit failed'
+        $launchBody.diceBotId=$bridgeId
+      }
+    }
+    $table=Invoke-AgencyRequest $gm POST '/tables' $launchBody
+    Assert-Agency ($table.status -eq 'recruiting' -and $table.private -and $table.access.host) 'Generic table not created'
+    $t='/tables/'+$table.id
+    if($bridgeEnabled){
       $select="/dice-bridge/tables/$($table.id)/bot"
       try {
-        $selected=Invoke-AgencyRequest $gm PUT $select @{botId=$bot.id}
+        $selected=if($botSetup){Invoke-AgencyRequest $gm GET $select}else{Invoke-AgencyRequest $gm PUT $select @{botId=$bot.id}}
         Assert-Agency ($selected.bot.mode -eq 'onebot' -and $selected.bot.id -eq $bridgeId) 'Bridge selection failed'
         $null=Invoke-AgencyRequest $gm POST "$t/messages" @{text='/rh d100'}
         $headers=@{'X-Dice-Bridge-Token'=$bridgeToken;'X-Dice-Bridge-Channels'='1'}

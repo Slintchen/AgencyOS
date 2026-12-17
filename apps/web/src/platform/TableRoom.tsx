@@ -1152,7 +1152,7 @@ export function TableRoom() {
                   className="p-badge px-die-pill"
                   title={
                     table.access.host && table.status !== "ended"
-                      ? "点击修改本桌默认骰面（1–1000），亦可在聊天框使用 /set"
+                      ? "点击修改内置掷骰的默认骰面（1–1000）"
                       : "本桌默认骰面"
                   }
                   disabled={!table.access.host || table.status === "ended"}
@@ -1162,7 +1162,7 @@ export function TableRoom() {
                   }}
                 >
                   <Dices size={11} />
-                  默认骰 D{defaultDie}
+                  {externalDiceTable === activeTable.id ? "内置骰" : "默认骰"} D{defaultDie}
                 </button>
               ))}
           </div>
@@ -1418,7 +1418,6 @@ export function TableRoom() {
                         key={`${activeTable.id}:${user.id}`}
                         table={activeTable}
                         userId={user.id}
-                        gm={user.role === "gm"}
                       />
                     )}
                   <div
@@ -1500,7 +1499,13 @@ export function TableRoom() {
                               { label: "内置掷骰", cmd: "/内置 r d100" },
                             ]
                           : []),
-                        { label: `/r (D${defaultDie})`, cmd: "/r" },
+                        {
+                          label:
+                            externalDiceTable === activeTable.id
+                              ? "/r 骰娘"
+                              : `/r (D${defaultDie})`,
+                          cmd: "/r",
+                        },
                         { label: "/r 2d6+3", cmd: "/r 2d6+3" },
                         { label: "/r 3d6k2", cmd: "/r 3d6k2" },
                         { label: "/ra 60", cmd: "/ra 60" },

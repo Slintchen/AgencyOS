@@ -226,6 +226,79 @@ test("Dice! connection packages enforce owner tables and GM global publication",
   );
 });
 
+test("Dice! setup: authorize edits and bind once during table creation", async (t) => {
+  const { req, data, account, db } = await serve(t);
+  const host = await account("Host");
+  const other = await account("Other");
+  const gm = await account("GM", "gm");
+  const bots = "/dice-bridge/bots";
+  const add = async (who: Account, scope: "personal" | "global") => {
+    const { connection } = await createConnection("http://127.0.0.1:3001", scope);
+    return data(await req("POST", bots, who.token, { scope, package: connection }), 201);
+  };
+  const own = await add(host, "personal");
+  const global = await add(gm, "global");
+  const changes = { name: "新名字", description: "测试用骰娘" };
+  for (const [user, bot] of [
+    [other, own],
+    [other, global],
+    [gm, own],
+  ] as const) {
+    assert.equal((await req("PATCH", bots + "/" + bot.id, user.token, changes)).statusCode, 403);
+    assert.equal((await req("DELETE", bots + "/" + bot.id, user.token)).statusCode, 403);
+  }
+  const edited = data(await req("PATCH", bots + "/" + own.id, host.token, changes));
+  assert.equal(edited.name, changes.name);
+  assert.equal(edited.description, changes.description);
+  assert.ok(!("tokenHash" in edited));
+  assert.equal(
+    (await req("PATCH", bots + "/" + own.id, host.token, { ...changes, scope: "global" }))
+      .statusCode,
+    400,
+  );
+  data(await req("PATCH", bots + "/" + global.id, gm.token, changes));
+  const input = {
+    module: "dice-chat",
+    title: "绑定测试",
+    diceBotId: own.id,
+    operationId: randomUUID(),
+  };
+  assert.equal((await req("POST", "/tables", other.token, input)).statusCode, 403);
+  assert.equal(
+    await db.collection("genericTables").countDocuments({ createdBy: other.user.id }),
+    0,
+  );
+  const table = data(await req("POST", "/tables", host.token, input), 201);
+  const route = `/dice-bridge/tables/${table.id}/bot`;
+  assert.equal(data(await req("GET", route, host.token)).bot.id, own.id);
+  assert.equal(data(await req("POST", "/tables", host.token, input)).id, table.id);
+  assert.equal(
+    (await req("POST", "/tables", host.token, { ...input, diceBotId: global.id })).statusCode,
+    409,
+  );
+  data(await req("PUT", route, host.token, { botId: null }));
+  data(await req("POST", "/tables", host.token, input));
+  assert.equal(data(await req("GET", route, host.token)).bot, null);
+  const shared = data(
+    await req("POST", "/tables", other.token, { ...input, diceBotId: global.id }),
+    201,
+  );
+  const path = `/dice-bridge/tables/${shared.id}/bot`;
+  assert.equal(data(await req("GET", path, other.token)).bot.id, global.id);
+  data(await req("DELETE", bots + "/" + global.id, gm.token));
+  assert.equal(data(await req("GET", path, other.token)).bot, null);
+  assert.equal(
+    (
+      await req("POST", "/tables", other.token, {
+        ...input,
+        operationId: randomUUID(),
+        diceBotId: global.id,
+      })
+    ).statusCode,
+    403,
+  );
+});
+
 test("Dice! private replies stay with the triggering player and result replays are immutable", async (t) => {
   const { app, db, req, data, account, connect } = await serve(t);
   const host = await account("Host");

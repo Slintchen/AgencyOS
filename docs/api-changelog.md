@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.33.0 — 2026-12-17 — Bot management and selection at table creation
+
+New capability `tables.dice-bot-setup-v1`. Generic modules with chat and `<module-id>.dice-bridge-v1` accept an optional `diceBotId` in `POST /tables` for a personal or global bot. Omit it for built-in rolls. `PATCH /dice-bridge/bots/{botId}` takes `{name,description}`. Owners manage personal connections and platform GMs manage global ones. Existing table binding routes remain available.
+
 ## 1.32.0 — 2026-12-17 — Scenario Studio and chapter access
 
 Generic Troupe opts into `tables.scenario-studio-v1` and `<module-id>.scenario-studio-v1`. New routes manage authored scripts, immutable releases and table progress. Table `hasScenario` signals that the caller may read the chapter. Members see only the current chapter ID, title and public text. See [integration](client-development.md#scenario-studio).

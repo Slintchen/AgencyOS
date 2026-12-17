@@ -62,6 +62,7 @@ export type GenericTableDoc = {
   operationId?: string;
   requestHash?: string;
   scenario?: ScenarioProgress;
+  pendingDiceBotId?: string;
   /** Free rolls admitted while the table was active and not yet recorded. */
   _freeRolls?: DiceRollDoc[];
   /**
@@ -225,6 +226,10 @@ export const createTableSchema = z
     password: z.string().min(4).max(64).optional(),
     operationId: z.uuid().optional(),
     scenarioReleaseId: z.uuid().optional(),
+    diceBotId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{16,80}$/)
+      .optional(),
   })
   .strict();
 export const joinTableSchema = z
@@ -370,6 +375,14 @@ export async function createGenericTables(
     dice: DiceService;
     grants: GrantService;
     accounts: ModuleAccounts;
+    validateDiceBot(module: string, userId: string, botId: string): Promise<void>;
+    bindDiceBot(
+      tableId: string,
+      module: string,
+      userId: string,
+      botId: string,
+      createdAt: Date,
+    ): Promise<void>;
     /** A module the server has (running or not), by id. */
     manifest(id: string): AnyModule | undefined;
     /** Whether a module is running. */
@@ -438,7 +451,17 @@ export async function createGenericTables(
     );
   });
 
+  // Commit the selection with the table; incomplete setup is retried on replay and startup.
+  async function finishDiceBot(t: GenericTableDoc) {
+    if (!t.pendingDiceBotId) return;
+    await deps.bindDiceBot(t._id, t.module, t.createdBy, t.pendingDiceBotId, t.createdAt);
+    await col.updateOne(
+      { _id: t._id, pendingDiceBotId: t.pendingDiceBotId },
+      { $unset: { pendingDiceBotId: "" } },
+    );
+  }
   async function sync(t: GenericTableDoc) {
+    await finishDiceBot(t);
     await deps.tables.sync(projection(t));
     deps.changed({ id: t._id, module: t.module });
   }
@@ -767,7 +790,8 @@ export async function createGenericTables(
       passwordHash?: string;
     } = {},
   ) {
-    const { operationId, password } = body;
+    const { operationId, password, diceBotId } = body;
+    if (diceBotId) await deps.validateDiceBot(module.id, user.id, diceBotId);
     const passwordHash =
       claim.passwordHash ?? (password ? await hashPassword(password) : undefined);
     const now = new Date();
@@ -787,6 +811,7 @@ export async function createGenericTables(
       updatedAt: now,
       version: 0,
       ...(operationId ? { operationId, requestHash } : {}),
+      ...(diceBotId ? { pendingDiceBotId: diceBotId } : {}),
       ...(body.scenarioReleaseId
         ? { scenario: await studio.initial(user.id, module.id, body.scenarioReleaseId) }
         : {}),
@@ -995,6 +1020,11 @@ export async function createGenericTables(
     },
     /** Records the free rolls a stop left on the module's tables; run once it is running. */
     async recover(module: AnyModule) {
+      for await (const t of col.find(
+        { module: module.id, pendingDiceBotId: { $exists: true } },
+        { projection: hidden },
+      ))
+        await finishDiceBot(t);
       const handle = handles.get(module.id);
       if (!handle) return;
       for await (const doc of col.find(
@@ -1388,6 +1418,7 @@ export async function createGenericTables(
           ? !!password && (await verifyPassword(password, prior.passwordHash))
           : !password;
         if (!samePassword) throw conflict();
+        if (prior.pendingDiceBotId) await sync(prior);
         return { view: (await views(user, [prior]))[0], created: false };
       };
       const launch = (tableId: string) =>

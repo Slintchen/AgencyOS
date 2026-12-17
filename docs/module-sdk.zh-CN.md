@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.4` · **平台公开契约**：`1.32.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.4` · **平台公开契约**：`1.33.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -294,3 +294,5 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 ## 外部骰娘
 
 启用平台聊天的模块可在 `capabilities` 增加 `<模块 ID>.dice-bridge-v1`，通过 `await ctx.diceBridge?.active(tableId)` 确认自己的桌是否已启用外部骰娘。将指令发往所选频道即可转发，避免再次执行模块指令。详见[接入说明](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。
+
+新增 `tables.dice-bot-setup-v1`。支持聊天且声明 `<模块 ID>.dice-bridge-v1` 的通用桌模块可在 `POST /tables` 传入 `diceBotId`，省略即使用内置掷骰。只可选用自己的个人骰娘或平台级骰娘。`PATCH /dice-bridge/bots/{botId}` 接收 `{name,description}`。个人连接由所有者编辑和撤销，平台级连接由平台 GM 管理。原有桌绑定接口保留。

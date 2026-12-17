@@ -1,0 +1,102 @@
+.bot-manager .sys-policy .sys-form {
+  width: 100%;
+}
+.bot-manager .sys-policy {
+  flex-wrap: wrap;
+}
+.bot-manager .sys-policy p {
+  white-space: pre-wrap;
+  margin-top: 6px;
+}
+.bot-manager .sys-policy .sys-tag {
+  margin-left: 5px;
+}
+.bot-manager .bot-guide {
+  border-block: 1px solid var(--p-line);
+  padding: 10px 0;
+}
+.bot-guide summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-weight: 600;
+}
+.bot-guide summary::-webkit-details-marker {
+  display: none;
+}
+.bot-guide[open] summary svg {
+  transform: rotate(90deg);
+}
+.bot-guide .p-actions {
+  margin-top: 12px;
+}
+.bot-guide ol {
+  padding-left: 23px;
+  line-height: 1.8;
+}
+.bot-guide li + li {
+  margin-top: 9px;
+}
+.bot-guide code {
+  display: block;
+  padding: 9px;
+  margin-block: 6px;
+  background: var(--p-surface-alt);
+  overflow-wrap: anywhere;
+  user-select: all;
+  white-space: pre-wrap;
+}
+.bot-manager .bot-empty {
+  display: grid;
+  place-items: center;
+  gap: 9px;
+  padding: clamp(26px, 5vw, 60px) 12px;
+  background: var(--p-surface-alt);
+  text-align: center;
+}
+.bot-empty strong {
+  font-size: 17px;
+}
+.bot-page .bot-manager {
+  overflow-wrap: anywhere;
+}
+.bot-manager input[hidden] {
+  display: none;
+}
+.bot-picker .bot-sources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.bot-sources .p-btn {
+  min-height: 39px;
+  padding-inline: 3px;
+}
+.bot-select-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 6px;
+}
+.bot-select-row select {
+  min-width: 0;
+  flex: 1;
+}
+.bot-picker small {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+@media (max-width: 460px) {
+  .bot-picker .bot-sources {
+    gap: 5px;
+  }
+  .bot-sources .p-btn {
+    font-size: 13px;
+  }
+  .bot-manager .p-actions .p-btn {
+    padding-inline: 10px;
+  }
+}

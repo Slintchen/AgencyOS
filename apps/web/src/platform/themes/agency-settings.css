@@ -28,7 +28,7 @@
   }
   & .sys-nav {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 1.19fr);
     border-block: 3px solid var(--os-ink);
     border-bottom-width: 1px;
     margin: 0 0 30px;
@@ -287,7 +287,7 @@
     scroll-margin-block: 80px 16px;
   }
 }
-@container settings (max-width: 845px) {
+@container settings (max-width: 970px) {
   .agency-workspace .sys-settings {
     & .sys-nav button {
       flex-direction: column;
@@ -322,6 +322,14 @@
     }
   }
 }
+@container settings (max-width: 630px) {
+  .agency-workspace .sys-settings .sys-nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .agency-workspace .sys-settings .sys-nav button:last-child {
+    grid-column: span 2;
+  }
+}
 @container settings (max-width: 520px) {
   .agency-workspace .sys-settings {
     & .p-head h1 {
@@ -329,7 +337,7 @@
     }
     & .sys-nav {
       margin-bottom: 22px;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     & .sys-nav button {
       font-size: 12px;

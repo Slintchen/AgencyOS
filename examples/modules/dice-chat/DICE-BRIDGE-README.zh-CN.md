@@ -2,7 +2,7 @@
 
 [English](DICE-BRIDGE-README.md) | **简体中文**
 
-每桌选一种接入方式，随时可切回平台内置掷骰。选择「独立版」可新建个人或平台全局骰娘。已有支持 OneBot v11 正向 WebSocket 的骰娘，可选择「OneBot v11」。两种方式共用一个平台 API，连接器在骰娘设备上通过 HTTPS 主动轮询。请将下面命令中的示例地址替换为你的站点地址。
+发起新桌时，在「掷骰方式」选择「内置掷骰」「我的骰娘」或「平台骰娘」。外部骰娘须先导入连接包。桌内聊天仅显示当前连接和指令说明。选择「独立版」可新建个人或平台全局骰娘。已有支持 OneBot v11 正向 WebSocket 的骰娘，可选择「OneBot v11」。两种方式共用一个平台 API，连接器在骰娘设备上通过 HTTPS 主动轮询。请将下面命令中的示例地址替换为你的站点地址。
 
 ### 频道和私聊（契约 1.26.0）
 
@@ -13,7 +13,7 @@
 
 ## 已有骰娘接入 OneBot v11
 
-从桌内「外部骰娘」下载 `dice-bridge-connector.mjs`，放入一个新目录。使用 Node.js 22 或更高版本，在连接器所在目录运行以下命令。
+从模块大厅左侧「我的骰娘」或「系统设置 → 平台级骰娘」下载 `dice-bridge-connector.mjs`，放入一个新目录。使用 Node.js 22 或更高版本，在连接器所在目录运行以下命令。
 
 ```powershell
 npm install --no-save ws@8.21.3
@@ -22,7 +22,7 @@ node dice-bridge-connector.mjs connector-config.json
 ```
 
 1. 在已有骰娘中添加一个**正向 WebSocket** 连接，地址为 `ws://127.0.0.1:3211/`。将 `connector-config.json` 中的 `onebot.accessToken` 填入骰娘的 Access Token 设置。连接器只监听本机，同时支持分开的 `/api`、`/event`，每个角色只接一个客户端。此连接只提供 AgencyOS 虚拟群消息，不读取 QQ 群历史，也不把平台消息广播到真实 QQ 群。
-2. 在桌内导入 `connection.json`，由主持人选用。连接包仅用于平台登记，不要上传 `connector-config.json`。平台 GM 可在导入时选择全局范围。
+2. 在「我的骰娘」导入 `connection.json`，或由平台 GM 在「系统设置 → 平台级骰娘」导入。不要上传 `connector-config.json`。发起新桌时选择已登记的骰娘。
 3. 发送 `/r d6` 和 `/rh d100`，确认骰娘收到 `.r d6` 和 `.rh d100`。每桌有独立的虚拟群号，同一个人在不同桌的虚拟用户 ID 不同。现有 QQ 群角色数据不会自动同步。
 
 当前实现为 [OneBot v11 正向 WS](https://github.com/botuniverse/onebot-11/blob/master/communication/ws.md) 文本子集，适用于能作为 WS 客户端连接骰娘适配器的程序。支持群消息事件、`get_login_info`、`get_status`、`get_version_info`、`send_msg`、`send_group_msg` 和 `send_private_msg`，保留调用方 `echo`。仅接受纯文本、当前虚拟群或发起者。每个请求串行等待 `onebot.replyWindowMs`（默认 1800 ms，允许 100–30000 ms），窗口外不接受主动推送。慢速或异步脚本应调整等待时间。中断时优先避免重复执行，未收完的回复可能丢失。此模式不需要下载独立版 DLL。
@@ -47,7 +47,7 @@ node runtime/server.mjs runtime-config.json
 node dice-bridge-connector.mjs connector-config.json
 ```
 
-在桌内「外部骰娘」面板导入 `connection.json`，由团长选择。移动运行目录后还需更新 `runtime-config.json` 中的绝对路径。请保留本机 Master、私聊回显和 `.send` 功能，启动自检失败时请先检查这些设置。队列标记使用 `.send me`，无需修改掷骰回复模板。Git 仓库不收录编译后的宿主、第三方核心或运行 ZIP。
+在「我的骰娘」或「平台级骰娘」导入 `connection.json`，由团长开桌时选择。移动运行目录后还需更新 `runtime-config.json` 中的绝对路径。请保留本机 Master、私聊回显和 `.send` 功能，启动自检失败时请先检查这些设置。队列标记使用 `.send me`，无需修改掷骰回复模板。Git 仓库不收录编译后的宿主、第三方核心或运行 ZIP。
 
 聊天中发送 `/r d6`、`/rh d100`、`/st 力量80` 或 `.ra 力量`。连接器把开头的半角斜杠和反斜杠转换为 Dice! 的 `.`。Dice! 的角色数据保存在独立运行目录中。
 
@@ -69,7 +69,7 @@ node dice-bridge-connector.mjs connector-config.json
 
 连接器在本地保存尚未提交的结果，平台先保存不可变回复，再用固定操作 ID 投递。Dice! 运行时按请求 ID 保存执行日志，同一请求重试读取原结果。执行过程中崩溃且结果尚未落盘时，运行时保留未完成记录并停止自动重掷。操作者检查独立 Dice! 状态后，在平台切换到内置掷骰，再重新选用骰娘，建立新的消息处理边界。
 
-平台桌内撤销按钮会使该骰娘的全部绑定失效。轮换凭据时，在新目录生成连接包，导入后重新绑定桌，再撤销旧连接。
+管理页的撤销按钮会使该骰娘的全部绑定失效。轮换凭据时，在新目录生成连接包，导入后开新桌时选用新连接。已有桌可由主持通过公开的绑定接口切换，再撤销旧连接。
 
 运行目录中的 `agencyos-requests` 保存恢复所需的公开请求与骰娘回复，其中可能包含私骰结果。仅向骰娘操作者开放该目录。连接包、密码、数据目录和日志应排除在源码提交与分发包之外。
 
@@ -77,13 +77,16 @@ node dice-bridge-connector.mjs connector-config.json
 
 使用 SDK `0.3.4`。查询 `GET /api/v1/protocol` 的 `tables.dice-bridge-v1`。需要桥接的模块开启平台桌内聊天，并在 `capabilities` 中声明 `<模块 ID>.dice-bridge-v1`。当 `await ctx.diceBridge?.active(tableId)` 为真时，模块应将聊天输入交给平台频道消息接口，并跳过模块自己的指令解析。通用团已经接入此机制。
 
+新增 `tables.dice-bot-setup-v1`。支持聊天且声明 `<模块 ID>.dice-bridge-v1` 的通用桌模块可在 `POST /tables` 传入 `diceBotId`，省略即使用内置掷骰。只可选用自己的个人骰娘或平台级骰娘。`PATCH /dice-bridge/bots/{botId}` 接收 `{name,description}`。个人连接由所有者编辑和撤销，平台级连接由平台 GM 管理。原有桌绑定接口保留。
+
 以下接口相对于 `/api/v1/dice-bridge`。普通操作使用平台登录身份。仅最后两项使用连接器专属 `X-Dice-Bridge-Token` 请求头，每项每个来源地址每分钟上限 180 次，同时受平台总量限制。
 
 | 操作 | 接口 | 说明 |
 | --- | --- | --- |
 | 下载连接器 | `GET /connector` | 独立 JavaScript 文件 |
 | 查看或导入 | `GET /bots`、`POST /bots` | `package` 是连接包，`scope` 为 `personal` 或 `global`，后者仅 GM 可发布 |
-| 撤销 | `DELETE /bots/{botId}` | 由所有者或 GM 操作 |
+| 编辑 | `PATCH /bots/{botId}` | 名称 1–80 字，说明最多 200 字，不改变范围或连接凭据 |
+| 撤销 | `DELETE /bots/{botId}` | 个人骰娘由所有者操作，平台骰娘由平台 GM 操作 |
 | 当前桌选择 | `GET /tables/{tableId}/bot`、`PUT /tables/{tableId}/bot` | 主持提交 `botId`，设为 `null` 关闭 |
 | 取消息 | `GET /bridges/{bridgeId}/inbox` | 待处理的指令或骰娘私信或 `null` |
 | 交回执 | `POST /bridges/{bridgeId}/result` | 提交 `requestId` 和 `outputs`，同一 ID 只重试相同内容。`409 DICE_BRIDGE_STALE` 丢弃单个过期结果，旧版 `403` 或 `404` 再查询收件箱，确认连接仍有效才丢弃失效回执 |

@@ -49,6 +49,7 @@ export function getTable(tableId: string) {
 export function createTable(input: {
   module: string;
   title: string;
+  diceBotId?: string;
   summary?: string;
   password?: string;
   operationId?: string;
@@ -58,6 +59,7 @@ export function createTable(input: {
     title: input.title,
   };
   if (input.summary) payload.summary = input.summary;
+  if (input.diceBotId) payload.diceBotId = input.diceBotId;
   if (input.password) payload.password = input.password;
   if (input.operationId) payload.operationId = input.operationId;
   return post<GenericTable>("/tables", payload);

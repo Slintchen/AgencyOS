@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.33.0 — 2026-12-17 — 开桌选骰与连接管理
+
+新增 `tables.dice-bot-setup-v1`。支持聊天且声明 `<模块 ID>.dice-bridge-v1` 的通用桌模块可在 `POST /tables` 传入 `diceBotId`，省略即使用内置掷骰。只可选用自己的个人骰娘或平台级骰娘。`PATCH /dice-bridge/bots/{botId}` 接收 `{name,description}`。个人连接由所有者编辑和撤销，平台级连接由平台 GM 管理。原有桌绑定接口保留。
+
 ## 1.32.0 — 2026-12-17 — 剧本工作室与章节权限
 
 通用团首接 `tables.scenario-studio-v1` 与 `<模块 ID>.scenario-studio-v1`。新增个人剧本、只读发布版和桌进度接口。桌视图的 `hasScenario` 表示当前用户可读取本桌章节。玩家只能获得当前章节的标题、编号与公开文本。参见[接入说明](client-development.zh-CN.md#scenario-studio)。
