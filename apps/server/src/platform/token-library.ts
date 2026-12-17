@@ -105,12 +105,12 @@ const badPng = () =>
   new ApiError(
     400,
     "TOKEN_SPRITE",
-    "请上传 96×160 或 192×320 的 PNG 序列帧（每帧 32 或 64 像素，三列五行）。",
+    "请上传 96×160 或 192×320 的 PNG 精灵图（每帧 32 或 64 像素，三列五行）。",
   );
-const tooLarge = () => new ApiError(413, "TOKEN_TOO_LARGE", "PNG 序列帧最大 300 KB。");
+const tooLarge = () => new ApiError(413, "TOKEN_TOO_LARGE", "PNG 精灵图最大 300 KB。");
 const wrongKind = () =>
   new ApiError(400, "TOKEN_KIND", "生成的棋子只能换配方，上传的棋子只能换 PNG。");
-const stale = () => new ApiError(409, "TOKEN_STALE", "这张序列帧已经换过了，请重新读取棋子目录。");
+const stale = () => new ApiError(409, "TOKEN_STALE", "这张精灵图已经换过了，请重新读取棋子目录。");
 const versionConflict = () =>
   new ApiError(409, "TOKEN_VERSION", "这个棋子刚刚在别处改过，请重新读取后再改。");
 

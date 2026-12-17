@@ -738,7 +738,7 @@ export function RpgMakerGenerator({
                       aria-pressed={playing}
                       onClick={() => setPlaying(!playing)}
                     >
-                      {playing ? "暂停序列帧" : "播放序列帧"}
+                      {playing ? "暂停精灵图" : "播放精灵图"}
                     </button>
                     {sheet && actions(sheet, ready, "uploaded", look)}
                     {sheet &&

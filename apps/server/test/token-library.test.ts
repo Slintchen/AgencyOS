@@ -80,7 +80,7 @@ async function serve(t: test.TestContext) {
   return { ...built, req, data, fails, account };
 }
 
-test("棋子目录：生成的棋子按配方保存，上传的序列帧按哈希读取", { timeout: 60000 }, async (t) => {
+test("棋子目录：生成的棋子按配方保存，上传的精灵图按哈希读取", { timeout: 60000 }, async (t) => {
   const { req, data, fails, account } = await serve(t);
   const alice = await account("alice");
   const bob = await account("bob");

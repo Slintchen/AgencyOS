@@ -1699,17 +1699,17 @@
     {
       "code": "TOKEN_SPRITE",
       "status": 400,
-      "message": "请上传 96×160 或 192×320 的 PNG 序列帧（每帧 32 或 64 像素，三列五行）。"
+      "message": "请上传 96×160 或 192×320 的 PNG 精灵图（每帧 32 或 64 像素，三列五行）。"
     },
     {
       "code": "TOKEN_STALE",
       "status": 409,
-      "message": "这张序列帧已经换过了，请重新读取棋子目录。"
+      "message": "这张精灵图已经换过了，请重新读取棋子目录。"
     },
     {
       "code": "TOKEN_TOO_LARGE",
       "status": 413,
-      "message": "PNG 序列帧最大 300 KB。"
+      "message": "PNG 精灵图最大 300 KB。"
     },
     {
       "code": "TOKEN_VERSION",

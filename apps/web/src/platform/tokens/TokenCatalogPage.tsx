@@ -226,7 +226,7 @@ function SheetPreview({ url, frame }: { url?: string; frame: 32 | 64 }) {
         setSpeed={setSpeed}
       />
       <div className="tc-frames">
-        <span>序列帧 · 点一帧单独查看</span>
+        <span>精灵图 · 点一帧单独查看</span>
         <SpriteSheet
           url={url}
           frame={frame}
@@ -370,7 +370,7 @@ function UploadDialog({
     try {
       const url = await uploadTokenPng(file);
       if (dataUrlBytes(url) > library.limits.pngBytes)
-        throw Error(`整理后的序列帧超过 ${Math.round(library.limits.pngBytes / 1024)} KB`);
+        throw Error(`整理后的精灵图超过 ${Math.round(library.limits.pngBytes / 1024)} KB`);
       const img = new Image();
       img.src = url;
       await img.decode();
@@ -401,7 +401,7 @@ function UploadDialog({
     }
   }
   return (
-    <Modal title={replacing ? `替换「${replacing.name}」的图片` : "上传序列帧"} wide close={close}>
+    <Modal title={replacing ? `替换「${replacing.name}」的图片` : "上传精灵图"} wide close={close}>
       {error && (
         <p className="p-alert error" role="alert">
           {error}
@@ -430,7 +430,7 @@ function UploadDialog({
               <Upload />
               <strong>选择或拖入 PNG</strong>
               <span>
-                3 列 × 4 行（正面、向左、向右、背面）的行走图，或带倒地一行的 3 × 5 序列帧； 每帧
+                3 列 × 4 行（正面、向左、向右、背面）的行走图，或带倒地一行的 3 × 5 精灵图； 每帧
                 32、48 或 64 像素，文件不超过 2 MB。
               </span>
             </button>
@@ -536,7 +536,7 @@ function DetailDialog({
           </form>
           <dl className="tc-facts">
             <dt>来源</dt>
-            <dd>{item.kind === "generated" ? "棋子生成器" : "上传的序列帧"}</dd>
+            <dd>{item.kind === "generated" ? "棋子生成器" : "上传的精灵图"}</dd>
             <dt>画风</dt>
             <dd>{item.style === "png" ? `${item.frame} px 像素` : styleNames[item.style]}</dd>
             {item.size !== undefined && (
@@ -680,7 +680,7 @@ export default function TokenCatalogPage() {
       <header className="p-head tc-head">
         <div>
           <h1>沙盘棋子目录</h1>
-          <p>为战术地图准备的棋子外观。生成器做的和上传的序列帧分开计数，互不占用。</p>
+          <p>为战术地图准备的棋子外观。生成器做的和上传的精灵图分开计数，互不占用。</p>
         </div>
         <div className="p-actions">
           <button
@@ -691,7 +691,7 @@ export default function TokenCatalogPage() {
             onClick={() => setOpen({ kind: "upload" })}
           >
             <Upload size={16} />
-            上传序列帧
+            上传精灵图
           </button>
           <button
             type="button"
@@ -749,7 +749,7 @@ export default function TokenCatalogPage() {
                 label="上传"
                 used={library.counts.uploaded}
                 limit={library.limits.uploaded}
-                hint="上传的序列帧，最多保留 10 个"
+                hint="上传的精灵图，最多保留 10 个"
               />
             </div>
           </div>
@@ -759,7 +759,7 @@ export default function TokenCatalogPage() {
               <EmptyParade />
               <h2>还没有自己的棋子</h2>
               <p>
-                用生成器拼一个，或者上传画好的序列帧。存在这里的棋子可以在任何一桌的战术地图里绑定到角色卡。
+                用生成器拼一个，或者上传画好的精灵图。存在这里的棋子可以在任何一桌的战术地图里绑定到角色卡。
               </p>
               <div className="p-actions">
                 <button
@@ -772,7 +772,7 @@ export default function TokenCatalogPage() {
                 </button>
                 <button type="button" className="p-btn" onClick={() => setOpen({ kind: "upload" })}>
                   <Upload size={16} />
-                  上传序列帧
+                  上传精灵图
                 </button>
               </div>
             </div>

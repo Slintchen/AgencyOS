@@ -58,7 +58,7 @@ export function Design({
         </span>
         <label className="tm-upload">
           <Upload />
-          上传序列帧
+          上传精灵图
           <input
             type="file"
             accept="image/png"

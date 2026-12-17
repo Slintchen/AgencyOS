@@ -44,7 +44,7 @@
 
 - 新增 `tables.dice-bridge-channels-v1`：全桌、场景、阵营按虚拟群分发，`botPrivate:true` 私聊骰娘，`builtin:true` 继续使用通用团内置骰。请同步更新连接器及宿主。
 - 新增 `tables.pack-pawns-v1`。棋子的 `sprite` 可以是内置素材包的配方 `pack1:agencyos-64px:{体型}:{部件}[:{配色}]`，最长 160 字符，发布场景时的棋子和 `design` 都接受。视图原样返回。写法和画法见[棋子外观](tactical-map.zh-CN.md#棋子外观)。
-- 服务端只检查写法和素材包 ID，不检查包里有没有这些部件。写错或用了其他素材包时返回 `409 TACTICAL_RULE`。用其他素材包做的形象照旧以 PNG 序列帧经 `design` 提交。
+- 服务端只检查写法和素材包 ID，不检查包里有没有这些部件。写错或用了其他素材包时返回 `409 TACTICAL_RULE`。用其他素材包做的形象照旧以 PNG 精灵图经 `design` 提交。
 - 沙盘棋子目录不变，`POST /tokens` 仍只接受 `lpc1:` 和 `mini1:` 配方。
 - 追加式更新，已有地图无须迁移。不认识这种配方的客户端画自己的普通棋子，并原样保留该值。旧服务端会以 `409 TACTICAL_RULE` 拒绝这种配方，发布前请先检查能力。
 
@@ -74,9 +74,9 @@
 
 ## 1.22.0 — 2026-12-14 — 沙盘棋子目录
 
-- 新增 `tokens.library-v1`：每个账号保存自己的战棋棋子外观。`GET /tokens` 按新到旧列出，附 `counts` 和 `limits`。`POST /tokens {kind, name, sprite}` 保存一个（201）：`generated` 为生成器配方（`lpc1:…` 或 `mini1:…`），`uploaded` 为 3 列 5 行序列帧的 PNG data URL（`96×160` 或 `192×320`，不超过 300 KB）。每个账号最多保留 50 个生成的和 10 个上传的棋子，两类互不占用（`409 TOKEN_LIMIT`）。
+- 新增 `tokens.library-v1`：每个账号保存自己的战棋棋子外观。`GET /tokens` 按新到旧列出，附 `counts` 和 `limits`。`POST /tokens {kind, name, sprite}` 保存一个（201）：`generated` 为生成器配方（`lpc1:…` 或 `mini1:…`），`uploaded` 为 3 列 5 行精灵图的 PNG data URL（`96×160` 或 `192×320`，不超过 300 KB）。每个账号最多保留 50 个生成的和 10 个上传的棋子，两类互不占用（`409 TOKEN_LIMIT`）。
 - `PATCH /tokens/{tokenId} {name?, sprite?, version?}` 改名或替换外观，外观必须仍是同一类（`400 TOKEN_KIND`），`version` 过期返回 `409 TOKEN_VERSION`。`DELETE /tokens/{tokenId}` 删除并释放名额。别人的棋子一律 `404 TOKEN_NOT_FOUND`。
-- 上传的序列帧从 `imageUrl` 读取，即 `GET /tokens/{tokenId}/image?v={sha256}`：一年内不变，`ETag` 为哈希，`If-None-Match` 命中时返回 `304`；`v` 过期返回 `409 TOKEN_STALE`。用到桌上时仍走原有的 `design` 操作，提交配方或序列帧的 data URL。
+- 上传的精灵图从 `imageUrl` 读取，即 `GET /tokens/{tokenId}/image?v={sha256}`：一年内不变，`ETag` 为哈希，`If-None-Match` 命中时返回 `304`；`v` 过期返回 `409 TOKEN_STALE`。用到桌上时仍走原有的 `design` 操作，提交配方或精灵图的 data URL。
 - 战棋视图的棋子可带 `from` `{x, y}`，即它上一次网格移动的出发格，供客户端播放行走动画。传送点、集体传送和部署会清除它。他人的棋子只在出发格处于玩家视野内时才带。忽略它的客户端照旧把每次移动显示为瞬移。
 - 追加式更新，不显示棋子目录或行走动画的客户端无需修改。
 

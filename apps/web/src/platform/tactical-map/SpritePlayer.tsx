@@ -173,7 +173,7 @@ export function SpriteSheet({
 }) {
   const size = frame * scale;
   return (
-    <div className="sprite-sheet" role="group" aria-label="序列帧">
+    <div className="sprite-sheet" role="group" aria-label="精灵图">
       {rowNames.map((name, r) => (
         <div key={name} className="sprite-sheet-row" data-active={r === row || undefined}>
           <span className="sprite-sheet-label">{name}</span>
