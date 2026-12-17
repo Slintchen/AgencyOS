@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { type LiveScene } from "./live";
 export function Weather({ scene, volume }: { scene: LiveScene; volume: number }) {
   const [flash, show] = useState("");
+  const [durationMs, setDurationMs] = useState(200);
   const last = useRef(scene.effectId);
   useEffect(() => {
     if (!scene.effectId || last.current === scene.effectId) return;
     last.current = scene.effectId;
     const effect = scene.effect ?? "none";
+    const ms = scene.effectDurationMs ?? (effect === "flash" ? 200 : 650);
+    setDurationMs(ms);
     show(effect);
-    const timer = setTimeout(() => show(""), 650);
+    const timer = setTimeout(() => show(""), ms + 60);
     if (volume && ["thunder", "steps", "door", "glass"].includes(effect)) {
       const audio = new AudioContext();
       const gain = audio.createGain();
@@ -38,6 +41,11 @@ export function Weather({ scene, volume }: { scene: LiveScene; volume: number })
       source.start();
     }
     return () => clearTimeout(timer);
-  }, [scene.effectId, scene.effect, volume]);
-  return <div className={"tw-atmosphere " + (scene.weather ?? "clear") + " " + flash} />;
+  }, [scene.effectId, scene.effect, scene.effectDurationMs, volume]);
+  return (
+    <div
+      className={"tw-atmosphere " + (scene.weather ?? "clear") + " " + flash}
+      style={{ "--tw-effect-ms": `${durationMs}ms` } as CSSProperties}
+    />
+  );
 }

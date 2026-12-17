@@ -35042,6 +35042,9 @@
             ],
             "additionalProperties": true
           },
+          "movementLocked": {
+            "type": "boolean"
+          },
           "order": {
             "type": "array",
             "items": {
@@ -35385,6 +35388,9 @@
                 "effectId": {
                   "type": "string"
                 },
+                "effectDurationMs": {
+                  "type": "integer"
+                },
                 "pawns": {
                   "type": "array",
                   "items": {
@@ -35447,6 +35453,12 @@
                           }
                         },
                         "additionalProperties": true
+                      },
+                      "moveSpeed": {
+                        "type": "number"
+                      },
+                      "jumpId": {
+                        "type": "string"
                       },
                       "range": {
                         "type": "array",
@@ -35595,6 +35607,7 @@
             "enum": [
               "manual",
               "teleport",
+              "enter_scene",
               "enter_zone",
               "round"
             ]
@@ -35638,6 +35651,10 @@
           },
           "skipPresentation": {
             "type": "boolean"
+          },
+          "waitUntil": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -58770,6 +58787,11 @@
                           },
                           "y": {
                             "type": "number"
+                          },
+                          "speed": {
+                            "type": "number",
+                            "minimum": 0.25,
+                            "maximum": 4
                           }
                         },
                         "required": [
@@ -58912,6 +58934,9 @@
                               "sweat",
                               "dots"
                             ]
+                          },
+                          "jump": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -58977,7 +59002,7 @@
                           "tile": {
                             "type": "integer",
                             "minimum": 0,
-                            "maximum": 50
+                            "maximum": 799999999
                           }
                         },
                         "required": [
@@ -59109,6 +59134,11 @@
                               "glass",
                               "fade"
                             ]
+                          },
+                          "durationMs": {
+                            "type": "integer",
+                            "minimum": 50,
+                            "maximum": 5000
                           }
                         },
                         "required": [
@@ -59898,6 +59928,9 @@
                           "maxLength": 64,
                           "pattern": "^[a-zA-Z0-9_:-]+$"
                         },
+                        "lockMovement": {
+                          "type": "boolean"
+                        },
                         "audience": {
                           "oneOf": [
                             {
@@ -60063,6 +60096,33 @@
                                   },
                                   "type": {
                                     "type": "string",
+                                    "const": "enter_scene"
+                                  },
+                                  "scene": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "type",
+                                  "scene"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "type": {
+                                    "type": "string",
                                     "const": "enter_zone"
                                   },
                                   "scene": {
@@ -60176,6 +60236,32 @@
                           "id",
                           "kind",
                           "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "wait"
+                          },
+                          "durationMs": {
+                            "type": "integer",
+                            "minimum": 50,
+                            "maximum": 30000
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "durationMs"
                         ],
                         "additionalProperties": false
                       },
@@ -60919,6 +61005,11 @@
                                   },
                                   "y": {
                                     "type": "number"
+                                  },
+                                  "speed": {
+                                    "type": "number",
+                                    "minimum": 0.25,
+                                    "maximum": 4
                                   }
                                 },
                                 "required": [
@@ -61061,6 +61152,9 @@
                                       "sweat",
                                       "dots"
                                     ]
+                                  },
+                                  "jump": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -61126,7 +61220,7 @@
                                   "tile": {
                                     "type": "integer",
                                     "minimum": 0,
-                                    "maximum": 50
+                                    "maximum": 799999999
                                   }
                                 },
                                 "required": [
@@ -61258,6 +61352,11 @@
                                       "glass",
                                       "fade"
                                     ]
+                                  },
+                                  "durationMs": {
+                                    "type": "integer",
+                                    "minimum": 50,
+                                    "maximum": 5000
                                   }
                                 },
                                 "required": [
@@ -62390,6 +62489,11 @@
                           },
                           "y": {
                             "type": "number"
+                          },
+                          "speed": {
+                            "type": "number",
+                            "minimum": 0.25,
+                            "maximum": 4
                           }
                         },
                         "required": [
@@ -62532,6 +62636,9 @@
                               "sweat",
                               "dots"
                             ]
+                          },
+                          "jump": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -62597,7 +62704,7 @@
                           "tile": {
                             "type": "integer",
                             "minimum": 0,
-                            "maximum": 50
+                            "maximum": 799999999
                           }
                         },
                         "required": [
@@ -62729,6 +62836,11 @@
                               "glass",
                               "fade"
                             ]
+                          },
+                          "durationMs": {
+                            "type": "integer",
+                            "minimum": 50,
+                            "maximum": 5000
                           }
                         },
                         "required": [

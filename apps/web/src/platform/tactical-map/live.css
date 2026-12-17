@@ -268,7 +268,8 @@
 .tw-atmosphere {
   pointer-events: none;
   position: absolute;
-  inset: 54px 0 36px;
+  inset: 0;
+  z-index: 30;
   overflow: hidden;
 }
 .tw-atmosphere.fog {
@@ -305,8 +306,11 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: white;
-  animation: tw-flash 0.6s ease-out forwards;
+  background: #ffffff;
+  animation: tw-flash var(--tw-effect-ms, 600ms) ease-out forwards;
+}
+.tw-atmosphere.flash:after {
+  animation: tw-flash-white var(--tw-effect-ms, 200ms) ease-in-out forwards;
 }
 .tw-atmosphere.fade:after {
   background: black;
@@ -331,6 +335,17 @@
     opacity: 0.65;
   }
   to {
+    opacity: 0;
+  }
+}
+@keyframes tw-flash-white {
+  0% {
+    opacity: 0;
+  }
+  42% {
+    opacity: 0.96;
+  }
+  100% {
     opacity: 0;
   }
 }

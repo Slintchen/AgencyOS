@@ -60,6 +60,10 @@ export type Pawn = Point & {
   facing?: number;
   /** At a table: the cell a walk set out from, while that walk is the pawn's last change of place. */
   from?: Point;
+  /** Optional walk speed multiplier for the recorded grid walk (default 1). */
+  moveSpeed?: number;
+  /** Transient animation id updated when the pawn performs an emote hop. */
+  jumpId?: string;
   down?: boolean;
   player: boolean;
   hidden: boolean;
@@ -85,6 +89,7 @@ export type Scene = Record<Layer, number[]> & {
   weather?: string;
   effect?: string;
   effectId?: string;
+  effectDurationMs?: number;
   portals?: Portal[];
   background?: { id: string; width: number; height: number; pitch: number; zoom: number };
   name: string;

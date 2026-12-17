@@ -1874,6 +1874,7 @@ const platformTableSchemas: Record<string, Schema> = {
       settings: json(tacticalSettings),
       policy: json(tacticalPolicy),
       supports: obj({ sceneChat: bool }, ["sceneChat"]),
+      movementLocked: bool,
       order: arr(str),
       cards: arr(
         obj(
@@ -1958,6 +1959,7 @@ const platformTableSchemas: Record<string, Schema> = {
             weather: str,
             effect: str,
             effectId: str,
+            effectDurationMs: int,
             pawns: arr(
               obj(
                 {
@@ -1977,6 +1979,8 @@ const platformTableSchemas: Record<string, Schema> = {
                   sprite: pawnLook,
                   facing: int,
                   from: obj({ x: int, y: int }),
+                  moveSpeed: num,
+                  jumpId: str,
                   range: arr(int),
                   icon: str,
                   portal: bool,
@@ -2028,7 +2032,7 @@ const platformTableSchemas: Record<string, Schema> = {
     {
       eventId: str,
       triggerId: str,
-      triggerType: en("manual", "teleport", "enter_zone", "round"),
+      triggerType: en("manual", "teleport", "enter_scene", "enter_zone", "round"),
       triggeredAt: date,
       status: en("running", "paused", "completed"),
       cursor: int,
@@ -2036,6 +2040,7 @@ const platformTableSchemas: Record<string, Schema> = {
       branchDecisions: map(str),
       stepStatus: map(en("done", "skipped")),
       skipPresentation: bool,
+      waitUntil: date,
     },
     [
       "eventId",

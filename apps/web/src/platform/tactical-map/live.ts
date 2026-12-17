@@ -24,6 +24,8 @@ export type View = {
   version: number;
   /** What the module of this table takes part in; absent on older servers. */
   supports?: { sceneChat: boolean };
+  /** True while an active cutscene event locks non-host player movement. */
+  movementLocked?: boolean;
   settings: Options;
   round: number;
   turnId?: string;

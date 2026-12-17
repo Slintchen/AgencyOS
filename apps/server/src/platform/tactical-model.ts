@@ -135,7 +135,13 @@ export const actions = z.discriminatedUnion("op", [
   }),
   z.object({ op: z.literal("round") }),
   z.object({ op: z.literal("order"), ids: z.array(key).max(128) }),
-  z.object({ op: z.literal("move"), ...target, x: num, y: num }),
+  z.object({
+    op: z.literal("move"),
+    ...target,
+    x: num,
+    y: num,
+    speed: num.min(0.25).max(4).optional(),
+  }),
   z.object({ op: z.literal("portal"), ...ident }),
   z.object({
     op: z.literal("transfer"),
@@ -161,6 +167,7 @@ export const actions = z.discriminatedUnion("op", [
       "sweat",
       "dots",
     ]),
+    jump: z.boolean().optional(),
   }),
   z.object({
     op: z.literal("cell"),
@@ -181,7 +188,7 @@ export const actions = z.discriminatedUnion("op", [
     user: key.optional(),
     group: floor.shape.group.optional(),
     range: radius.optional(),
-    tile: coord.max(50).optional(),
+    tile: num.int().min(0).max(799999999).optional(),
   }),
   z.object({
     op: z.literal("mark"),
@@ -192,7 +199,13 @@ export const actions = z.discriminatedUnion("op", [
     kind: z.enum(["pin", "circle", "arrow", "rect"]),
   }),
   z.object({ op: z.literal("unmark"), ...ident }),
-  z.object({ op: z.literal("weather"), ...atScene, weather, effect }),
+  z.object({
+    op: z.literal("weather"),
+    ...atScene,
+    weather,
+    effect,
+    durationMs: num.int().min(50).max(5000).optional(),
+  }),
 ]);
 export const tacticalRequest = z
   .object({ version: num.int().nonnegative(), action: actions })
@@ -203,6 +216,7 @@ export type Scene = z.infer<typeof scene> & {
   privateItems?: { i: number; users: string[] }[];
   effectId?: string;
   effectCell?: number;
+  effectDurationMs?: number;
 };
 export type Token = Point & {
   id: string;
@@ -222,6 +236,10 @@ export type Token = Point & {
   manual?: boolean;
   /** The cell a grid walk set out from, while that walk is the token's last change of place. */
   from?: Point;
+  /** Optional walk speed multiplier for the recorded grid walk (default 1, e.g. 2 for 2x speed). */
+  moveSpeed?: number;
+  /** Transient animation id incremented whenever the token performs an emote hop. */
+  jumpId?: string;
 };
 export type Design = {
   id: string;
@@ -253,6 +271,8 @@ export type Context = {
   policy: TacticalPolicy;
   /** The module's chat can keep scenes apart (tables.features.sceneChat). */
   sceneChat?: boolean;
+  /** True while an active cutscene event with lockMovement is running on this table. */
+  movementLocked?: boolean;
 };
 export const layers = ["ground", "rugs", "objects", "props", "blocked"] as const;
 export function requireRule(ok: unknown, reason: string): asserts ok {
@@ -302,6 +322,7 @@ export function stats(t: Token, g: Game, c: Context) {
 }
 export function mayMove(t: Token, g: Game, c: Context) {
   if (c.host) return true;
+  if (c.movementLocked) return false;
   return (
     c.active &&
     g.settings.enabled &&

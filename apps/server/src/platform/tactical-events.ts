@@ -8,7 +8,7 @@ import {
   type Context,
   type Game,
 } from "./tactical-model.js";
-import { project, sight } from "./tactical-view.js";
+import { distances, project, sight } from "./tactical-view.js";
 
 const id = z
   .string()
@@ -162,6 +162,7 @@ export type TacticalEventCondition =
     };
 export type TacticalEventStep =
   | { id: string; kind: "presentation"; text: string }
+  | { id: string; kind: "wait"; durationMs: number }
   | { id: string; kind: "action"; action: string; payload: Record<string, unknown> }
   | { id: string; kind: "tactical_action"; action: Action }
   | {
@@ -211,6 +212,13 @@ const step: z.ZodType<TacticalEventStep> = z.lazy(() =>
     z
       .object({
         id,
+        kind: z.literal("wait"),
+        durationMs: z.number().int().min(50).max(30_000),
+      })
+      .strict(),
+    z
+      .object({
+        id,
         kind: z.literal("action"),
         action: id,
         payload: z.record(z.string(), z.unknown()).default({}),
@@ -252,6 +260,7 @@ const step: z.ZodType<TacticalEventStep> = z.lazy(() =>
 const trigger = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("manual") }).strict(),
   z.object({ id, type: z.literal("teleport") }).strict(),
+  z.object({ id, type: z.literal("enter_scene"), scene: id }).strict(),
   z
     .object({
       id,
@@ -278,6 +287,7 @@ export const tacticalEventDefinition = z
     title: z.string().trim().min(1).max(120),
     secretNotes: z.string().max(4_000).optional(),
     branchGroup: id.optional(),
+    lockMovement: z.boolean().optional(),
     audience,
     triggers: z.array(trigger).min(1).max(32),
     steps: z.array(step).max(64),
@@ -346,6 +356,7 @@ export type TacticalEventRun = {
   branchDecisions: Record<string, string>;
   stepStatus: Record<string, EventStepStatus>;
   skipPresentation?: boolean;
+  waitUntil?: string;
 };
 export type StoredTacticalEvents = {
   revision: number;
@@ -614,7 +625,18 @@ export function validateTacticalEventConfiguration(
         } else if (item.kind === "tactical_action") {
           const action = item.action;
           const tokenIds = new Set(game.tokens.map((token) => token.id));
-          if (!["move", "manage", "portal", "transfer", "cell", "weather"].includes(action.op))
+          if (
+            ![
+              "move",
+              "manage",
+              "portal",
+              "transfer",
+              "cell",
+              "weather",
+              "emotion",
+              "face",
+            ].includes(action.op)
+          )
             throw new ApiError(
               409,
               "TACTICAL_EVENT_ACTION",
@@ -633,7 +655,11 @@ export function validateTacticalEventConfiguration(
               `${location}.action.scene references missing scene ${action.scene}`,
             );
           if (
-            (action.op === "move" || action.op === "manage" || action.op === "portal") &&
+            (action.op === "move" ||
+              action.op === "manage" ||
+              action.op === "portal" ||
+              action.op === "emotion" ||
+              action.op === "face") &&
             !tokenIds.has(action.id)
           )
             throw new ApiError(
@@ -656,7 +682,10 @@ export function validateTacticalEventConfiguration(
         }
       });
     for (const trigger of event.triggers)
-      if (trigger.type === "enter_zone" && !sceneIds.has(trigger.scene))
+      if (
+        (trigger.type === "enter_zone" || trigger.type === "enter_scene") &&
+        !sceneIds.has(trigger.scene)
+      )
         throw new ApiError(
           409,
           "TACTICAL_EVENT_REFERENCE",
@@ -853,6 +882,7 @@ function projectCondition(condition: TacticalEventCondition): TacticalEventCondi
 
 function projectStep(item: TacticalEventStep): TacticalEventStep {
   if (item.kind === "presentation") return { id: item.id, kind: item.kind, text: item.text };
+  if (item.kind === "wait") return { id: item.id, kind: item.kind, durationMs: item.durationMs };
   if (item.kind === "action")
     return { id: item.id, kind: item.kind, action: item.action, payload: item.payload };
   if (item.kind === "tactical_action") return { id: item.id, kind: item.kind, action: item.action };
@@ -900,20 +930,23 @@ function projectDefinition(event: TacticalEventDefinition): TacticalEventDefinit
     title: event.title,
     ...(event.secretNotes === undefined ? {} : { secretNotes: event.secretNotes }),
     ...(event.branchGroup === undefined ? {} : { branchGroup: event.branchGroup }),
+    ...(event.lockMovement === undefined ? {} : { lockMovement: event.lockMovement }),
     audience: target,
     triggers: event.triggers.map((item) =>
       item.type === "manual" || item.type === "teleport"
         ? { id: item.id, type: item.type }
-        : item.type === "round"
-          ? { id: item.id, type: item.type, round: item.round }
-          : {
-              id: item.id,
-              type: item.type,
-              scene: item.scene,
-              x: item.x,
-              y: item.y,
-              radius: item.radius,
-            },
+        : item.type === "enter_scene"
+          ? { id: item.id, type: item.type, scene: item.scene }
+          : item.type === "round"
+            ? { id: item.id, type: item.type, round: item.round }
+            : {
+                id: item.id,
+                type: item.type,
+                scene: item.scene,
+                x: item.x,
+                y: item.y,
+                radius: item.radius,
+              },
     ),
     steps: event.steps.map(projectStep),
   };
@@ -984,6 +1017,7 @@ export const tacticalEventPreviewRequest = z
 
 type Source =
   | { type: "teleport"; scene?: string; x?: number; y?: number }
+  | { type: "enter_scene"; scene: string }
   | { type: "enter_zone"; scene: string; x: number; y: number }
   | { type: "round"; round: number };
 
@@ -995,7 +1029,7 @@ function moved(before: Game, after: Game) {
   });
 }
 
-function sourcesForAction(before: Game, after: Game, action: Action): Source[] {
+function sourcesForAction(before: Game, after: Game, action: Action, context: Context): Source[] {
   const changes = moved(before, after);
   const sources: Source[] = [];
   if (action.op === "round" && after.round > before.round)
@@ -1004,15 +1038,20 @@ function sourcesForAction(before: Game, after: Game, action: Action): Source[] {
     for (const { token } of changes)
       sources.push({ type: "teleport", scene: token.scene, x: token.x, y: token.y });
   }
-  for (const { old, token } of changes)
+  for (const { old, token } of changes) {
+    if (old.scene !== token.scene && !token.hidden && controller(token, context) !== undefined)
+      sources.push({ type: "enter_scene", scene: token.scene });
     if (old.scene !== token.scene || old.x !== token.x || old.y !== token.y)
       sources.push({ type: "enter_zone", scene: token.scene, x: token.x, y: token.y });
+  }
   return sources;
 }
 
 function matches(source: Source, condition: TacticalEventTrigger) {
   if (condition.type === "manual") return false;
   if (condition.type === "teleport") return source.type === "teleport";
+  if (condition.type === "enter_scene")
+    return source.type === "enter_scene" && source.scene === condition.scene;
   if (condition.type === "round") return source.type === "round" && source.round >= condition.round;
   return (
     source.type === "enter_zone" &&
@@ -1091,7 +1130,7 @@ export function settleAutomaticTriggers(
 ) {
   const state = structuredClone(normalizeStoredTacticalEvents(current));
   if (!context.active) return { state, changed: false };
-  const sources = sourcesForAction(before, after, action);
+  const sources = sourcesForAction(before, after, action, context);
   let changed = false;
   for (const event of state.definitions) {
     if (state.runs.some((run) => run.eventId === event.id)) continue;
@@ -1141,16 +1180,19 @@ export function controlEvent(
   const event = state.definitions.find((item) => item.id === eventId)!;
   if (action === "pause") {
     run.status = "paused";
+    delete run.waitUntil;
   } else if (action === "resume") {
     run.status = "running";
   } else if (action === "skip") {
     run.skipPresentation = true;
     run.status = "running";
+    delete run.waitUntil;
     advanceSkippedPresentations(run, event);
   } else {
     const currentStep = findEventStep(event, run.plan[run.cursor]);
     if (currentStep?.kind !== "presentation")
       throw new ApiError(409, "TACTICAL_EVENT_STEP", "当前步骤不是可推进的演出步骤。");
+    delete run.waitUntil;
     run.stepStatus[stepKey(currentStep.id)] = "done";
     run.cursor++;
     run.status = run.cursor >= run.plan.length ? "completed" : "running";
@@ -1160,12 +1202,66 @@ export function controlEvent(
 }
 
 function advanceSkippedPresentations(run: TacticalEventRun, event: TacticalEventDefinition) {
-  while (findEventStep(event, run.plan[run.cursor])?.kind === "presentation") {
-    const item = findEventStep(event, run.plan[run.cursor])!;
+  delete run.waitUntil;
+  while (true) {
+    const item = findEventStep(event, run.plan[run.cursor]);
+    if (item?.kind !== "presentation" && item?.kind !== "wait") break;
     run.stepStatus[stepKey(item.id)] = "skipped";
     run.cursor++;
   }
   if (run.cursor >= run.plan.length) run.status = "completed";
+}
+
+const MOVE_SYNC_BUFFER_MS = 250;
+const MOVE_STEP_MS = 180;
+const MOVE_MAX_WALK_MS = 1_800;
+
+/**
+ * Matches the client walk animation duration in `tactical-map/motion.ts`
+ * (`min(180 * edges, 1800)`) plus a sync cushion so subsequent steps wait
+ * until the pawn finishes walking.
+ */
+export function moveAnimationDurationMs(before: Game, after: Game, action: Action): number {
+  if (action.op !== "move") return 0;
+  const old = before.tokens.find((token) => token.id === action.id);
+  const current = after.tokens.find((token) => token.id === action.id);
+  if (!old || !current || old.scene !== current.scene) return 0;
+  if (old.x === current.x && old.y === current.y) return 0;
+  let edges = 0;
+  const scene = before.scenes.find((item) => item.id === old.scene);
+  if (scene && !before.settings.free) {
+    const dist = distances(scene, old, before, Infinity).d[index(scene, current)];
+    if (typeof dist === "number" && dist > 0) edges = dist;
+  }
+  if (edges <= 0) edges = Math.max(1, Math.ceil(Math.hypot(current.x - old.x, current.y - old.y)));
+  const speed = action.speed ?? 1;
+  return Math.round(Math.min(MOVE_STEP_MS * edges, MOVE_MAX_WALK_MS) / speed) + MOVE_SYNC_BUFFER_MS;
+}
+
+/** True when any currently running event on this table locks non-host player movement. */
+export function isMovementLocked(state: StoredTacticalEvents | undefined): boolean {
+  if (!state) return false;
+  return state.runs.some((run) => {
+    if (run.status !== "running") return false;
+    const event = state.definitions.find((item) => item.id === run.eventId);
+    return !!event?.lockMovement;
+  });
+}
+
+export function nextWaitDelayMs(
+  state: StoredTacticalEvents | undefined,
+  nowMs = Date.now(),
+): number | undefined {
+  if (!state) return undefined;
+  let soonest: number | undefined;
+  for (const run of state.runs) {
+    if (run.status !== "running" || run.skipPresentation || !run.waitUntil) continue;
+    const due = Date.parse(run.waitUntil);
+    if (!Number.isFinite(due)) continue;
+    const remaining = Math.max(0, due - nowMs);
+    if (soonest === undefined || remaining < soonest) soonest = remaining;
+  }
+  return soonest;
 }
 
 function findEventStep(
@@ -1192,7 +1288,7 @@ function findEventStep(
   return find(event.steps);
 }
 
-/** Resolves one condition/variable/skipped-presentation node for atomic persistence. */
+/** Resolves one condition/variable/wait/skipped-presentation node for atomic persistence. */
 export function settleNextLocalEventStep(
   current: StoredTacticalEvents,
   game: Game,
@@ -1200,6 +1296,7 @@ export function settleNextLocalEventStep(
   at = new Date().toISOString(),
 ) {
   const state = structuredClone(current);
+  const nowMs = Date.parse(at);
   for (const run of state.runs) {
     if (run.status !== "running") continue;
     const event = state.definitions.find((item) => item.id === run.eventId);
@@ -1212,48 +1309,78 @@ export function settleNextLocalEventStep(
         "TACTICAL_EVENT_REFERENCE",
         `run ${run.eventId} references missing step ${stepId}`,
       );
-    if (item.kind === "presentation") {
-      if (!run.skipPresentation) continue;
-      run.stepStatus[stepKey(item.id)] = "skipped";
-      run.cursor++;
-    } else if (item.kind === "action" || item.kind === "tactical_action") continue;
-    else if (item.kind === "condition") {
-      const branch = item.branches.find((candidate) =>
-        evaluateCondition(candidate.condition, state, game, context, at),
-      );
-      const selected = branch?.steps ?? item.else?.steps ?? [];
-      setOwn(run.branchDecisions, item.id, branch?.id ?? item.else?.id ?? "none");
-      run.stepStatus[stepKey(item.id)] = "done";
-      run.plan.splice(run.cursor, 1, ...selected.map((child) => child.id));
+    if (item.kind === "wait") {
+      if (run.skipPresentation) {
+        delete run.waitUntil;
+        run.stepStatus[stepKey(item.id)] = "skipped";
+        run.cursor++;
+      } else if (!run.waitUntil) {
+        run.waitUntil = new Date(nowMs + item.durationMs).toISOString();
+        state.revision++;
+        return state;
+      } else if (nowMs < Date.parse(run.waitUntil)) {
+        continue;
+      } else {
+        delete run.waitUntil;
+        run.stepStatus[stepKey(item.id)] = "done";
+        run.cursor++;
+      }
     } else {
-      const variable = variableFor(state.variableDefinitions, item.variable, item.scene);
-      if (!variable)
-        throw new ApiError(
-          409,
-          "TACTICAL_EVENT_REFERENCE",
-          `step ${item.id} references missing or ambiguous variable ${item.variable}`,
+      if (run.waitUntil) {
+        if (!run.skipPresentation && nowMs < Date.parse(run.waitUntil)) continue;
+        delete run.waitUntil;
+        if (
+          (item.kind === "presentation" && !run.skipPresentation) ||
+          item.kind === "action" ||
+          item.kind === "tactical_action"
+        ) {
+          state.revision++;
+          return state;
+        }
+      }
+      if (item.kind === "presentation") {
+        if (!run.skipPresentation) continue;
+        run.stepStatus[stepKey(item.id)] = "skipped";
+        run.cursor++;
+      } else if (item.kind === "action" || item.kind === "tactical_action") continue;
+      else if (item.kind === "condition") {
+        const branch = item.branches.find((candidate) =>
+          evaluateCondition(candidate.condition, state, game, context, at),
         );
-      const previous = readVariable(state, game, item.variable, item.scene, at);
-      let next: TacticalVariableValue;
-      if (item.operation.type === "set") next = item.operation.value;
-      else if (item.operation.type === "toggle" && variable.type === "boolean")
-        next = previous !== true;
-      else if (
-        (item.operation.type === "add" || item.operation.type === "subtract") &&
-        typeof previous === "number"
-      ) {
-        const amount =
-          item.operation.type === "add" ? item.operation.amount : -item.operation.amount;
-        next = previous + amount;
-      } else
-        throw new ApiError(
-          409,
-          "TACTICAL_EVENT_VALUE",
-          `step ${item.id} has an invalid operation for ${variable.type}`,
-        );
-      setVariableValue(state, variable, next);
-      run.stepStatus[stepKey(item.id)] = "done";
-      run.cursor++;
+        const selected = branch?.steps ?? item.else?.steps ?? [];
+        setOwn(run.branchDecisions, item.id, branch?.id ?? item.else?.id ?? "none");
+        run.stepStatus[stepKey(item.id)] = "done";
+        run.plan.splice(run.cursor, 1, ...selected.map((child) => child.id));
+      } else {
+        const variable = variableFor(state.variableDefinitions, item.variable, item.scene);
+        if (!variable)
+          throw new ApiError(
+            409,
+            "TACTICAL_EVENT_REFERENCE",
+            `step ${item.id} references missing or ambiguous variable ${item.variable}`,
+          );
+        const previous = readVariable(state, game, item.variable, item.scene, at);
+        let next: TacticalVariableValue;
+        if (item.operation.type === "set") next = item.operation.value;
+        else if (item.operation.type === "toggle" && variable.type === "boolean")
+          next = previous !== true;
+        else if (
+          (item.operation.type === "add" || item.operation.type === "subtract") &&
+          typeof previous === "number"
+        ) {
+          const amount =
+            item.operation.type === "add" ? item.operation.amount : -item.operation.amount;
+          next = previous + amount;
+        } else
+          throw new ApiError(
+            409,
+            "TACTICAL_EVENT_VALUE",
+            `step ${item.id} has an invalid operation for ${variable.type}`,
+          );
+        setVariableValue(state, variable, next);
+        run.stepStatus[stepKey(item.id)] = "done";
+        run.cursor++;
+      }
     }
     if (run.cursor >= run.plan.length) run.status = "completed";
     state.revision++;
@@ -1262,10 +1389,15 @@ export function settleNextLocalEventStep(
   return null;
 }
 
-export function nextPendingAction(state: StoredTacticalEvents | undefined, tableId: string) {
+export function nextPendingAction(
+  state: StoredTacticalEvents | undefined,
+  tableId: string,
+  nowMs = Date.now(),
+) {
   if (!state) return undefined;
   for (const run of state.runs) {
     if (run.status !== "running") continue;
+    if (!run.skipPresentation && run.waitUntil && nowMs < Date.parse(run.waitUntil)) continue;
     const event = state.definitions.find((item) => item.id === run.eventId);
     if (!event) continue;
     const current = findEventStep(event, run.plan[run.cursor]);
@@ -1284,6 +1416,7 @@ export function completePendingAction(
   current: StoredTacticalEvents,
   eventId: string,
   stepId: string,
+  waitUntil?: string,
 ) {
   const state = structuredClone(current);
   const run = state.runs.find((item) => item.eventId === eventId);
@@ -1297,10 +1430,12 @@ export function completePendingAction(
     (kind !== "action" && kind !== "tactical_action")
   )
     return null;
+  delete run.waitUntil;
   run.stepStatus[stepKey(stepId)] = "done";
   run.cursor++;
   run.status = run.cursor >= run.plan.length ? "completed" : "running";
   if (run.skipPresentation) advanceSkippedPresentations(run, event);
+  else if (waitUntil && run.status === "running") run.waitUntil = waitUntil;
   state.revision++;
   return state;
 }
@@ -1350,6 +1485,7 @@ export function projectTacticalEvents(state: StoredTacticalEvents | undefined, c
             branchDecisions,
             stepStatus,
             ...(run.skipPresentation ? { skipPresentation: true } : {}),
+            ...(run.waitUntil ? { waitUntil: run.waitUntil } : {}),
           },
         ];
       }),

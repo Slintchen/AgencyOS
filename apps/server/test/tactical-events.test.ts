@@ -4,7 +4,10 @@ import {
   completePendingAction,
   controlEvent,
   emptyTacticalEvents,
+  isMovementLocked,
+  moveAnimationDurationMs,
   nextPendingAction,
+  nextWaitDelayMs,
   projectTacticalEvents,
   projectTacticalVariables,
   resetTacticalVariableValues,
@@ -16,6 +19,11 @@ import {
   validateTacticalEventConfiguration,
   type StoredTacticalEvents,
 } from "../src/platform/tactical-events.js";
+import {
+  buildVictorianStudyEvents,
+  buildVictorianStudyScenes,
+  buildVictorianStudyVariables,
+} from "../../../examples/tactical-events/victorian-study-cutscene/victorian-study-cutscene.mjs";
 import { blankGame, type Context, type Token } from "../src/platform/tactical-model.js";
 
 const context: Context = {
@@ -797,4 +805,246 @@ test("witness audiences accept manual triggers and float equality uses the decla
       ),
     /safe integer for int variables/,
   );
+});
+
+test("wait steps persist waitUntil, do not block other runs, and skip cleanly", () => {
+  const game = blankGame({});
+  const state = eventState([
+    {
+      id: "slow",
+      title: "Slow",
+      audience: { kind: "table" },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [
+        { id: "pause", kind: "wait", durationMs: 600 },
+        { id: "after", kind: "presentation", text: "After wait." },
+      ],
+    },
+    {
+      id: "fast",
+      title: "Fast",
+      audience: { kind: "table" },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [
+        { id: "inc", kind: "variable", variable: "hits", operation: { type: "add", amount: 1 } },
+      ],
+    },
+  ]);
+  state.variableDefinitions = tacticalVariableDefinitions.parse([
+    { id: "hits", name: "Hits", scope: "global", type: "int", initialValue: 0 },
+  ]);
+  resetTacticalVariableValues(state, state.variableDefinitions, game);
+
+  let current = settleManualTrigger(
+    state,
+    "slow",
+    "manual",
+    context,
+    game,
+    "2026-01-01T00:00:00.000Z",
+  ).state;
+  current = settleManualTrigger(
+    current,
+    "fast",
+    "manual",
+    context,
+    game,
+    "2026-01-01T00:00:00.000Z",
+  ).state;
+
+  // First local step arms waitUntil on slow
+  current = settleNextLocalEventStep(current, game, context, "2026-01-01T00:00:00.000Z")!;
+  assert.equal(current.runs[0].waitUntil, "2026-01-01T00:00:00.600Z");
+  assert.equal(nextWaitDelayMs(current, Date.parse("2026-01-01T00:00:00.100Z")), 500);
+
+  // While slow is waiting, fast's variable step still runs immediately
+  current = settleNextLocalEventStep(current, game, context, "2026-01-01T00:00:00.100Z")!;
+  assert.equal(current.globalValues.hits, 1);
+  assert.equal(current.runs[1].status, "completed");
+
+  // Before waitUntil elapses, no local step is ready
+  assert.equal(settleNextLocalEventStep(current, game, context, "2026-01-01T00:00:00.599Z"), null);
+
+  // Once waitUntil elapses, wait completes and advances to presentation
+  const resumed = settleNextLocalEventStep(current, game, context, "2026-01-01T00:00:00.600Z")!;
+  assert.equal(resumed.runs[0].waitUntil, undefined);
+  assert.equal(resumed.runs[0].stepStatus['["pause"]'], "done");
+  assert.equal(resumed.runs[0].cursor, 1);
+
+  // Skipping while waiting clears waitUntil and skips both wait and presentation
+  const skipped = controlEvent(current, "slow", "skip");
+  assert.equal(skipped.runs[0].waitUntil, undefined);
+  assert.equal(skipped.runs[0].stepStatus['["pause"]'], "skipped");
+  assert.equal(skipped.runs[0].stepStatus['["after"]'], "skipped");
+  assert.equal(skipped.runs[0].status, "completed");
+});
+
+test("moveAnimationDurationMs matches grid walk path and delays subsequent steps until finished", () => {
+  const before = blankGame({});
+  before.scenes = [
+    {
+      id: "hall",
+      name: "Hall",
+      width: 10,
+      height: 8,
+      ground: Array(80).fill(1),
+      rugs: Array(80).fill(0),
+      objects: Array(80).fill(0),
+      props: Array(80).fill(0),
+      blocked: Array(80).fill(0),
+    },
+  ];
+  before.tokens = [token("hall", 2, 2)];
+  const after = structuredClone(before);
+  after.tokens[0] = token("hall", 5, 2); // 3 grid edges -> 3 * 180 + 250 = 790 ms
+  assert.equal(
+    moveAnimationDurationMs(before, after, { op: "move", id: "pawn-a", scene: "hall", x: 5, y: 2 }),
+    790,
+  );
+
+  // Move followed by another action pauses until waitUntil unless skipped
+  const state = eventState([
+    {
+      id: "seq",
+      title: "Sequence",
+      audience: { kind: "table" },
+      triggers: [{ id: "manual", type: "manual" }],
+      steps: [
+        {
+          id: "m1",
+          kind: "tactical_action",
+          action: { op: "move", id: "pawn-a", scene: "hall", x: 5, y: 2 },
+        },
+        {
+          id: "m2",
+          kind: "tactical_action",
+          action: { op: "manage", id: "pawn-a", override: true },
+        },
+      ],
+    },
+  ]);
+  const started = settleManualTrigger(
+    state,
+    "seq",
+    "manual",
+    context,
+    before,
+    "2026-01-01T00:00:00.000Z",
+  ).state;
+  const afterMove = completePendingAction(started, "seq", "m1", "2026-01-01T00:00:00.790Z")!;
+  assert.equal(afterMove.runs[0].waitUntil, "2026-01-01T00:00:00.790Z");
+  assert.equal(
+    nextPendingAction(afterMove, "t1", Date.parse("2026-01-01T00:00:00.400Z")),
+    undefined,
+  );
+  assert.equal(
+    nextPendingAction(afterMove, "t1", Date.parse("2026-01-01T00:00:00.790Z"))?.step.id,
+    "m2",
+  );
+  const skipped = controlEvent(afterMove, "seq", "skip");
+  assert.equal(
+    nextPendingAction(skipped, "t1", Date.parse("2026-01-01T00:00:00.100Z"))?.step.id,
+    "m2",
+  );
+  // 2x speed cuts walk duration in half before buffer: 3*180/2 + 250 = 520 ms
+  assert.equal(
+    moveAnimationDurationMs(before, after, {
+      op: "move",
+      id: "pawn-a",
+      scene: "hall",
+      x: 5,
+      y: 2,
+      speed: 2,
+    }),
+    520,
+  );
+});
+
+test("enter_scene triggers on player arrival and lockMovement holds until completion", () => {
+  const before = blankGame({});
+  before.scenes = [
+    {
+      id: "corridor",
+      name: "Corridor",
+      width: 6,
+      height: 6,
+      ground: Array(36).fill(1),
+      rugs: Array(36).fill(0),
+      objects: Array(36).fill(0),
+      props: Array(36).fill(0),
+      blocked: Array(36).fill(0),
+    },
+    {
+      id: "study",
+      name: "Study",
+      width: 6,
+      height: 6,
+      ground: Array(36).fill(1),
+      rugs: Array(36).fill(0),
+      objects: Array(36).fill(0),
+      props: Array(36).fill(0),
+      blocked: Array(36).fill(0),
+    },
+  ];
+  const playerToken: Token = { ...token("corridor", 1, 1), controller: "alice" };
+  before.tokens = [playerToken];
+  const after = structuredClone(before);
+  after.tokens[0] = { ...playerToken, scene: "study", x: 2, y: 2 };
+
+  const state = eventState([
+    {
+      id: "study-cutscene",
+      title: "Study cutscene",
+      lockMovement: true,
+      audience: { kind: "scene", scene: "study" },
+      triggers: [{ id: "enter-study", type: "enter_scene", scene: "study" }],
+      steps: [
+        {
+          id: "shock",
+          kind: "tactical_action",
+          action: { op: "emotion", id: "pawn-a", icon: "!", jump: true },
+        },
+      ],
+    },
+  ]);
+  validateTacticalEventConfiguration(state.definitions, [], before);
+  assert.equal(isMovementLocked(state), false);
+
+  const triggered = settleAutomaticTriggers(
+    state,
+    before,
+    after,
+    { op: "portal", id: "pawn-a" },
+    context,
+    "2026-01-01T00:00:00.000Z",
+  );
+  assert.equal(triggered.changed, true);
+  assert.equal(triggered.state.runs[0].triggerType, "enter_scene");
+  assert.equal(isMovementLocked(triggered.state), true);
+
+  const done = completePendingAction(triggered.state, "study-cutscene", "shock")!;
+  assert.equal(done.runs[0].status, "completed");
+  assert.equal(isMovementLocked(done), false);
+});
+
+test("official Victorian Study cutscene example parses and validates against tactical event schemas", () => {
+  const game = blankGame({});
+  game.scenes = buildVictorianStudyScenes();
+  game.tokens = [
+    { ...token("scene-corridor", 7, 5), id: "player:alice", controller: "alice" },
+    { ...token("scene-study", 5, 4), id: "npc-suspect" },
+    { ...token("scene-study", 9, 6), id: "npc-victim" },
+  ];
+  const variables = tacticalVariableDefinitions.parse(buildVictorianStudyVariables().variables);
+  const definitions = tacticalEventDefinitions.parse(
+    buildVictorianStudyEvents({
+      playerTokenId: "player:alice",
+      suspectTokenId: "npc-suspect",
+      victimTokenId: "npc-victim",
+    }),
+  );
+  validateTacticalEventConfiguration(definitions, variables, game);
+  assert.equal(definitions.length, 2);
+  assert.equal(definitions[1].lockMovement, true);
+  assert.equal(definitions[1].triggers[0].type, "enter_scene");
 });

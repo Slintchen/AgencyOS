@@ -70,6 +70,7 @@ function assign(t: Token, m: Scene, p: Point) {
   t.x = p.x;
   t.y = p.y;
   delete t.from;
+  delete t.moveSpeed;
 }
 function load(g: Game, scenes: Scene[]) {
   check(new Set(scenes.map((m) => m.id)).size === scenes.length, "场景标识重复");
@@ -346,6 +347,8 @@ export function apply(g: Game, a: Action, c: Context) {
       m.effect = a.effect;
       delete m.effectId;
       delete m.effectCell;
+      if (a.effect !== "none" && a.durationMs !== undefined) m.effectDurationMs = a.durationMs;
+      else delete m.effectDurationMs;
       break;
     }
     case "mark": {
@@ -382,6 +385,7 @@ export function apply(g: Game, a: Action, c: Context) {
       permitted(host || (!t.hidden && controller(t, c) === user));
       if (a.op === "emotion") {
         t.icon = a.icon;
+        if (a.jump) t.jumpId = randomUUID();
         break;
       }
       if (a.op === "switch") {
@@ -436,7 +440,10 @@ export function apply(g: Game, a: Action, c: Context) {
       if (dx || dy) t.facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
       const from = cell(t);
       assign(t, m, to);
-      if (!s.free) t.from = from;
+      if (!s.free) {
+        t.from = from;
+        if (a.speed !== undefined && a.speed !== 1) t.moveSpeed = a.speed;
+      }
       break;
     }
   }

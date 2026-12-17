@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { randomUUID } from "node:crypto";
 import { MongoServerError, type Db } from "mongodb";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { z } from "zod";
@@ -15,6 +16,9 @@ import {
   completePendingAction,
   controlEvent,
   initializeAddedSceneVariables,
+  isMovementLocked,
+  moveAnimationDurationMs,
+  nextWaitDelayMs,
   normalizeStoredTacticalEvents,
   nextPendingAction,
   projectTacticalEvents,
@@ -83,9 +87,9 @@ function settlePreviewEvents(
   at: string,
 ) {
   let state = normalizeStoredTacticalEvents(current);
-  for (const run of state.runs) if (run.status === "running") run.skipPresentation = true;
 
   for (let attempt = 0; attempt < 4096; attempt++) {
+    for (const run of state.runs) if (run.status === "running") run.skipPresentation = true;
     const localStep = settleNextLocalEventStep(state, game, context, at);
     if (localStep) {
       state = localStep;
@@ -109,6 +113,28 @@ function settlePreviewEvents(
 
 export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
   const maps = tacticalMaps(db);
+  const scheduledPumps = new Map<string, ReturnType<typeof setTimeout>>();
+  function schedulePump(id: string, moduleId: string, state: StoredTacticalEvents | undefined) {
+    const key = `${moduleId}:${id}`;
+    const existing = scheduledPumps.get(key);
+    if (existing) {
+      clearTimeout(existing);
+      scheduledPumps.delete(key);
+    }
+    const delay = nextWaitDelayMs(state);
+    if (delay === undefined) return;
+    const timer = setTimeout(
+      () => {
+        scheduledPumps.delete(key);
+        void pumpEventActions(id, moduleId).catch((error) =>
+          app.log.error({ error, tableId: id, module: moduleId }, "Scheduled event pump failed"),
+        );
+      },
+      Math.max(20, delay),
+    );
+    timer.unref();
+    scheduledPumps.set(key, timer);
+  }
   async function context(id: string, user: AuthUser) {
     const seat = await deps.tables.seats(id);
     if (!seat) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
@@ -148,9 +174,6 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     if (g.turnId && !g.tokens.some((t) => t.id === g.turnId)) g.turnId = g.tokens[0]?.id;
     return { saved, game: g };
   }
-  async function load(id: string, module: string, c: Context) {
-    return (await loadStored(id, module, c)).game;
-  }
   async function pumpEventActions(id: string, moduleId: string) {
     for (let attempt = 0; attempt < 512; attempt++) {
       const saved = await maps.findOne({ _id: id, module: moduleId }, { promoteBuffers: true });
@@ -184,7 +207,10 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
         continue;
       }
       const pending = nextPendingAction(current, id);
-      if (!pending) return;
+      if (!pending) {
+        schedulePump(id, moduleId, current);
+        return;
+      }
       if (pending.step.kind === "tactical_action") {
         const before = structuredClone(game);
         try {
@@ -210,7 +236,22 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
           }
           continue;
         }
-        const completed = completePendingAction(current, pending.event.id, pending.step.id);
+        if (pending.step.action.op === "weather" && pending.step.action.effect !== "none") {
+          const weatherSceneId = pending.step.action.scene;
+          const targetScene = game.scenes.find((s) => s.id === weatherSceneId);
+          if (targetScene) targetScene.effectId = randomUUID();
+        }
+        const moveDelayMs = pending.run.skipPresentation
+          ? 0
+          : moveAnimationDurationMs(before, game, pending.step.action);
+        const waitUntil =
+          moveDelayMs > 0 ? new Date(Date.now() + moveDelayMs).toISOString() : undefined;
+        const completed = completePendingAction(
+          current,
+          pending.event.id,
+          pending.step.id,
+          waitUntil,
+        );
         if (!completed) continue;
         const automatic = settleAutomaticTriggers(completed, before, game, pending.step.action, c);
         const result = await maps.updateOne(
@@ -229,7 +270,10 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
             },
           },
         );
-        if (result.matchedCount) await deps.notify(moduleId, id);
+        if (result.matchedCount) {
+          await deps.notify(moduleId, id);
+          schedulePump(id, moduleId, automatic.state);
+        }
         continue;
       }
       const actionHandler = module.tables.tacticalEventAction;
@@ -254,7 +298,10 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
   app.get("/api/v1/tables/:id/tactical", async (req) => {
     const id = idOf(req.params);
     const { table, c } = await context(id, req.user);
-    return { data: project(await load(id, table.module, c), c) };
+    const { saved, game } = await loadStored(id, table.module, c);
+    return {
+      data: project(game, { ...c, movementLocked: isMovementLocked(saved?.events) }),
+    };
   });
   app.get("/api/v1/tables/:id/tactical-events", async (req) => {
     const id = idOf(req.params);
@@ -491,8 +538,15 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     const { version, action } = tacticalRequest.parse(req.body);
     const { saved, game: g } = await loadStored(id, table.module, c);
     if (g.version !== version) throw changed();
+    const locked = isMovementLocked(saved?.events);
+    if (
+      !c.host &&
+      locked &&
+      (action.op === "move" || action.op === "portal" || action.op === "face")
+    )
+      throw new ApiError(409, "TACTICAL_EVENT_LOCKED", "剧情演出进行中，暂时无法移动。");
     const before = structuredClone(g);
-    apply(g, action, c);
+    apply(g, action, { ...c, movementLocked: locked });
     const automatic = settleAutomaticTriggers(saved?.events, before, g, action, c);
     let eventsChanged = automatic.changed;
     let eventState = automatic.state;
@@ -546,8 +600,16 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     }
     if (eventsChanged) await pumpEventActions(id, table.module);
     void deps.notify(table.module, id).catch((e) => app.log.error(e));
-    const result = eventsChanged ? await load(id, table.module, c) : g;
-    return { data: project(result, c) };
+    if (eventsChanged) {
+      const latestMap = await loadStored(id, table.module, c);
+      return {
+        data: project(latestMap.game, {
+          ...c,
+          movementLocked: isMovementLocked(latestMap.saved?.events),
+        }),
+      };
+    }
+    return { data: project(g, { ...c, movementLocked: locked }) };
   });
   let recovering = false;
   const recoverPendingActions = async () => {
@@ -576,6 +638,10 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     void recoverPendingActions().catch((error) => app.log.error(error));
   }, 2_000);
   recoveryTimer.unref();
-  app.addHook("onClose", async () => clearInterval(recoveryTimer));
+  app.addHook("onClose", async () => {
+    clearInterval(recoveryTimer);
+    for (const timer of scheduledPumps.values()) clearTimeout(timer);
+    scheduledPumps.clear();
+  });
   void recoverPendingActions().catch((error) => app.log.error(error));
 }

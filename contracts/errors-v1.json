@@ -1609,7 +1609,7 @@
     {
       "code": "TACTICAL_EVENT_LOCKED",
       "status": 409,
-      "message": "已有事件触发，不能再替换本桌变量配置。"
+      "message": "剧情演出进行中，暂时无法移动。"
     },
     {
       "code": "TACTICAL_EVENT_NOT_FOUND",

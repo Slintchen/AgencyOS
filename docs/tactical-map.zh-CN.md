@@ -143,9 +143,11 @@ tables: {
 
 变量有全局和地图两种作用域。全局值跨场景共享，地图值按 `scene` 分开保存。类型为 `int`、`float`、`double`、`string` 和 `boolean`，运行时赋值、增减和布尔切换都按声明类型校验。内置只读全局变量 `round` 读取沙盘回合，`current_time` 返回服务端计算的 ISO 时间；`utcOffsetMinutes` 设置桌内 UTC 偏移，可为负值。普通玩家响应不包含变量定义或值，只有主持人能读取变量接口。
 
-事件包含稳定 `id`、`title`、`audience`、`triggers` 与有序 `steps`。触发类型为 `manual`、`teleport`、`enter_zone`（`scene`、`x`、`y`、`radius`）和 `round`。`round` 是沙盘回合，与规则模块的战斗轮分开计数。步骤可包含嵌套 `condition` 节点，每个分支带稳定 ID 与条件表达式，按数组顺序执行首个为真的分支，并可设置 `else`。条件支持 `all`、`any`、`not`、`players_in_scene` 和强类型变量比较。嵌套层数上限为 8，每事件最多 256 个步骤节点。引用的场景、变量及赋值类型在配置保存时校验，错误包含事件步骤路径。互斥触发结局使用相同 `branchGroup`，由服务端先提交的触发锁定分支。
+事件包含稳定 `id`、`title`、`audience`、`triggers` 与有序 `steps`。可选 `lockMovement: true` 会在事件播放期间锁定非主持玩家移动（`TacticalView.movementLocked: true`），演出结束或跳过后自动解锁。触发类型为 `manual`、`teleport`、`enter_scene`（`scene`，玩家棋子进入目标地图时触发）、`enter_zone`（`scene`、`x`、`y`、`radius`）和 `round`。`round` 是沙盘回合，与规则模块的战斗轮分开计数。步骤可包含嵌套 `condition` 节点，每个分支带稳定 ID 与条件表达式，按数组顺序执行首个为真的分支，并可设置 `else`。条件支持 `all`、`any`、`not`、`players_in_scene` 和强类型变量比较。嵌套层数上限为 8，每事件最多 256 个步骤节点。引用的场景、变量及赋值类型在配置保存时校验，错误包含事件步骤路径。互斥触发结局使用相同 `branchGroup`，由服务端先提交的触发锁定分支。
 
-演出文字放在 `presentation` 步骤，变量变更由平台原子地与步骤游标一起持久化。其他真实状态变化放在 `action` 步骤。规则模块可选实现 `tables.tacticalEventAction(instance, table, action)`，接收 `eventId`、`stepId`、`action`、`payload` 和稳定的桌内 `idempotencyKey`。模块必须把幂等记录与规则状态变更一起持久化后再返回。服务端会在重启后恢复尚未完成的动作。规则裁定与角色卡写入始终由规则模块负责。
+演出文字放在 `presentation` 步骤，显式停顿放在 `wait` 步骤（`durationMs` 范围 50–30,000 毫秒），平台地图操作放在 `tactical_action` 步骤（支持带 `speed` 0.25–4 调速的 `move`、`manage`、`portal`、`transfer`、`cell`、带可调时长 `durationMs` 50–5,000 毫秒全屏渐变白闪光的 `weather`、带 `jump: true` 纵坐标震惊跳跃的 `emotion` 以及 `face`），变量变更由平台原子地与步骤游标一起持久化，其他真实状态变化放在 `action` 步骤。当 `tactical_action` 的 `move` 实际移动棋子时，服务端会自动按格步路径与 `speed` 倍率计算动画时长并持久化 `waitUntil`，待移动动画播完后再自动唤醒执行下一步；`skip` 和 `preview` 会跳过 `wait` 与移动等待，仍按顺序结算全部真实状态。规则模块可选实现 `tables.tacticalEventAction(instance, table, action)`，接收 `eventId`、`stepId`、`action`、`payload` 和稳定的桌内 `idempotencyKey`。模块必须把幂等记录与规则状态变更一起持久化后再返回。服务端会在重启后恢复尚未完成的动作。规则裁定与角色卡写入始终由规则模块负责。
+
+完整的多房间官方过场事件链示例见[维多利亚书房推门案发示例](../examples/tactical-events/victorian-study-cutscene/README.zh-CN.md)。
 
 `POST /api/v1/tables/{id}/tactical-events/preview` 会在内存副本上应用一次沙盘操作并检查触发条件，不保存状态，也不调用模块动作钩子。开团后，主持人可通过 `/tactical-events/{eventId}/trigger` 手动触发 `manual` 条件，再通过 `/tactical-events/{eventId}/control` 暂停、恢复、推进或跳过。跳过会标记演出步骤，之后仍按顺序执行待处理的真实状态动作。
 

@@ -51,6 +51,8 @@ export type Overlay = {
   label: string;
   /** Pawns partway through a walk, by id. */
   steps?: ReadonlyMap<string, Step>;
+  /** Pawns partway through an emote hop (upward offset in cells), by id. */
+  hops?: ReadonlyMap<string, number>;
 };
 
 export function draw(
@@ -485,10 +487,12 @@ export function draw(
     for (const { pawn, pos } of positions.sort((a, b) => a.pos.y - b.pos.y)) {
       const x = pos.x * s,
         y = pos.y * s,
+        hopCells = overlay.hops?.get(pawn.id) ?? 0,
+        hopPx = hopCells * s,
         active = overlay.selected === pawn.id;
       const accent = colors[pawn.portrait];
       const sprite = pawn.sprite ? art.actors.get(pawn.sprite) : undefined;
-      let labelTop = y;
+      let labelTop = y - hopPx;
       ctx.save();
       if (pawn.hidden) ctx.globalAlpha = 0.65;
       if (sprite?.naturalWidth) {
@@ -513,8 +517,17 @@ export function draw(
           box.top =
             Math.round((top + y + s - (box.size * anchor[1]) / layout.frame) * ratio) / ratio;
         }
+        const shadowScale = Math.max(0.65, 1 - hopCells * 0.65);
         ctx.beginPath();
-        ctx.ellipse(x + s / 2, y + s * 0.93, s * 0.36, s * 0.11, 0, 0, Math.PI * 2);
+        ctx.ellipse(
+          x + s / 2,
+          y + s * 0.93,
+          s * 0.36 * shadowScale,
+          s * 0.11 * shadowScale,
+          0,
+          0,
+          Math.PI * 2,
+        );
         ctx.fillStyle = "#10151caa";
         ctx.fill();
         ctx.lineWidth = active ? 2 : 1;
@@ -527,14 +540,14 @@ export function draw(
           frame,
           frame,
           box.left - left,
-          box.top - top,
+          box.top - top - hopPx,
           box.size,
           box.size,
         );
-        labelTop = Math.min(y, box.top - top + box.size * 0.14);
+        labelTop = Math.min(y - hopPx, box.top - top - hopPx + box.size * 0.14);
       } else {
         ctx.beginPath();
-        ctx.arc(x + s * 0.5, y + s * 0.5, s * 0.47, 0, Math.PI * 2);
+        ctx.arc(x + s * 0.5, y - hopPx + s * 0.5, s * 0.47, 0, Math.PI * 2);
         ctx.fillStyle = "#13202cce";
         ctx.fill();
         ctx.lineWidth = active ? 3 : 2;
@@ -551,7 +564,7 @@ export function draw(
             32,
             32,
             x + s * 0.02,
-            y - s * 0.07,
+            y - hopPx - s * 0.07,
             s * 0.96,
             s * 0.96,
           );
@@ -567,14 +580,39 @@ export function draw(
           sweat: "◒",
           dots: "…",
         };
-        ctx.fillStyle = "#14202c";
+        const text = glyph[pawn.icon] ?? pawn.icon;
+        const bx = x + s * 0.5,
+          by = labelTop - 16;
+        ctx.save();
+        ctx.shadowColor = "#00000055";
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 2;
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#1c2430";
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(x + s * 0.86, y + 2, 11, 0, Math.PI * 2);
+        ctx.roundRect(bx - 13, by - 11, 26, 20, 8);
         ctx.fill();
-        ctx.fillStyle = "#ffe7ad";
-        ctx.font = "bold 15px sans-serif";
+        ctx.stroke();
+        ctx.shadowColor = "transparent";
+        ctx.beginPath();
+        ctx.moveTo(bx - 4, by + 8);
+        ctx.lineTo(bx, by + 14);
+        ctx.lineTo(bx + 4, by + 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle =
+          pawn.icon === "!" || pawn.icon === "heart" || pawn.icon === "anger"
+            ? "#d92638"
+            : pawn.icon === "?" || pawn.icon === "sweat"
+              ? "#2563eb"
+              : "#1c2430";
+        ctx.font = "900 14px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(glyph[pawn.icon] ?? pawn.icon, x + s * 0.86, y + 7);
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, bx, by - 1);
+        ctx.restore();
       }
       for (const [idx, bar] of (pawn.bars ?? []).slice(0, 3).entries()) {
         const colors: Record<string, string> = {

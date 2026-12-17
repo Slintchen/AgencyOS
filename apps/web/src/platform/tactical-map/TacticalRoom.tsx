@@ -226,6 +226,10 @@ export default function TacticalRoom({
   }
   function move(next: Scene) {
     if (!scene || ended) return;
+    if (!host && view?.movementLocked) {
+      setError("剧情演出进行中，暂时无法移动。");
+      return;
+    }
     const t = next.pawns.find((p, i) => p !== scene.pawns[i]);
     if (!t) return;
     const to = pawnPosition(t, !!view?.settings.free);
@@ -457,6 +461,11 @@ export default function TacticalRoom({
                 </button>
               )}
               {failure}
+              {view.movementLocked && (
+                <p className="tw-turn" role="status">
+                  {host ? "剧情演出播放中（玩家移动已锁定）" : "剧情演出播放中，暂时无法移动…"}
+                </p>
+              )}
               {sideways && (
                 <p className="tw-turn" role="status">
                   <RotateCw />

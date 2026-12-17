@@ -37,6 +37,7 @@ test("terrain joins on all sides, excludes gaps and does not wrap across rows", 
 });
 import {
   arrive,
+  hopAt,
   spriteBox,
   stepsAt,
   walkAt,
@@ -87,6 +88,12 @@ test("a walk follows corners and stays facing the last step", () => {
   assert.deepEqual(walkAt(steps, 90), { x: 0, y: 0.5, row: 0, column: 0 });
   assert.deepEqual(walkAt(steps, 270), { x: 0.5, y: 1, row: 2, column: 2 });
   assert.equal(walkAt(steps, 720), undefined);
+  // 2x speed finishes the same path in half the time.
+  assert.deepEqual(walkAt(steps, 45, 2), { x: 0, y: 0.5, row: 0, column: 0 });
+  assert.equal(walkAt(steps, 360, 2), undefined);
+  // Shock hop rises above 0 and settles back down after 440ms.
+  assert.ok((hopAt(140) ?? 0) > 0.35);
+  assert.equal(hopAt(440), undefined);
   assert.equal(movePawn(map, "a", goal, "player", false).pawns[0].facing, 3);
 });
 

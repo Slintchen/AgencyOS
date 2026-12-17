@@ -6,7 +6,8 @@ export type Step = Point & { row: number; column: number };
  * A pawn's walk. `start` is unset while a move made on this board waits for the map to show
  * it, which in a table room is when the server confirms; `queued` is when it was asked for.
  */
-export type Walk = { path: Point[]; start?: number; queued: number };
+export type Walk = { path: Point[]; start?: number; queued: number; speed?: number };
+export type Hop = { id: string; start: number };
 
 /**
  * Starts walks for a map that replaced `before`. A pawn that changed cells and `walker` accepts
@@ -37,7 +38,8 @@ export function arrive(
         : pawn.from && same(pawn.from, was)
           ? walkedPath(before, pawn.id, pawn)
           : null;
-    if (path && path.length > 1) walks.set(pawn.id, { path, start: now, queued: now });
+    if (path && path.length > 1)
+      walks.set(pawn.id, { path, start: now, queued: now, speed: pawn.moveSpeed });
   }
 }
 
@@ -46,7 +48,7 @@ export function stepsAt(walks: Map<string, Walk>, now: number) {
   const steps = new Map<string, Step>();
   for (const [id, walk] of walks) {
     if (walk.start === undefined) continue;
-    const step = walkAt(walk.path, now - walk.start);
+    const step = walkAt(walk.path, now - walk.start, walk.speed);
     if (step) steps.set(id, step);
     else walks.delete(id);
   }
@@ -54,9 +56,10 @@ export function stepsAt(walks: Map<string, Walk>, now: number) {
 }
 
 // One step per grid edge; this is visual interpolation, never game state.
-export function walkAt(path: Point[], elapsed: number): Step | undefined {
+export function walkAt(path: Point[], elapsed: number, speed = 1): Step | undefined {
   const edges = path.length - 1;
-  const phase = Math.max(0, elapsed) / Math.min(180, 1800 / edges);
+  const rate = speed > 0 ? speed : 1;
+  const phase = Math.max(0, elapsed) / (Math.min(180, 1800 / edges) / rate);
   const index = Math.floor(phase);
   if (index >= edges) return;
   const a = path[index],
@@ -68,6 +71,23 @@ export function walkAt(path: Point[], elapsed: number): Step | undefined {
     row: direction(a, b),
     column: t < 0.18 || t > 0.82 ? 1 : index % 2 === 0 ? 0 : 2,
   };
+}
+
+/** Vertical hop offset (in cell heights, positive = upward) for RPG shock/emote jumps. */
+export function hopAt(elapsed: number): number | undefined {
+  if (elapsed < 0 || elapsed >= 440) return undefined;
+  if (elapsed < 280) return Math.sin((elapsed / 280) * Math.PI) * 0.42;
+  return Math.sin(((elapsed - 280) / 160) * Math.PI) * 0.16;
+}
+
+export function hopsAt(hops: Map<string, Hop>, now: number) {
+  const offsets = new Map<string, number>();
+  for (const [id, hop] of hops) {
+    const offset = hopAt(now - hop.start);
+    if (offset !== undefined) offsets.set(id, offset);
+    else hops.delete(id);
+  }
+  return offsets;
 }
 
 // Snap to physical pixels, not CSS pixels. Oversized frames surround the same 64px core.

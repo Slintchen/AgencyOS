@@ -9,6 +9,8 @@
 - Adds server-side event projection. Player responses contain only presentation text authorized at trigger time. Host notes, action payloads, and untriggered events stay private.
 - Rules-module event actions use stable idempotency keys, with the module applying its own rules. Skip bypasses presentation while retaining state-action settlement.
 - Preview settles conditions, variables and platform tactical actions in memory without persisting state or calling module action hooks. A preview over 4,096 settlement steps returns `409 TACTICAL_EVENT_LIMIT`; witness audiences use their configured scene independently of trigger geometry.
+- Adds `wait` steps (`durationMs` 50–30,000 ms) and automatic post-move walk-animation pacing persisted via host `waitUntil`. `skip` and `preview` bypass wait delays while keeping all real state changes.
+- Adds `enter_scene` player-entry triggers, `lockMovement` cutscene locking (`movementLocked` in `TacticalView`), `move` speed multiplier (`speed` 0.25–4), `emotion` hop animation (`jump: true`), and configurable `weather` flash duration (`durationMs` 50–5,000 ms, default 200 ms white fade-in/out).
 
 ## 1.33.0 — 2026-12-17 — Bot management and selection at table creation
 

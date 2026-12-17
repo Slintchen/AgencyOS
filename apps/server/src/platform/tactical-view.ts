@@ -187,6 +187,8 @@ export function project(g: Game, c: Context) {
         facing: t.facing,
         // Where a walk began, for drawing it. Others see it only from a cell in their sight.
         from: t.from && (controls || current(t.from)) ? t.from : undefined,
+        moveSpeed: t.from && (controls || current(t.from)) ? t.moveSpeed : undefined,
+        jumpId: t.jumpId,
         hidden: t.hidden,
         locked: !moving,
         player: moving,
@@ -279,8 +281,12 @@ export function project(g: Game, c: Context) {
       weather: m.weather,
       effect: m.effect,
       effectId:
-        host || (m.effectCell !== undefined && known(m.effectCell) && !hidden.has(m.effectCell))
+        host || m.effectCell === undefined || (known(m.effectCell) && !hidden.has(m.effectCell))
           ? m.effectId
+          : undefined,
+      effectDurationMs:
+        host || m.effectCell === undefined || (known(m.effectCell) && !hidden.has(m.effectCell))
+          ? m.effectDurationMs
           : undefined,
     };
   });
@@ -289,6 +295,7 @@ export function project(g: Game, c: Context) {
     settings: s,
     policy: c.policy,
     supports: { sceneChat: !!c.sceneChat },
+    ...(c.movementLocked ? { movementLocked: true } : {}),
     round: g.round,
     turnId:
       host || scenes.some((m) => m.pawns.some((p) => p.id === g.turnId)) ? g.turnId : undefined,

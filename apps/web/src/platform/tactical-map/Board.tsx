@@ -49,7 +49,7 @@ import {
 } from "./model";
 import { draw, type Art } from "./draw";
 import { actorOf, getSheet } from "./library";
-import { arrive, stepsAt, type Walk } from "./motion";
+import { arrive, hopsAt, stepsAt, type Hop, type Walk } from "./motion";
 import { compose, isCustomSprite } from "./costume";
 import { readBackground } from "./background";
 import portraits from "./pawns.png";
@@ -147,6 +147,7 @@ export default function Board({
   // It got the menu, so lifting it is not a tap on what opened under it.
   const asked = useRef(false);
   const walks = useRef(new Map<string, Walk>());
+  const hops = useRef(new Map<string, Hop>());
   const shown = useRef(map);
   const images = useRef(new Map<string, HTMLImageElement>());
   const [art, setArt] = useState<Art>();
@@ -322,13 +323,22 @@ export default function Board({
     shown.current = map;
     if (before === map) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const now = performance.now();
     arrive(
       walks.current,
       before,
       map,
-      performance.now(),
+      now,
       (pawn) => !editing && !free && !still && !!pawn.sprite && !pawn.down,
     );
+    if (!editing && !still) {
+      for (const pawn of map.pawns) {
+        if (!pawn.jumpId) continue;
+        const was = before.pawns.find((p) => p.id === pawn.id);
+        if (was && was.jumpId !== pawn.jumpId)
+          hops.current.set(pawn.id, { id: pawn.jumpId, start: now });
+      }
+    }
   }, [map, editing, free]);
   useLayoutEffect(() => {
     if (!art) return;
@@ -336,7 +346,8 @@ export default function Board({
     function render(now: number) {
       if (!art || !canvas.current) return;
       const steps = stepsAt(walks.current, now);
-      if (steps.size) raf = requestAnimationFrame(render);
+      const hopOffsets = hopsAt(hops.current, now);
+      if (steps.size || hopOffsets.size) raf = requestAnimationFrame(render);
       draw(canvas.current!, visible, art, camera, {
         pixelTheme,
         backdrop: backdrop ?? undefined,
@@ -346,6 +357,7 @@ export default function Board({
         spawnView,
         brushLayer: painting && layer !== "blocked" ? layer : undefined,
         steps,
+        hops: hopOffsets,
         grid: grid && !continuous,
         blocked: choosing ? !!region?.showBlocked : pass && !utility,
         selection: choosing ? rect : undefined,
@@ -414,6 +426,7 @@ export default function Board({
     abort();
     setCursor(null);
     walks.current.clear();
+    hops.current.clear();
   }, [mode, layer, tool, readOnly, free]);
   useLayoutEffect(() => {
     // A table room gets its map anew all the time, and the hand on it need not let go.
