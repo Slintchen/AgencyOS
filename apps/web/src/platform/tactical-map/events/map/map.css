@@ -1,0 +1,130 @@
+.tm-studio .tm-board > canvas,
+.tm-studio .ev-map-overlay {
+  grid-area: 2 / 1;
+}
+.tm-studio .ev-map-overlay {
+  pointer-events: none;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  z-index: 1;
+}
+.tm-studio .ev-map-list {
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 2px solid var(--ev-ink);
+}
+.tm-studio .ev-map-list .ev-map-heading,
+.tm-studio .ev-map-list .ev-map-group,
+.tm-studio .ev-map-menu-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tm-studio .ev-map-list .ev-map-heading h3 {
+  font-size: 17px;
+  letter-spacing: 0;
+  color: var(--ev-ink);
+}
+.tm-studio .ev-map-heading button,
+.tm-studio .ev-map-group button,
+.tm-studio .ev-map-menu-title button {
+  margin-left: auto;
+  color: var(--ev-accent);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 7px 3px;
+  gap: 4px;
+}
+.tm-studio .ev-map-list svg {
+  width: 15px;
+  height: 15px;
+}
+.tm-studio .ev-map-list .ev-map-group {
+  min-height: 34px;
+  font-size: 13px;
+  color: var(--ev-muted);
+}
+.tm-studio .ev-map-list .ev-map-group ~ .ev-map-group {
+  border-top: 1px solid var(--ev-line);
+  margin-top: 8px;
+}
+.tm-studio .ev-map-list p {
+  font-size: 12px;
+  color: var(--ev-muted);
+}
+.tm-studio .ev-map-list button.ev-map-row {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  color: var(--ev-ink);
+  font-size: 14px;
+  padding: 10px 9px;
+  gap: 7px;
+  text-align: left;
+}
+.tm-studio .ev-map-list button.ev-map-row[aria-pressed="true"] {
+  color: var(--ev-accent);
+  border-left-color: currentColor;
+  background: color-mix(in srgb, var(--ev-accent) 9%, transparent);
+  font-weight: 700;
+}
+.tm-studio .ev-map-row b {
+  color: var(--ev-accent);
+  min-width: 30px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tm-studio .ev-map-row svg {
+  color: var(--ev-red);
+}
+.tm-studio .ev-map-row small {
+  color: var(--ev-muted);
+  font-size: 12px;
+  font-weight: 400;
+  max-width: 40%;
+  margin-left: auto;
+}
+.tm-studio .ev-map-row :is(span, small),
+.tm-studio .ev-map-menu :is(strong, span) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm-studio dialog.ev-map-menu {
+  width: min(254px, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+  padding: 6px;
+  color: var(--ev-ink);
+  background: var(--ev-paper);
+  border-radius: 0;
+  border: 2px solid var(--ev-ink);
+  box-shadow: 4px 4px var(--ev-ink);
+}
+.tm-studio dialog.ev-map-menu::backdrop {
+  background: #0002;
+}
+.tm-studio .ev-map-menu .ev-map-menu-title {
+  padding-left: 9px;
+  border-bottom: 1px solid var(--ev-line);
+  margin-bottom: 4px;
+}
+.tm-studio dialog.ev-map-menu button {
+  padding: 9px;
+  font-size: 13px;
+  color: var(--ev-ink);
+}
+.tm-studio dialog.ev-map-menu > div:last-child button {
+  justify-content: flex-start;
+  width: 100%;
+}
+.tm-studio dialog.ev-map-menu button.ev-map-danger {
+  color: var(--ev-red);
+}
+.tm-studio dialog.ev-map-menu button:is(:hover, :focus-visible) {
+  background: var(--ev-accent);
+  color: var(--ev-on-accent);
+}

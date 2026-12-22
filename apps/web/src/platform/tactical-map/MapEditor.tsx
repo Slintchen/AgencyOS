@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   Ban,
-  FolderOpen,
-  GalleryHorizontalEnd,
-  Maximize2,
   DoorOpen,
   Blocks,
-  Check,
+  Workflow,
+  Braces,
+  CloudSun,
+  Sun,
+  MapPin,
+  PackageOpen,
   Copy,
   Pencil,
   Trash2,
-  Settings2,
-  Crown,
   Eye,
   EyeOff,
   LockKeyhole,
@@ -22,10 +22,6 @@ import {
   Grid2X2,
   Layers3,
   Map,
-  PencilRuler,
-  Redo2,
-  RotateCcw,
-  Undo2,
   Users,
   X,
 } from "lucide-react";
@@ -33,12 +29,13 @@ import Board, { type Tool } from "./Board";
 import { MapImport } from "./MapImport";
 import { investigationSheets } from "./investigation";
 import { removeBackground } from "./background";
-import { Credits, Palette, Roster } from "./Panels";
+import { Palette, Roster } from "./Panels";
 import { oldInn } from "./inn";
-import { activeRoom, addRoom, editRoom, removeCurrent, updateRoom, type Room } from "./scenes";
+import { activeRoom, addRoom, updateRoom, type Room } from "./scenes";
 import { loadDraft, saveDraft } from "./sheets";
 import {
   emptyScene,
+  controllable,
   wallMask,
   at,
   same,
@@ -57,17 +54,18 @@ import {
 import { useRegion } from "./Region";
 import { SpawnPanel } from "./SpawnPanel";
 import { placeSpawn, sceneSpawnColors } from "./spawnGroups";
-import { travel, brokenLanding } from "./editor";
+import { brokenLanding } from "./editor";
 import { orientation, rawTile } from "./transform";
 import { Files, Assets, Resize, PortalForm, Gallery } from "./MapDialogs";
 import "./preview.css";
 import "./editor.css";
+import { StudioShell } from "./events/shell";
+import { EventList, bindArea, bindPawn } from "./events/map";
+import { useEditor } from "./events/useEditor";
+import { useRehearsal } from "./events/rehearsal";
+import { deleteActiveRoom, record, startJournal, stepHistory } from "./events/history";
+import { EventDialogs, ExpandGraph, WorkArea } from "./events/Dock";
 
-const modes = {
-  edit: [PencilRuler, "编辑地图"],
-  host: [Crown, "主持试跑"],
-  player: [Eye, "玩家预览"],
-} as const;
 const layers = {
   ground: [Grid2X2, "地面"],
   rugs: [SquareStack, "铺饰"],
@@ -79,15 +77,16 @@ const layers = {
 /**
  * The map editor: draw scenes, rehearse as host or player, and keep the project in this browser.
  * `embedded` is the workspace page (/workspace/map-editor): it fills the page and takes the
- * workspace's theme; the standalone page (/tactical-map.html) keeps the dark editor.
+ * workspace's theme. The standalone page shares the same editor and draft.
  */
 export function MapEditor({ embedded = false }: { embedded?: boolean }) {
-  const Root = embedded ? "section" : "main";
   const [initial] = useState(loadDraft);
   const [modal, open] = useState<"files" | "assets" | "resize" | "gallery">();
   const [channel, channelSet] = useState<
-    "" | "opaque" | "secrets" | "lights" | "spawns" | "weather"
-  >("");
+    "" | "opaque" | "secrets" | "lights" | "spawns" | "weather" | "events"
+  >(() =>
+    initial.project.book?.events.some((e) => e.home === initial.project.active) ? "events" : "",
+  );
   const [lampRange, setLampRange] = useState(6),
     [spawnGroup, setSpawnGroup] = useState("入口"),
     [spawnColorsFor] = useState(sceneSpawnColors);
@@ -100,15 +99,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
       return () => clearTimeout(t);
     }
   }, [notice]);
-  const [linked, setLinked] = useState(false);
-  const [project, setProject] = useState(initial.project);
-  const { id: roomId, history, run, free, hidden, locked } = activeRoom(project);
-  function patchRoom(patch: Partial<Room>) {
-    setProject((prev) => updateRoom(prev, roomId, (r) => ({ ...r, ...patch })));
-  }
-  function setRun(run: Scene | null) {
-    patchRoom({ run });
-  }
+  const [journal, setJournal] = useState(() => startJournal(initial.project));
   const [sheets, setSheets] = useState(initial.sheets);
   const [saved, setSaved] = useState(true);
   const [mode, setMode] = useState<Mode>("edit");
@@ -121,7 +112,46 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
   const manage = useRef<HTMLDialogElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const editing = mode === "edit";
+  const eventLayer = editing && channel === "events";
+  const rehearsal = useRehearsal({
+    project: journal.project,
+    mode,
+    selected,
+    notify,
+    locate(selection) {
+      const event = journal.project.book?.events.find((item) => item.id === selection.eventId);
+      if (!event || !confirm("结束本次试跑并返回编辑定位？试跑中的变化不会保存。")) return;
+      changeMode("edit");
+      setJournal((prev) => ({ ...prev, project: { ...prev.project, active: event.home } }));
+      channelSet("events");
+      setTool("brush");
+      studio.focus(selection, true);
+    },
+  });
+  const project = editing ? journal.project : rehearsal.project;
+  const { id: roomId, history, run, free, hidden, locked } = activeRoom(project);
   const draft = history.scene;
+  const studio = useEditor({
+    project,
+    sheets,
+    mode,
+    active: eventLayer,
+    notify,
+    go,
+    commit: (book) => setJournal((prev) => record(prev, book)),
+    activate: () => {
+      channelSet("events");
+      setTool("brush");
+      select("");
+    },
+  });
+  const { editor, pickRoom } = studio;
+  function patchRoom(patch: Partial<Room>) {
+    setJournal((prev) => ({
+      ...prev,
+      project: updateRoom(prev.project, roomId, (r) => ({ ...r, ...patch })),
+    }));
+  }
   const spawnColors = useMemo(
     () => spawnColorsFor(roomId, draft.spawns, spawnGroup),
     [spawnColorsFor, roomId, draft.spawns, spawnGroup],
@@ -134,64 +164,106 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
     [editing, channel, spawnGroup, spawnColors],
   );
   const map = useMemo(() => {
+    if (pickRoom) return pickRoom.history.scene;
     if (editing && channel === "opaque")
       return { ...draft, blocked: draft.opaque ?? wallMask(draft) };
     return visibleScene(editing ? draft : (run ?? draft), mode);
-  }, [channel, editing, draft, run, mode]);
-  const edit = useCallback(
-    (next: Scene | "undo" | "redo") => {
-      const changed = editRoom(project, roomId, next);
-      const bad = brokenLanding(changed);
-      if (bad) {
-        notify(`此操作会使「${bad}」的落点失效，请先调整传送点`);
-        return;
-      }
-      setProject(
-        linked ? { ...changed, rooms: changed.rooms.map((r) => ({ ...r, run: null })) } : changed,
-      );
-      setLinked(false);
-      if (typeof next === "string") select("");
-    },
-    [roomId, linked, project],
-  );
+  }, [channel, editing, draft, run, mode, pickRoom]);
+  function edit(next: Scene | "undo" | "redo") {
+    if (!editing) return;
+    const changed = typeof next === "string" ? stepHistory(journal, next) : record(journal, next);
+    if (changed === journal) return;
+    const bad = brokenLanding(changed.project);
+    if (bad) return notify(`此操作会使「${bad}」的落点失效，请先调整传送点`);
+    setJournal(changed);
+    if (typeof next === "string") {
+      studio.cancel();
+      select("");
+      if (changed.project.active !== roomId) region.cancel();
+    }
+  }
   function commit(next: Scene) {
     if (editing && channel === "opaque") edit({ ...draft, opaque: next.blocked });
     else if (editing) edit(next);
-    else if (mode === "host") setRun(next);
-    else {
-      // This is the host's local rehearsal. Preserve private markers outside the player view.
-      const base = run ?? draft;
-      setRun({ ...base, pawns: base.pawns.map((p) => next.pawns.find((v) => v.id === p.id) ?? p) });
-    }
+    else if (!rehearsal.locked) rehearsal.commit(next);
   }
-  useEffect(() => {
-    if (mode === "edit") setSaved(!initial.unreadable && saveDraft(project, sheets));
-  }, [mode, initial.unreadable, project, sheets]);
-  useEffect(() => {
-    function shortcuts(e: KeyboardEvent) {
-      if (
-        !editing ||
-        document.querySelector("dialog[open]") ||
-        (e.target instanceof HTMLElement && e.target.closest("input,dialog,select"))
-      )
-        return;
-      if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) {
-        e.preventDefault();
-        edit(e.shiftKey || e.key.toLowerCase() === "y" ? "redo" : "undo");
-      }
+  const region = useRegion(
+    activeRoom(project),
+    layer,
+    tool,
+    setTool,
+    edit,
+    notify,
+    editing && !eventLayer,
+  );
+  function changeMode(next: Mode) {
+    if (next === mode) return;
+    if (editing && editor.issues.length) {
+      studio.open("issues");
+      return;
     }
-    window.addEventListener("keydown", shortcuts);
-    return () => window.removeEventListener("keydown", shortcuts);
-  }, [editing, edit]);
-  const region = useRegion(activeRoom(project), layer, tool, setTool, edit, notify, editing);
+    notify("");
+    studio.cancel();
+    studio.inspect(false);
+    region.cancel();
+    select("");
+    setMode(next);
+    setTool(next === "edit" && (channel || layer !== "pawns") ? "brush" : "move");
+  }
+  const defaultPawn = !editing ? map.pawns.find((p) => controllable(p, "player"))?.id : undefined;
+  useEffect(() => {
+    if (mode !== "edit") select(defaultPawn ?? "");
+  }, [mode, roomId, defaultPawn]);
+  useEffect(() => {
+    setSaved(!initial.unreadable && saveDraft(journal.project, sheets));
+  }, [initial.unreadable, journal.project, sheets]);
+  // The board can clear the selected pawn synchronously on Escape. Keep the same
+  // listener through that render so the first keypress also leaves rehearsal.
+  const shortcuts = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target && target !== document.body && !target.closest(".tm-studio")) return;
+    if (e.key === "F5" && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      changeMode("host");
+      return;
+    }
+    if (target?.closest("input,dialog,select,textarea,[contenteditable=true]")) return;
+    if (e.key === "Escape") {
+      if (!editing) changeMode("edit");
+      else if (eventLayer) studio.cancel();
+    } else if (editing && (e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      edit(e.shiftKey || e.key.toLowerCase() === "y" ? "redo" : "undo");
+    } else if (
+      editing &&
+      studio.shown &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === "a"
+    ) {
+      e.preventDefault();
+      studio.addStep();
+    }
+  });
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => shortcuts(e);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   function go(id: string) {
-    setProject((prev) => ({ ...prev, active: id }));
+    if (editing) {
+      studio.reset();
+      setJournal((prev) => ({ ...prev, project: { ...prev.project, active: id } }));
+    } else rehearsal.go(id);
     select("");
     region.cancel();
-    setTool(editing && layer !== "pawns" ? "brush" : "move");
+    setTool(editing && (channel || layer !== "pawns") ? "brush" : "move");
   }
   const entry = map.portals?.find((p) => map.pawns.some((q) => q.id === selected && same(p, q)));
   function switchLayer(name: keyof typeof layers) {
+    studio.cancel();
     channelSet("");
     setLayer(name);
     setTool(name === "pawns" ? "move" : "brush");
@@ -207,6 +279,8 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
     setTool("brush");
   }
   function resetTools() {
+    studio.reset();
+    studio.show(false);
     setStamp(single(1));
     switchLayer("ground");
     setConfirmDelete(false);
@@ -215,294 +289,198 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
   }
   function create(scene: Scene, freeMode = false) {
     const id = crypto.randomUUID();
-    const next = updateRoom(addRoom(project, scene, id), id, (r) => ({ ...r, free: freeMode }));
+    // Import from host view is an explicit edit. Base it on the draft, never on the run.
+    const next = updateRoom(addRoom(journal.project, scene, id), id, (r) => ({
+      ...r,
+      free: freeMode,
+    }));
     if (scene.background && (initial.unreadable || !saveDraft(next, sheets)))
       throw Error("地图无法保存");
-    setProject(next);
+    if (!editing) changeMode("edit");
+    setJournal((prev) => ({ ...prev, project: next }));
     resetTools();
-    if (scene.background || !editing) switchLayer("pawns");
+    if (scene.background) switchLayer("pawns");
   }
   function deleteRoom() {
-    const next = removeCurrent(project);
+    const changed = deleteActiveRoom(journal);
+    if (changed === journal) {
+      manage.current?.close();
+      notify("此场景仍被事件或变量引用，请先移除关联。");
+      return;
+    }
+    const next = changed.project;
     const id = draft.background?.id;
     if (initial.unreadable || !saveDraft(next, sheets)) {
       setSaved(false);
       return;
     }
-    setProject(next);
+    setJournal(changed);
     region.clear();
     if (id && !next.rooms.some((r) => r.history.scene.background?.id === id))
       void removeBackground(id).catch(() => {});
     resetTools();
   }
-  return (
-    <Root className={embedded ? "tm tm-embedded tm-themed" : "tm"} aria-label="地图编辑器">
-      <header>
-        <div className="tm-brand">
-          <Layers3 />
-          <strong>战棋地图</strong>
-          {editing && (
-            <button className="tm-link" title="地图工程" onClick={() => open("files")}>
-              <FolderOpen />
-              工程
-            </button>
-          )}
-          <Credits />
-        </div>
-        {mode === "player" ? (
-          <strong className="tm-scene-name">{map.name}</strong>
-        ) : (
-          <select
-            className="tm-scene"
-            aria-label="切换场景"
-            value={roomId}
-            onChange={(e) => {
-              go(e.target.value);
-            }}
+  const pawns = mode !== "player" && (
+    <>
+      <div className="tm-segment">
+        {[false, true].map((v) => (
+          <button
+            key={String(v)}
+            aria-pressed={free === v}
+            disabled={!editing && rehearsal.locked}
+            onClick={() => (editing ? patchRoom({ free: v }) : rehearsal.setFree(v))}
           >
-            {project.rooms.map((r, i) => (
-              <option key={r.id} value={r.id}>
-                {i + 1} · {r.history.scene.name}
-              </option>
-            ))}
-          </select>
-        )}
-        {mode !== "player" && (
-          <button title="场景导航" aria-label="场景导航" onClick={() => open("gallery")}>
-            <GalleryHorizontalEnd />
-            <span className="tm-tool-name">场景导航</span>
+            {v ? "自由摆放" : "按格移动"}
           </button>
-        )}
-        {editing ? (
-          <>
-            <button title="调整画布" aria-label="调整画布" onClick={() => open("resize")}>
-              <Maximize2 />
-              <span className="tm-tool-name">画布</span>
-            </button>
-            <button
-              title="管理场景"
-              aria-label="管理场景"
-              onClick={() => {
-                setConfirmDelete(false);
-                manage.current?.showModal();
-              }}
-            >
-              <Settings2 />
-            </button>
-            <button
-              title="撤销 (Ctrl + Z)"
-              disabled={!history.past.length}
-              onClick={() => edit("undo")}
-            >
-              <Undo2 />
-            </button>
-            <button
-              title="重做 (Ctrl + Y)"
-              disabled={!history.future.length}
-              onClick={() => edit("redo")}
-            >
-              <Redo2 />
-            </button>
-            <span className="tm-save" role="status">
-              {saved ? (
-                <>
-                  <Check />
-                  {new URLSearchParams(location.search).has("demo") ? "示例独立保存" : "本机已保存"}
-                </>
-              ) : (
-                <strong role="alert">
-                  {initial.unreadable ? "原草稿无法读取，未覆盖" : "保存失败 · 请检查浏览器空间"}
-                </strong>
-              )}
-            </span>
-          </>
-        ) : (
-          <span className="tm-save">试跑不会更改草稿</span>
-        )}
-        <div className="tm-grow" />
-        <nav>
-          {(Object.keys(modes) as Mode[]).map((id) => {
-            const [Icon, name] = modes[id];
-            return (
-              <button
-                key={id}
-                aria-pressed={mode === id}
-                onClick={() => {
-                  setMode(id);
-                  channelSet("");
-                  select("");
-                  setTool(id === "edit" && layer !== "pawns" ? "brush" : "move");
-                }}
-              >
-                <Icon />
-                {name}
-              </button>
-            );
-          })}
-        </nav>
-      </header>
-      <aside>
-        {mode !== "player" && (
-          <div className="tm-row tm-map-actions">
-            <MapImport create={create} />
-            {editing && (
-              <button className="tm-link" onClick={() => dialog.current?.showModal()}>
-                <FilePlus2 />
-                新建地图
-              </button>
-            )}
-          </div>
-        )}
-        {editing ? (
-          <>
-            <div className="tm-row">
-              <h3>编辑图层</h3>
-              {map.background && (
-                <small>
-                  {map.background.width} × {map.background.height} px
-                </small>
-              )}
-            </div>
-            {layer !== "blocked" && layer !== "pawns" && (
-              <div className="tm-layer-flags">
-                <button
-                  aria-pressed={smart}
-                  title="根据图块选择图层"
-                  onClick={() => setSmart(!smart)}
-                >
-                  <Layers3 />
-                  自动分层
-                </button>
-                <button
-                  aria-pressed={!!hidden[layer]}
-                  aria-label="隐藏当前图层"
-                  title={hidden[layer] ? "显示当前图层" : "隐藏当前图层"}
-                  onClick={() => patchRoom({ hidden: { ...hidden, [layer]: !hidden[layer] } })}
-                >
-                  {hidden[layer] ? <EyeOff /> : <Eye />}
-                </button>
-                <button
-                  aria-pressed={!!locked[layer]}
-                  aria-label="锁定当前图层"
-                  title={locked[layer] ? "解锁当前图层" : "锁定当前图层"}
-                  onClick={() => patchRoom({ locked: { ...locked, [layer]: !locked[layer] } })}
-                >
-                  {locked[layer] ? <LockKeyhole /> : <LockKeyholeOpen />}
-                </button>
-              </div>
-            )}
-            <div className="tm-layers">
-              {(Object.keys(layers) as (keyof typeof layers)[]).map((id) => {
-                const [Icon, name] = layers[id];
-                return (
-                  <button
-                    key={id}
-                    aria-pressed={!channel && layer === id}
-                    onClick={() => switchLayer(id)}
-                  >
-                    {id !== "pawns" && id !== "blocked" && hidden[id] ? (
-                      <EyeOff />
-                    ) : id !== "pawns" && id !== "blocked" && locked[id] ? (
-                      <LockKeyhole />
-                    ) : (
-                      <Icon />
-                    )}
-                    {name}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="tm-layers tm-aux">
-              {(
-                [
-                  ["opaque", "遮挡视线"],
-                  ["lights", "光源"],
-                  ["secrets", "隐藏物件"],
-                  ["spawns", "集结点"],
-                  ["weather", "环境演出"],
-                ] as const
-              ).map(([v, n]) => (
-                <button
-                  key={v}
-                  aria-pressed={channel === v}
-                  onClick={() => {
-                    switchLayer("blocked");
-                    channelSet(v);
-                    // Start on a group this scene already has, not an empty one.
-                    const first = draft.spawns?.[0]?.group;
-                    if (
-                      v === "spawns" &&
-                      first &&
-                      !draft.spawns?.some((p) => p.group === spawnGroup)
-                    )
-                      setSpawnGroup(first);
-                  }}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="tm-row">
-              <h3>移动方式</h3>
-              {mode === "host" && (
-                <button
-                  className="tm-link"
-                  onClick={() => {
-                    setLinked(false);
-                    setProject((prev) => ({
-                      ...prev,
-                      rooms: prev.rooms.map((r) => ({ ...r, run: null })),
-                    }));
-                    select("");
-                  }}
-                >
-                  <RotateCcw />
-                  重置试跑
-                </button>
-              )}
-            </div>
-          </>
-        )}
-        {(!editing || layer === "pawns") && (
-          <>
-            <div className="tm-segment">
-              {[false, true].map((v) => (
-                <button
-                  key={String(v)}
-                  aria-pressed={free === v}
-                  disabled={mode === "player"}
-                  onClick={() => patchRoom({ free: v })}
-                >
-                  {v ? "自由摆放" : "按格移动"}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        <hr />
-        {mode === "host" && entry && (
+        ))}
+      </div>
+      {editing && selected && map.pawns.some((p) => p.id === selected) && (
+        <button className="ev-bind" data-close-rail onClick={() => bindPawn(editor, selected)}>
+          <Workflow />
+          绑定交互事件
+        </button>
+      )}
+      <Roster
+        free={free}
+        map={map}
+        selected={selected}
+        select={(id) => {
+          select(id);
+          setTool("move");
+        }}
+        mode={mode}
+        commit={commit}
+      />
+    </>
+  );
+  const sidebar =
+    mode === "player" ? null : mode === "host" ? (
+      <>
+        {rehearsal.panel}
+        {entry && (
           <button
             className="tm-primary"
-            onClick={() => {
-              try {
-                const next = travel(project, entry, selected);
-                setLinked(true);
-                setProject(next.project);
-                select(next.id);
-                notify("已抵达 " + activeRoom(next.project).history.scene.name);
-              } catch (e) {
-                notify((e as Error).message);
-              }
-            }}
+            disabled={rehearsal.locked}
+            onClick={() => rehearsal.portal(selected)}
           >
             <DoorOpen />
             通过{entry.name}
           </button>
         )}
-        {editing && channel ? (
+        <details className="ev-run-options" open={!project.book?.events.length}>
+          <summary>棋子与移动方式</summary>
+          {pawns}
+        </details>
+        <div className="tm-row tm-map-actions">
+          <MapImport create={create} />
+          <small>导入将结束试跑并返回编辑</small>
+        </div>
+      </>
+    ) : (
+      <>
+        <div className="tm-row tm-map-actions">
+          <MapImport create={create} />
+          <button className="tm-link" onClick={() => dialog.current?.showModal()}>
+            <FilePlus2 />
+            新建地图
+          </button>
+        </div>
+        <div className="tm-row">
+          <h3>编辑图层</h3>
+          {!studio.shown && (
+            <button className="tm-link" onClick={editor.variables} title="变量编辑">
+              <Braces />
+              变量
+            </button>
+          )}
+          {draft.background && (
+            <small>
+              {draft.background.width} × {draft.background.height} px
+            </small>
+          )}
+        </div>
+        {!channel && layer !== "blocked" && layer !== "pawns" && (
+          <div className="tm-layer-flags">
+            <button aria-pressed={smart} title="根据图块选择图层" onClick={() => setSmart(!smart)}>
+              <Layers3 />
+              自动分层
+            </button>
+            <button
+              aria-pressed={!!hidden[layer]}
+              aria-label="隐藏当前图层"
+              title={hidden[layer] ? "显示当前图层" : "隐藏当前图层"}
+              onClick={() => patchRoom({ hidden: { ...hidden, [layer]: !hidden[layer] } })}
+            >
+              {hidden[layer] ? <EyeOff /> : <Eye />}
+            </button>
+            <button
+              aria-pressed={!!locked[layer]}
+              aria-label="锁定当前图层"
+              title={locked[layer] ? "解锁当前图层" : "锁定当前图层"}
+              onClick={() => patchRoom({ locked: { ...locked, [layer]: !locked[layer] } })}
+            >
+              {locked[layer] ? <LockKeyhole /> : <LockKeyholeOpen />}
+            </button>
+          </div>
+        )}
+        <div className="tm-layers">
+          {(Object.keys(layers) as (keyof typeof layers)[]).map((id) => {
+            const [Icon, name] = layers[id];
+            return (
+              <button
+                key={id}
+                data-close-rail
+                aria-pressed={!channel && layer === id}
+                onClick={() => switchLayer(id)}
+              >
+                {id !== "pawns" && id !== "blocked" && hidden[id] ? (
+                  <EyeOff />
+                ) : id !== "pawns" && id !== "blocked" && locked[id] ? (
+                  <LockKeyhole />
+                ) : (
+                  <Icon />
+                )}
+                {name}
+              </button>
+            );
+          })}
+        </div>
+        <div className="tm-layers tm-aux">
+          {(
+            [
+              ["opaque", "遮挡视线", EyeOff],
+              ["lights", "光源", Sun],
+              ["secrets", "隐藏物件", PackageOpen],
+              ["spawns", "集结点", MapPin],
+              ["weather", "环境演出", CloudSun],
+            ] as const
+          ).map(([v, n, Icon]) => (
+            <button
+              key={v}
+              data-close-rail
+              aria-pressed={channel === v}
+              onClick={() => {
+                switchLayer("blocked");
+                channelSet(v);
+                // Start on a group this scene already has, not an empty one.
+                const first = draft.spawns?.[0]?.group;
+                if (v === "spawns" && first && !draft.spawns?.some((p) => p.group === spawnGroup))
+                  setSpawnGroup(first);
+              }}
+            >
+              <Icon />
+              {n}
+            </button>
+          ))}
+          <button data-close-rail aria-pressed={eventLayer} onClick={editor.enter}>
+            <Workflow />
+            事件
+          </button>
+        </div>
+        <hr />
+        {channel === "events" ? (
+          <EventList editor={editor} />
+        ) : channel ? (
           <div className="tm-selection">
             {channel === "opaque" ? (
               <>
@@ -590,9 +568,21 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
             )}
             {channel !== "weather" && channel !== "spawns" && <small>左键放置 · 右键移除</small>}
           </div>
-        ) : editing && tool === "select" ? (
-          region.panel
-        ) : editing && tool === "portal" ? (
+        ) : tool === "select" ? (
+          <>
+            {region.box && !region.pending && (
+              <button
+                className="ev-bind"
+                data-close-rail
+                onClick={() => region.box && bindArea(editor, region.box)}
+              >
+                <Workflow />
+                将选区绑定为事件
+              </button>
+            )}
+            {region.panel}
+          </>
+        ) : tool === "portal" ? (
           <div className="tm-selection">
             <h3>场景入口 · {map.portals?.length ?? 0}</h3>
             <p>
@@ -605,18 +595,8 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
               </button>
             ))}
           </div>
-        ) : !editing || layer === "pawns" ? (
-          <Roster
-            free={free}
-            map={map}
-            selected={selected}
-            select={(id) => {
-              select(id);
-              setTool("move");
-            }}
-            mode={mode}
-            commit={commit}
-          />
+        ) : layer === "pawns" ? (
+          pawns
         ) : layer === "blocked" ? (
           <>
             <h3>通行设置</h3>
@@ -649,54 +629,86 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
             }}
           />
         )}
-      </aside>
-      <Board
-        key={`${roomId}-${epoch}`}
-        region={region}
-        portal={portal}
-        {...{ map, mode, layer, stamp, sheets, tool, free, selected, select, commit }}
-        setTool={(v) => {
-          if (v === "select" || v === "portal") channelSet("");
-          setTool(v);
-        }}
-        utility={
-          editing && channel && channel !== "opaque"
-            ? (p, remove) => {
-                if (channel === "lights") {
-                  const lights = (draft.lights ?? []).filter((l) => !same(l, p));
-                  if (!remove) {
-                    if (lights.length >= 64) return notify("光源已达上限");
-                    lights.push({ ...p, range: lampRange, on: true, angle: 360, facing: 0 });
-                  }
-                  edit({ ...draft, lights });
+      </>
+    );
+  const board = (
+    <Board
+      key={`${pickRoom?.id ?? roomId}-${epoch}-${mode === "player"}`}
+      region={editing && !eventLayer ? region : undefined}
+      portal={editing && !eventLayer ? portal : undefined}
+      events={
+        mode === "player"
+          ? undefined
+          : pickRoom
+            ? { ...editor, project: { ...project, active: pickRoom.id } }
+            : editor
+      }
+      eventLayer={eventLayer}
+      lockMovement={!editing && rehearsal.locked}
+      eventToolbar={
+        <>
+          {!editing && rehearsal.toolbar}
+          {(editing || (mode === "host" && !!studio.scenes.length)) && (
+            <ExpandGraph studio={studio} />
+          )}
+        </>
+      }
+      eventOverlay={editing ? undefined : rehearsal.overlay}
+      {...{ map, mode, stamp, sheets, tool, free, selected, select, commit }}
+      layer={eventLayer ? "pawns" : layer}
+      setTool={(v) => {
+        if (v === "select" || v === "portal") {
+          studio.cancel();
+          channelSet("");
+        }
+        setTool(v);
+      }}
+      utility={
+        editing && channel && channel !== "opaque" && !eventLayer
+          ? (p, remove) => {
+              if (channel === "lights") {
+                const lights = (draft.lights ?? []).filter((l) => !same(l, p));
+                if (!remove) {
+                  if (lights.length >= 64) return notify("光源已达上限");
+                  lights.push({ ...p, range: lampRange, on: true, angle: 360, facing: 0 });
                 }
-                if (channel === "spawns") {
-                  const spawns = placeSpawn(draft.spawns, p, spawnGroup || "入口", remove);
-                  if (!spawns) return;
-                  if (spawns.length > 128) return notify("集结点已达上限");
-                  edit({ ...draft, spawns });
-                }
-                if (channel === "secrets") {
-                  const i = at(draft, p);
-                  const secrets = (draft.secrets ?? []).filter((n) => n !== i);
-                  if (!remove) secrets.push(i);
-                  edit({ ...draft, secrets });
-                }
+                edit({ ...draft, lights });
               }
-            : undefined
-        }
-        hidden={editing ? hidden : undefined}
-        spawnView={spawnView}
-        readOnly={
-          editing && layer !== "blocked" && layer !== "pawns" && !!(hidden[layer] || locked[layer])
-        }
-        pick={(id) => {
-          const byCell =
-            !stamp.whole && investigationSheets.has(Math.floor((stamp.tile - 1) / sheetStride));
-          setStamp(byCell ? { ...single(rawTile(id)), op: orientation(id) } : objectStamp(id));
-          setTool("brush");
-        }}
-      />
+              if (channel === "spawns") {
+                const spawns = placeSpawn(draft.spawns, p, spawnGroup || "入口", remove);
+                if (!spawns) return;
+                if (spawns.length > 128) return notify("集结点已达上限");
+                edit({ ...draft, spawns });
+              }
+              if (channel === "secrets") {
+                const i = at(draft, p);
+                const secrets = (draft.secrets ?? []).filter((n) => n !== i);
+                if (!remove) secrets.push(i);
+                edit({ ...draft, secrets });
+              }
+            }
+          : undefined
+      }
+      hidden={editing && !pickRoom ? hidden : undefined}
+      spawnView={spawnView}
+      readOnly={
+        editing &&
+        !eventLayer &&
+        layer !== "blocked" &&
+        layer !== "pawns" &&
+        !!(hidden[layer] || locked[layer])
+      }
+      pick={(id) => {
+        const byCell =
+          !stamp.whole && investigationSheets.has(Math.floor((stamp.tile - 1) / sheetStride));
+        setStamp(byCell ? { ...single(rawTile(id)), op: orientation(id) } : objectStamp(id));
+        setTool("brush");
+      }}
+    />
+  );
+  const dialogs = mode !== "player" && (
+    <>
+      {editing && <EventDialogs studio={studio} />}
       {notice && (
         <div className="tm-notice" role="status">
           {notice}
@@ -708,12 +720,13 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
           close={() => open(undefined)}
           unreadable={!!initial.unreadable}
           install={(data) => {
-            setLinked(false);
             setSheets(data.sheets);
-            setProject(data.project);
+            setJournal(startJournal(data.project));
             refresh((n) => n + 1);
             region.clear();
             resetTools();
+            if (data.project.book?.events.some((e) => e.home === data.project.active))
+              editor.enter();
             notify("工程已导入");
             const ids = new Set(project.rooms.map((r) => r.history.scene.background?.id));
             for (const id of ids) if (id) void removeBackground(id).catch(() => {});
@@ -736,6 +749,9 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
       {modal === "assets" && (
         <Assets
           {...{ project, sheets }}
+          history={[...journal.past, ...journal.future].flatMap((entry) =>
+            [entry.before, entry.after].filter((v) => v !== undefined),
+          )}
           close={() => open(undefined)}
           pick={(id) => choose(single(id * sheetStride + 1))}
           apply={(next) => {
@@ -872,6 +888,24 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
           </form>
         </dialog>
       )}
-    </Root>
+    </>
+  );
+  return (
+    <StudioShell
+      {...{ embedded, mode, changeMode, project, saved, open, go, sidebar, dialogs }}
+      unreadable={initial.unreadable}
+      canUndo={!!journal.past.length}
+      canRedo={!!journal.future.length}
+      undo={() => edit("undo")}
+      redo={() => edit("redo")}
+      manage={() => {
+        setConfirmDelete(false);
+        manage.current?.showModal();
+      }}
+    >
+      <WorkArea studio={studio} mode={mode} trace={rehearsal.trace}>
+        {board}
+      </WorkArea>
+    </StudioShell>
   );
 }

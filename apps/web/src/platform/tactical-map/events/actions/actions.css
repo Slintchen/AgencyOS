@@ -1,0 +1,138 @@
+.tm-studio .ev-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tm-studio .ev-actions p {
+  margin: 0;
+  color: var(--ev-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.tm-studio .ev-actions p[role="alert"] {
+  border-inline-start: 3px solid var(--ev-red);
+  padding-inline-start: 8px;
+  color: var(--ev-ink);
+  font-weight: 600;
+}
+
+.tm-studio .ev-action-check,
+.tm-studio .ev-action-list label,
+.tm-studio .ev-action-unit {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 34px;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.tm-studio .ev-action-unit {
+  white-space: nowrap;
+}
+
+.tm-studio .ev-action-unit input {
+  min-width: 0;
+  flex: 1;
+}
+
+.tm-studio .ev-actions input[type="checkbox"] {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--ev-accent);
+}
+
+.tm-studio .ev-action-check {
+  justify-content: space-between;
+  border-top: 1px solid var(--ev-line);
+  padding-top: 5px;
+}
+
+.tm-studio .ev-action-directions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.tm-studio .ev-action-directions button {
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--ev-line);
+  font-size: 17px;
+}
+
+.tm-studio .ev-actions .ev-action-directions button[aria-pressed="true"] {
+  background: var(--ev-accent);
+  color: var(--ev-on-accent);
+  border-color: var(--ev-accent);
+}
+
+.tm-studio .ev-action-count {
+  font-weight: 600;
+  padding-bottom: 5px;
+}
+
+.tm-studio .ev-action-list {
+  max-height: 176px;
+  overflow: auto;
+  border-block: 1px solid var(--ev-line);
+  padding: 4px;
+  scrollbar-width: thin;
+}
+
+.tm-studio .ev-action-list strong {
+  display: block;
+  background: var(--ev-panel);
+  padding: 4px;
+  font-size: 12px;
+}
+
+.tm-studio .ev-action-list small {
+  margin-inline-start: auto;
+  color: var(--ev-muted);
+  white-space: nowrap;
+}
+
+.tm-studio .ev-action-atlas {
+  max-height: 156px;
+  overflow: auto;
+  scrollbar-width: thin;
+  background: var(--ev-mat);
+  border: 1px solid var(--ev-line);
+}
+
+.tm-studio .ev-action-atlas [role="radiogroup"] {
+  display: grid;
+  width: max-content;
+  image-rendering: pixelated;
+  background-size: 100% 100%;
+}
+
+.tm-studio .ev-actions .ev-action-atlas input[type="radio"] {
+  box-sizing: border-box;
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ev-line);
+  background: transparent;
+  cursor: pointer;
+}
+
+.tm-studio .ev-action-atlas input[type="radio"]:hover {
+  outline: 1px dashed var(--ev-ink);
+  outline-offset: -3px;
+}
+
+.tm-studio .ev-action-atlas input[type="radio"]:is(:focus-visible, :checked) {
+  outline: 2px solid var(--ev-accent);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 2px var(--ev-paper);
+}

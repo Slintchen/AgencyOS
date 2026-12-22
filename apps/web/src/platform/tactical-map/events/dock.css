@@ -1,0 +1,185 @@
+.tm-studio .tm-work {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
+  container: ev-work / size;
+}
+.tm-studio .tm-work[data-split="true"] {
+  grid-template-rows:
+    minmax(0, clamp(min(185px, 45%), calc(var(--ev-split) - 4px), max(48%, 100% - 204px)))
+    8px minmax(0, 1fr);
+}
+.tm-studio .tm-work > .tm-board {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.tm-studio .ev-grip {
+  position: relative;
+  grid-area: 2 / 1;
+  display: grid;
+  align-items: center;
+  cursor: row-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.tm-studio .ev-grip::before,
+.tm-studio .ev-grip::after {
+  content: "";
+  grid-area: 1 / 1;
+  background-color: var(--ev-ink);
+  height: 2px;
+}
+.tm-studio .ev-grip::after {
+  justify-self: center;
+  transform: skewX(-30deg);
+  height: 6px;
+  width: 68px;
+}
+.tm-studio .ev-grip:is(:hover, :focus-visible)::after {
+  background-color: var(--ev-accent);
+}
+.tm-studio .ev-dock {
+  display: grid;
+  grid-area: 3 / 1;
+  grid-template: 46px minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--ev-paper);
+  color: var(--ev-ink);
+}
+.tm-studio .ev-dock[data-edit="true"] {
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 20vw, 316px);
+}
+.tm-studio .ev-bar {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--ev-line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.tm-studio .ev-bar h3 {
+  font-size: 18px;
+  letter-spacing: 0;
+}
+.tm-studio .ev-bar small {
+  margin-left: 5px;
+}
+.tm-studio .ev-bar button,
+.tm-studio button.ev-open {
+  padding: 6px 9px;
+  flex-shrink: 0;
+  font-size: 13px;
+  gap: 5px;
+  font-weight: 600;
+}
+.tm-studio .ev-bar .ev-tabs {
+  display: none;
+}
+.tm-studio .ev-diagram {
+  grid-area: 2 / 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.tm-studio .ev-detail {
+  grid-area: 1 / 2 / 3;
+  min-width: 0;
+  min-height: 0;
+  border-left: 2px solid var(--ev-ink);
+  overflow: auto;
+}
+.tm-studio button.ev-pick {
+  grid-area: 1 / 1;
+  max-width: 92%;
+  align-self: end;
+  justify-self: center;
+  margin-bottom: 2px;
+  background: var(--ev-accent);
+  color: var(--ev-on-accent);
+  font-size: 12px;
+  padding: 4px 12px;
+  z-index: 2;
+  overflow: hidden;
+}
+.tm-studio .ev-issues button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--ev-line);
+}
+.tm-studio .ev-issues small {
+  font-family: monospace;
+}
+.tm-studio .tm-work .tm-tools button.ev-open {
+  color: var(--ev-accent);
+}
+.tm-studio .ev-run-options {
+  margin: 12px 0;
+}
+.tm-studio .ev-run-options summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 700;
+}
+.tm-studio .ev-bind {
+  margin-block: 8px;
+  width: 100%;
+}
+@container ev-work (max-width: 910px) {
+  .tm-studio .ev-bar {
+    padding-inline: 10px;
+  }
+  .tm-studio .ev-bar button span {
+    display: none;
+  }
+  .tm-studio .ev-bar button {
+    padding-inline: 7px;
+  }
+}
+@container ev-work (max-width: 720px) {
+  .tm-studio .ev-dock[data-edit="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tm-studio .ev-bar .ev-tabs {
+    display: flex;
+  }
+  .tm-studio .ev-dock[data-inspect="false"] .ev-detail,
+  .tm-studio .ev-dock[data-inspect="true"][data-edit="true"] .ev-diagram {
+    display: none;
+  }
+  .tm-studio .ev-detail {
+    grid-area: 2 / 1;
+    border: 0;
+  }
+}
+@container ev-work (max-width: 540px) {
+  .tm-studio .ev-bar {
+    gap: 0;
+    padding-inline: 5px;
+  }
+  .tm-studio .ev-bar h3 {
+    font-size: 14px;
+    margin-right: 4px;
+  }
+  .tm-studio .ev-bar small {
+    display: none;
+  }
+  .tm-studio .ev-bar button {
+    font-size: 12px;
+    padding-inline: 6px;
+    gap: 3px;
+  }
+}
+@container ev-work (max-height: 510px) {
+  .tm-studio .ev-dock {
+    grid-template-rows: 37px minmax(0, 1fr);
+  }
+}

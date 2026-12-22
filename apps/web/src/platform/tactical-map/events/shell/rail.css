@@ -1,0 +1,252 @@
+.tm-studio .ev-rail {
+  --rail-gap: 9px;
+  grid-area: rail;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 18px;
+  border-right: 2px solid var(--ev-ink);
+  border-top: 0;
+  gap: var(--rail-gap);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--tm-scroll);
+}
+.tm-studio .ev-rail-heading {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 30px;
+}
+.tm-studio .ev-rail-heading h2 {
+  margin-right: auto;
+  font-family: var(--ev-title);
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+.tm-studio .ev-rail-heading button {
+  gap: 5px;
+  padding: 5px;
+  font-size: 12px;
+}
+.tm-studio .ev-rail-heading button svg,
+.tm-studio .tm-layers button svg {
+  height: 16px;
+  width: 16px;
+}
+.tm-studio .ev-scene {
+  display: flex;
+  align-items: center;
+  position: relative;
+  height: 39px;
+  border: 1px solid var(--ev-ink);
+  background: var(--ev-panel);
+}
+.tm-studio .ev-scene:hover {
+  border-color: var(--ev-accent);
+  background: var(--tint);
+}
+.tm-studio .ev-scene span {
+  --ev-cut: 22px;
+  position: absolute;
+  isolation: isolate;
+  pointer-events: none;
+  inset: -1px auto -1px -1px;
+  min-width: 55px;
+  padding-inline: 10px 22px;
+  color: var(--ev-on-accent);
+  font:
+    700 15px/39px RunPoppins,
+    sans-serif;
+}
+.tm-studio .ev-scene svg {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+.tm-studio .ev-scene .tm-scene {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 5px 31px 5px 60px;
+  color: var(--ev-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.tm-studio .ev-scene option {
+  background: var(--ev-paper);
+  color: var(--ev-ink);
+}
+.tm-studio .ev-rail .tm-map-actions {
+  padding: 0 0 10px;
+  margin-bottom: 2px;
+  border-bottom: 2px solid var(--ev-ink);
+}
+.tm-studio .ev-rail .tm-link {
+  font-weight: 600;
+  gap: 6px;
+}
+.tm-studio .ev-rail .tm-link:enabled:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.tm-studio .ev-rail > .tm-row h3 {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.tm-studio .tm-layer-flags {
+  gap: 3px;
+}
+.tm-studio .tm-layer-flags button {
+  padding-block: 3px;
+}
+.tm-studio .ev-rail .tm-layers {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--ev-line);
+}
+.tm-studio .ev-rail .tm-layers + .tm-layers {
+  margin-top: calc(-1 * var(--rail-gap));
+  border-top: 0;
+}
+.tm-studio .ev-rail .tm-layers button {
+  --ev-cut: 20px;
+  position: relative;
+  isolation: isolate;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 36px;
+  padding: 0 0 0 13px;
+  border: none;
+  border-bottom: 1px solid var(--ev-line);
+  background: none;
+  color: var(--ev-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.tm-studio .ev-rail .tm-layers button:nth-child(even) {
+  border-left: 1px solid var(--ev-line);
+}
+.tm-studio .ev-rail .tm-layers button[aria-pressed="false"]:hover {
+  background: var(--tint);
+}
+.tm-studio .ev-rail .tm-layers button[aria-pressed="true"] {
+  color: var(--ev-on-accent);
+  font-weight: 700;
+}
+.tm-studio .ev-rail .tm-layers button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--ev-on-accent);
+  outline-offset: -4px;
+}
+.tm-studio .ev-rail > hr {
+  display: block;
+  border-top-color: var(--ev-line);
+  margin: 2px 0;
+}
+.tm-studio .ev-rail > hr:has(+ .ev-map-list),
+.tm-studio .ev-rail-hints {
+  display: none;
+}
+@media (min-height: 810px) {
+  .tm-studio > .ev-rail .ev-map-list + .ev-rail-hints {
+    display: grid;
+    gap: 6px;
+    margin-top: auto;
+    border-top: 1px solid var(--ev-line);
+    padding-top: 11px;
+    color: var(--ev-muted);
+    font-size: 12px;
+  }
+  .tm-studio .ev-rail-hints kbd {
+    display: inline-block;
+    min-width: 30px;
+    text-align: center;
+    padding: 2px 5px;
+    margin-right: 4px;
+    font:
+      700 11px RunPoppins,
+      sans-serif;
+    color: var(--ev-ink);
+    border: 1px solid var(--ev-line);
+    background: var(--ev-panel);
+  }
+}
+.tm-studio .ev-rail-bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  height: 41px;
+  gap: 5px;
+  padding-inline: 10px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--ev-ink) 4%, var(--ev-paper));
+  border-bottom: 1px solid var(--ev-line);
+}
+.tm-studio .ev-rail-bar button {
+  flex: none;
+  min-height: 32px;
+  padding: 5px 9px;
+}
+.tm-studio .ev-rail-bar strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-left: 6px;
+}
+.tm.tm-studio dialog.ev-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: min(320px, 95vw);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+}
+.tm-studio .ev-drawer .ev-rail {
+  height: 100%;
+  padding: 12px 16px;
+}
+/* Native forms are column layouts in dialogs, but the drawer holds desktop rail rows. */
+.tm-studio .ev-drawer :is(.ev-run-row, .tm-selection label) {
+  flex-direction: row;
+}
+.tm-studio .ev-drawer .ev-rail-heading button:last-child {
+  margin-left: 6px;
+  width: 33px;
+  height: 33px;
+  color: var(--ev-paper);
+  background: var(--ev-ink);
+}
+.tm-studio .ev-drawer .ev-rail-heading button:last-child:focus-visible {
+  outline-color: var(--ev-paper);
+}
+.tm-studio .ev-drawer .tm-wide {
+  inset: 10px;
+  width: auto;
+}
+@container tm-studio (max-width: 1120px) {
+  .tm-studio > .ev-rail {
+    padding-inline: 12px;
+  }
+}
+@media (max-height: 800px) {
+  .tm-studio .ev-rail {
+    --rail-gap: 6px;
+    padding-block: 9px;
+  }
+  .tm-studio .ev-rail .tm-layers button {
+    height: 32px;
+  }
+  .tm-studio .ev-rail .tm-map-actions {
+    padding-bottom: 6px;
+  }
+}

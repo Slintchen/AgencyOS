@@ -1,6 +1,7 @@
 import { sheetStride } from "./model";
 import { restoreProject, serializeProject, type Project } from "./scenes";
 import { demo } from "./demo";
+import { eventSample, eventSheets } from "./events/samples";
 import { oldInn } from "./inn";
 import tilesUrl from "./inn.png";
 export type Sheet = {
@@ -19,14 +20,16 @@ export const sample: Sheet = {
   columns: 5,
   rows: 10,
 };
+const example = new URLSearchParams(location.search).get("demo");
 const key =
   "agencyos:tactical-map:local:v1" +
-  (new URLSearchParams(location.search).has("demo") ? ":demo" : "");
+  (example === "events" ? ":events" : example !== null ? ":demo" : "");
 export function loadDraft(): { project: Project; sheets: Sheet[]; unreadable?: boolean } {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (data === null && new URLSearchParams(location.search).has("demo"))
-      return { project: demo(), sheets: [sample] };
+    if (data === null && example === "events")
+      return { project: eventSample(), sheets: [sample, ...eventSheets()] };
+    if (data === null && example !== null) return { project: demo(), sheets: [sample] };
     if (data === null) return { project: restoreProject({ scene: oldInn() }), sheets: [sample] };
     if (
       Array.isArray(data.sheets) &&

@@ -1,0 +1,236 @@
+.tm-studio .ev-run-name {
+  white-space: nowrap;
+  max-width: min(20ch, 35cqw);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 14px;
+  margin-right: 10px;
+}
+.tm-studio .ev-map-tools:has(.ev-run-name) button {
+  flex-shrink: 0;
+}
+.tm-studio .ev-run-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  color: var(--ev-ink);
+}
+.tm-studio .ev-run-panel :is(.ev-run-watch, .ev-run-controls, .ev-run-log) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block-start: 10px;
+  border-top: 2px solid var(--ev-ink);
+}
+.tm-studio .ev-run-panel .ev-run-controls {
+  border-top-width: 1px;
+}
+.tm-studio .ev-run-panel h3 {
+  font: 800 17px/1.5 var(--ev-title);
+  color: var(--ev-ink);
+  margin: 0;
+}
+.tm-studio .ev-run-panel small {
+  font-size: 12px;
+  color: var(--ev-muted);
+  overflow-wrap: anywhere;
+}
+.tm-studio .ev-run-panel :is(.ev-run-row, .ev-run-value) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  margin: 0;
+}
+.tm-studio .ev-run-panel .ev-run-row :is(strong, label) {
+  color: var(--ev-ink);
+  overflow-wrap: anywhere;
+}
+.tm-studio .ev-run-panel :is(button, select, input) {
+  padding: 4px 7px;
+  min-width: 0;
+  min-height: 32px;
+  border: 1px solid var(--ev-field-line);
+  font-size: 13px;
+}
+.tm-studio .ev-run-panel :is(select, input) {
+  flex: 1;
+  width: 100%;
+  color: var(--ev-ink);
+  background: var(--ev-panel);
+  text-overflow: ellipsis;
+}
+.tm-studio .ev-run-panel svg,
+.tm-studio .ev-dialogue svg {
+  height: 15px;
+  width: 15px;
+}
+.tm-studio .ev-run-panel button {
+  flex-shrink: 0;
+  gap: 4px;
+}
+.tm-studio .ev-run-panel button.ev-run-primary {
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tm-studio .ev-run-panel button.ev-run-primary:disabled {
+  background: transparent;
+  border-color: var(--ev-line);
+  color: var(--ev-muted);
+}
+.tm-studio .ev-run-values {
+  display: grid;
+  gap: 8px;
+  max-height: max(140px, 21dvh);
+  overflow: auto;
+  padding: 2px;
+  margin: -2px;
+}
+.tm-studio .ev-run-panel .ev-run-value {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(54px, auto);
+}
+.tm-studio .ev-run-value span {
+  overflow-wrap: anywhere;
+}
+.tm-studio .ev-run-value :is(button, input) {
+  background: var(--ev-panel);
+  min-height: 28px;
+  font-weight: 700;
+}
+.tm-studio .ev-run-value input {
+  width: 104px;
+  max-width: 34cqw;
+}
+.tm-studio .ev-run-value input[aria-invalid="true"] {
+  border-color: var(--ev-red);
+}
+.tm-studio .ev-run-panel .ev-run-value [role="alert"] {
+  grid-column: 1/-1;
+  color: var(--ev-red);
+}
+.tm-studio .ev-run-panel .ev-run-log {
+  flex: 1;
+  min-height: 158px;
+}
+.tm-studio .ev-run-log ol {
+  flex: 1 0 110px;
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+}
+.tm-studio .ev-run-log li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--ev-line);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tm-studio .ev-run-log :is(li b, svg) {
+  flex: none;
+  font-size: 12px;
+  color: var(--ev-accent);
+}
+.tm-studio .ev-run-log li[data-status="error"] {
+  border-inline-start: 3px solid var(--ev-red);
+}
+.tm-studio .ev-run-log li button {
+  display: flex;
+  margin-top: 5px;
+  color: var(--ev-accent);
+}
+.tm-studio .ev-dialogue {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: min(18px, 4%);
+  z-index: 31;
+  width: min(540px, 94%);
+  max-height: 88%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px 16px;
+  border: 2px solid var(--ev-ink);
+  background: var(--ev-paper);
+  color: var(--ev-ink);
+  font-size: 15px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.tm-studio .ev-dialogue > div {
+  flex: 1;
+  min-width: 0;
+}
+.tm-studio .ev-dialogue strong {
+  font: 800 17px/1.8 var(--ev-title);
+}
+.tm-studio .ev-dialogue p {
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+  color: inherit;
+}
+.tm-studio .ev-dialogue button {
+  position: sticky;
+  top: 0;
+  gap: 4px;
+  padding: 7px 12px;
+  flex-shrink: 0;
+}
+.tm.tm-studio :is(.ev-run-value button[aria-pressed="true"], button.ev-run-primary) {
+  background: var(--ev-accent);
+  border-color: var(--ev-accent);
+  color: var(--ev-on-accent);
+  font-weight: 700;
+}
+.tm.tm-studio :is(.ev-run-value button[aria-pressed="true"], button.ev-run-primary):enabled:hover {
+  background: var(--ev-ink);
+  border-color: var(--ev-ink);
+  color: var(--ev-paper);
+}
+.tm-studio button.ev-run-primary svg.lucide-play {
+  color: var(--ev-red);
+}
+.tm-studio .tm-board:has(.tw-atmosphere.shake) canvas {
+  animation: tw-shake 0.3s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-studio .tm-board .tw-atmosphere,
+  .tm-studio .tm-board:has(.tw-atmosphere.shake) canvas {
+    animation: none;
+  }
+  .tm-studio .tw-atmosphere::after {
+    display: none;
+  }
+}
+@container tm-studio (max-width: 590px) {
+  .tm-studio .ev-run-name {
+    display: none;
+  }
+  .tm-studio .ev-dialogue {
+    padding: 10px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .tm-studio .ev-dialogue button {
+    padding-inline: 8px;
+  }
+}
+@media (pointer: coarse) {
+  .tm-studio .ev-run-panel :is(button, input, select),
+  .tm-studio .ev-dialogue button {
+    min-height: 40px;
+  }
+}

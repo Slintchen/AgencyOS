@@ -1,11 +1,13 @@
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 import {
   Brush,
@@ -61,6 +63,9 @@ import { rawTile } from "./transform";
 import { bounds as boxOf, contains, fits, type Box } from "./editor";
 import { limitCell, pinch, zoomTo, type View } from "./view";
 import type { Region } from "./Region";
+import type { Editor } from "./events/types";
+import { eventHint, MarkerButton, useMapControls } from "./events/map/controls";
+import { drawMarkers, mapMarkers } from "./events/map/markers";
 const tools = {
   select: [BoxSelect, "框选"],
   portal: [DoorOpen, "传送点"],
@@ -77,6 +82,11 @@ export type Tool = keyof typeof tools;
 type Props = {
   canvasLabel?: string;
   pixelTheme?: "light" | "dark";
+  events?: Editor;
+  eventLayer?: boolean;
+  eventToolbar?: ReactNode;
+  eventOverlay?: ReactNode;
+  lockMovement?: boolean;
   region?: Region;
   utility?: (p: Point, remove: boolean) => void;
   /** Opens the cell menu for a right-click on `p`; `at` is the pointer, in page coordinates. */
@@ -101,6 +111,7 @@ type Props = {
   pick: (tile: number) => void;
 };
 type Drag =
+  | { id: number; start: Point; event: "stroke" | "click" | "context" }
   | { id: number; start: Point; box?: Box; region: true }
   | { id: number; origin: Point; last: Point; base: Scene; current: Scene; brush: PaintTool }
   | { id: number; start: Point; offset: Point }
@@ -110,6 +121,11 @@ const zero = { x: 0, y: 0 };
 export default function Board({
   canvasLabel = "战棋地图画布",
   pixelTheme,
+  events: editor,
+  eventLayer = false,
+  eventToolbar,
+  eventOverlay,
+  lockMovement = false,
   hidden,
   spawnView,
   region,
@@ -177,9 +193,14 @@ export default function Board({
   const [preview, setPreview] = useState<Scene | null>(null);
   const [space, setSpace] = useState(false);
   const editing = mode === "edit";
-  const painting = editing && layer !== "pawns";
+  const events = mode === "player" ? undefined : editor;
+  const eventEditing = editing && !!events && (eventLayer || events.picking);
+  const navigating = tool === "pan" || tool === "measure";
+  const controls = useMapControls(editing ? events : undefined, map, eventEditing, navigating);
+  const [stroke, setStroke] = useState<Box>();
+  const painting = editing && !eventEditing && layer !== "pawns";
   const choosing = tool === "select";
-  const continuous = free && !painting && !choosing && tool !== "portal";
+  const continuous = free && !eventEditing && !painting && !choosing && tool !== "portal";
   const [floating, float] = useState<Box>();
   const pending = region?.pending;
   const rect = useMemo(
@@ -194,6 +215,10 @@ export default function Board({
   );
   const pendingMap = choosing && pending && cursor ? region?.drop(cursor, false, true) : undefined;
   const visible = preview ?? pendingMap ?? map;
+  const markers = useMemo(
+    () => (events ? mapMarkers(events, visible, free, editing) : []),
+    [events, visible, free, editing],
+  );
   const pass = painting && layer === "blocked";
   const fit = Math.max(
     1,
@@ -211,8 +236,33 @@ export default function Board({
     }),
     [bounds, cell, map.width, map.height, pan],
   );
+  // A new selection can be offscreen on a zoomed map. Reveal it once, without following
+  // the camera on subsequent pan/zoom or jumping to the start of a new brush stroke.
+  const revealed = useRef<string | undefined>(undefined);
+  const focus =
+    eventEditing && !events.picking && events.current
+      ? `${events.current.id}/${events.step?.id ?? ""}`
+      : undefined;
+  useLayoutEffect(() => {
+    if (bounds.width <= 1 || bounds.height <= 1 || focus === revealed.current) return;
+    revealed.current = focus;
+    if (!focus || events?.tool !== "select" || navigating) return;
+    const target = markers.find((m) => m.kind === "target") ?? markers.find((m) => m.selected);
+    if (!target) return;
+    const x = (target.point.x + 0.5) * cell,
+      y = (target.point.y + 0.5) * cell;
+    const margin = Math.min(cell / 2, bounds.width / 4, bounds.height / 4);
+    if (
+      camera.x + x < margin ||
+      camera.x + x > bounds.width - margin ||
+      camera.y + y < margin ||
+      camera.y + y > bounds.height - margin
+    )
+      setPan({ x: (map.width * cell) / 2 - x, y: (map.height * cell) / 2 - y });
+  }, [bounds, focus, events?.tool, navigating, markers, camera, cell, map.width, map.height]);
   const measure = tool === "measure" && origin && cursor;
-  const moving = !continuous && tool === "move" && selected && cursor;
+  const moving =
+    !continuous && !eventEditing && !lockMovement && tool === "move" && selected && cursor;
   const path = useMemo(
     () => (measure ? [origin!, cursor!] : moving ? route(map, selected, cursor!, mode, free) : []),
     [measure, moving, origin, cursor, map, selected, mode, free],
@@ -368,6 +418,15 @@ export default function Board({
         path,
         label,
       });
+      if (markers.length || stroke)
+        drawMarkers(
+          canvas.current.getContext("2d")!,
+          camera,
+          markers,
+          steps,
+          stroke,
+          events?.tool === "erase",
+        );
       if (rect) {
         const ctx = canvas.current.getContext("2d")!;
         const { x, y, width, height } = rect;
@@ -415,9 +474,13 @@ export default function Board({
     backdrop,
     free,
     continuous,
+    markers,
+    stroke,
+    events?.tool,
   ]);
   function abort() {
     drag.current = null;
+    setStroke(undefined);
     setPreview(null);
     setOrigin(null);
     float(undefined);
@@ -427,7 +490,10 @@ export default function Board({
     setCursor(null);
     walks.current.clear();
     hops.current.clear();
-  }, [mode, layer, tool, readOnly, free]);
+  }, [mode, layer, tool, readOnly, free, eventEditing, events?.tool, events?.picking]);
+  useLayoutEffect(() => {
+    if (lockMovement && drag.current && "pawn" in drag.current) abort();
+  }, [lockMovement]);
   useLayoutEffect(() => {
     // A table room gets its map anew all the time, and the hand on it need not let go.
     if (drag.current && ("offset" in drag.current || "tap" in drag.current)) return;
@@ -442,7 +508,14 @@ export default function Board({
   }, [map.width, map.height, map.background?.zoom]);
   useEffect(() => {
     function keyDown(e: KeyboardEvent) {
-      if (e.target instanceof HTMLElement && e.target.closest("input,button,select,dialog")) return;
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        document.querySelector("dialog[open]") ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest("input,button,select,dialog,textarea,[contenteditable]"))
+      )
+        return;
       if (e.code === "Space") {
         e.preventDefault();
         setSpace(true);
@@ -547,10 +620,14 @@ export default function Board({
     e.currentTarget.setPointerCapture(id);
     const p = position(e);
     setCursor(p);
-    if (touch && p && inspect && !annotate) {
+    if (touch && p && inspect && !annotate && !eventEditing) {
       const at = { x: e.clientX, y: e.clientY };
       // Without its canvas the map was closed in the meantime.
       rest.current = { at, clock: window.setTimeout(() => canvas.current && ask(p, at), 600) };
+    }
+    if (editing && events && p && e.altKey && e.button === 0 && !space) {
+      drag.current = { id, start: cellOf(p), event: "click" };
+      return;
     }
     if (tool === "pan" || space || e.button === 1) {
       drag.current = { id, start: { x: e.clientX, y: e.clientY }, offset: pan };
@@ -558,6 +635,27 @@ export default function Board({
     }
     if (!p) {
       if (touch) idle.current = { id, at: { x: e.clientX, y: e.clientY } };
+      return;
+    }
+    if (eventEditing && (tool !== "measure" || e.button === 2)) {
+      const stroke = !events.picking && events.tool !== "select" && e.button === 0;
+      const start = cellOf(p);
+      drag.current = { id, start, event: stroke ? "stroke" : e.button === 2 ? "context" : "click" };
+      if (stroke) setStroke(boxOf(start, start));
+      else if (touch && !events.picking) {
+        const at = { x: e.clientX, y: e.clientY };
+        idle.current = { id, at };
+        rest.current = {
+          at,
+          clock: window.setTimeout(() => {
+            if (!canvas.current || drag.current?.id !== id) return;
+            abort();
+            idle.current = null;
+            asked.current = true;
+            controls.click(start, at, true);
+          }, 600),
+        };
+      }
       return;
     }
     // The contextmenu event that follows opens the cell menu, in place of the browser's.
@@ -597,6 +695,10 @@ export default function Board({
     if (tool === "move") {
       if (e.button === 2) {
         select("");
+        return;
+      }
+      if (lockMovement) {
+        if (touch) idle.current = { id, at: { x: e.clientX, y: e.clientY } };
         return;
       }
       const target = hitPawn(map, p, continuous, selected);
@@ -646,6 +748,10 @@ export default function Board({
     const p = position(e);
     setCursor((prev) => (prev && p && same(prev, p) ? prev : p));
     if (!active) return;
+    if ("event" in active) {
+      if (active.event === "stroke" && p) setStroke(boxOf(active.start, cellOf(p)));
+      return;
+    }
     if ("region" in active) {
       if (p) {
         const { box, start } = active;
@@ -690,6 +796,16 @@ export default function Board({
     track(e);
     drag.current = null;
     setPreview(null);
+    if ("event" in active) {
+      setStroke(undefined);
+      const p = position(e);
+      if (!p) return;
+      const point = cellOf(p);
+      if (active.event === "stroke") controls.stroke(boxOf(active.start, point));
+      else if (events?.picking || same(active.start, point))
+        controls.click(point, { x: e.clientX, y: e.clientY }, active.event === "context");
+      return;
+    }
     if ("tap" in active) {
       const p = position(e);
       if (p) annotate?.(cellOf(p));
@@ -705,7 +821,7 @@ export default function Board({
     }
     if ("brush" in active) {
       if (active.current !== map) commit(active.current);
-    } else if ("pawn" in active) {
+    } else if ("pawn" in active && !lockMovement) {
       const pointer = position(e);
       const p = pointer && destination(active, pointer);
       if (!p) return;
@@ -725,47 +841,79 @@ export default function Board({
     const anchor = { x: x - bounds.width / 2, y: y - bounds.height / 2 };
     look(zoomTo({ cell, pan }, limitCell(step, fit), anchor));
   }
-  const hint = choosing
-    ? "拖动框选 · Ctrl+C / X / V · Delete 清空 · Esc 取消"
-    : tool === "portal"
-      ? "点地图设置入口 · 再点入口修改或删除"
-      : tool === "measure"
-        ? "点选起点，指向终点测量横纵格数"
-        : tool === "pan"
-          ? "拖动画布移动视野"
-          : tool === "move"
-            ? "拖动棋子，或选中后点击目标格"
-            : pass
-              ? "绘制阻挡 · 右键恢复通行"
-              : tool === "pick"
-                ? "点击当前图层中的图块取样"
-                : "右键擦除 · 按住空格拖动画布";
+  const wheelZoom = useEffectEvent((e: WheelEvent) => {
+    const box = canvas.current!.getBoundingClientRect();
+    scale(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - box.left, e.clientY - box.top);
+  });
+  // React delegates wheel events passively. Cancel page scrolling only over the map.
+  useLayoutEffect(() => {
+    const element = canvas.current!;
+    function wheel(e: WheelEvent) {
+      e.preventDefault();
+      if (e.deltaY) wheelZoom(e);
+    }
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => element.removeEventListener("wheel", wheel);
+  }, []);
+  const hint =
+    eventEditing && !navigating
+      ? eventHint(events, stroke)
+      : lockMovement && tool === "move"
+        ? "演出期间暂时无法移动棋子"
+        : choosing
+          ? "拖动框选 · Ctrl+C / X / V · Delete 清空 · Esc 取消"
+          : tool === "portal"
+            ? "点地图设置入口 · 再点入口修改或删除"
+            : tool === "measure"
+              ? "点选起点，指向终点测量横纵格数"
+              : tool === "pan"
+                ? "拖动画布移动视野"
+                : tool === "move"
+                  ? "拖动棋子，或选中后点击目标格"
+                  : pass
+                    ? "绘制阻挡 · 右键恢复通行"
+                    : tool === "pick"
+                      ? "点击当前图层中的图块取样"
+                      : "右键擦除 · 按住空格拖动画布";
   return (
     <section className="tm-board">
-      <div className="tm-tools" role="toolbar" aria-label="画布工具">
+      <div
+        className="tm-tools"
+        role="toolbar"
+        aria-label="画布工具"
+        data-event-layer={eventEditing}
+      >
+        {eventToolbar}
+        {controls.toolbar}
         {(Object.keys(tools) as Tool[])
-          .filter(
-            (t) =>
-              (editing && (t === "select" || t === "portal")) ||
-              t === "measure" ||
-              t === "pan" ||
-              (painting
-                ? t !== "move" &&
-                  !(utility && (t === "fill" || t === "rect")) &&
-                  !(pass && t === "pick") &&
-                  !(stamp.width * stamp.height > 1 && !pass && t === "fill") &&
-                  !(stamp.whole && !pass && (t === "rect" || t === "fill"))
-                : t === "move"),
+          .filter((t) =>
+            eventEditing
+              ? t === "measure" || t === "pan"
+              : (editing && (t === "select" || t === "portal")) ||
+                t === "measure" ||
+                t === "pan" ||
+                (painting
+                  ? t !== "move" &&
+                    !(utility && (t === "fill" || t === "rect")) &&
+                    !(pass && t === "pick") &&
+                    !(stamp.width * stamp.height > 1 && !pass && t === "fill") &&
+                    !(stamp.whole && !pass && (t === "rect" || t === "fill"))
+                  : t === "move"),
           )
           .map((t) => {
             const [Icon, name] = tools[t];
             return (
               <button
                 key={t}
+                className="tm-paint-tool"
                 title={name}
                 aria-label={name}
                 aria-pressed={tool === t}
-                onClick={() => setTool(t)}
+                disabled={t === "move" && lockMovement}
+                onClick={() => {
+                  if (eventEditing) events.cancelPick();
+                  setTool(t);
+                }}
               >
                 <Icon />
                 {t === tool ? (
@@ -787,6 +935,7 @@ export default function Board({
             <Grid3X3 />
           </button>
         )}
+        {events && <MarkerButton editor={events} />}
         <div className="tm-grow" />
         <button
           className="tm-native"
@@ -800,15 +949,16 @@ export default function Board({
         >
           <Scan />
         </button>
-        <button title="缩小" onClick={() => scale(0.8)}>
+        <button title="缩小" aria-label="缩小地图" onClick={() => scale(0.8)}>
           <Minus />
         </button>
         <span className="tm-value">{Math.round(zoom * 100)}%</span>
-        <button title="放大" onClick={() => scale(1.25)}>
+        <button title="放大" aria-label="放大地图" onClick={() => scale(1.25)}>
           <Plus />
         </button>
         <button
           title="适应画布"
+          aria-label="适应画布"
           onClick={() => {
             setZoom(1);
             setPan(zero);
@@ -821,8 +971,16 @@ export default function Board({
         ref={canvas}
         aria-label={canvasLabel}
         tabIndex={0}
+        onKeyDown={(e) => controls.shortcut(e, cursor)}
         style={{
-          cursor: tool === "pan" || space ? "grab" : tool === "move" ? "pointer" : "crosshair",
+          cursor:
+            tool === "pan" || space
+              ? "grab"
+              : tool === "move"
+                ? lockMovement
+                  ? "not-allowed"
+                  : "pointer"
+                : "crosshair",
         }}
         width={Math.round(bounds.width * ratio)}
         height={Math.round(bounds.height * ratio)}
@@ -830,7 +988,7 @@ export default function Board({
           e.preventDefault();
           const from = press.current;
           press.current = null;
-          if (!inspect || grip.current) return;
+          if (!inspect || grip.current || eventEditing) return;
           // A long press asks for the menu, unless the finger is looking for its cell.
           if (drag.current && (!fingers.current.size || "tap" in drag.current)) return;
           if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return;
@@ -848,11 +1006,9 @@ export default function Board({
           abort();
         }}
         onPointerLeave={() => setCursor(null)}
-        onWheel={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          scale(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - box.left, e.clientY - box.top);
-        }}
       />
+      {eventOverlay && <div className="ev-map-overlay">{eventOverlay}</div>}
+      {controls.dialog}
       <footer>
         <LocateFixed />
         {continuous ? "自由摆放" : cursor ? `${cursor.x}, ${cursor.y}` : "—, —"}

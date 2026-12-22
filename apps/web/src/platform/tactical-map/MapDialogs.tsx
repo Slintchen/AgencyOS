@@ -1,4 +1,5 @@
 import { SyncPanel } from "../sync/SyncPanel";
+import { walkSteps } from "./events/tree";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
   Download,
@@ -103,8 +104,14 @@ export function Files({
         张自定义图集
       </h3>
       <p>
-        工程包含地图、棋子、隐藏信息、传送点、底图和自定义图集。请只交给可信任的主持，并确认可以分享所用素材。试跑进度和撤销记录不会导出。
+        工程包含地图、棋子、隐藏信息、传送点、底图、自定义图集、事件蓝图和变量初值。请只交给可信任的主持，并确认可以分享所用素材。试跑进度和撤销记录不会导出。
       </p>
+      {project.book && (
+        <p>
+          共 {project.book.events.length} 个事件、{project.book.variables.length}{" "}
+          个自定义变量。发布桌内地图不会同步事件与变量。
+        </p>
+      )}
       <button
         className="tm-primary"
         disabled={busy}
@@ -122,12 +129,22 @@ export function Files({
         <Download />
         导出完整工程
       </button>
+      {new URLSearchParams(location.search).get("demo") !== "events" && (
+        <a
+          className="tm-example"
+          href="/tactical-map.html?demo=events"
+          target="_blank"
+          rel="noreferrer"
+        >
+          打开事件示例 · 长廊、牢房与案发现场 ↗
+        </a>
+      )}
       <a
         className="tm-example"
         href={
           new URLSearchParams(location.search).has("demo")
-            ? "./tactical-map.html"
-            : "./tactical-map.html?demo"
+            ? "/tactical-map.html"
+            : "/tactical-map.html?demo"
         }
         target="_blank"
         rel="noreferrer"
@@ -177,7 +194,11 @@ export function Files({
         <>
           <h3>即将导入 · {data.project.rooms.length} 个场景</h3>
           <p>{data.project.rooms.map((r) => r.history.scene.name).join("、")}</p>
-          <p>会替换当前工程和自定义图集。请先导出需要保留的内容。</p>
+          <p>
+            包含 {data.project.book?.events.length ?? 0} 个事件、
+            {data.project.book?.variables.length ?? 0}{" "}
+            个自定义变量。会替换当前工程和自定义图集。请先导出需要保留的内容。
+          </p>
           <button
             className="tm-danger"
             disabled={busy}
@@ -538,13 +559,24 @@ export function Assets({
   close,
   apply,
   pick,
-}: Workspace & { close: () => void; apply: (s: Sheet[]) => void; pick: (id: number) => void }) {
+  history = [],
+}: Workspace & {
+  close: () => void;
+  apply: (s: Sheet[]) => void;
+  pick: (id: number) => void;
+  history?: NonNullable<Project["book"]>[];
+}) {
   const [q, search] = useState(""),
     [category, filter] = useState("");
   const custom = sheets
     .map((s, id) => ({ ...s, id, category: s.category || "未分类" }))
     .filter((s) => s.id && !s.removed);
   const used = new Set<number>();
+  for (const book of new Set([project.book, ...history]))
+    for (const event of book?.events ?? [])
+      for (const step of walkSteps(event.steps))
+        if (step.kind === "tactical_action" && step.action.op === "cell" && step.action.tile)
+          used.add(Math.floor((rawTile(step.action.tile) - 1) / sheetStride));
   for (const r of project.rooms)
     for (const m of [...r.history.past, r.history.scene, ...r.history.future])
       for (const k of surfaces)

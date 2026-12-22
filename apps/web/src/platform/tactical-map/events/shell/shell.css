@@ -1,0 +1,202 @@
+@import "./header.css";
+@import "./rail.css";
+@import "./board.css";
+
+/* Only the studio opts into this chrome. Table rooms share the board, not this palette. */
+.tm.tm-studio[data-mode] {
+  --ev-paper: var(--os-paper, var(--p-surface));
+  --ev-ink: var(--os-ink, var(--p-ink));
+  --ev-muted: var(--os-muted, var(--p-muted));
+  --ev-line: var(--os-line, var(--p-line-strong));
+  --ev-accent: var(--os-navy, var(--p-accent));
+  --ev-on-accent: var(--ev-paper);
+  --ev-panel: color-mix(in srgb, var(--ev-paper) 45%, white);
+  --ev-red: var(--os-red, var(--p-danger));
+  --ev-mat: color-mix(in srgb, var(--ev-ink) 7%, var(--ev-paper));
+  --ev-field-line: color-mix(in srgb, var(--ev-ink) 46%, var(--ev-paper));
+  --ev-title: var(--os-display, var(--page-font-heading, inherit));
+  --bg: var(--ev-paper);
+  --panel: var(--ev-paper);
+  --text: var(--ev-ink);
+  --border: var(--ev-line);
+  --muted: var(--ev-muted);
+  --mint: var(--ev-accent);
+  --tint: color-mix(in srgb, var(--ev-accent) 8%, var(--ev-paper));
+  --tm-btn: var(--ev-ink);
+  --tm-off: color-mix(in srgb, var(--ev-ink) 36%, var(--ev-paper));
+  --tm-hover: var(--tint);
+  --tm-hover-text: var(--ev-accent);
+  --tm-pressed-line: var(--ev-accent);
+  --tm-link-hover: var(--ev-ink);
+  --tm-chrome: var(--ev-paper);
+  --tm-chrome-alt: var(--ev-mat);
+  --tm-chrome-line: var(--ev-line);
+  --tm-chip-line: var(--ev-field-line);
+  --tm-well: var(--ev-mat);
+  --tm-on-mint: var(--ev-on-accent);
+  --tm-mint-hover: var(--ev-ink);
+  --tm-raised: var(--ev-mat);
+  --tm-raised-line: var(--ev-field-line);
+  --tm-field: var(--ev-panel);
+  --tm-field-line: var(--ev-field-line);
+  --tm-danger: var(--ev-accent);
+  --tm-scroll: var(--ev-line) transparent;
+  --tm-sunken: var(--ev-mat);
+  --tm-strong: var(--ev-ink);
+  --tm-tint: var(--tint);
+  --tm-dot: color-mix(in srgb, var(--ev-accent) 15%, transparent);
+  --tm-check-line: var(--ev-field-line);
+  --tm-dialog-line: var(--ev-ink);
+  --tm-backdrop: rgb(11 11 12 / 50%);
+  --tm-dashed: var(--ev-accent);
+  --tm-check-a: var(--ev-mat);
+  --tm-check-b: var(--ev-paper);
+  --tm-overlay: color-mix(in srgb, var(--ev-paper) 90%, transparent);
+  --tm-menu: var(--ev-ink);
+  --tm-menu-text: var(--ev-paper);
+  --tm-menu-line: var(--ev-ink);
+  --side: clamp(260px, 20%, 304px);
+  container: tm-studio / inline-size;
+  display: grid;
+  grid-template:
+    "mast mast" auto
+    "rail work" minmax(0, 1fr) / var(--side) minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--ev-paper);
+  color: var(--ev-ink);
+  color-scheme: light;
+}
+.tm.tm-studio.tm-embedded {
+  contain: none;
+  min-height: 0;
+}
+.tm-studio.agency-workspace,
+.agency-workspace .tm-studio {
+  font-family: RunPoppins, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+}
+.tm.tm-studio.agency-workspace[data-platform-theme="dark"],
+.agency-workspace[data-platform-theme="dark"] .tm.tm-studio {
+  --ev-panel: #19191a;
+  --ev-mat: #1b1b1c;
+  color-scheme: dark;
+}
+.platform-app:not(.agency-workspace) .tm.tm-studio {
+  --ev-panel: var(--p-surface-alt);
+  --ev-on-accent: #fff;
+  --ev-accent: var(--p-accent);
+}
+.platform-app:not(.agency-workspace)[data-platform-theme="dark"] .tm-studio,
+.platform-app:not(.agency-workspace) [data-page-tone="dark"] .tm-studio {
+  --ev-on-accent: var(--ev-paper);
+  color-scheme: dark;
+}
+.platform-app:not(.agency-workspace) [data-page-tone="light"] .tm-studio {
+  --ev-on-accent: #fff;
+  color-scheme: light;
+}
+.tm.tm-studio[data-mode="player"] {
+  grid-template: "mast" auto "work" minmax(0, 1fr) / minmax(0, 1fr);
+}
+.tm.tm-studio[data-drawer] {
+  grid-template: "mast" auto "bar" auto "work" minmax(0, 1fr) / minmax(0, 1fr);
+}
+.tm-studio > .tm-work {
+  grid-area: work;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tm-studio :is(button, input, select, textarea, .tm-segment, .tm-check span) {
+  border-radius: 0;
+  accent-color: var(--ev-accent);
+}
+.tm-studio textarea {
+  min-width: 0;
+  font: inherit;
+  border: 1px solid var(--ev-field-line);
+  color: var(--ev-ink);
+  background: var(--ev-panel);
+}
+.tm-studio input:is([type="checkbox"], [type="radio"]) {
+  width: auto;
+}
+.tm.tm-studio .tm-primary {
+  color: var(--ev-on-accent);
+  background: var(--ev-accent);
+  border-color: var(--ev-accent);
+  font-weight: 700;
+}
+.tm.tm-studio .tm-primary:enabled:hover {
+  color: var(--ev-paper);
+  background: var(--ev-ink);
+  border-color: var(--ev-ink);
+}
+.tm-studio .tm-primary:disabled {
+  opacity: 0.55;
+}
+.tm.tm-studio :is(button, a, canvas):focus-visible {
+  outline: 2px solid var(--ev-accent);
+  outline-offset: -3px;
+}
+.tm.tm-studio a:focus-visible {
+  outline-offset: 2px;
+}
+.tm.tm-studio .tm-primary:focus-visible {
+  outline-color: var(--ev-on-accent);
+}
+.tm.tm-studio dialog {
+  background: var(--ev-paper);
+  color: var(--ev-ink);
+  border: 2px solid var(--ev-ink);
+  border-radius: 0;
+  box-shadow: none;
+  overscroll-behavior: contain;
+}
+.tm-studio .tm-notice {
+  width: max-content;
+  max-width: min(90vw, 52ch);
+  overflow-wrap: anywhere;
+  border-radius: 0;
+  box-shadow: none;
+}
+.tm-studio dialog.ev-help {
+  width: 520px;
+  max-width: 94vw;
+  max-height: 92dvh;
+  user-select: text;
+}
+.tm-studio .ev-help .tm-row {
+  flex-direction: row;
+  border-bottom: 2px solid var(--ev-ink);
+  padding-bottom: 8px;
+  margin-bottom: 18px;
+}
+.tm-studio .ev-help h2 {
+  font-size: 20px;
+}
+.tm-studio .ev-help h3 {
+  margin-block: 16px 5px;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+.tm-studio .ev-help p {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.tm-studio .ev-help a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ev-accent);
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-bottom: 6px;
+}
+.tm-studio .ev-help kbd {
+  font: inherit;
+  border: 1px solid var(--ev-line);
+  padding-inline: 4px;
+  white-space: nowrap;
+}

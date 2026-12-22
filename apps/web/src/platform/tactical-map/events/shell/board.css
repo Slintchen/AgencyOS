@@ -1,0 +1,159 @@
+.tm-studio .tm-board {
+  grid-template-rows: 52px minmax(0, 1fr) 33px;
+}
+.tm-studio .tm-board > canvas {
+  grid-area: 2 / 1;
+  background-color: var(--ev-mat);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath stroke='%230d194a' stroke-opacity='.2' d='M12.5 10v5M10 12.5h5'/%3E%3C/svg%3E");
+  background-size: 24px 24px;
+}
+.tm-studio[data-platform-theme="dark"] .tm-board > canvas,
+[data-platform-theme="dark"] .tm-studio .tm-board > canvas,
+[data-page-tone="dark"] .tm-studio .tm-board > canvas {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath stroke='%23aabffa' stroke-opacity='.2' d='M12.5 10v5M10 12.5h5'/%3E%3C/svg%3E");
+}
+.tm-studio .tm-board > :is(.tm-tools, footer) {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tm-scroll);
+  background: var(--ev-paper);
+}
+.tm-studio .tm-board > footer {
+  grid-area: 3 / 1;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.tm-studio .tm-tools {
+  grid-area: 1 / 1;
+  gap: 5px;
+}
+.tm-studio .tm-tools > :not(.tm-grow) {
+  flex-shrink: 0;
+}
+.tm-studio .tm-tools .ev-map-tools {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+.tm-studio .tm-tools button {
+  font-size: 14px;
+  min-height: 34px;
+  padding: 5px 7px;
+}
+.tm-studio .tm-tools button[aria-pressed="true"] {
+  border: 1px solid transparent;
+  color: var(--ev-accent);
+  border-bottom: 2px solid;
+}
+.tm-studio .tm-tools button.tm-paint-tool[aria-pressed="true"] {
+  background: var(--ev-accent);
+  color: var(--ev-on-accent);
+  font-weight: 700;
+  border-bottom-color: transparent;
+}
+.tm-studio .tm-tools button.tm-paint-tool[aria-pressed="true"]:focus-visible {
+  outline-color: var(--ev-on-accent);
+}
+.tm-studio .tm-tools .ev-map-name {
+  display: inline;
+}
+.tm-studio .tm-tools .tm-value {
+  font-weight: 700;
+}
+@container tm-studio (max-width: 1279px) {
+  .tm-studio .tm-tools {
+    gap: 3px;
+    padding-inline: 10px;
+  }
+  .tm-studio .tm-tools i {
+    margin-inline: 4px;
+  }
+  .tm-studio .tm-tools button {
+    font-size: 13px;
+    gap: 5px;
+    padding-inline: 7px;
+  }
+}
+@container tm-studio (max-width: 1120px) {
+  .tm-studio .tm-tools {
+    gap: 2px;
+    padding-inline: 7px;
+  }
+  .tm-studio .tm-tools i {
+    margin-inline: 2px;
+  }
+  .tm-studio .tm-tools button {
+    padding-inline: 5px;
+    min-width: 30px;
+  }
+  .tm-studio .tm-tools .tm-tool-name {
+    display: none;
+  }
+  .tm-studio .tm-board > footer {
+    padding-inline: 10px;
+  }
+}
+@media (max-height: 800px) {
+  .tm-studio .tm-board {
+    grid-template-rows: 45px minmax(0, 1fr) 29px;
+  }
+}
+@container tm-studio (max-width: 960px) {
+  .tm-studio .tm-board {
+    grid-template-rows: 45px minmax(0, 1fr) 29px;
+  }
+  .tm-studio .tm-board > footer span,
+  .tm-studio .tm-tools > button .ev-map-name {
+    display: none;
+  }
+}
+@container tm-studio (max-width: 620px) {
+  .tm-studio .tm-board:has(.ev-map-tools) {
+    grid-template-rows: auto minmax(0, 1fr) 29px;
+  }
+  .tm-studio .tm-tools:has(.ev-map-tools) {
+    flex-wrap: wrap;
+    padding-block: 4px;
+    max-height: 89px;
+    overflow-y: auto;
+  }
+  .tm-studio .tm-tools .ev-map-tools {
+    flex-basis: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .tm-studio .tm-tools .ev-open + .ev-map-tools {
+    flex-basis: calc(100% - 38px);
+  }
+  .tm-studio .tm-tools .ev-open {
+    width: 36px;
+  }
+  .tm-studio .tm-tools .ev-open span,
+  .tm-studio .tm-tools > .tm-paint-tool span {
+    display: none;
+  }
+  .tm-studio .tm-tools .ev-map-tools .tm-paint-tool + :not(.tm-paint-tool) {
+    margin-left: auto;
+  }
+  .tm-studio .tm-tools button {
+    gap: 4px;
+  }
+  .tm-studio .tm-board > footer {
+    padding-inline: 7px;
+    gap: 4px;
+    font-size: 11px;
+  }
+}
+@container tm-studio (max-width: 356px) {
+  .tm-studio .tm-tools {
+    gap: 0;
+    padding-inline: 4px;
+  }
+  .tm-studio .tm-tools > i {
+    display: none;
+  }
+  .tm-studio .tm-tools button {
+    min-width: 29px;
+    padding-inline: 4px;
+  }
+}

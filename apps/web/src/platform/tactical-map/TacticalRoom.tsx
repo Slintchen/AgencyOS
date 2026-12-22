@@ -236,6 +236,13 @@ export default function TacticalRoom({
     void send({ op: "move", id: t.id, scene: scene.id, x: to.x, y: to.y });
   }
   async function publish(project: Project, assets?: Awaited<ReturnType<typeof parseMap>>) {
+    if (
+      (project.book?.events.length || project.book?.variables.length) &&
+      !confirm(
+        "此工程包含事件或变量。发布地图只会发送地图与棋子，不会安装事件、变量或试跑状态。仍要仅发布地图吗？",
+      )
+    )
+      return;
     if (view?.scenes.length && !confirm("重新发布会替换当前地图、部署、标注和探索进度。继续？"))
       return;
     try {
