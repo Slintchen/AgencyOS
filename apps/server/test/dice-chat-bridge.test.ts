@@ -350,20 +350,38 @@ test("Dice! private replies stay with the triggering player and result replays a
     "virtualGroup",
     "virtualUser",
   ]);
-  const outputs = [
-    { visibility: "private", text: "private synthetic result 37" },
-    { visibility: "table", text: "public synthetic receipt" },
-  ];
-  const replies = await Promise.all([
-    result({ requestId: pending.requestId, outputs }),
-    result({
-      requestId: pending.requestId,
-      outputs: [{ visibility: "table", text: "conflicting result" }],
-    }),
-  ]);
+  // Either request can reach the table lock first. Both must exercise private delivery.
+  const candidates = ["A", "B"].map((label) => ({
+    requestId: pending.requestId,
+    outputs: [
+      { visibility: "private", text: `private synthetic result ${label}` },
+      { visibility: "table", text: `public synthetic receipt ${label}` },
+    ],
+  }));
+  const replies = await Promise.all(candidates.map(result));
   assert.deepEqual(replies.map((r) => r.statusCode).sort(), [200, 409]);
-  assert.equal((await result({ requestId: pending.requestId, outputs })).statusCode, 200);
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  const winner = replies.findIndex((r) => r.statusCode === 200);
+  const loser = 1 - winner;
+  const { outputs } = candidates[winner];
+  assert.equal(replies[loser].json().error.code, "DICE_BRIDGE_RESULT_CONFLICT");
+  assert.equal(data(await result(candidates[winner])).accepted, true);
+  const conflict = await result(candidates[loser]);
+  assert.equal(conflict.statusCode, 409);
+  assert.equal(conflict.json().error.code, "DICE_BRIDGE_RESULT_CONFLICT");
+  assert.equal(
+    await db.collection("tableMessages").countDocuments({
+      tableId: table.id,
+      text: { $in: candidates[loser].outputs.map((output) => output.text) },
+    }),
+    0,
+  );
+  // Wait for the subsequent public receipt on all three sockets before checking privacy.
+  const deadline = Date.now() + 5000;
+  const received = (peer: typeof aSocket) => peer.messages.some((m) => m.text === outputs[1].text);
+  while (![aSocket, hSocket, bSocket].every(received)) {
+    assert.ok(Date.now() < deadline, "all readers should receive the public receipt");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
   assert.ok(aSocket.messages.some((m) => m.text === outputs[0].text));
   assert.equal(
     hSocket.messages.some((m) => m.text === outputs[0].text),
