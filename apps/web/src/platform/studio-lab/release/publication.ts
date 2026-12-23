@@ -1,0 +1,136 @@
+import { api, getToken, isCurrentSession, sessionGeneration } from "../../../api";
+import type { ModuleList, ProtocolInfo } from "../../types";
+import type { Draft } from "../local";
+import { releaseContent, releaseIssues } from "../resources";
+
+export type Target = {
+  id: string;
+  name: string;
+  capabilities: string[];
+  tacticalMap: boolean;
+};
+
+function strings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+// Read server capabilities and module settings without sending any manuscript data.
+export async function loadTargets(signal: AbortSignal): Promise<Target[]> {
+  if (!getToken()) throw Error("请先登录平台，再从模块大厅进入工作室发布。未上传任何内容。");
+  const [protocol, list] = await Promise.all([
+    api<ProtocolInfo>("/protocol", { signal }),
+    api<ModuleList>("/modules", { signal }),
+  ]);
+  if (
+    !strings(protocol?.capabilities) ||
+    !Array.isArray(list?.modules) ||
+    !list.modules.every((m) => strings(m?.capabilities))
+  )
+    throw Error("无法确认服务器和规则模块的能力，请重新打开发布面板。");
+
+  // /protocol is the union of the platform and *all* modules. A different module's
+  // extension must not satisfy this manuscript's requirements.
+  const declared = new Set(list.modules.flatMap((m) => m.capabilities));
+  const platform = protocol.capabilities.filter((cap) => !declared.has(cap));
+  if (
+    !platform.includes("tables.scenario-studio-v1") ||
+    !platform.includes("tables.scenario-resources-v1")
+  )
+    throw Error("服务器尚未启用剧本工作室和章节资源，无法发布私有快照。");
+  const targets: Target[] = [];
+  for (const m of list.modules) {
+    if (
+      m.state !== "running" ||
+      m.tables?.generic !== true ||
+      typeof m.id !== "string" ||
+      m.id.length > 40 ||
+      !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(m.id) ||
+      !m.capabilities.includes(`${m.id}.scenario-studio-v1`)
+    )
+      continue;
+    targets.push({
+      id: m.id,
+      name: typeof m.name === "string" && m.name.trim() ? m.name : m.id,
+      tacticalMap: m.tables.features?.tacticalMap === true,
+      capabilities: [
+        ...platform.filter((cap) => cap !== "offline.snapshot-v1" || m.offline === true),
+        ...m.capabilities,
+      ],
+    });
+  }
+  if (!targets.length) throw Error("没有正在运行且支持剧本工作室的通用桌模块。");
+  return targets;
+}
+
+type Edition = { id: string; revision: number };
+const uuid = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+
+// Retain only the receipt, never a second copy of the server's private draft or release.
+function receipt(value: unknown, module: string, draft?: Edition): Edition {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("id" in value) ||
+    typeof value.id !== "string" ||
+    !uuid.test(value.id) ||
+    !("revision" in value) ||
+    typeof value.revision !== "number" ||
+    !Number.isSafeInteger(value.revision) ||
+    value.revision < 1 ||
+    !("module" in value) ||
+    value.module !== module ||
+    (draft &&
+      (!("draftId" in value) || value.draftId !== draft.id || value.revision !== draft.revision))
+  )
+    throw Error("服务器返回的剧本编号或修订号不匹配，无法确认发布结果。");
+  return { id: value.id, revision: value.revision };
+}
+
+export function prepareRelease(draft: Draft, target?: Target) {
+  const issues = releaseIssues(draft, target?.capabilities);
+  if (target && !target.tacticalMap && draft.library.some((item) => item.setup))
+    issues.push(`「${target.name}」未启用战术地图，无法发布包含沙盘工程的剧本。`);
+
+  const session = sessionGeneration();
+  let body: string | undefined;
+  let saved: Edition | undefined;
+  let pending: Promise<Edition> | undefined;
+  async function publish(signal: AbortSignal) {
+    function checkSession() {
+      signal.throwIfAborted();
+      if (!getToken() || !isCurrentSession(session))
+        throw Error("登录状态已改变，请重新确认发布。");
+    }
+    checkSession();
+    if (!target || issues.length) throw Error("请先选择可用模块并修正发布检查中的问题。");
+    if (!saved) {
+      // Preserve the mapping of legacy chapter IDs across a manual upload retry.
+      body ??= JSON.stringify({ ...releaseContent(draft), module: target.id });
+      const uploaded = await api<unknown>("/scenario-studio", { method: "POST", body, signal });
+      checkSession();
+      saved = receipt(uploaded, target.id);
+      body = undefined;
+    }
+    const result = await api<unknown>(`/scenario-studio/${saved.id}/releases`, {
+      method: "POST",
+      body: JSON.stringify({ revision: saved.revision }),
+      signal,
+    });
+    checkSession();
+    return receipt(result, target.id, saved);
+  }
+  return {
+    issues,
+    get uploaded() {
+      return !!saved;
+    },
+    // Ignore double activation and retain success. Only the second POST is idempotent:
+    // after an interrupted freeze retry the same personal draft and revision.
+    confirm(signal: AbortSignal) {
+      return (pending ??= publish(signal).catch((error) => {
+        pending = undefined;
+        throw error;
+      }));
+    },
+  };
+}

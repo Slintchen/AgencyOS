@@ -17,6 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import type { TacticalTable, MapRequest } from "./presentation";
+import { usePlatform } from "../PlatformProvider";
 import { usePlatformTheme } from "../theme";
 import { tacticalPresentation } from "./presentation";
 import Board, { type Tool } from "./Board";
@@ -39,6 +40,9 @@ import { sceneSpawnColors } from "./spawnGroups";
 import { ContextMenu } from "./ContextMenu";
 import { cellMenu, cellProps, cellState, type CellField } from "./menu";
 import { MapChat } from "./MapChat";
+import { Cutscene } from "./cutscene";
+import { InstallDialog } from "./install";
+import { transferDestination } from "./install/follow";
 import type { RoomChat } from "./chat";
 import "./preview.css";
 import "./editor.css";
@@ -106,13 +110,35 @@ export default function TacticalRoom({
   chat,
 }: Props) {
   const { theme } = usePlatformTheme();
+  const { hasCapability, moduleById } = usePlatform();
+  const rules = moduleById(table.module);
   const { name, bind, pixel } = tacticalPresentation(table.module);
   const investigation = table.module === "coc7";
   const hostName = investigation ? "守密人" : "主持";
-  const { view, error, busy, send, read, setError } = useGame(table.id, mode !== "closed");
+  const { view, restoring, error, busy, send, read, receive, setError } = useGame(
+    table.id,
+    mode !== "closed",
+  );
   const host = table.access.host,
     live = table.status === "active",
     ended = table.status === "ended";
+  const events = rules?.tables.features?.tacticalMap && hasCapability("tables.tactical-events-v1");
+  const canInstall =
+    host && table.status === "recruiting" && events && hasCapability("tables.tactical-setup-v1");
+  const studio =
+    !!rules?.tables.generic &&
+    hasCapability("tables.scenario-resources-v1") &&
+    hasCapability("tables.scenario-studio-v1") &&
+    rules.capabilities.includes(`${table.module}.scenario-studio-v1`);
+  const [installing, setInstalling] = useState(false);
+  const [installed, setInstalled] = useState<number>();
+  const [reducedMotion, setReducedMotion] = useState(() => {
+    try {
+      return localStorage.getItem("agencyos:tactical-reduced-motion") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [sceneId, go] = useState(""),
     [selected, select] = useState(""),
     [design, designing] = useState(""),
@@ -151,6 +177,17 @@ export default function TacticalRoom({
     : undefined;
   const scene = followed ?? view?.scenes.find((s) => s.id === sceneId) ?? view?.scenes[0];
   const pawn = scene?.pawns.find((p) => p.id === selected);
+  // Selected pieces already carry the camera with them. With nothing selected, follow a party
+  // leaving the current scene during a cutscene, but never override a manual scene change.
+  const lastScene = useRef<LiveScene | undefined>(undefined);
+  useLayoutEffect(() => {
+    const previous = lastScene.current;
+    lastScene.current = scene;
+    if (!previous || previous.id !== scene?.id || !live || selected || !view?.movementLocked)
+      return;
+    const target = transferDestination(previous, view.scenes, host);
+    if (target) go(target);
+  }, [scene, view, host, live, selected]);
   // Only the host's view has rally points. Each scene's groups keep their colours while the room is open.
   const rallyScene = scene?.id,
     spawns = scene?.spawns;
@@ -235,6 +272,17 @@ export default function TacticalRoom({
     const to = pawnPosition(t, !!view?.settings.free);
     void send({ op: "move", id: t.id, scene: scene.id, x: to.x, y: to.y });
   }
+  function resetPlacement() {
+    go("");
+    select("");
+    deploy("");
+    annotate(false);
+    from(undefined);
+    choose([]);
+    setTransferring(false);
+    setTool("move");
+    setError("");
+  }
   async function publish(project: Project, assets?: Awaited<ReturnType<typeof parseMap>>) {
     if (
       (project.book?.events.length || project.book?.variables.length) &&
@@ -254,11 +302,7 @@ export default function TacticalRoom({
         throw Error(
           "服务器尚不支持 AgencyOS-64px 棋子配方。请升级服务端或更换棋子外观后重新发布。",
         );
-      if (await send({ op: "publish", scenes })) {
-        go("");
-        select("");
-        deploy("");
-      }
+      if (await send({ op: "publish", scenes })) resetPlacement();
     } catch (e) {
       setError((e as Error).message);
     }
@@ -405,6 +449,9 @@ export default function TacticalRoom({
                     canvasLabel={`${name}地图画布`}
                     pixelTheme={pixel ? theme : undefined}
                     readOnly={ended}
+                    lockMovement={!host && view.movementLocked}
+                    restoring={restoring}
+                    reducedMotion={reducedMotion}
                     mode={host ? "host" : "player"}
                     layer="pawns"
                     stamp={stamp}
@@ -423,6 +470,8 @@ export default function TacticalRoom({
                   <Weather
                     key={"fx" + scene.id}
                     scene={scene}
+                    restoring={restoring}
+                    reducedMotion={reducedMotion}
                     volume={Number.isFinite(volume) ? volume : (view.policy.volume ?? 0.35)}
                   />
                 </>
@@ -439,9 +488,11 @@ export default function TacticalRoom({
                           : `等待${hostName}部署棋子`}
                   </h2>
                   <p>
-                    {host
-                      ? "开团前确认视野与行动规则，发布地图后点击角色卡指定出生点。"
-                      : `可先绑定棋子形象。开团后，${hostName}部署的角色会出现在这里。`}
+                    {canInstall
+                      ? "开团前可在侧栏发布地图与事件，为玩家卡分配角色位。仅发布地图时，请另行部署棋子。"
+                      : host
+                        ? "开团前确认视野与行动规则，发布地图后点击角色卡指定出生点。"
+                        : `可先绑定棋子形象。开团后，${hostName}部署的角色会出现在这里。`}
                   </p>
                   {host && !ended && !live && (
                     <button className="tm-primary" onClick={() => configure(true)}>
@@ -450,8 +501,13 @@ export default function TacticalRoom({
                   )}
                 </div>
               )}
-              {scene && (
-                <button className="tw-toggle" title="切换侧栏" onClick={() => collapse(!hide)}>
+              {(scene || canInstall || hide) && (
+                <button
+                  className="tw-toggle"
+                  title="切换侧栏"
+                  aria-expanded={!hide}
+                  onClick={() => collapse(!hide)}
+                >
                   <ChevronRight />
                 </button>
               )}
@@ -469,11 +525,11 @@ export default function TacticalRoom({
               )}
               {failure}
               {view.movementLocked && (
-                <p className="tw-turn" role="status">
-                  {host ? "剧情演出播放中（玩家移动已锁定）" : "剧情演出播放中，暂时无法移动…"}
+                <p className="tw-movement-lock" role="status">
+                  {host ? "演出中 · 玩家移动已锁定" : "演出中 · 暂时无法移动"}
                 </p>
               )}
-              {sideways && (
+              {sideways && !view.movementLocked && (
                 <p className="tw-turn" role="status">
                   <RotateCw />
                   把手机横过来，地图会更大。画面没有跟着转时，请先关闭手机的竖屏锁定。
@@ -482,34 +538,72 @@ export default function TacticalRoom({
             </div>
             <div className="tw-panel" aria-busy={busy}>
               {ended && <p>已结束 · 只读回顾</p>}
-              {host && !live && !ended && s.enabled && (
+              {live && s.enabled && events && (
+                <Cutscene
+                  table={table}
+                  me={me}
+                  stage={stage}
+                  read={read}
+                  mapVersion={view.version}
+                />
+              )}
+              {host && !live && !ended && (s.enabled || canInstall) && (
                 <section>
                   <h3>场景布置</h3>
-                  <button className="tm-primary" onClick={() => void publish(demo())}>
-                    载入三场景示例
-                  </button>
-                  <small>保留地图里的 NPC，玩家棋子由{hostName}另行部署。</small>
-                  <button onClick={() => input.current?.click()}>
-                    <Upload />
-                    发布地图工程
-                  </button>
-                  <input
-                    ref={input}
-                    hidden
-                    type="file"
-                    accept=".json"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!f) return;
-                      try {
-                        const data = await parseMap(f);
-                        await publish(data.project, data);
-                      } catch (err) {
-                        setError((err as Error).message);
-                      }
-                    }}
-                  />
+                  {canInstall && (
+                    <>
+                      <button
+                        className="tm-primary"
+                        disabled={busy}
+                        onClick={() => setInstalling(true)}
+                      >
+                        <Upload />
+                        发布地图与事件
+                      </button>
+                      {installed === view.version ? (
+                        <p role="status">地图与事件已发布，开团后可在侧栏管理演出。</p>
+                      ) : (
+                        <small>
+                          选择{studio ? "地图工程、双人牢房或章节快照" : "地图工程或双人牢房"}
+                          ，绑定角色卡后再确认。
+                        </small>
+                      )}
+                    </>
+                  )}
+                  {s.enabled && (
+                    <>
+                      <button
+                        className={canInstall ? undefined : "tm-primary"}
+                        onClick={() => void publish(demo())}
+                      >
+                        载入三场景示例
+                      </button>
+                      <button onClick={() => input.current?.click()}>
+                        <Upload />
+                        发布地图工程
+                      </button>
+                      <small>
+                        以上两项只发布地图和 NPC，不安装事件。玩家棋子由{hostName}另行部署。
+                      </small>
+                      <input
+                        ref={input}
+                        hidden
+                        type="file"
+                        accept=".json"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!f) return;
+                          try {
+                            const data = await parseMap(f);
+                            await publish(data.project, data);
+                          } catch (err) {
+                            setError((err as Error).message);
+                          }
+                        }}
+                      />
+                    </>
+                  )}
                   <a href="/tactical-map.html" target="_blank" rel="noreferrer">
                     打开地图编辑器 ↗
                   </a>
@@ -836,11 +930,46 @@ export default function TacticalRoom({
                         }}
                       />
                     </label>
+                    <label className="tw-check">
+                      <input
+                        type="checkbox"
+                        checked={reducedMotion}
+                        onChange={(e) => {
+                          setReducedMotion(e.target.checked);
+                          try {
+                            localStorage.setItem(
+                              "agencyos:tactical-reduced-motion",
+                              String(e.target.checked),
+                            );
+                          } catch {
+                            /* Still applies for the rest of this visit. */
+                          }
+                        }}
+                      />
+                      减少动态效果
+                    </label>
+                    <small>系统已开启减少动态效果时，始终使用静态画面。</small>
                   </section>
                 </>
               )}
             </div>
           </div>
+          {canInstall && installing && (
+            <InstallDialog
+              key={`${table.id}:${me}:${studio}`}
+              table={table}
+              view={view}
+              studio={studio}
+              receive={receive}
+              settings={() => configure(true)}
+              close={() => setInstalling(false)}
+              installed={(version) => {
+                resetPlacement();
+                setInstalled(version);
+                setInstalling(false);
+              }}
+            />
+          )}
           {settings && host && (
             <Settings
               name={name}
@@ -960,7 +1089,7 @@ function PawnTools({
       {!ended && t.controls && (
         <>
           {t.portal && (
-            <button className="tm-primary" onClick={() => act("portal", {})}>
+            <button className="tm-primary" disabled={t.locked} onClick={() => act("portal", {})}>
               通过入口
             </button>
           )}
@@ -973,6 +1102,7 @@ function PawnTools({
             {["↓", "←", "→", "↑"].map((v, facing) => (
               <button
                 key={v}
+                disabled={t.locked}
                 aria-pressed={t.facing === facing}
                 onClick={() => act("face", { facing })}
               >

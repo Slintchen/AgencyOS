@@ -100,7 +100,7 @@ const point = { x: number, y: number };
 const trigger = choice("type", {
   manual: { id: text },
   teleport: { id: text },
-  enter_scene: { id: text, scene: text },
+  enter_scene: { id: text, scene: text, ids: optional(list(text, 128)) },
   enter_zone: { id: text, scene: text, ...point, radius: number },
   round: { id: text, round: number },
 });
@@ -120,6 +120,7 @@ const action = choice("op", {
     hidden: optional(bool),
     locked: optional(bool),
     override: optional(nullable(bool)),
+    exhaust: optional(bool),
     remove: optional(bool),
   },
   portal: { id: text },

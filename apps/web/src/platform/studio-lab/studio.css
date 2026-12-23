@@ -178,7 +178,7 @@ footer span {
 }
 .heading button,
 .count,
-.resource svg,
+.resource .line svg,
 .choice svg:last-child:not(:first-child) {
   margin-left: auto;
 }
@@ -263,8 +263,7 @@ h3 {
 .resource .line {
   padding: 7px 0;
 }
-.resource img,
-.detail img {
+.resource img {
   display: block;
   width: 100%;
 }
@@ -414,9 +413,6 @@ dialog .primary {
 }
 [data-platform-theme="dark"] .destructive {
   color: #ff8783;
-}
-.detail p {
-  line-height: 1.9;
 }
 dialog.left,
 dialog.right {
@@ -828,7 +824,8 @@ dialog:has(.source) {
   }
 }
 
-.bar .shelf-button {
+.bar .shelf-button,
+.bar .release-button {
   padding-inline: 5px;
   min-width: 32px;
   justify-content: center;
@@ -891,13 +888,28 @@ dialog:has(.source) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-@media (max-width: 1200px) {
+@media (max-width: 1360px) {
   .bar b {
     display: none;
   }
 }
-@media (max-width: 960px) {
+@media (max-width: 1220px) {
   .bar .shelf-button span {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .bar .release-button span {
+    display: none;
+  }
+}
+@media (max-width: 940px) {
+  .bar a strong {
+    display: none;
+  }
+}
+@media (max-width: 775px) {
+  .bar .outline span {
     display: none;
   }
 }

@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import type { Point } from "../../model";
+import { PawnChecklist } from "../actions/groups";
 import { resolveBindings } from "../map/bindings";
 import { newId, type Binding, type Editor, type Script, type Trigger } from "../types";
+import { indexProject } from "../validation/references";
 import { IconButton, NumberField, PointFields, SceneField, sceneFor, type Setting } from "./fields";
 import { useIssueSelection, useIssueTarget } from "./focus";
 import { CompareFields, comparison } from "./values";
@@ -23,8 +25,10 @@ function summary(editor: Editor, trigger: Trigger) {
   switch (trigger.type) {
     case "round":
       return `第 ${trigger.round} 回合起`;
-    case "enter_scene":
-      return `${title} · ${sceneFor(editor, trigger.scene)?.name ?? "场景缺失"}`;
+    case "enter_scene": {
+      const scene = sceneFor(editor, trigger.scene)?.name ?? "场景缺失";
+      return `${title} · ${scene}${trigger.ids ? ` · 指定 ${trigger.ids.length} 人到齐` : ""}`;
+    }
     case "enter_zone":
       return `${title} (${trigger.x}, ${trigger.y}) · ${sceneFor(editor, trigger.scene)?.name ?? "场景缺失"}`;
     default:
@@ -89,15 +93,53 @@ function Interaction({
   );
 }
 
+function ArrivalGroup({ editor, value, onChange }: Setting<string[]>) {
+  const { playerIds } = indexProject(editor.project);
+  const rooms = editor.project.rooms.map(({ id, history: { scene } }) => ({
+    id,
+    name: scene.name,
+    pawns: scene.pawns.filter((pawn) => playerIds.has(pawn.id)),
+  }));
+  return (
+    <>
+      <PawnChecklist
+        label="到场组"
+        empty="请先放置编号唯一的玩家棋子。"
+        rooms={rooms}
+        value={value}
+        onChange={onChange}
+      />
+      <p>至少选择一人。组员进入场景，且全组棋子都已到场并可见时触发。</p>
+    </>
+  );
+}
+
 function TriggerFields({ editor, value, onChange }: Setting<Trigger>) {
   switch (value.type) {
     case "enter_scene":
       return (
-        <SceneField
-          editor={editor}
-          value={value.scene}
-          onChange={(scene) => onChange({ ...value, scene })}
-        />
+        <>
+          <SceneField
+            editor={editor}
+            value={value.scene}
+            onChange={(scene) => onChange({ ...value, scene })}
+          />
+          <label className="ei-check">
+            仅限指定玩家到齐
+            <input
+              type="checkbox"
+              checked={!!value.ids}
+              onChange={(e) => onChange({ ...value, ids: e.target.checked ? [] : undefined })}
+            />
+          </label>
+          {value.ids && (
+            <ArrivalGroup
+              editor={editor}
+              value={value.ids}
+              onChange={(ids) => onChange({ ...value, ids })}
+            />
+          )}
+        </>
       );
     case "enter_zone":
       return (

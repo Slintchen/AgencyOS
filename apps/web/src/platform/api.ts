@@ -46,20 +46,44 @@ export function getTable(tableId: string) {
   return api<GenericTable>(`/tables/${encodeURIComponent(tableId)}`);
 }
 
-export function createTable(input: {
+type NewTable = {
   module: string;
   title: string;
   diceBotId?: string;
+  scenarioReleaseId?: string;
   summary?: string;
   password?: string;
-  operationId?: string;
-}) {
+};
+
+/** Keep the retry key local: it includes the password and the separately saved default die. */
+export function prepareTableCreation(
+  input: NewTable,
+  previous: { key: string; id: string } | null,
+  defaultDie?: number,
+) {
+  const scenarioReleaseId = input.scenarioReleaseId?.trim().toLowerCase() || undefined;
+  if (
+    scenarioReleaseId &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+      scenarioReleaseId,
+    )
+  ) {
+    throw new Error("请从剧本工作室复制完整的发布号（UUID），或留空不绑定剧本。");
+  }
+  const request = { ...input, scenarioReleaseId };
+  const key = JSON.stringify({ ...request, defaultDie });
+  const operation = previous?.key === key ? previous : { key, id: createOperationId() };
+  return { request: { ...request, operationId: operation.id }, operation };
+}
+
+export function createTable(input: NewTable & { operationId?: string }) {
   const payload: Record<string, unknown> = {
     module: input.module,
     title: input.title,
   };
   if (input.summary) payload.summary = input.summary;
   if (input.diceBotId) payload.diceBotId = input.diceBotId;
+  if (input.scenarioReleaseId) payload.scenarioReleaseId = input.scenarioReleaseId;
   if (input.password) payload.password = input.password;
   if (input.operationId) payload.operationId = input.operationId;
   return post<GenericTable>("/tables", payload);

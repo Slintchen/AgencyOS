@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "./errors.js";
 import type { TacticalPolicy, TacticalCard } from "../sdk/tactical.js";
+import type { TacticalEventAudience } from "./tactical-events.js";
 
 /** Ids of scenes, tokens and lights. */
 export const sceneKey = z
@@ -71,7 +72,7 @@ const portal = pos.extend({
   kind: z.enum(["door", "stairs", "gate"]),
   name: z.string().min(1).max(50),
 });
-const decoration = pos.extend({
+export const decoration = pos.extend({
   name: z.string().min(1).max(40),
   portrait: coord.max(3),
   hidden: z.boolean(),
@@ -80,7 +81,7 @@ const decoration = pos.extend({
 });
 const weather = z.enum(["clear", "rain", "snow", "fog", "storm", "dust", "leaves"]);
 const effect = z.enum(["none", "flash", "thunder", "shake", "door", "steps", "glass", "fade"]);
-const scene = z.object({
+export const scene = z.object({
   pictures: z
     .record(
       z.string().regex(/^\d{1,8}$/),
@@ -131,6 +132,7 @@ export const actions = z.discriminatedUnion("op", [
     hidden: z.boolean().optional(),
     locked: z.boolean().optional(),
     override: z.boolean().nullable().optional(),
+    exhaust: z.boolean().optional(),
     remove: z.boolean().optional(),
   }),
   z.object({ op: z.literal("round") }),
@@ -212,9 +214,13 @@ export const tacticalRequest = z
   .strict();
 export type Action = z.infer<typeof actions>;
 export type Point = { x: number; y: number };
+// Frozen witnesses plus the live scene/faction requirement, never sent to clients.
+export type CueAudience = { visibleTo: string[]; audience: TacticalEventAudience };
 export type Scene = z.infer<typeof scene> & {
   privateItems?: { i: number; users: string[] }[];
   effectId?: string;
+  /** Internal cutscene audience, never a client-provided field. */
+  effectViewers?: CueAudience;
   effectCell?: number;
   effectDurationMs?: number;
 };
@@ -232,14 +238,20 @@ export type Token = Point & {
   override?: boolean;
   facing: number;
   remaining: number;
+  /** Unlike walking the last step, an explicit exhaustion also prevents portal use this round. */
+  exhausted?: true;
   icon?: string;
   manual?: boolean;
   /** The cell a grid walk set out from, while that walk is the token's last change of place. */
   from?: Point;
+  /** Internal cutscene audience for this particular walk. */
+  walkViewers?: CueAudience;
   /** Optional walk speed multiplier for the recorded grid walk (default 1, e.g. 2 for 2x speed). */
   moveSpeed?: number;
   /** Transient animation id incremented whenever the token performs an emote hop. */
   jumpId?: string;
+  /** Internal cutscene audience for this particular hop. */
+  jumpViewers?: CueAudience;
 };
 export type Design = {
   id: string;
@@ -277,6 +289,16 @@ export type Context = {
 export const layers = ["ground", "rugs", "objects", "props", "blocked"] as const;
 export function requireRule(ok: unknown, reason: string): asserts ok {
   if (!ok) throw new ApiError(409, "TACTICAL_RULE", reason);
+}
+export function requireManagePolicy(
+  action: Extract<Action, { op: "manage" }>,
+  policy: TacticalPolicy,
+  turn: Settings["turn"],
+) {
+  if (!action.exhaust) return;
+  requireRule(policy.exhaust === true, "模块未授权耗尽本回合移动额度");
+  requireRule(!action.remove, "不能同时移除棋子和耗尽移动额度");
+  requireRule(turn !== "free", "自由行动没有移动额度，请先在沙盘设置中选择统一回合或顺序回合");
 }
 export function permitted(ok: unknown): asserts ok {
   if (!ok) throw new ApiError(403, "TACTICAL_FORBIDDEN", "当前没有这项战棋操作权限。");
@@ -328,6 +350,7 @@ export function mayMove(t: Token, g: Game, c: Context) {
     g.settings.enabled &&
     !t.locked &&
     !t.hidden &&
+    !t.exhausted &&
     controller(t, c) === c.user &&
     (!stats(t, g, c).down || g.settings.downMove) &&
     (g.settings.turn === "free" ||

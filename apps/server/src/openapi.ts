@@ -1143,6 +1143,14 @@ const entries: RouteContract[] = [
     response: ref("TacticalView"),
   },
   {
+    path: "/tables/{id}/tactical-setup",
+    method: "put",
+    summary: "招募中一次安装地图、事件、变量和本桌玩家角色位",
+    description:
+      "需要 tables.tactical-setup-v1 和模块 tables.features.tacticalMap，仅招募中主持可用。显式确认后提交本桌地图 version、事件 revision、bindings，及二选一的 setup 或本桌只读剧本当前章的地图 resourceId（需要 tables.scenario-resources-v1 和模块的 <id>.scenario-studio-v1）。每个角色位绑定一张不同的本桌玩家卡，不传账号。校验通过后一次替换场景、部署、探索、事件和变量，启用沙盘并返回主持视图；版本冲突 409 TACTICAL_VERSION 或 TACTICAL_EVENT_VERSION，须先重读。不会修改源稿或角色卡。",
+    response: ref("TacticalView"),
+  },
+  {
     path: "/tables/{id}/tactical-variables",
     method: "get",
     summary: "读取本桌主持人可见的地图与全局变量",
@@ -1163,7 +1171,7 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "按本桌身份读取已触发事件与步骤进度",
     description:
-      "需要 tables.tactical-events-v1 和模块 tables.features.tacticalMap。主持人读取事件、变量定义、运行值和全部状态；玩家只读取触发时服务端白名单授权给自己的演出文本。未触发事件、主持秘密备注、动作负载和变量表不会返回。条件支持嵌套分支，重连后读取此接口恢复状态。",
+      "需要 tables.tactical-events-v1 和模块 tables.features.tacticalMap。主持读取定义、变量与进度。玩家须同时满足触发时的受众白名单与当前成员、场景及阵营限制，只从 currentStep 读取当前对白；steps 保留为空数组，不重放已结束或跳过的台词。重连时重读本接口及 tactical，不重放动画。",
     response: ref("TacticalEvents"),
   },
   {
@@ -1171,7 +1179,7 @@ const entries: RouteContract[] = [
     method: "put",
     summary: "设置招募阶段的本桌事件定义",
     description:
-      "仅本桌主持人可在招募阶段设置，revision 使用 GET 读取的值；有事件触发后配置锁定。四种触发条件为 manual、teleport、enter_zone 和沙盘 round。变量定义通过独立的 tactical-variables 接口维护。",
+      "仅本桌主持人可在招募阶段设置，revision 使用 GET 读取的值；有事件触发后配置锁定。触发条件为 manual、teleport、enter_scene、enter_zone 和沙盘 round。变量定义通过独立的 tactical-variables 接口维护。manage.exhaust=true 仅在模块 policy.exhaust=true 且非自由回合时可用，清零当轮沙盘移动额度，不修改角色卡。",
     response: ref("TacticalEvents"),
   },
   {
@@ -1195,7 +1203,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "暂停、恢复、推进或跳过事件演出",
     description:
-      "仅进行中的本桌主持人可控制。skip 只跳过演出步骤，仍按序结算待执行的规则模块状态动作。",
+      "仅进行中的本桌主持人可控制。使用当前 revision；pause 暂停，resume 继续，advance 推进当前对白，skip 跳过演出，仍按序结算待执行的沙盘、变量与规则模块状态动作。",
     response: ref("TacticalEvents"),
   },
   {

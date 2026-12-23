@@ -520,7 +520,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
                       />
                     </label>
                     <p className="p-alert warn">
-                      本站所有登录用户都可以下载完整工程，包括主持笔记、隐藏线索和全部素材。撤回后无法收回已下载的副本。GitHub
+                      本站所有登录用户都可以下载完整工程。章节的“仅主持可见”设置不限制下载内容，主持笔记、隐藏线索、未公开的地图、事件、变量和全部素材都会一并分享。撤回后无法收回已下载的副本。GitHub
                       收录另需导出投稿包。
                     </p>
                     <label>

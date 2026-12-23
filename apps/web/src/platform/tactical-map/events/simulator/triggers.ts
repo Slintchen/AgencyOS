@@ -38,8 +38,17 @@ type Walk = { type: "walk"; id: string; scene: string; path: Point[]; free: bool
 type Source =
   | { type: "round"; round: number }
   | { type: "enter_scene"; scene: string }
-  | { type: "teleport"; scene: string; points: Point[]; entered: boolean }
+  | { type: "teleport"; scene: string; points: Point[]; entered: Set<string>; present: Set<string> }
   | Walk;
+
+function arrived(source: Source, ids?: string[]) {
+  // Legacy opening triggers also run at rehearsal start, but a group needs an actual crossing.
+  if (source.type === "enter_scene") return !ids;
+  if (source.type !== "teleport" || !source.entered.size) return false;
+  return (
+    !ids || (ids.some((id) => source.entered.has(id)) && ids.every((id) => source.present.has(id)))
+  );
+}
 
 function crossing(source: Walk, zone: Extract<Trigger, { type: "enter_zone" }>) {
   const { path, free } = source;
@@ -93,9 +102,9 @@ export function signal(s: Simulation, source: Source) {
         }
       } else if (source.type !== "round" && source.scene === trigger.scene) {
         if (trigger.type === "enter_scene") {
-          if (source.type === "enter_scene" || (source.type === "teleport" && source.entered)) {
+          if (arrived(source, trigger.ids)) {
             at = 0;
-            reason = "进入场景";
+            reason = trigger.ids ? "指定玩家到齐" : "进入场景";
           }
         } else {
           const hit =

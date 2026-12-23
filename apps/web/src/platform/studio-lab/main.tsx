@@ -7,7 +7,7 @@ import {
   BookOpen,
   LibraryBig,
   ImagePlus,
-  Check,
+  PackageCheck,
   ChevronRight,
   Copy,
   Eye,
@@ -15,32 +15,25 @@ import {
   FolderOpen,
   List,
   LockKeyhole,
-  Map,
   Moon,
   Plus,
   Save,
   Sun,
   Trash2,
-  UserRound,
   X,
-  Search,
   Pencil,
   Ellipsis,
   FileText,
 } from "lucide-react";
 import { usePlatformTheme } from "../theme";
 import logo from "../../assets/run/logo.webp";
-import ground from "../../assets/run/ground.webp";
-import objects from "../../assets/run/objects.webp";
-import rugs from "../../assets/run/rugs.webp";
-import props from "../../assets/run/props.webp";
-import lights from "../../assets/run/lights.webp";
-import cell from "./cell.svg";
 import { Cloud, Files, ChevronDown } from "lucide-react";
 import { getToken, post } from "../../api";
 import { prepareCover } from "../shelf/cover";
 import { SyncPanel } from "../sync/SyncPanel";
 import { Blocks, Player, Text, Render } from "./Blocks";
+import { ChapterResources, ResourceLibrary, ResourceEditor } from "./ResourcePanel";
+import { ReleasePanel } from "./ReleasePanel";
 import {
   draft as newDraft,
   copyDraft,
@@ -53,7 +46,7 @@ import {
   load,
   list,
   parseDraft,
-  importMarkdown,
+  importStudioFile,
   fromSource,
   toSource,
   type Entry,
@@ -61,10 +54,11 @@ import {
   type Saved,
   type Draft,
 } from "./local";
-import type { Resource } from "./sample";
+import { resources as legacyResources, type Resource } from "./sample";
 import "../base.css";
 import "../themes/agency-tokens.css";
 import "./studio.css";
+import "./resources.css";
 
 function download(name: string, text: string) {
   const a = document.createElement("a");
@@ -77,17 +71,6 @@ function report(e: unknown) {
   alert(e instanceof Error ? e.message : "操作失败，请检查文件和本机存储。");
 }
 const number = (n: number) => String(n + 1).padStart(2, "0");
-function MapImage({ id }: { id: string }) {
-  return id === "cell" ? (
-    <img src={cell} alt="旧海关地下层平面图，红点标出牢房" />
-  ) : (
-    <span className="inn">
-      {[ground, rugs, objects, props, lights].map((src) => (
-        <img key={src} src={src} alt="" />
-      ))}
-    </span>
-  );
-}
 function Modal({
   title,
   close,
@@ -170,7 +153,7 @@ function ShelfExport({ draft, close }: { draft: Draft; close: () => void }) {
             </p>
             <p className="shelf-hint">
               《{draft.title}》共 {draft.chapters.length}{" "}
-              章。每次导出都会新增一本，包含主持笔记与全部资源，默认仅自己可见。
+              章。每次导出都会新增一本，包含主持笔记、全部资源和未公开的地图事件。默认仅自己可见，不会发布或分享。
             </p>
             <div className="export-actions">
               <button className="outline" onClick={close}>
@@ -266,9 +249,6 @@ function ShelfExport({ draft, close }: { draft: Draft; close: () => void }) {
     </Modal>
   );
 }
-function ResourceIcon({ kind }: { kind: Resource["kind"] }) {
-  return kind === "地图" ? <Map /> : kind === "人物" ? <UserRound /> : <Search />;
-}
 type Panel =
   | "目录"
   | "资源"
@@ -281,13 +261,13 @@ type Panel =
   | "复制当前剧本"
   | "同步"
   | "导出到书架"
+  | "发布私有快照"
   | "新资源"
   | "源码"
   | Resource;
 function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => void }) {
   const { isDark, toggleTheme } = usePlatformTheme();
   const [draft, setDraft] = useState(initial.draft);
-  const resources = draft.library;
   const [position] = useState(() => lastPosition(initial.draft));
   const [index, setIndex] = useState(position.index);
   const [page, setPage] = useState(position.page);
@@ -338,7 +318,6 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
     setAtNotes(!atNotes);
   }
   const close = () => open(undefined);
-  const linked = resources.filter((r) => chapter.resources.includes(r.id));
   function update(next: Draft) {
     setDraft(next);
   }
@@ -418,8 +397,8 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
       setSwitching(false);
     }
   }
-  async function restore(raw: string) {
-    const next = parseDraft(raw);
+  async function restore(raw: string, filename?: string) {
+    const next = filename === undefined ? parseDraft(raw) : importStudioFile(filename, raw);
     if (confirm(`将「${next.title}」导入为新的本地副本？共 ${next.chapters.length} 章。`))
       await switchBook(next);
   }
@@ -453,6 +432,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
             ...chapter,
             id,
             title: chapter.title.slice(0, 95) + " · 副本",
+            publicResources: [],
             blocks: chapter.blocks.map((b) => ({
               ...b,
               id: crypto.randomUUID(),
@@ -481,18 +461,11 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
     update({ ...draft, chapters });
     select(Math.min(index, chapters.length - 1));
   }
-  function toggle(id: string) {
-    edit({
-      resources: chapter.resources.includes(id)
-        ? chapter.resources.filter((x) => x !== id)
-        : [...chapter.resources, id],
-    });
-  }
   if (panel === "玩家预览")
     return (
       <div className="agency-workspace studio" data-platform-theme={isDark ? "dark" : "light"}>
         <Modal side="preview" title="玩家预览" close={close}>
-          <Player first={index} chapters={playerChapters(draft.chapters)} />
+          <Player first={index} chapters={playerChapters(draft.chapters, draft.library)} />
         </Modal>
       </div>
     );
@@ -576,54 +549,11 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         <br />
         当前浏览器资料共用，请定期导出。
         <br />
-        剧本工作室内工程文件均保留在您本机，请注意不要清除浏览器缓存，如有需要请先导出工程。
+        保存草稿不会上传。清除浏览器数据前请导出完整工程。
       </p>
     </>
   );
-  const assets = (
-    <>
-      <div className="line heading">
-        本章资源 <small>{linked.length}</small>
-        <button aria-label="关联资源" onClick={() => open("关联资源")}>
-          <Plus />
-        </button>
-      </div>
-      {linked.length === 0 && (
-        <button className="outline" onClick={() => open("关联资源")}>
-          从本地资源库关联
-        </button>
-      )}
-      {(["地图", "人物", "线索"] as const).map((kind) => {
-        const group = linked.filter((r) => r.kind === kind);
-        return (
-          group.length > 0 && (
-            <section key={kind}>
-              <h3>
-                <ResourceIcon kind={kind} />
-                {kind}
-              </h3>
-              {group.map((r) => (
-                <button key={r.id} className="resource" onClick={() => open(r)}>
-                  {r.image ? (
-                    <img src={r.image} alt="" />
-                  ) : (
-                    kind === "地图" && ["cell", "inn"].includes(r.id) && <MapImage id={r.id} />
-                  )}
-                  <span className="line">
-                    {r.name}
-                    <ChevronRight />
-                  </span>
-                </button>
-              ))}
-            </section>
-          )
-        );
-      })}
-      <p className="foot">
-        <LockKeyhole size={14} /> 资源仅在编辑时显示。
-      </p>
-    </>
-  );
+  const assets = <ChapterResources chapter={chapter} library={draft.library} open={open} />;
   return (
     <div
       className="agency-workspace studio"
@@ -658,6 +588,15 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         >
           <LibraryBig />
           <span>导出到书架</span>
+        </button>
+        <button
+          className="release-button"
+          aria-label="发布私有快照"
+          title="发布私有快照"
+          onClick={() => open("发布私有快照")}
+        >
+          <PackageCheck />
+          <span>发布私有快照</span>
         </button>
         <div className="saving">
           <label>
@@ -735,10 +674,12 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                 <Focus />
                 {focus ? "退出专注" : "专注"}
               </button>
-              <button className="show-assets" onClick={() => open("资源")}>
-                <FolderOpen />
-                资源
-              </button>
+              {!page && (
+                <button className="show-assets" onClick={() => open("资源")}>
+                  <FolderOpen />
+                  资源
+                </button>
+              )}
               {!page && (
                 <button onClick={() => open("章节操作")} aria-label="章节操作">
                   <Ellipsis />
@@ -816,6 +757,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         </aside>
       </div>
       {panel === "导出到书架" && <ShelfExport draft={draft} close={close} />}
+      {panel === "发布私有快照" && <ReleasePanel draft={draft} close={close} />}
       {panel === "同步" && (
         <Modal title="同步设置" close={close}>
           <SyncPanel
@@ -965,7 +907,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                 复制当前剧本
               </button>
             </div>
-            <p>切换前会保存当前工程。草稿和资源只保存在本机，清除站点数据前请先导出。</p>
+            <p>切换前会在本机保存当前工程。清除站点数据前请先导出完整工程。</p>
             <div className="project-heading">
               <h3>最近保存</h3>
               <span>{books.length} 份</span>
@@ -1035,7 +977,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
               导出公开正文 Markdown（所有章节）
             </button>
             <label>
-              导入工程或 Markdown（一级标题分章，导入为公开描述）
+              导入剧本工程（保留可见性）或正文（Markdown、文本按一级标题分章，导入为公开描述）
               <input
                 type="file"
                 accept=".json,.md,.txt"
@@ -1045,67 +987,12 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                   if (f)
                     void f
                       .text()
-                      .then((text) =>
-                        f.name.endsWith(".json")
-                          ? restore(text)
-                          : switchBook({
-                              ...newDraft(),
-                              title: f.name.replace(/\.[^.]+$/, ""),
-                              chapters: importMarkdown(text),
-                            }),
-                      )
+                      .then((text) => restore(text, f.name))
                       .catch(report);
                 }}
               />
             </label>
           </div>
-        </Modal>
-      )}
-      {panel === "新资源" && (
-        <Modal title="新建本地资源" close={close}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = e.currentTarget;
-              const fd = new FormData(form);
-              const file = fd.get("image") as File;
-              const add = (image?: string) => {
-                if (!form.isConnected) return;
-                const item: Resource = {
-                  id: crypto.randomUUID(),
-                  name: String(fd.get("name")),
-                  kind: fd.get("kind") as Resource["kind"],
-                  detail: String(fd.get("detail")),
-                  image,
-                };
-                update({
-                  ...draft,
-                  library: [...resources, item],
-                  chapters: draft.chapters.map((c) =>
-                    c === chapter ? { ...c, resources: [...c.resources, item.id] } : c,
-                  ),
-                });
-                close();
-              };
-              if (!file.size) return add();
-              if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
-                return alert("请选择 PNG、JPEG 或 WebP 图片");
-              const reader = new FileReader();
-              reader.onload = () => add(String(reader.result));
-              reader.onerror = () => alert("图片读取失败");
-              reader.readAsDataURL(file);
-            }}
-          >
-            <select name="kind">
-              <option>地图</option>
-              <option>人物</option>
-              <option>线索</option>
-            </select>
-            <input required placeholder="资源名称" name="name" />
-            <textarea name="detail" placeholder="仅主持可见的说明" />
-            <input type="file" name="image" accept="image/png,image/jpeg,image/webp" />
-            <button className="primary">加入本章</button>
-          </form>
         </Modal>
       )}
       {panel === "目录" && (
@@ -1165,48 +1052,24 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
       )}
       {panel === "关联资源" && (
         <Modal title="关联资源 · 本机" close={close}>
-          <button className="outline" onClick={() => open("新资源")}>
-            <Plus />
-            新建本地资源
-          </button>
-          {resources.map((r) => (
-            <button
-              className="choice"
-              aria-pressed={chapter.resources.includes(r.id)}
-              key={r.id}
-              onClick={() => toggle(r.id)}
-            >
-              <ResourceIcon kind={r.kind} />
-              {r.name}
-              {chapter.resources.includes(r.id) && <Check />}
-            </button>
-          ))}
-          <button className="primary" onClick={close}>
-            完成
-          </button>
+          <ResourceLibrary
+            draft={draft}
+            chapter={chapter}
+            update={update}
+            open={open}
+            close={close}
+          />
         </Modal>
       )}
-      {typeof panel === "object" && (
-        <Modal title={panel.name} close={close}>
-          <div className="detail">
-            {panel.image ? (
-              <img src={panel.image} alt="" />
-            ) : panel.kind === "地图" && ["cell", "inn"].includes(panel.id) ? (
-              <MapImage id={panel.id} />
-            ) : (
-              <FileText />
-            )}
-            <p>{panel.detail}</p>
-            <button
-              className="outline"
-              onClick={() => {
-                toggle(panel.id);
-                close();
-              }}
-            >
-              解除本章关联
-            </button>
-          </div>
+      {(panel === "新资源" || typeof panel === "object") && (
+        <Modal title={panel === "新资源" ? "新建本地资源" : "编辑资源"} close={close}>
+          <ResourceEditor
+            draft={draft}
+            chapter={chapter}
+            resource={panel === "新资源" ? undefined : panel}
+            update={update}
+            close={close}
+          />
         </Modal>
       )}
     </div>
@@ -1220,20 +1083,22 @@ function Lab() {
       const recent = await list();
       const last = recentId(recent);
       if (last) return set(await load(last));
-      const draft = newDraft(true);
       const prior = sessionStorage.getItem("agencyos.studio-lab.v1");
-      if (prior) {
-        const old = JSON.parse(prior);
-        draft.title = old.title;
-        draft.chapters = old.chapters.map(
+      if (!prior) return set({ draft: newDraft(true), time: 0 });
+      // Migrating a v1 text draft must not attach the new demo's events or public clues.
+      const old = JSON.parse(prior);
+      const migrated = {
+        ...newDraft(),
+        title: old.title,
+        library: legacyResources,
+        chapters: old.chapters.map(
           (c: { title: string; text: string; hostNotes: string; resources: string[] }) => ({
             ...newChapter(c.title, c.text, c.hostNotes),
             resources: c.resources,
           }),
-        );
-        draft.outline = draft.appendix = "";
-      }
-      set({ draft, time: 0 });
+        ),
+      };
+      set({ draft: parseDraft(JSON.stringify(migrated)), time: 0 });
     })().catch(() => fail("无法读取本地工程，请检查浏览器存储权限。"));
   }, []);
   return initial ? (

@@ -9,9 +9,28 @@ import {
   type Scene,
   type Point,
   type Token,
+  type CueAudience,
   type Context,
   type Game,
 } from "./tactical-model.js";
+import type { TacticalEventAudience } from "./tactical-events.js";
+
+/** Shared sight never substitutes for having a visible pawn on this map. */
+export function inAudience(target: TacticalEventAudience, game: Game | undefined, viewer: Context) {
+  if (target.kind === "host" || !viewer.players.includes(viewer.user)) return false;
+  if (target.kind === "table") return true;
+  if (!game?.settings.enabled || !(viewer.active || viewer.ended)) return false;
+  return (
+    game.scenes.some((item) => item.id === target.scene) &&
+    game.tokens.some(
+      (token) =>
+        token.scene === target.scene &&
+        !token.hidden &&
+        (target.kind !== "faction" || token.faction === target.faction) &&
+        controller(token, viewer) === viewer.user,
+    )
+  );
+}
 
 // Traverse between cell centers. A wall cell is visible, everything behind it is not.
 export function line(m: Scene, a: Point, b: Point, blocks: number[]) {
@@ -143,6 +162,9 @@ export function distances(
 export function project(g: Game, c: Context) {
   const { host, user, active } = c,
     s = g.settings;
+  // A visible world change is not permission to see its one-off animation.
+  const mayWatch = (cue?: CueAudience) =>
+    host || !cue || (active && cue.visibleTo.includes(user) && inAudience(cue.audience, g, c));
   const mine = (t: Token) => controller(t, c) === user && !t.hidden;
   const allowed = g.scenes.filter(
     (m) =>
@@ -161,6 +183,9 @@ export function project(g: Game, c: Context) {
     const hidden = hiddenItems(m, user);
     const known = (i: number) => !view || view.has(i);
     const current = (p: Point) => known(index(m, p));
+    const showEffect =
+      mayWatch(m.effectViewers) &&
+      (host || m.effectCell === undefined || (known(m.effectCell) && !hidden.has(m.effectCell)));
     const tokens = g.tokens.filter(
       (t) => t.scene === m.id && (host || (!t.hidden && (mine(t) || current(t)))),
     );
@@ -177,6 +202,7 @@ export function project(g: Game, c: Context) {
           ? distances(m, t, g, t.remaining, known).queue
           : undefined;
       const p = cell(t);
+      const showWalk = t.from && mayWatch(t.walkViewers) && (controls || current(t.from));
       return {
         id: t.id,
         name: card?.name ?? t.name,
@@ -186,9 +212,9 @@ export function project(g: Game, c: Context) {
         sprite: design?.sprite ?? t.sprite,
         facing: t.facing,
         // Where a walk began, for drawing it. Others see it only from a cell in their sight.
-        from: t.from && (controls || current(t.from)) ? t.from : undefined,
-        moveSpeed: t.from && (controls || current(t.from)) ? t.moveSpeed : undefined,
-        jumpId: t.jumpId,
+        from: showWalk ? t.from : undefined,
+        moveSpeed: showWalk ? t.moveSpeed : undefined,
+        jumpId: mayWatch(t.jumpViewers) ? t.jumpId : undefined,
         hidden: t.hidden,
         locked: !moving,
         player: moving,
@@ -220,7 +246,7 @@ export function project(g: Game, c: Context) {
               override: t.override,
             }
           : {}),
-        portal: m.portals?.some((p) => index(m, p) === index(m, t)) && controls,
+        portal: m.portals?.some((p) => index(m, p) === index(m, t)) && controls && moving,
       };
     });
     const fog: number[] = [],
@@ -279,15 +305,9 @@ export function project(g: Game, c: Context) {
       lights: m.lights?.filter((l) => host || (l.on && current(l))),
       marks: g.marks.filter((a) => a.scene === m.id && current(a) && (!a.to || current(a.to))),
       weather: m.weather,
-      effect: m.effect,
-      effectId:
-        host || m.effectCell === undefined || (known(m.effectCell) && !hidden.has(m.effectCell))
-          ? m.effectId
-          : undefined,
-      effectDurationMs:
-        host || m.effectCell === undefined || (known(m.effectCell) && !hidden.has(m.effectCell))
-          ? m.effectDurationMs
-          : undefined,
+      effect: showEffect ? m.effect : undefined,
+      effectId: showEffect ? m.effectId : undefined,
+      effectDurationMs: showEffect ? m.effectDurationMs : undefined,
     };
   });
   return {

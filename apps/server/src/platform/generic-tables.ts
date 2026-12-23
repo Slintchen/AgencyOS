@@ -24,6 +24,7 @@ import {
 } from "./dice/index.js";
 import { ApiError } from "./errors.js";
 import { channelView, currentChannel } from "./scene-chat.js";
+import { validateTacticalStart } from "./table-tactical.js";
 import type { GrantService } from "./grants.js";
 import type { TableAccess, TableProjection, TableService, TransferResult } from "./tables.js";
 
@@ -446,9 +447,9 @@ export async function createGenericTables(
 
   const studio = await createScenarioStudio(db, (id) => {
     const module = genericModule(id);
-    return (
-      !!module && deps.ready(module) && module.capabilities.includes(`${id}.scenario-studio-v1`)
-    );
+    return module && deps.ready(module) && module.capabilities.includes(`${id}.scenario-studio-v1`)
+      ? module
+      : undefined;
   });
 
   // Commit the selection with the table; incomplete setup is retried on replay and startup.
@@ -1689,9 +1690,11 @@ export async function createGenericTables(
     async start(user: AuthUser, id: string) {
       const { doc, module } = await load(id);
       if (!doc.hostIds.includes(user.id)) throw hostRequired();
+      if (doc.status !== "recruiting") throw wrongStatus();
+      await validateTacticalStart(db, module, deps.instance, projection(doc), hookView(doc));
       const now = new Date();
       const started = await col.findOneAndUpdate(
-        { _id: id, status: "recruiting", hostIds: user.id },
+        { _id: id, status: "recruiting", hostIds: user.id, version: doc.version },
         [
           {
             $set: {
@@ -1716,6 +1719,7 @@ export async function createGenericTables(
       );
       if (!started) {
         const now = (await load(id)).doc;
+        if (now.hostIds.includes(user.id) && now.status === "recruiting") throw busy();
         throw now.hostIds.includes(user.id) ? wrongStatus() : hostRequired();
       }
       await sync(started);

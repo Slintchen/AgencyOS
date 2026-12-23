@@ -1,9 +1,13 @@
+import type { TacticalSetup } from "../tactical-map/setup";
+
 export type Resource = {
   id: string;
   kind: "地图" | "人物" | "线索";
   name: string;
   detail: string;
   image?: string;
+  requires?: string[];
+  setup?: TacticalSetup;
 };
 export const resources: Resource[] = [
   {
@@ -68,6 +72,7 @@ export const sample = {
       text: "信箱上的封蜡已经剥落。海雾漫过堤岸，灯塔的光束第一次扫过了你们身后的镇子。",
       hostNotes: "如果还没有找到铜钥匙，老莫可以在这里再出现一次。让玩家决定是否读出信的末尾。",
       resources: ["guard", "key", "letter"],
+      publicResources: ["key"],
     },
   ],
 };

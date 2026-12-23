@@ -250,9 +250,46 @@ try{
     Assert-Agency ($protocol.capabilities -contains 'tables.generic-v1' -and $protocol.capabilities -contains 'tables.chat-v1') 'Generic table capabilities missing'
     $launchBody=@{module=$moduleId;title='跨语言通用桌';summary='独立客户端发起';password='independent-pw';operationId=[Guid]::NewGuid().ToString()}
     $studioEnabled=$protocol.capabilities -contains 'tables.scenario-studio-v1' -and $generic[0].capabilities -contains "$moduleId.scenario-studio-v1"
+    $tacticalEventsEnabled = $protocol.capabilities -contains 'tables.tactical-events-v1' -and $generic[0].tables.features.tacticalMap
+    $resourcesEnabled = $studioEnabled -and $protocol.capabilities -contains 'tables.scenario-resources-v1'
+    $setupEnabled = $resourcesEnabled -and $tacticalEventsEnabled -and $protocol.capabilities -contains 'tables.tactical-setup-v1'
+    $counter = @{id='count'; name='Count'; scope='global'; type='int'; initialValue=0}
+    $increment = @{id='increment'; kind='variable'; variable='count'; operation=@{type='add'; amount=1}}
+    $notice = @{id='notice'; kind='presentation'; text='事件变量已提交'}
+    $eventDefinition = @{
+      id='client-check'; title='独立客户端校验'; audience=@{kind='table'}
+      triggers=@(@{id='manual'; type='manual'}); steps=@($increment, $notice)
+    }
     if($studioEnabled){
       $chapters=@(@{id=[Guid]::NewGuid().ToString();title='序章';text='落雨';hostNotes='保密'},@{id=[Guid]::NewGuid().ToString();title='清晨';blocks=@(@{id='intro';kind='公开描述';text='天亮了'},@{id='secret';kind='主持笔记';text='秘密'})})
-      $draft=Invoke-AgencyRequest $gm POST '/scenario-studio' @{module=$moduleId;title='旧旅馆';chapters=$chapters}
+      $manuscript = @{module=$moduleId; title='旧旅馆'; chapters=$chapters}
+      if ($resourcesEnabled) {
+        $plan = @{id='plan'; kind='地图'; name='旅馆平面图'; detail='楼梯通向大厅'}
+        if ($setupEnabled) {
+          $blank = @(0)*25
+          $turn = @{id='turn'; kind='tactical_action'; action=@{op='face'; id='hero'; facing=2}}
+          $cue = $eventDefinition.Clone()
+          $cue.audience = @{kind='witnesses'; scene='hall'; x=1; y=1}
+          $cue.secretNotes = '幕后提示'
+          $cue.steps = @($turn, $increment, $notice)
+          $plan.requires = @('tables.tactical-setup-v1')
+          $plan.setup = @{
+            scenes=@(@{id='hall'; name='大厅'; width=5; height=5; ground=$blank; objects=$blank; rugs=$blank; props=$blank; blocked=$blank})
+            slots=@(@{id='hero'; name='住客'; scene='hall'; x=1; y=1})
+            events=@($cue); variables=@($counter); utcOffsetMinutes=480
+          }
+        }
+        $manuscript.library = @(
+          $plan,
+          @{id='keeper'; kind='人物'; name='旅店老板'; detail='幕后同谋'},
+          @{id='key'; kind='线索'; name='钥匙'; detail='刻着房号'}
+        )
+        $chapters[0].resources = @('plan','keeper')
+        $chapters[0].publicResources = @('plan')
+        $chapters[1].resources = @('keeper','key')
+        $chapters[1].publicResources = @('key')
+      }
+      $draft=Invoke-AgencyRequest $gm POST '/scenario-studio' $manuscript
       $edition=Invoke-AgencyRequest $gm POST "/scenario-studio/$($draft.id)/releases" @{revision=$draft.revision}
       $launchBody.scenarioReleaseId=$edition.id
     }
@@ -272,27 +309,15 @@ try{
     $table=Invoke-AgencyRequest $gm POST '/tables' $launchBody
     Assert-Agency ($table.status -eq 'recruiting' -and $table.private -and $table.access.host) 'Generic table not created'
     $t='/tables/'+$table.id
-    $tacticalEventsEnabled = $protocol.capabilities -contains 'tables.tactical-events-v1' -and $generic[0].tables.features.tacticalMap
     if ($tacticalEventsEnabled) {
       $variables = Invoke-AgencyRequest $gm PUT "$t/tactical-variables" @{
         revision = 0
         utcOffsetMinutes = 480
-        variables = @(@{id = 'count'; name = 'Count'; scope = 'global'; type = 'int'; initialValue = 0})
+        variables = @($counter)
       }
       $eventConfig = Invoke-AgencyRequest $gm PUT "$t/tactical-events" @{
         revision = $variables.revision
-        events = @(
-          @{
-            id = 'client-check'
-            title = '独立客户端校验'
-            audience = @{kind = 'table'}
-            triggers = @(@{id = 'manual'; type = 'manual'})
-            steps = @(
-              @{id = 'increment'; kind = 'variable'; variable = 'count'; operation = @{type = 'add'; amount = 1}},
-              @{id = 'notice'; kind = 'presentation'; text = '事件变量已提交'}
-            )
-          }
-        )
+        events = @($eventDefinition)
       }
       Assert-Agency (
         $variables.utcOffsetMinutes -eq 480 -and $variables.globalValues.count -eq 0
@@ -349,13 +374,46 @@ try{
     $joined=Invoke-AgencyRequest $player POST "$t/join" $joinBody
     Assert-Agency ($joined.access.member -and $joined.players.id -contains $playerId) 'Generic join failed'
     if($sheet){Assert-Agency (@($joined.players|Where-Object{$_.id -eq $playerId})[0].sheetId -eq $sheet.id) 'Seated sheet missing from the table'}
+    if ($setupEnabled) {
+      # Bind only this fixture's participant, before start. The server resolves the frozen map.
+      $beforeMap = Invoke-AgencyRequest $gm GET "$t/tactical"
+      $cards = @($beforeMap.cards | Where-Object {$_.owner -eq $playerId})
+      Assert-Agency ($cards.Count -eq 1) 'Expected a single tactical card for the seated player'
+      $previousRevision = $eventConfig.revision
+      $installed = Invoke-AgencyRequest $gm PUT "$t/tactical-setup" @{
+        version=$beforeMap.version; revision=$previousRevision; resourceId='plan'
+        bindings=@(@{slotId='hero'; cardId=$cards[0].id})
+      }
+      $eventConfig = Invoke-AgencyRequest $gm GET "$t/tactical-events"
+      Assert-Agency (
+        $installed.version -eq ($beforeMap.version + 1) -and $eventConfig.revision -eq ($previousRevision + 1) -and
+        $installed.scenes[0].pawns[0].id -eq $cards[0].id -and $eventConfig.definitions[0].secretNotes -eq '幕后提示'
+      ) 'The bound map and its event did not replace the previous configuration together'
+    }
     $started=Invoke-AgencyRequest $gm POST "$t/start" @{}
     if($studioEnabled){
       $initial=Invoke-AgencyRequest $gm GET "$t/scenario"
       Assert-Agency ($initial.release.id -eq $edition.id -and $initial.chapter.id -eq $chapters[0].id) 'Wrong initial scenario'
+      if ($resourcesEnabled) {
+        $opening = Invoke-AgencyRequest $player GET "$t/scenario"
+        $publicMap = $opening.chapter.resources[0]
+        Assert-Agency (
+          $initial.release.library[1].detail -eq '幕后同谋' -and $opening.chapter.resources.Count -eq 1 -and
+          $publicMap.id -eq 'plan' -and $publicMap.kind -eq '地图' -and $publicMap.name -eq '旅馆平面图' -and
+          $publicMap.detail -eq '楼梯通向大厅' -and $publicMap.Keys.Count -eq 4 -and
+          ($opening | ConvertTo-Json -Depth 30) -notmatch 'keeper|幕后|"(release|library|setup|requires|hostNotes)"'
+        ) 'A public map lost its description or exposed private scenario data'
+      }
       $null=Invoke-AgencyRequest $gm PATCH "$t/scenario" @{version=$initial.version;chapterId=$chapters[1].id}
       $shown=Invoke-AgencyRequest $player GET "$t/scenario"
       Assert-Agency ($shown.chapter.text -eq '天亮了' -and !$shown.ContainsKey('release') -and !$shown.chapter.ContainsKey('hostNotes') -and !$shown.chapter.ContainsKey('blocks')) 'Wrong player chapter projection'
+      if ($resourcesEnabled) {
+        Assert-Agency (
+          $shown.chapter.resources.Count -eq 1 -and $shown.chapter.resources[0].id -eq 'key' -and
+          $shown.chapter.resources[0].detail -eq '刻着房号' -and ($shown | ConvertTo-Json -Depth 30) -notmatch 'keeper|幕后|旅馆平面图'
+        ) 'Chapter change did not isolate the new public clue'
+        $checks.Add("scenario resources ($moduleId): frozen release, public map description, private NPC and chapter-scoped clue")
+      }
       $checks.Add("scenario studio ($moduleId): publish, launch, advance and player read")
     }
     Assert-Agency ($started.status -eq 'active') 'Generic table not started'
@@ -370,6 +428,15 @@ try{
       Assert-Agency ($hostVariables.globalValues.count -eq 1 -and $run.Count -eq 1) 'Tactical event did not update its variable'
       $playerEventJson = ConvertTo-Json -InputObject $playerEvents -Depth 20 -Compress
       Assert-Agency ($playerEventJson.Contains('事件变量已提交')) 'Player event projection omitted its public presentation'
+      if ($setupEnabled) {
+        $live = Invoke-AgencyRequest $player GET "$t/tactical"
+        $hero = $live.scenes[0].pawns[0]
+        Assert-Agency (
+          $hero.id -eq $cards[0].id -and $hero.facing -eq 2 -and $hero.controls -and
+          $playerEventJson -notmatch '幕后提示|"(definitions|variables|action|secretNotes|plan)"'
+        ) 'Slot action or witness-only event projection failed'
+        $checks.Add("tactical setup ($moduleId): bind a release slot, turn the player pawn and read only the visible dialogue")
+      }
       $denied = $false
       try {
         $null = Invoke-AgencyRequest $player GET "$t/tactical-variables"

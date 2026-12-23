@@ -1,19 +1,32 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { MongoServerError, type Db } from "mongodb";
+import { BSON, MongoServerError, type Db } from "mongodb";
 import { z } from "zod";
 import {
   ApiError,
   arr,
+  en,
   int,
   obj,
   ref,
   str,
   uuid,
+  type AnyModule,
   type RouteContract,
   type Schema,
 } from "../sdk/index.js";
 import type { GenericTableDoc } from "./generic-tables.js";
+import {
+  authorLibrary,
+  chapterResources,
+  invalidResource,
+  library,
+  publicResources,
+  resourceKinds,
+  setupView,
+  validateResources,
+} from "./studio-resources.js";
+import { tacticalSetup, type TacticalSetup } from "./tactical-setup.js";
 
 // Chapter ids belong to the draft, not an array position or a mutable title.
 const block = z
@@ -24,7 +37,7 @@ const block = z
     target: z.uuid().optional(),
   })
   .strict();
-const heading = { id: z.uuid(), title: z.string().trim().min(1).max(256) };
+const heading = { id: z.uuid(), title: z.string().trim().min(1).max(256), ...chapterResources };
 const chapter = z.union([
   z.object({ ...heading, text: z.string(), hostNotes: z.string() }).strict(),
   z.object({ ...heading, blocks: z.array(block).min(1) }).strict(),
@@ -34,6 +47,7 @@ const content = z
     title: z.string().trim().min(1).max(256),
     outline: z.string().optional(),
     appendix: z.string().optional(),
+    library,
     chapters: z
       .array(chapter)
       .min(1)
@@ -69,23 +83,56 @@ type Release = Omit<Draft, "updatedAt"> & { draftId: string };
 export type ScenarioProgress = { releaseId: string; chapterId: string; version: number };
 const fields = (properties: Record<string, Schema>) => obj(properties, Object.keys(properties));
 const publicChapter = { id: uuid, title: str, text: str };
+const resourceFields = { id: str, kind: en(...resourceKinds), name: str, detail: str };
 const edition = { id: uuid, module: str, title: str, revision: int };
 const chapters = arr(
   obj(
     {
       ...publicChapter,
       hostNotes: str,
+      resources: arr(str),
+      publicResources: arr(str),
       blocks: arr(obj({ id: str, kind: str, text: str, target: uuid }, ["id", "kind", "text"])),
     },
     ["id", "title", "text", "hostNotes"],
   ),
 );
 const manuscript = { ...edition, chapters, outline: str, appendix: str };
+const privateLibrary = arr(
+  obj(
+    { ...resourceFields, setup: ref("TacticalSetup"), requires: arr(str) },
+    Object.keys(resourceFields),
+  ),
+);
+// The event steps and conditions are recursive. Zod's local $defs live inside the component,
+// not at the root of the published OpenAPI document.
+function setupSchema(): Schema {
+  const schema = z.toJSONSchema(tacticalSetup, { io: "output" });
+  function rebase(node: unknown) {
+    if (!node || typeof node !== "object") return;
+    if ("$ref" in node && typeof node.$ref === "string" && node.$ref.startsWith("#/$defs/"))
+      node.$ref = "#/components/schemas/TacticalSetup" + node.$ref.slice(1);
+    for (const value of Object.values(node)) rebase(value);
+  }
+  rebase(schema);
+  return schema;
+}
 export const scenarioSchemas = {
-  StudioDraft: fields(manuscript),
-  StudioRelease: fields({ ...manuscript, draftId: uuid }),
+  TacticalSetup: setupSchema(),
+  StudioDraft: obj({ ...manuscript, library: privateLibrary }, Object.keys(manuscript)),
+  StudioRelease: obj({ ...manuscript, draftId: uuid, library: privateLibrary }, [
+    ...Object.keys(manuscript),
+    "draftId",
+  ]),
   StudioProgress: obj(
-    { version: int, chapter: fields(publicChapter), release: ref("StudioRelease") },
+    {
+      version: int,
+      chapter: obj(
+        { ...publicChapter, resources: arr(fields(resourceFields)) },
+        Object.keys(publicChapter),
+      ),
+      release: ref("StudioRelease"),
+    },
     ["version", "chapter"],
   ),
 };
@@ -106,6 +153,8 @@ export const scenarioRoutes: RouteContract[] = [
     method: "post",
     path: "/scenario-studio",
     summary: "创建个人剧本草稿，章节编号由客户端生成且互不重复",
+    description:
+      "资源在本剧本内按编号复用。章节 resources 默认仅主持可见；publicResources 是其中明确公开的子集。仅地图可带 setup，requires 必须由平台或所选模块提供。",
     schema: create,
     status: ["201"],
     response: ref("StudioDraft"),
@@ -123,6 +172,7 @@ export const scenarioRoutes: RouteContract[] = [
     method: "put",
     path: "/scenario-studio/{id}",
     summary: "作者按 revision 替换草稿内容，版本不符返回 409",
+    description: "已有非空资源库时必须提交 library；明确提交空数组才会移除全部资源。",
     schema: edit,
     response: ref("StudioDraft"),
   },
@@ -137,6 +187,8 @@ export const scenarioRoutes: RouteContract[] = [
     method: "get",
     path: "/tables/{id}/scenario",
     summary: "主持读取固定发布版与进度，开团后本桌成员仅见当前公开章节。未绑定返回 404",
+    description:
+      "公开资源按章节引用顺序返回编号、类型、名称与说明；完整资源库、地图工程和依赖仅随主持的 release 返回。",
     response: ref("StudioProgress"),
   },
   {
@@ -156,7 +208,7 @@ const summary = (d: Draft | Release) => ({
 type Chapter = z.infer<typeof chapter>;
 // Only this allow-list reaches the current table member. Never trust a cached text
 // projection on a structured chapter, even if an older document contains both.
-export function publicChapterView(c: Chapter) {
+export function publicChapterView(c: Chapter, assets?: Draft["library"]) {
   const text =
     "blocks" in c
       ? c.blocks
@@ -164,10 +216,18 @@ export function publicChapterView(c: Chapter) {
           .map((b) => b.text)
           .join("\n\n")
       : c.text;
-  return { id: c.id, title: c.title, text };
+  const resources = publicResources(c, assets);
+  return { id: c.id, title: c.title, text, ...(resources.length ? { resources } : {}) };
 }
+
+const authorReferences = (c: Chapter) => ({
+  ...(c.resources ? { resources: c.resources } : {}),
+  ...(c.publicResources ? { publicResources: c.publicResources } : {}),
+});
+
 function authorChapter(c: Chapter) {
-  const visible = publicChapterView(c);
+  const { id, title, text } = publicChapterView(c);
+  const visible = { id, title, text, ...authorReferences(c) };
   if (!("blocks" in c)) return { ...visible, hostNotes: c.hostNotes };
   const blocks = c.blocks.map(({ id, kind, text, target }) => ({
     id,
@@ -186,9 +246,12 @@ function snapshot(d: Draft | Release) {
     title: d.title,
     outline: d.outline ?? "",
     appendix: d.appendix ?? "",
+    ...authorLibrary(d.library),
     chapters: d.chapters.map((c) => {
       const chapter = authorChapter(c);
-      return "blocks" in chapter ? { id: c.id, title: c.title, blocks: chapter.blocks } : chapter;
+      return "blocks" in chapter
+        ? { id: c.id, title: c.title, blocks: chapter.blocks, ...authorReferences(c) }
+        : chapter;
     }),
   };
 }
@@ -196,6 +259,7 @@ const body = (d: Draft | Release) => ({
   title: d.title,
   outline: d.outline ?? "",
   appendix: d.appendix ?? "",
+  ...authorLibrary(d.library),
   chapters: d.chapters.map(authorChapter),
 });
 const draftView = (d: Draft) => ({ ...summary(d), ...body(d) });
@@ -204,7 +268,37 @@ const missing = () => new ApiError(404, "STUDIO_NOT_FOUND", "找不到可用的�
 const conflict = () => new ApiError(409, "STUDIO_REVISION", "草稿已更新，请重新读取。");
 const stale = () => new ApiError(409, "STUDIO_PROGRESS", "桌内进度或主持状态已变化，请重新读取。");
 
-export async function createScenarioStudio(db: Db, enabled: (id: string) => boolean) {
+// A dense layer of small integers costs much more as a BSON array than the 8 MiB JSON body.
+// Leave room for the draft/release metadata and update command, even at the document limit.
+function checkSize(manuscript: z.infer<typeof content>) {
+  if (BSON.calculateObjectSize(manuscript) > 16 * 1024 * 1024 - 64 * 1024)
+    throw new ApiError(413, "STUDIO_SIZE", "剧本存储体积过大，请减少地图图层或拆分工程。");
+}
+
+/** The caller checks table host and recruitment. Never resolve against a mutable author draft. */
+export async function loadChapterSetup(
+  db: Db,
+  tableId: string,
+  module: string,
+  resourceId: string,
+): Promise<TacticalSetup> {
+  const table = await db
+    .collection<GenericTableDoc>("genericTables")
+    .findOne({ _id: tableId, module }, { projection: { scenario: 1 } });
+  const progress = table?.scenario;
+  if (!progress) throw missing();
+  const release = await db.collection<Release>("scenarioReleases").findOne({
+    _id: progress.releaseId,
+    module,
+  });
+  const chapter = release?.chapters.find((c) => c.id === progress.chapterId);
+  if (!chapter?.resources?.includes(resourceId)) throw missing();
+  const asset = release?.library?.find((r) => r.id === resourceId);
+  if (asset?.kind !== "地图" || !asset.setup) throw missing();
+  return setupView(asset.setup);
+}
+
+export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyModule | undefined) {
   const drafts = db.collection<Draft>("scenarioDrafts");
   const releases = db.collection<Release>("scenarioReleases");
   const tables = db.collection<GenericTableDoc>("genericTables");
@@ -213,7 +307,9 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => bool
     releases.createIndex({ draftId: 1, revision: -1 }, { unique: true }),
   ]);
   function requireModule(module: string) {
-    if (!enabled(module)) throw new ApiError(409, "STUDIO_MODULE", "该模块未启用剧本工作室。");
+    const manifest = enabled(module);
+    if (!manifest) throw new ApiError(409, "STUDIO_MODULE", "该模块未启用剧本工作室。");
+    return manifest;
   }
   async function owned(ownerId: string, id: string) {
     const d = await drafts.findOne({ _id: id, ownerId });
@@ -225,9 +321,10 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => bool
     module: string,
     releaseId: string,
   ): Promise<ScenarioProgress> {
-    requireModule(module);
+    const manifest = requireModule(module);
     const r = await releases.findOne({ _id: releaseId, ownerId, module });
     if (!r) throw missing();
+    validateResources(r, manifest);
     return { releaseId, chapterId: r.chapters[0].id, version: 0 };
   }
   async function progress(userId: string, id: string, change?: z.infer<typeof advance>) {
@@ -264,7 +361,7 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => bool
     }
     return {
       version,
-      chapter: publicChapterView(current),
+      chapter: publicChapterView(current, r.library),
       ...(host ? { release: releaseView(r) } : {}),
     };
   }
@@ -287,7 +384,9 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => bool
     const textUpload = { bodyLimit: 8 * 1024 * 1024 };
     app.post(base, textUpload, async (req, reply) => {
       const input = create.parse(req.body);
-      requireModule(input.module);
+      const module = requireModule(input.module);
+      checkSize(input);
+      validateResources(input, module);
       const doc = {
         ...input,
         _id: randomUUID(),
@@ -315,7 +414,12 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => bool
       const { id } = byId.parse(req.params);
       const { revision, ...changes } = edit.parse(req.body);
       const d = await owned(req.user.id, id);
-      requireModule(d.module);
+      const module = requireModule(d.module);
+      if (d.revision !== revision) throw conflict();
+      if (d.library?.length && !changes.library)
+        throw invalidResource("请使用支持资源库的客户端保存；清空资源库请明确提交空数组。");
+      checkSize(changes);
+      validateResources(changes, module);
       const saved = await drafts.findOneAndUpdate(
         { _id: id, ownerId: req.user.id, revision },
         {
@@ -331,12 +435,13 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => bool
       const { id } = byId.parse(req.params);
       const { revision } = publish.parse(req.body);
       const d = await owned(req.user.id, id);
-      requireModule(d.module);
+      const module = requireModule(d.module);
       const key = { draftId: id, revision, ownerId: req.user.id };
       const previous = await releases.findOne(key);
       if (previous) return { data: releaseView(previous) };
       if (d.revision !== revision) throw conflict();
       const r = { ...key, _id: randomUUID(), module: d.module, ...snapshot(d) };
+      validateResources(r, module);
       try {
         await releases.insertOne(r);
       } catch (error) {

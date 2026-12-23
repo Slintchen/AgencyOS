@@ -11,6 +11,8 @@ export const tacticalPolicy = z
       .optional(),
     downVision: z.enum(["keep", "half", "none", "host"]).optional(),
     downMove: z.enum(["allow", "deny", "host"]).optional(),
+    /** Allow hosts and events to exhaust a token's current round movement, never sheet resources. */
+    exhaust: z.boolean().optional(),
     annotations: z.number().int().min(0).max(30).optional(),
     volume: z.number().min(0).max(1).optional(),
   })

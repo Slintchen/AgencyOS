@@ -1,0 +1,44 @@
+.studio .release-panel {
+  width: min(540px, 94vw);
+  padding: clamp(16px, 4vw, 22px);
+}
+.release-panel .release-scope,
+.release-panel .release-id {
+  background: var(--wash);
+  color: var(--os-navy);
+  padding: 12px 14px;
+}
+.release-panel .release-scope p {
+  margin: 0;
+}
+.release-panel .release-scope p + p {
+  margin-top: 8px;
+}
+.release-panel .release-target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-block: 16px;
+  font-size: 14px;
+}
+.release-panel .release-id {
+  display: block;
+  margin-top: 8px;
+  user-select: all;
+}
+.release-panel .release-error {
+  border-left: 3px solid var(--os-red);
+  padding-left: 10px;
+  margin-block: 14px;
+  font-size: 14px;
+}
+.release-panel :is(select, code):focus-visible {
+  outline: 2px solid var(--os-red);
+  outline-offset: 2px;
+}
+.release-panel ul {
+  margin: 6px 0 0;
+  padding-inline-start: 1.3em;
+  line-height: 1.6;
+}

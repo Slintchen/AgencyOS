@@ -1,0 +1,63 @@
+.p-card.table-chapter {
+  display: block;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.table-chapter summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.table-chapter summary:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 4px;
+}
+.table-chapter .chapter-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+.table-chapter section {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--p-radius-s);
+  border: 1px solid var(--p-line);
+  background: var(--p-surface-alt);
+}
+.table-chapter .chapter-private {
+  background: var(--p-warn-tint);
+  border-color: var(--p-warn-line);
+}
+.table-chapter :is(h3, h4, dl, dd, p) {
+  margin: 0;
+}
+.table-chapter :is(p, dt, .chapter-maps button) {
+  margin-top: 8px;
+}
+.table-chapter dt {
+  font-weight: 600;
+}
+.table-chapter :is(dd, .chapter-text) {
+  white-space: pre-wrap;
+}
+.table-chapter :is(.chapter-maps, .chapter-switch) {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--p-warn-line);
+}
+.table-chapter .chapter-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.table-chapter .chapter-switch p {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+.table-chapter .chapter-switch select {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+}

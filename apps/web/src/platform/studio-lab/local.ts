@@ -1,8 +1,16 @@
+import { isTacticalSetup, jailSetup } from "../tactical-map/setup";
+import { playerResources, validRequirement } from "./resources";
 import { sample, resources, type Resource } from "./sample";
 export const kinds = ["公开描述", "主持笔记", "人物对白", "分支选择", "演出提示"] as const;
 export type Kind = (typeof kinds)[number];
 export type Block = { id: string; kind: Kind; text: string; target?: string };
-export type Chapter = { id: string; title: string; blocks: Block[]; resources: string[] };
+export type Chapter = {
+  id: string;
+  title: string;
+  blocks: Block[];
+  resources: string[];
+  publicResources?: string[];
+};
 export type Draft = {
   id: string;
   title: string;
@@ -29,10 +37,12 @@ export function draft(example = false): Draft {
   };
   if (example) {
     d.title = sample.title;
-    d.library = resources;
+    // Attach the playable map only to new examples, never to a restored project.
+    d.library = resources.map((r) => (r.id === "cell" ? { ...r, setup: jailSetup() } : { ...r }));
     d.chapters = sample.chapters.map((c) => ({
       ...chapter(c.title, c.text, c.hostNotes),
-      resources: c.resources,
+      resources: [...c.resources],
+      ...(c.publicResources ? { publicResources: [...c.publicResources] } : {}),
     }));
     d.outline =
       "## 雾港来信\n\n一封未寄出的信，将三位旅人引向同一座灯塔。\n\n- 从地下牢房脱身\n- 寻找旧旅馆的证人\n- 在第三声雾笛之前抵达灯塔";
@@ -42,59 +52,97 @@ export function draft(example = false): Draft {
   }
   return d;
 }
-export function parseDraft(raw: string): Draft {
-  const d = JSON.parse(raw) as Draft;
-  function check(yes: unknown): asserts yes {
-    if (!yes) throw Error("工程内容无效，请检查文件版本和资源。");
+function validateDraft(value: unknown, id: string): Draft {
+  const d = value as Draft;
+  function onlyKeys(item: object, keys: string[]) {
+    return !Array.isArray(item) && Object.keys(item).every((key) => keys.includes(key));
+  }
+  function check(yes: unknown, reason = "请检查文件版本和资源"): asserts yes {
+    if (!yes) throw Error(`工程内容无效，${reason}。`);
   }
   const str = (v: unknown) => typeof v === "string";
+  const uniqueStrings = (v: unknown): v is string[] =>
+    Array.isArray(v) && v.every(str) && new Set(v).size === v.length;
   check(
     d &&
+      typeof d === "object" &&
+      onlyKeys(d, ["id", "title", "chapters", "outline", "appendix", "library"]) &&
+      (d.id === undefined || str(d.id)) &&
       str(d.title) &&
       str(d.appendix) &&
       str(d.outline) &&
       Array.isArray(d.chapters) &&
       d.chapters.length &&
-      Array.isArray(d.library),
+      d.chapters.every((c) => c && str(c.id)) &&
+      Array.isArray(d.library) &&
+      d.library.every((r) => r && str(r.id)),
   );
   const ids = new Set(d.chapters.map((c) => c.id));
   const assets = new Set(d.library.map((r) => r.id));
   check(ids.size === d.chapters.length && assets.size === d.library.length);
-  for (const r of d.library)
+  for (const r of d.library) {
     check(
-      str(r.id) &&
+      onlyKeys(r, ["id", "kind", "name", "detail", "image", "requires", "setup"]) &&
         str(r.name) &&
         str(r.detail) &&
         ["地图", "人物", "线索"].includes(r.kind) &&
-        (!r.image ||
+        (r.image === undefined ||
+          r.image === "" ||
           (str(r.image) && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(r.image))),
     );
+    check(
+      r.requires === undefined ||
+        (uniqueStrings(r.requires) &&
+          r.requires.length <= 64 &&
+          r.requires.every(validRequirement)),
+      `「${r.name}」的扩展依赖无效或重复`,
+    );
+    check(
+      r.setup === undefined || (r.kind === "地图" && isTacticalSetup(r.setup)),
+      `「${r.name}」的沙盘工程格式无效`,
+    );
+  }
   for (const c of d.chapters) {
     check(
-      str(c.id) &&
+      onlyKeys(c, ["id", "title", "blocks", "resources", "publicResources"]) &&
         str(c.title) &&
-        Array.isArray(c.resources) &&
-        c.resources.every((id) => assets.has(id)) &&
         Array.isArray(c.blocks) &&
         c.blocks.length &&
+        c.blocks.every((b) => b && str(b.id)) &&
         new Set(c.blocks.map((b) => b.id)).size === c.blocks.length,
+    );
+    check(uniqueStrings(c.resources), `「${c.title}」的资源引用无效或重复`);
+    for (const ref of c.resources) check(assets.has(ref), `「${c.title}」找不到资源 ${ref}`);
+    const linked = new Set(c.resources);
+    check(
+      c.publicResources === undefined ||
+        (uniqueStrings(c.publicResources) && c.publicResources.every((ref) => linked.has(ref))),
+      `「${c.title}」的公开资源重复或未关联`,
     );
     for (const b of c.blocks)
       check(
-        str(b.id) &&
+        onlyKeys(b, ["id", "kind", "text", "target"]) &&
           str(b.text) &&
           kinds.includes(b.kind) &&
           (b.target === undefined || (str(b.target) && (!b.target || ids.has(b.target)))),
       );
   }
   return {
-    id: crypto.randomUUID(),
+    id,
     title: d.title,
     chapters: d.chapters,
     library: d.library,
     outline: d.outline,
     appendix: d.appendix,
   };
+}
+export function parseDraft(raw: string): Draft {
+  return validateDraft(JSON.parse(raw.trimStart()), crypto.randomUUID());
+}
+export function importStudioFile(name: string, text: string): Draft {
+  if (/\.json$/i.test(name)) return parseDraft(text);
+  if (!/\.(md|txt)$/i.test(name)) throw Error("请选择 .json 剧本工程或 .md、.txt 正文文件。");
+  return { ...draft(), title: name.replace(/\.[^.]+$/, ""), chapters: importMarkdown(text) };
 }
 // Plain text exchanges use a section per block. Unknown headers stop import instead of exposing notes.
 export function toSource(blocks: Block[]) {
@@ -117,6 +165,12 @@ export function fromSource(text: string, chapters: Chapter[]) {
   });
 }
 export function importMarkdown(text: string) {
+  // Refuse JSON object prefixes (also inside arrays) even for truncated or renamed backups.
+  // Leading whitespace includes the UTF-8 BOM; never fall back to making a project public.
+  if (/^\s*(?:\[\s*)*\{\s*"/.test(text))
+    throw Error(
+      "疑似 JSON 工程或备份，不能导入为公开正文。剧本工程请使用 .json 后缀，地图请从资源库导入。",
+    );
   if (text.includes("<!-- AgencyOS "))
     throw Error("这个文件带有内容块标记，请通过章节操作的整章纯文本编辑器导入，避免公开主持笔记。");
   const sections = text
@@ -131,19 +185,22 @@ export function importMarkdown(text: string) {
 export function visible(blocks: Block[]) {
   return blocks.filter((b) => ["公开描述", "人物对白", "分支选择"].includes(b.kind));
 }
-// Pass only this projection across the preview boundary. In particular no resource
-// references, outline, appendix, extra metadata or host-only blocks are carried over.
-export function playerChapters(chapters: Chapter[]) {
-  return chapters.map(({ id, title, blocks }) => ({
-    id,
-    title,
-    blocks: visible(blocks).map(({ id, kind, text, target }) => ({
-      id,
-      kind,
-      text,
-      ...(kind === "分支选择" && target ? { target } : {}),
-    })),
-  }));
+export function playerChapters(chapters: Chapter[], library: Resource[] = []) {
+  const assets = new Map(library.map((r) => [r.id, r]));
+  return chapters.map((chapter) => {
+    const disclosed = playerResources(chapter, assets);
+    return {
+      id: chapter.id,
+      title: chapter.title,
+      blocks: visible(chapter.blocks).map(({ id, kind, text, target }) => ({
+        id,
+        kind,
+        text,
+        ...(kind === "分支选择" && target ? { target } : {}),
+      })),
+      ...(disclosed.length ? { resources: disclosed } : {}),
+    };
+  });
 }
 export type PlayerChapter = ReturnType<typeof playerChapters>[number];
 export function copyDraft(source: Draft, title: string): Draft {
@@ -217,8 +274,13 @@ export async function load(id: string) {
         text = tx.objectStore("text").get(id),
         lib = tx.objectStore("library").get(id);
       tx.oncomplete = () => {
-        if (!text.result || !lib.result) return reject(Error("本机工程不完整"));
-        resolve({ draft: { ...text.result, library: lib.result }, time: meta.result.time });
+        if (!meta.result || !text.result || !lib.result) return reject(Error("本机工程不完整"));
+        try {
+          const draft = validateDraft({ ...text.result, library: lib.result }, id);
+          resolve({ draft, time: meta.result.time });
+        } catch (error) {
+          reject(error);
+        }
       };
       tx.onabort = () => reject(tx.error);
     });

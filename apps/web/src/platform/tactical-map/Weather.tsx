@@ -1,17 +1,36 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import * as React from "react";
 import { type LiveScene } from "./live";
-export function Weather({ scene, volume }: { scene: LiveScene; volume: number }) {
-  const [flash, show] = useState("");
-  const [durationMs, setDurationMs] = useState(200);
-  const last = useRef(scene.effectId);
-  useEffect(() => {
-    if (!scene.effectId || last.current === scene.effectId) return;
-    last.current = scene.effectId;
-    const effect = scene.effect ?? "none";
-    const ms = scene.effectDurationMs ?? (effect === "flash" ? 200 : 650);
-    setDurationMs(ms);
-    show(effect);
-    const timer = setTimeout(() => show(""), ms + 60);
+import { useReducedMotion } from "./motion";
+
+type Props = { scene: LiveScene; volume: number; reducedMotion?: boolean; restoring?: boolean };
+
+// The initial snapshot is the baseline. Consume later restored IDs too, even if the next
+// normal update repeats them or the viewer changes their preferences in the meantime.
+export function takeWeatherCue(
+  last: { current: string | undefined },
+  {
+    effectId,
+    effect,
+    effectDurationMs,
+  }: Pick<LiveScene, "effectId" | "effect" | "effectDurationMs">,
+  restoring: boolean,
+) {
+  if (!effectId || effectId === last.current) return;
+  last.current = effectId;
+  if (restoring || !effect || effect === "none") return;
+  return { id: effectId, effect, ms: effectDurationMs ?? (effect === "flash" ? 200 : 650) };
+}
+
+export function Weather({ scene, volume, reducedMotion, restoring = false }: Props) {
+  const reduced = useReducedMotion(reducedMotion);
+  const [cue, show] = React.useState<ReturnType<typeof takeWeatherCue>>();
+  const last = React.useRef(scene.effectId);
+  React.useEffect(() => {
+    if (reduced || restoring || !scene.effectId) show(undefined);
+    const next = takeWeatherCue(last, scene, restoring);
+    if (!next) return;
+    if (!reduced) show(next);
+    const { effect } = next;
     if (volume && ["thunder", "steps", "door", "glass"].includes(effect)) {
       const audio = new AudioContext();
       const gain = audio.createGain();
@@ -40,12 +59,20 @@ export function Weather({ scene, volume }: { scene: LiveScene; volume: number })
       source.onended = () => void audio.close();
       source.start();
     }
+  }, [scene, reduced, restoring, volume]);
+  // Volume and routine board updates must not cancel the cleanup timer for this ID.
+  React.useEffect(() => {
+    if (!cue) return;
+    const timer = setTimeout(() => show(undefined), cue.ms + 60);
     return () => clearTimeout(timer);
-  }, [scene.effectId, scene.effect, scene.effectDurationMs, volume]);
+  }, [cue]);
+  const active = !reduced && !restoring && cue?.id === scene.effectId ? cue : undefined;
   return (
     <div
-      className={"tw-atmosphere " + (scene.weather ?? "clear") + " " + flash}
-      style={{ "--tw-effect-ms": `${durationMs}ms` } as CSSProperties}
+      aria-hidden="true"
+      data-reduced={reduced}
+      className={"tw-atmosphere " + (scene.weather ?? "clear") + " " + (active?.effect ?? "")}
+      style={active && ({ "--tw-effect-ms": `${active.ms}ms` } as React.CSSProperties)}
     />
   );
 }

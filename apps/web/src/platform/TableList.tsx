@@ -12,10 +12,10 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { dateTime, isCurrentSession, sessionGeneration } from "../api";
+import { ApiError, dateTime, isCurrentSession, sessionGeneration } from "../api";
 import { useAuth } from "../Auth";
 import { hasSupportedSheets } from "../module-ui/registry";
-import { createOperationId, createTable, listTables } from "./api";
+import { createTable, listTables, prepareTableCreation } from "./api";
 import { genericTableStatusLabels } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableListRealtime } from "./realtime";
@@ -27,6 +27,12 @@ import type { GenericTable, GenericTableStatus } from "./types";
 
 export function TableList() {
   const { moduleId } = useParams();
+  const { sessionGen } = useAuth();
+  // A form with a private release number or password belongs to one module and session only.
+  return <ModuleTables key={`${sessionGen}:${moduleId}`} moduleId={moduleId} />;
+}
+
+function ModuleTables({ moduleId }: { moduleId?: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, meLoaded, refreshMe } = useAuth();
@@ -43,6 +49,11 @@ export function TableList() {
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [password, setPassword] = useState("");
+  const [releaseId, setReleaseId] = useState("");
+  const supportsStudio =
+    hasCapability("tables.scenario-studio-v1") &&
+    module?.capabilities.includes(`${moduleId}.scenario-studio-v1`);
+  const lostStudio = !supportsStudio && !!releaseId.trim();
   const [choice, choose] = useState<BotChoice>(builtin);
   const supportsBots =
     hasCapability("tables.dice-bot-setup-v1") &&
@@ -101,6 +112,21 @@ export function TableList() {
   const isCustomTroupe = isCustomTroupeModule(module);
   const wantsCreate = searchParams.get("create") === "1";
 
+  const openCreate = useCallback(() => {
+    opRef.current = null;
+    setReleaseId("");
+    setCreatedPendingDie(null);
+    setCreateError("");
+    choose(builtin);
+    setCreating(true);
+  }, []);
+
+  function closeCreate() {
+    opRef.current = null;
+    setReleaseId("");
+    setCreating(false);
+  }
+
   useEffect(() => {
     if (
       !wantsCreate ||
@@ -111,15 +137,11 @@ export function TableList() {
     ) {
       return;
     }
-    opRef.current = null;
-    setCreatedPendingDie(null);
-    setCreateError("");
-    choose(builtin);
-    setCreating(true);
+    openCreate();
     const next = new URLSearchParams(searchParams);
     next.delete("create");
     setSearchParams(next, { replace: true });
-  }, [wantsCreate, canLaunch, module, searchParams, setSearchParams]);
+  }, [wantsCreate, canLaunch, module, searchParams, setSearchParams, openCreate]);
 
   if (modulesLoading && !module) {
     return <div className="p-empty">正在读取模块信息…</div>;
@@ -156,7 +178,8 @@ export function TableList() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    if (!moduleId || submitting) return;
+    if (!moduleId || submitting || lostStudio) return;
+    const gen = sessionGeneration();
     const parsedDie = Number(defaultDie.trim());
     if (external && !choice.id) {
       setCreateError("请选择可用的骰娘，或改用内置掷骰。");
@@ -177,13 +200,14 @@ export function TableList() {
       setCreateError("");
       try {
         await saveTableSettings(createdPendingDie.tableId, { defaultDie: parsedDie });
+        if (!isCurrentSession(gen)) return;
         const targetId = createdPendingDie.tableId;
         setCreatedPendingDie(null);
         setTitle("");
         setSummary("");
         setPassword("");
         setDefaultDie("100");
-        setCreating(false);
+        closeCreate();
         navigate(`/workspace/tables/${encodeURIComponent(targetId)}`);
       } catch (err) {
         setCreatedPendingDie((prev) => (prev ? { ...prev, targetDie: parsedDie } : null));
@@ -203,34 +227,33 @@ export function TableList() {
       setCreateError("私人房间密码至少需要 4 个字符。");
       return;
     }
-    const key = JSON.stringify({
-      trimmedTitle,
-      trimmedSummary,
-      hasPw: !!password,
-      password,
-      defaultDie: isCustomTroupe && !external ? parsedDie : undefined,
-      diceBotId: external ? choice.id : undefined,
-    });
-    if (!opRef.current || opRef.current.key !== key) {
-      opRef.current = { key, id: createOperationId() };
-    }
     setSubmitting(true);
     setCreateError("");
     try {
-      const created = await createTable({
-        module: moduleId,
-        title: trimmedTitle,
-        summary: trimmedSummary || undefined,
-        password: password || undefined,
-        operationId: opRef.current.id,
-        diceBotId: external ? choice.id : undefined,
-      });
+      const { request, operation } = prepareTableCreation(
+        {
+          module: moduleId,
+          title: trimmedTitle,
+          summary: trimmedSummary || undefined,
+          password: password || undefined,
+          diceBotId: external ? choice.id : undefined,
+          scenarioReleaseId: releaseId,
+        },
+        opRef.current,
+        isCustomTroupe && !external ? parsedDie : undefined,
+      );
+      opRef.current = operation;
+      const created = await createTable(request);
+      if (!isCurrentSession(gen)) return;
       opRef.current = null;
+      setReleaseId("");
       void refreshMe();
       if (isCustomTroupe && !external) {
         try {
           await saveTableSettings(created.id, { defaultDie: parsedDie });
+          if (!isCurrentSession(gen)) return;
         } catch (dieErr) {
+          if (!isCurrentSession(gen)) return;
           void load();
           setCreatedPendingDie({
             tableId: created.id,
@@ -248,10 +271,14 @@ export function TableList() {
       setSummary("");
       setPassword("");
       setDefaultDie("100");
-      setCreating(false);
+      closeCreate();
       navigate(`/workspace/tables/${encodeURIComponent(created.id)}`);
     } catch (err) {
-      setCreateError((err as Error).message);
+      setCreateError(
+        err instanceof ApiError && err.code === "STUDIO_NOT_FOUND"
+          ? "找不到该发布版。请检查发布号，确认是本人在当前模块发布的版本，而非草稿号。"
+          : (err as Error).message,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -273,13 +300,12 @@ export function TableList() {
           </p>
         </div>
         <div className="p-actions">
-          {hasCapability("tables.scenario-studio-v1") &&
-            module.capabilities.includes(`${moduleId}.scenario-studio-v1`) && (
-              <a className="p-btn" href="/studio-lab.html">
-                <BookOpen size={15} />
-                剧本工作室
-              </a>
-            )}
+          {supportsStudio && (
+            <a className="p-btn" href="/studio-lab.html">
+              <BookOpen size={15} />
+              剧本工作室
+            </a>
+          )}
           {isCustomTroupe ? (
             <Link
               className="p-btn"
@@ -304,17 +330,7 @@ export function TableList() {
             刷新
           </button>
           {canLaunch && (
-            <button
-              type="button"
-              className="p-btn primary"
-              onClick={() => {
-                opRef.current = null;
-                setCreatedPendingDie(null);
-                setCreateError("");
-                choose(builtin);
-                setCreating(true);
-              }}
-            >
+            <button type="button" className="p-btn primary" onClick={openCreate}>
               <Plus size={15} />
               发起新桌
             </button>
@@ -403,7 +419,7 @@ export function TableList() {
         <div
           className="platform-overlay"
           onClick={(e) => {
-            if (e.target === e.currentTarget && !submitting) setCreating(false);
+            if (e.target === e.currentTarget && !submitting) closeCreate();
           }}
         >
           <section className="platform-modal" role="dialog" aria-modal="true" aria-label="发起新桌">
@@ -414,7 +430,7 @@ export function TableList() {
                 className="p-btn ghost small"
                 aria-label="关闭"
                 disabled={submitting}
-                onClick={() => setCreating(false)}
+                onClick={closeCreate}
               >
                 <X size={16} />
               </button>
@@ -445,6 +461,44 @@ export function TableList() {
                   placeholder="说明招募信息或跑团安排"
                 />
               </div>
+              {!createdPendingDie && supportsStudio && (
+                <div className="p-field">
+                  <label htmlFor="new-table-release">私有剧本发布号（选填）</label>
+                  <input
+                    id="new-table-release"
+                    className="p-input"
+                    value={releaseId}
+                    onChange={(e) => {
+                      setReleaseId(e.target.value);
+                      setCreateError("");
+                    }}
+                    disabled={submitting}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-describedby="new-table-release-help"
+                    placeholder="粘贴剧本工作室的发布号，留空不绑定"
+                  />
+                  <small id="new-table-release-help">
+                    仅限本人在本模块发布的版本。本桌从第一章开始，地图需另行部署。移交主持后，新主持也能阅读完整剧本和主持笔记。
+                  </small>
+                </div>
+              )}
+              {lostStudio && (
+                <div className="p-alert error" role="alert">
+                  该模块已不支持剧本绑定。要创建普通桌，请先清空发布号。
+                  <button
+                    type="button"
+                    className="p-btn small"
+                    disabled={submitting}
+                    onClick={() => {
+                      setReleaseId("");
+                      setCreateError("");
+                    }}
+                  >
+                    清空发布号
+                  </button>
+                </div>
+              )}
               {supportsBots && (
                 <BotPicker
                   key={`${moduleId}:${user?.id}`}
@@ -502,7 +556,11 @@ export function TableList() {
                   placeholder="留空则为公开桌"
                 />
               </div>
-              {createError && <div className="p-alert error">{createError}</div>}
+              {createError && (
+                <div className="p-alert error" role="alert">
+                  {createError}
+                </div>
+              )}
               <div className="p-actions" style={{ justifyContent: "flex-end" }}>
                 {createdPendingDie ? (
                   <>
@@ -513,7 +571,7 @@ export function TableList() {
                       onClick={() => {
                         const targetId = createdPendingDie.tableId;
                         setCreatedPendingDie(null);
-                        setCreating(false);
+                        closeCreate();
                         navigate(`/workspace/tables/${encodeURIComponent(targetId)}`);
                       }}
                     >
@@ -529,14 +587,14 @@ export function TableList() {
                       type="button"
                       className="p-btn"
                       disabled={submitting}
-                      onClick={() => setCreating(false)}
+                      onClick={closeCreate}
                     >
                       取消
                     </button>
                     <button
                       type="submit"
                       className="p-btn primary"
-                      disabled={submitting || !!(external && !choice.id)}
+                      disabled={submitting || lostStudio || !!(external && !choice.id)}
                     >
                       {submitting ? "正在创建…" : "确认创建"}
                     </button>

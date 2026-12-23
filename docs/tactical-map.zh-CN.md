@@ -5,7 +5,7 @@
 ## 用通用团开一桌
 
 1. 创建通用团桌。在招募期打开「沙盘设置」，勾选「本桌启用沙盘」。选择行动方式、是否吸附网格、战争迷雾、探索记忆和倒地规则。开团后只允许切换行动方式，切换时重置回合和移动额度。
-2. 点击「载入三场景示例」，或从 `/tactical-map.html` 的「工程」导出完整工程，再用「发布地图工程」导入。重新发布将替换地图、部署、标注和探索记录。先在编辑器中保留工程文件。
+2. 点击「载入三场景示例」，或发布从 `/tactical-map.html` 导出的场景。要同时发布事件和变量，改用「发布地图与事件」。选择工程文件、「双人牢房」示例或本桌绑定发布版的当前章节地图。为每个角色位选择不同的本桌玩家卡，核对替换范围后确认。请保留原工程：整套发布会替换地图、部署、标注、探索记录、事件和变量，并重置回合。
 3. 玩家从角色卡打开「绑定棋子」，用角色生成器或上传每帧 32、48 或 64 像素的三列 PNG。前四行依次为向下、左、右、上。第五行可选，倒地帧放在中间列，左右留空。48 像素图集可直接上传 `144×192` 或 `144×240`，Web 会逐帧补透明边距并对齐脚底，不缩放原画。上传后直接点「保存所选形象」。用生成器时先点「应用到棋子」再保存。存在工作区「沙盘棋子目录」里的棋子会出现在同一窗口的「我的棋子」中，选中后保存即可。可以从背包选取光源或手动填写名称、范围和角度。主持批准后才能点亮，修改申请需要重新审批，已移出背包的关联物品无法使用。
 4. 主持在「审卡与部署」中点击角色的「部署」，再点地图上的起点。招募时玩家只能编辑自己的形象和光源申请。开团后玩家取得角色控制权。主持可在棋子面板移交或收回 NPC 控制权，手动移动棋子不消耗玩家的回合额度。
 5. 统一回合下主持点「开始回合」，全员同时使用各自额度。「下一回合」重置额度。顺序模式可调整棋子顺序并逐个推进。选择「自由行动」后随时可动。按格移动按可通行的四邻路径计费，自由移动使用直线距离、允许重叠和小数坐标。开启迷雾时玩家目的地受视野限制，零视野且仍能移动的棋子可摸索一步。
@@ -72,7 +72,7 @@ Web 端的沙盘右下角有本桌的聊天框，没有打开「场景独立聊�
 
 ## 模块声明和数值绑定
 
-SDK `0.3.4` 的 `tables` 配置示例来自[通用团](../examples/modules/dice-chat/index.ts)。旧模块默认关闭。声明式安装包也能设置 `features.tacticalMap` 和 `tactical`，省略 `tacticalCards` 时按参与者生成默认棋子。完整 SDK 模块可实现适配器，自管桌仍须同步席位和状态。角色卡或样板写入成功后调用 `ctx.tactical?.invalidate(tableId)`，让桌内客户端重新读取个人视图。
+SDK `0.3.6` 的 `tables` 配置示例来自[通用团](../examples/modules/dice-chat/index.ts)。沙盘默认关闭。声明式安装包也能设置 `features.tacticalMap` 和 `tactical`，省略 `tacticalCards` 时按参与者生成默认棋子。完整 SDK 模块可实现适配器，自管桌仍须同步席位和状态。角色卡或样板写入成功后调用 `ctx.tactical?.invalidate(tableId)`，让桌内客户端重新读取个人视图。
 
 ```ts
 tables: {
@@ -82,6 +82,7 @@ tables: {
   tactical: {
     turns: ["shared", "ordered"],
     downVision: "host", downMove: "host",
+    exhaust: true,
     annotations: 3, volume: 0.35,
   },
   tacticalCards: async (instance, table, generic) =>
@@ -90,6 +91,7 @@ tables: {
 ```
 
 - `turns` 的首项为默认回合方式，省略时只提供统一回合。可单独声明 `ordered`。`free` 随时行动与 `settings.free` 自由坐标互相独立。
+- `exhaust` 默认关闭。`TacticalView.policy.exhaust` 为 `true` 时，主持或事件可用 `{"op":"manage","id":"hero","exhaust":true}` 耗尽棋子本轮的剩余移动额度。模板使用角色位或棋子编号，实桌操作使用桌内棋子编号。自由行动模式下不可耗尽，也不能与 `remove: true` 同用。下一整轮前，玩家不能移动该棋子、让它通过入口或改变其朝向，移交 NPC 控制权也不恢复额度。主持和事件仍能移动它。耗尽操作不改变倒地姿态或角色卡资源。
 - `downVision` 可为 `none`（默认）、`half`、`keep` 或 `host`。`downMove` 可为 `deny`（默认）、`allow` 或 `host`。`host` 表示由主持在招募时选择。`annotations` 范围为 0–30，`volume` 范围为 0–1。
 - [TacticalCard](../apps/server/src/sdk/tactical.ts) 使用桌内稳定且唯一的 `id` 和 `name`。`owner` 为玩家账号 ID，NPC 省略。可提供 `movement`、`vision`、`down`、`equipment` 和 `bars`。数值条按 `all`、`owner`、`hosts` 分别投影。请只返回在桌角色，勿在公共名字、数值或外观中编码秘密。模块负责自己的角色卡修改和战斗规则。
 - 通用团在数字、点数和资源控件的「沙盘绑定」中声明 `tactical`。每张样板各有至多一条移动和视野公式。`movement: "floor([dex]/10)+2"` 将 60 敏捷换算为 8 格。`vision: "floor([per]/10)+2"` 将 40 感知换算为 6 格。生命控件设 `bar: true, downAt: 0` 表示显示数值条并在当前值不高于 0 时倒地。
@@ -139,6 +141,8 @@ tables: {
 
 ## 每桌事件
 
+支持 `tables.tactical-setup-v1` 时，招募中的桌主持可通过 `PUT /api/v1/tables/{id}/tactical-setup` 一次部署场景、角色位、事件和变量。提交地图 `version`、事件 `revision`、`bindings`（`slotId` 与 `cardId` 的配对列表），再从 `setup` 和当前章节的 `resourceId` 中二选一。版本冲突时重读两份视图，重新确认后再提交。可移植模板不接受按账号指定控制者、私有格子或模块 `action` 步骤。仅发布场景仍走原接口。详见[剧本资源](scenario-resources.zh-CN.md)。
+
 先在 `GET /api/v1/protocol` 检查 `tables.tactical-events-v1`。主持人在招募阶段通过 `PUT /api/v1/tables/{id}/tactical-events` 配置事件，并通过独立的 `GET/PUT /api/v1/tables/{id}/tactical-variables` 配置变量。两组接口共享 `revision` 和每桌事件文档的 CAS 写入。变量定义或事件被首次触发后，招募配置锁定。新桌从各定义的 `initialValue` 初始化运行值，同剧本开的其他桌有独立变量和事件进度。
 
 变量有全局和地图两种作用域。全局值跨场景共享，地图值按 `scene` 分开保存。类型为 `int`、`float`、`double`、`string` 和 `boolean`，运行时赋值、增减和布尔切换都按声明类型校验。内置只读全局变量 `round` 读取沙盘回合，`current_time` 返回服务端计算的 ISO 时间；`utcOffsetMinutes` 设置桌内 UTC 偏移，可为负值。普通玩家响应不包含变量定义或值，只有主持人能读取变量接口。
@@ -147,8 +151,8 @@ tables: {
 
 演出文字放在 `presentation` 步骤，显式停顿放在 `wait` 步骤（`durationMs` 范围 50–30,000 毫秒），平台地图操作放在 `tactical_action` 步骤（支持带 `speed` 0.25–4 调速的 `move`、`manage`、`portal`、`transfer`、`cell`、带可调时长 `durationMs` 50–5,000 毫秒全屏渐变白闪光的 `weather`、带 `jump: true` 纵坐标震惊跳跃的 `emotion` 以及 `face`），变量变更由平台原子地与步骤游标一起持久化，其他真实状态变化放在 `action` 步骤。当 `tactical_action` 的 `move` 实际移动棋子时，服务端会自动按格步路径与 `speed` 倍率计算动画时长并持久化 `waitUntil`，待移动动画播完后再自动唤醒执行下一步；`skip` 和 `preview` 会跳过 `wait` 与移动等待，仍按顺序结算全部真实状态。规则模块可选实现 `tables.tacticalEventAction(instance, table, action)`，接收 `eventId`、`stepId`、`action`、`payload` 和稳定的桌内 `idempotencyKey`。模块必须把幂等记录与规则状态变更一起持久化后再返回。服务端会在重启后恢复尚未完成的动作。规则裁定与角色卡写入始终由规则模块负责。
 
-完整的多房间官方过场事件链示例见[维多利亚书房推门案发示例](../examples/tactical-events/victorian-study-cutscene/README.zh-CN.md)。
+暗角渐退使用 `weather` 的 `effect: "fade"`，可传 `durationMs`（50–5,000 毫秒）。需要停顿再执行下一步时另加 `wait`。参见[双人牢房示例](scenario-resources.zh-CN.md)与[维多利亚书房推门案发示例](../examples/tactical-events/victorian-study-cutscene/README.zh-CN.md)。
 
 `POST /api/v1/tables/{id}/tactical-events/preview` 会在内存副本上应用一次沙盘操作并检查触发条件，不保存状态，也不调用模块动作钩子。开团后，主持人可通过 `/tactical-events/{eventId}/trigger` 手动触发 `manual` 条件，再通过 `/tactical-events/{eventId}/control` 暂停、恢复、推进或跳过。跳过会标记演出步骤，之后仍按顺序执行待处理的真实状态动作。
 
-重连和收到 `table:tactical` 后读取 `GET /api/v1/tables/{id}/tactical-events`。主持人读取事件定义与进度。玩家只收到已触发且在触发时获服务端授权的演出文本。`host`、`table`、`scene`、`faction` 和 `witnesses` 可见范围均由服务端裁定；目击者名单按触发时的视野固定。实时推送仍只含桌状态失效标记，不携带事件文本或完整定义。
+同一事件每桌最多触发一次，即使配置了多个触发器。重连和收到 `table:tactical` 后读取 `GET /api/v1/tables/{id}/tactical-events`。主持人读取事件定义与进度。玩家只从 `currentStep` 读取当前对白，不重放已完成或已跳过的台词。服务端在触发时固定受众名单，读取时再检查资格。`scene`、`faction` 和 `witnesses` 都要求玩家仍在该场景控制可见棋子；目击者还必须在触发时看见目标格，因此应先传送队伍，再触发目的地对白。实时推送只含桌状态失效标记，不携带事件文本或完整定义。

@@ -99,7 +99,7 @@ const TableRulebooks = lazy(() => import("./rulebooks/TableRulebooks"));
 export function TableRoom() {
   const { tableId } = useParams();
   const { user, sessionGen, refreshMe } = useAuth();
-  const { moduleById } = usePlatform();
+  const { moduleById, hasCapability } = usePlatform();
 
   const [table, setTable] = useState<GenericTable | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1234,13 +1234,26 @@ export function TableRoom() {
 
       {error && <div className="p-alert error">{error}</div>}
       {actionError && <div className="p-alert error">{actionError}</div>}
-      {table.hasScenario && (table.access.host || table.access.member) && (
-        <CurrentChapter
-          key={`${sessionGen}:${table.id}:${table.access.host}:${table.status}`}
-          tableId={table.id}
-          host={table.access.host}
-        />
-      )}
+      {table.hasScenario &&
+        (table.access.host || (table.access.member && table.status !== "recruiting")) && (
+          <CurrentChapter
+            key={`${sessionGen}:${table.id}:${table.access.host}:${table.status}`}
+            tableId={table.id}
+            host={table.access.host}
+            status={table.status}
+            openMap={
+              canStart &&
+              hasTactics &&
+              hasCapability("tables.tactical-events-v1") &&
+              hasCapability("tables.tactical-setup-v1") &&
+              hasCapability("tables.scenario-studio-v1") &&
+              hasCapability("tables.scenario-resources-v1") &&
+              module?.capabilities.includes(`${table.module}.scenario-studio-v1`)
+                ? () => requestMap({ scope: mapScope })
+                : undefined
+            }
+          />
+        )}
       {unsupportedSheetFormat && (
         <div className="p-alert warn">
           该模块声明了卡面格式 {module?.sheets?.format}，当前客户端仅支持格式

@@ -1424,8 +1424,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
   return defineModule<DiceChat>({
     id: "dice-chat",
     name: "通用团",
-    version: "0.7.0",
-    sdk: "0.3.4",
+    version: "0.7.1",
+    sdk: "0.3.6",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: [
@@ -1442,6 +1442,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
         turns: ["shared", "ordered"],
         downVision: "host",
         downMove: "host",
+        exhaust: true,
         annotations: 3,
         volume: 0.35,
       },

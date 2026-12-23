@@ -2,6 +2,14 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.35.0 — 2026-12-23 — Chapter resources and live cutscenes
+
+- `tables.scenario-resources-v1` adds an optional `library` to private Studio drafts and releases. Chapters reference maps, characters and clues by ID. Only `publicResources` in the current chapter expose resource descriptions to players. The server checks references, required capabilities and map setups.
+- `tables.tactical-setup-v1` adds `PUT /tables/{id}/tactical-setup`. A recruiting table's host can install a portable setup or a bound chapter map with explicit card bindings. Map `version` and event `revision` advance together. Creating a table or changing chapters does not install anything.
+- `enter_scene` can now wait for a named group of pawns (`ids`) to arrive. Generic tables recheck event references at start; a withdrawn player's missing pawn can block start (`409 TACTICAL_EVENT_REFERENCE`).
+- Adds `weather.effect: "fade"` and module-authorized `manage.exhaust` for the current round's movement budget, not sheet resources. Module SDK **0.3.6**, Generic Troupe **0.7.1**.
+- Tightens player event visibility: no late arrivals or transcript replay. Render only the authorized `currentStep`; skipping still settles state changes. See [chapter resources and the two-player jail example](scenario-resources.md).
+
 ## 1.34.0 — 2026-12-17 — Per-table tactical event state
 
 - Adds `tables.tactical-events-v1` and per-table event definition, preview, read, manual-trigger, and step-control routes.
@@ -9,7 +17,7 @@
 - Adds server-side event projection. Player responses contain only presentation text authorized at trigger time. Host notes, action payloads, and untriggered events stay private.
 - Rules-module event actions use stable idempotency keys, with the module applying its own rules. Skip bypasses presentation while retaining state-action settlement.
 - Preview settles conditions, variables and platform tactical actions in memory without persisting state or calling module action hooks. A preview over 4,096 settlement steps returns `409 TACTICAL_EVENT_LIMIT`; witness audiences use their configured scene independently of trigger geometry.
-- Adds `wait` steps (`durationMs` 50–30,000 ms) and automatic post-move walk-animation pacing persisted via host `waitUntil`. `skip` and `preview` bypass wait delays while keeping all real state changes.
+- Adds `wait` steps (`durationMs` 50–30,000 ms) and automatic post-move walk-animation pacing persisted via host `waitUntil`. Both `skip` and `preview` bypass waits, but only live operations commit state changes.
 - Adds `enter_scene` player-entry triggers, `lockMovement` cutscene locking (`movementLocked` in `TacticalView`), `move` speed multiplier (`speed` 0.25–4), `emotion` hop animation (`jump: true`), and configurable `weather` flash duration (`durationMs` 50–5,000 ms, default 200 ms white fade-in/out).
 
 ## 1.33.0 — 2026-12-17 — Bot management and selection at table creation

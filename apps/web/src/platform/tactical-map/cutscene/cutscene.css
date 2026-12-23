@@ -1,0 +1,124 @@
+.tm.tw .tw-cut-launch {
+  overflow-wrap: anywhere;
+}
+.tm.tw .tw-cut-launch select {
+  text-overflow: ellipsis;
+}
+
+/* No entrance transition, typewriter timer or replay. Keep the entire current
+   line readable even with reduced motion or the tools drawer folded away. */
+.tm.tw .tw-cut {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 12px 72px;
+  bottom: var(--chat-bottom, 46px);
+  margin-inline: auto;
+  max-width: 560px;
+  max-height: min(52%, 100% - var(--chat-bottom, 46px) - 54px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--panel);
+  color: var(--text);
+  border: var(--edge, 1px solid var(--border));
+  border-inline-start: 4px solid var(--mint);
+  box-shadow: var(--px-shadow, 0 6px 24px #0006);
+  overflow-wrap: anywhere;
+}
+.tm.tw .tw-stage:has(.tw-chat[data-state="open"]) .tw-cut:not(:focus-within) {
+  z-index: 1;
+}
+.tm.tw .tw-cut :is(article, .tw-cut-notice) {
+  padding: 12px 16px;
+}
+.tm.tw .tw-cut > * + * {
+  border-top: 1px solid var(--border);
+}
+.tm.tw .tw-cut :is(.tw-cut-heading, .tw-cut-actions, .tw-cut-notice) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+.tm.tw .tw-cut .tw-cut-heading {
+  color: var(--mint);
+}
+.tm.tw .tw-cut-heading b {
+  min-width: 0;
+}
+.tm.tw .tw-cut-heading span {
+  color: var(--muted);
+}
+.tm.tw .tw-cut-heading strong {
+  padding: 2px 6px;
+  background: var(--tint);
+}
+.tm.tw .tw-cut .tw-cut-line {
+  margin-top: 6px;
+  max-height: 18dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  user-select: text;
+  white-space: pre-wrap;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--text);
+}
+.tm.tw .tw-cut .tw-cut-actions {
+  margin-top: 10px;
+}
+.tm.tw .tw-cut button {
+  min-height: 36px;
+  gap: 4px;
+  padding: 6px 9px;
+  white-space: normal;
+}
+.tm.tw .tw-cut button:not(.tm-primary) {
+  border: var(--edge, 1px solid var(--border));
+}
+.tm.tw .tw-cut button:enabled:not(.tm-primary) {
+  color: var(--text);
+}
+.tm.tw .tw-cut button:enabled:not(.tm-primary):hover {
+  background: var(--tint);
+}
+.tm.tw .tw-cut-confirm {
+  width: min(360px, 92vw);
+  max-height: 90dvh;
+  padding: 18px;
+  color: var(--text);
+  background: var(--panel);
+  border: var(--edge, 1px solid var(--border));
+}
+.tm.tw .tw-cut-confirm p {
+  margin-top: 10px;
+  color: var(--text);
+}
+.tm.tw .tw-cut-confirm::backdrop {
+  background: #10151b85;
+}
+@media (max-width: 760px), (max-height: 500px) {
+  .tm.tw .tw-cut {
+    inset-inline: 6px 60px;
+    max-height: min(58%, 100% - var(--chat-bottom, 46px) - 48px);
+  }
+  .tm.tw .tw-cut :is(article, .tw-cut-notice) {
+    padding: 8px 10px;
+  }
+  .tm.tw .tw-cut .tw-cut-actions {
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .tm.tw .tw-cut button {
+    padding-inline: 6px;
+  }
+  .tm.tw .tw-cut button svg {
+    display: none;
+  }
+}
+@media (min-width: 480px) and (max-height: 500px) {
+  .tm.tw .tw-cut {
+    inset-inline-start: 50px;
+  }
+}

@@ -10,6 +10,7 @@ import {
   inside,
   same,
   permitted,
+  requireManagePolicy,
   requireRule as check,
   type Scene,
   type Token,
@@ -24,16 +25,17 @@ import {
   recipePrefix,
 } from "../../../../packages/character-pack-format/character-pack-format.js";
 
-function sprite(value: string) {
-  if (
+/** Portable setups cannot carry personal uploads or reference external sprite packs. */
+export function isBuiltInSprite(value: string): boolean {
+  return (
     /^(?:lpc1|mini1):[a-z0-9_:]{1,150}$/.test(value) ||
-    ["elf.png", "skeleton.png"].includes(value)
-  )
-    return value;
-  if (value.startsWith(recipePrefix)) {
-    check(pawnLook(value), "角色配方无效，地图棋子只能使用平台内置的 AgencyOS-64px");
-    return value;
-  }
+    ["elf.png", "skeleton.png"].includes(value) ||
+    !!pawnLook(value)
+  );
+}
+function sprite(value: string) {
+  if (isBuiltInSprite(value)) return value;
+  check(!value.startsWith(recipePrefix), "角色配方无效，地图棋子只能使用平台内置的 AgencyOS-64px");
   check(/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(value), "请选择标准 PNG 精灵图");
   const bytes = Buffer.from(value.slice(22), "base64");
   check(
@@ -70,8 +72,35 @@ function assign(t: Token, m: Scene, p: Point) {
   t.x = p.x;
   t.y = p.y;
   delete t.from;
+  delete t.walkViewers;
   delete t.moveSpeed;
 }
+
+/** Backups must have readable map layers even when their event references are unfinished. */
+export function validateSceneLayers(m: Scene, requireLayer: (ok: boolean, reason: string) => void) {
+  const count = m.width * m.height;
+  for (const value of Object.values(m.pictures ?? {})) {
+    const header = Buffer.from(value.slice(22, 54), "base64");
+    requireLayer(
+      header.length >= 24 &&
+        header.readUInt32BE(0) === 0x89504e47 &&
+        header.readUInt32BE(4) === 0x0d0a1a0a &&
+        header.readUInt32BE(16) > 0 &&
+        header.readUInt32BE(16) <= 96 &&
+        header.readUInt32BE(20) === header.readUInt32BE(16),
+      "底图或图集切片无效",
+    );
+  }
+  requireLayer(!m.underlay || m.underlay.length === count, "底图尺寸不正确");
+  for (const k of layers) requireLayer(m[k].length === count, "地图图层尺寸不正确");
+  requireLayer(
+    m.blocked.every((i) => i <= 1) &&
+      (!m.opaque || (m.opaque.length === count && m.opaque.every((i) => i <= 1))) &&
+      m.secrets?.some((i) => i >= count) !== true,
+    "遮挡层尺寸或秘密格错误",
+  );
+}
+
 function load(g: Game, scenes: Scene[]) {
   check(new Set(scenes.map((m) => m.id)).size === scenes.length, "场景标识重复");
   g.scenes = scenes;
@@ -81,27 +110,7 @@ function load(g: Game, scenes: Scene[]) {
   g.round = 0;
   delete g.turnId;
   for (const m of scenes) {
-    const count = m.width * m.height;
-    for (const value of Object.values(m.pictures ?? {})) {
-      const header = Buffer.from(value.slice(22, 54), "base64");
-      check(
-        header.length >= 24 &&
-          header.readUInt32BE(0) === 0x89504e47 &&
-          header.readUInt32BE(4) === 0x0d0a1a0a &&
-          header.readUInt32BE(16) > 0 &&
-          header.readUInt32BE(16) <= 96 &&
-          header.readUInt32BE(20) === header.readUInt32BE(16),
-        "底图或图集切片无效",
-      );
-    }
-    check(!m.underlay || m.underlay.length === count, "底图尺寸不正确");
-    for (const k of layers) check(m[k].length === count, "地图图层尺寸不正确");
-    check(
-      m.blocked.every((i) => i <= 1) &&
-        (!m.opaque || (m.opaque.length === count && m.opaque.every((i) => i <= 1))) &&
-        m.secrets?.some((i) => i >= count) !== true,
-      "遮挡层尺寸或秘密格错误",
-    );
+    validateSceneLayers(m, check);
     m.opaque ??= m.objects.map((id) => {
       const tile = id % 100_000_000;
       return Number(
@@ -178,6 +187,7 @@ function mapEdit(g: Game, a: Extract<Action, { op: "cell" }>, c: Context) {
           }
       if (a.kind !== "hide" && m.effect && m.effect !== "none") {
         m.effectId = randomUUID();
+        delete m.effectViewers;
         m.effectCell = i;
       }
     }
@@ -197,6 +207,7 @@ export function apply(g: Game, a: Action, c: Context) {
     permitted(g.tokens.some((t) => t.id === a.id && !t.hidden && controller(t, c) === user));
   if (a.op !== "design" && a.op !== "settings") check(s.enabled, "请先开启本桌战棋");
   if (!host && a.op !== "design") permitted(active);
+  if (a.op === "manage") requireManagePolicy(a, policy, s.turn);
   explore(g, c);
   switch (a.op) {
     case "settings": {
@@ -227,7 +238,10 @@ export function apply(g: Game, a: Action, c: Context) {
       if (s.turn !== v.turn) {
         g.round = 0;
         delete g.turnId;
-        for (const t of g.tokens) t.remaining = 0;
+        for (const t of g.tokens) {
+          t.remaining = 0;
+          delete t.exhausted;
+        }
       }
       g.settings = v;
       break;
@@ -305,6 +319,10 @@ export function apply(g: Game, a: Action, c: Context) {
       if (a.hidden !== undefined) t.hidden = a.hidden;
       if (a.locked !== undefined) t.locked = a.locked;
       if (a.override !== undefined) t.override = a.override ?? undefined;
+      if (a.exhaust) {
+        t.remaining = 0;
+        t.exhausted = true;
+      }
       if (a.faction) t.faction = a.faction;
       break;
     }
@@ -325,7 +343,10 @@ export function apply(g: Game, a: Action, c: Context) {
       }
       g.round++;
       g.turnId = s.turn === "ordered" ? g.tokens[0].id : undefined;
-      for (const t of g.tokens) t.remaining = stats(t, g, c).move;
+      for (const t of g.tokens) {
+        t.remaining = stats(t, g, c).move;
+        delete t.exhausted;
+      }
       break;
     }
     case "transfer": {
@@ -346,6 +367,7 @@ export function apply(g: Game, a: Action, c: Context) {
       m.weather = a.weather;
       m.effect = a.effect;
       delete m.effectId;
+      delete m.effectViewers;
       delete m.effectCell;
       if (a.effect !== "none" && a.durationMs !== undefined) m.effectDurationMs = a.durationMs;
       else delete m.effectDurationMs;
@@ -385,7 +407,10 @@ export function apply(g: Game, a: Action, c: Context) {
       permitted(host || (!t.hidden && controller(t, c) === user));
       if (a.op === "emotion") {
         t.icon = a.icon;
-        if (a.jump) t.jumpId = randomUUID();
+        if (a.jump) {
+          t.jumpId = randomUUID();
+          delete t.jumpViewers;
+        }
         break;
       }
       if (a.op === "switch") {

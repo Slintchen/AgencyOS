@@ -11,7 +11,7 @@ export { sceneInUse } from "./references";
 
 function triggerKey(t: Trigger) {
   if (t.type === "enter_zone") return JSON.stringify([t.type, t.scene, t.x, t.y, t.radius]);
-  if (t.type === "enter_scene") return JSON.stringify([t.type, t.scene]);
+  if (t.type === "enter_scene") return JSON.stringify([t.type, t.scene, t.ids?.slice().sort()]);
   if (t.type === "round") return JSON.stringify([t.type, t.round]);
   return t.type;
 }
@@ -64,6 +64,7 @@ export function validateBook(
       if (keys.has(key)) add(path, "同一事件内的触发条件不能完全相同");
       keys.add(key);
       if ("scene" in t) board.scene(t.scene, `${path}.scene`, add);
+      if (t.type === "enter_scene" && t.ids) board.arrival(t.ids, `${path}.ids`, add);
       if (t.type === "enter_zone") {
         board.point(t.scene, t, path, add, "zone");
         if (!within(t.radius, 0, 64)) add(`${path}.radius`, "区域半径须为 0–64 格");

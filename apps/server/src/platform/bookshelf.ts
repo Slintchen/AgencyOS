@@ -7,6 +7,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import png from "pngjs";
 import { z } from "zod";
 import { ApiError } from "./errors.js";
+import { tacticalSetup } from "./tactical-setup.js";
 import { arr, bool, int, nullable, obj, str, uuid, date, en, type Schema } from "../sdk/schema.js";
 import type { RouteContract } from "../sdk/index.js";
 
@@ -121,8 +122,16 @@ const project = z
           name: nonempty,
           detail: z.string(),
           image: z.string().optional(),
+          // Backups preserve unfinished work. Only publishing checks installed capabilities.
+          requires: z
+            .array(nonempty.refine((name) => name === name.trim() && !/[\r\n]/.test(name)))
+            .max(64)
+            .refine((names) => new Set(names).size === names.length)
+            .optional(),
+          setup: tacticalSetup.optional(),
         })
-        .strict(),
+        .strict()
+        .refine((r) => r.setup === undefined || r.kind === "地图"),
     ),
     chapters: z
       .array(
@@ -131,6 +140,7 @@ const project = z
             id: nonempty,
             title: nonempty,
             resources: z.array(nonempty),
+            publicResources: z.array(nonempty).optional(),
             blocks: z
               .array(
                 z
@@ -169,16 +179,19 @@ export function inspectProject(payload: string) {
     assets.size !== d.library.length ||
     ids.size !== d.chapters.length ||
     d.library.some(
-      (r) =>
-        r.image !== undefined &&
-        !/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(r.image),
+      (r) => r.image && !/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(r.image),
     )
   )
     throw invalid();
   for (const c of d.chapters) {
+    const linked = new Set(c.resources);
+    const visible = c.publicResources ?? [];
     if (
       new Set(c.blocks.map((b) => b.id)).size !== c.blocks.length ||
+      linked.size !== c.resources.length ||
       c.resources.some((id) => !assets.has(id)) ||
+      new Set(visible).size !== visible.length ||
+      visible.some((id) => !linked.has(id)) ||
       c.blocks.some((b) =>
         b.kind === "分支选择" ? !b.target || !ids.has(b.target) : b.target && !ids.has(b.target),
       )

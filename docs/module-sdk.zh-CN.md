@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.5` · **平台公开契约**：`1.34.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.6` · **平台公开契约**：`1.35.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -39,7 +39,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "我的规则模块",
   version: "0.1.0",
-  sdk: "0.3.5",
+  sdk: "0.3.6",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -93,8 +93,8 @@ AGENCY_MODULES=./examples/modules/my-rules.ts
   "format": 1,
   "id": "dice-chat",
   "name": "通用团",
-  "version": "0.7.0",
-  "sdk": "0.3.5",
+  "version": "0.7.1",
+  "sdk": "0.3.6",
   "entry": "index.ts"
 }
 ```
@@ -127,7 +127,7 @@ AGENCY_MODULES=./examples/modules/dice-chat/index.ts,./runtime/modules/my-rules/
 | `id` | 是 | 稳定唯一标识（小写字母、数字与 `-`）。用于命名桌、授权、掷骰记录、限流桶及集合前缀。 |
 | `name` | 是 | 显示名称（用于错误提示与大厅卡片兜底）。 |
 | `version` | 是 | 模块自身语义化版本号（如 `"0.5.0"`）。 |
-| `sdk` | 是 | 编写时对应的 SDK 版本（当前为 `"0.3.5"`）。见[版本兼容规则](#8-sdk-版本与安全边界)。 |
+| `sdk` | 是 | 编写时对应的 SDK 版本（当前为 `"0.3.6"`）。见[版本兼容规则](#8-sdk-版本与安全边界)。 |
 | `routePrefixes` | 是 | 挂载在 `/api/v1` 下的路由前缀列表，第三方模块应仅使用 `["/{id}"]`。不得占用平台保留前缀。 |
 | `capabilities` | 是 | 模块安装后暴露到 `GET /api/v1/protocol` 的能力标识列表，命名应以 `{id}` 或 `{id}.…` 开头。 |
 | `tables` | 是 | 桌能力配置：`openHosting`（支持部署级多 GM 模式）、`peerHosting?`（GM 与玩家平级建桌，建桌者为桌级 GM）、`generic?`（接入平台通用桌流程）、`features?`（独立选择桌内组件）。 |
@@ -173,6 +173,8 @@ card: {
 
 通用桌模块可以在 `capabilities` 声明 `<模块 ID>.scenario-studio-v1` 接入剧本工作室。客户端同时检查平台能力 `tables.scenario-studio-v1`。草稿和发布版由平台保存，主持身份跟随桌移交，草稿仍属于原作者。详见[客户端接入](client-development.zh-CN.md#scenario-studio)。
 
+使用[章节资源](scenario-resources.zh-CN.md)前检查 `tables.scenario-resources-v1`。从发布版部署地图还需检查 `tables.tactical-setup-v1` 和运行模块的 `tables.features.tacticalMap`。发布版只保存模板编号，不保存实桌卡号。主持在招募时将角色位绑定到本桌玩家卡。
+
 配置 `tables.generic` 后，模块无需自己维护桌表与房间状态，平台直接提供完整通用桌能力：
 
 - **默认获得的平台能力**：建桌/招募/加入/退出/开始/结束（`/api/v1/tables`）、桌内聊天（`tables.chat-v1`）、掷骰记录（`tables.chat-v1`）、**桌内规则书 PDF/Markdown 阅读器与 100 MB/桌配额**（`tables.rulebooks-v1`）、**多人实时共享线索板**（`tables.board-v1`）、以及结团只读角色卡快照（`sheets.snapshots-v1`）。
@@ -208,7 +210,8 @@ tables: {
 - 实现 [AutoCombatAdapter](../apps/server/src/sdk/auto-combat.ts)：`running` 判断能否继续，`prepare` 复制并刷新状态，`decide` 返回本模块定义的行动或 `null`（等待玩家），`apply` 执行行动，`save` 校验版本并提交。单次最多 40 步，仍需继续时由 `save` 持久化 `pause`。权限、先后顺序、阵营、选敌、检定、资源、结算、结束条件和对外接口都归模块。平台不会自动创建战斗或修改角色。
 - 台词辅助支持 `opening`、`halfHp`、`down`、`heal`、`attack`。`line` 只返回文字；模块自行决定何时触发并发布，未触发的台词不应进入玩家视图。`GET /modules` 的 `npcLinePresets` 提供公开预设，`""` 表示静音。
 - `tacticalMap` 默认关闭。启用后，`tables.tactical` 声明回合、倒地规则、标注上限和音量。完整 SDK 模块还可通过 `tables.tacticalCards` 对接角色卡与 NPC。详见[战棋地图](tactical-map.zh-CN.md)。
-- `tables.tacticalEventAction`（SDK 0.3.5）接收已提交的事件步骤和稳定 `idempotencyKey`。模块必须将幂等记录与规则状态变更一起持久化。裁定和角色卡写入由规则模块处理，事件动作不能绕过模块规则。详见[战棋地图](tactical-map.zh-CN.md#table-events)。
+- `tables.tactical.exhaust: true`（SDK 0.3.6）允许主持和事件在统一或顺序回合中使用 `manage` 的 `exhaust: true`。它只耗尽棋子本轮的剩余移动额度，与倒地姿态覆盖相互独立，不写入角色卡。省略该开关或设为 `false` 时不允许耗尽额度。
+- `tables.tacticalEventAction`（SDK 0.3.5）接收已提交的事件步骤和稳定 `idempotencyKey`。模块必须将幂等记录与规则状态变更一起持久化。裁定和角色卡写入由规则模块处理，事件动作不能绕过模块规则。详见[战棋地图](tactical-map.zh-CN.md#每桌事件)。
 - `sceneChat`（SDK 0.3.4）让每个场景拥有独立聊天频道，由主持按桌开启；玩家分属两个以上阵营时，每个阵营也有自己的频道。有沙盘和平台聊天的模块默认参与，声明 `false` 可退出。平台聊天、自由骰和卡面动作自动处理 `scene` 与 `faction`。模块自己的路由若会掷骰或发系统消息，在请求体中加入 SDK 导出的 `channelBody`，先用 `ctx.tactical.scenes.tag(tableId, user, body)` 校验，再用 `ctx.tactical.scenes.speakIn(tableId, fields, task)` 执行，期间的掷骰和系统消息就进入该频道。自带聊天的模块须显式声明 `true`，并用 `tag`、`reader`、`audiences` 以及 SDK 导出的 `readerFilter`、`seesChannel`、`channelQuery`、`channelFilter`、`channelView` 处理写入、读取和推送；完整示例见 [CoC7 模块](../apps/server/src/coc7/api.ts)。
 - `music` 仅允许省略或设为 `false`；CoC7 自带音乐不是平台音乐。未知字段、非布尔值或启用预留项会导致 `MODULE_INVALID`。客户端按 `GET /modules` 的 `state` 和 `tables.features` 判断，不要从 `generic` 推断。
 
@@ -280,13 +283,13 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | 平台同款加盐 `scrypt` 密码哈希与校验（适用于私有桌密码等场景）。 |
 | `publicDoc(doc)` | 将 MongoDB `_id` 转为 `id`，不会过滤其他字段。请先构建或投影安全的对外视图。 |
 | `facesOf(roll)` | 提取掷骰结果中各骰面原始点数数组，供模块规则判定使用。 |
-| `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.5"`）。 |
+| `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.6"`）。 |
 
 ---
 
 ## 8. SDK 版本与安全边界
 
-- **版本匹配规则**：在 `1.0.0` 之前，次版本号（minor）变更可能引入不兼容改动，因此服务端仅加载主、次版本均一致且补丁版本不高于当前服务端的模块（例如当前 `0.3.5` 会拒绝所有 `0.2.x` 模块，返回 `MODULE_SDK_UNSUPPORTED`）。升级指南见 [角色卡迁移说明](sheet-migration.zh-CN.md)。
+- **版本匹配规则**：在 `1.0.0` 之前，次版本号（minor）变更可能引入不兼容改动，因此服务端仅加载主、次版本均一致且补丁版本不高于当前服务端的模块（例如当前 `0.3.6` 会拒绝所有 `0.2.x` 模块，返回 `MODULE_SDK_UNSUPPORTED`）。升级指南见 [角色卡迁移说明](sheet-migration.zh-CN.md)。
 - **平台保留前缀**：`/auth`、`/health`、`/protocol`、`/openapi.json`、`/grants`、`/dice`、`/mail`、`/announcements`、`/notifications`、`/offline`、`/modules`、`/tables`、`/sheets` 归平台保留，任何模块不得占用。
 - **从 0.2.x 移植**：用 SDK 服务接口替换 `ctx.tables.collection` 和 `ctx.grants.collection`；角色卡通过 `ctx.sheets` 访问。更新线上数据前先阅读迁移与回滚指南。
 - **集合命名隔离**：`ctx.storage` 强制要求集合与 GridFS 桶以 `{id}` 开头后接大写字母，且模块不得在聚合管道（`$lookup` / `$out` / `$merge`）中越界访问其他模块或平台集合。

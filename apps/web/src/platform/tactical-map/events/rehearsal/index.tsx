@@ -3,7 +3,14 @@ import { MessageSquare, Play, RotateCcw, SkipForward } from "lucide-react";
 import { controllable, pawnPosition, same, visibleScene, type Mode, type Scene } from "../../model";
 import { activeRoom, makeRoom, type Project } from "../../scenes";
 import { Weather } from "../../Weather";
-import { approach, nearby, simulate, startSimulation, type Command } from "../simulator";
+import {
+  approach,
+  isExhausted,
+  nearby,
+  simulate,
+  startSimulation,
+  type Command,
+} from "../simulator";
 import { emptyBook, type Selection } from "../types";
 import { HostPanel } from "./HostPanel";
 import "../../live.css";
@@ -221,6 +228,11 @@ export function useRehearsal({ project, mode, selected, notify, locate }: Option
         <strong className="ev-run-name" title={scene?.name}>
           {scene?.name}
         </strong>
+      )}
+      {player && actor && isExhausted(actor) && (
+        <small role="status" title={actor.name}>
+          本回合移动额度已耗尽
+        </small>
       )}
       {!player && run.book.events.length > 0 && (
         <button

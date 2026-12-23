@@ -51,7 +51,7 @@ import {
 } from "./model";
 import { draw, type Art } from "./draw";
 import { actorOf, getSheet } from "./library";
-import { arrive, hopsAt, stepsAt, type Hop, type Walk } from "./motion";
+import { hopsAt, stepsAt, updateMotion, useReducedMotion, type Hop, type Walk } from "./motion";
 import { compose, isCustomSprite } from "./costume";
 import { readBackground } from "./background";
 import portraits from "./pawns.png";
@@ -87,6 +87,8 @@ type Props = {
   eventToolbar?: ReactNode;
   eventOverlay?: ReactNode;
   lockMovement?: boolean;
+  reducedMotion?: boolean;
+  restoring?: boolean;
   region?: Region;
   utility?: (p: Point, remove: boolean) => void;
   /** Opens the cell menu for a right-click on `p`; `at` is the pointer, in page coordinates. */
@@ -126,6 +128,8 @@ export default function Board({
   eventToolbar,
   eventOverlay,
   lockMovement = false,
+  reducedMotion,
+  restoring = false,
   hidden,
   spawnView,
   region,
@@ -193,6 +197,8 @@ export default function Board({
   const [preview, setPreview] = useState<Scene | null>(null);
   const [space, setSpace] = useState(false);
   const editing = mode === "edit";
+  const reduced = useReducedMotion(reducedMotion);
+  const still = editing || reduced || restoring;
   const events = mode === "player" ? undefined : editor;
   const eventEditing = editing && !!events && (eventLayer || events.picking);
   const navigating = tool === "pan" || tool === "measure";
@@ -371,25 +377,8 @@ export default function Board({
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = map;
-    if (before === map) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const now = performance.now();
-    arrive(
-      walks.current,
-      before,
-      map,
-      now,
-      (pawn) => !editing && !free && !still && !!pawn.sprite && !pawn.down,
-    );
-    if (!editing && !still) {
-      for (const pawn of map.pawns) {
-        if (!pawn.jumpId) continue;
-        const was = before.pawns.find((p) => p.id === pawn.id);
-        if (was && was.jumpId !== pawn.jumpId)
-          hops.current.set(pawn.id, { id: pawn.jumpId, start: now });
-      }
-    }
-  }, [map, editing, free]);
+    updateMotion(walks.current, hops.current, before, map, performance.now(), { still, free });
+  }, [map, still, free]);
   useLayoutEffect(() => {
     if (!art) return;
     let raf = 0;
@@ -447,6 +436,7 @@ export default function Board({
     return () => cancelAnimationFrame(raf);
   }, [
     pixelTheme,
+    still,
     preview,
     visible,
     rect,
@@ -828,7 +818,7 @@ export default function Board({
       const next = movePawn(map, active.pawn, p, mode, free);
       if (next !== map) {
         // In a table room the map changes only when the server confirms the move.
-        const path = free || editing ? null : route(map, active.pawn, p, mode, false);
+        const path = free || editing || reduced ? null : route(map, active.pawn, p, mode, false);
         if (path) walks.current.set(active.pawn, { path, queued: performance.now() });
         commit(next);
       }

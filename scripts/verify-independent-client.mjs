@@ -126,6 +126,12 @@ try {
   if (errors) console.error(errors.trim());
   assert.equal(code, 0, "Independent client failed");
   assert.deepEqual(failures, [], "Actual responses differ from published contract");
+  // The bundled sample supports both capabilities. A missing flag must not silently skip this flow.
+  if (!native)
+    assert.ok(
+      observed.has("PUT /tables/{id}/tactical-setup 200"),
+      "PowerShell did not install the published chapter's tactical setup",
+    );
   console.log(
     JSON.stringify({
       independentLanguage: native ? "C# .NET 10" : "PowerShell 7",

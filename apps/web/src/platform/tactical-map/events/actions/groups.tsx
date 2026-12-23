@@ -116,21 +116,29 @@ export function GroupField({
   );
 }
 
-export function TransferList({ rooms, value, onChange }: Field<string[]> & PawnOptions) {
+export function PawnChecklist({
+  rooms,
+  value,
+  onChange,
+  label,
+  empty,
+}: Field<string[]> & PawnOptions & { label: string; empty: string }) {
   const selected = new Set(value);
   const available = new Set(rooms.flatMap((r) => r.pawns.map((p) => p.id)));
   const toggle = (id: string) =>
     onChange(selected.has(id) ? value.filter((v) => v !== id) : [...value, id]);
   return (
-    <div role="group" aria-label="传送棋子">
-      <div className="ev-action-count">传送棋子 · 已选 {value.length} / 128</div>
+    <div role="group" aria-label={label}>
+      <div className="ev-action-count">
+        {label} · 已选 {value.length} / 128
+      </div>
       <div className="ev-action-list">
         {value
           .filter((id) => !available.has(id))
           .map((id, i) => (
             <label key={i}>
               <input type="checkbox" checked onChange={() => toggle(id)} />
-              棋子缺失或编号重复 · 取消勾选以移除
+              棋子不可用或编号重复 · 取消勾选以移除
             </label>
           ))}
         {rooms.map(
@@ -155,7 +163,7 @@ export function TransferList({ rooms, value, onChange }: Field<string[]> & PawnO
               </div>
             ),
         )}
-        {!available.size && <p>请先在事件所在场景中放置棋子。</p>}
+        {!available.size && <p>{empty}</p>}
       </div>
     </div>
   );

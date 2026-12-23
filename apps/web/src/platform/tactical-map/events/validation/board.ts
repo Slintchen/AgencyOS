@@ -10,7 +10,7 @@ export const integer = (n: number, min: number, max: number) =>
 export const named = (name: string, max: number) => within(name.trim().length, 1, max);
 
 export function boardChecks(project: Project, hasTile?: (tile: number) => boolean) {
-  const { rooms, owner } = indexProject(project);
+  const { rooms, owner, playerIds } = indexProject(project);
   const groups = new Map<string, Set<string>>();
   for (const [id, room] of rooms)
     groups.set(id, new Set(room.history.scene.spawns?.map((p) => p.group)));
@@ -42,6 +42,17 @@ export function boardChecks(project: Project, hasTile?: (tile: number) => boolea
     }
   }
 
+  function arrival(ids: string[], path: string, report: Report) {
+    if (!within(ids.length, 1, 128)) report(path, "到场组须选择 1–128 枚玩家棋子");
+    const seen = new Set<string>();
+    ids.forEach((id, i) => {
+      const field = `${path}[${i}]`;
+      if (!validId(id, 96) || !playerIds.has(id)) report(field, "请选择存在且编号唯一的玩家棋子");
+      else if (seen.has(id)) report(field, "到场组不能重复选择同一枚玩家棋子");
+      seen.add(id);
+    });
+  }
+
   function action(a: Action, home: string, path: string, report: Report) {
     function pawn(id: string, field: string) {
       const source = owner(home, id, a.op === "move" ? a.scene : undefined);
@@ -57,6 +68,8 @@ export function boardChecks(project: Project, hasTile?: (tile: number) => boolea
           report(`${path}.speed`, "移动速度须为 0.25–4 倍");
         break;
       case "manage":
+        if (a.remove && a.exhaust)
+          report(`${path}.exhaust`, "移出棋子与耗尽移动额度不能在同一步执行");
         if (a.faction !== undefined && !named(a.faction, 24))
           report(`${path}.faction`, "阵营名称须为 1–24 个字符");
         if (a.controller != null && !validId(a.controller, 96))
@@ -108,5 +121,12 @@ export function boardChecks(project: Project, hasTile?: (tile: number) => boolea
     }
   }
   // Cross-event order is dynamic. Only flag a missing group if no step can create it.
-  return { scene, point, action, owner, finish: () => transfers.forEach((check) => check()) };
+  return {
+    scene,
+    point,
+    arrival,
+    action,
+    owner,
+    finish: () => transfers.forEach((check) => check()),
+  };
 }

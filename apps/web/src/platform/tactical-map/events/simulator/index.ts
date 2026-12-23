@@ -1,12 +1,13 @@
 import { updateRoom, type Project } from "../../scenes";
 import { variableRef, type Book, type Step, type Trace } from "../types";
 import { formatOffsetTime } from "../variables/model";
-import { applyAction } from "./actions";
+import { applyAction, refreshMovement } from "./actions";
 import { across, addStandIn, interactions, isPlayer, nearby } from "./navigation";
 import { fork, record, room, script, type Command, type Simulation } from "./state";
 import { assign, enqueue, matches, operate, signal } from "./triggers";
 
 export type { Command, Simulation } from "./state";
+export { isExhausted } from "./actions";
 export { approach, nearby } from "./navigation";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : "试跑失败");
@@ -210,6 +211,7 @@ function handle(s: Simulation, cmd: Command, now: number) {
       if (!Number.isSafeInteger(round) || round <= s.round || round > 100_000)
         throw Error("请输入更大的回合数（最多 100000）");
       s.round = round;
+      refreshMovement(s);
       record(s, `第 ${round} 回合`);
       assign(s, { variable: "round" }, round);
       signal(s, { type: "round", round });

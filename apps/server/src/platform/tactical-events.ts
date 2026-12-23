@@ -4,11 +4,15 @@ import {
   actions,
   controller,
   index,
+  inside,
+  requireManagePolicy,
+  sceneKey,
   type Action,
   type Context,
   type Game,
+  type Token,
 } from "./tactical-model.js";
-import { distances, project, sight } from "./tactical-view.js";
+import { distances, inAudience, sight } from "./tactical-view.js";
 
 const id = z
   .string()
@@ -204,63 +208,79 @@ const conditionSchema: z.ZodType<TacticalEventCondition> = z.lazy(() =>
       .strict(),
   ]),
 );
-const step: z.ZodType<TacticalEventStep> = z.lazy(() =>
-  z.discriminatedUnion("kind", [
-    z
-      .object({ id, kind: z.literal("presentation"), text: z.string().trim().min(1).max(4_000) })
-      .strict(),
-    z
-      .object({
-        id,
-        kind: z.literal("wait"),
-        durationMs: z.number().int().min(50).max(30_000),
-      })
-      .strict(),
-    z
-      .object({
-        id,
-        kind: z.literal("action"),
-        action: id,
-        payload: z.record(z.string(), z.unknown()).default({}),
-      })
-      .strict(),
-    z.object({ id, kind: z.literal("tactical_action"), action: actions }).strict(),
-    z
-      .object({
-        id,
-        kind: z.literal("variable"),
-        variable: id,
-        scene: id.optional(),
-        operation: z.discriminatedUnion("type", [
-          z.object({ type: z.literal("set"), value: scalar }).strict(),
-          z.object({ type: z.literal("add"), amount: z.number().finite() }).strict(),
-          z.object({ type: z.literal("subtract"), amount: z.number().finite() }).strict(),
-          z.object({ type: z.literal("toggle") }).strict(),
-        ]),
-      })
-      .strict(),
-    z
-      .object({
-        id,
-        kind: z.literal("condition"),
-        branches: z
-          .array(
-            z.object({ id, condition: conditionSchema, steps: z.array(step).max(64) }).strict(),
-          )
-          .min(1)
-          .max(16),
-        else: z
-          .object({ id, steps: z.array(step).max(64) })
-          .strict()
-          .optional(),
-      })
-      .strict(),
-  ]),
-);
+const moduleAction = z
+  .object({
+    id,
+    kind: z.literal("action"),
+    action: id,
+    payload: z.record(z.string(), z.unknown()).default({}),
+  })
+  .strict();
+function makeEventStep(eventActions: z.ZodType<Action>, allowModuleAction: boolean) {
+  const step: z.ZodType<TacticalEventStep> = z.lazy(() =>
+    z.discriminatedUnion("kind", [
+      z
+        .object({ id, kind: z.literal("presentation"), text: z.string().trim().min(1).max(4_000) })
+        .strict(),
+      z
+        .object({
+          id,
+          kind: z.literal("wait"),
+          durationMs: z.number().int().min(50).max(30_000),
+        })
+        .strict(),
+      ...(allowModuleAction ? [moduleAction] : []),
+      z.object({ id, kind: z.literal("tactical_action"), action: eventActions }).strict(),
+      z
+        .object({
+          id,
+          kind: z.literal("variable"),
+          variable: id,
+          scene: id.optional(),
+          operation: z.discriminatedUnion("type", [
+            z.object({ type: z.literal("set"), value: scalar }).strict(),
+            z.object({ type: z.literal("add"), amount: z.number().finite() }).strict(),
+            z.object({ type: z.literal("subtract"), amount: z.number().finite() }).strict(),
+            z.object({ type: z.literal("toggle") }).strict(),
+          ]),
+        })
+        .strict(),
+      z
+        .object({
+          id,
+          kind: z.literal("condition"),
+          branches: z
+            .array(
+              z.object({ id, condition: conditionSchema, steps: z.array(step).max(64) }).strict(),
+            )
+            .min(1)
+            .max(16),
+          else: z
+            .object({ id, steps: z.array(step).max(64) })
+            .strict()
+            .optional(),
+        })
+        .strict(),
+    ]),
+  );
+  return step;
+}
 const trigger = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("manual") }).strict(),
   z.object({ id, type: z.literal("teleport") }).strict(),
-  z.object({ id, type: z.literal("enter_scene"), scene: id }).strict(),
+  z
+    .object({
+      id,
+      type: z.literal("enter_scene"),
+      scene: id,
+      ids: z
+        .array(sceneKey)
+        .min(1)
+        .max(128)
+        .refine((ids) => new Set(ids).size === ids.length, "entry token ids must be unique")
+        .optional(),
+    })
+    .strict(),
   z
     .object({
       id,
@@ -281,63 +301,103 @@ const audience = z.discriminatedUnion("kind", [
     .strict(),
   z.object({ kind: z.literal("witnesses"), scene: id, ...point }).strict(),
 ]);
-export const tacticalEventDefinition = z
-  .object({
-    id,
-    title: z.string().trim().min(1).max(120),
-    secretNotes: z.string().max(4_000).optional(),
-    branchGroup: id.optional(),
-    lockMovement: z.boolean().optional(),
-    audience,
-    triggers: z.array(trigger).min(1).max(32),
-    steps: z.array(step).max(64),
-  })
-  .strict()
-  .superRefine((event, ctx) => {
-    const identifiers = event.triggers.map((item) => item.id);
-    let nodeCount = 0;
-    const checkConditionDepth = (condition: TacticalEventCondition, depth = 0) => {
-      if (depth > 8)
-        ctx.addIssue({ code: "custom", message: "condition expression depth cannot exceed 8" });
-      if (condition.op === "all" || condition.op === "any")
-        condition.conditions.forEach((item) => checkConditionDepth(item, depth + 1));
-      else if (condition.op === "not") checkConditionDepth(condition.condition, depth + 1);
-    };
-    const walk = (steps: TacticalEventStep[], depth: number) => {
-      if (depth > 8)
-        ctx.addIssue({ code: "custom", message: "conditional nesting depth cannot exceed 8" });
-      for (const item of steps) {
-        nodeCount++;
-        identifiers.push(item.id);
-        if (item.kind === "condition") {
-          for (const branch of item.branches) {
-            identifiers.push(branch.id);
-            checkConditionDepth(branch.condition);
-            walk(branch.steps, depth + 1);
-          }
-          if (item.else) {
-            identifiers.push(item.else.id);
-            walk(item.else.steps, depth + 1);
+
+// Bound the recursive parts *before* Zod enters the lazy schemas. A superRefine alone
+// runs too late for deeply nested imports. Do not traverse opaque module payloads.
+function guardStepDepth(input: unknown, ctx: z.RefinementCtx) {
+  function expressionTooDeep(value: unknown, depth = 0): boolean {
+    if (depth > 8) return true;
+    if (!value || typeof value !== "object") return false;
+    if ("condition" in value && expressionTooDeep(value.condition, depth + 1)) return true;
+    return (
+      "conditions" in value &&
+      Array.isArray(value.conditions) &&
+      value.conditions.some((child) => expressionTooDeep(child, depth + 1))
+    );
+  }
+  function stepsTooDeep(value: unknown, depth = 0): boolean {
+    if (depth > 8) return true;
+    return (
+      Array.isArray(value) &&
+      value.some((item) => {
+        if (item?.kind !== "condition") return false;
+        if (item.else && stepsTooDeep(item.else.steps, depth + 1)) return true;
+        const branches: unknown = item.branches;
+        return (
+          Array.isArray(branches) &&
+          branches.some(
+            (branch) =>
+              expressionTooDeep(branch?.condition) || stepsTooDeep(branch?.steps, depth + 1),
+          )
+        );
+      })
+    );
+  }
+  if (!stepsTooDeep(input)) return input;
+  ctx.addIssue({
+    code: "custom",
+    message: "conditional nesting and expression depth cannot exceed 8",
+  });
+  return z.NEVER;
+}
+
+/** Portable setups can restrict actions, including inside nested conditional branches. */
+export function makeTacticalEventDefinitions(
+  eventActions: z.ZodType<Action>,
+  allowModuleAction = true,
+) {
+  const step = makeEventStep(eventActions, allowModuleAction);
+  const tacticalEventDefinition = z
+    .object({
+      id,
+      title: z.string().trim().min(1).max(120),
+      secretNotes: z.string().max(4_000).optional(),
+      branchGroup: id.optional(),
+      lockMovement: z.boolean().optional(),
+      audience,
+      triggers: z.array(trigger).min(1).max(32),
+      steps: z.preprocess(guardStepDepth, z.array(step).max(64)),
+    })
+    .strict()
+    .superRefine((event, ctx) => {
+      const identifiers = event.triggers.map((item) => item.id);
+      let nodeCount = 0;
+      const walk = (steps: TacticalEventStep[]) => {
+        for (const item of steps) {
+          nodeCount++;
+          identifiers.push(item.id);
+          if (item.kind === "condition") {
+            for (const branch of item.branches) {
+              identifiers.push(branch.id);
+              walk(branch.steps);
+            }
+            if (item.else) {
+              identifiers.push(item.else.id);
+              walk(item.else.steps);
+            }
           }
         }
-      }
-    };
-    walk(event.steps, 0);
-    if (nodeCount > 256)
-      ctx.addIssue({ code: "custom", message: "an event cannot contain more than 256 steps" });
-    if (new Set(identifiers).size !== identifiers.length)
-      ctx.addIssue({
-        code: "custom",
-        message: "trigger, branch, and step ids must be unique within the event",
-      });
-  });
-export const tacticalEventDefinitions = z
-  .array(tacticalEventDefinition)
-  .max(128)
-  .superRefine((events, ctx) => {
-    if (new Set(events.map((event) => event.id)).size !== events.length)
-      ctx.addIssue({ code: "custom", message: "event ids must be unique" });
-  });
+      };
+      walk(event.steps);
+      if (nodeCount > 256)
+        ctx.addIssue({ code: "custom", message: "an event cannot contain more than 256 steps" });
+      if (new Set(identifiers).size !== identifiers.length)
+        ctx.addIssue({
+          code: "custom",
+          message: "trigger, branch, and step ids must be unique within the event",
+        });
+    });
+  return z
+    .array(tacticalEventDefinition)
+    .max(128)
+    .superRefine((events, ctx) => {
+      if (new Set(events.map((event) => event.id)).size !== events.length)
+        ctx.addIssue({ code: "custom", message: "event ids must be unique" });
+    });
+}
+
+export const tacticalEventDefinitions = makeTacticalEventDefinitions(actions);
+export const tacticalEventDefinition = tacticalEventDefinitions.element;
 
 export type TacticalEventDefinition = z.infer<typeof tacticalEventDefinition>;
 export type TacticalEventTrigger = z.infer<typeof trigger>;
@@ -357,6 +417,8 @@ export type TacticalEventRun = {
   stepStatus: Record<string, EventStepStatus>;
   skipPresentation?: boolean;
   waitUntil?: string;
+  /** Server-only remainder while paused, including a delay after an already committed walk. */
+  pausedWaitMs?: number;
 };
 export type StoredTacticalEvents = {
   revision: number;
@@ -495,8 +557,10 @@ export function validateTacticalEventConfiguration(
   definitions: TacticalEventDefinition[],
   variables: TacticalVariableDefinition[],
   game: Game,
+  policy: Context["policy"] = {},
 ) {
   const sceneIds = new Set(game.scenes.map((scene) => scene.id));
+  const tokenIds = new Set(game.tokens.map((token) => token.id));
   for (let index = 0; index < variables.length; index++) {
     const variable = variables[index];
     if (variable.scope === "scene" && !sceneIds.has(variable.scene))
@@ -624,7 +688,7 @@ export function validateTacticalEventConfiguration(
             );
         } else if (item.kind === "tactical_action") {
           const action = item.action;
-          const tokenIds = new Set(game.tokens.map((token) => token.id));
+          if (action.op === "manage") requireManagePolicy(action, policy, game.settings.turn);
           if (
             ![
               "move",
@@ -681,7 +745,7 @@ export function validateTacticalEventConfiguration(
           if (item.else) walk(item.else.steps, `${location}.else.steps`);
         }
       });
-    for (const trigger of event.triggers)
+    for (const trigger of event.triggers) {
       if (
         (trigger.type === "enter_zone" || trigger.type === "enter_scene") &&
         !sceneIds.has(trigger.scene)
@@ -691,6 +755,16 @@ export function validateTacticalEventConfiguration(
           "TACTICAL_EVENT_REFERENCE",
           `events[${eventIndex}].triggers.${trigger.id} references missing scene ${trigger.scene}`,
         );
+      if (trigger.type === "enter_scene" && trigger.ids) {
+        const missing = trigger.ids.find((tokenId) => !tokenIds.has(tokenId));
+        if (missing)
+          throw new ApiError(
+            409,
+            "TACTICAL_EVENT_REFERENCE",
+            `events[${eventIndex}].triggers.${trigger.id}.ids references missing token ${missing}`,
+          );
+      }
+    }
     if (
       event.audience.kind !== "host" &&
       event.audience.kind !== "table" &&
@@ -734,6 +808,11 @@ function readVariable(
   return definition.type === "float" && typeof value === "number" ? Math.fround(value) : value;
 }
 
+function visiblePlayer(token: Token, context: Context) {
+  const owner = controller(token, context);
+  return !token.hidden && !!owner && context.players.includes(owner);
+}
+
 function evaluateCondition(
   condition: TacticalEventCondition,
   state: StoredTacticalEvents,
@@ -748,15 +827,9 @@ function evaluateCondition(
   if (condition.op === "not")
     return !evaluateCondition(condition.condition, state, game, context, now);
   if (condition.op === "players_in_scene")
-    return game.tokens.some((token) => {
-      const owner = controller(token, context);
-      return (
-        !token.hidden &&
-        token.scene === condition.scene &&
-        !!owner &&
-        context.players.includes(owner)
-      );
-    });
+    return game.tokens.some(
+      (token) => token.scene === condition.scene && visiblePlayer(token, context),
+    );
   const left = readVariable(state, game, condition.variable, condition.scene, now);
   if (left === undefined)
     throw new ApiError(
@@ -885,15 +958,23 @@ function projectStep(item: TacticalEventStep): TacticalEventStep {
   if (item.kind === "wait") return { id: item.id, kind: item.kind, durationMs: item.durationMs };
   if (item.kind === "action")
     return { id: item.id, kind: item.kind, action: item.action, payload: item.payload };
-  if (item.kind === "tactical_action") return { id: item.id, kind: item.kind, action: item.action };
-  if (item.kind === "variable")
+  if (item.kind === "tactical_action")
+    return { id: item.id, kind: item.kind, action: actions.parse(item.action) };
+  if (item.kind === "variable") {
+    const operation = item.operation;
     return {
       id: item.id,
       kind: item.kind,
       variable: item.variable,
       ...(item.scene === undefined ? {} : { scene: item.scene }),
-      operation: item.operation,
+      operation:
+        operation.type === "toggle"
+          ? { type: operation.type }
+          : operation.type === "set"
+            ? { type: operation.type, value: operation.value }
+            : { type: operation.type, amount: operation.amount },
     };
+  }
   return {
     id: item.id,
     kind: item.kind,
@@ -906,7 +987,7 @@ function projectStep(item: TacticalEventStep): TacticalEventStep {
   };
 }
 
-function projectDefinition(event: TacticalEventDefinition): TacticalEventDefinition {
+export function projectDefinition(event: TacticalEventDefinition): TacticalEventDefinition {
   let target: TacticalEventAudience;
   if (event.audience.kind === "host" || event.audience.kind === "table")
     target = { kind: event.audience.kind };
@@ -936,7 +1017,12 @@ function projectDefinition(event: TacticalEventDefinition): TacticalEventDefinit
       item.type === "manual" || item.type === "teleport"
         ? { id: item.id, type: item.type }
         : item.type === "enter_scene"
-          ? { id: item.id, type: item.type, scene: item.scene }
+          ? {
+              id: item.id,
+              type: item.type,
+              scene: item.scene,
+              ...(item.ids ? { ids: [...item.ids] } : {}),
+            }
           : item.type === "round"
             ? { id: item.id, type: item.type, round: item.round }
             : {
@@ -1017,7 +1103,7 @@ export const tacticalEventPreviewRequest = z
 
 type Source =
   | { type: "teleport"; scene?: string; x?: number; y?: number }
-  | { type: "enter_scene"; scene: string }
+  | { type: "enter_scene"; scene: string; arrivals: Set<string>; present: Set<string> }
   | { type: "enter_zone"; scene: string; x: number; y: number }
   | { type: "round"; round: number };
 
@@ -1038,11 +1124,24 @@ function sourcesForAction(before: Game, after: Game, action: Action, context: Co
     for (const { token } of changes)
       sources.push({ type: "teleport", scene: token.scene, x: token.x, y: token.y });
   }
+  const entered = new Map<string, Set<string>>();
   for (const { old, token } of changes) {
-    if (old.scene !== token.scene && !token.hidden && controller(token, context) !== undefined)
-      sources.push({ type: "enter_scene", scene: token.scene });
+    if (old.scene !== token.scene && visiblePlayer(token, context)) {
+      const ids = entered.get(token.scene) ?? new Set<string>();
+      ids.add(token.id);
+      entered.set(token.scene, ids);
+    }
     if (old.scene !== token.scene || old.x !== token.x || old.y !== token.y)
       sources.push({ type: "enter_zone", scene: token.scene, x: token.x, y: token.y });
+  }
+  // Check the whole party against the final positions, not an intermediate transfer.
+  for (const [scene, arrivals] of entered) {
+    const present = new Set(
+      after.tokens
+        .filter((token) => token.scene === scene && visiblePlayer(token, context))
+        .map((token) => token.id),
+    );
+    sources.push({ type: "enter_scene", scene, arrivals, present });
   }
   return sources;
 }
@@ -1050,8 +1149,14 @@ function sourcesForAction(before: Game, after: Game, action: Action, context: Co
 function matches(source: Source, condition: TacticalEventTrigger) {
   if (condition.type === "manual") return false;
   if (condition.type === "teleport") return source.type === "teleport";
-  if (condition.type === "enter_scene")
-    return source.type === "enter_scene" && source.scene === condition.scene;
+  if (condition.type === "enter_scene") {
+    if (source.type !== "enter_scene" || source.scene !== condition.scene) return false;
+    return (
+      !condition.ids ||
+      (condition.ids.some((id) => source.arrivals.has(id)) &&
+        condition.ids.every((id) => source.present.has(id)))
+    );
+  }
   if (condition.type === "round") return source.type === "round" && source.round >= condition.round;
   return (
     source.type === "enter_zone" &&
@@ -1062,27 +1167,15 @@ function matches(source: Source, condition: TacticalEventTrigger) {
 
 function visibleTo(event: TacticalEventDefinition, game: Game, context: Context) {
   const target = event.audience;
-  if (target.kind === "host") return [];
-  if (target.kind === "table") return [...context.players];
-  const scene = game.scenes.find((item) => item.id === target.scene);
-  if (!scene) return [];
   return context.players.filter((user) => {
     const viewer = { ...context, user, host: false };
-    if (!project(game, viewer).scenes.some((item) => item.id === target.scene)) return false;
-    if (target.kind === "scene") return true;
-    if (target.kind === "faction")
-      return game.tokens.some(
-        (token) =>
-          token.scene === target.scene &&
-          !token.hidden &&
-          token.faction === target.faction &&
-          controller(token, viewer) === user,
-      );
-    const location = target.kind === "witnesses" ? target : undefined;
-    if (!location) return false;
-    // A witness must have had the trigger point in server-computed sight at the time it fired.
-    const mask = sight(scene, user, game, viewer);
-    return mask.has(index(scene, location));
+    if (!inAudience(target, game, viewer)) return false;
+    if (target.kind !== "witnesses") return true;
+    const scene = game.scenes.find((item) => item.id === target.scene);
+    // Freeze sight at trigger time: a subsequent action can leave a witness downed and blind.
+    return (
+      !!scene && inside(scene, target) && sight(scene, user, game, viewer).has(index(scene, target))
+    );
   });
 }
 
@@ -1171,6 +1264,7 @@ export function controlEvent(
   current: StoredTacticalEvents,
   eventId: string,
   action: TacticalEventControl,
+  nowMs = Date.now(),
 ) {
   const state = structuredClone(normalizeStoredTacticalEvents(current));
   const run = state.runs.find((item) => item.eventId === eventId);
@@ -1179,26 +1273,36 @@ export function controlEvent(
     throw new ApiError(409, "TACTICAL_EVENT_COMPLETE", "这个事件已经结算完成。");
   const event = state.definitions.find((item) => item.id === eventId)!;
   if (action === "pause") {
+    if (run.status === "running" && run.waitUntil)
+      run.pausedWaitMs = Math.max(0, Date.parse(run.waitUntil) - nowMs);
     run.status = "paused";
-    delete run.waitUntil;
   } else if (action === "resume") {
+    if (run.pausedWaitMs !== undefined) {
+      run.waitUntil = new Date(nowMs + run.pausedWaitMs).toISOString();
+      delete run.pausedWaitMs;
+    }
     run.status = "running";
   } else if (action === "skip") {
     run.skipPresentation = true;
     run.status = "running";
-    delete run.waitUntil;
+    delete run.pausedWaitMs;
     advanceSkippedPresentations(run, event);
   } else {
-    const currentStep = findEventStep(event, run.plan[run.cursor]);
-    if (currentStep?.kind !== "presentation")
+    const currentStep = currentPresentation(run, event);
+    if (run.status !== "running" || !currentStep)
       throw new ApiError(409, "TACTICAL_EVENT_STEP", "当前步骤不是可推进的演出步骤。");
-    delete run.waitUntil;
     run.stepStatus[stepKey(currentStep.id)] = "done";
     run.cursor++;
     run.status = run.cursor >= run.plan.length ? "completed" : "running";
   }
   state.revision++;
   return state;
+}
+
+function currentPresentation(run: TacticalEventRun, event: TacticalEventDefinition) {
+  if (run.status === "completed" || run.skipPresentation || run.waitUntil) return;
+  const item = findEventStep(event, run.plan[run.cursor]);
+  if (item?.kind === "presentation" && !run.stepStatus[stepKey(item.id)]) return item;
 }
 
 function advanceSkippedPresentations(run: TacticalEventRun, event: TacticalEventDefinition) {
@@ -1288,12 +1392,64 @@ function findEventStep(
   return find(event.steps);
 }
 
+/** Check only reachable actions and triggers, including unstarted events and paused runs. */
+function hasPendingReference(
+  state: StoredTacticalEvents | undefined,
+  usesAction: (action: Action) => boolean,
+  usesTrigger?: (trigger: TacticalEventTrigger) => boolean,
+): boolean {
+  if (!state) return false;
+  const usesStep = (item: TacticalEventStep): boolean => {
+    if (item.kind === "tactical_action") return usesAction(item.action);
+    if (item.kind !== "condition") return false;
+    return (
+      item.branches.some((branch) => branch.steps.some(usesStep)) ||
+      !!item.else?.steps.some(usesStep)
+    );
+  };
+  return state.definitions.some((event) => {
+    const run = state.runs.find((candidate) => candidate.eventId === event.id);
+    if (run?.status === "completed") return false;
+    if (!run) {
+      if (event.branchGroup && Object.hasOwn(state.branches, branchKey(event.branchGroup)))
+        return false;
+      const pending = event.triggers.filter(
+        (trigger) => !state.consumed.includes(tacticalEventTriggerKey(event.id, trigger.id)),
+      );
+      if (!pending.length) return false;
+      return (usesTrigger && pending.some(usesTrigger)) || event.steps.some(usesStep);
+    }
+    // Conditions are replaced in the persisted plan by only the branch actually taken.
+    const plan = run.plan ?? event.steps.map((step) => step.id);
+    return plan.slice(run.cursor).some((stepId) => {
+      if (run.stepStatus?.[stepKey(stepId)]) return false;
+      const step = findEventStep(event, stepId);
+      return step && usesStep(step);
+    });
+  });
+}
+
+/** A switch to free turns is safe once no reachable step can spend a movement budget. */
+export function hasPendingExhaust(state: StoredTacticalEvents | undefined): boolean {
+  return hasPendingReference(state, (action) => action.op === "manage" && action.exhaust === true);
+}
+
+export function hasPendingToken(state: StoredTacticalEvents | undefined, id: string): boolean {
+  return hasPendingReference(
+    state,
+    (action) =>
+      action.op === "transfer" ? action.ids.includes(id) : "id" in action && action.id === id,
+    (trigger) => trigger.type === "enter_scene" && !!trigger.ids?.includes(id),
+  );
+}
+
 /** Resolves one condition/variable/wait/skipped-presentation node for atomic persistence. */
 export function settleNextLocalEventStep(
   current: StoredTacticalEvents,
   game: Game,
   context: Context,
   at = new Date().toISOString(),
+  onFailure?: (error: ApiError, run: TacticalEventRun) => void,
 ) {
   const state = structuredClone(current);
   const nowMs = Date.parse(at);
@@ -1302,89 +1458,101 @@ export function settleNextLocalEventStep(
     const event = state.definitions.find((item) => item.id === run.eventId);
     const stepId = run.plan[run.cursor];
     if (!event || !stepId) continue;
-    const item = findEventStep(event, stepId);
-    if (!item)
-      throw new ApiError(
-        409,
-        "TACTICAL_EVENT_REFERENCE",
-        `run ${run.eventId} references missing step ${stepId}`,
-      );
-    if (item.kind === "wait") {
-      if (run.skipPresentation) {
-        delete run.waitUntil;
-        run.stepStatus[stepKey(item.id)] = "skipped";
+    try {
+      const item = findEventStep(event, stepId);
+      if (!item)
+        throw new ApiError(
+          409,
+          "TACTICAL_EVENT_REFERENCE",
+          `run ${run.eventId} references missing step ${stepId}`,
+        );
+      // Repair an older snapshot whose cursor still points to a committed step. Persist
+      // the cursor through the normal revision CAS instead of dispatching the action again.
+      if (run.stepStatus[stepKey(item.id)]) {
         run.cursor++;
-      } else if (!run.waitUntil) {
-        run.waitUntil = new Date(nowMs + item.durationMs).toISOString();
-        state.revision++;
-        return state;
-      } else if (nowMs < Date.parse(run.waitUntil)) {
-        continue;
-      } else {
-        delete run.waitUntil;
-        run.stepStatus[stepKey(item.id)] = "done";
-        run.cursor++;
-      }
-    } else {
-      if (run.waitUntil) {
-        if (!run.skipPresentation && nowMs < Date.parse(run.waitUntil)) continue;
-        delete run.waitUntil;
-        if (
-          (item.kind === "presentation" && !run.skipPresentation) ||
-          item.kind === "action" ||
-          item.kind === "tactical_action"
-        ) {
+      } else if (item.kind === "wait") {
+        if (run.skipPresentation) {
+          delete run.waitUntil;
+          run.stepStatus[stepKey(item.id)] = "skipped";
+          run.cursor++;
+        } else if (!run.waitUntil) {
+          run.waitUntil = new Date(nowMs + item.durationMs).toISOString();
           state.revision++;
           return state;
+        } else if (nowMs < Date.parse(run.waitUntil)) {
+          continue;
+        } else {
+          delete run.waitUntil;
+          run.stepStatus[stepKey(item.id)] = "done";
+          run.cursor++;
+        }
+      } else {
+        if (run.waitUntil) {
+          if (!run.skipPresentation && nowMs < Date.parse(run.waitUntil)) continue;
+          delete run.waitUntil;
+          if (
+            (item.kind === "presentation" && !run.skipPresentation) ||
+            item.kind === "action" ||
+            item.kind === "tactical_action"
+          ) {
+            state.revision++;
+            return state;
+          }
+        }
+        if (item.kind === "presentation") {
+          if (!run.skipPresentation) continue;
+          run.stepStatus[stepKey(item.id)] = "skipped";
+          run.cursor++;
+        } else if (item.kind === "action" || item.kind === "tactical_action") continue;
+        else if (item.kind === "condition") {
+          const branch = item.branches.find((candidate) =>
+            evaluateCondition(candidate.condition, state, game, context, at),
+          );
+          const selected = branch?.steps ?? item.else?.steps ?? [];
+          setOwn(run.branchDecisions, item.id, branch?.id ?? item.else?.id ?? "none");
+          run.stepStatus[stepKey(item.id)] = "done";
+          run.plan.splice(run.cursor, 1, ...selected.map((child) => child.id));
+        } else {
+          const variable = variableFor(state.variableDefinitions, item.variable, item.scene);
+          if (!variable)
+            throw new ApiError(
+              409,
+              "TACTICAL_EVENT_REFERENCE",
+              `step ${item.id} references missing or ambiguous variable ${item.variable}`,
+            );
+          const previous = readVariable(state, game, item.variable, item.scene, at);
+          let next: TacticalVariableValue;
+          if (item.operation.type === "set") next = item.operation.value;
+          else if (item.operation.type === "toggle" && variable.type === "boolean")
+            next = previous !== true;
+          else if (
+            (item.operation.type === "add" || item.operation.type === "subtract") &&
+            typeof previous === "number"
+          ) {
+            const amount =
+              item.operation.type === "add" ? item.operation.amount : -item.operation.amount;
+            next = previous + amount;
+          } else
+            throw new ApiError(
+              409,
+              "TACTICAL_EVENT_VALUE",
+              `step ${item.id} has an invalid operation for ${variable.type}`,
+            );
+          setVariableValue(state, variable, next);
+          run.stepStatus[stepKey(item.id)] = "done";
+          run.cursor++;
         }
       }
-      if (item.kind === "presentation") {
-        if (!run.skipPresentation) continue;
-        run.stepStatus[stepKey(item.id)] = "skipped";
-        run.cursor++;
-      } else if (item.kind === "action" || item.kind === "tactical_action") continue;
-      else if (item.kind === "condition") {
-        const branch = item.branches.find((candidate) =>
-          evaluateCondition(candidate.condition, state, game, context, at),
-        );
-        const selected = branch?.steps ?? item.else?.steps ?? [];
-        setOwn(run.branchDecisions, item.id, branch?.id ?? item.else?.id ?? "none");
-        run.stepStatus[stepKey(item.id)] = "done";
-        run.plan.splice(run.cursor, 1, ...selected.map((child) => child.id));
-      } else {
-        const variable = variableFor(state.variableDefinitions, item.variable, item.scene);
-        if (!variable)
-          throw new ApiError(
-            409,
-            "TACTICAL_EVENT_REFERENCE",
-            `step ${item.id} references missing or ambiguous variable ${item.variable}`,
-          );
-        const previous = readVariable(state, game, item.variable, item.scene, at);
-        let next: TacticalVariableValue;
-        if (item.operation.type === "set") next = item.operation.value;
-        else if (item.operation.type === "toggle" && variable.type === "boolean")
-          next = previous !== true;
-        else if (
-          (item.operation.type === "add" || item.operation.type === "subtract") &&
-          typeof previous === "number"
-        ) {
-          const amount =
-            item.operation.type === "add" ? item.operation.amount : -item.operation.amount;
-          next = previous + amount;
-        } else
-          throw new ApiError(
-            409,
-            "TACTICAL_EVENT_VALUE",
-            `step ${item.id} has an invalid operation for ${variable.type}`,
-          );
-        setVariableValue(state, variable, next);
-        run.stepStatus[stepKey(item.id)] = "done";
-        run.cursor++;
-      }
+      if (run.cursor >= run.plan.length) run.status = "completed";
+      state.revision++;
+      return state;
+    } catch (error) {
+      if (!onFailure || !(error instanceof ApiError) || error.status !== 409) throw error;
+      // Discard tentative changes. A live table can commit the pause and continue
+      // settling other runs; previews without a handler must report the error.
+      onFailure(error, run);
+      return controlEvent(current, run.eventId, "pause");
     }
-    if (run.cursor >= run.plan.length) run.status = "completed";
-    state.revision++;
-    return state;
   }
   return null;
 }
@@ -1401,7 +1569,10 @@ export function nextPendingAction(
     const event = state.definitions.find((item) => item.id === run.eventId);
     if (!event) continue;
     const current = findEventStep(event, run.plan[run.cursor]);
-    if (current?.kind === "action" || current?.kind === "tactical_action")
+    if (
+      (current?.kind === "action" || current?.kind === "tactical_action") &&
+      !run.stepStatus[stepKey(current.id)]
+    )
       return {
         event,
         run,
@@ -1427,6 +1598,7 @@ export function completePendingAction(
     !event ||
     run.status !== "running" ||
     run.plan[run.cursor] !== stepId ||
+    run.stepStatus[stepKey(stepId)] ||
     (kind !== "action" && kind !== "tactical_action")
   )
     return null;
@@ -1435,13 +1607,25 @@ export function completePendingAction(
   run.cursor++;
   run.status = run.cursor >= run.plan.length ? "completed" : "running";
   if (run.skipPresentation) advanceSkippedPresentations(run, event);
-  else if (waitUntil && run.status === "running") run.waitUntil = waitUntil;
+  else if (waitUntil && run.status === "running") {
+    // A walk and the following explicit wait use the same persisted timer. Include
+    // both intervals here, once, so recovery cannot swallow or restart the wait.
+    const next = findEventStep(event, run.plan[run.cursor]);
+    run.waitUntil =
+      next?.kind === "wait"
+        ? new Date(Date.parse(waitUntil) + next.durationMs).toISOString()
+        : waitUntil;
+  }
   state.revision++;
   return state;
 }
 
-/** Host definitions are private. Players receive only triggered, explicitly visible text. */
-export function projectTacticalEvents(state: StoredTacticalEvents | undefined, context: Context) {
+/** Host definitions are private. Players receive only the currently authorized line, not a transcript. */
+export function projectTacticalEvents(
+  state: StoredTacticalEvents | undefined,
+  context: Context,
+  game?: Game,
+) {
   const stored = state ?? emptyTacticalEvents();
   if (context.host) {
     return {
@@ -1494,33 +1678,18 @@ export function projectTacticalEvents(state: StoredTacticalEvents | undefined, c
   return {
     revision: stored.revision,
     runs: stored.runs.flatMap((run) => {
-      if (!run.visibleTo.includes(context.user)) return [];
+      if (!run.visibleTo?.includes(context.user)) return [];
       const event = stored.definitions.find((item) => item.id === run.eventId);
-      if (!event) return [];
-      const steps = run.plan.slice(0, run.cursor).flatMap((id) => {
-        const item = findEventStep(event, id);
-        return item?.kind === "presentation"
-          ? [
-              {
-                id: item.id,
-                kind: item.kind,
-                text: item.text,
-                status: run.stepStatus[stepKey(item.id)],
-              },
-            ]
-          : [];
-      });
-      const active = findEventStep(event, run.plan[run.cursor]);
+      if (!event || !inAudience(event.audience, game, context)) return [];
+      const active = currentPresentation(run, event);
       return [
         {
           id: event.id,
           title: event.title,
           triggeredAt: run.triggeredAt,
           status: run.status,
-          steps,
-          ...(active?.kind === "presentation"
-            ? { currentStep: { id: active.id, text: active.text } }
-            : {}),
+          steps: [], // Keep the v1 response shape without replaying completed or skipped lines.
+          ...(active ? { currentStep: { id: active.id, text: active.text } } : {}),
         },
       ];
     }),

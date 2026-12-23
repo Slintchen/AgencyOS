@@ -22,6 +22,31 @@ import { signal } from "./triggers";
 
 const animationId = (s: Simulation) => `rehearsal-${++s.animation}`;
 type Actor = { scene: string; pawn: Pawn };
+type RunPawn = Pawn & { originalDown?: boolean; exhausted?: boolean };
+
+// This flag travels with the pawn through transfers. An ordinary remaining = 0
+// does not by itself prevent a pawn from using a portal.
+export const isExhausted = (pawn: RunPawn) => pawn.exhausted === true;
+
+export function refreshMovement(s: Simulation) {
+  s.project = {
+    ...s.project,
+    rooms: s.project.rooms.map((r) => {
+      const run = r.run!;
+      if (!run.pawns.some(isExhausted)) return r;
+      const pawns = run.pawns.map((pawn: RunPawn) => {
+        if (!isExhausted(pawn)) return pawn;
+        const next = { ...pawn };
+        delete next.exhausted;
+        // Authored pawns have no module stats: restore unlimited rehearsal movement.
+        if (pawn.move === undefined) delete next.remaining;
+        else next.remaining = pawn.move;
+        return next;
+      });
+      return { ...r, run: { ...run, pawns } };
+    }),
+  };
+}
 
 function findActor(s: Simulation, id: string, home: string): Actor {
   const matches: Actor[] = [];
@@ -54,6 +79,7 @@ function move(s: Simulation, a: Extract<Action, { op: "move" }>, scripted: boole
   const { run, free } = room(s, a.scene);
   const pawn = run.pawns.find((p) => p.id === a.id);
   if (!pawn || !onBoard(run, a, true)) throw Error("棋子或目标不在当前场景");
+  if (!scripted && s.player && isExhausted(pawn)) throw Error("本回合移动额度已耗尽");
   const to = free ? { x: a.x, y: a.y } : cell(a);
   // Scripted actions have host privileges, even on a locked pawn. Player movement
   // must still use the board's normal lock, fog and path checks.
@@ -115,24 +141,28 @@ function relocate(
   if (slots.size < actors.length) throw Error("可用落点不足，传送棋子全部保持原位");
   const positions = [...slots.values()];
   const moved: Point[] = [];
-  let entered = false;
+  const entered = new Set<string>();
   const arrivals = actors.map(({ scene, pawn }, i) => {
     const { x, y } = positions[i];
     if (scene !== target || !same(pawnPosition(pawn, free), positions[i])) moved.push({ x, y });
-    if (scene !== target && isPlayer(pawn)) entered = true;
+    if (scene !== target && isPlayer(pawn)) entered.add(pawn.id);
     return { ...pawn, x, y, offset: undefined, from: undefined, moveSpeed: undefined };
   });
+  const destinationPawns = [...occupants, ...arrivals];
   s.project = {
     ...s.project,
-    active: follow || entered ? target : s.project.active,
+    active: follow || entered.size ? target : s.project.active,
     rooms: s.project.rooms.map((r) => {
       const scene = r.run!;
-      if (r.id === target) return { ...r, run: { ...scene, pawns: [...occupants, ...arrivals] } };
+      if (r.id === target) return { ...r, run: { ...scene, pawns: destinationPawns } };
       const pawns = scene.pawns.filter((p) => moving.get(p.id) !== r.id);
       return pawns.length === scene.pawns.length ? r : { ...r, run: { ...scene, pawns } };
     }),
   };
-  if (moved.length) signal(s, { type: "teleport", scene: target, points: moved, entered });
+  if (moved.length) {
+    const present = new Set(destinationPawns.filter(isPlayer).map((p) => p.id));
+    signal(s, { type: "teleport", scene: target, points: moved, entered, present });
+  }
   return { message: `${actors.map(({ pawn }) => pawn.name).join("、")} 传送到 ${run.name}` };
 }
 
@@ -214,6 +244,8 @@ export function applyAction(
   }
   const actor = findActor(s, a.id, home ?? s.project.active);
   const { pawn, scene } = actor;
+  if ((a.op === "portal" || a.op === "face") && !home && s.player && isExhausted(pawn))
+    throw Error("本回合移动额度已耗尽");
   if (a.op === "portal") {
     if (!home && (scene !== s.project.active || pawn.locked || (s.player && !isPlayer(pawn))))
       throw Error("请选择可移动的棋子");
@@ -235,10 +267,11 @@ export function applyAction(
     return { message: `${pawn.name} · ${emotionTitles[a.icon]}${a.jump ? " · 跳跃" : ""}` };
   }
   if (a.remove) {
+    if (a.exhaust) throw Error("移出棋子与耗尽移动额度不能在同一步执行");
     replace(s, actor);
     return { message: `移除 ${pawn.name}` };
   }
-  const next: Pawn & { originalDown?: boolean } = { ...pawn };
+  const next: RunPawn = { ...pawn };
   if (a.hidden !== undefined) next.hidden = a.hidden;
   if (a.locked !== undefined) next.locked = a.locked;
   if (a.controller !== undefined) next.controller = a.controller ?? undefined;
@@ -248,6 +281,10 @@ export function applyAction(
     next.override = a.override ?? undefined;
     next.down = a.override ?? next.originalDown;
   }
+  if (a.exhaust) {
+    next.exhausted = true;
+    next.remaining = 0;
+  }
   replace(s, actor, next);
-  return { message: `更新 ${pawn.name} 的状态` };
+  return { message: `更新 ${pawn.name} 的状态${a.exhaust ? " · 本回合移动额度归零" : ""}` };
 }

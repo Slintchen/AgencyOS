@@ -2,7 +2,15 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.34.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.35.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.35.0
+
+- Discover `tables.scenario-resources-v1` and `tables.tactical-setup-v1` separately. Existing scripts without a library and map-only `publish` remain valid. Do not silently strip resources, events or unsupported requirements on older servers. Keep the original locally and explain why the operation is unavailable.
+- Studio updates replace the entire manuscript. Preserve `library`, `resources` and `publicResources` on round trips. Omitting an existing nonempty library is rejected (`400 STUDIO_RESOURCE`); clearing it requires `library: []` and removing the references. Omitted public lists mean private, not “all linked resources”. Treat absent player `chapter.resources` as empty.
+- Installing a setup requires both current counters and a host's confirmation before replacement. Never substitute the chapter progress version or draft revision. Check `policy.exhaust` and turn mode before requesting movement exhaustion. Unknown visual effects may fall back to static rendering.
+- Without `enter_scene.ids`, any qualifying pawn can trigger the event on entry, as before. Never drop the list for compatibility with an older server: another player could trigger the event too soon. If starting a generic table fails with `409 TACTICAL_EVENT_REFERENCE`, check the roster and event references, rebind the affected slots and confirm a fresh setup before retrying.
+- Player visibility is server-authoritative. `GET /tables/{id}/tactical-events` retains `steps` as an empty array for players. Show only `currentStep` if present, and clear cached text when permission changes. See [integration, control and recovery](scenario-resources.md).
 
 ## 1.34.0
 

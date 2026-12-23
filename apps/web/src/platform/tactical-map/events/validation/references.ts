@@ -7,9 +7,13 @@ import { walkTree } from "./tree";
 export function indexProject(project: Project) {
   const rooms = new Map(project.rooms.map((room) => [room.id, room]));
   const owners = new Map<string, Set<string>>();
+  // An arrival group follows players across rooms, with no home-room preference.
+  const playerIds = new Set<string>();
   for (const room of rooms.values()) {
     for (const pawn of room.history.scene.pawns) {
       const ids = owners.get(pawn.id) ?? new Set<string>();
+      if (pawn.player && !ids.size) playerIds.add(pawn.id);
+      else playerIds.delete(pawn.id);
       ids.add(room.id);
       owners.set(pawn.id, ids);
     }
@@ -21,22 +25,26 @@ export function indexProject(project: Project) {
     if (ids && ids.size > 1) return null;
     return ids?.values().next().value;
   }
-  return { rooms, owner };
+  return { rooms, owner, playerIds };
 }
 
 export function sceneInUse(book: Book, scene: string, project?: Project): boolean {
   if (book.variables.some((v) => v.scene === scene)) return true;
   const index = project && indexProject(project);
   return book.events.some((event) => {
+    const fromScene = (id: string) => index?.owner(event.home, id) === scene;
     if (
       event.home === scene ||
       ("scene" in event.audience && event.audience.scene === scene) ||
-      event.triggers.some((t) => "scene" in t && t.scene === scene) ||
+      event.triggers.some(
+        (t) =>
+          ("scene" in t && t.scene === scene) ||
+          (t.type === "enter_scene" && t.ids?.some(fromScene)),
+      ) ||
       (event.binding?.kind === "watch" && event.binding.condition.scene === scene)
     )
       return true;
     let used = false;
-    const fromScene = (id: string) => index?.owner(event.home, id) === scene;
     walkTree(event, "", () => {}, {
       condition(c) {
         if ("scene" in c && c.scene === scene) used = true;

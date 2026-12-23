@@ -39,7 +39,7 @@ export function Player({ first, chapters }: { first: number; chapters: PlayerCha
   return (
     <article>
       <h1>{current.title}</h1>
-      {!current.blocks.length && <p>本章暂无公开内容。</p>}
+      {!current.blocks.length && !current.resources?.length && <p>本章暂无公开内容。</p>}
       {current.blocks.map((b) => {
         if (b.kind === "分支选择") {
           const next = chapters.find((c) => c.id === b.target);
@@ -58,6 +58,20 @@ export function Player({ first, chapters }: { first: number; chapters: PlayerCha
         }
         return <Render key={b.id} text={b.text} />;
       })}
+      {!!current.resources?.length && (
+        <section className="player-resources" aria-label="本章公开资源">
+          <h2>本章公开资源</h2>
+          {current.resources.map((resource) => (
+            <div key={resource.id}>
+              <h3>
+                <small>{resource.kind}</small>
+                {resource.name}
+              </h3>
+              {resource.detail && <p>{resource.detail}</p>}
+            </div>
+          ))}
+        </section>
+      )}
     </article>
   );
 }

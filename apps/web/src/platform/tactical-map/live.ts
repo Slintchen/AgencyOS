@@ -53,6 +53,7 @@ export type View = {
     turns?: ("shared" | "ordered")[];
     downMove?: string;
     downVision?: string;
+    exhaust?: boolean;
     annotations?: number;
     volume?: number;
   };
@@ -60,30 +61,50 @@ export type View = {
 export type Send = (a: { op: string; [key: string]: unknown }) => Promise<boolean>;
 export function useGame(tableId: string, active: boolean) {
   const path = `/tables/${encodeURIComponent(tableId)}/tactical`;
-  const [view, setView] = useState<View>(),
+  const [snapshot, setSnapshot] = useState<{ view: View; restoring: boolean }>(),
     [error, setError] = useState(""),
     [busy, working] = useState(false);
+  const view = snapshot?.view;
   const sequence = useRef(0),
+    recovering = useRef(false),
     writing = useRef(false),
     // What a failed read said; the next one that succeeds takes it back.
     missed = useRef("");
+  const receive = useCallback((next: View, baseline = false) => {
+    const restoring = baseline || recovering.current;
+    setSnapshot((old) => {
+      if (old && old.view.version > next.version) return old;
+      // Reconcile duplicates without interrupting a live cue or losing a recovery marker.
+      return {
+        view: next,
+        restoring: old?.view.version === next.version ? old.restoring : restoring,
+      };
+    });
+  }, []);
   const read = useCallback(async () => {
     if (!active) return;
     const request = ++sequence.current;
     try {
       const next = await api<View>(path);
       if (request !== sequence.current) return;
-      setView((old) => (old && old.version > next.version ? old : next));
+      receive(next);
+      recovering.current = false;
       const said = missed.current;
       missed.current = "";
       if (said) setError((now) => (now === said ? "" : now));
     } catch (e) {
       if (request === sequence.current) {
-        setView(undefined);
+        setSnapshot(undefined);
         setError((missed.current = (e as Error).message));
       }
     }
-  }, [path, active]);
+  }, [path, active, receive]);
+  // A missed push can leave the old board mounted. Mark the next accepted snapshot, even
+  // if another read supersedes this one, so it becomes the baseline rather than a new cue.
+  function recover() {
+    recovering.current = true;
+    void read();
+  }
   useTableNotice(active ? tableId : undefined, "table:tactical", () => void read());
   useGenericTableRealtime(
     active ? tableId : undefined,
@@ -91,15 +112,15 @@ export function useGame(tableId: string, active: boolean) {
       onMessage: () => {},
       onTableChanged: read,
       onSheetChanged: read,
-      onRejoin: read,
-      onPoll: read,
+      onRejoin: recover,
+      onPoll: recover,
     },
     6500,
     30000,
   );
   useEffect(() => {
     if (!active) {
-      setView(undefined);
+      setSnapshot(undefined);
       return;
     }
     const sync = (event: Event) => {
@@ -125,7 +146,7 @@ export function useGame(tableId: string, active: boolean) {
     setError("");
     try {
       const next = await post<View>(path, { version: view.version, action });
-      setView((old) => (old && old.version > next.version ? old : next));
+      receive(next);
       return true;
     } catch (e) {
       setError((e as Error).message);
@@ -136,5 +157,14 @@ export function useGame(tableId: string, active: boolean) {
       writing.current = false;
     }
   };
-  return { view, error, busy, send, read, setError };
+  return {
+    view,
+    restoring: snapshot?.restoring ?? false,
+    error,
+    busy,
+    send,
+    read,
+    receive,
+    setError,
+  };
 }

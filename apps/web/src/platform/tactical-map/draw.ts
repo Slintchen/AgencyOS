@@ -556,18 +556,25 @@ export function draw(
         ctx.shadowBlur = active ? 10 : 3;
         ctx.stroke();
         ctx.shadowBlur = 0;
-        if (art.portraits.naturalWidth)
+        if (art.portraits.naturalWidth) {
+          // The four classic portraits have no down frame. Lay just the figure on its
+          // side; the selection ring, name, bars and hit target stay in the same cell.
+          ctx.save();
+          ctx.translate(x + s * 0.5, y - hopPx + s * (pawn.down ? 0.56 : 0.41));
+          if (pawn.down) ctx.rotate(-Math.PI / 2);
           ctx.drawImage(
             art.portraits,
             pawn.portrait * 32,
             0,
             32,
             32,
-            x + s * 0.02,
-            y - hopPx - s * 0.07,
+            -s * 0.48,
+            -s * 0.48,
             s * 0.96,
             s * 0.96,
           );
+          ctx.restore();
+        }
       }
       if (pawn.icon) {
         const glyph: Record<string, string> = {

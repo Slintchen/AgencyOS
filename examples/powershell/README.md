@@ -37,6 +37,8 @@ if ($channels.factionChat) {
 
 A message without `-Scene` or `-Faction` goes to the whole table. A refused message is never redirected there: read the channels again and let the user choose.
 
+With Scenario Studio and `tables.scenario-resources-v1`, the host publishes a private draft and opens the table with `scenarioReleaseId`. Players see the public map description, then a different clue after the chapter change, but not the NPC notes or template. With tactical events, a tactical map and `tables.tactical-setup-v1`, the host also binds the test player's card to `hero` during recruitment. `PUT /tables/{id}/tactical-setup` sends only the chapter `resourceId`, slot bindings and both current revisions. The running event turns the bound pawn and shows its dialogue to the witness without sending the action or host notes.
+
 The workflow contains no imports from `apps/web` or the JS example. Node is used only by the fixture to launch the test server and create the server-side GM, as required by the platform's admin policy. All six requested stages—login, character, enrollment, chat, dice, ending—are performed by PowerShell over HTTP. Messages/files are checked through the receiving account and final exports. No Node runtime is required by `AgencyClient.ps1` itself.
 
 Original example code is under the [MIT License](../LICENSE), separate from the repository's AGPL. Protocol interoperability does not require using this sample implementation.

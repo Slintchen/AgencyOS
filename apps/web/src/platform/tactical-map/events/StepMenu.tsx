@@ -47,7 +47,7 @@ const groups: {
       ["move", Route, "指定目标格和速度"],
       ["face", Compass, "转向指定方向"],
       ["emotion", Smile, "表情图标与跳跃"],
-      ["manage", ClipboardList, "显隐、姿态与控制权"],
+      ["manage", ClipboardList, "显隐、姿态与移动额度"],
       ["portal", DoorOpen, "使用脚下的传送点"],
       ["transfer", MapPin, "将棋子传送到集结点"],
     ],

@@ -10,7 +10,7 @@ import {
   weatherTitles,
 } from "../tree";
 import type { Action, Editor } from "../types";
-import { GroupField, groupsFor, PawnField, pawnOptions, TransferList } from "./groups";
+import { GroupField, groupsFor, PawnChecklist, PawnField, pawnOptions } from "./groups";
 import { PropField } from "./PropField";
 import "./actions.css";
 
@@ -75,6 +75,19 @@ function ManageFields({ action, onChange }: Props<Extract<Action, { op: "manage"
           <option value="null">跟随角色卡</option>
         </select>
       </label>
+      <label className="ev-action-check">
+        耗尽本回合移动额度
+        <input
+          type="checkbox"
+          checked={!!action.exhaust}
+          onChange={(e) => onChange({ ...action, exhaust: e.target.checked || undefined })}
+        />
+      </label>
+      {action.exhaust && (
+        <p>
+          本回合玩家不能移动、转向或通过传送点，下回合恢复。不改角色卡。实桌需启用回合模式并由规则模块授权。
+        </p>
+      )}
       {(
         [
           ["hidden", "可见性", "隐藏", "显示"],
@@ -399,7 +412,9 @@ export function ActionFields(props: Props) {
             value={action.group}
             onChange={(group) => onChange({ ...action, group })}
           />
-          <TransferList
+          <PawnChecklist
+            label="传送棋子"
+            empty="请先在事件所在场景中放置棋子。"
             rooms={rooms}
             value={action.ids}
             onChange={(ids) => onChange({ ...action, ids })}

@@ -300,6 +300,9 @@
 .tw-atmosphere.dust {
   opacity: 0.42;
 }
+.tw-atmosphere[data-reduced="true"] {
+  animation: none;
+}
 .tw-atmosphere.flash:after,
 .tw-atmosphere.thunder:after,
 .tw-atmosphere.fade:after {
@@ -313,7 +316,8 @@
   animation: tw-flash-white var(--tw-effect-ms, 200ms) ease-in-out forwards;
 }
 .tw-atmosphere.fade:after {
-  background: black;
+  background: radial-gradient(ellipse closest-side, transparent 14%, #07091073 60%, #070910fa);
+  animation: tw-vignette var(--tw-effect-ms, 650ms) ease-in-out both;
 }
 .tw-stage:has(.tw-atmosphere.shake) canvas {
   animation: tw-shake 0.3s ease-in-out;
@@ -333,6 +337,14 @@
 @keyframes tw-flash {
   from {
     opacity: 0.65;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes tw-vignette {
+  from {
+    opacity: 1;
   }
   to {
     opacity: 0;

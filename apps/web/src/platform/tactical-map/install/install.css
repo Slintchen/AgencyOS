@@ -1,0 +1,84 @@
+.tm.tw .tw-movement-lock {
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  top: 66px;
+  left: 12px;
+  max-width: calc(100% - 68px);
+  padding: 4px 10px;
+  background: var(--panel);
+  color: var(--text);
+  border-inline-start: 3px solid var(--mint);
+  box-shadow: 0 1px 5px #0003;
+}
+@media (min-width: 480px) and (max-height: 500px) {
+  .tm.tw .tw-movement-lock {
+    top: 8px;
+    left: 54px;
+    max-width: calc(100% - 104px);
+  }
+}
+
+.tm.tw .tm-editor-dialog:has(.tw-install) {
+  width: min(570px, 96vw);
+  overscroll-behavior: contain;
+  padding: clamp(14px, 4vw, 22px);
+}
+.tw-install,
+.tw-install-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.tw-install-section {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 14px;
+}
+.tw-install .tm-row {
+  flex-wrap: wrap;
+}
+.tw-install legend {
+  font-weight: 700;
+  padding: 6px 0 8px;
+}
+.tw-install-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tw-install-sources button {
+  flex: 1 0 108px;
+}
+.tm.tw .tw-install :is(select, button) {
+  min-height: 40px;
+  max-width: 100%;
+  white-space: normal;
+}
+.tm.tw .tw-install label.tw-check {
+  display: flex;
+  gap: 10px;
+  min-height: 40px;
+}
+.tw-install .tw-check input {
+  flex: none;
+}
+.tm.tw .tw-install [role="alert"] {
+  padding-inline-start: 10px;
+  color: var(--p-danger, var(--tm-danger, #ffb297));
+  border-inline-start: 3px solid currentColor;
+  user-select: text;
+}
+.tm.tw .tw-install .tm-primary:disabled {
+  background: var(--bg);
+  color: var(--muted);
+  border-color: var(--border);
+}
+@media (max-width: 412px) {
+  .tm.tw .tw-install-sources button {
+    flex-direction: column;
+    flex-basis: 72px;
+    gap: 5px;
+    padding: 10px 4px;
+  }
+}

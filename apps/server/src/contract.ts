@@ -19,14 +19,14 @@ import {
   type RouteContract,
   type Schema,
 } from "./sdk/index.js";
-const jsonBody = (schema: ZodType) => ({
-  required: true,
-  content: {
-    "application/json": {
-      schema: z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }),
-    },
-  },
-});
+function jsonBody(input: ZodType, method: string, path: string) {
+  const schema = z.toJSONSchema(input, { io: "input", unrepresentable: "any" });
+  // Zod's #/$defs/... references belong to this request, not the enclosing OpenAPI
+  // document. Give each such schema its own resource URI, also valid when extracted.
+  if (schema.$defs)
+    schema.$id ??= `urn:agencyos:request:${protocolInfo.contractVersion}:${method}:${encodeURIComponent(path)}`;
+  return { required: true, content: { "application/json": { schema } } };
+}
 const data = (schema: Schema) => ({
   description: "Successful response. Fields depend on authenticated viewer permissions.",
   content: { "application/json": { schema: obj({ data: schema }, ["data"]) } },
@@ -87,7 +87,7 @@ export function operationOf(route: RouteContract, moved?: { path: string; sunset
     parameters: [...parameters, ...(route.parameters ?? [])],
     responses: {},
   };
-  if (route.schema) operation.requestBody = jsonBody(route.schema);
+  if (route.schema) operation.requestBody = jsonBody(route.schema, route.method, route.path);
   if (route.requestBody) operation.requestBody = route.requestBody;
   return operation;
 }
@@ -106,7 +106,7 @@ function complete(
   const key = method.toUpperCase() + " " + path;
   if (!route || !route.response === !route.rawResponse)
     throw new Error("Missing response contract " + key);
-  if (request) op.requestBody = jsonBody(request);
+  if (request) op.requestBody = jsonBody(request, method, path);
   op.operationId =
     method +
     "_" +

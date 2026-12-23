@@ -2,6 +2,14 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.35.0 — 2026-12-23 — 章节资源与实桌演出
+
+- `tables.scenario-resources-v1` 为工作室私有草稿和发布版新增可选 `library`。章节按 ID 复用地图、人物和线索。仅本章 `publicResources` 中的资源说明对玩家公开。服务端检查引用、必要能力和地图工程。
+- `tables.tactical-setup-v1` 新增 `PUT /tables/{id}/tactical-setup`。招募中的桌由主持逐一绑定玩家卡，安装便携工程或绑定发布版的本章地图。地图 `version` 与事件 `revision` 一起递增。开桌和换章都不会自动安装地图。
+- `enter_scene` 新增可选的 `ids`，可等指定棋子到齐再触发。通用桌开团时复查事件引用；若玩家退桌导致事件引用的棋子失效，开团会被拒绝（`409 TACTICAL_EVENT_REFERENCE`）。
+- 新增暗角渐退 `weather.effect: "fade"` 与模块授权的 `manage.exhaust`，后者仅耗尽本回合移动额度，不扣角色卡资源。模块 SDK **0.3.6**，通用团 **0.7.1**。
+- 收紧玩家事件可见范围：迟到不补发，历史不回放。只呈现获准的 `currentStep`；跳过演出仍结算状态变化。见[章节资源与双人牢房示例](scenario-resources.zh-CN.md)。
+
 ## 1.34.0 — 2026-12-17 — 每桌沙盘事件状态
 
 - 新增 `tables.tactical-events-v1` 及每桌事件定义、预演、读取、手动触发与步骤控制接口。
@@ -10,7 +18,7 @@
 - 新增服务端事件投影。玩家接口只返回触发时授权的演出文本，主持备注、动作负载与未触发事件不会进入玩家响应。
 - 规则模块事件动作使用稳定幂等键，由模块按其规则提交真实状态；skip 跳过演出但保留状态动作结算。
 - 预演会在内存中结算条件、变量和平台战棋动作，不写入状态，也不调用模块动作钩子。单次预演超过 4,096 个结算步骤时返回 `409 TACTICAL_EVENT_LIMIT`；目击者范围使用配置场景，不要求触发器也携带场景。
-- 新增 `wait` 定时等待步骤（`durationMs` 50–30,000 毫秒）以及 `tactical_action` 移动后的自动动画时长等待（以主持可见的 `waitUntil` 持久化并精准定时唤醒）；`skip` 与 `preview` 会跳过等待并照常落盘真实状态。
+- 新增 `wait` 定时等待步骤（`durationMs` 50–30,000 毫秒）以及 `tactical_action` 移动后的自动动画时长等待（以主持可见的 `waitUntil` 持久化并精准定时唤醒）；`skip` 与 `preview` 都会跳过等待，但只有实桌操作写入真实状态。
 - 新增 `enter_scene` 玩家进入场景触发器、`lockMovement` 演出期间锁定玩家移动（`TacticalView.movementLocked`）、`move` 调速参数（`speed` 0.25–4，自动同步服务端等待时长与前端走步速度）、`emotion` 角色纵坐标震惊跳跃（`jump: true`）与可调时长全屏白光渐变闪光（`weather.durationMs` 50–5,000 毫秒，默认 200 毫秒）。
 
 ## 1.33.0 — 2026-12-17 — 开桌选骰与连接管理

@@ -1,4 +1,17 @@
+import { useSyncExternalStore } from "react";
 import { direction, same, walkedPath, type Pawn, type Point, type Scene } from "./model";
+
+const preference =
+  typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+const systemReduced = () => !!preference?.matches;
+function watchPreference(change: () => void) {
+  preference?.addEventListener("change", change);
+  return () => preference?.removeEventListener("change", change);
+}
+export function useReducedMotion(local = false) {
+  const system = useSyncExternalStore(watchPreference, systemReduced, systemReduced);
+  return system || local;
+}
 
 export type Step = Point & { row: number; column: number };
 
@@ -8,6 +21,29 @@ export type Step = Point & { row: number; column: number };
  */
 export type Walk = { path: Point[]; start?: number; queued: number; speed?: number };
 export type Hop = { id: string; start: number };
+
+/** A restored snapshot or a switch to reduced motion also cancels motion already in flight. */
+export function updateMotion(
+  walks: Map<string, Walk>,
+  hops: Map<string, Hop>,
+  before: Scene,
+  after: Scene,
+  now: number,
+  { still, free }: { still: boolean; free: boolean },
+) {
+  if (still) {
+    walks.clear();
+    hops.clear();
+    return;
+  }
+  if (before === after) return;
+  arrive(walks, before, after, now, (pawn) => !free && !!pawn.sprite && !pawn.down);
+  for (const pawn of after.pawns) {
+    if (!pawn.jumpId) continue;
+    const was = before.pawns.find((p) => p.id === pawn.id);
+    if (was && was.jumpId !== pawn.jumpId) hops.set(pawn.id, { id: pawn.jumpId, start: now });
+  }
+}
 
 /**
  * Starts walks for a map that replaced `before`. A pawn that changed cells and `walker` accepts

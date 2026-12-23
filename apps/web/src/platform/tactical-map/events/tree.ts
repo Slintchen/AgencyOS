@@ -355,6 +355,8 @@ export function rootSummary({ binding, triggers }: Script, book: Book): Summary 
     case "manual":
       return { body: "主持手动触发" };
     case "enter_scene":
+      if (triggers.length === 1 && first.ids)
+        return { body: "指定玩家到齐", badge: `${first.ids.length} 人` };
       return { body: "玩家进入场景" };
   }
 }
@@ -408,6 +410,7 @@ function actionDetail(action: Exclude<Action, { op: "cell" }>, project: Project)
         action.controller !== undefined && "控制权",
         action.override !== undefined &&
           (action.override === null ? "跟随角色卡" : action.override ? "倒地" : "站立"),
+        action.exhaust && "本回合移动额度归零",
       ].filter(Boolean);
       return changes.length ? [name, ...changes].join(" · ") : `${name} · 未设置变更`;
     }

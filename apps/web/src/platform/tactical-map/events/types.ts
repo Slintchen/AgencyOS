@@ -24,7 +24,7 @@ export type Operation =
 export type Trigger = { id: string } & (
   | { type: "manual" }
   | { type: "teleport" }
-  | { type: "enter_scene"; scene: string }
+  | { type: "enter_scene"; scene: string; ids?: string[] }
   | ({ type: "enter_zone"; scene: string; radius: number } & Point)
   | { type: "round"; round: number }
 );
@@ -44,6 +44,7 @@ export type Action =
       hidden?: boolean;
       locked?: boolean;
       override?: boolean | null;
+      exhaust?: boolean;
       remove?: boolean;
     }
   | { op: "portal"; id: string }

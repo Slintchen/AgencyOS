@@ -37,6 +37,8 @@ if ($channels.factionChat) {
 
 不带 `-Scene` 或 `-Faction` 的消息会发到全桌。发送被拒绝时不会改发全桌，请重新读取频道后由用户选择。
 
+工作室和 `tables.scenario-resources-v1` 可用时，主持人发布私有稿，用发布号 `scenarioReleaseId` 开桌。玩家先读到公开地图说明，切章后改为线索，不能读到秘密人物资料和地图模板。模块支持沙盘、服务端提供事件和 `tables.tactical-setup-v1` 时，主持人还在招募期将测试玩家的卡绑定到 `hero`。`PUT /tables/{id}/tactical-setup` 只提交当前章节的 `resourceId`、角色位绑定和两个当前版本号。开桌后事件让绑定的棋子转向，目击者能看到对白，但收不到动作定义和主持备注。
+
 流程不导入 `apps/web` 或 JS 示例。Node 只负责测试夹具的服务启动和服务端创建 GM；登录、建卡、报名、聊天、掷骰、结束等业务全由 PowerShell 经 HTTP 完成。消息通过接收方读取并检查，文本与 JSON 导出也实际验证。单独使用 `AgencyClient.ps1` 不需要 Node。
 
 原创示例遵循 [MIT 许可](../LICENSE)，不适用仓库的 AGPL；使用公开协议并不要求采用本示例代码。

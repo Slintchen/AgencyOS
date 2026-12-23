@@ -76,6 +76,21 @@ function sheetPng() {
   ]);
 }
 
+// Only the first resource in this fixture is a map. Do not add a setup to the private NPC.
+const studioPaths = [
+  "chapters.$[]",
+  "library.$[]",
+  "library.0.setup",
+  "library.0.setup.scenes.$[]",
+  "library.0.setup.scenes.$[].pawns.$[]",
+  "library.0.setup.slots.$[]",
+  "library.0.setup.events.$[]",
+  "library.0.setup.events.$[].audience",
+  "library.0.setup.events.$[].triggers.$[]",
+  "library.0.setup.events.$[].steps.$[]",
+  "library.0.setup.events.0.steps.0.action",
+  "library.0.setup.variables.$[]",
+];
 /** Nested parts of stored documents that views project; `$[]` marks every item of a list. */
 const nested: Record<string, string[]> = {
   taBranches: ["site"],
@@ -119,8 +134,8 @@ const nested: Record<string, string[]> = {
   characterPacks: ["info"],
   diceBridgeJobs: ["message"],
   tableBoardObjects: ["data"],
-  scenarioDrafts: ["chapters.$[]"],
-  scenarioReleases: ["chapters.$[]"],
+  scenarioDrafts: studioPaths,
+  scenarioReleases: studioPaths,
   genericTables: ["scenario"],
   tableTacticalMaps: ["events.definitions.$[]", "events.runs.$[]", "events.runs.$[].stepStatus"],
 };
@@ -524,12 +539,61 @@ test(
     );
     data(await req("POST", "/grants", gm.token, { userId: b.user.id, module: "coc7" }), 201);
 
-    // A generic table: a player, a message, a system message and rolls of each visibility.
+    // A public map description is not permission to read its template or the other resources.
+    const mapCells = Array(25).fill(0);
+    const hall = {
+      id: "hall",
+      name: "Hall",
+      width: 5,
+      height: 5,
+      ground: mapCells,
+      rugs: mapCells,
+      objects: mapCells,
+      props: mapCells,
+      blocked: mapCells,
+    };
+    const publicMap = { id: "plan", kind: "地图", name: "大厅", detail: "走廊尽头" };
+    const setup = {
+      scenes: [
+        {
+          ...hall,
+          pawns: [{ id: "guard", name: "看守", portrait: 0, x: 2, y: 2, hidden: true }],
+        },
+      ],
+      slots: [{ id: "hero", name: "访客", scene: "hall", x: 1, y: 1 }],
+      events: [
+        {
+          id: "backstage",
+          title: "幕后",
+          audience: { kind: "host" },
+          triggers: [{ id: "manual", type: "manual" }],
+          steps: [
+            { id: "turn", kind: "tactical_action", action: { op: "face", id: "guard", facing: 2 } },
+            { id: "note", kind: "presentation", text: "未公开的台词" },
+          ],
+        },
+      ],
+      variables: [{ id: "alert", name: "警戒", scope: "global", type: "int", initialValue: 0 }],
+      utcOffsetMinutes: 480,
+    };
     const draft = data(
       await req("POST", "/scenario-studio", gm.token, {
         module: "dice-chat",
         title: "白名单剧本",
-        chapters: [{ id: randomUUID(), title: "第一章", text: "开场", hostNotes: "秘密" }],
+        library: [
+          { ...publicMap, setup, requires: ["tables.tactical-setup-v1"] },
+          { id: "keeper", kind: "人物", name: "内应", detail: "未公开的身份" },
+        ],
+        chapters: [
+          {
+            id: randomUUID(),
+            title: "第一章",
+            text: "开场",
+            hostNotes: "秘密",
+            resources: [publicMap.id, "keeper"],
+            publicResources: [publicMap.id],
+          },
+        ],
       }),
       201,
     );
@@ -557,26 +621,10 @@ test(
       }),
     );
     const configuredTactical = data(await req("GET", tacticalUrl, gm.token));
-    const mapCells = Array(25).fill(0);
     data(
       await req("POST", tacticalUrl, gm.token, {
         version: configuredTactical.version,
-        action: {
-          op: "publish",
-          scenes: [
-            {
-              id: "hall",
-              name: "Hall",
-              width: 5,
-              height: 5,
-              ground: mapCells,
-              rugs: mapCells,
-              objects: mapCells,
-              props: mapCells,
-              blocked: mapCells,
-            },
-          ],
-        },
+        action: { op: "publish", scenes: [hall] },
       }),
     );
     data(
@@ -892,6 +940,20 @@ test(
             .countDocuments({ [`${path.replaceAll(".$[]", "")}.${TOKEN}`]: TOKEN }, { limit: 1 }),
           `the flow left nothing at ${name}.${path} to check`,
         );
+
+    // Even with unknown fields present, hosts still get the usable template and members only
+    // the explicit public description. Dropping the whole library is not a passing projection.
+    const author = data(await req("GET", `/scenario-studio/${draft.id}`, gm.token));
+    const progress = data(await req("GET", `${gt}/scenario`, gm.token));
+    for (const manuscript of [author.draft, progress.release]) {
+      assert.deepEqual(manuscript.library[0].setup, setup);
+      assert.equal(manuscript.library[1].detail, "未公开的身份");
+    }
+    const participant = data(await req("GET", `${gt}/scenario`, a.token));
+    assert.deepEqual(participant, {
+      version: 0,
+      chapter: { id: draft.chapters[0].id, title: "第一章", text: "开场", resources: [publicMap] },
+    });
 
     // Read everything, as every kind of reader.
     const archive = data(await req("GET", "/ta/archives", gm.token)).items[0];

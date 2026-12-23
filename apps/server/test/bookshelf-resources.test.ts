@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { draft, parseDraft } from "../../web/src/platform/studio-lab/local.js";
+import { jailSetup } from "../../web/src/platform/tactical-map/setup/jail.js";
+import { inspectProject, shelfRequests } from "../src/platform/bookshelf.js";
+
+const map = {
+  id: "jail",
+  kind: "地图",
+  name: "地牢",
+  detail: "暗门",
+  requires: ["plugin.not-installed"],
+  setup: jailSetup(),
+};
+const clue = { id: "key", kind: "线索", name: "钥匙", detail: "铜制" };
+const chapter = {
+  id: "one",
+  title: "牢房醒来",
+  resources: [map.id, clue.id],
+  publicResources: [clue.id],
+  blocks: [{ id: "note", kind: "主持笔记", text: "看守持有第二把钥匙。" }],
+};
+const project = {
+  id: "demo",
+  title: "来信",
+  outline: "",
+  appendix: "",
+  library: [map, clue],
+  chapters: [chapter],
+};
+
+test("完整备份接收含私密演出和未安装依赖的地图，只提取书架摘要，不改写原文", () => {
+  const payload = JSON.stringify(project, null, 2);
+  assert.deepEqual(inspectProject(payload), { title: "来信", chapters: 1 });
+  assert.equal(shelfRequests["POST /bookshelf"].parse({ payload }).payload, payload);
+});
+
+test("书架可重开工作室演示稿及无扩展字段、含空图片的旧稿，副本只重置工程号", () => {
+  const old = draft();
+  old.library.push({ ...clue, kind: "线索", image: "" });
+  old.chapters[0].resources.push(clue.id);
+  old.chapters[0].blocks[0].text = "钟响了。";
+  for (const source of [draft(true), old]) {
+    const payload = JSON.stringify(source);
+    assert.deepEqual(inspectProject(payload), {
+      title: source.title,
+      chapters: source.chapters.length,
+    });
+    const copy = parseDraft(payload);
+    assert.notEqual(copy.id, source.id);
+    assert.deepEqual({ ...copy, id: source.id }, JSON.parse(payload));
+  }
+});
+
+function reject(value: unknown) {
+  assert.throws(() => inspectProject(JSON.stringify(value)), {
+    status: 400,
+    code: "SHELF_PROJECT",
+  });
+}
+
+test("章节内引用唯一且公开项必须已关联，同一资源可以跨章节复用", () => {
+  const next = { ...chapter, id: "two", resources: [clue.id] };
+  assert.equal(
+    inspectProject(JSON.stringify({ ...project, chapters: [chapter, next] })).chapters,
+    2,
+  );
+  for (const change of [
+    { resources: [clue.id, clue.id] },
+    { publicResources: [clue.id, clue.id] },
+    { publicResources: [map.id] },
+    { publicResources: ["missing"] },
+  ])
+    reject({ ...project, chapters: [chapter, { ...next, ...change }] });
+});
+
+test("仅地图可附带工程，依赖须为有界、无重复、无首尾空白的名称", () => {
+  for (const change of [
+    { kind: "人物" },
+    { kind: "线索" },
+    { requires: ["plugin", "plugin"] },
+    { requires: [" plugin"] },
+    { requires: ["plugin\nother"] },
+    { requires: [""] },
+    { requires: ["x".repeat(257)] },
+    { requires: Array.from({ length: 65 }, (_, index) => `plugin-${index}`) },
+    { requires: [{ id: "plugin", token: "not-a-field" }] },
+  ])
+    reject({ ...project, library: [{ ...map, ...change }, clue] });
+});
+
+test("完整工程仍拒绝凭据字段、外链、桌内身份及任意模块动作载荷", () => {
+  const { scenes, events, slots } = map.setup;
+  const withStep = (step: unknown) => ({ events: [{ ...events[0], steps: [step] }] });
+  for (const change of [
+    { token: "not-a-field" },
+    { slots: [{ ...slots[0], cardId: "live-card" }] },
+    { scenes: [{ ...scenes[0], privateItems: [] }] },
+    { scenes: [{ ...scenes[0], pictures: { "1": "https://example.invalid/image.png" } }] },
+    withStep({ id: "execute", kind: "action", action: "custom", payload: {} }),
+    withStep({
+      id: "bind",
+      kind: "tactical_action",
+      action: { op: "manage", id: "hero", controller: "live-user" },
+    }),
+  ])
+    reject({ ...project, library: [{ ...map, setup: { ...map.setup, ...change } }, clue] });
+  reject({ ...project, library: [map, { ...clue, image: "https://example.invalid/key.png" }] });
+  reject({ ...project, library: [map, { ...clue, token: "not-a-field" }] });
+  reject({ ...project, publication: { shared: true } });
+});
+
+test("书架上传不能顺便分享，分享另需确认完稿和授权", () => {
+  const upload = shelfRequests["POST /bookshelf"];
+  const share = shelfRequests["PUT /bookshelf/{id}/sharing"];
+  const publication = { shared: true, author: "作者", summary: "来信", license: "CC0" };
+  assert.equal(upload.safeParse({ payload: JSON.stringify(project), shared: true }).success, false);
+  assert.equal(share.safeParse({ ...publication, completed: true }).success, false);
+  assert.equal(share.safeParse({ ...publication, consent: true }).success, false);
+  assert.ok(share.safeParse({ ...publication, completed: true, consent: true }).success);
+  assert.ok(share.safeParse({ shared: false }).success);
+});

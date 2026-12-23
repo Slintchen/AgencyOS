@@ -9,6 +9,7 @@ import {
   toSource,
   fromSource,
   importMarkdown,
+  importStudioFile,
   parseDraft,
   block,
 } from "../src/platform/studio-lab/local";
@@ -38,6 +39,43 @@ test("studio: large Markdown scripts, private blocks and stable branching surviv
   choice.target = "missing";
   assert.throws(() => parseDraft(JSON.stringify(source)));
   assert.throws(() => fromSource("无标记正文", chapters));
+});
+test("studio: mixed-case JSON imports retain private blocks, images and map data", () => {
+  const source = draft(true);
+  source.chapters[0].blocks[1].text = "主持秘密";
+  source.library[0].image = "data:image/png;base64,YWJj";
+  const raw = "\uFEFF \r\n" + JSON.stringify(source);
+  for (const name of ["Book.agency-studio.JSON", "Backup.JsOn"]) {
+    const restored = importStudioFile(name, raw);
+    assert.notEqual(restored.id, source.id);
+    assert.deepEqual(restored, { ...JSON.parse(raw.trimStart()), id: restored.id });
+    const preview = JSON.stringify(playerChapters(restored.chapters, restored.library));
+    assert.doesNotMatch(preview, /主持秘密|data:image|铁门后的脚步/);
+  }
+  assert.throws(() => importStudioFile("Bad.JSON", raw.slice(0, -1)));
+});
+test("studio: a renamed project or backup must never become public Markdown", () => {
+  const project = draft(true);
+  for (const content of [
+    JSON.stringify(project),
+    JSON.stringify({ format: "agencyos.map.v1", scenes: [], book: { secretNotes: "主持秘密" } }),
+    JSON.stringify({ version: "v1", contents: JSON.stringify(project) }, null, 2),
+    JSON.stringify([project]),
+    JSON.stringify(project).slice(0, -1),
+  ]) {
+    const text = "\uFEFF \r\n\t" + content;
+    assert.throws(() => importMarkdown(text), /不能导入为公开正文/);
+    for (const name of ["Book.md", "Archive.TXT", "Unknown.bak"])
+      assert.throws(() => importStudioFile(name, text));
+  }
+  const prose = importStudioFile("街角.MD", "\uFEFF# 街角\n公开正文\n# 码头\n第二幕");
+  assert.equal(prose.title, "街角");
+  assert.deepEqual(
+    prose.chapters.map((c) => c.blocks[0].text),
+    ["公开正文", "第二幕"],
+  );
+  const link = "[线索](https://example.invalid/)";
+  assert.equal(importStudioFile("链接.Txt", link).chapters[0].blocks[0].text, link);
 });
 test("studio: local resource archive rejects external image URLs and malformed references", () => {
   const source = draft(true);
