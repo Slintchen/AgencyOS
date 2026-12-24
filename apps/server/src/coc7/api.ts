@@ -77,6 +77,7 @@ import {
   skillCheckFields,
 } from "./views.js";
 import { createCoc7Push } from "./push.js";
+import { investigationArchive } from "./archive.js";
 import { snapshotCards, finishSnapshot } from "./snapshot.js";
 
 export type Card = {
@@ -415,6 +416,7 @@ export async function registerCoc7(
     scenarios.createIndex({ status: 1, createdAt: -1 }),
     scenarios.createIndex({ "_freeRolls.roll._id": 1 }, { sparse: true }),
     messages.createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
+    storage.collection("coc7Whispers").createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
     batches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     imports.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
@@ -1428,6 +1430,17 @@ export async function registerCoc7(
       .header("X-Content-Type-Options", "nosniff")
       .type(m.image.mime)
       .send(Buffer.from(m.image.data instanceof Binary ? m.image.data.value() : m.image.data));
+  });
+  app.get("/api/v1/coc7/scenarios/:id/archive", async (req, reply) => {
+    const s = await loadScenario(id(req));
+    const { secrets } = await viewRoom(s, req);
+    const visible = await visibleMessages(s, req.user, secrets);
+    return reply
+      .type("application/zip")
+      .header("Vary", "Authorization")
+      .header("X-Content-Type-Options", "nosniff")
+      .header("Content-Disposition", `attachment; filename="coc7-${s._id}.zip"`)
+      .send(investigationArchive(storage, s, visible, req.user.id, secrets));
   });
   app.get("/api/v1/coc7/scenarios/:id/export", async (req, reply) => {
     const s = await loadScenario(id(req));

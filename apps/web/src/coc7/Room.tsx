@@ -1,4 +1,5 @@
 import { InvestigationTools } from "./InvestigationTools";
+import { ArchiveDownload } from "./ArchiveDownload";
 import { Snapshot } from "./Snapshot";
 import { usePlatform } from "../platform/PlatformProvider";
 import { tableFeatures } from "../platform/tableFeatures";
@@ -394,16 +395,30 @@ export function CocRoom() {
               <i />
               调查记录
             </span>
-            <button
-              onClick={() =>
-                void download("/coc7/scenarios/" + id + "/export", s.title + "-调查记录.txt").catch(
-                  (e) => setError(e.message),
-                )
-              }
-            >
-              <Download size={16} />
-              导出记录
-            </button>
+            <div className="abyss-actions">
+              <button
+                title="轻量文本，仅含最早的 20,000 条可见记录，不含图片文件"
+                onClick={() =>
+                  void download(`/coc7/scenarios/${id}/export`, s.title + "-调查记录.txt").catch(
+                    (e) => setError(e.message),
+                  )
+                }
+              >
+                <Download size={16} />
+                导出记录
+              </button>
+              {current &&
+                !refused &&
+                moduleById("coc7")?.capabilities.includes("coc7.archive-v1") && (
+                  <ArchiveDownload
+                    key={`${s.id}:${sessionGen}:${active}:${own}:${observer}`}
+                    id={s.id}
+                    title={s.title}
+                    active={active}
+                    secrets={own || observer}
+                  />
+                )}
+            </div>
           </header>
           <ChannelTabs channels={channels} />
           <div className="abyss-messages" ref={scroller}>
