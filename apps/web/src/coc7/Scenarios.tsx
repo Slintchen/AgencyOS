@@ -579,7 +579,11 @@ function ScenarioDetail({ id }: { id: string }) {
               <div className="abyss-roster" key={p.userId}>
                 <span>{p.characterName.slice(0, 1)}</span>
                 <div>
-                  {own ? (
+                  {own && s.status === "completed" ? (
+                    <Link to={`/coc/rooms/${s.id}`}>
+                      {p.characterName} · {s.snapshotStatus === "frozen" ? "结团快照" : "回看记录"}
+                    </Link>
+                  ) : own ? (
                     <Link to={"/coc/characters/" + p.characterId}>{p.characterName}</Link>
                   ) : (
                     <b>{p.characterName}</b>

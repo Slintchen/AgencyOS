@@ -9,6 +9,7 @@ import { text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
 import { noPush, type Coc7Push } from "./push.js";
 import { isKeeper } from "./hosts.js";
+import { snapshotCards } from "./snapshot.js";
 
 export async function registerBackpack(
   app: FastifyInstance,
@@ -51,7 +52,18 @@ export async function registerBackpack(
       if (prior !== hash)
         throw new ApiError(409, "COC_OPERATION_CONFLICT", "同一操作编号不能用于不同的变更。");
       await flushCardMessages(storage, card, push);
-      return { data: cardView((await cards.findOne({ _id: card._id }))!) };
+      const latest = await cards.findOne({ _id: card._id });
+      const room = await scenarios.findOne({ _id: p.id });
+      if (!room || (!owner && !isKeeper(room, req.user)))
+        throw new ApiError(403, "COC_BACKPACK_ACCESS", "当前无权查看背包。");
+      if (room.status === "completed") {
+        const frozen = snapshotCards(room, owner ? req.user.id : undefined).find(
+          (c) => c.id === card._id,
+        );
+        if (!frozen) throw new ApiError(409, "COC_BACKPACK_CLOSED", "本次调查未保留背包快照。");
+        return { data: frozen };
+      }
+      return { data: cardView(latest!) };
     };
     const duplicate = await replay(c);
     if (duplicate) return duplicate;
@@ -111,6 +123,7 @@ export async function registerBackpack(
       {
         _id: c._id,
         version: b.version,
+        "enrollmentLocks.scenarioId": s._id,
         "editLocks.phase": { $ne: "starting" },
       },
       {

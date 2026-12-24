@@ -93,12 +93,18 @@ export async function registerWhispers(
     if (!list.some((m) => m.userId === req.user.id))
       throw new ApiError(403, "COC_WHISPER_ACCESS", "只有本次调查的参与者可以使用私聊。");
     if (s.status === "recruiting") throw new ApiError(409, "COC_NOT_STARTED", "守密人尚未开场。");
-    const current = await cards
-      .find(
-        { _id: { $in: s.participants.map((p) => p.characterId) } },
-        { projection: { _id: 1, "profile.name": 1 } },
-      )
-      .toArray();
+    const current =
+      s.status === "completed"
+        ? []
+        : await cards
+            .find(
+              {
+                _id: { $in: s.participants.map((p) => p.characterId) },
+                "enrollmentLocks.scenarioId": s._id,
+              },
+              { projection: { _id: 1, "profile.name": 1 } },
+            )
+            .toArray();
     for (const person of list)
       if (person.role === "player") {
         const membership = s.participants.find((p) => p.userId === person.userId),

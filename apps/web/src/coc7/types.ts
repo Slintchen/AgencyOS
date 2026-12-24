@@ -157,6 +157,7 @@ export type Scenario = {
   pointCap: number | null;
   recommendation: string;
   status: "recruiting" | "active" | "completed";
+  snapshotStatus?: "frozen" | "unavailable";
   participants: {
     userId: string;
     displayName: string;

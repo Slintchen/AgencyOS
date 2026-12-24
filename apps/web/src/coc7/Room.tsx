@@ -1,4 +1,5 @@
 import { InvestigationTools } from "./InvestigationTools";
+import { Snapshot } from "./Snapshot";
 import { usePlatform } from "../platform/PlatformProvider";
 import { tableFeatures } from "../platform/tableFeatures";
 import { CombatPanel } from "./CombatPanel";
@@ -381,7 +382,7 @@ export function CocRoom() {
           <span>调查档案</span>
         </Link>
         <div>
-          <small>INVESTIGATION IN PROGRESS</small>
+          <small>{active ? "INVESTIGATION IN PROGRESS" : "INVESTIGATION ARCHIVE"}</small>
           <h1>{s.title}</h1>
         </div>
         <span className={"abyss-tag " + s.status}>{active ? "调查进行中" : "记录已封存"}</span>
@@ -646,7 +647,16 @@ export function CocRoom() {
             )}
           <div className="abyss-panel">
             <small>FIELD COMPANIONS</small>
-            <h2>同行者</h2>
+            <h2>{active ? "同行者" : "结团名单"}</h2>
+            {!active && (
+              <p className="abyss-muted">
+                {s.snapshotStatus === "frozen"
+                  ? "调查员快照 · 仅显示结团时的资料，不随人物卡更新。"
+                  : s.snapshotStatus === "unavailable"
+                    ? "这次调查未保存人物卡快照，仅保留报名名单。"
+                    : "服务器未提供结团快照，名单可能不是结团时的姓名。"}
+              </p>
+            )}
             {s.participants.map((p) => (
               <div className="abyss-roster" key={p.userId}>
                 <span>{p.characterName.slice(0, 1)}</span>
@@ -657,7 +667,7 @@ export function CocRoom() {
               </div>
             ))}
           </div>
-          {room.characters.map((c) => (
+          {(active || s.snapshotStatus === "frozen" ? room.characters : []).map((c) => (
             <div className="abyss-panel" key={c.id}>
               <h3>{c.profile.name}</h3>
               {occupationLabel(c, catalog) && (
@@ -689,11 +699,17 @@ export function CocRoom() {
                   </span>
                 )}
               </div>
-              <Link to={"/coc/characters/" + c.id}>查看人物卡 ↗</Link>
-              <button onClick={() => setBackpackId(c.id)}>
-                <Backpack size={16} />
-                背包
-              </button>
+              {active ? (
+                <>
+                  <Link to={"/coc/characters/" + c.id}>查看人物卡 ↗</Link>
+                  <button onClick={() => setBackpackId(c.id)}>
+                    <Backpack size={16} />
+                    背包
+                  </button>
+                </>
+              ) : (
+                <Snapshot key={`${s.id}:${me}:${sessionGen}`} card={c} catalog={catalog} />
+              )}
               {own && active && (
                 <div className="abyss-actions">
                   <button onClick={() => setResource(c)}>更新状态</button>
@@ -785,15 +801,18 @@ export function CocRoom() {
           close={() => setWhispers(false)}
         />
       )}
-      {end && (
+      {active && end && (
         <CocModal title="将本次调查封存？" close={() => setEnd(false)}>
           <p>结束后房间记录保留，聊天与检定将转为只读。</p>
+          {moduleById("coc7")?.capabilities.includes("coc7.snapshots-v1") && (
+            <p>同时保存当前名单和人物卡快照。守密人可回看全部快照，玩家只能回看自己的卡。</p>
+          )}
           <button className="abyss-danger" disabled={busy} onClick={() => void finish()}>
             结束调查
           </button>
         </CocModal>
       )}
-      {resource && (
+      {active && resource && (
         <ResourceEditor
           card={resource}
           scenarioId={id!}
@@ -804,7 +823,7 @@ export function CocRoom() {
           }}
         />
       )}
-      {growth && (
+      {active && growth && (
         <GrowthEditor
           card={growth}
           scenarioId={id!}
@@ -815,7 +834,7 @@ export function CocRoom() {
           }}
         />
       )}
-      {backpackId && room.characters.find((c) => c.id === backpackId) && (
+      {active && backpackId && room.characters.find((c) => c.id === backpackId) && (
         <RoomBackpack
           card={room.characters.find((c) => c.id === backpackId)!}
           scenarioId={id!}

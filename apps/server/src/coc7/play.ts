@@ -309,6 +309,15 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           await flushCardMessages(storage, c, a.push);
           break;
         }
+        // A debit already committed before sealing is replayed above. A late reservation
+        // must never start a new debit against the now-independent live sheet.
+        if (!c.enrollmentLocks?.some((lock) => lock.scenarioId === m.scenarioId)) {
+          await messages.updateOne(
+            { _id: m._id, "_luckPending.operationId": op.operationId },
+            { $unset: { _luckPending: "" } },
+          );
+          throw new ApiError(409, "COC_LUCK_CLOSED", "调查已封存，不能燃运。");
+        }
         if (c.resources.luck < op.amount) {
           await combats.updateOne(
             { _id: m.roll.combatId, _luckReservation: op.operationId },
@@ -343,6 +352,8 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           {
             _id: c._id,
             version: c.version,
+            "enrollmentLocks.scenarioId": m.scenarioId,
+            "editLocks.phase": { $ne: "starting" },
             [`_appliedCocOps.${op.operationId}`]: { $exists: false },
           },
           {

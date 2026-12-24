@@ -77,6 +77,7 @@ import {
   skillCheckFields,
 } from "./views.js";
 import { createCoc7Push } from "./push.js";
+import { snapshotCards, finishSnapshot } from "./snapshot.js";
 
 export type Card = {
   _id: string;
@@ -142,6 +143,8 @@ export type Scenario = {
   scheduledFor?: string | null;
   startOperationId?: string;
   _combat?: ScenarioCombat;
+  _combatEpoch?: number;
+  _snapshot?: import("./snapshot.js").ScenarioSnapshot;
   _recovery?: Recovery;
   _recoveryEpoch?: number;
   /**
@@ -159,6 +162,7 @@ export type Scenario = {
     displayName: string;
     characterId: string;
     characterName: string;
+    _frozenCardVersion?: number;
     review?: {
       status: "approved" | "changes_requested";
       cardVersion: number;
@@ -591,14 +595,24 @@ export async function registerCoc7(
     if (s.status === "recruiting") fail("COC_NOT_STARTED", "守密人尚未开场。");
     return access;
   };
-  const scenarioView = async (s: Scenario, req: FastifyRequest, known?: TableAccess) => {
+  const scenarioView = async (
+    s: Scenario,
+    req: FastifyRequest,
+    known?: TableAccess,
+    knownCards?: Pick<Card, "_id" | "profile" | "version">[],
+  ) => {
     const secrets = (known ?? (await seat(s, req))).secrets;
-    const current = await cards
-      .find(
-        { _id: { $in: s.participants.map((p) => p.characterId) } },
-        { projection: { _id: 1, version: 1, "profile.name": 1 } },
-      )
-      .toArray();
+    // Even a legacy completed table has no claim on a current sheet or its name.
+    const completed = s.status === "completed";
+    const current = completed
+      ? []
+      : (knownCards ??
+        (await cards
+          .find(
+            { _id: { $in: s.participants.map((p) => p.characterId) } },
+            { projection: { _id: 1, version: 1, "profile.name": 1 } },
+          )
+          .toArray()));
     const participants = s.participants.map((p) => {
       const c = current.find((c) => c._id === p.characterId);
       const status =
@@ -608,7 +622,7 @@ export async function registerCoc7(
       return {
         ...pick(p, participantFields),
         characterName: c?.profile.name ?? p.characterName,
-        currentCardVersion: c?.version,
+        currentCardVersion: completed && s._snapshot ? p._frozenCardVersion : c?.version,
         review: {
           status,
           ...(p.review
@@ -625,6 +639,7 @@ export async function registerCoc7(
       id: s._id,
       ...pick(s, scenarioFields),
       participants,
+      ...(completed ? { snapshotStatus: s._snapshot ? "frozen" : "unavailable" } : {}),
       private: !!s.passwordHash,
       canStart:
         s.status === "recruiting" &&
@@ -942,7 +957,11 @@ export async function registerCoc7(
   await registerProgress(app, storage, cardView, dice, push, cardChanged);
   await registerBackpack(app, storage, cardView, push, cardChanged);
   app.get("/api/v1/coc7/scenarios", async (req) => {
-    const list = await scenarios.find({}).sort({ createdAt: -1 }).limit(300).toArray();
+    const list = await scenarios
+      .find({}, { projection: { "_snapshot.cards": 0, _combat: 0, _recovery: 0, _freeRolls: 0 } })
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .toArray();
     const access = await tables.accessMany(req.user, list.map(projection));
     return { data: await Promise.all(list.map((s) => scenarioView(s, req, access.get(s._id)))) };
   });
@@ -1265,47 +1284,51 @@ export async function registerCoc7(
     ownedScenario(s, req);
     // Free rolls admitted before sealing are finished first; one admitted meanwhile makes the
     // close attempt report "pending", and it is finished and tried again.
-    let closed = await scenarioCombat.close(s._id);
+    const close = () => scenarioCombat.close(s._id, req.user.id, dice, push);
+    let closed = await close();
     for (let attempt = 0; closed.kind === "pending" && attempt < 5; attempt++) {
       await finishFreeRolls(s._id);
-      closed = await scenarioCombat.close(s._id);
+      closed = await close();
     }
     if (closed.kind === "pending") fail("COC_END_PENDING", "有掷骰正在写入记录，请稍后再封存。");
     if (closed.kind === "busy") fail("COC_COMBAT_ACTIVE", "请先完成战斗与伤势裁定，再封存调查。");
+    if (closed.kind === "missing") fail("COC_END", "调查员档案缺失或归属不符，无法封存。");
     if (closed.kind !== "closed") return fail("COC_END", "仅进行中的剧本可以结束。");
     const updated = closed.scenario;
-    await cards.updateMany(
-      { "enrollmentLocks.scenarioId": s._id },
-      { $pull: { enrollmentLocks: { scenarioId: s._id } } },
-    );
-    await cards.updateMany(
-      { "editLocks.scenarioId": s._id },
-      { $pull: { editLocks: { scenarioId: s._id } } },
-    );
-    await insertMessage(updated, req, "system", "本次调查已结束。记录封存。");
+    await finishSnapshot(storage, updated, push);
     await syncTable(updated);
     push.listed(updated._id);
+    push.changed(updated._id, "room");
     return { data: await scenarioView(updated, req) };
   });
   app.get("/api/v1/coc7/scenarios/:id/room", async (req) => {
     const s = await loadScenario(id(req));
     const access = await viewRoom(s, req);
-    const own = s.participants.find((p) => p.userId === req.user.id);
-    const roomCards = await cards
-      .find({
-        _id: {
-          $in: access.secrets
-            ? s.participants.map((p) => p.characterId)
-            : own
-              ? [own.characterId]
-              : [],
+    const archived = async (sealed: Scenario) => {
+      const viewer = await viewRoom(sealed, req);
+      return {
+        data: {
+          scenario: await scenarioView(sealed, req, viewer),
+          characters: snapshotCards(sealed, viewer.secrets ? undefined : req.user.id),
         },
-      })
+      };
+    };
+    if (s.status === "completed") return archived(s);
+    const members = s.participants.filter((p) => access.secrets || p.userId === req.user.id);
+    const roomCards = await cards
+      .find({ _id: { $in: members.map((p) => p.characterId) } })
       .toArray();
+    const scenario = await scenarioView(s, req, access);
+    // A simultaneous close could have released the sheets during the reads above.
+    const latest = await loadScenario(s._id);
+    if (latest.status === "completed") return archived(latest);
+    if (s.keeperId !== latest.keeperId) fail("COC_STALE", "守密人已更换，请刷新。");
     return {
       data: {
-        scenario: await scenarioView(s, req, access),
-        characters: roomCards.map(cardView),
+        scenario,
+        characters: roomCards
+          .filter((c) => members.some((p) => p.characterId === c._id && p.userId === c.ownerId))
+          .map(cardView),
       },
     };
   });

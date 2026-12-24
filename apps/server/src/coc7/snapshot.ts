@@ -1,0 +1,162 @@
+import { randomUUID } from "node:crypto";
+import type { ModuleDice, ModuleStorage } from "../sdk/index.js";
+import type { Card, Message, Scenario } from "./api.js";
+import { cardView } from "./character-view.js";
+import { offlineCocCard } from "./offline.js";
+import { flushCardMessages } from "./operations.js";
+import { noPush, type Coc7Push } from "./push.js";
+
+// Store the computed view, not the changing rule inputs alone. The scenario's participants are
+// frozen in the very same update. No other table's locks, mutable portrait URL or journals.
+type FrozenCard = ReturnType<typeof cardView> &
+  Pick<Card, "stats" | "resources" | "growth" | "combatStatus">;
+export type ScenarioSnapshot = {
+  messageId: string;
+  cards: FrozenCard[];
+  pending?: boolean;
+};
+
+export function snapshotCards(s: Scenario, ownerId?: string) {
+  if (s.status !== "completed" || !s._snapshot) return [];
+  return s._snapshot.cards
+    .filter(
+      (c) =>
+        (ownerId === undefined || ownerId === c.ownerId) &&
+        s.participants.some((p) => p.userId === c.ownerId && p.characterId === c.id),
+    )
+    .map((c) => offlineCocCard(c) as FrozenCard);
+}
+
+export async function sealScenario(
+  storage: ModuleStorage,
+  scenarioId: string,
+  keeperId?: string,
+  dice?: ModuleDice,
+  push: Coc7Push = noPush,
+) {
+  const scenarios = storage.collection<Scenario>("coc7Scenarios");
+  const cards = storage.collection<Card>("coc7Characters");
+  const find = () => scenarios.findOne({ _id: scenarioId, ...(keeperId ? { keeperId } : {}) });
+  const state = (s: Scenario | null) => {
+    if (s?.status === "completed" && s._snapshot) return { kind: "closed" as const, scenario: s };
+    if (s?.status !== "active") return { kind: "inactive" as const };
+    if (s._combat || s._recovery) return { kind: "busy" as const };
+    return { kind: "pending" as const };
+  };
+  const s = await find();
+  if (s?.status !== "active" || s._combat || s._recovery || s._freeRolls?.length) return state(s);
+  const ids = s.participants.map((p) => p.characterId);
+  const operationId = randomUUID();
+  let committed = false;
+  // Reuse the short-lived start barrier on the sheets. A restart already removes a barrier
+  // whose operationId is not a committed start. Concurrent attempts may each hold a barrier;
+  // only the winning scenario CAS can publish its cards or release the actual table locks.
+  try {
+    await cards.updateMany(
+      { _id: { $in: ids }, "enrollmentLocks.scenarioId": scenarioId },
+      { $push: { editLocks: { scenarioId, operationId, phase: "starting" } } },
+    );
+    const enrolled = await cards
+      .find(
+        { _id: { $in: ids }, "editLocks.operationId": operationId },
+        // The resource journal may contain reasons from other tables and is not part of a sheet.
+        { projection: { resourceHistory: 0, _appliedCocOps: 0 } },
+      )
+      .toArray();
+    const frozen: FrozenCard[] = [];
+    for (const p of s.participants) {
+      const c = enrolled.find((c) => c._id === p.characterId && c.ownerId === p.userId);
+      if (!c) {
+        const latest = await find();
+        return latest?.status === "active" ? { kind: "missing" as const } : state(latest);
+      }
+      if (c._pendingMessages?.length) await flushCardMessages(storage, c, push);
+      if (dice && "_pendingDice" in c) await dice.settle(cards, c._id);
+      frozen.push({
+        ...cardView(c),
+        portrait: null,
+        editAccess: { enrolled: true, scenarioIds: [scenarioId] },
+      } as FrozenCard);
+    }
+    if (dice) {
+      for (const name of ["coc7Messages", "coc7Whispers"]) {
+        const records = storage.collection<{ _id: string; scenarioId: string }>(name);
+        for await (const m of records.find(
+          { scenarioId, "_pendingDice.0": { $exists: true } },
+          { projection: { _id: 1 } },
+        ))
+          await dice.settle(records, m._id);
+      }
+    }
+    const participants = s.participants.map((p, i) => ({
+      ...p,
+      characterName: frozen[i].profile.name,
+      _frozenCardVersion: frozen[i].version,
+    }));
+    const scenario = await scenarios.findOneAndUpdate(
+      {
+        _id: scenarioId,
+        keeperId: s.keeperId,
+        version: s.version,
+        status: "active",
+        _combat: { $exists: false },
+        _recovery: { $exists: false },
+        // Even a battle or recovery that has already finished invalidates the draft.
+        _combatEpoch: s._combatEpoch ?? { $exists: false },
+        _recoveryEpoch: s._recoveryEpoch ?? { $exists: false },
+        "_freeRolls.0": { $exists: false },
+      },
+      {
+        $set: {
+          status: "completed",
+          updatedAt: new Date(),
+          participants,
+          _snapshot: { messageId: operationId, cards: frozen, pending: true },
+        },
+        $inc: { version: 1 },
+      },
+      { returnDocument: "after" },
+    );
+    committed = !!scenario;
+    return scenario ? { kind: "closed" as const, scenario } : state(await find());
+  } finally {
+    // The winning barrier stays up until both kinds of locks are pulled together.
+    if (!committed)
+      await cards.updateMany(
+        { "editLocks.operationId": operationId },
+        { $pull: { editLocks: { operationId } } },
+      );
+  }
+}
+
+/** Replay only the post-commit effects, never the capture itself. */
+export async function finishSnapshot(storage: ModuleStorage, s: Scenario, push: Coc7Push = noPush) {
+  if (s.status !== "completed" || !s._snapshot?.pending) return;
+  const message: Message = {
+    _id: s._snapshot.messageId,
+    userId: s.keeperId,
+    scenarioId: s._id,
+    author: "守密人",
+    authorRole: "gm",
+    presentation: "narration",
+    kind: "system",
+    content: "本次调查已结束。记录封存。",
+    createdAt: s.updatedAt,
+  };
+  const sent = await storage
+    .collection<Message>("coc7Messages")
+    .updateOne({ _id: message._id }, { $setOnInsert: message }, { upsert: true });
+  if (sent.upsertedCount) push.chat(s._id, message);
+  await storage
+    .collection<Card>("coc7Characters")
+    .updateMany(
+      { $or: [{ "enrollmentLocks.scenarioId": s._id }, { "editLocks.scenarioId": s._id }] },
+      { $pull: { enrollmentLocks: { scenarioId: s._id }, editLocks: { scenarioId: s._id } } },
+    );
+  await storage
+    .collection<Scenario>("coc7Scenarios")
+    .updateOne(
+      { _id: s._id, "_snapshot.messageId": message._id },
+      { $unset: { "_snapshot.pending": "" } },
+    );
+}
