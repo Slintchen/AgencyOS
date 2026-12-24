@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.44.0 — 2026-12-24 — CoC7 调查生命周期
+
+- 新增保位重提、KP 清退、结团卡面快照、带图片的离线记录包、剧本与调查员分页、个人统计。见[兼容约定](api-compatibility.zh-CN.md#1440)。
+
 ## 1.43.0 — 2026-12-24 — CoC7 战斗控制台
 
 - `coc7.combat-console-v1`：KP 可战中调整属性、接管 NPC，并在开战或战中选择纯口胡。见[客户端兼容约定](api-compatibility.zh-CN.md#1430)。

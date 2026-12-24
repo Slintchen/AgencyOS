@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.43.0",
+  "contractVersion": "1.44.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -164,7 +164,7 @@
     {
       "code": "COC_BACKPACK_ACCESS",
       "status": 403,
-      "message": "只有本次调查的守密人或该调查员本人可以操作背包。"
+      "message": "当前无权查看背包。"
     },
     {
       "code": "COC_BACKPACK_CAP",
@@ -214,7 +214,7 @@
     {
       "code": "COC_CARD_INELIGIBLE",
       "status": 409,
-      "message": "报名调查员已失效，请重新处理报名。"
+      "message": "Server-supplied contextual message."
     },
     {
       "code": "COC_CARD_LOCKED",
@@ -334,7 +334,7 @@
     {
       "code": "COC_LUCK_CLOSED",
       "status": 409,
-      "message": "战斗检定已经确认或结算，不能燃运。"
+      "message": "调查已封存，不能燃运。"
     },
     {
       "code": "COC_LUCK_OWNER",
@@ -564,12 +564,12 @@
     {
       "code": "COC_REVIEW_CLOSED",
       "status": 409,
-      "message": "仅招募期间可以审核角色卡。"
+      "message": "仅招募期间可以重新送审。"
     },
     {
       "code": "COC_REVIEW_MEMBER",
       "status": 404,
-      "message": "该玩家或角色卡已退出本剧本。"
+      "message": "未找到本人的报名记录。"
     },
     {
       "code": "COC_REVIEW_NOTE",
@@ -579,12 +579,12 @@
     {
       "code": "COC_REVIEW_REQUIRED",
       "status": 409,
-      "message": "所有参与者的当前版本角色卡均须通过审核。"
+      "message": "仅可重新提交守密人已退回的角色卡。"
     },
     {
       "code": "COC_REVIEW_STALE",
       "status": 409,
-      "message": "审核后角色卡已变化，请重新审核。"
+      "message": "参与名单或审核信息已变化，请刷新。"
     },
     {
       "code": "COC_ROLL_CHARACTER",
@@ -659,7 +659,7 @@
     {
       "code": "COC_STARTED",
       "status": 409,
-      "message": "开场后不能自行离场。"
+      "message": "仅招募期间可以清退报名。"
     },
     {
       "code": "COC_STATS",

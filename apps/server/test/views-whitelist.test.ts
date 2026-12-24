@@ -1114,10 +1114,13 @@ test(
         [`/ta/rooms/${m.id}/export?format=json`, "/ta/rooms/{id}/export"],
       ]),
       ["/coc7/catalog", "/coc7/catalog"],
+      ["/coc7/statistics", "/coc7/statistics"],
       ["/coc7/characters", "/coc7/characters"],
+      ["/coc7/characters/page", "/coc7/characters/page"],
       [`/coc7/characters/${card.id}`, "/coc7/characters/{id}"],
       ["/coc7/music/account", "/coc7/music/account"],
       ["/coc7/scenarios", "/coc7/scenarios"],
+      ["/coc7/scenarios/page", "/coc7/scenarios/page"],
       [sp, "/coc7/scenarios/{id}"],
       [sp + "/room", "/coc7/scenarios/{id}/room"],
       [sp + "/messages", "/coc7/scenarios/{id}/messages"],
@@ -1127,6 +1130,7 @@ test(
       [sp + "/combat", "/coc7/scenarios/{id}/combat"],
       [sp + "/combat/options", "/coc7/scenarios/{id}/combat/options"],
       [sp + "/export", "/coc7/scenarios/{id}/export"],
+      [sp + "/archive", "/coc7/scenarios/{id}/archive"],
     ];
     for (const reader of readers) {
       const cardId = (await req("GET", "/ta/characters/me", reader.token)).json().data?.id;

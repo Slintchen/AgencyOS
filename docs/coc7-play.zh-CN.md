@@ -8,6 +8,19 @@
 
 守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.25.0`），`/messages`、`/rolls`、`/dice` 和 NPC 检定的正文，以及 `/images` 的查询参数可带 `scene` 或 `faction`，`/combat/start` 只接受 `scene`，都省略即发到全桌。私聊没有这些参数。
 
+## 调查生命周期
+
+以下路径相对于 `/api/v1/coc7`，从契约 `1.44.0` 起按模块能力分别启用。
+
+- **报名与退改**（`coc7.enrollment-v1`）：招募期收到退回意见后，玩家 `POST /scenarios/{id}/resubmit`，提交剧本 `version`、在席卡 `characterId`、`cardVersion` 和修改后的完整 `profile`。成功后席位不变，改用本人名下的新副本，须重新审核。副本继承成长和资源，不复制立绘；本桌后续成长写入副本，不覆盖原卡或改动其他桌。
+- **释放席位**：本桌 KP 在招募期 `POST /scenarios/{id}/dismiss`，提交 `{version,userId,characterId}`；本人 `POST /scenarios/{id}/leave` 建议传 `{version,characterId}`，旧端仍可不传正文。两者均不删卡。版本冲突时刷新名单并重新确认，不要自动重试新版本。
+- **结团**（`coc7.snapshots-v1`）：`GET /scenarios/{id}/room` 中，已结团剧本的 `scenario.snapshotStatus=frozen` 表示 `characters` 是封存卡面，按房间权限返回，普通玩家只见本人卡。`unavailable` 表示没有历史快照，卡列表为空；字段缺失时也不能把现卡当历史。
+- **离线记录**（`coc7.archive-v1`）：`GET /scenarios/{id}/archive` 返回 ZIP。解压后打开 `index.html`，图片在 `images/`，缺件见 `missing.txt`。频道沿用查看权限，调查中不导私聊，结团后 KP 可导出全部私聊，玩家只导出本人对话。轻量文本仍用 `/export`。
+- **查找历史**（`coc7.history-v1`）：`GET /characters/page` 和 `GET /scenarios/page` 返回 `{items,nextCursor}`（位于 `data`），按创建时间、ID 倒序。`limit` 默认 30，最大 100；`q` 匹配姓名或标题、所有者或 KP 名、完整 ID。保留筛选条件，将 `nextCursor` 原样作为 `cursor` 传入，直到返回 `null`。两者都支持 `scope=all|mine`；报名选卡另传 `scenarioId`，平台 GM 也只列本人的可用卡。剧本还支持 `scope=keeper|player` 与 `status=recruiting|active|completed`。
+- **工作台**（`coc7.statistics-v1`）：`GET /statistics` 的 `characters` 为本人卡数，`hosted`、`played` 分别为已开场的主持、玩家桌数，`enrolled` 仅含招募中仍在席的玩家报名，`active` 和 `completed` 合计本人两种身份。`recent` 按创建时间与 ID 倒序展示至多六桌，含招募。仅曾报名后离席、仅有管理或旁观权限的桌不计入。
+
+重连时，从最新一页沿 `before` 追溯到上次成功读取的消息，再合并本轮数据。保持频道条件不变，按 ID 去重；仍用 `/messages/updates` 查询已加载消息的撤回和燃运变化。
+
 ## 掷骰、发言和撤回
 
 下表相对于 `/api/v1/coc7/scenarios/{id}`；所有接口均使用 Bearer 鉴权。调查须已开始，写操作须尚未结束。`operationId` 是客户端生成的 UUID；超时后保留原编号及原正文重试，不能换号重复投骰或扣资源。相同编号不同内容返回 409；原操作回执可能返回当前投影。

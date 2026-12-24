@@ -8,6 +8,19 @@ The [investigation map](tactical-map.md#coc7-investigation-map) is available per
 
 Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.25.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
 
+## Investigation lifecycle
+
+Paths are relative to `/api/v1/coc7`. Discover each capability independently from contract `1.44.0` onward.
+
+- **Resubmission** (`coc7.enrollment-v1`): during recruitment, the player whose card was returned can `POST /scenarios/{id}/resubmit` with scenario `version`, seated `characterId`, `cardVersion` and the revised full `profile`. The player keeps the seat with a new independently owned card pending review. It inherits growth and resources, not the portrait. Further growth at this table goes to the copy, not the original or other tables.
+- **Vacating a seat**: during recruitment, this KP can `POST /scenarios/{id}/dismiss` with `{version,userId,characterId}`. Players should pass `{version,characterId}` to `POST /scenarios/{id}/leave`; older clients can still omit the body. Neither deletes a card. On conflict, reload and confirm the roster rather than retrying with a new version.
+- **Completion** (`coc7.snapshots-v1`): for a completed investigation, `scenario.snapshotStatus=frozen` in `GET /scenarios/{id}/room` means `characters` contains frozen sheets under room permissions. Ordinary players see only their own. `unavailable` means no historical sheets and an empty list. Never treat a live sheet as historical when the field is absent.
+- **Offline records** (`coc7.archive-v1`): `GET /scenarios/{id}/archive` returns a ZIP. Extract it, open `index.html` alongside `images/`, and check `missing.txt` for unavailable attachments. Channel permissions apply. No whispers during play; after completion the KP exports all whispers and players only their conversations. The lightweight `/export` remains available.
+- **History** (`coc7.history-v1`): `GET /characters/page` and `GET /scenarios/page` return `{items,nextCursor}` inside `data`, newest first by creation time then ID. `limit` defaults to 30 (maximum 100); `q` matches a name or title, owner or KP name, or exact ID. Keep filters fixed and pass `nextCursor` unchanged as `cursor` until it is `null`. Both support `scope=all|mine`. Pass `scenarioId` for enrollment to list only your eligible cards, even as a platform GM. Scenarios also support `scope=keeper|player` and `status=recruiting|active|completed`.
+- **Dashboard** (`coc7.statistics-v1`): `GET /statistics` counts owned `characters`, started investigations as KP (`hosted`) or player (`played`), and current player seats in recruitment (`enrolled`). `active` and `completed` cover both roles. `recent` shows up to six seats including recruitment, newest first by creation time and ID. Withdrawn or dismissed applications and observer or management access alone do not count.
+
+On reconnect, follow `before` from the latest page back to the last confirmed message before merging. Keep channel filters fixed, deduplicate by ID and use `/messages/updates` for recalls and Luck changes to loaded history.
+
 ## Dice, speech and recall
 
 Paths below are relative to `/api/v1/coc7/scenarios/{id}`. Bearer authentication and room membership are required. Writes require an active investigation. Generate a UUID `operationId` and retain the exact body and ID after an uncertain response; never silently reroll or debit using a new ID. Reusing an ID with different content returns 409; a replay may return the current projection.
