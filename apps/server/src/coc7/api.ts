@@ -38,6 +38,7 @@ import {
   derived,
   fullSkills,
   validateAllocation,
+  validateSpecialtyChange,
   type Stats,
   type Profile,
 } from "./rules.js";
@@ -726,6 +727,7 @@ export async function registerCoc7(
   app.post("/api/v1/coc7/sheet-preview", async (req) => {
     const b = cocRequestSchemas["POST /coc7/sheet-preview"].parse(req.body);
     const c = b.cardId ? await loadCard(b.cardId, req, "read") : null;
+    if (c) validateSpecialtyChange(c, b.profile);
     const stats = c?.stats ?? (b.stats as Stats);
     const skills = fullSkills(b.profile, stats, c?.growth);
     const d = derived(stats, b.profile.age);
@@ -908,12 +910,14 @@ export async function registerCoc7(
   app.patch("/api/v1/coc7/characters/:id", async (req) => {
     const c = await loadCard(id(req), req);
     const b = cocRequestSchemas["PATCH /coc7/characters/{id}"].parse(req.body);
+    if (b.version !== c.version) fail("COC_STALE", "档案已被更新，请刷新后重试。");
     if (c.provenance !== "xlsx_self_declared") {
       if (c.profile.occupationId !== b.profile.occupationId)
         b.profile = applyOccupationDefaults(b.profile);
       else if (c.profile.occupationTemplateVersion)
         b.profile.occupationTemplateVersion = c.profile.occupationTemplateVersion;
     }
+    validateSpecialtyChange(c, b.profile);
     validateAllocation(b.profile, c.stats, c.provenance === "xlsx_self_declared");
     if (
       c.provenance === "xlsx_self_declared" &&

@@ -6,6 +6,7 @@ import statDescriptions from "./stat-descriptions.json" with { type: "json" };
 import { ApiError } from "../sdk/index.js";
 import { sheetShape, sheetCatalog, equippedWeapons } from "./sheet.js";
 import { occupationTemplate, occupationTemplateVersion, validateOccupation } from "./occupation.js";
+import type { Card } from "./api.js";
 
 export const statNames = {
   STR: "力量",
@@ -103,8 +104,33 @@ export function baseSkill(id: string, stats: Stats, specialty?: string) {
       ? stats.EDU
       : Number(d?.base ?? 0);
 }
+const skillsById = (profile: Profile) => new Map(profile.skills.map((s) => [s.id, s]));
+const effectiveSpecialty = (skill?: Skill, fallback?: string) => skill?.specialty || fallback || "";
+
+// Growth and first mastery are keyed by slot. Compare the actual specialties after occupation
+// defaults, including slots absent from an old sheet but already awarded growth by the keeper.
+export function validateSpecialtyChange(
+  card: Pick<Card, "profile" | "growth" | "masteredSkills">,
+  next: Profile,
+) {
+  const saved = skillsById(card.profile),
+    proposed = skillsById(next);
+  for (const d of skillDefinitions) {
+    if (!d.specialty) continue;
+    const previous = saved.get(d.id);
+    if (!previous?.growth && !card.growth?.[d.id] && !card.masteredSkills?.includes(d.id)) continue;
+    const current = effectiveSpecialty(previous, d.defaultSpecialty);
+    if (effectiveSpecialty(proposed.get(d.id), d.defaultSpecialty) !== current)
+      throw new ApiError(
+        400,
+        "COC_SPECIALTY_LOCKED",
+        `「${d.name}${current || "未填写专长"}」已有成长或精通记录，不能更换专长。`,
+      );
+  }
+}
+
 export function fullSkills(profile: Profile, stats: Stats, earned: Record<string, number> = {}) {
-  const allocated = new Map(profile.skills.map((s) => [s.id, s]));
+  const allocated = skillsById(profile);
   return [
     ...skillDefinitions.map((d) => {
       const s = allocated.get(d.id);
@@ -112,7 +138,7 @@ export function fullSkills(profile: Profile, stats: Stats, earned: Record<string
       return {
         ...d,
         ...s,
-        specialty: s?.specialty || d.defaultSpecialty || "",
+        specialty: effectiveSpecialty(s, d.defaultSpecialty),
         base,
         growth: (s?.growth ?? 0) + (earned[d.id] ?? 0),
         value:

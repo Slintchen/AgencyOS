@@ -585,6 +585,31 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
   const locked = !!card?.editAccess?.enrolled && user?.role !== "gm";
   const template = occupation.template;
   const templateActive = !imported && profile.occupationTemplateVersion === occupationVersion;
+  // Use the saved, resolved skills (including defaults), never the editable draft, for locks.
+  const specialtyLocks = new Map(
+    card?.skills
+      .filter((s) => s.growth > 0 || card.masteredSkills?.includes(s.id))
+      .map((s) => [s.id, s.specialty]),
+  );
+  function applyOccupationChange(next: Profile) {
+    // Both applying a template and checking a choice can replace a specialty automatically.
+    // Refuse the whole change before it resets any existing point allocations.
+    setNotice("");
+    for (const s of catalog.skills) {
+      if (!s.specialty || !specialtyLocks.has(s.id)) continue;
+      const current = specialtyLocks.get(s.id);
+      const proposed =
+        next.skills.find((row) => row.id === s.id)?.specialty || s.defaultSpecialty || "";
+      if (proposed !== current) {
+        setError(
+          `「${s.name}${current || "未填写专长"}」已有成长或精通记录，不能改为「${proposed}」。已保留原有职业和点数。`,
+        );
+        return;
+      }
+    }
+    setError("");
+    setProfile(next);
+  }
   const update = <K extends keyof Profile>(key: K, value: Profile[K]) =>
     setProfile((p) => ({ ...p, [key]: value }));
   const skillUpdate = (id: string, key: keyof Skill, value: string | number) =>
@@ -932,9 +957,9 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                   value={profile.occupationId}
                   disabled={imported}
                   onChange={(e) =>
-                    setProfile((p) =>
+                    applyOccupationChange(
                       applyTemplate(
-                        { ...p, occupationId: e.target.value },
+                        { ...profile, occupationId: e.target.value },
                         catalog.occupations.find((o) => o.id === e.target.value)!.template,
                         true,
                       ),
@@ -986,7 +1011,7 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setProfile((p) => applyTemplate(p, template, true))}
+                    onClick={() => applyOccupationChange(applyTemplate(profile, template, true))}
                   >
                     应用职业技能模板（重置职业点）
                   </button>
@@ -1071,8 +1096,8 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                               }
                               onChange={(e) => {
                                 if (templateActive) {
-                                  setProfile((p) =>
-                                    toggleOccupation(p, s.id, e.target.checked, template),
+                                  applyOccupationChange(
+                                    toggleOccupation(profile, s.id, e.target.checked, template),
                                   );
                                   return;
                                 }
@@ -1089,9 +1114,15 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                                 aria-label={s.name + "专长"}
                                 placeholder="填写专长"
                                 list={s.options ? "specialties-" + s.id : undefined}
-                                value={row?.specialty ?? s.defaultSpecialty ?? ""}
+                                value={
+                                  specialtyLocks.get(s.id) ??
+                                  row?.specialty ??
+                                  s.defaultSpecialty ??
+                                  ""
+                                }
                                 disabled={
                                   imported ||
+                                  specialtyLocks.has(s.id) ||
                                   (templateActive &&
                                     template.fixed.some((r) => r.id === s.id && !!r.specialty))
                                 }
@@ -1099,6 +1130,12 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
                                 onChange={(e) => skillUpdate(s.id, "specialty", e.target.value)}
                               />
                             )}{" "}
+                            {s.specialty && specialtyLocks.has(s.id) && (
+                              <small>
+                                {card?.masteredSkills?.includes(s.id) ? "已精通" : "已有成长"}
+                                ，专长不可更换
+                              </small>
+                            )}
                             {s.options && (
                               <datalist id={"specialties-" + s.id}>
                                 {s.options.map((o) => (
