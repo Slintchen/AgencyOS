@@ -2,6 +2,11 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.41.0 — 2026-12-24 — CoC7 第一阶段规则加固
+
+- 增加公开检定和 NPC 检定幂等重试、守密人战后恢复裁定、专长成长锁定、武器槽隔离、枪械分类，以及找掩体确认后才掷攻击骰。
+- 更新 CoC7 公开投影和恢复裁定接口。见[客户端兼容约定](api-compatibility.zh-CN.md#1410)。
+
 ## 1.40.0 — 2026-12-24 — 由主持决定是否允许兼职
 
 - `tables.multiclass-v1`：支持此规则的模块允许主持在开桌时设置 `allowMulticlass`。见[客户端兼容约定](api-compatibility.zh-CN.md#1400)。

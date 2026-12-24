@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.41.0 — 2026-12-24 — CoC7 first-phase rules hardening
+
+- Added idempotent public and NPC roll replay, keeper recovery rulings, specialty-growth locks, weapon-slot isolation, firearm classification, and delayed cover confirmation before the attack roll.
+- Updated the public CoC7 projections and recovery route. See [client compatibility](api-compatibility.md#1410).
+
 ## 1.40.0 — 2026-12-24 — Optional multiclassing
 
 - `tables.multiclass-v1`: the host can set `allowMulticlass` at creation for modules that opt in. See [client compatibility](api-compatibility.md#1400).

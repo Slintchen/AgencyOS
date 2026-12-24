@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.40.0",
+  "contractVersion": "1.41.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -224,7 +224,7 @@
     {
       "code": "COC_COMBAT_ACTIVE",
       "status": 409,
-      "message": "请先结束当前战斗，再封存调查。"
+      "message": "请先结束战斗并完成结算。"
     },
     {
       "code": "COC_COMBAT_STALE",
@@ -324,7 +324,7 @@
     {
       "code": "COC_KEEPER",
       "status": 403,
-      "message": "此操作仅限守密人。"
+      "message": "仅本桌守密人可裁定伤势。"
     },
     {
       "code": "COC_LUCK_BALANCE",
@@ -542,6 +542,11 @@
       "message": "只有本剧本守密人可以更新当前参与者。"
     },
     {
+      "code": "COC_RECOVERY_TARGET",
+      "status": 404,
+      "message": "未找到本桌角色。"
+    },
+    {
       "code": "COC_RESOURCE_CAP",
       "status": 400,
       "message": "状态数值超过该调查员的上限。"
@@ -637,9 +642,14 @@
       "message": "理智只使用无奖励／惩罚骰的普通检定。"
     },
     {
+      "code": "COC_SPECIALTY_LOCKED",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
       "code": "COC_STALE",
       "status": 409,
-      "message": "档案已更新或正在开场，请刷新后重试。"
+      "message": "角色或战斗状态已变化，请刷新后重新裁定。"
     },
     {
       "code": "COC_START",

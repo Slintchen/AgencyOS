@@ -627,19 +627,21 @@ export function CocRoom() {
               void refresh();
             }}
           />
-          {keeperScope && active && (
-            <Recovery
-              key={keeperScope}
-              scenarioId={s.id}
-              characters={room.characters}
-              refresh={refresh}
-              saved={(npc) => {
-                pollNow.current();
-                void refresh();
-                if (npc) setNpcRevision((revision) => revision + 1);
-              }}
-            />
-          )}
+          {keeperScope &&
+            active &&
+            moduleById("coc7")?.capabilities.includes("coc7.recovery-v1") && (
+              <Recovery
+                key={keeperScope}
+                scenarioId={s.id}
+                characters={room.characters}
+                refresh={refresh}
+                saved={(npc) => {
+                  pollNow.current();
+                  void refresh();
+                  if (npc) setNpcRevision((revision) => revision + 1);
+                }}
+              />
+            )}
           <div className="abyss-panel">
             <small>FIELD COMPANIONS</small>
             <h2>同行者</h2>

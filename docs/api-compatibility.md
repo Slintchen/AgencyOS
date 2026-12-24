@@ -2,7 +2,14 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.40.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.41.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.41.0
+
+- CoC7 public investigator rolls and NPC rolls may be retried with the same `operationId`; replaying the same body returns the original result and changing the body returns `409 COC_OPERATION_CONFLICT`.
+- CoC7 recovery rulings are keeper-only and require the target's current `version`, an `operationId`, a condition, a major-wound flag and a reason. Recovery changes condition metadata without changing HP; retries are idempotent.
+- During an investigator's firearm `dive`, `GET /coc7/scenarios/{id}/combat` keeps `pending.phase=luck`, `pending.defense=dive` and omits `attackRoll` until the defender confirms the cover roll. Luck can be spent before confirmation; then the shooter confirms before settlement.
+- CoC7 weapon projections expose `manualReason`; `pending.firearm` identifies firearm attacks so clients do not offer an invalid melee counterattack. Unsupported automatic-fire or damage expressions remain keeper-manual.
 
 ## 1.40.0
 

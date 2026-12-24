@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.40.0",
+    "version": "1.41.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -30298,6 +30298,9 @@
           "manualOnly": {
             "type": "boolean"
           },
+          "manualReason": {
+            "type": "string"
+          },
           "impale": {
             "type": "boolean"
           },
@@ -30652,6 +30655,9 @@
                   },
                   "weapon": {
                     "type": "integer"
+                  },
+                  "firearm": {
+                    "type": "boolean"
                   },
                   "range": {
                     "type": "string",
@@ -47099,7 +47105,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.40.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.41.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -49485,7 +49491,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.40.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.41.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -50714,6 +50720,151 @@
         "x-request-idempotency": "operationId; replay identical body only"
       }
     },
+    "/coc7/scenarios/{id}/recovery": {
+      "post": {
+        "summary": "CoC7：本桌 KP 在战斗外分别裁定意识和重伤，不改变 HP",
+        "description": "使用调查员或 NPC 的当前 version，重试复用 operationId。调查员记录发往所在场景，NPC 记录仅对可读秘密者可见。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "changed": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "changed"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "investigator",
+                      "npc"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "condition": {
+                    "type": "string",
+                    "enum": [
+                      "normal",
+                      "unconscious",
+                      "dying",
+                      "dead"
+                    ]
+                  },
+                  "major": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "kind",
+                  "id",
+                  "version",
+                  "condition",
+                  "major",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_recovery",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
     "/coc7/scenarios/{id}/combat/options": {
       "get": {
         "summary": "CoC7：仅本剧本 KP 读取可部署参战者、武器与缺失字段",
@@ -51143,7 +51294,7 @@
     "/coc7/scenarios/{id}/combat/commands": {
       "post": {
         "summary": "CoC7：按权限及回合执行攻击、应对、结果确认、装填、急救与 KP 控制；版本与 UUID 去重",
-        "description": "仅 KP 可切换模式。关闭 tables.features.autoCombat 后仍可手操，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。",
+        "description": "仅 KP 可切换模式。关闭 tables.features.autoCombat 后仍可手操，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。调查员找掩体时，pending.phase=luck、defense=dive 且尚无 attackRoll；防守方可先燃运，本人或 KP confirm 后才掷攻击骰。射手再确认，已自动确认的 NPC 除外。",
         "security": [
           {
             "bearerAuth": []
@@ -52184,7 +52335,7 @@
     "/coc7/scenarios/{id}/npcs/{npcId}/rolls": {
       "post": {
         "summary": "CoC7：NPC 属性、技能、武器命中、理智或伤害，默认仅守密人可见",
-        "description": "可选 scene 是沙盘场景的 id，faction 是棋子的阵营名，二者最多带一个（都带时 400 CHANNEL_AMBIGUOUS）：发到该场景或阵营的频道，都不带时发到全桌。桌没有打开场景聊天时 409 SCENE_CHAT_OFF；玩家没有可见棋子在该场景时 403 SCENE_CHAT_FORBIDDEN，不属于该阵营时 403 FACTION_CHAT_FORBIDDEN；场景不存在时 404 SCENE_NOT_FOUND；阵营没有玩家或其他阵营没有玩家时 409 FACTION_CHAT_OFF。被拒绝的消息不会改发全桌。需要能力 tables.scene-chat-v1。",
+        "description": "可选 scene 是沙盘场景的 id，faction 是棋子的阵营名，二者最多带一个（都带时 400 CHANNEL_AMBIGUOUS）：发到该场景或阵营的频道，都不带时发到全桌。桌没有打开场景聊天时 409 SCENE_CHAT_OFF；玩家没有可见棋子在该场景时 403 SCENE_CHAT_FORBIDDEN，不属于该阵营时 403 FACTION_CHAT_FORBIDDEN；场景不存在时 404 SCENE_NOT_FOUND；阵营没有玩家或其他阵营没有玩家时 409 FACTION_CHAT_OFF。被拒绝的消息不会改发全桌。需要能力 tables.scene-chat-v1。 可传 operationId；相同操作重放原结果，编号冲突返回 409。",
         "security": [
           {
             "bearerAuth": []
@@ -52209,6 +52360,25 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocMessage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "201": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
             "content": {
@@ -52267,6 +52437,11 @@
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
                   "kind": {
                     "type": "string",
                     "enum": [
@@ -52331,7 +52506,7 @@
           }
         },
         "operationId": "post_coc7_scenarios_id_npcs_npcId_rolls",
-        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+        "x-request-idempotency": "operationId; replay identical body only"
       }
     },
     "/coc7/catalog": {
@@ -58039,7 +58214,7 @@
     "/coc7/scenarios/{id}/rolls": {
       "post": {
         "summary": "CoC7：技能／属性／理智／幸运百分骰，服务端读取目标值",
-        "description": "可选 scene 是沙盘场景的 id，faction 是棋子的阵营名，二者最多带一个（都带时 400 CHANNEL_AMBIGUOUS）：发到该场景或阵营的频道，都不带时发到全桌。桌没有打开场景聊天时 409 SCENE_CHAT_OFF；玩家没有可见棋子在该场景时 403 SCENE_CHAT_FORBIDDEN，不属于该阵营时 403 FACTION_CHAT_FORBIDDEN；场景不存在时 404 SCENE_NOT_FOUND；阵营没有玩家或其他阵营没有玩家时 409 FACTION_CHAT_OFF。被拒绝的消息不会改发全桌。需要能力 tables.scene-chat-v1。",
+        "description": "可选 scene 是沙盘场景的 id，faction 是棋子的阵营名，二者最多带一个（都带时 400 CHANNEL_AMBIGUOUS）：发到该场景或阵营的频道，都不带时发到全桌。桌没有打开场景聊天时 409 SCENE_CHAT_OFF；玩家没有可见棋子在该场景时 403 SCENE_CHAT_FORBIDDEN，不属于该阵营时 403 FACTION_CHAT_FORBIDDEN；场景不存在时 404 SCENE_NOT_FOUND；阵营没有玩家或其他阵营没有玩家时 409 FACTION_CHAT_OFF。被拒绝的消息不会改发全桌。需要能力 tables.scene-chat-v1。 可传 operationId；相同操作重放原结果，编号冲突返回 409。",
         "security": [
           {
             "bearerAuth": []
@@ -58056,6 +58231,25 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocMessage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "201": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
             "content": {
@@ -58163,6 +58357,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 24
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
@@ -58174,7 +58373,7 @@
           }
         },
         "operationId": "post_coc7_scenarios_id_rolls",
-        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+        "x-request-idempotency": "operationId; replay identical body only"
       }
     },
     "/coc7/scenarios/{id}/images": {
@@ -67446,7 +67645,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.40.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.41.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -70011,7 +70210,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.40.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.41.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -84026,7 +84225,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.40.0",
+    "contractVersion": "1.41.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",
