@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.43.0 — 2026-12-24 — CoC7 战斗控制台
+
+- `coc7.combat-console-v1`：KP 可战中调整属性、接管 NPC，并在开战或战中选择纯口胡。见[客户端兼容约定](api-compatibility.zh-CN.md#1430)。
+
 ## 1.42.0 — 2026-12-24 — CoC7 战斗救治
 
 - `coc7.combat-treatment-v1`：急救和医学可以选择任意阵营的伤者。见[客户端兼容约定](api-compatibility.zh-CN.md#1420)。

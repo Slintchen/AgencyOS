@@ -24,10 +24,12 @@ export const combatMember = z
       .default([]),
   })
   .strict();
+const combatMode = z.enum(["manual", "auto", "narrative"]);
+const combatCondition = z.enum(["normal", "unconscious", "dying", "dead"]);
 export const combatStartSchema = z
   .object({
     operationId: z.uuid(),
-    mode: z.enum(["manual", "auto"]),
+    mode: combatMode,
     // The scene it takes place in: its chat lines go to that channel.
     scene: sceneIdSchema.optional(),
     members: z.array(combatMember).min(2).max(30),
@@ -58,6 +60,7 @@ export const combatCommandSchema = z
       "next",
       "end",
       "mode",
+      "adjust",
       "condition",
       "repair",
     ]),
@@ -66,11 +69,25 @@ export const combatCommandSchema = z
     defense: z.enum(["dodge", "fight_back", "dive", "none"]).optional(),
     range: z.enum(["base", "long", "extreme", "point_blank"]).default("base"),
     bonus: z.number().int().min(-2).max(2).default(0),
-    mode: z.enum(["manual", "auto"]).optional(),
-    condition: z.enum(["normal", "unconscious", "dying", "dead"]).optional(),
+    mode: combatMode.optional(),
+    condition: combatCondition.optional(),
+    changes: z
+      .object({
+        hp: z.int().min(0).max(9999).optional(),
+        hpMax: z.int().min(1).max(9999).optional(),
+        major: z.boolean().optional(),
+        condition: combatCondition.optional(),
+        armor: z.int().min(0).max(999).optional(),
+        dex: z.int().min(0).max(999).optional(),
+        dodge: z.int().min(0).max(999).optional(),
+        attacks: z.int().min(1).max(10).optional(),
+      })
+      .strict()
+      .optional(),
     reason: z.string().trim().max(500).default(""),
   })
   .strict();
+export type CombatCommand = z.infer<typeof combatCommandSchema>;
 export type CombatWeapon = {
   slot: number;
   name: string;
@@ -226,7 +243,7 @@ export type CombatState = {
   activeActorKeys: string[];
   version: number;
   status: "active" | "ended";
-  mode: "manual" | "auto";
+  mode: z.infer<typeof combatMode>;
   round: number;
   index: number;
   order: string[];

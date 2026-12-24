@@ -617,6 +617,7 @@ export function CocRoom() {
           <CombatPanel
             autoCombat={features.autoCombat}
             treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
+            consoleEnabled={moduleById("coc7")?.capabilities.includes("coc7.combat-console-v1")}
             channels={channels}
             onLuckAvailable={setCombatLuckIds}
             scenarioId={id!}

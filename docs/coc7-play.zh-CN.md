@@ -41,11 +41,18 @@
 | `aid` | 当前角色本人或 KP；可急救任意阵营未死亡且 HP 未满的参战者，`target` 默认自己。每次伤势仅一次，成功且 HP>0 时恢复 1 HP。大失败和濒死稳定交 KP。 |
 | `medicine` | 当前角色本人或 KP；目标同急救。以施救者的医学技能检定，结束本次行动，不占用急救次数。耗时与后果由 KP 裁定，不自动加减 HP 或改变状态。 |
 | `pass` | 当前角色本人或 KP；可写 `reason`，结束本次行动。 |
-| `mode` / `next` / `end` | KP；模式 `manual|auto`、推进／继续自律、结束战斗。尚有攻击待结算时不能结束调查或战斗。 |
+| `mode` / `next` / `end` | KP；切换模式、推进（可用 `reason` 附行动记录）／继续自律、结束战斗。须先结算或接管未决攻击。 |
+| `adjust` | KP；等待应对或确认时也能用。提交 `target`、战斗频道可见的非空 `reason`，`changes` 仅含要改的字段。 |
 | `condition` | KP；`target,condition=normal|unconscious|dying|dead,reason`，确认重伤／昏迷等后果。 |
 | `repair` | KP；`target,weapon?,reason`，确认当前或指定枪械已排除故障，写入公告。 |
 
-跨阵营急救与医学需要 `coc7.combat-treatment-v1`。医学检定、急救大失败或对 0 HP 角色急救成功后，NPC 自律会暂停。KP 可在「守密人控制」中选择裁定对象、状态并填写原因，再按「继续自律」。自主行动的 NPC 仍只会为自己急救。
+支持 `coc7.combat-console-v1` 时，开战和战中都可选模式：
+
+- `manual`（半自动）：KP 控制 NPC，系统结算。从 `auto` 接管时保留待处理攻击和骰面，NPC 的确认权交还 KP。
+- `narrative`（纯口胡）：用 `GET /combat/options?mode=narrative` 允许没有可自动结算武器的角色参战。聊天和自由骰照常，只允许 KP 控制指令，不自动掷骰、扣血、行动或判胜。未决攻击转口胡前需提示：关闭战斗燃运，取消待结算伤害，不退回已有消耗，不推进行动。切回规则模式会恢复胜负检查，不会恢复该攻击。
+- `adjust` 把 `hp`、仅 NPC 可改的 `hpMax`、`condition` 和 `major` 写回档案。HP 和状态分别裁定。`armor`、`dex`、`dodge`、`attacks` 仅本场有效，DEX 在下次排序时生效。调整后暂停 `auto`，保留待处理攻击，可用 `next` 继续自律。
+
+跨阵营急救与医学需要 `coc7.combat-treatment-v1`。医学检定、急救大失败或对 0 HP 角色急救成功后，NPC 自律会暂停。KP 可在「KP 战斗控制台」中选择裁定对象、状态并填写原因，再按「继续自律」。自主行动的 NPC 仍只会为自己急救。
 
 顺序使用 DEX 降序，已准备火器 +50；同值比较所选战斗技能，再同值用 KP 选人列表顺序。`opening` 为 `{attacker,target,awareness:aware|unaware,advantage:bonus|automatic}`；察觉与环境条件由 KP 先裁定。未察觉目标不能应对；近战可获 KP 确认的自动命中（仍保留大失败），枪击仍须检定；突袭者在第一轮正常顺序末位行动。
 

@@ -5,7 +5,7 @@ export const eligible = (actor: CombatActor) => actor.hp > 0 && actor.condition 
 export const lowHealth = (actor: CombatActor) => actor.hp < actor.hpMax / 3;
 
 export function endReason(s: CombatState) {
-  if (s.status !== "active" || s.pending) return;
+  if (s.status !== "active" || s.pending || s.mode === "narrative") return;
   const active = s.actors.filter(eligible);
   if (
     s.mode === "auto" &&

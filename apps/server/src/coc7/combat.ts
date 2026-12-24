@@ -31,11 +31,13 @@ import {
   calculateHit,
   damageMode,
   type CombatActor,
+  type CombatCommand,
   type CombatWeapon,
   type CombatState,
   type CombatRoll,
 } from "./combat-rules.js";
 const fingerprint = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const modeNames = { auto: "NPC 自律", manual: "半自动（KP 接管）", narrative: "纯口胡" };
 const bad = (message: string, code = "COC_COMBAT_RULE", status = 409): never => {
   throw new ApiError(status, code, message);
 };
@@ -150,7 +152,7 @@ export async function registerCombat(
   const stepDice = new WeakMap<CombatState, { batch: DiceBatch; actorId: string }>();
   function withDice(next: CombatState, actorId: string) {
     // A battle persisted before the component was disabled can still be played manually.
-    if (!autoCombat) {
+    if (!autoCombat && next.mode === "auto") {
       next.mode = "manual";
       next.autoPaused = false;
     }
@@ -171,7 +173,12 @@ export async function registerCombat(
   const keeper = (s: Scenario, req: FastifyRequest) => {
     if (s.keeperId !== req.user.id) bad("只有本剧本守密人可以执行此操作。", "COC_KEEPER", 403);
   };
-  async function actorFor(s: Scenario, m: any, tie: number): Promise<CombatActor> {
+  async function actorFor(
+    s: Scenario,
+    m: any,
+    tie: number,
+    narrative = false,
+  ): Promise<CombatActor> {
     let name: string,
       dex: number | undefined,
       con: number | undefined,
@@ -294,17 +301,18 @@ export async function registerCombat(
     const selected = weapons.find((w) =>
       m.weapon === undefined ? !w.manualOnly : w.slot === m.weapon,
     );
-    if (!selected) {
+    if (!selected && (!narrative || weapons.some((w) => !w.manualOnly))) {
       const reasons =
         m.weapon === undefined
           ? weapons.map((w) => `「${w.name}」${w.manualReason}`).join("；")
           : "";
       return bad(`${name} 没有选定可用武器。${reasons}`);
     }
-    if (selected.manualOnly) bad(`「${selected.name}」仅限 KP 手动裁定：${selected.manualReason}`);
+    if (selected?.manualOnly && !narrative)
+      bad(`「${selected.name}」仅限 KP 手动裁定：${selected.manualReason}`);
     for (const w of weapons)
       if (w.rounds > w.capacity && w.firearm && !w.manualOnly) bad(`${name} 当前弹药超过弹容量。`);
-    if (m.readyFirearm && !selected.firearm) bad(`${name} 只有已准备的火器才能获得 DEX+50。`);
+    if (m.readyFirearm && !selected?.firearm) bad(`${name} 只有已准备的火器才能获得 DEX+50。`);
     return {
       key: `${m.kind}:${m.id}`,
       ...(combatLines && { combatLines }),
@@ -323,7 +331,7 @@ export async function registerCombat(
       aid,
       medicine,
       weapons,
-      weapon: selected.slot,
+      weapon: selected?.slot ?? weapons[0]?.slot ?? 0,
       readyFirearm: m.readyFirearm,
       initiative: dex! + (m.readyFirearm ? 50 : 0),
       attacks: m.attacks,
@@ -344,7 +352,7 @@ export async function registerCombat(
           combatId: s.combatId,
           version: s.version,
           status: s.status,
-          mode: autoCombat ? s.mode : "manual",
+          mode: !autoCombat && s.mode === "auto" ? "manual" : s.mode,
           ...(s.scene ? { scene: s.scene } : {}),
           round: s.round,
           index: s.index,
@@ -449,7 +457,7 @@ export async function registerCombat(
         if (!c) bad("参战人物已不存在，待完成的资源操作保留。");
         if (c._combatApplied?.[e.id]) break;
         const before = e.kind === "investigator" ? c.resources.hp : c.hp,
-          after = Math.max(0, before + e.hpDelta);
+          after = Math.max(0, before + (e.hpDelta ?? 0));
         // A status/HP change must not erase or initialise ammunition on manual-only slots.
         const ammunition = { ...e.ammunition };
         const actor = s.actors.find((a) => a.kind === e.kind && a.id === e.actorId);
@@ -457,9 +465,17 @@ export async function registerCombat(
           if (w.manualOnly && c.ammunition?.[w.slot]) ammunition[w.slot] = c.ammunition[w.slot];
         const update: any = {
           $set: {
-            [e.kind === "investigator" ? "resources.hp" : "hp"]: after,
-            ammunition,
-            combatStatus: e.combatStatus,
+            ...(e.hpDelta !== undefined && {
+              [e.kind === "investigator" ? "resources.hp" : "hp"]: after,
+            }),
+            ...(e.ammunition && { ammunition }),
+            ...(e.combatStatus && { combatStatus: e.combatStatus }),
+            // Explicit keeper rulings are absolute, unlike a damage/healing delta. Do
+            // not initialise or overwrite ammunition while recording such a ruling.
+            ...(e.hp !== undefined && {
+              [e.kind === "investigator" ? "resources.hp" : "hp"]: e.hp,
+            }),
+            ...(e.hpMax !== undefined && e.kind === "npc" && { hpMax: e.hpMax }),
             [`_combatApplied.${e.id}`]: true,
             updatedAt: new Date(),
           },
@@ -505,6 +521,7 @@ export async function registerCombat(
       const c: any = await (a.kind === "investigator" ? cards : npcs).findOne({ _id: a.id });
       if (!c) bad("参战人物已不存在。");
       const hp = a.kind === "investigator" ? c.resources.hp : c.hp;
+      if (a.kind === "npc" && c.hpMax > 0) a.hpMax = c.hpMax;
       if (hp < a.hp) a.wound++;
       a.hp = hp;
       a.major = !!c.combatStatus?.major;
@@ -596,14 +613,14 @@ export async function registerCombat(
       bad("近战使用闪避／反击，枪击只能选择找掩体或不应对。");
     let defenseDice: DiceRollDoc[] = [];
     if (choice !== "none") {
-      const dw = target.weapons.find((w) => w.slot === target.weapon)!;
-      if (choice === "fight_back" && !canFightBack(dw))
+      const dw = target.weapons.find((w) => w.slot === target.weapon);
+      if (choice === "fight_back" && (!dw || !canFightBack(dw)))
         bad("反击需要近战武器，请由 KP 设置或改选闪避。");
       const defense = roll(
         s,
         target,
-        choice === "fight_back" ? dw.skill : target.dodge,
-        choice === "fight_back" ? dw.name : "闪避",
+        choice === "fight_back" ? dw!.skill : target.dodge,
+        choice === "fight_back" ? dw!.name : "闪避",
         choice === "dive" ? "卧倒寻找掩体" : choice === "dodge" ? "闪避攻击" : "近战反击",
         p.id,
       );
@@ -617,7 +634,7 @@ export async function registerCombat(
     p.defense = choice;
     p.phase = "luck";
     p.confirmed = [];
-    if (autoCombat && s.mode === "auto") {
+    if (autoCombat && s.mode === "auto" && !s.autoPaused) {
       for (const a of [attacker, target]) if (a.kind === "npc") p.confirmed.push(a.key);
     }
     // NPCs cannot spend Luck. For an investigator's dive, persist only the defense
@@ -791,7 +808,7 @@ export async function registerCombat(
     };
     announce(s, `${a.name} 对 ${target!.name} 发起攻击，等待防守方选择应对。`);
     if (s.opening && !s.openingDone && s.opening.awareness === "unaware") respond(s, "none");
-    else if (autoCombat && s.mode === "auto" && target!.kind === "npc") {
+    else if (autoCombat && s.mode === "auto" && !s.autoPaused && target!.kind === "npc") {
       const choice = w!.firearm ? (lowHealth(target!) ? "dive" : "none") : target!.defense;
       if (
         choice === "fight_back" &&
@@ -909,9 +926,50 @@ export async function registerCombat(
     if (mode === "auto" && !autoCombat)
       throw new ApiError(409, "COC_AUTO_COMBAT_DISABLED", "本模块未启用 NPC 自律，请选择手操。");
   }
+  function adjust(s: CombatState, b: CombatCommand) {
+    const a = s.actors.find((actor) => actor.key === b.target);
+    const patch = b.changes;
+    if (!a || !patch || !b.reason) return bad("请选择参战角色，填写调整内容和裁定原因。");
+    if (patch.hpMax !== undefined && a.kind !== "npc") return bad("调查员的 HP 上限由角色卡决定。");
+    if ((patch.hp ?? a.hp) > (patch.hpMax ?? a.hpMax)) return bad("当前 HP 不能高于上限。");
+    const fields = Object.keys(patch) as (keyof typeof patch)[];
+    const changed = fields.filter((k) => patch[k] !== a[k]);
+    if (!changed.length) return bad("没有需要调整的属性。");
+    const notes: string[] = [];
+    if (patch.hp !== undefined && patch.hp !== a.hp) {
+      if (patch.hp < a.hp) a.wound++;
+      notes.push(`HP ${a.hp} → ${patch.hp}`);
+    }
+    Object.assign(a, patch);
+    if (changed.includes("dex")) a.initiative = a.dex + (a.readyFirearm ? 50 : 0);
+    if (changed.includes("hpMax")) notes.push(`HP 上限 ${a.hpMax}`);
+    if (changed.includes("condition"))
+      notes.push({ normal: "正常", unconscious: "昏迷", dying: "濒死", dead: "死亡" }[a.condition]);
+    if (changed.includes("major")) notes.push(a.major ? "重伤" : "解除重伤");
+    const statusChanged = changed.includes("condition") || changed.includes("major");
+    if (statusChanged || changed.includes("hp") || changed.includes("hpMax")) {
+      s.effects.push({
+        id: randomUUID(),
+        kind: a.kind,
+        actorId: a.id,
+        ...(changed.includes("hp") && { hp: a.hp }),
+        ...(changed.includes("hpMax") && { hpMax: a.hpMax }),
+        ...((statusChanged || changed.includes("hp")) && {
+          combatStatus: { condition: a.condition, major: a.major },
+        }),
+        at: new Date(),
+      });
+    }
+    // Don't broadcast the target's private Dodge score.
+    if (changed.some((k) => ["armor", "dex", "dodge", "attacks"].includes(k)))
+      notes.push("调整本场战斗属性");
+    if (s.mode === "auto") s.autoPaused = true;
+    announce(s, `守密人裁定 ${a.name}：${notes.join("，")}。原因：${b.reason}`);
+  }
   app.get("/api/v1/coc7/scenarios/:id/combat/options", async (req) => {
     const s = await room(req);
     keeper(s, req);
+    const narrative = (req.query as { mode?: string }).mode === "narrative";
     const choices = [
       ...s.participants.map((p) => ({
         kind: "investigator",
@@ -938,6 +996,7 @@ export async function registerCombat(
               ammo: [],
             },
             i,
+            narrative,
           );
           return { ...actorView(a, true), eligible: true };
         } catch (e) {
@@ -976,7 +1035,9 @@ export async function registerCombat(
     const hash = fingerprint(b);
     const result = await lifecycle.start(r._id, b.operationId, hash, async () => {
       const { scene } = await access.push.scenes.tag(r._id, req.user, b);
-      const actors = await Promise.all(b.members.map((m, i) => actorFor(r, m, i)));
+      const actors = await Promise.all(
+        b.members.map((m, i) => actorFor(r, m, i, b.mode === "narrative")),
+      );
       if (
         new Set(actors.map((a) => a.key)).size !== actors.length ||
         new Set(actors.map((a) => a.side)).size < 2
@@ -1013,7 +1074,7 @@ export async function registerCombat(
       };
       announce(
         s,
-        `战斗开始（${b.mode === "auto" ? "NPC 自律" : "KP 手操"}）${b.opening ? "：先处理突袭，察觉结果与优势由 KP 确认" : "：按 DEX 降序，已准备火器 +50；同 DEX 比较战斗技能，再同值按 KP 列表顺序"}。`,
+        `战斗开始（${modeNames[b.mode]}）${b.mode === "narrative" ? "：由 KP 推进行动、裁定结果并结束战斗" : b.opening ? "：先处理突袭，察觉结果与优势由 KP 确认" : "：按 DEX 降序，已准备火器 +50；同 DEX 比较战斗技能，再同值按 KP 列表顺序"}。`,
       );
       for (const actor of s.actors) if (eligible(actor)) speak(s, actor, "opening");
       await place(s);
@@ -1059,14 +1120,27 @@ export async function registerCombat(
       if (!isKeeper && (who.kind !== "investigator" || who.ownerId !== req.user.id))
         bad("无权操控该角色。", "COC_COMBAT_CONTROL", 403);
     };
-    if (["end", "mode", "next", "condition", "repair"].includes(b.action)) {
+    if (["end", "mode", "next", "adjust", "condition", "repair"].includes(b.action)) {
       keeper(r, req);
       if (b.action === "mode") {
-        if (!b.mode) bad("请选择战斗模式。");
-        checkMode(b.mode!);
-        next.mode = b.mode!;
+        if (!b.mode) return bad("请选择战斗模式。");
+        checkMode(b.mode);
+        if (b.mode === "narrative" && next.pending) {
+          // Keep committed dice, Luck, ammunition and the current turn. The KP
+          // takes over the outstanding result; it must never settle a second time.
+          delete next.pending;
+          announce(next, "当前攻击转交 KP 口头裁定，不再自动结算伤害；已掷骰和资源消耗保留。");
+        } else if (b.mode === "manual" && next.mode === "auto" && next.pending) {
+          // NPC confirmations were implicit. Allow the KP to review before settlement.
+          next.pending.confirmed = next.pending.confirmed.filter((key) =>
+            next.actors.some((actor) => actor.key === key && actor.kind === "investigator"),
+          );
+        }
+        next.mode = b.mode;
         next.autoPaused = false;
-        announce(next, `守密人切换为 ${b.mode === "auto" ? "NPC 自律" : "手操"}。`);
+        announce(next, `守密人切换为${modeNames[b.mode]}。`);
+      } else if (b.action === "adjust") {
+        adjust(next, b);
       } else if (b.action === "repair") {
         if (!b.reason) bad("解除故障必须填写裁定原因。");
         const target = next.actors.find((a) => a.key === b.target),
@@ -1092,9 +1166,11 @@ export async function registerCombat(
         next.autoPaused = false;
         if (!resuming && !next.pending) {
           advance(next);
-          announce(next, "守密人推进战斗回合。");
+          announce(next, b.reason ? `${a.name}：${b.reason}` : "守密人推进战斗回合。");
         }
       }
+    } else if (next.mode === "narrative") {
+      return bad("纯口胡模式请在聊天中描述行动，由 KP 裁定并推进。");
     } else if (b.action === "respond") {
       const p = next.pending;
       if (!p || p.phase !== "response" || !b.defense) bad("当前没有等待应对的攻击。");

@@ -7,6 +7,7 @@ import { useTableRefresh } from "./tableEvents";
 import { ChannelTarget } from "../platform/scene-chat/ChannelPicker";
 import { ChannelLabel } from "../platform/scene-chat/ChannelLabel";
 import type { Channels } from "../platform/scene-chat/useChannels";
+import { KeeperConsole, modeNames, conditions } from "./KeeperConsole";
 type Weapon = {
   slot: number;
   name: string;
@@ -29,7 +30,7 @@ function ManualWeapons({ weapons }: { weapons?: Weapon[] }) {
       </p>
     ));
 }
-type Actor = {
+export type Actor = {
   key: string;
   id: string;
   kind: "investigator" | "npc";
@@ -40,23 +41,26 @@ type Actor = {
   initiative: number;
   hp: number;
   hpMax: number;
+  armor: number;
+  attacks: number;
+  dodge?: number;
   aid?: number;
   medicine?: number;
   wound?: number;
   aidWound?: number;
   major: boolean;
-  condition: string;
+  condition: keyof typeof conditions;
   weapons?: Weapon[];
   weapon: number;
   skipAttack: boolean;
   eligible?: boolean;
   reason?: string;
 };
-type Combat = {
+export type Combat = {
   combatId: string;
   version: number;
   status: string;
-  mode: "auto" | "manual";
+  mode: keyof typeof modeNames;
   round: number;
   index: number;
   order: string[];
@@ -91,6 +95,7 @@ type Combat = {
 };
 export function CombatPanel({
   autoCombat,
+  consoleEnabled = false,
   treatment,
   scenarioId,
   keeper,
@@ -101,6 +106,7 @@ export function CombatPanel({
   onLuckAvailable,
 }: {
   autoCombat: boolean;
+  consoleEnabled?: boolean;
   treatment?: boolean;
   scenarioId: string;
   keeper: boolean;
@@ -119,7 +125,6 @@ export function CombatPanel({
     [weapon, setWeapon] = useState(0),
     [range, setRange] = useState("base"),
     [reason, setReason] = useState(""),
-    [condition, setCondition] = useState("normal"),
     [bonus, setBonus] = useState(0);
   const op = usePlayOperation(() => {
     void refresh();
@@ -188,12 +193,18 @@ export function CombatPanel({
         <>
           <p>
             <ChannelLabel of={s} /> <b>第 {s.round} 轮</b> · {s.opening ? "突袭阶段" : "敏捷顺序"} ·{" "}
-            {s.mode === "auto" ? "NPC 自律" : "KP 手操"}
+            {modeNames[s.mode]}
           </p>
-          {s.autoPaused && (
-            <p className="abyss-muted">
-              NPC 自律已暂停。KP 核对战斗记录后，可在「守密人控制」继续自律。
-            </p>
+          {s.autoPaused && <p className="abyss-muted">NPC 自律已暂停，等待 KP 裁定。</p>}
+          {keeper && (
+            <KeeperConsole
+              key={s.combatId}
+              combat={s}
+              autoCombat={autoCombat}
+              enabled={consoleEnabled}
+              busy={op.busy}
+              command={command}
+            />
           )}
           <ol className="abyss-combat-order">
             {s.order.map((k) => {
@@ -203,7 +214,7 @@ export function CombatPanel({
                   <b>{a.name}</b> · {a.side} · DEX序 {a.initiative}{" "}
                   <span>
                     HP {a.hp}/{a.hpMax} {a.major ? "重伤 " : ""}
-                    {a.condition !== "normal" ? a.condition : ""}
+                    {a.condition !== "normal" ? conditions[a.condition] : ""}
                     {a.skipAttack ? " · 放弃下一次攻击" : ""}
                   </span>
                 </li>
@@ -217,7 +228,12 @@ export function CombatPanel({
                 {a.name} · {a.side} · HP {a.hp}/{a.hpMax}
               </p>
             ))}
-          {s.pending ? (
+          {s.mode === "narrative" ? (
+            <p>
+              当前行动：<b>{current?.name}</b>。请在聊天中描述行动或自行掷骰，由 KP
+              裁定结果并推进。系统不会自动扣血或结束战斗。
+            </p>
+          ) : s.pending ? (
             <>
               <p>
                 <b>{s.actors.find((a) => a.key === s.pending!.attacker)?.name}</b> →{" "}
@@ -461,75 +477,6 @@ export function CombatPanel({
               )}
             </>
           )}
-          {keeper && (
-            <details>
-              <summary>守密人控制</summary>
-              <div className="abyss-form">
-                {autoCombat && (
-                  <button
-                    disabled={op.busy}
-                    onClick={() =>
-                      void command("mode", { mode: s.mode === "auto" ? "manual" : "auto" })
-                    }
-                  >
-                    切换为 {s.mode === "auto" ? "手操" : "自律"}
-                  </button>
-                )}
-                <button disabled={op.busy} onClick={() => void command("next")}>
-                  {s.autoPaused ? "继续自律" : "推进／跳过当前行动"}
-                </button>
-                <label>
-                  裁定对象
-                  <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                    <option value="">选择角色</option>
-                    {s.actors.map((a) => (
-                      <option key={a.key} value={a.key}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  状态
-                  <select value={condition} onChange={(e) => setCondition(e.target.value)}>
-                    {["normal", "unconscious", "dying", "dead"].map((v, i) => (
-                      <option key={v} value={v}>
-                        {["正常", "昏迷", "濒死", "死亡"][i]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  裁定原因
-                  <input
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    maxLength={500}
-                  />
-                </label>
-                <button
-                  disabled={op.busy || !target || !reason}
-                  onClick={() => void command("condition", { target, condition, reason })}
-                >
-                  更新战斗状态
-                </button>
-                <button
-                  disabled={op.busy || !target || !reason}
-                  onClick={() => void command("repair", { target, reason })}
-                >
-                  确认该角色当前武器已排除故障
-                </button>
-                <button
-                  disabled={op.busy || !!s.pending}
-                  onClick={() => {
-                    if (window.confirm("结束战斗并返回调查？")) void command("end");
-                  }}
-                >
-                  结束战斗
-                </button>
-              </div>
-            </details>
-          )}
         </>
       )}
       <p className="abyss-muted">
@@ -538,6 +485,7 @@ export function CombatPanel({
       {setup && (
         <CombatSetup
           autoCombat={autoCombat}
+          consoleEnabled={consoleEnabled}
           channels={channels}
           scenarioId={scenarioId}
           close={() => setSetup(false)}
@@ -553,12 +501,14 @@ export function CombatPanel({
 }
 function CombatSetup({
   autoCombat,
+  consoleEnabled,
   channels,
   scenarioId,
   close,
   saved,
 }: {
   autoCombat: boolean;
+  consoleEnabled: boolean;
   channels: Channels;
   scenarioId: string;
   close: () => void;
@@ -576,6 +526,9 @@ function CombatSetup({
     [awareness, setAwareness] = useDraftState(scope, "awareness", "unaware"),
     [advantage, setAdvantage] = useDraftState(scope, "advantage", "bonus");
   const [checking, setChecking] = useState(false);
+  const selectedMode =
+    mode === "narrative" && consoleEnabled ? mode : mode === "auto" && autoCombat ? mode : "manual";
+  const narrative = selectedMode === "narrative";
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -589,8 +542,12 @@ function CombatSetup({
   }, scope);
   const loadOptions = useCallback(
     async () =>
-      (await api<{ actors: Actor[] }>(`/coc7/scenarios/${scenarioId}/combat/options`)).actors,
-    [scenarioId],
+      (
+        await api<{ actors: Actor[] }>(
+          `/coc7/scenarios/${scenarioId}/combat/options${narrative ? "?mode=narrative" : ""}`,
+        )
+      ).actors,
+    [scenarioId, narrative],
   );
   useEffect(() => {
     let live = true;
@@ -648,10 +605,10 @@ function CombatSetup({
     }
     await op.run(`/coc7/scenarios/${scenarioId}/combat/start`, {
       operationId: crypto.randomUUID(),
-      mode: autoCombat ? mode : "manual",
+      mode: selectedMode,
       members: selected.map((a) => members[a.key]),
       ...(scene ? { scene } : {}),
-      ...(surprise ? { opening: { attacker, target, awareness, advantage } } : {}),
+      ...(surprise && !narrative ? { opening: { attacker, target, awareness, advantage } } : {}),
     });
   }
   return (
@@ -680,24 +637,32 @@ function CombatSetup({
               </p>
             </>
           )}
-          {autoCombat && (
+          {(consoleEnabled || autoCombat) && (
             <label>
-              NPC 控制
-              <select value={mode} onChange={(e) => setMode(e.target.value)}>
-                <option value="manual">守密人手动控制</option>
-                <option value="auto">自律（自动行动）</option>
+              战斗模式（战中可切换）
+              <select value={selectedMode} onChange={(e) => setMode(e.target.value)}>
+                <option value="manual">半自动 · KP 操控 NPC，系统结算</option>
+                {consoleEnabled && <option value="narrative">纯口胡 · KP 手动裁定和推进</option>}
+                {autoCombat && <option value="auto">NPC 自律 · 自动行动和结算</option>}
               </select>
             </label>
           )}
-          {autoCombat && mode === "auto" && (
+          {selectedMode === "auto" && (
             <p className="abyss-muted">
               NPC 按阵营轮换选择对手。参战调查员全部失去行动能力后，战斗结束。可在「NPC
               档案」中编辑每人的自律台词。
             </p>
           )}
-          <p>
-            不同阵营互为敌方，同一阵营为队友。请核对每把枪的当前弹药与备用弹药；新武器默认满弹仓、零备弹，可在此更正。
-          </p>
+          {narrative ? (
+            <p>
+              只记录轮次和 KP
+              裁定，不要求可自动结算的武器。请选至少两个阵营；切回规则模式前请核对属性。
+            </p>
+          ) : (
+            <p>
+              不同阵营互为敌方，同一阵营为队友。请核对每把枪的当前弹药与备用弹药；新武器默认满弹仓、零备弹，可在此更正。
+            </p>
+          )}
           {options.map((a) => (
             <fieldset key={a.key}>
               <label>
@@ -744,112 +709,118 @@ function CombatSetup({
                       onChange={(e) => update(a.key, { side: e.target.value })}
                     />
                   </label>
-                  <label>
-                    初始武器
-                    <select
-                      value={members[a.key].weapon}
-                      onChange={(e) =>
-                        update(a.key, { weapon: Number(e.target.value), readyFirearm: false })
-                      }
-                    >
-                      {a.weapons
-                        ?.filter((w) => !w.manualOnly)
-                        .map((w) => (
-                          <option key={w.slot} value={w.slot}>
-                            {w.name} · {w.skill}% · {w.damage}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      disabled={
-                        !a.weapons?.some(
-                          (w) => w.slot === members[a.key].weapon && w.firearm && !w.manualOnly,
-                        )
-                      }
-                      checked={members[a.key].readyFirearm}
-                      onChange={(e) => update(a.key, { readyFirearm: e.target.checked })}
-                    />
-                    已准备此火器（DEX+50）
-                  </label>
-                  {a.kind === "npc" && (
+                  {!narrative && (
                     <>
                       <label>
-                        怪物每轮攻击数
-                        <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          value={members[a.key].attacks}
-                          onChange={(e) => update(a.key, { attacks: Number(e.target.value) })}
-                        />
+                        初始武器
+                        <select
+                          value={members[a.key].weapon}
+                          onChange={(e) =>
+                            update(a.key, { weapon: Number(e.target.value), readyFirearm: false })
+                          }
+                        >
+                          {a.weapons
+                            ?.filter((w) => !w.manualOnly)
+                            .map((w) => (
+                              <option key={w.slot} value={w.slot}>
+                                {w.name} · {w.skill}% · {w.damage}
+                              </option>
+                            ))}
+                        </select>
                       </label>
-                      {autoCombat && (
-                        <label>
-                          自律近战应对
-                          <select
-                            value={members[a.key].defense}
-                            onChange={(e) => update(a.key, { defense: e.target.value })}
-                          >
-                            <option value="dodge">闪避</option>
-                            <option value="fight_back">反击</option>
-                            <option value="none">不应对</option>
-                          </select>
-                        </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          disabled={
+                            !a.weapons?.some(
+                              (w) => w.slot === members[a.key].weapon && w.firearm && !w.manualOnly,
+                            )
+                          }
+                          checked={members[a.key].readyFirearm}
+                          onChange={(e) => update(a.key, { readyFirearm: e.target.checked })}
+                        />
+                        已准备此火器（DEX+50）
+                      </label>
+                      {a.kind === "npc" && (
+                        <>
+                          <label>
+                            怪物每轮攻击数
+                            <input
+                              type="number"
+                              min={1}
+                              max={10}
+                              value={members[a.key].attacks}
+                              onChange={(e) => update(a.key, { attacks: Number(e.target.value) })}
+                            />
+                          </label>
+                          {autoCombat && (
+                            <label>
+                              自律近战应对
+                              <select
+                                value={members[a.key].defense}
+                                onChange={(e) => update(a.key, { defense: e.target.value })}
+                              >
+                                <option value="dodge">闪避</option>
+                                <option value="fight_back">反击</option>
+                                <option value="none">不应对</option>
+                              </select>
+                            </label>
+                          )}
+                        </>
                       )}
+                      {members[a.key].ammo.map((m: any, i: number) => (
+                        <div className="abyss-grid two" key={m.slot}>
+                          <label>
+                            {a.weapons?.find((w) => w.slot === m.slot)?.name} 当前弹数
+                            <input
+                              type="number"
+                              min={0}
+                              max={a.weapons?.find((w) => w.slot === m.slot)?.capacity}
+                              value={m.rounds}
+                              onChange={(e) =>
+                                update(a.key, {
+                                  ammo: members[a.key].ammo.map((x: any, j: number) =>
+                                    j === i ? { ...x, rounds: Number(e.target.value) } : x,
+                                  ),
+                                })
+                              }
+                            />
+                          </label>
+                          <label>
+                            备用弹数
+                            <input
+                              type="number"
+                              min={0}
+                              max={99999}
+                              value={m.reserve}
+                              onChange={(e) =>
+                                update(a.key, {
+                                  ammo: members[a.key].ammo.map((x: any, j: number) =>
+                                    j === i ? { ...x, reserve: Number(e.target.value) } : x,
+                                  ),
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                      ))}
                     </>
                   )}
-                  {members[a.key].ammo.map((m: any, i: number) => (
-                    <div className="abyss-grid two" key={m.slot}>
-                      <label>
-                        {a.weapons?.find((w) => w.slot === m.slot)?.name} 当前弹数
-                        <input
-                          type="number"
-                          min={0}
-                          max={a.weapons?.find((w) => w.slot === m.slot)?.capacity}
-                          value={m.rounds}
-                          onChange={(e) =>
-                            update(a.key, {
-                              ammo: members[a.key].ammo.map((x: any, j: number) =>
-                                j === i ? { ...x, rounds: Number(e.target.value) } : x,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        备用弹数
-                        <input
-                          type="number"
-                          min={0}
-                          max={99999}
-                          value={m.reserve}
-                          onChange={(e) =>
-                            update(a.key, {
-                              ammo: members[a.key].ammo.map((x: any, j: number) =>
-                                j === i ? { ...x, reserve: Number(e.target.value) } : x,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-                    </div>
-                  ))}
                 </>
               )}
             </fieldset>
           ))}
-          <label>
-            <input
-              type="checkbox"
-              checked={surprise}
-              onChange={(e) => setSurprise(e.target.checked)}
-            />
-            先处理一次突袭
-          </label>
-          {surprise && (
+          {!narrative && (
+            <label>
+              <input
+                type="checkbox"
+                checked={surprise}
+                onChange={(e) => setSurprise(e.target.checked)}
+              />
+              先处理一次突袭
+            </label>
+          )}
+          {surprise && !narrative && (
             <>
               <p className="abyss-muted">
                 先由 KP

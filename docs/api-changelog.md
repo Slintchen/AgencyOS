@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.43.0 — 2026-12-24 — CoC7 keeper console
+
+- `coc7.combat-console-v1`: live combat adjustments and narrative combat alongside assisted and autonomous play. See [client compatibility](api-compatibility.md#1430).
+
 ## 1.42.0 — 2026-12-24 — CoC7 combat treatment
 
 - `coc7.combat-treatment-v1`: First Aid and Medicine may target wounded combatants on any side. See [client compatibility](api-compatibility.md#1420).

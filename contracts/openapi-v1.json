@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.42.0",
+    "version": "1.43.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -30583,7 +30583,8 @@
             "type": "string",
             "enum": [
               "manual",
-              "auto"
+              "auto",
+              "narrative"
             ]
           },
           "scene": {
@@ -47111,7 +47112,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.42.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.43.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -49497,7 +49498,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.42.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.43.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -50887,6 +50888,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "narrative"
+              ]
+            },
+            "description": "纯口胡允许没有可自动结算武器的角色参战。"
           }
         ],
         "responses": {
@@ -51048,7 +51060,7 @@
     "/coc7/scenarios/{id}/combat/start": {
       "post": {
         "summary": "CoC7：KP 选择调查员、NPC、阵营、武器与突袭裁定并开始战斗",
-        "description": "mode=manual 由 KP 控制。mode=auto 需要本模块的 tables.features.autoCombat；关闭时返回 409 COC_AUTO_COMBAT_DISABLED。可选 scene 是战斗所在的场景：战斗记录和掷骰进入该场景频道，GET combat 对既不在该场景也没有参战的玩家返回 null。",
+        "description": "mode=manual 为 KP 控制的半自动，narrative 为纯口胡（只由 KP 推进和结束）。mode=auto 需要本模块的 tables.features.autoCombat；关闭时返回 409 COC_AUTO_COMBAT_DISABLED。可选 scene 是战斗所在的场景：战斗记录和掷骰进入该场景频道，GET combat 对既不在该场景也没有参战的玩家返回 null。",
         "security": [
           {
             "bearerAuth": []
@@ -51148,7 +51160,8 @@
                     "type": "string",
                     "enum": [
                       "manual",
-                      "auto"
+                      "auto",
+                      "narrative"
                     ]
                   },
                   "scene": {
@@ -51300,7 +51313,7 @@
     "/coc7/scenarios/{id}/combat/commands": {
       "post": {
         "summary": "CoC7：按权限及回合执行攻击、应对、结果确认、装填、急救、医学与 KP 控制；版本与 UUID 去重",
-        "description": "仅 KP 可切换模式。关闭 tables.features.autoCombat 后仍可手操，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。调查员找掩体时，pending.phase=luck、defense=dive 且尚无 attackRoll；防守方可先燃运，本人或 KP confirm 后才掷攻击骰。射手再确认，已自动确认的 NPC 除外。aid 和 medicine 可救治任意阵营的存活伤者，target 默认自己。医学只检定，不自动改变 HP；医学、急救大失败或零 HP 急救成功时暂停自律，交 KP 裁定。",
+        "description": "仅 KP 可切换模式或用 adjust（target、changes、reason）调整属性。HP、NPC 的 hpMax、状态及重伤写回，其他属性仅本场有效；调整暂停自律。切到 narrative 将未决攻击转交 KP，不回滚已有消耗，不再自动结算。纯口胡只允许 KP 控制指令。关闭 tables.features.autoCombat 后仍可半自动和纯口胡，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。调查员找掩体时，pending.phase=luck、defense=dive 且尚无 attackRoll；防守方可先燃运，本人或 KP confirm 后才掷攻击骰。射手再确认，已自动确认的 NPC 除外。aid 和 medicine 可救治任意阵营的存活伤者，target 默认自己。医学只检定，不自动改变 HP；医学、急救大失败或零 HP 急救成功时暂停自律，交 KP 裁定。",
         "security": [
           {
             "bearerAuth": []
@@ -51419,6 +51432,7 @@
                       "next",
                       "end",
                       "mode",
+                      "adjust",
                       "condition",
                       "repair"
                     ]
@@ -51461,7 +51475,8 @@
                     "type": "string",
                     "enum": [
                       "manual",
-                      "auto"
+                      "auto",
+                      "narrative"
                     ]
                   },
                   "condition": {
@@ -51472,6 +51487,54 @@
                       "dying",
                       "dead"
                     ]
+                  },
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "hp": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9999
+                      },
+                      "hpMax": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9999
+                      },
+                      "major": {
+                        "type": "boolean"
+                      },
+                      "condition": {
+                        "type": "string",
+                        "enum": [
+                          "normal",
+                          "unconscious",
+                          "dying",
+                          "dead"
+                        ]
+                      },
+                      "armor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999
+                      },
+                      "dex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999
+                      },
+                      "dodge": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999
+                      },
+                      "attacks": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10
+                      }
+                    },
+                    "additionalProperties": false
                   },
                   "reason": {
                     "default": "",
@@ -67652,7 +67715,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.42.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.43.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -70217,7 +70280,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.42.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.43.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -84232,7 +84295,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.42.0",
+    "contractVersion": "1.43.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

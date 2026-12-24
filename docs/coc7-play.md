@@ -41,9 +41,16 @@ Luck cannot affect SAN, Luck, damage or pushed rolls, manufacture a 01 critical,
 | `aid` | Current owner or KP; any living combatant below maximum HP on any side, default self. One attempt per wound; success restores 1 HP only when HP is positive. The KP rules on fumbles and stabilization. |
 | `medicine` | Current owner or KP; same targets as `aid`. Rolls the acting character's Medicine and ends the turn without using the First Aid attempt. Duration and effects are KP rulings; no automatic HP or condition change. |
 | `pass` | Current owner or KP; optional reason, ends the action. |
-| `mode` / `next` / `end` | KP only; manual/auto, advance/resume, end combat. Pending attacks must resolve before ending combat or the investigation. |
+| `mode` / `next` / `end` | KP only; switch mode, advance (optional `reason` as action log) or resume automation, end combat. Resolve or hand off pending attacks first. |
+| `adjust` | KP only, even during defense or confirmation. Send `target`, a nonempty `reason` visible in the combat channel and changed fields only in `changes`. |
 | `condition` | KP; target, normal/unconscious/dying/dead, mandatory reason. |
 | `repair` | KP; target, optional weapon slot, mandatory reason; records a ruling that a firearm malfunction was cleared. |
+
+With `coc7.combat-console-v1`, choose at start or switch during combat:
+
+- `manual` (assisted): the KP controls NPCs, the system resolves actions. Taking over from `auto` preserves pending attacks and dice but returns NPC confirmation to the KP.
+- `narrative`: use `GET /combat/options?mode=narrative` to include actors without a rollable weapon. Chat and free dice remain available. Only the KP controls combat; no automatic rolls, damage, NPC turns or victory. Warn before handing off an unresolved attack: this closes combat Luck and drops pending settlement without refunding prior costs or moving the turn. Switching back restores normal victory checks, not the old attack.
+- `adjust` writes `hp`, NPC-only `hpMax`, `condition` and `major` to the source. HP and condition are separate rulings. `armor`, `dex`, `dodge` and `attacks` last only this fight; DEX affects the next ordering. Adjusting pauses `auto` but leaves pending attacks intact. Use `next` to resume.
 
 Cross-side First Aid and Medicine require `coc7.combat-treatment-v1`. Medicine rolls, First Aid fumbles and successful First Aid at zero HP pause automatic NPC turns. The KP can set a condition with a reason before resuming with `next`. Autonomous NPCs still use First Aid only on themselves.
 

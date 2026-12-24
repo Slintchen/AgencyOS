@@ -45,3 +45,43 @@
   margin-top: 6px;
   border-top: 1px solid var(--rule);
 }
+.abyss-keeper-console {
+  padding: 10px;
+  margin-bottom: 12px;
+  border: 1px solid var(--rule);
+  background: #8b302c08;
+}
+.abyss-keeper-console .abyss-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+}
+.abyss-keeper-console .abyss-actions button {
+  flex: 1 1 auto;
+  padding: 6px;
+  font-size: 13px;
+}
+.abyss-keeper-console button[aria-pressed="true"] {
+  opacity: 1;
+  background: var(--blood);
+  color: #fff;
+}
+.abyss-keeper-console summary {
+  padding: 9px 0;
+  cursor: pointer;
+}
+.abyss-keeper-console small {
+  display: block;
+  margin: 6px 0;
+  color: var(--ink-soft);
+  letter-spacing: normal;
+}
+.abyss-ruling-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10px;
+}
+.abyss-ruling-fields input {
+  min-width: 0;
+  width: 100%;
+}

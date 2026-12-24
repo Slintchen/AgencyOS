@@ -945,7 +945,7 @@ const responseSchemas: Record<string, Schema> = {
       combatId: uuid,
       version: int,
       status: en("active", "ended"),
-      mode: en("manual", "auto"),
+      mode: en("manual", "auto", "narrative"),
       scene: {
         ...obj({ id: str, name: str }, ["id", "name"]),
         description: "The scene it takes place in, when it was started in a scene channel.",

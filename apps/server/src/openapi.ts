@@ -183,6 +183,14 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/combat/options",
     method: "get",
     summary: "CoC7：仅本剧本 KP 读取可部署参战者、武器与缺失字段",
+    parameters: [
+      {
+        name: "mode",
+        in: "query",
+        schema: { type: "string", enum: ["narrative"] },
+        description: "纯口胡允许没有可自动结算武器的角色参战。",
+      },
+    ],
     response: obj({ actors: arr(ref("CombatOption")) }, ["actors"]),
   },
   {
@@ -196,7 +204,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "CoC7：KP 选择调查员、NPC、阵营、武器与突袭裁定并开始战斗",
     description:
-      "mode=manual 由 KP 控制。mode=auto 需要本模块的 tables.features.autoCombat；关闭时返回 409 COC_AUTO_COMBAT_DISABLED。可选 scene 是战斗所在的场景：战斗记录和掷骰进入该场景频道，GET combat 对既不在该场景也没有参战的玩家返回 null。",
+      "mode=manual 为 KP 控制的半自动，narrative 为纯口胡（只由 KP 推进和结束）。mode=auto 需要本模块的 tables.features.autoCombat；关闭时返回 409 COC_AUTO_COMBAT_DISABLED。可选 scene 是战斗所在的场景：战斗记录和掷骰进入该场景频道，GET combat 对既不在该场景也没有参战的玩家返回 null。",
     response: obj({ combat: nullable(ref("Combat")) }, ["combat"]),
   },
   {
@@ -205,7 +213,7 @@ const entries: RouteContract[] = [
     summary:
       "CoC7：按权限及回合执行攻击、应对、结果确认、装填、急救、医学与 KP 控制；版本与 UUID 去重",
     description:
-      "仅 KP 可切换模式。关闭 tables.features.autoCombat 后仍可手操，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。调查员找掩体时，pending.phase=luck、defense=dive 且尚无 attackRoll；防守方可先燃运，本人或 KP confirm 后才掷攻击骰。射手再确认，已自动确认的 NPC 除外。aid 和 medicine 可救治任意阵营的存活伤者，target 默认自己。医学只检定，不自动改变 HP；医学、急救大失败或零 HP 急救成功时暂停自律，交 KP 裁定。",
+      "仅 KP 可切换模式或用 adjust（target、changes、reason）调整属性。HP、NPC 的 hpMax、状态及重伤写回，其他属性仅本场有效；调整暂停自律。切到 narrative 将未决攻击转交 KP，不回滚已有消耗，不再自动结算。纯口胡只允许 KP 控制指令。关闭 tables.features.autoCombat 后仍可半自动和纯口胡，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。调查员找掩体时，pending.phase=luck、defense=dive 且尚无 attackRoll；防守方可先燃运，本人或 KP confirm 后才掷攻击骰。射手再确认，已自动确认的 NPC 除外。aid 和 medicine 可救治任意阵营的存活伤者，target 默认自己。医学只检定，不自动改变 HP；医学、急救大失败或零 HP 急救成功时暂停自律，交 KP 裁定。",
     response: obj({ combat: nullable(ref("Combat")) }, ["combat"]),
   },
   {

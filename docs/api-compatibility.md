@@ -2,7 +2,11 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.42.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.43.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.43.0
+
+- Gate `adjust`, `mode=narrative` and `GET /combat/options?mode=narrative` on `coc7.combat-console-v1`, not NPC automation. `manual` still means assisted combat. In narrative combat, disable rules actions and combat Luck, and leave advancement and ending to the KP. See [handoff and persistence](coc7-play.md#combat-state-machine).
 
 ## 1.42.0
 
