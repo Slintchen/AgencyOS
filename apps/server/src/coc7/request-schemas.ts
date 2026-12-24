@@ -141,7 +141,10 @@ export const cocRequestSchemas = {
     npcId: z.uuid().optional(),
     ...channelBody,
   }),
-  "POST /coc7/scenarios/{id}/rolls": cardRollSchema.extend(channelBody),
+  "POST /coc7/scenarios/{id}/rolls": cardRollSchema.extend({
+    ...channelBody,
+    operationId: z.uuid().optional(),
+  }),
   "PATCH /coc7/characters/{id}/resources": z.object({
     ...bodyBase,
     hp: z.number().int().min(0),

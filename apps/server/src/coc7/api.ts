@@ -1,7 +1,7 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyRequest } from "fastify";
-import { Binary, type Document } from "mongodb";
-import { randomUUID } from "node:crypto";
+import { Binary, MongoServerError, type Document } from "mongodb";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   ApiError,
@@ -12,11 +12,13 @@ import {
   channelQuery,
   channelView,
   fields,
+  hasChannel,
   isPlatformGm,
   pick,
   project,
   channelFields,
   readerFilter,
+  seesChannel,
   shapeOf,
   verifyPassword,
   type DiceRollDoc,
@@ -183,6 +185,8 @@ export type Message = {
   npcId?: string;
   characterId?: string;
   createdAt: Date;
+  /** Binds a client-supplied message id to the original roll request. Internal. */
+  _requestHash?: string;
   /** Platform dice records behind `roll`. Internal: views drop keys starting with "_". */
   _diceRollIds?: string[];
   /** Those records until they are written to the dice service. Internal. */
@@ -637,19 +641,13 @@ export async function registerCoc7(
       ...(m.image ? { imageUrl: `/coc7/scenarios/${m.scenarioId}/images/${m._id}` } : {}),
     };
   };
+  const channelReader = (s: Scenario, user: { id: string }, secrets: boolean) =>
+    push.scenes.reader(s._id, { id: user.id, secrets, ended: s.status === "completed" });
   /** The scenario chat as `user` may read it now: no keeper messages, and only their scenes'. */
   const visibleMessages = async (s: Scenario, user: { id: string }, secrets: boolean) => ({
     scenarioId: s._id,
     ...(secrets ? {} : { visibility: { $ne: "keeper" as const } }),
-    $and: [
-      readerFilter(
-        await push.scenes.reader(s._id, {
-          id: user.id,
-          secrets,
-          ended: s.status === "completed",
-        }),
-      ),
-    ],
+    $and: [readerFilter(await channelReader(s, user, secrets))],
   });
   const draftMessage = async (
     s: Scenario,
@@ -695,10 +693,17 @@ export async function registerCoc7(
     if (m._pendingDice?.length) await dice.settleCommitted(messages, m._id);
     return messageView(m, s);
   };
-  const writable = async (req: FastifyRequest) => {
+  const participantRoom = async (req: FastifyRequest) => {
     const s = await loadScenario(id(req));
     roomAccess(s, req);
+    return s;
+  };
+  const requireActive = (s: Scenario) => {
     if (s.status !== "active") fail("COC_ROOM_CLOSED", "剧本已结束，记录为只读。");
+  };
+  const writable = async (req: FastifyRequest) => {
+    const s = await participantRoom(req);
+    requireActive(s);
     return s;
   };
   const speech = async (
@@ -1397,8 +1402,29 @@ export async function registerCoc7(
       );
   });
   app.post("/api/v1/coc7/scenarios/:id/rolls", async (req, reply) => {
-    const s = await writable(req);
+    const s = await participantRoom(req);
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/rolls"].parse(req.body);
+    const fingerprint = b.operationId
+      ? createHash("sha256")
+          .update(
+            JSON.stringify({ kind: "card-roll", scenarioId: s._id, userId: req.user.id, body: b }),
+          )
+          .digest("hex")
+      : undefined;
+    const replay = async (m: Message) => {
+      if (!fingerprint || m._requestHash !== fingerprint)
+        fail("COC_OPERATION_CONFLICT", "操作编号已用于其他请求。");
+      // Read the original channel, not a new audience at the time of the retry.
+      if (hasChannel(m) && !seesChannel(m, await channelReader(s, req.user, isKeeper(s, req.user))))
+        fail("COC_MESSAGE", "消息不存在。", 404);
+      if (m._pendingDice?.length) await dice.settleCommitted(messages, m._id);
+      return { data: messageView(m, s) };
+    };
+    if (b.operationId) {
+      const prior = await messages.findOne({ _id: b.operationId });
+      if (prior) return replay(prior);
+    }
+    requireActive(s);
     const participant = isKeeper(s, req.user)
       ? s.participants.find((p) => p.characterId === b.characterId)
       : s.participants.find((p) => p.userId === req.user.id);
@@ -1413,16 +1439,30 @@ export async function registerCoc7(
       actorId: req.user.id,
       visibility: "table",
     });
-    return reply.code(201).send({
-      data: await insertMessage(s, req, "roll", `${c.profile.name} · ${roll.label}：${b.purpose}`, {
-        ...said,
-        roll,
-        author: c.profile.name,
-        characterId: c._id,
-        _diceRollIds: diceRollIds,
-        _pendingDice: rolls.drafts,
-      }),
-    });
+    try {
+      const data = await insertMessage(
+        s,
+        req,
+        "roll",
+        `${c.profile.name} · ${roll.label}：${b.purpose}`,
+        {
+          ...(b.operationId ? { _id: b.operationId, _requestHash: fingerprint } : {}),
+          ...said,
+          roll,
+          author: c.profile.name,
+          characterId: c._id,
+          _diceRollIds: diceRollIds,
+          _pendingDice: rolls.drafts,
+        },
+      );
+      return reply.code(201).send({ data });
+    } catch (error) {
+      if (!b.operationId || !(error instanceof MongoServerError) || error.code !== 11000)
+        throw error;
+      const winner = await messages.findOne({ _id: b.operationId });
+      if (!winner) throw error;
+      return replay(winner);
+    }
   });
   const playAccess = {
     loadScenario,
