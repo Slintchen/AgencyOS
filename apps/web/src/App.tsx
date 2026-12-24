@@ -1,11 +1,12 @@
 import { lazy, Suspense } from "react";
 import type { ReactNode } from "react";
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Route, Routes, useParams } from "react-router-dom";
+import { hasDungeonOverview } from "./module-ui/registry";
 import { AuthGuard, AuthProvider, useAuth } from "./Auth";
 
 import { GenericModuleShell } from "./platform/GenericModuleShell";
 import { GrantManager } from "./platform/GrantManager";
-import { PlatformProvider } from "./platform/PlatformProvider";
+import { PlatformProvider, usePlatform } from "./platform/PlatformProvider";
 
 import { SheetList } from "./platform/sheets/SheetList";
 import { TableList } from "./platform/TableList";
@@ -32,6 +33,15 @@ const SheetPage = lazy(() =>
 const MapEditorPage = lazy(() => import("./platform/MapEditorPage"));
 const TokenCatalogPage = lazy(() => import("./platform/tokens/TokenCatalogPage"));
 const TroupeOverviewPage = lazy(() => import("./platform/troupe/TroupeOverviewPage"));
+const DungeonOverview = lazy(() => import("./platform/dungeon/overview/DungeonOverview"));
+const DungeonArchive = lazy(() => import("./platform/dungeon/archive/ArchivePage"));
+function ModuleOverview() {
+  const { moduleId } = useParams();
+  const { moduleById, loading } = usePlatform();
+  const mod = moduleById(moduleId);
+  if (!mod && loading) return <p role="status">正在加载模块…</p>;
+  return hasDungeonOverview(mod) ? <DungeonOverview key={moduleId} /> : <TroupeOverviewPage />;
+}
 const OwnedSheetsBookshelfPage = lazy(() => import("./platform/troupe/OwnedSheetsBookshelfPage"));
 const ModuleDirectory = lazy(() =>
   import("./platform/ModuleDirectory").then((module) => ({ default: module.ModuleDirectory })),
@@ -199,8 +209,16 @@ function AppRoutes() {
             <Route
               path="modules/:moduleId/overview"
               element={
-                <Lazy label="正在加载通用团工作台…">
-                  <TroupeOverviewPage />
+                <Lazy label="正在加载模块总览…">
+                  <ModuleOverview />
+                </Lazy>
+              }
+            />
+            <Route
+              path="modules/:moduleId/archive"
+              element={
+                <Lazy label="正在打开档案馆…">
+                  <DungeonArchive />
                 </Lazy>
               }
             />

@@ -1,0 +1,92 @@
+.tw .dg-monster {
+  box-sizing: border-box;
+  width: min(570px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--panel);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.tw .dg-monster::backdrop {
+  background: rgb(4 8 17 / 67%);
+}
+.tw .dg-monster[data-picker="true"] {
+  width: min(1160px, 96vw);
+}
+.tw .dg-monster .dg-monster-picker {
+  --dg-picker-height: min(75dvh, 810px);
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+}
+.dg-monster-heading,
+.dg-monster-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+  flex-wrap: wrap;
+}
+.tw .dg-monster h2 {
+  color: var(--text);
+  font-size: 19px;
+}
+.dg-monster form,
+.dg-monster-grid {
+  display: grid;
+  gap: 12px;
+}
+.dg-monster-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dg-monster-name {
+  grid-column: span 2;
+}
+.tw .dg-monster label {
+  display: grid;
+  gap: 5px;
+  color: var(--text);
+}
+.tw .dg-monster .tw-check {
+  display: flex;
+  cursor: pointer;
+}
+.tw .dg-monster :is(input, select, textarea) {
+  box-sizing: border-box;
+  font-size: 15px;
+}
+.tw .dg-monster textarea {
+  resize: vertical;
+  width: 100%;
+  padding: 9px;
+  font-family: inherit;
+  color: inherit;
+  background: var(--tm-field, #111821);
+  border: 1px solid var(--tm-field-line, #394351);
+  border-radius: 7px;
+}
+.dg-monster-buttons {
+  justify-content: end;
+}
+.tw .dg-monster button {
+  padding: 9px 14px;
+}
+.tw .dg-monster .dg-monster-error {
+  color: var(--tm-danger, #ffae9c);
+}
+@media (max-width: 480px) {
+  .dg-monster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tw .dg-monster :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}

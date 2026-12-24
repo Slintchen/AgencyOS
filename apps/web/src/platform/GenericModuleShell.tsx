@@ -15,7 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../Auth";
-import { hasSupportedSheets } from "../module-ui/registry";
+import { hasDungeonOverview, hasSupportedSheets } from "../module-ui/registry";
+import { hasArchive } from "./dungeon/archive/availability";
 import { usePlatform } from "./PlatformProvider";
 import { PlatformProfileLink } from "./PlatformProfileLink";
 import { usePlatformTheme } from "./theme";
@@ -40,7 +41,7 @@ export function useReportGenericModule(moduleId: string | undefined) {
 export function GenericModuleShell() {
   const { moduleId: paramModuleId, tableId, sheetId } = useParams();
   const { user } = useAuth();
-  const { moduleById } = usePlatform();
+  const { moduleById, hasCapability } = usePlatform();
   const { theme, isDark, toggleTheme } = usePlatformTheme();
   const [open, setOpen] = useState(false);
   const [reportedModuleId, setReportedModuleId] = useState<string | undefined>(undefined);
@@ -76,7 +77,9 @@ export function GenericModuleShell() {
   const moduleTitle = activeModule?.name ?? activeModuleId ?? "规则模块";
   const encodedMod = activeModuleId ? encodeURIComponent(activeModuleId) : null;
   const overviewHref =
-    isPixelTroupe && encodedMod ? `/workspace/modules/${encodedMod}/overview` : null;
+    (isPixelTroupe || hasDungeonOverview(activeModule)) && encodedMod
+      ? `/workspace/modules/${encodedMod}/overview`
+      : null;
   const tablesHref = encodedMod ? `/workspace/modules/${encodedMod}/tables` : "/workspace";
   const bookshelfHref =
     isPixelTroupe && encodedMod ? `/workspace/modules/${encodedMod}/bookshelf` : null;
@@ -129,8 +132,12 @@ export function GenericModuleShell() {
           <nav className="platform-nav" aria-label="模块导航">
             {overviewHref && (
               <NavLink to={overviewHref}>
-                <LayoutDashboard size={17} />
-                <span>总览工作台</span>
+                {isDungeon ? (
+                  <span className="dungeon-icon dungeon-keep" aria-hidden="true" />
+                ) : (
+                  <LayoutDashboard size={17} />
+                )}
+                <span>{isPixelTroupe ? "总览工作台" : "冒险总览"}</span>
               </NavLink>
             )}
             {activeModuleId && (
@@ -163,6 +170,16 @@ export function GenericModuleShell() {
                   <FileSpreadsheet size={17} />
                 )}
                 <span>角色卡</span>
+              </NavLink>
+            )}
+            {encodedMod && hasArchive(activeModule, hasCapability) && (
+              <NavLink to={`/workspace/modules/${encodedMod}/archive`}>
+                {isDungeon ? (
+                  <span className="dungeon-icon dungeon-book" aria-hidden="true" />
+                ) : (
+                  <BookOpen size={19} aria-hidden="true" />
+                )}
+                <span>档案馆</span>
               </NavLink>
             )}
           </nav>

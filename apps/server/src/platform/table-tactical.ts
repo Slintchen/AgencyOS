@@ -45,6 +45,7 @@ import {
 } from "./tactical-events.js";
 import {
   blankGame,
+  cell,
   actions,
   permitted,
   requireRule,
@@ -143,6 +144,36 @@ function seatedGame(saved: StoredMap, cards: Context["cards"]): Game {
   // A withdrawn seat no longer grants control, vision or a place in the initiative list.
   game.tokens = game.tokens.filter((t) => t.manual || cards.some((v) => v.id === t.id));
   return game;
+}
+
+/** A module can consult its own card positions, never the map or another module's table. */
+export async function moduleBoard(
+  db: Db,
+  deps: Pick<Deps, "tables" | "generic" | "instance">,
+  module: AnyModule,
+  id: string,
+) {
+  if (typeof id !== "string") return null;
+  const saved = await tacticalMaps(db).findOne(
+    { _id: id, module: module.id },
+    { promoteBuffers: true, projection: { data: 1, version: 1 } },
+  );
+  if (!saved) return null;
+  const seat = await deps.tables.seats(id);
+  if (!seat || seat.module !== module.id) return null;
+  const game = seatedGame(saved, await tacticalCards(deps, module, seat.table));
+  if (!game.settings.enabled || !game.scenes.length) return null;
+  return {
+    version: saved.version,
+    tokens: game.tokens
+      .filter((t) => !t.manual)
+      .map((t) => ({
+        id: t.id,
+        scene: t.scene,
+        ...cell(t),
+        hidden: !!t.hidden,
+      })),
+  };
 }
 
 /** Check the exact roster the generic table is about to freeze, while the host can still rebind. */

@@ -12,6 +12,8 @@
 }
 .card-workshop header,
 .card-workshop h1 {
+  overflow-wrap: anywhere;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -55,6 +57,39 @@
 .workshop-review::backdrop {
   background: #10121cb3;
 }
+.workshop-review fieldset {
+  min-width: 0;
+  border: 2px solid var(--p-line-strong);
+}
+.workshop-review fieldset label {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+  border-top: 1px solid var(--p-line);
+  scroll-margin-bottom: 100px;
+}
+.workshop-review fieldset label:hover,
+.workshop-review fieldset label:focus-within {
+  background: var(--p-surface-alt);
+}
+.workshop-review fieldset label input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.workshop-review fieldset label span {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+.workshop-review .workshop-submit {
+  position: sticky;
+  bottom: -16px;
+  padding: 12px 0;
+  border-top: 2px solid var(--p-line-strong);
+  background: var(--p-surface);
+}
 .workshop-review dl {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -76,6 +111,7 @@
 }
 .workshop-review .p-actions {
   justify-content: flex-end;
+  flex-wrap: wrap;
 }
 @media (max-width: 650px) {
   .platform-page:has(> .card-workshop) {

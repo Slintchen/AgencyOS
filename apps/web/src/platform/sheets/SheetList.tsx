@@ -14,6 +14,7 @@ import type { Sheet } from "../types";
 import { pickLabel } from "./helpers";
 import { seatLabels, SheetCreateDialog } from "./creation/SheetCreateDialog";
 import { sheetFilter } from "./creation/rules";
+import { localCharacter } from "./creation/edit";
 import "./creation/forge.css";
 
 const CardWorkshop = lazy(() => import("./creation/CardWorkshop"));
@@ -124,17 +125,21 @@ export function SheetList() {
     !!initialKind?.ruleSet;
   const scope = JSON.stringify([user?.id, sessionGen, moduleId, module.version]);
 
-  const create = async (payload: {
-    name: string;
-    kind: string;
-    values?: Record<string, unknown>;
-  }) => {
+  const create = async (
+    payload: {
+      name: string;
+      kind: string;
+      values?: Record<string, unknown>;
+    },
+    localId?: string,
+  ) => {
     const gen = sessionGeneration();
     const key = JSON.stringify([scope, payload]);
     if (opRef.current?.key !== key) opRef.current = { key, id: createOperationId() };
     const operation = opRef.current;
     const created = await createSheet({ module: moduleId, ...payload, operationId: operation.id });
     if (!isCurrentSession(gen) || opRef.current !== operation) return;
+    if (localId && user) localCharacter(user.id, created, localId);
     opRef.current = null;
     setCreatingIn(undefined);
     setWorkshop(undefined);
@@ -146,6 +151,7 @@ export function SheetList() {
       <Suspense fallback={<p role="status">正在打开建卡工具…</p>}>
         <CardWorkshop
           key={scope}
+          sync={module.capabilities.includes(`${moduleId}.card-sync-v1`)}
           moduleId={moduleId}
           userId={user.id}
           template={template}

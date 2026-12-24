@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { ApiError, isCurrentSession, sessionGeneration } from "../../api";
-import { getSheet } from "../api";
+import { getSheet, patchSheet } from "../api";
+import { useAuth } from "../../Auth";
 import { useReportGenericModule } from "../GenericModuleShell";
 import { usePlatform } from "../PlatformProvider";
 import { useSheetRealtime } from "../realtime";
@@ -18,11 +19,15 @@ import {
 } from "./helpers";
 import { SheetRenderer } from "./SheetRenderer";
 
+const CardWorkshop = lazy(() => import("./creation/CardWorkshop"));
+
 export function SheetPage() {
   const { sheetId } = useParams();
   const [searchParams] = useSearchParams();
   const initialTableId = searchParams.get("tableId") ?? undefined;
-  const { moduleById, loading: modulesLoading } = usePlatform();
+  const { moduleById, hasCapability, loading: modulesLoading } = usePlatform();
+  const { user, sessionGen } = useAuth();
+  const [edit, setEdit] = useState<Sheet>();
 
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,6 +148,7 @@ export function SheetPage() {
       authoritySeq: reqState.authority.authoritySeq + 1,
     };
     setLoading(true);
+    setEdit(undefined);
     setSheet(null);
     setError("");
     setRefreshError("");
@@ -156,7 +162,7 @@ export function SheetPage() {
         authoritySeq: reqState.authority.authoritySeq + 1,
       };
     };
-  }, [sheetId, load]);
+  }, [sheetId, sessionGen, load]);
 
   // Always refetch on `sheet:changed` (with newer version) or fallback poll so permission and
   // visibility revocations take effect immediately; `SheetRenderer` preserves still-editable drafts.
@@ -205,6 +211,66 @@ export function SheetPage() {
     );
   }
 
+  const edition = module.sheets.kinds.find((k) => k.id === sheet.kind)?.ruleSet;
+  const canOpen =
+    user &&
+    module.id === sheet.module &&
+    sheet.access.owner &&
+    user.id === sheet.owner.id &&
+    !sheet.snapshot &&
+    module.state === "running" &&
+    edition &&
+    module.capabilities.includes(`${module.id}.dnd-card-edit-v1`) &&
+    hasCapability(`${module.id}.sdk-web-v1`);
+  if (canOpen && edit && edit.id === sheet.id && user && edition) {
+    const epoch = reqStateRef.current.accessEpoch;
+    const current = () =>
+      isCurrentSession(sessionGen) &&
+      reqStateRef.current.active &&
+      reqStateRef.current.accessEpoch === epoch &&
+      activeSheetIdRef.current === edit.id;
+    return (
+      <Suspense fallback={<p role="status">正在打开车卡工具…</p>}>
+        <CardWorkshop
+          key={JSON.stringify([sessionGen, module.version, edit.id])}
+          sync={module.capabilities.includes(`${module.id}.card-sync-v1`)}
+          moduleId={sheet.module}
+          userId={sheet.owner.id}
+          template={module.sheets}
+          rules={[edition]}
+          initialEdition={edition}
+          sheets={[]}
+          edit={edit}
+          stale={edit.version !== sheet.version}
+          onLeave={() => setEdit(undefined)}
+          onUpdate={async (patch) => {
+            const state = reqStateRef.current.authority;
+            if (!current() || !state.sheet?.access.owner || state.sheet.version !== edit.version)
+              throw Error("桌卡已更新，请返回纸面卡后重新打开，本机原稿仍保留。");
+            if (patch) {
+              let result: Sheet;
+              try {
+                result = await patchSheet(edit.id, patch);
+              } catch (error) {
+                if (current()) void load();
+                throw error;
+              }
+              if (!current()) return;
+              const merged = mergeSheetSaveResponse(
+                reqStateRef.current.authority,
+                result,
+                state.authoritySeq,
+              );
+              reqStateRef.current.authority = merged.state;
+              setSheet(merged.sheet);
+              if (merged.needsRefetch) void load();
+            }
+            setEdit(undefined);
+          }}
+        />
+      </Suspense>
+    );
+  }
   return (
     <div>
       <div className="p-head">
@@ -252,6 +318,7 @@ export function SheetPage() {
         return (
           <SheetRenderer
             key={sheet.id}
+            onWorkshop={canOpen ? setEdit : undefined}
             paperCard={module.capabilities.includes(`${module.id}.dnd-card-web-v1`)}
             sheet={sheet}
             template={module.sheets}

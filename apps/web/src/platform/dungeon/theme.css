@@ -177,9 +177,18 @@
 }
 
 .pixel-dungeon .dungeon-icon {
+  flex: none;
   width: 32px;
   height: 32px;
   background: var(--dg-icon) center / contain no-repeat;
+}
+
+.pixel-dungeon .dungeon-keep {
+  --dg-icon: url("./overview/keep.svg");
+}
+
+.pixel-dungeon .dungeon-book {
+  --dg-icon: url("./archive/book.svg");
 }
 
 .pixel-dungeon .dungeon-knight,

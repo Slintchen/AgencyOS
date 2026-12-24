@@ -1016,12 +1016,12 @@ test("dynamic dice count and sides in /st, pure constant rolls, settings version
   const gm = await account("DynGM", "gm");
   const alice = await account("DynAlice", "player");
 
-  // Generic Troupe targets the server SDK that supports tactical exhaustion.
+  // Generic Troupe still targets the patch that introduced tactical exhaustion.
   const modList = data(await req("GET", "/modules", gm.token)) as {
     sdk: string;
     modules: Array<{ id: string; sdk: string }>;
   };
-  assert.equal(modList.sdk, "0.3.7");
+  assert.equal(modList.sdk, "0.3.8");
   assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.3.6");
 
   const table = data(

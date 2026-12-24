@@ -1,0 +1,20 @@
+.platform-page:has(> .dg-archive-page) {
+  max-width: none;
+  padding: 12px 16px;
+}
+.dg-archive-page {
+  display: flex;
+  min-width: 0;
+  height: calc(100dvh - 84px);
+  min-height: 340px;
+}
+.dg-archive-page .dg-archive-reader > p {
+  color: var(--p-ink);
+  font-size: 14px;
+  margin: 8px;
+}
+@media (max-width: 620px) {
+  .platform-page:has(> .dg-archive-page) {
+    padding: 8px;
+  }
+}

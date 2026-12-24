@@ -48,6 +48,15 @@ export function hasSupportedSheets(module: RulesModule) {
   return !!module.sheets && module.sheets.format === SUPPORTED_SHEET_FORMAT;
 }
 
+export function hasDungeonOverview(module: RulesModule | undefined): boolean {
+  return (
+    !!module &&
+    module.state === "running" &&
+    !!module.tables.generic &&
+    module.capabilities.includes(`${module.id}.dungeon-overview-v1`)
+  );
+}
+
 export function hasUnsupportedSheetFormat(module: RulesModule) {
   return !!module.sheets && module.sheets.format !== SUPPORTED_SHEET_FORMAT;
 }
@@ -72,17 +81,19 @@ export function resolveModuleEntry(
   const encoded = encodeURIComponent(module.id);
   if (module.tables.generic) {
     const customTroupe = isCustomTroupeModule(module);
+    const dungeon = hasDungeonOverview(module);
     return {
       kind: "generic-tables",
-      to: customTroupe
-        ? `/workspace/modules/${encoded}/overview`
-        : `/workspace/modules/${encoded}/tables`,
+      to:
+        customTroupe || dungeon
+          ? `/workspace/modules/${encoded}/overview`
+          : `/workspace/modules/${encoded}/tables`,
       sheetsTo: customTroupe
         ? `/workspace/modules/${encoded}/bookshelf`
         : hasSupportedSheets(module)
           ? `/workspace/modules/${encoded}/sheets`
           : null,
-      badge: customTroupe ? "通用团工作台" : "通用桌界面",
+      badge: customTroupe ? "通用团工作台" : dungeon ? "冒险总览" : "通用桌界面",
     };
   }
   if (hasSupportedSheets(module)) {

@@ -1,4 +1,5 @@
 import { canvas } from "../sprite-canvas";
+import { tokenInput } from "./token-input";
 import { decodeLook, initialLook, lpcLayers, lpcOrder, ramps, recipe, tint } from "../costume";
 import { decodeMini, miniPresets, miniRecipe, miniSheet } from "../mini";
 import {
@@ -76,7 +77,8 @@ export async function decodePng(url: string, requested: Size | "token", allowFra
   } catch {
     throw Error("无法读取 PNG 文件。");
   }
-  const ctx = canvas(im.width, im.height);
+  if (im.naturalWidth !== width || im.naturalHeight !== height) throw Error("PNG 图片尺寸不一致。");
+  const ctx = canvas(width, height);
   ctx.drawImage(im, 0, 0);
   const read = (i: number) =>
     ctx.getImageData((i % 3) * size, Math.floor(i / 3) * size, size, size).data;
@@ -85,12 +87,19 @@ export async function decodePng(url: string, requested: Size | "token", allowFra
   return { kind, read, image: ctx.canvas, size };
 }
 
-export async function uploadTokenPng(file: File) {
-  if (file.size > 2_000_000) throw Error("PNG 不得超过 2 MB");
-  const { image, size, kind, read } = await decodePng(await readPng(file), "token");
+export async function uploadTokenPng(file: File, allowSingle = false) {
+  const { png, single } = await tokenInput(file, allowSingle);
+  const { image, size, kind, read } = await decodePng(
+    await readPng(png),
+    single ? 64 : "token",
+    single,
+  );
   const down = tokenPlacement(size, 13);
   const out = canvas(down.target * 3, down.target * 5);
-  if (size === 48) {
+  if (kind === "single") {
+    if (!hasInk(read(0))) throw Error("单帧图片完全透明，请换一张可见的棋子图片。");
+    for (let i = 0; i < 12; i++) out.drawImage(image, (i % 3) * size, Math.floor(i / 3) * size);
+  } else if (size === 48) {
     for (const i of frames) {
       if (kind === "walk" && i === 13) continue;
       const { x, y } = tokenPlacement(size, i);
@@ -99,14 +108,14 @@ export async function uploadTokenPng(file: File) {
   } else {
     out.drawImage(image, 0, 0);
   }
-  if (kind === "walk" || !hasInk(read(13))) {
+  if (kind !== "sheet" || !hasInk(read(13))) {
     out.translate(down.x + size, down.y);
     out.rotate(Math.PI / 2);
-    out.drawImage(image, size, 0, size, size, 0, 0, size, size);
+    out.drawImage(image, single ? 0 : size, 0, size, size, 0, 0, size, size);
   }
   return out.canvas.toDataURL();
 }
-export function readPng(file: File) {
+export function readPng(file: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(Error("读取图片失败"));

@@ -24,7 +24,7 @@ import type { GenericTable, ModuleContext } from "@agencyos/module-sdk";
 - **类型定义**：指向 `apps/server/src/sdk/index.ts`。
 - **运行时代码**：指向服务端构建产物 `apps/server/dist/sdk/index.js`；使用 `tsx` 运行时通过 `apps/server/tsconfig.json` 的 `paths` 直接映射到源码。
 
-无论哪种方式，模块拿到的始终是加载它的服务端的同版 SDK（当前为 `0.3.6`）。
+模块使用加载它的服务端所提供的 SDK（当前为 `0.3.8`）。本次只为服务端规则新增[沙盘位置只读接口](../../docs/tactical-map.zh-CN.md#sdk-board)，原有 `0.3.7` 模块无需改动。
 
 ## 许可
 

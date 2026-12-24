@@ -77,6 +77,7 @@ import {
 } from "./platform/table-rulebooks.js";
 import { createTokenLibrary, registerTokenLibraryRoutes } from "./platform/token-library.js";
 import {
+  moduleBoard,
   registerTactical,
   tacticalCards,
   tacticalMaps,
@@ -1178,6 +1179,13 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       ...(featuresOf(module).tacticalMap
         ? {
             tactical: {
+              board: (tableId: string) =>
+                moduleBoard(
+                  db,
+                  { tables, generic, instance: (m) => started.require(m) },
+                  module,
+                  tableId,
+                ),
               invalidate(tableId: string) {
                 void notifyTactical(module.id, tableId).catch((e) => app.log.error(e));
               },

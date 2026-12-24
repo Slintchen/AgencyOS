@@ -97,6 +97,18 @@ tables: {
 - Generic Troupe allows one movement and one vision formula per template on number, dots and resource widgets. `movement: "floor([dex]/10)+2"` gives a character with 60 dexterity eight steps. `vision: "floor([per]/10)+2"` gives six cells at 40 perception. `bar: true, downAt: 0` shows a bar and sets the downed state at or below zero.
 - Reference public numeric keys only. `[life]` means `[life.current]` and `[life.max]` reads its maximum. Formulas support arithmetic, parentheses, `floor`, `ceil`, `round`, `min`, `max` and `clamp`. Generic Troupe uses zero for failed calculations and table defaults for absent bindings. Movement is capped at 512 cells and sight at 64.
 
+<a id="sdk-board"></a>
+
+### Read card positions in server-side rules (SDK `0.3.8`)
+
+With `tables.features.tacticalMap` enabled, check the caller’s access to the table, then use `await ctx.tactical?.board(tableId)`. This read-only method checks that the table and its map belong to the calling module. It returns `null` for a missing or foreign table or map, a disabled map, or a map with no scenes. Without the feature, `ctx.tactical` is absent.
+
+If your manifest still targets `0.3.7`, check `typeof ctx.tactical?.board === "function"` before enabling rules that use positions. An older server may supply `ctx.tactical` without `board`. A missing method does not mean the table has no map.
+
+The result is `{ version, tokens }`. `version` is the saved map version. Each deployed token still bound to a current tactical card contributes `{ id, scene, x, y, hidden }`. `id` is the `TacticalCard` ID and `x` and `y` are grid cells, even in free positioning mode. Manual pawns are excluded. An enabled board can have an empty `tokens` array. For a range check, read again before resolving the action and compare positions only within the same scene. Never call `board` from `tables.tacticalCards`: the read calls that adapter to verify bindings.
+
+**This is not a player view.** The result includes hidden tokens and does not apply the viewer’s fog of war. Never forward it to clients or expose hidden actors, positions or private map details in public logs, errors or events. Clients continue to fetch their own views; the public API contract is unchanged.
+
 ## Dress pawns in the map editor
 
 Select a pawn in the map editor and open 角色生成器 (character generator). It offers Q 版像素 (chibi), LPC and AgencyOS-64px, the platform's own art by [Doby](https://space.bilibili.com/13608679) (CC0-1.0). The look shows in the editor, in 主持试跑 (host run) and 玩家预览 (player preview), and at the table once you publish.
@@ -105,6 +117,15 @@ Select a pawn in the map editor and open 角色生成器 (character generator). 
 - Packs published by a platform GM or added to your own browser are not offered here, because others who open the map may not have them. Players can still use those for their own token, which is saved as a finished picture.
 - When the art cannot be loaded, the map shows a classic token and the side panel says so. The look stays in the project.
 - A Web version from before this feature refuses a project file with an AgencyOS-64px pawn (角色外观无效). Update it, or change the pawn's look before exporting.
+
+## DM piece drawer
+
+On an encounter-enabled D&D table, the DM can click 棋子盒 at the top of the canvas to open or close the drawer independently of the sidebar. Create an NPC from the bestiary or by hand. Drag a seated piece onto the map or select it and click a cell. Moving an existing piece never creates a copy.
+
+Click 外观 next to an NPC to pick a slime, wolf, pixie or skeleton, apply a look from the platform generator, or upload a static PNG. Save the selected look to update the piece at this table without changing character stats.
+
+- The source file limit is 2 MB (2,000,000 bytes). A single 64×64 frame repeats for every direction and turns sideways when downed.
+- A full sheet uses 32, 48 or 64 px frames. Its three columns are step, idle, step. Rows face down, left, right and up. The optional fifth row holds only the downed frame in the middle. Web submits a normalized sheet. The server separately validates the PNG and limits `sprite` to 420,000 characters including the prefix.
 
 ## Token catalog
 
