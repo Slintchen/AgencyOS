@@ -1,0 +1,2 @@
+# The contract exporter compares generated JSON byte for byte on every platform.
+/contracts/*.json text eol=lf
