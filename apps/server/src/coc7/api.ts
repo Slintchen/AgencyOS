@@ -412,8 +412,14 @@ export async function registerCoc7(
     },
   });
   await Promise.all([
-    cards.createIndex({ ownerId: 1, createdAt: -1 }),
-    scenarios.createIndex({ status: 1, createdAt: -1 }),
+    // History cursors use the same tie-breaker as the descending indexes, including for
+    // investigations created in one batch. Both arms of the personal feed are indexed.
+    cards.createIndex({ createdAt: -1, _id: -1 }),
+    cards.createIndex({ ownerId: 1, createdAt: -1, _id: -1 }),
+    scenarios.createIndex({ createdAt: -1, _id: -1 }),
+    scenarios.createIndex({ status: 1, createdAt: -1, _id: -1 }),
+    scenarios.createIndex({ keeperId: 1, createdAt: -1, _id: -1 }),
+    scenarios.createIndex({ "participants.userId": 1, createdAt: -1, _id: -1 }),
     scenarios.createIndex({ "_freeRolls.roll._id": 1 }, { sparse: true }),
     messages.createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
     storage.collection("coc7Whispers").createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
@@ -958,6 +964,20 @@ export async function registerCoc7(
   await registerPortraits(app, storage, { cards, loadCard, cardView, cardChanged });
   await registerProgress(app, storage, cardView, dice, push, cardChanged);
   await registerBackpack(app, storage, cardView, push, cardChanged);
+  app.get("/api/v1/coc7/characters/page", async (req) => ({
+    data: await queries.cardPage(req.user, req.query),
+  }));
+  app.get("/api/v1/coc7/scenarios/page", async (req) => {
+    const { items: list, nextCursor } = await queries.scenarioPage(req.user, req.query);
+    const [access, current] = await Promise.all([
+      tables.accessMany(req.user, list.map(projection)),
+      queries.currentCardNames(list),
+    ]);
+    const items = await Promise.all(
+      list.map((s) => scenarioView(s, req, access.get(s._id), current)),
+    );
+    return { data: { items, nextCursor } };
+  });
   app.get("/api/v1/coc7/scenarios", async (req) => {
     const list = await scenarios
       .find({}, { projection: { "_snapshot.cards": 0, _combat: 0, _recovery: 0, _freeRolls: 0 } })

@@ -31,6 +31,8 @@ import {
 import { DossierAvatar, PortraitEditor, uploadPortrait } from "./portrait";
 import type { Card, Catalog, ImportPreview, Profile, Skill, Stats, Scenario } from "./types";
 import { cardOrigin } from "./types";
+import { HistoryFilters, HistoryPager } from "./History";
+import { useHistoryPage } from "./useHistory";
 import { applyTemplate, selectionFits, toggleOccupation, occupationVersion } from "./occupation";
 import { usePlatform } from "../platform/PlatformProvider";
 import { RevisionConfirm, RevisionNotice, revisionApplicant } from "./Enrollment";
@@ -53,12 +55,8 @@ const defaultProfile = (): Profile => ({
 const total = (stats: Stats) => Object.values(stats).reduce((n, v) => n + v, 0);
 export function CocCharacters() {
   const { user } = useAuth();
-  const { data, error, refresh } = useCoc<Card[]>("/characters");
-  const [search, setSearch] = useState(""),
-    [importOpen, setImportOpen] = useState(false);
-  const cards = data?.filter((c) =>
-    (c.profile.name + c.ownerName).toLowerCase().includes(search.toLowerCase()),
-  );
+  const history = useHistoryPage<Card>("characters");
+  const [importOpen, setImportOpen] = useState(false);
   return (
     <>
       <div className="abyss-page-title">
@@ -83,17 +81,9 @@ export function CocCharacters() {
           </Link>
         </div>
       </div>
-      <CocError error={error} />
-      <label className="abyss-search">
-        <Search size={17} />
-        <input
-          placeholder="查找姓名或玩家"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </label>
+      <HistoryFilters history={history} />
       <div className="abyss-card-grid">
-        {cards?.map((c) => (
+        {history.items?.map((c) => (
           <Link className="abyss-dossier" to={"/coc/characters/" + c.id} key={c.id}>
             <div className="abyss-dossier-top">
               <span>PERSONNEL FILE</span>
@@ -133,20 +123,25 @@ export function CocCharacters() {
             {user?.role === "gm" && <small className="abyss-owner">玩家：{c.ownerName}</small>}
           </Link>
         ))}
-        {data && cards?.length === 0 && (
+        {history.items?.length === 0 && (
           <div className="abyss-empty">
             <BookIcon />
-            <h3>档案架仍是空的</h3>
-            <p>创建调查员，或导入已有的 Excel 人物卡。</p>
+            <h3>{history.filtered ? "没有符合条件的调查员" : "档案架仍是空的"}</h3>
+            <p>
+              {history.filtered
+                ? "请调整筛选条件或返回首页。"
+                : "创建调查员，或导入已有的 Excel 人物卡。"}
+            </p>
           </div>
         )}
       </div>
+      <HistoryPager history={history} />
       {importOpen && (
         <ImportCard
           close={() => setImportOpen(false)}
           saved={() => {
             setImportOpen(false);
-            void refresh();
+            history.restart();
           }}
         />
       )}

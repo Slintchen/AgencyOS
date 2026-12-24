@@ -9,6 +9,7 @@ import type { Npc } from "./npc-api.js";
 import { investigationCards } from "./tactical.js";
 import { snapshotCards } from "./snapshot.js";
 import { cardView } from "./character-view.js";
+import { historyQueries } from "./paging.js";
 import { cocCatalog } from "./rules.js";
 
 export function createCoc7Queries(storage: ModuleStorage) {
@@ -16,6 +17,7 @@ export function createCoc7Queries(storage: ModuleStorage) {
   const scenarios = storage.collection<Scenario>("coc7Scenarios");
   return {
     catalog: cocCatalog,
+    ...historyQueries(cards, scenarios),
     async tacticalCards(table: TableProjection) {
       const scenario = await scenarios.findOne(
         { _id: table.id },
