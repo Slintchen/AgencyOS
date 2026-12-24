@@ -587,8 +587,7 @@ export async function registerCombat(
       (!weapon.firearm && choice === "dive")
     )
       bad("近战使用闪避／反击，枪击只能选择找掩体或不应对。");
-    let bonus = p.bonus,
-      defenseDice: DiceRollDoc[] = [];
+    let defenseDice: DiceRollDoc[] = [];
     if (choice !== "none") {
       const dw = target.weapons.find((w) => w.slot === target.weapon)!;
       if (choice === "fight_back" && !canFightBack(dw))
@@ -605,12 +604,50 @@ export async function registerCombat(
       defenseDice = defense.records;
       if (choice === "dive") {
         target.skipAttack = true;
-        if (p.defenseRoll.success) bonus--;
-        announce(
-          s,
-          `${target.name} 卧倒找掩体，放弃下一次攻击${p.defenseRoll.success ? "，射手获得一枚惩罚骰" : "，未能取得掩体优势"}。`,
-        );
+        announce(s, `${target.name} 卧倒找掩体，放弃下一次攻击。`);
       }
+    }
+    p.defense = choice;
+    p.phase = "luck";
+    p.confirmed = [];
+    if (autoCombat && s.mode === "auto") {
+      for (const a of [attacker, target]) if (a.kind === "npc") p.confirmed.push(a.key);
+    }
+    // NPCs cannot spend Luck. For an investigator's dive, persist only the defense
+    // until confirmation so the shooter never sees a provisional set of dice.
+    if (choice !== "dive" || target.kind === "npc") rollAttack(s);
+    if (p.defenseRoll) p.defenseMessageId = addRoll(s, target, p.defenseRoll, defenseDice);
+  }
+  function addRoll(s: CombatState, a: CombatActor, r: CombatRoll, records: DiceRollDoc[]) {
+    const mid = randomUUID();
+    announce(
+      s,
+      `${a.name} · ${r.label}：${r.value}/${r.target}${r.success ? " 成功" : " 失败"}${r.malfunction ? "（火器故障）" : ""}`,
+      {
+        _id: mid,
+        userId: a.ownerId,
+        author: a.name,
+        kind: "roll",
+        roll: r,
+        _diceRollIds: records.map((d) => d._id),
+        _pendingDice: records,
+      },
+    );
+    return mid;
+  }
+  function rollAttack(s: CombatState) {
+    const p = s.pending!,
+      attacker = s.actors.find((a) => a.key === p.attacker)!,
+      target = s.actors.find((a) => a.key === p.target)!,
+      weapon = attacker.weapons.find((w) => w.slot === p.weapon)!;
+    if (p.attackRoll) return;
+    let bonus = p.bonus;
+    if (p.defense === "dive") {
+      if (p.defenseRoll!.success) bonus--;
+      announce(
+        s,
+        `${target.name} 找掩体${p.defenseRoll!.success ? "成功，射手获得一枚惩罚骰" : "失败，未能取得掩体优势"}。`,
+      );
     }
     if (!weapon.firearm) {
       if (target.defenses >= target.attacks) bonus++;
@@ -645,31 +682,7 @@ export async function registerCombat(
       p.attackRoll.success = false;
       effect(s, attacker);
     }
-    p.defense = choice;
-    p.phase = "luck";
-    p.confirmed = [];
-    if (autoCombat && s.mode === "auto") {
-      for (const a of [attacker, target]) if (a.kind === "npc") p.confirmed.push(a.key);
-    }
-    const addRoll = (a: CombatActor, r: CombatRoll, records: DiceRollDoc[]) => {
-      const mid = randomUUID();
-      announce(
-        s,
-        `${a.name} · ${r.label}：${r.value}/${r.target}${r.success ? " 成功" : " 失败"}${r.malfunction ? "（火器故障）" : ""}`,
-        {
-          _id: mid,
-          userId: a.ownerId,
-          author: a.name,
-          kind: "roll",
-          roll: r,
-          _diceRollIds: records.map((d) => d._id),
-          _pendingDice: records,
-        },
-      );
-      return mid;
-    };
-    p.attackMessageId = addRoll(attacker, p.attackRoll, attackDice);
-    if (p.defenseRoll) p.defenseMessageId = addRoll(target, p.defenseRoll, defenseDice);
+    p.attackMessageId = addRoll(s, attacker, p.attackRoll, attackDice);
   }
   function settle(s: CombatState) {
     const p = s.pending!,
@@ -1087,20 +1100,20 @@ export async function registerCombat(
       respond(next, b.defense!);
     } else if (b.action === "confirm") {
       const p = next.pending;
-      if (!p || p.phase !== "luck") bad("当前没有等待确认的战斗骰。");
-      for (const key of [p!.attacker, p!.target]) {
+      if (!p || p.phase !== "luck") return bad("当前没有等待确认的战斗骰。");
+      const awaitingCover = p.defense === "dive" && !p.attackRoll;
+      const keys = awaitingCover ? [p.target] : [p.attacker, p.target];
+      let allowed = false;
+      for (const key of keys) {
         const who = next.actors.find((a) => a.key === key)!;
-        if (isKeeper || (who.ownerId === req.user.id && who.kind === "investigator"))
-          if (!p!.confirmed.includes(key)) p!.confirmed.push(key);
+        if (isKeeper || (who.ownerId === req.user.id && who.kind === "investigator")) {
+          allowed = true;
+          if (!p.confirmed.includes(key)) p.confirmed.push(key);
+        }
       }
-      if (
-        !isKeeper &&
-        ![p!.attacker, p!.target].some(
-          (k) => next.actors.find((a) => a.key === k)?.ownerId === req.user.id,
-        )
-      )
-        bad("无权确认这次攻击。", "COC_COMBAT_CONTROL", 403);
-      if ([p!.attacker, p!.target].every((k) => p!.confirmed.includes(k))) settle(next);
+      if (!allowed) bad("无权确认这次攻击。", "COC_COMBAT_CONTROL", 403);
+      if (awaitingCover) rollAttack(next);
+      if ([p.attacker, p.target].every((k) => p.confirmed.includes(k))) settle(next);
     } else {
       if (next.pending) bad("先处理当前攻击。");
       control(a);

@@ -274,6 +274,10 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
             !combatSlot ||
             combat?.status !== "active" ||
             combat.pending.phase !== "luck" ||
+            // Older combats may already have rolled the shot before confirming cover.
+            (combatSlot === "defenseRoll" &&
+              combat.pending.defense === "dive" &&
+              combat.pending.attackRoll) ||
             combat.pending.confirmed.includes(actorKey)
           ) {
             await messages.updateOne(

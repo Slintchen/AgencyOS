@@ -65,6 +65,7 @@ type Combat = {
   };
   pending: null | {
     phase: "response" | "luck";
+    defense?: "dodge" | "fight_back" | "dive" | "none";
     firearm?: boolean;
     attacker: string;
     target: string;
@@ -129,6 +130,7 @@ export function CombatPanel({
         if (
           id &&
           key &&
+          !(key === p.target && p.defense === "dive" && p.attackRoll) &&
           !p.confirmed.includes(key) &&
           s.actors.some((a) => a.key === key && a.kind === "investigator" && a.ownerId === userId)
         )
@@ -141,7 +143,8 @@ export function CombatPanel({
   useEffect(() => void refresh(), [places, refresh]);
   const current = s?.actors.find((a) => a.key === s.order[s.index]),
     defender = s?.actors.find((a) => a.key === s.pending?.target),
-    controller = s?.pending?.phase === "response" ? defender : current,
+    awaitingCover = s?.pending?.defense === "dive" && !s.pending.attackRoll,
+    controller = s?.pending?.phase === "response" || awaitingCover ? defender : current,
     selectedWeapon = controller?.weapons?.find((w) => w.slot === weapon && !w.manualOnly),
     incomingShot = s?.pending?.firearm,
     counters = defender?.weapons?.filter((w) => !w.firearm && !w.manualOnly) ?? [],
@@ -262,6 +265,21 @@ export function CombatPanel({
                     </div>
                   )}
                 </>
+              ) : awaitingCover ? (
+                <>
+                  <p>
+                    找掩体 {s.pending.defenseRoll?.value}/{s.pending.defenseRoll?.target} ·{" "}
+                    {s.pending.defenseRoll?.level}
+                  </p>
+                  <p className="abyss-muted">
+                    射手尚未掷骰。防守方可以先在聊天骰卡上燃运，确认后若找掩体成功，射手加一枚惩罚骰。
+                  </p>
+                  {controls && (
+                    <button disabled={op.busy} onClick={() => void command("confirm")}>
+                      {keeper ? "代防守方确认掩体，掷攻击骰" : "确认掩体结果，不再燃运"}
+                    </button>
+                  )}
+                </>
               ) : (
                 <>
                   <p>
@@ -280,7 +298,9 @@ export function CombatPanel({
                   </p>
                   {(keeper ||
                     [s.pending.attacker, s.pending.target].some(
-                      (k) => s.actors.find((a) => a.key === k)?.ownerId === userId,
+                      (k) =>
+                        !s.pending!.confirmed.includes(k) &&
+                        s.actors.find((a) => a.key === k)?.ownerId === userId,
                     )) && (
                     <button disabled={op.busy} onClick={() => void command("confirm")}>
                       {keeper ? "代双方确认并结算" : "确认本人结果，不再燃运"}

@@ -204,7 +204,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "CoC7：按权限及回合执行攻击、应对、结果确认、装填、急救与 KP 控制；版本与 UUID 去重",
     description:
-      "仅 KP 可切换模式。关闭 tables.features.autoCombat 后仍可手操，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。",
+      "仅 KP 可切换模式。关闭 tables.features.autoCombat 后仍可手操，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。调查员找掩体时，pending.phase=luck、defense=dive 且尚无 attackRoll；防守方可先燃运，本人或 KP confirm 后才掷攻击骰。射手再确认，已自动确认的 NPC 除外。",
     response: obj({ combat: nullable(ref("Combat")) }, ["combat"]),
   },
   {
