@@ -1,0 +1,603 @@
+/* A light paper insert, independent of the surrounding module's pixel / dark theme. */
+.pc-book {
+  --p-ink: #202121;
+  --p-subtle: #454647;
+  --p-muted: #383a3b;
+  --p-surface: #fff;
+  --p-surface-alt: #e4e4df;
+  --p-line: #c4c5be;
+  --p-line-strong: #747571;
+  --p-accent: #15566d;
+  --p-danger: #a42b17;
+  --pc-sheet: #f3f3ef;
+  --pc-ink: #262727;
+  --pc-heading: #666768;
+  --pc-gap: 0.63em;
+  color-scheme: light;
+  color: var(--pc-ink);
+  font:
+    16px/1.45 "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-shadow: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.15em;
+  align-items: start;
+  max-width: 960px;
+  margin-inline: auto;
+  scroll-margin-top: 76px;
+}
+.pc-book.pc-edit {
+  max-width: 1140px;
+}
+.pc-leaf {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  container: paper / inline-size;
+  background: var(--pc-sheet);
+  box-shadow:
+    0 3px 12px #17170f33,
+    0 0 0 1px #a3a39b;
+}
+.pc-page {
+  padding: 1.35em;
+  font-size: clamp(13px, 1.52cqi, 15px);
+}
+.pc-book .pc-tabs {
+  position: sticky;
+  top: 78px;
+  z-index: 3;
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2.5em;
+}
+.pc-book .pc-tabs button {
+  display: grid;
+  place-content: center;
+  writing-mode: vertical-rl;
+  border: 1px solid #56574e;
+  border-left: 0;
+  border-radius: 0 7px 7px 0;
+  letter-spacing: 0.12em;
+  background: #dadbd3;
+  color: #4a4b46;
+  min-height: clamp(60px, 13vh, 120px);
+  cursor: pointer;
+  box-shadow: 3px 0 0 -1px #f0eee4;
+}
+.pc-book .pc-tabs button[aria-current] {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -4px;
+  color: var(--pc-ink);
+  background: var(--pc-sheet);
+  font-weight: bold;
+}
+.pc-book .pc-tabs button:hover {
+  background: white;
+}
+.pc-book .pc-tabs b {
+  color: var(--p-danger);
+}
+.pc-book .pc-tabs .pc-return {
+  min-height: 44px;
+}
+.pc-book .pc-tabs :focus-visible {
+  outline-offset: -4px;
+}
+.pc-running,
+.pc-running span,
+.pc-footer,
+.pc-actions,
+.pc-footer button,
+.pc-actions button {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+.pc-running,
+.pc-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.pc-running {
+  margin-bottom: 1.25em;
+  font:
+    0.83em Georgia,
+    "SimSun",
+    serif;
+  letter-spacing: 0.16em;
+}
+.pc-footer {
+  border-top: 3px double #a2a39b;
+  margin-top: 1em;
+  padding-top: 1em;
+}
+.pc-warning {
+  color: #7a421a;
+  font-weight: 600;
+}
+.pc-rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  margin: 0.55em 0;
+  font:
+    bold 1.48em/1.4 Georgia,
+    "SimSun",
+    serif;
+  letter-spacing: 0.07em;
+}
+.pc-rule::before,
+.pc-rule::after {
+  content: "";
+  flex: 1;
+  border-top: 4px double #aaaba2;
+}
+.pc-rule span {
+  order: 1;
+  font:
+    normal 0.64em "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: 0;
+  padding: 0.1em 0.35em;
+  border: 1px solid #bebeb5;
+  background: #e8e9de;
+}
+
+/* Nested clipped polygons keep the bevel stroke even when a cell grows with its text. */
+.pc-frame,
+.pc-inset {
+  display: grid;
+  min-width: 0;
+  --cut: 0.76em;
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut)),
+    0 var(--cut)
+  );
+}
+.pc-frame {
+  padding: 2px;
+  background: var(--pc-ink);
+}
+.pc-inset {
+  --cut: calc(0.76em - 1px);
+  background: #ebebea;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pc-title {
+  padding: 0.21em 0.55em;
+  color: #fff;
+  background: var(--pc-heading);
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.25;
+  border-bottom: 1px solid var(--pc-ink);
+}
+.pc-content {
+  min-width: 0;
+  padding: 0.55em 0.68em;
+}
+.pc-front
+  :is(
+    .pc-header,
+    .pc-profile,
+    .pc-stack,
+    .pc-grid,
+    .pc-abilities,
+    .pc-record,
+    .pc-metrics,
+    .pc-bottom
+  ) {
+  min-width: 0;
+  display: grid;
+  gap: var(--pc-gap);
+}
+.pc-header {
+  grid-template-columns: 42fr 15fr 23fr 16fr;
+  font-weight: 600;
+}
+.pc-header .pc-content,
+.pc-metrics .pc-content,
+.pc-number .pc-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0.32em;
+  font-size: 1.28em;
+}
+.pc-profile,
+.pc-abilities {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pc-profile {
+  grid-template-rows: auto 1fr 1fr;
+}
+.pc-profile .pc-title:not(.pc-name .pc-title) {
+  text-align: left;
+}
+.pc-name,
+.pc-proficiencies {
+  grid-column: 1/-1;
+}
+.pc-name .pc-content {
+  justify-content: start;
+  text-align: left;
+  padding: 0.1em 0.5em;
+}
+.pc-side .pc-inset {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr;
+}
+.pc-side .pc-title {
+  display: grid;
+  place-items: center;
+  border-bottom: none;
+  border-right: 1px solid var(--pc-ink);
+}
+.pc-stat .pc-content,
+.pc-life .pc-content,
+.pc-score {
+  font-size: 0.8em;
+  font-weight: 400;
+}
+.pc-stat .pc-content {
+  flex-direction: column;
+}
+.pc-stat strong,
+.pc-score strong {
+  font:
+    bold 3.6em/1.1 Georgia,
+    serif;
+}
+.pc-life .pc-content {
+  justify-content: space-evenly;
+}
+.pc-life span + span {
+  border-left: 1px solid #aaa;
+  padding-left: 0.6em;
+}
+.pc-life .pc-side .pc-content {
+  font:
+    bold 1em/1.2 Georgia,
+    serif;
+}
+.pc-life b {
+  display: block;
+  font:
+    bold 2.1em/1.35 Georgia,
+    serif;
+}
+.pc-portrait svg {
+  width: 84%;
+  height: auto;
+  max-height: 7em;
+  stroke: #aaa9a0;
+  stroke-width: 0.18;
+  fill: #cecdc7;
+}
+.pc-grid {
+  grid-template-columns: 1fr 2fr;
+}
+.pc-abilities {
+  grid-template-rows: auto 1fr;
+}
+.pc-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pc-death .pc-content {
+  text-align: center;
+  padding: 0.2em;
+  font-size: 0.92em;
+}
+.pc-death span {
+  letter-spacing: 0.08em;
+}
+.pc-number .pc-content {
+  font:
+    bold 1.8em/1.1 Georgia,
+    serif;
+  padding: 0.15em;
+}
+.pc-score,
+.pc-check {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25em;
+}
+.pc-score {
+  margin-bottom: 0.4em;
+}
+.pc-score span {
+  text-align: center;
+}
+.pc-score strong,
+.pc-score b {
+  display: block;
+}
+.pc-score b {
+  font:
+    bold 2.6em/1.45 Georgia,
+    serif;
+}
+.pc-check {
+  border-top: 1px solid #c7c8c1;
+  padding: 0.14em 0.15em;
+}
+.pc-check b {
+  font-family: Georgia, serif;
+}
+.pc-record {
+  grid-template-rows: auto minmax(13em, 1fr) minmax(20em, 1.5fr) minmax(18em, 1fr);
+}
+.pc-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pc-metrics .pc-content {
+  font-weight: 600;
+  font-size: 1.48em;
+  padding: 0.2em;
+}
+.pc-metrics small {
+  font-size: 0.6em;
+}
+.pc-notes .pc-content {
+  white-space: pre-wrap;
+}
+.pc-notes .pc-content > div {
+  padding: 0.36em 0;
+  border-bottom: 1px solid #c7c8c1;
+}
+.pc-quick .pc-content {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+.pc-quick svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #2324250b;
+  z-index: -1;
+  transform: scale(1.7) rotate(-45deg);
+}
+.pc-bottom {
+  grid-template-columns: 1fr 1.75fr;
+}
+.pc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32em;
+}
+.pc-tags span {
+  padding: 0.1em 0.45em;
+  background: #f7f7f2;
+  border: 1px solid #9e9f95;
+  border-radius: 4px;
+}
+
+/* Detail sheets and large-type editing share the same pages, frames and headings. */
+.pc-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1em;
+}
+.pc-group .pc-title {
+  padding: 0.4em;
+}
+.pc-group h3 {
+  color: inherit;
+  font:
+    bold 1.1em/1.4 "Microsoft YaHei",
+    sans-serif;
+  margin: 0;
+}
+.pc-group .pc-content {
+  padding: 0.9em;
+}
+.pc-values,
+.pc-list dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12em, 100%), 1fr));
+  gap: 0.65em;
+}
+.pc-values dl {
+  margin: 0;
+  border-bottom: 1px solid #c7c8c1;
+  padding-bottom: 0.4em;
+}
+.pc-values dt {
+  color: var(--p-subtle);
+  font-size: 0.95em;
+}
+.pc-values dd {
+  margin: 0.2em 0 0;
+  white-space: pre-wrap;
+  font-weight: 600;
+}
+.pc-wide,
+.pc-list {
+  grid-column: 1/-1;
+}
+.pc-list > div {
+  padding: 0.7em;
+  background: #f6f6f1;
+  margin-top: 0.5em;
+}
+.pc-actions {
+  flex-wrap: wrap;
+  margin-bottom: 0.7em;
+}
+.pc-list .pc-actions {
+  margin: 0.7em 0 0;
+}
+.pc-book :is(.pc-footer, .pc-actions) button {
+  border-radius: 4px;
+  border: 1px solid #666862;
+  background: #fafaf7;
+  color: var(--pc-ink);
+  cursor: pointer;
+  font-weight: bold;
+  padding: 0.35em 0.72em;
+  min-height: 36px;
+}
+.pc-book :is(.pc-footer, .pc-actions) button:hover {
+  background: #dee4e3;
+}
+.pc-book .pc-actions button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.pc-edit .pc-page {
+  font-size: 17px;
+}
+.pc-hint {
+  font-size: 0.92em;
+  line-height: 1.6;
+  margin: 0 0 1em;
+  color: #494b4a;
+}
+.pc-edit .pc-group .p-sheet-fields {
+  grid-template-columns: repeat(auto-fill, minmax(min(15em, 100%), 1fr));
+}
+.pc-edit .pc-group .p-field {
+  margin-bottom: 0.35em;
+}
+.pc-edit .pc-group .p-field :is(label, .p-input, .p-select, .p-textarea),
+.pc-edit .pc-group .p-field > span {
+  font-size: 1rem;
+}
+.pc-edit .pc-group .p-field small {
+  font-size: 0.89rem;
+}
+.pc-edit .pc-group .p-field-error {
+  color: var(--p-danger);
+}
+.pc-edit .pc-group .p-list-table {
+  font-size: 1rem;
+}
+.pc-edit .p-list-table :is(.p-input, .p-select) {
+  min-width: 9em;
+}
+.pc-edit .pc-group .p-list-table :is(th, td) {
+  vertical-align: bottom;
+}
+.pc-edit .pc-group .p-list-table .p-resource-row {
+  min-width: 15em;
+}
+.pc-edit .pc-group .p-list-table .p-resource-row input {
+  min-width: 5em;
+}
+.pc-edit .pc-group .p-field > div:first-child {
+  flex-wrap: wrap;
+}
+.pc-edit .pc-group .p-field > div:first-child > span {
+  flex: 1 1 10em;
+}
+.pc-edit .pc-group input[type="checkbox"] {
+  width: 1.15em;
+  height: 1.15em;
+  accent-color: var(--p-accent);
+}
+
+@media (max-width: 760px), (max-height: 525px) {
+  .pc-book {
+    display: block;
+  }
+  .pc-book .pc-tabs {
+    flex-direction: row;
+    top: 64px;
+    margin: 0;
+    gap: 1px;
+    background: var(--pc-sheet);
+  }
+  .pc-book .pc-tabs button {
+    writing-mode: horizontal-tb;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 44px;
+    font-size: 14px;
+    letter-spacing: normal;
+    border: 1px solid #56574e;
+    padding: 1px;
+    border-radius: 4px 4px 0 0;
+    box-shadow: none;
+  }
+  .pc-book .pc-tabs button[aria-current] {
+    margin: 0;
+    border-bottom-color: transparent;
+  }
+  .pc-book .pc-tabs .pc-return {
+    flex: 0 0 30px;
+  }
+}
+@container paper (max-width: 705px) {
+  .pc-page {
+    padding: 0.8em;
+  }
+  .pc-header {
+    grid-template-columns: 1fr 1.6fr 1fr;
+  }
+  .pc-profile {
+    grid-column: 1/-1;
+  }
+  .pc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pc-record {
+    grid-template-rows: auto;
+  }
+  .pc-abilities {
+    grid-template-rows: auto;
+  }
+  .pc-rule {
+    font-size: 1.25em;
+  }
+  .pc-edit .pc-page {
+    padding: 0.5em;
+    font-size: 16px;
+  }
+}
+@container paper (max-width: 440px) {
+  .pc-running {
+    letter-spacing: 0.04em;
+    font-size: 0.75em;
+  }
+  .pc-header {
+    grid-template-columns: 1fr 1.5fr;
+  }
+  .pc-portrait {
+    display: none;
+  }
+  .pc-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pc-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pc-rule span {
+    display: none;
+  }
+  .pc-edit .pc-group .pc-content {
+    padding: 0.64em;
+  }
+}

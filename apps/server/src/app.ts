@@ -2,6 +2,7 @@ import { registerDiceBridge } from "./platform/dice-bridge.js";
 import { registerCharacterPacks } from "./platform/character-packs.js";
 import { hostingPolicies, registerAdmin } from "./platform/admin.js";
 import { sdkRuntime } from "./platform/sdk-packages.js";
+import { registerSdkWeb, webRoute } from "./platform/sdk-web.js";
 import { packageModule, packagesOf } from "./platform/module-packages.js";
 import type { MailDelivery } from "./platform/sender.js";
 import { protocolFor } from "./protocol.js";
@@ -55,7 +56,11 @@ import { autoCombat } from "./sdk/auto-combat.js";
 import { createTableService } from "./platform/tables.js";
 import { createTableChannel } from "./platform/realtime.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
-import { createGenericTables, registerGenericTableRoutes } from "./platform/generic-tables.js";
+import {
+  createGenericTables,
+  registerGenericTableRoutes,
+  supportsMulticlass,
+} from "./platform/generic-tables.js";
 import {
   featuresOf,
   installedFromEnvironment,
@@ -489,6 +494,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   }
   const isPublic = (req: FastifyRequest) => {
     const route = req.routeOptions.url;
+    if (route === webRoute && (req.method === "GET" || req.method === "HEAD")) return true;
     if (route === undefined) return publicPaths.some((p) => p.test(req.url.split("?")[0]));
     return publicOperations.has((req.method === "HEAD" ? "GET" : req.method) + " " + route);
   };
@@ -573,7 +579,12 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   }
 
   const protocol = protocolFor(registry.modules);
-  app.get("/api/v1/protocol", async () => ({ data: protocol }));
+  const webFiles = (id: string) => (ready(id) ? sdk.webFiles(id, registry) : undefined);
+  registerSdkWeb(app, webFiles);
+  app.get("/api/v1/protocol", async () => {
+    const web = registry.modules.filter((m) => webFiles(m.id)).map((m) => `${m.id}.sdk-web-v1`);
+    return { data: { ...protocol, capabilities: [...protocol.capabilities, ...web] } };
+  });
   app.get("/api/v1/health", async (_req, reply) => {
     await db.command({ ping: 1 });
     reply.header("Cache-Control", "no-store");
@@ -858,6 +869,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     // The chat is made just below; nothing is admitted before the server serves.
     publish: (message) => late.chat!.publish(message),
     seat: (user, module, sheetId, as) => late.sheets!.seat(user, module, sheetId, as),
+    reserveSeat: (module, sheet) =>
+      sheetEntries.get(module)!.store.reserveSeat(sheet.id, sheet.version),
     // The sheets are made below; no work is admitted before the server serves.
     fence: (moduleId) => late.sheets!.fence(moduleId),
     keepsSheets: (module) => !!sheetsOf(module),
@@ -1040,6 +1053,9 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       template,
       storage,
       platform,
+      ...(supportsMulticlass(module) && {
+        assertMulticlassAllowed: (id: string) => generic.assertMulticlassAllowed(module.id, id),
+      }),
       instance: () => started.require(module),
     });
     const entry: ModuleSheetsEntry = { store, provider: store.provider };

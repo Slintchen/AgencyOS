@@ -6,9 +6,11 @@ let localRowCounter = 0;
 
 export function SheetFieldControl({
   field,
+  controlId,
   value,
   editable,
   disabled,
+  wrapComputedText,
   templateLanguage,
   error,
   onChange,
@@ -17,10 +19,12 @@ export function SheetFieldControl({
   onRunRowAction,
 }: {
   field: SheetField;
+  controlId?: string;
   value: unknown;
   editable: boolean;
   /** Temporarily locks editing controls (e.g. while a save request is in flight) without hiding them. */
   disabled?: boolean;
+  wrapComputedText?: boolean;
   templateLanguage: string;
   error?: string;
   onChange: (next: unknown) => void;
@@ -48,17 +52,22 @@ export function SheetFieldControl({
 
   if (field.type === "text") {
     const str = typeof value === "string" ? value : "";
+    const wrap = wrapComputedText && field.computed;
+    const full = field.multiline || (wrap && (str.length > 40 || str.includes("\n")));
     return (
-      <div className={`p-field ${field.multiline ? "full" : ""}`}>
-        <label>
+      <div className={`p-field ${full ? "full" : ""}`}>
+        <label htmlFor={controlId}>
           <span>
             {label}
             {field.computed && <small> · 计算值</small>}
           </span>
           {hint && <small>{hint}</small>}
         </label>
-        {field.multiline ? (
+        {wrap ? (
+          <div className="p-input p-sheet-computed">{str}</div>
+        ) : field.multiline ? (
           <textarea
+            id={controlId}
             className="p-textarea"
             value={str}
             disabled={!inputEditable}
@@ -67,6 +76,7 @@ export function SheetFieldControl({
           />
         ) : (
           <input
+            id={controlId}
             type="text"
             className="p-input"
             value={str}
@@ -88,7 +98,7 @@ export function SheetFieldControl({
         : "";
     return (
       <div className="p-field">
-        <label>
+        <label htmlFor={controlId}>
           <span>
             {label}
             {field.computed && <small> · 计算值</small>}
@@ -97,6 +107,7 @@ export function SheetFieldControl({
           {hint && <small>{hint}</small>}
         </label>
         <input
+          id={controlId}
           type="number"
           className="p-input"
           step={field.type === "integer" ? 1 : "any"}
@@ -119,11 +130,12 @@ export function SheetFieldControl({
     const str = typeof value === "string" ? value : "";
     return (
       <div className="p-field">
-        <label>
+        <label htmlFor={controlId}>
           <span>{label}</span>
           {hint && <small>{hint}</small>}
         </label>
         <select
+          id={controlId}
           className="p-select"
           value={str}
           disabled={!inputEditable}
@@ -153,6 +165,7 @@ export function SheetFieldControl({
           }}
         >
           <input
+            id={controlId}
             type="checkbox"
             checked={checked}
             disabled={!inputEditable}

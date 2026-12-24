@@ -19,6 +19,7 @@ import {
   LampDesk,
   SquareStack,
   FilePlus2,
+  ImagePlus,
   Grid2X2,
   Layers3,
   Map,
@@ -109,6 +110,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
   const [smart, setSmart] = useState(true);
   const [selected, select] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const mapImport = useRef<HTMLDialogElement>(null);
   const manage = useRef<HTMLDialogElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const editing = mode === "edit";
@@ -353,6 +355,19 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
       />
     </>
   );
+  // Only the launcher belongs in the responsive rail. The open dialog and its
+  // calibration must survive a switch between the drawer and the desktop rail.
+  const importButton = (
+    <button
+      type="button"
+      className="tm-link"
+      data-close-rail
+      onClick={() => mapImport.current?.showModal()}
+    >
+      <ImagePlus />
+      导入整图
+    </button>
+  );
   const sidebar =
     mode === "player" ? null : mode === "host" ? (
       <>
@@ -372,14 +387,14 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
           {pawns}
         </details>
         <div className="tm-row tm-map-actions">
-          <MapImport create={create} />
+          {importButton}
           <small>导入将结束试跑并返回编辑</small>
         </div>
       </>
     ) : (
       <>
         <div className="tm-row tm-map-actions">
-          <MapImport create={create} />
+          {importButton}
           <button className="tm-link" onClick={() => dialog.current?.showModal()}>
             <FilePlus2 />
             新建地图
@@ -708,6 +723,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
   );
   const dialogs = mode !== "player" && (
     <>
+      <MapImport dialogRef={mapImport} create={create} />
       {editing && <EventDialogs studio={studio} />}
       {notice && (
         <div className="tm-notice" role="status">

@@ -1,0 +1,142 @@
+.p-forge-filter,
+.p-forge-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 16px;
+}
+
+.p-forge-filter .p-btn,
+.p-forge-rules .p-btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.p-forge-rules .p-btn {
+  flex: 1 1 11rem;
+}
+
+.p-forge-filter [aria-pressed="true"],
+.p-forge-rules [aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+dialog.p-forge {
+  width: min(560px, calc(100% - 24px));
+  max-height: 92dvh;
+  margin: auto;
+  color: var(--p-ink);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+dialog.p-forge::backdrop {
+  background: var(--p-overlay);
+}
+
+.p-forge.has-guide {
+  width: min(760px, calc(100% - 24px));
+}
+
+.p-forge fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+
+.p-forge-note {
+  font-size: 13px;
+  color: var(--p-muted);
+  margin: 0 0 12px;
+}
+
+.p-forge .p-field {
+  min-width: 0;
+}
+
+.p-forge .p-field > label {
+  display: flex;
+  flex-direction: column;
+}
+
+.p-forge-preview {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  background: var(--p-surface-alt);
+  border: 1px solid var(--p-line);
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr));
+}
+
+.p-forge-preview dt {
+  font-size: 12px;
+  color: var(--p-muted);
+}
+
+.p-forge-preview dd {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.p-forge-section {
+  border-top: 1px solid var(--p-line);
+  margin-top: 8px;
+}
+
+.p-forge-section h3 {
+  margin: 12px 0 8px;
+  font-size: 16px;
+}
+
+.p-forge-fields {
+  display: grid;
+  gap: 0 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: end;
+}
+
+.p-forge-fields .full {
+  grid-column: 1 / -1;
+}
+
+.p-forge-fields.p-forge-scores {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
+}
+
+.p-forge footer {
+  background: var(--p-surface);
+  border-top: 1px solid var(--p-line);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+
+@media (min-height: 520px) {
+  .p-forge.has-guide {
+    scroll-padding-bottom: 108px;
+  }
+
+  .p-forge.has-guide footer {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: 8px;
+  }
+}
+
+.p-forge .p-actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 560px) {
+  dialog.p-forge {
+    padding: 14px;
+  }
+
+  .p-forge-rules .p-btn {
+    flex-basis: 7rem;
+  }
+}

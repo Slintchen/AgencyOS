@@ -1,13 +1,32 @@
-import { maxSide, type Scene } from "./model";
+import { maxSide, type Point, type Scene } from "./model";
 
 export type Background = NonNullable<Scene["background"]>;
 
+type Geometry = Omit<Background, "id" | "zoom">;
+
+// Keep both partial edge cells, including when dragging the image to the left/up.
+// Ignore floating-point noise at exact grid intersections (e.g. a third of a pixel).
+function axis(length: number, pitch: number, offset?: number) {
+  if (!Number.isInteger(length) || length < 1 || length > 8192) throw Error("底图尺寸无效");
+  if (!Number.isFinite(pitch) || pitch < 1 || pitch > 8192) throw Error("格距须为 1 至 8192 px");
+  if (offset !== undefined && (!Number.isFinite(offset) || Math.abs(offset) > 8192))
+    throw Error("底图偏移须在 ±8192 px 以内");
+  const size = length / pitch;
+  const shift = (offset ?? 0) / pitch;
+  const start = Math.max(0, shift - Math.floor(shift + 1e-10));
+  const count = Math.ceil(size + start - 1e-10);
+  if (count > maxSide) throw Error(`含边缘的每边最多 ${maxSide} 格，请增大格距或减小偏移`);
+  return { count, size, start: offset === undefined ? (count - size) / 2 : start };
+}
+
+export function gridLayout({ width, height, pitch, pitchY = pitch, offsetX, offsetY }: Geometry) {
+  const x = axis(width, pitch, offsetX);
+  const y = axis(height, pitchY, offsetY);
+  return { cols: x.count, rows: y.count, x: x.start, y: y.start, width: x.size, height: y.size };
+}
+
 export function gridFor(width: number, height: number, pitch: number) {
-  if (![width, height, pitch].every((n) => Number.isInteger(n) && n > 0))
-    throw Error("底图尺寸无效");
-  const cols = Math.ceil(width / pitch),
-    rows = Math.ceil(height / pitch);
-  if (Math.max(cols, rows) > maxSide) throw Error(`每边最多 ${maxSide} 格`);
+  const { cols, rows } = gridLayout({ width, height, pitch });
   return { cols, rows };
 }
 
@@ -18,12 +37,19 @@ export function limitsFor(width: number, height: number) {
   return { min, max, suggested: Math.max(min, Math.min(max, Math.round(length / 24))) };
 }
 
-// Both the import preview and the board letterbox the original inside the same grid.
-export function imageRect(bg: Background, cell: number) {
-  const { cols, rows } = gridFor(bg.width, bg.height, bg.pitch);
-  const width = (bg.width / bg.pitch) * cell,
-    height = (bg.height / bg.pitch) * cell;
-  return { x: (cols * cell - width) / 2, y: (rows * cell - height) / 2, width, height };
+export function imageRect(bg: Background, cell: number, origin?: Point) {
+  const rect = gridLayout(bg);
+  return {
+    x: (rect.x + (origin?.x ?? 0)) * cell,
+    y: (rect.y + (origin?.y ?? 0)) * cell,
+    width: rect.width * cell,
+    height: rect.height * cell,
+  };
+}
+
+export function pixelDistance(bg: Background | undefined, a: Point, b: Point) {
+  const pitch = bg?.pitch ?? 48;
+  return Math.hypot((a.x - b.x) * pitch, (a.y - b.y) * (bg?.pitchY ?? pitch));
 }
 
 // Keep binary images out of the JSON draft and its history. Cache keys are local only.

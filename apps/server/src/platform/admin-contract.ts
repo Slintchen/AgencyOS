@@ -47,6 +47,12 @@ export const sdkConfirm = z
     previewId: z.uuid(),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
     trustServerCode: z.literal(true),
+    trustWeb: z.literal(true).optional(),
+    upgradeFrom: z
+      .string()
+      .max(32)
+      .regex(/^\d+\.\d+\.\d+$/)
+      .optional(),
     currentPassword: confirmation,
   })
   .strict();
@@ -180,13 +186,17 @@ export const adminRoutes: RouteContract[] = [
       hosting: arr(policy),
       smtp: nullable(smtp),
       sdkModules: arr(
-        all({
-          id: str,
-          name: str,
-          version: str,
-          sha256: str,
-          state: en("pending", "loading", "running", "failed"),
-        }),
+        obj(
+          {
+            id: str,
+            name: str,
+            version: str,
+            sha256: str,
+            state: en("pending", "loading", "running", "failed"),
+            previousVersion: str,
+          },
+          ["id", "name", "version", "sha256", "state"],
+        ),
       ),
     }),
   },
@@ -237,25 +247,43 @@ export const adminRoutes: RouteContract[] = [
     method: "post",
     summary: "平台 GM：安装声明式模块（201）或只检查完整 SDK 包（202），此时不执行代码",
     description:
-      "ZIP 最大 8 MiB、展开后最多 24 MiB 和 256 项。根目录 module.json 最大 256 KiB；完整 SDK 包须指定 entry。必须展示同权限代码执行风险，取得明确同意后调用确认接口。",
+      "ZIP 最大 8 MiB、展开后最多 24 MiB 和 256 项。根目录 module.json 最大 256 KiB；完整 SDK 包须指定 entry。web:true 启用公开的 web/ 网页，addWeb:true 表示为同版运行包补装。upgradeFrom 为待升级的运行版本，要求新版同 ID、名称、SDK 和入口，不能去掉已有网页。须明确展示升级、服务端及同源网页风险并征得同意。",
     upload: 8388608,
     status: ["201", "202"],
     response: {
       oneOf: [
         { ...all({ id: str, name: str, version: str }), additionalProperties: false },
-        all({
-          format: int,
-          id: str,
-          name: str,
-          version: str,
-          sdk: str,
-          entry: str,
-          previewId: uuid,
-          sha256: str,
-          expiresAt: date,
-          fileCount: int,
-          requiresTrust: { const: true },
-        }),
+        obj(
+          {
+            format: int,
+            id: str,
+            name: str,
+            version: str,
+            sdk: str,
+            entry: str,
+            previewId: uuid,
+            sha256: str,
+            expiresAt: date,
+            fileCount: int,
+            requiresTrust: { const: true },
+            web: { const: true },
+            addWeb: { const: true },
+            upgradeFrom: str,
+          },
+          [
+            "format",
+            "id",
+            "name",
+            "version",
+            "sdk",
+            "entry",
+            "previewId",
+            "sha256",
+            "expiresAt",
+            "fileCount",
+            "requiresTrust",
+          ],
+        ),
       ],
     },
   },
@@ -264,7 +292,7 @@ export const adminRoutes: RouteContract[] = [
     method: "post",
     summary: "平台 GM：核对摘要、确认信任服务端代码并验证本人密码，安装后重载 API",
     description:
-      "代码与 API 同权限。确认绑定当前会话和 ZIP 指纹，五分钟内仅一次。202 表示已保存，启用结果见管理设置及模块列表。",
+      "代码与 API 同权限。含网页时另需 trustWeb:true。升级另需原样回传 upgradeFrom，保存前备份旧包，不备份业务数据。确认绑定当前会话和 ZIP 指纹，五分钟内仅一次。202 表示已保存，启用结果见管理设置及模块列表。",
     status: ["202"],
     response: all({ id: str, reloading: bool }),
   },
@@ -277,7 +305,10 @@ export const adminRoutes: RouteContract[] = [
   {
     path: "/admin/modules/failed/{id}",
     method: "delete",
-    summary: "移除未成功启动的 SDK 包，不删除桌和模块数据",
-    response: all({ removed: bool }),
+    summary: "移除未成功启动的 SDK 包或恢复升级前的包，不删除桌和模块数据",
+    description:
+      "失败包有 previousVersion 时必须以 restoreFor 指定失败包 SHA-256，恢复旧包并等待 API 重载；不会回滚业务数据。",
+    parameters: [{ name: "restoreFor", in: "query", schema: str }],
+    response: obj({ removed: bool, restoredVersion: str }, ["removed"]),
   },
 ];

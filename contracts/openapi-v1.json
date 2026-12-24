@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.35.0",
+    "version": "1.40.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -34543,6 +34543,15 @@
             ],
             "additionalProperties": true,
             "description": "How the caller relates to the table: host; member (plays now); played (now or before, also after leaving); secrets (may read host-only material: hosts, and platform GMs who never played here); viewer (may read its chat and roll log: hosts, players, platform GMs observing)."
+          },
+          "allowMulticlass": {
+            "type": "boolean",
+            "description": "Whether player and NPC sheets can have secondary classes. Only for modules declaring <id>.multiclass-v1; absent means off."
+          },
+          "ruleSet": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$",
+            "description": "Immutable rules identifier for this table or sheet kind. When declared, choose a player kind's ruleSet at table creation; player and NPC sheets must match it. Capability tables.rule-sets-v1."
           }
         },
         "required": [
@@ -36959,7 +36968,7 @@
               "optional",
               "none"
             ],
-            "description": "Whether a player brings a sheet of this kind when joining a table of the module (POST /tables/{id}/join sheetId): required, optional, or never. One kind at most has a seat."
+            "description": "Whether a player brings this kind of sheet (POST /tables/{id}/join sheetId): required, optional, or never. At most one player kind per table; match ruleSet when present."
           },
           "hostSeat": {
             "type": "boolean",
@@ -37019,6 +37028,64 @@
             "items": {
               "$ref": "#/components/schemas/SheetAction"
             }
+          },
+          "creation": {
+            "type": "object",
+            "properties": {
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "presets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Texts by language tag (BCP 47); always has the template's language."
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "values"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            },
+            "required": [
+              "fields",
+              "presets"
+            ],
+            "additionalProperties": true,
+            "description": "Optional creation form (sheets.creation-v1). Presets provide suggestions for public owner-editable scalar fields, not authorization. Send final values in POST /sheets."
+          },
+          "ruleSet": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$",
+            "description": "Immutable rules identifier for this table or sheet kind. When declared, choose a player kind's ruleSet at table creation; player and NPC sheets must match it. Capability tables.rule-sets-v1."
           }
         },
         "required": [
@@ -39569,6 +39636,44 @@
         ],
         "additionalProperties": true
       },
+      "StudioReleaseSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "module": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstChapterTitle": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "module",
+          "title",
+          "revision",
+          "draftId",
+          "firstChapterTitle"
+        ],
+        "additionalProperties": true
+      },
       "StudioProgress": {
         "type": "object",
         "properties": {
@@ -40612,6 +40717,9 @@
                                   "running",
                                   "failed"
                                 ]
+                              },
+                              "previousVersion": {
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -41472,7 +41580,7 @@
     "/admin/modules": {
       "post": {
         "summary": "平台 GM：安装声明式模块（201）或只检查完整 SDK 包（202），此时不执行代码",
-        "description": "ZIP 最大 8 MiB、展开后最多 24 MiB 和 256 项。根目录 module.json 最大 256 KiB；完整 SDK 包须指定 entry。必须展示同权限代码执行风险，取得明确同意后调用确认接口。",
+        "description": "ZIP 最大 8 MiB、展开后最多 24 MiB 和 256 项。根目录 module.json 最大 256 KiB；完整 SDK 包须指定 entry。web:true 启用公开的 web/ 网页，addWeb:true 表示为同版运行包补装。upgradeFrom 为待升级的运行版本，要求新版同 ID、名称、SDK 和入口，不能去掉已有网页。须明确展示升级、服务端及同源网页风险并征得同意。",
         "security": [
           {
             "bearerAuth": []
@@ -41546,6 +41654,15 @@
                             },
                             "requiresTrust": {
                               "const": true
+                            },
+                            "web": {
+                              "const": true
+                            },
+                            "addWeb": {
+                              "const": true
+                            },
+                            "upgradeFrom": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -41640,6 +41757,15 @@
                             },
                             "requiresTrust": {
                               "const": true
+                            },
+                            "web": {
+                              "const": true
+                            },
+                            "addWeb": {
+                              "const": true
+                            },
+                            "upgradeFrom": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -41728,7 +41854,7 @@
     "/admin/modules/confirm": {
       "post": {
         "summary": "平台 GM：核对摘要、确认信任服务端代码并验证本人密码，安装后重载 API",
-        "description": "代码与 API 同权限。确认绑定当前会话和 ZIP 指纹，五分钟内仅一次。202 表示已保存，启用结果见管理设置及模块列表。",
+        "description": "代码与 API 同权限。含网页时另需 trustWeb:true。升级另需原样回传 upgradeFrom，保存前备份旧包，不备份业务数据。确认绑定当前会话和 ZIP 指纹，五分钟内仅一次。202 表示已保存，启用结果见管理设置及模块列表。",
         "security": [
           {
             "bearerAuth": []
@@ -41819,6 +41945,15 @@
                   "trustServerCode": {
                     "type": "boolean",
                     "const": true
+                  },
+                  "trustWeb": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "upgradeFrom": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "^\\d+\\.\\d+\\.\\d+$"
                   },
                   "currentPassword": {
                     "type": "string",
@@ -41925,7 +42060,8 @@
     },
     "/admin/modules/failed/{id}": {
       "delete": {
-        "summary": "移除未成功启动的 SDK 包，不删除桌和模块数据",
+        "summary": "移除未成功启动的 SDK 包或恢复升级前的包，不删除桌和模块数据",
+        "description": "失败包有 previousVersion 时必须以 restoreFor 指定失败包 SHA-256，恢复旧包并等待 API 重载；不会回滚业务数据。",
         "security": [
           {
             "bearerAuth": []
@@ -41936,6 +42072,13 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "restoreFor",
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -41954,6 +42097,9 @@
                       "properties": {
                         "removed": {
                           "type": "boolean"
+                        },
+                        "restoredVersion": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -46953,12 +47099,130 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.35.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.40.0:post:%2Fscenario-studio"
               }
             }
           }
         },
         "operationId": "post_scenario_studio",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/scenario-studio/releases": {
+      "get": {
+        "summary": "列出本人在指定模块的发布版摘要，标题和首章取自冻结版本",
+        "description": "需要 tables.scenario-releases-v1 和模块的剧本工作室能力。按发布时间倒序，旧记录无 publishedAt，排在最后；同时发布或无时间时按修订号、发布号倒序。将 nextBefore 作为下一页 before，末页省略。游标不属于本人或当前筛选范围时返回 404 STUDIO_NOT_FOUND。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "module",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/StudioReleaseSummary"
+                          }
+                        },
+                        "nextBefore": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_scenario_studio_releases",
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
@@ -49221,7 +49485,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.35.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.40.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -61595,7 +61859,7 @@
       },
       "post": {
         "summary": "发起一张通用桌：以 GET /auth/me 的 canLaunch 为准，可设密码作为私人桌",
-        "description": "可选 diceBotId 指定本人骰娘或平台骰娘，省略使用内置掷骰；需启用聊天与骰娘桥。可选 scenarioReleaseId 指定自己的同模块只读发布版，需 tables.scenario-studio-v1 和模块的 <id>.scenario-studio-v1。每桌独立从第一章开始。module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
+        "description": "若 GET /modules 的玩家卡种声明 ruleSet，须指定其中一个规则版，开桌后固定；其他模块不得传入（400 TABLE_RULE_SET，能力 tables.rule-sets-v1）。仅当平台和模块分别声明 tables.multiclass-v1、<id>.multiclass-v1 时可选填 allowMulticlass 布尔值，开桌后固定，默认不允许兼职；其他模块请省略（400 TABLE_RULE_SET）。可选 diceBotId 指定本人骰娘或平台骰娘，省略使用内置掷骰；需启用聊天与骰娘桥。可选 scenarioReleaseId 指定自己的同模块只读发布版，需 tables.scenario-studio-v1 和模块的 <id>.scenario-studio-v1。每桌独立从第一章开始。module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
         "security": [
           {
             "bearerAuth": []
@@ -61705,6 +61969,13 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
+                  "ruleSet": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+                  },
+                  "allowMulticlass": {
+                    "type": "boolean"
+                  },
                   "scenarioReleaseId": {
                     "type": "string",
                     "format": "uuid",
@@ -61804,7 +62075,7 @@
     "/tables/{id}/join": {
       "post": {
         "summary": "招募中报名为玩家；私人桌需要密码，模块可以拒绝；主持人不能报名自己的桌",
-        "description": "请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
+        "description": "角色卡种的 ruleSet 必须匹配桌的规则版（400 TABLE_RULE_MISMATCH），不能在报名时指定或修改版本。支持兼职规则的模块中，兼职卡只能加入已开启 allowMulticlass 的桌（400 TABLE_RULE_MISMATCH）。请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
         "security": [
           {
             "bearerAuth": []
@@ -62598,7 +62869,7 @@
       },
       "post": {
         "summary": "主持人把自己的一张角色卡作为 NPC 放到桌上（桌结束前）；已经在桌上时原样返回",
-        "description": "请求体为 {sheetId}：本人的、GET /modules 里 hostSeat 为 true 的那种卡（否则 400 TABLE_NPC_INVALID）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。这张卡已经是这张桌的 NPC 时原样返回（桌结束后也是）；否则桌已结束 409 TABLE_STATUS，这张卡已作为玩家的卡坐在这张桌上 409 TABLE_SHEET_SEATED，每张桌最多 50 张 NPC（409 TABLE_NPC_LIMIT）。同一张卡可以同时坐在几张桌上，但在一张桌上只坐一处。NPC 的字段按 see 过滤：能看秘密的人看到 owner 和 hosts 字段，玩家只看到 table 字段。主持人可以改 NPC 的 host 字段、执行 run 为 host 或 both 的动作；卡主人在主持这张桌时也能执行 owner 动作。返回这张桌（npcs 里有这张卡）。需要能力 sheets.npc-seats-v1。",
+        "description": "NPC 卡种的 ruleSet 必须匹配桌的规则版（400 TABLE_RULE_MISMATCH）。兼职限制与玩家入座相同（400 TABLE_RULE_MISMATCH）。请求体为 {sheetId}：本人的、GET /modules 里 hostSeat 为 true 的那种卡（否则 400 TABLE_NPC_INVALID）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。这张卡已经是这张桌的 NPC 时原样返回（桌结束后也是）；否则桌已结束 409 TABLE_STATUS，这张卡已作为玩家的卡坐在这张桌上 409 TABLE_SHEET_SEATED，每张桌最多 50 张 NPC（409 TABLE_NPC_LIMIT）。同一张卡可以同时坐在几张桌上，但在一张桌上只坐一处。NPC 的字段按 see 过滤：能看秘密的人看到 owner 和 hosts 字段，玩家只看到 table 字段。主持人可以改 NPC 的 host 字段、执行 run 为 host 或 both 的动作；卡主人在主持这张桌时也能执行 owner 动作。返回这张桌（npcs 里有这张卡）。需要能力 sheets.npc-seats-v1。",
         "security": [
           {
             "bearerAuth": []
@@ -67175,7 +67446,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.35.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.40.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -69740,7 +70011,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.35.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.40.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -83755,7 +84026,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.35.0",
+    "contractVersion": "1.40.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

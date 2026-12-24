@@ -2,7 +2,34 @@
 
 [English](api-compatibility.md) | **简体中文**
 
-这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.35.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.40.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+
+## 1.40.0
+
+- 仅当平台和模块分别声明 `tables.multiclass-v1`、`<id>.multiclass-v1` 时，`POST /tables` 可传布尔值 `allowMulticlass`。开桌后固定，省略或旧桌视为关闭。不支持该选项时传入会返回 `400 TABLE_RULE_SET`。
+- 对这些模块，`values.classId` 为初始职业，`level` 为总等级，`multiclass` 只列副职 `{classId, level}`。列表非空即为兼职，所坐的所有未结束桌都须允许。玩家报名、主持放置 NPC、修改卡片时均可能返回 `400 TABLE_RULE_MISMATCH`。应提示核对桌规或换卡，不要自动删去副职。无此能力的模块不受影响。
+
+## 1.39.0
+
+- `admin.sdk-upgrade-v1`：`POST /admin/modules` 返回 `upgradeFrom` 时展示新旧版本，用户确认后在 `POST /admin/modules/confirm` 原样回传该值，仍须密码与信任确认。`409 PACKAGE_CHANGED` 须重新预览。旧客户端不能确认升级。
+- `GET /admin/settings` 中升级包有 `previousVersion`，且加载失败或持续加载超过五分钟时，向管理员提供恢复选项。以失败包摘要调用 `DELETE /admin/modules/failed/{id}?restoreFor={sha256}`，核对 `restoredVersion` 并等待重新加载。不传参数移除失败升级包会收到 `409 PACKAGE_NOT_FAILED`。恢复只涉及模块包，不撤销数据变化。
+
+## 1.38.0
+
+- `admin.sdk-web-v1`：`POST /admin/modules` 预览返回 `web: true` 时，须同时提示网页公开、脚本能访问同源浏览器数据。`addWeb: true` 表示补装。用户明确同意后，向 `/admin/modules/confirm` 额外传 `trustWeb: true`。旧客户端无法确认含网页的包；旧包流程不变。`409 PACKAGE_CHANGED` 须重新预览，`409 PACKAGE_CONFLICT` 不可覆盖。仅在 `/protocol` 公告 `<id>.sdk-web-v1` 时打开 `/api/module-web/<id>/`，不传凭据。
+
+## 1.37.0
+
+- 单独检查 `sheets.creation-v1`。`GET /modules` 可在 `sheets.kinds[].creation` 提供有序字段 `fields` 和预设 `presets`（`label` 按语言、`values` 按字段 ID 索引）。这些是表单提示，不授予权限，也不代表必填。缺少或不支持时使用普通表单。`POST /sheets` 仍提交选中的 `kind` 和实际 `values`，不传 `creation`、预设编号或 `ruleSet`。
+- 先检查 `GET /protocol` 的 `tables.rule-sets-v1`，再从 `GET /modules` 读取运行中模块的 `sheets.kinds`。用玩家卡种（`seat: "required"`）声明的 `ruleSet` 字符串作为选项，不能从名称、模块版本或第一个卡种推断规则版。未声明规则版的模块沿用原流程，省略 `ruleSet`。若模块已声明规则版而服务器未公告该能力，禁用开桌和入座，不要静默丢弃选择。
+- 模块声明规则版后，主持必须在 `POST /tables` 中选择其一，例如 `{"module":"my-rules","title":"北门","ruleSet":"2024"}`。应选未选、传入未知规则版或向未启用的模块传入规则版时，返回 `400 TABLE_RULE_SET`。桌视图返回选定的规则版。重试须保留原 `ruleSet` 和已选的 `scenarioReleaseId`；复用成功开桌的 `operationId` 改选另一受支持的规则版会返回 `409 TABLE_OPERATION_CONFLICT`。
+- 玩家报名 `POST /tables/{id}/join` 和主持添加 NPC `POST /tables/{id}/sheets` 都传 `sheetId`，不能另传规则版覆盖。按模块、入座资格（NPC 看 `hostSeat`）及卡种 `kind` 对应的规则版筛选本人角色卡。服务端核对卡主和已存卡种。收到 `400 TABLE_RULE_MISMATCH` 时请用户改选匹配的卡。旧桌缺少必需的规则版时，不得当作任意版通用或擅自指定默认版。
+
+## 1.36.0
+
+- 在工作室能力之外单独探测 `tables.scenario-releases-v1`。已支持工作室的旧服仍可手填 `scenarioReleaseId`。缺少 `publishedAt` 的旧版也可选。开桌用发布号，不用草稿号、标题或修订号。见[发布版分页](client-development.zh-CN.md#scenario-studio)。
+- 切换服务器、账号或模块时清除私有摘要和选版。选定版本失效时请用户重新选择，不能擅自改用最新版或开无剧本的桌。用同一 `operationId` 重试时保持原请求不变。
+- 以 `hasScenario` 判断能否读取章节，不要只看桌状态。未开团就结团的桌不会向玩家开放章节。接任主持也不获得原作者的草稿或发布历史权限。
 
 ## 1.35.0
 

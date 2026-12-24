@@ -48,6 +48,9 @@ type Smtp = {
 };
 type SdkPack = { id: string; name: string; version: string; sha256: string };
 type Preview = SdkPack & {
+  web?: true;
+  addWeb?: true;
+  upgradeFrom?: string;
   sdk: string;
   entry: string;
   fileCount: number;
@@ -60,7 +63,10 @@ type Settings = {
   cloudQuotaMiB?: number;
   hosting: Hosting[];
   smtp: Smtp | null;
-  sdkModules?: (SdkPack & { state: "running" | "pending" | "loading" | "failed" })[];
+  sdkModules?: (SdkPack & {
+    state: "running" | "pending" | "loading" | "failed";
+    previousVersion?: string;
+  })[];
 };
 type Account = {
   id: string;
@@ -644,12 +650,21 @@ export default function SystemSettings() {
     setTrustError("");
     void del(`/admin/modules/previews/${preview.previewId}`).catch(() => {});
   }
-  async function followReload(id: string, removing = false) {
+  async function followReload(
+    id: string,
+    removing = false,
+    expectedDigest?: string,
+    restoredVersion?: string,
+  ) {
     const gen = sessionGeneration();
     const controller = new AbortController();
     waiting.current = controller;
     setNotice(
-      removing ? "正在移除失败的模块包并重新连接…" : "已确认安装，正在重载 API 并核对模块状态…",
+      removing
+        ? "正在移除失败的模块包并重新连接…"
+        : restoredVersion
+          ? `正在恢复 ${restoredVersion} 并重新连接…`
+          : "已确认安装，正在重载 API 并核对模块状态…",
     );
     for (let n = 0; n < 30; n++) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -659,12 +674,21 @@ export default function SystemSettings() {
         if (controller.signal.aborted || !isCurrentSession(gen)) return;
         const item = fresh.sdkModules?.find((m) => m.id === id);
         setSettings(fresh);
-        if (removing ? !item : item && ["running", "failed"].includes(item.state)) {
+        if (
+          removing
+            ? !item
+            : item &&
+              (!expectedDigest || item.sha256 === expectedDigest) &&
+              (!restoredVersion || item.version === restoredVersion) &&
+              ["running", "failed"].includes(item.state)
+        ) {
           await Promise.all([refreshModules(), refreshMe()]);
           if (item?.state === "failed") {
             setNotice("");
             setError(
-              `「${item.name}」启动失败，已停止重试。请核对清单、入口与依赖，移除失败包后再安装。`,
+              item.previousVersion
+                ? `「${item.name}」升级失败或加载中断。请检查服务端日志，可在下方恢复 ${item.previousVersion}。`
+                : `「${item.name}」启动失败或加载中断，已停止自动重试。请检查服务端日志，排除问题后移除失败包并重新安装。`,
             );
           } else setNotice(removing ? "已移除失败的模块包。" : `「${item?.name}」已启用。`);
           return;
@@ -688,12 +712,14 @@ export default function SystemSettings() {
         previewId: preview.previewId,
         sha256: preview.sha256,
         trustServerCode: true,
+        ...(preview.web && { trustWeb: true }),
+        ...(preview.upgradeFrom && { upgradeFrom: preview.upgradeFrom }),
         currentPassword,
       });
       warning.current?.close();
       setPreview(undefined);
       setTrusted(false);
-      if (result.reloading) await followReload(result.id);
+      if (result.reloading) await followReload(result.id, false, preview.sha256);
       else {
         setNotice("模块包已保存，当前 API 由外部程序托管，请重启 API 后查看启用结果。");
         await load();
@@ -711,11 +737,17 @@ export default function SystemSettings() {
       setBusy("");
     }
   }
-  async function removeFailed(id: string) {
+  async function removeFailed({
+    id,
+    previousVersion,
+    sha256,
+  }: SdkPack & { previousVersion?: string }) {
     if (
       busy ||
       !window.confirm(
-        `移除启动失败的模块「${id}」？已有数据会保留。API 将重载，在线用户会短暂断线。`,
+        previousVersion
+          ? `移除升级失败的包并重新运行「${id}」${previousVersion}？恢复仅涉及模块包，不回滚数据。API 将重载，在线用户会短暂断线。`
+          : `移除启动失败的模块「${id}」？已有数据会保留。API 将重载，在线用户会短暂断线。`,
       )
     )
       return;
@@ -723,8 +755,10 @@ export default function SystemSettings() {
     setError("");
     setNotice("");
     try {
-      await del(`/admin/modules/failed/${encodeURIComponent(id)}`);
-      await followReload(id, true);
+      const result = await del<{ restoredVersion?: string }>(
+        `/admin/modules/failed/${encodeURIComponent(id)}${previousVersion ? `?restoreFor=${sha256}` : ""}`,
+      );
+      await followReload(id, !result.restoredVersion, undefined, result.restoredVersion);
     } catch (e) {
       setError(feedback(e));
     } finally {
@@ -1043,7 +1077,7 @@ export default function SystemSettings() {
                   <strong>完整 SDK 模块会在服务器上执行代码</strong>
                   <p>
                     ZIP 根目录须有指定入口文件的
-                    module.json。请先检查代码并确认来源可信。平台不会运行依赖安装脚本或覆盖已有模块。
+                    module.json。请先检查代码并确认来源可信。可为同版模块补装网页（不替换规则代码），或上传更高版本并确认升级。不会运行依赖安装脚本。
                   </p>
                 </div>
               </div>
@@ -1059,7 +1093,15 @@ export default function SystemSettings() {
                 {preview && (
                   <form key={preview.previewId} className="sys-form" onSubmit={confirmCode}>
                     <div className="sys-heading">
-                      <h2 id="sdk-warning-title">安装服务端代码？</h2>
+                      <h2 id="sdk-warning-title">
+                        {preview.upgradeFrom
+                          ? `升级模块 ${preview.upgradeFrom} → ${preview.version}？`
+                          : preview.addWeb
+                            ? "为现有模块补装网页？"
+                            : preview.web
+                              ? "安装服务端代码与网页？"
+                              : "安装服务端代码？"}
+                      </h2>
                       <button
                         className="p-btn ghost small"
                         type="button"
@@ -1077,6 +1119,18 @@ export default function SystemSettings() {
                         <p>
                           它可以读写数据库和服务器文件、访问密钥并连接外部网络。恶意代码可能导致资料泄露、数据丢失或服务中断。文件检查不代表代码安全。
                         </p>
+                        {preview.upgradeFrom && (
+                          <p>
+                            升级会替换现有服务端代码{preview.web && "并安装新版网页"}
+                            。平台会备份旧包，启动失败时可恢复，但不会备份或回滚桌和角色卡数据。请先确认兼容性并自行备份数据。
+                          </p>
+                        )}
+                        {preview.web && (
+                          <p>
+                            随包网页将公开提供，在平台同一来源运行，可访问浏览器中的本站数据。请同时审查网页脚本。
+                            {preview.addWeb && "已核对同版服务端代码，保留现有桌和角色卡。"}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <dl className="sys-package-info">
@@ -1126,7 +1180,11 @@ export default function SystemSettings() {
                         取消
                       </button>
                       <button type="submit" disabled={!trusted || !!busy} className="p-btn danger">
-                        {busy ? "正在确认…" : "确认安装并重载"}
+                        {busy
+                          ? "正在确认…"
+                          : preview.upgradeFrom
+                            ? "确认升级并重载"
+                            : "确认安装并重载"}
                       </button>
                     </div>
                   </form>
@@ -1154,13 +1212,19 @@ export default function SystemSettings() {
                             }[m.state]
                           }
                         </span>
+                        {m.state === "loading" && (
+                          <small>
+                            若加载中断，首次加载满 5 分钟后请刷新，
+                            {m.previousVersion ? "再恢复旧包。" : "再移除失败包并重新安装。"}
+                          </small>
+                        )}
                         {m.state === "failed" && (
                           <button
                             className="p-btn small danger"
                             disabled={!!busy}
-                            onClick={() => void removeFailed(m.id)}
+                            onClick={() => void removeFailed(m)}
                           >
-                            移除失败包
+                            {m.previousVersion ? `恢复 ${m.previousVersion}` : "移除失败包"}
                           </button>
                         )}
                         {m.state === "running" && (

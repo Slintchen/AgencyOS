@@ -74,6 +74,19 @@ test("玩家只看到本章正文和公开资源，即使传入主持响应也�
   assert.doesNotMatch(html, /主持|看守|贿赂|下一章|交谈|暗门|沙盘|事件|<select/);
 });
 
+test("切章后的本桌固定版本仍为发布时的标题与修订号，只有主持可见", () => {
+  const data = {
+    ...progress,
+    release: { ...progress.release, title: "密室旧稿", revision: 1 },
+  };
+  const render = (host: boolean) =>
+    renderToStaticMarkup(
+      createElement(ChapterContent, { current: chapterView(data, host), status: "active" }),
+    );
+  assert.match(render(true), /仅主持可见.*本桌固定版本：密室旧稿 · r1/s);
+  assert.doesNotMatch(render(false), /固定版本|密室旧稿|r1/);
+});
+
 test("招募中主持能区分可见线索、私有笔记与秘密，并看到地图需要的玩家角色和手动入口", () => {
   const html = renderToStaticMarkup(
     createElement(ChapterContent, {

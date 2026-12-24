@@ -1042,6 +1042,7 @@ test(
       ["/tables?module=dice-chat&status=active", "/tables"],
       [gt, "/tables/{id}"],
       ["/scenario-studio", "/scenario-studio"],
+      ["/scenario-studio/releases?module=dice-chat", "/scenario-studio/releases"],
       [`/scenario-studio/${draft.id}`, "/scenario-studio/{id}"],
       [`${gt}/scenario`, "/tables/{id}/scenario"],
       [gt + "/messages", "/tables/{id}/messages"],

@@ -8,6 +8,7 @@ export type ChapterView = Heading & {
   text: string;
   resources: Resource[];
   host?: {
+    edition?: { title: string; revision: number };
     notes: string;
     secrets: Resource[];
     maps: BoundMap[];
@@ -54,7 +55,16 @@ export function chapterView(data: unknown, host: boolean): ChapterView {
   check(
     record(release) && typeof version === "number" && Number.isSafeInteger(version) && version >= 0,
   );
-  const { chapters, library = [] } = release;
+  const { title, revision, chapters, library = [] } = release;
+  // A release revision is fixed; version is the table's changing progress counter.
+  const edition =
+    typeof title === "string" &&
+    title.trim() &&
+    typeof revision === "number" &&
+    Number.isSafeInteger(revision) &&
+    revision > 0
+      ? { title, revision }
+      : undefined;
   check(Array.isArray(chapters) && Array.isArray(library));
   const current: unknown = chapters.find((c) => c?.id === view.id);
   check(record(current) && typeof current.hostNotes === "string");
@@ -83,7 +93,14 @@ export function chapterView(data: unknown, host: boolean): ChapterView {
   }
   return {
     ...view,
-    host: { notes: current.hostNotes, secrets, maps, version, chapters: chapters.map(heading) },
+    host: {
+      ...(edition && { edition }),
+      notes: current.hostNotes,
+      secrets,
+      maps,
+      version,
+      chapters: chapters.map(heading),
+    },
   };
 }
 
@@ -121,6 +138,11 @@ export function ChapterContent({ current, status, change, openMap }: ContentProp
       {host && (
         <section className="chapter-private">
           <h3>主持笔记与秘密 · 仅主持可见</h3>
+          {host.edition && (
+            <p>
+              本桌固定版本：{host.edition.title} · r{host.edition.revision}
+            </p>
+          )}
           <p className="chapter-text">{host.notes || "本章暂无主持笔记。"}</p>
           {host.secrets.length > 0 && <Resources items={host.secrets} />}
           {host.maps.length > 0 && (

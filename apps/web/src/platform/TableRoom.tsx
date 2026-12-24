@@ -1,4 +1,5 @@
 import { CurrentChapter } from "./CurrentChapter";
+import { Encounter } from "./encounter";
 import {
   lazy,
   Suspense,
@@ -62,6 +63,14 @@ import { useReportGenericModule } from "./GenericModuleShell";
 import { tableFeatures } from "./tableFeatures";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableRealtime } from "./realtime";
+import {
+  joinCandidates,
+  multiclassSeats,
+  seatLabel,
+  supportsMulticlass,
+  tableSeats,
+} from "./rule-sets";
+import "./rule-sets.css";
 import { SheetRenderer } from "./sheets/SheetRenderer";
 import { TableNpcSeats } from "./sheets/TableNpcSeats";
 import { getTableSettings, runTableCommand, saveTableSettings } from "./troupe/api";
@@ -98,6 +107,12 @@ const TableRulebooks = lazy(() => import("./rulebooks/TableRulebooks"));
 
 export function TableRoom() {
   const { tableId } = useParams();
+  const { user, sessionGen } = useAuth();
+  // Never reuse private sheet choices or the room password across accounts or tables.
+  return <SessionTable key={`${sessionGen}:${user?.id}:${tableId}`} tableId={tableId} />;
+}
+
+function SessionTable({ tableId }: { tableId?: string }) {
   const { user, sessionGen, refreshMe } = useAuth();
   const { moduleById, hasCapability } = usePlatform();
 
@@ -120,7 +135,8 @@ export function TableRoom() {
 
   const [tableSheets, setTableSheets] = useState<Sheet[]>([]);
   const [selectedSheetId, setSelectedSheetId] = useState<string>("");
-  const [ownSheets, setOwnSheets] = useState<Sheet[]>([]);
+  const [ownSheets, setOwnSheets] = useState<Sheet[] | null>(null);
+  const [joinLoadError, setJoinLoadError] = useState("");
 
   // Route & access-scope epochs: prevent late responses from a previous table or a wider
   // pre-narrowing access scope (e.g. GM observer -> player) from overwriting current state.
@@ -134,7 +150,7 @@ export function TableRoom() {
 
   // Join inputs (password is never persisted).
   const [joinPassword, setJoinPassword] = useState("");
-  const [joinSheetId, setJoinSheetId] = useState("");
+  const [joinPick, setJoinPick] = useState("");
 
   // Chat compose with stable operationId per logical send.
   const [chatText, setChatText] = useState("");
@@ -216,13 +232,22 @@ export function TableRoom() {
   const lookup = useRef(moduleById);
   lookup.current = moduleById;
   const unsupportedSheetFormat = !!module && hasUnsupportedSheetFormat(module);
-  const seatedKind = useMemo(
-    () =>
-      !isCustomTroupe && supportsSheets
-        ? (module?.sheets?.kinds.find((k) => k.seat !== "none") ?? null)
-        : null,
-    [isCustomTroupe, supportsSheets, module],
+  const seats = tableSeats(
+    isCustomTroupe ? null : module?.sheets,
+    displayedTable?.ruleSet,
+    supportsSheets && hasCapability("tables.rule-sets-v1"),
   );
+  const seatedKind = supportsSheets ? seats.player : undefined;
+  const multiclass = supportsMulticlass(module, hasCapability);
+  const { candidates, blocked } =
+    displayedTable && seatedKind && ownSheets
+      ? multiclassSeats(
+          joinCandidates(ownSheets, displayedTable, seatedKind, user?.id),
+          displayedTable,
+          multiclass,
+        )
+      : { candidates: [], blocked: [] };
+  const joinSheetId = candidates.some((s) => s.id === joinPick) ? joinPick : "";
 
   const nameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -531,9 +556,10 @@ export function TableRoom() {
     setMoreRolls(false);
     setTableSheets([]);
     setSelectedSheetId("");
-    setOwnSheets([]);
+    setOwnSheets(null);
+    setJoinLoadError("");
     setJoinPassword("");
-    setJoinSheetId("");
+    setJoinPick("");
     setChatText("");
     setDefaultDie(100);
     setEditingDie(false);
@@ -631,17 +657,26 @@ export function TableRoom() {
       displayedTable.access.member ||
       !seatedKind
     ) {
+      setOwnSheets(null);
+      setJoinPick("");
+      setJoinLoadError("");
       return;
     }
+    let live = true;
     const targetId = displayedTable.id;
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     void listSheets(displayedTable.module)
       .then((list) => {
-        if (!isCurrentTable(gen, targetId, tEpoch)) return;
-        const matching = list.filter((s) => s.kind === seatedKind.id);
-        setOwnSheets(matching);
-        setJoinSheetId((prev) =>
+        if (!live || !isCurrentTable(gen, targetId, tEpoch)) return;
+        const { candidates: matching } = multiclassSeats(
+          joinCandidates(list, displayedTable, seatedKind, user?.id),
+          displayedTable,
+          multiclass,
+        );
+        setOwnSheets(list);
+        setJoinLoadError("");
+        setJoinPick((prev) =>
           matching.some((s) => s.id === prev)
             ? prev
             : seatedKind.seat === "required"
@@ -649,8 +684,16 @@ export function TableRoom() {
               : "",
         );
       })
-      .catch(() => {});
-  }, [displayedTable, seatedKind, isCurrentTable]);
+      .catch((e: unknown) => {
+        if (!live || !isCurrentTable(gen, targetId, tEpoch)) return;
+        setOwnSheets(null);
+        setJoinPick("");
+        setJoinLoadError(e instanceof Error ? e.message : "读取角色卡失败。");
+      });
+    return () => {
+      live = false;
+    };
+  }, [displayedTable, seatedKind, isCurrentTable, user?.id, multiclass]);
 
   useGenericTableRealtime(displayedTable?.access.viewer ? displayedTable.id : undefined, {
     onMessage: (msg) => {
@@ -763,7 +806,7 @@ export function TableRoom() {
   async function handleJoin(e: FormEvent) {
     e.preventDefault();
     const targetId = displayedTable?.id;
-    if (!targetId || busyAction) return;
+    if (!targetId || busyAction || !module || seats.error || !isCurrentSession(sessionGen)) return;
     if (seatedKind?.seat === "required" && !joinSheetId) {
       setActionError("加入本桌必须先选择一张可入座的角色卡。");
       return;
@@ -1101,6 +1144,14 @@ export function TableRoom() {
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <h1>{table.title}</h1>
+            {table.ruleSet ? (
+              <span className="p-badge accent p-rule-badge">规则 {table.ruleSet}</span>
+            ) : seats.error ? (
+              <span className="p-badge warn p-rule-badge">规则版本未标明</span>
+            ) : null}
+            {multiclass && (
+              <span className="p-badge">{table.allowMulticlass ? "允许兼职" : "不允许兼职"}</span>
+            )}
             <span
               className={`p-badge ${
                 table.status === "active" ? "ok" : table.status === "recruiting" ? "accent" : ""
@@ -1234,6 +1285,23 @@ export function TableRoom() {
 
       {error && <div className="p-alert error">{error}</div>}
       {actionError && <div className="p-alert error">{actionError}</div>}
+      {table.status === "active" &&
+        (table.access.host || table.access.member) &&
+        module?.state === "running" &&
+        module.capabilities.includes(`${table.module}.encounter-v1`) && (
+          <Encounter
+            key={`${sessionGen}:${table.id}:${table.access.host}`}
+            tableId={table.id}
+            moduleId={table.module}
+            host={table.access.host}
+            edition={table.ruleSet ?? ""}
+          />
+        )}
+      {module && seats.error && (canJoin || (table.access.host && table.status !== "ended")) && (
+        <div className="p-alert warn" role="alert">
+          {seats.error}
+        </div>
+      )}
       {table.hasScenario &&
         (table.access.host || (table.access.member && table.status !== "recruiting")) && (
           <CurrentChapter
@@ -1261,11 +1329,30 @@ export function TableRoom() {
         </div>
       )}
 
-      {canJoin && (
+      {canJoin && module && !seats.error && (
         <section className="p-card" style={{ marginBottom: 18 }}>
           <div className="p-card-head">
             <h3>加入本桌</h3>
           </div>
+          {joinLoadError && (
+            <div className="p-alert error" role="alert">
+              读取角色卡失败：{joinLoadError} 请刷新重试。
+            </div>
+          )}
+          {seatedKind?.ruleSet && (
+            <p role="status">
+              本桌只接受 {seatedKind.ruleSet} 规则的角色卡。
+              {ownSheets &&
+                !candidates.length &&
+                !blocked.length &&
+                "你还没有可以入座的同版角色卡。"}
+            </p>
+          )}
+          {blocked.length > 0 && (
+            <div className="p-alert warn" role="status">
+              本桌不允许兼职，你有 {blocked.length} 张兼职角色卡不能入座。请选择单职业角色卡。
+            </div>
+          )}
           <form
             onSubmit={handleJoin}
             style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
@@ -1285,7 +1372,10 @@ export function TableRoom() {
               </div>
             )}
             {seatedKind && (
-              <div className="p-field" style={{ marginBottom: 0, minWidth: 240 }}>
+              <div
+                className="p-field"
+                style={{ marginBottom: 0, minWidth: "min(240px, 100%)", maxWidth: "100%" }}
+              >
                 <label htmlFor="join-table-sheet">
                   携卡入座（{seatedKind.seat === "required" ? "必选" : "可选"}）
                 </label>
@@ -1293,16 +1383,29 @@ export function TableRoom() {
                   id="join-table-sheet"
                   className="p-select"
                   value={joinSheetId}
-                  onChange={(e) => setJoinSheetId(e.target.value)}
+                  onChange={(e) => setJoinPick(e.target.value)}
                   required={seatedKind.seat === "required"}
+                  disabled={!!busyAction || !candidates.length}
                 >
                   {seatedKind.seat === "optional" && <option value="">不带卡加入</option>}
-                  {seatedKind.seat === "required" && !ownSheets.length && (
-                    <option value="">暂无可用角色卡</option>
+                  {seatedKind.seat === "required" && !candidates.length && (
+                    <option value="">
+                      {joinLoadError
+                        ? "读取失败"
+                        : ownSheets
+                          ? "暂无可用角色卡"
+                          : "正在读取角色卡…"}
+                    </option>
                   )}
-                  {ownSheets.map((s) => (
+                  {candidates.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name}
+                      {seatLabel(s, multiclass)}
+                      {seatedKind.ruleSet && ` · ${seatedKind.ruleSet}`}
+                    </option>
+                  ))}
+                  {blocked.map((s) => (
+                    <option key={s.id} value={s.id} disabled>
+                      {seatLabel(s, multiclass)} · 不能入座
                     </option>
                   ))}
                 </select>
@@ -1316,10 +1419,10 @@ export function TableRoom() {
               <UserPlus size={15} />
               {busyAction === "join" ? "正在加入…" : "加入本桌"}
             </button>
-            {seatedKind && !ownSheets.length && (
+            {seatedKind && ownSheets && !candidates.length && (
               <Link
                 className="p-btn small"
-                to={`/workspace/modules/${encodeURIComponent(table.module)}/sheets`}
+                to={`/workspace/modules/${encodeURIComponent(table.module)}/sheets${seatedKind.ruleSet ? `?ruleSet=${encodeURIComponent(seatedKind.ruleSet)}` : ""}`}
               >
                 <FileSpreadsheet size={14} />
                 先去创建角色卡
@@ -1727,8 +1830,10 @@ export function TableRoom() {
                 >
                   {table.status !== "ended" && (
                     <TableNpcSeats
+                      key={`${table.ruleSet}:${table.access.host}`}
                       table={table}
-                      template={module.sheets}
+                      multiclass={multiclass}
+                      template={{ ...module.sheets, kinds: seats.kinds }}
                       sheetNames={new Map(tableSheets.map((s) => [s.id, s.name]))}
                       onChanged={() => void refreshAll()}
                     />

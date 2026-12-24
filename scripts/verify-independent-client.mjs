@@ -126,12 +126,16 @@ try {
   if (errors) console.error(errors.trim());
   assert.equal(code, 0, "Independent client failed");
   assert.deepEqual(failures, [], "Actual responses differ from published contract");
-  // The bundled sample supports both capabilities. A missing flag must not silently skip this flow.
+  // A missing capability must not silently skip part of the bundled sample's workflow.
   if (!native)
-    assert.ok(
-      observed.has("PUT /tables/{id}/tactical-setup 200"),
-      "PowerShell did not install the published chapter's tactical setup",
-    );
+    for (const operation of [
+      "PUT /tables/{id}/tactical-setup 200",
+      "PUT /scenario-studio/{id} 200",
+      "GET /scenario-studio/releases 200",
+      "POST /tables 200",
+      "POST /tables 409",
+    ])
+      assert.ok(observed.has(operation), `PowerShell did not exercise ${operation}`);
   console.log(
     JSON.stringify({
       independentLanguage: native ? "C# .NET 10" : "PowerShell 7",

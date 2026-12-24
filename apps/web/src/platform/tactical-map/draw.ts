@@ -88,15 +88,9 @@ export function draw(
   ctx.rect(0, 0, w, h);
   ctx.clip();
   if (map.background && overlay.backdrop) {
-    const rect = imageRect(map.background, s);
+    const rect = imageRect(map.background, s, map.origin);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(
-      overlay.backdrop,
-      rect.x + (map.origin?.x ?? 0) * s,
-      rect.y + (map.origin?.y ?? 0) * s,
-      rect.width,
-      rect.height,
-    );
+    ctx.drawImage(overlay.backdrop, rect.x, rect.y, rect.width, rect.height);
     ctx.imageSmoothingEnabled = false;
   }
   function tile(id: number, x: number, y: number, cells?: number[], index = 0) {

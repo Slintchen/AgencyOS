@@ -161,6 +161,25 @@ test("BASE-01: an immutable release serves independent tables and only their cur
   assert.notEqual(first.id, second.id);
   assert.deepEqual(await publish(1), first);
   assert.equal((await request("GET", path, host)).releases.length, 2);
+  const history = `${base}/releases?module=dice-chat&draftId=${draft.id}`;
+  const editions = await request("GET", history, host);
+  assert.deepEqual(
+    editions.items.map((r: { id: string }) => r.id),
+    [second.id, first.id],
+  );
+  for (const [index, release] of [second, first].entries()) {
+    const { publishedAt, ...summary } = editions.items[index];
+    assert.equal(new Date(publishedAt).toISOString(), publishedAt);
+    assert.deepEqual(summary, {
+      id: release.id,
+      draftId: draft.id,
+      module: "dice-chat",
+      title: index === 0 ? "改稿" : "旧旅馆",
+      revision: index === 0 ? 2 : 1,
+      firstChapterTitle: "牢房",
+    });
+  }
+  assert.deepEqual(await request("GET", history, player), { items: [] });
   await request("POST", "/tables", host, { ...launch, scenarioReleaseId: second.id }, 409);
   for (const [release, opening] of [
     [first, "醒来"],
@@ -175,13 +194,23 @@ test("BASE-01: an immutable release serves independent tables and only their cur
     );
     const progress = await request("GET", `/tables/${other.id}/scenario`, host);
     assert.equal(progress.version, 0);
+    assert.equal(progress.release.id, release.id);
     assert.equal(progress.chapter.text, opening);
+    // Cancelling recruitment must not disclose the opening to people who never played.
+    const cancelled = `/tables/${other.id}`;
+    await request("POST", cancelled + "/join", player, {});
+    await request("POST", cancelled + "/end", host, {});
+    assert.equal((await request("GET", cancelled, player)).hasScenario, false);
+    await request("GET", cancelled + "/scenario", player, undefined, 403);
+    assert.deepEqual(await request("GET", cancelled + "/scenario", host), progress);
   }
   const resumed = await request("GET", state, host);
   assert.equal(resumed.release.id, first.id);
   assert.equal(resumed.chapter.id, chapters[1].id);
   assert.ok(!JSON.stringify(await request("GET", "/tables", player)).includes(first.id));
   await request("POST", table + "/end", host, {});
+  assert.equal((await request("GET", table, player)).hasScenario, true);
+  assert.equal((await request("GET", state, player)).chapter.id, chapters[1].id);
   await request("PATCH", state, host, { ...move, version: 1 }, 409);
   assert.deepEqual(await request("GET", state, host), resumed);
 });

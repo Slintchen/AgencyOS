@@ -67,6 +67,12 @@ export type SheetKind = {
   label: SheetLabels;
   hint: SheetLabels | null;
   seat: "required" | "optional" | "none";
+  /** Immutable rule-set marker for player or NPC seats (contract 1.37.0). */
+  ruleSet?: string;
+  creation?: {
+    fields: string[];
+    presets: { label: SheetLabels; values: Record<string, string | number | boolean> }[];
+  };
   /** Hosts may seat their own sheets of this kind as NPCs (contract 1.15.0; absent before). */
   hostSeat?: boolean;
   limit: number;
@@ -171,6 +177,9 @@ export type GenericTable = {
   summary: string;
   status: GenericTableStatus;
   hasScenario?: boolean;
+  ruleSet?: string;
+  /** Only an explicit true enables multiclass sheets in a module that opts in. */
+  allowMulticlass?: boolean;
   private: boolean;
   hosts: { id: string; displayName: string }[];
   players: { id: string; displayName: string; sheetId: string | null }[];

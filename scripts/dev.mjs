@@ -11,7 +11,8 @@ const scripts = [
   [
     "API",
     path.join(root, "node_modules/tsx/dist/cli.mjs"),
-    ["watch", "src/index.ts"],
+    // SDK reloads remove imported run directories. Watching them interrupts first activation.
+    ["watch", "--exclude", "../../var/sdk-modules/**", "src/index.ts"],
     path.join(root, "apps/server"),
   ],
   [

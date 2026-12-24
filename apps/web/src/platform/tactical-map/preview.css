@@ -607,17 +607,104 @@
   padding: 17px;
   border-radius: 8px;
 }
+.tm dialog.tm-map-import[data-loaded="true"] {
+  width: 1024px;
+}
 .tm dialog.tm-map-import form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(295px, 32%);
+  gap: 18px;
+  margin-top: 14px;
+}
+/* Keep the same framing when picking points or reviewing a grid suggestion. */
+@media (min-width: 781px) {
+  .tm dialog.tm-map-import form {
+    grid-template-rows: clamp(430px, calc(94dvh - 136px), 550px);
+  }
+  .tm-cal-settings {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding-inline: 4px;
+  }
+  .tm-cal-settings > * {
+    flex-shrink: 0;
+  }
+}
+.tm-cal-preview,
+.tm-cal-settings {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tm-cal-preview .tm-row {
+  justify-content: center;
+}
+.tm .tm-map-import :is(.tm-row, .tm-segment) button {
+  padding: 6px;
+  gap: 4px;
+}
+.tm .tm-map-import .tm-row {
+  gap: 5px;
+}
+.tm-cal-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+.tm .tm-cal-pair input[type="range"] {
+  margin: 0;
+  padding: 0;
+  height: 16px;
+  cursor: ew-resize;
+}
+.tm .tm-map-import .tm-adjust {
+  grid-template-columns: auto minmax(0, 1fr) 68px 30px;
+}
+.tm dialog label.tm-cal-link {
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+}
+.tm .tm-cal-link input {
+  width: auto;
+  accent-color: var(--mint);
+}
 .tm dialog.tm-map-import canvas {
-  width: 100%;
-  height: auto;
-  max-height: 32dvh;
-  object-fit: contain;
+  flex: 1 0 0;
+  min-height: 280px;
+  height: 0;
+  touch-action: none;
+  cursor: move;
+  background-color: var(--bg);
+}
+.tm dialog.tm-map-import canvas[data-tool="pick"] {
+  cursor: crosshair;
+}
+.tm dialog.tm-map-import canvas[data-tool="pan"] {
+  cursor: grab;
+}
+@media (max-width: 780px) {
+  .tm dialog.tm-map-import {
+    padding: 10px;
+  }
+  .tm dialog.tm-map-import form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .tm dialog.tm-map-import canvas {
+    min-height: clamp(180px, 32dvh, 350px);
+  }
+  .tm .tm-map-import .tm-segment button {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
 }
 .tm .tm-map-import .tm-file-picker {
   display: flex;
+  flex-flow: row wrap;
   position: relative;
   align-items: center;
   justify-content: center;

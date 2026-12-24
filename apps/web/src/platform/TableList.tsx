@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   BookOpen,
@@ -19,6 +19,11 @@ import { createTable, listTables, prepareTableCreation } from "./api";
 import { genericTableStatusLabels } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableListRealtime } from "./realtime";
+import { noRelease, ReleasePicker, type ReleaseChoice } from "./ReleasePicker";
+import { takeRelease } from "./versions";
+import "./release-picker.css";
+import { supportsMulticlass, tableRuleSets } from "./rule-sets";
+import "./rule-sets.css";
 import { BotPicker, builtin, type BotChoice } from "./dice-bots/BotPicker";
 import { tableFeatures } from "./tableFeatures";
 import { saveTableSettings } from "./troupe/api";
@@ -27,15 +32,17 @@ import type { GenericTable, GenericTableStatus } from "./types";
 
 export function TableList() {
   const { moduleId } = useParams();
-  const { sessionGen } = useAuth();
+  const { sessionGen, user } = useAuth();
   // A form with a private release number or password belongs to one module and session only.
-  return <ModuleTables key={`${sessionGen}:${moduleId}`} moduleId={moduleId} />;
+  return <ModuleTables key={`${sessionGen}:${user?.id}:${moduleId}`} moduleId={moduleId} />;
 }
 
 function ModuleTables({ moduleId }: { moduleId?: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const openedLocation = useRef<string | null>(null);
   const navigate = useNavigate();
-  const { user, meLoaded, refreshMe } = useAuth();
+  const { user, meLoaded, refreshMe, sessionGen } = useAuth();
   const { moduleById, loading: modulesLoading, hasCapability } = usePlatform();
   const module = moduleById(moduleId);
 
@@ -49,11 +56,24 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [password, setPassword] = useState("");
-  const [releaseId, setReleaseId] = useState("");
+  const [ruleSet, setRuleSet] = useState("");
+  const [allowMulticlass, setAllowMulticlass] = useState(false);
+  const canSetMulticlass = supportsMulticlass(module, hasCapability);
+  const lostMulticlass = allowMulticlass && !canSetMulticlass;
+  const rules = tableRuleSets(module?.sheets);
+  const supportsRules =
+    hasCapability("tables.rule-sets-v1") && !!module && hasSupportedSheets(module);
+  const rulesBlocked = rules.length ? !supportsRules || !rules.includes(ruleSet) : !!ruleSet;
+  const [release, setRelease] = useState<ReleaseChoice>(noRelease);
   const supportsStudio =
     hasCapability("tables.scenario-studio-v1") &&
     module?.capabilities.includes(`${moduleId}.scenario-studio-v1`);
-  const lostStudio = !supportsStudio && !!releaseId.trim();
+  const hasCatalog = supportsStudio && hasCapability("tables.scenario-releases-v1");
+  const lostStudio = !supportsStudio && release.mode !== "none";
+  const releaseBlocked =
+    lostStudio ||
+    release.mode === "expired" ||
+    (hasCatalog && release.mode === "manual" && !release.id.trim());
   const [choice, choose] = useState<BotChoice>(builtin);
   const supportsBots =
     hasCapability("tables.dice-bot-setup-v1") &&
@@ -112,9 +132,11 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
   const isCustomTroupe = isCustomTroupeModule(module);
   const wantsCreate = searchParams.get("create") === "1";
 
-  const openCreate = useCallback(() => {
+  const openCreate = useCallback((choice: ReleaseChoice) => {
     opRef.current = null;
-    setReleaseId("");
+    setRuleSet("");
+    setAllowMulticlass(false);
+    setRelease(choice);
     setCreatedPendingDie(null);
     setCreateError("");
     choose(builtin);
@@ -123,7 +145,9 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
 
   function closeCreate() {
     opRef.current = null;
-    setReleaseId("");
+    setRuleSet("");
+    setAllowMulticlass(false);
+    setRelease(noRelease);
     setCreating(false);
   }
 
@@ -131,17 +155,48 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
     if (
       !wantsCreate ||
       !canLaunch ||
+      !moduleId ||
       !module ||
       module.state !== "running" ||
-      !module.tables.generic
+      !module.tables.generic ||
+      openedLocation.current === locationKey ||
+      !isCurrentSession(sessionGen)
     ) {
       return;
     }
-    openCreate();
+    // The receipt is single-use. StrictMode may replay this effect before URL replacement.
+    openedLocation.current = locationKey;
+    const handoff = searchParams.get("handoff");
+    if (handoff === null) openCreate(noRelease);
+    else {
+      const id = takeRelease(moduleId, handoff);
+      openCreate(id ? { mode: "selected", id } : { mode: "expired", id: "" });
+    }
     const next = new URLSearchParams(searchParams);
     next.delete("create");
+    next.delete("handoff");
     setSearchParams(next, { replace: true });
-  }, [wantsCreate, canLaunch, module, searchParams, setSearchParams, openCreate]);
+  }, [
+    wantsCreate,
+    canLaunch,
+    moduleId,
+    module,
+    sessionGen,
+    locationKey,
+    searchParams,
+    setSearchParams,
+    openCreate,
+  ]);
+
+  useEffect(() => {
+    // A spent launch grant must not prevent the existing table's default-die retry.
+    if (creating && !canLaunch && !submitting && !createdPendingDie) {
+      closeCreate();
+      setPassword("");
+      setTitle("");
+      setSummary("");
+    }
+  }, [creating, canLaunch, submitting, createdPendingDie]);
 
   if (modulesLoading && !module) {
     return <div className="p-empty">正在读取模块信息…</div>;
@@ -178,7 +233,9 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    if (!moduleId || submitting || lostStudio) return;
+    if (!moduleId || submitting || !isCurrentSession(sessionGen)) return;
+    if (!createdPendingDie && (!canLaunch || releaseBlocked || rulesBlocked || lostMulticlass))
+      return;
     const gen = sessionGeneration();
     const parsedDie = Number(defaultDie.trim());
     if (external && !choice.id) {
@@ -234,10 +291,12 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
         {
           module: moduleId,
           title: trimmedTitle,
+          ruleSet: ruleSet || undefined,
+          allowMulticlass: canSetMulticlass ? allowMulticlass : undefined,
           summary: trimmedSummary || undefined,
           password: password || undefined,
           diceBotId: external ? choice.id : undefined,
-          scenarioReleaseId: releaseId,
+          scenarioReleaseId: release.id,
         },
         opRef.current,
         isCustomTroupe && !external ? parsedDie : undefined,
@@ -246,7 +305,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
       const created = await createTable(request);
       if (!isCurrentSession(gen)) return;
       opRef.current = null;
-      setReleaseId("");
+      setRelease(noRelease);
       void refreshMe();
       if (isCustomTroupe && !external) {
         try {
@@ -330,7 +389,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
             刷新
           </button>
           {canLaunch && (
-            <button type="button" className="p-btn primary" onClick={openCreate}>
+            <button type="button" className="p-btn primary" onClick={() => openCreate(noRelease)}>
               <Plus size={15} />
               发起新桌
             </button>
@@ -354,6 +413,11 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
       </div>
 
       {error && <div className="p-alert error">{error}</div>}
+      {wantsCreate && meLoaded && !canLaunch && (
+        <div className="p-alert error" role="alert">
+          当前账号无权在本模块发起新桌。
+        </div>
+      )}
 
       {loading && !tables.length ? (
         <div className="p-empty">正在加载桌列表…</div>
@@ -394,6 +458,14 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
                 <p style={{ margin: 0, fontSize: 14, color: "var(--p-muted)" }}>{t.summary}</p>
               )}
               <div className="p-chips">
+                {t.ruleSet ? (
+                  <span className="p-badge accent p-rule-badge">规则 {t.ruleSet}</span>
+                ) : rules.length > 0 ? (
+                  <span className="p-badge warn p-rule-badge">规则版本未标明</span>
+                ) : null}
+                {canSetMulticlass && (
+                  <span className="p-badge">{t.allowMulticlass ? "允许兼职" : "不允许兼职"}</span>
+                )}
                 {t.access.host && <span className="p-badge accent">你是主持人</span>}
                 {t.access.member && <span className="p-badge ok">已入座</span>}
                 {t.access.viewer && !t.access.host && !t.access.member && (
@@ -415,7 +487,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
         </div>
       )}
 
-      {creating && (
+      {creating && (canLaunch || createdPendingDie) && (
         <div
           className="platform-overlay"
           onClick={(e) => {
@@ -449,6 +521,73 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
                   placeholder="输入本局标题"
                 />
               </div>
+              {!createdPendingDie && rules.length > 0 && supportsRules && (
+                <fieldset
+                  className="p-field p-rule-picker"
+                  disabled={submitting}
+                  aria-describedby="new-table-rules-note"
+                >
+                  <legend>规则版本（必选）</legend>
+                  <div className="p-rule-options">
+                    {rules.map((value) => (
+                      <label key={value}>
+                        <input
+                          type="radio"
+                          name="ruleSet"
+                          value={value}
+                          checked={ruleSet === value}
+                          required
+                          onChange={() => {
+                            setRuleSet(value);
+                            setCreateError("");
+                          }}
+                        />
+                        <span>{value}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <small id="new-table-rules-note">
+                    开桌后不能改版。玩家和 NPC 只能使用同版角色卡。
+                  </small>
+                </fieldset>
+              )}
+              {!createdPendingDie && rulesBlocked && (ruleSet || !supportsRules) && (
+                <div className="p-alert error" role="alert">
+                  {!supportsRules && rules.length
+                    ? "当前客户端或服务端不支持此模块的规则版本，暂时无法开桌。"
+                    : rules.length
+                      ? "所选规则版本已失效，请重新选择。"
+                      : "模块规则已变更，请关闭后重新开桌。"}
+                </div>
+              )}
+              {!createdPendingDie && canSetMulticlass && (
+                <div className="p-field">
+                  <div className="p-rule-options">
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="allowMulticlass"
+                        checked={allowMulticlass}
+                        disabled={submitting}
+                        aria-describedby="new-table-multiclass-note"
+                        onChange={(e) => {
+                          setAllowMulticlass(e.target.checked);
+                          setCreateError("");
+                        }}
+                      />
+                      允许兼职
+                    </label>
+                  </div>
+                  <small id="new-table-multiclass-note">
+                    默认关闭。勾选后，玩家和 NPC 都可以使用兼职角色卡。开桌后不能更改。
+                  </small>
+                </div>
+              )}
+              {!createdPendingDie && lostMulticlass && (
+                <div className="p-alert error" role="alert">
+                  当前模块或服务端已不支持兼职，请关闭后重新开桌。
+                </div>
+              )}
               <div className="p-field">
                 <label htmlFor="new-table-summary">简介（选填）</label>
                 <textarea
@@ -462,40 +601,29 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
                 />
               </div>
               {!createdPendingDie && supportsStudio && (
-                <div className="p-field">
-                  <label htmlFor="new-table-release">私有剧本发布号（选填）</label>
-                  <input
-                    id="new-table-release"
-                    className="p-input"
-                    value={releaseId}
-                    onChange={(e) => {
-                      setReleaseId(e.target.value);
-                      setCreateError("");
-                    }}
-                    disabled={submitting}
-                    autoComplete="off"
-                    spellCheck={false}
-                    aria-describedby="new-table-release-help"
-                    placeholder="粘贴剧本工作室的发布号，留空不绑定"
-                  />
-                  <small id="new-table-release-help">
-                    仅限本人在本模块发布的版本。本桌从第一章开始，地图需另行部署。移交主持后，新主持也能阅读完整剧本和主持笔记。
-                  </small>
-                </div>
+                <ReleasePicker
+                  moduleId={hasCatalog ? moduleId : undefined}
+                  choice={release}
+                  choose={(value) => {
+                    setRelease(value);
+                    setCreateError("");
+                  }}
+                  disabled={submitting}
+                />
               )}
               {lostStudio && (
                 <div className="p-alert error" role="alert">
-                  该模块已不支持剧本绑定。要创建普通桌，请先清空发布号。
+                  该模块已不支持剧本绑定。
                   <button
                     type="button"
                     className="p-btn small"
                     disabled={submitting}
                     onClick={() => {
-                      setReleaseId("");
+                      setRelease(noRelease);
                       setCreateError("");
                     }}
                   >
-                    清空发布号
+                    改开普通桌
                   </button>
                 </div>
               )}
@@ -594,7 +722,13 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
                     <button
                       type="submit"
                       className="p-btn primary"
-                      disabled={submitting || lostStudio || !!(external && !choice.id)}
+                      disabled={
+                        submitting ||
+                        rulesBlocked ||
+                        lostMulticlass ||
+                        releaseBlocked ||
+                        !!(external && !choice.id)
+                      }
                     >
                       {submitting ? "正在创建…" : "确认创建"}
                     </button>

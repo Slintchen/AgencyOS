@@ -1,0 +1,84 @@
+.p-sheet-nav {
+  position: sticky;
+  /* The platform toolbar is 56–64px tall across themes. */
+  top: 64px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  margin-bottom: 12px;
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius-s);
+  background: var(--p-surface);
+}
+
+.p-sheet-nav .p-select {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.p-sheet-nav .p-btn {
+  flex: none;
+  min-height: 36px;
+}
+
+.p-sheet-long :is([tabindex="-1"], input, select, textarea, button) {
+  scroll-margin-top: 132px;
+}
+
+.p-sheet-long [tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 3px;
+}
+
+/* Shift+Tab from a jump target leads straight back to the directory. */
+.p-sheet-return:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.p-sheet-long {
+  overflow-wrap: anywhere;
+}
+
+.p-sheet-long .p-card-head {
+  flex-wrap: wrap;
+}
+
+.p-sheet-long .p-badge {
+  white-space: normal;
+}
+
+.p-sheet-long .p-select {
+  max-width: 100%;
+}
+
+.p-sheet-long .p-sheet-computed {
+  background: var(--p-surface-alt);
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.p-sheet-long .p-sheet-fields {
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+}
+
+.p-sheet-long .p-field,
+.p-sheet-long .p-resource-row > input {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .p-sheet-nav .p-btn.small {
+    padding-inline: 6px;
+  }
+
+  .p-sheet-nav .p-btn svg {
+    display: none;
+  }
+}

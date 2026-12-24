@@ -1,4 +1,4 @@
-import { createScenarioStudio, type ScenarioProgress } from "./scenario-studio.js";
+import { createScenarioStudio, scenarioStarted, type ScenarioProgress } from "./scenario-studio.js";
 import { messageJournal, type AdmittedMessage } from "./message-journal.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
@@ -15,6 +15,7 @@ import type {
   SheetSeating,
   SheetWorkRequest,
 } from "../sdk/index.js";
+import { ruleSetId } from "../sdk/sheets.js";
 import { hashPassword, verifyPassword, type AuthUser } from "./accounts.js";
 import {
   DiceExpressionError,
@@ -23,6 +24,7 @@ import {
   type ModuleDice,
 } from "./dice/index.js";
 import { ApiError } from "./errors.js";
+import { sheetsOf } from "./modules.js";
 import { channelView, currentChannel } from "./scene-chat.js";
 import { validateTacticalStart } from "./table-tactical.js";
 import type { GrantService } from "./grants.js";
@@ -43,6 +45,8 @@ export type GenericTableDoc = {
   _id: string;
   module: string;
   kind: string;
+  ruleSet?: string;
+  allowMulticlass?: boolean;
   title: string;
   summary: string;
   status: GenericTableStatus;
@@ -120,6 +124,8 @@ export const npcLimit = 50;
 /** Sheet work admitted at a table (see `_actions`). */
 export type SheetWork = {
   _id: string;
+  /** A seat in the process of being added at a single-class table. */
+  reserving?: true;
   actorId: string;
   sheetId: string;
   /**
@@ -193,6 +199,10 @@ export type GenericTable = {
   id: string;
   module: string;
   kind: string;
+  /** The edition chosen at creation, for modules declaring rule sets. */
+  ruleSet?: string;
+  /** Absent on older tables is equivalent to false. */
+  allowMulticlass?: boolean;
   title: string;
   summary: string;
   status: GenericTableStatus;
@@ -226,6 +236,8 @@ export const createTableSchema = z
     // A private table asks players for this password when they join.
     password: z.string().min(4).max(64).optional(),
     operationId: z.uuid().optional(),
+    ruleSet: z.string().regex(ruleSetId).optional(),
+    allowMulticlass: z.boolean().optional(),
     scenarioReleaseId: z.uuid().optional(),
     diceBotId: z
       .string()
@@ -269,6 +281,9 @@ const claimWaitMs = 100;
 const claimLeaseMs = 30_000;
 const claimKeepMs = 30 * 86_400_000;
 
+export const supportsMulticlass = (module: AnyModule) =>
+  module.capabilities.includes(`${module.id}.multiclass-v1`);
+
 const projection = (t: GenericTableDoc): TableProjection => ({
   id: t._id,
   module: t.module,
@@ -286,6 +301,8 @@ const hookView = (t: GenericTableDoc): GenericTable => ({
   id: t._id,
   module: t.module,
   kind: t.kind,
+  ...(t.ruleSet !== undefined && { ruleSet: t.ruleSet }),
+  ...(t.allowMulticlass !== undefined && { allowMulticlass: t.allowMulticlass }),
   title: t.title,
   summary: t.summary,
   status: t.status,
@@ -326,17 +343,24 @@ const person = (names: Map<string, string>) => (id: string) => ({
   displayName: names.get(id) ?? "",
 });
 /** The public view of a table, with how the reader relates to it. */
-function tableView(t: GenericTableDoc, access: TableAccess, names: Map<string, string>) {
+function tableView(
+  t: GenericTableDoc,
+  access: TableAccess,
+  names: Map<string, string>,
+  module: AnyModule,
+) {
   const seat = new Map((t.seats ?? []).map((s) => [s.userId, s.sheetId]));
   return {
     id: t._id,
     module: t.module,
     kind: t.kind,
+    ...(t.ruleSet !== undefined && { ruleSet: t.ruleSet }),
+    ...(supportsMulticlass(module) && { allowMulticlass: t.allowMulticlass === true }),
     title: t.title,
     summary: t.summary,
     status: t.status,
     private: !!t.passwordHash,
-    hasScenario: !!t.scenario && (access.host || (access.member && t.status !== "recruiting")),
+    hasScenario: !!t.scenario && (access.host || (access.member && scenarioStarted(t))),
     hosts: t.hostIds.map(person(names)),
     players: t.participantIds.map((id) => ({
       ...person(names)(id),
@@ -407,6 +431,7 @@ export async function createGenericTables(
       sheetId: string | undefined,
       as: SheetSeatKind,
     ): Promise<ModuleSheet | null>;
+    reserveSeat(module: AnyModule, sheet: ModuleSheet): Promise<boolean>;
     /**
      * The sheet tokens of the module's admitted work (its sheet provider); null for a module that
      * keeps no sheets (any more), which admits no such work.
@@ -488,7 +513,7 @@ export async function createGenericTables(
       deps.tables.accessMany(user, list.map(projection)),
       names(list),
     ]);
-    return list.map((t) => tableView(t, access.get(t._id)!, people));
+    return list.map((t) => tableView(t, access.get(t._id)!, people, genericModule(t.module)!));
   }
 
   /** A table and its running module; 404 or 503 otherwise. */
@@ -498,6 +523,55 @@ export async function createGenericTables(
     const module = genericModule(doc.module);
     if (!module || !deps.ready(module)) throw unavailable();
     return { doc, module };
+  }
+
+  /** Even a custom provider must return the requested sheet of the right edition and role.
+   * The edition comes only from the module's declaration, never editable sheet values. */
+  async function seatFor(
+    user: AuthUser,
+    module: AnyModule,
+    table: GenericTableDoc,
+    sheetId: string | undefined,
+    as: SheetSeatKind,
+  ) {
+    const sheet = await deps.seat(user, module, sheetId, as);
+    if (
+      supportsMulticlass(module) &&
+      table.allowMulticlass !== true &&
+      Array.isArray(sheet?.values.multiclass) &&
+      sheet.values.multiclass.length
+    )
+      throw new ApiError(400, "TABLE_RULE_MISMATCH", "这张桌未开启兼职，请选择单职业角色卡。");
+    const kinds = sheetsOf(module)?.kinds;
+    if (table.ruleSet === undefined && !kinds?.some((k) => k.ruleSet)) return sheet;
+    if (!table.ruleSet)
+      throw new ApiError(
+        400,
+        "TABLE_RULE_MISMATCH",
+        "这张旧桌没有指定规则版本，请选择已指定版本的桌。",
+      );
+    const kind = kinds?.find((k) => k.id === sheet?.kind);
+    if (
+      !sheet ||
+      !sheetId ||
+      sheet.id !== sheetId ||
+      sheet.ownerId !== user.id ||
+      sheet.module !== module.id ||
+      !kind ||
+      (as === "npc" ? !kind.hostSeat : kind.seat === "none")
+    )
+      throw new ApiError(
+        400,
+        as === "npc" ? "TABLE_NPC_INVALID" : "TABLE_SHEET_INVALID",
+        "请选择自己的、允许以此身份入座的角色卡。",
+      );
+    if (kind.ruleSet !== table.ruleSet)
+      throw new ApiError(
+        400,
+        "TABLE_RULE_MISMATCH",
+        `这张桌使用 ${table.ruleSet} 版规则，所选角色卡${kind.ruleSet ? `使用 ${kind.ruleSet} 版规则` : "没有规则版本"}。请选择版本一致的角色卡。`,
+      );
+    return sheet;
   }
 
   /**
@@ -538,6 +612,47 @@ export async function createGenericTables(
   const runner = randomUUID();
   let nextSeq = 0;
   const running = new Set<string>();
+  // Standalone Mongo: publish a provisional seat before invalidating in-flight multiclass
+  // writes on the sheet. A later edit sees either this reservation or the committed seat.
+  // A stopped worker's reservation is reclaimed like other sheet work; a delayed admission
+  // cannot commit once its token has been revoked. No public version changes on refusal.
+  async function admitSeat(
+    module: AnyModule,
+    table: GenericTableDoc,
+    sheet: ModuleSheet | null,
+    as: SheetSeatKind,
+    commit: (guard: {
+      _actions?: { $elemMatch: { _id: string; revoked: { $ne: boolean } } };
+    }) => Promise<GenericTableDoc | null>,
+  ) {
+    if (!sheet || !supportsMulticlass(module) || table.allowMulticlass === true) return commit({});
+    if (closing) throw unavailable();
+    const entry: SheetWork = {
+      _id: randomUUID(),
+      reserving: true,
+      actorId: sheet.ownerId,
+      sheetId: sheet.id,
+      role: as === "player" ? "owner" : "host",
+      startedAt: new Date(),
+      runner,
+      seq: nextSeq++,
+      sheetIds: [],
+    };
+    running.add(entry._id);
+    try {
+      const held = await col.updateOne(
+        { _id: table._id, status: { $ne: "ended" } },
+        { $push: { _actions: entry } },
+      );
+      if (!held.matchedCount || !(await deps.reserveSeat(module, sheet))) return null;
+      return await commit({ _actions: { $elemMatch: { _id: entry._id, revoked: { $ne: true } } } });
+    } finally {
+      await col
+        .updateOne({ _id: table._id }, { $pull: { _actions: { _id: entry._id } } })
+        .catch((err) => deps.log(err, `Could not release seat reservation at ${table._id}`));
+      running.delete(entry._id);
+    }
+  }
   const runners = db.collection<RunnerDoc>("workRunners");
   await runners.updateOne({ _id: runner }, [{ $set: { startedAt: "$$NOW", beatAt: "$$NOW" } }], {
     upsert: true,
@@ -611,7 +726,7 @@ export async function createGenericTables(
       const sheetIds = now?._actions?.[0]?.sheetIds ?? entry.sheetIds ?? [entry.sheetId];
       // A module that no longer declares sheets has nothing to take them back from: the entry
       // (left by its earlier version) is only removed.
-      await deps.fence(moduleId)?.revoke(entry._id, sheetIds);
+      if (!entry.reserving) await deps.fence(moduleId)?.revoke(entry._id, sheetIds);
       await col.updateOne({ _id: tableId }, { $pull: { _actions: { _id: entry._id } } });
     }
   }
@@ -791,7 +906,18 @@ export async function createGenericTables(
       passwordHash?: string;
     } = {},
   ) {
-    const { operationId, password, diceBotId } = body;
+    // Validate new launches only: an operation replay returns its original table even after
+    // the module's set of available editions changes. ruleSet is already in the request hash.
+    const { operationId, password, diceBotId, ruleSet } = body;
+    const editions = sheetsOf(module)?.kinds.filter((k) => k.seat !== "none" && k.ruleSet) ?? [];
+    if (editions.length ? !editions.some((k) => k.ruleSet === ruleSet) : ruleSet !== undefined)
+      throw new ApiError(
+        400,
+        "TABLE_RULE_SET",
+        editions.length
+          ? `请选择此模块支持的规则版本：${editions.map((k) => k.ruleSet).join("、")}。`
+          : "此模块不支持选择规则版本。",
+      );
     if (diceBotId) await deps.validateDiceBot(module.id, user.id, diceBotId);
     const passwordHash =
       claim.passwordHash ?? (password ? await hashPassword(password) : undefined);
@@ -800,6 +926,8 @@ export async function createGenericTables(
       _id: tableId,
       module: module.id,
       kind: module.tables.generic?.kind ?? "table",
+      ...(ruleSet !== undefined && { ruleSet }),
+      ...(supportsMulticlass(module) && { allowMulticlass: body.allowMulticlass ?? false }),
       title: body.title,
       summary: body.summary,
       status: "recruiting",
@@ -1174,6 +1302,29 @@ export async function createGenericTables(
       }
       return out;
     },
+    async assertMulticlassAllowed(module: string, sheetId: string) {
+      const restricted = {
+        module,
+        status: { $ne: "ended" },
+        allowMulticlass: { $ne: true },
+      } as const;
+      const pending = { _actions: { $elemMatch: { reserving: true, sheetId } } };
+      for await (const t of col.find({ ...restricted, ...pending }, { projection: { _id: 1 } }))
+        await purgeLeftovers(t._id);
+      const blocked = await col.findOne(
+        {
+          ...restricted,
+          $or: [{ "seats.sheetId": sheetId }, { "npcs.sheetId": sheetId }, pending],
+        },
+        { projection: { _id: 1 } },
+      );
+      if (blocked)
+        throw new ApiError(
+          400,
+          "TABLE_RULE_MISMATCH",
+          "这张卡所在的桌未开启兼职，请先离桌或移除角色卡。",
+        );
+    },
     /** The ids of the tables (not ended) a sheet is seated at, by a player or by a host. */
     async seatedAt(moduleId: string, sheetId: string) {
       const docs = await col
@@ -1403,11 +1554,20 @@ export async function createGenericTables(
       if (!module)
         throw new ApiError(400, "TABLE_MODULE", "没有这个使用平台通用桌流程的规则模块。");
       if (!deps.ready(module)) throw unavailable();
-      const { operationId, password, ...fields } = body;
+      if (body.allowMulticlass !== undefined && !supportsMulticlass(module))
+        throw new ApiError(400, "TABLE_RULE_SET", "此模块不支持设置兼职规则。");
+      const { operationId, password, allowMulticlass, ...fields } = body;
       // The password itself is never part of the stored request hash; a replay is checked
       // against the table's salted hash instead.
       const requestHash = createHash("sha256")
-        .update(JSON.stringify({ ...fields, private: !!password }))
+        // Preserve pre-option hashes: explicitly off and omitted are the same operation.
+        .update(
+          JSON.stringify({
+            ...fields,
+            ...(allowMulticlass && { allowMulticlass }),
+            private: !!password,
+          }),
+        )
         .digest("hex");
       const conflict = () =>
         new ApiError(409, "TABLE_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
@@ -1533,32 +1693,33 @@ export async function createGenericTables(
       if (!check(doc)) return (await views(user, [doc]))[0];
       if (doc.passwordHash && !(await verifyPassword(password ?? "", doc.passwordHash)))
         throw new ApiError(403, "TABLE_PASSWORD", "这是私人桌，请输入正确的密码。");
-      // The sheet the player brings: theirs, of the module's seated kind. Neither its owner nor
-      // its kind ever changes, so the check holds for the write below.
-      const sheet = await deps.seat(user, module, sheetId, "player");
       for (let attempt = 0; attempt < attempts; attempt++) {
+        const sheet = await seatFor(user, module, doc, sheetId, "player");
         // The module may refuse. Its decision holds only for the table it saw: the write
         // requires the same version, and a table that changed meanwhile is shown to it again.
         await module.tables.generic?.join?.(deps.instance(module), hookView(doc), user, sheet);
-        const joined = await col.findOneAndUpdate(
-          {
-            _id: id,
-            version: doc.version,
-            status: "recruiting",
-            hostIds: { $ne: user.id },
-            participantIds: { $ne: user.id },
-            ...(sheet ? { "npcs.sheetId": { $ne: sheet.id } } : {}),
-          },
-          {
-            $push: {
-              participantIds: user.id,
-              ...(sheet ? { seats: { userId: user.id, sheetId: sheet.id } } : {}),
+        const joined = await admitSeat(module, doc, sheet, "player", (guard) =>
+          col.findOneAndUpdate(
+            {
+              ...guard,
+              _id: id,
+              version: doc.version,
+              status: "recruiting",
+              hostIds: { $ne: user.id },
+              participantIds: { $ne: user.id },
+              ...(sheet ? { "npcs.sheetId": { $ne: sheet.id } } : {}),
             },
-            $addToSet: { playedBy: user.id },
-            $set: { updatedAt: new Date() },
-            $inc: { version: 1 },
-          },
-          { returnDocument: "after", projection: hidden },
+            {
+              $push: {
+                participantIds: user.id,
+                ...(sheet ? { seats: { userId: user.id, sheetId: sheet.id } } : {}),
+              },
+              $addToSet: { playedBy: user.id },
+              $set: { updatedAt: new Date() },
+              $inc: { version: 1 },
+            },
+            { returnDocument: "after", projection: hidden },
+          ),
         );
         if (joined) {
           await sync(joined);
@@ -1624,24 +1785,26 @@ export async function createGenericTables(
         return true;
       };
       if (!check(doc)) return (await views(user, [doc]))[0];
-      // The sheet's owner and kind never change, so the module's decision holds for the write.
-      await deps.seat(user, module, sheetId, "npc");
       for (let attempt = 0; attempt < attempts; attempt++) {
-        const seated = await col.findOneAndUpdate(
-          {
-            _id: id,
-            status: { $ne: "ended" },
-            hostIds: user.id,
-            "npcs.sheetId": { $ne: sheetId },
-            "seats.sheetId": { $ne: sheetId },
-            [`npcs.${npcLimit - 1}`]: { $exists: false },
-          },
-          {
-            $push: { npcs: { userId: user.id, sheetId } },
-            $set: { updatedAt: new Date() },
-            $inc: { version: 1 },
-          },
-          { returnDocument: "after", projection: hidden },
+        const sheet = await seatFor(user, module, doc, sheetId, "npc");
+        const seated = await admitSeat(module, doc, sheet, "npc", (guard) =>
+          col.findOneAndUpdate(
+            {
+              ...guard,
+              _id: id,
+              status: { $ne: "ended" },
+              hostIds: user.id,
+              "npcs.sheetId": { $ne: sheetId },
+              "seats.sheetId": { $ne: sheetId },
+              [`npcs.${npcLimit - 1}`]: { $exists: false },
+            },
+            {
+              $push: { npcs: { userId: user.id, sheetId } },
+              $set: { updatedAt: new Date() },
+              $inc: { version: 1 },
+            },
+            { returnDocument: "after", projection: hidden },
+          ),
         );
         if (seated) {
           await sync(seated);
@@ -1786,7 +1949,15 @@ export function registerGenericTableRoutes(app: FastifyInstance, generic: Generi
     data: await generic.list(req.user, tableQuerySchema.parse(req.query ?? {})),
   }));
   app.post("/api/v1/tables", async (req, reply) => {
-    const { view, created } = await generic.create(req.user, createTableSchema.parse(req.body));
+    const body = createTableSchema.safeParse(req.body);
+    if (!body.success) {
+      if (body.error.issues.some((issue) => issue.path[0] === "allowMulticlass"))
+        throw new ApiError(400, "TABLE_RULE_SET", "是否允许兼职必须为布尔值。");
+      if (body.error.issues.some((issue) => issue.path[0] === "ruleSet"))
+        throw new ApiError(400, "TABLE_RULE_SET", "规则版本格式不正确，请重新选择。");
+      throw body.error;
+    }
+    const { view, created } = await generic.create(req.user, body.data);
     return reply.code(created ? 201 : 200).send({ data: view });
   });
   app.get("/api/v1/tables/:id", async (req) => ({

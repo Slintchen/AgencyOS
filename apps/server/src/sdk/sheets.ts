@@ -43,7 +43,7 @@ export const sheetEditors = ["owner", "host", "both", "none"] as const;
 export type SheetEdit = (typeof sheetEditors)[number];
 /**
  * Whether a player brings a sheet of this kind to a generic table when joining: `required`,
- * `optional`, or `none` (the owner keeps it to themselves). One kind per module at most has a seat.
+ * `optional`, or `none`. At most one player kind per module, or one per declared rule set.
  */
 export const sheetSeats = ["required", "optional", "none"] as const;
 export type SheetSeat = (typeof sheetSeats)[number];
@@ -142,6 +142,19 @@ export type SheetKind = {
   label: SheetLabel;
   hint?: SheetLabel;
   seat: SheetSeat;
+  /**
+   * Immutable rules edition of this kind. When used, every seatable kind must name one;
+   * each edition needs exactly one required player kind. Never reassign an existing kind.
+   */
+  ruleSet?: string;
+  /** Optional editable shortlist and suggested values for the standard creation form. */
+  creation?: {
+    fields: readonly string[];
+    presets: readonly {
+      label: SheetLabel;
+      values: Readonly<Record<string, string | number | boolean>>;
+    }[];
+  };
   /**
    * Hosts may seat their own sheets of this kind at the tables they host (NPCs and the like:
    * `POST /tables/{id}/sheets`), besides any seat players have (`seat`). Needs the generic table
@@ -275,6 +288,11 @@ export type SheetKindTemplate = {
   label: SheetLabels;
   hint: SheetLabels | null;
   seat: SheetSeat;
+  ruleSet?: string;
+  creation?: {
+    fields: string[];
+    presets: { label: SheetLabels; values: Record<string, string | number | boolean> }[];
+  };
   hostSeat: boolean;
   limit: number;
   groups: {
@@ -314,6 +332,7 @@ function bad(message: string): never {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const kindId = /^[a-z][a-z0-9-]{0,31}$/;
+export const ruleSetId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 const fieldId = /^[a-z][A-Za-z0-9_-]{0,39}$/;
 const optionValue = /^[A-Za-z0-9_.-]{1,40}$/;
 const languageTag = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
@@ -323,6 +342,63 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
  * as no object, instead of being skipped by `map` and served as null.
  */
 const filled = (list: unknown) => Array.from(list as unknown[]);
+
+function creationOf(
+  value: unknown,
+  fields: Map<string, SheetFieldTemplate>,
+  language: string,
+  where: string,
+): NonNullable<SheetKindTemplate["creation"]> {
+  if (
+    !isObject(value) ||
+    Object.keys(value).some((k) => k !== "fields" && k !== "presets") ||
+    !Array.isArray(value.fields) ||
+    !value.fields.length ||
+    value.fields.length > 40 ||
+    !Array.isArray(value.presets) ||
+    value.presets.length > 32
+  )
+    bad(`${where} has an invalid creation form`);
+  const selected = new Map<string, SheetFieldTemplate>();
+  for (const id of filled(value.fields)) {
+    const field = typeof id === "string" ? fields.get(id) : undefined;
+    if (
+      !field ||
+      selected.has(field.id) ||
+      field.computed ||
+      field.see !== "table" ||
+      !["owner", "both"].includes(field.edit) ||
+      ["list", "resource"].includes(field.type)
+    )
+      bad(`${where} has a duplicate or ineligible creation field`);
+    selected.set(field.id, field);
+  }
+  const presets = filled(value.presets).map((preset, i) => {
+    const at = `${where} creation preset ${i + 1}`;
+    if (
+      !isObject(preset) ||
+      Object.keys(preset).some((key) => key !== "label" && key !== "values") ||
+      !isObject(preset.values) ||
+      !Object.keys(preset.values).length
+    )
+      bad(`${at} is invalid`);
+    const values: Record<string, string | number | boolean> = {};
+    for (const [id, raw] of Object.entries(preset.values)) {
+      const field = selected.get(id);
+      if (
+        !field ||
+        (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") ||
+        !valueSchema(field).safeParse(raw).success
+      )
+        bad(`${at} has an invalid value for ${id}`);
+      values[id] = raw;
+    }
+    return { label: labelOf(preset.label, language, at, sheetLimits.label), values };
+  });
+  const form = { fields: [...selected.keys()], presets };
+  if (Buffer.byteLength(JSON.stringify(form)) > 65536) bad(`${where} creation form exceeds 64 KiB`);
+  return form;
+}
 
 function labelOf(value: unknown, language: string, where: string, max: number): SheetLabels {
   const text = (v: unknown) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
@@ -587,7 +663,18 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
       kindIds.add(k.id as string);
       for (const key of Object.keys(k))
         if (
-          !["id", "label", "hint", "seat", "hostSeat", "limit", "groups", "actions"].includes(key)
+          ![
+            "id",
+            "label",
+            "hint",
+            "seat",
+            "ruleSet",
+            "creation",
+            "hostSeat",
+            "limit",
+            "groups",
+            "actions",
+          ].includes(key)
         )
           bad(`${where} has a field ${key}`);
       if (k.seat === undefined) bad(`${where} has no seat`);
@@ -595,6 +682,13 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
       if (k.hostSeat !== undefined && typeof k.hostSeat !== "boolean")
         bad(`${where} hostSeat must be a boolean`);
       const hostSeat = k.hostSeat === true;
+      const ruleSet = k.ruleSet;
+      if (ruleSet !== undefined) {
+        if (typeof ruleSet !== "string" || !ruleSetId.test(ruleSet))
+          bad(`${where} has an invalid ruleSet`);
+        if (seat === "none" && !hostSeat) bad(`${where} declares a ruleSet but has no seat`);
+        if (seat === "optional") bad(`${where} declares a ruleSet but its seat is optional`);
+      }
       const groups = k.groups;
       if (!Array.isArray(groups) || !groups.length || groups.length > sheetLimits.groups)
         bad(`${where} must have 1 to ${sheetLimits.groups} groups`);
@@ -647,13 +741,26 @@ export function sheetTemplateOf(value: unknown, generic: boolean): SheetTemplate
         label: labelOf(k.label, language, where, sheetLimits.label),
         hint: hintOf(k.hint, language, where),
         seat,
+        ...(ruleSet !== undefined && { ruleSet }),
+        ...(k.creation !== undefined && {
+          creation: creationOf(k.creation, fields, language, where),
+        }),
         hostSeat,
         limit: wholeIn(k.limit, 1, sheetLimits.limit, sheetLimits.defaultLimit, `${where} limit`),
         groups: groupTemplates,
         actions: actionTemplates,
       };
     });
-    if (templates.filter((k) => k.seat !== "none").length > 1)
+    const players = templates.filter((k) => k.seat !== "none");
+    if (templates.some((k) => k.ruleSet !== undefined)) {
+      const editions = new Set(players.map((k) => k.ruleSet));
+      if (editions.size !== players.length) bad("declares multiple player kinds for one ruleSet");
+      for (const k of templates) {
+        if (k.seat === "none" && !k.hostSeat) continue;
+        if (!k.ruleSet) bad(`kind ${k.id} has no ruleSet`);
+        if (!editions.has(k.ruleSet)) bad(`kind ${k.id} has no player kind for its ruleSet`);
+      }
+    } else if (players.length > 1)
       bad("seats more than one kind; at most one kind is brought to a table");
     return { format: sheetFormat, language, kinds: templates };
   } catch (error) {

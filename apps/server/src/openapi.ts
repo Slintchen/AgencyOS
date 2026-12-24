@@ -888,6 +888,8 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "发起一张通用桌：以 GET /auth/me 的 canLaunch 为准，可设密码作为私人桌",
     description:
+      "若 GET /modules 的玩家卡种声明 ruleSet，须指定其中一个规则版，开桌后固定；其他模块不得传入（400 TABLE_RULE_SET，能力 tables.rule-sets-v1）。" +
+      "仅当平台和模块分别声明 tables.multiclass-v1、<id>.multiclass-v1 时可选填 allowMulticlass 布尔值，开桌后固定，默认不允许兼职；其他模块请省略（400 TABLE_RULE_SET）。" +
       "可选 diceBotId 指定本人骰娘或平台骰娘，省略使用内置掷骰；需启用聊天与骰娘桥。可选 scenarioReleaseId 指定自己的同模块只读发布版，需 tables.scenario-studio-v1 和模块的 <id>.scenario-studio-v1。每桌独立从第一章开始。module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
     response: ref("Table"),
     status: ["201", "200"],
@@ -903,6 +905,8 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "招募中报名为玩家；私人桌需要密码，模块可以拒绝；主持人不能报名自己的桌",
     description:
+      "角色卡种的 ruleSet 必须匹配桌的规则版（400 TABLE_RULE_MISMATCH），不能在报名时指定或修改版本。" +
+      "支持兼职规则的模块中，兼职卡只能加入已开启 allowMulticlass 的桌（400 TABLE_RULE_MISMATCH）。" +
       "请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
     response: ref("Table"),
   },
@@ -979,6 +983,8 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "主持人把自己的一张角色卡作为 NPC 放到桌上（桌结束前）；已经在桌上时原样返回",
     description:
+      "NPC 卡种的 ruleSet 必须匹配桌的规则版（400 TABLE_RULE_MISMATCH）。" +
+      "兼职限制与玩家入座相同（400 TABLE_RULE_MISMATCH）。" +
       "请求体为 {sheetId}：本人的、GET /modules 里 hostSeat 为 true 的那种卡（否则 400 TABLE_NPC_INVALID）。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。这张卡已经是这张桌的 NPC 时原样返回（桌结束后也是）；否则桌已结束 409 TABLE_STATUS，这张卡已作为玩家的卡坐在这张桌上 409 TABLE_SHEET_SEATED，每张桌最多 50 张 NPC（409 TABLE_NPC_LIMIT）。同一张卡可以同时坐在几张桌上，但在一张桌上只坐一处。NPC 的字段按 see 过滤：能看秘密的人看到 owner 和 hosts 字段，玩家只看到 table 字段。主持人可以改 NPC 的 host 字段、执行 run 为 host 或 both 的动作；卡主人在主持这张桌时也能执行 owner 动作。返回这张桌（npcs 里有这张卡）。需要能力 sheets.npc-seats-v1。",
     response: ref("Table"),
   },

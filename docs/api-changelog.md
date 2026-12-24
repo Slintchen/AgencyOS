@@ -2,6 +2,29 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.40.0 — 2026-12-24 — Optional multiclassing
+
+- `tables.multiclass-v1`: the host can set `allowMulticlass` at creation for modules that opt in. See [client compatibility](api-compatibility.md#1400).
+
+## 1.39.0 — 2026-12-24 — SDK package upgrades
+
+- `admin.sdk-upgrade-v1`: confirm an upgrade by echoing the preview's `upgradeFrom`. Failed activations can restore the previous package, not its data. See [client compatibility](api-compatibility.md#1390).
+
+## 1.38.0 — 2026-12-24 — Web apps in SDK packages
+
+- `admin.sdk-web-v1` supports a single upload for server code and a [standalone Web app](module-sdk.md#14-where-to-put-modules-on-a-server), or a one-time Web addition. Previews may include `web` and `addWeb`. Web packages require `trustWeb: true` at confirmation.
+
+## 1.37.0 — 2026-12-24 — Rules editions and guided sheet creation
+
+- `tables.rule-sets-v1` and [Module SDK 0.3.7](module-sdk.md#rule-sets) let a single module offer multiple editions. `GET /modules` exposes `sheets.kinds[].ruleSet`. Only modules declaring editions require `ruleSet` in `POST /tables`. The selected edition appears in table views and participates in creation retries.
+- Web offers the host an edition choice and filters player and NPC sheets. The server rejects unsupported table choices (`400 TABLE_RULE_SET`) and mismatched sheets (`400 TABLE_RULE_MISMATCH`). No change to seating requests or Studio release selection. See [client compatibility](api-compatibility.md#1370).
+- `sheets.creation-v1` adds optional `sheets.kinds[].creation` to `GET /modules` for initial fields and presets. `POST /sheets` and its server-side validation are unchanged.
+
+## 1.36.0 — 2026-12-23 — Run a private release again
+
+- `tables.scenario-releases-v1` adds `GET /scenario-studio/releases?module={id}`. Authors can page through their own release summaries, optionally by `draftId`, without downloading manuscripts. Publishing and `POST /tables` are unchanged. [Run three tables from two releases](scenario-resources.md#replay).
+- Access fix: if a table ends before play starts, `hasScenario` stays false for players and `GET /tables/{id}/scenario` denies them access.
+
 ## 1.35.0 — 2026-12-23 — Chapter resources and live cutscenes
 
 - `tables.scenario-resources-v1` adds an optional `library` to private Studio drafts and releases. Chapters reference maps, characters and clues by ID. Only `publicResources` in the current chapter expose resource descriptions to players. The server checks references, required capabilities and map setups.

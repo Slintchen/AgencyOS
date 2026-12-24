@@ -18,7 +18,7 @@ There are three separate decisions: **publish a private copy**, **bind a release
 
 In [Studio](studio.md), link library entries to chapters and preview each chapter as a player. Links are private by default. A single guard can be reused in several chapters; editing the guard changes the shared description. If one chapter needs a secret, put it in a host note, not in a public description.
 
-Open **发布私有快照**, choose the module and resolve any issues. Checking capabilities does not upload the draft. **确认上传并发布** sends the **whole** manuscript, including the outline, appendix, host notes, staging cues, unlinked resources, map setups and their PNG tiles. All hosts of a bound table, including successors, can read this copy. Standalone library illustrations stay local to this operation. Keep a full project backup. This is neither a shelf backup nor a community share.
+Open **发布私有快照**, choose the module and either a new or an existing personal draft. Checking capabilities does not upload the draft. Confirming sends the **whole** manuscript, including the outline, appendix, host notes, staging cues, unlinked resources, map setups and their PNG tiles. All hosts of a bound table, including successors, can read this copy. Standalone library illustrations stay local to this operation. Keep a full project backup. This is neither a shelf backup nor a community share.
 
 ### API example: reuse a character, disclose one clue
 
@@ -60,9 +60,23 @@ Paths below are relative to `/api/v1`. Use the signed-in user's bearer session. 
 ### Freeze, bind and read
 
 1. Use the returned draft `data.id` and `data.revision` in `POST /scenario-studio/{draftId}/releases` with `{"revision":1}` for a new draft. Repeating this second request for the same revision returns the same immutable release. If only publication failed, use **重试发布** in the same panel instead of creating another draft.
-2. Copy the **release** `data.id`, not the draft ID. Paste it into 私有剧本发布号（选填） when opening a new table, or include `scenarioReleaseId` in `POST /tables` alongside `module` and `title`. Use the same account and module; normal hosting permissions still apply. Each table starts in the first chapter with independent progress. Edits do not change existing releases.
-3. `GET /tables/{id}/scenario` returns `version` and `chapter`; only hosts also receive `release`. Participants cannot read the chapter while recruiting. After play starts, they see the current chapter's `id`, `title`, public `text` and, when present, `resources` in link order. Each entry has **only** `id`, `kind`, `name`, `detail`. No other links, setup, requirements, branch targets, host notes or future chapters. In the example, chapter one has no public resources; chapter two shows only the key.
+2. Select an edition or enter its **release** `data.id`, not the draft ID. With the API, send it as `scenarioReleaseId` in `POST /tables` alongside `module` and `title`. Use the same account and module; normal hosting permissions still apply.
+3. `GET /tables/{id}/scenario` returns `version` and `chapter`; only hosts also receive `release`. Players cannot read the chapter during recruitment or if the table ends without starting. After play starts, they see the current chapter's `id`, `title`, public `text` and, when present, `resources` in link order. Each entry has **only** `id`, `kind`, `name`, `detail`. No other links, setup, requirements, branch targets, host notes or future chapters. In the example, chapter one has no public resources; chapter two shows only the key.
 4. During active play a host can `PATCH /tables/{id}/scenario` with `{"version":0,"chapterId":"6472cc01-2100-4f37-a29a-f986bf7f2c51"}`. Use the latest **chapter progress** version. Changing chapter neither installs a map nor runs a cutscene. Setup replacement is available **only while recruiting**.
+
+<a id="replay"></a>
+
+### Two releases, three tables
+
+Open table A from the example's first release (r1), start play and advance once as above. `PUT` the **same draft** with `revision: 1`, renaming the first chapter to “Docks” and keeping its ID. Publish the returned revision (r2). With `tables.scenario-releases-v1`, [list both releases](client-development.md#scenario-studio) via `GET /scenario-studio/releases?module=dice-chat&draftId={draftId}`. Open B from r2 and C from r1 with distinct `operationId` values. As host, read each table again:
+
+| Table | `release.revision` | `chapter.title` | `version` |
+| --- | --- | --- | --- |
+| A, continuing | 1 | Tower | 1 |
+| B, revised opening | 2 | Docks | 0 |
+| C, original opening | 1 | Cell | 0 |
+
+Opening C neither rewinds A nor restores the draft. No table inherits another's card bindings, exploration, variable changes or event history. If the release includes a map, install it separately for each new table.
 
 ## Install a board and events together
 

@@ -2,13 +2,14 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.6` · **平台公开契约**：`1.35.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.7` · **平台公开契约**：`1.37.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
 这是**服务端规则 SDK**。只改外观请使用[主题 SDK](themes.zh-CN.md)；开发 Web、桌面或命令行客户端请使用[公开 API 接入教程](client-development.zh-CN.md)。
 
 完整可运行参考实现见 [`examples/modules/dice-chat`](../examples/modules/dice-chat/README.zh-CN.md)。
+一个安装包如何支持两套规则，见[角色卡声明示例](#rule-sets)。
 
 ---
 
@@ -39,7 +40,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "我的规则模块",
   version: "0.1.0",
-  sdk: "0.3.6",
+  sdk: "0.3.7",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -99,7 +100,10 @@ AGENCY_MODULES=./examples/modules/my-rules.ts
 }
 ```
 
-- `entry` 是 ZIP 内的相对路径，使用 `/` 分隔，支持 `.mjs`、`.js`、`.cjs`、`.ts`、`.mts`。按 SDK 导出默认清单或具名 `module`，`id`、`name`、`version`、`sdk` 须一致。仍可声明自己的路由、事件、桌适配器、卡面和规则钩子。不会自动安装前端页面。
+- `entry` 是 ZIP 内的相对路径，使用 `/` 分隔，支持 `.mjs`、`.js`、`.cjs`、`.ts`、`.mts`。按 SDK 导出默认清单或具名 `module`，`id`、`name`、`version`、`sdk` 须一致。仍可声明自己的路由、事件、桌适配器、卡面和规则钩子。
+- **可选网页**（`admin.sdk-web-v1`）：在 ZIP 清单加 `"web": true`，放入 `web/index.html` 和使用相对路径的资源（HTML、JS/MJS、CSS、JSON、TXT、MD、PNG、JPG/JPEG、WebP、GIF、SVG、ICO、WOFF2）。服务端入口必须在 `web/` 之外。模块运行后，`GET /protocol` 公告 `<id>.sdk-web-v1`，反向代理须将 `/api/module-web/<id>/` 及其子路径转发给 API。**网页无需登录，脚本与平台同源，可读取本站浏览器数据。** 不放秘密或私人资料，管理员须审查全部脚本；不会向平台主页面注入脚本。
+- 可为已运行且原先无网页的同版 SDK 包补装一次。清单除 `web` 外须相同，原有服务端文件与依赖须逐字节相同（根目录 README.md 和 README.zh-CN.md 可更新）。这不是通用升级或卸载功能。
+- **升级**（`admin.sdk-upgrade-v1`）：已运行的包可换成三段数字版本更高、同 ID、同名、同 SDK、同入口的包，不能移除已有网页。请先备份数据并验证卡和旧桌兼容性；平台会备份旧包，只有升级加载失败或中断才可[恢复旧包](api-compatibility.zh-CN.md#1390)，不回滚数据。
 - ZIP 不超过 8 MiB，展开后总量不超过 24 MiB、最多 256 项，UTF-8 清单不超过 256 KiB。不要包含隐藏文件、软链接、`node_modules` 或加密条目。平台提供 `@agencyos/module-sdk`，其他依赖请打包进产物；平台不执行 `npm install` 或安装脚本。
 - **代码与 API 同权限，能访问文件、数据库和服务密钥。** 上传只检查包结构，不导入代码。核对来源和 SHA-256 后才勾选信任并输入当前 GM 密码；指纹一致不代表代码安全。确认仅限同一会话、同一实例，5 分钟内一次有效。取消或超时不会安装。
 - 确认后包保存在 MongoDB，独立 API 重载并执行 SDK 注册。在线用户可能短暂断线，请避开跑团时段。多实例部署请在其他实例滚动重启，嵌入式服务没有重载回调时需由宿主重启。API 账号须能写入平台的 `var/sdk-modules/`；不要将此目录对外公开。启动失败的包可在设置页移除，不清除团务数据，也不能撤销模块代码已产生的副作用。
@@ -127,7 +131,7 @@ AGENCY_MODULES=./examples/modules/dice-chat/index.ts,./runtime/modules/my-rules/
 | `id` | 是 | 稳定唯一标识（小写字母、数字与 `-`）。用于命名桌、授权、掷骰记录、限流桶及集合前缀。 |
 | `name` | 是 | 显示名称（用于错误提示与大厅卡片兜底）。 |
 | `version` | 是 | 模块自身语义化版本号（如 `"0.5.0"`）。 |
-| `sdk` | 是 | 编写时对应的 SDK 版本（当前为 `"0.3.6"`）。见[版本兼容规则](#8-sdk-版本与安全边界)。 |
+| `sdk` | 是 | 编写时对应的 SDK 版本（当前为 `"0.3.7"`）。见[版本兼容规则](#8-sdk-版本与安全边界)。 |
 | `routePrefixes` | 是 | 挂载在 `/api/v1` 下的路由前缀列表，第三方模块应仅使用 `["/{id}"]`。不得占用平台保留前缀。 |
 | `capabilities` | 是 | 模块安装后暴露到 `GET /api/v1/protocol` 的能力标识列表，命名应以 `{id}` 或 `{id}.…` 开头。 |
 | `tables` | 是 | 桌能力配置：`openHosting`（支持部署级多 GM 模式）、`peerHosting?`（GM 与玩家平级建桌，建桌者为桌级 GM）、`generic?`（接入平台通用桌流程）、`features?`（独立选择桌内组件）。 |
@@ -166,6 +170,8 @@ card: {
 
 - 本仓库静态卡片素材放置在 `apps/web/public/module-cards/`，对应路径 `/module-cards/…`。
 - 若未声明、字段非法或图片加载失败，大厅会自动回退到默认卡面，**绝不会阻止模块启动**。
+
+`<模块 ID>.pixel-dungeon-v1` 启用像素地下城，`<模块 ID>.nc-sa-v1` 标注非商业使用、相同方式共享。`<模块 ID>.dnd-card-web-v1` 使用独立的 `/dnd-card/` 单机车卡和 Wiki；导入仅传桌卡字段，不上传原始备份。
 
 ---
 
@@ -228,9 +234,61 @@ tables: {
   - `see`：`"table"`（卡主及同桌可见，默认）｜`"owner"`（仅卡主与桌内可看秘密的主持）｜`"hosts"`（仅可看秘密的主持）。
   - `edit`：`"owner"`（默认）｜`"host"`｜`"both"`｜`"none"`（仅模块通过 `ctx.sheets.update` 修改）。
 - **上桌与 NPC 席位**：
-  - `seat`：`"required"`｜`"optional"`｜`"none"`（每个模块至多一种卡可作为玩家上桌卡）。
+  - `seat`：`"required"`｜`"optional"`｜`"none"`。未声明 `ruleSet` 时，每个模块至多一种卡可作为玩家上桌卡。
   - `hostSeat: true`（SDK `0.3.0`）：允许主持人将自己名下的此类角色卡作为 **NPC** 入座自己主持的桌（`POST /api/v1/tables/{id}/sheets`）；动作钩子通过 `call.seat` 区分 `"player"` 与 `"npc"`。
 - **卡面动作（`actions`）**：在卡面暴露按钮，点击后调用服务端 `run` 钩子，通过 `call.roll(expr, ...)` 发起服务端掷骰并记录进桌内历史、通过 `call.say(text)` 发布系统说明；结团时会等待进行中的动作完成。
+
+<a id="rule-sets"></a>
+
+### 每桌选择一套规则（SDK `0.3.7`）
+
+使用 `tables.generic` 的模块将稳定的规则版标识写在 `SheetKind.ruleSet`，不要放在玩家能编辑的字段里。例如在同一份清单中使用以下 `sheets` 声明：
+
+```ts
+import type { SheetDeclaration, SheetKind } from "@agencyos/module-sdk";
+
+const sheets: SheetDeclaration = {
+  format: 1,
+  language: "zh-CN",
+  kinds: ["2024", "2014"].map((ruleSet): SheetKind => ({
+    id: `adventurer${ruleSet}`,
+    label: `冒险者 · ${ruleSet}`,
+    seat: "required",
+    hostSeat: true,
+    ruleSet,
+    groups: [
+      {
+        id: "profile",
+        label: "档案",
+        fields: [{ id: "notes", type: "text", label: "笔记" }],
+      },
+    ],
+  })),
+};
+```
+
+- 标识是符合 `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$` 的字符串。一旦启用，所有玩家上桌卡种都必须使用 `seat: "required"`，且各自的 `ruleSet` 不能重复。NPC 专用卡种（`seat: "none", hostSeat: true`）必须使用某个玩家卡种已有的规则版。不可入座的卡种不得声明 `ruleSet`。
+- 主持在开桌时选定规则版。桌视图和生命周期钩子可读取 `GenericTable.ruleSet`。上例中，`"2024"` 桌允许玩家和主持分别用 `adventurer2024` 入座和放置 NPC，不接受 `adventurer2014`。服务端按卡上不可变的 `kind` 判断，不看卡名或笔记。
+- 客户端检查 `tables.rule-sets-v1` 和 `GET /modules` 返回的 `sheets.kinds[].ruleSet`。详见[开桌、重试与入座](api-compatibility.zh-CN.md#1370)。规则版与工作室剧本发布版相互独立。
+
+**可选兼职规则**：使用 SDK 默认卡片存储的通用桌模块可声明 `<id>.multiclass-v1`。在上桌卡中声明 `classId`（主职）、`level`（总等级）与 `multiclass`（副职列表，行含 `classId` 和正整数 `level`）。职业不重复，主职至少保留一级。桌主决定是否允许兼职，见[开桌选项](api-compatibility.zh-CN.md#1400)。完全自管存储的提供器不能复用 SDK 入座与改卡之间的版本校验，请勿声明此能力。
+
+**升级模块时**，为新规则版分配新卡种 ID。默认存储在建卡时锁定规则版。不要给已发布卡种改版，也不要给原先无版的卡种补标。移除卡种或改变对应关系后，旧卡与快照仍在存储中，但 SDK 不再按新声明展示、编辑或重算这些数据，旧卡也不能入座。自定义提供器须保持卡种及规则版不可变，入座时核对请求的卡号、卡主和模块。
+
+### 建卡引导（SDK `0.3.7`）
+
+`SheetKind.creation` 是可选的建卡提示，与 `ruleSet` 相互独立。例如在上例中与 `groups` 同级添加以下属性，让玩家选择并修改一条初始笔记：
+
+```ts
+creation: {
+  fields: ["notes"],
+  presets: [{ label: "斥候", values: { notes: "绘制北部山口的地图。" } }],
+},
+```
+
+- `fields` 按展示顺序列出本卡种 1–40 个不重复的字段 ID。只允许 `see: "table"` 且 `edit` 为 `"owner"` 或 `"both"` 的非计算标量（`text`、`choice`、`number`、`integer`、`boolean`），不支持列表或资源池。
+- `presets` 可包含 0–32 项预设，每项提供 `label`（纯文本或多语言标签）和非空的 `values` 对象。键只能来自 `creation.fields`，值必须符合字段类型、范围与选项。归一化后的整个 `creation` 对象不得超过 64 KiB。能读取模块模板的用户都能看到预设，不要写入秘密。
+- 宣告 `sheets.creation-v1` 时，`GET /modules` 的 `sheets.kinds[].creation` 将标签统一为按语言索引的对象。Web 根据提示预填表单。用 `POST /sheets` 的 `values` 提交用户最终确认的字段值，不传预设本身或标签。服务端仍会校验字段权限和取值。
 
 ### 5.2 存储实现与自定义 `SheetProvider`
 
@@ -283,13 +341,13 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | 平台同款加盐 `scrypt` 密码哈希与校验（适用于私有桌密码等场景）。 |
 | `publicDoc(doc)` | 将 MongoDB `_id` 转为 `id`，不会过滤其他字段。请先构建或投影安全的对外视图。 |
 | `facesOf(roll)` | 提取掷骰结果中各骰面原始点数数组，供模块规则判定使用。 |
-| `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.6"`）。 |
+| `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.7"`）。 |
 
 ---
 
 ## 8. SDK 版本与安全边界
 
-- **版本匹配规则**：在 `1.0.0` 之前，次版本号（minor）变更可能引入不兼容改动，因此服务端仅加载主、次版本均一致且补丁版本不高于当前服务端的模块（例如当前 `0.3.6` 会拒绝所有 `0.2.x` 模块，返回 `MODULE_SDK_UNSUPPORTED`）。升级指南见 [角色卡迁移说明](sheet-migration.zh-CN.md)。
+- **版本匹配规则**：在 `1.0.0` 之前，次版本号（minor）变更可能引入不兼容改动，因此服务端仅加载主、次版本均一致且补丁版本不高于当前服务端的模块。例如 `0.3.7` 支持 `0.3.6` 模块，但会拒绝 `0.2.x` 模块，返回 `MODULE_SDK_UNSUPPORTED`。升级指南见 [角色卡迁移说明](sheet-migration.zh-CN.md)。
 - **平台保留前缀**：`/auth`、`/health`、`/protocol`、`/openapi.json`、`/grants`、`/dice`、`/mail`、`/announcements`、`/notifications`、`/offline`、`/modules`、`/tables`、`/sheets` 归平台保留，任何模块不得占用。
 - **从 0.2.x 移植**：用 SDK 服务接口替换 `ctx.tables.collection` 和 `ctx.grants.collection`；角色卡通过 `ctx.sheets` 访问。更新线上数据前先阅读迁移与回滚指南。
 - **集合命名隔离**：`ctx.storage` 强制要求集合与 GridFS 桶以 `{id}` 开头后接大写字母，且模块不得在聚合管道（`$lookup` / `$out` / `$merge`）中越界访问其他模块或平台集合。

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { AlertTriangle, Play, RotateCcw, Save, X } from "lucide-react";
 import { ApiError, isCurrentSession, sessionGeneration } from "../../api";
@@ -6,7 +6,7 @@ import { SUPPORTED_SHEET_FORMAT } from "../../module-ui/registry";
 import { getSheet, patchSheet, runSheetAction } from "../api";
 import { DiceRollCard } from "../DiceRollCard";
 import type { ChannelTo } from "../scene-chat/channels";
-import type { Sheet, SheetAction, SheetActionResult, SheetTemplate } from "../types";
+import type { Sheet, SheetAction, SheetActionResult, SheetField, SheetTemplate } from "../types";
 import {
   buildActionParams,
   buildSheetPatch,
@@ -30,12 +30,17 @@ import {
   type SheetRefreshOutcome,
 } from "./helpers";
 import { SheetFieldControl } from "./SheetFieldControl";
+import { SheetNavigation, visibleSheetGroups } from "./SheetNavigation";
+import { PaperCard } from "./paper";
+import "./navigation.css";
+import "./paper/paper.css";
 
 export type SheetCommitResult = { sheet: Sheet; needsRefetch: boolean } | null;
 
 export function SheetRenderer({
   sheet,
   template,
+  paperCard = false,
   fixedTableId,
   onSheetUpdated,
   getAuthoritySeq,
@@ -48,6 +53,8 @@ export function SheetRenderer({
 }: {
   sheet: Sheet;
   template: SheetTemplate;
+  /** Opted into by the standalone sheet page only, never the table's quick controls. */
+  paperCard?: boolean;
   /** When embedded inside a table room, bind actions to this table id. */
   fixedTableId?: string;
   onSheetUpdated: (
@@ -72,6 +79,7 @@ export function SheetRenderer({
   // Committed server snapshot paired with the current draft. Auto-refreshes with the same
   // version never overwrite unsaved edits; newer versions while dirty surface `conflictSheet`.
   const [baseSheet, setBaseSheet] = useState<Sheet>(sheet);
+  const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(sheet.name);
   const [draftValues, setDraftValues] = useState<Record<string, unknown>>(() =>
     structuredClone(sheet.values),
@@ -92,6 +100,7 @@ export function SheetRenderer({
   const savingRef = useRef(false);
   const runningActionRef = useRef(false);
   const pendingActionRef = useRef(false);
+  const navId = useId();
   const modalRef = useRef<HTMLElement | null>(null);
   const pendingFocusReturnRef = useRef<HTMLElement | null>(null);
   // Tracks ONLY explicit user edits from form `onChange` handlers (never programmatic syncs),
@@ -864,40 +873,102 @@ export function SheetRenderer({
   }
 
   const allFieldsById = new Map(kindFields(kind).map((f) => [f.id, f]));
+  const groups = visibleSheetGroups(
+    kind.groups,
+    baseSheet.values,
+    allowedActions,
+    template.language,
+  );
+  const longSheet = paperCard || groups.length >= 10;
+  const showSave =
+    !isSheetSnapshot(baseSheet) && (baseSheet.access.owner || baseSheet.editable.length > 0);
+  const paperEditing = paperCard && showSave && editing;
+  const standardGroups = paperCard ? [] : groups;
+  const hasResult = lastResult && (lastResult.rolls.length > 0 || lastResult.messages.length > 0);
+
+  function renderField(field: SheetField) {
+    const listRowActions =
+      field.type === "list" ? allowedActions.filter((a) => a.list === field.id) : undefined;
+    return (
+      <SheetFieldControl
+        key={field.id}
+        field={field}
+        controlId={paperCard ? `${navId}-field-${field.id}` : undefined}
+        value={draftValues[field.id]}
+        editable={editableSet.has(field.id)}
+        disabled={fieldsLocked}
+        wrapComputedText={longSheet}
+        templateLanguage={template.language}
+        error={fieldErrors[field.id]}
+        onChange={(next) => {
+          if (isFieldEditLocked()) return;
+          userEditRef.current.fieldSeq.set(field.id, ++userEditRef.current.counter);
+          setDraftValues((prev) => ({ ...prev, [field.id]: next }));
+        }}
+        rowActions={listRowActions}
+        runningAction={runningAction}
+        onRunRowAction={(act, rowId) => requestRunAction(act, rowId)}
+      />
+    );
+  }
 
   return (
     <div>
-      <div inert={!!pendingAction} aria-hidden={!!pendingAction || undefined}>
+      <div
+        className={longSheet ? "p-sheet-long" : undefined}
+        inert={!!pendingAction}
+        aria-hidden={!!pendingAction || undefined}
+      >
         {/* Header: sheet name & access */}
-        <section className="p-card" style={{ marginBottom: 16 }}>
+        <section
+          className="p-card"
+          style={{ marginBottom: 16 }}
+          id={longSheet ? `${navId}-top` : undefined}
+          tabIndex={longSheet ? -1 : undefined}
+          aria-label={longSheet ? "角色卡信息" : undefined}
+        >
           <div className="p-card-head">
-            <div style={{ flex: 1, minWidth: 220 }}>
-              {baseSheet.access.owner && !isSheetSnapshot(baseSheet) ? (
-                <div className="p-field" style={{ marginBottom: 0 }}>
-                  <label htmlFor={`sheet-name-${baseSheet.id}`}>角色卡名称</label>
-                  <input
-                    id={`sheet-name-${baseSheet.id}`}
-                    className="p-input"
-                    value={draftName}
-                    maxLength={80}
-                    disabled={fieldsLocked}
-                    onChange={(e) => {
-                      if (isFieldEditLocked()) return;
-                      userEditRef.current.nameSeq = ++userEditRef.current.counter;
-                      setDraftName(e.target.value);
-                    }}
-                  />
-                  {fieldErrors.__name && (
-                    <span className="p-field-error">{fieldErrors.__name}</span>
-                  )}
-                </div>
-              ) : (
-                <div>
-                  <h2 style={{ margin: 0 }}>{baseSheet.name}</h2>
-                </div>
-              )}
-            </div>
+            {paperCard && showSave && (
+              <button
+                className="p-btn primary"
+                type="button"
+                aria-pressed={paperEditing}
+                disabled={fieldsLocked}
+                onClick={() => setEditing(!paperEditing)}
+              >
+                {paperEditing ? "返回纸面卡" : "编辑模式 · 清晰操作"}
+              </button>
+            )}
+            {(!paperCard || paperEditing) && (
+              <div style={{ flex: 1, minWidth: longSheet ? "min(220px, 100%)" : 220 }}>
+                {baseSheet.access.owner && !isSheetSnapshot(baseSheet) ? (
+                  <div className="p-field" style={{ marginBottom: 0 }}>
+                    <label htmlFor={`sheet-name-${baseSheet.id}`}>角色卡名称</label>
+                    <input
+                      id={`sheet-name-${baseSheet.id}`}
+                      className="p-input"
+                      value={draftName}
+                      maxLength={80}
+                      disabled={fieldsLocked}
+                      onChange={(e) => {
+                        if (isFieldEditLocked()) return;
+                        userEditRef.current.nameSeq = ++userEditRef.current.counter;
+                        setDraftName(e.target.value);
+                      }}
+                    />
+                    {fieldErrors.__name && (
+                      <span className="p-field-error">{fieldErrors.__name}</span>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    <h2 style={{ margin: 0 }}>{baseSheet.name}</h2>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="p-chips">
+              {paperCard && patchInfo.dirty && <span className="p-badge">草稿未保存</span>}
               <span className="p-badge">{pickLabel(kind.label, template.language) || kind.id}</span>
               <span className="p-badge">v{baseSheet.version}</span>
               <span className="p-chip">卡主：{baseSheet.owner.displayName}</span>
@@ -922,7 +993,7 @@ export function SheetRenderer({
               <select
                 id={`sheet-table-${baseSheet.id}`}
                 className="p-select"
-                style={{ width: "auto", minWidth: 200 }}
+                style={{ width: "auto", minWidth: longSheet ? "min(200px, 100%)" : 200 }}
                 value={selectedTableId}
                 disabled={fieldsLocked}
                 onChange={(e) => setSelectedTableId(e.target.value)}
@@ -956,31 +1027,31 @@ export function SheetRenderer({
             </div>
           )}
 
-          {!isSheetSnapshot(baseSheet) &&
-            (baseSheet.access.owner || baseSheet.editable.length > 0) && (
-              <div className="p-actions" style={{ justifyContent: "flex-end" }}>
-                {patchInfo.dirty && (
-                  <button
-                    type="button"
-                    className="p-btn small"
-                    disabled={fieldsLocked}
-                    onClick={handleDiscard}
-                  >
-                    <RotateCcw size={14} />
-                    放弃草稿
-                  </button>
-                )}
+          {showSave && (!paperCard || paperEditing || patchInfo.dirty) && (
+            <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+              {patchInfo.dirty && (
                 <button
                   type="button"
-                  className="p-btn primary small"
-                  disabled={fieldsLocked || !patchInfo.dirty}
-                  onClick={() => void submitSave()}
+                  className="p-btn small"
+                  disabled={fieldsLocked}
+                  onClick={handleDiscard}
                 >
-                  <Save size={14} />
-                  {saving ? "保存中…" : "保存修改"}
+                  <RotateCcw size={14} />
+                  放弃草稿
                 </button>
-              </div>
-            )}
+              )}
+              <button
+                id={longSheet ? `${navId}-save` : undefined}
+                type="button"
+                className="p-btn primary small"
+                disabled={fieldsLocked || !patchInfo.dirty || (paperCard && !!conflictSheet)}
+                onClick={() => void submitSave()}
+              >
+                <Save size={14} />
+                {saving ? "保存中…" : "保存修改"}
+              </button>
+            </div>
+          )}
         </section>
 
         {statusMsg && (
@@ -1019,7 +1090,7 @@ export function SheetRenderer({
                       padding: "6px 0",
                       borderBottom: "1px solid var(--p-line)",
                       display: "grid",
-                      gridTemplateColumns: "140px 1fr 1fr",
+                      gridTemplateColumns: longSheet ? "min(28%, 140px) 1fr 1fr" : "140px 1fr 1fr",
                       gap: 10,
                     }}
                   >
@@ -1058,10 +1129,15 @@ export function SheetRenderer({
         )}
 
         {/* Last action result feedback */}
-        {lastResult && (lastResult.rolls.length > 0 || lastResult.messages.length > 0) && (
+        {hasResult && (
           <section className="p-card" style={{ marginBottom: 16 }}>
             <div className="p-card-head">
-              <h3>本次动作结果</h3>
+              <h3
+                id={longSheet ? `${navId}-result` : undefined}
+                tabIndex={longSheet ? -1 : undefined}
+              >
+                本次动作结果
+              </h3>
               <button
                 type="button"
                 className="p-btn ghost small"
@@ -1081,20 +1157,55 @@ export function SheetRenderer({
           </section>
         )}
 
-        {/* Groups and visible fields (fields absent from `sheet.values` are strictly hidden) */}
-        {kind.groups.map((group) => {
-          const visibleFields = group.fields.filter((f) => Object.hasOwn(baseSheet.values, f.id));
-          const groupActions = allowedActions.filter((a) => a.group === group.id && !a.list);
-          if (!visibleFields.length && !groupActions.length) return null;
-          const groupLabel = pickLabel(group.label, template.language) || group.id;
-          const groupHint = pickLabel(group.hint, template.language);
-
+        {paperCard && (
+          <PaperCard
+            key={baseSheet.id}
+            name={draftName}
+            edition={kind.ruleSet}
+            language={template.language}
+            values={draftValues}
+            groups={groups}
+            actions={allowedActions}
+            editing={paperEditing}
+            dirty={patchInfo.dirty}
+            errors={fieldErrors}
+            locked={fieldsLocked}
+            runningAction={runningAction}
+            onAction={requestRunAction}
+            renderField={renderField}
+            topId={`${navId}-top`}
+          />
+        )}
+        {!paperCard && longSheet && (
+          <SheetNavigation
+            key={baseSheet.id}
+            prefix={navId}
+            groups={groups}
+            canSave={showSave && patchInfo.dirty && !fieldsLocked}
+            hasResult={!!hasResult}
+          />
+        )}
+        {standardGroups.map(({ id, label, hint, visibleFields, groupActions }) => {
           return (
-            <section key={group.id} className="p-sheet-group">
+            <section key={id} className="p-sheet-group">
               <div className="p-sheet-group-head">
                 <div>
-                  <h3>{groupLabel}</h3>
-                  {groupHint && <small style={{ color: "var(--p-subtle)" }}>{groupHint}</small>}
+                  {longSheet && (
+                    <button
+                      type="button"
+                      className="p-btn small p-sheet-return"
+                      onClick={() => document.getElementById(navId)?.focus()}
+                    >
+                      返回目录
+                    </button>
+                  )}
+                  <h3
+                    id={longSheet ? `${navId}-group-${id}` : undefined}
+                    tabIndex={longSheet ? -1 : undefined}
+                  >
+                    {label}
+                  </h3>
+                  {hint && <small style={{ color: "var(--p-subtle)" }}>{hint}</small>}
                 </div>
                 {groupActions.length > 0 && (
                   <div className="p-actions">
@@ -1116,33 +1227,7 @@ export function SheetRenderer({
                   </div>
                 )}
               </div>
-              <div className="p-sheet-fields">
-                {visibleFields.map((field) => {
-                  const listRowActions =
-                    field.type === "list"
-                      ? allowedActions.filter((a) => a.list === field.id)
-                      : undefined;
-                  return (
-                    <SheetFieldControl
-                      key={field.id}
-                      field={field}
-                      value={draftValues[field.id]}
-                      editable={editableSet.has(field.id)}
-                      disabled={fieldsLocked}
-                      templateLanguage={template.language}
-                      error={fieldErrors[field.id]}
-                      onChange={(next) => {
-                        if (isFieldEditLocked()) return;
-                        userEditRef.current.fieldSeq.set(field.id, ++userEditRef.current.counter);
-                        setDraftValues((prev) => ({ ...prev, [field.id]: next }));
-                      }}
-                      rowActions={listRowActions}
-                      runningAction={runningAction}
-                      onRunRowAction={(act, rowId) => requestRunAction(act, rowId)}
-                    />
-                  );
-                })}
-              </div>
+              <div className="p-sheet-fields">{visibleFields.map(renderField)}</div>
             </section>
           );
         })}

@@ -8,6 +8,7 @@ import {
 } from "./model";
 import type { Book } from "./events/types";
 import { parseBook, sceneInUse } from "./events/validation";
+import { gridLayout } from "./background";
 
 export type Room = {
   id: string;
@@ -87,6 +88,16 @@ export function serializeProject({ active, rooms, book }: Project) {
     })),
   };
 }
+function loadScene(scene: Scene) {
+  const bg = scene.background;
+  if (bg !== undefined) {
+    if (!bg || !Number.isFinite(bg.zoom) || bg.zoom <= 0 || bg.zoom > 10)
+      throw Error("底图缩放无效");
+    gridLayout(bg);
+  }
+  return restoreScene(scene);
+}
+
 export function restoreProject(data: {
   active?: string;
   scenes?: { id: string; scene: Scene; locked?: LayerFlags; free?: boolean }[];
@@ -95,11 +106,11 @@ export function restoreProject(data: {
 }): Project {
   if (!data.scenes?.length) {
     if (!data.scene) throw Error("草稿缺少场景");
-    const rooms = [makeRoom(restoreScene(data.scene), "first")];
+    const rooms = [makeRoom(loadScene(data.scene), "first")];
     return { active: "first", rooms, ...storedBook(data.book, rooms) };
   }
   const rooms = data.scenes.map(({ id, scene, locked, free }) => ({
-    ...makeRoom(restoreScene(scene), id),
+    ...makeRoom(loadScene(scene), id),
     free: free === true,
     locked: locked ?? {},
   }));

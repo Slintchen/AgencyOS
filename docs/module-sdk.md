@@ -2,13 +2,14 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.6` · **Public API contract**: `1.35.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.7` · **Public API contract**: `1.37.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
 This is the **server-side rules SDK**. For styling only, use the [Theme SDK](themes.md). For a Web, desktop or CLI client, use the [public API tutorial](client-development.md).
 
 For a complete runnable reference implementation, see [`examples/modules/dice-chat`](../examples/modules/dice-chat/README.md).
+For two rules editions in one package, see the [sheet declaration example](#rule-sets).
 
 ---
 
@@ -39,7 +40,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "My Rules Module",
   version: "0.1.0",
-  sdk: "0.3.6",
+  sdk: "0.3.7",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -99,7 +100,10 @@ Platform GMs can use **Module hall → System settings → Install module** with
 }
 ```
 
-- `entry` is a relative path using `/`. Supported extensions: `.mjs`, `.js`, `.cjs`, `.ts`, `.mts`. Export the default manifest or a named `module`. Its `id`, `name`, `version` and `sdk` must match. The normal SDK routes, events, table adapters and hooks apply; no new Web pages are installed.
+- `entry` is a relative path using `/`. Supported extensions: `.mjs`, `.js`, `.cjs`, `.ts`, `.mts`. Export the default manifest or a named `module`. Its `id`, `name`, `version` and `sdk` must match. The normal SDK routes, events, table adapters and hooks apply.
+- **Optional Web app** (`admin.sdk-web-v1`): set `"web": true` in the ZIP manifest and include `web/index.html` and relative assets (HTML, JS/MJS, CSS, JSON, TXT, MD, PNG, JPG/JPEG, WebP, GIF, SVG, ICO, WOFF2). Keep the server entry outside `web/`. When running, `GET /protocol` advertises `<id>.sdk-web-v1`. Proxy `/api/module-web/<id>/` and subpaths to the API. **These files are public. Scripts share the site's origin and can access its browser data.** Include no secrets or private content. Review all scripts before confirming. Scripts are not injected into the platform UI.
+- A running SDK package without a Web app may add one once. Keep the same manifest except for `web` and identical server files and dependencies (root README.md and README.zh-CN.md may change). This is not a general upgrade or uninstall mechanism.
+- **Upgrades** (`admin.sdk-upgrade-v1`): running packages accept a higher three-part numeric version with the same ID, name, SDK and entry. Keep any existing Web app. Back up data and verify table and sheet compatibility first. The platform backs up the old package for [failed or interrupted activations only](api-compatibility.md#1390); this does not roll back data.
 - ZIP: 8 MiB compressed, 24 MiB expanded, up to 256 entries. UTF-8 manifest: 256 KiB. No hidden files, symlinks, `node_modules` or encrypted entries. The platform provides `@agencyos/module-sdk`. Bundle other dependencies; no package installation or lifecycle scripts run.
 - **Code runs with the API service's rights, including access to files, databases and service secrets.** Upload checks structure only and never imports code. Verify provenance and SHA-256, then explicitly opt in and enter the current GM password. The digest is not a safety endorsement. Confirmation is single-use for five minutes on the same session and API instance. Cancellation and expiry never install the module.
 - The confirmed archive is stored in MongoDB. The standalone API reloads and registers the module; online users may disconnect briefly. Schedule outside active sessions. Restart other API instances and embedded hosts without reload support separately. The service needs write access to private `var/sdk-modules/`. Failed packages may be removed from settings without deleting table data; this cannot undo side effects of code already executed.
@@ -127,7 +131,7 @@ Declare manifests with `defineModule(manifest)` to share the `Instance` returned
 | `id` | Yes | Stable unique identifier (lowercase letters, digits, `-`). Scopes tables, grants, dice records, rate-limit buckets and storage collection prefixes. |
 | `name` | Yes | Display name used in messages and default lobby cards. |
 | `version` | Yes | Module semver version (e.g. `"0.5.0"`). |
-| `sdk` | Yes | SDK version the module targets (currently `"0.3.6"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
+| `sdk` | Yes | SDK version the module targets (currently `"0.3.7"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
 | `routePrefixes` | Yes | Prefixes under `/api/v1` owned by the module; third-party modules should use only `["/{id}"]`. Must not claim reserved platform prefixes. |
 | `capabilities` | Yes | Capability identifiers exposed by `GET /api/v1/protocol`; name them `{id}` or `{id}.…`. |
 | `tables` | Yes | Table settings: `openHosting` (supports deployment-wide multi-GM mode), `peerHosting?` (GMs and players are peers for creating tables, with creator as table host), `generic?` (opt into the platform generic table flow), and `features?` (independent table components). |
@@ -166,6 +170,8 @@ card: {
 
 - In this repository, place static card assets in `apps/web/public/module-cards/` (served at `/module-cards/…`).
 - Missing, invalid or unreachable artwork falls back gracefully to the default card and **never prevents a module from starting**.
+
+`<module-id>.pixel-dungeon-v1` enables the dungeon theme; `<module-id>.nc-sa-v1` marks noncommercial share-alike use. `<module-id>.dnd-card-web-v1` links the standalone editor and Wiki at `/dnd-card/`. Only table fields are imported, never the original backup.
 
 ---
 
@@ -228,9 +234,61 @@ Starting in SDK `0.3.0`, rules modules own their character sheets while the plat
   - `see`: `"table"` (owner and table readers, default), `"owner"` (owner and table secret readers), or `"hosts"` (table secret readers only).
   - `edit`: `"owner"` (default), `"host"`, `"both"`, or `"none"` (module-only via `ctx.sheets.update`).
 - **Table seating & NPC seats**:
-  - `seat`: `"required"`, `"optional"`, or `"none"` (at most one kind per module carries a player seat).
+  - `seat`: `"required"`, `"optional"`, or `"none"`. Without `ruleSet`, at most one kind per module can seat players.
   - `hostSeat: true` (SDK `0.3.0`): lets a host seat their own sheets of that kind as **NPCs** at tables they host (`POST /api/v1/tables/{id}/sheets`); action hooks distinguish `"player"` vs `"npc"` via `call.seat`.
 - **Actions (`actions`)**: expose buttons on the sheet that invoke the module's server-side `run` hook with `call.roll(...)` (recorded in the table roll log) and `call.say(...)` (announced in table chat). Ending a table waits for in-flight actions to finish.
+
+<a id="rule-sets"></a>
+
+### One rules edition per table (SDK `0.3.7`)
+
+In a `tables.generic` module, put the stable edition ID on `SheetKind.ruleSet`, not in an editable sheet field. For example, use this `sheets` declaration in one manifest:
+
+```ts
+import type { SheetDeclaration, SheetKind } from "@agencyos/module-sdk";
+
+const sheets: SheetDeclaration = {
+  format: 1,
+  language: "en",
+  kinds: ["2024", "2014"].map((ruleSet): SheetKind => ({
+    id: `adventurer${ruleSet}`,
+    label: `Adventurer · ${ruleSet}`,
+    seat: "required",
+    hostSeat: true,
+    ruleSet,
+    groups: [
+      {
+        id: "profile",
+        label: "Profile",
+        fields: [{ id: "notes", type: "text", label: "Notes" }],
+      },
+    ],
+  })),
+};
+```
+
+- IDs are strings matching `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`. Once any kind opts in, every player kind must use `seat: "required"` and a distinct `ruleSet`. An NPC-only kind (`seat: "none", hostSeat: true`) must use an existing player edition. Kinds that cannot be seated must omit `ruleSet`.
+- The host selects the edition at creation. The table view and lifecycle hooks expose `GenericTable.ruleSet`. A `"2024"` table accepts `adventurer2024` for players and NPCs in this example, never `adventurer2014`. The server checks the stored sheet’s immutable `kind`, not its name or notes.
+- Clients discover `tables.rule-sets-v1` and `GET /modules` → `sheets.kinds[].ruleSet`. See [creation, retries and seating](api-compatibility.md#1370). The edition is independent of any Studio release.
+
+**Optional multiclassing:** generic modules using the SDK sheet store may advertise `<id>.multiclass-v1`. Declare `classId` (first class), `level` (total) and `multiclass` (additional rows with `classId` and positive integer `level`) on seated sheets. Classes must be distinct and the first class retains at least one level. The host sets the [table policy](api-compatibility.md#1400). Providers with independent storage cannot use the SDK concurrency check between admission and editing and should not advertise this capability.
+
+**Upgrading a module:** use new kind IDs for new editions. The default store fixes the edition when a sheet is created. Never retag a published kind, even one previously without an edition. Removing a kind or changing its mapping leaves old sheets and snapshots in storage but stops the SDK from serving them under the new declaration, editing or recomputing them, or seating those sheets. Custom providers must preserve the kind and edition and verify the requested sheet ID, owner and module when seating.
+
+### Guided sheet creation (SDK `0.3.7`)
+
+`SheetKind.creation` is optional and independent of `ruleSet`. For example, add this property alongside `groups` in the example above to offer an editable starting note:
+
+```ts
+creation: {
+  fields: ["notes"],
+  presets: [{ label: "Scout", values: { notes: "Map the north pass." } }],
+},
+```
+
+- `fields` lists 1–40 distinct field IDs from this kind in display order. Use only non-computed scalars (`text`, `choice`, `number`, `integer`, `boolean`) with `see: "table"` and `edit: "owner"` or `"both"`. Lists and resources are not supported.
+- `presets` holds 0–32 entries, each with a `label` (plain text or localized labels) and a nonempty `values` object. Only keys in `creation.fields` are allowed. Values must match the field type, bounds and choices. The normalized `creation` object must not exceed 64 KiB. Anyone who can read the module template can read the presets; never include secrets.
+- With `sheets.creation-v1`, `GET /modules` exposes `sheets.kinds[].creation`, with labels normalized to language maps. Web uses these hints to prefill the form. Submit the user’s final field values in `POST /sheets` → `values`, not the preset or its label. The server still enforces field permissions and validation.
 
 ### 5.2 Storage & custom `SheetProvider`
 
@@ -283,13 +341,13 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | Salted `scrypt` password hashing matching platform account standards. |
 | `publicDoc(doc)` | Maps MongoDB `_id` to `id`; does not filter other fields. Build or project a safe response first. |
 | `facesOf(roll)` | Extracts raw die faces from a recorded dice roll for rules evaluation. |
-| `sdkVersion` | Current server SDK version constant (`"0.3.6"`). |
+| `sdkVersion` | Current server SDK version constant (`"0.3.7"`). |
 
 ---
 
 ## 8. SDK versioning and security boundaries
 
-- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's (e.g. `0.3.6` refuses `0.2.x` modules with `MODULE_SDK_UNSUPPORTED`). See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
+- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. For example, `0.3.7` accepts `0.3.6` modules but refuses `0.2.x` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
 - **Reserved platform prefixes**: `/auth`, `/health`, `/protocol`, `/openapi.json`, `/grants`, `/dice`, `/mail`, `/announcements`, `/notifications`, `/offline`, `/modules`, `/tables` and `/sheets` belong to the platform and cannot be claimed by modules.
 - **Porting from 0.2.x**: replace `ctx.tables.collection` and `ctx.grants.collection` with SDK service calls. Use `ctx.sheets` for module-owned sheets and review the migration and rollback guide before upgrading live data.
 - **Storage naming**: `ctx.storage` enforces `{id}CapitalizedName` for collections and GridFS buckets. Never target other collections via MongoDB aggregation stages (`$lookup`, `$out`, `$merge`).

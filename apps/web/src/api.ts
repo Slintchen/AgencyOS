@@ -15,6 +15,7 @@ export function enterCompany(id: string, to: string, replace = false) {
   else window.location.assign(to);
 }
 const TOKEN_KEY = "triangle.agency.session";
+export const STUDIO_HANDOFF_KEY = "agencyos.studio.handoff";
 
 let currentSessionGen = 0;
 
@@ -51,6 +52,7 @@ export function setToken(token: string | null) {
   else sessionStorage.removeItem(TOKEN_KEY);
   if (changed) {
     sessionStorage.removeItem(companyKey);
+    sessionStorage.removeItem(STUDIO_HANDOFF_KEY);
     currentSessionGen++;
     for (const listener of sessionListeners) listener();
   }

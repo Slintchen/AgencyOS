@@ -1314,6 +1314,20 @@ const dashboard = obj(
 );
 
 const required = (properties: Record<string, Schema>) => obj(properties, Object.keys(properties));
+const withRuleSet = (properties: Record<string, Schema>, optional: Record<string, Schema> = {}) =>
+  obj(
+    {
+      ...properties,
+      ...optional,
+      ruleSet: {
+        ...str,
+        pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$",
+        description:
+          "Immutable rules identifier for this table or sheet kind. When declared, choose a player kind's ruleSet at table creation; player and NPC sheets must match it. Capability tables.rule-sets-v1.",
+      },
+    },
+    Object.keys(properties),
+  );
 
 // The clue board of an enabled table (tables.board-v1).
 const boardMeta = {
@@ -1523,26 +1537,43 @@ const sheetSchemas: Record<string, Schema> = {
     list: { ...nullable(str), description: "Runs on one row of this list field (item)." },
     params: { ...arr(ref("SheetField")), description: "Asked for before it runs." },
   }),
-  SheetKind: required({
-    id: str,
-    label: labels,
-    hint: nullable(labels),
-    seat: {
-      ...en("required", "optional", "none"),
-      description:
-        "Whether a player brings a sheet of this kind when joining a table of the module (POST /tables/{id}/join sheetId): required, optional, or never. One kind at most has a seat.",
+  SheetKind: withRuleSet(
+    {
+      id: str,
+      label: labels,
+      hint: nullable(labels),
+      seat: {
+        ...en("required", "optional", "none"),
+        description:
+          "Whether a player brings this kind of sheet (POST /tables/{id}/join sheetId): required, optional, or never. At most one player kind per table; match ruleSet when present.",
+      },
+      hostSeat: {
+        ...bool,
+        description:
+          "Whether a host may seat their own sheets of this kind at a table they host (POST /tables/{id}/sheets), as NPCs (Table.npcs). Capability sheets.npc-seats-v1.",
+      },
+      limit: { ...int, description: "Sheets of this kind one account may have." },
+      groups: arr(
+        required({
+          id: str,
+          label: labels,
+          hint: nullable(labels),
+          fields: arr(ref("SheetField")),
+        }),
+      ),
+      actions: arr(ref("SheetAction")),
     },
-    hostSeat: {
-      ...bool,
-      description:
-        "Whether a host may seat their own sheets of this kind at a table they host (POST /tables/{id}/sheets), as NPCs (Table.npcs). Capability sheets.npc-seats-v1.",
+    {
+      creation: {
+        ...required({
+          fields: arr(str),
+          presets: arr(required({ label: labels, values: map({ anyOf: [str, num, bool] }) })),
+        }),
+        description:
+          "Optional creation form (sheets.creation-v1). Presets provide suggestions for public owner-editable scalar fields, not authorization. Send final values in POST /sheets.",
+      },
     },
-    limit: { ...int, description: "Sheets of this kind one account may have." },
-    groups: arr(
-      required({ id: str, label: labels, hint: nullable(labels), fields: arr(ref("SheetField")) }),
-    ),
-    actions: arr(ref("SheetAction")),
-  }),
+  ),
   SheetTemplate: required({
     format: {
       ...int,
@@ -1744,50 +1775,59 @@ const platformTableSchemas: Record<string, Schema> = {
       }),
     ),
   }),
-  Table: required({
-    id: uuid,
-    module: str,
-    kind: str,
-    title: str,
-    summary: str,
-    status: en("recruiting", "active", "ended"),
-    private: { ...bool, description: "Joining needs the table's password." },
-    hasScenario: {
-      ...bool,
-      description: "This caller can read the current chapter at GET /tables/{id}/scenario.",
-    },
-    hosts: arr(tablePerson),
-    players: arr(
-      required({
-        id: uuid,
-        displayName: str,
-        sheetId: {
-          ...nullable(uuid),
-          description: "The sheet the player brought to the table (GET /sheets/{id}), if any.",
-        },
-      }),
-    ),
-    npcs: {
-      ...arr(
+  Table: withRuleSet(
+    {
+      id: uuid,
+      module: str,
+      kind: str,
+      title: str,
+      summary: str,
+      status: en("recruiting", "active", "ended"),
+      private: { ...bool, description: "Joining needs the table's password." },
+      hasScenario: {
+        ...bool,
+        description: "This caller can read the current chapter at GET /tables/{id}/scenario.",
+      },
+      hosts: arr(tablePerson),
+      players: arr(
         required({
-          sheetId: { ...uuid, description: "The sheet (GET /sheets/{id})." },
-          owner: { ...tablePerson, description: "The host who seated it, whose sheet it is." },
+          id: uuid,
+          displayName: str,
+          sheetId: {
+            ...nullable(uuid),
+            description: "The sheet the player brought to the table (GET /sheets/{id}), if any.",
+          },
         }),
       ),
-      description:
-        "Sheets hosts seated at the table as NPCs (POST /tables/{id}/sheets), in the order seated; kept as they were when the table ended. Capability sheets.npc-seats-v1.",
+      npcs: {
+        ...arr(
+          required({
+            sheetId: { ...uuid, description: "The sheet (GET /sheets/{id})." },
+            owner: { ...tablePerson, description: "The host who seated it, whose sheet it is." },
+          }),
+        ),
+        description:
+          "Sheets hosts seated at the table as NPCs (POST /tables/{id}/sheets), in the order seated; kept as they were when the table ended. Capability sheets.npc-seats-v1.",
+      },
+      createdBy: uuid,
+      createdAt: date,
+      startedAt: nullable(date),
+      endedAt: nullable(date),
+      version: int,
+      access: {
+        ...required({ host: bool, member: bool, played: bool, secrets: bool, viewer: bool }),
+        description:
+          "How the caller relates to the table: host; member (plays now); played (now or before, also after leaving); secrets (may read host-only material: hosts, and platform GMs who never played here); viewer (may read its chat and roll log: hosts, players, platform GMs observing).",
+      },
     },
-    createdBy: uuid,
-    createdAt: date,
-    startedAt: nullable(date),
-    endedAt: nullable(date),
-    version: int,
-    access: {
-      ...required({ host: bool, member: bool, played: bool, secrets: bool, viewer: bool }),
-      description:
-        "How the caller relates to the table: host; member (plays now); played (now or before, also after leaving); secrets (may read host-only material: hosts, and platform GMs who never played here); viewer (may read its chat and roll log: hosts, players, platform GMs observing).",
+    {
+      allowMulticlass: {
+        ...bool,
+        description:
+          "Whether player and NPC sheets can have secondary classes. Only for modules declaring <id>.multiclass-v1; absent means off.",
+      },
     },
-  }),
+  ),
   TableMessage: required({
     botPrivate: bool,
     id: uuid,

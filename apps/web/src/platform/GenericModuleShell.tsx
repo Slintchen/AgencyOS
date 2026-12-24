@@ -33,11 +33,12 @@ export function useReportGenericModule(moduleId: string | undefined) {
   useEffect(() => {
     if (!report || !moduleId) return;
     report(moduleId);
+    return () => report(undefined);
   }, [report, moduleId]);
 }
 
 export function GenericModuleShell() {
-  const { moduleId: paramModuleId } = useParams();
+  const { moduleId: paramModuleId, tableId, sheetId } = useParams();
   const { user } = useAuth();
   const { moduleById } = usePlatform();
   const { theme, isDark, toggleTheme } = usePlatformTheme();
@@ -48,6 +49,12 @@ export function GenericModuleShell() {
   const activeModuleId = paramModuleId ?? reportedModuleId;
   const activeModule = moduleById(activeModuleId);
   const isPixelTroupe = isCustomTroupeModule(activeModule);
+  const isDungeon =
+    !isPixelTroupe && activeModule?.capabilities.includes(`${activeModule.id}.pixel-dungeon-v1`);
+  const nonCommercial = activeModule?.capabilities.includes(`${activeModule.id}.nc-sa-v1`);
+  useEffect(() => {
+    if (isDungeon) void import("./dungeon/styles");
+  }, [isDungeon]);
   const supportsSheets = !!activeModule && hasSupportedSheets(activeModule);
   const moduleGrants = (user?.grants ?? []).filter(
     (g) => g.module === activeModuleId && (g.state === "available" || g.state === "active"),
@@ -80,13 +87,14 @@ export function GenericModuleShell() {
   return (
     <GenericModuleShellContext.Provider value={setReportedModuleId}>
       <div
-        className={`platform-app ${isPixelTroupe ? "is-pixel" : ""}`}
+        className={`platform-app ${isPixelTroupe ? "is-pixel" : isDungeon ? "pixel-dungeon" : ""}`}
         data-platform-theme={theme}
+        data-dungeon-index={isDungeon && paramModuleId ? true : undefined}
       >
         <aside className={`platform-sidebar ${open ? "is-open" : ""}`}>
           <Link to={overviewHref ?? tablesHref} className="platform-brand">
             <span className="platform-module-emblem" aria-hidden="true">
-              {isPixelTroupe ? <Gamepad2 size={19} /> : <Layers size={19} />}
+              {isPixelTroupe ? <Gamepad2 size={19} /> : !isDungeon && <Layers size={19} />}
             </span>
             <span className="platform-brand-text">
               <b>{moduleTitle}</b>
@@ -96,7 +104,7 @@ export function GenericModuleShell() {
                     ? "像素桌游 · 平级开桌制卡"
                     : "像素桌游 · 通用团"
                   : activeModule?.version
-                    ? `v${activeModule.version} · 通用模块`
+                    ? `v${activeModule.version} · ${isDungeon ? "像素地下城" : "通用模块"}`
                     : "通用规则模块"}
               </small>
             </span>
@@ -115,7 +123,9 @@ export function GenericModuleShell() {
             </span>
           </button>
 
-          <div className="platform-nav-section">{isPixelTroupe ? "通用团" : "模块功能"}</div>
+          <div className="platform-nav-section">
+            {isPixelTroupe ? "通用团" : isDungeon ? "冒险营地" : "模块功能"}
+          </div>
           <nav className="platform-nav" aria-label="模块导航">
             {overviewHref && (
               <NavLink to={overviewHref}>
@@ -124,8 +134,12 @@ export function GenericModuleShell() {
               </NavLink>
             )}
             {activeModuleId && (
-              <NavLink to={tablesHref}>
-                <LayoutList size={17} />
+              <NavLink to={tablesHref} className={isDungeon && tableId ? "active" : undefined}>
+                {isDungeon ? (
+                  <span className="dungeon-icon" aria-hidden="true" />
+                ) : (
+                  <LayoutList size={17} />
+                )}
                 <span>桌列表</span>
               </NavLink>
             )}
@@ -142,8 +156,12 @@ export function GenericModuleShell() {
               </NavLink>
             )}
             {!isPixelTroupe && supportsSheets && sheetsHref && (
-              <NavLink to={sheetsHref}>
-                <FileSpreadsheet size={17} />
+              <NavLink to={sheetsHref} className={isDungeon && sheetId ? "active" : undefined}>
+                {isDungeon ? (
+                  <span className="dungeon-icon dungeon-knight" aria-hidden="true" />
+                ) : (
+                  <FileSpreadsheet size={17} />
+                )}
                 <span>角色卡</span>
               </NavLink>
             )}
@@ -179,6 +197,9 @@ export function GenericModuleShell() {
               {open ? <X size={18} /> : <Menu size={18} />}
             </button>
             <span className="platform-topbar-title">{moduleTitle}</span>
+            {nonCommercial && (
+              <span className="platform-topbar-right">非商业使用 · 相同方式共享</span>
+            )}
           </header>
 
           <main className="platform-page">

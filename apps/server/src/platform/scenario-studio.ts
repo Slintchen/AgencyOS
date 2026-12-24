@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { BSON, MongoServerError, type Db } from "mongodb";
+import { BSON, MongoServerError, type Db, type Filter } from "mongodb";
 import { z } from "zod";
 import {
   ApiError,
   arr,
+  date,
   en,
   int,
   obj,
@@ -73,14 +74,35 @@ const edit = content.extend({ revision });
 const publish = z.object({ revision }).strict();
 const advance = z.object({ version: z.int().nonnegative(), chapterId: z.uuid() }).strict();
 const byId = z.object({ id: z.uuid() });
+const releaseQuery = z.strictObject({
+  module: create.shape.module,
+  draftId: z.uuid().optional(),
+  before: z.uuid().optional(),
+  limit: z
+    .string()
+    .regex(/^[1-9]\d?$/)
+    .transform(Number)
+    .pipe(z.int().max(50))
+    .default(20),
+});
 type Draft = z.infer<typeof create> & {
   _id: string;
   ownerId: string;
   revision: number;
   updatedAt: Date;
 };
-type Release = Omit<Draft, "updatedAt"> & { draftId: string };
+type Release = Omit<Draft, "updatedAt"> & { draftId: string; publishedAt?: Date };
+type Edition = Pick<Release, "_id" | "module" | "title" | "revision">;
+type ReleaseRow = Edition &
+  Pick<Release, "draftId" | "publishedAt"> & { firstChapterTitle: string };
 export type ScenarioProgress = { releaseId: string; chapterId: string; version: number };
+
+// Recruitment can be cancelled without the table ever starting. Keep the table flag
+// and the chapter endpoint in agreement, including for completed games.
+export function scenarioStarted(table: Pick<GenericTableDoc, "status" | "startedAt">) {
+  return table.status === "active" || (table.status === "ended" && !!table.startedAt);
+}
+
 const fields = (properties: Record<string, Schema>) => obj(properties, Object.keys(properties));
 const publicChapter = { id: uuid, title: str, text: str };
 const resourceFields = { id: str, kind: en(...resourceKinds), name: str, detail: str };
@@ -124,6 +146,10 @@ export const scenarioSchemas = {
     ...Object.keys(manuscript),
     "draftId",
   ]),
+  StudioReleaseSummary: obj(
+    { ...edition, draftId: uuid, firstChapterTitle: str, publishedAt: date },
+    [...Object.keys(edition), "draftId", "firstChapterTitle"],
+  ),
   StudioProgress: obj(
     {
       version: int,
@@ -158,6 +184,29 @@ export const scenarioRoutes: RouteContract[] = [
     schema: create,
     status: ["201"],
     response: ref("StudioDraft"),
+  },
+  {
+    method: "get",
+    path: "/scenario-studio/releases",
+    summary: "列出本人在指定模块的发布版摘要，标题和首章取自冻结版本",
+    description:
+      "需要 tables.scenario-releases-v1 和模块的剧本工作室能力。按发布时间倒序，旧记录无 publishedAt，排在最后；同时发布或无时间时按修订号、发布号倒序。将 nextBefore 作为下一页 before，末页省略。游标不属于本人或当前筛选范围时返回 404 STUDIO_NOT_FOUND。",
+    parameters: [
+      {
+        name: "module",
+        in: "query",
+        required: true,
+        schema: { type: "string", minLength: 1, maxLength: 40 },
+      },
+      { name: "draftId", in: "query", schema: uuid },
+      { name: "before", in: "query", schema: uuid },
+      {
+        name: "limit",
+        in: "query",
+        schema: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+      },
+    ],
+    response: obj({ items: arr(ref("StudioReleaseSummary")), nextBefore: uuid }, ["items"]),
   },
   {
     method: "get",
@@ -199,7 +248,7 @@ export const scenarioRoutes: RouteContract[] = [
     response: ref("StudioProgress"),
   },
 ];
-const summary = (d: Draft | Release) => ({
+const summary = (d: Edition) => ({
   id: d._id,
   module: d.module,
   title: d.title,
@@ -268,6 +317,20 @@ const missing = () => new ApiError(404, "STUDIO_NOT_FOUND", "找不到可用的�
 const conflict = () => new ApiError(409, "STUDIO_REVISION", "草稿已更新，请重新读取。");
 const stale = () => new ApiError(409, "STUDIO_PROGRESS", "桌内进度或主持状态已变化，请重新读取。");
 
+// Match the descending index exactly. Mongo's date comparison does not include missing
+// fields; the undated releases from earlier servers form a separate, stable last group.
+function olderReleases({ _id, publishedAt, revision }: Release): Filter<Release> {
+  const undated = { $exists: false };
+  const sameTime = publishedAt ?? undated;
+  return {
+    $or: [
+      ...(publishedAt ? [{ publishedAt: { $lt: publishedAt } }, { publishedAt: undated }] : []),
+      { publishedAt: sameTime, revision: { $lt: revision } },
+      { publishedAt: sameTime, revision, _id: { $lt: _id } },
+    ],
+  };
+}
+
 // A dense layer of small integers costs much more as a BSON array than the 8 MiB JSON body.
 // Leave room for the draft/release metadata and update command, even at the document limit.
 function checkSize(manuscript: z.infer<typeof content>) {
@@ -305,6 +368,7 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
   await Promise.all([
     drafts.createIndex({ ownerId: 1, updatedAt: -1 }),
     releases.createIndex({ draftId: 1, revision: -1 }, { unique: true }),
+    releases.createIndex({ ownerId: 1, module: 1, publishedAt: -1, revision: -1, _id: -1 }),
   ]);
   function requireModule(module: string) {
     const manifest = enabled(module);
@@ -330,11 +394,20 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
   async function progress(userId: string, id: string, change?: z.infer<typeof advance>) {
     const t = await tables.findOne(
       { _id: id },
-      { projection: { module: 1, hostIds: 1, participantIds: 1, status: 1, scenario: 1 } },
+      {
+        projection: {
+          module: 1,
+          hostIds: 1,
+          participantIds: 1,
+          status: 1,
+          startedAt: 1,
+          scenario: 1,
+        },
+      },
     );
     if (!t?.scenario) throw missing();
     const host = t.hostIds.includes(userId);
-    if (!host && (change || t.status === "recruiting" || !t.participantIds.includes(userId)))
+    if (!host && (change || !scenarioStarted(t) || !t.participantIds.includes(userId)))
       throw new ApiError(403, "STUDIO_ACCESS", "不能查看或修改该桌的剧本进度。");
     requireModule(t.module);
     const r = await releases.findOne({ _id: t.scenario.releaseId, module: t.module });
@@ -381,6 +454,43 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
           .toArray()
       ).map(summary),
     }));
+    app.get(base + "/releases", async (req) => {
+      const { module, draftId, limit, before } = releaseQuery.parse(req.query);
+      requireModule(module);
+      const scope = { ownerId: req.user.id, module, ...(draftId ? { draftId } : {}) };
+      const filter: Filter<Release> = { ...scope };
+      if (before) {
+        const anchor = await releases.findOne(
+          { ...scope, _id: before },
+          { projection: { publishedAt: 1, revision: 1 } },
+        );
+        if (!anchor) throw missing();
+        Object.assign(filter, olderReleases(anchor));
+      }
+      // Project on the server: even a page of summaries must not fetch entire maps and scripts.
+      const rows = await releases
+        .find(filter)
+        .sort({ publishedAt: -1, revision: -1, _id: -1 })
+        .limit(limit + 1)
+        .project<ReleaseRow>({
+          module: 1,
+          title: 1,
+          draftId: 1,
+          revision: 1,
+          publishedAt: 1,
+          firstChapterTitle: { $arrayElemAt: ["$chapters.title", 0] },
+        })
+        .toArray();
+      const items = rows.slice(0, limit).map((r) => ({
+        ...summary(r),
+        draftId: r.draftId,
+        firstChapterTitle: r.firstChapterTitle,
+        ...(r.publishedAt ? { publishedAt: r.publishedAt.toISOString() } : {}),
+      }));
+      return {
+        data: { items, ...(rows.length > limit ? { nextBefore: rows[limit - 1]._id } : {}) },
+      };
+    });
     const textUpload = { bodyLimit: 8 * 1024 * 1024 };
     app.post(base, textUpload, async (req, reply) => {
       const input = create.parse(req.body);
@@ -440,7 +550,13 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
       const previous = await releases.findOne(key);
       if (previous) return { data: releaseView(previous) };
       if (d.revision !== revision) throw conflict();
-      const r = { ...key, _id: randomUUID(), module: d.module, ...snapshot(d) };
+      const r = {
+        ...key,
+        _id: randomUUID(),
+        module: d.module,
+        publishedAt: new Date(),
+        ...snapshot(d),
+      };
       validateResources(r, module);
       try {
         await releases.insertOne(r);

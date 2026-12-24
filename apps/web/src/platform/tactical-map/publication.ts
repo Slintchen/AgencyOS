@@ -127,10 +127,9 @@ export async function publication(
       const entry = assets?.images.get(m.background.id);
       if (!entry) throw Error("底图加载失败");
       const img = await decodeImage(entry.blob);
-      const n = Math.min(96, m.background.pitch);
-      const rect = imageRect(m.background, n);
-      const ox = rect.x + (m.origin?.x ?? 0) * n,
-        oy = rect.y + (m.origin?.y ?? 0) * n;
+      // Canvas dimensions are integral; use exactly the same stride for slice origins.
+      const n = Math.min(96, Math.ceil(Math.max(m.background.pitch, m.background.pitchY ?? 0)));
+      const rect = imageRect(m.background, n, m.origin);
       const { canvas, ctx } = raster(n);
       underlay = [];
       const cache = new Map<string, number>();
@@ -138,7 +137,7 @@ export async function publication(
         const x = i % m.width,
           y = Math.floor(i / m.width);
         ctx.clearRect(0, 0, n, n);
-        ctx.drawImage(img, ox - x * n, oy - y * n, rect.width, rect.height);
+        ctx.drawImage(img, rect.x - x * n, rect.y - y * n, rect.width, rect.height);
         const encoded = canvas.toDataURL();
         let value = cache.get(encoded);
         if (!value) {

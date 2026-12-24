@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.35.0",
+  "contractVersion": "1.40.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1039,7 +1039,7 @@
     {
       "code": "PACKAGE_NOT_FAILED",
       "status": 409,
-      "message": "只允许移除未能加载的 SDK 模块包。"
+      "message": "只允许移除未能加载的 SDK 模块包。升级失败时请明确选择恢复旧包。"
     },
     {
       "code": "PACKAGE_PREPARE",
@@ -1565,6 +1565,16 @@
       "code": "TABLE_READ_FORBIDDEN",
       "status": 403,
       "message": "只有这张桌的主持人、玩家和旁观的平台 GM 可以查看它的记录。"
+    },
+    {
+      "code": "TABLE_RULE_MISMATCH",
+      "status": 400,
+      "message": "总等级必须大于各兼职等级之和，请为主职业至少保留一级。"
+    },
+    {
+      "code": "TABLE_RULE_SET",
+      "status": 400,
+      "message": "规则版本格式不正确，请重新选择。"
     },
     {
       "code": "TABLE_RULEBOOKS_UNSUPPORTED",

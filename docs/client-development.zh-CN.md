@@ -82,15 +82,21 @@ const me = await client.request('/auth/me');
 
 <a id="scenario-studio"></a>
 
-### 剧本工作室（1.32.0）
+### 剧本工作室（1.32.0；1.36.0 新增发布版摘要）
 
 仅当平台支持 `tables.scenario-studio-v1`，且运行中的通用桌模块声明 `<模块 ID>.scenario-studio-v1` 时显示入口。通用团首先接入。以下路径均相对 `/api/v1`。
 
 1. `POST /scenario-studio` 提交 `{module,title,chapters}`，可带仅主持可见的 `outline`、`appendix`。至少一章，章节数不限，创建与更新的请求体上限为 8 MiB。每章含稳定的 UUID `id`、`title` 和有序 `blocks`，每块有章内唯一的 `id`、`kind` 和 `text`。分支选择另有指向本剧本章节 UUID 的 `target`。也可提交旧格式 `text` 和 `hostNotes` 代替 `blocks`，不能在输入中混用两种格式。读取结构化章节时会额外提供派生的 `text` 与 `hostNotes`，回写结构化章节时只传 `blocks`。`GET /scenario-studio` 列出自己的最近 200 份草稿摘要。Web 本机工程和书架不自动写入此接口，桌内资源映射另行处理。
-2. `GET /scenario-studio/{id}` 返回 `draft` 与 `releases` 列表。`PUT` 同一路径提交 `{revision,title,chapters}` 整体替换，保留已有章节编号。草稿版本从 1 起，冲突时先读回草稿，再决定是否合并修改。
-3. `POST /scenario-studio/{id}/releases` 提交 `{revision}`。同一修订重复发布返回原发布版。发布只冻结版本，不公开分发。开桌时在 `POST /tables` 中附上 `scenarioReleaseId`，仅可使用自己的同模块版本。仍须具备开桌资格，重放同一 `operationId` 时不得换版。
-4. 桌视图 `hasScenario` 为真时可读当前章。公开文本只包含公开描述、人物对白和分支选项文字。`GET /tables/{id}/scenario` 返回 `{version,chapter}`，当前主持另得完整 `release`。移交后新主持可见该桌发布版，不能编辑他人的草稿。开团前仅主持可读，之后本桌成员可读当前公开章节。未绑定的桌返回 404。仅进行中的桌允许主持 `PATCH` 同一路径，提交 `{version,chapterId}`。各桌从第一章和进度 0 开始，结团后只读。切章不修改角色卡或沙盘回合。
-5. 首版使用 REST 轮询。遇到 409、重连或权限改变时重读。退出、切桌、移交或收到拒绝时清除旧主持视图。
+2. `GET /scenario-studio/{id}` 返回 `draft` 与 `releases` 列表，每条发布记录为 `{id,revision}`。确认后用 `PUT` 同一路径提交**整稿**及当前 `revision`（初始为 1），不含 `module`。保留章节编号和[资源关联](scenario-resources.zh-CN.md)。遇到 `409 STUDIO_REVISION` 先重读，核对修改后再次确认。
+3. `POST /scenario-studio/{id}/releases` 提交保存后返回的 `{revision}`，冻结为私有版本。同一修订重复发布返回原发布版。发布不会开桌或更新旧桌。
+4. 在 `POST /tables` 中将选定的**发布号**作为 `scenarioReleaseId`。仅能使用本人的同模块版本，仍需开桌资格并满足资源依赖。重试须保持整个请求不变；同一 `operationId` 改用另一版会返回 `409 TABLE_OPERATION_CONFLICT`。每次另开新桌使用新的 UUID。
+5. 桌视图 `hasScenario` 为真时，`GET /tables/{id}/scenario` 返回 `{version,chapter}`。仅当前主持另得完整 `release`；接任主持不能查阅原作者的私有发布历史。开团后玩家只见本章公开正文（描述、对白、分支选项文字）和明确公开的资源说明。未开团直接结团也不对玩家开放。未绑定的桌返回 404。
+6. 每桌从所选版本的首章、`version: 0` 开始。仅进行中的桌允许主持 `PATCH` 同一路径，提交 `{version,chapterId}`。切章不修改角色卡或沙盘回合。结团后只读。使用 REST 轮询，遇到 409、重连或权限改变时重读。退出、切桌、移交或收到拒绝时清除旧主持视图。
+
+**选择发布版。** 支持 `tables.scenario-releases-v1` 时调用 `GET /scenario-studio/releases?module=dice-chat&limit=20`。`module` 必填，可用 `draftId`（UUID）限定同一稿。`limit` 为 1–50，默认 20。已支持工作室的旧服保留手填发布号。
+
+- `data.items` 只列本人发布版，字段为 `id`、`draftId`、`module`、`revision`、`title`、`firstChapterTitle` 和可选的 ISO 时间 `publishedAt`。剧本名和首章名均取发布时的值，不返回正文、笔记或资源库。按发布时间倒序，无时间的旧记录排在最后；并列时再按 `revision`、`id` 依次倒序。
+- 同一账号、模块及草稿筛选条件下，将 `data.nextBefore` 原样作为 `before` 续查，缺省即末页。未知或不在该范围内的游标返回 `404 STUDIO_NOT_FOUND`。切换账号或筛选条件时清除旧列表和选版，不要静默改开无剧本的桌。见[两版开三桌示例](scenario-resources.zh-CN.md#replay)。
 
 ## 4. 完成业务流程
 

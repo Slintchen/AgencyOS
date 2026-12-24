@@ -20,8 +20,14 @@ import {
   sdkConfirm,
   policyUpdate,
 } from "./admin-contract.js";
-import { checkSdkId, sdkPreviews } from "./sdk-packages.js";
-import { readPackage, packagesOf } from "./module-packages.js";
+import { checkSdkId, sdkPreviews, sdkReplacement } from "./sdk-packages.js";
+import {
+  digest,
+  inspectArchive,
+  packageBackupsOf,
+  readPackage,
+  packagesOf,
+} from "./module-packages.js";
 import { createSender, type MailDelivery } from "./sender.js";
 import type { AnyModule, ModuleRegistry } from "../sdk/index.js";
 
@@ -67,6 +73,7 @@ export function registerAdmin(
 ) {
   const previews = sdkPreviews();
   const packages = packagesOf(db);
+  const backups = packageBackupsOf(db);
   const users = db.collection<UserDoc>("users");
   const sender = createSender(db, options.deliver);
   const actor = async (req: FastifyRequest, password: string) => {
@@ -103,6 +110,7 @@ export function registerAdmin(
               "sdkPackage.state": 1,
               "sdkPackage.startedAt": 1,
               "sdkPackage.sha256": 1,
+              "sdkPackage.previous": 1,
             },
           },
         )
@@ -135,7 +143,16 @@ export function registerAdmin(
         : pack.state === "running" && !options.ready(_id)
           ? "pending"
           : pack.state;
-      return [{ id: _id, name, version, state, sha256: pack.sha256 }];
+      return [
+        {
+          id: _id,
+          name,
+          version,
+          state,
+          sha256: pack.sha256,
+          ...(pack.previous && { previousVersion: pack.previous.version }),
+        },
+      ];
     });
     return {
       hosting,
@@ -291,8 +308,16 @@ export function registerAdmin(
   app.post("/api/v1/admin/modules", limited, async (req, reply) => {
     const pack = await readPackage(req);
     if (pack.kind === "sdk") {
-      checkSdkId(pack.descriptor.id, options.registry());
-      if (await packages.findOne({ _id: pack.descriptor.id }, { projection: { _id: 1 } }))
+      const { id } = pack.descriptor;
+      if (options.ready(id)) {
+        const old = await packages.findOne({ _id: id });
+        if (old) {
+          const previous = await sdkReplacement(old, pack);
+          return reply.code(202).send({ data: previews.stage(req.sessionId, pack, previous) });
+        }
+      }
+      checkSdkId(id, options.registry());
+      if (await packages.findOne({ _id: id }, { projection: { _id: 1 } }))
         throw new ApiError(409, "PACKAGE_CONFLICT", "该 ID 已被其他模块占用。");
       return reply.code(202).send({ data: previews.stage(req.sessionId, pack) });
     }
@@ -306,39 +331,124 @@ export function registerAdmin(
   });
   app.delete("/api/v1/admin/modules/failed/:id", async (req, reply) => {
     const { id } = z.object({ id: z.string().min(1).max(40) }).parse(req.params);
-    const removed = await packages.deleteOne({
+    const { restoreFor } = z
+      .object({
+        restoreFor: z
+          .string()
+          .regex(/^[0-9a-f]{64}$/)
+          .optional(),
+      })
+      .parse(req.query);
+    const failed = {
       _id: id,
       $or: [
-        { "sdkPackage.state": "failed" },
+        { "sdkPackage.state": "failed" as const },
         {
-          "sdkPackage.state": "loading",
+          "sdkPackage.state": "loading" as const,
           "sdkPackage.startedAt": { $lt: new Date(Date.now() - 300_000) },
         },
       ],
+    };
+    if (restoreFor) {
+      const filter = { ...failed, "sdkPackage.sha256": restoreFor };
+      const doc = await packages.findOne(filter, { projection: { "sdkPackage.previous": 1 } });
+      const previous = doc?.sdkPackage?.previous;
+      const backup = previous && (await backups.findOne({ _id: previous.sha256 }));
+      if (!previous || !backup || digest(Buffer.from(backup.archive, "base64")) !== previous.sha256)
+        throw new ApiError(409, "PACKAGE_CHANGED", "失败包或备份发生变化，未恢复。请刷新后检查。");
+      const pack = await inspectArchive(Buffer.from(backup.archive, "base64"));
+      if (
+        pack.kind !== "sdk" ||
+        pack.descriptor.id !== id ||
+        pack.descriptor.version !== previous.version
+      )
+        throw new ApiError(409, "PACKAGE_CHANGED", "备份与待恢复的模块不符，未恢复。");
+      const restored = await packages.updateOne(
+        { ...filter, "sdkPackage.previous.sha256": previous.sha256 },
+        {
+          $set: {
+            json: JSON.stringify(pack.descriptor),
+            installedBy: backup.installedBy,
+            sdkPackage: {
+              archive: backup.archive,
+              sha256: pack.sha256,
+              descriptor: pack.descriptor,
+              state: "pending",
+            },
+          },
+        },
+      );
+      if (!restored.matchedCount)
+        throw new ApiError(409, "PACKAGE_CHANGED", "模块状态已变化，未恢复。");
+      if (options.reloadApi) reply.raw.once("finish", options.reloadApi);
+      return { data: { removed: true, restoredVersion: previous.version } };
+    }
+    // A legacy client must neither discard the rollback link nor restart code it did not select.
+    const removed = await packages.deleteOne({
+      ...failed,
+      "sdkPackage.previous": { $exists: false },
     });
     if (!removed.deletedCount)
-      throw new ApiError(409, "PACKAGE_NOT_FAILED", "只允许移除未能加载的 SDK 模块包。");
+      throw new ApiError(
+        409,
+        "PACKAGE_NOT_FAILED",
+        "只允许移除未能加载的 SDK 模块包。升级失败时请明确选择恢复旧包。",
+      );
     if (options.reloadApi) reply.raw.once("finish", options.reloadApi);
     return { data: { removed: true } };
   });
   app.post("/api/v1/admin/modules/confirm", limited, async (req, reply) => {
     const body = sdkConfirm.parse(req.body);
     await actor(req, body.currentPassword);
-    const pack = await previews.take(req.sessionId, body.previewId, body.sha256);
+    const { pack, previous } = await previews.take(req.sessionId, body.previewId, body.sha256);
     const id = pack.descriptor.id;
-    checkSdkId(id, options.registry());
-    await packages.insertOne({
-      _id: id,
+    if (previous?.upgradeFrom !== body.upgradeFrom)
+      throw new ApiError(409, "PACKAGE_CHANGED", "请重新上传并明确确认升级前的版本。");
+    if (pack.descriptor.web && !body.trustWeb)
+      throw new ApiError(
+        409,
+        "PACKAGE_CHANGED",
+        "请使用支持随包网页的客户端重新上传并确认网页风险。",
+      );
+    const document = {
       json: JSON.stringify(pack.descriptor),
       installedBy: req.user.id,
-      createdAt: new Date(),
       sdkPackage: {
         sha256: pack.sha256,
         descriptor: pack.descriptor,
         archive: pack.archive.toString("base64"),
-        state: "pending",
+        state: "pending" as const,
+        ...(previous?.upgradeFrom && {
+          previous: { sha256: previous.sha256, version: previous.upgradeFrom },
+        }),
       },
-    });
+    };
+    if (previous) {
+      const filter = {
+        _id: id,
+        "sdkPackage.state": "running" as const,
+        "sdkPackage.sha256": previous.sha256,
+      };
+      if (previous.upgradeFrom) {
+        const old = await packages.findOne(filter);
+        const archive = old?.sdkPackage?.archive;
+        if (!old || !archive || digest(Buffer.from(archive, "base64")) !== previous.sha256)
+          throw new ApiError(409, "PACKAGE_CHANGED", "已安装的模块发生变化，请重新检查。");
+        // Write first, then compare-and-swap the running package. A racing confirmation
+        // may leave an identical backup but can never overwrite the winning revision.
+        await backups.updateOne(
+          { _id: previous.sha256 },
+          { $set: { archive, installedBy: old.installedBy } },
+          { upsert: true },
+        );
+      }
+      const changed = await packages.updateOne(filter, { $set: document });
+      if (!changed.matchedCount)
+        throw new ApiError(409, "PACKAGE_CHANGED", "已安装的模块发生变化，请重新检查。");
+    } else {
+      checkSdkId(id, options.registry());
+      await packages.insertOne({ _id: id, createdAt: new Date(), ...document });
+    }
     if (options.reloadApi) reply.raw.once("finish", options.reloadApi);
     return reply.code(202).send({ data: { id, reloading: !!options.reloadApi } });
   });

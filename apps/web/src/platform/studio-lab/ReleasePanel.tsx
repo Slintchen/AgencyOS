@@ -1,8 +1,17 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Copy, X } from "lucide-react";
+import { X } from "lucide-react";
 import { ApiError, onSessionChange } from "../../api";
 import type { Draft } from "./local";
-import { loadTargets, prepareRelease, type Target } from "./release/publication";
+import { DraftDestination } from "./release/DraftDestination";
+import { Published, ReleaseHistory } from "./release/History";
+import {
+  listDrafts,
+  loadTargets,
+  prepareRelease,
+  type DraftSummary,
+  type Edition,
+  type Target,
+} from "./release/publication";
 import "./release/panel.css";
 
 function withTimeout(signal: AbortSignal, ms: number) {
@@ -17,54 +26,29 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : "无法完成请求，请稍后重试。";
 }
 
-function Published({ id, target, close }: { id: string; target: Target; close: () => void }) {
-  const [note, setNote] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(id);
-      setNote("发布号已复制。");
-    } catch {
-      setNote("请选中上方发布号，手动复制。");
-    }
-  }
-  return (
-    <>
-      <p role="status">已为「{target.name}」发布只读版本。本机工程仍可编辑，不会影响该版本。</p>
-      <strong>私有剧本发布号</strong>
-      <code className="release-id" tabIndex={0}>
-        {id}
-      </code>
-      <p>
-        请保存发布号。使用同一账号在此模块「发起新桌」时，粘贴到「私有剧本发布号（选填）」即可复用。仍需开桌权限。
-      </p>
-      <p role="status">{note}</p>
-      <div className="export-actions">
-        <button onClick={close}>继续编辑</button>
-        <a
-          className="outline"
-          href={`/workspace/modules/${encodeURIComponent(target.id)}/tables?create=1`}
-        >
-          前往开桌表单
-        </a>
-        <button className="primary" onClick={copy} autoFocus>
-          <Copy aria-hidden />
-          复制发布号
-        </button>
-      </div>
-    </>
-  );
-}
-
 export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const [targets, setTargets] = useState<Target[]>();
   const [selected, setSelected] = useState("");
+  const [destination, setDestination] = useState<{
+    drafts?: DraftSummary[];
+    existing?: DraftSummary;
+  }>({});
+  const { drafts, existing } = destination;
+  const [draftError, setDraftError] = useState("");
+  const [reload, setReload] = useState(0);
+  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [published, setPublished] = useState("");
+  const [published, setPublished] = useState<Edition>();
   const target = targets?.find((m) => m.id === selected) ?? targets?.[0];
-  const plan = useMemo(() => prepareRelease(draft, target), [draft, target]);
+  // Re-reading also retires a conflicted first publication with no previous draft selected.
+  const plan = useMemo(
+    () => prepareRelease(draft, target, destination.existing),
+    [draft, target, destination],
+  );
+  const historyId = plan.draftId ?? existing?.id;
 
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -75,7 +59,10 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
     const unsubscribe = onSessionChange(() => {
       controller.abort();
       setTargets([]);
-      setPublished("");
+      setPublished(undefined);
+      setDestination({});
+      setConfirmed(false);
+      setDraftError("");
       setBusy(false);
       setError("登录状态已改变，请关闭面板并重新确认发布。");
     });
@@ -96,7 +83,32 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
     };
   }, []);
 
-  const blocked = !target || !!plan.issues.length || busy;
+  useLayoutEffect(() => {
+    if (!target) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setDestination({});
+    setDraftError("");
+    listDrafts(target.id, withTimeout(signal, 30_000)).then(
+      (list) => {
+        if (!signal.aborted) setDestination({ drafts: list });
+      },
+      (e) => {
+        if (!signal.aborted) setDraftError(message(e));
+      },
+    );
+    return () => controller.abort();
+  }, [target, reload]);
+
+  function selectDraft(next?: DraftSummary) {
+    setDestination({ drafts, existing: next });
+    setConfirmed(false);
+    setError("");
+  }
+
+  const locked = busy || plan.uploaded || plan.stale;
+  const blocked =
+    !target || !!plan.issues.length || busy || plan.stale || !drafts || (!!existing && !confirmed);
   async function confirm() {
     const signal = request.current?.signal;
     if (blocked || !signal || signal.aborted) return;
@@ -104,12 +116,25 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
     setBusy(true);
     try {
       const result = await plan.confirm(withTimeout(signal, 90_000));
-      if (!signal.aborted) setPublished(result.id);
+      if (!signal.aborted) setPublished(result);
     } catch (e) {
       if (!signal.aborted) {
         const uncertain =
           !plan.uploaded && (!(e instanceof ApiError) || !e.status || e.status >= 500);
-        setError(message(e) + (uncertain ? " 未确认草稿是否已保存，再次上传可能产生副本。" : ""));
+        if (plan.stale) {
+          setConfirmed(false);
+          setError(`${message(e)} 请重新读取个人草稿，核对目标和修订后再确认。`);
+        } else {
+          if (uncertain && existing) setConfirmed(false);
+          setError(
+            message(e) +
+              (uncertain
+                ? existing
+                  ? " 更新结果未确认，建议先重新读取个人草稿。"
+                  : " 未确认草稿是否已保存，再次上传可能产生副本。"
+                : ""),
+          );
+        }
       }
     } finally {
       if (!signal.aborted) setBusy(false);
@@ -136,13 +161,17 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
         《{draft.title}》 · {draft.chapters.length} 章 · {draft.library.length} 项资源
       </p>
       {published && target ? (
-        <Published id={published} target={target} close={close} />
+        <Published edition={published} target={target} close={close} />
       ) : (
         <>
           <p>
-            {plan.uploaded
-              ? "重试时将从已上传的个人草稿生成只读版本。"
-              : "确认后将整稿上传到当前账号，新建个人草稿并生成只读版本。"}
+            {plan.stale
+              ? "草稿状态已变化，已暂停发布。"
+              : plan.uploaded
+                ? "重试时将从已上传的个人草稿生成只读版本。"
+                : existing
+                  ? "确认后将更新所选个人草稿并生成新的只读版本。"
+                  : "确认后将整稿上传到当前账号，新建个人草稿并生成只读版本。"}
             不加入书架、不分享、不自动开桌。
           </p>
           <div className="release-scope">
@@ -164,10 +193,10 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
               规则模块
               <select
                 value={target.id}
-                disabled={busy || plan.uploaded}
+                disabled={locked}
                 onChange={(event) => {
                   setSelected(event.target.value);
-                  setError("");
+                  selectDraft();
                 }}
               >
                 {targets?.map((m) => (
@@ -177,6 +206,25 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
                 ))}
               </select>
             </label>
+          )}
+          {target && (
+            <>
+              <DraftDestination
+                drafts={drafts}
+                existing={existing}
+                disabled={locked}
+                confirmed={confirmed}
+                select={selectDraft}
+                confirm={setConfirmed}
+              />
+              {draftError ? (
+                <p role="alert" className="release-error">
+                  未能读取个人草稿。{draftError}
+                </p>
+              ) : !drafts ? (
+                <p role="status">正在读取个人草稿…</p>
+              ) : null}
+            </>
           )}
           <div aria-live="polite">
             {!targets ? (
@@ -200,20 +248,53 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
           </div>
           {error && (
             <p role="alert" className="release-error">
-              {plan.uploaded && "个人草稿已上传，发布结果未确认。"}
+              {plan.uploaded && !plan.stale && "个人草稿已上传，发布结果未确认。"}
               {error}
             </p>
+          )}
+          {(draftError || plan.stale || (error && existing && !plan.uploaded)) && (
+            <button
+              type="button"
+              className="outline"
+              disabled={busy}
+              onClick={() => {
+                selectDraft();
+                setReload((value) => value + 1);
+              }}
+            >
+              重新读取个人草稿
+            </button>
           )}
           <div className="export-actions">
             <button className="outline" disabled={busy} onClick={close}>
               返回编辑
             </button>
             <button className="primary" disabled={blocked} onClick={confirm}>
-              {busy ? "正在发布…" : plan.uploaded ? "重试发布" : "确认上传并发布"}
+              {busy
+                ? "正在发布…"
+                : plan.stale
+                  ? "等待重新确认"
+                  : plan.uploaded
+                    ? "重试发布"
+                    : existing
+                      ? "确认更新并发布"
+                      : "确认上传并发布"}
             </button>
           </div>
         </>
       )}
+      {target &&
+        historyId &&
+        (target.capabilities.includes("tables.scenario-releases-v1") ? (
+          <ReleaseHistory
+            key={`${target.id}:${historyId}:${published?.id ?? "pending"}`}
+            module={target.id}
+            draftId={historyId}
+            disabled={busy}
+          />
+        ) : (
+          <p>此服务器不支持历史发布版查询，开桌时可手填发布号。</p>
+        ))}
     </dialog>
   );
 }

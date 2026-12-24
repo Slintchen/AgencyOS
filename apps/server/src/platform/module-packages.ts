@@ -10,6 +10,7 @@ import type { AnyModule } from "../sdk/index.js";
 import { moduleCardAppearance } from "../sdk/module-card.js";
 import { sheetTemplateOf, type SheetDeclaration } from "../sdk/sheets.js";
 import { ApiError } from "./errors.js";
+import { webType } from "./sdk-web.js";
 
 // This package format is data, not a Node entry point. It cannot add routes, run hooks,
 // replace an existing module, or import files from the server.
@@ -62,6 +63,7 @@ const manifest = z
 const sdkManifest = manifest
   .pick({ format: true, id: true, name: true, version: true, sdk: true })
   .extend({
+    web: z.literal(true).optional(),
     entry: z
       .string()
       .max(200)
@@ -78,11 +80,15 @@ export type PackageDoc = {
     sha256: string;
     descriptor: SdkDescriptor;
     archive: string;
+    previous?: { sha256: string; version: string };
     startedAt?: Date;
     state: "pending" | "loading" | "failed" | "running";
   };
 };
 export const packagesOf = (db: Db) => db.collection<PackageDoc>("modulePackages");
+// Two base64-encoded 8 MiB ZIPs cannot share MongoDB's 16 MiB document limit.
+export const packageBackupsOf = (db: Db) =>
+  db.collection<{ _id: string; archive: string; installedBy: string }>("modulePackageBackups");
 const invalid = () =>
   new ApiError(
     400,
@@ -210,6 +216,12 @@ export async function inspectArchive(
     const parsed = sdkManifest.safeParse(data);
     if (!parsed.success || !files.has(parsed.data.entry)) throw invalid();
     const descriptor = parsed.data;
+    if (descriptor.web) {
+      if (!files.get("web/index.html")?.length || /^web\//i.test(descriptor.entry)) throw invalid();
+      for (const name of files.keys()) {
+        if (name.startsWith("web/") && !webType(name)) throw invalid();
+      }
+    }
     if (!supported(descriptor.sdk))
       throw new ApiError(409, "PACKAGE_SDK", "该模块要求的 SDK 版本与当前服务端不兼容。");
     if (descriptor.id in Object.prototype) throw invalid();

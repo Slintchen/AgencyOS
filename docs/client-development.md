@@ -82,15 +82,21 @@ TA and CoC7 use the board, not custom rulebooks. With `coc7.npc-combat-lines-v1`
 
 <a id="scenario-studio"></a>
 
-### Scenario Studio (1.32.0)
+### Scenario Studio (1.32.0; release summaries in 1.36.0)
 
 Require `tables.scenario-studio-v1` and a running generic module advertising `<module-id>.scenario-studio-v1`. Generic Troupe opts in. Paths below are relative to `/api/v1`.
 
 1. `POST /scenario-studio` with `{module,title,chapters}` and optional private `outline` and `appendix`. Supply at least one chapter, without a fixed count limit (8 MiB create/update requests). Use unique UUID chapter IDs, `title` and ordered `blocks` with chapter-local unique `id`, `kind` and `text`. A choice requires a `target` chapter UUID. Alternatively use legacy `text` and `hostNotes` instead of `blocks`. Structured responses include derived text and notes; send only the blocks when writing these chapters back. `GET /scenario-studio` lists the author's latest 200 draft summaries. Web local saves and shelf uploads do not automatically invoke this API. Table resource binding is separate.
-2. `GET /scenario-studio/{id}` returns `draft` and `releases`. `PUT` the same path with `{revision,title,chapters}` to replace the content, preserving chapter IDs. Revisions start at 1. On a conflict refetch before merging edits.
-3. `POST /scenario-studio/{id}/releases` with `{revision}`. Publishing freezes a private edition. Repeating a published revision returns the same release. Pass your own same-module `scenarioReleaseId` to `POST /tables`. Launch permissions still apply. Keep the release fixed when replaying an `operationId`.
-4. Only request the current chapter when the table reports `hasScenario`. Public text includes descriptions, dialogue and choice labels only. `GET /tables/{id}/scenario` returns `{version,chapter}`. Only the current host receives the full `release`, including after handover. Draft ownership never transfers. Members can read the current public chapter after start. Unbound tables return 404. Hosts may `PATCH` this path with `{version,chapterId}` during active play only. Each table starts on the first chapter at version 0. Ended tables are read-only. Chapter changes do not affect character sheets or map rounds.
-5. Poll REST. Refetch on 409, reconnect or access changes. Clear cached host views on handover, sign-out, table switch or denial.
+2. `GET /scenario-studio/{id}` returns `draft` and a list of `{id,revision}` releases. After confirmation, `PUT` the same path with the **whole** editable manuscript and current `revision` (initially 1), without `module`. Preserve chapter IDs and [resource links](scenario-resources.md). On `409 STUDIO_REVISION`, refetch, reconcile and confirm again.
+3. `POST /scenario-studio/{id}/releases` with the saved `{revision}` freezes a private edition. Repeating a published revision returns the same release. Publishing does not open or update a table.
+4. Pass the selected **release** ID as `scenarioReleaseId` to `POST /tables`. Only your own same-module releases qualify. Hosting and resource requirements still apply. A retry must preserve the whole request; changing releases under the same `operationId` returns `409 TABLE_OPERATION_CONFLICT`. Use a fresh UUID for each new table.
+5. When `hasScenario` is true, `GET /tables/{id}/scenario` returns `{version,chapter}`. Only current hosts also receive the full `release`. A successor cannot browse the author's private history. Players get public text (descriptions, dialogue, choice labels) and any public resource descriptions for this chapter only after play starts, never if the table ended without starting. Unbound tables return 404.
+6. Each table starts on its release's first chapter at `version: 0`. Hosts may `PATCH` the same path with `{version,chapterId}` during active play only. This does not change sheets or map rounds. Ended tables are read-only. Poll REST; refetch on 409, reconnect or access changes. Clear cached host views on handover, sign-out, table switch or denial.
+
+**Selecting a release.** With `tables.scenario-releases-v1`, use `GET /scenario-studio/releases?module=dice-chat&limit=20`. The module is required; `draftId` (UUID) narrows the list to one draft. `limit` accepts 1–50, default 20. On older Studio servers keep manual release ID entry.
+
+- `data.items` lists only the caller's releases: `id`, `draftId`, `module`, `revision`, `title`, `firstChapterTitle` and optional ISO timestamp `publishedAt`. Titles are frozen at publication. No manuscript, notes or library are returned. Newest first, undated releases last; ties sort by descending `revision`, then descending `id`.
+- Pass `data.nextBefore` unchanged as `before` with the same account, module and draft filter. Stop when absent. An unknown or out-of-scope cursor returns `404 STUDIO_NOT_FOUND`. Discard stale pages and selections when changing accounts or filters. Never silently open an unbound table. See [two releases, three tables](scenario-resources.md#replay).
 
 ## 4. Implement the lifecycles
 

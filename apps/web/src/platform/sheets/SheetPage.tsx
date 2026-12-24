@@ -251,6 +251,8 @@ export function SheetPage() {
         const boundGen = sessionGeneration();
         return (
           <SheetRenderer
+            key={sheet.id}
+            paperCard={module.capabilities.includes(`${module.id}.dnd-card-web-v1`)}
             sheet={sheet}
             template={module.sheets}
             fixedTableId={initialTableId}

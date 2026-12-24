@@ -1,10 +1,4 @@
-import {
-  backgroundBlob,
-  decodeImage,
-  gridFor,
-  storeBackground,
-  removeBackground,
-} from "./background";
+import { backgroundBlob, decodeImage, storeBackground, removeBackground } from "./background";
 import { brokenLanding } from "./editor";
 import { decodeLook } from "./costume";
 import { decodeMini } from "./mini";
@@ -227,10 +221,7 @@ export async function parseMap(file: File) {
 
     const bg = m.background;
     if (!bg) continue;
-    gridFor(bg.width, bg.height, bg.pitch);
-    check(
-      Number.isFinite(bg.zoom) && bg.zoom > 0 && bg.zoom <= 10 && /^[a-f0-9-]{36}$/.test(bg.id),
-    );
+    check(typeof bg.id === "string" && /^[a-f0-9-]{36}$/.test(bg.id));
     if (!images.has(bg.id)) {
       const blob = fileFrom(data.images[bg.id]);
       const img = await decodeImage(blob);

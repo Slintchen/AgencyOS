@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowUpRight, Plus, RefreshCw, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ArrowUpRight, Plus, RefreshCw } from "lucide-react";
 import { dateTime, isCurrentSession, sessionGeneration } from "../../api";
+import { useAuth } from "../../Auth";
 import {
   hasSupportedSheets,
   hasUnsupportedSheetFormat,
@@ -12,16 +12,17 @@ import { createOperationId, createSheet, listSheets } from "../api";
 import { usePlatform } from "../PlatformProvider";
 import type { Sheet } from "../types";
 import { pickLabel } from "./helpers";
+import { seatLabels, SheetCreateDialog } from "./creation/SheetCreateDialog";
+import { sheetFilter } from "./creation/rules";
+import "./creation/forge.css";
 
-const seatLabels: Record<string, string> = {
-  required: "入座必选",
-  optional: "入座可选",
-  none: "仅个人管理",
-};
+const CardWorkshop = lazy(() => import("./creation/CardWorkshop"));
 
 export function SheetList() {
   const { moduleId } = useParams();
+  const { user, sessionGen } = useAuth();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const { moduleById, loading: modulesLoading, hasCapability } = usePlatform();
   const module = moduleById(moduleId);
 
@@ -29,11 +30,8 @@ export function SheetList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [creating, setCreating] = useState(false);
-  const [kindId, setKindId] = useState("");
-  const [name, setName] = useState("");
-  const [createError, setCreateError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [creatingIn, setCreatingIn] = useState<string>();
+  const [workshop, setWorkshop] = useState<string>();
   const opRef = useRef<{ key: string; id: string } | null>(null);
   const reqStateRef = useRef({ seq: 0 });
 
@@ -67,8 +65,9 @@ export function SheetList() {
     void load();
     return () => {
       reqState.seq++;
+      opRef.current = null;
     };
-  }, [load]);
+  }, [load, sessionGen]);
 
   if (modulesLoading && !module) {
     return <div className="p-empty">正在读取模块卡面模板…</div>;
@@ -113,36 +112,51 @@ export function SheetList() {
   }
 
   const template = module.sheets;
+  const { rules, selected, visible, initialKind } = sheetFilter(
+    template,
+    sheets,
+    params.get("ruleSet"),
+  );
+  const integrated =
+    !!user &&
+    module.capabilities.includes(`${moduleId}.dnd-card-create-v1`) &&
+    hasCapability(`${moduleId}.sdk-web-v1`) &&
+    !!initialKind?.ruleSet;
+  const scope = JSON.stringify([user?.id, sessionGen, moduleId, module.version]);
 
-  async function handleCreate(e: FormEvent) {
-    e.preventDefault();
-    if (!moduleId || submitting) return;
-    const trimmed = name.trim();
-    const chosenKind = kindId || template.kinds[0]?.id;
-    if (!trimmed || !chosenKind) return;
-    const key = `${chosenKind}:${trimmed}`;
-    if (!opRef.current || opRef.current.key !== key) {
-      opRef.current = { key, id: createOperationId() };
-    }
-    setSubmitting(true);
-    setCreateError("");
-    try {
-      // Create with minimal `{module, kind, name}` first, then edit fields using the instance's `editable`.
-      const created = await createSheet({
-        module: moduleId,
-        kind: chosenKind,
-        name: trimmed,
-        operationId: opRef.current.id,
-      });
-      opRef.current = null;
-      setName("");
-      setCreating(false);
-      navigate(`/workspace/sheets/${encodeURIComponent(created.id)}`);
-    } catch (err) {
-      setCreateError((err as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
+  const create = async (payload: {
+    name: string;
+    kind: string;
+    values?: Record<string, unknown>;
+  }) => {
+    const gen = sessionGeneration();
+    const key = JSON.stringify([scope, payload]);
+    if (opRef.current?.key !== key) opRef.current = { key, id: createOperationId() };
+    const operation = opRef.current;
+    const created = await createSheet({ module: moduleId, ...payload, operationId: operation.id });
+    if (!isCurrentSession(gen) || opRef.current !== operation) return;
+    opRef.current = null;
+    setCreatingIn(undefined);
+    setWorkshop(undefined);
+    navigate(`/workspace/sheets/${encodeURIComponent(created.id)}`);
+  };
+
+  if (integrated && workshop === scope) {
+    return (
+      <Suspense fallback={<p role="status">正在打开建卡工具…</p>}>
+        <CardWorkshop
+          key={scope}
+          moduleId={moduleId}
+          userId={user.id}
+          template={template}
+          initialEdition={initialKind.ruleSet!}
+          rules={rules}
+          sheets={sheets}
+          onCreate={create}
+          onLeave={() => setWorkshop(undefined)}
+        />
+      </Suspense>
+    );
   }
 
   return (
@@ -173,14 +187,19 @@ export function SheetList() {
             <RefreshCw size={15} />
             刷新
           </button>
+          {integrated && (
+            <button type="button" className="p-btn" onClick={() => setCreatingIn(scope)}>
+              快速预设
+            </button>
+          )}
           <button
             type="button"
             className="p-btn primary"
+            disabled={!initialKind}
             onClick={() => {
               opRef.current = null;
-              setKindId(template.kinds[0]?.id ?? "");
-              setCreateError("");
-              setCreating(true);
+              if (integrated) setWorkshop(scope);
+              else setCreatingIn(scope);
             }}
           >
             <Plus size={15} />
@@ -189,18 +208,125 @@ export function SheetList() {
         </div>
       </div>
 
+      {module.capabilities.includes(`${moduleId}.dnd-card-web-v1`) && (
+        <details className="p-card" open={!integrated}>
+          <summary>{integrated ? "旧版角色簿与文件导入" : "独立车卡工具与 Wiki"}</summary>
+          <a
+            className="p-btn primary"
+            href={
+              hasCapability(`${moduleId}.sdk-web-v1`)
+                ? `/api/module-web/${encodeURIComponent(moduleId)}/`
+                : "/dnd-card/"
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            打开车卡与 Wiki
+          </a>{" "}
+          <a href="https://github.com/Slintchen/AgencyOS-DND" target="_blank" rel="noreferrer">
+            改版源码
+          </a>{" "}
+          ·{" "}
+          <a
+            href="https://github.com/FullPeople/DND-card-web/blob/e48c8e1a993fd4210e4f3b8a417d2c50afe1e449/LICENSE"
+            target="_blank"
+            rel="noreferrer"
+          >
+            非商用共享许可
+          </a>
+          {hasCapability("admin.sdk-web-v1") && !hasCapability(`${moduleId}.sdk-web-v1`) && (
+            <p>
+              当前使用旧版独立网页入口。若尚未部署，请让平台 GM
+              上传同版整合包补装网页，无需卸载模块。
+            </p>
+          )}
+          <p>
+            在 FullPeople 角色簿点 AgencyOS
+            导出，再在这里导入。仅创建同版桌卡，含姓名、职业及各自等级、最终属性和技能。装备、生命、法术等需核对；完整原卡保留在车卡工具中。
+          </p>
+          <label>
+            导入桌卡{" "}
+            <input
+              type="file"
+              accept=".json"
+              disabled={loading}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                const gen = sessionGeneration(),
+                  seq = reqStateRef.current.seq;
+                const current = () => isCurrentSession(gen) && seq === reqStateRef.current.seq;
+                try {
+                  if (file.size > 65536)
+                    throw Error("请选择角色簿的 AgencyOS 导出文件，不是完整备份。");
+                  const { tableCard } = await import("./table-card");
+                  const payload = tableCard(JSON.parse(await file.text()), template);
+                  if (
+                    !current() ||
+                    !window.confirm(
+                      `新建 ${payload.name} 的 ${payload.edition} 版桌卡？${payload.careers.map((row) => `${row.name} ${row.level} 级`).join(" / ")}。仅导入上方列出的字段。`,
+                    )
+                  )
+                    return;
+                  const key = JSON.stringify([moduleId, payload]);
+                  if (opRef.current?.key !== key) opRef.current = { key, id: createOperationId() };
+                  setLoading(true);
+                  const created = await createSheet({
+                    module: moduleId,
+                    kind: payload.kind,
+                    name: payload.name,
+                    values: payload.values,
+                    operationId: opRef.current.id,
+                  });
+                  if (current() && opRef.current?.key === key)
+                    navigate(`/workspace/sheets/${encodeURIComponent(created.id)}`);
+                } catch (err) {
+                  if (current())
+                    setError(
+                      err instanceof SyntaxError ? "无法读取桌卡文件。" : (err as Error).message,
+                    );
+                } finally {
+                  if (current()) setLoading(false);
+                }
+              }}
+            />
+          </label>
+        </details>
+      )}
       {error && <div className="p-alert error">{error}</div>}
+
+      {rules.length > 0 && (
+        <div className="p-forge-filter" role="group" aria-label="按规则版本筛选">
+          {["", ...rules].map((rule) => (
+            <button
+              key={rule}
+              type="button"
+              className={`p-btn${selected === rule ? " primary" : ""}`}
+              aria-pressed={selected === rule}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                if (rule) next.set("ruleSet", rule);
+                else next.delete("ruleSet");
+                setParams(next, { replace: true });
+              }}
+            >
+              {rule ? `${rule} 版` : "全部"}
+            </button>
+          ))}
+        </div>
+      )}
 
       {loading && !sheets.length ? (
         <div className="p-empty">正在加载角色卡…</div>
-      ) : !sheets.length ? (
+      ) : !visible.length ? (
         <div className="p-empty">
-          <h3>还没有该模块的角色卡</h3>
-          <p>点击“创建角色卡”建立你的第一张卡。</p>
+          <h3>{selected ? `还没有 ${selected} 版角色卡` : "还没有该模块的角色卡"}</h3>
+          <p>点击“创建角色卡”建立{selected ? ` ${selected} 版角色卡` : "你的第一张卡"}。</p>
         </div>
       ) : (
         <div className="p-grid">
-          {sheets.map((s) => {
+          {visible.map((s) => {
             const kind = template.kinds.find((k) => k.id === s.kind);
             return (
               <section key={s.id} className="p-card">
@@ -214,6 +340,9 @@ export function SheetList() {
                   {kind && <span className="p-badge">{seatLabels[kind.seat] ?? kind.seat}</span>}
                 </div>
                 <div className="p-chips">
+                  {kind?.ruleSet && (
+                    <span className="p-badge accent p-rule-badge">{kind.ruleSet} 版</span>
+                  )}
                   <span className="p-chip">更新于 {dateTime(s.updatedAt)}</span>
                   {s.tables.length > 0 && (
                     <span className="p-badge ok">入座于 {s.tables.length} 张未结束桌</span>
@@ -234,80 +363,15 @@ export function SheetList() {
         </div>
       )}
 
-      {creating && (
-        <div
-          className="platform-overlay"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !submitting) setCreating(false);
-          }}
-        >
-          <section
-            className="platform-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="创建角色卡"
-          >
-            <div className="platform-modal-head">
-              <h2>创建角色卡 · {module.name ?? moduleId}</h2>
-              <button
-                type="button"
-                className="p-btn ghost small"
-                aria-label="关闭"
-                disabled={submitting}
-                onClick={() => setCreating(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleCreate}>
-              <div className="p-field">
-                <label htmlFor="new-sheet-kind">角色卡种类</label>
-                <select
-                  id="new-sheet-kind"
-                  className="p-select"
-                  value={kindId}
-                  onChange={(e) => setKindId(e.target.value)}
-                >
-                  {template.kinds.map((k) => {
-                    const count = sheets.filter((s) => s.kind === k.id).length;
-                    return (
-                      <option key={k.id} value={k.id}>
-                        {pickLabel(k.label, template.language)}（{count}/{k.limit}，
-                        {seatLabels[k.seat] ?? k.seat}）
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-              <div className="p-field">
-                <label htmlFor="new-sheet-name">角色名称</label>
-                <input
-                  id="new-sheet-name"
-                  className="p-input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={80}
-                  required
-                  placeholder="创建后将进入角色卡详情页填写各字段"
-                />
-              </div>
-              {createError && <div className="p-alert error">{createError}</div>}
-              <div className="p-actions" style={{ justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  className="p-btn"
-                  disabled={submitting}
-                  onClick={() => setCreating(false)}
-                >
-                  取消
-                </button>
-                <button type="submit" className="p-btn primary" disabled={submitting}>
-                  {submitting ? "正在创建…" : "创建并打开"}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
+      {creatingIn === scope && initialKind && (
+        <SheetCreateDialog
+          moduleName={module.name ?? moduleId}
+          template={template}
+          initialKind={initialKind}
+          sheets={sheets}
+          onClose={() => setCreatingIn(undefined)}
+          onCreate={create}
+        />
       )}
     </div>
   );

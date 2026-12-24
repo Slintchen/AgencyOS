@@ -39,6 +39,8 @@ if ($channels.factionChat) {
 
 工作室和 `tables.scenario-resources-v1` 可用时，主持人发布私有稿，用发布号 `scenarioReleaseId` 开桌。玩家先读到公开地图说明，切章后改为线索，不能读到秘密人物资料和地图模板。模块支持沙盘、服务端提供事件和 `tables.tactical-setup-v1` 时，主持人还在招募期将测试玩家的卡绑定到 `hero`。`PUT /tables/{id}/tactical-setup` 只提交当前章节的 `resourceId`、角色位绑定和两个当前版本号。开桌后事件让绑定的棋子转向，目击者能看到对白，但收不到动作定义和主持备注。
 
+服务端提供 `tables.scenario-releases-v1`（契约 1.36.0）时，主持人先推进甲桌剧情，再修改同一份原稿并重新发布。脚本通过 `GET /scenario-studio/releases?module=…&draftId=…&limit=1` 查询发布记录，把 `nextBefore` 作为下一页的 `before`，并确认玩家看不到主持人的版本摘要。乙桌选新版，丙桌重开旧版，均从各自首章、进度 `version: 0` 开始；甲桌仍在旧版第二章。携带同一 `operationId` 原样重试 `POST /tables` 会返回乙桌；只改 `scenarioReleaseId` 会得到 409，因此丙桌使用新的操作编号。
+
 流程不导入 `apps/web` 或 JS 示例。Node 只负责测试夹具的服务启动和服务端创建 GM；登录、建卡、报名、聊天、掷骰、结束等业务全由 PowerShell 经 HTTP 完成。消息通过接收方读取并检查，文本与 JSON 导出也实际验证。单独使用 `AgencyClient.ps1` 不需要 Node。
 
 原创示例遵循 [MIT 许可](../LICENSE)，不适用仓库的 AGPL；使用公开协议并不要求采用本示例代码。

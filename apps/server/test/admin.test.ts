@@ -85,10 +85,12 @@ async function serve(t: test.TestContext, extra: AppOptions = {}) {
   );
   return {
     req,
+    staticFile: (path: string) => ctx.app.inject({ method: "GET", url: `/api/module-web/${path}` }),
     gm,
     player,
     upload,
     db: ctx.db,
+    currentDb: () => ctx.db,
     restart: async () => {
       await ctx.app.close();
       ctx = await buildApp(options);
@@ -381,6 +383,212 @@ test("SDK: preview cannot activate code, confirmation is session-bound, activati
   await req("DELETE", "/admin/modules/failed/workshop", gm.token, undefined, 409);
   await restart();
   assert.equal(await req("GET", "/workshop/hello", gm.token), "hello");
+});
+
+test("SDK web: opt-in, trusted same-version addition and restart without replacing rules", async (t) => {
+  const { upload, gm, req, restart, staticFile } = await serve(t);
+  const confirm = (p: any, trustWeb = false, status = 202) =>
+    req(
+      "POST",
+      "/admin/modules/confirm",
+      gm.token,
+      {
+        previewId: p.previewId,
+        sha256: p.sha256,
+        trustServerCode: true,
+        currentPassword: password,
+        ...(trustWeb && { trustWeb: true }),
+      },
+      status,
+    );
+  const old = await sdkZip("atlas");
+  await confirm((await upload(old, "old.zip", gm.token, 202)).data);
+  await restart();
+  const zip = await JSZip.loadAsync(old);
+  const manifest = JSON.parse(await zip.file("module.json")!.async("string"));
+  zip.file("module.json", JSON.stringify({ ...manifest, web: true }));
+  const stage = async (status = 202) =>
+    (await upload(await zip.generateAsync({ type: "nodebuffer" }), "atlas.zip", gm.token, status))
+      .data;
+  await stage(400);
+  zip.file("web/index.html", "<main>Atlas</main>");
+  zip.file("web/assets/地图.js", "export default 1");
+  zip.file("src/message.mjs", "changed");
+  await stage(409);
+  zip.file("src/message.mjs", `export const greeting = "hello";`);
+  const preview = await stage();
+  assert.ok(preview.addWeb && preview.web);
+  assert.equal(preview.upgradeFrom, undefined);
+  assert.equal((await staticFile("atlas/")).statusCode, 404);
+  await confirm(preview, false, 409);
+  await confirm(await stage(), true);
+  await restart();
+  assert.ok((await req("GET", "/protocol")).capabilities.includes("atlas.sdk-web-v1"));
+  assert.equal((await staticFile("atlas/")).body, "<main>Atlas</main>");
+  const script = await staticFile("atlas/assets/" + encodeURIComponent("地图.js"));
+  assert.match(String(script.headers["content-type"]), /javascript/);
+  assert.equal(script.headers["x-content-type-options"], "nosniff");
+  for (const path of [
+    "atlas/module.json",
+    "atlas/src/main.mjs",
+    "atlas/..%2Fsrc%2Fmessage.mjs",
+    "other/index.html",
+  ]) {
+    assert.equal((await staticFile(path)).statusCode, 404);
+  }
+  await stage(409);
+  await restart();
+  assert.equal((await staticFile("atlas/")).statusCode, 200);
+  assert.equal(await req("GET", "/atlas/hello", gm.token), "hello");
+});
+
+async function upgrades(t: test.TestContext, web: boolean) {
+  const server = await serve(t);
+  const { gm, req, upload, restart } = server;
+  const src = await sdkZip("atlas");
+  const stage = async (
+    version: string,
+    status = 202,
+    changes: Record<string, unknown> = {},
+    broken = false,
+    token = gm.token,
+  ) => {
+    const zip = await JSZip.loadAsync(src);
+    const descriptor = JSON.parse(await zip.file("module.json")!.async("string"));
+    const manifest = { ...descriptor, version, web: true, ...changes };
+    zip.file("module.json", JSON.stringify(manifest));
+    zip.file(
+      manifest.entry,
+      broken
+        ? "export default {}"
+        : (await zip.file(descriptor.entry)!.async("string")).replace("1.0.0", version),
+    );
+    zip.file("src/message.mjs", `export const greeting = "${version}";`);
+    if (manifest.web) zip.file("web/index.html", `<main>${version}</main>`);
+    return (
+      await upload(await zip.generateAsync({ type: "nodebuffer" }), "atlas.zip", token, status)
+    ).data;
+  };
+  const confirm = (
+    preview: any,
+    expected = 202,
+    changes: Record<string, unknown> = {},
+    token = gm.token,
+  ) =>
+    req(
+      "POST",
+      "/admin/modules/confirm",
+      token,
+      {
+        previewId: preview.previewId,
+        sha256: preview.sha256,
+        currentPassword: password,
+        trustServerCode: true,
+        ...(preview.web && { trustWeb: true }),
+        upgradeFrom: preview.upgradeFrom,
+        ...changes,
+      },
+      expected,
+    );
+  const original = await stage("1.0.0", 202, { web: web || undefined });
+  await confirm(original);
+  await restart();
+  const settings = async () => (await req("GET", "/admin/settings", gm.token)).sdkModules[0];
+  return { ...server, stage, confirm, original, settings };
+}
+
+test("SDK upgrade: explicit version and web trust, stale confirmation, existing tables and new app", async (t) => {
+  const { stage, confirm, req, gm, restart, staticFile, settings, currentDb, original } =
+    await upgrades(t, false);
+  assert.ok((await req("GET", "/protocol")).capabilities.includes("admin.sdk-upgrade-v1"));
+  const table = await req("POST", "/tables", gm.token, { module: "atlas", title: "升级前" }, 201);
+  const preview = await stage("1.1.0");
+  assert.equal(preview.upgradeFrom, "1.0.0");
+  assert.equal(preview.addWeb, undefined);
+  await confirm(preview, 409, { upgradeFrom: undefined });
+  await confirm(await stage("1.1.0"), 409, { upgradeFrom: "0.9.0" });
+  await confirm(await stage("1.1.0"), 409, { trustWeb: undefined });
+  assert.equal((await settings()).sha256, original.sha256);
+  assert.equal(await currentDb().collection("modulePackageBackups").countDocuments(), 0);
+  const second = await req("POST", "/auth/login", undefined, { email: adminEmail, password });
+  const stale = await stage("1.2.0", 202, {}, false, second.token);
+  const upgrade = await stage("1.1.0");
+  await confirm(upgrade);
+  await confirm(stale, 409, {}, second.token);
+  assert.equal(await currentDb().collection("modulePackageBackups").countDocuments(), 1);
+  assert.equal((await settings()).previousVersion, "1.0.0");
+  assert.equal(await req("GET", "/atlas/hello", gm.token), "1.0.0");
+  await restart();
+  assert.equal((await settings()).sha256, upgrade.sha256);
+  assert.equal((await settings()).previousVersion, undefined);
+  assert.equal(await req("GET", "/atlas/hello", gm.token), "1.1.0");
+  assert.equal((await staticFile("atlas/")).body, "<main>1.1.0</main>");
+  assert.equal((await req("GET", "/tables/" + table.id, gm.token)).module, "atlas");
+  await stage("1.0.9", 409);
+  await stage("1.01.0", 409);
+  await stage("1.2.0", 409, { web: undefined });
+  await stage("1.2.0", 409, { name: "改名" });
+  await stage("1.2.0", 409, { sdk: "0.3.2" });
+  await stage("1.2.0", 409, { entry: "src/other.mjs" });
+});
+
+test("SDK upgrade: failed activation retains previous web package for explicit, digest-bound recovery", async (t) => {
+  const { stage, confirm, original, req, gm, restart, settings, staticFile, currentDb } =
+    await upgrades(t, true);
+  const broken = await stage("1.1.0", 202, {}, true);
+  await confirm(broken);
+  const path = "/admin/modules/failed/atlas";
+  const restore = path + "?restoreFor=" + broken.sha256;
+  await req("DELETE", restore, gm.token, undefined, 409);
+  await restart();
+  const failed = await settings();
+  assert.equal(failed.state, "failed");
+  assert.equal(failed.previousVersion, "1.0.0");
+  await req("DELETE", path, gm.token, undefined, 409);
+  await req("DELETE", path + "?restoreFor=" + original.sha256, gm.token, undefined, 409);
+  const backups = currentDb().collection<{ _id: string; archive: string }>("modulePackageBackups");
+  const backup = await backups.findOneAndUpdate(
+    { _id: original.sha256 },
+    { $set: { archive: "bad" } },
+  );
+  await req("DELETE", restore, gm.token, undefined, 409);
+  assert.equal((await settings()).sha256, broken.sha256);
+  await backups.updateOne({ _id: original.sha256 }, { $set: { archive: backup!.archive } });
+  assert.equal((await req("DELETE", restore, gm.token)).restoredVersion, "1.0.0");
+  await restart();
+  assert.equal((await settings()).sha256, original.sha256);
+  assert.equal((await staticFile("atlas/")).body, "<main>1.0.0</main>");
+  assert.equal(await req("GET", "/atlas/hello", gm.token), "1.0.0");
+  await confirm(await stage("1.1.0"));
+  await restart();
+  assert.equal((await staticFile("atlas/")).body, "<main>1.1.0</main>");
+});
+
+test("SDK upgrade: interrupted load permits restoration only after the grace period", async (t) => {
+  const { stage, confirm, original, req, gm, restart, settings, currentDb } = await upgrades(
+    t,
+    false,
+  );
+  const next = await stage("1.1.0");
+  await confirm(next);
+  const path = "/admin/modules/failed/atlas?restoreFor=" + next.sha256;
+  const loading = (startedAt: Date) =>
+    currentDb()
+      .collection("modulePackages")
+      .updateOne(
+        { "sdkPackage.sha256": next.sha256 },
+        { $set: { "sdkPackage.state": "loading", "sdkPackage.startedAt": startedAt } },
+      );
+  await loading(new Date());
+  await restart();
+  assert.equal((await settings()).state, "loading");
+  await req("DELETE", path, gm.token, undefined, 409);
+  await loading(new Date(Date.now() - 301_000));
+  assert.equal((await settings()).state, "failed");
+  await req("DELETE", path, gm.token);
+  await restart();
+  assert.equal((await settings()).sha256, original.sha256);
+  assert.equal(await req("GET", "/atlas/hello", gm.token), "1.0.0");
 });
 
 test("SDK: cancellation, wrong export, recovery, and a TypeScript module", async (t) => {

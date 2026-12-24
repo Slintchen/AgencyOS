@@ -115,6 +115,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
+      // Atomic saves may lock their staging directory on Windows. Watch the final path only.
+      watch: { ignored: ["**/.*.tmpdir", "**/.*.tmpdir/**"] },
       // Workspace discovery must not expose the rulebook, GM knowledge, secrets or Mongo files via /@fs/.
       fs: {
         allow: [

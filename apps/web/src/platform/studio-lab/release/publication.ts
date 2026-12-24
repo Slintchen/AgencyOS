@@ -1,4 +1,4 @@
-import { api, getToken, isCurrentSession, sessionGeneration } from "../../../api";
+import { ApiError, api, getToken, isCurrentSession, sessionGeneration } from "../../../api";
 import type { ModuleList, ProtocolInfo } from "../../types";
 import type { Draft } from "../local";
 import { releaseContent, releaseIssues } from "../resources";
@@ -62,7 +62,8 @@ export async function loadTargets(signal: AbortSignal): Promise<Target[]> {
   return targets;
 }
 
-type Edition = { id: string; revision: number };
+export type Edition = { id: string; revision: number };
+export type DraftSummary = Edition & { module: string; title: string };
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
 // Retain only the receipt, never a second copy of the server's private draft or release.
@@ -86,7 +87,33 @@ function receipt(value: unknown, module: string, draft?: Edition): Edition {
   return { id: value.id, revision: value.revision };
 }
 
-export function prepareRelease(draft: Draft, target?: Target) {
+// GET returns the signed-in author's latest 200 drafts across all modules.
+export async function listDrafts(module: string, signal: AbortSignal): Promise<DraftSummary[]> {
+  signal.throwIfAborted();
+  const session = sessionGeneration();
+  if (!getToken()) throw Error("请先登录平台。");
+  const data = await api<unknown>("/scenario-studio", { signal, cache: "no-store" });
+  signal.throwIfAborted();
+  if (!isCurrentSession(session)) throw Error("登录状态已改变，请重新确认发布。");
+  if (!Array.isArray(data)) throw Error("无法读取个人草稿列表。");
+  const seen = new Set<string>();
+  return data
+    .filter((item) => item?.module === module)
+    .map((item) => {
+      const { id, revision } = receipt(item, module);
+      if (
+        seen.has(id) ||
+        typeof item.title !== "string" ||
+        item.title.length > 256 ||
+        !item.title.trim()
+      )
+        throw Error("个人草稿信息不完整，请重新读取。");
+      seen.add(id);
+      return { id, module, revision, title: item.title };
+    });
+}
+
+export function prepareRelease(draft: Draft, target?: Target, existing?: DraftSummary) {
   const issues = releaseIssues(draft, target?.capabilities);
   if (target && !target.tacticalMap && draft.library.some((item) => item.setup))
     issues.push(`「${target.name}」未启用战术地图，无法发布包含沙盘工程的剧本。`);
@@ -95,6 +122,7 @@ export function prepareRelease(draft: Draft, target?: Target) {
   let body: string | undefined;
   let saved: Edition | undefined;
   let pending: Promise<Edition> | undefined;
+  let stale = false;
   async function publish(signal: AbortSignal) {
     function checkSession() {
       signal.throwIfAborted();
@@ -104,11 +132,19 @@ export function prepareRelease(draft: Draft, target?: Target) {
     checkSession();
     if (!target || issues.length) throw Error("请先选择可用模块并修正发布检查中的问题。");
     if (!saved) {
+      const current = existing && receipt(existing, target.id);
       // Preserve the mapping of legacy chapter IDs across a manual upload retry.
-      body ??= JSON.stringify({ ...releaseContent(draft), module: target.id });
-      const uploaded = await api<unknown>("/scenario-studio", { method: "POST", body, signal });
+      body ??= JSON.stringify({
+        ...releaseContent(draft),
+        ...(current ? { revision: current.revision } : { module: target.id }),
+      });
+      const path = current ? `/scenario-studio/${current.id}` : "/scenario-studio";
+      const uploaded = await api<unknown>(path, { method: current ? "PUT" : "POST", body, signal });
       checkSession();
-      saved = receipt(uploaded, target.id);
+      const next = receipt(uploaded, target.id);
+      if (current && (current.id !== next.id || next.revision !== current.revision + 1))
+        throw Error("更新的草稿编号或修订号不匹配，未继续发布。");
+      saved = next;
       body = undefined;
     }
     const result = await api<unknown>(`/scenario-studio/${saved.id}/releases`, {
@@ -124,11 +160,21 @@ export function prepareRelease(draft: Draft, target?: Target) {
     get uploaded() {
       return !!saved;
     },
-    // Ignore double activation and retain success. Only the second POST is idempotent:
+    get draftId() {
+      return saved?.id;
+    },
+    get stale() {
+      return stale;
+    },
+    // Ignore double activation and retain success. Only the freeze is idempotent:
     // after an interrupted freeze retry the same personal draft and revision.
     confirm(signal: AbortSignal) {
       return (pending ??= publish(signal).catch((error) => {
-        pending = undefined;
+        // Never retry or silently adopt a newer revision after a conflict.
+        stale =
+          error instanceof ApiError &&
+          (error.code === "STUDIO_REVISION" || error.code === "STUDIO_NOT_FOUND");
+        if (!stale) pending = undefined;
         throw error;
       }));
     },

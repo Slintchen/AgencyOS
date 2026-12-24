@@ -2,6 +2,29 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.40.0 — 2026-12-24 — 由主持决定是否允许兼职
+
+- `tables.multiclass-v1`：支持此规则的模块允许主持在开桌时设置 `allowMulticlass`。见[客户端兼容约定](api-compatibility.zh-CN.md#1400)。
+
+## 1.39.0 — 2026-12-24 — SDK 包升级
+
+- `admin.sdk-upgrade-v1`：确认升级时须回传预览中的 `upgradeFrom`。若加载失败，可恢复上一版模块包，不回滚业务数据。见[客户端兼容约定](api-compatibility.zh-CN.md#1390)。
+
+## 1.38.0 — 2026-12-24 — SDK 随包网页
+
+- `admin.sdk-web-v1` 支持一次上传服务端和[独立网页](module-sdk.zh-CN.md#14-服务器上的模块放置位置)，以及为同版包补装网页。预览新增可选 `web`、`addWeb`，含网页的确认请求须传 `trustWeb: true`。
+
+## 1.37.0 — 2026-12-24 — 按桌选择规则版与建卡引导
+
+- `tables.rule-sets-v1` 与[模块 SDK 0.3.7](module-sdk.zh-CN.md#rule-sets) 支持同一模块提供多套规则。`GET /modules` 返回 `sheets.kinds[].ruleSet`。仅声明规则版的模块要求 `POST /tables` 传入 `ruleSet`。选定的规则版显示在桌视图中，并参与开桌幂等校验。
+- Web 让主持开桌选版，按版筛选玩家卡和 NPC 卡。服务端拒绝无效的开桌选择（`400 TABLE_RULE_SET`）和不匹配的角色卡（`400 TABLE_RULE_MISMATCH`）。入座请求格式和剧本发布版选择不变。见[客户端兼容约定](api-compatibility.zh-CN.md#1370)。
+- `sheets.creation-v1` 为 `GET /modules` 新增可选 `sheets.kinds[].creation`，提供建卡字段和预设。`POST /sheets` 与服务端字段校验不变。
+
+## 1.36.0 — 2026-12-23 — 选用私有发布版重新开桌
+
+- `tables.scenario-releases-v1` 新增 `GET /scenario-studio/releases?module={id}`。作者可分页查询本人的发布版摘要，按需用 `draftId` 限定同一稿，无需下载正文。发布和 `POST /tables` 请求不变。见[两版开三桌示例](scenario-resources.zh-CN.md#replay)。
+- 修正章节权限：未开团就直接结团时，玩家的 `hasScenario` 仍为假，也不能通过 `GET /tables/{id}/scenario` 读取章节。
+
 ## 1.35.0 — 2026-12-23 — 章节资源与实桌演出
 
 - `tables.scenario-resources-v1` 为工作室私有草稿和发布版新增可选 `library`。章节按 ID 复用地图、人物和线索。仅本章 `publicResources` 中的资源说明对玩家公开。服务端检查引用、必要能力和地图工程。

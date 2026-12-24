@@ -1,0 +1,318 @@
+/* Raised iron controls, recessed fields and gilt corners on the ledger panels. */
+.pixel-dungeon .p-btn {
+  max-width: 100%;
+  min-height: 40px;
+  border-width: 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pixel-dungeon .p-btn.small {
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.pixel-dungeon .p-btn:not(.ghost),
+.pixel-dungeon .p-rule-options label {
+  box-shadow:
+    inset 0 2px #ffffff24,
+    inset 0 -3px #0a0b1824,
+    0 2px var(--dg-shadow);
+}
+
+.pixel-dungeon .p-btn.primary {
+  border-color: #672224;
+  box-shadow:
+    inset 0 2px #ea8855,
+    inset 0 -3px #71222b,
+    0 2px var(--dg-shadow);
+}
+
+.pixel-dungeon .p-btn.primary:hover:not(:disabled) {
+  border-color: var(--dg-edge);
+}
+
+.pixel-dungeon .p-btn:not(.ghost):active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px #0a0b1844;
+}
+
+.pixel-dungeon :is(.p-input, .p-select, .p-textarea) {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--p-surface-alt);
+  box-shadow: inset 2px 2px var(--dg-bevel);
+  font-size: 14px;
+}
+
+.pixel-dungeon :is(.p-input, .p-textarea)::placeholder {
+  color: var(--p-subtle);
+}
+
+.pixel-dungeon :is(.p-input, .p-select, .p-textarea):focus {
+  background: var(--p-surface);
+}
+
+.pixel-dungeon :is(.p-badge, .p-chip, .p-die) {
+  border-radius: 1px;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.pixel-dungeon .p-rule-badge.accent {
+  background: #293548;
+  color: var(--dg-gold);
+  border-color: var(--dg-edge);
+  letter-spacing: 0.05em;
+  font-weight: 700;
+}
+
+.pixel-dungeon .p-tabs {
+  border-bottom: 2px solid var(--p-line-strong);
+}
+
+.pixel-dungeon .p-tab {
+  border: 2px solid transparent;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+
+.pixel-dungeon .p-tab:focus-visible {
+  outline-offset: -4px;
+}
+
+.pixel-dungeon .p-tab.active {
+  background: var(--p-surface);
+  border-color: var(--p-line-strong);
+  border-bottom-color: var(--p-surface);
+  box-shadow: inset 0 3px var(--dg-edge);
+}
+
+.pixel-dungeon .p-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 20px;
+}
+
+.pixel-dungeon :is(.p-card, .p-empty, .p-sheet-group, .p-chat-box, .platform-modal) {
+  min-width: 0;
+  border: 2px solid var(--dg-iron);
+  box-shadow:
+    inset 0 0 0 3px var(--dg-bevel),
+    0 4px var(--dg-shadow);
+}
+
+.pixel-dungeon :is(.p-grid > .p-card, .p-empty, .platform-modal) {
+  --stud: linear-gradient(var(--dg-edge), var(--dg-edge));
+  background:
+    var(--stud) left top / 6px 6px no-repeat,
+    var(--stud) right top / 6px 6px no-repeat,
+    var(--stud) left bottom / 6px 6px no-repeat,
+    var(--stud) right bottom / 6px 6px no-repeat,
+    var(--p-surface);
+}
+
+.pixel-dungeon .p-card-head {
+  flex-wrap: wrap;
+}
+
+.pixel-dungeon .p-grid .p-card-head,
+.pixel-dungeon .p-table-layout aside .p-card-head {
+  border-bottom: 1px dashed var(--p-line-strong);
+  padding-bottom: 10px;
+}
+
+.pixel-dungeon .p-grid .p-card-head > div:first-child {
+  flex: 1 1 132px;
+}
+
+.pixel-dungeon .p-grid .p-card:hover {
+  border-color: var(--dg-edge);
+}
+
+.pixel-dungeon .p-grid .p-card .p-actions::after {
+  content: "";
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  background: var(--dg-icon) center / contain no-repeat;
+}
+
+.pixel-dungeon[data-dungeon-index] .p-empty:has(h3)::before {
+  content: "";
+  display: block;
+  margin: 0 auto 14px;
+  width: 64px;
+  height: 64px;
+  background: var(--dg-icon) center / contain no-repeat;
+}
+
+.pixel-dungeon .platform-modal {
+  box-shadow:
+    inset 0 0 0 3px var(--dg-bevel),
+    0 6px var(--dg-iron),
+    var(--p-modal-shadow);
+}
+
+.pixel-dungeon .platform-modal-head {
+  border-bottom: 3px double var(--p-line-strong);
+}
+
+.pixel-dungeon .platform-modal-head h2::before {
+  content: "";
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  background: var(--dg-icon) center / contain no-repeat;
+  margin-right: 10px;
+  vertical-align: middle;
+}
+
+.pixel-dungeon .p-rule-options label {
+  border-width: 2px;
+  font-size: 16px;
+}
+
+.pixel-dungeon .p-rule-options label:has(:checked),
+.pixel-dungeon .p-forge-rules .p-btn[aria-pressed="true"] {
+  background: #293548;
+  color: var(--dg-gold);
+  accent-color: var(--dg-gold);
+  border-color: var(--dg-edge);
+  box-shadow:
+    inset 0 -3px #171d2e,
+    0 2px var(--dg-shadow);
+}
+
+.pixel-dungeon .p-forge-preview {
+  background: var(--p-accent-tint);
+  border: 1px solid var(--p-accent-line);
+  border-left-width: 4px;
+}
+
+.pixel-dungeon .p-forge-preview dd {
+  color: var(--p-accent-dark);
+}
+
+.pixel-dungeon .p-forge-scores .p-input {
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--p-accent-dark);
+  border-bottom-width: 3px;
+}
+
+.pixel-dungeon .p-sheet-nav {
+  border: 2px solid var(--dg-iron);
+  background: var(--dg-wall);
+  box-shadow: 0 3px var(--dg-shadow);
+}
+
+.pixel-dungeon .p-sheet-nav :focus-visible {
+  outline-color: var(--dg-gold);
+}
+
+.pixel-dungeon .p-sheet-group-head,
+.pixel-dungeon .p-forge-section {
+  border-color: var(--p-line-strong);
+  border-style: dashed none;
+  border-width: 0 0 1px;
+}
+
+.pixel-dungeon .p-forge-section {
+  border-width: 1px 0 0;
+}
+
+.pixel-dungeon :is(.p-sheet-group-head, .p-forge-section, .p-card-head) h3::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 14px;
+  margin-right: 8px;
+  background: var(--p-accent);
+  box-shadow: inset 0 3px var(--dg-edge);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 75% 100%, 75% 80%, 25% 80%, 25% 100%, 0 100%);
+}
+
+.pixel-dungeon .p-sheet-long .p-sheet-computed {
+  border: 1px dashed var(--p-line-strong);
+  background: var(--p-surface-alt);
+  box-shadow: none;
+}
+
+.pixel-dungeon .p-list-table .p-input {
+  min-width: 8em;
+}
+
+.pixel-dungeon .p-list-table .p-input[type="number"] {
+  min-width: 6em;
+}
+
+.pixel-dungeon .p-table-layout > *,
+.pixel-dungeon .p-card .p-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pixel-dungeon .p-chat-stream {
+  background: var(--p-surface-alt);
+}
+
+.pixel-dungeon .p-msg:not(.system) {
+  background: var(--p-surface);
+}
+
+.pixel-dungeon .p-msg {
+  border-left-width: 4px;
+  box-shadow: 0 2px var(--dg-shadow);
+}
+
+.pixel-dungeon .p-msg.roll {
+  border-left-color: var(--dg-edge);
+}
+
+.pixel-dungeon .p-chat-compose {
+  border-top: 2px solid var(--p-line-strong);
+  flex-wrap: wrap;
+}
+
+.pixel-dungeon .p-chat-compose .p-input {
+  flex: 1 1 140px;
+}
+
+@media (min-width: 961px) and (max-width: 1160px) {
+  .pixel-dungeon .p-table-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .pixel-dungeon .p-card,
+  .pixel-dungeon .p-sheet-group,
+  .pixel-dungeon .platform-modal {
+    padding: 14px;
+  }
+
+  .pixel-dungeon .p-tab {
+    padding-inline: 8px;
+  }
+
+  .pixel-dungeon .p-head .p-btn {
+    flex-grow: 1;
+  }
+
+  .pixel-dungeon .p-chat-box {
+    height: clamp(340px, 68dvh, 620px);
+  }
+
+  .pixel-dungeon .p-chat-stream {
+    padding: 10px;
+  }
+
+  .pixel-dungeon .p-msg-head {
+    flex-wrap: wrap;
+  }
+
+  .pixel-dungeon .p-table-layout form.p-card > div > :is(.p-input, .p-select) {
+    grid-column: 1 / -1;
+  }
+}

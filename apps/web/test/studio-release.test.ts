@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { setToken } from "../src/api";
 import { draft } from "../src/platform/studio-lab/local";
+import { DraftDestination } from "../src/platform/studio-lab/release/DraftDestination";
+import { HistoryList, Published } from "../src/platform/studio-lab/release/History";
 import {
+  listDrafts,
   loadTargets,
   prepareRelease,
   type Target,
@@ -103,6 +108,183 @@ test("studio release: preflight reads only capability metadata; other rules cann
   await assert.rejects(loadTargets(signal), /登录/);
   await assert.rejects(plan.confirm(signal), /登录/);
   assert.equal(calls.length, 4);
+});
+
+test("STU-03: choosing a module reads only my draft summaries; no title matching or manuscript upload", async (t) => {
+  const mine = { ...saved, title: "同名稿" };
+  const other = { ...mine, id: crypto.randomUUID(), revision: 4 };
+  const calls = mockServer(t, () =>
+    Response.json({
+      data: [mine, { ...mine, id: crypto.randomUUID(), module: "other" }, other],
+    }),
+  );
+  assert.deepEqual(await listDrafts(target.id, signal), [mine, other]);
+  assert.deepEqual(calls, [{ path: base, method: "GET", body: undefined }]);
+});
+
+test("STU-03: cancelled, switched-account and malformed draft lists never supply replacement targets", async (t) => {
+  const mine = { ...saved, title: "本人的草稿" };
+  const cancelled = new AbortController();
+  cancelled.abort();
+  let response: unknown = [mine];
+  const calls = mockServer(t, () => {
+    if (response === null) setToken("changed-session");
+    return Response.json({ data: response ?? [mine] });
+  });
+  await assert.rejects(listDrafts(target.id, cancelled.signal), { name: "AbortError" });
+  assert.equal(calls.length, 0);
+  for (response of [
+    [mine, mine],
+    [{ ...mine, title: "X".repeat(257) }],
+    [{ ...mine, revision: 0 }],
+  ]) {
+    await assert.rejects(listDrafts(target.id, signal));
+  }
+  response = null;
+  await assert.rejects(listDrafts(target.id, signal), /登录状态/);
+  setToken(null);
+  await assert.rejects(listDrafts(target.id, signal), /登录/);
+  assert.equal(calls.length, 4);
+});
+
+test("STU-03: a new draft is the default; selecting an existing one identifies the whole manuscript being replaced and asks for consent", () => {
+  const existing = { ...saved, title: "同名稿", revision: 7 };
+  const props = {
+    drafts: [{ ...existing, id: crypto.randomUUID() }, existing],
+    disabled: false,
+    confirmed: false,
+    select: () => {},
+    confirm: () => {},
+  };
+  const fresh = renderToStaticMarkup(createElement(DraftDestination, props));
+  assert.match(fresh, /<option[^>]*selected[^>]*>新建个人草稿/);
+  assert.doesNotMatch(fresh, /整稿替换/);
+  const update = renderToStaticMarkup(createElement(DraftDestination, { ...props, existing }));
+  assert.match(update, new RegExp(`value="${existing.id}"[^>]*selected`));
+  assert.match(update, /整稿替换《同名稿》/);
+  assert.match(update, /r7/);
+  assert.ok(update.replace(/<[^>]+>/g, "").includes(`草稿编号：${existing.id}`));
+  assert.match(update, /我已核对目标，确认整稿替换/);
+  assert.doesNotMatch(update, /checked=""/);
+});
+
+test("STU-03: historical snapshots and the success receipt offer explicit same-tab form entry, never a public link or an automatic request", (t) => {
+  const calls = mockServer(t, () => {
+    throw Error("unexpected request");
+  });
+  const first = { ...published, title: "第一版", firstChapterTitle: "旧序幕" };
+  const second = {
+    ...first,
+    id: crypto.randomUUID(),
+    revision: 2,
+    title: "新稿",
+    firstChapterTitle: "新序幕",
+  };
+  const records = renderToStaticMarkup(
+    createElement(HistoryList, {
+      catalog: {
+        items: [second, first],
+        loading: false,
+        error: false,
+        nextBefore: first.id,
+        loadMore: () => {},
+      },
+      disabled: false,
+    }),
+  );
+  assert.match(records, /新稿 · r2 · 首章：新序幕/);
+  assert.match(records, /第一版 · r1 · 首章：旧序幕/);
+  assert.equal(records.match(/>用此版开桌</g)?.length, 2);
+  assert.match(records, /加载更早版本/);
+  const receipt = renderToStaticMarkup(
+    createElement(Published, { edition: second, target, close: () => {} }),
+  );
+  assert.ok(receipt.includes(second.id));
+  assert.match(receipt, /r2/);
+  assert.match(receipt, /前往开桌表单/);
+  assert.doesNotMatch(records + receipt, /href=|handoff=/);
+  assert.deepEqual(calls, []);
+});
+
+test("STU-03: explicit update replaces only the selected draft; freeze retry reuses its new revision", async (t) => {
+  const selected = { ...saved, title: "旧名" };
+  const updated = { ...selected, title: "新名", revision: 2 };
+  const calls = mockServer(t, (path) => {
+    if (path === `${base}/${selected.id}`) return Response.json({ data: updated });
+    if (calls.length === 2) throw Error("connection lost");
+    return Response.json({ data: { ...published, revision: 2 } });
+  });
+  const manuscript = { ...fixture(), title: "新名" };
+  const plan = prepareRelease(manuscript, target, selected);
+  assert.equal(calls.length, 0);
+  await assert.rejects(plan.confirm(signal), /服务器/);
+  assert.equal(plan.uploaded, true);
+  assert.deepEqual(await plan.confirm(signal), { id: published.id, revision: 2 });
+  assert.deepEqual(
+    calls.map((c) => [c.method, c.path]),
+    [
+      ["PUT", `${base}/${selected.id}`],
+      ["POST", freeze],
+      ["POST", freeze],
+    ],
+  );
+  const body = JSON.parse(calls[0].body!);
+  assert.equal(body.revision, 1);
+  assert.equal(body.title, "新名");
+  assert.equal(body.chapters[0].blocks[1].text, "主持备注");
+  assert.equal(body.library[0].detail, "身份");
+  assert.equal("module" in body || "id" in body || "image" in body.library[0], false);
+  assert.deepEqual(JSON.parse(calls[1].body!), { revision: 2 });
+  assert.deepEqual(calls[1], calls[2]);
+});
+
+test("STU-03: never freeze an unexpected draft or revision, or send an update to a different module", async (t) => {
+  const selected = { ...saved, title: "原稿" };
+  let reply = { ...saved, id: crypto.randomUUID(), revision: 2 };
+  const calls = mockServer(t, () => Response.json({ data: reply }));
+  for (const invalid of [
+    { ...selected, module: "other" },
+    { ...selected, id: "bad" },
+  ]) {
+    await assert.rejects(prepareRelease(fixture(), target, invalid).confirm(signal), /不匹配/);
+  }
+  assert.equal(calls.length, 0);
+  await assert.rejects(prepareRelease(fixture(), target, selected).confirm(signal), /不匹配/);
+  reply = { ...saved, revision: 3 };
+  await assert.rejects(prepareRelease(fixture(), target, selected).confirm(signal), /不匹配/);
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ["PUT", "PUT"],
+  );
+});
+
+test("STU-03: a competing change at update or freeze requires rereading and reconfirming, never automatic retry", async (t) => {
+  const selected = { ...saved, title: "原稿" };
+  const newer = { ...selected, revision: 3 };
+  const conflict = () =>
+    Response.json({ error: { code: "STUDIO_REVISION", message: "草稿已更新" } }, { status: 409 });
+  const calls = mockServer(t, (path) => {
+    if (calls.length === 1 || calls.length === 3) return conflict();
+    if (path === base) return Response.json({ data: [newer] });
+    if (path === freeze) return Response.json({ data: { ...published, revision: 4 } });
+    return Response.json({ data: { ...saved, revision: calls.length === 2 ? 2 : 4 } });
+  });
+  for (const uploaded of [false, true]) {
+    const plan = prepareRelease(fixture(), target, selected);
+    await assert.rejects(plan.confirm(signal), /草稿已更新/);
+    assert.equal(plan.stale, true);
+    assert.equal(plan.uploaded, uploaded);
+    await assert.rejects(plan.confirm(signal));
+  }
+  const [fresh] = await listDrafts(target.id, signal);
+  const plan = prepareRelease(fixture(), target, fresh);
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ["PUT", "PUT", "POST", "GET"],
+  );
+  assert.deepEqual(await plan.confirm(signal), { id: published.id, revision: 4 });
+  assert.equal(plan.draftId, selected.id);
+  assert.equal(JSON.parse(calls[4].body!).revision, 3);
 });
 
 test("studio release: missing resources, extensions and disabled maps block even a direct confirmation", async (t) => {

@@ -49,6 +49,8 @@ export function getTable(tableId: string) {
 type NewTable = {
   module: string;
   title: string;
+  ruleSet?: string;
+  allowMulticlass?: boolean;
   diceBotId?: string;
   scenarioReleaseId?: string;
   summary?: string;
@@ -82,6 +84,8 @@ export function createTable(input: NewTable & { operationId?: string }) {
     title: input.title,
   };
   if (input.summary) payload.summary = input.summary;
+  if (input.ruleSet !== undefined) payload.ruleSet = input.ruleSet;
+  if (input.allowMulticlass !== undefined) payload.allowMulticlass = input.allowMulticlass;
   if (input.diceBotId) payload.diceBotId = input.diceBotId;
   if (input.scenarioReleaseId) payload.scenarioReleaseId = input.scenarioReleaseId;
   if (input.password) payload.password = input.password;

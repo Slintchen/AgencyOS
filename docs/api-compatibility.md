@@ -2,7 +2,34 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.35.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.40.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.40.0
+
+- Send the optional boolean `allowMulticlass` in `POST /tables` only with both `tables.multiclass-v1` and `<id>.multiclass-v1`. It is fixed at creation; omitted or legacy means off. Unsupported options return `400 TABLE_RULE_SET`.
+- For these modules, `values.classId` is the first class, `level` the total, and `multiclass` contains only additional `{classId, level}` rows. A nonempty list requires every live table seating the sheet to allow it. Player admission, NPC placement and edits can return `400 TABLE_RULE_MISMATCH`. Check the table and offer another sheet rather than stripping classes. Unrelated modules are unaffected.
+
+## 1.39.0
+
+- `admin.sdk-upgrade-v1`: show both versions if `POST /admin/modules` returns `upgradeFrom`. Echo it unchanged in `POST /admin/modules/confirm` only after consent, with the existing password and trust fields. On `409 PACKAGE_CHANGED`, preview again. Older clients cannot confirm upgrades.
+- When `GET /admin/settings` lists `previousVersion` for a failed activation or one stuck loading for over five minutes, offer to restore that package via `DELETE /admin/modules/failed/{id}?restoreFor={sha256}` using the failed package digest. Check `restoredVersion` and wait for reactivation. Without this parameter, removal of an upgrade fails with `409 PACKAGE_NOT_FAILED`. Restoration does not revert data changes.
+
+## 1.38.0
+
+- `admin.sdk-web-v1`: if the `POST /admin/modules` preview includes `web: true`, warn about public files and access to same-origin browser data. `addWeb: true` indicates a Web addition. Only after explicit consent include `trustWeb: true` in `/admin/modules/confirm`. Older clients cannot confirm Web packages. Legacy packages are unchanged. Preview again on `409 PACKAGE_CHANGED`; never overwrite on `409 PACKAGE_CONFLICT`. Open `/api/module-web/<id>/` without credentials only when `/protocol` reports `<id>.sdk-web-v1`.
+
+## 1.37.0
+
+- Discover `sheets.creation-v1` independently. `GET /modules` may include `sheets.kinds[].creation` with ordered `fields` and `presets` (`label` by language, `values` by field ID). These are form hints, not permissions or required fields. Use the ordinary form if absent or unsupported. `POST /sheets` still takes the selected `kind` and actual `values`; do not send `creation`, a preset ID or `ruleSet`.
+- Check `tables.rule-sets-v1` in `GET /protocol`, then read the running module’s `sheets.kinds` in `GET /modules`. Offer the `ruleSet` strings of player kinds (`seat: "required"`) as choices. Never infer an edition from a label, module version or the first kind. For modules without editions, omit `ruleSet` and keep the existing flow. If editions are declared but the server lacks the capability, disable creation and seating rather than silently dropping the choice.
+- When the module declares editions, the host must send one in `POST /tables`, e.g. `{"module":"my-rules","title":"North Gate","ruleSet":"2024"}`. A missing required edition, an unknown edition or one supplied to a module without editions returns `400 TABLE_RULE_SET`. The table view reports the selection. Keep both `ruleSet` and any `scenarioReleaseId` unchanged on retries. Reusing a successful `operationId` with another supported edition returns `409 TABLE_OPERATION_CONFLICT`.
+- For `POST /tables/{id}/join` (player) and `POST /tables/{id}/sheets` (host adding an NPC), send `sheetId`, not an edition override. Filter the caller’s sheets by module, seat eligibility (`hostSeat` for NPCs) and the edition of their `kind`. The server checks ownership and the stored kind. On `400 TABLE_RULE_MISMATCH`, ask for a matching sheet. If a legacy table lacks a required edition, do not treat it as a wildcard or pick a default.
+
+## 1.36.0
+
+- Check `tables.scenario-releases-v1` separately from Studio support. Older Studio servers still accept a manually entered `scenarioReleaseId`. Keep releases without `publishedAt` selectable. Use the release ID, not the draft ID, title or revision. See [release pagination](client-development.md#scenario-studio).
+- Clear private summaries and selections on server, account or module changes. If a selected release becomes unavailable, ask again. Never silently switch to the latest release or create an unbound table. Retries with the same `operationId` must keep the original request.
+- Follow `hasScenario`, not just table status. A table that ended without starting never grants players chapter access. Taking over a table does not grant access to another author's drafts or release history.
 
 ## 1.35.0
 

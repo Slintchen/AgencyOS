@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { UserMinus, UserPlus } from "lucide-react";
 import { listSheets, seatTableNpc, unseatTableNpc } from "../api";
+import { multiclassSeats, seatLabel } from "../rule-sets";
 import type { GenericTable, Sheet, SheetTemplate } from "../types";
 import { hostSeatKinds, npcSeatCandidates, pickLabel } from "./helpers";
 
@@ -11,11 +12,13 @@ import { hostSeatKinds, npcSeatCandidates, pickLabel } from "./helpers";
  */
 export function TableNpcSeats({
   table,
+  multiclass,
   template,
   sheetNames,
   onChanged,
 }: {
   table: GenericTable;
+  multiclass: boolean;
   template: SheetTemplate;
   /** Names of the sheets the table lists (the reader may not see every NPC's). */
   sheetNames: ReadonlyMap<string, string>;
@@ -52,7 +55,11 @@ export function TableNpcSeats({
 
   const npcs = table.npcs ?? [];
   if (!kinds.length && !npcs.length) return null;
-  const candidates = canChange ? npcSeatCandidates(own, template, table) : [];
+  const { candidates, blocked } = multiclassSeats(
+    canChange ? npcSeatCandidates(own, template, table) : [],
+    table,
+    multiclass,
+  );
   const chosen = candidates.some((s) => s.id === pick) ? pick : (candidates[0]?.id ?? "");
   const kindNames = kinds.map((k) => pickLabel(k.label, template.language) || k.id).join("、");
 
@@ -116,9 +123,17 @@ export function TableNpcSeats({
           </button>
         </div>
       )}
+      {blocked.length > 0 && !loadError && (
+        <div className="p-alert warn" role="status">
+          本桌不允许兼职，你有 {blocked.length} 张兼职角色卡不能作为 NPC 入座。
+        </div>
+      )}
       {canChange && !loadError && (
         <div className="p-actions" style={{ marginTop: 10, alignItems: "flex-end" }}>
-          <div className="p-field" style={{ marginBottom: 0, minWidth: 240 }}>
+          <div
+            className="p-field"
+            style={{ marginBottom: 0, minWidth: "min(240px, 100%)", maxWidth: "100%" }}
+          >
             <label htmlFor={`npc-seat-${table.id}`}>放一张自己的卡上桌</label>
             <select
               id={`npc-seat-${table.id}`}
@@ -130,7 +145,12 @@ export function TableNpcSeats({
               {!candidates.length && <option value="">没有可放的卡</option>}
               {candidates.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name}
+                  {seatLabel(s, multiclass)}
+                </option>
+              ))}
+              {blocked.map((s) => (
+                <option key={s.id} value={s.id} disabled>
+                  {seatLabel(s, multiclass)} · 不能入座
                 </option>
               ))}
             </select>

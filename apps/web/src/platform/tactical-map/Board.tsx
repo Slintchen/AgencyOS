@@ -53,7 +53,7 @@ import { draw, type Art } from "./draw";
 import { actorOf, getSheet } from "./library";
 import { hopsAt, stepsAt, updateMotion, useReducedMotion, type Hop, type Walk } from "./motion";
 import { compose, isCustomSprite } from "./costume";
-import { readBackground } from "./background";
+import { pixelDistance, readBackground } from "./background";
 import portraits from "./pawns.png";
 import wallAtlas from "./inn-walls.png";
 import { terrainSlot } from "./terrain";
@@ -275,7 +275,7 @@ export default function Board({
   );
   const label = measure
     ? continuous
-      ? `${Math.round(Math.hypot(cursor!.x - origin!.x, cursor!.y - origin!.y) * (map.background?.pitch ?? 48))} px`
+      ? `${Math.round(pixelDistance(map.background, origin!, cursor!))} px`
       : `${distance(origin!, cursor!)} 格`
     : moving && !path
       ? "无法到达"

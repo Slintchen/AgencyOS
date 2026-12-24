@@ -14,6 +14,7 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "hostingPolicies",
   "platformSettings",
   "modulePackages",
+  "modulePackageBackups",
   "sessions",
   "tables",
   "hostGrants",

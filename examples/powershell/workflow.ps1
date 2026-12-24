@@ -393,7 +393,7 @@ try{
     $started=Invoke-AgencyRequest $gm POST "$t/start" @{}
     if($studioEnabled){
       $initial=Invoke-AgencyRequest $gm GET "$t/scenario"
-      Assert-Agency ($initial.release.id -eq $edition.id -and $initial.chapter.id -eq $chapters[0].id) 'Wrong initial scenario'
+      Assert-Agency ($initial.release.id -eq $edition.id -and $initial.version -eq 0 -and $initial.chapter.id -eq $chapters[0].id) 'Wrong initial scenario'
       if ($resourcesEnabled) {
         $opening = Invoke-AgencyRequest $player GET "$t/scenario"
         $publicMap = $opening.chapter.resources[0]
@@ -415,6 +415,68 @@ try{
         $checks.Add("scenario resources ($moduleId): frozen release, public map description, private NPC and chapter-scoped clue")
       }
       $checks.Add("scenario studio ($moduleId): publish, launch, advance and player read")
+      if ($protocol.capabilities -contains 'tables.scenario-releases-v1') {
+        # Table A is already on chapter two. Replace this same draft, not its frozen release.
+        $path = "/scenario-studio/$($draft.id)"
+        $newOpening = @{id=[Guid]::NewGuid().ToString(); title='再访'; text='雪停了'; hostNotes='新版秘密'}
+        $edit = @{revision=$draft.revision; title='重返旅馆'; chapters=@($newOpening)}
+        if ($resourcesEnabled) { $edit.library = $manuscript.library }
+        $saved = Invoke-AgencyRequest $gm PUT $path $edit
+        $second = Invoke-AgencyRequest $gm POST "$path/releases" @{revision=$saved.revision}
+        $history = "/scenario-studio/releases?module=$moduleId&draftId=$($draft.id)&limit=1"
+        $latest = Invoke-AgencyRequest $gm GET $history
+        Assert-Agency ($latest.items.Count -eq 1 -and $latest.nextBefore) 'Missing release history cursor'
+        $older = Invoke-AgencyRequest $gm GET "$history&before=$($latest.nextBefore)"
+        $b = $latest.items[0]
+        $c = $older.items[0]
+        Assert-Agency (
+          $older.items.Count -eq 1 -and !$older.ContainsKey('nextBefore') -and
+          $b.id -eq $second.id -and $b.revision -eq 2 -and $b.title -eq '重返旅馆' -and $b.firstChapterTitle -eq '再访' -and
+          $c.id -eq $edition.id -and $c.revision -eq 1 -and $c.title -eq '旧旅馆' -and $c.firstChapterTitle -eq '序章'
+        ) 'History did not preserve both releases and their original titles'
+        $fields = 'id','draftId','module','revision','title','firstChapterTitle','publishedAt'
+        foreach ($entry in $b,$c) {
+          Assert-Agency (
+            $entry.draftId -eq $draft.id -and $entry.module -eq $moduleId -and
+            @($entry.Keys | Where-Object {$_ -cnotin $fields}).Count -eq 0
+          ) 'Invalid or overexposed scenario release summary'
+        }
+        $foreign = Invoke-AgencyRequest $player GET $history
+        Assert-Agency ($foreign.items.Count -eq 0 -and !$foreign.ContainsKey('nextBefore')) 'Player saw host release history'
+
+        # A retry keeps the same operation and release. Choosing the older edition needs a new operation.
+        $launch = @{module=$moduleId; title='跨语言乙桌'; scenarioReleaseId=$b.id; operationId=[Guid]::NewGuid().ToString()}
+        $tableB = Invoke-AgencyRequest $gm POST '/tables' $launch
+        $retry = Invoke-AgencyRequest $gm POST '/tables' $launch
+        Assert-Agency ($retry.id -eq $tableB.id) 'Retry created another table'
+        $launch.scenarioReleaseId = $c.id
+        $conflict = $false
+        try { $null = Invoke-AgencyRequest $gm POST '/tables' $launch } catch {
+          $conflict = $_.Exception.Message.Contains('TABLE_OPERATION_CONFLICT')
+        }
+        Assert-Agency $conflict 'One table operation accepted two different releases'
+        $launch.operationId = [Guid]::NewGuid().ToString()
+        $launch.title = '跨语言丙桌'
+        $tableC = Invoke-AgencyRequest $gm POST '/tables' $launch
+        $stateB = Invoke-AgencyRequest $gm GET "/tables/$($tableB.id)/scenario"
+        $stateC = Invoke-AgencyRequest $gm GET "/tables/$($tableC.id)/scenario"
+        $stateA = Invoke-AgencyRequest $gm GET "$t/scenario"
+        Assert-Agency (
+          $stateB.release.id -eq $b.id -and $stateB.release.revision -eq 2 -and $stateB.version -eq 0 -and
+          $stateB.chapter.id -eq $newOpening.id -and $stateB.chapter.text -eq '雪停了'
+        ) 'Table B did not start at the revised opening'
+        Assert-Agency (
+          $stateC.release.id -eq $c.id -and $stateC.release.revision -eq 1 -and $stateC.version -eq 0 -and
+          $stateC.chapter.id -eq $chapters[0].id -and $stateC.chapter.text -eq '落雨'
+        ) 'Table C did not restart at the original opening'
+        Assert-Agency (
+          $stateA.release.id -eq $edition.id -and $stateA.release.revision -eq 1 -and $stateA.version -eq 1 -and
+          $stateA.chapter.id -eq $chapters[1].id -and $stateA.chapter.text -eq '天亮了'
+        ) 'Revising or replaying the scenario changed table A'
+        $null = Invoke-AgencyRequest $gm POST "/tables/$($tableB.id)/end" @{}
+        $null = Invoke-AgencyRequest $gm POST "/tables/$($tableC.id)/end" @{}
+        $checks.Add("scenario releases ($moduleId): private history, retry, A stays advanced, B starts r2 and C restarts r1")
+      }
     }
     Assert-Agency ($started.status -eq 'active') 'Generic table not started'
     if ($tacticalEventsEnabled) {

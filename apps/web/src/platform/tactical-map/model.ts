@@ -91,7 +91,17 @@ export type Scene = Record<Layer, number[]> & {
   effectId?: string;
   effectDurationMs?: number;
   portals?: Portal[];
-  background?: { id: string; width: number; height: number; pitch: number; zoom: number };
+  background?: {
+    id: string;
+    width: number;
+    height: number;
+    pitch: number;
+    zoom: number;
+    // Source pixels per cell and signed image shifts; absent in centred legacy maps.
+    pitchY?: number;
+    offsetX?: number;
+    offsetY?: number;
+  };
   name: string;
   width: number;
   height: number;

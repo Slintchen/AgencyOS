@@ -44,6 +44,8 @@ export type StoredSheet = {
   _id: string;
   module: string;
   kind: string;
+  /** Immutable at creation. Never infer a missing marker from a new declaration. */
+  ruleSet?: string;
   ownerId: string;
   name: string;
   /** Stored values by field id (fields the declaration no longer has are kept, never shown). */
@@ -56,6 +58,8 @@ export type StoredSheet = {
   slot: number;
   /** Bumped by every change. */
   version: number;
+  /** Internal CAS for admissions at tables that disallow multiclassing. */
+  seatEpoch?: number;
   /** Tokens of admitted work (`SheetFence`). Internal; never in a view. */
   works?: string[];
   revokedWorks?: string[];
@@ -73,6 +77,7 @@ export type StoredSheetSnapshot = {
   tableId: string;
   sheetId: string;
   kind: string;
+  ruleSet?: string;
   ownerId: string;
   name: string;
   values: Record<string, unknown>;
@@ -97,6 +102,8 @@ export type AdoptResult = {
 /** The default implementation for one module: what the platform serves, and the module's API. */
 export type SheetStore = {
   provider: SheetProvider;
+  /** Invalidate pending multiclass writes, provided the checked sheet is still current. */
+  reserveSeat(id: string, version: number): Promise<boolean>;
   /** One of the module's sheets with every value (`ctx.sheets.get`). */
   get(id: string): Promise<ModuleSheet | null>;
   /** Changes stored values as the module (`ctx.sheets.update`). */
@@ -124,6 +131,8 @@ export type SheetStoreOptions = {
   /** The module's collections. */
   storage: Pick<ModuleStorage, "collection">;
   platform: SheetPlatform;
+  /** Only set for modules declaring multiclass-v1. Includes pending admissions. */
+  assertMulticlassAllowed?(id: string): Promise<void>;
   /** The module's running instance, for its hooks. */
   instance(): unknown;
 };
@@ -298,8 +307,30 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
     return patch;
   }
 
+  // Validate the complete character (including fields untouched by a patch) before handing it
+  // to compute. Never surface errors or private field values from a module's compute hook.
+  function checkClasses(stored: Record<string, unknown>) {
+    const rows = stored.multiclass;
+    if (!options.assertMulticlassAllowed || !Array.isArray(rows) || !rows.length) return;
+    const classes = new Set([stored.classId]);
+    let levels = 0;
+    for (const row of rows) {
+      if (classes.has(row.classId))
+        throw new ApiError(400, "TABLE_RULE_MISMATCH", "主职业与各兼职职业不能重复。");
+      classes.add(row.classId);
+      levels += row.level;
+    }
+    if (levels >= Number(stored.level))
+      throw new ApiError(
+        400,
+        "TABLE_RULE_MISMATCH",
+        "总等级必须大于各兼职等级之和，请为主职业至少保留一级。",
+      );
+  }
+
   /** The module's computed values for these stored ones; 500 when the module fails. */
   async function computeFor(kind: SheetKindTemplate, stored: Record<string, unknown>) {
+    checkClasses(stored);
     const fields = fieldsOf(kind).filter((f) => f.computed);
     if (!fields.length) return {};
     let out: unknown;
@@ -344,7 +375,10 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
     );
   }
 
-  const kindOf = (doc: { kind: string }) => template.kinds.find((k) => k.id === doc.kind);
+  // A removed or reassigned kind is left in storage, never displayed or recomputed as another
+  // edition. This also applies to seated sheets, their snapshots and older unmarked records.
+  const kindOf = (doc: { kind: string; ruleSet?: string }) =>
+    template.kinds.find((k) => k.id === doc.kind && k.ruleSet === doc.ruleSet);
   /** A sheet with its kind; 404 otherwise. */
   async function load(id: string) {
     const doc = await col.findOne({ _id: id });
@@ -464,8 +498,18 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
     // taken over (its process stopped, or seemed to), the token is gone and nothing lands.
     const work = platform.currentWork();
     if (work) await platform.extendWork(doc._id);
+    const addingClass =
+      options.assertMulticlassAllowed &&
+      Array.isArray(patch.multiclass) &&
+      patch.multiclass.length > 0;
+    if (addingClass) await options.assertMulticlassAllowed!(doc._id);
     const updated = await col.findOneAndUpdate(
-      { _id: doc._id, version: doc.version, ...(work ? { works: work.workId } : {}) },
+      {
+        _id: doc._id,
+        version: doc.version,
+        ...(work ? { works: work.workId } : {}),
+        ...(addingClass && { seatEpoch: doc.seatEpoch ?? { $exists: false } }),
+      },
       {
         $set: {
           values: { ...doc.values, ...patch },
@@ -525,7 +569,7 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
       const replay = async () => {
         const prior = operationId && (await col.findOne({ ownerId: user.id, operationId }));
         if (!prior) return null;
-        if (prior.requestHash !== requestHash)
+        if (prior.requestHash !== requestHash || kindOf(prior) !== kind)
           throw new ApiError(409, "SHEET_OPERATION_CONFLICT", "该操作编号已用于另一项请求。");
         return { view: (await views(reader, [prior]))[0], created: false };
       };
@@ -559,6 +603,7 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
           _id: randomUUID(),
           module: module.id,
           kind: kind.id,
+          ...(kind.ruleSet !== undefined && { ruleSet: kind.ruleSet }),
           ownerId: user.id,
           name: body.name,
           values: stored,
@@ -758,14 +803,14 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
           );
         return moduleView(doc, kind);
       }
-      const kind = template.kinds.find((k) => k.seat !== "none");
       if (!sheetId) {
-        if (kind?.seat === "required")
+        if (template.kinds.some((k) => k.seat === "required"))
           throw new ApiError(400, "TABLE_SHEET_REQUIRED", "加入这张桌需要选择一张角色卡。");
         return null;
       }
-      const doc = kind && (await col.findOne({ _id: sheetId, ownerId: user.id, kind: kind.id }));
-      if (!kind || !doc)
+      const doc = await col.findOne({ _id: sheetId, ownerId: user.id });
+      const kind = doc && kindOf(doc);
+      if (!doc || !kind || kind.seat === "none")
         throw new ApiError(
           400,
           "TABLE_SHEET_INVALID",
@@ -791,6 +836,7 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
             tableId: table.id,
             sheetId,
             kind: doc.kind,
+            ...(doc.ruleSet !== undefined && { ruleSet: doc.ruleSet }),
             ownerId: doc.ownerId,
             name: doc.name,
             values: doc.values,
@@ -883,6 +929,10 @@ export function createSheetStore(options: SheetStoreOptions): SheetStore {
 
   return {
     provider,
+    async reserveSeat(id, version) {
+      const fenced = await col.updateOne({ _id: id, version }, { $inc: { seatEpoch: 1 } });
+      return fenced.matchedCount > 0;
+    },
     async get(id) {
       const doc = await col.findOne({ _id: id });
       const kind = doc && kindOf(doc);

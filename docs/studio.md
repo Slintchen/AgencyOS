@@ -14,12 +14,23 @@ Use the chapter menu to exchange Markdown with co-authors, retaining the block h
 2. New links are host-only. Check 本章玩家可见 only if players may read the ID, name, type and **entire description** here. Put secrets in host notes. Unlinking and relinking resets visibility to private. Check the player preview in each chapter. In a new copy of 雾港来信, chapters one and three reuse the guard, but the brass key is public only in chapter three.
 3. For a playable map, select 导入地图工程 or 使用牢房示例, review the scenes, slots and events, then save. A description or illustration alone is not playable. Importing reads the file locally and replaces the attached setup on save, not the original file.
 
-## Publish a private snapshot, then install separately
+## Publish a private snapshot
 
-1. Sign in, open 发布私有快照, and choose the module. Fix missing references, unsupported requirements or invalid maps. Checking does not upload the manuscript. **确认上传并发布** creates a new private draft and freezes a read-only edition. This neither shares it nor opens a table. If only the second step failed, use 重试发布 in the same panel to reuse the uploaded draft.
-2. The upload includes host secrets, the entire library (even unlinked entries) and map setups including their PNG tiles. All hosts of a bound table, including successors, can read this material. Separately attached PNG/JPEG/WebP illustrations stay out of this upload. Keep a full project export as your backup.
-3. Copy the release ID (复制发布号). Select 前往开桌表单 and paste the ID into 私有剧本发布号（选填） under the same account and module. Normal hosting permissions apply. After play starts, members can read the current public text and public resource descriptions under Current chapter. Never use a complete bookshelf file as a player handout.
-4. To use the map, **before starting play** wait for players to join with cards. As host, open 发布地图与事件 → 当前章节, choose the map, assign a different player card to each slot and review what will be replaced. Tick the confirmation and select 确认发布地图与事件. Changing chapters will not reload a map. See the [two-player jail walkthrough and API](scenario-resources.md).
+Sign in, open 发布私有快照 and choose the module. Resolve any missing references, unsupported requirements or invalid maps. Checking does not upload the manuscript. Under **发布到** choose:
+
+- **First edition:** keep 新建个人草稿 and select 确认上传并发布.
+- **Next edition of the same draft:** select your server draft by title, revision and ID. Confirm that the local manuscript will **replace the entire draft** and select 确认更新并发布. If the draft changed, use 重新读取个人草稿 and check the target again. Earlier releases and tables stay unchanged.
+
+发布到 filters your 200 most recently updated drafts by module. To replay an older release, load earlier editions in the table form instead of creating another draft.
+
+The upload includes host secrets, the entire library (even unlinked entries) and map setups with their PNG tiles. All hosts of a bound table, including successors, can read it. Separate PNG/JPEG/WebP illustrations stay local; keep a complete project export. Publishing neither shares the project nor opens a table. If only publication failed, select 重试发布 in the same panel to reuse the upload.
+
+## Choose an edition for a new table
+
+1. After publishing, choose 前往开桌表单. To reuse an earlier release without uploading again, select its draft, then 历史发布版 → 用此版开桌. Both actions only prefill the form in this tab. If the selection expires, select again; choose 改开普通桌 only if you want no manuscript.
+2. Or open 发起新桌 → 私有剧本（选填） directly. Choose by title, revision and opening chapter. Use 加载更早版本 or 手填发布号 as needed; 不绑定剧本 clears the selection. On older Studio servers, paste the ID from 复制发布号 into 私有剧本发布号（选填）. Use the same account and module. Normal hosting permissions apply.
+3. Submit the form. Hosts can check 本桌固定版本 under 当前章节. Each new table starts on that edition's first chapter; **resume the original table to continue**. Players see only the current public text and public resource descriptions after play starts. Never use a complete bookshelf file as a handout. [Two releases, three tables](scenario-resources.md#replay).
+4. For maps, **before starting play** wait for players to join with cards. As host, open 发布地图与事件 → 当前章节, choose the map, assign a different card to each slot and review what will be replaced. Tick the confirmation and select 确认发布地图与事件. Neither opening a table nor changing chapters installs a map. See the [two-player jail walkthrough](scenario-resources.md).
 
 ## Local saves
 
@@ -38,3 +49,9 @@ Set `AGENCY_SCENARIO_STORE` to the root of a read-only checkout of `Slintchen/Ag
 - To use GitHub, [create an empty private repository](https://github.com/new). If the first write fails to initialize the branch, add a README. [Create a fine-grained token](https://github.com/settings/personal-access-tokens/new) with an expiry date, select only this repository, and grant Contents read and write with default Metadata access. In Profile or the sync panel, enter `owner/repository`, the token and a separate local passphrase of at least ten characters. Connect and save. The browser encrypts the token locally and requests GitHub directly. Unlock each time you open the panel. Configure the same repository on the next device to retrieve `AgencyOS/studio.json` and `AgencyOS/map.json`. The prototype limits each file to 32 MiB. Files are plaintext and Git history retains past versions. Keep the repository private. Removing a local connection neither revokes the token nor deletes files. Revoke exposed tokens on GitHub.
 
 In a regular Edge window, open the HTTPS site or local preview and use the address bar installation action. The workspace also displays an install button when the browser offers one. The standalone window still needs access to the site on startup.
+
+## Developer check: two releases, three tables
+
+Install the project dependencies and run `npm run build` at the repository root. Prepare a disposable local MongoDB instance, Python Playwright and Chromium. Leave port 5309 free. Set `TEST_MONGODB_URI` to `mongodb://127.0.0.1:PORT` for that test instance only, then run `node scripts/verify-studio.mjs`. Set `PYTHON` to override the default `python` executable.
+
+The script uses a temporary database and two separate browser sessions. The host publishes 雾港来信, advances table A, revises the same draft and opens tables B and C. Expect A to retain r1 灯塔来信 (progress 1), B to open at r2 码头 (progress 0) and C to reopen r1 牢房醒来 (progress 0). It also checks the player view and a spent prefill link, then closes the preview and removes the temporary database.
