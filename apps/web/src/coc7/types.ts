@@ -94,6 +94,10 @@ export type ImportAudit = {
   skillChecks: SkillCheck[];
   checkedAt: string;
 };
+export type CombatStatus = {
+  condition: "normal" | "unconscious" | "dying" | "dead";
+  major: boolean;
+};
 export type Card = {
   id: string;
   ownerId: string;
@@ -117,6 +121,7 @@ export type Card = {
   version: number;
   editAccess?: { enrolled: boolean; scenarioIds: string[] };
   resources: { hp: number; mp: number; san: number; luck: number };
+  combatStatus?: CombatStatus;
   derived: {
     hpMax: number;
     mpMax: number;

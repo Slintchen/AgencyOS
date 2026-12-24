@@ -390,6 +390,23 @@
   font-size: 18px;
   font-weight: 600;
 }
+.abyss-mini-resources .abyss-injury {
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+.abyss-injury strong {
+  color: var(--blood-ink);
+}
+.abyss-recovery {
+  grid-template-columns: minmax(0, 1fr);
+}
+.abyss-recovery .abyss-recovery-current {
+  margin-top: 0;
+  padding: 8px 12px;
+  border-block: 1px solid var(--rule);
+  color: var(--ink);
+  font-weight: 600;
+}
 .abyss-app .abyss-field-sidebar > .abyss-rules-button,
 .abyss-app .abyss-field-sidebar > .abyss-danger {
   width: 100%;

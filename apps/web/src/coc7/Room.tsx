@@ -29,6 +29,7 @@ import { CocError, CocModal, occupationLabel, useCoc } from "./shared";
 import { CocRules } from "./CocRules";
 import { ResourceEditor } from "./Characters";
 import { GrowthEditor } from "./GrowthEditor";
+import { Recovery, conditionNames } from "./Recovery";
 import { RoomBackpack } from "./RoomBackpack";
 import { NpcPanel } from "./Npcs";
 import { RollDialog, RollResult } from "./Rolls";
@@ -72,6 +73,7 @@ export function CocRoom() {
   const keeps = !!current && isCocScenarioKeeper(current, user?.id),
     plays = !!current && isCocScenarioParticipant(current, user?.id),
     watches = !!current && isCocScenarioObserver(current, user);
+  const keeperScope = keeps && !refused ? `${id}:${user?.id}:${sessionGen}` : "";
   // `messages` and `older` hold what the chosen channel shows; a new `generation` means they
   // are fetched again from nothing.
   const channels = useChannels(
@@ -109,7 +111,9 @@ export function CocRoom() {
   const [customDiceOpen, setCustomDiceOpen] = useState(false),
     [luckMessage, setLuckMessage] = useState<Message | null>(null),
     [npcId, setNpcId] = useState(""),
-    [npcs, setNpcs] = useState<{ id: string; name: string }[]>([]);
+    [npcRevision, setNpcRevision] = useState(0),
+    [speakers, setSpeakers] = useState<{ scope: string; rows: { id: string; name: string }[] }>();
+  const npcs = speakers?.scope === keeperScope ? speakers.rows : [];
   const [combatLuckIds, setCombatLuckIds] = useState<string[]>([]);
   const loadedIds = useRef<string[]>([]),
     pollNow = useRef<() => void>(() => {}),
@@ -119,11 +123,18 @@ export function CocRoom() {
     loadedIds.current = [...new Set([...older, ...messages].map((m) => m.id))];
   }, [older, messages]);
   useEffect(() => {
-    if (room?.scenario.keeperId === user?.id)
-      void api<{ id: string; name: string }[]>(`/coc7/scenarios/${id}/npcs`)
-        .then(setNpcs)
-        .catch(() => {});
-  }, [id, room?.scenario.keeperId, user?.id]);
+    setNpcId("");
+    if (!keeperScope) return;
+    let live = true;
+    void api<{ id: string; name: string }[]>(`/coc7/scenarios/${id}/npcs`)
+      .then((rows) => {
+        if (live) setSpeakers({ scope: keeperScope, rows });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id, keeperScope]);
   const tail = useRef<HTMLDivElement>(null),
     scroller = useRef<HTMLDivElement>(null);
   const lastId = useRef("");
@@ -261,7 +272,12 @@ export function CocRoom() {
     setBusy(true);
     setError("");
     try {
-      await say({ content, presentation, ...speakIn(), ...(npcId ? { npcId } : {}) });
+      await say({
+        content,
+        presentation,
+        ...speakIn(),
+        ...(keeperScope && npcId ? { npcId } : {}),
+      });
       setContent("");
       setTimeout(() => tail.current?.scrollIntoView({ block: "end" }), 50);
     } catch (e) {
@@ -407,7 +423,7 @@ export function CocRoom() {
                   {(m.authorRole === "gm" || m.userId === s.keeperId) && m.kind === "text" && (
                     <span className="abyss-keeper-label">{m.npcId ? "NPC" : "守密人"}</span>
                   )}
-                  {m.visibility === "keeper" && (
+                  {m.visibility === "keeper" && m.kind === "roll" && (
                     <span className="abyss-npc-secret">暗骰 · 仅守密人</span>
                   )}
                   <time>
@@ -460,6 +476,7 @@ export function CocRoom() {
                   <RollResult message={m} animate={newRoll === m.id} />
                 ) : (
                   <p>
+                    {m.kind === "system" && m.visibility === "keeper" && "【守密人记录】"}
                     {m.kind === "system" && (m.scene || m.faction) && (
                       <>
                         <ChannelLabel of={m} />{" "}
@@ -516,7 +533,7 @@ export function CocRoom() {
                     </span>
                   )}
                 </button>
-                {own && (
+                {keeperScope && (
                   <label className="abyss-presentation-picker">
                     发言身份
                     <select
@@ -538,7 +555,7 @@ export function CocRoom() {
                       type="button"
                       onClick={() =>
                         void api<{ id: string; name: string }[]>(`/coc7/scenarios/${id}/npcs`)
-                          .then(setNpcs)
+                          .then((rows) => setSpeakers({ scope: keeperScope, rows }))
                           .catch((e) => setError(e.message))
                       }
                     >
@@ -610,6 +627,19 @@ export function CocRoom() {
               void refresh();
             }}
           />
+          {keeperScope && active && (
+            <Recovery
+              key={keeperScope}
+              scenarioId={s.id}
+              characters={room.characters}
+              refresh={refresh}
+              saved={(npc) => {
+                pollNow.current();
+                void refresh();
+                if (npc) setNpcRevision((revision) => revision + 1);
+              }}
+            />
+          )}
           <div className="abyss-panel">
             <small>FIELD COMPANIONS</small>
             <h2>同行者</h2>
@@ -648,6 +678,12 @@ export function CocRoom() {
                 <span>
                   幸运 <b>{c.resources.luck}</b>
                 </span>
+                {c.combatStatus && (
+                  <span className="abyss-injury">
+                    意识 <b>{conditionNames[c.combatStatus.condition]}</b>
+                    {c.combatStatus.major && <strong>重伤</strong>}
+                  </span>
+                )}
               </div>
               <Link to={"/coc/characters/" + c.id}>查看人物卡 ↗</Link>
               <button onClick={() => setBackpackId(c.id)}>
@@ -662,8 +698,9 @@ export function CocRoom() {
               )}
             </div>
           ))}
-          {own && (
+          {keeperScope && (
             <NpcPanel
+              key={`${keeperScope}:${npcRevision}`}
               scenarioId={id!}
               active={active}
               compact
