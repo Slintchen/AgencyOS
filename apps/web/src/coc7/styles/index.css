@@ -8,11 +8,13 @@
 @import "./dossiers.css";
 @import "./character-sheet.css";
 @import "./scenarios.css";
+@import "./history.css";
 @import "./room.css";
 @import "./rolls.css";
 @import "./combat.css";
 @import "./npcs.css";
 @import "./review.css";
+@import "./enrollment.css";
 @import "./backpack.css";
 @import "./whispers.css";
 @import "./music.css";

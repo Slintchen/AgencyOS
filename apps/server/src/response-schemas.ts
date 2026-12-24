@@ -811,6 +811,31 @@ const responseSchemas: Record<string, Schema> = {
     },
     ["template", "filled", "skillChecks", "checkedAt"],
   ),
+  CocStatistics: obj(
+    {
+      ...fields(["characters", "hosted", "played", "enrolled", "active", "completed"], {
+        ...int,
+        minimum: 0,
+      }),
+      recent: {
+        ...arr(
+          obj(
+            {
+              id: uuid,
+              title: str,
+              era: str,
+              keeperName: str,
+              status: en("recruiting", "active", "completed"),
+              role: en("keeper", "player"),
+            },
+            ["id", "title", "era", "keeperName", "status", "role"],
+          ),
+        ),
+        maxItems: 6,
+      },
+    },
+    ["characters", "hosted", "played", "enrolled", "active", "completed", "recent"],
+  ),
   Scenario: obj(
     {
       id: uuid,
@@ -828,6 +853,11 @@ const responseSchemas: Record<string, Schema> = {
       pointBuy: bool,
       pointCap: nullable(int),
       status: en("recruiting", "active", "completed"),
+      snapshotStatus: {
+        ...en("frozen", "unavailable"),
+        description:
+          "Completed scenarios only: frozen investigator sheets or no historical snapshot.",
+      },
       version: int,
       createdAt: date,
       updatedAt: date,

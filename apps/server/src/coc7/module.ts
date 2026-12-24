@@ -7,7 +7,7 @@ import type { createCoc7Queries } from "./queries.js";
 export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
-  version: "1.11.0",
+  version: "1.12.0",
   sdk: "0.3.4",
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
@@ -32,6 +32,11 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.import-manual-fill",
     "coc7.portrait-v1",
     "coc7.private-scenarios",
+    "coc7.enrollment-v1",
+    "coc7.snapshots-v1",
+    "coc7.archive-v1",
+    "coc7.history-v1",
+    "coc7.statistics-v1",
     "coc7.push-v1",
   ],
   // Under open hosting every user may start scenarios; each keeps only their own.

@@ -7,7 +7,9 @@ import {
 import type { Card, Scenario } from "./api.js";
 import type { Npc } from "./npc-api.js";
 import { investigationCards } from "./tactical.js";
+import { snapshotCards } from "./snapshot.js";
 import { cardView } from "./character-view.js";
+import { historyQueries } from "./paging.js";
 import { cocCatalog } from "./rules.js";
 
 export function createCoc7Queries(storage: ModuleStorage) {
@@ -15,31 +17,37 @@ export function createCoc7Queries(storage: ModuleStorage) {
   const scenarios = storage.collection<Scenario>("coc7Scenarios");
   return {
     catalog: cocCatalog,
+    ...historyQueries(cards, scenarios),
     async tacticalCards(table: TableProjection) {
       const scenario = await scenarios.findOne(
         { _id: table.id },
-        { projection: { participants: 1, keeperId: 1 } },
+        { projection: { participants: 1, keeperId: 1, status: 1, _snapshot: 1 } },
       );
       if (!scenario || !table.hostIds.includes(scenario.keeperId)) return [];
       const seats = (scenario.participants ?? []).filter((p) =>
         table.participantIds.includes(p.userId),
       );
       const [enrolled, npcs] = await Promise.all([
-        cards
-          .find(
-            { _id: { $in: seats.map((p) => p.characterId) } },
-            {
-              projection: {
-                ownerId: 1,
-                profile: 1,
-                stats: 1,
-                growth: 1,
-                resources: 1,
-                combatStatus: 1,
-              },
-            },
-          )
-          .toArray(),
+        scenario.status === "completed"
+          ? snapshotCards(scenario).map((c) => ({ ...c, _id: c.id }) as Card)
+          : cards
+              .find(
+                {
+                  _id: { $in: seats.map((p) => p.characterId) },
+                  "enrollmentLocks.scenarioId": table.id,
+                },
+                {
+                  projection: {
+                    ownerId: 1,
+                    profile: 1,
+                    stats: 1,
+                    growth: 1,
+                    resources: 1,
+                    combatStatus: 1,
+                  },
+                },
+              )
+              .toArray(),
         storage
           .collection<Npc>("coc7Npcs")
           .find(
@@ -50,6 +58,19 @@ export function createCoc7Queries(storage: ModuleStorage) {
           .limit(500)
           .toArray(),
       ]);
+      // If sealing released a lock between these reads, never project an independent live sheet.
+      if (scenario.status !== "completed" && enrolled.length !== seats.length) {
+        const sealed = await scenarios.findOne(
+          { _id: table.id, keeperId: scenario.keeperId, status: "completed" },
+          { projection: { participants: 1, status: 1, _snapshot: 1 } },
+        );
+        if (sealed)
+          return investigationCards(
+            seats,
+            snapshotCards(sealed).map((c) => ({ ...c, _id: c.id }) as Card),
+            npcs,
+          );
+      }
       return investigationCards(seats, enrolled, npcs);
     },
     async cardsForViewer(user: AuthUser) {

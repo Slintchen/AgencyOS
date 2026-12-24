@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.44.0 — 2026-12-24 — CoC7 investigation lifecycle
+
+- Add in-place seat resubmission, keeper dismissal, frozen investigator views, offline archives with images, paginated investigator and scenario history, and personal totals. See [client compatibility](api-compatibility.md#1440).
+
 ## 1.43.0 — 2026-12-24 — CoC7 keeper console
 
 - `coc7.combat-console-v1`: live combat adjustments and narrative combat alongside assisted and autonomous play. See [client compatibility](api-compatibility.md#1430).

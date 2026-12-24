@@ -3,6 +3,7 @@ import { MongoServerError } from "mongodb";
 import type { ModuleStorage } from "../sdk/index.js";
 import type { Scenario } from "./api.js";
 import type { CombatState } from "./combat-rules.js";
+import { finishSnapshot, sealScenario } from "./snapshot.js";
 
 type CombatStart = {
   combatId: string;
@@ -174,7 +175,7 @@ export function createScenarioCombat(storage: ModuleStorage) {
           // A recovery admitted while building the draft invalidates its health snapshot.
           _recoveryEpoch: current._recoveryEpoch ?? { $exists: false },
         },
-        { $set: { _combat: reservation } },
+        { $set: { _combat: reservation }, $inc: { _combatEpoch: 1 } },
       );
       if (acquired.matchedCount) return commit(reservation);
 
@@ -183,29 +184,11 @@ export function createScenarioCombat(storage: ModuleStorage) {
       return resume(latest, combatId, hash);
     },
 
-    // Sealing also waits for admitted free rolls (`_freeRolls`): "pending" asks the caller to
-    // finish them and try again.
-    async close(scenarioId: string) {
-      const scenario = await scenarios.findOneAndUpdate(
-        {
-          _id: scenarioId,
-          status: "active",
-          _combat: { $exists: false },
-          _recovery: { $exists: false },
-          "_freeRolls.0": { $exists: false },
-        },
-        { $set: { status: "completed", updatedAt: new Date() }, $inc: { version: 1 } },
-        { returnDocument: "after" },
-      );
-      if (scenario) return { kind: "closed" as const, scenario };
-      const active = await scenarios.findOne({ _id: scenarioId, status: "active" });
-      if (!active) return { kind: "inactive" as const };
-      return {
-        kind: active._combat || active._recovery ? ("busy" as const) : ("pending" as const),
-      };
-    },
+    close: sealScenario.bind(null, storage),
 
     async recover() {
+      for await (const s of scenarios.find({ status: "completed", "_snapshot.pending": true }))
+        await finishSnapshot(storage, s);
       // Adopt existing live battles before accepting requests. Repair old sealed scenarios
       // without discarding already committed effects or room messages.
       for await (const battle of combats.find({ status: "active" })) {

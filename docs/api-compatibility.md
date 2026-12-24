@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.43.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.44.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.44.0
+
+- Gate resubmission and dismissal on `coc7.enrollment-v1`. With `coc7.snapshots-v1`, check `snapshotStatus` on each completed investigation. Do not substitute a current card for a missing historical one.
+- Discover pagination, personal totals and ZIP downloads separately via `coc7.history-v1`, `coc7.statistics-v1` and `coc7.archive-v1`. The original array lists and text export remain available but bounded. See [investigation lifecycle](coc7-play.md#investigation-lifecycle).
 
 ## 1.43.0
 

@@ -66,7 +66,7 @@ export async function registerProgress(
     };
     if (scenarioId) filter._id = scenarioId;
     const list = await scenarios.find(filter).toArray();
-    if (scenarioId && !list.length)
+    if (!list.length && (scenarioId || !isPlatformGm(req.user)))
       throw new ApiError(403, "COC_PROGRESS_ROOM", "只有本剧本守密人可以更新当前参与者。");
     return list;
   }
@@ -89,19 +89,19 @@ export async function registerProgress(
     };
   }
   const requestHash = (b: unknown) => createHash("sha256").update(JSON.stringify(b)).digest("hex");
-  async function replay(c: Card, operationId: string, hash: string) {
+  async function replay(req: FastifyRequest, c: Card, operationId: string, hash: string) {
     const prior = c._appliedCocOps?.[operationId];
     if (!prior) return null;
     if (prior !== hash)
       throw new ApiError(409, "COC_OPERATION_CONFLICT", "同一操作编号不能用于不同的变更。");
     await flush(c);
-    return { data: cardView((await cards.findOne({ _id: c._id }))!) };
+    return { data: cardView(await load(req)) };
   }
   app.patch("/api/v1/coc7/characters/:id/resources", async (req) => {
     const c = await load(req),
       b = cocRequestSchemas["PATCH /coc7/characters/{id}/resources"].parse(req.body),
       hash = requestHash(b);
-    const duplicate = await replay(c, b.operationId, hash);
+    const duplicate = await replay(req, c, b.operationId, hash);
     if (duplicate) return duplicate;
     const d = cardView(c).derived;
     if (b.hp > d.hpMax || b.mp > d.mpMax || b.san > d.sanMax)
@@ -128,6 +128,9 @@ export async function registerProgress(
       {
         _id: c._id,
         version: b.version,
+        ...(targets.length && {
+          "enrollmentLocks.scenarioId": { $all: targets.map((t) => t._id) },
+        }),
         "editLocks.phase": { $ne: "starting" },
       },
       {
@@ -158,7 +161,7 @@ export async function registerProgress(
     );
     if (!updated) {
       const current = await cards.findOne({ _id: c._id });
-      const repeated = current && (await replay(current, b.operationId, hash));
+      const repeated = current && (await replay(req, current, b.operationId, hash));
       if (repeated) return repeated;
       throw new ApiError(409, "COC_STALE", "档案已更新或正在开场，请刷新后重试。");
     }
@@ -169,7 +172,7 @@ export async function registerProgress(
     const c = await load(req),
       b = cocRequestSchemas["POST /coc7/characters/{id}/growth"].parse(req.body),
       hash = requestHash(b);
-    const duplicate = await replay(c, b.operationId, hash);
+    const duplicate = await replay(req, c, b.operationId, hash);
     if (duplicate) return duplicate;
     const targets = await rooms(req, c, b.scenarioId);
     const skill = fullSkills(c.profile, c.stats, c.growth).find((s) => s.id === b.skillId);
@@ -238,6 +241,9 @@ export async function registerProgress(
       {
         _id: c._id,
         version: b.version,
+        ...(targets.length && {
+          "enrollmentLocks.scenarioId": { $all: targets.map((t) => t._id) },
+        }),
         "editLocks.phase": { $ne: "starting" },
       },
       {
@@ -262,7 +268,7 @@ export async function registerProgress(
     );
     if (!updated) {
       const current = await cards.findOne({ _id: c._id });
-      const repeated = current && (await replay(current, b.operationId, hash));
+      const repeated = current && (await replay(req, current, b.operationId, hash));
       if (repeated) return repeated;
       throw new ApiError(409, "COC_STALE", "档案已更新或正在开场，请刷新后重试。");
     }

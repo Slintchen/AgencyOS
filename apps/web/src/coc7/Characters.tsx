@@ -31,7 +31,11 @@ import {
 import { DossierAvatar, PortraitEditor, uploadPortrait } from "./portrait";
 import type { Card, Catalog, ImportPreview, Profile, Skill, Stats, Scenario } from "./types";
 import { cardOrigin } from "./types";
+import { HistoryFilters, HistoryPager } from "./History";
+import { useHistoryPage } from "./useHistory";
 import { applyTemplate, selectionFits, toggleOccupation, occupationVersion } from "./occupation";
+import { usePlatform } from "../platform/PlatformProvider";
+import { RevisionConfirm, RevisionNotice, revisionApplicant } from "./Enrollment";
 
 const defaultProfile = (): Profile => ({
   name: "",
@@ -51,12 +55,8 @@ const defaultProfile = (): Profile => ({
 const total = (stats: Stats) => Object.values(stats).reduce((n, v) => n + v, 0);
 export function CocCharacters() {
   const { user } = useAuth();
-  const { data, error, refresh } = useCoc<Card[]>("/characters");
-  const [search, setSearch] = useState(""),
-    [importOpen, setImportOpen] = useState(false);
-  const cards = data?.filter((c) =>
-    (c.profile.name + c.ownerName).toLowerCase().includes(search.toLowerCase()),
-  );
+  const history = useHistoryPage<Card>("characters");
+  const [importOpen, setImportOpen] = useState(false);
   return (
     <>
       <div className="abyss-page-title">
@@ -81,17 +81,9 @@ export function CocCharacters() {
           </Link>
         </div>
       </div>
-      <CocError error={error} />
-      <label className="abyss-search">
-        <Search size={17} />
-        <input
-          placeholder="查找姓名或玩家"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </label>
+      <HistoryFilters history={history} />
       <div className="abyss-card-grid">
-        {cards?.map((c) => (
+        {history.items?.map((c) => (
           <Link className="abyss-dossier" to={"/coc/characters/" + c.id} key={c.id}>
             <div className="abyss-dossier-top">
               <span>PERSONNEL FILE</span>
@@ -131,20 +123,25 @@ export function CocCharacters() {
             {user?.role === "gm" && <small className="abyss-owner">玩家：{c.ownerName}</small>}
           </Link>
         ))}
-        {data && cards?.length === 0 && (
+        {history.items?.length === 0 && (
           <div className="abyss-empty">
             <BookIcon />
-            <h3>档案架仍是空的</h3>
-            <p>创建调查员，或导入已有的 Excel 人物卡。</p>
+            <h3>{history.filtered ? "没有符合条件的调查员" : "档案架仍是空的"}</h3>
+            <p>
+              {history.filtered
+                ? "请调整筛选条件或返回首页。"
+                : "创建调查员，或导入已有的 Excel 人物卡。"}
+            </p>
           </div>
         )}
       </div>
+      <HistoryPager history={history} />
       {importOpen && (
         <ImportCard
           close={() => setImportOpen(false)}
           saved={() => {
             setImportOpen(false);
-            void refresh();
+            history.restart();
           }}
         />
       )}
@@ -512,17 +509,23 @@ function ImportCard({ close, saved }: { close: () => void; saved: () => void }) 
 }
 export function CocCharacterEditor() {
   const { id } = useParams();
+  const { sessionGen } = useAuth();
+  const [params] = useSearchParams();
   const { data: catalog, error: catalogError } = useCoc<Catalog>("/catalog");
   return catalog ? (
-    <CharacterForm key={id ?? "new"} catalog={catalog} id={id} />
+    <CharacterForm key={`${sessionGen}:${id ?? "new"}:${params}`} catalog={catalog} id={id} />
   ) : (
     <CocError error={catalogError} />
   );
 }
 function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
-  const { user } = useAuth(),
+  const { user, meLoaded } = useAuth(),
     navigate = useNavigate();
+  const { moduleById } = usePlatform();
+  const enrollment = moduleById("coc7")?.capabilities.includes("coc7.enrollment-v1");
   const [searchParams] = useSearchParams();
+  const revise = searchParams.get("revise");
+  const [confirmRevision, setConfirmRevision] = useState(false);
   const [card, setCard] = useState<Card | null>(null),
     [profile, setProfile] = useState<Profile>(() =>
       applyTemplate(defaultProfile(), catalog.occupations.find((o) => o.id === "occ-2")!.template),
@@ -553,20 +556,22 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
         .catch((e) => {
           if (live) setError(e.message);
         });
-    const scenarioId = searchParams.get("scenario");
+    const scenarioId = revise ?? searchParams.get("scenario");
     if (scenarioId)
-      api<Scenario>("/coc7/scenarios/" + scenarioId)
+      api<Scenario>("/coc7/scenarios/" + encodeURIComponent(scenarioId))
         .then((s) => {
           if (live) {
             setScenario(s);
-            setProfile((p) => ({ ...p, era: s.era }));
+            if (!id) setProfile((p) => ({ ...p, era: s.era }));
           }
         })
-        .catch(() => {});
+        .catch((e) => {
+          if (live && revise !== null) setError(e.message);
+        });
     return () => {
       live = false;
     };
-  }, [id, searchParams]);
+  }, [id, searchParams, revise]);
   const stats = card?.stats ?? (method === "random" ? batch?.sets[choice]?.stats : manual);
   const occupation = catalog.occupations.find((o) => o.id === profile.occupationId)!;
   const occupationMax = stats
@@ -582,7 +587,11 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
     { occupation: 0, personal: 0 },
   );
   const imported = card?.provenance === "xlsx_self_declared";
-  const locked = !!card?.editAccess?.enrolled && user?.role !== "gm";
+  const applicant =
+    enrollment && meLoaded && scenario && card && revise
+      ? revisionApplicant(scenario, card, user?.id, searchParams)
+      : undefined;
+  const locked = !applicant && !!card?.editAccess?.enrolled && user?.role !== "gm";
   const template = occupation.template;
   const templateActive = !imported && profile.occupationTemplateVersion === occupationVersion;
   // Use the saved, resolved skills (including defaults), never the editable draft, for locks.
@@ -639,6 +648,10 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
     e.preventDefault();
     setError("");
     setNotice("");
+    if (revise !== null) {
+      if (applicant) setConfirmRevision(true);
+      return;
+    }
     if (!stats || (!card && !batch)) {
       setError("请先生成五组属性和幸运。");
       return;
@@ -683,6 +696,21 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
       setBusy(false);
     }
   }
+  if (revise !== null && !applicant) {
+    const loading = id && revise && enrollment && (!card || !scenario || !meLoaded);
+    return (
+      <>
+        <Link className="abyss-back" to={`/coc/scenarios/${encodeURIComponent(revise)}`}>
+          <ArrowLeft size={15} /> 返回剧本核对报名
+        </Link>
+        {loading && !error ? (
+          <p>正在核对报名与退改意见…</p>
+        ) : (
+          <CocError error={error || "退改链接已失效或当前无法修改，请返回剧本查看最新审核状态。"} />
+        )}
+      </>
+    );
+  }
   if (id && !card)
     return (
       <>
@@ -692,9 +720,9 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
     );
   return (
     <>
-      <Link className="abyss-back" to="/coc/characters">
+      <Link className="abyss-back" to={applicant ? `/coc/scenarios/${revise}` : "/coc/characters"}>
         <ArrowLeft size={15} />
-        返回调查员档案
+        {applicant ? "放弃本次修改，返回剧本" : "返回调查员档案"}
       </Link>
       <div className="abyss-page-title">
         <PortraitEditor
@@ -704,20 +732,24 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
           setPending={setPendingPortrait}
           // Take only the portrait: the rest of the returned card may be newer than this form.
           changed={(c) => setCard((current) => current && { ...current, portrait: c.portrait })}
-          disabled={busy}
+          disabled={busy || !!applicant}
           onBusy={setPortraitBusy}
         >
           <small>INVESTIGATOR DOSSIER</small>
-          <h1>{card ? card.profile.name : "建立新的身份"}</h1>
+          <h1>
+            {card ? card.profile.name : "建立新的身份"}
+            {applicant && " · 退改副本"}
+          </h1>
           <p>
             {card ? `${cardOrigin(card)} · ${card.ownerName}` : "先选择一组属性，再记录这段人生。"}
           </p>
         </PortraitEditor>
-        {card && user?.role === "gm" && (
+        {card && !applicant && user?.role === "gm" && (
           <button onClick={() => setResourceOpen(true)}>更新调查员状态</button>
         )}
       </div>
-      {scenario && (
+      {scenario && applicant && <RevisionNotice scenario={scenario} participant={applicant} />}
+      {scenario && !applicant && (
         <div className="abyss-panel">
           <b>为《{scenario.title}》准备人物卡</b>
           <p>
@@ -728,7 +760,15 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
       )}
       {locked && (
         <p className="abyss-review-summary">
-          这张角色卡已报名调查，至剧本结束前无法在局外修改。请在调查现场操作背包，或联系守密人调整资料；招募期间可退出报名后改卡。
+          这张角色卡已报名调查，至剧本结束前无法在局外修改。请在调查现场操作背包，或联系守密人调整资料。
+          {enrollment ? (
+            <>
+              若守密人已退回，请前往<Link to="/coc/scenarios">招募启事</Link>
+              ，在对应剧本中按意见修改，无需退出报名。
+            </>
+          ) : (
+            "招募期间可退出报名后改卡。"
+          )}
         </p>
       )}
       <form onSubmit={save} className="abyss-character-form">
@@ -1213,12 +1253,26 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
               disabled={locked || busy || waitForPortrait || (!card && !batch) || !stats}
             >
               <Save size={17} />
-              {busy ? "正在保存…" : waitForPortrait ? "正在处理立绘…" : "保存调查员档案"}
+              {applicant
+                ? "重新送审"
+                : busy
+                  ? "正在保存…"
+                  : waitForPortrait
+                    ? "正在处理立绘…"
+                    : "保存调查员档案"}
             </button>
           </div>
         </fieldset>
       </form>
-      {resourceOpen && card && (
+      {confirmRevision && applicant && card && scenario && (
+        <RevisionConfirm
+          scenario={scenario}
+          card={card}
+          profile={profile}
+          close={() => setConfirmRevision(false)}
+        />
+      )}
+      {resourceOpen && card && !applicant && (
         <ResourceEditor
           card={card}
           close={() => setResourceOpen(false)}

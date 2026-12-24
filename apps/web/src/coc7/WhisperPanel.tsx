@@ -9,6 +9,7 @@ import { RollForm, RollResult } from "./Rolls";
 import type { Card, Catalog, Message } from "./types";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
 import { useTableRefresh } from "./tableEvents";
+import { catchUpMessages, mergeRoomMessages, type MessagePage } from "./messages";
 
 export type WhisperPeer = {
   userId: string;
@@ -18,14 +19,7 @@ export type WhisperPeer = {
   unread: number;
 };
 function mergeMessages(a: Message[], b: Message[]) {
-  const map = new Map(a.map((m) => [m.id, m]));
-  for (const m of b) {
-    const old = map.get(m.id);
-    if (!old || (old.updatedAt ?? old.createdAt) <= (m.updatedAt ?? m.createdAt)) map.set(m.id, m);
-  }
-  return [...map.values()].sort(
-    (x, y) => x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id),
-  );
+  return mergeRoomMessages([...a, ...b]);
 }
 
 export function WhisperPanel({
@@ -173,6 +167,7 @@ function WhisperThread({
     [luckMessage, setLuckMessage] = useState<Message | null>(null),
     [refreshKey, setRefreshKey] = useState(0);
   const knownIds = useRef<string[]>([]),
+    confirmed = useRef<Message[] | undefined>(undefined),
     pollThread = useRef<() => void>(() => {});
   useEffect(() => {
     knownIds.current = messages.map((m) => m.id);
@@ -194,15 +189,23 @@ function WhisperThread({
   useEffect(() => {
     let live = true,
       polling = false,
-      initialized = false;
+      queued = false;
     const aborter = new AbortController();
     async function poll() {
-      if (polling) return;
+      if (polling) {
+        queued = true;
+        return;
+      }
+      queued = false;
       polling = true;
       try {
-        const result = await api<{ items: Message[]; hasMore: boolean }>(base + "/messages", {
-          signal: aborter.signal,
-        });
+        const result = await catchUpMessages(
+          (before) =>
+            api<MessagePage>(base + "/messages" + (before ? "?before=" + before : ""), {
+              signal: aborter.signal,
+            }),
+          confirmed.current,
+        );
         if (!live) return;
         const nearBottom =
           !scroller.current ||
@@ -211,9 +214,11 @@ function WhisperThread({
             scroller.current.clientHeight <
             90;
         const mutations: Message[] = [];
-        for (let i = 0; i < knownIds.current.length; i += 500) {
+        const fresh = new Set(result.items.map((m) => m.id));
+        const ids = knownIds.current.filter((id) => !fresh.has(id));
+        for (let i = 0; live && i < ids.length; i += 500) {
           const r = await post<{ items: Message[] }>(base + "/messages/updates", {
-            ids: knownIds.current.slice(i, i + 500),
+            ids: ids.slice(i, i + 500),
           });
           mutations.push(...r.items);
         }
@@ -221,10 +226,9 @@ function WhisperThread({
         setMessages((previous) => mergeMessages(previous, [...result.items, ...mutations]));
         setLoaded(true);
         setLoadError("");
-        if (!initialized) {
-          setHasMore(result.hasMore);
-          initialized = true;
-        }
+        // Local sends and Luck refreshes are not proof that intervening messages were read.
+        if (confirmed.current === undefined || !result.hasMore) setHasMore(result.hasMore);
+        confirmed.current = result.items.slice(-100);
         const latest = result.items.filter((m) => m.userId !== user?.id).at(-1);
         if (latest && lastRead.current !== latest.id) {
           lastRead.current = latest.id;
@@ -247,6 +251,7 @@ function WhisperThread({
         }
       } finally {
         polling = false;
+        if (live && queued) void poll();
       }
     }
     void poll();

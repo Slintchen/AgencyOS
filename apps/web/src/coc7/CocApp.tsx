@@ -14,11 +14,10 @@ import {
 import { useAuth } from "../Auth";
 import { SidebarAccountId, SidebarSignature } from "../platform/SidebarSignature";
 import { canLaunchModule } from "../platform/permissions";
+import { usePlatform } from "../platform/PlatformProvider";
 import { AbyssMark, HeroArt } from "./art";
 import { CocRules } from "./CocRules";
-import { CocError, useCoc } from "./shared";
-import type { Card, Scenario } from "./types";
-import { statusLabel } from "./types";
+import { DashboardStatistics, RecentSummary } from "./DashboardStatistics";
 import "./styles/index.css";
 
 export function CocShell() {
@@ -108,14 +107,10 @@ export function CocShell() {
   );
 }
 export function CocDashboard() {
-  const { user, meLoaded } = useAuth();
+  const { user, meLoaded, sessionGen } = useAuth();
+  const { moduleList, moduleById, error } = usePlatform();
   const canLaunch = canLaunchModule(user, meLoaded, "coc7");
-  const { data: cards, error } = useCoc<Card[]>("/characters"),
-    { data: scenarios, error: scenarioError } = useCoc<Scenario[]>("/scenarios");
-  const relevant =
-    scenarios?.filter(
-      (s) => s.keeperId === user?.id || s.participants.some((p) => p.userId === user?.id),
-    ) ?? [];
+  const personal = moduleById("coc7")?.capabilities.includes("coc7.statistics-v1");
   return (
     <>
       <section className="abyss-hero">
@@ -138,54 +133,12 @@ export function CocDashboard() {
         </div>
         <HeroArt />
       </section>
-      <CocError error={error || scenarioError} />
-      <div className="abyss-metrics">
-        <Link to="/coc/characters">
-          <strong>{cards?.length ?? "—"}</strong>
-          <p>{user?.role === "gm" ? "已收录调查员" : "我的调查员档案"}</p>
-        </Link>
-        <Link to="/coc/scenarios">
-          <strong>{scenarios?.filter((s) => s.status === "recruiting").length ?? "—"}</strong>
-          <p>等待启程的调查</p>
-        </Link>
-        <Link to="/coc/scenarios">
-          <strong>{relevant.filter((s) => s.status === "active").length}</strong>
-          <p>我的进行中调查</p>
-        </Link>
-      </div>
-      <div className="abyss-section-title">
-        <div>
-          <small>CASE FILES</small>
-          <h2>我的调查</h2>
-        </div>
-        <Link to="/coc/scenarios">
-          全部招募启事 <ArrowUpRight size={16} />
-        </Link>
-      </div>
-      {relevant.length ? (
-        <div className="abyss-case-list">
-          {relevant.slice(0, 6).map((s) => (
-            <Link key={s.id} to={"/coc/scenarios/" + s.id}>
-              <span className={"abyss-tag " + s.status}>{statusLabel[s.status]}</span>
-              <div>
-                <h3>{s.title}</h3>
-                <p>
-                  {s.era} · 守密人 {s.keeperName}
-                </p>
-              </div>
-              <ArrowUpRight />
-            </Link>
-          ))}
-        </div>
+      {!user || (!moduleList && !error) ? (
+        <p role="status">正在查阅调查记录…</p>
+      ) : personal ? (
+        <DashboardStatistics key={`${sessionGen}:${user.id}`} />
       ) : (
-        <div className="abyss-empty">
-          <AbyssMark size={56} />
-          <h3>调查尚未开始</h3>
-          <p>建立一位调查员，然后选择一则招募启事。</p>
-          <Link to="/coc/scenarios">
-            寻找调查 <ArrowUpRight size={15} />
-          </Link>
-        </div>
+        <RecentSummary key={`${sessionGen}:${user.id}`} />
       )}
       <section className="abyss-note">
         <p>每一个名字，都是一段尚未完结的故事。</p>

@@ -1,4 +1,4 @@
-import { cocRequestSchemas } from "./request-schemas.js";
+import { cocRequestSchemas, leaveSchema } from "./request-schemas.js";
 import type { FastifyRequest } from "fastify";
 import { Binary, MongoServerError, type Document } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
@@ -62,6 +62,7 @@ import { registerProgress } from "./progress.js";
 import { registerRecovery, type Recovery } from "./recovery.js";
 import { registerBackpack } from "./backpack.js";
 import { applyOccupationDefaults } from "./occupation.js";
+import { createResubmissions, revisedProfile, type Resubmission } from "./resubmit.js";
 import { rollForCard } from "./card-roll.js";
 import { registerWhispers, whisperExportFilter, whisperExportText } from "./whisper.js";
 import { registerCocMusic } from "./music.js";
@@ -76,6 +77,9 @@ import {
   skillCheckFields,
 } from "./views.js";
 import { createCoc7Push } from "./push.js";
+import { personalStatistics } from "./statistics.js";
+import { investigationArchive } from "./archive.js";
+import { snapshotCards, finishSnapshot } from "./snapshot.js";
 
 export type Card = {
   _id: string;
@@ -130,6 +134,7 @@ export type Scenario = {
   passwordHash?: string;
   /** Everyone who has joined, including those who left. Internal. */
   playedBy?: string[];
+  _resubmission?: Resubmission;
   keeperName: string;
   title: string;
   summary: string;
@@ -140,6 +145,8 @@ export type Scenario = {
   scheduledFor?: string | null;
   startOperationId?: string;
   _combat?: ScenarioCombat;
+  _combatEpoch?: number;
+  _snapshot?: import("./snapshot.js").ScenarioSnapshot;
   _recovery?: Recovery;
   _recoveryEpoch?: number;
   /**
@@ -157,6 +164,7 @@ export type Scenario = {
     displayName: string;
     characterId: string;
     characterName: string;
+    _frozenCardVersion?: number;
     review?: {
       status: "approved" | "changes_requested";
       cardVersion: number;
@@ -405,10 +413,17 @@ export async function registerCoc7(
     },
   });
   await Promise.all([
-    cards.createIndex({ ownerId: 1, createdAt: -1 }),
-    scenarios.createIndex({ status: 1, createdAt: -1 }),
+    // History cursors use the same tie-breaker as the descending indexes, including for
+    // investigations created in one batch. Both arms of the personal feed are indexed.
+    cards.createIndex({ createdAt: -1, _id: -1 }),
+    cards.createIndex({ ownerId: 1, createdAt: -1, _id: -1 }),
+    scenarios.createIndex({ createdAt: -1, _id: -1 }),
+    scenarios.createIndex({ status: 1, createdAt: -1, _id: -1 }),
+    scenarios.createIndex({ keeperId: 1, createdAt: -1, _id: -1 }),
+    scenarios.createIndex({ "participants.userId": 1, createdAt: -1, _id: -1 }),
     scenarios.createIndex({ "_freeRolls.roll._id": 1 }, { sparse: true }),
     messages.createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
+    storage.collection("coc7Whispers").createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
     batches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     imports.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
@@ -437,6 +452,8 @@ export async function registerCoc7(
     }
   // Table records for every scenario, including those from before tables existed.
   for await (const s of scenarios.find()) await syncTable(s);
+  const resubmissions = createResubmissions(cards, scenarios, eligibility, dice);
+  await resubmissions.recover();
   // Repair interrupted joins and project existing scenario membership onto card edit locks.
   for await (const card of cards.find({
     "enrollmentLocks.0": { $exists: true },
@@ -568,6 +585,7 @@ export async function registerCoc7(
   const loadScenario = async (sid: string) => {
     const s = await scenarios.findOne({ _id: sid });
     if (!s) return fail("COC_SCENARIO", "剧本不存在。", 404);
+    if (s._resubmission) await resubmissions.finish(s);
     return s;
   };
   const ownedScenario = (s: Scenario, req: FastifyRequest) => {
@@ -586,14 +604,24 @@ export async function registerCoc7(
     if (s.status === "recruiting") fail("COC_NOT_STARTED", "守密人尚未开场。");
     return access;
   };
-  const scenarioView = async (s: Scenario, req: FastifyRequest, known?: TableAccess) => {
+  const scenarioView = async (
+    s: Scenario,
+    req: FastifyRequest,
+    known?: TableAccess,
+    knownCards?: Pick<Card, "_id" | "profile" | "version">[],
+  ) => {
     const secrets = (known ?? (await seat(s, req))).secrets;
-    const current = await cards
-      .find(
-        { _id: { $in: s.participants.map((p) => p.characterId) } },
-        { projection: { _id: 1, version: 1, "profile.name": 1 } },
-      )
-      .toArray();
+    // Even a legacy completed table has no claim on a current sheet or its name.
+    const completed = s.status === "completed";
+    const current = completed
+      ? []
+      : (knownCards ??
+        (await cards
+          .find(
+            { _id: { $in: s.participants.map((p) => p.characterId) } },
+            { projection: { _id: 1, version: 1, "profile.name": 1 } },
+          )
+          .toArray()));
     const participants = s.participants.map((p) => {
       const c = current.find((c) => c._id === p.characterId);
       const status =
@@ -603,7 +631,7 @@ export async function registerCoc7(
       return {
         ...pick(p, participantFields),
         characterName: c?.profile.name ?? p.characterName,
-        currentCardVersion: c?.version,
+        currentCardVersion: completed && s._snapshot ? p._frozenCardVersion : c?.version,
         review: {
           status,
           ...(p.review
@@ -620,6 +648,7 @@ export async function registerCoc7(
       id: s._id,
       ...pick(s, scenarioFields),
       participants,
+      ...(completed ? { snapshotStatus: s._snapshot ? "frozen" : "unavailable" } : {}),
       private: !!s.passwordHash,
       canStart:
         s.status === "recruiting" &&
@@ -911,19 +940,7 @@ export async function registerCoc7(
     const c = await loadCard(id(req), req);
     const b = cocRequestSchemas["PATCH /coc7/characters/{id}"].parse(req.body);
     if (b.version !== c.version) fail("COC_STALE", "档案已被更新，请刷新后重试。");
-    if (c.provenance !== "xlsx_self_declared") {
-      if (c.profile.occupationId !== b.profile.occupationId)
-        b.profile = applyOccupationDefaults(b.profile);
-      else if (c.profile.occupationTemplateVersion)
-        b.profile.occupationTemplateVersion = c.profile.occupationTemplateVersion;
-    }
-    validateSpecialtyChange(c, b.profile);
-    validateAllocation(b.profile, c.stats, c.provenance === "xlsx_self_declared");
-    if (
-      c.provenance === "xlsx_self_declared" &&
-      JSON.stringify(c.profile.skills) !== JSON.stringify(b.profile.skills)
-    )
-      fail("COC_IMPORT_SKILLS", "导入技能请由守密人核对，重新上传表格更新。");
+    b.profile = revisedProfile(c, b.profile);
     const updated = await cards.findOneAndUpdate(
       {
         _id: c._id,
@@ -948,11 +965,32 @@ export async function registerCoc7(
   await registerPortraits(app, storage, { cards, loadCard, cardView, cardChanged });
   await registerProgress(app, storage, cardView, dice, push, cardChanged);
   await registerBackpack(app, storage, cardView, push, cardChanged);
+  app.get("/api/v1/coc7/characters/page", async (req) => ({
+    data: await queries.cardPage(req.user, req.query),
+  }));
+  app.get("/api/v1/coc7/scenarios/page", async (req) => {
+    const { items: list, nextCursor } = await queries.scenarioPage(req.user, req.query);
+    const [access, current] = await Promise.all([
+      tables.accessMany(req.user, list.map(projection)),
+      queries.currentCardNames(list),
+    ]);
+    const items = await Promise.all(
+      list.map((s) => scenarioView(s, req, access.get(s._id), current)),
+    );
+    return { data: { items, nextCursor } };
+  });
   app.get("/api/v1/coc7/scenarios", async (req) => {
-    const list = await scenarios.find({}).sort({ createdAt: -1 }).limit(300).toArray();
+    const list = await scenarios
+      .find({}, { projection: { "_snapshot.cards": 0, _combat: 0, _recovery: 0, _freeRolls: 0 } })
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .toArray();
     const access = await tables.accessMany(req.user, list.map(projection));
     return { data: await Promise.all(list.map((s) => scenarioView(s, req, access.get(s._id)))) };
   });
+  app.get("/api/v1/coc7/statistics", async (req) => ({
+    data: await personalStatistics(cards, scenarios, req.user.id),
+  }));
   // Platform GMs start scenarios; anyone else needs an unused "start one" grant, which this uses.
   app.post("/api/v1/coc7/scenarios", async (req, reply) => {
     const { password, ...b } = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);
@@ -1016,6 +1054,13 @@ export async function registerCoc7(
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_STALE", "剧本已被更新，请刷新。");
+    await syncTable(updated);
+    push.listed(updated._id);
+    return { data: await scenarioView(updated, req) };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/resubmit", async (req) => {
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/resubmit"].parse(req.body);
+    const updated = await resubmissions.resubmit(await loadScenario(id(req)), req.user.id, b);
     await syncTable(updated);
     push.listed(updated._id);
     return { data: await scenarioView(updated, req) };
@@ -1096,26 +1141,65 @@ export async function registerCoc7(
   app.post("/api/v1/coc7/scenarios/:id/leave", async (req) => {
     const s = await loadScenario(id(req));
     if (s.status !== "recruiting") fail("COC_STARTED", "开场后不能自行离场。");
+    const b = leaveSchema.parse(req.body ?? {});
+    return removeEnrollment(s, req, { ...b, userId: req.user.id });
+  });
+  app.post("/api/v1/coc7/scenarios/:id/dismiss", async (req) => {
+    const s = await loadScenario(id(req));
+    ownedScenario(s, req);
+    if (s.status !== "recruiting") fail("COC_STARTED", "仅招募期间可以清退报名。");
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/dismiss"].parse(req.body);
+    return removeEnrollment(s, req, b);
+  });
+  async function removeEnrollment(
+    s: Scenario,
+    req: FastifyRequest,
+    { userId, characterId, version }: { userId: string; characterId?: string; version?: number },
+  ) {
+    const p = s.participants.find((p) => p.userId === userId);
+    if (
+      !p ||
+      s._resubmission ||
+      (version !== undefined && version !== s.version) ||
+      (characterId !== undefined && characterId !== p.characterId)
+    )
+      fail("COC_STALE", "报名或剧本已变化，请刷新名单后重试。");
+    const target = { userId, characterId: p.characterId };
+    // Snapshot lock ids before freeing the seat. The same player can rejoin with the
+    // same card immediately after the scenario write, before the old locks are removed.
+    const card = await cards.findOne(
+      { _id: p.characterId },
+      { projection: { enrollmentLocks: 1 } },
+    );
+    const lockIds = (card?.enrollmentLocks ?? [])
+      .filter((lock) => lock.scenarioId === s._id)
+      .map((lock) => lock.operationId);
     const updated = await scenarios.findOneAndUpdate(
-      { _id: s._id, status: "recruiting" },
       {
-        $pull: { participants: { userId: req.user.id } },
+        _id: s._id,
+        keeperId: s.keeperId,
+        status: "recruiting",
+        version: s.version,
+        _resubmission: { $exists: false },
+        participants: { $elemMatch: target },
+      },
+      {
+        $pull: { participants: target },
         $inc: { version: 1 },
         $set: { updatedAt: new Date() },
       },
       { returnDocument: "after" },
     );
-    if (!updated) fail("COC_STALE", "剧本状态已变化。");
-    const departed = s.participants.find((p) => p.userId === req.user.id);
-    if (departed)
+    if (!updated) fail("COC_STALE", "报名或剧本已变化，请刷新名单后重试。");
+    if (lockIds.length)
       await cards.updateOne(
-        { _id: departed.characterId },
-        { $pull: { enrollmentLocks: { scenarioId: s._id } } },
+        { _id: p.characterId },
+        { $pull: { enrollmentLocks: { scenarioId: s._id, operationId: { $in: lockIds } } } },
       );
     await syncTable(updated);
     push.listed(updated._id);
     return { data: await scenarioView(updated, req) };
-  });
+  }
   app.post("/api/v1/coc7/scenarios/:id/reviews/:userId", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
@@ -1226,47 +1310,51 @@ export async function registerCoc7(
     ownedScenario(s, req);
     // Free rolls admitted before sealing are finished first; one admitted meanwhile makes the
     // close attempt report "pending", and it is finished and tried again.
-    let closed = await scenarioCombat.close(s._id);
+    const close = () => scenarioCombat.close(s._id, req.user.id, dice, push);
+    let closed = await close();
     for (let attempt = 0; closed.kind === "pending" && attempt < 5; attempt++) {
       await finishFreeRolls(s._id);
-      closed = await scenarioCombat.close(s._id);
+      closed = await close();
     }
     if (closed.kind === "pending") fail("COC_END_PENDING", "有掷骰正在写入记录，请稍后再封存。");
     if (closed.kind === "busy") fail("COC_COMBAT_ACTIVE", "请先完成战斗与伤势裁定，再封存调查。");
+    if (closed.kind === "missing") fail("COC_END", "调查员档案缺失或归属不符，无法封存。");
     if (closed.kind !== "closed") return fail("COC_END", "仅进行中的剧本可以结束。");
     const updated = closed.scenario;
-    await cards.updateMany(
-      { "enrollmentLocks.scenarioId": s._id },
-      { $pull: { enrollmentLocks: { scenarioId: s._id } } },
-    );
-    await cards.updateMany(
-      { "editLocks.scenarioId": s._id },
-      { $pull: { editLocks: { scenarioId: s._id } } },
-    );
-    await insertMessage(updated, req, "system", "本次调查已结束。记录封存。");
+    await finishSnapshot(storage, updated, push);
     await syncTable(updated);
     push.listed(updated._id);
+    push.changed(updated._id, "room");
     return { data: await scenarioView(updated, req) };
   });
   app.get("/api/v1/coc7/scenarios/:id/room", async (req) => {
     const s = await loadScenario(id(req));
     const access = await viewRoom(s, req);
-    const own = s.participants.find((p) => p.userId === req.user.id);
-    const roomCards = await cards
-      .find({
-        _id: {
-          $in: access.secrets
-            ? s.participants.map((p) => p.characterId)
-            : own
-              ? [own.characterId]
-              : [],
+    const archived = async (sealed: Scenario) => {
+      const viewer = await viewRoom(sealed, req);
+      return {
+        data: {
+          scenario: await scenarioView(sealed, req, viewer),
+          characters: snapshotCards(sealed, viewer.secrets ? undefined : req.user.id),
         },
-      })
+      };
+    };
+    if (s.status === "completed") return archived(s);
+    const members = s.participants.filter((p) => access.secrets || p.userId === req.user.id);
+    const roomCards = await cards
+      .find({ _id: { $in: members.map((p) => p.characterId) } })
       .toArray();
+    const scenario = await scenarioView(s, req, access);
+    // A simultaneous close could have released the sheets during the reads above.
+    const latest = await loadScenario(s._id);
+    if (latest.status === "completed") return archived(latest);
+    if (s.keeperId !== latest.keeperId) fail("COC_STALE", "守密人已更换，请刷新。");
     return {
       data: {
-        scenario: await scenarioView(s, req, access),
-        characters: roomCards.map(cardView),
+        scenario,
+        characters: roomCards
+          .filter((c) => members.some((p) => p.characterId === c._id && p.userId === c.ownerId))
+          .map(cardView),
       },
     };
   });
@@ -1366,6 +1454,17 @@ export async function registerCoc7(
       .header("X-Content-Type-Options", "nosniff")
       .type(m.image.mime)
       .send(Buffer.from(m.image.data instanceof Binary ? m.image.data.value() : m.image.data));
+  });
+  app.get("/api/v1/coc7/scenarios/:id/archive", async (req, reply) => {
+    const s = await loadScenario(id(req));
+    const { secrets } = await viewRoom(s, req);
+    const visible = await visibleMessages(s, req.user, secrets);
+    return reply
+      .type("application/zip")
+      .header("Vary", "Authorization")
+      .header("X-Content-Type-Options", "nosniff")
+      .header("Content-Disposition", `attachment; filename="coc7-${s._id}.zip"`)
+      .send(investigationArchive(storage, s, visible, req.user.id, secrets));
   });
   app.get("/api/v1/coc7/scenarios/:id/export", async (req, reply) => {
     const s = await loadScenario(id(req));

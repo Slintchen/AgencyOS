@@ -19,6 +19,7 @@ import {
 } from "./platform/accounts.js";
 import { browserSessionCookie } from "./platform/browser-session.js";
 import { portraitMaxBytes } from "./coc7/portrait.js";
+import { leaveSchema } from "./coc7/request-schemas.js";
 import { bundledModules } from "./modules.js";
 import { offlineModules } from "./offline.js";
 import { themeMediaTypes } from "./platform/themes.js";
@@ -39,6 +40,26 @@ import {
 
 const page = (items: Schema, extra: Record<string, Schema> = {}) =>
   obj({ items: arr(items), total: int, offset: int, limit: int, ...extra }, ["items"]);
+const cocCursor = { type: "string", minLength: 1, maxLength: 512, pattern: "^[A-Za-z0-9_-]+$" };
+const cocPageQueries = [
+  { name: "q", in: "query", schema: { type: "string", maxLength: 100, pattern: "^[^\\u0000]*$" } },
+  {
+    name: "limit",
+    in: "query",
+    schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+  },
+  {
+    name: "cursor",
+    in: "query",
+    schema: cocCursor,
+    description: "沿用相同筛选条件并传入上一页的 nextCursor；为 null 时已到末页。",
+  },
+];
+const cocPage = (item: Schema) =>
+  obj({ items: { ...arr(item), maxItems: 100 }, nextCursor: nullable(cocCursor) }, [
+    "items",
+    "nextCursor",
+  ]);
 const imageBytes = {
   description: "Authenticated image bytes; never JSON. Bearer header required.",
   content: Object.fromEntries(
@@ -266,6 +287,14 @@ const entries: RouteContract[] = [
     response: ref("CocCatalog"),
   },
   {
+    path: "/coc7/statistics",
+    method: "get",
+    summary: "CoC7：本人调查员、主持、参团和报名统计与最近六桌",
+    description:
+      "按本人全量数据统计。hosted 和 played 只计已开场的主持和玩家，enrolled 只计尚未开场的玩家，active 和 completed 同时计入主持与玩家。recent 含招募中的桌，按创建时间及 ID 倒序；不计已退出的报名或仅有管理权限的桌。",
+    response: ref("CocStatistics"),
+  },
+  {
     path: "/coc7/characters",
     method: "get",
     summary: "CoC7：玩家本人多角色；GM 全部调查员",
@@ -277,6 +306,23 @@ const entries: RouteContract[] = [
     summary: "CoC7：使用服务端五组属性或手动购点创建调查员；详见 COC7_API.md",
     response: ref("CocCharacter"),
     status: ["201", "200"],
+  },
+  {
+    path: "/coc7/characters/page",
+    method: "get",
+    summary: "CoC7：按创建时间及 ID 倒序分页检索调查员",
+    description:
+      "q 匹配调查员名、所有者名或精确 ID。仅平台 GM 的 all 可查询他人的调查员；指定 scenarioId 时仅返回本人可报名该剧本的卡。",
+    parameters: [
+      ...cocPageQueries,
+      {
+        name: "scope",
+        in: "query",
+        schema: { type: "string", enum: ["all", "mine"], default: "all" },
+      },
+      { name: "scenarioId", in: "query", schema: { type: "string", format: "uuid" } },
+    ],
+    response: cocPage(ref("CocCharacter")),
   },
   {
     path: "/coc7/characters/{id}",
@@ -403,6 +449,26 @@ const entries: RouteContract[] = [
     status: ["201"],
   },
   {
+    path: "/coc7/scenarios/page",
+    method: "get",
+    summary: "CoC7：按创建时间及 ID 倒序分页检索剧本",
+    description: "q 匹配剧本标题、守密人名或精确 ID。mine 包括本人主持或仍在席的桌。",
+    parameters: [
+      ...cocPageQueries,
+      {
+        name: "scope",
+        in: "query",
+        schema: { type: "string", enum: ["all", "mine", "keeper", "player"], default: "all" },
+      },
+      {
+        name: "status",
+        in: "query",
+        schema: { type: "string", enum: ["recruiting", "active", "completed"] },
+      },
+    ],
+    response: cocPage(ref("Scenario")),
+  },
+  {
     path: "/coc7/scenarios/{id}",
     method: "get",
     summary: "CoC7：剧本详情",
@@ -424,6 +490,26 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/leave",
     method: "post",
     summary: "CoC7：玩家开场前退出报名",
+    description: "建议同时传剧本 version 和当前 characterId 以免误退新报名。兼容旧端无请求体。",
+    requestBody: {
+      required: false,
+      content: { "application/json": { schema: z.toJSONSchema(leaveSchema, { io: "input" }) } },
+    },
+    response: ref("Scenario"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/resubmit",
+    method: "post",
+    summary: "CoC7：退改后以本人的独立副本保留席位并重新送审",
+    description:
+      "仅招募期间。传当前剧本 version、原报名卡 characterId 与 cardVersion 以及修改后的完整 profile。原卡和其他桌不变，当前席位改用副本并回到待审。",
+    response: ref("Scenario"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/dismiss",
+    method: "post",
+    summary: "CoC7：本桌守密人按剧本版本、玩家和调查员清退指定报名",
+    description: "仅招募期间，释放本桌席位与对应卡锁，不删除调查员；版本或报名已变时返回 409。",
     response: ref("Scenario"),
   },
   {
@@ -442,12 +528,15 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/end",
     method: "post",
     summary: "CoC7：发布守密人封存调查",
+    description: "解锁前冻结调查员快照，重复封存不重建快照。",
     response: ref("Scenario"),
   },
   {
     path: "/coc7/scenarios/{id}/room",
     method: "get",
-    summary: "CoC7：仅房间成员进入，玩家只取得本人卡",
+    summary: "CoC7：读取房间与可见调查员，玩家只取得本人卡",
+    description:
+      "守密人和从未在本桌当过玩家的旁观平台 GM 可见全桌调查员。已结团的桌只返回封存时的调查员快照，旧桌无快照时 characters 为空。",
     response: ref("CocRoom"),
   },
   {
@@ -574,6 +663,18 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "CoC7：成员导出纯文本记录及掷骰明细",
     rawResponse: exported(),
+  },
+  {
+    path: "/coc7/scenarios/{id}/archive",
+    method: "get",
+    summary: "CoC7：下载可离线阅读的完整调查记录、图片和缺件清单",
+    description:
+      "仅导出可见记录及其附件。结团前不含私聊；结团后守密人和从未在本桌当过玩家的旁观平台 GM 可见全部私聊，其他人仅见本人参与的私聊。",
+    rawResponse: {
+      description: "ZIP attachment containing index.html, available images and missing.txt.",
+      content: { "application/zip": { schema: { type: "string", format: "binary" } } },
+      headers: { "Content-Disposition": { schema: str } },
+    },
   },
   {
     path: "/archives",

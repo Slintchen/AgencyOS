@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.43.0",
+    "version": "1.44.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -29923,6 +29923,91 @@
         ],
         "additionalProperties": true
       },
+      "CocStatistics": {
+        "type": "object",
+        "properties": {
+          "characters": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hosted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "played": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enrolled": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "era": {
+                  "type": "string"
+                },
+                "keeperName": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "recruiting",
+                    "active",
+                    "completed"
+                  ]
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "keeper",
+                    "player"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "era",
+                "keeperName",
+                "status",
+                "role"
+              ],
+              "additionalProperties": true
+            },
+            "maxItems": 6
+          }
+        },
+        "required": [
+          "characters",
+          "hosted",
+          "played",
+          "enrolled",
+          "active",
+          "completed",
+          "recent"
+        ],
+        "additionalProperties": true
+      },
       "Scenario": {
         "type": "object",
         "properties": {
@@ -30003,6 +30088,14 @@
               "active",
               "completed"
             ]
+          },
+          "snapshotStatus": {
+            "type": "string",
+            "enum": [
+              "frozen",
+              "unavailable"
+            ],
+            "description": "Completed scenarios only: frozen investigator sheets or no historical snapshot."
           },
           "version": {
             "type": "integer"
@@ -47112,7 +47205,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.43.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.44.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -49498,7 +49591,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.43.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.44.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -52643,6 +52736,71 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
+    "/coc7/statistics": {
+      "get": {
+        "summary": "CoC7：本人调查员、主持、参团和报名统计与最近六桌",
+        "description": "按本人全量数据统计。hosted 和 played 只计已开场的主持和玩家，enrolled 只计尚未开场的玩家，active 和 completed 同时计入主持与玩家。recent 含招募中的桌，按创建时间及 ID 倒序；不计已退出的报名或仅有管理权限的桌。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocStatistics"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_statistics",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
     "/coc7/characters": {
       "get": {
         "summary": "CoC7：玩家本人多角色；GM 全部调查员",
@@ -53335,6 +53493,149 @@
           }
         },
         "operationId": "post_coc7_characters",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/characters/page": {
+      "get": {
+        "summary": "CoC7：按创建时间及 ID 倒序分页检索调查员",
+        "description": "q 匹配调查员名、所有者名或精确 ID。仅平台 GM 的 all 可查询他人的调查员；指定 scenarioId 时仅返回本人可报名该剧本的卡。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^[^\\u0000]*$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "description": "沿用相同筛选条件并传入上一页的 nextCursor；为 null 时已到末页。"
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "mine"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "scenarioId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/CocCharacter"
+                          },
+                          "maxItems": 100
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 512,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_characters_page",
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
@@ -56038,6 +56339,155 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
+    "/coc7/scenarios/page": {
+      "get": {
+        "summary": "CoC7：按创建时间及 ID 倒序分页检索剧本",
+        "description": "q 匹配剧本标题、守密人名或精确 ID。mine 包括本人主持或仍在席的桌。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^[^\\u0000]*$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "description": "沿用相同筛选条件并传入上一页的 nextCursor；为 null 时已到末页。"
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "mine",
+                "keeper",
+                "player"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recruiting",
+                "active",
+                "completed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Scenario"
+                          },
+                          "maxItems": 100
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 512,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_scenarios_page",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
     "/coc7/scenarios/{id}": {
       "get": {
         "summary": "CoC7：剧本详情",
@@ -56391,6 +56841,7 @@
     "/coc7/scenarios/{id}/leave": {
       "post": {
         "summary": "CoC7：玩家开场前退出报名",
+        "description": "建议同时传剧本 version 和当前 characterId 以免误退新报名。兼容旧端无请求体。",
         "security": [
           {
             "bearerAuth": []
@@ -56457,9 +56908,705 @@
             "$ref": "#/components/responses/Error"
           }
         },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "characterId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "operationId": "post_coc7_scenarios_id_leave",
-        "x-request-idempotency": "No generic automatic retry; reconcile server state first",
-        "x-request-body": "none"
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/scenarios/{id}/resubmit": {
+      "post": {
+        "summary": "CoC7：退改后以本人的独立副本保留席位并重新送审",
+        "description": "仅招募期间。传当前剧本 version、原报名卡 characterId 与 cardVersion 以及修改后的完整 profile。原卡和其他桌不变，当前席位改用副本并回到待审。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Scenario"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "characterId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "cardVersion": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "profile": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "age": {
+                        "type": "integer",
+                        "minimum": 15,
+                        "maximum": 89
+                      },
+                      "gender": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "era": {
+                        "default": "1920年代",
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      "residence": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "birthplace": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "occupationId": {
+                        "type": "string"
+                      },
+                      "occupationTitle": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      "occupationSkills": {
+                        "default": [],
+                        "maxItems": 8,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 50
+                        }
+                      },
+                      "occupationTemplateVersion": {
+                        "type": "string",
+                        "const": "coc7-occupations-v1"
+                      },
+                      "skills": {
+                        "default": [],
+                        "maxItems": 90,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 50
+                            },
+                            "specialty": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "occupation": {
+                              "default": 0,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 99
+                            },
+                            "personal": {
+                              "default": 0,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 99
+                            },
+                            "growth": {
+                              "default": 0,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 999
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 99
+                            },
+                            "name": {
+                              "type": "string",
+                              "maxLength": 70
+                            }
+                          },
+                          "required": [
+                            "id"
+                          ]
+                        }
+                      },
+                      "backstory": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 12000
+                      },
+                      "possessions": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 6000
+                      },
+                      "backpack": {
+                        "default": {
+                          "items": [
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null
+                          ],
+                          "weapons": [
+                            {
+                              "typeId": "unarmed",
+                              "name": "肉搏"
+                            },
+                            null,
+                            null,
+                            null,
+                            null,
+                            null
+                          ]
+                        },
+                        "type": "object",
+                        "properties": {
+                          "items": {
+                            "minItems": 10,
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100
+                                    },
+                                    "quantity": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 99999
+                                    },
+                                    "icon": {
+                                      "default": "📦",
+                                      "type": "string",
+                                      "maxLength": 16
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "quantity"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "weapons": {
+                            "minItems": 6,
+                            "maxItems": 6,
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "typeId": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    },
+                                    "skillId": {
+                                      "type": "string",
+                                      "maxLength": 50
+                                    },
+                                    "custom": {
+                                      "type": "object",
+                                      "properties": {
+                                        "skill": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
+                                        },
+                                        "damage": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100
+                                        },
+                                        "range": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
+                                        },
+                                        "attacks": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
+                                        },
+                                        "ammo": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
+                                        },
+                                        "malfunction": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
+                                        },
+                                        "impale": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "skill",
+                                        "damage",
+                                        "range",
+                                        "attacks",
+                                        "ammo",
+                                        "malfunction",
+                                        "impale"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "typeId",
+                                    "name"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "items",
+                          "weapons"
+                        ]
+                      },
+                      "background": {
+                        "default": {
+                          "rows": [
+                            {
+                              "key": "description",
+                              "value": "",
+                              "marked": false
+                            },
+                            {
+                              "key": "belief",
+                              "value": "",
+                              "marked": false
+                            },
+                            {
+                              "key": "person",
+                              "value": "",
+                              "marked": false
+                            },
+                            {
+                              "key": "place",
+                              "value": "",
+                              "marked": false
+                            },
+                            {
+                              "key": "treasure",
+                              "value": "",
+                              "marked": false
+                            },
+                            {
+                              "key": "traits",
+                              "value": "",
+                              "marked": false
+                            },
+                            {
+                              "key": "scars",
+                              "value": "",
+                              "marked": false
+                            },
+                            {
+                              "key": "phobias",
+                              "value": "",
+                              "marked": false
+                            }
+                          ],
+                          "story": ""
+                        },
+                        "type": "object",
+                        "properties": {
+                          "rows": {
+                            "minItems": 8,
+                            "maxItems": 8,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string",
+                                  "enum": [
+                                    "description",
+                                    "belief",
+                                    "person",
+                                    "place",
+                                    "treasure",
+                                    "traits",
+                                    "scars",
+                                    "phobias"
+                                  ]
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                },
+                                "marked": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "value",
+                                "marked"
+                              ]
+                            }
+                          },
+                          "story": {
+                            "type": "string",
+                            "maxLength": 12000
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "story"
+                        ]
+                      },
+                      "wealth": {
+                        "default": {
+                          "era": "auto",
+                          "currency": "",
+                          "description": "",
+                          "customTiers": [
+                            {
+                              "cash": "",
+                              "assets": "",
+                              "spending": ""
+                            },
+                            {
+                              "cash": "",
+                              "assets": "",
+                              "spending": ""
+                            },
+                            {
+                              "cash": "",
+                              "assets": "",
+                              "spending": ""
+                            },
+                            {
+                              "cash": "",
+                              "assets": "",
+                              "spending": ""
+                            },
+                            {
+                              "cash": "",
+                              "assets": "",
+                              "spending": ""
+                            },
+                            {
+                              "cash": "",
+                              "assets": "",
+                              "spending": ""
+                            }
+                          ]
+                        },
+                        "type": "object",
+                        "properties": {
+                          "era": {
+                            "type": "string",
+                            "enum": [
+                              "auto",
+                              "1920s",
+                              "modern",
+                              "custom"
+                            ]
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 30
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 4000
+                          },
+                          "customTiers": {
+                            "minItems": 6,
+                            "maxItems": 6,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "cash": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                },
+                                "assets": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                },
+                                "spending": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "cash",
+                                "assets",
+                                "spending"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "era",
+                          "currency",
+                          "description",
+                          "customTiers"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "age",
+                      "occupationId"
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "characterId",
+                  "cardVersion",
+                  "profile"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_resubmit",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/scenarios/{id}/dismiss": {
+      "post": {
+        "summary": "CoC7：本桌守密人按剧本版本、玩家和调查员清退指定报名",
+        "description": "仅招募期间，释放本桌席位与对应卡锁，不删除调查员；版本或报名已变时返回 409。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Scenario"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "characterId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "version",
+                  "characterId",
+                  "userId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_dismiss",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
     "/coc7/scenarios/{id}/reviews/{userId}": {
@@ -56660,6 +57807,7 @@
     "/coc7/scenarios/{id}/end": {
       "post": {
         "summary": "CoC7：发布守密人封存调查",
+        "description": "解锁前冻结调查员快照，重复封存不重建快照。",
         "security": [
           {
             "bearerAuth": []
@@ -56733,7 +57881,8 @@
     },
     "/coc7/scenarios/{id}/room": {
       "get": {
-        "summary": "CoC7：仅房间成员进入，玩家只取得本人卡",
+        "summary": "CoC7：读取房间与可见调查员，玩家只取得本人卡",
+        "description": "守密人和从未在本桌当过玩家的旁观平台 GM 可见全桌调查员。已结团的桌只返回封存时的调查员快照，旧桌无快照时 characters 为空。",
         "security": [
           {
             "bearerAuth": []
@@ -58741,6 +59890,79 @@
           }
         },
         "operationId": "get_coc7_scenarios_id_export",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/scenarios/{id}/archive": {
+      "get": {
+        "summary": "CoC7：下载可离线阅读的完整调查记录、图片和缺件清单",
+        "description": "仅导出可见记录及其附件。结团前不含私聊；结团后守密人和从未在本桌当过玩家的旁观平台 GM 可见全部私聊，其他人仅见本人参与的私聊。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP attachment containing index.html, available images and missing.txt.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_scenarios_id_archive",
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
@@ -67715,7 +68937,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.43.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.44.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -70280,7 +71502,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.43.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.44.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -84295,7 +85517,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.43.0",
+    "contractVersion": "1.44.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",
