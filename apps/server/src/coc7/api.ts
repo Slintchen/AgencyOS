@@ -1,4 +1,4 @@
-import { cocRequestSchemas } from "./request-schemas.js";
+import { cocRequestSchemas, leaveSchema } from "./request-schemas.js";
 import type { FastifyRequest } from "fastify";
 import { Binary, MongoServerError, type Document } from "mongodb";
 import { createHash, randomUUID } from "node:crypto";
@@ -1096,26 +1096,65 @@ export async function registerCoc7(
   app.post("/api/v1/coc7/scenarios/:id/leave", async (req) => {
     const s = await loadScenario(id(req));
     if (s.status !== "recruiting") fail("COC_STARTED", "开场后不能自行离场。");
+    const b = leaveSchema.parse(req.body ?? {});
+    return removeEnrollment(s, req, { ...b, userId: req.user.id });
+  });
+  app.post("/api/v1/coc7/scenarios/:id/dismiss", async (req) => {
+    const s = await loadScenario(id(req));
+    ownedScenario(s, req);
+    if (s.status !== "recruiting") fail("COC_STARTED", "仅招募期间可以清退报名。");
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/dismiss"].parse(req.body);
+    return removeEnrollment(s, req, b);
+  });
+  async function removeEnrollment(
+    s: Scenario,
+    req: FastifyRequest,
+    { userId, characterId, version }: { userId: string; characterId?: string; version?: number },
+  ) {
+    const p = s.participants.find((p) => p.userId === userId);
+    if (
+      !p ||
+      s._resubmission ||
+      (version !== undefined && version !== s.version) ||
+      (characterId !== undefined && characterId !== p.characterId)
+    )
+      fail("COC_STALE", "报名或剧本已变化，请刷新名单后重试。");
+    const target = { userId, characterId: p.characterId };
+    // Snapshot lock ids before freeing the seat. The same player can rejoin with the
+    // same card immediately after the scenario write, before the old locks are removed.
+    const card = await cards.findOne(
+      { _id: p.characterId },
+      { projection: { enrollmentLocks: 1 } },
+    );
+    const lockIds = (card?.enrollmentLocks ?? [])
+      .filter((lock) => lock.scenarioId === s._id)
+      .map((lock) => lock.operationId);
     const updated = await scenarios.findOneAndUpdate(
-      { _id: s._id, status: "recruiting" },
       {
-        $pull: { participants: { userId: req.user.id } },
+        _id: s._id,
+        keeperId: s.keeperId,
+        status: "recruiting",
+        version: s.version,
+        _resubmission: { $exists: false },
+        participants: { $elemMatch: target },
+      },
+      {
+        $pull: { participants: target },
         $inc: { version: 1 },
         $set: { updatedAt: new Date() },
       },
       { returnDocument: "after" },
     );
-    if (!updated) fail("COC_STALE", "剧本状态已变化。");
-    const departed = s.participants.find((p) => p.userId === req.user.id);
-    if (departed)
+    if (!updated) fail("COC_STALE", "报名或剧本已变化，请刷新名单后重试。");
+    if (lockIds.length)
       await cards.updateOne(
-        { _id: departed.characterId },
-        { $pull: { enrollmentLocks: { scenarioId: s._id } } },
+        { _id: p.characterId },
+        { $pull: { enrollmentLocks: { scenarioId: s._id, operationId: { $in: lockIds } } } },
       );
     await syncTable(updated);
     push.listed(updated._id);
     return { data: await scenarioView(updated, req) };
-  });
+  }
   app.post("/api/v1/coc7/scenarios/:id/reviews/:userId", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);

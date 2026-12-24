@@ -93,6 +93,8 @@ const operation = z
       });
   });
 const enrollment = z.strictObject({ version: z.number().int().min(0), characterId: z.uuid() });
+// Older clients send no body. Entries in cocRequestSchemas always publish a required body.
+export const leaveSchema = enrollment.partial();
 export const cocRequestSchemas = {
   "POST /coc7/scenarios/{id}/recovery": z
     .object({
@@ -145,6 +147,7 @@ export const cocRequestSchemas = {
     cardVersion: z.number().int().min(0),
     profile: profileSchema,
   }),
+  "POST /coc7/scenarios/{id}/dismiss": enrollment.extend({ userId: z.uuid() }),
   "POST /coc7/scenarios/{id}/reviews/{userId}": z.object({
     characterId: z.uuid(),
     cardVersion: z.number().int().min(0),

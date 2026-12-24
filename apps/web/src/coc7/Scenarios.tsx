@@ -29,6 +29,7 @@ import { InvestigationTools } from "./InvestigationTools";
 import { NpcPanel } from "./Npcs";
 import { CardReview } from "./CardReview";
 import { EnrollmentNotice } from "./Enrollment";
+import { EnrollmentDismiss, type DismissTarget } from "./EnrollmentDismiss";
 import { useScenarioListRefresh } from "./tableEvents";
 
 const reviewLabel = {
@@ -401,9 +402,12 @@ function ScenarioDetail({ id }: { id: string }) {
     error: loadError,
     refused,
     refresh,
+    setData,
   } = useCoc<Scenario>("/scenarios/" + id);
   const { data: cards } = useCoc<Card[]>("/characters");
   useScenarioListRefresh(() => void refresh(), 4000, id);
+  const [dismiss, setDismiss] = useState<DismissTarget | null>(null);
+  const [dismissed, setDismissed] = useState<{ name: string; version: number } | null>(null);
   const [edit, setEdit] = useState(false),
     [review, setReview] = useState<{
       participant: Scenario["participants"][number];
@@ -476,7 +480,17 @@ function ScenarioDetail({ id }: { id: string }) {
           {!own &&
             recruiting &&
             (participant ? (
-              <button disabled={busy} onClick={() => void action("leave")}>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void action(
+                    "leave",
+                    enrollment
+                      ? { version: s.version, characterId: participant.characterId }
+                      : undefined,
+                  )
+                }
+              >
                 退出报名 · {participant.characterName}
               </button>
             ) : (
@@ -499,6 +513,11 @@ function ScenarioDetail({ id }: { id: string }) {
         </div>
       </section>
       <CocError error={error || loadError} />
+      {own && recruiting && dismissed?.version === s.version && (
+        <p className="abyss-review-summary" role="status">
+          已清退「{dismissed.name}」的报名，席位已释放。
+        </p>
+      )}
       {enrollment && recruiting && !own && participant && (
         <EnrollmentNotice scenario={s} participant={participant} />
       )}
@@ -582,6 +601,18 @@ function ScenarioDetail({ id }: { id: string }) {
                       <button onClick={() => setReview({ participant: p, version: s.version })}>
                         审核角色卡
                       </button>
+                      {enrollment && (
+                        <button
+                          className="abyss-danger"
+                          disabled={busy}
+                          onClick={() => {
+                            setDismissed(null);
+                            setDismiss({ participant: p, version: s.version });
+                          }}
+                        >
+                          清退报名
+                        </button>
+                      )}
                     </div>
                   )}
                   {p.userId === user?.id && s.status === "recruiting" && (
@@ -600,6 +631,20 @@ function ScenarioDetail({ id }: { id: string }) {
           close={() => setEdit(false)}
           saved={() => {
             setEdit(false);
+            void refresh();
+          }}
+        />
+      )}
+      {dismiss && enrollment && own && recruiting && (
+        <EnrollmentDismiss
+          scenario={s}
+          target={dismiss}
+          close={() => setDismiss(null)}
+          refresh={() => void refresh()}
+          saved={(updated) => {
+            setData((prev) => (prev && prev.version >= updated.version ? prev : updated));
+            setDismissed({ name: dismiss.participant.characterName, version: updated.version });
+            setDismiss(null);
             void refresh();
           }}
         />
