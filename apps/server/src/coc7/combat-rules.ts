@@ -86,14 +86,42 @@ export type CombatWeapon = {
   key: string;
   jammed?: boolean;
 };
+type WeaponSource = {
+  name: string;
+  skill: string;
+  success?: number | null;
+  damage: string;
+  ammo: string;
+  attacks?: string;
+  customized?: boolean;
+};
+// Catalog entries have a fixed skill, but a player can rename the weapon. NPCs and custom
+// slots instead use free text and sometimes have only a generic skill such as “射击”.
+const catalogKinds = new Map([
+  ["手枪", "firearm"],
+  ["步枪/霰弹枪", "firearm"],
+  ["冲锋枪", "firearm"],
+  ["机关枪", "machineGun"],
+  ["弓术", "projectile"],
+  ["投掷", "projectile"],
+]);
+function weaponKind(w: WeaponSource) {
+  if (w.customized === false) return catalogKinds.get(w.skill) ?? "melee";
+  const label = `${w.skill} ${w.name}`;
+  if (/机(?:关)?枪|machine[ -]?gun|minigun|gatling/i.test(label)) return "machineGun";
+  if (/弓|弩|投掷|throw|\b(?:cross|long|short)?bow\b/i.test(label)) return "projectile";
+  if (
+    /手枪|步枪|霰弹|冲锋枪|火器|火枪|firearm|handgun|pistol|revolver|rifle|shotgun|\bsmg\b/i.test(
+      label,
+    )
+  )
+    return "firearm";
+  return "melee";
+}
 /** Check one slot at a time. Never rewrite a special damage expression to make it rollable. */
-export function weaponRules(
-  w: { name: string; skill: string; success?: number | null; damage: string; ammo: string },
-  db: string,
-) {
-  const firearm = /手枪|步枪|霰弹|冲锋枪|机枪|火器|firearm|handgun|rifle|shotgun/i.test(
-    w.skill || w.name,
-  );
+export function weaponRules(w: WeaponSource, db: string) {
+  const kind = weaponKind(w);
+  const firearm = kind === "firearm" || kind === "machineGun";
   const capacity = firearm && /^\d+$/.test(w.ammo) && Number(w.ammo) <= 9999 ? Number(w.ammo) : 0;
   const reasons: string[] = [];
   if (!Number.isFinite(w.success)) reasons.push("缺少技能成功率");
@@ -102,9 +130,18 @@ export function weaponRules(
   } catch (e) {
     reasons.push(`伤害「${w.damage || "未填写"}」无法自动结算：${(e as Error).message}`);
   }
-  if (firearm && !capacity) reasons.push(`弹容量「${w.ammo}」不是 1～9999 的单一数值`);
-  if (!firearm && /弓|弩|投掷|throw|bow/i.test(w.skill || w.name))
-    reasons.push("弓弩、投掷不能按近战结算");
+  if (firearm) {
+    if (!capacity) reasons.push(`弹容量「${w.ammo}」不是 1～9999 的单一数值`);
+    const rate = w.attacks?.normalize("NFKC").replace(/\s/g, "") ?? "";
+    // E.g. “1(2)or全自动” permits a single shot; “全自动” does not. NPC weapons have no
+    // rate field, so don't assume an unknown machine gun can fire a single shot either.
+    if (
+      (kind === "machineGun" || /自动|连射|连发|点射|auto|burst/i.test(rate)) &&
+      !/^(?:1(?:\(\d+\))?(?:or|或|\/|$)|单发|半自动|single|semi-?auto)/i.test(rate)
+    )
+      reasons.push(`射击方式「${w.attacks || "未填写"}」无法确认可单发`);
+  }
+  if (kind === "projectile") reasons.push("弓弩、投掷不能按近战结算");
   return {
     firearm,
     capacity,

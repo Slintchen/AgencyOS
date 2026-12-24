@@ -65,6 +65,7 @@ type Combat = {
   };
   pending: null | {
     phase: "response" | "luck";
+    firearm?: boolean;
     attacker: string;
     target: string;
     confirmed: string[];
@@ -142,6 +143,7 @@ export function CombatPanel({
     defender = s?.actors.find((a) => a.key === s.pending?.target),
     controller = s?.pending?.phase === "response" ? defender : current,
     selectedWeapon = controller?.weapons?.find((w) => w.slot === weapon && !w.manualOnly),
+    incomingShot = s?.pending?.firearm,
     counters = defender?.weapons?.filter((w) => !w.firearm && !w.manualOnly) ?? [],
     counter = counters.find((w) => w.slot === weapon) ?? counters[0];
   useEffect(() => {
@@ -209,23 +211,30 @@ export function CombatPanel({
                   <p>等待防守方选择，KP 可代操作。</p>
                   {controls && (
                     <div className="abyss-form">
-                      <label>
-                        反击武器
-                        <select
-                          disabled={!counter}
-                          value={counter?.slot ?? ""}
-                          onChange={(e) => setWeapon(Number(e.target.value))}
-                        >
-                          {!counter && <option value="">没有可用的近战武器</option>}
-                          {counters.map((w) => (
-                            <option key={w.slot} value={w.slot}>
-                              {w.name} {w.skill}%
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      {incomingShot !== true && (
+                        <label>
+                          反击武器
+                          <select
+                            disabled={!counter}
+                            value={counter?.slot ?? ""}
+                            onChange={(e) => setWeapon(Number(e.target.value))}
+                          >
+                            {!counter && <option value="">没有可用的近战武器</option>}
+                            {counters.map((w) => (
+                              <option key={w.slot} value={w.slot}>
+                                {w.name} {w.skill}%
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       <div className="abyss-actions">
-                        {["dodge", "fight_back", "dive", "none"].map((d) => (
+                        {(incomingShot === true
+                          ? ["dive", "none"]
+                          : incomingShot === false
+                            ? ["dodge", "fight_back", "none"]
+                            : ["dodge", "fight_back", "dive", "none"]
+                        ).map((d) => (
                           <button
                             disabled={op.busy || (d === "fight_back" && !counter)}
                             key={d}
@@ -247,7 +256,9 @@ export function CombatPanel({
                           </button>
                         ))}
                       </div>
-                      <small>近战与枪击适用范围由服务端校验；找掩体会放弃下一次攻击。</small>
+                      {incomingShot !== false && (
+                        <small>枪击不能近战反击；找掩体会放弃下一次攻击。</small>
+                      )}
                     </div>
                   )}
                 </>
@@ -357,7 +368,7 @@ export function CombatPanel({
                       disabled={op.busy || !target || !selectedWeapon}
                       onClick={() => void command("attack", { target, weapon, range, bonus })}
                     >
-                      攻击
+                      {selectedWeapon?.firearm ? "单发射击" : "攻击"}
                     </button>
                     <button
                       disabled={op.busy || !selectedWeapon?.firearm}

@@ -98,6 +98,7 @@ const pendingFields: Fields = {
     "attacker",
     "target",
     "weapon",
+    "firearm",
     "range",
     "bonus",
     "phase",
@@ -343,7 +344,18 @@ export async function registerCombat(
           order: s.order,
           autoPaused: !!autoCombat && !!s.autoPaused,
           opening: s.openingDone || !s.opening ? undefined : project(s.opening, openingFields),
-          pending: s.pending ? project(s.pending, pendingFields) : null,
+          // The defender needs the response type, not the attacker's private weapon list.
+          pending: s.pending
+            ? project(
+                {
+                  ...s.pending,
+                  firearm: s.actors
+                    .find((a) => a.key === s.pending!.attacker)
+                    ?.weapons.find((w) => w.slot === s.pending!.weapon)?.firearm,
+                },
+                pendingFields,
+              )
+            : null,
           // The sheet behind an actor only for its keeper and its owner.
           actors: s.actors.map((a) =>
             actorView(a, req.user.id === kp || req.user.id === a.ownerId),
