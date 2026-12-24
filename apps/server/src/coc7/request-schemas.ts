@@ -175,6 +175,7 @@ export const cocRequestSchemas = {
   "PATCH /coc7/scenarios/{id}/npcs/{npcId}": npcInput.extend({ version: z.number().int().min(0) }),
   "POST /coc7/scenarios/{id}/npcs/import-text": z.object({ text: text(24000).min(1) }),
   "POST /coc7/scenarios/{id}/npcs/{npcId}/rolls": z.object({
+    operationId: z.uuid().optional(),
     kind: z.enum(["attribute", "skill", "weapon", "sanity", "damage"]),
     key: text(80).default(""),
     difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),

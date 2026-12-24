@@ -1,6 +1,6 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   ApiError,
   channelView,
@@ -155,6 +155,35 @@ export async function registerNpcs(
   );
   app.post("/api/v1/coc7/scenarios/:id/npcs/:npcId/rolls", async (req, reply) => {
     const s = await own(req);
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/npcs/{npcId}/rolls"].parse(req.body);
+    const fingerprint = createHash("sha256")
+      .update(
+        JSON.stringify({
+          scenarioId: s._id,
+          npcId: params(req).npcId,
+          keeperId: req.user.id,
+          body: b,
+        }),
+      )
+      .digest("hex");
+    const result = (m: Message) => ({
+      data: {
+        id: m._id,
+        ...pick(m, messageFields),
+        ...channelView(m),
+        roll: project(m.roll, rollFields),
+      },
+    });
+    const replay = async (m: Message & { _requestHash?: string }) => {
+      if (m._requestHash !== fingerprint)
+        throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号已用于其他请求。");
+      await dice.settleCommitted(messages, m._id);
+      return result(m);
+    };
+    if (b.operationId) {
+      const prior = await messages.findOne({ _id: b.operationId });
+      if (prior) return replay(prior);
+    }
     if (s.status !== "active")
       throw new ApiError(409, "COC_ROOM_CLOSED", "只有进行中的调查可以检定。");
     const n = await npcs.findOne({
@@ -163,7 +192,6 @@ export async function registerNpcs(
       keeperId: req.user.id,
     });
     if (!n) throw new ApiError(404, "COC_NPC", "NPC 不存在。");
-    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/npcs/{npcId}/rolls"].parse(req.body);
     let label = "",
       target: number | undefined,
       roll: any,
@@ -226,8 +254,9 @@ export async function registerNpcs(
       roll = { ...rolled.result, kind: b.kind };
       records = rolled.records;
     }
-    const message: Message = {
-      _id: randomUUID(),
+    const message: Message & { _requestHash: string } = {
+      _id: b.operationId ?? randomUUID(),
+      _requestHash: fingerprint,
       scenarioId: s._id,
       userId: req.user.id,
       author: n.name,
@@ -248,16 +277,16 @@ export async function registerNpcs(
       _diceRollIds: records.map((r) => r._id),
       _pendingDice: rolls.drafts,
     };
-    await messages.insertOne(message);
+    try {
+      await messages.insertOne(message);
+    } catch (error) {
+      if (!b.operationId || (error as { code?: number }).code !== 11000) throw error;
+      const prior = await messages.findOne({ _id: b.operationId });
+      if (!prior) throw error;
+      return replay(prior);
+    }
     push.chat(s._id, message);
     await dice.settleCommitted(messages, message._id);
-    return reply.code(201).send({
-      data: {
-        id: message._id,
-        ...pick(message, messageFields),
-        ...channelView(message),
-        roll: project(message.roll, rollFields),
-      },
-    });
+    return reply.code(201).send(result(message));
   });
 }

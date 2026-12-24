@@ -9,6 +9,7 @@ import {
   fillDraftEdits,
   useDraftBusy,
   useDraftEdits,
+  useDraftRef,
   useDraftScope,
   useDraftState,
 } from "../drafts";
@@ -845,6 +846,11 @@ function NpcRoll({
   rolled: (m: Message) => void;
 }) {
   const scope = useDraftScope(npcDraft(path, n.id) + ":roll");
+  const attempt = useDraftRef<{ signature: string; operationId: string } | null>(
+    scope,
+    "attempt",
+    null,
+  );
   const [kind, setKind] = useDraftState(scope, "kind", "attribute"),
     [key, setKey] = useDraftState(scope, "key", Object.keys(n.stats)[0] ?? ""),
     [purpose, setPurpose] = useDraftState(scope, "purpose", ""),
@@ -870,7 +876,7 @@ function NpcRoll({
     setError("");
     try {
       const to = channels?.speakIn();
-      const message = await post<Message>("/coc7" + path + "/" + n.id + "/rolls", {
+      const fields = {
         ...to,
         kind,
         key,
@@ -878,6 +884,13 @@ function NpcRoll({
         audience,
         bonus: kind === "sanity" ? 0 : bonus,
         difficulty: kind === "sanity" ? "regular" : difficulty,
+      };
+      const signature = JSON.stringify(fields);
+      if (attempt.current?.signature !== signature)
+        attempt.current = { signature, operationId: crypto.randomUUID() };
+      const message = await post<Message>("/coc7" + path + "/" + n.id + "/rolls", {
+        ...fields,
+        operationId: attempt.current.operationId,
       });
       clearDraft(scope);
       rolled(message);

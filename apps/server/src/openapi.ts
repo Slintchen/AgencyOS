@@ -238,9 +238,9 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/npcs/{npcId}/rolls",
     method: "post",
     summary: "CoC7：NPC 属性、技能、武器命中、理智或伤害，默认仅守密人可见",
-    description: channelField,
+    description: channelField + " 可传 operationId；相同操作重放原结果，编号冲突返回 409。",
     response: ref("CocMessage"),
-    status: ["201"],
+    status: ["201", "200"],
   },
   {
     path: "/coc7/catalog",
@@ -532,9 +532,9 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/rolls",
     method: "post",
     summary: "CoC7：技能／属性／理智／幸运百分骰，服务端读取目标值",
-    description: channelField,
+    description: channelField + " 可传 operationId；相同操作重放原结果，编号冲突返回 409。",
     response: ref("CocMessage"),
-    status: ["201"],
+    status: ["201", "200"],
   },
   {
     path: "/coc7/scenarios/{id}/images",
