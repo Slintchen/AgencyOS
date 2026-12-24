@@ -77,6 +77,7 @@ import {
   skillCheckFields,
 } from "./views.js";
 import { createCoc7Push } from "./push.js";
+import { personalStatistics } from "./statistics.js";
 import { investigationArchive } from "./archive.js";
 import { snapshotCards, finishSnapshot } from "./snapshot.js";
 
@@ -987,6 +988,9 @@ export async function registerCoc7(
     const access = await tables.accessMany(req.user, list.map(projection));
     return { data: await Promise.all(list.map((s) => scenarioView(s, req, access.get(s._id)))) };
   });
+  app.get("/api/v1/coc7/statistics", async (req) => ({
+    data: await personalStatistics(cards, scenarios, req.user.id),
+  }));
   // Platform GMs start scenarios; anyone else needs an unused "start one" grant, which this uses.
   app.post("/api/v1/coc7/scenarios", async (req, reply) => {
     const { password, ...b } = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);

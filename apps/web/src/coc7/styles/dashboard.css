@@ -25,28 +25,38 @@
   max-width: 640px;
   margin: -6px -20px -20px auto;
 }
-/* Three figures set like a newspaper's side columns. */
+/* Three figures per row, set like a newspaper's side columns. */
 .abyss-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-bottom: 38px;
+  margin-bottom: 10px;
   border-top: 4px double var(--rule-strong);
   border-bottom: 4px double var(--rule-strong);
 }
 .abyss-app .abyss-metrics a {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 14px;
+  gap: 0 14px;
   padding: 14px 22px;
   color: var(--ink);
 }
-.abyss-metrics a + a {
+.abyss-metrics a:not(:nth-child(3n + 1)) {
   border-left: 1px solid var(--rule-strong);
+}
+.abyss-metrics a:nth-child(n + 4) {
+  border-top: 1px solid var(--rule);
+}
+.abyss-app .abyss-metrics + .abyss-muted {
+  margin-bottom: 32px;
+  line-height: 1.7;
 }
 .abyss-app .abyss-metrics a:hover {
   background: #a18b5724;
 }
 .abyss-metrics strong {
+  overflow-wrap: anywhere;
+  max-width: 100%;
   font-size: 44px;
   font-weight: 600;
   line-height: 1.2;
@@ -74,6 +84,7 @@
   overflow-wrap: anywhere;
 }
 .abyss-app .abyss-case-list p {
+  overflow-wrap: anywhere;
   margin: 2px 0 0;
   color: var(--ink-soft);
   font-size: 14px;
@@ -129,11 +140,12 @@
   }
   .abyss-app .abyss-metrics a {
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: 0;
-    padding: 10px;
+    padding: 10px 6px;
   }
   .abyss-metrics strong {
-    font-size: 36px;
+    font-size: clamp(24px, 6.5vw, 36px);
   }
   .abyss-metrics p {
     font-size: 13px;
