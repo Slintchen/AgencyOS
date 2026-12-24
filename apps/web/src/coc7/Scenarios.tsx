@@ -12,6 +12,7 @@ import {
   Search,
   Users,
 } from "lucide-react";
+import { usePlatform } from "../platform/PlatformProvider";
 import { useAuth } from "../Auth";
 import { patch, post } from "../api";
 import {
@@ -27,6 +28,7 @@ import { cardOrigin, statusLabel } from "./types";
 import { InvestigationTools } from "./InvestigationTools";
 import { NpcPanel } from "./Npcs";
 import { CardReview } from "./CardReview";
+import { EnrollmentNotice } from "./Enrollment";
 import { useScenarioListRefresh } from "./tableEvents";
 
 const reviewLabel = {
@@ -385,21 +387,37 @@ function ScenarioForm({
   );
 }
 export function CocScenarioDetail() {
-  const { id } = useParams(),
-    { user } = useAuth(),
+  const { id } = useParams();
+  const { sessionGen } = useAuth();
+  return id ? <ScenarioDetail key={`${sessionGen}:${id}`} id={id} /> : null;
+}
+function ScenarioDetail({ id }: { id: string }) {
+  const { user, meLoaded } = useAuth(),
     navigate = useNavigate();
-  const { data: s, error: loadError, refresh } = useCoc<Scenario>("/scenarios/" + id);
+  const { moduleById } = usePlatform();
+  const enrollment = moduleById("coc7")?.capabilities.includes("coc7.enrollment-v1");
+  const {
+    data: s,
+    error: loadError,
+    refused,
+    refresh,
+  } = useCoc<Scenario>("/scenarios/" + id);
   const { data: cards } = useCoc<Card[]>("/characters");
   useScenarioListRefresh(() => void refresh(), 4000, id);
   const [edit, setEdit] = useState(false),
-    [review, setReview] = useState<Scenario["participants"][number] | null>(null),
+    [review, setReview] = useState<{
+      participant: Scenario["participants"][number];
+      version: number;
+    } | null>(null),
     [join, setJoin] = useState(false),
     [selected, setSelected] = useState(""),
     [roomPassword, setRoomPassword] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  if (!s) return <CocError error={loadError} />;
+  if (!s || s.id !== id || refused) return <CocError error={loadError} />;
   const own = isCocScenarioKeeper(s, user?.id);
+  const recruiting = meLoaded && !!user && !loadError && s.status === "recruiting";
+  const reviewing = review && s.participants.find((p) => p.userId === review.participant.userId);
   const participant = s.participants.find((p) => p.userId === user?.id);
   const observer = isCocScenarioObserver(s, user);
   const platformGm = isPlatformGm(user);
@@ -442,7 +460,7 @@ export function CocScenarioDetail() {
                 me={user.id}
               />
             )}
-          {own && s.status === "recruiting" && (
+          {own && recruiting && (
             <>
               <button onClick={() => setEdit(true)}>编辑剧本</button>
               <button
@@ -456,7 +474,7 @@ export function CocScenarioDetail() {
             </>
           )}
           {!own &&
-            s.status === "recruiting" &&
+            recruiting &&
             (participant ? (
               <button disabled={busy} onClick={() => void action("leave")}>
                 退出报名 · {participant.characterName}
@@ -481,6 +499,9 @@ export function CocScenarioDetail() {
         </div>
       </section>
       <CocError error={error || loadError} />
+      {enrollment && recruiting && !own && participant && (
+        <EnrollmentNotice scenario={s} participant={participant} />
+      )}
       {s.status === "recruiting" && s.participants.length > 0 && (
         <p className="abyss-review-summary">
           角色卡审核：
@@ -548,14 +569,23 @@ export function CocScenarioDetail() {
                   <span className={"abyss-tag review-" + (p.review?.status ?? "pending")}>
                     {reviewLabel[p.review?.status ?? "pending"]}
                   </span>
-                  {(own || p.userId === user?.id) && p.review?.note && (
-                    <p className="abyss-review-note">{p.review.note}</p>
-                  )}
-                  {own && s.status === "recruiting" && (
-                    <button onClick={() => setReview(p)}>审核角色卡</button>
+                  {(own || p.userId === user?.id) &&
+                    p.review?.note &&
+                    (own ||
+                      !enrollment ||
+                      !recruiting ||
+                      p.review.status !== "changes_requested") && (
+                      <p className="abyss-review-note">{p.review.note}</p>
+                    )}
+                  {own && recruiting && (
+                    <div className="abyss-actions">
+                      <button onClick={() => setReview({ participant: p, version: s.version })}>
+                        审核角色卡
+                      </button>
+                    </div>
                   )}
                   {p.userId === user?.id && s.status === "recruiting" && (
-                    <Link to={"/coc/characters/" + p.characterId}>查看／修改角色卡 ↗</Link>
+                    <Link to={"/coc/characters/" + p.characterId}>查看报名卡 ↗</Link>
                   )}
                 </div>
               </div>
@@ -564,7 +594,7 @@ export function CocScenarioDetail() {
           </section>
         </aside>
       </div>
-      {edit && (
+      {edit && own && recruiting && (
         <ScenarioForm
           scenario={s}
           close={() => setEdit(false)}
@@ -574,17 +604,27 @@ export function CocScenarioDetail() {
           }}
         />
       )}
-      {review && (
-        <CardReview
-          scenario={s}
-          participant={review}
-          close={() => setReview(null)}
-          saved={() => {
-            setReview(null);
-            void refresh();
-          }}
-        />
-      )}
+      {review &&
+        own &&
+        recruiting &&
+        (review.version === s.version &&
+        reviewing?.characterId === review.participant.characterId &&
+        reviewing.currentCardVersion === review.participant.currentCardVersion ? (
+          <CardReview
+            scenario={s}
+            participant={review.participant}
+            close={() => setReview(null)}
+            saved={() => {
+              setReview(null);
+              void refresh();
+            }}
+          />
+        ) : (
+          <CocModal title="报名信息已更新" close={() => setReview(null)}>
+            <p>剧本、报名名单或角色卡已变化，请重新选择当前报名卡进行审核。</p>
+            <button onClick={() => setReview(null)}>返回名单</button>
+          </CocModal>
+        ))}
       {join && (
         <CocModal title="选择本次调查的身份" close={() => setJoin(false)}>
           <p className="abyss-muted">

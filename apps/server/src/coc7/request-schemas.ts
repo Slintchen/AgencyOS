@@ -92,6 +92,7 @@ const operation = z
         message: "请选择移除数量、遗失或损坏，并填写原因",
       });
   });
+const enrollment = z.strictObject({ version: z.number().int().min(0), characterId: z.uuid() });
 export const cocRequestSchemas = {
   "POST /coc7/scenarios/{id}/recovery": z
     .object({
@@ -139,6 +140,10 @@ export const cocRequestSchemas = {
   "POST /coc7/scenarios/{id}/join": z.object({
     characterId: z.uuid(),
     password: z.string().max(64).optional(),
+  }),
+  "POST /coc7/scenarios/{id}/resubmit": enrollment.extend({
+    cardVersion: z.number().int().min(0),
+    profile: profileSchema,
   }),
   "POST /coc7/scenarios/{id}/reviews/{userId}": z.object({
     characterId: z.uuid(),

@@ -33,19 +33,25 @@ export function CardReview({
     } = useCoc<Card>("/characters/" + participant.characterId),
     { data: catalog } = useCoc<Catalog>("/catalog");
   const scope = useDraftScope(
-    `coc-review:${scenario.id}:${participant.userId}:${participant.characterId}`,
+    `coc-review:${scenario.id}:${participant.userId}:${participant.characterId}:${participant.currentCardVersion}:${scenario.version}`,
   );
   const [note, setNote] = useDraftState(scope, "note", participant.review?.note ?? ""),
     [busy, setBusy] = useDraftBusy(scope),
     [error, setError] = useState("");
   const occupation = catalog?.occupations.find((o) => o.id === card?.profile.occupationId);
+  const stale =
+    !!card &&
+    (card.ownerId !== participant.userId ||
+      card.id !== participant.characterId ||
+      (participant.currentCardVersion !== undefined &&
+        participant.currentCardVersion !== card.version));
   const manual = card?.importAudit?.filled.filter((f) => f.source === "manual") ?? [],
     computed =
       card?.importAudit?.filled.filter(
         (f) => f.source === "default" && f.field !== "occupationId",
       ) ?? [];
   async function review(decision: "approved" | "changes_requested") {
-    if (!card) return;
+    if (!card || stale || loadError || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -73,7 +79,9 @@ export function CardReview({
       wide
     >
       <CocError error={loadError} />
-      {card && catalog ? (
+      {stale ? (
+        <CocError error="报名卡已更新，请返回名单重新选择当前版本。" />
+      ) : card && catalog && !loadError ? (
         <>
           <div className="abyss-review-intro">
             <span className="abyss-tag">当前版本 {card.version}</span>

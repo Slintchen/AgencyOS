@@ -62,6 +62,7 @@ import { registerProgress } from "./progress.js";
 import { registerRecovery, type Recovery } from "./recovery.js";
 import { registerBackpack } from "./backpack.js";
 import { applyOccupationDefaults } from "./occupation.js";
+import { createResubmissions, revisedProfile, type Resubmission } from "./resubmit.js";
 import { rollForCard } from "./card-roll.js";
 import { registerWhispers, whisperExportFilter, whisperExportText } from "./whisper.js";
 import { registerCocMusic } from "./music.js";
@@ -130,6 +131,7 @@ export type Scenario = {
   passwordHash?: string;
   /** Everyone who has joined, including those who left. Internal. */
   playedBy?: string[];
+  _resubmission?: Resubmission;
   keeperName: string;
   title: string;
   summary: string;
@@ -437,6 +439,8 @@ export async function registerCoc7(
     }
   // Table records for every scenario, including those from before tables existed.
   for await (const s of scenarios.find()) await syncTable(s);
+  const resubmissions = createResubmissions(cards, scenarios, eligibility, dice);
+  await resubmissions.recover();
   // Repair interrupted joins and project existing scenario membership onto card edit locks.
   for await (const card of cards.find({
     "enrollmentLocks.0": { $exists: true },
@@ -568,6 +572,7 @@ export async function registerCoc7(
   const loadScenario = async (sid: string) => {
     const s = await scenarios.findOne({ _id: sid });
     if (!s) return fail("COC_SCENARIO", "剧本不存在。", 404);
+    if (s._resubmission) await resubmissions.finish(s);
     return s;
   };
   const ownedScenario = (s: Scenario, req: FastifyRequest) => {
@@ -911,19 +916,7 @@ export async function registerCoc7(
     const c = await loadCard(id(req), req);
     const b = cocRequestSchemas["PATCH /coc7/characters/{id}"].parse(req.body);
     if (b.version !== c.version) fail("COC_STALE", "档案已被更新，请刷新后重试。");
-    if (c.provenance !== "xlsx_self_declared") {
-      if (c.profile.occupationId !== b.profile.occupationId)
-        b.profile = applyOccupationDefaults(b.profile);
-      else if (c.profile.occupationTemplateVersion)
-        b.profile.occupationTemplateVersion = c.profile.occupationTemplateVersion;
-    }
-    validateSpecialtyChange(c, b.profile);
-    validateAllocation(b.profile, c.stats, c.provenance === "xlsx_self_declared");
-    if (
-      c.provenance === "xlsx_self_declared" &&
-      JSON.stringify(c.profile.skills) !== JSON.stringify(b.profile.skills)
-    )
-      fail("COC_IMPORT_SKILLS", "导入技能请由守密人核对，重新上传表格更新。");
+    b.profile = revisedProfile(c, b.profile);
     const updated = await cards.findOneAndUpdate(
       {
         _id: c._id,
@@ -1016,6 +1009,13 @@ export async function registerCoc7(
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_STALE", "剧本已被更新，请刷新。");
+    await syncTable(updated);
+    push.listed(updated._id);
+    return { data: await scenarioView(updated, req) };
+  });
+  app.post("/api/v1/coc7/scenarios/:id/resubmit", async (req) => {
+    const b = cocRequestSchemas["POST /coc7/scenarios/{id}/resubmit"].parse(req.body);
+    const updated = await resubmissions.resubmit(await loadScenario(id(req)), req.user.id, b);
     await syncTable(updated);
     push.listed(updated._id);
     return { data: await scenarioView(updated, req) };

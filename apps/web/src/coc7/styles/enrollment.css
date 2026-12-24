@@ -1,0 +1,21 @@
+.abyss-enrollment-note {
+  margin: 0 0 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--rule-strong);
+  border-left: 4px solid var(--blood);
+  background: var(--paper-light);
+  overflow-wrap: anywhere;
+}
+.abyss-app .abyss-enrollment-note p {
+  margin: 8px 0;
+}
+.abyss-enrollment-note .abyss-primary {
+  margin-top: 4px;
+}
+.abyss-enrollment-confirm,
+.abyss-review-summary {
+  overflow-wrap: anywhere;
+}
+.abyss-enrollment-confirm strong {
+  color: var(--blood-ink);
+}
