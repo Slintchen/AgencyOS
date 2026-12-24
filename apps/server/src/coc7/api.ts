@@ -58,6 +58,7 @@ import { equippedWeapons, wealthView } from "./sheet.js";
 import { cardView } from "./character-view.js";
 import type { createCoc7Queries } from "./queries.js";
 import { registerProgress } from "./progress.js";
+import { registerRecovery, type Recovery } from "./recovery.js";
 import { registerBackpack } from "./backpack.js";
 import { applyOccupationDefaults } from "./occupation.js";
 import { rollForCard } from "./card-roll.js";
@@ -138,6 +139,8 @@ export type Scenario = {
   scheduledFor?: string | null;
   startOperationId?: string;
   _combat?: ScenarioCombat;
+  _recovery?: Recovery;
+  _recoveryEpoch?: number;
   /**
    * Free rolls admitted while the investigation was open, kept here until their chat message and
    * dice record are written. Sealing waits until this is empty. Internal.
@@ -1225,7 +1228,7 @@ export async function registerCoc7(
       closed = await scenarioCombat.close(s._id);
     }
     if (closed.kind === "pending") fail("COC_END_PENDING", "有掷骰正在写入记录，请稍后再封存。");
-    if (closed.kind === "busy") fail("COC_COMBAT_ACTIVE", "请先结束当前战斗，再封存调查。");
+    if (closed.kind === "busy") fail("COC_COMBAT_ACTIVE", "请先完成战斗与伤势裁定，再封存调查。");
     if (closed.kind !== "closed") return fail("COC_END", "仅进行中的剧本可以结束。");
     const updated = closed.scenario;
     await cards.updateMany(
@@ -1478,6 +1481,7 @@ export async function registerCoc7(
   };
   await registerPlay(app, storage, playAccess);
   await registerCombat(app, storage, playAccess, scenarioCombat, ctx.autoCombat);
+  await registerRecovery(app, storage, playAccess);
   await registerWhispers(app, storage, dice, push);
   await registerCocMusic(app, storage, {
     canKeepAccount: (user) => grants.canHostIn(user, "coc7"),

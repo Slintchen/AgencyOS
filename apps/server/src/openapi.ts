@@ -172,6 +172,14 @@ const entries: RouteContract[] = [
     response: ref("CocMessage"),
   },
   {
+    path: "/coc7/scenarios/{id}/recovery",
+    method: "post",
+    summary: "CoC7：本桌 KP 在战斗外分别裁定意识和重伤，不改变 HP",
+    description:
+      "使用调查员或 NPC 的当前 version，重试复用 operationId。调查员记录发往所在场景，NPC 记录仅对可读秘密者可见。",
+    response: obj({ changed: { const: true } }, ["changed"]),
+  },
+  {
     path: "/coc7/scenarios/{id}/combat/options",
     method: "get",
     summary: "CoC7：仅本剧本 KP 读取可部署参战者、武器与缺失字段",

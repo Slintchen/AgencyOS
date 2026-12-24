@@ -156,6 +156,7 @@ export function createScenarioCombat(storage: ModuleStorage) {
       const current = await scenarios.findOne({ _id: scenarioId });
       if (current?.status !== "active") return { kind: "closed" };
       if (current._combat) return resume(current, combatId, hash);
+      if (current._recovery) return { kind: "busy" };
       const draft = await buildDraft();
       const reservation = {
         combatId,
@@ -165,7 +166,14 @@ export function createScenarioCombat(storage: ModuleStorage) {
       };
       // Opening and sealing contend on this single scenario document.
       const acquired = await scenarios.updateOne(
-        { _id: scenarioId, status: "active", _combat: { $exists: false } },
+        {
+          _id: scenarioId,
+          status: "active",
+          _combat: { $exists: false },
+          _recovery: { $exists: false },
+          // A recovery admitted while building the draft invalidates its health snapshot.
+          _recoveryEpoch: current._recoveryEpoch ?? { $exists: false },
+        },
         { $set: { _combat: reservation } },
       );
       if (acquired.matchedCount) return commit(reservation);
@@ -183,6 +191,7 @@ export function createScenarioCombat(storage: ModuleStorage) {
           _id: scenarioId,
           status: "active",
           _combat: { $exists: false },
+          _recovery: { $exists: false },
           "_freeRolls.0": { $exists: false },
         },
         { $set: { status: "completed", updatedAt: new Date() }, $inc: { version: 1 } },
@@ -191,7 +200,9 @@ export function createScenarioCombat(storage: ModuleStorage) {
       if (scenario) return { kind: "closed" as const, scenario };
       const active = await scenarios.findOne({ _id: scenarioId, status: "active" });
       if (!active) return { kind: "inactive" as const };
-      return { kind: active._combat ? ("busy" as const) : ("pending" as const) };
+      return {
+        kind: active._combat || active._recovery ? ("busy" as const) : ("pending" as const),
+      };
     },
 
     async recover() {

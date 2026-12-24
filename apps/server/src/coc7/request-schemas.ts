@@ -93,6 +93,17 @@ const operation = z
       });
   });
 export const cocRequestSchemas = {
+  "POST /coc7/scenarios/{id}/recovery": z
+    .object({
+      operationId: z.uuid(),
+      kind: z.enum(["investigator", "npc"]),
+      id: z.uuid(),
+      version: z.number().int().min(0),
+      condition: z.enum(["normal", "unconscious", "dying", "dead"]),
+      major: z.boolean(),
+      reason: text(500).min(1),
+    })
+    .strict(),
   "POST /coc7/scenarios/{id}/combat/start": combatStartSchema,
   "POST /coc7/scenarios/{id}/combat/commands": combatCommandSchema,
   "POST /coc7/scenarios/{id}/dice": customDiceSchema,
