@@ -88,7 +88,10 @@ function actorView(a: CombatActor, sheet: boolean) {
   return {
     ...pick(a, actorFields),
     ...(sheet
-      ? { ...pick(a, ["con", "db", "dodge", "aid"]), weapons: project(a.weapons, weaponFields) }
+      ? {
+          ...pick(a, ["con", "db", "dodge", "aid", "medicine"]),
+          weapons: project(a.weapons, weaponFields),
+        }
       : {}),
   };
 }
@@ -177,6 +180,7 @@ export async function registerCombat(
       dbonus = "",
       dodge: number,
       aid: number,
+      medicine: number,
       ownerId = s.keeperId,
       ws: any[],
       stored: any = {},
@@ -203,6 +207,7 @@ export async function registerCombat(
       major = !!(c as any).combatStatus?.major;
       dodge = skills.find((k) => k.name === "闪避")?.value ?? Math.floor(dex / 2);
       aid = skills.find((k) => k.name === "急救")?.value ?? 0;
+      medicine = skills.find((k) => k.name === "医学")?.value ?? 0;
       ws = equippedWeapons(sheet.backpack, skills, dbonus).filter(Boolean);
     } else {
       const n = await npcs.findOne({ _id: m.id, scenarioId: s._id, keeperId: s.keeperId });
@@ -225,6 +230,7 @@ export async function registerCombat(
         n.skills.find((k: any) => /^(闪避|dodge)$/i.test(k.name))?.value ??
         (dex === undefined ? 0 : Math.floor(dex / 2));
       aid = n.skills.find((k: any) => /^(急救|first aid)$/i.test(k.name))?.value ?? 0;
+      medicine = n.skills.find((k: any) => /^(医学|医疗|medicine)$/i.test(k.name))?.value ?? 0;
       if (m.armor === undefined && n.armor && !/^\d+$/.test(n.armor))
         bad(`${name} 的护甲需要 KP 填写数值。`);
       m = { ...m, armor: m.armor ?? Number(n.armor || 0) };
@@ -315,6 +321,7 @@ export async function registerCombat(
       armor: m.armor ?? 0,
       dodge,
       aid,
+      medicine,
       weapons,
       weapon: selected.slot,
       readyFirearm: m.readyFirearm,
@@ -810,29 +817,29 @@ export async function registerCombat(
     );
     advance(s);
   }
-  function aid(s: CombatState, a: CombatActor, key?: string) {
+  function treat(s: CombatState, a: CombatActor, action: "aid" | "medicine", key?: string) {
     const target = s.actors.find((x) => x.key === (key ?? a.key));
-    if (
-      !target ||
-      target.side !== a.side ||
-      target.condition === "dead" ||
-      target.aidWound === target.wound ||
-      target.hp >= target.hpMax ||
-      a.aid <= 0
-    )
-      bad("急救条件不满足；每次伤势只能尝试一次，需具有急救技能。");
+    if (!target || target.condition === "dead" || target.hp >= target.hpMax)
+      return bad("请选择尚未死亡且 HP 未满的参战角色，不限阵营。");
+    const firstAid = action === "aid";
+    const label = firstAid ? "急救" : "医学";
+    const skill = a[action] ?? 0;
+    if (skill <= 0) return bad(`当前角色没有可用的${label}技能。`);
+    if (firstAid && target.aidWound === target.wound) return bad("该伤势已经尝试过急救。");
     speak(s, a, "heal");
-    target!.aidWound = target!.wound;
-    const { roll: r, records } = roll(s, a, a.aid, "急救", `救治 ${target!.name}`, randomUUID());
-    let gain = 0;
-    if (r.success) {
-      gain = target!.hp > 0 ? 1 : 0;
-      target!.hp = Math.min(target!.hpMax, target!.hp + gain);
-      effect(s, target!, gain);
+    if (firstAid) target.aidWound = target.wound;
+    const { roll: r, records } = roll(s, a, skill, label, `救治 ${target.name}`, randomUUID());
+    const restore = firstAid && r.success && target.hp > 0;
+    if (restore) {
+      target.hp++;
+      effect(s, target, 1);
     }
+    // Give the keeper a chance to rule before an autonomous NPC takes its turn.
+    const ruling = !firstAid || r.level === "fumble" || (r.success && target.hp === 0);
+    if (ruling && s.mode === "auto") s.autoPaused = true;
     announce(
       s,
-      `${a.name} 急救 ${target!.name}：${r.label} ${r.value}/${r.target}，${r.success ? "成功" : "失败"}${gain ? "，恢复 1 HP" : ""}。濒死稳定、后续医疗与时长仍需 KP 裁定。`,
+      `${a.name} 对 ${target.name} 进行${label}：${r.value}/${r.target}，${r.level === "fumble" ? "大失败" : r.success ? "成功" : "失败"}${restore ? "，恢复 1 HP" : ""}。${ruling ? "请 KP 裁定耗时与后果。" : ""}`,
       {
         kind: "roll",
         author: a.name,
@@ -865,7 +872,7 @@ export async function registerCombat(
           case "finish":
             return; // write checks the final state, including a fresh resource sync.
           case "heal":
-            return aid(next, a, a.key);
+            return treat(next, a, "aid");
           case "reload":
             return reload(next, a, decision.slot);
           case "pass":
@@ -1120,7 +1127,7 @@ export async function registerCombat(
       if (!eligible(a)) bad("该角色无法行动。");
       if (b.action === "attack") attack(next, a, b);
       else if (b.action === "reload") reload(next, a, b.weapon);
-      else if (b.action === "aid") aid(next, a, b.target);
+      else if (b.action === "aid" || b.action === "medicine") treat(next, a, b.action, b.target);
       else {
         announce(next, `${a.name}：${b.reason || "结束本次行动"}。`);
         advance(next);

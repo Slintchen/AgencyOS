@@ -107,6 +107,7 @@ const combatActor = obj(
         "armor",
         "dodge",
         "aid",
+        "medicine",
         "weapon",
         "initiative",
         "attacks",

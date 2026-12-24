@@ -54,6 +54,7 @@ export const combatCommandSchema = z
       "pass",
       "reload",
       "aid",
+      "medicine",
       "next",
       "end",
       "mode",
@@ -169,6 +170,7 @@ export type CombatActor = {
   armor: number;
   dodge: number;
   aid: number;
+  medicine?: number; // Absent from combat snapshots created before 1.42.0.
   weapons: CombatWeapon[];
   weapon: number;
   readyFirearm: boolean;

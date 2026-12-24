@@ -616,6 +616,7 @@ export function CocRoom() {
         <aside className="abyss-field-sidebar">
           <CombatPanel
             autoCombat={features.autoCombat}
+            treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
             channels={channels}
             onLuckAvailable={setCombatLuckIds}
             scenarioId={id!}

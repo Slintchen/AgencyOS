@@ -38,11 +38,14 @@ Luck cannot affect SAN, Luck, damage or pushed rolls, manufacture a 01 critical,
 | `respond` | Defender's owner or KP; `defense=dodge|fight_back|dive|none`, optional counterattack weapon slot. Dodge/fight back for melee; dive/no response for guns. |
 | `confirm` | Each side confirms its own result; KP may confirm both. Only then are damage and HP resolved. Diving forfeits the next attack. |
 | `reload` | Current owner or KP; weapon slot, fills from finite reserve and consumes the action. |
-| `aid` | Current owner or KP; allied target, default self. One attempt per wound; success restores 1 HP only when HP is positive. Dying stabilization remains a KP ruling. |
+| `aid` | Current owner or KP; any living combatant below maximum HP on any side, default self. One attempt per wound; success restores 1 HP only when HP is positive. The KP rules on fumbles and stabilization. |
+| `medicine` | Current owner or KP; same targets as `aid`. Rolls the acting character's Medicine and ends the turn without using the First Aid attempt. Duration and effects are KP rulings; no automatic HP or condition change. |
 | `pass` | Current owner or KP; optional reason, ends the action. |
 | `mode` / `next` / `end` | KP only; manual/auto, advance/resume, end combat. Pending attacks must resolve before ending combat or the investigation. |
 | `condition` | KP; target, normal/unconscious/dying/dead, mandatory reason. |
 | `repair` | KP; target, optional weapon slot, mandatory reason; records a ruling that a firearm malfunction was cleared. |
+
+Cross-side First Aid and Medicine require `coc7.combat-treatment-v1`. Medicine rolls, First Aid fumbles and successful First Aid at zero HP pause automatic NPC turns. The KP can set a condition with a reason before resuming with `next`. Autonomous NPCs still use First Aid only on themselves.
 
 DEX descends, ready firearms gain +50; ties compare the selected combat skill, then KP's member-list order. Optional `opening={attacker,target,awareness:aware|unaware,advantage:bonus|automatic}` records a KP-adjudicated surprise. An unaware target cannot defend. KP may grant automatic melee success excluding fumbles; guns still roll. The surprising actor moves last in the first normal round.
 

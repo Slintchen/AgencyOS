@@ -40,6 +40,10 @@ type Actor = {
   initiative: number;
   hp: number;
   hpMax: number;
+  aid?: number;
+  medicine?: number;
+  wound?: number;
+  aidWound?: number;
   major: boolean;
   condition: string;
   weapons?: Weapon[];
@@ -87,6 +91,7 @@ type Combat = {
 };
 export function CombatPanel({
   autoCombat,
+  treatment,
   scenarioId,
   keeper,
   userId,
@@ -96,6 +101,7 @@ export function CombatPanel({
   onLuckAvailable,
 }: {
   autoCombat: boolean;
+  treatment?: boolean;
   scenarioId: string;
   keeper: boolean;
   userId: string;
@@ -142,6 +148,9 @@ export function CombatPanel({
   const places = channels.channels.scenes.map((s) => s.id).join();
   useEffect(() => void refresh(), [places, refresh]);
   const current = s?.actors.find((a) => a.key === s.order[s.index]),
+    patient = target ? s?.actors.find((a) => a.key === target) : current,
+    injured = patient && patient.condition !== "dead" && patient.hp < patient.hpMax,
+    attempted = patient?.wound !== undefined && patient.wound === patient.aidWound,
     defender = s?.actors.find((a) => a.key === s.pending?.target),
     awaitingCover = s?.pending?.defense === "dive" && !s.pending.attackRoll,
     controller = s?.pending?.phase === "response" || awaitingCover ? defender : current,
@@ -181,6 +190,11 @@ export function CombatPanel({
             <ChannelLabel of={s} /> <b>第 {s.round} 轮</b> · {s.opening ? "突袭阶段" : "敏捷顺序"} ·{" "}
             {s.mode === "auto" ? "NPC 自律" : "KP 手操"}
           </p>
+          {s.autoPaused && (
+            <p className="abyss-muted">
+              NPC 自律已暂停。KP 核对战斗记录后，可在「守密人控制」继续自律。
+            </p>
+          )}
           <ol className="abyss-combat-order">
             {s.order.map((k) => {
               const a = s.actors.find((a) => a.key === k)!;
@@ -323,7 +337,9 @@ export function CombatPanel({
                   <label>
                     目标
                     <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                      <option value="">选择目标</option>
+                      <option value="">
+                        {treatment ? "选择目标（留空则救治自己）" : "选择目标"}
+                      </option>
                       {s.actors
                         .filter((a) => a.key !== current?.key)
                         .map((a) => (
@@ -396,13 +412,40 @@ export function CombatPanel({
                     >
                       装填弹药
                     </button>
-                    <button
-                      disabled={op.busy}
-                      onClick={() => void command("aid", { target: target || current?.key })}
-                    >
-                      急救（默认自己）
-                    </button>
                   </div>
+                  <div className="abyss-actions">
+                    <button
+                      disabled={
+                        op.busy ||
+                        !injured ||
+                        attempted ||
+                        current?.aid === 0 ||
+                        (!treatment && patient?.side !== current?.side)
+                      }
+                      onClick={() => void command("aid", { target: patient?.key })}
+                    >
+                      急救{treatment ? ` ${current?.aid ?? 0}%` : "（默认自己）"}
+                    </button>
+                    {treatment && current?.medicine !== undefined && (
+                      <button
+                        disabled={op.busy || !injured || !current.medicine}
+                        onClick={() => void command("medicine", { target: patient?.key })}
+                      >
+                        医学 {current.medicine}%
+                      </button>
+                    )}
+                  </div>
+                  {treatment && (
+                    <small>
+                      救治对象：{target ? patient?.name : "自己"}（不限阵营）。
+                      {!injured
+                        ? "请选择未满 HP 的存活伤者。"
+                        : attempted
+                          ? "此伤势已尝试急救。"
+                          : ""}
+                      医学耗时、疗效及大失败后果由 KP 裁定。
+                    </small>
+                  )}
                   <label>
                     其他行动说明
                     <input

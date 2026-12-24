@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.42.0 — 2026-12-24 — CoC7 combat treatment
+
+- `coc7.combat-treatment-v1`: First Aid and Medicine may target wounded combatants on any side. See [client compatibility](api-compatibility.md#1420).
+
 ## 1.41.0 — 2026-12-24 — CoC7 first-phase rules hardening
 
 - Added idempotent public and NPC roll replay, keeper recovery rulings, specialty-growth locks, weapon-slot isolation, firearm classification, and delayed cover confirmation before the attack roll.

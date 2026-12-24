@@ -172,6 +172,11 @@ function PercentileRollResult({
         <b>{done ? (levelLabel[r.level] ?? r.level) : "命运揭晓中…"}</b>
       </div>
       {done && fellShort(r) && <p className="abyss-muted">未达到本次要求的成功等级</p>}
+      {done &&
+        r.combatId &&
+        (r.label === "医学" || (r.label === "急救" && r.level === "fumble")) && (
+          <p className="abyss-muted">未自动改变 HP，请 KP 裁定救治后果。</p>
+        )}
       <footer>
         十位 {r.tens.map((t) => String(t * 10).padStart(2, "0")).join(" / ")} · 个位 {r.units}
         {r.bonus !== 0 &&
