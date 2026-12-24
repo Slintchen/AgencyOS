@@ -20,8 +20,9 @@ import type { ScenarioCombatLifecycle } from "./scenario-combat.js";
 import { derived, fullSkills, type Stats } from "./rules.js";
 import { damage, percentile, type CocRollContext } from "./rolls.js";
 import { normalizedSheet, equippedWeapons } from "./sheet.js";
-import { parseDamage } from "./dice.js";
 import {
+  weaponRules,
+  canFightBack,
   combatStartSchema,
   combatCommandSchema,
   orderActors,
@@ -29,11 +30,9 @@ import {
   advance,
   calculateHit,
   damageMode,
-  combatRank,
   type CombatActor,
   type CombatWeapon,
   type CombatState,
-  type CombatPending,
   type CombatRoll,
 } from "./combat-rules.js";
 const fingerprint = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -74,6 +73,7 @@ const weaponFields = fields(
   "damage",
   "firearm",
   "manualOnly",
+  "manualReason",
   "impale",
   "capacity",
   "rounds",
@@ -168,7 +168,7 @@ export async function registerCombat(
     if (s.keeperId !== req.user.id) bad("只有本剧本守密人可以执行此操作。", "COC_KEEPER", 403);
   };
   async function actorFor(s: Scenario, m: any, tie: number): Promise<CombatActor> {
-    let name = "",
+    let name: string,
       dex: number | undefined,
       con: number | undefined,
       hp: number | undefined,
@@ -259,44 +259,45 @@ export async function registerCombat(
     )
       bad(`${name} 缺少 DEX、CON、HP 或 HP 上限，请先补齐。`);
     const weapons: CombatWeapon[] = ws.map((w) => {
-      if (w.success == null || !Number.isFinite(w.success))
-        bad(`${name} 的「${w.name}」缺少技能成功率。`);
-      try {
-        parseDamage(w.damage, dbonus);
-      } catch (e) {
-        bad(`${name} / ${w.name}：${(e as Error).message}`);
-      }
-      const firearm = /手枪|步枪|霰弹|冲锋枪|机枪|火器|firearm|handgun|rifle|shotgun/i.test(
-          w.skill || w.name,
-        ),
-        capacity = firearm ? Number(/^\d+$/.test(w.ammo) ? w.ammo : 0) : 0;
-      if (firearm && (!capacity || capacity > 9999))
-        bad(`${name} 的枪械「${w.name}」需要数值弹容量。`);
-      const key = fingerprint({ name: w.name, skill: w.skill, damage: w.damage, capacity }),
+      const rules = weaponRules(w, dbonus),
+        key = fingerprint({
+          name: w.name,
+          skill: w.skill,
+          damage: w.damage,
+          capacity: rules.capacity,
+        }),
         prior = stored[String(w.slot)],
-        ammo = m.ammo.find((a: any) => a.slot === w.slot);
+        ammo = !rules.manualOnly ? m.ammo.find((a: any) => a.slot === w.slot) : undefined;
       return {
         slot: w.slot,
         name: w.name,
-        skill: w.success,
+        // The view requires a number. Missing skill is manual-only and is never rolled.
+        skill: Number.isFinite(w.success) ? w.success : 0,
         damage: w.damage,
-        firearm,
-        manualOnly: !firearm && /弓|弩|投掷|throw|bow/i.test(w.skill || w.name),
+        ...rules,
         impale: !!w.impale,
-        capacity,
-        rounds: ammo?.rounds ?? (prior?.key === key ? prior.rounds : capacity),
+        rounds: ammo?.rounds ?? (prior?.key === key ? prior.rounds : rules.capacity),
         reserve: ammo?.reserve ?? (prior?.key === key ? prior.reserve : 0),
         jammed: prior?.key === key && !!prior.jammed,
         malfunction: Number(/^\d+$/.test(w.malfunction) ? w.malfunction : 100),
         key,
       };
     });
-    if (!weapons.length || !weapons.some((w) => w.slot === m.weapon))
-      bad(`${name} 没有选定可用武器。`);
+    // Only the candidate preview omits the slot. A submitted choice must not silently change.
+    const selected = weapons.find((w) =>
+      m.weapon === undefined ? !w.manualOnly : w.slot === m.weapon,
+    );
+    if (!selected) {
+      const reasons =
+        m.weapon === undefined
+          ? weapons.map((w) => `「${w.name}」${w.manualReason}`).join("；")
+          : "";
+      return bad(`${name} 没有选定可用武器。${reasons}`);
+    }
+    if (selected.manualOnly) bad(`「${selected.name}」仅限 KP 手动裁定：${selected.manualReason}`);
     for (const w of weapons)
-      if (w.rounds > w.capacity && w.firearm) bad(`${name} 当前弹药超过弹容量。`);
-    if (m.readyFirearm && !weapons.find((w) => w.slot === m.weapon)?.firearm)
-      bad(`${name} 只有已准备的火器才能获得 DEX+50。`);
+      if (w.rounds > w.capacity && w.firearm && !w.manualOnly) bad(`${name} 当前弹药超过弹容量。`);
+    if (m.readyFirearm && !selected.firearm) bad(`${name} 只有已准备的火器才能获得 DEX+50。`);
     return {
       key: `${m.kind}:${m.id}`,
       ...(combatLines && { combatLines }),
@@ -314,7 +315,7 @@ export async function registerCombat(
       dodge,
       aid,
       weapons,
-      weapon: m.weapon,
+      weapon: selected.slot,
       readyFirearm: m.readyFirearm,
       initiative: dex! + (m.readyFirearm ? 50 : 0),
       attacks: m.attacks,
@@ -408,7 +409,7 @@ export async function registerCombat(
       hpDelta,
       ammunition: Object.fromEntries(
         a.weapons
-          .filter((w) => w.firearm)
+          .filter((w) => w.firearm && !w.manualOnly)
           .map((w) => [
             String(w.slot),
             { key: w.key, rounds: w.rounds, reserve: w.reserve, jammed: !!w.jammed },
@@ -430,10 +431,15 @@ export async function registerCombat(
         if (c._combatApplied?.[e.id]) break;
         const before = e.kind === "investigator" ? c.resources.hp : c.hp,
           after = Math.max(0, before + e.hpDelta);
+        // A status/HP change must not erase or initialise ammunition on manual-only slots.
+        const ammunition = { ...e.ammunition };
+        const actor = s.actors.find((a) => a.kind === e.kind && a.id === e.actorId);
+        for (const w of actor?.weapons ?? [])
+          if (w.manualOnly && c.ammunition?.[w.slot]) ammunition[w.slot] = c.ammunition[w.slot];
         const update: any = {
           $set: {
             [e.kind === "investigator" ? "resources.hp" : "hp"]: after,
-            ammunition: e.ammunition,
+            ammunition,
             combatStatus: e.combatStatus,
             [`_combatApplied.${e.id}`]: true,
             updatedAt: new Date(),
@@ -573,7 +579,7 @@ export async function registerCombat(
       defenseDice: DiceRollDoc[] = [];
     if (choice !== "none") {
       const dw = target.weapons.find((w) => w.slot === target.weapon)!;
-      if (choice === "fight_back" && (dw.firearm || dw.manualOnly))
+      if (choice === "fight_back" && !canFightBack(dw))
         bad("反击需要近战武器，请由 KP 设置或改选闪避。");
       const defense = roll(
         s,
@@ -729,8 +735,8 @@ export async function registerCombat(
       bad("突袭阶段只能攻击 KP 指定的目标。");
     const w = a.weapons.find((w) => w.slot === (b.weapon ?? a.weapon));
     if (!w) bad("该武器不存在。");
+    if (w!.manualOnly) bad(`「${w!.name}」仅限 KP 手动裁定：${w!.manualReason ?? "特殊攻击"}`);
     if (w!.firearm && (w!.rounds < 1 || w!.jammed)) bad("枪械无弹药或发生故障。");
-    if (w!.manualOnly) bad("弓弩、投掷及特殊攻击由 KP 使用普通检定裁定，不套用近战自动应对。");
     if (!w!.firearm && b.range && b.range !== "base") bad("距离档位仅用于火器攻击。");
     speak(s, a, "attack");
     a.weapon = w!.slot;
@@ -753,12 +759,21 @@ export async function registerCombat(
     };
     announce(s, `${a.name} 对 ${target!.name} 发起攻击，等待防守方选择应对。`);
     if (s.opening && !s.openingDone && s.opening.awareness === "unaware") respond(s, "none");
-    else if (autoCombat && s.mode === "auto" && target!.kind === "npc")
-      respond(s, w!.firearm ? (lowHealth(target!) ? "dive" : "none") : target!.defense);
+    else if (autoCombat && s.mode === "auto" && target!.kind === "npc") {
+      const choice = w!.firearm ? (lowHealth(target!) ? "dive" : "none") : target!.defense;
+      if (
+        choice === "fight_back" &&
+        !target!.weapons.some((dw) => dw.slot === target!.weapon && canFightBack(dw))
+      ) {
+        announce(s, `${target!.name} 的当前武器无法反击，请守密人选择应对方式。`);
+        return;
+      }
+      respond(s, choice);
+    }
   }
   function reload(s: CombatState, a: CombatActor, slot?: number) {
     const w = a.weapons.find((w) => w.slot === (slot ?? a.weapon));
-    if (!w?.firearm || w.reserve < 1) bad("没有可装填的备用弹药。");
+    if (!w?.firearm || w.manualOnly || w.reserve < 1) bad("没有可装填的备用弹药。");
     const count = Math.min(w!.capacity - w!.rounds, w!.reserve);
     if (count <= 0) bad("弹仓已满。");
     w!.rounds += count;
@@ -885,7 +900,6 @@ export async function registerCombat(
             {
               ...c,
               side: "A",
-              weapon: 0,
               readyFirearm: false,
               attacks: 1,
               defense: "dodge",
@@ -1025,7 +1039,8 @@ export async function registerCombat(
         if (!b.reason) bad("解除故障必须填写裁定原因。");
         const target = next.actors.find((a) => a.key === b.target),
           w = target?.weapons.find((w) => w.slot === (b.weapon ?? target.weapon));
-        if (!target || !w?.firearm || !w.jammed) bad("请选择发生故障的枪械及其持有者。");
+        if (!target || !w?.firearm || w.manualOnly || !w.jammed)
+          bad("请选择发生故障的枪械及其持有者。");
         w!.jammed = false;
         effect(next, target!);
         announce(next, `守密人因「${b.reason}」确认 ${target!.name} 的 ${w!.name} 已排除故障。`);
@@ -1053,7 +1068,7 @@ export async function registerCombat(
       if (!p || p.phase !== "response" || !b.defense) bad("当前没有等待应对的攻击。");
       const defender = next.actors.find((a) => a.key === p!.target)!;
       control(defender);
-      if (b.weapon !== undefined) {
+      if (b.defense === "fight_back" && b.weapon !== undefined) {
         if (!defender.weapons.some((w) => w.slot === b.weapon)) bad("请选择有效的应对武器。");
         defender.weapon = b.weapon;
       }

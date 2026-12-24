@@ -1,7 +1,7 @@
 import { sceneIdSchema, type NpcLines, type SceneTag } from "../sdk/index.js";
 import { z } from "zod";
 import { percentileResult, rollPercentile } from "./rules.js";
-import { rollDamage } from "./dice.js";
+import { parseDamage, rollDamage } from "./dice.js";
 export const combatMember = z
   .object({
     kind: z.enum(["investigator", "npc"]),
@@ -77,6 +77,7 @@ export type CombatWeapon = {
   damage: string;
   firearm: boolean;
   manualOnly?: boolean;
+  manualReason?: string;
   impale: boolean;
   capacity: number;
   rounds: number;
@@ -85,6 +86,33 @@ export type CombatWeapon = {
   key: string;
   jammed?: boolean;
 };
+/** Check one slot at a time. Never rewrite a special damage expression to make it rollable. */
+export function weaponRules(
+  w: { name: string; skill: string; success?: number | null; damage: string; ammo: string },
+  db: string,
+) {
+  const firearm = /手枪|步枪|霰弹|冲锋枪|机枪|火器|firearm|handgun|rifle|shotgun/i.test(
+    w.skill || w.name,
+  );
+  const capacity = firearm && /^\d+$/.test(w.ammo) && Number(w.ammo) <= 9999 ? Number(w.ammo) : 0;
+  const reasons: string[] = [];
+  if (!Number.isFinite(w.success)) reasons.push("缺少技能成功率");
+  try {
+    parseDamage(w.damage, db);
+  } catch (e) {
+    reasons.push(`伤害「${w.damage || "未填写"}」无法自动结算：${(e as Error).message}`);
+  }
+  if (firearm && !capacity) reasons.push(`弹容量「${w.ammo}」不是 1～9999 的单一数值`);
+  if (!firearm && /弓|弩|投掷|throw|bow/i.test(w.skill || w.name))
+    reasons.push("弓弩、投掷不能按近战结算");
+  return {
+    firearm,
+    capacity,
+    manualOnly: reasons.length > 0,
+    ...(reasons.length && { manualReason: reasons.join("；") }),
+  };
+}
+export const canFightBack = (w: CombatWeapon) => !w.firearm && !w.manualOnly;
 export type CombatActor = {
   /** Private snapshot. Never include lines or trigger bookkeeping in a combat view. */
   combatLines?: Partial<NpcLines>;
@@ -235,7 +263,6 @@ export function meleeOutcome(
 }
 export function calculateHit(s: CombatState, p: CombatPending) {
   const attacker = s.actors.find((a) => a.key === p.attacker)!,
-    target = s.actors.find((a) => a.key === p.target)!,
     weapon = attacker.weapons.find((w) => w.slot === p.weapon)!;
   if (weapon.firearm) return p.attackRoll!.success ? "attacker" : "neither";
   return meleeOutcome(p.attackRoll!, p.defenseRoll, p.defense ?? "none", p.automatic);

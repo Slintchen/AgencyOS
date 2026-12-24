@@ -1,4 +1,4 @@
-import { currentActor, type CombatActor, type CombatState } from "./combat-rules.js";
+import { canFightBack, currentActor, type CombatActor, type CombatState } from "./combat-rules.js";
 
 // CoC7 product automation, not book rules or a default for another rules module.
 export const eligible = (actor: CombatActor) => actor.hp > 0 && actor.condition === "normal";
@@ -55,7 +55,7 @@ export function decideCocTurn(s: CombatState): CocAction | null {
   if (!w || w.manualOnly) return { action: "manual" };
   if (w.firearm && (w.rounds < 1 || w.jammed)) {
     if (w.reserve > 0 && !w.jammed) return { action: "reload", slot: w.slot };
-    w = a.weapons.find((option) => !option.firearm && !option.manualOnly);
+    w = a.weapons.find(canFightBack);
     if (!w) return { action: "pass" };
   }
   return { action: "attack", target: target.key, slot: w.slot };

@@ -11,6 +11,8 @@ type Weapon = {
   slot: number;
   name: string;
   firearm: boolean;
+  manualOnly?: boolean;
+  manualReason?: string;
   skill: number;
   damage: string;
   capacity: number;
@@ -18,6 +20,15 @@ type Weapon = {
   reserve: number;
   jammed?: boolean;
 };
+function ManualWeapons({ weapons }: { weapons?: Weapon[] }) {
+  return weapons
+    ?.filter((w) => w.manualOnly)
+    .map((w) => (
+      <p key={w.slot} className="abyss-muted">
+        第 {w.slot + 1} 槽「{w.name}」仅限 KP 手动裁定：{w.manualReason ?? "特殊攻击"}
+      </p>
+    ));
+}
 type Actor = {
   key: string;
   id: string;
@@ -129,11 +140,15 @@ export function CombatPanel({
   useEffect(() => void refresh(), [places, refresh]);
   const current = s?.actors.find((a) => a.key === s.order[s.index]),
     defender = s?.actors.find((a) => a.key === s.pending?.target),
-    controller = s?.pending?.phase === "response" ? defender : current;
+    controller = s?.pending?.phase === "response" ? defender : current,
+    selectedWeapon = controller?.weapons?.find((w) => w.slot === weapon && !w.manualOnly),
+    counters = defender?.weapons?.filter((w) => !w.firearm && !w.manualOnly) ?? [],
+    counter = counters.find((w) => w.slot === weapon) ?? counters[0];
   useEffect(() => {
     setWeapon(controller?.weapon ?? 0);
+    setRange("base");
     setTarget("");
-  }, [controller?.key]);
+  }, [controller?.key, controller?.weapon]);
   async function command(action: string, extra: Record<string, unknown> = {}) {
     if (!s) return;
     await op.run(`/coc7/scenarios/${scenarioId}/combat/commands`, {
@@ -196,8 +211,13 @@ export function CombatPanel({
                     <div className="abyss-form">
                       <label>
                         反击武器
-                        <select value={weapon} onChange={(e) => setWeapon(Number(e.target.value))}>
-                          {defender?.weapons?.map((w) => (
+                        <select
+                          disabled={!counter}
+                          value={counter?.slot ?? ""}
+                          onChange={(e) => setWeapon(Number(e.target.value))}
+                        >
+                          {!counter && <option value="">没有可用的近战武器</option>}
+                          {counters.map((w) => (
                             <option key={w.slot} value={w.slot}>
                               {w.name} {w.skill}%
                             </option>
@@ -207,9 +227,14 @@ export function CombatPanel({
                       <div className="abyss-actions">
                         {["dodge", "fight_back", "dive", "none"].map((d) => (
                           <button
-                            disabled={op.busy}
+                            disabled={op.busy || (d === "fight_back" && !counter)}
                             key={d}
-                            onClick={() => void command("respond", { defense: d, weapon })}
+                            onClick={() =>
+                              void command("respond", {
+                                defense: d,
+                                ...(d === "fight_back" && { weapon: counter?.slot }),
+                              })
+                            }
                           >
                             {
                               {
@@ -279,20 +304,38 @@ export function CombatPanel({
                   </label>
                   <label>
                     武器
-                    <select value={weapon} onChange={(e) => setWeapon(Number(e.target.value))}>
-                      {current?.weapons?.map((w) => (
-                        <option key={w.slot} value={w.slot}>
-                          {w.name} · {w.skill}% · {w.damage}
-                          {w.firearm
-                            ? ` · ${w.rounds}/${w.capacity}（备弹${w.reserve}）${w.jammed ? " 故障" : ""}`
-                            : ""}
+                    <select
+                      value={selectedWeapon?.slot ?? ""}
+                      onChange={(e) => {
+                        setWeapon(Number(e.target.value));
+                        setRange("base");
+                      }}
+                    >
+                      {!selectedWeapon && (
+                        <option value="" disabled>
+                          请选择可用武器
                         </option>
-                      ))}
+                      )}
+                      {current?.weapons
+                        ?.filter((w) => !w.manualOnly)
+                        .map((w) => (
+                          <option key={w.slot} value={w.slot}>
+                            {w.name} · {w.skill}% · {w.damage}
+                            {w.firearm
+                              ? ` · ${w.rounds}/${w.capacity}（备弹${w.reserve}）${w.jammed ? " 故障" : ""}`
+                              : ""}
+                          </option>
+                        ))}
                     </select>
                   </label>
+                  <ManualWeapons weapons={current?.weapons} />
                   <label>
                     KP 确认的射程档
-                    <select value={range} onChange={(e) => setRange(e.target.value)}>
+                    <select
+                      disabled={!selectedWeapon?.firearm}
+                      value={range}
+                      onChange={(e) => setRange(e.target.value)}
+                    >
                       <option value="base">基础射程</option>
                       <option value="long">远程（困难）</option>
                       <option value="extreme">极远（极难）</option>
@@ -311,12 +354,15 @@ export function CombatPanel({
                   </label>
                   <div className="abyss-actions">
                     <button
-                      disabled={op.busy || !target}
+                      disabled={op.busy || !target || !selectedWeapon}
                       onClick={() => void command("attack", { target, weapon, range, bonus })}
                     >
                       攻击
                     </button>
-                    <button disabled={op.busy} onClick={() => void command("reload", { weapon })}>
+                    <button
+                      disabled={op.busy || !selectedWeapon?.firearm}
+                      onClick={() => void command("reload", { weapon })}
+                    >
                       装填弹药
                     </button>
                     <button
@@ -598,7 +644,7 @@ function CombatSetup({
                         defense: "dodge",
                         ammo:
                           a.weapons
-                            ?.filter((w) => w.firearm)
+                            ?.filter((w) => w.firearm && !w.manualOnly)
                             .map((w) => ({ slot: w.slot, rounds: w.rounds, reserve: w.reserve })) ??
                           [],
                       });
@@ -613,6 +659,7 @@ function CombatSetup({
                 {a.name} · {a.kind === "npc" ? "NPC" : "调查员"}{" "}
                 {a.eligible ? `· DEX ${a.dex} · HP ${a.hp}/${a.hpMax}` : a.reason}
               </label>
+              <ManualWeapons weapons={a.weapons} />
               {ready(a) && (
                 <>
                   <label>
@@ -631,16 +678,23 @@ function CombatSetup({
                         update(a.key, { weapon: Number(e.target.value), readyFirearm: false })
                       }
                     >
-                      {a.weapons?.map((w) => (
-                        <option key={w.slot} value={w.slot}>
-                          {w.name} · {w.skill}% · {w.damage}
-                        </option>
-                      ))}
+                      {a.weapons
+                        ?.filter((w) => !w.manualOnly)
+                        .map((w) => (
+                          <option key={w.slot} value={w.slot}>
+                            {w.name} · {w.skill}% · {w.damage}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   <label>
                     <input
                       type="checkbox"
+                      disabled={
+                        !a.weapons?.some(
+                          (w) => w.slot === members[a.key].weapon && w.firearm && !w.manualOnly,
+                        )
+                      }
                       checked={members[a.key].readyFirearm}
                       onChange={(e) => update(a.key, { readyFirearm: e.target.checked })}
                     />
