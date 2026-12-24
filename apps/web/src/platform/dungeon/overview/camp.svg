@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 184 72" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#162039"/><stop offset=".52" stop-color="#41648b"/><stop offset="1" stop-color="#f19a71"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#618398"/><stop offset="1" stop-color="#162843"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="#121c30"/><stop offset="1" stop-color="#121c30" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffb341" stop-opacity=".9"/><stop offset="1" stop-color="#ff5622" stop-opacity="0"/>
+    </radialGradient>
+    <g id="fir">
+      <path d="M0 0h1v3h1v3h1v2H2v2h2v2h1v2H3v2h2v2h2v2H2v4h-3v-4h-5v-2h2v-2h2v-2h-2v-2h1v-2h2V8h-1V6h1V3h1z"/>
+    </g>
+    <g id="star" fill="#fff6cc">
+      <path d="M0 0h1v2h1v1H1v2H0V3h-1V2h1z"/>
+    </g>
+    <g id="spire">
+      <path fill="#253452" d="M0 0h1v5h1v2h1v2h1v1H3v15h-5V10h-1V9h1V7h1V5h1z"/>
+      <path fill="#9e5960" d="M-2 10h1v9h-1zM-3 9h1v1h-1zM-2 7h1v2h-1z"/>
+      <path fill="#ffdc7b" d="M0 12h1v2H0zM0 16h1v1H0z"/>
+    </g>
+  </defs>
+  <!-- A trail beyond the gate, at the last watch. -->
+  <path fill="url(#sky)" d="M0 0h184v48H0z"/>
+  <path fill="#b9e9eb" d="M20 14h1v1h-1zM58 15h1v1h-1zM98 6h1v1h-1zM151 5h1v1h-1zM138 16h1v1h-1zM80 11h1v1h-1zM68 24h1v1h-1zM116 21h1v1h-1zM109 11h1v1h-1zM92 20h1v1h-1zM127 5h1v1h-1zM163 11h1v1h-1z"/>
+  <use href="#star" x="89" y="4"/><use href="#star" x="103" y="16"/><use href="#star" x="145" y="7"/>
+  <path fill="#fff0bd" d="M121 8h4v1h-3v2h-1v4h2v1h4v-1h2v-2h1v3h-1v2h-2v1h-6v-1h-2v-2h-1v-5h1V9h2z"/>
+  <path fill="#f8baa9" opacity=".55" d="M90 24h20v1H90zM99 22h7v1h-7zM112 26h12v1h-12zM131 21h16v1h-16zM149 23h20v1h-20zM75 28h18v1H75z"/>
+  <path fill="#626481" d="M0 24h67v-5h5v3h4v3h4v4h3v2h7v3h8v-2h5v-3h4v-3h3v-2h3v3h4v3h3v3h6v-2h6v2h8v2h12v-4h5v-4h4v-4h5v-3h5v-3h13v29H0z"/>
+  <path fill="#424f73" d="M0 32h54V21h9v3h5v4h5v2h6v4h8v2h7v2h13v2h10v-2h6v-2h8v-3h3v1h6v6h15v-3h7V27h22v20H0z"/>
+  <use href="#spire" x="137" y="19"/><use href="#spire" x="150" y="17"/><use href="#spire" x="144" y="10"/>
+  <path fill="#dc5345" d="M145 10h6v1h3v1h-4v2h-5z"/>
+  <path fill="#253452" d="M130 42v-4h3v-3h5v-4h2v-4h2v2h4v-2h2v5h4v-5h2v2h1v-2h2v9h4v4h4v6h-41v-3z"/>
+  <path fill="#ffc877" d="M143 34h2v4h-2zM138 36h1v1h-1zM153 32h1v2h-1zM149 39h2v1h-2zM132 40h1v1h-1z"/>
+  <path fill="#1a324b" d="M0 38h85v2h12v2h9v1h4v1h7v2H0zM124 46v-2h10v-2h9v-2h13v-3h5v-5h9v-7h14v21z"/>
+  <path fill="url(#lake)" d="M0 46h184v26H0z"/>
+  <path fill="#b9c2b9" d="M111 46h15v1h-15zM115 48h13v1h-13zM122 50h12v1h-12zM139 49h4v1h-4zM109 52h16v1h-16zM137 55h10v1h-10z"/>
+  <path fill="#f7bf86" d="M140 46h10v1h-10zM143 48h5v1h-5zM138 51h6v1h-6z"/>
+  <g fill="#15293e">
+    <use href="#fir" x="93" y="28"/><use href="#fir" x="74" y="23"/><use href="#fir" x="161" y="24"/><use href="#fir" x="156" y="30"/>
+  </g>
+  <g fill="#101e31">
+    <use href="#fir" transform="translate(49 4) scale(3)"/><use href="#fir" transform="translate(70 13) scale(2)"/>
+    <use href="#fir" transform="translate(177 -2) scale(3)"/><use href="#fir" transform="translate(167 17) scale(2)"/>
+    <path d="M0 47h80v4h17v3h10v2h30v2h9v2h9v-4h9v-7h20v23H0z"/>
+  </g>
+  <path fill="#303143" d="M72 56h13v-2h12v2h22v2h12v2h6v2h-12v2H99v-2H81v-2h-9z"/>
+  <path fill="#734343" d="M101 59h24v1h-24zM98 61h13v1H98zM117 63h12v1h-12z"/>
+  <circle fill="url(#glow)" cx="114" cy="53" r="23"/>
+  <!-- Stone fire ring, flying sparks and a kettle. -->
+  <path fill="#271d2e" d="M105 59h3v-2h11v1h4v3h-5v1h-10v-1h-3z"/>
+  <path fill="#cd7251" d="M106 59h3v1h-3zM110 60h3v1h-3zM115 60h3v1h-3zM120 59h2v1h-2z"/>
+  <path fill="#ed5026" d="M109 58v-5h1v-4h1v2h1v-3h2v-6h1v4h1v3h1v3h1v-2h1v7h-2v2h-6v-1z"/>
+  <path fill="#ffac28" d="M110 57v-4h2v1h1v-4h1v-3h1v5h1v3h1v-2h1v4h-2v2h-5v-2zM110 45h1v2h-1zM118 43h1v2h-1zM114 39h1v1h-1zM119 35h1v1h-1zM110 34h1v1h-1z"/>
+  <path fill="#fff9a4" d="M112 58v-3h1v1h1v-4h1v3h1v3zM120 47h1v1h-1zM113 41h1v1h-1z"/>
+  <path fill="#121725" d="M123 55h1v-2h4v2h1v4h-6v-2h-2v-2z"/>
+  <path fill="#ffb14f" d="M124 55h3v-1h-3zM123 56h1v2h-1zM121 55h2v1h-2z"/>
+  <!-- Resting knight, sword sheathed. -->
+  <path fill="#0c1423" d="M77 60h3v-3h2v-6h2v-4h2v-3h-1v-7h2v-2h8v2h2v2h1v6h-2v2h2v4h3v4h2v4h-3v-1h-3v2z"/>
+  <path fill="#57728b" d="M86 42v-4h2v-2h6v2h2v2h1v1h-5v2h5v1h-2v2h-5v-1h-3v-3zM94 49h2v3h3v2h-6z"/>
+  <path fill="#aad0d2" d="M89 36h5v1h-5zM94 37h1v2h-1zM92 40h5v1h-5zM93 43h4v1h-4zM95 49h1v3h-1z"/>
+  <path fill="#ffc866" d="M96 39h1v2h-1zM94 42h2v1h-2zM94 45h1v1h-1zM97 52h3v2h-1v-1h-2zM101 56h1v2h-1z"/>
+  <path fill="#992e3e" d="M85 46h10v3h-3v8h-2v2H80v-1h3v-5h2zM85 48h-5v1h-5v-1h-3v-2h5v1h8z"/>
+  <path fill="#f35636" d="M86 46h9v1h-9zM91 49h1v7h-1v1h-3v-1h2v-4h1zM79 47h6v1h-6z"/>
+  <path fill="#121c30" d="M0 0h14v72H0z"/>
+  <path fill="url(#fade)" d="M14 0h57v72H14z"/>
+</svg>

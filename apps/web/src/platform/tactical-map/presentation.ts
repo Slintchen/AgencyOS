@@ -1,7 +1,10 @@
 import type { GenericTable } from "../types";
 
 // Only the fields used by the map, also supplied by modules with their own table flow.
-export type TacticalTable = Pick<GenericTable, "id" | "module" | "title" | "status" | "version"> & {
+export type TacticalTable = Pick<
+  GenericTable,
+  "id" | "module" | "title" | "status" | "version" | "ruleSet"
+> & {
   access: { host: boolean };
   players: { id: string; displayName: string }[];
 };

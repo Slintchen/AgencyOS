@@ -41,6 +41,7 @@ export function SheetRenderer({
   sheet,
   template,
   paperCard = false,
+  onWorkshop,
   fixedTableId,
   onSheetUpdated,
   getAuthoritySeq,
@@ -55,6 +56,7 @@ export function SheetRenderer({
   template: SheetTemplate;
   /** Opted into by the standalone sheet page only, never the table's quick controls. */
   paperCard?: boolean;
+  onWorkshop?: (sheet: Sheet) => void;
   /** When embedded inside a table room, bind actions to this table id. */
   fixedTableId?: string;
   onSheetUpdated: (
@@ -928,15 +930,29 @@ export function SheetRenderer({
           aria-label={longSheet ? "角色卡信息" : undefined}
         >
           <div className="p-card-head">
-            {paperCard && showSave && (
+            {onWorkshop && showSave && baseSheet.access.owner && !paperEditing && (
               <button
                 className="p-btn primary"
+                type="button"
+                disabled={fieldsLocked || patchInfo.dirty || !!conflictSheet}
+                onClick={() => onWorkshop(baseSheet)}
+              >
+                编辑角色卡
+              </button>
+            )}
+            {paperCard && showSave && (
+              <button
+                className={onWorkshop ? "p-btn" : "p-btn primary"}
                 type="button"
                 aria-pressed={paperEditing}
                 disabled={fieldsLocked}
                 onClick={() => setEditing(!paperEditing)}
               >
-                {paperEditing ? "返回纸面卡" : "编辑模式 · 清晰操作"}
+                {paperEditing
+                  ? "返回纸面卡"
+                  : onWorkshop
+                    ? "桌面数值 · 清晰操作"
+                    : "编辑模式 · 清晰操作"}
               </button>
             )}
             {(!paperCard || paperEditing) && (

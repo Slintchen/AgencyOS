@@ -21,7 +21,7 @@ function Panel({ path, host, edition }: { path: string; host: boolean; edition: 
   const title = !snapshot
     ? "遭遇"
     : battle
-      ? `第 ${snapshot.round} 轮 · ${actor?.name ?? "等待行动"} 的回合`
+      ? `${snapshot.paused ? "已暂停 · " : ""}第 ${snapshot.round} 轮 · ${actor ? `${actor.name} 的回合` : "等待主持处理"}`
       : "自由探索";
   return (
     <section className="enc-panel" aria-label="冒险与战斗">
@@ -61,7 +61,12 @@ function Panel({ path, host, edition }: { path: string; host: boolean; edition: 
                     DM 描述场景，大家随时宣言，不用轮流。DM
                     可直接裁定；结果不确定时，请玩家在桌卡检定，再描述结果。
                   </p>
-                  {host && <Setup {...{ snapshot, busy, send, edition }} />}
+                  {host && (
+                    <Setup
+                      key={snapshot.board ? "board" : "grid"}
+                      {...{ snapshot, busy, send, edition }}
+                    />
+                  )}
                 </>
               )}
               <div className="enc-journal">

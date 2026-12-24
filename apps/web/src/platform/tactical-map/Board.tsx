@@ -58,6 +58,7 @@ import portraits from "./pawns.png";
 import wallAtlas from "./inn-walls.png";
 import { terrainSlot } from "./terrain";
 import type { Sheet } from "./sheets";
+import { boardPoint, dndCellFeet, dndDistanceFeet, pieceDragType } from "./boardDistance";
 
 import { rawTile } from "./transform";
 import { bounds as boxOf, contains, fits, type Box } from "./editor";
@@ -111,6 +112,10 @@ type Props = {
   setTool: (t: Tool) => void;
   commit: (next: Scene) => void;
   pick: (tile: number) => void;
+  /** Enables the D&D five-foot grid ruler and piece tray drops. */
+  dndGrid?: boolean;
+  /** The tray must verify the supplied drag key before deploying any piece. */
+  onPieceDrop?: (key: string, point: Point) => void;
 };
 type Drag =
   | { id: number; start: Point; event: "stroke" | "click" | "context" }
@@ -150,6 +155,8 @@ export default function Board({
   setTool,
   commit,
   pick,
+  dndGrid = false,
+  onPieceDrop,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -206,7 +213,11 @@ export default function Board({
   const [stroke, setStroke] = useState<Box>();
   const painting = editing && !eventEditing && layer !== "pawns";
   const choosing = tool === "select";
-  const continuous = free && !eventEditing && !painting && !choosing && tool !== "portal";
+  const ruler = dndGrid && tool === "measure";
+  const canPlace = dndGrid && mode === "host" && !readOnly && !lockMovement;
+  const placing = canPlace && !!annotate && tool === "move";
+  const continuous =
+    free && !ruler && !placing && !eventEditing && !painting && !choosing && tool !== "portal";
   const [floating, float] = useState<Box>();
   const pending = region?.pending;
   const rect = useMemo(
@@ -268,7 +279,13 @@ export default function Board({
   }, [bounds, focus, events?.tool, navigating, markers, camera, cell, map.width, map.height]);
   const measure = tool === "measure" && origin && cursor;
   const moving =
-    !continuous && !eventEditing && !lockMovement && tool === "move" && selected && cursor;
+    !continuous &&
+    !placing &&
+    !eventEditing &&
+    !lockMovement &&
+    tool === "move" &&
+    selected &&
+    cursor;
   const path = useMemo(
     () => (measure ? [origin!, cursor!] : moving ? route(map, selected, cursor!, mode, free) : []),
     [measure, moving, origin, cursor, map, selected, mode, free],
@@ -276,7 +293,9 @@ export default function Board({
   const label = measure
     ? continuous
       ? `${Math.round(pixelDistance(map.background, origin!, cursor!))} px`
-      : `${distance(origin!, cursor!)} 格`
+      : dndGrid
+        ? `${dndDistanceFeet(origin!, cursor!)} 尺`
+        : `${distance(origin!, cursor!)} 格`
     : moving && !path
       ? "无法到达"
       : moving && path && path.length > 1
@@ -480,7 +499,18 @@ export default function Board({
     setCursor(null);
     walks.current.clear();
     hops.current.clear();
-  }, [mode, layer, tool, readOnly, free, eventEditing, events?.tool, events?.picking]);
+  }, [
+    mode,
+    layer,
+    tool,
+    readOnly,
+    free,
+    placing,
+    ruler,
+    eventEditing,
+    events?.tool,
+    events?.picking,
+  ]);
   useLayoutEffect(() => {
     if (lockMovement && drag.current && "pawn" in drag.current) abort();
   }, [lockMovement]);
@@ -531,12 +561,47 @@ export default function Board({
       window.removeEventListener("blur", blur);
     };
   }, [select]);
-  function position(e: MouseEvent<HTMLCanvasElement>) {
+  function position(e: MouseEvent<HTMLCanvasElement>, precise = continuous) {
     const box = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - box.left - camera.x) / cell,
-      y = (e.clientY - box.top - camera.y) / cell;
-    const p = continuous ? { x: x - 0.5, y: y - 0.5 } : { x: Math.floor(x), y: Math.floor(y) };
-    return onBoard(map, p, continuous) ? p : null;
+    return boardPoint(map, camera, { x: e.clientX - box.left, y: e.clientY - box.top }, precise);
+  }
+  function aim(e: React.KeyboardEvent<HTMLCanvasElement>) {
+    controls.shortcut(e, cursor);
+    if (
+      !(ruler || placing) ||
+      e.defaultPrevented ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.nativeEvent.isComposing ||
+      drag.current ||
+      grip.current
+    )
+      return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!cursor || e.repeat) return;
+      if (ruler) setOrigin(cursor);
+      else annotate?.(cursor);
+      return;
+    }
+    const dx = Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft"),
+      dy = Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp");
+    if (!dx && !dy) return;
+    e.preventDefault();
+    const x = Math.max(
+        0,
+        Math.min(map.width - 1, cursor ? cursor.x + dx : Math.floor(map.width / 2)),
+      ),
+      y = Math.max(
+        0,
+        Math.min(map.height - 1, cursor ? cursor.y + dy : Math.floor(map.height / 2)),
+      );
+    setCursor({ x, y });
+    const left = camera.x + x * cell,
+      top = camera.y + y * cell;
+    if (left < 0 || top < 0 || left + cell > bounds.width || top + cell > bounds.height)
+      setPan({ x: ((map.width - 1) / 2 - x) * cell, y: ((map.height - 1) / 2 - y) * cell });
   }
   function destination(active: Extract<Drag, { pawn: string }>, p: Point) {
     if (!continuous) return p;
@@ -610,7 +675,7 @@ export default function Board({
     e.currentTarget.setPointerCapture(id);
     const p = position(e);
     setCursor(p);
-    if (touch && p && inspect && !annotate && !eventEditing) {
+    if (touch && p && inspect && !annotate && !eventEditing && !ruler) {
       const at = { x: e.clientX, y: e.clientY };
       // Without its canvas the map was closed in the meantime.
       rest.current = { at, clock: window.setTimeout(() => canvas.current && ask(p, at), 600) };
@@ -650,7 +715,7 @@ export default function Board({
     }
     // The contextmenu event that follows opens the cell menu, in place of the browser's.
     if (e.button === 2 && inspect) return;
-    if (annotate && e.button === 0) {
+    if (annotate && !ruler && e.button === 0) {
       // A finger hides the cell it touches: it can slide to the right one before it is lifted.
       if (touch) drag.current = { id, tap: true };
       else annotate(cellOf(p));
@@ -845,6 +910,11 @@ export default function Board({
     element.addEventListener("wheel", wheel, { passive: false });
     return () => element.removeEventListener("wheel", wheel);
   }, []);
+  const aimHint = ruler
+    ? "拖动测距，或用方向键选格、回车设起点"
+    : placing
+      ? "方向键选格，回车确认"
+      : undefined;
   const hint =
     eventEditing && !navigating
       ? eventHint(events, stroke)
@@ -896,13 +966,16 @@ export default function Board({
               <button
                 key={t}
                 className="tm-paint-tool"
-                title={name}
+                title={
+                  t === "measure" && dndGrid ? `测距 · 每格 ${dndCellFeet} 尺，斜走也算一格` : name
+                }
                 aria-label={name}
                 aria-pressed={tool === t}
                 disabled={t === "move" && lockMovement}
                 onClick={() => {
                   if (eventEditing) events.cancelPick();
                   setTool(t);
+                  if (t === "measure" && dndGrid) canvas.current?.focus();
                 }}
               >
                 <Icon />
@@ -914,6 +987,11 @@ export default function Board({
               </button>
             );
           })}
+        {ruler && (
+          <output aria-label="测距结果" style={{ maxWidth: "100%", flex: "none", fontSize: 12 }}>
+            {label || `${dndCellFeet} 尺/格`}
+          </output>
+        )}
         <i />
         {!continuous && (
           <button
@@ -960,9 +1038,12 @@ export default function Board({
       <canvas
         ref={canvas}
         aria-label={canvasLabel}
+        aria-description={aimHint}
         tabIndex={0}
-        onKeyDown={(e) => controls.shortcut(e, cursor)}
+        onKeyDown={aim}
         style={{
+          outline: aimHint ? "1px solid var(--mint)" : undefined,
+          outlineOffset: aimHint ? -1 : undefined,
           cursor:
             tool === "pan" || space
               ? "grab"
@@ -978,7 +1059,7 @@ export default function Board({
           e.preventDefault();
           const from = press.current;
           press.current = null;
-          if (!inspect || grip.current || eventEditing) return;
+          if (!inspect || grip.current || eventEditing || ruler) return;
           // A long press asks for the menu, unless the finger is looking for its cell.
           if (drag.current && (!fingers.current.size || "tap" in drag.current)) return;
           if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return;
@@ -995,13 +1076,40 @@ export default function Board({
           lift(e);
           abort();
         }}
-        onPointerLeave={() => setCursor(null)}
+        onPointerLeave={(e) => {
+          if (!ruler || e.pointerType !== "touch") setCursor(null);
+        }}
+        onDragOver={(e) => {
+          if (!canPlace || !onPieceDrop || !e.dataTransfer.types.includes(pieceDragType)) return;
+          const p = position(e, false);
+          setCursor((prev) => (prev && p && same(prev, p) ? prev : p));
+          if (!p) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={() => setCursor(null)}
+        onDrop={(e) => {
+          if (!canPlace || !onPieceDrop || !e.dataTransfer.types.includes(pieceDragType)) return;
+          e.preventDefault();
+          setCursor(null);
+          const key = e.dataTransfer.getData(pieceDragType);
+          const p = position(e, false);
+          if (key && key.length <= 128 && p) onPieceDrop(key, p);
+        }}
       />
       {eventOverlay && <div className="ev-map-overlay">{eventOverlay}</div>}
       {controls.dialog}
       <footer>
         <LocateFixed />
-        {continuous ? "自由摆放" : cursor ? `${cursor.x}, ${cursor.y}` : "—, —"}
+        {aimHint ? (
+          <output aria-label="当前格">{cursor ? `${cursor.x}, ${cursor.y}` : "—, —"}</output>
+        ) : continuous ? (
+          "自由摆放"
+        ) : cursor ? (
+          `${cursor.x}, ${cursor.y}`
+        ) : (
+          "—, —"
+        )}
         <i />
         {continuous
           ? map.background
@@ -1013,7 +1121,7 @@ export default function Board({
         {backdrop === null ? (
           <strong role="alert">底图缺失，请检查浏览器存储</strong>
         ) : (
-          <span>{readOnly ? "当前图层已锁定或隐藏" : continuous ? "" : hint}</span>
+          <span>{aimHint ?? (readOnly ? "当前图层已锁定或隐藏" : continuous ? "" : hint)}</span>
         )}
       </footer>
     </section>

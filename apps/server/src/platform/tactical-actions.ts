@@ -19,6 +19,7 @@ import {
   type Game,
   type Context,
 } from "./tactical-model.js";
+import { isSpritePng } from "./tactical-sprite.js";
 import { distances, explore, sight } from "./tactical-view.js";
 import {
   pawnLook,
@@ -36,16 +37,7 @@ export function isBuiltInSprite(value: string): boolean {
 function sprite(value: string) {
   if (isBuiltInSprite(value)) return value;
   check(!value.startsWith(recipePrefix), "角色配方无效，地图棋子只能使用平台内置的 AgencyOS-64px");
-  check(/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(value), "请选择标准 PNG 精灵图");
-  const bytes = Buffer.from(value.slice(22), "base64");
-  check(
-    bytes.length >= 33 &&
-      bytes.readUInt32BE(0) === 0x89504e47 &&
-      bytes.readUInt32BE(4) === 0x0d0a1a0a &&
-      [96, 192].includes(bytes.readUInt32BE(16)) &&
-      bytes.readUInt32BE(20) * 3 === bytes.readUInt32BE(16) * 5,
-    "请上传 96×160 或 192×320 的图集",
-  );
+  check(isSpritePng(value), "请上传 96×160 或 192×320 的静态 PNG 图集");
   return value;
 }
 function room(g: Game, id: string) {
@@ -253,12 +245,13 @@ export function apply(g: Game, a: Action, c: Context) {
     case "design": {
       const card = c.cards.find((k) => k.id === a.id);
       permitted(card && (host || card.owner === user));
+      const look = a.sprite ? sprite(a.sprite) : undefined;
       let d = g.designs.find((d) => d.id === a.id);
       if (!d) {
         d = { id: a.id };
         g.designs.push(d);
       }
-      if (a.sprite !== undefined) d.sprite = a.sprite ? sprite(a.sprite) : undefined;
+      if (a.sprite !== undefined) d.sprite = look;
       if (a.lamp !== undefined) {
         d.lamp = a.lamp ?? undefined;
         d.fromInventory = !!a.lamp && !!card.equipment?.includes(a.lamp.name);

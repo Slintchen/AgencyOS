@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isCurrentSession, post, sessionGeneration } from "../../api";
-import type { Send, Snapshot } from "./model";
+import { commandBody, type Send, type Snapshot } from "./model";
 
 // One instance per table and access scope. A write invalidates any earlier in-flight poll.
 export function useEncounter(path: string) {
@@ -66,7 +66,7 @@ export function useEncounter(path: string) {
     setBusy(true);
     setActionError("");
     try {
-      const data = await post<Snapshot>(path, { ...command, version: snapshot.version });
+      const data = await post<Snapshot>(path, commandBody(snapshot, command));
       if (request !== state.sequence || !isCurrentSession(session)) return false;
       accept(data);
       return true;

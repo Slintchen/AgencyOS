@@ -1,0 +1,236 @@
+.dg-journal {
+  container: journal / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dg-camp {
+  position: relative;
+  isolation: isolate;
+  background: #121c30;
+  color: #f5ebd3;
+  border: 3px solid #0f1421;
+  box-shadow:
+    inset 0 0 0 2px #44536a,
+    0 4px var(--dg-shadow);
+}
+
+.dg-camp::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px 2px 2px 40%;
+  background: url("./camp.svg") right center / auto 100% no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 30%);
+}
+
+.dg-camp-copy {
+  padding: clamp(22px, 3cqw, 38px);
+  width: max(354px, 48%);
+}
+
+.dg-traveller {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+
+.dg-traveller::before {
+  content: "";
+  width: 18px;
+  height: 3px;
+  background: var(--dg-edge);
+  flex: none;
+}
+
+.dg-traveller bdi {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.dg-camp h1 {
+  color: var(--dg-gold);
+  margin: 8px 0;
+  font-size: clamp(26px, 3.3cqw, 36px);
+  letter-spacing: 0.12em;
+  line-height: 1.25;
+  text-shadow: 3px 3px #693c34;
+}
+
+.dg-camp p {
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+
+.dg-camp .p-btn:not(.primary) {
+  --p-surface: #2a394c;
+  --p-surface-alt: #374963;
+  --p-line-strong: #73879d;
+  --p-line-hover: var(--dg-gold);
+  color: #fff4d6;
+}
+
+.dg-camp .p-btn:focus-visible {
+  outline-color: var(--dg-gold);
+}
+
+.dg-milestones {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.5cqw, 16px);
+  margin: 0;
+}
+
+.dg-milestones .p-card {
+  gap: 8px;
+  padding: clamp(14px, 2cqw, 22px);
+  background:
+    linear-gradient(var(--dg-edge), var(--dg-edge)) right top / 9px 9px no-repeat,
+    var(--p-surface);
+}
+
+.dg-lives {
+  --dg-icon: url("../knight.svg");
+}
+.dg-battles {
+  --dg-icon: url("../crest.svg");
+}
+.dg-dungeons {
+  --dg-icon: url("./keep.svg");
+}
+
+.dg-milestones dt {
+  font-size: clamp(13px, 1.6cqw, 16px);
+  font-weight: 700;
+}
+.dg-milestones dd {
+  margin: 0;
+  color: var(--p-muted);
+  font-size: 13px;
+}
+.dg-milestones dd:first-of-type {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.dg-milestones dd:first-of-type::after {
+  content: "";
+  margin-left: auto;
+  width: clamp(28px, 4.5cqw, 48px);
+  aspect-ratio: 1;
+  align-self: center;
+  background: var(--dg-icon) center / contain no-repeat;
+}
+
+.dg-milestones strong {
+  font-size: clamp(28px, 4cqw, 42px);
+  line-height: 1.2;
+  color: var(--p-accent);
+  overflow-wrap: anywhere;
+}
+
+.dg-limited {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--p-warn-tint);
+  color: var(--p-warn);
+  border-left: 4px solid var(--p-warn-line);
+  font-size: 13px;
+}
+
+.dg-recent .p-card-head {
+  align-items: center;
+}
+.dg-recent h2 {
+  border-left: 6px solid var(--dg-edge);
+  padding-left: 10px;
+}
+.dg-recent ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.dg-recent li {
+  border-top: 1px dashed var(--p-line-strong);
+}
+.dg-recent li a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 6px;
+  font-size: 13px;
+  color: var(--p-muted);
+}
+
+.dg-recent li a:is(:hover, :focus-visible) {
+  background: var(--p-surface-alt);
+}
+.dg-recent strong {
+  color: var(--p-ink);
+  font-size: 16px;
+}
+.dg-recent [aria-hidden] {
+  color: var(--p-accent);
+  font-size: 20px;
+}
+.dg-recent footer {
+  border-top: 1px solid var(--p-line);
+  padding-top: 12px;
+  color: var(--p-subtle);
+  font-size: 13px;
+}
+.dg-blank {
+  background: var(--p-surface-alt);
+  text-align: center;
+  padding: 24px 12px;
+}
+.dg-blank p {
+  margin: 6px 0 0;
+  color: var(--p-muted);
+  font-size: 14px;
+}
+
+@container journal (max-width: 710px) {
+  .dg-milestones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dg-camp-copy {
+    width: auto;
+    padding: 18px;
+  }
+  .dg-camp::after {
+    position: static;
+    display: block;
+    height: min(36cqw, 170px);
+    margin: -14px 2px 2px;
+    mask-image: linear-gradient(to bottom, transparent, #000 30%);
+  }
+}
+
+@container journal (max-width: 520px) {
+  .dg-recent li a {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding-inline: 0;
+  }
+  .dg-recent time {
+    grid-area: 2 / 2 / 3 / 4;
+  }
+  .dg-recent .p-actions {
+    margin-left: auto;
+  }
+  .dg-camp .p-btn {
+    flex: auto;
+    padding-inline: 8px;
+  }
+  .dg-milestones dd {
+    font-size: 12px;
+  }
+}

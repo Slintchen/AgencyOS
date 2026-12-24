@@ -478,6 +478,13 @@ export type ModuleContext = {
   /** Notify viewers after a module commits a change to its own tactical card source. */
   tactical?: {
     invalidate: (tableId: string) => void;
+    /** SDK 0.3.8. Server rules only: current card squares, including hidden pieces.
+     * Never forward this to a client. Null for foreign, missing or disabled boards.
+     * Check table access before use. Do not call from the tacticalCards adapter. */
+    board(tableId: string): Promise<{
+      version: number;
+      tokens: { id: string; scene: string; x: number; y: number; hidden: boolean }[];
+    } | null>;
     /** Scene channels (SDK 0.3.4). */
     scenes: ModuleScenes;
   };

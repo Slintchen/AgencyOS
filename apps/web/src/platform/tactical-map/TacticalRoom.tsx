@@ -17,6 +17,8 @@ import {
   Upload,
 } from "lucide-react";
 import type { TacticalTable, MapRequest } from "./presentation";
+import { useAuth } from "../../Auth";
+import { isCurrentSession } from "../../api";
 import { usePlatform } from "../PlatformProvider";
 import { usePlatformTheme } from "../theme";
 import { tacticalPresentation } from "./presentation";
@@ -43,12 +45,15 @@ import { MapChat } from "./MapChat";
 import { Cutscene } from "./cutscene";
 import { InstallDialog } from "./install";
 import { transferDestination } from "./install/follow";
+import { CardReview, PieceBox } from "./pieces";
+import { encounterGrid, pieceDrag, pieceEdition, placement } from "./pieces/placement";
 import type { RoomChat } from "./chat";
 import "./preview.css";
 import "./editor.css";
 import "./live.css";
 import "./troupe.css";
 import "./phone.css";
+import "./pieces/pieces.css";
 
 const sheets = [sample],
   stamp = single(1);
@@ -110,6 +115,7 @@ export default function TacticalRoom({
   chat,
 }: Props) {
   const { theme } = usePlatformTheme();
+  const { user, sessionGen } = useAuth();
   const { hasCapability, moduleById } = usePlatform();
   const rules = moduleById(table.module);
   const { name, bind, pixel } = tacticalPresentation(table.module);
@@ -122,6 +128,13 @@ export default function TacticalRoom({
   const host = table.access.host,
     live = table.status === "active",
     ended = table.status === "ended";
+  const dndGrid = encounterGrid(table, rules);
+  const edition =
+    user?.id === me && isCurrentSession(sessionGen)
+      ? pieceEdition(table, rules, hasCapability)
+      : undefined;
+  const [pieces] = useState(pieceDrag);
+  const pieceScope = JSON.stringify([table.id, me, sessionGen, host, table.module, edition]);
   const events = rules?.tables.features?.tacticalMap && hasCapability("tables.tactical-events-v1");
   const canInstall =
     host && table.status === "recruiting" && events && hasCapability("tables.tactical-setup-v1");
@@ -177,6 +190,17 @@ export default function TacticalRoom({
     : undefined;
   const scene = followed ?? view?.scenes.find((s) => s.id === sceneId) ?? view?.scenes[0];
   const pawn = scene?.pawns.find((p) => p.id === selected);
+  const dragScope = JSON.stringify([pieceScope, table.version, scene?.id, view?.version]);
+  const tray = !!(edition && scene && view?.settings.enabled);
+  const placing = tray && dest ? view?.cards.find((card) => card.id === dest) : undefined;
+  const closed = mode === "closed";
+  useLayoutEffect(() => {
+    deploy("");
+  }, [pieceScope, closed]);
+  // After the NPC dialog closes, let the DM use the board's arrow keys without a pointer.
+  useLayoutEffect(() => {
+    if (placing?.id) stage?.querySelector("canvas")?.focus({ preventScroll: true });
+  }, [placing?.id, stage]);
   // Selected pieces already carry the camera with them. With nothing selected, follow a party
   // leaving the current scene during a cutscene, but never override a manual scene change.
   const lastScene = useRef<LiveScene | undefined>(undefined);
@@ -307,15 +331,34 @@ export default function TacticalRoom({
       setError((e as Error).message);
     }
   }
+  function armPiece(id: string) {
+    deploy(id);
+    annotate(false);
+    from(undefined);
+    setTool("move");
+  }
+  async function place(id: string, p: Point) {
+    if (!view || !scene || !host || ended || busy || !isCurrentSession(sessionGen)) return;
+    const action = placement(view, scene, id, p);
+    if (!action) {
+      setError("未能核对角色卡或落点，请刷新后重新选择。");
+      return;
+    }
+    if ((await send(action)) && isCurrentSession(sessionGen)) {
+      select(id);
+      deploy((current) => (current === id ? "" : current));
+    }
+  }
+  function dropPiece(handle: string, p: Point) {
+    const id = pieces.take(dragScope, handle);
+    if (!id || !tray || busy || !isCurrentSession(sessionGen)) return;
+    armPiece(id);
+    void place(id, p);
+  }
   function pick(p: Point) {
     if (!scene) return;
     if (dest) {
-      void send({ op: "deploy", id: dest, scene: scene.id, ...p }).then((ok) => {
-        if (ok) {
-          select(dest);
-          deploy("");
-        }
-      });
+      void place(dest, p);
       return;
     }
     if (markers) {
@@ -440,7 +483,16 @@ export default function TacticalRoom({
       {view && s ? (
         <>
           <div className="tw-body" data-hide={hide}>
-            <div className="tw-stage" ref={setStage}>
+            <div
+              className="tw-stage"
+              ref={setStage}
+              onKeyDown={(e) => {
+                if (tray && dest && e.key === "Escape" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  deploy("");
+                }
+              }}
+            >
               {scene && s.enabled ? (
                 <>
                   <Board
@@ -448,6 +500,8 @@ export default function TacticalRoom({
                     map={scene}
                     canvasLabel={`${name}地图画布`}
                     pixelTheme={pixel ? theme : undefined}
+                    dndGrid={dndGrid}
+                    onPieceDrop={tray && !busy ? dropPiece : undefined}
                     readOnly={ended}
                     lockMovement={!host && view.movementLocked}
                     restoring={restoring}
@@ -460,7 +514,14 @@ export default function TacticalRoom({
                     free={s.free}
                     selected={selected}
                     select={select}
-                    setTool={setTool}
+                    setTool={(next) => {
+                      if (dndGrid) {
+                        deploy("");
+                        annotate(false);
+                        from(undefined);
+                      }
+                      setTool(next);
+                    }}
                     commit={move}
                     pick={() => {}}
                     inspect={host && !ended ? (p, at) => openMenu({ p, at }) : undefined}
@@ -501,6 +562,22 @@ export default function TacticalRoom({
                   )}
                 </div>
               )}
+              {tray && edition && rules && (
+                <PieceBox
+                  key={pieceScope}
+                  tableId={table.id}
+                  edition={edition}
+                  rules={rules}
+                  view={view}
+                  busy={busy}
+                  dest={dest}
+                  choose={armPiece}
+                  design={designing}
+                  read={read}
+                  drag={pieces}
+                  dragScope={dragScope}
+                />
+              )}
               {(scene || canInstall || hide) && (
                 <button
                   className="tw-toggle"
@@ -513,14 +590,29 @@ export default function TacticalRoom({
               )}
               {(dest || markers) && (
                 <button
-                  className="tw-tip"
+                  className={tray && dest ? "tw-tip tw-piece-tip" : "tw-tip"}
                   onClick={() => {
                     deploy("");
                     annotate(false);
                     from(undefined);
                   }}
                 >
-                  {dest ? "点击地图部署棋子" : start ? "选择范围终点" : "点击地图标记"} · 取消
+                  {tray && dest ? (
+                    placing ? (
+                      <>
+                        <b>{placing.name}</b>点格落子或方向键＋回车
+                      </>
+                    ) : (
+                      "等待核对桌卡"
+                    )
+                  ) : dest ? (
+                    "点击地图部署棋子"
+                  ) : start ? (
+                    "选择范围终点"
+                  ) : (
+                    "点击地图标记"
+                  )}
+                  {" · 取消"}
                 </button>
               )}
               {failure}
@@ -616,7 +708,7 @@ export default function TacticalRoom({
                       ? pixel || investigation
                         ? "自由行动"
                         : "自由战棋"
-                      : `第 ${view.round} 回合 · ${s.turn === "shared" ? "统一" : "顺序"}`}
+                      : `第 ${view.round} ${dndGrid ? "移动回合" : "回合"} · ${s.turn === "shared" ? "统一" : "顺序"}`}
                   </h3>
                   <small>
                     {s.free ? "自由移动" : "按格移动"} ·{" "}
@@ -624,24 +716,36 @@ export default function TacticalRoom({
                       ? { team: "全队共享", individual: "独立视野", faction: "阵营视野" }[s.share]
                       : "无迷雾"}
                   </small>
+                  {dndGrid && s.turn !== "free" && (
+                    <small>移动回合只控制棋盘移动，不会开始战斗或推进先攻。</small>
+                  )}
                   {host && live && s.turn !== "free" && (
                     <small>{hostName}移动棋子不扣移动额度。</small>
                   )}
                   {s.turn === "ordered" && view.turnId && (
-                    <p>当前行动 · {actors.find((p) => p.id === view.turnId)?.name}</p>
+                    <p>
+                      {dndGrid ? "当前移动" : "当前行动"} ·{" "}
+                      {actors.find((p) => p.id === view.turnId)?.name}
+                    </p>
                   )}
                   {live && host && s.turn !== "free" && (
                     <button className="tm-primary" onClick={() => send({ op: "round" })}>
                       {!view.round
-                        ? "开始回合"
+                        ? dndGrid
+                          ? "开始移动回合"
+                          : "开始回合"
                         : s.turn === "ordered" && view.order?.at(-1) !== view.turnId
-                          ? "下一位"
-                          : "下一回合"}
+                          ? dndGrid
+                            ? "下一位移动"
+                            : "下一位"
+                          : dndGrid
+                            ? "下一移动回合"
+                            : "下一回合"}
                     </button>
                   )}
                   {host && !ended && s.turn === "ordered" && (
                     <details>
-                      <summary>调整行动顺序</summary>
+                      <summary>{dndGrid ? "调整移动顺序" : "调整行动顺序"}</summary>
                       {view.order?.map((id, i) => (
                         <button
                           key={id}
@@ -659,8 +763,10 @@ export default function TacticalRoom({
                   )}
                 </section>
               )}
-              <section>
-                <h3>{host ? (investigation ? "调查员与 NPC" : "审卡与部署") : "我的棋子"}</h3>
+              <CardReview compact={tray}>
+                {!tray && (
+                  <h3>{host ? (investigation ? "调查员与 NPC" : "审卡与部署") : "我的棋子"}</h3>
+                )}
                 {investigation && (
                   <small>
                     移动取自 MOV，视野由守密人设置。生命和状态跟随档案，沙盘回合由守密人单独推进。
@@ -680,15 +786,8 @@ export default function TacticalRoom({
                       </small>
                       <div className="tm-row">
                         {!ended && <button onClick={() => designing(card.id)}>{bind}</button>}
-                        {host && scene && !ended && s.enabled && (
-                          <button
-                            aria-pressed={dest === card.id}
-                            onClick={() => {
-                              deploy(card.id);
-                              annotate(false);
-                              setTool("move");
-                            }}
-                          >
+                        {!tray && host && scene && !ended && s.enabled && (
+                          <button aria-pressed={dest === card.id} onClick={() => armPiece(card.id)}>
                             部署
                           </button>
                         )}
@@ -720,7 +819,7 @@ export default function TacticalRoom({
                   );
                 })}
                 {!view.cards.length && <p>玩家加入或{hostName}添加 NPC 后显示。</p>}
-              </section>
+              </CardReview>
               {scene && s.enabled && (
                 <>
                   <section>
@@ -731,6 +830,7 @@ export default function TacticalRoom({
                         aria-pressed={t.id === selected}
                         onClick={() => {
                           select(t.id);
+                          deploy("");
                           setTool("move");
                         }}
                       >
@@ -982,6 +1082,8 @@ export default function TacticalRoom({
           )}
           {design && !ended && view.cards.some((card) => card.id === design) && (
             <Design
+              key={`${pieceScope}:${design}`}
+              monster={!!edition && view.cards.some((c) => c.id === design && !c.owner)}
               title={bind}
               view={view}
               cardId={design}
