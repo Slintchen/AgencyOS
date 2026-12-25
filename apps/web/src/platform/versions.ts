@@ -1,4 +1,21 @@
 import { api, getToken, isCurrentSession, sessionGeneration, STUDIO_HANDOFF_KEY } from "../api";
+import type { RulesModule } from "./types";
+
+/** Only older servers may infer support from the generic lifecycle alone. */
+export function studioLaunch(module: RulesModule | undefined, has: (cap: string) => boolean) {
+  if (
+    !has("tables.scenario-studio-v1") ||
+    module?.state !== "running" ||
+    typeof module.id !== "string" ||
+    !validModule(module.id) ||
+    !module.capabilities.includes(`${module.id}.scenario-studio-v1`)
+  )
+    return;
+  if (!has("tables.scenario-adapters-v1"))
+    return module.tables?.generic === true ? "generic" : undefined;
+  if (module.studio?.launch === "generic" && module.tables?.generic === true) return "generic";
+  if (module.studio?.launch === "module" && module.tables?.generic === false) return "module";
+}
 
 export type ReleaseSummary = {
   id: string;

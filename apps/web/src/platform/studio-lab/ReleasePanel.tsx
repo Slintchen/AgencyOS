@@ -40,7 +40,9 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
   const [reload, setReload] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<"check" | "publish">();
+  const busy = !!action;
+  const [checked, setChecked] = useState(false);
   const [published, setPublished] = useState<Edition>();
   const target = targets?.find((m) => m.id === selected) ?? targets?.[0];
   const ruleHint = target && ruleTargetHint(draft.rules, target.id);
@@ -64,7 +66,8 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
       setDestination({});
       setConfirmed(false);
       setDraftError("");
-      setBusy(false);
+      setAction(undefined);
+      setChecked(false);
       setError("登录状态已改变，请关闭面板并重新确认发布。");
     });
     loadTargets(withTimeout(signal, 30_000)).then(
@@ -104,17 +107,34 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
   function selectDraft(next?: DraftSummary) {
     setDestination({ drafts, existing: next });
     setConfirmed(false);
+    setChecked(false);
     setError("");
   }
 
   const locked = busy || plan.uploaded || plan.stale;
   const blocked =
     !target || !!plan.issues.length || busy || plan.stale || !drafts || (!!existing && !confirmed);
+  async function check() {
+    const signal = request.current?.signal;
+    if (locked || !target || !drafts || plan.issues.length || !signal || signal.aborted) return;
+    setAction("check");
+    setError("");
+    setChecked(false);
+    try {
+      await plan.check(withTimeout(signal, 90_000));
+      if (!signal.aborted) setChecked(true);
+    } catch (e) {
+      if (!signal.aborted) setError(`服务器检查未通过：${message(e)} 未写入草稿。`);
+    } finally {
+      if (!signal.aborted) setAction(undefined);
+    }
+  }
   async function confirm() {
     const signal = request.current?.signal;
     if (blocked || !signal || signal.aborted) return;
     setError("");
-    setBusy(true);
+    setChecked(false);
+    setAction("publish");
     try {
       const result = await plan.confirm(withTimeout(signal, 90_000));
       if (!signal.aborted) setPublished(result);
@@ -138,7 +158,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
         }
       }
     } finally {
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) setAction(undefined);
     }
   }
 
@@ -212,6 +232,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
             <>
               <div aria-live="polite">
                 {ruleHint && <p className="release-rule-hint">{ruleHint}</p>}
+                {target.launch === "module" && <p>发布后请在「{target.name}」内使用发布号开桌。</p>}
               </div>
               <DraftDestination
                 drafts={drafts}
@@ -246,10 +267,28 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
                   ))}
                 </ul>
               </div>
-            ) : target && !error && !busy ? (
+            ) : checked ? (
+              <p role="status">服务器检查通过。未保存草稿、未发布。正式发布时会重新检查。</p>
+            ) : target && !error && !busy && !plan.uploaded ? (
               <p>本机内容检查通过。发布时服务器会再次校验内容，不核对规则版次。</p>
             ) : null}
           </div>
+          {target?.capabilities.includes("tables.scenario-adapters-v1") &&
+            !plan.uploaded &&
+            !plan.stale &&
+            !plan.issues.length && (
+              <div className="release-check">
+                <p>可选：将整稿发送给服务器和所选模块检查，不保存、不覆盖、不发布。</p>
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy || !drafts}
+                  onClick={check}
+                >
+                  {action === "check" ? "正在检查…" : "仅上传检查"}
+                </button>
+              </div>
+            )}
           {error && (
             <p role="alert" className="release-error">
               {plan.uploaded && !plan.stale && "个人草稿已上传，发布结果未确认。"}
@@ -274,7 +313,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
               返回编辑
             </button>
             <button className="primary" disabled={blocked} onClick={confirm}>
-              {busy
+              {action === "publish"
                 ? "正在发布…"
                 : plan.stale
                   ? "等待重新确认"
@@ -293,11 +332,12 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
           <ReleaseHistory
             key={`${target.id}:${historyId}:${published?.id ?? "pending"}`}
             module={target.id}
+            launch={target.launch}
             draftId={historyId}
             disabled={busy}
           />
         ) : (
-          <p>此服务器不支持历史发布版查询，开桌时可手填发布号。</p>
+          <p>此服务器不支持历史发布版查询，请保留发布号。</p>
         ))}
     </dialog>
   );

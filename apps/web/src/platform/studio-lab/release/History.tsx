@@ -19,6 +19,19 @@ function useLaunch() {
   return { launch, error };
 }
 
+function useCopy() {
+  const [note, setNote] = React.useState("");
+  async function copy(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      setNote("发布号已复制。");
+    } catch {
+      setNote("请选中发布号，手动复制。");
+    }
+  }
+  return { copy, note };
+}
+
 export function Published({
   edition,
   target,
@@ -28,16 +41,8 @@ export function Published({
   target: Target;
   close: () => void;
 }) {
-  const [note, setNote] = React.useState("");
+  const { copy, note } = useCopy();
   const { launch, error } = useLaunch();
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(edition.id);
-      setNote("发布号已复制。");
-    } catch {
-      setNote("请选中上方发布号，手动复制。");
-    }
-  }
   return (
     <>
       <p role="status">
@@ -48,9 +53,15 @@ export function Published({
       <code className="release-id" tabIndex={0}>
         {edition.id}
       </code>
-      <p>
-        前往开桌表单将预填此版本，不会自动开桌。也可用同一账号在此模块「发起新桌」时选择「手填发布号」。仍需开桌权限。
-      </p>
+      {target.launch === "generic" ? (
+        <p>
+          前往开桌表单将预填此版本，不会自动开桌。也可用同一账号在此模块「发起新桌」时选择「手填发布号」。仍需开桌权限。
+        </p>
+      ) : (
+        <p>
+          请使用同一账号在「{target.name}」内选择此版本或使用发布号。开桌方式和权限由该模块决定。
+        </p>
+      )}
       {error && (
         <p role="alert" className="release-error">
           {error}
@@ -59,10 +70,12 @@ export function Published({
       <p role="status">{note}</p>
       <div className="export-actions">
         <button onClick={close}>继续编辑</button>
-        <button className="outline" onClick={() => launch(target.id, edition.id)}>
-          前往开桌表单
-        </button>
-        <button className="primary" onClick={copy} autoFocus>
+        {target.launch === "generic" && (
+          <button className="outline" onClick={() => launch(target.id, edition.id)}>
+            前往开桌表单
+          </button>
+        )}
+        <button className="primary" onClick={() => copy(edition.id)} autoFocus>
           <Copy aria-hidden />
           复制发布号
         </button>
@@ -74,15 +87,23 @@ export function Published({
 export function HistoryList({
   catalog,
   disabled,
+  launch: mode,
 }: {
   catalog: ReturnType<typeof useReleaseCatalog>;
   disabled: boolean;
+  launch: Target["launch"];
 }) {
   const { launch, error } = useLaunch();
+  const { copy, note } = useCopy();
   return (
     <details className="release-history">
       <summary>历史发布版</summary>
-      <p>仅预填新桌表单，不上传本机稿，不改变旧桌。新桌从所选版本的首章开始。</p>
+      <p>
+        {mode === "generic"
+          ? "仅预填新桌表单，不上传本机稿，不改变旧桌。新桌从所选版本的首章开始。"
+          : "复制发布号，在对应模块内开桌。不会更改旧桌。"}
+      </p>
+      {note && <p role="status">{note}</p>}
       {error && (
         <p role="alert" className="release-error">
           {error}
@@ -100,16 +121,16 @@ export function HistoryList({
             type="button"
             className="outline"
             disabled={disabled}
-            onClick={() => launch(item.module, item.id)}
+            onClick={() => (mode === "generic" ? launch(item.module, item.id) : copy(item.id))}
           >
-            用此版开桌
+            {mode === "generic" ? "用此版开桌" : "复制发布号"}
           </button>
         </div>
       ))}
       {catalog.loading ? (
         <p role="status">正在读取历史发布版…</p>
       ) : catalog.error ? (
-        <p role="alert">无法读取历史发布版，仍可在开桌时手填发布号。</p>
+        <p role="alert">无法读取历史发布版，请稍后重试。</p>
       ) : !catalog.items.length ? (
         <p>这份草稿尚无发布版。</p>
       ) : null}
@@ -125,13 +146,15 @@ export function HistoryList({
 // Parent keys this component by draft and phase; after a freeze, reread the first page.
 export function ReleaseHistory({
   module,
+  launch,
   draftId,
   disabled,
 }: {
   module: string;
+  launch: Target["launch"];
   draftId: string;
   disabled: boolean;
 }) {
   const catalog = useReleaseCatalog(module, draftId);
-  return <HistoryList catalog={catalog} disabled={disabled} />;
+  return <HistoryList catalog={catalog} disabled={disabled} launch={launch} />;
 }

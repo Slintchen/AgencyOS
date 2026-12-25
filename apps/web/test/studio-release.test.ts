@@ -29,8 +29,15 @@ const module = {
 const target: Target = {
   id: module.id,
   name: module.name,
+  launch: "generic",
   capabilities: [...platform, ...module.capabilities],
   tacticalMap: true,
+};
+const adapters = "tables.scenario-adapters-v1";
+const managed: Target = {
+  ...target,
+  launch: "module",
+  capabilities: [...target.capabilities, adapters],
 };
 const saved = { module: target.id, id: crypto.randomUUID(), revision: 1 };
 const published = { ...saved, draftId: saved.id, id: crypto.randomUUID() };
@@ -108,6 +115,144 @@ test("studio release: preflight reads only capability metadata; other rules cann
   await assert.rejects(loadTargets(signal), /登录/);
   await assert.rejects(plan.confirm(signal), /登录/);
   assert.equal(calls.length, 4);
+});
+
+test("STU-05: discovery requires a live, matching adapter; only old servers infer generic support", async (t) => {
+  const generic = { ...module, studio: { launch: "generic" } };
+  const own = {
+    ...module,
+    id: "own",
+    tables: { generic: false },
+    studio: { launch: "module" },
+    capabilities: ["own.scenario-studio-v1"],
+  };
+  let capabilities = [...platform, adapters];
+  let modules: unknown[] = [
+    generic,
+    own,
+    module,
+    { ...own, studio: undefined },
+    { ...own, studio: generic.studio },
+    { ...generic, studio: own.studio },
+    { ...own, capabilities: [] },
+    { ...own, state: "failed" },
+    { ...own, id: "bad/id", capabilities: ["bad/id.scenario-studio-v1"] },
+  ];
+  const calls = mockServer(t, (path) =>
+    Response.json({
+      data: path.endsWith("/protocol") ? { capabilities } : { modules },
+    }),
+  );
+  assert.deepEqual(
+    (await loadTargets(signal)).map(({ id, launch, tacticalMap }) => [id, launch, tacticalMap]),
+    [
+      ["sample", "generic", true],
+      ["own", "module", false],
+    ],
+  );
+  modules = [module, { ...own, studio: undefined }];
+  await assert.rejects(loadTargets(signal), /没有正在运行/);
+  capabilities = platform;
+  modules = [module, own];
+  assert.deepEqual(await loadTargets(signal), [target]);
+  assert.ok(calls.every((c) => c.method === "GET" && !c.body));
+});
+
+test("STU-05: only explicit check sends content, not the replacement ID; publish reuses remapped chapters", async (t) => {
+  const calls = mockServer(t, (path) =>
+    Response.json({
+      data:
+        path === `${base}/check`
+          ? { module: target.id, valid: true }
+          : path === freeze
+            ? { ...published, revision: 2 }
+            : { ...saved, revision: 2 },
+    }),
+  );
+  const manuscript = fixture();
+  manuscript.chapters[0].id = "old-chapter";
+  const plan = prepareRelease(manuscript, managed, { ...saved, title: "旧稿" });
+  assert.equal(calls.length, 0);
+  const checking = plan.check(signal);
+  assert.equal(plan.check(signal), checking);
+  await assert.rejects(plan.confirm(signal), /等待服务器检查/);
+  await checking;
+  assert.equal(plan.uploaded, false);
+  assert.equal(plan.draftId, undefined);
+  assert.equal(calls.length, 1);
+  const { module: checkedModule, ...checked } = JSON.parse(calls[0].body!);
+  assert.equal(checkedModule, target.id);
+  assert.equal(checked.chapters[0].blocks[1].text, "主持备注");
+  assert.notEqual(checked.chapters[0].id, "old-chapter");
+  assert.equal(manuscript.chapters[0].id, "old-chapter");
+  assert.equal("image" in checked.library[0], false);
+  for (const key of ["id", "revision", "info", "rules", "formatVersion"])
+    assert.ok(!(key in checked));
+  await plan.confirm(signal);
+  assert.deepEqual(
+    calls.map((c) => [c.method, c.path]),
+    [
+      ["POST", `${base}/check`],
+      ["PUT", `${base}/${saved.id}`],
+      ["POST", freeze],
+    ],
+  );
+  assert.deepEqual(JSON.parse(calls[1].body!), { ...checked, revision: 1 });
+  assert.deepEqual(JSON.parse(calls[2].body!), { revision: 2 });
+});
+
+test("STU-05: no checks on old servers, invalid content or cancellation; validate receipt and session", async (t) => {
+  const calls = mockServer(t, () => {
+    if (calls.length === 3) setToken("other-session");
+    return Response.json({
+      data: { module: calls.length === 1 ? "other" : target.id, valid: calls.length !== 2 },
+    });
+  });
+  await assert.rejects(prepareRelease(fixture(), target).check(signal), /不能单独检查/);
+  const missing = fixture();
+  missing.chapters[0].resources.push("missing");
+  await assert.rejects(prepareRelease(missing, managed).check(signal), /不能单独检查/);
+  const plan = prepareRelease(fixture(), managed);
+  await assert.rejects(plan.check(AbortSignal.abort()), { name: "AbortError" });
+  assert.equal(calls.length, 0);
+  await assert.rejects(plan.check(signal), /不匹配/);
+  await assert.rejects(plan.check(signal), /不匹配/);
+  await assert.rejects(plan.check(signal), /登录状态/);
+  await assert.rejects(plan.confirm(signal), /登录状态/);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((c) => c.path === `${base}/check`));
+  assert.equal(plan.uploaded, false);
+});
+
+test("STU-05: normal module publication skips the optional check; receipts and history do not launch generic tables", async (t) => {
+  const calls = mockServer(t, (path) => Response.json({ data: path === base ? saved : published }));
+  const edition = await prepareRelease(fixture(), managed).confirm(signal);
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    [base, freeze],
+  );
+  const item = { ...published, title: "自管剧本", firstChapterTitle: "第一章" };
+  const history = renderToStaticMarkup(
+    createElement(HistoryList, {
+      catalog: {
+        items: [item],
+        loading: false,
+        error: false,
+        nextBefore: undefined,
+        loadMore: () => {},
+      },
+      disabled: false,
+      launch: managed.launch,
+    }),
+  );
+  const receipt = renderToStaticMarkup(
+    createElement(Published, { edition, target: managed, close: () => {} }),
+  );
+  for (const markup of [history, receipt]) {
+    assert.ok(markup.includes(edition.id));
+    assert.match(markup, /复制发布号/);
+    assert.doesNotMatch(markup, /用此版开桌|前往开桌表单|handoff=|href=/);
+  }
 });
 
 test("STU-03: choosing a module reads only my draft summaries; no title matching or manuscript upload", async (t) => {
@@ -190,6 +335,7 @@ test("STU-03: historical snapshots and the success receipt offer explicit same-t
         loadMore: () => {},
       },
       disabled: false,
+      launch: target.launch,
     }),
   );
   assert.match(records, /新稿 · r2 · 首章：新序幕/);

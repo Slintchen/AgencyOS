@@ -1,4 +1,5 @@
 import { CurrentChapter } from "./CurrentChapter";
+import { studioLaunch } from "./versions";
 import { Encounter } from "./encounter";
 import {
   lazy,
@@ -1314,9 +1315,8 @@ function SessionTable({ tableId }: { tableId?: string }) {
               hasTactics &&
               hasCapability("tables.tactical-events-v1") &&
               hasCapability("tables.tactical-setup-v1") &&
-              hasCapability("tables.scenario-studio-v1") &&
               hasCapability("tables.scenario-resources-v1") &&
-              module?.capabilities.includes(`${table.module}.scenario-studio-v1`)
+              studioLaunch(module, hasCapability) === "generic"
                 ? () => requestMap({ scope: mapScope })
                 : undefined
             }

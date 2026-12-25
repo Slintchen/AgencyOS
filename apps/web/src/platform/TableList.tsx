@@ -20,7 +20,7 @@ import { genericTableStatusLabels } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableListRealtime } from "./realtime";
 import { noRelease, ReleasePicker, type ReleaseChoice } from "./ReleasePicker";
-import { takeRelease } from "./versions";
+import { studioLaunch, takeRelease } from "./versions";
 import "./release-picker.css";
 import { supportsMulticlass, tableRuleSets } from "./rule-sets";
 import "./rule-sets.css";
@@ -65,9 +65,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
     hasCapability("tables.rule-sets-v1") && !!module && hasSupportedSheets(module);
   const rulesBlocked = rules.length ? !supportsRules || !rules.includes(ruleSet) : !!ruleSet;
   const [release, setRelease] = useState<ReleaseChoice>(noRelease);
-  const supportsStudio =
-    hasCapability("tables.scenario-studio-v1") &&
-    module?.capabilities.includes(`${moduleId}.scenario-studio-v1`);
+  const supportsStudio = studioLaunch(module, hasCapability) === "generic";
   const hasCatalog = supportsStudio && hasCapability("tables.scenario-releases-v1");
   const lostStudio = !supportsStudio && release.mode !== "none";
   const releaseBlocked =

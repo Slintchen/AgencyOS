@@ -28,6 +28,7 @@ import type { TacticalTable, MapRequest } from "./presentation";
 import { useAuth } from "../../Auth";
 import { isCurrentSession } from "../../api";
 import { usePlatform } from "../PlatformProvider";
+import { studioLaunch } from "../versions";
 import { TableNightContext, TableTextureContext, usePlatformTheme } from "../theme";
 import { tacticalPresentation } from "./presentation";
 import Board, { type Tool } from "./Board";
@@ -149,10 +150,9 @@ export default function TacticalRoom({
   const canInstall =
     host && table.status === "recruiting" && events && hasCapability("tables.tactical-setup-v1");
   const studio =
-    !!rules?.tables.generic &&
+    rules?.id === table.module &&
     hasCapability("tables.scenario-resources-v1") &&
-    hasCapability("tables.scenario-studio-v1") &&
-    rules.capabilities.includes(`${table.module}.scenario-studio-v1`);
+    !!studioLaunch(rules, hasCapability);
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState<number>();
   const [reducedMotion, setReducedMotion] = useState(() => {

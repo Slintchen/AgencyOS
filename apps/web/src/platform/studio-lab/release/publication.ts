@@ -1,11 +1,13 @@
 import { ApiError, api, getToken, isCurrentSession, sessionGeneration } from "../../../api";
 import type { ModuleList, ProtocolInfo } from "../../types";
+import { studioLaunch } from "../../versions";
 import type { Draft } from "../local";
 import { releaseContent, releaseIssues } from "../resources";
 
 export type Target = {
   id: string;
   name: string;
+  launch: "generic" | "module";
   capabilities: string[];
   tacticalMap: boolean;
 };
@@ -39,17 +41,11 @@ export async function loadTargets(signal: AbortSignal): Promise<Target[]> {
     throw Error("服务器尚未启用剧本工作室和章节资源，无法发布私有快照。");
   const targets: Target[] = [];
   for (const m of list.modules) {
-    if (
-      m.state !== "running" ||
-      m.tables?.generic !== true ||
-      typeof m.id !== "string" ||
-      m.id.length > 40 ||
-      !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(m.id) ||
-      !m.capabilities.includes(`${m.id}.scenario-studio-v1`)
-    )
-      continue;
+    const launch = studioLaunch(m, (cap) => platform.includes(cap));
+    if (!launch || typeof m.id !== "string") continue;
     targets.push({
       id: m.id,
+      launch,
       name: typeof m.name === "string" && m.name.trim() ? m.name : m.id,
       tacticalMap: m.tables.features?.tacticalMap === true,
       capabilities: [
@@ -58,7 +54,7 @@ export async function loadTargets(signal: AbortSignal): Promise<Target[]> {
       ],
     });
   }
-  if (!targets.length) throw Error("没有正在运行且支持剧本工作室的通用桌模块。");
+  if (!targets.length) throw Error("没有正在运行且支持剧本工作室的规则模块。");
   return targets;
 }
 
@@ -119,40 +115,57 @@ export function prepareRelease(draft: Draft, target?: Target, existing?: DraftSu
     issues.push(`「${target.name}」未启用战术地图，无法发布包含沙盘工程的剧本。`);
 
   const session = sessionGeneration();
-  let body: string | undefined;
+  let content: ReturnType<typeof releaseContent> | undefined;
   let saved: Edition | undefined;
   let pending: Promise<Edition> | undefined;
+  let checking: Promise<void> | undefined;
   let stale = false;
+  function checkSession(signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (!getToken() || !isCurrentSession(session)) throw Error("登录状态已改变，请重新确认发布。");
+  }
+  // The author can explicitly send the same copy for a read-only server check.
+  // Never send the draft ID, revision or local-only metadata to this endpoint.
+  async function checkOnly(signal: AbortSignal) {
+    checkSession(signal);
+    if (!target?.capabilities.includes("tables.scenario-adapters-v1") || issues.length || pending)
+      throw Error("当前不能单独检查，请先核对模块和内容。");
+    content ??= releaseContent(draft);
+    const result = await api<{ module: string; valid: boolean }>("/scenario-studio/check", {
+      method: "POST",
+      body: JSON.stringify({ ...content, module: target.id }),
+      signal,
+    });
+    checkSession(signal);
+    if (result?.module !== target.id || result.valid !== true)
+      throw Error("服务器返回的模块或检查结果不匹配。");
+  }
   async function publish(signal: AbortSignal) {
-    function checkSession() {
-      signal.throwIfAborted();
-      if (!getToken() || !isCurrentSession(session))
-        throw Error("登录状态已改变，请重新确认发布。");
-    }
-    checkSession();
+    checkSession(signal);
     if (!target || issues.length) throw Error("请先选择可用模块并修正发布检查中的问题。");
     if (!saved) {
       const current = existing && receipt(existing, target.id);
-      // Preserve the mapping of legacy chapter IDs across a manual upload retry.
-      body ??= JSON.stringify({
-        ...releaseContent(draft),
+      // Preserve the legacy chapter ID mapping across checks and manual upload retries.
+      content ??= releaseContent(draft);
+      const body = JSON.stringify({
+        ...content,
         ...(current ? { revision: current.revision } : { module: target.id }),
       });
       const path = current ? `/scenario-studio/${current.id}` : "/scenario-studio";
       const uploaded = await api<unknown>(path, { method: current ? "PUT" : "POST", body, signal });
-      checkSession();
+      checkSession(signal);
       const next = receipt(uploaded, target.id);
       if (current && (current.id !== next.id || next.revision !== current.revision + 1))
         throw Error("更新的草稿编号或修订号不匹配，未继续发布。");
       saved = next;
-      body = undefined;
+      content = undefined;
     }
     const result = await api<unknown>(`/scenario-studio/${saved.id}/releases`, {
       method: "POST",
       body: JSON.stringify({ revision: saved.revision }),
       signal,
     });
-    checkSession();
+    checkSession(signal);
     return receipt(result, target.id, saved);
   }
   return {
@@ -166,9 +179,15 @@ export function prepareRelease(draft: Draft, target?: Target, existing?: DraftSu
     get stale() {
       return stale;
     },
+    check(signal: AbortSignal) {
+      return (checking ??= checkOnly(signal).finally(() => {
+        checking = undefined;
+      }));
+    },
     // Ignore double activation and retain success. Only the freeze is idempotent:
     // after an interrupted freeze retry the same personal draft and revision.
     confirm(signal: AbortSignal) {
+      if (checking) return Promise.reject(Error("请等待服务器检查完成，再确认发布。"));
       return (pending ??= publish(signal).catch((error) => {
         // Never retry or silently adopt a newer revision after a conflict.
         stale =

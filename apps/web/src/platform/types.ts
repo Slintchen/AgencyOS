@@ -113,6 +113,8 @@ export type RulesModule = {
   state: "running" | "failed" | "refused";
   reason: RulesModuleReason | null;
   capabilities: string[];
+  /** A live Studio adapter, not merely a declaration in the module manifest (API 1.51+). */
+  studio?: { launch: "generic" | "module" };
   tables: {
     /** Resolved switches, independent of the table lifecycle (API 1.19+). */
     features?: {

@@ -16,6 +16,7 @@ import {
 import { dateTime, isCurrentSession, sessionGeneration } from "../../api";
 import { useAuth } from "../../Auth";
 import { usePlatform } from "../PlatformProvider";
+import { studioLaunch } from "../versions";
 import { getTroupeOverview } from "./api";
 import { isCustomTroupeModule, type TroupeOverview } from "./types";
 import "./troupe-hub.css";
@@ -132,13 +133,12 @@ export function TroupeOverviewPage() {
               发起新团
             </Link>
           )}
-          {hasCapability("tables.scenario-studio-v1") &&
-            mod?.capabilities.includes(`${moduleId}.scenario-studio-v1`) && (
-              <a className="p-btn" href="/studio-lab.html">
-                <ScrollText size={15} />
-                剧本工作室
-              </a>
-            )}
+          {studioLaunch(mod, hasCapability) && (
+            <a className="p-btn" href="/studio-lab.html">
+              <ScrollText size={15} />
+              剧本工作室
+            </a>
+          )}
           <Link className="p-btn" to={templatesHref}>
             <Puzzle size={15} />
             设计角色卡样板

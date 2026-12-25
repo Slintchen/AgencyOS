@@ -33,6 +33,19 @@
   margin-block: 14px;
   font-size: 14px;
 }
+.release-check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--subtle);
+  padding: 10px 14px;
+}
+.release-check p {
+  flex: 1 1 15em;
+  margin: 0;
+  font-size: 14px;
+}
 .release-panel :is(select, code):focus-visible {
   outline: 2px solid var(--os-red);
   outline-offset: 2px;
