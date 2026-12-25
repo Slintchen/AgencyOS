@@ -7,7 +7,7 @@ import type { createCoc7Queries } from "./queries.js";
 export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
-  version: "1.14.0",
+  version: "1.15.0",
   sdk: "0.3.4",
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
@@ -24,6 +24,8 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.opposed-links-v1",
     "coc7.opposed-rolls-v1",
     "coc7.push-roll-v1",
+    "coc7.sanity-v1",
+    "coc7.experience-v1",
     "coc7.recovery-v1",
     "coc7.cover-confirm-v1",
     "coc7.npc-speech",

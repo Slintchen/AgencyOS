@@ -1,0 +1,61 @@
+.coc-experience,
+.coc-experience * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.abyss-overlay .coc-experience fieldset {
+  margin: 14px 0;
+  padding: 0;
+  border: 0;
+}
+.experience-row,
+.experience-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.experience-row {
+  justify-content: space-between;
+  margin-block: 8px;
+}
+.experience-manual {
+  align-items: end;
+  margin-bottom: 16px;
+}
+.abyss-overlay .experience-manual label {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.coc-experience small {
+  display: block;
+}
+.experience-receipt {
+  padding: 12px;
+  border-left: 3px solid var(--brass);
+  background: #a18b571c;
+}
+.experience-skill {
+  border-top: 3px double var(--rule-strong);
+  margin-block: 10px;
+  padding-block: 6px;
+}
+.experience-skill strong {
+  color: var(--moss-ink);
+}
+.experience-source {
+  padding: 8px 12px;
+  background: #f8f3e480;
+  border: 1px solid var(--rule);
+  font-size: 14px;
+}
+@media (max-width: 680px) {
+  .abyss-overlay .coc-experience button {
+    min-height: 42px;
+    padding-inline: 10px;
+  }
+  .abyss-overlay .coc-experience select {
+    max-width: 100%;
+    padding-inline: 4px;
+  }
+}

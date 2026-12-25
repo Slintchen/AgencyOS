@@ -19,6 +19,9 @@ import { characterPatchSchema, reportSchema, qualityIds } from "./ta/domain.js";
 import { profileSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
 import { npcInput } from "./coc7/npc.js";
 import { opposedViewSchema } from "./coc7/opposed-schema.js";
+import { sanityResponses } from "./coc7/sanity-schema.js";
+import { experienceResponses } from "./coc7/experience-schema.js";
+import { intermissionResponses } from "./coc7/intermission-schema.js";
 import { settings as tacticalSettings } from "./platform/tactical-model.js";
 import { tacticalPolicy } from "./sdk/tactical.js";
 import { boardRejections } from "./platform/table-board.js";
@@ -892,6 +895,15 @@ const responseSchemas: Record<string, Schema> = {
     "characters",
   ]),
   CocOpposed: json(opposedViewSchema),
+  // RouteContract wraps data itself. Reuse each shared receipt once, without the Zod envelope.
+  CocSanity: json(sanityResponses["GET /coc7/scenarios/{id}/sanity"].shape.data),
+  CocSanityPrompt: json(sanityResponses["POST /coc7/scenarios/{id}/sanity/prompts"].shape.data),
+  CocSanityResult: json(sanityResponses["POST /coc7/scenarios/{id}/sanity/settle"].shape.data),
+  CocExperience: json(experienceResponses["GET /coc7/scenarios/{id}/experience"].shape.data),
+  CocIntermission: json(intermissionResponses["GET /coc7/scenarios/{id}/intermission"].shape.data),
+  CocIntermissionBatch: json(
+    intermissionResponses["POST /coc7/scenarios/{id}/intermission/growth"].shape.data,
+  ),
   PercentileRoll: obj(
     {
       combatId: uuid,

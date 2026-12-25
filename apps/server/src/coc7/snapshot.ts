@@ -2,19 +2,27 @@ import { randomUUID } from "node:crypto";
 import type { ModuleDice, ModuleStorage } from "../sdk/index.js";
 import type { Card, Message, Scenario } from "./api.js";
 import { cardView } from "./character-view.js";
+import { experienceSnapshot } from "./experience-model.js";
 import { offlineCocCard } from "./offline.js";
 import { flushCardMessages } from "./operations.js";
 import { flushPushRolls } from "./push-roll.js";
 import { flushOpposed } from "./opposed.js";
 import { noPush, type Coc7Push } from "./push.js";
+import { sanitySnapshot } from "./sanity-rules.js";
 
 // Store the computed view, not the changing rule inputs alone. The scenario's participants are
 // frozen in the very same update. No other table's locks, mutable portrait URL or journals.
 type FrozenCard = ReturnType<typeof cardView> &
   Pick<Card, "stats" | "resources" | "growth" | "combatStatus">;
+// Only the dedicated owner/keeper endpoints read these projections. Room observers may
+// see ordinary sheets, so snapshotCards must keep using the offline sheet allowlist.
+type StoredCard = FrozenCard & {
+  _sanitySnapshot?: ReturnType<typeof sanitySnapshot>;
+  _experienceSnapshot?: ReturnType<typeof experienceSnapshot>;
+};
 export type ScenarioSnapshot = {
   messageId: string;
-  cards: FrozenCard[];
+  cards: StoredCard[];
   pending?: boolean;
 };
 
@@ -65,20 +73,26 @@ export async function sealScenario(
         { projection: { resourceHistory: 0, _appliedCocOps: 0 } },
       )
       .toArray();
-    const frozen: FrozenCard[] = [];
+    const frozen: StoredCard[] = [];
     for (const p of s.participants) {
       const c = enrolled.find((c) => c._id === p.characterId && c.ownerId === p.userId);
       if (!c) {
         const latest = await find();
         return latest?.status === "active" ? { kind: "missing" as const } : state(latest);
       }
-      if (c._pendingMessages?.length) await flushCardMessages(storage, c, push);
+      const pending = c._pendingMessages?.filter((m) => m.scenarioId === scenarioId);
+      if (pending?.length)
+        await flushCardMessages(storage, { ...c, _pendingMessages: pending }, push);
       if (dice && "_pendingDice" in c) await dice.settle(cards, c._id);
+      const sanity = sanitySnapshot(c, scenarioId);
+      const experience = experienceSnapshot(c, scenarioId);
       frozen.push({
         ...cardView(c),
         portrait: null,
         editAccess: { enrolled: true, scenarioIds: [scenarioId] },
-      } as FrozenCard);
+        ...(sanity && { _sanitySnapshot: sanity }),
+        ...(experience && { _experienceSnapshot: experience }),
+      } as StoredCard);
     }
     if (dice) {
       await flushPushRolls(storage, dice, push, scenarioId);
@@ -108,6 +122,9 @@ export async function sealScenario(
         // Even a battle or recovery that has already finished invalidates the draft.
         _combatEpoch: s._combatEpoch ?? { $exists: false },
         _recoveryEpoch: s._recoveryEpoch ?? { $exists: false },
+        // A day may have been reserved or published while we were acquiring the barriers.
+        _gameDay: s._gameDay ?? { $exists: false },
+        "_dayTransition.operationId": s._dayTransition?.operationId ?? { $exists: false },
         "_freeRolls.0": { $exists: false },
       },
       {
@@ -117,6 +134,8 @@ export async function sealScenario(
           participants,
           _snapshot: { messageId: operationId, cards: frozen, pending: true },
         },
+        // Committed per-card results are frozen above. Discard only the unfinished reservation.
+        $unset: { _dayTransition: "" },
         $inc: { version: 1 },
       },
       { returnDocument: "after" },

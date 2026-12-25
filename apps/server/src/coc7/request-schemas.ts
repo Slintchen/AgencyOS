@@ -1,6 +1,9 @@
 import { combatStartSchema, combatCommandSchema } from "./combat-rules.js";
 import { opposedCommandSchema, opposedCreateSchema } from "./opposed-schema.js";
 import { pushRollSchema } from "./push-schema.js";
+import { sanityRequests } from "./sanity-schema.js";
+import { experienceRequests } from "./experience-schema.js";
+import { intermissionRequests } from "./intermission-schema.js";
 import {
   customDiceSchema,
   whisperDiceSchema,
@@ -99,6 +102,9 @@ const enrollment = z.strictObject({ version: z.number().int().min(0), characterI
 // Older clients send no body. Entries in cocRequestSchemas always publish a required body.
 export const leaveSchema = enrollment.partial();
 export const cocRequestSchemas = {
+  ...sanityRequests,
+  ...experienceRequests,
+  ...intermissionRequests,
   "POST /coc7/scenarios/{id}/recovery": z
     .object({
       operationId: z.uuid(),

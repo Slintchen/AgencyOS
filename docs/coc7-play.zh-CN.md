@@ -8,6 +8,15 @@
 
 守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.25.0`），`/messages`、`/rolls`、`/dice` 和 NPC 检定的正文，以及 `/images` 的查询参数可带 `scene` 或 `faction`，`/combat/start` 只接受 `scene`，都省略即发到全桌。私聊没有这些参数。
 
+## 理智与成长（1.47.0）
+
+房间侧栏的工具可跳过，不替代普通检定、资源调整或单项成长。以下路径相对 `/api/v1/coc7/scenarios/{id}`，除非另标。结团后只读本桌快照，旧桌没有记录时不取现卡补齐。
+
+- `coc7.sanity-v1`：`GET /sanity` 查看本人状态，KP 查看本桌。群发 `POST /sanity/prompts` 不代表扣点。KP 核对损失再提交 `/sanity/settle`，私聊走 `/whispers/{peerId}/sanity/settle`，不要把私密原因填进公开备注。`/characters/{cid}/madness` 管理发作，`/characters/{cid}/reality-check` 辅助现实认知。精神状态不剥夺玩家操作权。
+- `coc7.experience-v1`：`GET /experience` 查看成长来源，KP 用 `PATCH /api/v1/coc7/characters/{id}/experience-marks` 确认、补标或撤标。燃运仅撤销对应来源，不抹掉同一技能的其他有效来源。
+- 批量成长明细只发到 KP 与对应调查员的私聊。即使原技能检定是公开的，成长骰也不进入公开骰账。
+- KP 用 `POST /sanity/new-day` 让本桌进入新游戏日，用 `POST /intermission/growth` 结算选中的卡和技能。响应丢失时用原 `operationId` 与相同正文重试。通过 `GET /intermission` 找回未完成批次；遇到版本冲突，核对最新卡片后用新编号、`resumeOf` 和冲突卡版本复办，不重新提交成功卡。
+
 ## 标准对抗与孤注一掷
 
 两项都是可选工具。即使有人尚未确认，仍可聊天、自由掷骰、事后关联或直接开战。以下路径相对 `/api/v1/coc7/scenarios/{id}`。每个动作使用独立的 UUID `operationId`，丢失响应时用原编号和原正文重试。

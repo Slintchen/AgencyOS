@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.47.0 — 2026-12-25 — CoC7 sanity and experience
+
+- Optional table-local sanity and madness, skill sources and recoverable batches. See [compatibility](api-compatibility.md#1470).
+
 ## 1.46.0 — 2026-12-25 — CoC7 opposed and pushed rolls
 
 - Adds optional opposed sessions and requests to push failed checks. See [compatibility](api-compatibility.md#1460).

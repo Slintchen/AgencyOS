@@ -110,21 +110,35 @@ const effectiveSpecialty = (skill?: Skill, fallback?: string) => skill?.specialt
 // Growth and first mastery are keyed by slot. Compare the actual specialties after occupation
 // defaults, including slots absent from an old sheet but already awarded growth by the keeper.
 export function validateSpecialtyChange(
-  card: Pick<Card, "profile" | "growth" | "masteredSkills">,
+  card: Pick<Card, "profile" | "growth" | "masteredSkills" | "_experience" | "enrollmentLocks">,
   next: Profile,
 ) {
   const saved = skillsById(card.profile),
     proposed = skillsById(next);
+  const marked = new Set(
+    card.enrollmentLocks?.flatMap(
+      ({ scenarioId }) =>
+        card._experience?.[scenarioId]?.sources
+          .filter((s) => s.status === "confirmed")
+          .map((s) => s.skillId) ?? [],
+    ),
+  );
   for (const d of skillDefinitions) {
     if (!d.specialty) continue;
     const previous = saved.get(d.id);
-    if (!previous?.growth && !card.growth?.[d.id] && !card.masteredSkills?.includes(d.id)) continue;
+    if (
+      !previous?.growth &&
+      !card.growth?.[d.id] &&
+      !card.masteredSkills?.includes(d.id) &&
+      !marked.has(d.id)
+    )
+      continue;
     const current = effectiveSpecialty(previous, d.defaultSpecialty);
     if (effectiveSpecialty(proposed.get(d.id), d.defaultSpecialty) !== current)
       throw new ApiError(
         400,
         "COC_SPECIALTY_LOCKED",
-        `「${d.name}${current || "未填写专长"}」已有成长或精通记录，不能更换专长。`,
+        `「${d.name}${current || "未填写专长"}」已有成长标记、成长或精通记录，不能更换专长。`,
       );
   }
 }

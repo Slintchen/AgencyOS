@@ -48,6 +48,9 @@ import { registerPlay } from "./play.js";
 import { registerOpposedLinks } from "./opposed-links.js";
 import { registerOpposed } from "./opposed.js";
 import { registerPushRoll } from "./push-roll.js";
+import { registerSanity } from "./sanity.js";
+import { registerExperience } from "./experience.js";
+import { registerIntermission } from "./intermission.js";
 import { readInvestigator } from "./import.js";
 import {
   applyValues,
@@ -110,6 +113,10 @@ export type Card = {
   }[];
   _appliedCocOps?: Record<string, string>;
   _pendingMessages?: Message[];
+  /** Table-local records, never copied into public card views or resubmissions. */
+  _sanity?: Record<string, import("./sanity.js").SanityState>;
+  _dayReceipts?: Record<string, { day: number; dayStartSan: number; dayLoss: number }>;
+  _experience?: Record<string, import("./experience.js").ExperienceState>;
   masteredSkills?: string[];
   /** Set by the portrait routes; see portrait.ts. */
   portrait?: { id: string; mimeType: string; size: number; updatedAt: Date };
@@ -150,6 +157,8 @@ export type Scenario = {
   _combat?: ScenarioCombat;
   _combatEpoch?: number;
   _snapshot?: import("./snapshot.js").ScenarioSnapshot;
+  _gameDay?: number;
+  _dayTransition?: { operationId: string; day: number };
   _recovery?: Recovery;
   _recoveryEpoch?: number;
   /**
@@ -1595,6 +1604,9 @@ export async function registerCoc7(
   await registerPlay(app, storage, playAccess);
   await registerOpposedLinks(app, storage, playAccess);
   await registerPushRoll(app, storage, playAccess);
+  await registerSanity(app, storage, playAccess);
+  await registerExperience(app, storage, playAccess);
+  await registerIntermission(app, storage, playAccess);
   await registerCombat(app, storage, playAccess, scenarioCombat, ctx.autoCombat);
   await registerRecovery(app, storage, playAccess);
   await registerWhispers(app, storage, dice, push);

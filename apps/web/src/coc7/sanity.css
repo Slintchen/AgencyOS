@@ -1,0 +1,71 @@
+.abyss-app .abyss-mind {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.abyss-mind summary {
+  cursor: pointer;
+  color: var(--blood-ink);
+  padding-block: 7px;
+  font-weight: 700;
+}
+.abyss-mind > details > summary {
+  font: 700 18px var(--display);
+  color: var(--ink);
+}
+.abyss-mind details details {
+  border-top: 1px solid var(--rule);
+  margin-top: 10px;
+}
+.abyss-app .abyss-mind :is(fieldset, form, div, label, select, input, button, textarea, details) {
+  min-width: 0;
+  max-width: 100%;
+}
+.abyss-app .abyss-mind fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.abyss-app .abyss-mind :is(p, label, small, .abyss-actions) {
+  margin: 8px 0;
+  gap: 5px;
+}
+.abyss-app .abyss-mind small {
+  display: block;
+  color: var(--ink-soft);
+}
+.abyss-app .abyss-mind button {
+  white-space: normal;
+  margin-block: 3px;
+}
+.abyss-app .abyss-mind :is(select, textarea, input:not([type="checkbox"])) {
+  width: 100%;
+  padding: 6px;
+  font-size: 15px;
+}
+.abyss-mind .abyss-actions {
+  flex-wrap: wrap;
+}
+.abyss-mind .abyss-mind-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.abyss-mind .abyss-mini-resources {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.abyss-mind .abyss-mini-resources span {
+  flex-wrap: wrap;
+  padding-inline: 5px;
+}
+.abyss-mind-status,
+.abyss-mind-receipt {
+  margin-block: 10px;
+  padding: 8px;
+  background: #ae84461a;
+  border-block: 1px solid var(--rule);
+}
+.abyss-mind-receipt {
+  border-inline-start: 3px solid var(--blood);
+}

@@ -764,6 +764,73 @@ test(
         "COC_KEEPER",
       );
       code(await request("POST", "/coc7/scenarios/" + own.id + "/start", keeper.token), 403);
+      // Observing a room does not grant access to these private tools.
+      for (const suffix of ["/sanity", "/experience", "/intermission"]) {
+        code(await request("GET", path + suffix, gm.token), 403);
+        data(await request("GET", path + suffix, keeper.token));
+      }
+      // A revision at another table copies permanent gains, not the first table's journals.
+      const original = "/coc7/characters/" + card.id;
+      const current = async () => data(await request("GET", original, player.token));
+      data(
+        await request("POST", `${path}/characters/${card.id}/madness`, keeper.token, {
+          version: (await current()).version,
+          operationId: randomUUID(),
+          mode: "temporary_latent",
+          totalHours: 4,
+          conditions: ["雾港特有的恐惧"],
+          audience: "keeper",
+        }),
+      );
+      data(
+        await request("PATCH", original + "/experience-marks", keeper.token, {
+          scenarioId: s.id,
+          version: (await current()).version,
+          operationId: randomUUID(),
+          skillId: skill.id,
+          action: "add",
+        }),
+      );
+      const source = await current();
+      const nextTable = "/coc7/scenarios/" + own.id;
+      data(await request("POST", nextTable + "/join", player.token, { characterId: card.id }));
+      const reviewed = data(
+        await request("POST", `${nextTable}/reviews/${player.user.id}`, gm.token, {
+          characterId: card.id,
+          cardVersion: source.version,
+          decision: "changes_requested",
+          note: "换个名字",
+        }),
+      );
+      const revised = data(
+        await request("POST", nextTable + "/resubmit", player.token, {
+          version: reviewed.version,
+          characterId: card.id,
+          cardVersion: source.version,
+          profile: { ...source.profile, name: "另一桌的调查员" },
+        }),
+      );
+      const copyId = revised.participants.find(
+        (p: { userId: string }) => p.userId === player.user.id,
+      ).characterId;
+      assert.notEqual(copyId, card.id);
+      const sheets = ctx.db.collection<any>("coc7Characters");
+      const copy = await sheets.findOne({ _id: copyId });
+      const prior = await sheets.findOne({ _id: card.id });
+      assert.deepEqual(copy.growth, prior.growth);
+      assert.deepEqual(copy.resources, prior.resources);
+      assert.deepEqual(prior._sanity[s.id].conditions, ["雾港特有的恐惧"]);
+      assert.ok(prior._experience[s.id].sources.length);
+      for (const key of ["_sanity", "_experience", "_dayReceipts", "_appliedCocOps"]) {
+        assert.ok(!(key in copy), key);
+        assert.ok(!(key in source), key);
+      }
+      data(
+        await request("POST", nextTable + "/leave", player.token, {
+          version: revised.version,
+          characterId: copyId,
+        }),
+      );
       // A platform GM plays at another GM's scenario like any investigator.
       data(
         await request("POST", "/coc7/scenarios/" + own.id + "/join", gm2.token, {

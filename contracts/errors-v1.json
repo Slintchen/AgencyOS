@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.46.0",
+  "contractVersion": "1.47.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -202,6 +202,11 @@
       "message": "生成规则已更新，请重新生成五组属性。已有角色卡不会被改写。"
     },
     {
+      "code": "COC_BATCH_TARGETS",
+      "status": 400,
+      "message": "请核对本桌调查员、选中技能及待续办名单。"
+    },
+    {
       "code": "COC_CAPACITY",
       "status": 409,
       "message": "人数上限不能低于当前报名人数。"
@@ -242,6 +247,11 @@
       "message": "私聊记录游标无效。"
     },
     {
+      "code": "COC_DAY_BUSY",
+      "status": 409,
+      "message": "本桌有未完成的新日，请先核对并续办。"
+    },
+    {
       "code": "COC_END",
       "status": 409,
       "message": "仅进行中的剧本可以结束。"
@@ -255,6 +265,16 @@
       "code": "COC_EXISTING_CARD",
       "status": 409,
       "message": "新规则与已报名调查员不兼容，请先处理报名。"
+    },
+    {
+      "code": "COC_EXPERIENCE_SETTLED",
+      "status": 409,
+      "message": "本周期该技能已结算。"
+    },
+    {
+      "code": "COC_EXPERIENCE_SOURCE",
+      "status": 409,
+      "message": "请先结算或撤销本周期的有效标记。"
     },
     {
       "code": "COC_GROWTH",
@@ -280,6 +300,11 @@
       "code": "COC_GROWTH_SKILL",
       "status": 400,
       "message": "请选择该调查员已有的技能。"
+    },
+    {
+      "code": "COC_GROWTH_SKIPPED",
+      "status": 409,
+      "message": "本周期没有可用的已确认来源，或该技能已结算。"
     },
     {
       "code": "COC_IMAGE",
@@ -660,6 +685,31 @@
       "code": "COC_ROOM_PASSWORD",
       "status": 403,
       "message": "这是私人剧本，请输入正确的房间密码。"
+    },
+    {
+      "code": "COC_SANITY_CONFLICT",
+      "status": 409,
+      "message": "游戏日切换尚未完成，请守密人续办后重试。"
+    },
+    {
+      "code": "COC_SANITY_FORBIDDEN",
+      "status": 403,
+      "message": "仅限本桌守密人或获准的调查员本人。"
+    },
+    {
+      "code": "COC_SANITY_INPUT",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_SANITY_NOT_FOUND",
+      "status": 404,
+      "message": "没有可用的本桌理智检定。"
+    },
+    {
+      "code": "COC_SANITY_SETTLED",
+      "status": 409,
+      "message": "这次理智检定已确认损失，请勿重复结算。"
     },
     {
       "code": "COC_SCENARIO",

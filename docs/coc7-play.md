@@ -8,6 +8,15 @@ The [investigation map](tactical-map.md#coc7-investigation-map) is available per
 
 Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.25.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
 
+## Sanity and experience (1.47.0)
+
+These optional sidebar tools do not replace free checks, manual adjustments or individual advancement. Paths below are relative to `/api/v1/coc7/scenarios/{id}` unless noted. Completed investigations use only their own snapshots, never today's sheets as a fallback.
+
+- `coc7.sanity-v1`: `GET /sanity` shows your state or, for the keeper, the table's. `POST /sanity/prompts` does not spend SAN. The keeper confirms losses via `/sanity/settle` or `/whispers/{peerId}/sanity/settle` for private checks. Keep secrets out of public notes. Use `/characters/{cid}/madness` to manage bouts and `/characters/{cid}/reality-check` for reality checks. A condition does not take controls away from a player.
+- `coc7.experience-v1`: `GET /experience` lists sources. The keeper can confirm, add or revoke marks via `PATCH /api/v1/coc7/characters/{id}/experience-marks`. Spending luck invalidates only the matching source, not other sources for the same skill.
+- Batch growth results go to the keeper and the relevant investigator by whisper. The rolls are private even when the original skill check was public.
+- The keeper advances this table's day via `POST /sanity/new-day` or resolves selected cards and skills via `POST /intermission/growth`. On a lost response retry the original `operationId` and body. Recover unfinished batches with `GET /intermission`. On a version conflict review the latest sheets and send a new ID, `resumeOf` and the conflicting card versions, not the successful cards.
+
 ## Opposed sessions and pushing a roll
 
 Both tools are optional. You can still roll freely, link existing rolls, talk or start combat while someone is deciding. All paths below are relative to `/api/v1/coc7/scenarios/{id}`. Use a fresh UUID `operationId` per action. Retry a lost response with the identical ID and body.

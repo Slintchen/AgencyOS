@@ -37,6 +37,8 @@ import { NpcPanel } from "./Npcs";
 import { RollDialog, RollResult } from "./Rolls";
 import { OpposedLink } from "./OpposedLink";
 import { FormalOpposed } from "./FormalOpposed";
+import { SanityPanel } from "./SanityPanel";
+import { ExperiencePanel } from "./ExperiencePanel";
 import { PushRoll } from "./PushRoll";
 import { blocksPushLuck } from "./pushRollRules";
 import { canLinkRoll } from "./opposedLinkRules";
@@ -564,6 +566,38 @@ export function CocRoom() {
           )}
         </section>
         <aside className="abyss-field-sidebar">
+          {access &&
+            (own || participant) &&
+            moduleById("coc7")?.capabilities.includes("coc7.sanity-v1") && (
+              <SanityPanel
+                key={`sanity:${access}`}
+                scenario={s}
+                me={me}
+                cards={room.characters}
+                channels={channels}
+                changed={() => {
+                  pollNow.current();
+                  whispersNow.current();
+                  void refresh();
+                }}
+              />
+            )}
+          {access &&
+            (own || participant) &&
+            moduleById("coc7")?.capabilities.includes("coc7.experience-v1") && (
+              <ExperiencePanel
+                key={`experience:${access}`}
+                scenario={s}
+                me={me}
+                cards={room.characters}
+                catalog={catalog}
+                changed={() => {
+                  pollNow.current();
+                  whispersNow.current();
+                  void refresh();
+                }}
+              />
+            )}
           {access &&
             canInteract &&
             moduleById("coc7")?.capabilities.includes("coc7.opposed-rolls-v1") && (

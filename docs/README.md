@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform release**: `v1.0.1-rc.2` · **Public API contract**: `1.46.0` · **Module SDK**: `0.3.8` · **Theme format**: `1`
+**Platform release**: `v1.0.1-rc.2` · **Public API contract**: `1.47.0` · **Module SDK**: `0.3.8` · **Theme format**: `1`
 
 This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 
@@ -46,7 +46,7 @@ This index covers repository documentation for deployers, module and theme autho
 | [Third-Party Client Tutorial](client-development.md) | End-to-end guide from sign-in and capability discovery to realtime sync | [第三方客户端开发教程](client-development.zh-CN.md) |
 | [Scenario resources](scenario-resources.md) | Private releases, chapter visibility and installing a tactical setup at a table | [剧本资源](scenario-resources.zh-CN.md) |
 | [Public API Compatibility Policy](api-compatibility.md) | Versioning rules, deprecation windows and compatibility guarantees | [公开 API 版本兼容约定](api-compatibility.zh-CN.md) |
-| [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.46.0` | [API 变更日志](api-changelog.zh-CN.md) |
+| [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.47.0` | [API 变更日志](api-changelog.zh-CN.md) |
 | [Public Offline Snapshots](offline-snapshots.md) | Offline snapshot structure, permissions and expiry | [公开离线快照接口](offline-snapshots.zh-CN.md) |
 | [OpenAPI 3.1 Snapshot](../contracts/openapi-v1.json) | Bundled contract snapshot; target server OpenAPI also includes its installed-module routes | — |
 | [Runnable HTTP Example](../examples/client/README.md) | Dependency-free end-to-end HTTP integration example | [HTTP 示例](../examples/client/README.zh-CN.md) |

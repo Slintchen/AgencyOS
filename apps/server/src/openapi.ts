@@ -120,6 +120,13 @@ const channelField =
 const npcIdQuery = { name: "npcId", in: "query", schema: { type: "string", format: "uuid" } };
 const pushRollDescription =
   "需要 coc7.push-roll-v1。仅限本人未达难度且未燃运的技能或属性检定，不含战斗和标准对抗。本人 request，本桌 KP approve 或 reject；批准后由本人 roll，或由 KP 批准时传 rollNow: true 代掷。开骰返回继承原受众的子消息，否则返回原消息。重试复用 operationId 和原请求；孤注骰不能再孤注或燃运。";
+const sanityWrite =
+  "需要 coc7.sanity-v1。重试复用 operationId 和原请求。400 COC_SANITY_INPUT，403 COC_SANITY_FORBIDDEN，404 COC_SANITY_NOT_FOUND，409 COC_OPERATION_CONFLICT 或 COC_SANITY_CONFLICT。";
+const sanitySettlement =
+  "仅本桌 KP。按卡版本结算，可用 rollMessageId 指定已有检定。实际损失计入本游戏日；同一原骰不可重复结算（409 COC_SANITY_SETTLED）。" +
+  sanityWrite;
+const batchWrite =
+  "仅进行中的本桌 KP。逐卡返回 done、conflict、pending 或 skipped，不保证全批原子成功。重试复用 operationId 和原请求。续办时传新 operationId、resumeOf（原批次号）及冲突卡的最新版本，cards 为空仅恢复 pending。400 COC_BATCH_TARGETS，403 COC_KEEPER，409 COC_OPERATION_CONFLICT、COC_DAY_BUSY 或 COC_STALE。";
 // The upload rule in completeContract replaces this body. It is declared because the published
 // operation lists its request body before its operationId, unlike the other uploads.
 const mediaBody = {
@@ -241,6 +248,89 @@ const entries: RouteContract[] = [
     summary: "CoC7：在原频道申请、审批或执行孤注一掷",
     description: pushRollDescription,
     response: ref("CocMessage"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/sanity",
+    method: "get",
+    summary: "CoC7：查看本桌理智、当日损失和疯狂状态",
+    description:
+      "需要 coc7.sanity-v1。本桌 KP 或在席调查员本人可读，包括结团后。403 COC_SANITY_FORBIDDEN，404 COC_SANITY_NOT_FOUND。",
+    response: ref("CocSanity"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/sanity/prompts",
+    method: "post",
+    summary: "CoC7：本桌 KP 向在席调查员发出理智检定提示",
+    description: "通过频道或私聊发出提示，不自动扣除理智。" + sanityWrite,
+    response: ref("CocSanityPrompt"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/sanity/settle",
+    method: "post",
+    summary: "CoC7：结算理智损失并提示后续裁定",
+    description: sanitySettlement,
+    response: ref("CocSanityResult"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/whispers/{peerId}/sanity/settle",
+    method: "post",
+    summary: "CoC7：在指定私聊内结算理智损失",
+    description: sanitySettlement,
+    response: ref("CocSanityResult"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/characters/{cid}/madness",
+    method: "post",
+    summary: "CoC7：本桌 KP 裁定调查员的疯狂状态与发作",
+    description: "状态按游戏内进度记录，不随现实时间自动推进。" + sanityWrite,
+    response: ref("CocSanityResult"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/characters/{cid}/reality-check",
+    method: "post",
+    summary: "CoC7：调查员本人或本桌 KP 发起现实检定",
+    description: "生成私聊骰，不直接扣点。" + sanityWrite,
+    response: ref("CocSanityResult"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/sanity/new-day",
+    method: "post",
+    summary: "CoC7：按在席卡推进本桌游戏日并重设理智基线",
+    description: "需要 coc7.sanity-v1。首次提交当前 gameDay 和全员卡版本。" + batchWrite,
+    response: ref("CocIntermissionBatch"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/experience",
+    method: "get",
+    summary: "CoC7：查看本桌技能成长标记和可见来源",
+    description:
+      "需要 coc7.experience-marks-v1。本桌 KP 或参与者可读；可见标记不代表可见所有来源。结团后仅读取授权快照，缺少快照时返回空 cards，不回查当前角色卡。",
+    response: ref("CocExperience"),
+  },
+  {
+    path: "/coc7/characters/{id}/experience-marks",
+    method: "patch",
+    summary: "CoC7：本桌 KP 确认、补记、撤销技能成长标记或推进周期",
+    description:
+      "需要 coc7.experience-marks-v1。仅进行中的本桌 KP。指定 scenarioId 和卡版本，重试复用 operationId 和原请求。400 COC_GROWTH_SKILL，409 COC_OPERATION_CONFLICT、COC_STALE、COC_EXPERIENCE_SOURCE 或 COC_EXPERIENCE_SETTLED。",
+    response: ref("CocExperience"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/intermission",
+    method: "get",
+    summary: "CoC7：本桌 KP 查看当前游戏日和未完成批次",
+    description:
+      "coc7.experience-marks-v1 和 coc7.sanity-v1 共用。仅进行中的本桌 KP 可读；action 为 growth 或 new-day。403 COC_KEEPER，409 COC_ROOM_CLOSED。",
+    response: ref("CocIntermission"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/intermission/growth",
+    method: "post",
+    summary: "CoC7：幕间按所选卡与技能结算成长",
+    description:
+      "需要 coc7.experience-marks-v1。首次提交各卡版本和选中的 skillIds。续办成长时可对冲突卡传 skip: true 放弃该卡本次结算。" +
+      batchWrite,
+    response: ref("CocIntermissionBatch"),
   },
   {
     path: "/coc7/scenarios/{id}/recovery",

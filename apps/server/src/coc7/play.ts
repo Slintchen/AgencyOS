@@ -15,6 +15,7 @@ import {
 import { percentileResult } from "./rules.js";
 import { publicWhisper } from "./whisper.js";
 import { flushCardMessages } from "./operations.js";
+import { luckExperience } from "./experience.js";
 import { reserveOpposedLuck, commitOpposedLuck, releaseOpposedLuck } from "./opposed-luck.js";
 export type PlayAccess = {
   loadScenario: (id: string) => Promise<Scenario>;
@@ -367,7 +368,11 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           },
           {
             $inc: { "resources.luck": -op.amount, version: 1 },
-            $set: { [`_appliedCocOps.${op.operationId}`]: op.fingerprint, updatedAt: new Date() },
+            $set: {
+              ...luckExperience(c, m.scenarioId, m._id, privateChannel),
+              [`_appliedCocOps.${op.operationId}`]: op.fingerprint,
+              updatedAt: new Date(),
+            },
             $push: { _pendingMessages: notice as any },
           },
           { returnDocument: "after" },
