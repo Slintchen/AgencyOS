@@ -6,6 +6,7 @@ import { GridFSBucket, ObjectId, type Db } from "mongodb";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import png from "pngjs";
 import { z } from "zod";
+import { readHeader } from "../../../../packages/studio-core/project.js";
 import { ApiError } from "./errors.js";
 import { tacticalSetup } from "./tactical-setup.js";
 import { arr, bool, int, nullable, obj, str, uuid, date, en, type Schema } from "../sdk/schema.js";
@@ -110,6 +111,10 @@ const nonempty = z
   .refine((s) => s.trim().length > 0);
 const project = z
   .object({
+    // Validated as a single versioned unit by readHeader; keep the original payload verbatim.
+    formatVersion: z.unknown().optional(),
+    info: z.unknown().optional(),
+    rules: z.unknown().optional(),
     id: nonempty,
     title: nonempty,
     outline: z.string(),
@@ -167,6 +172,7 @@ export function inspectProject(payload: string) {
   let value: unknown;
   try {
     value = JSON.parse(payload);
+    readHeader(value);
   } catch {
     throw invalid();
   }

@@ -1,14 +1,7 @@
+import type { Resource as StudioResource } from "../../../../../packages/studio-core/project.js";
 import type { TacticalSetup } from "../tactical-map/setup";
 
-export type Resource = {
-  id: string;
-  kind: "地图" | "人物" | "线索";
-  name: string;
-  detail: string;
-  image?: string;
-  requires?: string[];
-  setup?: TacticalSetup;
-};
+export type Resource = StudioResource<TacticalSetup>;
 export const resources: Resource[] = [
   {
     id: "cell",

@@ -123,6 +123,7 @@ export default defineConfig(({ mode }) => {
           fileURLToPath(new URL(".", import.meta.url)),
           path.join(root, "node_modules"),
           path.join(root, "packages/character-pack-format"),
+          path.join(root, "packages/studio-core"),
         ],
         deny: [
           ".env",

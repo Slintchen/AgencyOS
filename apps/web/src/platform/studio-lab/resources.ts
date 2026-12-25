@@ -1,3 +1,4 @@
+import { validRequirement } from "../../../../../packages/studio-core/project.js";
 import { setupIssues } from "../tactical-map/setup";
 import type { Chapter, Draft } from "./local";
 import type { Resource } from "./sample";
@@ -35,7 +36,7 @@ const maxResources = 2048;
 const validName = (value: string) => value.trim().length > 0 && value.trim().length <= 256;
 const validKey = (id: string) => validName(id) && id === id.trim();
 // The editor uses one capability per line. A round trip must not split an entry.
-export const validRequirement = (id: string) => validKey(id) && !/[\r\n]/.test(id);
+export { validRequirement };
 
 function contentIssues(draft: Draft, available?: Set<string>) {
   const issues: string[] = [];

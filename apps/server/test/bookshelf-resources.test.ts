@@ -110,6 +110,43 @@ test("完整工程仍拒绝凭据字段、外链、桌内身份及任意模块�
   reject({ ...project, publication: { shared: true } });
 });
 
+test("STU-04：书架和工作室共用版本、作者字段与多规则校验，书架不改写原文", () => {
+  const primary = { module: "homebrew-x", edition: "甲", primary: true };
+  const tagged = {
+    ...project,
+    formatVersion: 2,
+    info: { author: "甲" },
+    rules: [primary, { module: primary.module, edition: "乙" }],
+  };
+  const payload = JSON.stringify(tagged, null, 2);
+  assert.deepEqual(inspectProject(payload), { title: project.title, chapters: 1 });
+  assert.equal(shelfRequests["POST /bookshelf"].parse({ payload }).payload, payload);
+  assert.deepEqual(parseDraft(payload).rules, tagged.rules);
+  for (const patch of [
+    { formatVersion: undefined },
+    { formatVersion: 3 },
+    { formatVersion: "2" },
+    { rules: undefined },
+    { info: null },
+    { info: { author: 1 } },
+    { info: { author: "x".repeat(101) } },
+    { info: { token: "not-a-field" } },
+    { rules: [null] },
+    { rules: [{ module: "coc7" }] },
+    { rules: [primary, { module: "coc7", primary: true }] },
+    { rules: [primary, { ...primary, primary: false }] },
+    { rules: [{ ...primary, module: "invalid--id" }] },
+    { rules: [{ ...primary, edition: " " }] },
+    { rules: [{ ...primary, primary: "yes" }] },
+    { rules: [{ ...primary, action: "run" }] },
+    { rules: Array.from({ length: 33 }, (_, i) => ({ module: `test-${i}`, primary: i === 0 })) },
+  ]) {
+    const malformed = { ...tagged, ...patch };
+    reject(malformed);
+    assert.throws(() => parseDraft(JSON.stringify(malformed)), /工程内容无效/);
+  }
+});
+
 test("书架上传不能顺便分享，分享另需确认完稿和授权", () => {
   const upload = shelfRequests["POST /bookshelf"];
   const share = shelfRequests["PUT /bookshelf/{id}/sharing"];

@@ -1,0 +1,144 @@
+// Portable manuscript data. No account, installed module, network or storage is needed.
+export const kinds = Object.freeze(["公开描述", "主持笔记", "人物对白", "分支选择", "演出提示"]);
+
+export function emptyHeader() {
+  return { formatVersion: 2, info: {}, rules: [] };
+}
+
+const record = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const only = (v, keys) => record(v) && Object.keys(v).every((key) => keys.includes(key));
+const string = (v) => typeof v === "string";
+const text = (v, max) => string(v) && v.length > 0 && v.length <= max && v.trim() === v;
+const line = (v, max) => text(v, max) && !/[\r\n]/.test(v);
+const strings = (v) => Array.isArray(v) && v.every(string) && new Set(v).size === v.length;
+export const validRequirement = (v) => line(v, 256);
+
+const limits = { author: 100, version: 40, language: 40, description: 2000 };
+export function projectInfoIssue(info, rules) {
+  if (!only(info, Object.keys(limits))) return "剧本信息格式不正确";
+  for (const [key, value] of Object.entries(info)) {
+    const valid = key === "description" ? text : line;
+    if (!valid(value, limits[key])) return `请检查剧本信息：${key}（最多 ${limits[key]} 字）`;
+  }
+  if (!Array.isArray(rules) || rules.length > 32) return "规则标记必须是列表，最多 32 项";
+  const seen = new Set();
+  let primary = 0;
+  for (const [index, tag] of rules.entries()) {
+    const where = `第 ${index + 1} 条规则`;
+    if (!only(tag, ["module", "name", "edition", "primary"])) return `${where}格式不正确`;
+    if (!line(tag.module, 40) || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(tag.module))
+      return `${where}：模块代码须以小写字母开头，使用小写字母、数字和分隔短横线，最多 40 字`;
+    if (tag.name !== undefined && !line(tag.name, 80)) return `${where}：请检查名称（最多 80 字）`;
+    if (tag.edition !== undefined && !line(tag.edition, 40))
+      return `${where}：请检查版次（最多 40 字）`;
+    if (tag.primary !== undefined && typeof tag.primary !== "boolean")
+      return `${where}：主规则标记无效`;
+    const key = JSON.stringify([tag.module, tag.edition]);
+    if (seen.has(key)) return `${where}：模块代码与版次重复`;
+    seen.add(key);
+    if (tag.primary) primary++;
+  }
+  if (rules.length && primary !== 1) return "请指定且只指定一条主规则";
+}
+
+// This is author guidance, not a capability or release eligibility check.
+export function ruleTargetHint(rules, moduleId) {
+  if (!rules.length || !moduleId) return;
+  const matching = rules.filter((r) => r.module === moduleId);
+  if (!matching.length)
+    return `所选模块 ${moduleId} 未列入本稿的适配规则，仍可发布。请自行核对规则差异。`;
+  if (matching.some((r) => r.edition)) return "模块代码匹配，未校验规则版次。请自行核对。";
+}
+
+// Missing version means the original six-field format, never an incomplete v2.
+export function readHeader(value) {
+  if (!record(value)) throw Error("工程内容无效，请检查工程格式。");
+  if (value.formatVersion === undefined && !("rules" in value) && !("info" in value))
+    return emptyHeader();
+  if (value.formatVersion !== 2)
+    throw Error("工程内容无效，不支持此工程版本，请保留原件并检查工作室版本。");
+  const issue = projectInfoIssue(value.info, value.rules);
+  if (issue) throw Error(`工程内容无效，${issue}。`);
+  return { formatVersion: 2, info: value.info, rules: value.rules };
+}
+
+// Supply a map validator instead of importing the browser editor or live-table runtime.
+export function readProject(d, id, isSetup) {
+  function check(ok, reason = "请检查文件版本和资源") {
+    if (!ok) throw Error(`工程内容无效，${reason}。`);
+  }
+  const header = readHeader(d);
+  check(
+    only(d, [
+      "id",
+      "title",
+      "chapters",
+      "outline",
+      "appendix",
+      "library",
+      "formatVersion",
+      "info",
+      "rules",
+    ]) &&
+      (d.id === undefined || string(d.id)) &&
+      string(id) &&
+      string(d.title) &&
+      string(d.appendix) &&
+      string(d.outline) &&
+      Array.isArray(d.chapters) &&
+      d.chapters.length &&
+      d.chapters.every((c) => c && string(c.id)) &&
+      Array.isArray(d.library) &&
+      d.library.every((r) => r && string(r.id)),
+  );
+  const ids = new Set(d.chapters.map((c) => c.id));
+  const assets = new Set(d.library.map((r) => r.id));
+  check(ids.size === d.chapters.length && assets.size === d.library.length);
+  for (const r of d.library) {
+    check(
+      only(r, ["id", "kind", "name", "detail", "image", "requires", "setup"]) &&
+        string(r.name) &&
+        string(r.detail) &&
+        ["地图", "人物", "线索"].includes(r.kind) &&
+        (r.image === undefined ||
+          r.image === "" ||
+          (string(r.image) &&
+            /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(r.image))),
+    );
+    check(
+      r.requires === undefined ||
+        (strings(r.requires) && r.requires.length <= 64 && r.requires.every(validRequirement)),
+      `「${r.name}」的扩展依赖无效或重复`,
+    );
+    check(
+      r.setup === undefined || (r.kind === "地图" && isSetup(r.setup)),
+      `「${r.name}」的沙盘工程格式无效`,
+    );
+  }
+  for (const c of d.chapters) {
+    check(
+      only(c, ["id", "title", "blocks", "resources", "publicResources"]) &&
+        string(c.title) &&
+        Array.isArray(c.blocks) &&
+        c.blocks.length &&
+        c.blocks.every((b) => b && string(b.id)) &&
+        new Set(c.blocks.map((b) => b.id)).size === c.blocks.length,
+    );
+    check(strings(c.resources), `「${c.title}」的资源引用无效或重复`);
+    for (const ref of c.resources) check(assets.has(ref), `「${c.title}」找不到资源 ${ref}`);
+    const linked = new Set(c.resources);
+    check(
+      c.publicResources === undefined ||
+        (strings(c.publicResources) && c.publicResources.every((ref) => linked.has(ref))),
+      `「${c.title}」的公开资源重复或未关联`,
+    );
+    for (const b of c.blocks)
+      check(
+        only(b, ["id", "kind", "text", "target"]) &&
+          string(b.text) &&
+          kinds.includes(b.kind) &&
+          (b.target === undefined || (string(b.target) && (!b.target || ids.has(b.target)))),
+      );
+  }
+  return { ...d, ...header, id };
+}
