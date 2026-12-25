@@ -2,7 +2,13 @@
 
 [English](api-compatibility.md) | **简体中文**
 
-这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.51.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.52.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+
+## 1.52.0
+
+- [CoC7 发起调查](coc7-play.zh-CN.md#studio)：仅在运行模块声明 `coc7.scenario-studio-v1` 且 `studio.launch` 为 `module` 时提供选版。不要把绑定请求发给可能忽略新字段的旧服。不绑定仍可省略两个新字段，旧桌无需迁移。
+- `POST /coc7/scenarios` 提交 `scenarioReleaseId` 时必须带 UUID `operationId`。新建返回 201；同一创建人同号同参（含原密码）重放返回 200 和原桌的当前视图。丢响应或 `409 COC_BUSY` 时原样重试；同号异参返回 `409 COC_OPERATION_CONFLICT`。编辑招募的 PATCH 不接受这两个字段（`400 COC_STUDIO_LOCKED`）。
+- `hasScenario` 是随身份变化的可选提示。章节从 `GET /tables/{id}/scenario` 单独读取，不从列表或推送提取。权限失效时清空旧视图；旁观的平台 GM 不是本桌 KP。
 
 ## 1.51.0
 

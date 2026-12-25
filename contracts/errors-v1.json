@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.51.0",
+  "contractVersion": "1.52.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -207,6 +207,11 @@
       "message": "请核对本桌调查员、选中技能及待续办名单。"
     },
     {
+      "code": "COC_BUSY",
+      "status": 409,
+      "message": "调查正在创建，请稍后用原请求重试。"
+    },
+    {
       "code": "COC_CAPACITY",
       "status": 409,
       "message": "人数上限不能低于当前报名人数。"
@@ -369,7 +374,7 @@
     {
       "code": "COC_KEEPER",
       "status": 403,
-      "message": "仅本桌守密人可裁定伤势。"
+      "message": "当前账号不能发布剧本，请联系平台 GM 核对开桌权限。"
     },
     {
       "code": "COC_LUCK_BALANCE",
@@ -805,6 +810,11 @@
       "code": "COC_STATS",
       "status": 400,
       "message": "请填写购点属性。"
+    },
+    {
+      "code": "COC_STUDIO_LOCKED",
+      "status": 400,
+      "message": "只能在新建调查时选择工作室发布版和操作编号。"
     },
     {
       "code": "COC_WEAPON_SKILL",

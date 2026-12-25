@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.51.0",
+    "version": "1.52.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -30045,6 +30045,10 @@
           "recommendation": {
             "type": "string"
           },
+          "hasScenario": {
+            "type": "boolean",
+            "description": "Only true for a bound investigation's current keeper or seated player after play started. Read GET /tables/{id}/scenario separately."
+          },
           "startMode": {
             "type": "string",
             "enum": [
@@ -49975,7 +49979,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.52.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -52146,7 +52150,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:post:%2Fscenario-studio%2Fcheck"
+                "$id": "urn:agencyos:request:1.52.0:post:%2Fscenario-studio%2Fcheck"
               }
             }
           }
@@ -54532,7 +54536,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.52.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -66394,7 +66398,8 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       },
       "post": {
-        "summary": "CoC7：守密人发布剧本及购点上限、加点建议",
+        "summary": "CoC7：守密人发布调查启事，可选本人工作室冻结版",
+        "description": "不绑定仍可省略 operationId。绑定时需 coc7.scenario-studio-v1、studio.launch=module，提交本人的同模块 scenarioReleaseId 和 UUID operationId；核验通过才申请开桌授权。新建 201，同一创建者同号同参重试返回原桌当前视图 200；异参（含密码、发布号）409 COC_OPERATION_CONFLICT，409 COC_BUSY 时用原请求稍后重试。新调查请换号。绑定不自动开场，章节按身份从 GET /tables/{id}/scenario 读取。",
         "security": [
           {
             "bearerAuth": []
@@ -66402,6 +66407,25 @@
         ],
         "parameters": [],
         "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Scenario"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "201": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
             "content": {
@@ -66544,18 +66568,33 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "scenarioReleaseId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
                   "title",
                   "capacity"
-                ]
+                ],
+                "dependentRequired": {
+                  "scenarioReleaseId": [
+                    "operationId"
+                  ]
+                }
               }
             }
           }
         },
         "operationId": "post_coc7_scenarios",
-        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+        "x-request-idempotency": "operationId; replay identical body only"
       }
     },
     "/coc7/scenarios/page": {
@@ -66781,6 +66820,7 @@
       },
       "patch": {
         "summary": "CoC7：发布守密人修改招募中的剧本",
+        "description": "不能增加、更改或移除工作室绑定。提交 scenarioReleaseId 或 operationId 返回 400 COC_STUDIO_LOCKED。",
         "security": [
           {
             "bearerAuth": []
@@ -79156,7 +79196,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.52.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -81721,7 +81761,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.52.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -95736,7 +95776,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.51.0",
+    "contractVersion": "1.52.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

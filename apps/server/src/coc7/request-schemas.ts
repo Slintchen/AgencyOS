@@ -155,7 +155,13 @@ export const cocRequestSchemas = {
     values: importValues.optional(),
   }),
   "PATCH /coc7/characters/{id}": z.object({ version: z.number().int(), profile: profileSchema }),
-  "POST /coc7/scenarios": scenarioInput,
+  "POST /coc7/scenarios": scenarioInput
+    .safeExtend({ scenarioReleaseId: z.uuid().optional(), operationId: z.uuid().optional() })
+    .refine((b) => !b.scenarioReleaseId || !!b.operationId, {
+      path: ["operationId"],
+      message: "绑定工作室发布版时必须提供操作编号。",
+    })
+    .meta({ dependentRequired: { scenarioReleaseId: ["operationId"] } }),
   "PATCH /coc7/scenarios/{id}": scenarioInput.extend({ version: z.number().int() }),
   "POST /coc7/scenarios/{id}/join": z.object({
     characterId: z.uuid(),

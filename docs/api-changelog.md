@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.52.0 — 2026-12-25 — Optional Studio releases for CoC7
+
+- CoC7 `1.19.0` uses SDK `0.3.9` and advertises `coc7.scenario-studio-v1`. `POST /coc7/scenarios` can pin a private release with a retryable operation ID. Eligible callers receive an optional `hasScenario` flag and read the current chapter through the existing table API. [Compatibility and retries](api-compatibility.md#1520).
+
 ## 1.51.0 — 2026-12-25 — Scenario Studio adapters
 
 - `tables.scenario-adapters-v1` adds optional `studio.launch` to `GET /modules` and a read-only `POST /scenario-studio/check`. SDK `0.3.9` lets module-managed tables bind private releases without switching to generic tables. See [client compatibility](api-compatibility.md#1510) and [module integration](module-sdk.md#studio-adapter).

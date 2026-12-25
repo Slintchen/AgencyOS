@@ -2,7 +2,13 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.51.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.52.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.52.0
+
+- [CoC7 investigations](coc7-play.md#studio): require a running `coc7.scenario-studio-v1` module with `studio.launch: "module"` before offering editions. Never send a binding to an older server that could ignore it. Unbound requests still need neither new field; existing investigations need no migration.
+- For `POST /coc7/scenarios`, `scenarioReleaseId` requires a UUID `operationId`. New: 201. Same creator, ID and request (including original password): 200 with the current view of the existing investigation. Retry unchanged after a lost response or `409 COC_BUSY`. Different request: `409 COC_OPERATION_CONFLICT`. Neither field is accepted by the recruitment PATCH (`400 COC_STUDIO_LOCKED`).
+- Treat `hasScenario` as an optional, viewer-specific hint. Read the chapter through `GET /tables/{id}/scenario`, not from a listing or event. Clear it on access loss. A platform GM observing a room is not its keeper.
 
 ## 1.51.0
 

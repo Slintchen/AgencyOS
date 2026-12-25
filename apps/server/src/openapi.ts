@@ -700,9 +700,11 @@ const entries: RouteContract[] = [
   {
     path: "/coc7/scenarios",
     method: "post",
-    summary: "CoC7：守密人发布剧本及购点上限、加点建议",
+    summary: "CoC7：守密人发布调查启事，可选本人工作室冻结版",
+    description:
+      "不绑定仍可省略 operationId。绑定时需 coc7.scenario-studio-v1、studio.launch=module，提交本人的同模块 scenarioReleaseId 和 UUID operationId；核验通过才申请开桌授权。新建 201，同一创建者同号同参重试返回原桌当前视图 200；异参（含密码、发布号）409 COC_OPERATION_CONFLICT，409 COC_BUSY 时用原请求稍后重试。新调查请换号。绑定不自动开场，章节按身份从 GET /tables/{id}/scenario 读取。",
     response: ref("Scenario"),
-    status: ["201"],
+    status: ["201", "200"],
   },
   {
     path: "/coc7/scenarios/page",
@@ -734,6 +736,8 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}",
     method: "patch",
     summary: "CoC7：发布守密人修改招募中的剧本",
+    description:
+      "不能增加、更改或移除工作室绑定。提交 scenarioReleaseId 或 operationId 返回 400 COC_STUDIO_LOCKED。",
     response: ref("Scenario"),
   },
   {

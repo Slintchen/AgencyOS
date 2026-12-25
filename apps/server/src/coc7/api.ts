@@ -26,9 +26,12 @@ import {
   type ChannelFields,
   type TableAccess,
   type TableProjection,
+  type ScenarioProgress,
   type ModuleContext,
 } from "../sdk/index.js";
 import { isKeeper } from "./hosts.js";
+import { cocStudio, hasStudioChapter } from "./studio.js";
+import { createScenarioLauncher } from "./scenario-launch.js";
 import {
   statsSchema,
   profileSchema,
@@ -147,6 +150,8 @@ export type Scenario = {
   keeperId: string;
   /** Who started the scenario. Older scenarios have none; their keeper started them. */
   createdBy?: string;
+  /** Private, immutable binding with an independent per-investigation cursor. */
+  _studio?: ScenarioProgress;
   /** A private scenario's join password (scrypt). Never returned. */
   passwordHash?: string;
   /** Everyone who has joined, including those who left. Internal. */
@@ -276,12 +281,20 @@ export function eligibility(
 }
 
 /**
- * What CoC7 takes from the platform: its routes, its collections, dice, tables, grants, and
- * realtime push to its scenarios' table channels.
+ * What CoC7 takes from the platform: routes, its collections, dice, tables, grants,
+ * optional Studio bindings and realtime push to its scenarios' table channels.
  */
 export type Coc7Context = Pick<
   ModuleContext,
-  "app" | "storage" | "dice" | "tables" | "grants" | "realtime" | "autoCombat" | "tactical"
+  | "app"
+  | "storage"
+  | "dice"
+  | "tables"
+  | "grants"
+  | "realtime"
+  | "autoCombat"
+  | "tactical"
+  | "studio"
 >;
 
 export async function registerCoc7(
@@ -321,6 +334,7 @@ export async function registerCoc7(
   const seat = (s: Scenario, req: FastifyRequest) => tables.access(req.user, projection(s));
   // Whether the mode of open hosting applies is declared in the manifest (module.ts).
   tables.registerModule({
+    ...(ctx.studio && { studio: cocStudio(scenarios) }),
     async load(tableId) {
       const s = await scenarios.findOne({ _id: tableId });
       return s ? projection(s) : null;
@@ -679,6 +693,7 @@ export async function registerCoc7(
       id: s._id,
       ...pick(s, scenarioFields),
       participants,
+      ...(hasStudioChapter(s, req.user.id) && { hasScenario: true }),
       ...(completed ? { snapshotStatus: s._snapshot ? "frozen" : "unavailable" } : {}),
       private: !!s.passwordHash,
       canStart:
@@ -1022,36 +1037,14 @@ export async function registerCoc7(
   app.get("/api/v1/coc7/statistics", async (req) => ({
     data: await personalStatistics(cards, scenarios, req.user.id),
   }));
-  // Platform GMs start scenarios; anyone else needs an unused "start one" grant, which this uses.
+  const launch = createScenarioLauncher(ctx, scenarios);
   app.post("/api/v1/coc7/scenarios", async (req, reply) => {
-    const { password, ...b } = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);
-    const sid = randomUUID();
-    const s: Scenario = {
-      _id: sid,
-      ...b,
-      ...scheduleFields(b),
-      pointCap: b.pointBuy ? b.pointCap : null,
-      keeperId: req.user.id,
-      keeperName: req.user.displayName,
-      createdBy: req.user.id,
-      ...(password ? { passwordHash: await hashPassword(password) } : {}),
-      status: "recruiting",
-      participants: [],
-      version: 0,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    const started = await grants.startTable(
-      req.user,
-      "coc7",
-      sid,
-      () => scenarios.insertOne(s),
-      async () => (await scenarios.countDocuments({ _id: sid }, { limit: 1 })) > 0,
-    );
-    if (!started) fail("COC_KEEPER", "当前账号不能发布剧本，请联系平台 GM 核对开桌权限。", 403);
+    const input = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);
+    const { scenario: s, created } = await launch(req.user, input, scheduleFields(input));
+    // Also repair a projection interrupted after the authoritative insert.
     await syncTable(s);
-    push.listed(s._id);
-    return reply.code(201).send({ data: await scenarioView(s, req) });
+    if (created) push.listed(s._id);
+    return reply.code(created ? 201 : 200).send({ data: await scenarioView(s, req) });
   });
   app.get("/api/v1/coc7/scenarios/:id", async (req) => ({
     data: await scenarioView(await loadScenario(id(req)), req),
@@ -1060,6 +1053,12 @@ export async function registerCoc7(
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
     const b = cocRequestSchemas["PATCH /coc7/scenarios/{id}"].parse(req.body);
+    // Do not quietly discard a requested rebind, or reject unrelated legacy fields.
+    if (
+      Object.hasOwn(req.body as object, "scenarioReleaseId") ||
+      Object.hasOwn(req.body as object, "operationId")
+    )
+      fail("COC_STUDIO_LOCKED", "只能在新建调查时选择工作室发布版和操作编号。", 400);
     if (s.status !== "recruiting") fail("COC_STARTED", "开场后不能修改剧本规则。");
     if (s.participants.length > b.capacity) fail("COC_CAPACITY", "人数上限不能低于当前报名人数。");
     for (const p of s.participants) {

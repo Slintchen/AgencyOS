@@ -854,6 +854,11 @@ const responseSchemas: Record<string, Schema> = {
           "Who started the scenario. Older scenarios have none; their keeper started them.",
       },
       ...fields(["title", "summary", "keeperNotes", "era", "scheduledAt", "recommendation"]),
+      hasScenario: {
+        ...bool,
+        description:
+          "Only true for a bound investigation's current keeper or seated player after play started. Read GET /tables/{id}/scenario separately.",
+      },
       startMode: en("scheduled", "when_full", "unscheduled", "legacy"),
       scheduledFor: nullable(date),
       capacity: int,
