@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { ApiError, onSessionChange } from "../../api";
-import type { Draft } from "./local";
+import { ruleTargetHint, type Draft } from "./local";
 import { DraftDestination } from "./release/DraftDestination";
 import { Published, ReleaseHistory } from "./release/History";
 import {
@@ -43,6 +43,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
   const [busy, setBusy] = useState(false);
   const [published, setPublished] = useState<Edition>();
   const target = targets?.find((m) => m.id === selected) ?? targets?.[0];
+  const ruleHint = target && ruleTargetHint(draft.rules, target.id);
   // Re-reading also retires a conflicted first publication with no previous draft selected.
   const plan = useMemo(
     () => prepareRelease(draft, target, destination.existing),
@@ -209,6 +210,9 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
           )}
           {target && (
             <>
+              <div aria-live="polite">
+                {ruleHint && <p className="release-rule-hint">{ruleHint}</p>}
+              </div>
               <DraftDestination
                 drafts={drafts}
                 existing={existing}
@@ -243,7 +247,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
                 </ul>
               </div>
             ) : target && !error && !busy ? (
-              <p>本机检查通过。发布时服务器会再次校验。</p>
+              <p>本机内容检查通过。发布时服务器会再次校验内容，不核对规则版次。</p>
             ) : null}
           </div>
           {error && (

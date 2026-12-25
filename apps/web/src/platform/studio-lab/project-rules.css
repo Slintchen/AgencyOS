@@ -1,0 +1,154 @@
+.project-rules-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  width: 100%;
+  flex: none;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid var(--os-line);
+  text-align: left;
+}
+.project-rules-button svg:last-of-type {
+  color: var(--os-muted);
+  width: 15px;
+}
+.studio .project-rules-button small {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  color: var(--os-muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.project-rules-button small span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio dialog:has(.project-rules) {
+  width: min(660px, 94vw);
+  padding: clamp(14px, 4vw, 22px);
+}
+.project-rules {
+  display: grid;
+  gap: 12px;
+}
+.project-rules,
+.project-meta,
+.rule-fields,
+.project-rules label {
+  grid-template-columns: minmax(0, 1fr);
+}
+.project-rules > p {
+  margin: 0;
+  color: var(--os-muted);
+}
+.project-meta,
+.rule-fields {
+  display: grid;
+  gap: 12px;
+}
+.project-rules label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.project-rules input,
+.project-rules textarea {
+  width: 100%;
+  border: 1px solid var(--os-line);
+  padding: 9px;
+  background: var(--os-paper);
+  color: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+.project-rules textarea {
+  min-height: 80px;
+  max-height: 220px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.project-rules fieldset {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--os-line);
+}
+.project-rules legend {
+  padding-inline: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.rule-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+.rule-options label {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  gap: 7px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rule-options input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--os-navy);
+}
+.rule-options button {
+  min-height: 34px;
+  gap: 5px;
+  font-size: 13px;
+}
+.rule-options svg {
+  width: 15px;
+}
+.project-rules > .outline {
+  justify-content: center;
+  border: 1px dashed var(--os-line);
+}
+.project-rules .export-actions {
+  margin-top: 0;
+  padding-block: 12px;
+  border-top: 1px solid var(--os-line);
+  background: var(--os-paper);
+}
+.project-rules .export-actions .save-error {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.release-rule-hint {
+  margin-block: 10px;
+  padding: 9px 12px;
+  border-left: 3px solid var(--os-line);
+  background: var(--subtle);
+  color: var(--os-muted);
+  font-size: 13px;
+}
+@media (min-height: 540px) {
+  .studio dialog:has(.project-rules) {
+    scroll-padding-bottom: 86px;
+  }
+  .project-rules .export-actions {
+    position: sticky;
+    bottom: 0;
+  }
+}
+@media (min-width: 540px) {
+  .project-meta,
+  .rule-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .project-meta label:last-child {
+    grid-column: 1 / -1;
+  }
+}

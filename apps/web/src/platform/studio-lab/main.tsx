@@ -33,6 +33,7 @@ import { prepareCover } from "../shelf/cover";
 import { SyncPanel } from "../sync/SyncPanel";
 import { Blocks, Player, Text, Render } from "./Blocks";
 import { ChapterResources, ResourceLibrary, ResourceEditor } from "./ResourcePanel";
+import { ProjectRules, ProjectRulesButton } from "./ProjectRules";
 import { ReleasePanel } from "./ReleasePanel";
 import {
   draft as newDraft,
@@ -59,6 +60,7 @@ import "../base.css";
 import "../themes/agency-tokens.css";
 import "./studio.css";
 import "./resources.css";
+import "./project-rules.css";
 
 function download(name: string, text: string) {
   const a = document.createElement("a");
@@ -257,6 +259,7 @@ type Panel =
   | "玩家预览"
   | "剧本名称"
   | "工程"
+  | "剧本信息与规则"
   | "新建剧本"
   | "复制当前剧本"
   | "同步"
@@ -472,6 +475,13 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
   const matchingBooks = books.filter((b) =>
     b.title.toLowerCase().includes(bookQuery.trim().toLowerCase()),
   );
+  const projectRules = (
+    <ProjectRulesButton
+      rules={draft.rules}
+      disabled={switching}
+      open={() => open("剧本信息与规则")}
+    />
+  );
   const directory = (
     <>
       <button className="book" onClick={() => open("剧本名称")}>
@@ -479,6 +489,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         <b>{draft.title}</b>
         <Pencil />
       </button>
+      {projectRules}
       <button
         className="part"
         aria-pressed={page === "outline"}
@@ -545,9 +556,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         附录
       </button>
       <p className="foot">
-        通用团 · 本机工程
-        <br />
-        当前浏览器资料共用，请定期导出。
+        本机工程由当前浏览器共用，请定期导出。
         <br />
         保存草稿不会上传。清除浏览器数据前请导出完整工程。
       </p>
@@ -871,7 +880,10 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                 />
               </label>
             ) : (
-              <p>复制全部 {draft.chapters.length} 章、主持笔记和本地资源。副本与原稿可分别修改。</p>
+              <p>
+                复制剧本信息、规则标记、全部 {draft.chapters.length}{" "}
+                章、主持笔记和本地资源。副本与原稿可分别修改。
+              </p>
             )}
             {bookError && (
               <p role="alert" className="save-error">
@@ -894,9 +906,15 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
           </form>
         </Modal>
       )}
+      {panel === "剧本信息与规则" && (
+        <Modal title={panel} close={close}>
+          <ProjectRules draft={draft} update={update} close={close} />
+        </Modal>
+      )}
       {panel === "工程" && (
         <Modal title="本地工程" close={close} busy={switching}>
           <div className="project-files">
+            {projectRules}
             <div className="project-create">
               <button onClick={() => open("新建剧本")} disabled={switching}>
                 <Plus />
