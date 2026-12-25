@@ -38,6 +38,10 @@
   --journal-rim: url("../assets/journal-edge.webp") 28 34 160 32 / 21px 26px 122px 24px round;
   --scrap-rim: url("../assets/scrap-edge.webp") 52 76 46 42 / 40px 58px 35px 32px round;
   --note-rim: url("../assets/note-rust.webp") 22 30 23 30 / 17px 23px 18px 23px round;
+  --cover-mould-top: url("../assets/cover-head.webp");
+  --cover-mould-bottom: url("../assets/cover-foot.webp");
+
+  /* Base materials are independent of the optional weathering above. */
   --parchment: url("../assets/parchment.webp");
   --wall: url("../assets/wall.webp");
   --abyss-chat-wallpaper: url("../assets/investigation-wall.jpg");

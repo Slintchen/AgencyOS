@@ -37,7 +37,7 @@
   border: none;
 }
 .tm.tw-investigation .tw-top {
-  background: var(--char-soft) url("../assets/cover-head.webp") left center / 300px auto;
+  background: var(--char-soft) var(--cover-mould-top) left center / 300px auto;
   border-bottom: 3px double var(--brass);
   color: var(--paper-light);
 }

@@ -14,8 +14,8 @@
   overflow-y: auto;
   border-right: 1px solid #000;
   background:
-    url("../assets/cover-head.webp") left top / 252px auto no-repeat,
-    url("../assets/cover-foot.webp") left bottom / 252px auto no-repeat,
+    var(--cover-mould-top) left top / 252px auto no-repeat,
+    var(--cover-mould-bottom) left bottom / 252px auto no-repeat,
     linear-gradient(90deg, #0000 92%, #00000073),
     #29211a;
   box-shadow: 6px 0 26px #0009;
