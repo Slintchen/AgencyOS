@@ -1,6 +1,6 @@
 import { SyncPanel } from "../sync/SyncPanel";
 import { walkSteps } from "./events/tree";
-import { useEffect, useState, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useState, useRef, type ReactNode } from "react";
 import {
   Download,
   Upload,
@@ -31,11 +31,19 @@ import { rawTile } from "./transform";
 import { getSheet, actorOf } from "./library";
 import { terrainSlot } from "./terrain";
 import { compose, isCustomSprite } from "./costume";
-import { readBackground } from "./background";
+import { backgroundBlob, readBackground } from "./background";
+import { MapSession } from "./mapSession";
 import { draw, type Art } from "./draw";
 import portraits from "./pawns.png";
 import walls from "./inn-walls.png";
-import { parseMap, exportMap, installMap, removedSheet } from "./projectFile";
+import {
+  parseMap,
+  parseStudioMap,
+  downloadMap,
+  exportMap,
+  installMap,
+  removedSheet,
+} from "./projectFile";
 
 export function Dialog({
   title,
@@ -82,6 +90,7 @@ export function Files({
   install,
   unreadable,
 }: Workspace & { close: () => void; install: (data: Workspace) => void; unreadable: boolean }) {
+  const session = useContext(MapSession);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [data, prepare] = useState<Awaited<ReturnType<typeof parseMap>>>();
@@ -115,21 +124,12 @@ export function Files({
       <button
         className="tm-primary"
         disabled={busy}
-        onClick={() =>
-          run(async () => {
-            const file = await exportMap(project, sheets);
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(file);
-            a.download = activeRoom(project).history.scene.name + ".agency-map.json";
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-          })
-        }
+        onClick={() => run(() => downloadMap(project, sheets, session?.readBlob ?? backgroundBlob))}
       >
         <Download />
         导出完整工程
       </button>
-      {new URLSearchParams(location.search).get("demo") !== "events" && (
+      {!session && new URLSearchParams(location.search).get("demo") !== "events" && (
         <a
           className="tm-example"
           href="/tactical-map.html?demo=events"
@@ -139,20 +139,22 @@ export function Files({
           打开事件示例 · 长廊、牢房与案发现场 ↗
         </a>
       )}
-      <a
-        className="tm-example"
-        href={
-          new URLSearchParams(location.search).has("demo")
-            ? "/tactical-map.html"
-            : "/tactical-map.html?demo"
-        }
-        target="_blank"
-        rel="noreferrer"
-      >
-        {new URLSearchParams(location.search).has("demo")
-          ? "打开我的本地草稿 ↗"
-          : "打开三场景示例 · 独立保存 ↗"}
-      </a>
+      {!session && (
+        <a
+          className="tm-example"
+          href={
+            new URLSearchParams(location.search).has("demo")
+              ? "/tactical-map.html"
+              : "/tactical-map.html?demo"
+          }
+          target="_blank"
+          rel="noreferrer"
+        >
+          {new URLSearchParams(location.search).has("demo")
+            ? "打开我的本地草稿 ↗"
+            : "打开三场景示例 · 独立保存 ↗"}
+        </a>
+      )}
       <button disabled={busy || unreadable} onClick={() => input.current?.click()}>
         <Upload />
         导入工程文件
@@ -168,26 +170,28 @@ export function Files({
           e.target.value = "";
           if (f) {
             prepare(undefined);
-            void run(async () => prepare(await parseMap(f)));
+            void run(async () => prepare(await (session ? parseStudioMap(f) : parseMap(f))));
           }
         }}
       />
-      <details>
-        <summary>云同步 · 地图工程</summary>
-        <SyncPanel
-          kind="map"
-          disabled={busy || unreadable}
-          read={async () => (await exportMap(project, sheets)).text()}
-          restore={async (text) => {
-            prepare(undefined);
-            prepare(
-              await parseMap(
-                new File([text], "backup.agency-map.json", { type: "application/json" }),
-              ),
-            );
-          }}
-        />
-      </details>
+      {!session && (
+        <details>
+          <summary>云同步 · 地图工程</summary>
+          <SyncPanel
+            kind="map"
+            disabled={busy || unreadable}
+            read={async () => (await exportMap(project, sheets)).text()}
+            restore={async (text) => {
+              prepare(undefined);
+              prepare(
+                await parseMap(
+                  new File([text], "backup.agency-map.json", { type: "application/json" }),
+                ),
+              );
+            }}
+          />
+        </details>
+      )}
       {busy && <p>正在处理图片和地图数据…</p>}
       {error && <p role="alert">{error}</p>}
       {data && (
@@ -204,7 +208,8 @@ export function Files({
             disabled={busy}
             onClick={() =>
               run(async () => {
-                await installMap(data);
+                if (session) session.replace(data.images);
+                else await installMap(data);
                 install(data);
                 close();
               })
@@ -235,6 +240,7 @@ export function Thumbnail({
   marker?: Point;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const readImage = useContext(MapSession)?.readBackground ?? readBackground;
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
@@ -261,7 +267,7 @@ export function Thumbnail({
           if (url) art.actors.set(p.sprite, await image(url));
         }),
       );
-      const backdrop = map.background ? await readBackground(map.background.id) : undefined;
+      const backdrop = map.background ? await readImage(map.background.id) : undefined;
       if (!active) return;
       const canvas = ref.current!,
         ratio = Math.min(2, window.devicePixelRatio),
@@ -294,7 +300,7 @@ export function Thumbnail({
     return () => {
       active = false;
     };
-  }, [map, sheets, marker, select]);
+  }, [map, sheets, marker, select, readImage]);
   return (
     <div className={select ? "tm-thumb pick" : "tm-thumb"}>
       {failed && <small>预览图加载失败</small>}

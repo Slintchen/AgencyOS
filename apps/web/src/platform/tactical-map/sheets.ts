@@ -53,7 +53,7 @@ export function saveDraft(project: Project, sheets: Sheet[]) {
   }
 }
 
-export async function importPng(file: File, size: number): Promise<Sheet> {
+export async function importPng(file: File, size: number, verifySize = false): Promise<Sheet> {
   if (file.size > 3 * 1024 * 1024) throw new Error("PNG 请控制在 3 MB 以内");
   const data = new DataView(await file.slice(0, 24).arrayBuffer());
   if (data.byteLength < 24 || data.getUint32(0) !== 0x89504e47 || data.getUint32(4) !== 0x0d0a1a0a)
@@ -77,5 +77,7 @@ export async function importPng(file: File, size: number): Promise<Sheet> {
   await img.decode().catch(() => {
     throw new Error("PNG 解码失败");
   });
+  if (verifySize && (img.naturalWidth !== width || img.naturalHeight !== height))
+    throw new Error("图集尺寸与图片内容不符");
   return { name: file.name.replace(/\.png$/i, ""), size, columns, rows, url };
 }

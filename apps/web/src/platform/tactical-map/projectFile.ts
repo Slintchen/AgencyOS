@@ -5,9 +5,10 @@ import { decodeMini } from "./mini";
 import { actorOf, getSheet } from "./library";
 import { inside, portalKinds, sheetStride, surfaces, type Point, type Scene } from "./model";
 import { orientation, rawTile } from "./transform";
-import { restoreProject, serializeProject, type Project } from "./scenes";
+import { activeRoom, restoreProject, serializeProject, type Project } from "./scenes";
 import { importPng, sample, saveDraft, type Sheet } from "./sheets";
 import { pawnLook } from "../../../../../packages/character-pack-format/character-pack-format.js";
+import { assertMapSource, type MapSource } from "../../../../../packages/studio-core/mapSource.js";
 
 const format = "agencyos.map.v1";
 const limit = 96 * 1024 * 1024;
@@ -22,27 +23,58 @@ function dataUrl(blob: Blob) {
 function fileFrom(url: string) {
   const match = typeof url === "string" && /^data:(image\/(?:png|jpeg|webp));base64,/.exec(url);
   if (!match) throw Error("工程只接受内嵌 PNG、JPEG 和 WebP 图片");
-  const bytes = Uint8Array.from(atob(url.slice(match[0].length)), (c) => c.charCodeAt(0));
+  const raw = atob(url.slice(match[0].length));
+  // Uint8Array.from(string) materializes an array of single-character strings first.
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
   return new File([bytes], "map", { type: match[1] });
 }
-export async function exportMap(project: Project, sheets: Sheet[]) {
+type ReadBlob = (id: string) => Promise<Blob>;
+async function snapshot(project: Project, sheets: Sheet[], readBlob: ReadBlob) {
   const saved = serializeProject(project);
   const images: Record<string, string> = {};
   let total = 0;
   for (const { scene } of saved.scenes) {
     const id = scene.background?.id;
     if (id && !images[id]) {
-      const blob = await backgroundBlob(id);
+      const blob = await readBlob(id);
       total += blob.size;
       if (total > limit * 0.75) throw Error("工程超过 96 MB，请先精简底图");
       images[id] = await dataUrl(blob);
     }
   }
-  const file = new Blob([JSON.stringify({ format, ...saved, sheets: sheets.slice(1), images })], {
+  return { format, ...saved, sheets: sheets.slice(1), images };
+}
+export async function exportMap(
+  project: Project,
+  sheets: Sheet[],
+  readBlob: ReadBlob = backgroundBlob,
+) {
+  const file = new Blob([JSON.stringify(await snapshot(project, sheets, readBlob))], {
     type: "application/json",
   });
   if (file.size > limit) throw Error("工程超过 96 MB，请先精简底图");
   return file;
+}
+// Detach the wire snapshot from live editor objects, including optional undefined fields.
+export async function packMapSource(
+  project: Project,
+  sheets: Sheet[],
+  readBlob: ReadBlob,
+): Promise<MapSource> {
+  const data = await snapshot(project, sheets, readBlob);
+  const source: unknown = JSON.parse(JSON.stringify(data));
+  assertMapSource(source, false);
+  return source;
+}
+
+export async function downloadMap(project: Project, sheets: Sheet[], readBlob: ReadBlob) {
+  const file = await exportMap(project, sheets, readBlob);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = activeRoom(project).history.scene.name + ".agency-map.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 function check(ok: unknown, message = "工程内容不完整或格式错误"): asserts ok {
   if (!ok) throw Error(message);
@@ -168,15 +200,45 @@ function validate(m: Scene, sheets: Sheet[], rooms: Set<string>) {
     }
   }
 }
-export async function parseMap(file: File) {
+async function readFile(file: File): Promise<unknown> {
   check(file.size <= limit, "工程文件最大 96 MB");
-  let data;
   try {
-    data = JSON.parse(await file.text());
+    return JSON.parse(await file.text());
   } catch {
     throw Error("工程不是有效的 JSON 文件");
   }
+}
 
+export async function parseMap(file: File) {
+  return decodeMap(await readFile(file), false);
+}
+
+/** Standalone imports tolerate legacy fields. Studio sources must round-trip without repair. */
+export async function openMapSource(source: MapSource) {
+  assertMapSource(source, false);
+  return decodeMap(structuredClone(source), true);
+}
+
+export async function readMapSource(file: File): Promise<MapSource> {
+  const source = await readFile(file);
+  assertMapSource(source, false);
+  // restoreScene makes a shallow copy; remapping replaces, never mutates, its background.
+  await decodeMap(source, true);
+  return source;
+}
+
+export async function parseStudioMap(file: File) {
+  const source = await readFile(file);
+  assertMapSource(source, false);
+  return decodeMap(source, true);
+}
+
+async function decodeMap(value: unknown, strict: boolean) {
+  const data = value as {
+    format: string;
+    sheets: Sheet[];
+    images: Record<string, string>;
+  } & Parameters<typeof restoreProject>[0];
   check(
     data?.format === format &&
       Array.isArray(data.scenes) &&
@@ -188,7 +250,7 @@ export async function parseMap(file: File) {
   const sheets: Sheet[] = [sample];
   for (const s of data.sheets) {
     if (s.removed === true) {
-      sheets.push(removedSheet);
+      sheets.push(strict ? s : removedSheet);
       continue;
     }
     check(
@@ -196,8 +258,9 @@ export async function parseMap(file: File) {
         text(s.name, 300) &&
         (!s.category || text(s.category, 30)),
     );
-    const image = await importPng(fileFrom(s.url), s.size);
-    sheets.push({ ...image, category: s.category || undefined, name: s.name });
+    const image = await importPng(fileFrom(s.url), s.size, strict);
+    if (strict) check(image.columns === s.columns && image.rows === s.rows, "图集尺寸不符");
+    sheets.push(strict ? s : { ...image, category: s.category || undefined, name: s.name });
   }
   check(
     data.scenes.every(
@@ -234,7 +297,7 @@ export async function parseMap(file: File) {
     }
     const entry = images.get(bg.id)!;
     check(entry.width === bg.width && entry.height === bg.height, "底图尺寸不符");
-    bg.id = entry.id;
+    m.background = { ...bg, id: entry.id };
   }
   check(!brokenLanding(project), "传送点落在目标场景外");
   // Imported scenes refer to their fresh local IDs, including when publishing directly to a table.

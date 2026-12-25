@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Ban,
   DoorOpen,
@@ -30,6 +30,7 @@ import Board, { type Tool } from "./Board";
 import { MapImport } from "./MapImport";
 import { investigationSheets } from "./investigation";
 import { removeBackground } from "./background";
+import { MapSession, type memoryBackgrounds } from "./mapSession";
 import { Palette, Roster } from "./Panels";
 import { oldInn } from "./inn";
 import { activeRoom, addRoom, updateRoom, type Room } from "./scenes";
@@ -57,7 +58,7 @@ import { SpawnPanel } from "./SpawnPanel";
 import { placeSpawn, sceneSpawnColors } from "./spawnGroups";
 import { brokenLanding } from "./editor";
 import { orientation, rawTile } from "./transform";
-import { Files, Assets, Resize, PortalForm, Gallery } from "./MapDialogs";
+import { Files, Assets, Resize, PortalForm, Gallery, type Workspace } from "./MapDialogs";
 import "./preview.css";
 import "./editor.css";
 import { StudioShell } from "./events/shell";
@@ -78,10 +79,26 @@ const layers = {
 /**
  * The map editor: draw scenes, rehearse as host or player, and keep the project in this browser.
  * `embedded` is the workspace page (/workspace/map-editor): it fills the page and takes the
- * workspace's theme. The standalone page shares the same editor and draft.
+ * workspace's theme. Only an explicit Studio session replaces browser persistence.
  */
-export function MapEditor({ embedded = false }: { embedded?: boolean }) {
-  const [initial] = useState(loadDraft);
+export function MapEditor({
+  embedded = false,
+  session,
+}: {
+  embedded?: boolean;
+  session?: {
+    initial: Workspace;
+    busy: boolean;
+    backgrounds: ReturnType<typeof memoryBackgrounds>;
+    actions: (design: Workspace) => ReactNode;
+  };
+}) {
+  const [initial] = useState<ReturnType<typeof loadDraft>>(() =>
+    session ? session.initial : loadDraft(),
+  );
+  function persist(...args: Parameters<typeof saveDraft>) {
+    return !!session || (!initial.unreadable && saveDraft(...args));
+  }
   const [modal, open] = useState<"files" | "assets" | "resize" | "gallery">();
   const [channel, channelSet] = useState<
     "" | "opaque" | "secrets" | "lights" | "spawns" | "weather" | "events"
@@ -217,8 +234,8 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
     if (mode !== "edit") select(defaultPawn ?? "");
   }, [mode, roomId, defaultPawn]);
   useEffect(() => {
-    setSaved(!initial.unreadable && saveDraft(journal.project, sheets));
-  }, [initial.unreadable, journal.project, sheets]);
+    if (!session) setSaved(!initial.unreadable && saveDraft(journal.project, sheets));
+  }, [initial.unreadable, journal.project, sheets, session]);
   // The board can clear the selected pawn synchronously on Escape. Keep the same
   // listener through that render so the first keypress also leaves rehearsal.
   const shortcuts = useEffectEvent((e: KeyboardEvent) => {
@@ -296,8 +313,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
       ...r,
       free: freeMode,
     }));
-    if (scene.background && (initial.unreadable || !saveDraft(next, sheets)))
-      throw Error("地图无法保存");
+    if (scene.background && !persist(next, sheets)) throw Error("地图无法保存");
     if (!editing) changeMode("edit");
     setJournal((prev) => ({ ...prev, project: next }));
     resetTools();
@@ -312,14 +328,14 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
     }
     const next = changed.project;
     const id = draft.background?.id;
-    if (initial.unreadable || !saveDraft(next, sheets)) {
+    if (!persist(next, sheets)) {
       setSaved(false);
       return;
     }
     setJournal(changed);
     region.clear();
     if (id && !next.rooms.some((r) => r.history.scene.background?.id === id))
-      void removeBackground(id).catch(() => {});
+      void (session?.backgrounds.removeBackground ?? removeBackground)(id).catch(() => {});
     resetTools();
   }
   const pawns = mode !== "player" && (
@@ -637,7 +653,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
                 return;
               }
               const next = [...sheets, s];
-              if (initial.unreadable || !saveDraft(project, next))
+              if (!persist(project, next))
                 throw new Error("本机空间不足，未添加图集。请尝试更小的图片。");
               setSheets(next);
               choose(single(sheets.length * sheetStride + 1));
@@ -744,6 +760,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
             if (data.project.book?.events.some((e) => e.home === data.project.active))
               editor.enter();
             notify("工程已导入");
+            if (session) return;
             const ids = new Set(project.rooms.map((r) => r.history.scene.background?.id));
             for (const id of ids) if (id) void removeBackground(id).catch(() => {});
           }}
@@ -771,7 +788,7 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
           close={() => open(undefined)}
           pick={(id) => choose(single(id * sheetStride + 1))}
           apply={(next) => {
-            if (initial.unreadable || !saveDraft(project, next)) {
+            if (!persist(project, next)) {
               notify("无法保存，原图集已保留");
               return;
             }
@@ -907,21 +924,25 @@ export function MapEditor({ embedded = false }: { embedded?: boolean }) {
     </>
   );
   return (
-    <StudioShell
-      {...{ embedded, mode, changeMode, project, saved, open, go, sidebar, dialogs }}
-      unreadable={initial.unreadable}
-      canUndo={!!journal.past.length}
-      canRedo={!!journal.future.length}
-      undo={() => edit("undo")}
-      redo={() => edit("redo")}
-      manage={() => {
-        setConfirmDelete(false);
-        manage.current?.showModal();
-      }}
-    >
-      <WorkArea studio={studio} mode={mode} trace={rehearsal.trace}>
-        {board}
-      </WorkArea>
-    </StudioShell>
+    <MapSession.Provider value={session?.backgrounds ?? null}>
+      {session?.actions({ project: journal.project, sheets })}
+      <StudioShell
+        busy={session?.busy}
+        {...{ embedded, mode, changeMode, project, saved, open, go, sidebar, dialogs }}
+        unreadable={initial.unreadable}
+        canUndo={!!journal.past.length}
+        canRedo={!!journal.future.length}
+        undo={() => edit("undo")}
+        redo={() => edit("redo")}
+        manage={() => {
+          setConfirmDelete(false);
+          manage.current?.showModal();
+        }}
+      >
+        <WorkArea studio={studio} mode={mode} trace={rehearsal.trace}>
+          {board}
+        </WorkArea>
+      </StudioShell>
+    </MapSession.Provider>
   );
 }

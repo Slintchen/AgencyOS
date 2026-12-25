@@ -1,4 +1,5 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useContext, useRef, useState, type PointerEvent } from "react";
+import { MapSession } from "./mapSession";
 import {
   ImagePlus,
   FlipHorizontal2,
@@ -106,6 +107,7 @@ export function Palette({
   add: (s: Sheet) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const session = useContext(MapSession);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const start = useRef<number | null>(null);
@@ -413,7 +415,11 @@ export function Palette({
             setBusy(true);
             setError("");
             try {
-              const next = await importPng(data.get("file") as File, Number(data.get("size")));
+              const next = await importPng(
+                data.get("file") as File,
+                Number(data.get("size")),
+                !!session,
+              );
               add({ ...next, category: String(data.get("category")).trim() || "未分类" });
               dialog.current?.close();
               form.reset();
@@ -436,7 +442,8 @@ export function Palette({
             </button>
           </div>
           <p>
-            选取有权使用的普通 PNG 图集，只保存在当前浏览器。暂不支持 A1–A4 自动图块拼接或工程脚本。
+            选取有权使用的普通 PNG 图集，{session ? "保存后随剧本一起携带" : "只保存在当前浏览器"}
+            。暂不支持 A1–A4 自动图块拼接或工程脚本。
           </p>
           <label>
             素材分类

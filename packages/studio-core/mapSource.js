@@ -239,7 +239,15 @@ function checkScene(m, rooms, tile) {
           ["door", "gate", "stairs"].includes(p.kind) &&
           rooms.has(p.target) &&
           only(p.to, point) &&
-          inside(p.to, rooms.get(p.target)),
+          point.every((k) => int(p.to[k], -9999999, 9999999)) &&
+          // Landing coordinates refer to the original canvas, not the expanded grid.
+          inside(
+            {
+              x: p.to.x + (rooms.get(p.target).origin?.x ?? 0),
+              y: p.to.y + (rooms.get(p.target).origin?.y ?? 0),
+            },
+            rooms.get(p.target),
+          ),
       ) && new Set(m.portals.map((p) => p.x + p.y * m.width)).size === m.portals.length,
       "传送点或落点无效",
     );

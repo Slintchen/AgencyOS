@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -54,6 +55,7 @@ import { actorOf, getSheet } from "./library";
 import { hopsAt, stepsAt, updateMotion, useReducedMotion, type Hop, type Walk } from "./motion";
 import { compose, isCustomSprite } from "./costume";
 import { pixelDistance, readBackground } from "./background";
+import { MapSession } from "./mapSession";
 import portraits from "./pawns.png";
 import wallAtlas from "./inn-walls.png";
 import { terrainSlot } from "./terrain";
@@ -183,10 +185,11 @@ export default function Board({
   const [zoom, setZoom] = useState(map.background?.zoom ?? 1);
   const [backdrop, setBackdrop] = useState<HTMLImageElement | null>();
   const backgroundId = map.background?.id;
+  const readImage = useContext(MapSession)?.readBackground ?? readBackground;
   useEffect(() => {
     if (!backgroundId) return;
     let active = true;
-    readBackground(backgroundId).then(
+    readImage(backgroundId).then(
       (image) => {
         if (active) setBackdrop(image);
       },
@@ -197,7 +200,7 @@ export default function Board({
     return () => {
       active = false;
     };
-  }, [backgroundId]);
+  }, [backgroundId, readImage]);
   const [grid, setGrid] = useState(true);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [origin, setOrigin] = useState<Point | null>(null);

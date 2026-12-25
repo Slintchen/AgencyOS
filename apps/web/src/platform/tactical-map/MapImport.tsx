@@ -1,4 +1,5 @@
-import { type RefObject, useState } from "react";
+import { type RefObject, useContext, useState } from "react";
+import { MapSession } from "./mapSession";
 import { Grid3X3, ImagePlus, Move, X, Check, RotateCcw } from "lucide-react";
 import {
   decodeImage,
@@ -23,6 +24,7 @@ export function MapImport({
   dialogRef: RefObject<HTMLDialogElement | null>;
 }) {
   const [photo, setPhoto] = useState<Photo>();
+  const session = useContext(MapSession);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function choose(file: File) {
@@ -44,12 +46,16 @@ export function MapImport({
     setError("");
     const { id } = scene.background;
     try {
-      await storeBackground(id, photo.file);
+      await (session?.storeBackground ?? storeBackground)(id, photo.file);
       create(scene, free);
       ref.current?.close();
     } catch {
-      await removeBackground(id).catch(() => {});
-      setError("导入失败，请检查浏览器的本地存储权限和剩余空间。");
+      await (session?.removeBackground ?? removeBackground)(id).catch(() => {});
+      setError(
+        session
+          ? "读取底图失败，请重新选择图片。"
+          : "导入失败，请检查浏览器的本地存储权限和剩余空间。",
+      );
     } finally {
       setBusy(false);
     }

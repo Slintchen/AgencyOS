@@ -1,7 +1,9 @@
-import type { Ref } from "react";
+import { useContext, type Ref } from "react";
+import { MapSession } from "../../mapSession";
 import { ArrowUpRight, X } from "lucide-react";
 
 export function StudioHelp({ ref }: { ref: Ref<HTMLDialogElement> }) {
+  const session = useContext(MapSession);
   return (
     <dialog className="ev-help" aria-label="操作说明" ref={ref}>
       <form method="dialog" className="tm-row">
@@ -36,7 +38,8 @@ export function StudioHelp({ ref }: { ref: Ref<HTMLDialogElement> }) {
       </p>
       <h3>保存工程</h3>
       <p>
-        地图和事件一起保存在本机。用 <kbd>Ctrl + Z</kbd> 撤销、<kbd>Ctrl + Y</kbd>{" "}
+        {session ? "点击「保存并返回」后，地图和事件才会写入剧本。" : "地图和事件一起保存在本机。"}
+        用 <kbd>Ctrl + Z</kbd> 撤销、<kbd>Ctrl + Y</kbd>{" "}
         重做。清理浏览器数据前，请从「工程」导出副本。副本包含主持信息，请勿直接发给玩家。
       </p>
     </dialog>

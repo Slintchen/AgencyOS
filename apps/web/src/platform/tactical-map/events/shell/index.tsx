@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { MapSession } from "../../mapSession";
 import {
   Activity,
   Check,
@@ -28,6 +29,7 @@ import "./shell.css";
 
 export type StudioShellProps = {
   embedded: boolean;
+  busy?: boolean;
   mode: Mode;
   changeMode: (mode: Mode) => void;
   project: Project;
@@ -96,6 +98,7 @@ export function StudioShell(props: StudioShellProps) {
     sceneName = activeRoom(project).history.scene.name,
   } = props;
   const { theme, isDark, toggleTheme } = usePlatformTheme();
+  const session = useContext(MapSession);
   const header = useRef<HTMLElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
   const help = useRef<HTMLDialogElement>(null);
@@ -208,6 +211,7 @@ export function StudioShell(props: StudioShellProps) {
       className={embedded ? "tm tm-studio tm-embedded tm-themed" : "tm tm-studio agency-workspace"}
       role={embedded ? "region" : undefined}
       aria-label="地图编辑器"
+      inert={props.busy}
       data-platform-theme={embedded ? undefined : theme}
       data-mode={mode}
       data-drawer={(narrow && !player) || undefined}
@@ -235,7 +239,7 @@ export function StudioShell(props: StudioShellProps) {
         <div className="ev-account">
           {editing ? (
             <>
-              {saved && !unreadable && (
+              {!session && saved && !unreadable && (
                 <span className="ev-local" role="status">
                   <Check />
                   {new URLSearchParams(location.search).has("demo") ? "示例独立保存" : "本机已保存"}
@@ -278,7 +282,7 @@ export function StudioShell(props: StudioShellProps) {
             {isDark ? <Sun /> : <Moon />}
           </button>
         </div>
-        {editing && (!saved || unreadable) && (
+        {!session && editing && (!saved || unreadable) && (
           <strong className="ev-draft-warning" role="alert">
             {unreadable ? "草稿读取失败，未覆盖原稿。" : "本机保存失败，请检查剩余空间。"}
             请从「工程」导出副本。
