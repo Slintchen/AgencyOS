@@ -45,6 +45,7 @@ import {
 import { registerCombat } from "./combat.js";
 import { createScenarioCombat, type ScenarioCombat } from "./scenario-combat.js";
 import { registerPlay } from "./play.js";
+import { registerOpposedLinks } from "./opposed-links.js";
 import { readInvestigator } from "./import.js";
 import {
   applyValues,
@@ -1583,6 +1584,7 @@ export async function registerCoc7(
     cardChanged,
   };
   await registerPlay(app, storage, playAccess);
+  await registerOpposedLinks(app, storage, playAccess);
   await registerCombat(app, storage, playAccess, scenarioCombat, ctx.autoCombat);
   await registerRecovery(app, storage, playAccess);
   await registerWhispers(app, storage, dice, push);

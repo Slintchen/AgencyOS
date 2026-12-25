@@ -16,3 +16,13 @@ export const luckSchema = z
   .strict();
 export const retractSchema = z.object({ operationId: z.uuid() }).strict();
 export const messageUpdatesSchema = z.object({ ids: z.array(z.uuid()).max(500) }).strict();
+
+// `value` is a precondition, not a supplied roll. A local comparison target stays with the KP.
+const linkedRoll = z.strictObject({ messageId: z.uuid(), value: z.int().min(1).max(100) });
+export const opposedLinkSchema = z.strictObject({
+  operationId: z.uuid(),
+  first: linkedRoll,
+  second: linkedRoll,
+  outcome: z.enum(["first", "second", "unchanged", "setback", "custom"]),
+  note: z.string().trim().max(500).optional(),
+});

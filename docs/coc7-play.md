@@ -8,6 +8,12 @@ The [investigation map](tactical-map.md#coc7-investigation-map) is available per
 
 Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.25.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
 
+## Linking existing rolls
+
+An investigator rolls STR to grab a gun. The keeper rolls a single D100 for the guard. They can simply narrate the result or start combat. To record a ruling instead, the active table's keeper can link two public rolls in the same channel: non-combat skill or attribute checks and unmodified single D100s. A temporary target for a D100 stays local. Leave it blank for no comparison. Two failures never force a reroll. Closing the panel publishes nothing.
+
+Discover `coc7.opposed-links-v1` (contract `1.45.0`) before using `POST /api/v1/coc7/scenarios/{id}/opposed-links`. Send a UUID `operationId`, `first` and `second` (each with the original `messageId` and current `value`), `outcome` (`first`, `second`, `unchanged`, `setback` or `custom`) and an optional public `note` (up to 500 characters). Do not send targets or a channel. Creation (`201`) and identical retries (`200`) return the same system message in the original channel. On a changed value, pending luck spend or expanded audience, refresh and review rather than automatically retrying with a new ID. The ruling records the values at the time without rerolling, locking rolls, changing resources or starting combat.
+
 ## Investigation lifecycle
 
 Paths are relative to `/api/v1/coc7`. Discover each capability independently from contract `1.44.0` onward.

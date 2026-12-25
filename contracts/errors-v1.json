@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.44.0",
+  "contractVersion": "1.45.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -510,6 +510,31 @@
       "code": "COC_OPERATION_CONFLICT",
       "status": 409,
       "message": "同一操作编号不能用于不同的私聊消息。"
+    },
+    {
+      "code": "COC_OPPOSED_AUDIENCE",
+      "status": 409,
+      "message": "频道成员已变化，不能向新成员公开原骰。"
+    },
+    {
+      "code": "COC_OPPOSED_CHANNEL",
+      "status": 409,
+      "message": "请在同一频道选择两条掷骰记录。"
+    },
+    {
+      "code": "COC_OPPOSED_DUPLICATE",
+      "status": 409,
+      "message": "请选择两条不同的掷骰记录。"
+    },
+    {
+      "code": "COC_OPPOSED_ROLL",
+      "status": 409,
+      "message": "请选择非战斗技能、属性检定或单枚 D100。"
+    },
+    {
+      "code": "COC_OPPOSED_STALE",
+      "status": 409,
+      "message": "骰点已变化或正在燃运，请刷新后重新裁定。"
     },
     {
       "code": "COC_PLAYER",

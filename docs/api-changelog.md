@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.45.0 — 2026-12-25 — Optional CoC7 rulings
+
+- Keepers may link two existing rolls and publish a ruling in their original channel. See [client compatibility](api-compatibility.md#1450).
+
 ## 1.44.0 — 2026-12-24 — CoC7 investigation lifecycle
 
 - Add in-place seat resubmission, keeper dismissal, frozen investigator views, offline archives with images, paginated investigator and scenario history, and personal totals. See [client compatibility](api-compatibility.md#1440).

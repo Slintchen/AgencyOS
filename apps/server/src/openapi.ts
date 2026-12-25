@@ -175,6 +175,15 @@ const entries: RouteContract[] = [
     status: ["201", "200"],
   },
   {
+    path: "/coc7/scenarios/{id}/opposed-links",
+    method: "post",
+    summary: "CoC7：本桌 KP 关联两条已有骰，向原频道发布可选的对抗裁定",
+    description:
+      "仅限同一频道的公开非战斗技能、属性检定或单枚 D100。value 须匹配当前点数，不传临时目标值。原骰不变，不自动开战；重试复用 operationId 和原请求。",
+    response: ref("CocMessage"),
+    status: ["201", "200"],
+  },
+  {
     path: "/coc7/scenarios/{id}/messages/updates",
     method: "post",
     summary: "CoC7：只读查询最多 500 条已加载消息的燃运／撤回更新，按成员权限过滤",

@@ -5,6 +5,7 @@ import {
   luckSchema,
   retractSchema,
   messageUpdatesSchema,
+  opposedLinkSchema,
 } from "./play-schemas.js";
 import { z } from "zod";
 import { channelBody } from "../sdk/index.js";
@@ -110,6 +111,7 @@ export const cocRequestSchemas = {
   "POST /coc7/scenarios/{id}/combat/start": combatStartSchema,
   "POST /coc7/scenarios/{id}/combat/commands": combatCommandSchema,
   "POST /coc7/scenarios/{id}/dice": customDiceSchema,
+  "POST /coc7/scenarios/{id}/opposed-links": opposedLinkSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/dice": whisperDiceSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/luck": luckSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/messages/{messageId}/retract": retractSchema,
