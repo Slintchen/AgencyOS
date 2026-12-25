@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Check,
   ChevronRight,
@@ -18,10 +18,13 @@ import lights from "../../assets/run/lights.webp";
 import objects from "../../assets/run/objects.webp";
 import props from "../../assets/run/props.webp";
 import rugs from "../../assets/run/rugs.webp";
-import { jailSetup, setupFromMap, type TacticalSetup } from "../tactical-map/setup";
+import { jailSetup, type TacticalSetup } from "../tactical-map/setup";
+import { readMapSource } from "../tactical-map/projectFile";
+import { putResource, type MapEdit } from "./mapEdits";
+import { downloadProject } from "./MapWorkspace";
 import cell from "./cell.svg";
 import type { Chapter, Draft } from "./local";
-import { setResourceLink, setResourcePublic, validRequirement } from "./resources";
+import { setResourceLink, validRequirement } from "./resources";
 import type { Resource } from "./sample";
 
 const kinds = ["地图", "人物", "线索"] as const;
@@ -81,7 +84,12 @@ export function ChapterResources({
             {group.map((r) => {
               const visible = chapter.publicResources?.includes(r.id);
               return (
-                <button key={r.id} className="resource" onClick={() => open(r)}>
+                <button
+                  key={r.id}
+                  className="resource"
+                  data-resource={r.id}
+                  onClick={() => open(r)}
+                >
                   <Illustration resource={r} />
                   <span className="line">
                     {r.name}
@@ -91,6 +99,7 @@ export function ChapterResources({
                     {visible ? <Eye /> : <LockKeyhole />}
                     {visible ? "玩家可见" : "仅主持可见"}
                     {r.setup && <b>实桌地图</b>}
+                    {r.mapSource && <b>{r.mapUse === "setup" ? "随稿地图" : "创作参考"}</b>}
                   </small>
                 </button>
               );
@@ -173,7 +182,8 @@ export function ResourceLibrary({
                 <span>
                   {r.name}
                   <small>
-                    {r.setup ? "实桌地图" : r.kind} · {uses ? `${uses} 章使用` : "未使用"}
+                    {r.mapSource ? "可编辑地图" : r.setup ? "仅实桌模板" : r.kind} ·{" "}
+                    {uses ? `${uses} 章使用` : "未使用"}
                     {linked &&
                       (chapter.publicResources?.includes(r.id) ? " · 本章公开" : " · 本章私有")}
                   </small>
@@ -208,17 +218,48 @@ function readImage(file: File) {
 function SetupFields({
   setup,
   change,
-  read,
+  openMap,
+  resource,
+  use,
+  setUse,
+  fork,
+  shared,
 }: {
   setup?: TacticalSetup;
   change: (setup?: TacticalSetup, title?: string) => void;
-  read: (work: () => Promise<void>) => void;
+  openMap: (mode: "edit" | "fork" | "new", file?: File) => void;
+  resource?: Resource;
+  use: MapEdit["use"];
+  setUse: (use: MapEdit["use"]) => void;
+  fork: boolean;
+  shared: boolean;
 }) {
   const file = useRef<HTMLInputElement>(null);
+  const separate = useRef(false);
+  const source = resource?.mapSource;
+  function choose(asNew: boolean) {
+    separate.current = asNew;
+    file.current?.click();
+  }
   return (
     <fieldset className="resource-map">
-      <legend>实桌地图 · 可选</legend>
-      <p>从地图编辑器导入 .agency-map.json 工程（≤ 96 MB），只在本机读取。替换地图需保存后生效。</p>
+      <legend>{source ? "可编辑地图" : setup ? "仅有实桌模板" : "地图工程 · 可选"}</legend>
+      {source && (
+        <div className="resource-summary">
+          <b>{source.scenes.map((r) => r.scene.name).join(" / ")}</b>
+          <p>
+            {source.scenes.length} 个场景 · {source.book?.events.length ?? 0} 个事件 ·{" "}
+            {Object.keys(source.images).length} 张底图
+          </p>
+        </div>
+      )}
+      {setup && (
+        <p>模板无法还原原图和编辑节点。可保留模板，另建一张地图；有原工程也可以确认替换。</p>
+      )}
+      <p>
+        地图工程（.agency-map.json，最多 96
+        MiB）只在本机读取。「保存并返回」会同时保存剧本与此表单。
+      </p>
       <div className="resource-actions">
         <input
           ref={file}
@@ -229,21 +270,57 @@ function SetupFields({
           onChange={(e) => {
             const selected = e.target.files?.[0];
             e.target.value = "";
-            if (!selected) return;
-            read(async () => {
-              const { parseMap } = await import("../tactical-map/projectFile");
-              const map = await setupFromMap(await parseMap(selected));
-              change(map, selected.name.replace(/(\.agency-map)?\.json$/i, ""));
-            });
+            if (selected) openMap(separate.current ? "new" : "edit", selected);
           }}
         />
-        <button type="button" className="outline" onClick={() => file.current?.click()}>
-          <FileInput /> 导入地图工程
+        <button type="button" className="outline" onClick={() => openMap(setup ? "new" : "edit")}>
+          <MapIcon />{" "}
+          {source ? (shared ? "编辑共用地图" : "编辑地图") : setup ? "另建空白地图" : "新建地图"}
         </button>
-        <button type="button" onClick={() => change(jailSetup(), "牢房 · 铁门后的脚步")}>
-          使用牢房示例
+        {source && fork && (
+          <button type="button" onClick={() => openMap("fork")}>
+            另存副本，仅替换本章
+          </button>
+        )}
+        {source && (
+          <button
+            type="button"
+            onClick={() => downloadProject(resource.name + ".agency-map.json", source)}
+          >
+            导出地图工程
+          </button>
+        )}
+        <button type="button" onClick={() => choose(!!setup)}>
+          <FileInput /> {setup ? "导入为新资源" : source ? "导入并替换源稿" : "导入地图工程"}
         </button>
+        {setup && (
+          <button type="button" className="destructive" onClick={() => choose(false)}>
+            导入原工程并替换模板
+          </button>
+        )}
+        {!source && !setup && (
+          <button type="button" onClick={() => change(jailSetup(), "牢房 · 铁门后的脚步")}>
+            使用牢房示例
+          </button>
+        )}
       </div>
+      <label>
+        {setup ? "新导入工程的用途" : "源稿用途"}
+        <select
+          aria-label="源稿用途"
+          value={use}
+          onChange={(e) => setUse(e.target.value === "setup" ? "setup" : "reference")}
+        >
+          <option value="reference">创作参考</option>
+          <option value="setup">随稿生成实桌模板</option>
+        </select>
+      </label>
+      <p>
+        {use === "setup"
+          ? "发布时按当前设计生成模板，不能部署的事件仍可本地保存。"
+          : "私有发布只包含资源文字和显式依赖，不会上传地图。"}
+        {setup && "现有实桌模板的发布方式不变。"}
+      </p>
       {setup && (
         <div className="resource-summary" role="status">
           <b>{setup.scenes.map((scene) => scene.name).join(" / ")}</b>
@@ -287,13 +364,24 @@ export function ResourceEditor({
   draft,
   chapter,
   resource,
+  editMap,
   update,
   close,
-}: Props & { resource?: Resource }) {
+}: Props & { resource?: Resource; editMap: (edit: MapEdit) => void }) {
   const [kind, setKind] = useState<Resource["kind"]>(resource?.kind ?? "地图");
   const [name, setName] = useState(resource?.name ?? "");
   const [image, setImage] = useState(resource?.image);
   const [setup, setSetup] = useState(resource?.setup);
+  const [mapUse, setMapUse] = useState<MapEdit["use"]>(resource?.mapUse ?? "reference");
+  const [detail, setDetail] = useState(resource?.detail ?? "");
+  const [dependencies, setDependencies] = useState(resource?.requires?.join("\n") ?? "");
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const [visible, setVisible] = useState(
     !!resource && !!chapter.publicResources?.includes(resource.id),
   );
@@ -317,29 +405,64 @@ export function ResourceEditor({
     }
   }
 
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (busy) return;
-    const form = new FormData(e.currentTarget);
-    const requires = String(form.get("requires"))
+  function fields(fallback = ""): Resource {
+    const requires = dependencies
       .split(/\r?\n/)
       .map((s) => s.trim())
       .filter(Boolean);
     if (requires.length > 64 || requires.some((s) => !validRequirement(s)))
-      return setError("最多填写 64 项必需依赖，每项不超过 256 个字符。");
+      throw Error("最多填写 64 项必需依赖，每项不超过 256 个字符。");
     if (new Set(requires).size !== requires.length)
-      return setError("必需依赖中有重复项，请删除后再保存。");
+      throw Error("必需依赖中有重复项，请删除后再保存。");
     const item: Resource = {
       id: resource?.id ?? crypto.randomUUID(),
-      name: name.trim(),
+      name: name.trim() || fallback,
       kind,
-      detail: String(form.get("detail")),
+      detail,
       ...(setup && { setup }),
+      ...(resource?.mapSource && { mapSource: resource.mapSource, mapUse }),
       ...(image && { image }),
       ...(requires.length && { requires }),
     };
-    if (!item.name || item.name.length > 256)
-      return setError("请填写不超过 256 个字符的资源名称。");
+    if (!item.name || item.name.length > 256) throw Error("请填写不超过 256 个字符的资源名称。");
+    return item;
+  }
+
+  function openMap(mode: "edit" | "fork" | "new", file?: File) {
+    void read(async () => {
+      const fallback =
+        file?.name
+          .replace(/(\.agency-map)?\.json$/i, "")
+          .trim()
+          .slice(0, 256) || "新地图";
+      const item = fields(fallback);
+      if (mode !== "edit") {
+        item.id = crypto.randomUUID();
+        item.name = mode === "new" ? fallback : item.name.slice(0, 250) + " · 副本";
+        if (draft.library.length >= 2048) throw Error("资源库已满，请先删除不再使用的资源。");
+      }
+      const source = file ? await readMapSource(file) : resource?.mapSource;
+      if (alive.current)
+        editMap({
+          item,
+          source,
+          use: mapUse,
+          visible: mode === "edit" && visible,
+          forkOf: mode === "fork" ? resource?.id : undefined,
+          replacing: !!file && !!resource?.mapSource,
+        });
+    });
+  }
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    let item: Resource;
+    try {
+      item = fields();
+    } catch (error) {
+      return setError(error instanceof Error ? error.message : "请检查资源信息。");
+    }
     if (
       resource &&
       shared.length &&
@@ -349,16 +472,16 @@ export function ResourceEditor({
       )
     )
       return;
-    const next = resource ? chapter : setResourceLink(chapter, item.id, true);
-    update({
-      ...draft,
-      library: resource
-        ? draft.library.map((r) => (r.id === item.id ? item : r))
-        : [...draft.library, item],
-      chapters: linked
-        ? replaceChapter(draft, setResourcePublic(next, item.id, visible))
-        : draft.chapters,
-    });
+    if (
+      resource &&
+      others.length &&
+      (resource.mapUse !== item.mapUse || resource.setup !== item.setup) &&
+      !confirm(
+        `将一并更改「${others.map((c) => c.title).join("、")}」使用的地图或发布用途，确定保存？`,
+      )
+    )
+      return;
+    update(putResource(draft, chapter, item, visible));
     close();
   }
 
@@ -372,7 +495,7 @@ export function ResourceEditor({
               aria-label="资源类型"
               name="kind"
               value={kind}
-              disabled={!!setup}
+              disabled={!!setup || !!resource?.mapSource}
               onChange={(e) => setKind(e.target.value as Resource["kind"])}
             >
               {kinds.map((k) => (
@@ -399,7 +522,8 @@ export function ResourceEditor({
           <textarea
             aria-label="资源说明"
             name="detail"
-            defaultValue={resource?.detail}
+            value={detail}
+            onChange={(e) => setDetail(e.target.value)}
             placeholder="写下人物简介、地图描述或线索内容…"
           />
         </label>
@@ -426,7 +550,8 @@ export function ResourceEditor({
           )}
           {!!others.length && (
             <p>
-              另有 {others.length} 章复用，编辑会一并更新。
+              另有 {others.length} 章复用：{others.map((c) => c.title || "未命名章节").join("、")}
+              。编辑会一并更新。
               {!!shared.length && (
                 <strong>玩家可见：{shared.map((c) => c.title || "未命名章节").join("、")}。</strong>
               )}
@@ -436,7 +561,12 @@ export function ResourceEditor({
         {kind === "地图" && (
           <SetupFields
             setup={setup}
-            read={read}
+            resource={resource}
+            openMap={openMap}
+            use={mapUse}
+            setUse={setMapUse}
+            shared={!!others.length}
+            fork={!!resource && linked}
             change={(map, title) => {
               setError("");
               setSetup(map);
@@ -477,7 +607,8 @@ export function ResourceEditor({
           <textarea
             name="requires"
             aria-label="必需依赖"
-            defaultValue={resource?.requires?.join("\n")}
+            value={dependencies}
+            onChange={(e) => setDependencies(e.target.value)}
             placeholder="例如：tables.tactical-events-v1"
             spellCheck={false}
           />

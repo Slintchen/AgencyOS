@@ -28,13 +28,17 @@ import {
 import { usePlatformTheme } from "../theme";
 import logo from "../../assets/run/logo.webp";
 import { Cloud, Files, ChevronDown } from "lucide-react";
-import { getToken, post } from "../../api";
+import { getToken } from "../../api";
 import { prepareCover } from "../shelf/cover";
 import { SyncPanel } from "../sync/SyncPanel";
 import { Blocks, Player, Text, Render } from "./Blocks";
 import { ChapterResources, ResourceLibrary, ResourceEditor } from "./ResourcePanel";
 import { ProjectRules, ProjectRulesButton } from "./ProjectRules";
-import { ReleasePanel } from "./ReleasePanel";
+import { ReleasePanel } from "./release/MapReleasePanel";
+import { MapReadiness } from "./MapReadiness";
+import { MapWorkspace } from "./MapWorkspace";
+import { commitMapDraft, type MapEdit } from "./mapEdits";
+import { completeProjectNotice, githubBackup, uploadShelfProject } from "./backup";
 import {
   draft as newDraft,
   copyDraft,
@@ -48,6 +52,7 @@ import {
   list,
   parseDraft,
   importStudioFile,
+  verifyDraftMaps,
   fromSource,
   toSource,
   type Entry,
@@ -79,19 +84,32 @@ function Modal({
   children,
   side,
   busy = false,
+  suspended = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   side?: "left" | "right" | "preview";
   busy?: boolean;
+  suspended?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const previous = useRef<{ element: HTMLElement; top: number } | null>(null);
   useLayoutEffect(() => {
+    if (suspended) return;
     const dialog = ref.current!;
     dialog.showModal();
-    return () => dialog.close();
-  }, []);
+    if (previous.current) {
+      previous.current.element.focus({ preventScroll: true });
+      dialog.scrollTop = previous.current.top;
+    }
+    return () => {
+      const element = document.activeElement;
+      if (element instanceof HTMLElement && dialog.contains(element))
+        previous.current = { element, top: dialog.scrollTop };
+      dialog.close();
+    };
+  }, [suspended]);
   return (
     <dialog
       ref={ref}
@@ -137,7 +155,7 @@ function ShelfExport({ draft, close }: { draft: Draft; close: () => void }) {
     setBusy(true);
     setError("");
     try {
-      await post("/bookshelf", { payload: JSON.stringify(draft), cover });
+      await uploadShelfProject(draft, cover);
       setStep("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : "导出失败，请稍后重试。");
@@ -155,7 +173,8 @@ function ShelfExport({ draft, close }: { draft: Draft; close: () => void }) {
             </p>
             <p className="shelf-hint">
               《{draft.title}》共 {draft.chapters.length}{" "}
-              章。每次导出都会新增一本，包含主持笔记、全部资源和未公开的地图事件。默认仅自己可见，不会发布或分享。
+              章。每次导出都会新增一本，默认仅自己可见，不会发布或分享。{completeProjectNotice}
+              单稿最多 100 MiB，封面另计书架配额。
             </p>
             <div className="export-actions">
               <button className="outline" onClick={close}>
@@ -285,6 +304,8 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
   const [error, setError] = useState("");
 
   const [stored, setStored] = useState(initial);
+  const lastSaved = useRef(initial);
+  const [mapEdit, setMapEdit] = useState<MapEdit>();
   const dirty = draft !== stored.draft;
   const writing = useRef<Promise<boolean> | null>(null);
   const pendingDraft = useRef<Draft | null>(null);
@@ -344,8 +365,9 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
     pendingDraft.current = draft;
     const task = saveLocal(draft, time, stored.draft.library !== draft.library)
       .then((t) => {
+        lastSaved.current = { draft, time: t };
         setTime(t);
-        setStored({ draft, time: t });
+        setStored(lastSaved.current);
         setError("");
 
         return true;
@@ -360,12 +382,31 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
     writing.current = task;
     return task;
   }, [draft, stored, time]);
+  async function saveMap(next: Draft) {
+    const saved = await commitMapDraft(next, writing.current, () => lastSaved.current, saveLocal);
+    lastSaved.current = saved;
+    setDraft(saved.draft);
+    setTime(saved.time);
+    setStored(saved);
+    setError("");
+    setMapEdit(undefined);
+    close();
+    requestAnimationFrame(() => {
+      const button = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".assets [data-resource]"),
+      ).find((el) => el.dataset.resource === mapEdit?.item.id);
+      (button?.offsetWidth
+        ? button
+        : editor.current?.querySelector<HTMLButtonElement>(".show-assets")
+      )?.focus({ preventScroll: true });
+    });
+  }
   const tick = useRef(() => {});
   useLayoutEffect(() => {
     tick.current = () => {
-      if (auto && (dirty || !time)) void save();
+      if (!mapEdit && auto && (dirty || !time)) void save();
     };
-  }, [auto, dirty, save, time]);
+  }, [auto, dirty, save, time, mapEdit]);
   useEffect(() => {
     const id = setInterval(() => tick.current(), 10000);
     const hide = () => {
@@ -402,8 +443,10 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
   }
   async function restore(raw: string, filename?: string) {
     const next = filename === undefined ? parseDraft(raw) : importStudioFile(filename, raw);
-    if (confirm(`将「${next.title}」导入为新的本地副本？共 ${next.chapters.length} 章。`))
+    if (confirm(`将「${next.title}」导入为新的本地副本？共 ${next.chapters.length} 章。`)) {
+      await verifyDraftMaps(next);
       await switchBook(next);
+    }
   }
   useEffect(() => {
     function keys(e: KeyboardEvent) {
@@ -417,13 +460,13 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
       e.preventDefault();
       e.returnValue = true;
     }
-    window.addEventListener("keydown", keys);
-    if (dirty) window.addEventListener("beforeunload", warn);
+    if (!mapEdit) window.addEventListener("keydown", keys);
+    if (dirty || mapEdit) window.addEventListener("beforeunload", warn);
     return () => {
       window.removeEventListener("keydown", keys);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [save, dirty, panel]);
+  }, [save, dirty, panel, mapEdit]);
   function insert(copy: boolean) {
     const chapters = [...draft.chapters];
     const id = crypto.randomUUID();
@@ -568,6 +611,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
       className="agency-workspace studio"
       data-platform-theme={isDark ? "dark" : "light"}
       data-focus={focus}
+      inert={!!mapEdit}
     >
       <header className="bar">
         <a href="/workspace" title="返回模块大厅" aria-label="返回模块大厅">
@@ -661,6 +705,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
       <div className="workspace">
         <aside className="directory">{directory}</aside>
         <main ref={editor}>
+          <MapReadiness />
           {error && (
             <p className="save-error" role="alert">
               {error}
@@ -769,10 +814,14 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
       {panel === "发布私有快照" && <ReleasePanel draft={draft} close={close} />}
       {panel === "同步" && (
         <Modal title="同步设置" close={close}>
+          <p>
+            {completeProjectNotice}GitHub 同步单份最多 32
+            MiB，内容以明文保留在私有仓库和版本历史中。
+          </p>
           <SyncPanel
             kind="studio"
             exportToShelf={() => open("导出到书架")}
-            read={async () => JSON.stringify(draft)}
+            read={async () => githubBackup(draft)}
             restore={restore}
           />
         </Modal>
@@ -968,6 +1017,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
             <div className="project-heading">
               <h3>导入与导出</h3>
             </div>
+            <p>{completeProjectNotice}</p>
             <button
               onClick={() => download(draft.title + ".agency-studio.json", JSON.stringify(draft))}
             >
@@ -1080,15 +1130,29 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
         </Modal>
       )}
       {(panel === "新资源" || typeof panel === "object") && (
-        <Modal title={panel === "新资源" ? "新建本地资源" : "编辑资源"} close={close}>
+        <Modal
+          title={panel === "新资源" ? "新建本地资源" : "编辑资源"}
+          close={close}
+          suspended={!!mapEdit}
+        >
           <ResourceEditor
             draft={draft}
             chapter={chapter}
             resource={panel === "新资源" ? undefined : panel}
+            editMap={setMapEdit}
             update={update}
             close={close}
           />
         </Modal>
+      )}
+      {mapEdit && (
+        <MapWorkspace
+          draft={draft}
+          chapter={chapter}
+          edit={mapEdit}
+          commit={saveMap}
+          cancel={() => setMapEdit(undefined)}
+        />
       )}
     </div>
   );
