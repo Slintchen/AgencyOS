@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.48.0",
+  "contractVersion": "1.49.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -450,6 +450,26 @@
       "code": "COC_MYTHOS",
       "status": 400,
       "message": "初始克苏鲁神话不能通过职业或兴趣点购买。"
+    },
+    {
+      "code": "COC_MYTHOS_CONFLICT",
+      "status": 409,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_MYTHOS_FORBIDDEN",
+      "status": 403,
+      "message": "仅限本桌守密人或获准的调查员本人。"
+    },
+    {
+      "code": "COC_MYTHOS_INPUT",
+      "status": 400,
+      "message": "Server-supplied contextual message."
+    },
+    {
+      "code": "COC_MYTHOS_NOT_FOUND",
+      "status": 404,
+      "message": "未找到对应的剧本、角色或条目。"
     },
     {
       "code": "COC_NOT_STARTED",

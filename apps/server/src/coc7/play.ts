@@ -294,6 +294,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
             {
               _id: combat._id,
               version: combat.version,
+              _mythosBusy: { $exists: false },
               $or: [{ _luckReservation: { $exists: false } }, { _luckReservation: op.operationId }],
             },
             { $set: { _luckReservation: op.operationId } },

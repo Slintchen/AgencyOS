@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.49.0 — 2026-12-25 — CoC7 法术与典籍
+
+- CoC7 `1.17.0` 新增 `coc7.mythos-v1`：个人条目、本桌进度与 KP 机密分开保存，支持施法付费、施法孤注、典籍研读和 NPC 临时施法。见[客户端兼容约定](api-compatibility.zh-CN.md#1490)。
+
 ## 1.48.0 — 2026-12-25 — CoC7 枪械与战技
 
 - CoC7 `1.16.0` 新增 `coc7.advanced-combat-v1`：选择弹匣规格与伤害段、由 KP 逐组确认射击、辅助裁定近战战技。见[客户端兼容约定](api-compatibility.zh-CN.md#1480)。

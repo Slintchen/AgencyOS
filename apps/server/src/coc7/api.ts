@@ -51,6 +51,7 @@ import { registerPushRoll } from "./push-roll.js";
 import { registerSanity } from "./sanity.js";
 import { registerExperience } from "./experience.js";
 import { registerIntermission } from "./intermission.js";
+import { registerMythos } from "./mythos.js";
 import { readInvestigator } from "./import.js";
 import {
   applyValues,
@@ -93,6 +94,8 @@ export type Card = {
   ownerName: string;
   profile: Profile;
   stats: Stats;
+  /** A permanent sacrifice affects current checks, not points spent at creation. */
+  _creationPow?: number;
   initialLuck: number;
   generationRule?: string;
   method: "random" | "point_buy";
@@ -117,6 +120,9 @@ export type Card = {
   _sanity?: Record<string, import("./sanity.js").SanityState>;
   _dayReceipts?: Record<string, { day: number; dayStartSan: number; dayLoss: number }>;
   _experience?: Record<string, import("./experience.js").ExperienceState>;
+  mythos?: import("./mythos-schema.js").MythosEntry[];
+  _mythos?: Record<string, import("./mythos-schema.js").MythosProgress[]>;
+  _mythosVerified?: string[];
   masteredSkills?: string[];
   /** Set by the portrait routes; see portrait.ts. */
   portrait?: { id: string; mimeType: string; size: number; updatedAt: Date };
@@ -157,6 +163,8 @@ export type Scenario = {
   _combat?: ScenarioCombat;
   _combatEpoch?: number;
   _snapshot?: import("./snapshot.js").ScenarioSnapshot;
+  _mythosSecrets?: import("./mythos-schema.js").MythosSecret[];
+  _mythosBusy?: string;
   _gameDay?: number;
   _dayTransition?: { operationId: string; day: number };
   _recovery?: Recovery;
@@ -1607,6 +1615,7 @@ export async function registerCoc7(
   await registerSanity(app, storage, playAccess);
   await registerExperience(app, storage, playAccess);
   await registerIntermission(app, storage, playAccess);
+  await registerMythos(app, storage, playAccess);
   await registerCombat(app, storage, playAccess, scenarioCombat, ctx.autoCombat);
   await registerRecovery(app, storage, playAccess);
   await registerWhispers(app, storage, dice, push);

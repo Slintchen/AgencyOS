@@ -765,7 +765,13 @@ test(
       );
       code(await request("POST", "/coc7/scenarios/" + own.id + "/start", keeper.token), 403);
       // Observing a room does not grant access to these private tools.
-      for (const suffix of ["/sanity", "/experience", "/intermission"]) {
+      for (const suffix of [
+        "/sanity",
+        "/experience",
+        "/intermission",
+        "/mythos",
+        "/mythos/secrets",
+      ]) {
         code(await request("GET", path + suffix, gm.token), 403);
         data(await request("GET", path + suffix, keeper.token));
       }

@@ -119,6 +119,11 @@ export const cardView = (c: Card) => {
       weaponFields,
     ),
     skills: project(skills, skillFields),
-    budget: validateAllocation(profile, c.stats, c.provenance === "xlsx_self_declared"),
+    budget: validateAllocation(
+      profile,
+      c.stats,
+      c.provenance === "xlsx_self_declared",
+      c._creationPow,
+    ),
   };
 };

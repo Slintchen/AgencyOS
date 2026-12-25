@@ -127,6 +127,13 @@ const sanitySettlement =
   sanityWrite;
 const batchWrite =
   "仅进行中的本桌 KP。逐卡返回 done、conflict、pending 或 skipped，不保证全批原子成功。重试复用 operationId 和原请求。续办时传新 operationId、resumeOf（原批次号）及冲突卡的最新版本，cards 为空仅恢复 pending。400 COC_BATCH_TARGETS，403 COC_KEEPER，409 COC_OPERATION_CONFLICT、COC_DAY_BUSY 或 COC_STALE。";
+const mythosAccess =
+  "需要 coc7.mythos-v1。400 COC_MYTHOS_INPUT，403 COC_MYTHOS_FORBIDDEN，404 COC_MYTHOS_NOT_FOUND。";
+const mythosWrite =
+  mythosAccess +
+  "重试复用 operationId 和原请求。409 COC_MYTHOS_CONFLICT 或 COC_OPERATION_CONFLICT。";
+const castingCost =
+  "MP 不足时以 HP 等额补差须 confirmOverflow。合计扣除后 HP 恰好归零须 confirmZero；超过余额拒绝，请 KP 调整实付或手裁。";
 // The upload rule in completeContract replaces this body. It is declared because the published
 // operation lists its request body before its operationId, unlike the other uploads.
 const mediaBody = {
@@ -331,6 +338,83 @@ const entries: RouteContract[] = [
       "需要 coc7.experience-v1。首次提交各卡版本和选中的 skillIds。续办成长时可对冲突卡传 skip: true 放弃该卡本次结算。" +
       batchWrite,
     response: ref("CocIntermissionBatch"),
+  },
+  {
+    path: "/coc7/characters/{id}/mythos",
+    method: "get",
+    summary: "CoC7：卡主查看已知法术与典籍",
+    description: "仅卡主。局外不含任何桌的机密或进度，progress 为空。" + mythosAccess,
+    response: ref("CocMythosSheet"),
+  },
+  {
+    path: "/coc7/characters/{id}/mythos",
+    method: "post",
+    summary: "CoC7：卡主保存或移除自填条目",
+    description:
+      "仅卡主在局外按未锁定卡的 version 操作。save 时 entry.id 须与 entryId 相同。不可修改或移除已核验条目。" +
+      mythosWrite,
+    response: ref("CocMythosSheet"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/mythos",
+    method: "get",
+    summary: "CoC7：查看本桌法术与典籍进度",
+    description:
+      "本桌 KP 或调查员本人可读，不含 KP 机密。结团后只读授权快照；缺少快照时 cards 为空，不回查现卡。" +
+      mythosAccess,
+    response: ref("CocMythos"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/mythos/secrets",
+    method: "get",
+    summary: "CoC7：本桌 KP 查看神话机密",
+    description: "仅本桌 KP。与角色卡分开读取，结团后不回查现卡。" + mythosAccess,
+    response: ref("CocMythosSecrets"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/mythos/secrets",
+    method: "post",
+    summary: "CoC7：本桌 KP 保存真名、隐藏代价、反噬与暗注",
+    description: "仅本桌 KP。按 characterId 和 entryId 保存，不依赖卡版本，不广播。" + mythosWrite,
+    response: ref("CocMythosSecret"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/mythos/entries",
+    method: "post",
+    summary: "CoC7：授予或核验神话条目、申请施法或取消申请",
+    description:
+      "按卡版本操作。仅本桌 KP 可 grant，entry.id 须与 entryId 相同。调查员本人 request 不扣费、不锁卡；本人或 KP 可 cancel，仅撤销申请。" +
+      mythosWrite,
+    response: ref("CocMythosReceipt"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/mythos/cast",
+    method: "post",
+    summary: "CoC7：本桌 KP 结算调查员施法或施法孤注",
+    description:
+      "仅本桌 KP，按卡版本结算，不要求先申请。首次默认困难 POW，也可直接裁定。永久消耗 POW 须 confirmPow 且至少保留 1 点。首次失败后可用新 operationId 和 push: true 再付费尝试一次；孤注失败仍生效，有严重后果但不记掌握。" +
+      castingCost +
+      mythosWrite,
+    response: ref("CocMythosReceipt"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/mythos/study",
+    method: "post",
+    summary: "CoC7：本桌 KP 结算典籍初读或通读",
+    description:
+      "仅本桌 KP，按卡版本核定 stage、gain 和 sanCost。神话值上限 99。区分实际理智损失 sanLoss 和上限下调导致的 capLoss。" +
+      mythosWrite,
+    response: ref("CocMythosReceipt"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/mythos/npc-cast",
+    method: "post",
+    summary: "CoC7：本桌 KP 结算 NPC 临时施法",
+    description:
+      "仅本桌 KP。使用 npcId 和 NPC 档案 version，先补齐所需资源。无需预先登记法术，不掷首次 POW。" +
+      castingCost +
+      mythosWrite,
+    response: ref("CocMythosNpcCast"),
   },
   {
     path: "/coc7/scenarios/{id}/recovery",

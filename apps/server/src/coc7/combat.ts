@@ -584,6 +584,7 @@ export async function registerCombat(
     }
   }
   async function write(old: CombatState, next: CombatState, op: string, hash: string) {
+    if (old._mythosBusy) bad("角色资源正在更新，请稍后重试。", "COC_COMBAT_STALE");
     healthLines(old, next);
     victory(next);
     const carried = new Set(
@@ -600,6 +601,9 @@ export async function registerCombat(
         _id: old._id,
         version: old.version,
         _luckReservation: { $exists: false },
+        _mythosBusy: { $exists: false },
+        // A completed charge also invalidates a draft that predates its reservation.
+        _mythosEpoch: old._mythosEpoch ?? { $exists: false },
         effects: { $size: 0 },
         outbox: { $size: 0 },
       },

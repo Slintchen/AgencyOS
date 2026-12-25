@@ -8,6 +8,7 @@ import { Binary, type Filter } from "mongodb";
 import { detectImage, project, type ModuleStorage } from "../sdk/index.js";
 import type { Message, Scenario } from "./api.js";
 import { ArchiveZip } from "./archive-zip.js";
+import { frozenMythosSheets } from "./snapshot.js";
 import { rollFields } from "./views.js";
 import { whisperExportFilter, type whisperExportText } from "./whisper.js";
 
@@ -87,6 +88,37 @@ function article(m: Message | Whisper, privateLine: boolean, attachment: string)
       ? `<pre>${html(JSON.stringify(project(m.roll, rollFields)))}</pre>`
       : "";
   return `<article id="${privateLine ? "w" : "m"}-${html(m._id)}"><time>${m.createdAt.toISOString()}</time> <small>${keeper}${html(tag)}</small> <b>${html(m.author)}</b><p>${html(body)}</p>${roll}${attachment}</article>\n`;
+}
+
+// Only known fields, never a serialized sheet, private rulings, progress or operation IDs.
+async function appendLibrary(index: TextEntry, scenario: Scenario, userId: string) {
+  for (const { name, entries } of frozenMythosSheets(scenario, userId)) {
+    if (!entries.length) continue;
+    await index.append(`<section><h2>${html(name)} · 秘传与典籍（结团时已知）</h2>\n`);
+    for (const entry of entries) {
+      const details = [
+        ["分类", entry.category],
+        ["耗时", entry.time],
+        ["MP", entry.mpSpend],
+        ["HP", entry.hpCost],
+        ["POW", entry.powCost],
+        ["SAN", entry.sanCost],
+        ["初读神话增量", entry.cmiInitial],
+        ["通读神话增量", entry.cmiFull],
+        ["神话评级", entry.mythosRating],
+      ]
+        .filter(([, value]) => value !== undefined && value !== "")
+        .map(([label, value]) => `${label}：${html(String(value))}`)
+        .join(" · ");
+      await index.append(
+        `<article><h3>${entry.kind === "spell" ? "法术" : "典籍"} · ${html(entry.name)}</h3>` +
+          (details ? `<small>${details}</small>` : "") +
+          (entry.summary ? `<p>${html(entry.summary)}</p>` : "") +
+          "</article>\n",
+      );
+    }
+    await index.append("</section>\n");
+  }
 }
 
 function photo(m: Message) {
@@ -193,6 +225,7 @@ export function investigationArchive(
         }
         count++;
       }
+      await appendLibrary(index, s, userId);
       await index.append(
         `</main><footer>共 ${count} 条记录 · ${images} 张图片 · 缺失 ${unavailable} 张</footer></body></html>\n`,
       );

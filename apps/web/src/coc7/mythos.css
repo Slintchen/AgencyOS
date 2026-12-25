@@ -1,0 +1,85 @@
+.coc-mythos,
+.coc-mythos * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.coc-mythos > fieldset {
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+}
+.mythos-library {
+  margin-block: 16px;
+  border-block: 1px solid var(--rule);
+}
+.mythos-library > summary {
+  padding-block: 12px;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--blood-ink);
+}
+.mythos-entry {
+  border-top: 3px double var(--rule-strong);
+  padding-block: 12px;
+  margin-block: 12px;
+}
+.mythos-actions,
+.mythos-heading,
+.mythos-values {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px;
+}
+.mythos-heading {
+  justify-content: space-between;
+  color: var(--blood-ink);
+}
+.mythos-values span {
+  background: #a18b571c;
+  padding: 3px 6px;
+  font-size: 14px;
+}
+.mythos-notes {
+  white-space: pre-wrap;
+}
+.mythos-form,
+.mythos-grid {
+  display: grid;
+  gap: 10px;
+}
+.mythos-form {
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  background: #f8f3e480;
+}
+.mythos-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+.coc-mythos .mythos-form label {
+  margin: 0;
+}
+.mythos-secret {
+  border-left: 3px solid var(--blood);
+  padding-left: 12px;
+  background: #8b302c0d;
+}
+.mythos-secret strong {
+  color: var(--blood-ink);
+}
+.coc-mythos button {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  .abyss-overlay .coc-mythos button,
+  .abyss-app .mythos-library button {
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+  .mythos-form {
+    padding: 8px;
+  }
+}

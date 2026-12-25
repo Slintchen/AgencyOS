@@ -115,8 +115,9 @@ const nested: Record<string, string[]> = {
     "resources",
     "resourceHistory.$[]",
     "portrait",
+    "mythos.$[]",
   ],
-  coc7Scenarios: ["participants.$[]", "participants.$[].review"],
+  coc7Scenarios: ["participants.$[]", "participants.$[].review", "_mythosSecrets.$[]"],
   coc7Messages: ["roll"],
   coc7OpposedChecks: ["first", "second"],
   coc7Whispers: [],
@@ -432,6 +433,25 @@ test(
       }),
     );
     data(await req("POST", sp + "/start", gm.token));
+    const entryId = randomUUID();
+    data(
+      await req("POST", sp + "/mythos/entries", gm.token, {
+        operationId: randomUUID(),
+        action: "grant",
+        characterId: card.id,
+        entryId,
+        version: data(await req("GET", `/coc7/characters/${card.id}`, a.token)).version,
+        entry: { id: entryId, kind: "spell", name: "公开俗名" },
+      }),
+    );
+    data(
+      await req("POST", sp + "/mythos/secrets", gm.token, {
+        operationId: randomUUID(),
+        characterId: card.id,
+        entryId,
+        trueName: "仅限本桌守密人",
+      }),
+    );
     data(
       await req("POST", sp + "/opposed", gm.token, {
         operationId: randomUUID(),
@@ -1128,6 +1148,9 @@ test(
       ["/coc7/characters", "/coc7/characters"],
       ["/coc7/characters/page", "/coc7/characters/page"],
       [`/coc7/characters/${card.id}`, "/coc7/characters/{id}"],
+      [`/coc7/characters/${card.id}/mythos`, "/coc7/characters/{id}/mythos"],
+      [sp + "/mythos", "/coc7/scenarios/{id}/mythos"],
+      [sp + "/mythos/secrets", "/coc7/scenarios/{id}/mythos/secrets"],
       ["/coc7/music/account", "/coc7/music/account"],
       ["/coc7/scenarios", "/coc7/scenarios"],
       ["/coc7/scenarios/page", "/coc7/scenarios/page"],

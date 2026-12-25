@@ -1,0 +1,58 @@
+.coc-mythos .mythos-cost,
+.coc-mythos .mythos-cost :is(fieldset, div, label, input, button, select) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.coc-mythos .mythos-cost {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 8px;
+  font-size: 14px;
+}
+.coc-mythos .mythos-cost :is(fieldset, p, label, small) {
+  margin: 0;
+}
+.coc-mythos .mythos-cost fieldset {
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.coc-mythos .mythos-cost .mythos-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  gap: 8px;
+}
+.coc-mythos .mythos-cost :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+  padding: 6px;
+}
+.coc-mythos .mythos-cost .mythos-approval {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 32px;
+}
+.coc-mythos .mythos-cost .mythos-approval input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.mythos-cost .mythos-quote {
+  display: grid;
+  gap: 3px;
+  padding: 7px;
+  background: #ae84461a;
+  border-inline-start: 3px solid var(--rule-strong);
+  font-variant-numeric: tabular-nums;
+}
+.mythos-cost :is(strong, .mythos-approval, [role="alert"]) {
+  color: var(--blood-ink);
+}

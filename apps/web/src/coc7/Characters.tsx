@@ -1,4 +1,5 @@
 import { SheetSections, emptySheet } from "./SheetSections";
+import { MythosLibrary } from "./MythosLibrary";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -574,10 +575,15 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
   }, [id, searchParams, revise]);
   const stats = card?.stats ?? (method === "random" ? batch?.sets[choice]?.stats : manual);
   const occupation = catalog.occupations.find((o) => o.id === profile.occupationId)!;
-  const occupationMax = stats
-    ? stats.EDU * occupation.factor +
-      (occupation.secondary.length ? Math.max(...occupation.secondary.map((k) => stats[k])) * 2 : 0)
-    : 0;
+  const occupationMax =
+    card && card.profile.occupationId === profile.occupationId
+      ? card.budget.occupationMax
+      : stats
+        ? stats.EDU * occupation.factor +
+          (occupation.secondary.length
+            ? Math.max(...occupation.secondary.map((k) => stats[k])) * 2
+            : 0)
+        : 0;
   const personalMax = (stats?.INT ?? 0) * 2;
   const used = profile.skills.reduce(
     (p, s) => ({
@@ -771,6 +777,28 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
           )}
         </p>
       )}
+      {card &&
+        card.ownerId === user?.id &&
+        !applicant &&
+        moduleById("coc7")?.capabilities.includes("coc7.mythos-v1") && (
+          <MythosLibrary
+            key={`${card.ownerId}:${card.id}`}
+            characterId={card.id}
+            locked={!!card.editAccess?.enrolled || busy || portraitBusy}
+            changed={(version) => {
+              // Never advance a stale form past someone else's changes.
+              if (version !== card.version + 1) {
+                setError("档案已在别处更新，请先核对并刷新，再保存其他资料。");
+                return;
+              }
+              setCard((current) =>
+                current?.id === card.id && current.version + 1 === version
+                  ? { ...current, version }
+                  : current,
+              );
+            }}
+          />
+        )}
       <form onSubmit={save} className="abyss-character-form">
         <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <section className="abyss-panel">

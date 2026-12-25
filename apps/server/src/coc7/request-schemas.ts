@@ -4,6 +4,7 @@ import { pushRollSchema } from "./push-schema.js";
 import { sanityRequests } from "./sanity-schema.js";
 import { experienceRequests } from "./experience-schema.js";
 import { intermissionRequests } from "./intermission-schema.js";
+import { mythosRequests } from "./mythos-schema.js";
 import {
   customDiceSchema,
   whisperDiceSchema,
@@ -105,6 +106,7 @@ export const cocRequestSchemas = {
   ...sanityRequests,
   ...experienceRequests,
   ...intermissionRequests,
+  ...mythosRequests,
   "POST /coc7/scenarios/{id}/recovery": z
     .object({
       operationId: z.uuid(),

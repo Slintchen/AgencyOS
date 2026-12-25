@@ -170,7 +170,12 @@ export function fullSkills(profile: Profile, stats: Stats, earned: Record<string
       })),
   ];
 }
-export function validateAllocation(profile: Profile, stats: Stats, imported = false) {
+export function validateAllocation(
+  profile: Profile,
+  stats: Stats,
+  imported = false,
+  creationPow = stats.POW,
+) {
   if (!imported && profile.occupationTemplateVersion === occupationTemplateVersion)
     validateOccupation(profile);
   if (
@@ -211,10 +216,8 @@ export function validateAllocation(profile: Profile, stats: Stats, imported = fa
     occupation += s.occupation;
     personal += s.personal;
   }
-  if (
-    !imported &&
-    (occupation > occupationBudget(profile.occupationId, stats) || personal > stats.INT * 2)
-  )
+  const occupationMax = occupationBudget(profile.occupationId, { ...stats, POW: creationPow });
+  if (!imported && (occupation > occupationMax || personal > stats.INT * 2))
     throw new ApiError(400, "COC_SKILL_BUDGET", "职业或兴趣技能点超过可用额度。");
   const weapons = equippedWeapons(
     profile.backpack,
@@ -225,7 +228,7 @@ export function validateAllocation(profile: Profile, stats: Stats, imported = fa
     throw new ApiError(400, "COC_WEAPON_SKILL", "武器所选技能与类型不符，请重新选择对应技能。");
   return {
     occupation,
-    occupationMax: occupationBudget(profile.occupationId, stats),
+    occupationMax,
     personal,
     personalMax: stats.INT * 2,
   };

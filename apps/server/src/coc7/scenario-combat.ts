@@ -172,6 +172,7 @@ export function createScenarioCombat(storage: ModuleStorage) {
           status: "active",
           _combat: { $exists: false },
           _recovery: { $exists: false },
+          _mythosBusy: { $exists: false },
           // A recovery admitted while building the draft invalidates its health snapshot.
           _recoveryEpoch: current._recoveryEpoch ?? { $exists: false },
         },

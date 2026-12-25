@@ -2,11 +2,33 @@
 
 **English** | [简体中文](coc7-play.zh-CN.md)
 
-Contract **1.48.0**, CoC7 **1.16.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+Contract **1.49.0**, CoC7 **1.17.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
 
 The [investigation map](tactical-map.md#coc7-investigation-map) is available per scenario via `tables.tactical-v1` in contract `1.21.0`. Use the same scenario ID.
 
 Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.25.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
+
+## Spells and tomes
+
+With `coc7.mythos-v1`, use the following paths relative to `/api/v1/coc7`. Each write takes a UUID `operationId`. Retry a lost response with the same ID and body, not as a new attempt. The keeper may always adjudicate manually.
+
+- **Personal library.** Only the owner can `GET /characters/{id}/mythos`. Entries are known to the owner, not public. Outside play, `progress` is empty. On an unlocked sheet, `POST` to the same path with `version`, `entryId` and `action` (`save` or `remove`). To save, supply an `entry` with matching `id`, `kind` (`spell` or `tome`) and `name`. Self-entered items await verification. Owners cannot edit or remove verified entries.
+- **Table progress.** `GET /scenarios/{id}/mythos` returns `cards` for the keeper or just the caller's sheet. Read `progress` by `entryId` at this table only. Completed investigations return frozen data or an empty list if unavailable. All paths below are relative to `/scenarios/{id}/mythos`.
+- **Keeper secrets.** Only this table's keeper may `GET /secrets` or `POST /secrets`. Send `characterId`, `entryId` and the relevant `trueName`, `hiddenCost`, `backlash` or `notes`. No sheet version is needed. Never put these fields in an entry or broadcast them.
+
+For `POST /entries`, `POST /cast` and `POST /study`, include `characterId`, `entryId` and the current sheet `version`. Read the returned `card` and optional `result` before continuing.
+
+1. **Grant or request.** The keeper uses `action: "grant"` and a matching `entry` to grant or verify it. The investigator can `request` a cast without payment or a lock. Either may `cancel` the request, not a payment. The keeper need not wait for a request.
+2. **Cast.** The keeper submits `mpSpend`, `hpCost`, `powCost` and `sanCost` (a string such as `"0"` or `"1D6"`). The first attempt defaults to a Hard POW check. The keeper may set `decision` to `roll`, `success` or `failure`. Mastery removes the first-cast check; any opposed check is separate.
+   - Replace missing MP with HP 1:1 (`confirmOverflow`) in addition to the spell's own HP cost. With 3 MP and 9 HP, spending 6 MP and no extra HP leaves 0 MP and 6 HP.
+   - Spending exactly the remaining HP requires `confirmZero`. The server rejects higher costs even with confirmation. The keeper must revise the actual payment or rule manually.
+   - A permanent POW cost requires `confirmPow` and must leave at least 1 POW.
+3. **Push a failed cast.** The first attempt remains paid. For one more attempt, use `/cast` with `push: true`, a fresh ID and the new version. Review and pay the costs again. **Even a failed push takes effect and has serious consequences** (`passed: false`, `effective: true`, `severe: true`). It does not grant mastery. The keeper decides the consequences.
+4. **Study.** The keeper chooses `stage` (`initial_read` or `full_study`), `gain` and `sanCost`. Mythos cannot exceed 99. An increase from 0 to 5 lowers `sanMax` from 99 to 94. Show actual `sanLoss` separately from `capLoss`, the reduction needed to fit the new maximum. Grant spells separately.
+
+**Temporary NPC casting.** The keeper uses `POST /npc-cast` with `npcId`, the NPC's `version`, `mpSpend`, `hpCost`, `sanCost` and any required overflow or zero-HP confirmation. Fill missing resources in the NPC record first. No library entry or first-cast POW check is required.
+
+On `400 COC_MYTHOS_INPUT`, correct the input. Respect `403 COC_MYTHOS_FORBIDDEN` and `404 COC_MYTHOS_NOT_FOUND`. On `409 COC_MYTHOS_CONFLICT` or `COC_OPERATION_CONFLICT`, reload the permitted view and reconcile before submitting another charge.
 
 ## Sanity and experience (1.47.0)
 

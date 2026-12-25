@@ -216,6 +216,9 @@ export type CombatState = {
   keeperId: string;
   combatId: string;
   activeActorKeys: string[];
+  /** Private reservation while paying a cost from an actor's HP. */
+  _mythosBusy?: string;
+  _mythosEpoch?: number;
   version: number;
   status: "active" | "ended";
   mode: z.infer<typeof combatMode>;

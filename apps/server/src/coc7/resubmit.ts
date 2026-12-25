@@ -2,6 +2,8 @@ import type { Collection } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { ApiError, pick, type ModuleDice } from "../sdk/index.js";
 import type { Card, Scenario, eligibility } from "./api.js";
+import { protectedEntry } from "./mythos-entries.js";
+import { cleanMythosEntry } from "./mythos-rules.js";
 import { applyOccupationDefaults } from "./occupation.js";
 import { validateAllocation, validateSpecialtyChange, type Profile } from "./rules.js";
 
@@ -15,7 +17,7 @@ export function revisedProfile(card: Card, profile: Profile) {
       profile.occupationTemplateVersion = card.profile.occupationTemplateVersion;
   }
   validateSpecialtyChange(card, profile);
-  validateAllocation(profile, card.stats, imported);
+  validateAllocation(profile, card.stats, imported, card._creationPow);
   if (imported && JSON.stringify(card.profile.skills) !== JSON.stringify(profile.skills))
     throw new ApiError(409, "COC_IMPORT_SKILLS", "导入技能请由守密人核对，重新上传表格更新。");
   return profile;
@@ -30,6 +32,10 @@ export type Resubmission = { originalId: string; lockIds: string[]; copy: Invest
 
 function revision(scenarioId: string, source: Investigator, profile: Profile): Resubmission {
   const now = new Date();
+  // Protect previously verified text from out-of-session edits without granting approval
+  // at the new table. The new keeper verifies it there; no table's progress follows it.
+  const entries = source.mythos?.map(cleanMythosEntry) ?? [];
+  const protectedIds = entries.filter((e) => protectedEntry(source, e.id)).map((e) => e.id);
   return {
     originalId: source._id,
     lockIds: (source.enrollmentLocks ?? [])
@@ -43,6 +49,7 @@ function revision(scenarioId: string, source: Investigator, profile: Profile): R
         "ownerId",
         "ownerName",
         "stats",
+        "_creationPow",
         "initialLuck",
         "generationRule",
         "method",
@@ -55,6 +62,8 @@ function revision(scenarioId: string, source: Investigator, profile: Profile): R
         "ammunition",
         "resources",
       ]),
+      ...(entries.length && { mythos: entries }),
+      ...(protectedIds.length && { _mythosVerified: protectedIds }),
       profile: revisedProfile(source, profile),
       enrollmentLocks: [{ scenarioId, operationId: randomUUID(), phase: "enrolled" }],
       version: 0,

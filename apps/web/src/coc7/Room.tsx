@@ -39,6 +39,7 @@ import { OpposedLink } from "./OpposedLink";
 import { FormalOpposed } from "./FormalOpposed";
 import { SanityPanel } from "./SanityPanel";
 import { ExperiencePanel } from "./ExperiencePanel";
+import { MythosPanel } from "./MythosPanel";
 import { PushRoll } from "./PushRoll";
 import { blocksPushLuck } from "./pushRollRules";
 import { canLinkRoll } from "./opposedLinkRules";
@@ -566,6 +567,19 @@ export function CocRoom() {
           )}
         </section>
         <aside className="abyss-field-sidebar">
+          {access &&
+            (own || participant) &&
+            moduleById("coc7")?.capabilities.includes("coc7.mythos-v1") && (
+              <MythosPanel
+                key={`mythos:${access}`}
+                scenario={s}
+                me={me}
+                changed={() => {
+                  pollNow.current();
+                  void refresh();
+                }}
+              />
+            )}
           {access &&
             (own || participant) &&
             moduleById("coc7")?.capabilities.includes("coc7.sanity-v1") && (

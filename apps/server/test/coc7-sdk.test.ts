@@ -35,6 +35,7 @@ const coc7Collections = [
   "coc7PushOperations",
   "coc7Intermissions",
   "coc7SanityOperations",
+  "coc7MythosOperations",
 ];
 
 test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t) => {

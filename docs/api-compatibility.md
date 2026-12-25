@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.48.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.49.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.49.0
+
+- Discover `coc7.mythos-v1` before using [spells and tomes](coc7-play.md#spells-and-tomes). Older clients can still use free rolls and manual adjustments. Never substitute an ordinary pushed roll for a second paid casting attempt.
+- Keep the owner's library, each table's progress and keeper-only secrets separate. Do not copy secrets into ordinary sheets, shared caches, chat or exports. Never use a live sheet to fill a missing historical snapshot.
 
 ## 1.48.0
 

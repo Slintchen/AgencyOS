@@ -2,11 +2,33 @@
 
 [English](coc7-play.md) | **简体中文**
 
-契约 **1.48.0**，CoC7 模块 **1.16.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+契约 **1.49.0**，CoC7 模块 **1.17.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
 
 守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.25.0`），`/messages`、`/rolls`、`/dice` 和 NPC 检定的正文，以及 `/images` 的查询参数可带 `scene` 或 `faction`，`/combat/start` 只接受 `scene`，都省略即发到全桌。私聊没有这些参数。
+
+## 法术与典籍
+
+发现 `coc7.mythos-v1` 后可使用以下接口，路径相对 `/api/v1/coc7`。每次写入带 UUID `operationId`。响应丢失用原编号和原正文重试，不作为新尝试。KP 仍可全程手裁。
+
+- **个人条目**：仅卡主可 `GET /characters/{id}/mythos`。条目是卡主已知信息，不向全桌公开。局外 `progress` 为空。卡未锁定时可向同一路径 `POST`，传 `version`、`entryId` 和 `action`（`save` 或 `remove`）。保存时另传 `entry`，包括匹配的 `id`、`kind`（法术 `spell` 或典籍 `tome`）和 `name`。自填条目待核验，已核验条目卡主不可修改或移除。
+- **本桌进度**：`GET /scenarios/{id}/mythos` 返回 `cards`，KP 查看本桌，调查员只看本人。按本桌和 `entryId` 读取 `progress`，不跨桌沿用。结团后只读冻结数据，缺快照则返回空列表。以下路径均接在 `/scenarios/{id}/mythos` 后。
+- **KP 机密**：仅本桌 KP 可 `GET /secrets` 或 `POST /secrets`。写入时传 `characterId`、`entryId` 及相应的真名 `trueName`、隐藏代价 `hiddenCost`、反噬 `backlash` 或暗注 `notes`。不依赖卡版本，不能填入已知条目或广播。
+
+`POST /entries`、`POST /cast` 和 `POST /study` 均带 `characterId`、`entryId` 和当前卡 `version`。继续前核对返回的 `card` 与可选的 `result`。
+
+1. **授予或申请**：KP 用 `action: "grant"` 和编号匹配的 `entry` 授予或核验。调查员本人可 `request` 申请施法，不扣费也不锁卡。本人或 KP 可 `cancel`，只撤销申请，不撤销已付代价。KP 不必等申请即可结算。
+2. **施法**：KP 提交 `mpSpend`、`hpCost`、`powCost` 和 `sanCost`（字符串，如 `"0"` 或 `"1D6"`）。首次默认检定困难 POW，KP 可指定 `decision` 为掷骰 `roll`、成功 `success` 或失败 `failure`。掌握后免首次检定，目标对抗另行处理。
+   - MP 不足时以 HP 1:1 补差，须确认透支 `confirmOverflow`，另计法术自身的 HP 代价。例如现有 3 MP、9 HP，投入 6 MP、无额外 HP 代价，结算后为 0 MP、6 HP。
+   - 合计扣除后 HP 恰好归零须确认 `confirmZero`。超过余额即使确认也会被拒绝，请 KP 调整实付数额或手裁。
+   - 永久消耗 POW 须确认 `confirmPow`，且至少保留 1 点 POW。
+3. **施法孤注**：初次失败仍已付费。可再尝试一次，向 `/cast` 传 `push: true`、新编号和新卡版本，按剩余资源重新核对并再次付费。**孤注失败时，法术仍然生效，并有严重后果**（`passed: false`、`effective: true`、`severe: true`），但不记掌握。后果由 KP 裁定。
+4. **研读典籍**：KP 核定 `stage`（初读 `initial_read` 或通读 `full_study`）、`gain` 和 `sanCost`。神话值上限为 99。例如神话从 0 增至 5，`sanMax` 从 99 降至 94。实际理智损失 `sanLoss` 和超过新上限而扣减的 `capLoss` 分开显示。法术另行授予。
+
+**NPC 临时施法**：KP 用 `POST /npc-cast` 提交 `npcId`、NPC 的 `version`、`mpSpend`、`hpCost`、`sanCost` 和必要的透支或归零确认。资源缺失时先补齐 NPC 档案。无需事先登记法术，也不掷首次 POW。
+
+`400 COC_MYTHOS_INPUT` 时修正输入。遇到 `403 COC_MYTHOS_FORBIDDEN` 或 `404 COC_MYTHOS_NOT_FOUND` 不展示受限内容。遇到 `409 COC_MYTHOS_CONFLICT` 或 `COC_OPERATION_CONFLICT` 先刷新获准读取的视图并核对账目，不自动再次扣费。
 
 ## 理智与成长（1.47.0）
 
