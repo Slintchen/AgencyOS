@@ -1,0 +1,18 @@
+.studio-map-readiness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  color: var(--os-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.studio-map-readiness span {
+  color: var(--os-red);
+}
+.studio-map-readiness button {
+  color: var(--os-navy);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
