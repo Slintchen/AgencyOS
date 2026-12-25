@@ -1,4 +1,4 @@
-"""STU-03/04: verify project exchange and table releases through the UI and HTTP."""
+"""STU-03/04/05: verify project exchange, opt-in checks and table releases through the UI and HTTP."""
 import json
 import os
 import re
@@ -93,7 +93,7 @@ def edit_rules(page):
 
 
 def run(browser, origin):
-    errors, uploads, launches, links = [], [], [], []
+    errors, uploads, launches, links, checks = [], [], [], [], []
 
     def observe(request):
         if request.is_navigation_request() and "handoff=" in request.url:
@@ -101,7 +101,10 @@ def run(browser, origin):
         if request.method not in ("POST", "PUT"):
             return
         if "/api/v1/scenario-studio" in request.url:
-            uploads.append(request.method)
+            if request.url.endswith("/scenario-studio/check"):
+                checks.append(request.post_data_json)
+            else:
+                uploads.append(request.method)
             if {"formatVersion", "info", "rules"}.intersection(request.post_data_json):
                 errors.append("Local metadata in private release request")
         if request.url.endswith("/api/v1/tables"):
@@ -175,7 +178,7 @@ def run(browser, origin):
     button(host, "保存草稿").click()
     expect(host.locator("header .status")).to_contain_text("上次保存")
     panel()
-    assert not uploads
+    assert not uploads and not checks
     draft, first = publish("确认上传并发布")
     old = (first, 1, "雾港来信")
     button(host, "前往开桌表单").click()
@@ -202,7 +205,24 @@ def run(browser, origin):
     expect(host.locator("header .status")).to_have_text(re.compile("^上次保存"))
     panel().select_option(draft)
     expect(button(host, "确认更新并发布")).to_be_disabled()
-    assert uploads == ["POST", "POST"]
+    assert uploads == ["POST", "POST"] and not checks
+    host.set_viewport_size({"width": 320, "height": 640})
+    with host.expect_response("**/scenario-studio/check") as response:
+        button(host, "仅上传检查").click()
+    assert response.value.ok and response.value.json()["data"] == {"module": "dice-chat", "valid": True}
+    dialog = host.get_by_role("dialog", name="发布私有快照")
+    expect(dialog).to_contain_text("服务器检查通过。未保存草稿、未发布。")
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    if os.environ.get("STUDIO_SCREENSHOT") == "1":
+        host.screenshot(path=".runtime/stu05-check-320.png")
+    assert len(checks) == 1 and checks[0]["chapters"][0]["title"] == "码头"
+    assert not {"id", "revision", "draftId"}.intersection(checks[0])
+    expect(host.get_by_label("发布到")).to_have_value(draft)
+    expect(host.get_by_label("我已核对目标，确认整稿替换")).not_to_be_checked()
+    expect(button(host, "确认更新并发布")).to_be_disabled()
+    assert uploads == ["POST", "POST"] and launches == [first]
+    host.set_viewport_size({"width": 1366, "height": 860})
+    print("PASS mobile check: no implicit upload, save, replacement consent, publication or launch")
     host.get_by_label("我已核对目标，确认整稿替换").check()
     updated, second = publish("确认更新并发布")
     assert updated == draft and second != first
@@ -234,7 +254,7 @@ def run(browser, origin):
     expect(submit).to_be_disabled()
     button(host, "改开普通桌").click()
     expect(submit).to_be_enabled()
-    assert len(launches) == 3 and not errors, errors
+    assert len(launches) == 3 and len(checks) == 1 and not errors, errors
     print("PASS author confirmation, player view, history, explicit launch and single-use handoff")
 
 

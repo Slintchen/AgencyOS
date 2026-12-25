@@ -250,6 +250,10 @@ try{
     Assert-Agency ($protocol.capabilities -contains 'tables.generic-v1' -and $protocol.capabilities -contains 'tables.chat-v1') 'Generic table capabilities missing'
     $launchBody=@{module=$moduleId;title='跨语言通用桌';summary='独立客户端发起';password='independent-pw';operationId=[Guid]::NewGuid().ToString()}
     $studioEnabled=$protocol.capabilities -contains 'tables.scenario-studio-v1' -and $generic[0].capabilities -contains "$moduleId.scenario-studio-v1"
+    $adaptersEnabled=$protocol.capabilities -contains 'tables.scenario-adapters-v1'
+    if ($adaptersEnabled) {
+      $studioEnabled = $studioEnabled -and $generic[0].studio.launch -eq 'generic'
+    }
     $tacticalEventsEnabled = $protocol.capabilities -contains 'tables.tactical-events-v1' -and $generic[0].tables.features.tacticalMap
     $resourcesEnabled = $studioEnabled -and $protocol.capabilities -contains 'tables.scenario-resources-v1'
     $setupEnabled = $resourcesEnabled -and $tacticalEventsEnabled -and $protocol.capabilities -contains 'tables.tactical-setup-v1'
@@ -288,6 +292,14 @@ try{
         $chapters[0].publicResources = @('plan')
         $chapters[1].resources = @('keeper','key')
         $chapters[1].publicResources = @('key')
+      }
+      if ($adaptersEnabled) {
+        $before = ConvertTo-Json -Compress -InputObject (Invoke-AgencyRequest $gm GET '/scenario-studio')
+        $checked = Invoke-AgencyRequest $gm POST '/scenario-studio/check' $manuscript
+        Assert-Agency ($checked.Count -eq 2 -and $checked.module -eq $moduleId -and $checked.valid -is [bool] -and $checked.valid) 'Unexpected Studio check receipt'
+        $after = ConvertTo-Json -Compress -InputObject (Invoke-AgencyRequest $gm GET '/scenario-studio')
+        Assert-Agency ($before -ceq $after) 'Studio check changed the personal draft list'
+        $checks.Add("scenario adapters ($moduleId): explicit read-only manuscript check and generic launch discovery")
       }
       $draft=Invoke-AgencyRequest $gm POST '/scenario-studio' $manuscript
       $edition=Invoke-AgencyRequest $gm POST "/scenario-studio/$($draft.id)/releases" @{revision=$draft.revision}

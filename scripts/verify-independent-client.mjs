@@ -130,6 +130,8 @@ try {
   if (!native)
     for (const operation of [
       "PUT /tables/{id}/tactical-setup 200",
+      "POST /scenario-studio/check 200",
+      "GET /scenario-studio 200",
       "PUT /scenario-studio/{id} 200",
       "GET /scenario-studio/releases 200",
       "POST /tables 200",
