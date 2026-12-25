@@ -58,6 +58,22 @@ function validateDraft(value: unknown, id: string): Draft {
 export function parseDraft(raw: string): Draft {
   return validateDraft(JSON.parse(raw.trimStart()), crypto.randomUUID());
 }
+// Decode untrusted images before creating a local copy. Ordinary text edits
+// and autosaves never need to load the editor or decode maps.
+export async function verifyDraftMaps(draft: Draft) {
+  for (const resource of draft.library) {
+    if (!resource.mapSource) continue;
+    try {
+      const { openMapSource } = await import("../tactical-map/projectFile");
+      await openMapSource(resource.mapSource);
+    } catch (error) {
+      throw Error(
+        `地图「${resource.name}」：${error instanceof Error ? error.message : "无法读取素材"}`,
+        { cause: error },
+      );
+    }
+  }
+}
 export function importStudioFile(name: string, text: string): Draft {
   if (/\.json$/i.test(name)) return parseDraft(text);
   if (!/\.(md|txt)$/i.test(name)) throw Error("请选择 .json 剧本工程或 .md、.txt 正文文件。");

@@ -11,9 +11,10 @@ import {
   RefreshCw,
   ImagePlus,
 } from "lucide-react";
-import { api, del, post, put } from "../../api";
+import { api, del, put } from "../../api";
 import { useAuth } from "../../Auth";
 import logo from "../../assets/run/logo.webp";
+import { completeProjectNotice, shelfProjectLimit, uploadShelfProject } from "../studio-lab/backup";
 import { prepareCover } from "./cover";
 import "./shelf.css";
 
@@ -199,8 +200,9 @@ function Collection({ personal = false }: { personal?: boolean }) {
       return "封面已更新。";
     }
     const file = form.get("project") as File;
-    if (!file?.size || file.size > 100 * 1048576) throw Error("请选择不超过 100 MiB 的完整工程。");
-    await post("/bookshelf", { payload: await file.text(), cover });
+    if (!file?.size || file.size > shelfProjectLimit)
+      throw Error("请选择不超过 100 MiB 的完整工程。");
+    await uploadShelfProject(await file.text(), cover);
     filter("");
     return "已加入个人书架，当前仅自己可见。";
   }
@@ -225,7 +227,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
           <p>
             {personal
               ? "收藏完整工程和封面。上传后默认仅自己可见。"
-              : "免费共享的完整剧本，包含主持笔记和剧情秘密。"}
+              : `下载前请留意剧透。${completeProjectNotice}`}
           </p>
         </div>
         <div className="p-actions">
@@ -265,7 +267,8 @@ function Collection({ personal = false }: { personal?: boolean }) {
             aria-label="书架空间"
           />
           <span>
-            已用 {size(data.usedBytes)} / {size(data.limitBytes)}
+            已用 {size(data.usedBytes)} / {size(data.limitBytes)} · 剩余{" "}
+            {size(Math.max(0, data.limitBytes - data.usedBytes))}
           </span>
           {data.usedBytes > data.limitBytes && <span>已超额，请先释放空间。</span>}
         </div>
@@ -398,14 +401,16 @@ function Collection({ personal = false }: { personal?: boolean }) {
                   </p>
                 </div>
               </div>
+              <p>{completeProjectNotice} 格式 3 请用支持地图源稿的工作室打开。</p>
               <fieldset disabled={busy} className="shelf-actions">
                 <button
                   className="p-btn primary"
                   onClick={() =>
                     void run(async () => {
-                      const { parseDraft, saveLocal, remember } =
+                      const { parseDraft, saveLocal, remember, verifyDraftMaps } =
                         await import("../studio-lab/local");
                       const d = parseDraft(await readBook(selected));
+                      await verifyDraftMaps(d);
                       await saveLocal(d, 0, true);
                       remember(d.id, { chapterId: d.chapters[0].id });
                       window.location.assign("/studio-lab.html");
@@ -520,8 +525,8 @@ function Collection({ personal = false }: { personal?: boolean }) {
                       />
                     </label>
                     <p className="p-alert warn">
-                      本站所有登录用户都可以下载完整工程。章节的“仅主持可见”设置不限制下载内容，主持笔记、隐藏线索、未公开的地图、事件、变量和全部素材都会一并分享。撤回后无法收回已下载的副本。GitHub
-                      收录另需导出投稿包。
+                      本站所有登录用户都可以下载。{completeProjectNotice}
+                      撤回后无法收回已下载的副本。GitHub 收录另需导出投稿包。
                     </p>
                     <label>
                       <input type="checkbox" required /> 我已完成此剧本，确认有权分享全部内容。
@@ -531,10 +536,13 @@ function Collection({ personal = false }: { personal?: boolean }) {
                 ) : (
                   <>
                     {!selected && (
-                      <label>
-                        完整剧本工程
-                        <input name="project" type="file" accept=".json" required />
-                      </label>
+                      <>
+                        <p>{completeProjectNotice}上传后仅自己可见，分享需另行确认。</p>
+                        <label>
+                          完整剧本工程（UTF-8，最多 100 MiB，封面另计配额）
+                          <input name="project" type="file" accept=".json" required />
+                        </label>
+                      </>
                     )}
                     <label>
                       封面{!selected && "（可选）"}
