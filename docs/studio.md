@@ -20,20 +20,40 @@ Format 2 adds `formatVersion: 2`, `info` and `rules` to full project JSON. The f
 
 1. Under Chapter resources (本章资源), add a map, character or clue, or link an existing entry from the local library. Unlinking does not delete the original. Reuse one character across chapters; editing the entry changes the description in **every** linked chapter.
 2. New links are host-only. Check 本章玩家可见 only if players may read the ID, name, type and **entire description** here. Put secrets in host notes. Unlinking and relinking resets visibility to private. Check the player preview in each chapter. In a new copy of 雾港来信, chapters one and three reuse the guard, but the brass key is public only in chapter three.
-3. For a playable map, select 导入地图工程 or 使用牢房示例, review the scenes, slots and events, then save. A description or illustration alone is not playable. Importing reads the file locally and replaces the attached setup on save, not the original file.
+3. For maps, 本章玩家可见 also exposes only those text fields, not the editable map, table setup or illustration. Public Markdown excludes map projects. This visibility setting does not decide whether a release includes a table setup.
+
+## Make a map in a chapter
+
+1. In Web Studio, open 关联资源 → 新建本地资源, choose a map and fill in its name and description. Select 新建地图 to start from scratch or 导入地图工程 to read an `.agency-map.json` file. The editor fills the current page. Import leaves the file untouched. Reopen an editable map from its resource form or export it separately for the standalone editor or another manuscript. The copies do not sync.
+2. Choose 保存并返回… to save **the map design, the resource form and all pending manuscript changes** locally. You return to the chapter on success; there is no second resource save. Reopen the map to edit scenes, layers and event nodes. Calibrate a background when importing it with 导入整图. The project retains the original image, horizontal and vertical grid spacing, and offsets. Movement and variable values from a test run do not change the design.
+3. Confirm cancellation to discard this map edit and return to the form without replacing the original or leaving an empty map. Studio never overwrites the standalone editor’s draft. Manuscript autosave does not capture unconfirmed map edits. If saving fails, stay in the editor and retry or export the map separately. If another tab saved first, export your map before reopening the latest manuscript to compare changes.
+
+**Share or fork?** If chapters one and three link to the same customs house, editing the shared resource changes the map, name and description in both chapters. If the building collapses only in chapter three, choose 另存副本，仅替换本章 there. The new copy is host-only by default. Chapter one keeps the original.
+
+**Older projects.** The first successful save of an editable map upgrades the complete `.agency-studio.json` project from format 2 to 3. Older editors and shelves cannot read format 3. Choose 备份升级前原稿 first. Opening a project, editing text or cancelling a new map does not upgrade it. There is no automatic downgrade. You can still reuse a setup-only map (仅有实桌模板), edit its description and publish it. Tiles cannot reconstruct the original background, tile sheets or event layout. If you have the original map file, import it as a new resource or review the intended use and all linked chapters before confirming replacement of the old setup.
+
+**Before going offline**, select 准备地图离线编辑 and wait for 地图离线编辑已就绪. If assets are missing, reconnect and select 重试准备. Keep this page open to reopen local projects, edit, test, save and exchange files offline. Do not refresh: launching Studio from scratch without a connection is not guaranteed.
+
+### Include a map in a release
+
+New and imported maps default to 创作参考 (reference only). The private manuscript includes the resource text and explicit dependencies but no playable map. A description or illustration alone is not playable either. Choose 随稿生成实桌模板 to include a table setup. When preparing a release copy, Studio generates one temporary setup per shared resource from its current design. This changes neither the source nor existing releases or tables.
+
+A design can be saved even if it cannot be deployed. Interaction triggers, variable watchers, repeatable events and starting pieces off the grid center prevent conversion. If conversion fails, publication stops rather than reusing an old setup. Fix the reported issue or explicitly switch to 创作参考 before publishing.
 
 ## Publish a private snapshot
 
 Sign in, open 发布私有快照 and choose a module supported by this server. Opening the panel, switching modules and checking locally never upload the manuscript. Resolve any missing references, unsupported requirements or invalid maps. Project tags cannot enable a module.
 
-Where available, 仅上传检查 explicitly sends the **whole manuscript, including host secrets**, to the server and selected module for validation. It does not save, replace, publish, open a table or confirm replacement for you. You can skip this step and publish directly. The server checks again either way. Under **发布到** choose:
+Where available, 仅上传检查 explicitly sends the **entire release copy, including host secrets but not editable map sources**, to the server and selected module for validation. It does not save, replace, publish, open a table or confirm replacement for you. You can skip this step and publish directly. The server checks again either way. Under **发布到** choose:
 
 - **First edition:** keep 新建个人草稿 and select 确认上传并发布.
 - **Next edition of the same draft:** select your server draft by title, revision and ID. Confirm that the local manuscript will **replace the entire draft** and select 确认更新并发布. If the draft changed, use 重新读取个人草稿 and check the target again. Earlier releases and tables stay unchanged.
 
 发布到 filters your 200 most recently updated drafts by module. To replay an older release, use 历史发布版 instead of creating another draft.
 
-The upload includes host secrets, the entire library (even unlinked entries) and map setups with their PNG tiles. All hosts of a bound table, including successors, can read it. Separate PNG/JPEG/WebP illustrations stay local; keep a complete project export. Publishing neither shares the project nor opens a table. If only publication failed, select 重试发布 in the same panel to reuse the upload.
+Both validation uploads and publication include the entire library (even unlinked entries). Setups can include events, variables and PNG tiles. Neither operation sends editable map sources, editor layouts or separate illustrations. All hosts of a bound table, including successors, can read the snapshot. Publishing neither shares the project nor opens a table. If only publication failed, select 重试发布 in the same panel to reuse the upload.
+
+Each setup is limited to 12 MiB, with at most 10,000,000 characters of encoded images and 1.5 MiB of events and variables combined. **The whole private manuscript request is limited to 8 MiB.** Passing the individual map check is not enough. Reduce background resolution, remove scenes or switch maps you do not need at the table to reference only. Unlinking a resource does not remove it from the manuscript.
 
 ## Choose an edition for a new table
 
@@ -49,6 +69,10 @@ The upload includes host secrets, the entire library (even unlinked entries) and
 ## Local saves
 
 Autosave checks for changes every ten seconds and stores changes locally in IndexedDB. Ctrl / Cmd + S saves manually. Switching projects saves the current draft. Local drafts are shared by users of the same site and browser profile. Export before clearing site data or changing devices or origins.
+
+**A full project is not a player handout.** Full exports, shelf copies, store shares and GitHub manuscript backups include host secrets and editable map sources, even for reference-only or unlinked maps. These can contain original backgrounds, unused custom tiles, events and variables. Standalone map exports also carry original assets and events. Check secrets and distribution rights before sharing.
+
+Each map project is limited to 96 MiB. Full manuscript limits count UTF-8 bytes: 100 MiB per shelf project subject to remaining quota, and 32 MiB per file for GitHub sync. The shelf rejects maps with generic module actions and their parameters, preset controllers or private cells assigned to specific users. If an upload exceeds the limit or an older shelf rejects the format, you can still export a full local copy.
 
 ## Personal shelf and free scenario store
 
