@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
 import diceChat from "../../../examples/modules/dice-chat/index.js";
 import { buildApp } from "../src/app.js";
-import { loadChapterSetup, scenarioRequests } from "../src/platform/scenario-studio.js";
+import { scenarioRequests } from "../src/platform/scenario-studio.js";
 import type { TacticalSetup } from "../src/platform/tactical-setup.js";
 
 const clue = { id: "key", kind: "线索", name: "钥匙", detail: "上面刻着三号。" };
@@ -65,7 +65,7 @@ const base = "/scenario-studio";
 
 async function serve(t: TestContext, module = diceChat) {
   const dbName = "studio_resources_" + randomUUID().replaceAll("-", "");
-  const { app, db, tables } = await buildApp({
+  const { app, db, tables, studio } = await buildApp({
     dbName,
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     logger: false,
@@ -107,8 +107,8 @@ async function serve(t: TestContext, module = diceChat) {
       },
       201,
     );
-  const { token: host } = await account("作者");
-  return { request, host, account, db, tables };
+  const { token: host, user } = await account("作者");
+  return { request, host, account, db, tables, studio, author: user.id };
 }
 
 test("STU-02: one dependency per line; local preview fields never enter a private release", () => {
@@ -216,7 +216,7 @@ test("STU-02: a dependency must still be available on the selected module at pub
 });
 
 test("STU-02: the same NPC and map are scoped to the pinned edition, current chapter and current host", async (t) => {
-  const { request, host, account, db, tables } = await serve(t);
+  const { request, host, account, tables, studio, author } = await serve(t);
   const { token: player } = await account("住客");
   const successor = await account("接任主持");
   const library = [
@@ -261,9 +261,11 @@ test("STU-02: the same NPC and map are scoped to the pinned edition, current cha
   );
   const at = `/tables/${table.id}`;
   const scenario = at + "/scenario";
-  const readMap = (id: string) => loadChapterSetup(db, table.id, moduleId, id);
+  const readMap = (id: string) =>
+    studio.loadChapterSetup(successor.user.id, table.id, moduleId, id);
   const missing = { status: 404, code: "STUDIO_NOT_FOUND" };
-  await assert.rejects(readMap("plan"), missing);
+  await assert.rejects(studio.loadChapterSetup(author, table.id, moduleId, "plan"), missing);
+  await assert.rejects(readMap("plan"), { status: 403, code: "STUDIO_ACCESS" });
   await request("POST", at + "/join", player, {});
   await request("GET", scenario, player, undefined, 403);
   assert.deepEqual((await request("GET", scenario, host)).release, release);
@@ -285,7 +287,10 @@ test("STU-02: the same NPC and map are scoped to the pinned edition, current cha
   };
   assert.deepEqual(await request("GET", scenario, player), visible);
   await assert.rejects(readMap("keeper"), missing);
-  await assert.rejects(loadChapterSetup(db, table.id, "ta", "plan"), missing);
+  await assert.rejects(studio.loadChapterSetup(author, table.id, "ta", "plan"), missing);
+  await assert.rejects(studio.loadChapterSetup(author, table.id, moduleId, "plan"), {
+    status: 403,
+  });
   const local = await readMap("plan");
   assert.deepEqual(local, setup);
   local.scenes[0].ground[0] = 9;

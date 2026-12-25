@@ -54,6 +54,7 @@ import {
 import { createDiceService, registerDiceRoutes } from "./platform/dice/index.js";
 import { autoCombat } from "./sdk/auto-combat.js";
 import { createTableService } from "./platform/tables.js";
+import { createScenarioStudio } from "./platform/scenario-studio.js";
 import { createTableChannel } from "./platform/realtime.js";
 import { createGrantService, registerGrantRoutes } from "./platform/grants.js";
 import {
@@ -753,10 +754,17 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     policies: policies.all,
   });
   registerGrantRoutes(app, grants);
+  const running = (id: string) => {
+    const module = registry.get(id);
+    return module && started.ready(module) ? module : undefined;
+  };
+  const studio = await createScenarioStudio(db, tables, running);
+  studio.register(app);
   // The modules this server was asked to run: running, failed to start, or refused (installed).
   app.get("/api/v1/modules", async () => ({
     data: moduleList(registry, {
       ready: started.ready,
+      studio: studio.enabled,
       openHosting,
       policies: await policies.all(),
       keepRulebooksAfterEnd,
@@ -851,6 +859,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     return tableChannel.emit(module, tableId, audience, event, payload, onFailure);
   };
   const generic = await createGenericTables(db, {
+    studio,
     validateDiceBot: (module, userId, botId): Promise<void> =>
       diceBridge.validateLaunch(module, userId, botId),
     bindDiceBot: (tableId, module, userId, botId, createdAt): Promise<void> =>
@@ -880,10 +889,6 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   });
   opened.generic = generic;
   registerGenericTableRoutes(app, generic);
-  const running = (id: string) => {
-    const module = registry.get(id);
-    return module && started.ready(module) ? module : undefined;
-  };
   // Scene channels: who is in which scene of a table's tactical map, for every chat and roll log.
   const scenes = createSceneChat({
     tables,
@@ -963,6 +968,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const notifyTactical = (module: string, tableId: string) =>
     pushToTable(module, tableId, "table", "table:tactical", { module, tableId });
   registerTactical(app, db, {
+    studio,
     tables,
     generic,
     module: running,
@@ -1109,6 +1115,14 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       app: started.appFor(module),
       storage,
       options,
+      ...(module.capabilities.includes(`${module.id}.scenario-studio-v1`)
+        ? {
+            studio: {
+              initial: (creator: AuthUser, releaseId: string) =>
+                studio.initial(creator.id, module.id, releaseId),
+            },
+          }
+        : {}),
       dice: {
         registerModule: (adapter) => {
           if (genericHandle) {
@@ -1399,5 +1413,5 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     await client.close();
     await sdk.close();
   });
-  return { app, client, db, io, dice, tables, grants };
+  return { app, client, db, io, dice, tables, grants, studio };
 }

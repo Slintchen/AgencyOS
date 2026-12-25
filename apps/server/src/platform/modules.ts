@@ -88,6 +88,7 @@ export function moduleList(
   registry: ModuleRegistry,
   options: {
     ready(module: AnyModule): boolean;
+    studio(id: string): boolean;
     openHosting: boolean;
     policies?: ReadonlyMap<string, boolean>;
     keepRulebooksAfterEnd?: boolean;
@@ -112,6 +113,8 @@ export function moduleList(
             message: `Module ${m.id} did not start; see the server log`,
           },
       capabilities: [...m.capabilities],
+      ...(ready &&
+        options.studio(m.id) && { studio: { launch: m.tables.generic ? "generic" : "module" } }),
       tables: {
         generic: !!m.tables.generic,
         kind: m.tables.generic ? (m.tables.generic.kind ?? "table") : null,

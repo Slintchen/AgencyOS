@@ -1,4 +1,6 @@
-import { createScenarioStudio, scenarioStarted, type ScenarioProgress } from "./scenario-studio.js";
+import { genericStudio, scenarioStarted } from "./generic-studio.js";
+import type { ScenarioProgress } from "../sdk/studio.js";
+import type { ScenarioStudio } from "./scenario-studio.js";
 import { messageJournal, type AdmittedMessage } from "./message-journal.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
@@ -397,6 +399,7 @@ export async function createGenericTables(
   db: Db,
   deps: {
     tables: TableService;
+    studio: Pick<ScenarioStudio, "initial">;
     dice: DiceService;
     grants: GrantService;
     accounts: ModuleAccounts;
@@ -469,13 +472,6 @@ export async function createGenericTables(
     const module = deps.manifest(id);
     return module?.tables.generic ? module : undefined;
   };
-
-  const studio = await createScenarioStudio(db, (id) => {
-    const module = genericModule(id);
-    return module && deps.ready(module) && module.capabilities.includes(`${id}.scenario-studio-v1`)
-      ? module
-      : undefined;
-  });
 
   // Commit the selection with the table; incomplete setup is retried on replay and startup.
   async function finishDiceBot(t: GenericTableDoc) {
@@ -942,7 +938,7 @@ export async function createGenericTables(
       ...(operationId ? { operationId, requestHash } : {}),
       ...(diceBotId ? { pendingDiceBotId: diceBotId } : {}),
       ...(body.scenarioReleaseId
-        ? { scenario: await studio.initial(user.id, module.id, body.scenarioReleaseId) }
+        ? { scenario: await deps.studio.initial(user.id, module.id, body.scenarioReleaseId) }
         : {}),
       attempt: randomUUID(),
     };
@@ -1036,7 +1032,6 @@ export async function createGenericTables(
 
   return {
     collection: col,
-    studio,
     /**
      * Registers a module that uses the generic flow with the table and dice services, before it
      * starts, and returns its dice handle (the module's `ctx.dice.registerModule()`).
@@ -1046,6 +1041,7 @@ export async function createGenericTables(
         id: module.id,
         openHosting: module.tables.openHosting,
         peerHosting: !!module.tables.peerHosting,
+        studio: genericStudio(col, module.id),
         async load(tableId) {
           const doc = await col.findOne(
             { _id: tableId, module: module.id },
@@ -1944,7 +1940,6 @@ const tableId = (params: unknown) => {
 };
 
 export function registerGenericTableRoutes(app: FastifyInstance, generic: GenericTables) {
-  generic.studio.register(app);
   app.get("/api/v1/tables", async (req) => ({
     data: await generic.list(req.user, tableQuerySchema.parse(req.query ?? {})),
   }));

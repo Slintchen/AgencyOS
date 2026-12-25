@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.50.0",
+  "contractVersion": "1.51.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1575,6 +1575,11 @@
       "code": "STUDIO_REVISION",
       "status": 409,
       "message": "草稿已更新，请重新读取。"
+    },
+    {
+      "code": "STUDIO_RULE",
+      "status": 409,
+      "message": "Server-supplied contextual message."
     },
     {
       "code": "STUDIO_SIZE",

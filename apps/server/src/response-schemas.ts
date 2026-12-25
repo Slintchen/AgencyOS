@@ -1831,6 +1831,11 @@ const platformTableSchemas: Record<string, Schema> = {
   RulesModule: obj(
     {
       ...rulesModuleFields,
+      studio: {
+        ...required({ launch: en("generic", "module") }),
+        description:
+          "Running studio adapter (tables.scenario-adapters-v1). Only generic launches use POST /tables; module launches use the module's own flow.",
+      },
       card: {
         ...ref("ModuleCardAppearance"),
         description: "Optional appearance for a running module's directory card.",

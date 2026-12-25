@@ -11,7 +11,7 @@ import type { AuthUser } from "./accounts.js";
 import { ApiError } from "./errors.js";
 import { apply } from "./tactical-actions.js";
 import { compileSetup, tacticalSetupRequest } from "./tactical-setup.js";
-import { loadChapterSetup } from "./scenario-studio.js";
+import type { ScenarioStudio } from "./scenario-studio.js";
 import { project } from "./tactical-view.js";
 import { sceneDigest, type SceneDigest } from "./scene-chat.js";
 import {
@@ -67,6 +67,7 @@ export type StoredMap = {
 };
 const changed = () => new ApiError(409, "TACTICAL_VERSION", "战棋已更新，已重新读取，请重试。");
 type Deps = {
+  studio: Pick<ScenarioStudio, "enabled" | "loadChapterSetup">;
   tables: TableService;
   generic: GenericTables;
   /** A running module, by id. */
@@ -487,7 +488,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
   });
   app.put("/api/v1/tables/:id/tactical-setup", { bodyLimit: 12 * 1024 * 1024 }, async (req) => {
     const id = idOf(req.params);
-    const { table, c, module } = await context(id, req.user);
+    const { table, c } = await context(id, req.user);
     permitted(c.host && table.status === "recruiting");
     const body = tacticalSetupRequest.parse(req.body);
     const { saved, game } = await loadStored(id, table.module, c);
@@ -496,14 +497,12 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       throw new ApiError(409, "TACTICAL_EVENT_VERSION", "事件配置已更新，请重新读取。");
     if (saved?.events?.runs.length)
       throw new ApiError(409, "TACTICAL_EVENT_LOCKED", "已有事件触发，不能再替换本桌事件配置。");
-    if (
-      "resourceId" in body &&
-      (!module.tables.generic ||
-        !module.capabilities.includes(`${table.module}.scenario-studio-v1`))
-    )
+    if ("resourceId" in body && !deps.studio.enabled(table.module))
       throw new ApiError(409, "STUDIO_MODULE", "该模块未启用剧本工作室。");
     const setup =
-      "setup" in body ? body.setup : await loadChapterSetup(db, id, table.module, body.resourceId);
+      "setup" in body
+        ? body.setup
+        : await deps.studio.loadChapterSetup(req.user.id, id, table.module, body.resourceId);
     const next = compileSetup(setup, body.bindings, game, c, body.revision);
     await saveGame(req.user, table, c, saved, next.game, next.events);
     void deps.notify(table.module, id).catch((error) => app.log.error(error));

@@ -1,4 +1,5 @@
 import { MongoServerError, type Db } from "mongodb";
+import type { StudioTableAdapter } from "../sdk/studio.js";
 import { isPlatformGm, type AuthUser } from "./accounts.js";
 
 // A table is any activity a rules module runs with a host, participants, a start and an end:
@@ -73,6 +74,8 @@ export type TableModuleOptions = {
    * regardless of deployment-wide `OPEN_HOSTING`, becoming the table-level host of tables they create.
    */
   peerHosting?: boolean;
+  /** Opt-in access to frozen chapters for tables owned by this module. */
+  studio?: StudioTableAdapter;
   /** The module's current view of a table, or null when it has no table with this id. */
   load(tableId: string): Promise<TableProjection | null>;
   /**

@@ -67,6 +67,7 @@ test("recursive steps and conditions resolve in the full and module-filtered Ope
     "PUT /tables/{id}/tactical-events": { revision: 0, events },
     "PUT /tables/{id}/tactical-setup": { version: 0, revision: 0, bindings: [], setup },
     "POST /scenario-studio": { ...draft, module: "dice-chat" },
+    "POST /scenario-studio/check": { ...draft, module: "dice-chat" },
     "PUT /scenario-studio/{id}": { ...draft, revision: 1 },
   };
   for (const document of [openapi, await buildContract([])]) {

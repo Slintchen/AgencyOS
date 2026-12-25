@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.50.0",
+    "version": "1.51.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -35948,6 +35948,23 @@
             ],
             "description": "The character sheets the module declares, for the generic sheet renderer; null when it declares none. Requires capability sheets.v1."
           },
+          "studio": {
+            "type": "object",
+            "properties": {
+              "launch": {
+                "type": "string",
+                "enum": [
+                  "generic",
+                  "module"
+                ]
+              }
+            },
+            "required": [
+              "launch"
+            ],
+            "additionalProperties": true,
+            "description": "Running studio adapter (tables.scenario-adapters-v1). Only generic launches use POST /tables; module launches use the module's own flow."
+          },
           "card": {
             "$ref": "#/components/schemas/ModuleCardAppearance",
             "description": "Optional appearance for a running module's directory card."
@@ -49958,12 +49975,2183 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.50.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.51.0:post:%2Fscenario-studio"
               }
             }
           }
         },
         "operationId": "post_scenario_studio",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/scenario-studio/check": {
+      "post": {
+        "summary": "按所选模块校验私有剧本，不保存草稿、不发布、不开桌",
+        "description": "需要 tables.scenario-adapters-v1。请求包含整稿，仅在作者确认后发送。与新建草稿的格式及检查一致；成功仅返回 module 与 valid=true，不预留版本或开桌权限。发布与绑定时重新检查。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "module": {
+                          "type": "string"
+                        },
+                        "valid": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "module",
+                        "valid"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "outline": {
+                    "type": "string"
+                  },
+                  "appendix": {
+                    "type": "string"
+                  },
+                  "library": {
+                    "maxItems": 2048,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "地图",
+                            "人物",
+                            "线索"
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "setup": {
+                          "type": "object",
+                          "properties": {
+                            "scenes": {
+                              "minItems": 1,
+                              "maxItems": 32,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "pictures": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string",
+                                      "pattern": "^\\d{1,8}$"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string",
+                                      "maxLength": 65000,
+                                      "pattern": "^data:image\\/png;base64,[A-Za-z0-9+/]+=*$"
+                                    }
+                                  },
+                                  "underlay": {
+                                    "maxItems": 65536,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 799999999
+                                    }
+                                  },
+                                  "weather": {
+                                    "type": "string",
+                                    "enum": [
+                                      "clear",
+                                      "rain",
+                                      "snow",
+                                      "fog",
+                                      "storm",
+                                      "dust",
+                                      "leaves"
+                                    ]
+                                  },
+                                  "effect": {
+                                    "type": "string",
+                                    "enum": [
+                                      "none",
+                                      "flash",
+                                      "thunder",
+                                      "shake",
+                                      "door",
+                                      "steps",
+                                      "glass",
+                                      "fade"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 70
+                                  },
+                                  "width": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 255
+                                      },
+                                      {
+                                        "type": "number",
+                                        "const": 256
+                                      }
+                                    ]
+                                  },
+                                  "height": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 255
+                                      },
+                                      {
+                                        "type": "number",
+                                        "const": 256
+                                      }
+                                    ]
+                                  },
+                                  "ground": {
+                                    "maxItems": 65536,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 799999999
+                                    }
+                                  },
+                                  "rugs": {
+                                    "maxItems": 65536,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 799999999
+                                    }
+                                  },
+                                  "objects": {
+                                    "maxItems": 65536,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 799999999
+                                    }
+                                  },
+                                  "props": {
+                                    "maxItems": 65536,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 799999999
+                                    }
+                                  },
+                                  "blocked": {
+                                    "maxItems": 65536,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 799999999
+                                    }
+                                  },
+                                  "opaque": {
+                                    "maxItems": 65536,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 799999999
+                                    }
+                                  },
+                                  "secrets": {
+                                    "maxItems": 65536,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 799999999
+                                    }
+                                  },
+                                  "spawns": {
+                                    "maxItems": 128,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 255
+                                        },
+                                        "y": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 255
+                                        },
+                                        "group": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 30
+                                        }
+                                      },
+                                      "required": [
+                                        "x",
+                                        "y",
+                                        "group"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "lights": {
+                                    "maxItems": 64,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 255
+                                        },
+                                        "y": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 255
+                                        },
+                                        "range": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 64
+                                        },
+                                        "angle": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 360
+                                        },
+                                        "facing": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 3
+                                        },
+                                        "on": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "x",
+                                        "y",
+                                        "range",
+                                        "angle",
+                                        "facing",
+                                        "on"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "portals": {
+                                    "maxItems": 256,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 255
+                                        },
+                                        "y": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 255
+                                        },
+                                        "target": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 96,
+                                          "pattern": "^[a-zA-Z0-9_:-]+$"
+                                        },
+                                        "to": {
+                                          "type": "object",
+                                          "properties": {
+                                            "x": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 255
+                                            },
+                                            "y": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "x",
+                                            "y"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "door",
+                                            "stairs",
+                                            "gate"
+                                          ]
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 50
+                                        }
+                                      },
+                                      "required": [
+                                        "x",
+                                        "y",
+                                        "target",
+                                        "to",
+                                        "kind",
+                                        "name"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "pawns": {
+                                    "maxItems": 64,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 255
+                                        },
+                                        "y": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 255
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
+                                        },
+                                        "portrait": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 3
+                                        },
+                                        "hidden": {
+                                          "type": "boolean"
+                                        },
+                                        "sprite": {
+                                          "type": "string",
+                                          "maxLength": 160
+                                        },
+                                        "down": {
+                                          "type": "boolean"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 96,
+                                          "pattern": "^[a-zA-Z0-9_:-]+$"
+                                        }
+                                      },
+                                      "required": [
+                                        "x",
+                                        "y",
+                                        "name",
+                                        "portrait",
+                                        "hidden",
+                                        "id"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "width",
+                                  "height",
+                                  "ground",
+                                  "rugs",
+                                  "objects",
+                                  "props",
+                                  "blocked"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "slots": {
+                              "maxItems": 128,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  "scene": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "x": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 255
+                                  },
+                                  "y": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "scene",
+                                  "x",
+                                  "y"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "events": {
+                              "maxItems": 128,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120
+                                  },
+                                  "secretNotes": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                  },
+                                  "branchGroup": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "lockMovement": {
+                                    "type": "boolean"
+                                  },
+                                  "audience": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "host"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "table"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "scene"
+                                          },
+                                          "scene": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "scene"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "faction"
+                                          },
+                                          "scene": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "faction": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 24
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "scene",
+                                          "faction"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "witnesses"
+                                          },
+                                          "scene": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "x": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 255
+                                          },
+                                          "y": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 255
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "scene",
+                                          "x",
+                                          "y"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "triggers": {
+                                    "minItems": 1,
+                                    "maxItems": 32,
+                                    "type": "array",
+                                    "items": {
+                                      "oneOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-zA-Z0-9_:-]+$"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "const": "manual"
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "type"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-zA-Z0-9_:-]+$"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "const": "teleport"
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "type"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-zA-Z0-9_:-]+$"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "const": "enter_scene"
+                                            },
+                                            "scene": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-zA-Z0-9_:-]+$"
+                                            },
+                                            "ids": {
+                                              "minItems": 1,
+                                              "maxItems": 128,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 96,
+                                                "pattern": "^[a-zA-Z0-9_:-]+$"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "type",
+                                            "scene"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-zA-Z0-9_:-]+$"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "const": "enter_zone"
+                                            },
+                                            "scene": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-zA-Z0-9_:-]+$"
+                                            },
+                                            "x": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "maximum": 255
+                                            },
+                                            "y": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "maximum": 255
+                                            },
+                                            "radius": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "maximum": 64
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "type",
+                                            "scene",
+                                            "x",
+                                            "y",
+                                            "radius"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-zA-Z0-9_:-]+$"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "const": "round"
+                                            },
+                                            "round": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 100000
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "type",
+                                            "round"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "steps": {
+                                    "maxItems": 64,
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/__schema0"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "audience",
+                                  "triggers",
+                                  "steps"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "variables": {
+                              "maxItems": 256,
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "global"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "int"
+                                          },
+                                          "initialValue": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "global"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "float"
+                                          },
+                                          "initialValue": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "global"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "double"
+                                          },
+                                          "initialValue": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "global"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "string"
+                                          },
+                                          "initialValue": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "global"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "boolean"
+                                          },
+                                          "initialValue": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "scene"
+                                          },
+                                          "scene": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "int"
+                                          },
+                                          "initialValue": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "scene",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "scene"
+                                          },
+                                          "scene": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "float"
+                                          },
+                                          "initialValue": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "scene",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "scene"
+                                          },
+                                          "scene": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "double"
+                                          },
+                                          "initialValue": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "scene",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "scene"
+                                          },
+                                          "scene": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "string"
+                                          },
+                                          "initialValue": {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "scene",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "scope": {
+                                            "type": "string",
+                                            "const": "scene"
+                                          },
+                                          "scene": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "boolean"
+                                          },
+                                          "initialValue": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "scope",
+                                          "scene",
+                                          "type",
+                                          "initialValue"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "utcOffsetMinutes": {
+                              "type": "integer",
+                              "minimum": -840,
+                              "maximum": 840
+                            }
+                          },
+                          "required": [
+                            "scenes",
+                            "slots",
+                            "events",
+                            "variables",
+                            "utcOffsetMinutes"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requires": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\r\\n]+$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "name",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "chapters": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256
+                            },
+                            "resources": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              }
+                            },
+                            "publicResources": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              }
+                            },
+                            "text": {
+                              "type": "string"
+                            },
+                            "hostNotes": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "text",
+                            "hostNotes"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256
+                            },
+                            "resources": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              }
+                            },
+                            "publicResources": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              }
+                            },
+                            "blocks": {
+                              "minItems": 1,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "公开描述",
+                                      "主持笔记",
+                                      "人物对白",
+                                      "分支选择",
+                                      "演出提示"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "target": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "kind",
+                                  "text"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "blocks"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "module": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "title",
+                  "chapters",
+                  "module"
+                ],
+                "additionalProperties": false,
+                "$defs": {
+                  "__schema0": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "presentation"
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "wait"
+                          },
+                          "durationMs": {
+                            "type": "integer",
+                            "minimum": 50,
+                            "maximum": 30000
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "durationMs"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "tactical_action"
+                          },
+                          "action": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "op": {
+                                    "type": "string",
+                                    "const": "move"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "scene": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  },
+                                  "speed": {
+                                    "type": "number",
+                                    "minimum": 0.25,
+                                    "maximum": 4
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "id",
+                                  "scene",
+                                  "x",
+                                  "y"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "op": {
+                                    "type": "string",
+                                    "const": "manage"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "faction": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 24
+                                  },
+                                  "hidden": {
+                                    "type": "boolean"
+                                  },
+                                  "locked": {
+                                    "type": "boolean"
+                                  },
+                                  "override": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "exhaust": {
+                                    "type": "boolean"
+                                  },
+                                  "remove": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "id"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "op": {
+                                    "type": "string",
+                                    "const": "portal"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "id"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "op": {
+                                    "type": "string",
+                                    "const": "transfer"
+                                  },
+                                  "scene": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "group": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 30
+                                  },
+                                  "ids": {
+                                    "minItems": 1,
+                                    "maxItems": 128,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 96,
+                                      "pattern": "^[a-zA-Z0-9_:-]+$"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "scene",
+                                  "group",
+                                  "ids"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "op": {
+                                    "type": "string",
+                                    "const": "face"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "facing": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 3
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "id",
+                                  "facing"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "op": {
+                                    "type": "string",
+                                    "const": "emotion"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "icon": {
+                                    "type": "string",
+                                    "enum": [
+                                      "",
+                                      "!",
+                                      "?",
+                                      "spiral",
+                                      "skull",
+                                      "heart",
+                                      "sleep",
+                                      "anger",
+                                      "music",
+                                      "sweat",
+                                      "dots"
+                                    ]
+                                  },
+                                  "jump": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "id",
+                                  "icon"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "op": {
+                                    "type": "string",
+                                    "const": "weather"
+                                  },
+                                  "scene": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "weather": {
+                                    "type": "string",
+                                    "enum": [
+                                      "clear",
+                                      "rain",
+                                      "snow",
+                                      "fog",
+                                      "storm",
+                                      "dust",
+                                      "leaves"
+                                    ]
+                                  },
+                                  "effect": {
+                                    "type": "string",
+                                    "enum": [
+                                      "none",
+                                      "flash",
+                                      "thunder",
+                                      "shake",
+                                      "door",
+                                      "steps",
+                                      "glass",
+                                      "fade"
+                                    ]
+                                  },
+                                  "durationMs": {
+                                    "type": "integer",
+                                    "minimum": 50,
+                                    "maximum": 5000
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "scene",
+                                  "weather",
+                                  "effect"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "op": {
+                                    "type": "string",
+                                    "const": "cell"
+                                  },
+                                  "scene": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                                  },
+                                  "x": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 255
+                                  },
+                                  "y": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 255
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "hide",
+                                      "reveal",
+                                      "wall",
+                                      "passage",
+                                      "light",
+                                      "removeLight",
+                                      "spawn",
+                                      "removeSpawn",
+                                      "prop"
+                                    ]
+                                  },
+                                  "group": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 30
+                                  },
+                                  "range": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 64
+                                  },
+                                  "tile": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 799999999
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "scene",
+                                  "x",
+                                  "y",
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "action"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "variable"
+                          },
+                          "variable": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "scene": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "operation": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "set"
+                                  },
+                                  "value": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 4000
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "add"
+                                  },
+                                  "amount": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "amount"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "subtract"
+                                  },
+                                  "amount": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "amount"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "toggle"
+                                  }
+                                },
+                                "required": [
+                                  "type"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "variable",
+                          "operation"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "condition"
+                          },
+                          "branches": {
+                            "minItems": 1,
+                            "maxItems": 16,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64,
+                                  "pattern": "^[a-zA-Z0-9_:-]+$"
+                                },
+                                "condition": {
+                                  "$ref": "#/$defs/__schema1"
+                                },
+                                "steps": {
+                                  "maxItems": 64,
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/$defs/__schema0"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "condition",
+                                "steps"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "else": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[a-zA-Z0-9_:-]+$"
+                              },
+                              "steps": {
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/__schema0"
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "steps"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "branches"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "__schema1": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "all"
+                          },
+                          "conditions": {
+                            "minItems": 1,
+                            "maxItems": 16,
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/__schema1"
+                            }
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "conditions"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "any"
+                          },
+                          "conditions": {
+                            "minItems": 1,
+                            "maxItems": 16,
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/__schema1"
+                            }
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "conditions"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "not"
+                          },
+                          "condition": {
+                            "$ref": "#/$defs/__schema1"
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "condition"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "players_in_scene"
+                          },
+                          "scene": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "scene"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "compare"
+                          },
+                          "variable": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "scene": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[a-zA-Z0-9_:-]+$"
+                          },
+                          "comparator": {
+                            "type": "string",
+                            "enum": [
+                              "eq",
+                              "ne",
+                              "lt",
+                              "lte",
+                              "gt",
+                              "gte"
+                            ]
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 4000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "variable",
+                          "comparator",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "$id": "urn:agencyos:request:1.51.0:post:%2Fscenario-studio%2Fcheck"
+              }
+            }
+          }
+        },
+        "operationId": "post_scenario_studio_check",
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
@@ -52344,7 +54532,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.50.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.51.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -76968,7 +79156,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.50.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.51.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -79533,7 +81721,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.50.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.51.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -93548,7 +95736,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.50.0",
+    "contractVersion": "1.51.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

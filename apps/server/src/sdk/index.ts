@@ -22,6 +22,14 @@ import type { GrantService } from "../platform/grants.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { ChannelBody, ChannelFields, ChannelReader } from "../platform/scene-chat.js";
 import type { TableModuleOptions, TableProjection, TableService } from "../platform/tables.js";
+import type { ModuleStudio } from "./studio.js";
+export type {
+  ModuleStudio,
+  ScenarioProgress,
+  StudioTableAdapter,
+  StudioTableState,
+} from "./studio.js";
+export type { StudioManuscript } from "../platform/scenario-studio.js";
 import type { TacticalPolicy, TacticalSource } from "./tactical.js";
 export * from "./tactical.js";
 import type { TableFeatures } from "./table-features.js";
@@ -469,6 +477,8 @@ export type ModuleContext = {
   dice: ModuleDiceService;
   /** The table service; `openHosting` comes from the manifest. */
   tables: ModuleTables;
+  /** SDK 0.3.9. Module-scoped release resolution for `<id>.scenario-studio-v1`. */
+  studio?: ModuleStudio;
   /** The platform's table chat at the module's tables, where the manifest turns it on. */
   chat: ModuleChat;
   /** Available to modules with platform chat and the <id>.dice-bridge-v1 capability. */

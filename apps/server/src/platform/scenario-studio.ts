@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   ApiError,
   arr,
+  bool,
   date,
   en,
   int,
@@ -14,9 +15,11 @@ import {
   uuid,
   type AnyModule,
   type RouteContract,
+  type ScenarioProgress,
   type Schema,
+  type StudioTableAdapter,
 } from "../sdk/index.js";
-import type { GenericTableDoc } from "./generic-tables.js";
+import type { TableService } from "./tables.js";
 import {
   authorLibrary,
   chapterResources,
@@ -68,6 +71,7 @@ const content = z
       }, "请检查章节、内容块编号和分支目标。"),
   })
   .strict();
+export type StudioManuscript = z.infer<typeof content>;
 const create = content.extend({ module: z.string().trim().min(1).max(40) });
 const revision = z.int().positive();
 const edit = content.extend({ revision });
@@ -95,13 +99,7 @@ type Release = Omit<Draft, "updatedAt"> & { draftId: string; publishedAt?: Date 
 type Edition = Pick<Release, "_id" | "module" | "title" | "revision">;
 type ReleaseRow = Edition &
   Pick<Release, "draftId" | "publishedAt"> & { firstChapterTitle: string };
-export type ScenarioProgress = { releaseId: string; chapterId: string; version: number };
-
-// Recruitment can be cancelled without the table ever starting. Keep the table flag
-// and the chapter endpoint in agreement, including for completed games.
-export function scenarioStarted(table: Pick<GenericTableDoc, "status" | "startedAt">) {
-  return table.status === "active" || (table.status === "ended" && !!table.startedAt);
-}
+export type ScenarioStudio = Awaited<ReturnType<typeof createScenarioStudio>>;
 
 const fields = (properties: Record<string, Schema>) => obj(properties, Object.keys(properties));
 const publicChapter = { id: uuid, title: str, text: str };
@@ -163,6 +161,7 @@ export const scenarioSchemas = {
   ),
 };
 export const scenarioRequests = {
+  "POST /scenario-studio/check": create,
   "POST /scenario-studio": create,
   "PUT /scenario-studio/{id}": edit,
   "POST /scenario-studio/{id}/releases": publish,
@@ -174,6 +173,15 @@ export const scenarioRoutes: RouteContract[] = [
     path: "/scenario-studio",
     summary: "列出自己的剧本草稿摘要，最近保存的 200 项",
     response: arr(fields(edition)),
+  },
+  {
+    method: "post",
+    path: "/scenario-studio/check",
+    summary: "按所选模块校验私有剧本，不保存草稿、不发布、不开桌",
+    description:
+      "需要 tables.scenario-adapters-v1。请求包含整稿，仅在作者确认后发送。与新建草稿的格式及检查一致；成功仅返回 module 与 valid=true，不预留版本或开桌权限。发布与绑定时重新检查。",
+    schema: create,
+    response: fields({ module: str, valid: bool }),
   },
   {
     method: "post",
@@ -290,7 +298,7 @@ function authorChapter(c: Chapter) {
     .join("\n\n");
   return { ...visible, hostNotes, blocks };
 }
-function snapshot(d: Draft | Release) {
+function snapshot(d: StudioManuscript) {
   return {
     title: d.title,
     outline: d.outline ?? "",
@@ -332,48 +340,58 @@ function olderReleases({ _id, publishedAt, revision }: Release): Filter<Release>
 }
 
 // A dense layer of small integers costs much more as a BSON array than the 8 MiB JSON body.
-// Leave room for the draft/release metadata and update command, even at the document limit.
-function checkSize(manuscript: z.infer<typeof content>) {
-  if (BSON.calculateObjectSize(manuscript) > 16 * 1024 * 1024 - 64 * 1024)
+// The 64 KiB reserve already covers storage metadata and the update command. Measure the
+// same fields at preflight, save, freeze and bind, including the defaults added at freeze.
+export function checkManuscriptSize(manuscript: StudioManuscript) {
+  const { title, outline = "", appendix = "", library, chapters } = manuscript;
+  const size = BSON.calculateObjectSize({ title, outline, appendix, library, chapters });
+  if (size > 16 * 1024 * 1024 - 64 * 1024)
     throw new ApiError(413, "STUDIO_SIZE", "剧本存储体积过大，请减少地图图层或拆分工程。");
 }
 
-/** The caller checks table host and recruitment. Never resolve against a mutable author draft. */
-export async function loadChapterSetup(
+export async function createScenarioStudio(
   db: Db,
-  tableId: string,
-  module: string,
-  resourceId: string,
-): Promise<TacticalSetup> {
-  const table = await db
-    .collection<GenericTableDoc>("genericTables")
-    .findOne({ _id: tableId, module }, { projection: { scenario: 1 } });
-  const progress = table?.scenario;
-  if (!progress) throw missing();
-  const release = await db.collection<Release>("scenarioReleases").findOne({
-    _id: progress.releaseId,
-    module,
-  });
-  const chapter = release?.chapters.find((c) => c.id === progress.chapterId);
-  if (!chapter?.resources?.includes(resourceId)) throw missing();
-  const asset = release?.library?.find((r) => r.id === resourceId);
-  if (asset?.kind !== "地图" || !asset.setup) throw missing();
-  return setupView(asset.setup);
-}
-
-export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyModule | undefined) {
+  tables: TableService,
+  running: (id: string) => AnyModule | undefined,
+) {
   const drafts = db.collection<Draft>("scenarioDrafts");
   const releases = db.collection<Release>("scenarioReleases");
-  const tables = db.collection<GenericTableDoc>("genericTables");
   await Promise.all([
     drafts.createIndex({ ownerId: 1, updatedAt: -1 }),
     releases.createIndex({ draftId: 1, revision: -1 }, { unique: true }),
     releases.createIndex({ ownerId: 1, module: 1, publishedAt: -1, revision: -1, _id: -1 }),
   ]);
+  // An advertised capability alone is not an adapter. Discovery and every write
+  // resolve the same live pair, including after a module start failure.
+  function target(id: string) {
+    const manifest = running(id);
+    const adapter = tables.module(id)?.studio;
+    if (
+      id.length > 40 ||
+      !manifest?.capabilities.includes(`${id}.scenario-studio-v1`) ||
+      typeof adapter?.load !== "function" ||
+      typeof adapter.advance !== "function" ||
+      (adapter.check !== undefined && typeof adapter.check !== "function")
+    )
+      return;
+    return { manifest, adapter };
+  }
   function requireModule(module: string) {
-    const manifest = enabled(module);
-    if (!manifest) throw new ApiError(409, "STUDIO_MODULE", "该模块未启用剧本工作室。");
-    return manifest;
+    const selected = target(module);
+    if (!selected) throw new ApiError(409, "STUDIO_MODULE", "该模块未启用剧本工作室。");
+    return selected;
+  }
+  async function check(
+    manuscript: StudioManuscript,
+    { manifest, adapter }: { manifest: AnyModule; adapter: StudioTableAdapter },
+  ) {
+    checkManuscriptSize(manuscript);
+    validateResources(manuscript, manifest);
+    if (!adapter.check) return;
+    // No owner, document metadata or mutable references to the data we will save.
+    const issue = await adapter.check(structuredClone(snapshot(manuscript)));
+    if (issue !== undefined)
+      throw new ApiError(409, "STUDIO_RULE", issue || "剧本不符合所选模块的发布要求。");
   }
   async function owned(ownerId: string, id: string) {
     const d = await drafts.findOne({ _id: id, ownerId });
@@ -385,51 +403,72 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
     module: string,
     releaseId: string,
   ): Promise<ScenarioProgress> {
-    const manifest = requireModule(module);
+    const selected = requireModule(module);
+    if (!z.uuid().safeParse(releaseId).success) throw missing();
     const r = await releases.findOne({ _id: releaseId, ownerId, module });
     if (!r) throw missing();
-    validateResources(r, manifest);
+    await check(r, selected);
     return { releaseId, chapterId: r.chapters[0].id, version: 0 };
   }
-  async function progress(userId: string, id: string, change?: z.infer<typeof advance>) {
-    const t = await tables.findOne(
-      { _id: id },
-      {
-        projection: {
-          module: 1,
-          hostIds: 1,
-          participantIds: 1,
-          status: 1,
-          startedAt: 1,
-          scenario: 1,
-        },
-      },
-    );
-    if (!t?.scenario) throw missing();
+  async function bound(userId: string, id: string, hostOnly: boolean, expectedModule?: string) {
+    // Only route by the platform record. Seats and progress come from one authoritative read.
+    const record = await tables.get(id);
+    if (!record || (expectedModule && record.module !== expectedModule)) throw missing();
+    const selected = target(record.module);
+    if (!selected) throw missing();
+    const { adapter } = selected;
+    const t = await adapter.load(id);
+    if (
+      !t?.scenario ||
+      t.id !== id ||
+      t.module !== record.module ||
+      t.createdBy !== record.createdBy
+    )
+      throw missing();
     const host = t.hostIds.includes(userId);
-    if (!host && (change || !scenarioStarted(t) || !t.participantIds.includes(userId)))
+    if (
+      !host &&
+      (hostOnly || !t.started || t.status === "recruiting" || !t.participantIds.includes(userId))
+    )
       throw new ApiError(403, "STUDIO_ACCESS", "不能查看或修改该桌的剧本进度。");
-    requireModule(t.module);
-    const r = await releases.findOne({ _id: t.scenario.releaseId, module: t.module });
+    const r = await releases.findOne({
+      _id: t.scenario.releaseId,
+      module: record.module,
+      ownerId: record.createdBy,
+    });
     if (!r) throw missing();
+    return { t, host, r, adapter };
+  }
+  /** The caller also checks recruitment and tactical permissions before deployment. */
+  async function loadChapterSetup(
+    userId: string,
+    tableId: string,
+    module: string,
+    resourceId: string,
+  ): Promise<TacticalSetup> {
+    const { t, r } = await bound(userId, tableId, true, module);
+    const chapter = r.chapters.find((c) => c.id === t.scenario.chapterId);
+    if (!chapter?.resources?.includes(resourceId)) throw missing();
+    const asset = r.library?.find((item) => item.id === resourceId);
+    if (asset?.kind !== "地图" || !asset.setup) throw missing();
+    return setupView(asset.setup);
+  }
+  async function progress(userId: string, id: string, change?: z.infer<typeof advance>) {
+    const { t, host, r, adapter } = await bound(userId, id, !!change);
     const target = change?.chapterId ?? t.scenario.chapterId;
     const current = r.chapters.find((c) => c.id === target);
     if (!current) throw new ApiError(409, "STUDIO_CHAPTER", "该发布版本不包含此章节。");
     let version = t.scenario.version;
     if (change) {
-      if (change.version !== version) throw stale();
-      // Table host, status and cursor must all still match at the instant of the write.
-      const result = await tables.updateOne(
-        {
-          _id: id,
-          hostIds: userId,
-          status: "active",
-          "scenario.releaseId": r._id,
-          "scenario.version": change.version,
-        },
-        { $set: { "scenario.chapterId": current.id }, $inc: { "scenario.version": 1 } },
-      );
-      if (!result.matchedCount) throw stale();
+      if (t.status !== "active" || change.version !== version) throw stale();
+      const advanced = await adapter.advance({
+        tableId: id,
+        hostId: userId,
+        releaseId: r._id,
+        version,
+        chapterId: current.id,
+      });
+      if (advanced !== true) throw stale();
       version = change.version + 1;
     }
     return {
@@ -492,11 +531,14 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
       };
     });
     const textUpload = { bodyLimit: 8 * 1024 * 1024 };
+    app.post(base + "/check", textUpload, async (req) => {
+      const input = create.parse(req.body);
+      await check(input, requireModule(input.module));
+      return { data: { module: input.module, valid: true } };
+    });
     app.post(base, textUpload, async (req, reply) => {
       const input = create.parse(req.body);
-      const module = requireModule(input.module);
-      checkSize(input);
-      validateResources(input, module);
+      await check(input, requireModule(input.module));
       const doc = {
         ...input,
         _id: randomUUID(),
@@ -528,8 +570,7 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
       if (d.revision !== revision) throw conflict();
       if (d.library?.length && !changes.library)
         throw invalidResource("请使用支持资源库的客户端保存；清空资源库请明确提交空数组。");
-      checkSize(changes);
-      validateResources(changes, module);
+      await check(changes, module);
       const saved = await drafts.findOneAndUpdate(
         { _id: id, ownerId: req.user.id, revision },
         {
@@ -557,7 +598,7 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
         publishedAt: new Date(),
         ...snapshot(d),
       };
-      validateResources(r, module);
+      await check(r, module);
       try {
         await releases.insertOne(r);
       } catch (error) {
@@ -577,5 +618,5 @@ export async function createScenarioStudio(db: Db, enabled: (id: string) => AnyM
       data: await progress(req.user.id, byId.parse(req.params).id, advance.parse(req.body)),
     }));
   }
-  return { initial, register };
+  return { initial, register, loadChapterSetup, enabled: (id: string) => !!target(id) };
 }

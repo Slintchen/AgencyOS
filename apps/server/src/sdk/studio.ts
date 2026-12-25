@@ -1,0 +1,39 @@
+import type { AuthUser } from "../platform/accounts.js";
+import type { TableProjection } from "../platform/tables.js";
+import type { StudioManuscript } from "../platform/scenario-studio.js";
+
+/** Store this cursor atomically with a new table, never in a public listing. */
+export type ScenarioProgress = { releaseId: string; chapterId: string; version: number };
+
+/** Seats and the cursor must come from the same authoritative table read. */
+export type StudioTableState = Pick<
+  TableProjection,
+  "id" | "module" | "createdBy" | "hostIds" | "participantIds" | "status"
+> & {
+  /** False for cancelled recruitment. An ended table is not proof that play started. */
+  started: boolean;
+  scenario: ScenarioProgress;
+};
+
+/** SDK 0.3.9. Register on the module's table adapter with `<id>.scenario-studio-v1`. */
+export type StudioTableAdapter = {
+  /** Optional extra publication constraints. Pure and repeatable; return a reason to refuse. */
+  check?(manuscript: StudioManuscript): string | undefined | Promise<string | undefined>;
+  /** Null for an unbound, missing or foreign table. Never return a draft. */
+  load(tableId: string): Promise<StudioTableState | null>;
+  /** Atomically require current host, active status, release and version, then increment
+   * the cursor version and set chapterId. False if any precondition no longer holds. */
+  advance(change: {
+    tableId: string;
+    hostId: string;
+    releaseId: string;
+    version: number;
+    chapterId: string;
+  }): Promise<boolean>;
+};
+
+export type ModuleStudio = {
+  /** Resolve the authenticated creator's own frozen release in this module. Not a grant:
+   * the module must still use ctx.grants.startTable and its own launch replay checks. */
+  initial(creator: AuthUser, releaseId: string): Promise<ScenarioProgress>;
+};
