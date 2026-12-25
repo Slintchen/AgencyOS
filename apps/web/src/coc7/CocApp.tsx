@@ -6,6 +6,7 @@ import {
   BookOpen,
   CircleHelp,
   FileText,
+  Layers,
   LayoutDashboard,
   Menu,
   Plus,
@@ -15,6 +16,8 @@ import { useAuth } from "../Auth";
 import { SidebarAccountId, SidebarSignature } from "../platform/SidebarSignature";
 import { canLaunchModule } from "../platform/permissions";
 import { usePlatform } from "../platform/PlatformProvider";
+import { TableTextureContext } from "../platform/theme";
+import { useTextures } from "./textures";
 import { AbyssMark, HeroArt } from "./art";
 import { CocRules } from "./CocRules";
 import { DashboardStatistics, RecentSummary } from "./DashboardStatistics";
@@ -22,6 +25,8 @@ import "./styles/index.css";
 
 export function CocShell() {
   const { user } = useAuth();
+  const { enabled, toggle } = useTextures();
+  const textures = enabled ? undefined : "off";
   useEffect(() => {
     const previousTitle = document.title;
     document.title = "直面深渊 · 克苏鲁的呼唤 7";
@@ -36,7 +41,7 @@ export function CocShell() {
   const [menu, setMenu] = useState(false),
     [rules, setRules] = useState(false);
   return (
-    <div className="abyss-app">
+    <div className="abyss-app" data-textures={textures}>
       <aside className={`abyss-sidebar ${menu ? "open" : ""}`}>
         <Link to="/coc" className="abyss-brand">
           <AbyssMark size={92} />
@@ -65,6 +70,18 @@ export function CocShell() {
             规则备忘<span>IV</span>
           </button>
         </nav>
+        <button
+          type="button"
+          role="switch"
+          aria-label="腐蚀纹理"
+          aria-checked={enabled}
+          className="abyss-textures"
+          onClick={toggle}
+        >
+          <Layers size={18} aria-hidden="true" />
+          腐蚀纹理
+          <span aria-hidden="true">{enabled ? "开" : "关"}</span>
+        </button>
         <div className="abyss-side-bottom">
           {user && (
             <Link
@@ -93,7 +110,9 @@ export function CocShell() {
           <span>直面深渊</span>
         </header>
         <main>
-          <Outlet />
+          <TableTextureContext.Provider value={textures}>
+            <Outlet />
+          </TableTextureContext.Provider>
         </main>
         <footer className="abyss-footer">
           <span>在理智的边缘，记录不可名状之事。</span>

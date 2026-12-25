@@ -1,4 +1,12 @@
-import { useState, useRef, useEffect, useLayoutEffect, useMemo, type PointerEvent } from "react";
+import {
+  useContext,
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  type PointerEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -20,7 +28,7 @@ import type { TacticalTable, MapRequest } from "./presentation";
 import { useAuth } from "../../Auth";
 import { isCurrentSession } from "../../api";
 import { usePlatform } from "../PlatformProvider";
-import { usePlatformTheme } from "../theme";
+import { TableTextureContext, usePlatformTheme } from "../theme";
 import { tacticalPresentation } from "./presentation";
 import Board, { type Tool } from "./Board";
 import { sample } from "./sheets";
@@ -115,6 +123,7 @@ export default function TacticalRoom({
   chat,
 }: Props) {
   const { theme } = usePlatformTheme();
+  const textures = useContext(TableTextureContext);
   const { user, sessionGen } = useAuth();
   const { hasCapability, moduleById } = usePlatform();
   const rules = moduleById(table.module);
@@ -412,6 +421,7 @@ export default function TacticalRoom({
       ref={frame}
       className={`tm tw ${mode} ${full ? "fullscreen" : ""} ${pixel ? "tw-pixel" : investigation ? "tw-investigation" : ""}`}
       data-platform-theme={theme}
+      data-textures={textures}
       aria-label={name}
       key={mode}
     >

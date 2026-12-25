@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
+
+// Portals (including a detached map window) inherit React context, not the shell's CSS.
+export const TableTextureContext = createContext<"off" | undefined>(undefined);
 
 const THEME_STORAGE_KEY = "agencyos.platform.theme";
 

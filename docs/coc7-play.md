@@ -8,6 +8,10 @@ The [investigation map](tactical-map.md#coc7-investigation-map) is available per
 
 Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.25.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
 
+## Clear display
+
+In the CoC7 sidebar, switch off **腐蚀纹理** (weathered textures) below the rules reference. On mobile, open the top-left menu first. This removes stains, burnt edges, rust and wall textures, including in dialogs and the investigation map. Portraits, map content, dice and status indicators remain visible. The switch defaults to on. Its setting is local to this browser, not other players or modules. With storage disabled you can still toggle it for the current page.
+
 ## Chases
 
 With `coc7.chase-v1`, use `/api/v1/coc7/scenarios/{id}/chase`. A chase uses a linear track and needs no map. **Everyone at the table sees the route, selected character names, proposals and log**, even with scene channels enabled. Keep hidden identities and private stats out of labels, nodes and notes. A GM observing from outside the table has no access.
