@@ -3,6 +3,9 @@ import { ArchiveDownload } from "./ArchiveDownload";
 import { Snapshot } from "./Snapshot";
 import { usePlatform } from "../platform/PlatformProvider";
 import { tableFeatures } from "../platform/tableFeatures";
+import { studioLaunch } from "../platform/versions";
+import { StudioChapter } from "./StudioChapter";
+import "./studio-chapter.css";
 import { CombatPanel } from "./CombatPanel";
 import { ChasePanel } from "./ChasePanel";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
@@ -69,7 +72,7 @@ export function CocRoom() {
     refresh,
   } = useCoc<{ scenario: Scenario; characters: Card[] }>("/scenarios/" + id + "/room");
   const scenario = room?.scenario;
-  const { moduleById } = usePlatform();
+  const { moduleById, hasCapability } = usePlatform();
   const features = tableFeatures(moduleById("coc7"));
   const pushEnabled = !!moduleById("coc7")?.capabilities.includes("coc7.push-roll-v1");
   const current = scenario?.id === id ? scenario : undefined;
@@ -569,6 +572,16 @@ export function CocRoom() {
           )}
         </section>
         <aside className="abyss-field-sidebar">
+          {access && s.hasScenario && (
+            <StudioChapter
+              key={`chapter:${access}`}
+              scenario={s}
+              keeper={own}
+              participant={participant}
+              session={sessionGen}
+              available={studioLaunch(moduleById("coc7"), hasCapability) === "module"}
+            />
+          )}
           {access &&
             (own || participant) &&
             moduleById("coc7")?.capabilities.includes("coc7.mythos-v1") && (
