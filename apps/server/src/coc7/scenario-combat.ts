@@ -3,6 +3,7 @@ import { MongoServerError } from "mongodb";
 import type { ModuleStorage } from "../sdk/index.js";
 import type { Scenario } from "./api.js";
 import type { CombatState } from "./combat-rules.js";
+import { flushChase } from "./chase.js";
 import { finishSnapshot, sealScenario } from "./snapshot.js";
 
 type CombatStart = {
@@ -90,9 +91,19 @@ export function createScenarioCombat(storage: ModuleStorage) {
     if (result.kind !== "started") await releaseAttempt(start);
     else if (combat.status === "ended") await releaseFinished(combat);
     else {
-      await scenarios.updateOne(matchesAttempt(start), {
-        $set: { _combat: { combatId: start.combatId } },
-      });
+      // The reservation excludes chase commands. Only a committed opening takes over
+      // the track; a rejected opening must leave its turn and proposals intact.
+      const filter = matchesAttempt(start);
+      const _combat = { combatId: start.combatId };
+      const handoff = await scenarios.updateOne(
+        { ...filter, "_chase.status": "active" },
+        {
+          $set: { _combat, "_chase.status": "combat", "_chase.pending": [] },
+          $inc: { "_chase.version": 1 },
+          $unset: { "_chase.current": "" },
+        },
+      );
+      if (!handoff.matchedCount) await scenarios.updateOne(filter, { $set: { _combat } });
     }
     return result;
   }
@@ -154,11 +165,24 @@ export function createScenarioCombat(storage: ModuleStorage) {
       const prior = await combats.findOne({ _id: combatId });
       if (prior && prior.status !== "start_rejected")
         return replay(prior, scenarioId, combatId, hash);
-      const current = await scenarios.findOne({ _id: scenarioId });
+      let current = await scenarios.findOne({ _id: scenarioId });
+      if (current?._chaseEffect) {
+        await flushChase(storage, current);
+        current = await scenarios.findOne({ _id: scenarioId });
+      }
       if (current?.status !== "active") return { kind: "closed" };
       if (current._combat) return resume(current, combatId, hash);
       if (current._recovery) return { kind: "busy" };
+      // Snapshot *before* reading cards. A reservation that already advanced our epoch
+      // could finish and disappear during buildDraft. Later charges invalidate the CAS.
+      const seats = current.participants.map((p) => `investigator:${p.characterId}`);
+      const charging = seats.length
+        ? await scenarios.distinct("_chaseEffect.effect.actor", {
+            "_chaseEffect.effect.actor": { $in: seats },
+          })
+        : [];
       const draft = await buildDraft();
+      if (draft.activeActorKeys.some((key) => charging.includes(key))) return { kind: "busy" };
       const reservation = {
         combatId,
         attempt: randomUUID(),
@@ -173,6 +197,7 @@ export function createScenarioCombat(storage: ModuleStorage) {
           _combat: { $exists: false },
           _recovery: { $exists: false },
           _mythosBusy: { $exists: false },
+          _chaseEffect: { $exists: false },
           // A recovery admitted while building the draft invalidates its health snapshot.
           _recoveryEpoch: current._recoveryEpoch ?? { $exists: false },
         },

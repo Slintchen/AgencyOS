@@ -771,6 +771,8 @@ test(
         "/intermission",
         "/mythos",
         "/mythos/secrets",
+        "/chase",
+        "/chase/options",
       ]) {
         code(await request("GET", path + suffix, gm.token), 403);
         data(await request("GET", path + suffix, keeper.token));

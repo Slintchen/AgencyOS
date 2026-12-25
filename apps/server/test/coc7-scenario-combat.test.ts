@@ -95,6 +95,32 @@ test("CoC7：剧本封存与开战共享状态保护，重试和重启可恢复"
     assert.equal(await combats.findOne({ _id: battle._id }), null);
   });
 
+  await t.test("跨桌追逐扣款在部署期间收尾，只有选中该角色的旧草稿失效", async () => {
+    const id = await scenario(),
+      other = await scenario(),
+      characterId = randomUUID();
+    const actor = `investigator:${characterId}`;
+    await scenesForTest();
+    async function scenesForTest() {
+      await db
+        .collection<{ _id: string }>("coc7Scenarios")
+        .updateOne({ _id: id }, { $set: { participants: [{ characterId }], _recoveryEpoch: 1 } });
+      await db
+        .collection<{ _id: string }>("coc7Scenarios")
+        .updateOne({ _id: other }, { $set: { "_chaseEffect.effect.actor": actor } });
+    }
+    const battle = draft(id, actor);
+    const result = await lifecycle.start(id, battle._id, hash, async () => {
+      await scenarios.updateOne({ _id: other }, { $unset: { _chaseEffect: "" } });
+      return battle;
+    });
+    assert.equal(result.kind, "busy");
+    assert.equal(await combats.findOne({ _id: battle._id }), null);
+    await scenesForTest();
+    assert.equal((await start(draft(id))).kind, "started");
+    await scenarios.updateOne({ _id: other }, { $unset: { _chaseEffect: "" } });
+  });
+
   await t.test("先取得开战占位时，重启能续建战斗，封存须等结束记录送达", async () => {
     const id = await scenario();
     const battle = draft(id);

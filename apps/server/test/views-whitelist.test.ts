@@ -117,7 +117,15 @@ const nested: Record<string, string[]> = {
     "portrait",
     "mythos.$[]",
   ],
-  coc7Scenarios: ["participants.$[]", "participants.$[].review", "_mythosSecrets.$[]"],
+  coc7Scenarios: [
+    "participants.$[]",
+    "participants.$[].review",
+    "_mythosSecrets.$[]",
+    "_chase",
+    "_chase.units.$[]",
+    "_chase.units.$[].driver",
+    "_chase.nodes.$[]",
+  ],
   coc7Messages: ["roll"],
   coc7OpposedChecks: ["first", "second"],
   coc7Whispers: [],
@@ -433,6 +441,28 @@ test(
       }),
     );
     data(await req("POST", sp + "/start", gm.token));
+    data(
+      await req("POST", sp + "/chase/start", gm.token, {
+        operationId: randomUUID(),
+        mode: "guided",
+        finish: 6,
+        nodes: [{ at: 4, kind: "hazard", label: "急弯" }],
+        units: [
+          {
+            id: randomUUID(),
+            side: "escape",
+            label: "先行",
+            kind: "foot",
+            driver: `investigator:${card.id}`,
+            passengers: [],
+            position: 1,
+            mov: 8,
+            dex: 50,
+            skill: "con",
+          },
+        ],
+      }),
+    );
     const entryId = randomUUID();
     data(
       await req("POST", sp + "/mythos/entries", gm.token, {
@@ -1151,6 +1181,8 @@ test(
       [`/coc7/characters/${card.id}/mythos`, "/coc7/characters/{id}/mythos"],
       [sp + "/mythos", "/coc7/scenarios/{id}/mythos"],
       [sp + "/mythos/secrets", "/coc7/scenarios/{id}/mythos/secrets"],
+      [sp + "/chase", "/coc7/scenarios/{id}/chase"],
+      [sp + "/chase/options", "/coc7/scenarios/{id}/chase/options"],
       ["/coc7/music/account", "/coc7/music/account"],
       ["/coc7/scenarios", "/coc7/scenarios"],
       ["/coc7/scenarios/page", "/coc7/scenarios/page"],

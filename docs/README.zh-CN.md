@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台版本**：`v1.0.1-rc.2` · **公开 API 契约**：`1.49.0` · **模块 SDK**：`0.3.8` · **主题格式**：`1`
+**平台版本**：`v1.0.1-rc.2` · **公开 API 契约**：`1.50.0` · **模块 SDK**：`0.3.8` · **主题格式**：`1`
 
 本索引汇总面向开发者、部署者、模块与主题作者及客户端开发者的仓库文档，不收录本地工作笔记或私有部署记录。
 
@@ -46,7 +46,7 @@
 | [第三方客户端开发教程](client-development.zh-CN.md) | 从登录、协议协商到实时推送的完整接入步骤 | [Tutorial](client-development.md) |
 | [剧本资源](scenario-resources.zh-CN.md) | 私有发布版、章节可见范围与实桌沙盘工程部署 | [Scenario resources](scenario-resources.md) |
 | [公开 API 版本兼容约定](api-compatibility.zh-CN.md) | 版本号规则、弃用窗口与兼容保证 | [Compatibility](api-compatibility.md) |
-| [API 变更日志](api-changelog.zh-CN.md) | 公开契约 `1.0.0` 至 `1.49.0` 历次版本变更记录 | [Changelog](api-changelog.md) |
+| [API 变更日志](api-changelog.zh-CN.md) | 公开契约 `1.0.0` 至 `1.50.0` 历次版本变更记录 | [Changelog](api-changelog.md) |
 | [公开离线快照接口](offline-snapshots.zh-CN.md) | 离线快照结构、权限与过期策略 | [Offline snapshots](offline-snapshots.md) |
 | [OpenAPI 3.1 快照](../contracts/openapi-v1.json) | 内置契约快照；目标服务的运行时 OpenAPI 还包含选装模块路由 | — |
 | [可运行 HTTP 示例](../examples/client/README.zh-CN.md) | 无外部依赖的端到端 HTTP 集成示例 | [HTTP example](../examples/client/README.md) |
@@ -60,7 +60,7 @@
 | --- | --- | --- |
 | [三角机构 API 参考](../apps/server/API.md) | `ta` 模块接口与数据模型详细说明 | — |
 | [CoC7「直面深渊」API 参考](../apps/server/COC7_API.md) | `coc7` 模块建卡、审卡、NPC 与调查接口说明 | — |
-| [CoC7 调查掷骰与战斗接口](coc7-play.zh-CN.md) | 掷骰、燃运、NPC 发言、法术与典籍、战斗轮、分组射击与战技 | [CoC7 play](coc7-play.md) |
+| [CoC7 调查掷骰与战斗接口](coc7-play.zh-CN.md) | 掷骰、燃运、NPC 发言、法术与典籍、追逐、战斗轮、分组射击与战技 | [CoC7 play](coc7-play.md) |
 | [CoC7 Excel 人物卡支持列表](coc7-xlsx-support.md) | `.xlsx` 人物卡模板识别、字段覆盖与安全限制 | — |
 | [Windows 客户端指南](desktop.zh-CN.md) | 官方 Flutter Windows 客户端入口与联调说明 | [Desktop guide](desktop.md) |
 | [规则知识库索引](../knowledge-base/README.md) | 规则摘要、来源固定版本与设计决策 | — |

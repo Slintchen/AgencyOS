@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.49.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.50.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.50.0
+
+- Check `coc7.chase-v1` before offering [chases](coc7-play.md#chases). A chase is visible to the whole table, not just one scene. Keep the keeper's roster and resource balances out of the shared track. Refresh on room events.
+- Older clients can narrate a chase and use the existing combat controls. Never require a chase to end before starting combat. A proposal or its approval is not proof that HP or ammunition was spent.
 
 ## 1.49.0
 

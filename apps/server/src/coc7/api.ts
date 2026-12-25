@@ -52,6 +52,7 @@ import { registerSanity } from "./sanity.js";
 import { registerExperience } from "./experience.js";
 import { registerIntermission } from "./intermission.js";
 import { registerMythos } from "./mythos.js";
+import { registerChase } from "./chase.js";
 import { readInvestigator } from "./import.js";
 import {
   applyValues,
@@ -162,6 +163,10 @@ export type Scenario = {
   startOperationId?: string;
   _combat?: ScenarioCombat;
   _combatEpoch?: number;
+  _chase?: import("./chase-schema.js").ChaseView;
+  _chaseOps?: Record<string, string>;
+  _chaseEffect?: import("./chase.js").PendingChaseEffect;
+  _pendingDice?: DiceRollDoc[];
   _snapshot?: import("./snapshot.js").ScenarioSnapshot;
   _mythosSecrets?: import("./mythos-schema.js").MythosSecret[];
   _mythosBusy?: string;
@@ -1616,6 +1621,7 @@ export async function registerCoc7(
   await registerExperience(app, storage, playAccess);
   await registerIntermission(app, storage, playAccess);
   await registerMythos(app, storage, playAccess);
+  await registerChase(app, storage, playAccess);
   await registerCombat(app, storage, playAccess, scenarioCombat, ctx.autoCombat);
   await registerRecovery(app, storage, playAccess);
   await registerWhispers(app, storage, dice, push);

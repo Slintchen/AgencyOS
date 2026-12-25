@@ -106,6 +106,7 @@ export function mythosStore(storage: ModuleStorage) {
         keeperId: s.keeperId,
         status: "active",
         _mythosBusy: { $exists: false },
+        _chaseEffect: { $exists: false },
         "_combat.draft": { $exists: false },
       },
       { $set: { _mythosBusy: token }, $inc: { _recoveryEpoch: 1 } },

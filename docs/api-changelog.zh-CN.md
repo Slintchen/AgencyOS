@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.50.0 — 2026-12-25 — CoC7 追逐
+
+- CoC7 `1.18.0` 新增 `coc7.chase-v1`，支持徒步、载具和骑乘追逐。伤害与耗弹由 KP 另行确认，任意阶段均可直接开战。见[客户端兼容约定](api-compatibility.zh-CN.md#1500)。
+
 ## 1.49.0 — 2026-12-25 — CoC7 法术与典籍
 
 - CoC7 `1.17.0` 新增 `coc7.mythos-v1`：个人条目、本桌进度与 KP 机密分开保存，支持施法付费、施法孤注、典籍研读和 NPC 临时施法。见[客户端兼容约定](api-compatibility.zh-CN.md#1490)。

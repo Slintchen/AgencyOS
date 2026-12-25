@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { project, shapeOf, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message, Scenario } from "./api.js";
 import { cardView } from "./character-view.js";
+import { flushChase } from "./chase.js";
 import { experienceSnapshot } from "./experience-model.js";
 import { mythosSheet } from "./mythos-rules.js";
 import { mythosResponses, type MythosSheet } from "./mythos-schema.js";
@@ -68,7 +69,11 @@ export async function sealScenario(
     if (s._combat || s._recovery) return { kind: "busy" as const };
     return { kind: "pending" as const };
   };
-  const s = await find();
+  let s = await find();
+  if (s?._chaseEffect) {
+    await flushChase(storage, s);
+    s = await find();
+  }
   if (s?.status !== "active" || s._combat || s._recovery || s._mythosBusy || s._freeRolls?.length)
     return state(s);
   const ids = s.participants.map((p) => p.characterId);
@@ -112,6 +117,8 @@ export async function sealScenario(
       } as StoredCard);
     }
     if (dice) {
+      // Speed rolls are committed on the scenario, not on a participant or message.
+      if (s._pendingDice?.length) await dice.settle(scenarios, scenarioId);
       await flushPushRolls(storage, dice, push, scenarioId);
       await flushOpposed(storage, dice, push, scenarioId);
       for (const name of ["coc7Messages", "coc7Whispers", "coc7Npcs"]) {
@@ -137,6 +144,10 @@ export async function sealScenario(
         _combat: { $exists: false },
         _recovery: { $exists: false },
         _mythosBusy: { $exists: false },
+        _chaseEffect: { $exists: false },
+        ...(s._chase
+          ? { "_chase.id": s._chase.id, "_chase.version": s._chase.version }
+          : { _chase: { $exists: false } }),
         // An intervening NPC cast also advances the recovery epoch, even if already finished.
         _combatEpoch: s._combatEpoch ?? { $exists: false },
         _recoveryEpoch: s._recoveryEpoch ?? { $exists: false },
@@ -148,12 +159,20 @@ export async function sealScenario(
       {
         $set: {
           status: "completed",
+          ...(s._chase?.status === "active" && {
+            "_chase.status": "ended",
+            "_chase.pending": [],
+            "_chase.version": s._chase.version + 1,
+          }),
           updatedAt: new Date(),
           participants,
           _snapshot: { messageId: operationId, cards: frozen, pending: true },
         },
         // Committed per-card results are frozen above. Discard only the unfinished reservation.
-        $unset: { _dayTransition: "" },
+        $unset: {
+          _dayTransition: "",
+          ...(s._chase?.status === "active" && { "_chase.current": "" }),
+        },
         $inc: { version: 1 },
       },
       { returnDocument: "after" },

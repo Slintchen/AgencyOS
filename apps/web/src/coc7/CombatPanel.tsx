@@ -125,6 +125,7 @@ export type Combat = {
   };
 };
 export function CombatPanel({
+  deployRequest,
   autoCombat,
   advanced = false,
   consoleEnabled = false,
@@ -148,6 +149,7 @@ export function CombatPanel({
   changed: () => void;
   channels: Channels;
   onLuckAvailable?: (ids: string[]) => void;
+  deployRequest?: string;
 }) {
   const { data, refresh } = useCoc<{
     combat: Combat | null;
@@ -182,6 +184,9 @@ export function CombatPanel({
     onLuckAvailable?.(ids);
   }, [s, userId, onLuckAvailable]);
   useTableRefresh(scenarioId, ["combat"], () => void refresh(), 4500);
+  useEffect(() => {
+    if (deployRequest && keeper && active) setSetup(true);
+  }, [deployRequest, keeper, active]);
   // A fight of one scene comes and goes with the scenes this player is in.
   const places = channels.channels.scenes.map((s) => s.id).join();
   useEffect(() => void refresh(), [places, refresh]);

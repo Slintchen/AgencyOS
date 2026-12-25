@@ -340,6 +340,36 @@ const entries: RouteContract[] = [
     response: ref("CocIntermissionBatch"),
   },
   {
+    path: "/coc7/scenarios/{id}/chase",
+    method: "get",
+    summary: "CoC7：查看本桌最近一次追逐",
+    description: "需要 coc7.chase-v1。仅本桌守密人与参与者，封存只读。没有追逐时 chase 为 null。",
+    response: ref("CocChase"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/chase/options",
+    method: "get",
+    summary: "CoC7：读取追逐可选角色与可扣账弹匣",
+    description: "需要 coc7.chase-v1。仅本桌 KP，角色版本用于确认 HP 和弹药。",
+    response: ref("CocChaseOptions"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/chase/start",
+    method: "post",
+    summary: "CoC7：部署徒步、骑乘或载具追逐",
+    description:
+      "需要 coc7.chase-v1。仅本桌 KP。单元、角色名、节点和建议全桌可见。相同 operationId 重试返回当前状态。",
+    response: ref("CocChase"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/chase/commands",
+    method: "post",
+    summary: "CoC7：推进或手动裁定追逐",
+    description:
+      "需要 coc7.chase-v1。按 chaseId、version 和 operationId 操作。玩家仅操作本人，建议不自动扣款；仅 KP 可单独确认 effect。400 COC_CHASE_INPUT，403 COC_CHASE_FORBIDDEN，404 COC_CHASE_NOT_FOUND，409 COC_CHASE_CONFLICT 或 COC_OPERATION_CONFLICT。",
+    response: ref("CocChase"),
+  },
+  {
     path: "/coc7/characters/{id}/mythos",
     method: "get",
     summary: "CoC7：卡主查看已知法术与典籍",

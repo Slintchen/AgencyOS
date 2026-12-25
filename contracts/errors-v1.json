@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.49.0",
+  "contractVersion": "1.50.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -225,6 +225,26 @@
       "code": "COC_CARD_LOCKED",
       "status": 409,
       "message": "该调查员已报名剧本，至调查结束前无法在局外修改资料。请在调查中操作背包，或由守密人修改。"
+    },
+    {
+      "code": "COC_CHASE_CONFLICT",
+      "status": 409,
+      "message": "追逐、角色或场次状态已变化，请刷新后重试。"
+    },
+    {
+      "code": "COC_CHASE_FORBIDDEN",
+      "status": 403,
+      "message": "仅限本桌守密人或获准的调查员本人。"
+    },
+    {
+      "code": "COC_CHASE_INPUT",
+      "status": 400,
+      "message": "请核对追逐参数及操作编号。"
+    },
+    {
+      "code": "COC_CHASE_NOT_FOUND",
+      "status": 404,
+      "message": "未找到追逐所在剧本。"
     },
     {
       "code": "COC_COMBAT_ACTIVE",

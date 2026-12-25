@@ -2,11 +2,30 @@
 
 **English** | [简体中文](coc7-play.zh-CN.md)
 
-Contract **1.49.0**, CoC7 **1.17.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+Contract **1.50.0**, CoC7 **1.18.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
 
 The [investigation map](tactical-map.md#coc7-investigation-map) is available per scenario via `tables.tactical-v1` in contract `1.21.0`. Use the same scenario ID.
 
 Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.25.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
+
+## Chases
+
+With `coc7.chase-v1`, use `/api/v1/coc7/scenarios/{id}/chase`. A chase uses a linear track and needs no map. **Everyone at the table sees the route, selected character names, proposals and log**, even with scene channels enabled. Keep hidden identities and private stats out of labels, nodes and notes. A GM observing from outside the table has no access.
+
+1. **Set up the track.** Only this table's keeper can use `GET /options` to read eligible characters, versions and weapons with tracked ammunition (`data.options`). Send `mode`, a finish line `finish` (1–50), `nodes` and 1–24 moving `units` to `POST /start`. Positions run from 0 to the finish line. Place at most one `barrier` or `hazard` per location. Its `at` value marks the location being entered.
+2. **Group the participants.** Give each unit its own UUID `id`, `side` (`escape` or `pursue`), `label`, `kind` (`foot`, `vehicle`, `mount`), `position`, `mov`, `dex` and speed check `skill` (`con`, `drive`, `ride`, `pilot`). Use roster keys `investigator:{id}` or `npc:{id}` for `driver` and each member of `passengers`. Each person appears once. A runner leads their own unit with an empty passenger list. Up to 12 passengers can travel with each vehicle or mount without counting as separate moving units.
+3. **Stay in sync.** Use `GET` on the chase root and refresh on room events. The root and both writes return `data.chase`, or `null` if no chase exists. Every write takes a UUID `operationId`. For `POST /commands`, also supply `chaseId`, the latest chase `version`, `action` and the fields for that action. Players can only act for their own characters marked `mine`. The keeper can act on their behalf.
+
+**Guided mode (`guided`).** Units normally act in descending DEX order. Only the current unit may move or propose actions. The driver or keeper may check speed with `speed` and `unitId` once per unit or skip the roll. Add 1 to MOV for an extreme or critical success, subtract 1 for a failure or fumble (minimum 1), otherwise keep MOV. The action point limit per round is `max = 1 + speed - minSpeed`, where `minSpeed` is the slowest speed on the track. Remaining points (`actions`) refill at the start of a new round. A car fleeing from position 2 at speed 10 and a truck pursuing from 0 at speed 11 get 1 and 2 points respectively. If a player spends Luck on a separate skill check, the keeper can enter the adjusted speed without spending Luck again.
+
+- **Move.** The driver or keeper sends `move` with `unitId` and `steps`, spending one point per space. If entering position 4 means taking a slippery bend, movement stops at 3. After adjudication, use `bypass: true` to pass the first node. Use `next` to pass the turn. After the last unit a new round begins.
+- **Propose an action.** Send `propose` with `unitId`, the acting character's key `actor` and `kind` (`shoot`, `navigate`, `ram`, `intercept`), optionally a target unit `target` and a `note`. A driver spends one point. Each passenger has a separate opportunity once per round. The keeper uses `resolve` with `pendingId` and `accept` to approve or decline. **Approval spends no ammunition and deals no damage.**
+- **Apply consequences.** Only the keeper can use `effect`, one character at a time. Refresh `/options` and supply `actor`, the latest `actorVersion` for that character and `damage`. For ammunition alone set damage to 0. To spend ammunition specify both the weapon `slot` and `shots`. The weapon must have a known magazine, enough rounds and no jam. If a passenger hits a pursuer, record ammunition for the shooter and damage for the victim separately, each with the latest chase version and its own operation ID.
+- **Override the track.** The keeper can `adjust` position, speed, remaining points or DEX, `add` or `remove` a unit, edit the `route` or start a new `round`. Use `mode` to switch to `narrative` and ignore turn order, points and obstacles without changing who controls each character.
+
+**Start combat at any time.** Catching up or reaching the finish line does not automatically trigger combat. The keeper can select combatants and call `POST /api/v1/coc7/scenarios/{id}/combat/start` without ending the chase, rolling speed or resolving every proposal first. On success the chase status becomes `combat`, pending proposals clear and HP and ammunition already spent carry over exactly once. If combat fails to start, refresh the chase and continue. To return to chat instead, the keeper can use `end` to discard pending proposals and end the chase. Archived chases are read-only.
+
+If a response is lost, retry as the same user with the original operation ID and body to read the current view without rerolling or charging twice. Correct invalid input on `400 COC_CHASE_INPUT`. Hide restricted content on `403 COC_CHASE_FORBIDDEN` or `404 COC_CHASE_NOT_FOUND`. For `409 COC_CHASE_CONFLICT` or `COC_OPERATION_CONFLICT`, refresh and check the outcome before proceeding. Do not automatically retry with a new ID.
 
 ## Spells and tomes
 

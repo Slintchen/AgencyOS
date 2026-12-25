@@ -2,11 +2,30 @@
 
 [English](coc7-play.md) | **简体中文**
 
-契约 **1.49.0**，CoC7 模块 **1.17.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+契约 **1.50.0**，CoC7 模块 **1.18.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
 
 守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.25.0`），`/messages`、`/rolls`、`/dice` 和 NPC 检定的正文，以及 `/images` 的查询参数可带 `scene` 或 `faction`，`/combat/start` 只接受 `scene`，都省略即发到全桌。私聊没有这些参数。
+
+## 追逐
+
+发现 `coc7.chase-v1` 后，使用 `/api/v1/coc7/scenarios/{id}/chase`。追逐使用独立的线性路线，无需地图。**本桌所有参与者都能看到路线、入选角色姓名、建议和日志**，即使打开了场景频道也是如此。不要把隐藏身份或私密数值写入名称、节点或备注。旁观 GM 无权查看。
+
+1. **部署**：仅本桌 KP 可用 `GET /options` 读取候选角色、版本和可记账武器（`data.options`）。用 `POST /start` 提交 `mode`、终点 `finish`（1–50）、节点 `nodes` 和 1–24 个移动单元 `units`。位置从 0 起，不超过终点；障碍 `barrier` 或险情 `hazard` 的 `at` 表示进入该位置，每个位置至多一个节点。
+2. **编组**：单元有独立 UUID `id`，指定阵营 `side`（逃逸 `escape` 或追击 `pursue`）、名称 `label`、类型 `kind`（`foot`、`vehicle`、`mount`）、位置 `position`、`mov`、`dex` 和速度检定 `skill`（`con`、`drive`、`ride`、`pilot`）。`driver` 和 `passengers` 使用候选角色键 `investigator:{id}` 或 `npc:{id}`，每人只能出现一次。徒步者自己领队，乘客列表为空；载具和坐骑最多各带 12 名乘客，乘客随行，不另算移动单元。
+3. **同步**：用 `GET` 读取追逐根路径，收到房间事件后重读。根路径及两项写入均返回 `data.chase`，无记录时为 `null`。每次写入带 UUID `operationId`。向 `POST /commands` 另传 `chaseId`、最新追逐 `version`、`action` 和该动作的参数。玩家只可操作标有 `mine` 的本人角色，KP 可代操作。
+
+**辅助模式 `guided`**：默认按 DEX 从高到低行动。轮到本单元时才能移动或提出建议。领队或 KP 用 `speed` 和 `unitId` 检定速度，每个单元限一次，也可跳过。极难或大成功时 MOV 加 1，失败或大失败减 1（最低 1），其余不变。每轮行动点上限为 `max = 1 + speed - minSpeed`，其中 `minSpeed` 是场上最低速度。换轮时剩余行动点 `actions` 才恢复到上限。例如，轿车从位置 2 逃跑、卡车从 0 追赶，速度分别为 10 和 11，则每轮各有 1 点、2 点。若用自由检定燃运，由 KP 手填修正后的速度，不重复扣运。
+
+- **移动**：领队或 KP 用 `move` 指定 `unitId` 和 `steps`，每点一格。进入位置 4 是湿滑急弯时，自动移动先停在 3；裁定后可用 `bypass: true` 越过首个节点。用 `next` 交给下一单元，末位之后换轮。
+- **建议**：用 `propose` 指定 `unitId`、本人角色键 `actor` 和 `kind`（射击 `shoot`、领航 `navigate`、冲撞 `ram`、截停 `intercept`），可附目标单元 `target` 和备注 `note`。领队花 1 点，乘客每轮另有一次机会。KP 用 `resolve` 指定 `pendingId` 和 `accept` 批准或驳回。**批准不会自动扣血或耗弹。**
+- **确认后果**：仅 KP 可用 `effect` 单独结算一人。重读 `/options`，传 `actor`、该角色最新的 `actorVersion` 和 `damage`。只扣弹时伤害填 0；耗弹须同时提供武器槽 `slot` 和发数 `shots`。弹匣未确定、武器卡壳或余弹不足时不能扣弹。例如后座开枪、对方受伤，分别给枪手记耗弹、给伤者记伤害，每笔使用最新追逐版本和独立操作号。
+- **手调**：KP 可用 `adjust` 改位置、速度、剩余行动点或 DEX，`add`、`remove` 增删单元，`route` 改路线，`round` 直接换轮。用 `mode` 切到口述模式 `narrative` 可忽略顺序、行动点和节点限制，不改变操作权限。
+
+**随时转战**：追上或抵达终点不自动开战。KP 可直接调用 `POST /api/v1/coc7/scenarios/{id}/combat/start` 自选参战者，无需先结束追逐、掷完速度骰或处理所有建议。开战成功后追逐状态为 `combat`，未决建议清除，已扣 HP 和弹药不再重复扣除。开战失败则刷新追逐后继续。仅想回到聊天，KP 用 `end` 清空建议并结束追逐。封存后只读。
+
+响应丢失时以同一身份、原操作号和原正文重试，读取当前视图，不会重掷或重复扣账。`400 COC_CHASE_INPUT` 时修正输入；`403 COC_CHASE_FORBIDDEN` 或 `404 COC_CHASE_NOT_FOUND` 时不展示受限内容；遇到 `409 COC_CHASE_CONFLICT` 或 `COC_OPERATION_CONFLICT` 时先刷新并核对结果，不要换号自动重放。
 
 ## 法术与典籍
 

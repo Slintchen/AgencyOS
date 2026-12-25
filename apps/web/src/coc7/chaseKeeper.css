@@ -1,0 +1,71 @@
+.coc-chase-kp,
+.coc-chase-kp * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+fieldset.coc-chase-kp,
+.coc-chase-kp fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.coc-chase-kp form,
+.coc-chase-kp-console > fieldset,
+.coc-chase-kp .coc-chase-kp-box,
+.coc-chase-kp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.coc-chase-kp .coc-chase-kp-box,
+.coc-chase-kp-console form {
+  border: 1px solid var(--rule);
+  padding: 12px;
+  background: #f8f3e480;
+}
+.coc-chase-kp .coc-chase-kp-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: end;
+}
+.coc-chase-kp label {
+  margin: 0;
+}
+.coc-chase-kp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.coc-chase-kp-actions strong {
+  flex-basis: 100%;
+}
+.coc-chase-kp button,
+.coc-chase-kp select {
+  max-width: 100%;
+  white-space: normal;
+  min-height: 44px;
+}
+.coc-chase-kp input[type="checkbox"] {
+  flex-shrink: 0;
+}
+.coc-chase-kp summary,
+.coc-chase-kp legend,
+.coc-chase-kp strong {
+  font-weight: 700;
+  color: var(--blood-ink);
+}
+.coc-chase-kp summary {
+  cursor: pointer;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule-strong);
+}
+@media (max-width: 480px) {
+  .coc-chase-kp .coc-chase-kp-box,
+  .coc-chase-kp-console form {
+    padding: 8px;
+  }
+  .coc-chase-kp-actions button {
+    flex: 1 1 115px;
+    padding-inline: 8px;
+  }
+}

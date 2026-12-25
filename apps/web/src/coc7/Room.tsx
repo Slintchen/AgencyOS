@@ -4,6 +4,7 @@ import { Snapshot } from "./Snapshot";
 import { usePlatform } from "../platform/PlatformProvider";
 import { tableFeatures } from "../platform/tableFeatures";
 import { CombatPanel } from "./CombatPanel";
+import { ChasePanel } from "./ChasePanel";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
 import { API } from "../api";
 import { useEffect, useRef, useState } from "react";
@@ -112,6 +113,7 @@ export function CocRoom() {
     [speakers, setSpeakers] = useState<{ scope: string; rows: { id: string; name: string }[] }>();
   const npcs = speakers?.scope === keeperScope ? speakers.rows : [];
   const [combatLuckIds, setCombatLuckIds] = useState<string[]>([]);
+  const [deployRequest, setDeployRequest] = useState<{ scope: string; request: string }>();
   const [link, setLink] = useState<{ scope: string; first: Message } | null>(null);
   const base = `/coc7/scenarios/${id}/messages`;
   const access =
@@ -628,7 +630,22 @@ export function CocRoom() {
                 }}
               />
             )}
+          {access &&
+            (own || participant) &&
+            moduleById("coc7")?.capabilities.includes("coc7.chase-v1") && (
+              <ChasePanel
+                key={`chase:${access}`}
+                scenario={s}
+                me={me}
+                changed={() => {
+                  setNpcRevision((n) => n + 1);
+                  void refresh();
+                }}
+                deploy={() => setDeployRequest({ scope: access, request: crypto.randomUUID() })}
+              />
+            )}
           <CombatPanel
+            deployRequest={deployRequest?.scope === access ? deployRequest.request : undefined}
             autoCombat={features.autoCombat}
             advanced={moduleById("coc7")?.capabilities.includes("coc7.advanced-combat-v1")}
             treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
