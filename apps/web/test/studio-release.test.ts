@@ -251,8 +251,61 @@ test("STU-05: normal module publication skips the optional check; receipts and h
   for (const markup of [history, receipt]) {
     assert.ok(markup.includes(edition.id));
     assert.match(markup, /复制发布号/);
+    assert.doesNotMatch(markup, /用此版开桌|用此版发起调查|前往开桌表单|handoff=|href=/);
+  }
+});
+
+test("CoC7: only a running module adapter offers investigation handoff in both receipts and history", async (t) => {
+  const coc = {
+    ...module,
+    id: "coc7",
+    name: "直面深渊",
+    capabilities: ["coc7.scenario-studio-v1"],
+    tables: { generic: false },
+    studio: { launch: "module" },
+  };
+  let modules: unknown[] = [coc];
+  const calls = mockServer(t, (path) =>
+    Response.json({
+      data: path.endsWith("/protocol") ? { capabilities: [...platform, adapters] } : { modules },
+    }),
+  );
+  const [destination] = await loadTargets(signal);
+  assert.equal(destination.launch, "module");
+  const item = { ...published, module: "coc7", title: "雾夜", firstChapterTitle: "码头" };
+  const history = renderToStaticMarkup(
+    createElement(HistoryList, {
+      catalog: {
+        items: [item],
+        loading: false,
+        error: false,
+        nextBefore: undefined,
+        loadMore: () => {},
+      },
+      disabled: false,
+      launch: destination.launch,
+    }),
+  );
+  const receipt = renderToStaticMarkup(
+    createElement(Published, {
+      target: destination,
+      edition: item,
+      close: () => {},
+    }),
+  );
+  for (const markup of [history, receipt]) {
+    assert.match(markup, /用此版发起调查/);
+    assert.match(markup, /复制发布号/);
     assert.doesNotMatch(markup, /用此版开桌|前往开桌表单|handoff=|href=/);
   }
+  assert.equal(calls.length, 2);
+  modules = [
+    { ...coc, state: "failed" },
+    { ...coc, studio: undefined },
+    { ...coc, capabilities: [] },
+  ];
+  await assert.rejects(loadTargets(signal), /没有正在运行/);
+  assert.ok(calls.every((call) => call.method === "GET" && !call.body));
 });
 
 test("STU-03: choosing a module reads only my draft summaries; no title matching or manuscript upload", async (t) => {

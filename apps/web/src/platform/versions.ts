@@ -36,6 +36,8 @@ function uuid(value: unknown): value is string {
   );
 }
 
+export { uuid as validStudioId };
+
 function validModule(module: string) {
   return module.length <= 40 && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(module);
 }
@@ -118,8 +120,14 @@ export async function listReleases(
 }
 
 // An explicit same-tab navigation, never a shareable URL or a table creation request.
-export function launchUrl(module: string, id: string): string {
+export function launchUrl(
+  module: string,
+  id: string,
+  mode: "generic" | "module" = "generic",
+): string {
   if (!validModule(module) || !uuid(id)) throw Error("请检查规则模块和发布号。");
+  if (mode === "module" && module !== "coc7") throw Error("请复制发布号，在对应模块内开桌。");
+  const path = mode === "module" ? "/coc/scenarios" : `/workspace/modules/${module}/tables`;
   try {
     if (getToken()) {
       const handoff = crypto.randomUUID();
@@ -127,7 +135,7 @@ export function launchUrl(module: string, id: string): string {
         STUDIO_HANDOFF_KEY,
         JSON.stringify({ module, id, handoff, created: Date.now() }),
       );
-      return `/workspace/modules/${module}/tables?create=1&handoff=${handoff}`;
+      return `${path}?create=1&handoff=${handoff}`;
     }
   } catch {
     throw Error("此浏览器无法预填，请复制发布号，开桌时手动粘贴。");

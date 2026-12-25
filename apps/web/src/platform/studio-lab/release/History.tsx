@@ -5,13 +5,13 @@ import { useReleaseCatalog } from "../../ReleasePicker";
 import { launchUrl } from "../../versions";
 import type { Edition, Target } from "./publication";
 
-function useLaunch() {
+function useLaunch(mode: Target["launch"]) {
   const [session] = React.useState(sessionGeneration);
   const [error, setError] = React.useState("");
   function launch(module: string, id: string) {
     if (!isCurrentSession(session)) return;
     try {
-      window.location.assign(launchUrl(module, id));
+      window.location.assign(launchUrl(module, id, mode));
     } catch (e) {
       setError(e instanceof Error ? e.message : "无法预填，请手动复制发布号。");
     }
@@ -42,7 +42,8 @@ export function Published({
   close: () => void;
 }) {
   const { copy, note } = useCopy();
-  const { launch, error } = useLaunch();
+  const { launch, error } = useLaunch(target.launch);
+  const investigation = target.launch === "module" && target.id === "coc7";
   return (
     <>
       <p role="status">
@@ -57,6 +58,8 @@ export function Published({
         <p>
           前往开桌表单将预填此版本，不会自动开桌。也可用同一账号在此模块「发起新桌」时选择「手填发布号」。仍需开桌权限。
         </p>
+      ) : investigation ? (
+        <p>仅预填守密人的私有剧本来源。请在招募表单填写公开启事并确认发布，仍需开桌权限。</p>
       ) : (
         <p>
           请使用同一账号在「{target.name}」内选择此版本或使用发布号。开桌方式和权限由该模块决定。
@@ -70,9 +73,9 @@ export function Published({
       <p role="status">{note}</p>
       <div className="export-actions">
         <button onClick={close}>继续编辑</button>
-        {target.launch === "generic" && (
-          <button className="outline" onClick={() => launch(target.id, edition.id)}>
-            前往开桌表单
+        {(target.launch === "generic" || investigation) && (
+          <button type="button" className="outline" onClick={() => launch(target.id, edition.id)}>
+            {investigation ? "用此版发起调查" : "前往开桌表单"}
           </button>
         )}
         <button className="primary" onClick={() => copy(edition.id)} autoFocus>
@@ -93,7 +96,7 @@ export function HistoryList({
   disabled: boolean;
   launch: Target["launch"];
 }) {
-  const { launch, error } = useLaunch();
+  const { launch, error } = useLaunch(mode);
   const { copy, note } = useCopy();
   return (
     <details className="release-history">
@@ -101,7 +104,9 @@ export function HistoryList({
       <p>
         {mode === "generic"
           ? "仅预填新桌表单，不上传本机稿，不改变旧桌。新桌从所选版本的首章开始。"
-          : "复制发布号，在对应模块内开桌。不会更改旧桌。"}
+          : catalog.items.some((item) => item.module === "coc7")
+            ? "仅预填招募表单，不自动开桌。每次调查从所选版本的首章独立开始。"
+            : "复制发布号，在对应模块内开桌。不会更改旧桌。"}
       </p>
       {note && <p role="status">{note}</p>}
       {error && (
@@ -116,14 +121,32 @@ export function HistoryList({
               {item.title} · r{item.revision} · 首章：{item.firstChapterTitle}
             </strong>
             <code tabIndex={0}>{item.id}</code>
+            {mode === "module" && item.module === "coc7" && (
+              <button
+                type="button"
+                className="outline"
+                disabled={disabled}
+                onClick={() => copy(item.id)}
+              >
+                复制发布号
+              </button>
+            )}
           </div>
           <button
             type="button"
             className="outline"
             disabled={disabled}
-            onClick={() => (mode === "generic" ? launch(item.module, item.id) : copy(item.id))}
+            onClick={() =>
+              mode === "generic" || item.module === "coc7"
+                ? launch(item.module, item.id)
+                : copy(item.id)
+            }
           >
-            {mode === "generic" ? "用此版开桌" : "复制发布号"}
+            {mode === "generic"
+              ? "用此版开桌"
+              : item.module === "coc7"
+                ? "用此版发起调查"
+                : "复制发布号"}
           </button>
         </div>
       ))}
