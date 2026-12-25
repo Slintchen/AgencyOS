@@ -1,4 +1,6 @@
-"""STU-03: use the UI and its HTTP responses, not local storage or database state."""
+"""STU-03/04: verify project exchange and table releases through the UI and HTTP."""
+import json
+import os
 import re
 import sys
 from uuid import uuid4
@@ -8,6 +10,86 @@ from playwright.sync_api import expect, sync_playwright
 
 def button(page, text):
     return page.get_by_role("button", name=text, exact=True)
+
+
+def import_copy(browser, url, doc):
+    # No session, existing local project or connection to the author's IndexedDB.
+    recipient = browser.new_page(locale="zh-CN", viewport={"width": 1366, "height": 980})
+    try:
+        recipient.goto(url)
+        button(recipient, "本地工程").click()
+        recipient.context.set_offline(True)
+        recipient.once("dialog", lambda dialog: dialog.accept())
+        recipient.locator('.project-files input[type="file"]').set_input_files({
+            "name": "transfer.agency-studio.json", "mimeType": "application/json",
+            "buffer": json.dumps(doc, ensure_ascii=False).encode(),
+        })
+        expect(recipient.get_by_role("dialog")).to_have_count(0)
+        button(recipient, "剧本信息与规则").click()
+        expect(recipient.get_by_label("作者", exact=True)).to_have_value(doc["info"]["author"])
+        expect(recipient.get_by_label("主规则").last).to_be_checked()
+        if os.environ.get("STUDIO_SCREENSHOT") == "1":
+            recipient.screenshot(path=".runtime/stu04.png")
+        button(recipient, "取消").click()
+        button(recipient, "本地工程").click()
+        with recipient.expect_download() as download:
+            button(recipient, "导出完整工程（含资源和主持笔记）").click()
+        copy = json.loads(download.value.path().read_text(encoding="utf-8"))
+        assert copy["id"] != doc["id"] and copy == {**doc, "id": copy["id"]}
+        print("PASS fresh signed-out browser: offline import and re-export preserved all project fields")
+    finally:
+        recipient.context.close()
+
+
+def edit_rules(page):
+    def open_rules():
+        button(page, "本地工程").click()
+        button(page.get_by_role("dialog"), "剧本信息与规则").click()
+        return page.get_by_role("dialog", name="剧本信息与规则")
+
+    page.context.set_offline(True)
+    try:
+        panel = open_rules()
+        expect(panel.locator("fieldset")).to_have_count(0)
+        panel.get_by_label("作者").fill("离线作者")
+        panel.get_by_label("作品版本").fill("1.2")
+        panel.get_by_label("简介").fill("仅随完整工程交换")
+        for i in range(2):
+            button(panel, "添加规则").click()
+            panel.get_by_label("模块代码").nth(i).fill("future-game")
+            panel.get_by_label("版次").nth(i).fill("2014")
+        button(panel, "应用到草稿").click()
+        expect(panel.get_by_role("alert")).to_contain_text("重复")
+        panel.get_by_label("版次").last.fill("2024")
+        panel.get_by_label("主规则").last.check()
+        button(panel, "应用到草稿").click()
+        button(page, "保存草稿").click()
+        expect(page.locator("header .status")).to_have_text(re.compile("^上次保存"))
+        button(page, "本地工程").click()
+        with page.expect_download() as download:
+            button(page, "导出完整工程（含资源和主持笔记）").click()
+        doc = json.loads(download.value.path().read_text(encoding="utf-8"))
+        assert doc["formatVersion"] == 2 and doc["info"]["author"] == "离线作者"
+        assert doc["rules"] == [{"module": "future-game", "edition": "2014"},
+                                {"module": "future-game", "edition": "2024", "primary": True}]
+        import_copy(page.context.browser, page.url, doc)
+        button(page.get_by_role("dialog"), "关闭").click()
+    finally:
+        page.context.set_offline(False)
+    page.reload()
+    page.set_viewport_size({"width": 320, "height": 640})
+    panel = open_rules()
+    expect(panel.get_by_label("主规则").last).to_be_checked()
+    expect(panel.get_by_label("作者")).to_have_value("离线作者")
+    assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    button(panel, "删除规则 2").click()
+    expect(panel.get_by_label("主规则")).to_be_checked()
+    button(panel, "取消").click()
+    page.set_viewport_size({"width": 1366, "height": 860})
+    panel = open_rules()
+    expect(panel.locator("fieldset")).to_have_count(2)
+    button(panel, "取消").click()
+    print("PASS offline editing, duplicate check, v2 export, reload and mobile cancellation")
 
 
 def run(browser, origin):
@@ -20,6 +102,8 @@ def run(browser, origin):
             return
         if "/api/v1/scenario-studio" in request.url:
             uploads.append(request.method)
+            if {"formatVersion", "info", "rules"}.intersection(request.post_data_json):
+                errors.append("Local metadata in private release request")
         if request.url.endswith("/api/v1/tables"):
             launches.append(request.post_data_json.get("scenarioReleaseId"))
 
@@ -47,6 +131,7 @@ def run(browser, origin):
     def panel():
         button(host, "发布私有快照").click()
         host.get_by_label("规则模块").select_option("dice-chat")
+        expect(host.locator(".release-rule-hint")).to_contain_text("仍可发布")
         target = host.get_by_label("发布到")
         expect(target).to_be_enabled()
         expect(target).to_have_value("")
@@ -86,6 +171,7 @@ def run(browser, origin):
             expect(section).to_contain_text("生锈的铜钥匙")
 
     expect(studio()).to_have_value("牢房醒来")
+    edit_rules(host)
     button(host, "保存草稿").click()
     expect(host.locator("header .status")).to_contain_text("上次保存")
     panel()
