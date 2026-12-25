@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.8` · **Public API contract**: `1.50.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.9` · **Public API contract**: `1.51.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -40,7 +40,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "My Rules Module",
   version: "0.1.0",
-  sdk: "0.3.8",
+  sdk: "0.3.9",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -131,7 +131,7 @@ Declare manifests with `defineModule(manifest)` to share the `Instance` returned
 | `id` | Yes | Stable unique identifier (lowercase letters, digits, `-`). Scopes tables, grants, dice records, rate-limit buckets and storage collection prefixes. |
 | `name` | Yes | Display name used in messages and default lobby cards. |
 | `version` | Yes | Module semver version (e.g. `"0.5.0"`). |
-| `sdk` | Yes | SDK version the module targets (currently `"0.3.8"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
+| `sdk` | Yes | SDK version the module targets (currently `"0.3.9"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
 | `routePrefixes` | Yes | Prefixes under `/api/v1` owned by the module; third-party modules should use only `["/{id}"]`. Must not claim reserved platform prefixes. |
 | `capabilities` | Yes | Capability identifiers exposed by `GET /api/v1/protocol`; name them `{id}` or `{id}.…`. |
 | `tables` | Yes | Table settings: `openHosting` (supports deployment-wide multi-GM mode), `peerHosting?` (GMs and players are peers for creating tables, with creator as table host), `generic?` (opt into the platform generic table flow), and `features?` (independent table components). |
@@ -175,11 +175,20 @@ card: {
 
 ---
 
-## 4. Generic table flow (`tables.generic`)
+<a id="studio-adapter"></a>
 
-Generic table modules can declare `<module-id>.scenario-studio-v1` in `capabilities` to opt into Scenario Studio. Clients must also check `tables.scenario-studio-v1`. The platform stores drafts and immutable releases. Table handover transfers access to that table’s release, not ownership of the draft. See [client integration](client-development.md#scenario-studio).
+### Scenario Studio for generic and module-managed tables (SDK `0.3.9`)
+
+Declare `<module-id>.scenario-studio-v1` in `capabilities`. Existing generic modules keep the built-in adapter unchanged. **Module-managed tables keep their own lifecycle**: add `studio: StudioTableAdapter` to the existing `ctx.tables.registerModule` call. `GET /modules` exposes `studio.launch` only for running modules with both the declaration and the adapter. The platform owns storage for private drafts and immutable releases. The module stores each table's progress. See [client integration](client-development.md#scenario-studio) and the [working module-managed example](../apps/server/test/studio-adapters.test.ts).
+
+1. Optional `check(manuscript)` receives an isolated `StudioManuscript` copy after platform size, reference and dependency checks. It includes host secrets, not user or database metadata. Return `undefined` to accept or a reason string to refuse (`409 STUDIO_RULE`). Do not log, retain or forward the manuscript. Checks must be pure and repeatable: explicit validation, saving, first publication and binding a new table all run them. Replaying a frozen revision returns the same release.
+2. In your launch endpoint, handle retries first (include the release ID in the request fingerprint). For a new binding call `await ctx.studio.initial(req.user, releaseId)` for the current user's own release in this module. Refuse missing support instead of silently launching without a release. The result is `ScenarioProgress`: `{ releaseId, chapterId: firstChapterId, version: 0 }`. Still use `ctx.grants.startTable`, store progress atomically with the new table and call `ctx.tables.sync` with its projection. Use a server-generated UUID table ID and keep the cursor and manuscript out of public projections.
+3. `studio.load(tableId)` returns `StudioTableState` from **one authoritative module read**: `id`, `module`, original `createdBy`, current `hostIds` / `participantIds`, `status`, actual play-start flag `started`, and `scenario`. Return `null` for missing, foreign or unbound tables. Cancelled recruitment does not count as play. A successor can access this table's release but not the author's draft or history.
+4. `studio.advance({ tableId, hostId, releaseId, version, chapterId })` must match this module's table, current host, `active` status, pinned release and old cursor version in the same write that sets the chapter and increments the version. Return `true` only on success; return `false` for a conflict (`409 STUDIO_PROGRESS`). Never change another table, draft or release.
 
 Check `tables.scenario-resources-v1` for [chapter resources](scenario-resources.md). To install a map from a release, also check `tables.tactical-setup-v1` and the running module’s `tables.features.tacticalMap`. A release stores template IDs, not live card IDs. The host binds player slots to the table’s cards during recruitment.
+
+## 4. Generic table flow (`tables.generic`)
 
 Opting into `tables.generic` lets the platform manage table lifecycle and collaboration out of the box:
 
@@ -307,6 +316,7 @@ creation: {
 | `ctx.app` | Scoped Fastify instance: routes must stay under `routePrefixes`, request hooks apply only to module requests, and `onReady` hooks run after plugin load. |
 | `ctx.storage` | Module-owned MongoDB `collection(name)` and GridFS `bucket(name)`. Names must match `{id}CapitalizedName` (e.g. `my-rulesCards`). |
 | `ctx.tables` | Table queries & access checks (`seats`, `access`, `accessMany`, `isHost`, `get`, `sync`, `refresh`); generic-flow `involving(user, { limit? })` and `find(user, ids)`; custom-table `registerModule(adapter)`. |
+| `ctx.studio` | Available with a Studio declaration; [resolve private releases for this module](#studio-adapter) without granting hosting permission. |
 | `ctx.tactical` | Available with `tables.features.tacticalMap`. After checking table access, server-side rules can read [current card positions](tactical-map.md#sdk-board) with `await ctx.tactical?.board(tableId)` (SDK `0.3.8`). The result includes hidden tokens and must not be forwarded to clients. |
 | `ctx.chat` | System messages on chat-enabled tables: `ctx.chat.system(tableId, text, operationId?)` posts and pushes a table-wide system message; passing an idempotent UUID `operationId` deduplicates retries. |
 | `ctx.dice` | `const dice = ctx.dice.registerModule(adapter?)` (omit `adapter` on generic flow). Supports rules checks, atomic rolls with bonus/penalty adjustments (`recordWithAdjustments`), and `actorStats(actorId)` (`{ totalRolls, lastRollAt }` only — modules record their own check outcomes for success/critical counts). |
@@ -342,13 +352,13 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | Salted `scrypt` password hashing matching platform account standards. |
 | `publicDoc(doc)` | Maps MongoDB `_id` to `id`; does not filter other fields. Build or project a safe response first. |
 | `facesOf(roll)` | Extracts raw die faces from a recorded dice roll for rules evaluation. |
-| `sdkVersion` | Current server SDK version constant (`"0.3.8"`). |
+| `sdkVersion` | Current server SDK version constant (`"0.3.9"`). |
 
 ---
 
 ## 8. SDK versioning and security boundaries
 
-- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. A `0.3.8` server accepts `0.3.7` modules unchanged. A `0.3.7` server refuses modules declaring `0.3.8` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
+- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. A `0.3.9` server accepts `0.3.8` modules unchanged. A `0.3.8` server refuses modules declaring `0.3.9` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
 - **Reserved platform prefixes**: `/auth`, `/health`, `/protocol`, `/openapi.json`, `/grants`, `/dice`, `/mail`, `/announcements`, `/notifications`, `/offline`, `/modules`, `/tables` and `/sheets` belong to the platform and cannot be claimed by modules.
 - **Porting from 0.2.x**: replace `ctx.tables.collection` and `ctx.grants.collection` with SDK service calls. Use `ctx.sheets` for module-owned sheets and review the migration and rollback guide before upgrading live data.
 - **Storage naming**: `ctx.storage` enforces `{id}CapitalizedName` for collections and GridFS buckets. Never target other collections via MongoDB aggregation stages (`$lookup`, `$out`, `$merge`).

@@ -2,7 +2,7 @@
 
 [English](coc7-play.md) | **简体中文**
 
-契约 **1.50.0**，CoC7 模块 **1.18.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+契约 **1.51.0**，CoC7 模块 **1.18.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
 

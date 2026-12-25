@@ -37,6 +37,8 @@ if ($channels.factionChat) {
 
 不带 `-Scene` 或 `-Faction` 的消息会发到全桌。发送被拒绝时不会改发全桌，请重新读取频道后由用户选择。
 
+服务端提供 `tables.scenario-adapters-v1` 时，通用桌示例还要求 `studio.launch: "generic"`。保存前，脚本向 `POST /scenario-studio/check` 发送示例稿，确认回执只有 `module` 和 `valid`，并比对检查前后的主持草稿列表。这项主动检查会发送主持笔记，不能对用户工程自动执行。
+
 工作室和 `tables.scenario-resources-v1` 可用时，主持人发布私有稿，用发布号 `scenarioReleaseId` 开桌。玩家先读到公开地图说明，切章后改为线索，不能读到秘密人物资料和地图模板。模块支持沙盘、服务端提供事件和 `tables.tactical-setup-v1` 时，主持人还在招募期将测试玩家的卡绑定到 `hero`。`PUT /tables/{id}/tactical-setup` 只提交当前章节的 `resourceId`、角色位绑定和两个当前版本号。开桌后事件让绑定的棋子转向，目击者能看到对白，但收不到动作定义和主持备注。
 
 服务端提供 `tables.scenario-releases-v1`（契约 1.36.0）时，主持人先推进甲桌剧情，再修改同一份原稿并重新发布。脚本通过 `GET /scenario-studio/releases?module=…&draftId=…&limit=1` 查询发布记录，把 `nextBefore` 作为下一页的 `before`，并确认玩家看不到主持人的版本摘要。乙桌选新版，丙桌重开旧版，均从各自首章、进度 `version: 0` 开始；甲桌仍在旧版第二章。携带同一 `operationId` 原样重试 `POST /tables` 会返回乙桌；只改 `scenarioReleaseId` 会得到 409，因此丙桌使用新的操作编号。

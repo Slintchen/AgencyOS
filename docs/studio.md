@@ -24,16 +24,22 @@ Format 2 adds `formatVersion: 2`, `info` and `rules` to full project JSON. The f
 
 ## Publish a private snapshot
 
-Sign in, open 发布私有快照 and choose the module. Resolve any missing references, unsupported requirements or invalid maps. Checking does not upload the manuscript. Under **发布到** choose:
+Sign in, open 发布私有快照 and choose a module supported by this server. Opening the panel, switching modules and checking locally never upload the manuscript. Resolve any missing references, unsupported requirements or invalid maps. Project tags cannot enable a module.
+
+Where available, 仅上传检查 explicitly sends the **whole manuscript, including host secrets**, to the server and selected module for validation. It does not save, replace, publish, open a table or confirm replacement for you. You can skip this step and publish directly. The server checks again either way. Under **发布到** choose:
 
 - **First edition:** keep 新建个人草稿 and select 确认上传并发布.
 - **Next edition of the same draft:** select your server draft by title, revision and ID. Confirm that the local manuscript will **replace the entire draft** and select 确认更新并发布. If the draft changed, use 重新读取个人草稿 and check the target again. Earlier releases and tables stay unchanged.
 
-发布到 filters your 200 most recently updated drafts by module. To replay an older release, load earlier editions in the table form instead of creating another draft.
+发布到 filters your 200 most recently updated drafts by module. To replay an older release, use 历史发布版 instead of creating another draft.
 
 The upload includes host secrets, the entire library (even unlinked entries) and map setups with their PNG tiles. All hosts of a bound table, including successors, can read it. Separate PNG/JPEG/WebP illustrations stay local; keep a complete project export. Publishing neither shares the project nor opens a table. If only publication failed, select 重试发布 in the same panel to reuse the upload.
 
 ## Choose an edition for a new table
+
+**Module-managed tables** have their own launch flow. Choose 复制发布号 on the receipt or in 历史发布版. Return to that module with the same account to select the release or paste its ID. Studio does not open a generic table form. The module must support Studio and normal hosting permissions still apply.
+
+**Generic tables (such as Generic Troupe):**
 
 1. After publishing, choose 前往开桌表单. To reuse an earlier release without uploading again, select its draft, then 历史发布版 → 用此版开桌. Both actions only prefill the form in this tab. If the selection expires, select again; choose 改开普通桌 only if you want no manuscript.
 2. Or open 发起新桌 → 私有剧本（选填） directly. Choose by title, revision and opening chapter. Use 加载更早版本 or 手填发布号 as needed; 不绑定剧本 clears the selection. On older Studio servers, paste the ID from 复制发布号 into 私有剧本发布号（选填）. Use the same account and module. Normal hosting permissions apply.
@@ -62,4 +68,4 @@ In a regular Edge window, open the HTTPS site or local preview and use the addre
 
 Install the project dependencies and run `npm run build` at the repository root. Prepare a disposable local MongoDB instance, Python Playwright and Chromium. Leave port 5309 free. Set `TEST_MONGODB_URI` to `mongodb://127.0.0.1:PORT` for that test instance only, then run `node scripts/verify-studio.mjs`. Set `PYTHON` to override the default `python` executable.
 
-The script uses a temporary database and two separate browser sessions. The host publishes 雾港来信, advances table A, revises the same draft and opens tables B and C. Expect A to retain r1 灯塔来信 (progress 1), B to open at r2 码头 (progress 0) and C to reopen r1 牢房醒来 (progress 0). It also checks the player view and a spent prefill link, then closes the preview and removes the temporary database.
+The script uses a temporary database and separate browser sessions. The host publishes 雾港来信, advances table A and revises the same draft. At 320 px the script checks that 仅上传检查 still leaves replacement unconfirmed, then the host confirms publication and opens B and C. Expect A to retain r1 灯塔来信 (progress 1), B to open at r2 码头 (progress 0) and C to reopen r1 牢房醒来 (progress 0). It also checks the player view and a spent prefill link, then closes the preview and removes the temporary database.

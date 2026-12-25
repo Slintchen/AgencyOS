@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.51.0 — 2026-12-25 — 剧本工作室适配器
+
+- `tables.scenario-adapters-v1` 为 `GET /modules` 新增可选 `studio.launch`，并提供只检查、不保存的 `POST /scenario-studio/check`。SDK `0.3.9` 允许自管桌直接绑定私有发布版，无需转为通用桌。见[客户端兼容约定](api-compatibility.zh-CN.md#1510)和[模块接入](module-sdk.zh-CN.md#studio-adapter)。
+
 ## 1.50.0 — 2026-12-25 — CoC7 追逐
 
 - CoC7 `1.18.0` 新增 `coc7.chase-v1`，支持徒步、载具和骑乘追逐。伤害与耗弹由 KP 另行确认，任意阶段均可直接开战。见[客户端兼容约定](api-compatibility.zh-CN.md#1500)。

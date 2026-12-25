@@ -18,11 +18,11 @@
 
 在[剧本工作室](studio.zh-CN.md)里关联资源，逐章预览玩家视角。关联默认私有。一名看守可以在多章复用；修改说明会影响所有关联章节。某章才需要的秘密请放进本章主持笔记，不要写在公开说明中。
 
-点「发布私有快照」，选模块，再选新建或沿用个人草稿。探测能力不会上传草稿。确认后才会发送**整份**剧本，包括大纲、附录、主持笔记、演出提示、未关联的资源、实桌地图工程及其 PNG 切片。绑定后，本桌主持（包括接任者）都能阅读这份副本。单独附加的资源配图不随此次操作上传。请另行保留完整工程备份；私有发布不等于书架备份或社区分享。
+点「发布私有快照」，选模块，再选新建或沿用个人草稿。探测能力不会上传草稿。「仅上传检查」和确认发布都会发送**整份**剧本，包括大纲、附录、主持笔记、演出提示、未关联的资源、实桌地图工程及其 PNG 切片。仅检查不保存。绑定后，本桌主持（包括接任者）都能阅读该发布版。单独附加的资源配图不随此次操作上传。请另行保留完整工程备份；私有发布不等于书架备份或社区分享。
 
 ### API 示例：复用人物，只公开一条线索
 
-以下路径均相对于 `/api/v1`，使用当前用户的 Bearer 会话。先查 `GET /protocol` 和 `GET /modules`。工作室需要 `tables.scenario-studio-v1`、`tables.scenario-resources-v1`，以及已启用且声明 `<id>.scenario-studio-v1` 的通用桌模块。部署实桌地图还需模块支持沙盘，服务端提供 `tables.tactical-events-v1` 和 `tables.tactical-setup-v1`。
+以下路径均相对于 `/api/v1`，使用当前用户的 Bearer 会话。先查 `GET /protocol` 和 `GET /modules`，确认有 `tables.scenario-resources-v1` 和[已接入工作室的发布目标](client-development.zh-CN.md#scenario-studio)。部署实桌地图还需模块支持沙盘，服务端提供 `tables.tactical-events-v1` 和 `tables.tactical-setup-v1`。
 
 `POST /scenario-studio`（请求上限 8 MiB）。以下最小剧本**没有可部署的地图**：
 
@@ -60,7 +60,7 @@
 ### 生成只读版、绑定与阅读
 
 1. 用返回的草稿 `data.id` 和 `data.revision` 调用 `POST /scenario-studio/{draftId}/releases`。新稿请求体为 `{"revision":1}`。对同一修订重复此请求会返回同一只读发布版。如果仅此步失败，在原面板点「重试发布」，无需再创建草稿。
-2. 开桌时选版或手填**发布版**的 `data.id`，不要用草稿 ID。调用 `POST /tables` 时将它作为 `scenarioReleaseId`，连同 `module`、`title` 提交。需使用同一账号及模块，仍需开桌权限。
+2. 开桌时选版或手填**发布版**的 `data.id`，不要用草稿 ID。通用桌调用 `POST /tables` 时将它作为 `scenarioReleaseId`，连同 `module`、`title` 提交。自管桌走模块自己的开桌流程。需使用同一账号及模块，仍需开桌权限。
 3. `GET /tables/{id}/scenario` 返回 `version` 和 `chapter`。只有主持另获 `release`。招募中或未开团就结团时，玩家不能阅读章节。开团后玩家只能读到本章的 `id`、`title`、公开 `text` 以及按关联顺序排列的可选 `resources`。每项**只有** `id`、`kind`、`name`、`detail`，无其他关联、工程、依赖、分支目标、主持笔记或后续章节。上例首章无公开资源，第二章只显示钥匙。
 4. 开团后由主持 `PATCH /tables/{id}/scenario`，示例 `{"version":0,"chapterId":"6472cc01-2100-4f37-a29a-f986bf7f2c51"}`。使用最新的**章节进度**版本。换章不会安装地图或触发演出，替换工程**仅限招募中**。
 

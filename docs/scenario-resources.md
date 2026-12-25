@@ -18,11 +18,11 @@ There are three separate decisions: **publish a private copy**, **bind a release
 
 In [Studio](studio.md), link library entries to chapters and preview each chapter as a player. Links are private by default. A single guard can be reused in several chapters; editing the guard changes the shared description. If one chapter needs a secret, put it in a host note, not in a public description.
 
-Open **发布私有快照**, choose the module and either a new or an existing personal draft. Checking capabilities does not upload the draft. Confirming sends the **whole** manuscript, including the outline, appendix, host notes, staging cues, unlinked resources, map setups and their PNG tiles. All hosts of a bound table, including successors, can read this copy. Standalone library illustrations stay local to this operation. Keep a full project backup. This is neither a shelf backup nor a community share.
+Open **发布私有快照**, choose the module and either a new or an existing personal draft. Checking capabilities does not upload the draft. Both **仅上传检查** and confirming publication send the **whole** manuscript, including the outline, appendix, host notes, staging cues, unlinked resources, map setups and their PNG tiles. The optional check does not save anything. All hosts of a bound table, including successors, can read its release. Standalone library illustrations stay local to this operation. Keep a full project backup. This is neither a shelf backup nor a community share.
 
 ### API example: reuse a character, disclose one clue
 
-Paths below are relative to `/api/v1`. Use the signed-in user's bearer session. Check `GET /protocol` and `GET /modules`: Studio needs `tables.scenario-studio-v1`, `tables.scenario-resources-v1` and a running generic module with `<id>.scenario-studio-v1`. Playable setups also need tactical support, `tables.tactical-events-v1` and `tables.tactical-setup-v1`.
+Paths below are relative to `/api/v1`. Use the signed-in user's bearer session. Check `GET /protocol` and `GET /modules` for `tables.scenario-resources-v1` and a [supported Studio target](client-development.md#scenario-studio). Playable setups also need tactical support, `tables.tactical-events-v1` and `tables.tactical-setup-v1`.
 
 `POST /scenario-studio` (8 MiB request limit). This small example deliberately has **no playable map**:
 
@@ -60,7 +60,7 @@ Paths below are relative to `/api/v1`. Use the signed-in user's bearer session. 
 ### Freeze, bind and read
 
 1. Use the returned draft `data.id` and `data.revision` in `POST /scenario-studio/{draftId}/releases` with `{"revision":1}` for a new draft. Repeating this second request for the same revision returns the same immutable release. If only publication failed, use **重试发布** in the same panel instead of creating another draft.
-2. Select an edition or enter its **release** `data.id`, not the draft ID. With the API, send it as `scenarioReleaseId` in `POST /tables` alongside `module` and `title`. Use the same account and module; normal hosting permissions still apply.
+2. Select an edition or enter its **release** `data.id`, not the draft ID. Generic tables accept it as `scenarioReleaseId` in `POST /tables` alongside `module` and `title`. For module-managed tables use the module's own launch flow. Use the same account and module; normal hosting permissions still apply.
 3. `GET /tables/{id}/scenario` returns `version` and `chapter`; only hosts also receive `release`. Players cannot read the chapter during recruitment or if the table ends without starting. After play starts, they see the current chapter's `id`, `title`, public `text` and, when present, `resources` in link order. Each entry has **only** `id`, `kind`, `name`, `detail`. No other links, setup, requirements, branch targets, host notes or future chapters. In the example, chapter one has no public resources; chapter two shows only the key.
 4. During active play a host can `PATCH /tables/{id}/scenario` with `{"version":0,"chapterId":"6472cc01-2100-4f37-a29a-f986bf7f2c51"}`. Use the latest **chapter progress** version. Changing chapter neither installs a map nor runs a cutscene. Setup replacement is available **only while recruiting**.
 

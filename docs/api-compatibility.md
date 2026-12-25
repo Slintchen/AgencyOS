@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.50.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.51.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.51.0
+
+- With `tables.scenario-adapters-v1`, check [Studio support](client-development.md#scenario-studio) and `studio.launch` on the running module. Use `POST /tables` only for `generic`; `module` uses its own launch flow. On older servers, retain the previous generic-table check. Existing releases and per-table progress need no migration.
+- `POST /scenario-studio/check` is optional. Send the manuscript only on explicit request. A check grants no hosting permission and never replaces or publishes a draft. A module can reject a manuscript with `409 STUDIO_RULE` even if a previous check succeeded.
 
 ## 1.50.0
 
