@@ -38,6 +38,13 @@ const validKey = (id: string) => validName(id) && id === id.trim();
 // The editor uses one capability per line. A round trip must not split an entry.
 export { validRequirement };
 
+export function mapSourceIssue({ kind, mapSource, mapUse, setup }: Resource) {
+  if (mapSource === undefined && mapUse === undefined) return;
+  if (kind !== "地图" || !mapSource || (mapUse !== "reference" && mapUse !== "setup"))
+    return "地图源稿和发布用途不匹配，请返回资源库核对。";
+  if (setup !== undefined) return "地图源稿与旧模板不能同时存在，请返回资源库核对。";
+}
+
 function contentIssues(draft: Draft, available?: Set<string>) {
   const issues: string[] = [];
   if (!validName(draft.title)) issues.push("请填写 1 至 256 个字符的剧本标题。");
@@ -53,6 +60,10 @@ function contentIssues(draft: Draft, available?: Set<string>) {
     const required = new Set(r.requires);
     if (required.size > 64 || required.size !== (r.requires?.length ?? 0))
       issues.push(`${where}：必需依赖重复或超过 64 项。`);
+    const sourceIssue = mapSourceIssue(r);
+    if (sourceIssue) issues.push(`${where}：${sourceIssue}`);
+    else if (r.mapUse === "setup")
+      issues.push(`${where}：尚未生成随稿实桌模板，请重新打开发布面板。`);
     if (r.setup !== undefined) {
       if (r.kind !== "地图") issues.push(`${where}：只有地图才能关联沙盘工程。`);
       else {
