@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { draft, parseDraft } from "../../web/src/platform/studio-lab/local.js";
 import { jailSetup } from "../../web/src/platform/tactical-map/setup/jail.js";
+import {
+  eventSample,
+  eventSheets,
+} from "../../web/src/platform/tactical-map/events/samples/index.js";
+import { serializeProject } from "../../web/src/platform/tactical-map/scenes.js";
 import { inspectProject, shelfRequests } from "../src/platform/bookshelf.js";
 
 const map = {
@@ -124,7 +129,7 @@ test("STU-04：书架和工作室共用版本、作者字段与多规则校验�
   assert.deepEqual(parseDraft(payload).rules, tagged.rules);
   for (const patch of [
     { formatVersion: undefined },
-    { formatVersion: 3 },
+    { formatVersion: 4 },
     { formatVersion: "2" },
     { rules: undefined },
     { info: null },
@@ -156,4 +161,61 @@ test("书架上传不能顺便分享，分享另需确认完稿和授权", () =>
   assert.equal(share.safeParse({ ...publication, consent: true }).success, false);
   assert.ok(share.safeParse({ ...publication, completed: true, consent: true }).success);
   assert.ok(share.safeParse({ shared: false }).success);
+});
+
+test("STU-06：书架保持源稿、旧模板、交互事件和图集，拒绝本机专用动作与未知字段", () => {
+  const source = {
+    format: "agencyos.map.v1",
+    ...serializeProject(eventSample()),
+    sheets: eventSheets(),
+    images: {},
+  };
+  const item = {
+    id: "editable",
+    name: "编辑稿",
+    detail: "",
+    kind: "地图",
+    mapUse: "reference",
+    mapSource: source,
+  };
+  const book = {
+    ...project,
+    formatVersion: 3,
+    info: {},
+    rules: [],
+    library: [...project.library, item],
+  };
+  const payload = JSON.stringify(book, null, 2);
+  assert.deepEqual(inspectProject(payload), { title: project.title, chapters: 1 });
+  assert.deepEqual(parseDraft(payload).library.at(-1), JSON.parse(payload).library.at(-1));
+  assert.equal(shelfRequests["POST /bookshelf"].parse({ payload }).payload, payload);
+  reject({ ...book, formatVersion: 2 });
+  for (const patch of [
+    { mapUse: undefined },
+    { mapSource: undefined },
+    { setup: map.setup },
+    { kind: "线索" },
+    { mapSource: { ...source, token: "not-a-field" } },
+    {
+      mapSource: { ...source, sheets: [{ ...source.sheets[0], url: "https://example.invalid/1" }] },
+    },
+  ])
+    reject({ ...book, library: [...project.library, { ...item, ...patch }] });
+  for (const step of [
+    { id: "exec", kind: "action", action: "custom", payload: { example: "local" } },
+    {
+      id: "bind",
+      kind: "tactical_action",
+      action: { op: "manage", id: "hero", controller: "fixed" },
+    },
+  ]) {
+    const bookData = source.book!;
+    const mapSource = {
+      ...source,
+      book: { ...bookData, events: [{ ...bookData.events[0], steps: [step] }] },
+    };
+    const local = { ...book, library: [...project.library, { ...item, mapSource }] };
+    assert.doesNotThrow(() => parseDraft(JSON.stringify(local)));
+    reject(local);
+  }
 });

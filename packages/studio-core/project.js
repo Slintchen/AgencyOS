@@ -1,4 +1,6 @@
 // Portable manuscript data. No account, installed module, network or storage is needed.
+import { assertMapSource } from "./mapSource.js";
+
 export const kinds = Object.freeze(["公开描述", "主持笔记", "人物对白", "分支选择", "演出提示"]);
 
 export function emptyHeader() {
@@ -55,11 +57,29 @@ export function readHeader(value) {
   if (!record(value)) throw Error("工程内容无效，请检查工程格式。");
   if (value.formatVersion === undefined && !("rules" in value) && !("info" in value))
     return emptyHeader();
-  if (value.formatVersion !== 2)
+  if (value.formatVersion !== 2 && value.formatVersion !== 3)
     throw Error("工程内容无效，不支持此工程版本，请保留原件并检查工作室版本。");
   const issue = projectInfoIssue(value.info, value.rules);
   if (issue) throw Error(`工程内容无效，${issue}。`);
-  return { formatVersion: 2, info: value.info, rules: value.rules };
+  return { formatVersion: value.formatVersion, info: value.info, rules: value.rules };
+}
+
+// A persisted source, never a cached deployment template. Older projects keep
+// their original shape until an author commits the first source successfully.
+export function mapResourceIssue(resource, version, portable = false) {
+  if (!record(resource)) return "资源格式无效";
+  const source = Object.hasOwn(resource, "mapSource");
+  const use = Object.hasOwn(resource, "mapUse");
+  if (!source && !use) return;
+  if (version !== 3 || resource.kind !== "地图") return "仅格式 3 的地图可以携带源工程";
+  if (!source || !use || !["reference", "setup"].includes(resource.mapUse))
+    return "地图源工程与用途必须同时填写";
+  if (Object.hasOwn(resource, "setup")) return "不能同时保存源工程和实桌模板";
+  try {
+    assertMapSource(resource.mapSource, portable);
+  } catch (error) {
+    return error instanceof Error ? error.message : "地图源工程无效";
+  }
 }
 
 // Supply a map validator instead of importing the browser editor or live-table runtime.
@@ -96,7 +116,17 @@ export function readProject(d, id, isSetup) {
   check(ids.size === d.chapters.length && assets.size === d.library.length);
   for (const r of d.library) {
     check(
-      only(r, ["id", "kind", "name", "detail", "image", "requires", "setup"]) &&
+      only(r, [
+        "id",
+        "kind",
+        "name",
+        "detail",
+        "image",
+        "requires",
+        "setup",
+        "mapSource",
+        "mapUse",
+      ]) &&
         string(r.name) &&
         string(r.detail) &&
         ["地图", "人物", "线索"].includes(r.kind) &&
@@ -114,6 +144,8 @@ export function readProject(d, id, isSetup) {
       r.setup === undefined || (r.kind === "地图" && isSetup(r.setup)),
       `「${r.name}」的沙盘工程格式无效`,
     );
+    const issue = mapResourceIssue(r, header.formatVersion);
+    if (issue) check(false, `地图「${r.name}」：${issue}`);
   }
   for (const c of d.chapters) {
     check(

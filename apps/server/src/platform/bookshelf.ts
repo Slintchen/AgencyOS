@@ -6,7 +6,7 @@ import { GridFSBucket, ObjectId, type Db } from "mongodb";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import png from "pngjs";
 import { z } from "zod";
-import { readHeader } from "../../../../packages/studio-core/project.js";
+import { mapResourceIssue, readHeader } from "../../../../packages/studio-core/project.js";
 import { ApiError } from "./errors.js";
 import { tacticalSetup } from "./tactical-setup.js";
 import { arr, bool, int, nullable, obj, str, uuid, date, en, type Schema } from "../sdk/schema.js";
@@ -134,6 +134,9 @@ const project = z
             .refine((names) => new Set(names).size === names.length)
             .optional(),
           setup: tacticalSetup.optional(),
+          // Checked together against the manuscript version by mapResourceIssue.
+          mapSource: z.unknown().optional(),
+          mapUse: z.enum(["reference", "setup"]).optional(),
         })
         .strict()
         .refine((r) => r.setup === undefined || r.kind === "地图"),
@@ -185,7 +188,9 @@ export function inspectProject(payload: string) {
     assets.size !== d.library.length ||
     ids.size !== d.chapters.length ||
     d.library.some(
-      (r) => r.image && !/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(r.image),
+      (r) =>
+        mapResourceIssue(r, d.formatVersion, true) ||
+        (r.image && !/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(r.image)),
     )
   )
     throw invalid();
