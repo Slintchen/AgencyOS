@@ -35,6 +35,8 @@ import { Recovery, conditionNames } from "./Recovery";
 import { RoomBackpack } from "./RoomBackpack";
 import { NpcPanel } from "./Npcs";
 import { RollDialog, RollResult } from "./Rolls";
+import { OpposedLink } from "./OpposedLink";
+import { canLinkRoll } from "./opposedLinkRules";
 import { WhisperPanel } from "./WhisperPanel";
 import type { WhisperPeer } from "./WhisperPanel";
 import { BgmPanel } from "./BgmPanel";
@@ -103,6 +105,7 @@ export function CocRoom() {
     [speakers, setSpeakers] = useState<{ scope: string; rows: { id: string; name: string }[] }>();
   const npcs = speakers?.scope === keeperScope ? speakers.rows : [];
   const [combatLuckIds, setCombatLuckIds] = useState<string[]>([]);
+  const [link, setLink] = useState<{ scope: string; first: Message } | null>(null);
   const base = `/coc7/scenarios/${id}/messages`;
   const access =
     current && user && !refused && (keeps || plays || watches)
@@ -116,6 +119,12 @@ export function CocRoom() {
     setError,
   );
   const mapMessages = useMapMessages(base, access && `${access}:${channels.scope}`, feed);
+  const linkScope =
+    keeperScope &&
+    current?.status === "active" &&
+    moduleById("coc7")?.capabilities.includes("coc7.opposed-links-v1")
+      ? `${keeperScope}:${channels.generation}:${channels.view}`
+      : "";
   const whispersNow = useRef<() => void>(() => {});
   const retractOp = usePlayOperation(() => pollNow.current());
   useEffect(() => {
@@ -139,6 +148,9 @@ export function CocRoom() {
   useEffect(() => {
     setLuckMessage(null);
   }, [access, channels.generation]);
+  useEffect(() => {
+    setLink(null);
+  }, [linkScope]);
   useEffect(() => {
     let live = true;
     const pollWhispers = () => {
@@ -381,10 +393,31 @@ export function CocRoom() {
                     {m.content}
                   </p>
                 )}
+                {linkScope && canLinkRoll(m) && (
+                  <button
+                    className="abyss-link-roll"
+                    onClick={() => setLink({ scope: linkScope, first: m })}
+                  >
+                    关联对抗
+                  </button>
+                )}
               </article>
             ))}
             <div ref={tail} />
           </div>
+          {linkScope && link?.scope === linkScope && (
+            <OpposedLink
+              key={link.first.id}
+              first={link.first}
+              messages={all}
+              scenarioId={s.id}
+              close={() => setLink(null)}
+              published={(message) => {
+                show(message);
+                setLink(null);
+              }}
+            />
+          )}
           <CocError error={error} />
           {canInteract ? (
             <form className="abyss-composer" onSubmit={submit}>
