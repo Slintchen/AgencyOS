@@ -8,6 +8,14 @@ Player preview includes public descriptions, dialogue, choices and resources exp
 
 Use the chapter menu to exchange Markdown with co-authors, retaining the block headers and blank lines. This format includes secrets. For a full handover, export the complete project first. Plain Markdown import splits on level-one headings and treats prose as public. Public Markdown export includes descriptions and dialogue from **every chapter**, including spoilers.
 
+## Project information and rules
+
+Open 剧本信息与规则 from the directory or project menu. Author, work version, language and description are optional. Leave the rules empty or add module codes such as `coc7` or an uninstalled `future-game`, with optional names and editions. Select one primary rule; deleting it selects the first remaining entry. Apply to the draft, then save as usual. Cancel or Esc discards these edits. Once the editor has loaded, editing and full project exchange need neither a connection nor a login.
+
+Up to 32 tags can describe the same work. Each module and edition pair must be unique. Codes start with a lowercase letter and contain lowercase letters, digits and separating hyphens (40 characters maximum). An unlisted release target produces a reminder only. Tags never select or enable a module, check editions, or bypass server capability and resource requirements.
+
+Format 2 adds `formatVersion: 2`, `info` and `rules` to full project JSON. The file format, work version, rule edition and server revision are independent. Unversioned projects open with empty metadata and rules. Unsupported versions are rejected. Keep originals when working with older editors or shelves that may reject v2. Full project files, shelf copies and project sync include the new fields as well as resources and host secrets. Review them before sharing. Player previews, public Markdown and current private releases do not automatically include these fields.
+
 ## Link a resource and check the player view
 
 1. Under Chapter resources (本章资源), add a map, character or clue, or link an existing entry from the local library. Unlinking does not delete the original. Reuse one character across chapters; editing the entry changes the description in **every** linked chapter.
