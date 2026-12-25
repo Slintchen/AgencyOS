@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.9` · **平台公开契约**：`1.51.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.9` · **平台公开契约**：`1.52.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -185,6 +185,8 @@ card: {
 2. 在自管开桌接口里先核对重试请求（指纹包含发布号），新桌用 `await ctx.studio.initial(req.user, releaseId)` 解析当前用户在本模块的发布版。服务未提供时拒绝绑定，不要静默改开普通桌。结果是 `ScenarioProgress`：`{ releaseId, chapterId: 首章编号, version: 0 }`。仍须调用 `ctx.grants.startTable`，在同一次建桌写入中保存进度，并 `ctx.tables.sync` 桌投影。使用服务端生成的 UUID 桌号；不要把进度或完整剧本混入公开投影。
 3. `studio.load(tableId)` 从**同一次模块读**返回 `StudioTableState`，包含桌号 `id`、`module`、原开桌者 `createdBy`、当前 `hostIds` / `participantIds`、`status`、是否实际开团 `started` 和 `scenario`。不存在、未绑定或不属于本模块时返回 `null`。取消招募不算开团。移交后新主持可查本桌发布版，不获得原作者的草稿或历史。
 4. `studio.advance({ tableId, hostId, releaseId, version, chapterId })` 必须在同一写入中匹配本模块的桌、当前主持、`active`、固定发布号与旧进度版本，设置新章节并将版本加一。仅匹配时返回 `true`，冲突返回 `false`（`409 STUDIO_PROGRESS`）。切章不改其他桌、草稿或发布版。
+
+内置实例见 [CoC7 适配器](../apps/server/src/coc7/studio.ts)和[开桌恢复测试](../apps/server/test/coc7-studio-launch.test.ts)。重试须复用服务端已分配的桌号，即使前一次写入仍可能迟到。不能用旁观权限判断剧本阅读资格。
 
 使用[章节资源](scenario-resources.zh-CN.md)前检查 `tables.scenario-resources-v1`。从发布版部署地图还需检查 `tables.tactical-setup-v1` 和运行模块的 `tables.features.tacticalMap`。发布版只保存模板编号，不保存实桌卡号。主持在招募时将角色位绑定到本桌玩家卡。
 

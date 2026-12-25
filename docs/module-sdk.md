@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.9` · **Public API contract**: `1.51.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.9` · **Public API contract**: `1.52.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -185,6 +185,8 @@ Declare `<module-id>.scenario-studio-v1` in `capabilities`. Existing generic mod
 2. In your launch endpoint, handle retries first (include the release ID in the request fingerprint). For a new binding call `await ctx.studio.initial(req.user, releaseId)` for the current user's own release in this module. Refuse missing support instead of silently launching without a release. The result is `ScenarioProgress`: `{ releaseId, chapterId: firstChapterId, version: 0 }`. Still use `ctx.grants.startTable`, store progress atomically with the new table and call `ctx.tables.sync` with its projection. Use a server-generated UUID table ID and keep the cursor and manuscript out of public projections.
 3. `studio.load(tableId)` returns `StudioTableState` from **one authoritative module read**: `id`, `module`, original `createdBy`, current `hostIds` / `participantIds`, `status`, actual play-start flag `started`, and `scenario`. Return `null` for missing, foreign or unbound tables. Cancelled recruitment does not count as play. A successor can access this table's release but not the author's draft or history.
 4. `studio.advance({ tableId, hostId, releaseId, version, chapterId })` must match this module's table, current host, `active` status, pinned release and old cursor version in the same write that sets the chapter and increments the version. Return `true` only on success; return `false` for a conflict (`409 STUDIO_PROGRESS`). Never change another table, draft or release.
+
+For a bundled example see the [CoC7 adapter](../apps/server/src/coc7/studio.ts) and its [launch recovery tests](../apps/server/test/coc7-studio-launch.test.ts). Retain the same server-assigned table ID across retries, including when an earlier attempt may still commit. Never reuse observer access to decide manuscript visibility.
 
 Check `tables.scenario-resources-v1` for [chapter resources](scenario-resources.md). To install a map from a release, also check `tables.tactical-setup-v1` and the running module’s `tables.features.tacticalMap`. A release stores template IDs, not live card IDs. The host binds player slots to the table’s cards during recruitment.
 

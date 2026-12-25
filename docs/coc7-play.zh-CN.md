@@ -2,7 +2,20 @@
 
 [English](coc7-play.md) | **简体中文**
 
-契约 **1.51.0**，CoC7 模块 **1.18.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+契约 **1.52.0**，CoC7 模块 **1.19.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+
+<a id="studio"></a>
+
+## 选版发起调查（可选）
+
+**不使用工作室也能照常招募、审核、开场、掷骰和开战。** [发布私有快照](studio.zh-CN.md#发布私有快照)只保留一个只读版本。绑定时仍用 CoC7 自己的调查桌，不会另开一张通用桌。选版不自动开场、朗读或部署地图，剧情如何推进由 KP 裁定。
+
+1. 先确认[工作室能力](client-development.zh-CN.md#scenario-studio)、`coc7.scenario-studio-v1` 和 `studio.launch: "module"`。用 `GET /scenario-studio/releases?module=coc7` 选本人发布版；把**发布号**作为 `scenarioReleaseId`，与新 UUID `operationId` 和原招募字段一起提交 `POST /coc7/scenarios`。字段格式错误或绑定时缺操作号返回 `400 VALIDATION_ERROR`；发布版不存在、来自他人或其他模块时返回 `404 STUDIO_NOT_FOUND`。两者都不开桌、不扣授权。公开启事与工作室内容分开，不要把主持秘密粘贴进启事。
+2. 若提交后断线，**保持同一表单、版本和原密码不变再提交**。原操作号只保留在打开的表单中；关窗后先核对已有调查，不要直接重开。原样重试可找回原桌，即使最后一份授权已用掉。更改内容或另开新桌须用新操作号。见[兼容与重试](api-compatibility.zh-CN.md#1520)。
+3. `hasScenario: true` 表示可用同一调查 ID 读取 `GET /tables/{id}/scenario`。现任 KP 在招募期即可经接口核对版本；接任者可读本桌完整发布版（含主持秘密），不获得作者的草稿或发布历史。开场后，房间内 KP 展开「当前章节」核对固定版本和本章笔记；在席玩家展开「本章见闻」只读当前公开正文和公开资源说明。仅旁观的 GM、退报或被清退者无权读章。未开场结束不对玩家开放，已开场的桌封存后只读。
+4. 每桌的章节进度独立，从版本 0 开始，不是招募修订号。CoC7 房间的阅读面板不写进度。其他客户端如需由 KP 手动切章，使用[平台的进度接口](scenario-resources.zh-CN.md#生成只读版绑定与阅读)，并发冲突时重读。资料暂不可用不影响口述或自由骰。
+
+## 调查沙盘与频道
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
 

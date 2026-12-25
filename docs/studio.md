@@ -37,7 +37,11 @@ The upload includes host secrets, the entire library (even unlinked entries) and
 
 ## Choose an edition for a new table
 
-**Module-managed tables** have their own launch flow. Choose 复制发布号 on the receipt or in 历史发布版. Return to that module with the same account to select the release or paste its ID. Studio does not open a generic table form. The module must support Studio and normal hosting permissions still apply.
+**Face the Abyss (CoC7):** publish to 直面深渊 and choose 用此版发起调查 on the receipt or in 历史发布版. This prefills the form once in this tab, expires in five minutes and **does not spend a hosting grant**. Write the public title and summary yourself; they are not copied from the manuscript. Only 发布调查启事 creates the recruitment notice. The keeper still decides when play starts.
+
+Alternatively, choose 发布剧本 in CoC7 and expand 工作室剧本（选填） to select one of your releases or enter its ID. Leave it closed for ordinary free play. If a handoff expires, select again without losing your form or explicitly choose 改开普通桌. **Existing investigations cannot switch editions.** Republishing leaves old tables alone. Each new investigation starts on the selected edition's first chapter; resume the original table to continue. See [reading, retries and access](coc7-play.md#studio).
+
+**Other module-managed tables** have their own launch flow. Choose 复制发布号 on the receipt or in 历史发布版. Return to that module with the same account to select the release or paste its ID. Studio does not open a generic table form. The module must support Studio and normal hosting permissions still apply.
 
 **Generic tables (such as Generic Troupe):**
 
@@ -65,6 +69,10 @@ Set `AGENCY_SCENARIO_STORE` to the root of a read-only checkout of `Slintchen/Ag
 In a regular Edge window, open the HTTPS site or local preview and use the address bar installation action. The workspace also displays an install button when the browser offers one. The standalone window still needs access to the site on startup.
 
 ## Developer check: two releases, three tables
+
+**Module-managed CoC7:** prepare a disposable local MongoDB instance, Python Playwright and Chromium. Leave port 5347 free. With project dependencies in place, run `node --import tsx scripts/verify-coc7-studio.mjs` from the repository root. It defaults to `mongodb://127.0.0.1:27017`; use `TEST_MONGODB_URI` for another local test port (no database name). The temporary source preview simulates a lost first launch response, checks the keeper, seated player and observing GM views, and tests 375/320 px layouts. Expect exactly three grants spent and no generic table. The script removes its random database and closes the preview on exit.
+
+**Generic tables:**
 
 Install the project dependencies and run `npm run build` at the repository root. Prepare a disposable local MongoDB instance, Python Playwright and Chromium. Leave port 5309 free. Set `TEST_MONGODB_URI` to `mongodb://127.0.0.1:PORT` for that test instance only, then run `node scripts/verify-studio.mjs`. Set `PYTHON` to override the default `python` executable.
 

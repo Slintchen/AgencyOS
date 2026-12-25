@@ -95,6 +95,8 @@ const me = await client.request('/auth/me');
 5. 以通用桌的 `hasScenario` 或自管模块提供的绑定状态为准，`GET /tables/{id}/scenario` 返回 `{version,chapter}`。仅当前主持另得完整 `release`；接任主持不能查阅原作者的私有发布历史。开团后玩家只见本章公开正文（描述、对白、分支选项文字）和明确公开的资源说明。未开团直接结团也不对玩家开放。未绑定的桌返回 404。
 6. 每桌从所选版本的首章、`version: 0` 开始。仅进行中的桌允许主持 `PATCH` 同一路径，提交 `{version,chapterId}`。切章不修改角色卡或沙盘回合。结团后只读。使用 REST 轮询，遇到 409、重连或权限改变时重读。退出、切桌、移交或收到拒绝时清除旧主持视图。
 
+**CoC7 自管桌（1.52.0）。** `studio.launch` 为 `module` 时走 `POST /coc7/scenarios`，选版必须同时提交 `scenarioReleaseId` 和 `operationId`，自由开团仍可都省略。按本次身份读取 `hasScenario`，不要用 GM 角色或招募备注可见性推断读章资格。见[选版发起调查](coc7-play.zh-CN.md#studio)。
+
 **选择发布版。** 支持 `tables.scenario-releases-v1` 时调用 `GET /scenario-studio/releases?module=dice-chat&limit=20`。`module` 必填，可用 `draftId`（UUID）限定同一稿。`limit` 为 1–50，默认 20。已支持工作室的旧服保留手填发布号。
 
 - `data.items` 只列本人发布版，字段为 `id`、`draftId`、`module`、`revision`、`title`、`firstChapterTitle` 和可选的 ISO 时间 `publishedAt`。剧本名和首章名均取发布时的值，不返回正文、笔记或资源库。按发布时间倒序，无时间的旧记录排在最后；并列时再按 `revision`、`id` 依次倒序。

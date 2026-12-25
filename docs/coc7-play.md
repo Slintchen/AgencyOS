@@ -2,7 +2,20 @@
 
 **English** | [简体中文](coc7-play.zh-CN.md)
 
-Contract **1.51.0**, CoC7 **1.18.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+Contract **1.52.0**, CoC7 **1.19.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+
+<a id="studio"></a>
+
+## Start an investigation with an optional edition
+
+**Recruit, review, start play, roll dice and enter combat without Studio as before.** [Publishing a private snapshot](studio.md#publish-a-private-snapshot) only freezes an edition. Binding it uses the CoC7 investigation itself, never a second generic table. Selection does not start play, narrate text or install a map. The keeper decides how the story unfolds.
+
+1. Check [Studio support](client-development.md#scenario-studio), `coc7.scenario-studio-v1` and `studio.launch: "module"`. Select your edition using `GET /scenario-studio/releases?module=coc7`. Send the **release** ID as `scenarioReleaseId`, a fresh UUID `operationId` and the usual recruitment fields to `POST /coc7/scenarios`. Malformed IDs or a missing operation ID when binding return `400 VALIDATION_ERROR`. An unknown release or one belonging to a different author or module returns `404 STUDIO_NOT_FOUND`. Neither opens a table or uses a grant. Write the public notice separately; keep host secrets out of it.
+2. If the connection drops, **resubmit the unchanged form, edition and original password**. The open form retains the operation ID only in memory. If you closed it, check existing investigations before starting another. An identical retry recovers the table even after spending the last grant. Use a new ID for changed input or another investigation. See [compatibility and retries](api-compatibility.md#1520).
+3. With `hasScenario: true`, use the investigation ID in `GET /tables/{id}/scenario`. The current keeper can check the edition through the API during recruitment. A successor can read this table's full release including host secrets, not the author's drafts or private history. After play starts, keepers expand 当前章节 in the room for the pinned edition and chapter notes. Seated players expand 本章见闻 for the current public text and public resource descriptions only. Observing GMs, withdrawn and dismissed players have no chapter access. A table closed before play never opens to players. After play, the sealed table remains read-only.
+4. Each table has its own chapter progress version, initially 0 and separate from recruitment edits. The CoC7 room only reads it. Other clients may offer manual keeper changes via the [platform progress API](scenario-resources.md#freeze-bind-and-read); refetch on conflict. A reading failure does not interrupt narration or free rolls.
+
+## Investigation map and channels
 
 The [investigation map](tactical-map.md#coc7-investigation-map) is available per scenario via `tables.tactical-v1` in contract `1.21.0`. Use the same scenario ID.
 
