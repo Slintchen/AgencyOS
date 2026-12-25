@@ -15,6 +15,7 @@
 python scripts/coc7-art/engravings.py apps/web/src/coc7/assets
 python scripts/coc7-art/textures.py <临时目录>          # 素羊皮纸
 python scripts/coc7-art/reference.py <参考图.jpg> <临时目录>/parchment.webp apps/web/src/coc7/assets
+python scripts/coc7-art/night.py                       # 从现有纸纹与七种边框生成 night/，仅需 Pillow
 ```
 
 - `textures.py`、`reference.py` 需要 NumPy、Pillow，后者还需要 OpenCV；`engravings.py` 只用标准库。

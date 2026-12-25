@@ -2,7 +2,7 @@ import { lazy, Suspense, useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BookOpen, X } from "lucide-react";
 import { usePlatform } from "./PlatformProvider";
-import { TableTextureContext, usePlatformTheme } from "./theme";
+import { TableNightContext, TableTextureContext, usePlatformTheme } from "./theme";
 import { tableFeatures } from "./tableFeatures";
 import type { TacticalTable, MapRequest } from "./tactical-map/presentation";
 import type { RoomChat } from "./tactical-map/chat";
@@ -41,6 +41,7 @@ export function TableTools({
   const module = moduleById(moduleId);
   const { theme } = usePlatformTheme();
   const textures = useContext(TableTextureContext);
+  const night = useContext(TableNightContext);
   const features = tableFeatures(module);
   const books = useRef<HTMLDialogElement>(null);
   const [reading, setReading] = useState(false);
@@ -52,7 +53,8 @@ export function TableTools({
       className="platform-app table-tools"
       data-tools-module={moduleId}
       data-textures={textures}
-      data-platform-theme={theme}
+      data-night={night || undefined}
+      data-platform-theme={night ? "dark" : theme}
     >
       {(board || tactics) && (
         <BoardDrawer

@@ -1,0 +1,195 @@
+/* Only recolour CoC7 surfaces. The map and table drawer can live in other documents. */
+.abyss-app[data-night],
+.abyss-app[data-night] .abyss-overlay,
+.tm.tw.tw-investigation[data-night],
+.table-tools[data-tools-module="coc7"][data-night] .cb-drawer-tab {
+  color-scheme: dark;
+  --paper: #282725;
+  --paper-light: #373532;
+  --paper-dark: #484038;
+  --control-hover: #463c35;
+  --ink: #e6ddc9;
+  --ink-soft: #c5bca9;
+  --rule: #736959;
+  --rule-strong: #9b8b70;
+  --blood: #923d37;
+  --blood-ink: #ffafa1;
+  --moss-ink: #bdce9c;
+  --brass-ink: #e3c18b;
+  --parchment: url("../assets/night/parchment.webp");
+  --sheet-art: url("../assets/night/sheet-edge.webp");
+  --leaf-art: url("../assets/night/leaf-edge.webp");
+  --panel-art: url("../assets/night/panel-edge.webp");
+  --panel-art-b: url("../assets/night/panel-edge-b.webp");
+  --journal-art: url("../assets/night/journal-edge.webp");
+  --scrap-art: url("../assets/night/scrap-edge.webp");
+  --note-art: url("../assets/night/note-rust.webp");
+}
+
+.abyss-app[data-night] .abyss-hero-art canvas {
+  filter: invert(1) sepia(0.45);
+}
+.abyss-app[data-night] .abyss-page-title {
+  background-image: url("../assets/sunburst-brass.svg");
+}
+.abyss-app[data-night] .abyss-panel {
+  background-color: #2e2c29ed;
+}
+.abyss-app[data-night] .abyss-panel.keeper {
+  background-color: #392a28ed;
+}
+.abyss-app[data-night] .abyss-scenario::before,
+.abyss-app[data-night] :is(.abyss-note, .abyss-roll, .abyss-message.narration > p) {
+  background-image: linear-gradient(#38342fa6, #38342fa6), var(--parchment);
+}
+.abyss-app[data-night] .abyss-dossier,
+.abyss-app[data-night] .abyss-dossier footer {
+  background-color: #302f2b;
+}
+.abyss-app[data-night] .abyss-dossier {
+  box-shadow:
+    1px 2px 0 #534b40,
+    0 6px 14px #0005;
+}
+
+/* Form elements, including native dropdowns and the sticky skill ledger. */
+.abyss-app[data-night] :is(input, select, textarea, .abyss-search) {
+  background-color: #1c1d1d;
+}
+.abyss-app[data-night] :is(input, textarea)::placeholder {
+  color: #afa795;
+}
+.abyss-app[data-night] :is(input, textarea, select):focus {
+  background-color: #222424;
+  border-color: var(--brass-ink);
+  box-shadow: 0 0 0 2px #d3ab6638;
+}
+.abyss-app[data-night] :is(button, a, summary, input, textarea, select):focus-visible {
+  outline-color: var(--brass-ink);
+}
+.abyss-app[data-night] :is(input, textarea, select):disabled {
+  background-color: var(--paper);
+}
+.abyss-app[data-night]
+  :is(
+    th,
+    .abyss-tag,
+    .abyss-savebar,
+    .abyss-operation-pending,
+    .abyss-custom-dice li,
+    .abyss-whisper-peers button.selected,
+    .abyss-modal > header > button
+  ) {
+  background-color: var(--paper-light);
+}
+.abyss-app[data-night] .abyss-skills-table tbody tr:nth-child(even) td {
+  background-color: #fff0cc0a;
+}
+.abyss-app[data-night] :is(.abyss-primary, .abyss-danger):hover:not(:disabled) {
+  color: #fff2da;
+}
+.abyss-app[data-night] :is(.abyss-stat-grid > label, .abyss-stat-grid > div:not(.pending)) {
+  border-image-source: url("../assets/deco-frame-brass.svg");
+  background-color: #36332f;
+}
+.abyss-app[data-night]
+  :is(
+    .abyss-random-table,
+    .abyss-skills-table,
+    .abyss-finances,
+    .abyss-weapon-slot,
+    .abyss-custom-weapon,
+    .abyss-sheet-scroll td,
+    .abyss-upload,
+    .abyss-import-summary,
+    .abyss-skill-checks,
+    .abyss-card-options > label:not(:has(:checked)),
+    .abyss-attributes.review,
+    .abyss-room-item-action,
+    .abyss-npc-list > article,
+    .abyss-npc-weapon,
+    .abyss-npc-source,
+    .abyss-combat-lines,
+    .abyss-music-account,
+    .abyss-opposed-side,
+    .abyss-formal-side,
+    .experience-source,
+    .mythos-form,
+    .coc-chase-unit,
+    .coc-chase-ruling,
+    .coc-chase-kp-console form
+  ) {
+  background-color: #33312eef;
+}
+.abyss-app[data-night] .coc-chase-unit[aria-current="step"] {
+  background-color: #423330;
+  border-left-color: var(--blood-ink);
+}
+.abyss-app[data-night] button.abyss-item-slot {
+  background: linear-gradient(#37322c, #433b32 45%, #302c27);
+  box-shadow:
+    inset 0 0 0 4px var(--paper),
+    inset 0 0 0 5px var(--brass);
+}
+.abyss-app[data-night] .abyss-item-slot .item-icon {
+  color: var(--brass-ink);
+}
+
+/* Keep the original wallpaper. Only the slips of paper on top change colour. */
+.abyss-app[data-night]
+  :is(
+    .abyss-chat > header,
+    .abyss-chat > .sc-tabs,
+    .abyss-composer,
+    .abyss-chat-closed,
+    .abyss-whisper-thread > header,
+    .abyss-whisper-composer,
+    .abyss-whisper-closed
+  ) {
+  background-image: linear-gradient(#302d2a99, #302d2a99), var(--parchment);
+}
+.abyss-app[data-night] :is(.sc-tabs, .sc-target, .sc-target-bar, .sc-note) {
+  --sc-ink: var(--ink);
+  --sc-muted: var(--ink-soft);
+  --sc-line: var(--rule);
+  --sc-surface: var(--paper);
+  --sc-accent: var(--brass-ink);
+  --sc-tint: var(--paper-dark);
+}
+.abyss-app[data-night]
+  :is(
+    .abyss-push-note,
+    .abyss-whisper-peers,
+    .abyss-whisper-roll-form,
+    .abyss-message:not(.system, .narration) > p:not(.abyss-muted),
+    .abyss-whisper-message > p:not(.abyss-muted)
+  ) {
+  background: #343330;
+}
+.abyss-app[data-night]
+  :is(.abyss-message.bubble.own, .abyss-whisper-message.own)
+  > p:not(.abyss-muted) {
+  background: #364035;
+}
+.abyss-app[data-night]
+  :is(.abyss-message, .abyss-whisper-message, .abyss-whisper-thread)
+  > .abyss-error,
+.abyss-app[data-night] .abyss-push-note.abyss-push-failed {
+  background: #422c2a;
+}
+.abyss-app[data-night] .abyss-message.bubble > a {
+  background-color: var(--paper-light);
+}
+.abyss-app[data-night] .abyss-message img {
+  border-color: var(--paper-light);
+}
+.tm.tw-investigation[data-night] .tw-card {
+  background-color: var(--paper-light);
+}
+.tm.tw-investigation[data-night] .tw-top :is(strong, button),
+.tm.tw-investigation[data-night] button.tm-primary {
+  color: var(--ink);
+}
+.tm.tw-investigation[data-night] button.tm-primary:enabled:hover {
+  background: #74342e;
+}

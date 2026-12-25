@@ -9,6 +9,7 @@ import {
   Layers,
   LayoutDashboard,
   Menu,
+  Moon,
   Plus,
   X,
 } from "lucide-react";
@@ -16,8 +17,8 @@ import { useAuth } from "../Auth";
 import { SidebarAccountId, SidebarSignature } from "../platform/SidebarSignature";
 import { canLaunchModule } from "../platform/permissions";
 import { usePlatform } from "../platform/PlatformProvider";
-import { TableTextureContext } from "../platform/theme";
-import { useTextures } from "./textures";
+import { TableNightContext, TableTextureContext } from "../platform/theme";
+import { useNight, useTextures } from "./textures";
 import { AbyssMark, HeroArt } from "./art";
 import { CocRules } from "./CocRules";
 import { DashboardStatistics, RecentSummary } from "./DashboardStatistics";
@@ -26,6 +27,7 @@ import "./styles/index.css";
 export function CocShell() {
   const { user } = useAuth();
   const { enabled, toggle } = useTextures();
+  const night = useNight();
   const textures = enabled ? undefined : "off";
   useEffect(() => {
     const previousTitle = document.title;
@@ -41,7 +43,7 @@ export function CocShell() {
   const [menu, setMenu] = useState(false),
     [rules, setRules] = useState(false);
   return (
-    <div className="abyss-app" data-textures={textures}>
+    <div className="abyss-app" data-textures={textures} data-night={night.enabled || undefined}>
       <aside className={`abyss-sidebar ${menu ? "open" : ""}`}>
         <Link to="/coc" className="abyss-brand">
           <AbyssMark size={92} />
@@ -82,6 +84,18 @@ export function CocShell() {
           腐蚀纹理
           <span aria-hidden="true">{enabled ? "开" : "关"}</span>
         </button>
+        <button
+          type="button"
+          role="switch"
+          aria-label="夜间模式"
+          aria-checked={night.enabled}
+          className="abyss-textures"
+          onClick={night.toggle}
+        >
+          <Moon size={18} aria-hidden="true" />
+          夜间模式
+          <span aria-hidden="true">{night.enabled ? "开" : "关"}</span>
+        </button>
         <div className="abyss-side-bottom">
           {user && (
             <Link
@@ -104,14 +118,21 @@ export function CocShell() {
       </aside>
       <div className="abyss-main">
         <header className="abyss-topbar">
-          <button className="abyss-menu" aria-label="切换深渊菜单" onClick={() => setMenu(!menu)}>
+          <button
+            className="abyss-menu"
+            aria-label="切换深渊菜单"
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+          >
             {menu ? <X /> : <Menu />}
           </button>
           <span>直面深渊</span>
         </header>
         <main>
           <TableTextureContext.Provider value={textures}>
-            <Outlet />
+            <TableNightContext.Provider value={night.enabled}>
+              <Outlet />
+            </TableNightContext.Provider>
           </TableTextureContext.Provider>
         </main>
         <footer className="abyss-footer">

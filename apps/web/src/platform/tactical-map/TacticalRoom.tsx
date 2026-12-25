@@ -28,7 +28,7 @@ import type { TacticalTable, MapRequest } from "./presentation";
 import { useAuth } from "../../Auth";
 import { isCurrentSession } from "../../api";
 import { usePlatform } from "../PlatformProvider";
-import { TableTextureContext, usePlatformTheme } from "../theme";
+import { TableNightContext, TableTextureContext, usePlatformTheme } from "../theme";
 import { tacticalPresentation } from "./presentation";
 import Board, { type Tool } from "./Board";
 import { sample } from "./sheets";
@@ -124,6 +124,7 @@ export default function TacticalRoom({
 }: Props) {
   const { theme } = usePlatformTheme();
   const textures = useContext(TableTextureContext);
+  const night = useContext(TableNightContext);
   const { user, sessionGen } = useAuth();
   const { hasCapability, moduleById } = usePlatform();
   const rules = moduleById(table.module);
@@ -420,7 +421,8 @@ export default function TacticalRoom({
     <div
       ref={frame}
       className={`tm tw ${mode} ${full ? "fullscreen" : ""} ${pixel ? "tw-pixel" : investigation ? "tw-investigation" : ""}`}
-      data-platform-theme={theme}
+      data-platform-theme={night ? "dark" : theme}
+      data-night={night || undefined}
       data-textures={textures}
       aria-label={name}
       key={mode}

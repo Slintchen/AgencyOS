@@ -10,6 +10,8 @@ Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract 
 
 ## Clear display
 
+Turn on **夜间模式** (night mode) in the sidebar for dark paper and warm, light text in rooms, whispers, dialogs and the detached map. It defaults to off and is remembered in this browser, independently of the hall theme and weathering switch.
+
 In the CoC7 sidebar, switch off **腐蚀纹理** (weathering) below the rules reference. On mobile, open the top-left menu first. This removes only mould, burnt edges and rust, including in dialogs and the investigation map. The parchment grain, wall texture, chat wallpaper and brass frame stay visible. The switch defaults to on. Its setting is local to this browser, not other players or modules. With storage disabled you can still toggle it for the current page.
 
 ## Chases

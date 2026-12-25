@@ -266,6 +266,16 @@
     visibility: visible;
     transform: none;
   }
+  /* Keep the close control above the drawer even when the page is scrolled. */
+  .abyss-app .abyss-menu[aria-expanded="true"] {
+    position: fixed;
+    z-index: 31;
+    top: 18px;
+    left: 186px;
+    width: 44px;
+    height: 44px;
+    background: var(--char-soft);
+  }
   .abyss-main {
     margin-left: 0;
   }

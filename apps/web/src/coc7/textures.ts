@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
 
-const key = "agencyos.coc7.textures";
+const textures = "agencyos.coc7.textures";
+const night = "agencyos.coc7.night";
 
-export function readTextures() {
+function read(key: string, fallback: boolean) {
   try {
-    return window.localStorage.getItem(key) !== "off";
+    const value = window.localStorage.getItem(key);
+    return value === "on" || (value !== "off" && fallback);
   } catch {
-    return true;
+    return fallback;
   }
 }
 
-export function saveTextures(enabled: boolean) {
+function save(key: string, enabled: boolean) {
   try {
     window.localStorage.setItem(key, enabled ? "on" : "off");
   } catch {
@@ -18,20 +20,28 @@ export function saveTextures(enabled: boolean) {
   }
 }
 
-export function useTextures() {
-  const [enabled, setEnabled] = useState(readTextures);
+export const readTextures = () => read(textures, true);
+export const saveTextures = (enabled: boolean) => save(textures, enabled);
+export const readNight = () => read(night, false);
+export const saveNight = (enabled: boolean) => save(night, enabled);
+
+function useSwitch(key: string, get: () => boolean, set: (enabled: boolean) => void) {
+  const [enabled, setEnabled] = useState(get);
   useEffect(() => {
     function sync(event: StorageEvent) {
-      if (event.key === key || event.key === null) setEnabled(readTextures());
+      if (event.key === key || event.key === null) setEnabled(get());
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, []);
+  }, [key, get]);
   return {
     enabled,
     toggle() {
       setEnabled(!enabled);
-      saveTextures(!enabled);
+      set(!enabled);
     },
   };
 }
+
+export const useTextures = () => useSwitch(textures, readTextures, saveTextures);
+export const useNight = () => useSwitch(night, readNight, saveNight);

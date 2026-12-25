@@ -75,7 +75,7 @@
 .abyss-app button:hover:not(:disabled),
 .abyss-overlay button:hover:not(:disabled) {
   border-color: var(--blood);
-  background: #faf5e8;
+  background: var(--control-hover, #faf5e8);
   color: var(--blood-ink);
 }
 .abyss-app .abyss-primary,

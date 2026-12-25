@@ -31,13 +31,20 @@
   --typed: "Special Elite", "Noto Serif SC", "Courier New", monospace;
 
   /* Rims cut from the art reference: slice / width, see scripts/coc7-art. */
-  --sheet-rim: url("../assets/sheet-edge.webp") 424 383 232 86 / 323px 292px 177px 66px round;
-  --leaf-rim: url("../assets/leaf-edge.webp") 165 383 56 86 / 126px 292px 43px 66px round;
-  --panel-rim: url("../assets/panel-edge.webp") 90 101 65 34 / 69px 77px 50px 26px round;
-  --panel-rim-b: url("../assets/panel-edge-b.webp") 90 101 65 34 / 69px 77px 50px 26px round;
-  --journal-rim: url("../assets/journal-edge.webp") 28 34 160 32 / 21px 26px 122px 24px round;
-  --scrap-rim: url("../assets/scrap-edge.webp") 52 76 46 42 / 40px 58px 35px 32px round;
-  --note-rim: url("../assets/note-rust.webp") 22 30 23 30 / 17px 23px 18px 23px round;
+  --sheet-rim: var(--sheet-art, url("../assets/sheet-edge.webp")) 424 383 232 86 / 323px 292px 177px
+    66px round;
+  --leaf-rim: var(--leaf-art, url("../assets/leaf-edge.webp")) 165 383 56 86 / 126px 292px 43px 66px
+    round;
+  --panel-rim: var(--panel-art, url("../assets/panel-edge.webp")) 90 101 65 34 / 69px 77px 50px 26px
+    round;
+  --panel-rim-b: var(--panel-art-b, url("../assets/panel-edge-b.webp")) 90 101 65 34 / 69px 77px
+    50px 26px round;
+  --journal-rim: var(--journal-art, url("../assets/journal-edge.webp")) 28 34 160 32 / 21px 26px
+    122px 24px round;
+  --scrap-rim: var(--scrap-art, url("../assets/scrap-edge.webp")) 52 76 46 42 / 40px 58px 35px 32px
+    round;
+  --note-rim: var(--note-art, url("../assets/note-rust.webp")) 22 30 23 30 / 17px 23px 18px 23px
+    round;
   --cover-mould-top: url("../assets/cover-head.webp");
   --cover-mould-bottom: url("../assets/cover-foot.webp");
 
