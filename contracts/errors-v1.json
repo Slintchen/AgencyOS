@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.45.0",
+  "contractVersion": "1.46.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -339,7 +339,7 @@
     {
       "code": "COC_LUCK_OWNER",
       "status": 403,
-      "message": "只能燃运修改自己投出的本人调查员检定。"
+      "message": "当前无法读取这次对抗检定。"
     },
     {
       "code": "COC_LUCK_PENDING",
@@ -359,7 +359,7 @@
     {
       "code": "COC_MESSAGE",
       "status": 404,
-      "message": "消息不存在。"
+      "message": "未找到可用的掷骰记录。"
     },
     {
       "code": "COC_MUSIC_ACCESS",
@@ -434,7 +434,7 @@
     {
       "code": "COC_NPC",
       "status": 404,
-      "message": "NPC 不存在。"
+      "message": "NPC 不属于本桌。"
     },
     {
       "code": "COC_NPC_DAMAGE",
@@ -512,6 +512,11 @@
       "message": "同一操作编号不能用于不同的私聊消息。"
     },
     {
+      "code": "COC_OPPOSED",
+      "status": 404,
+      "message": "未找到本桌可见的对抗。"
+    },
+    {
       "code": "COC_OPPOSED_AUDIENCE",
       "status": 409,
       "message": "频道成员已变化，不能向新成员公开原骰。"
@@ -522,9 +527,19 @@
       "message": "请在同一频道选择两条掷骰记录。"
     },
     {
+      "code": "COC_OPPOSED_CONTROL",
+      "status": 403,
+      "message": "无权执行本次对抗操作。"
+    },
+    {
       "code": "COC_OPPOSED_DUPLICATE",
       "status": 409,
-      "message": "请选择两条不同的掷骰记录。"
+      "message": "请指定不同的对抗双方。"
+    },
+    {
+      "code": "COC_OPPOSED_LIMIT",
+      "status": 409,
+      "message": "本次对抗已达操作上限，请手动裁定或取消。"
     },
     {
       "code": "COC_OPPOSED_ROLL",
@@ -534,7 +549,7 @@
     {
       "code": "COC_OPPOSED_STALE",
       "status": 409,
-      "message": "骰点已变化或正在燃运，请刷新后重新裁定。"
+      "message": "对抗已更新，请刷新后重试。"
     },
     {
       "code": "COC_PLAYER",
@@ -565,6 +580,16 @@
       "code": "COC_PROGRESS_ROOM",
       "status": 403,
       "message": "只有本剧本守密人可以更新当前参与者。"
+    },
+    {
+      "code": "COC_PUSH_FORBIDDEN",
+      "status": 409,
+      "message": "此检定不能孤注一掷，或申请状态已经变化。"
+    },
+    {
+      "code": "COC_PUSH_OWNER",
+      "status": 403,
+      "message": "仅投出这次检定的调查员本人可以操作。"
     },
     {
       "code": "COC_RECOVERY_TARGET",
@@ -619,7 +644,7 @@
     {
       "code": "COC_ROLL_KEY",
       "status": 400,
-      "message": "技能不存在。"
+      "message": "请选择已填写的技能或属性。"
     },
     {
       "code": "COC_ROOM",

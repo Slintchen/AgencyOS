@@ -31,6 +31,8 @@ const coc7Collections = [
   "coc7GenerationBatches",
   "coc7ImportPreviews",
   "coc7Portraits",
+  "coc7OpposedChecks",
+  "coc7PushOperations",
 ];
 
 test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t) => {
@@ -123,7 +125,7 @@ test("SDK 版本：同一 minor 内向下兼容，模块需要的补丁版本更
   assert.equal(accepts(coc7Module.sdk), true);
 });
 
-test("CoC7 只用清单声明的上下文：不碰 ctx.db，12 个集合都经 ctx.storage", async (t) => {
+test("CoC7 只用清单声明的上下文：不碰 ctx.db，全部集合都经 ctx.storage", async (t) => {
   // CoC7 gets a context that throws for anything but what it declares it takes (Coc7Context),
   // and its storage records the names asked for. If CoC7 reached for ctx.db, it would fail to
   // start and its routes would answer 503.

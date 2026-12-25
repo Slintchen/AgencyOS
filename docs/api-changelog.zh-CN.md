@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.46.0 — 2026-12-25 — CoC7 标准对抗与孤注一掷
+
+- 可选标准对抗会话与失败检定孤注申请。见[兼容约定](api-compatibility.zh-CN.md#1460)。
+
 ## 1.45.0 — 2026-12-25 — CoC7 事后关联对抗
 
 - 本桌 KP 可选两条已有骰，在原频道发布裁定。见[兼容约定](api-compatibility.zh-CN.md#1450)。

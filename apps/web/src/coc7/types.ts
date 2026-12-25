@@ -316,6 +316,20 @@ export type Message = {
         characterId?: string;
         combatId?: string;
         attackId?: string;
+        opposedId?: string;
+        opposedRound?: number;
+        pushRequest?: {
+          status: "pending" | "approved" | "rejected" | "rolled";
+          justification?: string;
+          consequence?: string;
+          bonus?: number;
+          rejectionNote?: string;
+          childId?: string;
+        };
+        pushed?: boolean;
+        pushOf?: string;
+        consequence?: string;
+        rolledByKeeper?: boolean;
         malfunction?: boolean;
         luck?: { operationId: string; amount: number; originalValue: number };
         growthEligible?: boolean;

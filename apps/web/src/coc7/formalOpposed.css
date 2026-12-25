@@ -1,0 +1,74 @@
+.abyss-overlay .abyss-formal fieldset {
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.abyss-formal,
+.abyss-formal * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.abyss-formal .abyss-actions,
+.abyss-formal-match > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.abyss-formal-match {
+  border-top: 3px double var(--rule-strong);
+  padding: 12px 0;
+}
+.abyss-formal-match > header {
+  justify-content: space-between;
+  color: var(--moss-ink);
+}
+.abyss-overlay .abyss-formal-match h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.abyss-formal-pair,
+.abyss-formal-modifiers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 10px;
+}
+.abyss-formal-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #f8f3e480;
+  border: 1px solid var(--rule);
+  font-size: 14px;
+}
+.abyss-formal-side strong {
+  font: bold 28px var(--display);
+  color: var(--blood-ink);
+}
+.abyss-overlay .abyss-formal label {
+  margin: 0 0 6px;
+}
+.abyss-overlay .abyss-formal summary {
+  padding: 8px 0;
+  cursor: pointer;
+  color: var(--blood-ink);
+}
+.abyss-formal-outcome {
+  padding: 8px 12px;
+  border-left: 3px solid var(--brass);
+  background: #a18b571c;
+}
+@media (max-width: 680px) {
+  .abyss-formal-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .abyss-overlay .abyss-formal button {
+    min-height: 42px;
+    padding-inline: 10px;
+  }
+  .abyss-overlay .abyss-formal-modifiers select {
+    padding-inline: 4px;
+  }
+}

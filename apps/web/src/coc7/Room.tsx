@@ -36,6 +36,9 @@ import { RoomBackpack } from "./RoomBackpack";
 import { NpcPanel } from "./Npcs";
 import { RollDialog, RollResult } from "./Rolls";
 import { OpposedLink } from "./OpposedLink";
+import { FormalOpposed } from "./FormalOpposed";
+import { PushRoll } from "./PushRoll";
+import { blocksPushLuck } from "./pushRollRules";
 import { canLinkRoll } from "./opposedLinkRules";
 import { WhisperPanel } from "./WhisperPanel";
 import type { WhisperPeer } from "./WhisperPanel";
@@ -64,6 +67,7 @@ export function CocRoom() {
   const scenario = room?.scenario;
   const { moduleById } = usePlatform();
   const features = tableFeatures(moduleById("coc7"));
+  const pushEnabled = !!moduleById("coc7")?.capabilities.includes("coc7.push-roll-v1");
   const current = scenario?.id === id ? scenario : undefined;
   const keeps = !!current && isCocScenarioKeeper(current, user?.id),
     plays = !!current && isCocScenarioParticipant(current, user?.id),
@@ -364,6 +368,8 @@ export function CocRoom() {
                   "value" in m.roll &&
                   ["skill", "attribute", "weapon"].includes(m.roll.kind ?? "") &&
                   !m.roll.luck &&
+                  !m.roll.opposedId &&
+                  !blocksPushLuck(m) &&
                   (!m.roll.combatId || combatLuckIds.includes(m.id)) &&
                   !m.roll.malfunction &&
                   !["critical", "fumble"].includes(m.roll.level) &&
@@ -392,6 +398,21 @@ export function CocRoom() {
                     )}
                     {m.content}
                   </p>
+                )}
+                {pushEnabled && m.kind === "roll" && (
+                  <PushRoll
+                    message={m}
+                    scenarioId={s.id}
+                    keeper={own}
+                    active={canInteract}
+                    characters={room.characters}
+                    saved={(message) => {
+                      if (message) show(message);
+                      heard();
+                    }}
+                    onBackpack={setBackpackId}
+                    onResource={setResource}
+                  />
                 )}
                 {linkScope && canLinkRoll(m) && (
                   <button
@@ -543,6 +564,22 @@ export function CocRoom() {
           )}
         </section>
         <aside className="abyss-field-sidebar">
+          {access &&
+            canInteract &&
+            moduleById("coc7")?.capabilities.includes("coc7.opposed-rolls-v1") && (
+              <FormalOpposed
+                key={`${access}:${channels.generation}`}
+                scenario={s}
+                me={me}
+                cards={room.characters}
+                catalog={catalog}
+                channels={channels}
+                changed={() => {
+                  pollNow.current();
+                  void refresh();
+                }}
+              />
+            )}
           <CombatPanel
             autoCombat={features.autoCombat}
             treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
@@ -722,6 +759,15 @@ export function CocRoom() {
       {whispers && (
         <WhisperPanel
           key={`${id}:${user?.id}:${sessionGen}`}
+          pushEnabled={pushEnabled}
+          onBackpack={(cardId) => {
+            setWhispers(false);
+            setBackpackId(cardId);
+          }}
+          onResource={(card) => {
+            setWhispers(false);
+            setResource(card);
+          }}
           scenarioId={id!}
           characters={room.characters}
           catalog={catalog}

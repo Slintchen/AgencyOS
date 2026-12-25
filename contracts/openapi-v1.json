@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.45.0",
+    "version": "1.46.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -30202,6 +30202,291 @@
         ],
         "additionalProperties": true
       },
+      "CocOpposed": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "scenarioId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "round": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_rolls",
+              "pending_luck",
+              "tie_pending_kp",
+              "resolved",
+              "cancelled"
+            ]
+          },
+          "first": {
+            "type": "object",
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "canRoll": {
+                "type": "boolean"
+              },
+              "canConfirm": {
+                "type": "boolean"
+              },
+              "canLuck": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "investigator",
+                  "npc",
+                  "environment"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "skill",
+                  "attribute"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "target": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "difficulty": {
+                "type": "string",
+                "enum": [
+                  "regular",
+                  "hard",
+                  "extreme"
+                ]
+              },
+              "bonus": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "extreme",
+                  "hard",
+                  "regular",
+                  "failure",
+                  "fumble"
+                ]
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "messageId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "luckSpent": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "confirmed": {
+                "type": "boolean"
+              },
+              "tieValue": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "hidden",
+              "canRoll",
+              "canConfirm",
+              "canLuck"
+            ],
+            "additionalProperties": false
+          },
+          "second": {
+            "type": "object",
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "canRoll": {
+                "type": "boolean"
+              },
+              "canConfirm": {
+                "type": "boolean"
+              },
+              "canLuck": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "investigator",
+                  "npc",
+                  "environment"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "skill",
+                  "attribute"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "target": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "difficulty": {
+                "type": "string",
+                "enum": [
+                  "regular",
+                  "hard",
+                  "extreme"
+                ]
+              },
+              "bonus": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "extreme",
+                  "hard",
+                  "regular",
+                  "failure",
+                  "fumble"
+                ]
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "messageId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "luckSpent": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "confirmed": {
+                "type": "boolean"
+              },
+              "tieValue": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "hidden",
+              "canRoll",
+              "canConfirm",
+              "canLuck"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "faction": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "first",
+              "second",
+              "unchanged",
+              "setback",
+              "custom"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "revealed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "scenarioId",
+          "title",
+          "version",
+          "round",
+          "status",
+          "first",
+          "second",
+          "createdAt",
+          "revealed"
+        ],
+        "additionalProperties": false
+      },
       "PercentileRoll": {
         "type": "object",
         "properties": {
@@ -30212,6 +30497,66 @@
           "attackId": {
             "type": "string",
             "format": "uuid"
+          },
+          "opposedId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "opposedRound": {
+            "type": "integer"
+          },
+          "pushRequest": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "approved",
+                  "rejected",
+                  "rolled"
+                ]
+              },
+              "justification": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "consequence": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "bonus": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "rejectionNote": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "childId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": true
+          },
+          "pushed": {
+            "const": true
+          },
+          "pushOf": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "consequence": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "rolledByKeeper": {
+            "type": "boolean"
           },
           "malfunction": {
             "type": "boolean"
@@ -47205,7 +47550,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.45.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.46.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -49591,7 +49936,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.45.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.46.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -50121,6 +50466,204 @@
           }
         },
         "operationId": "post_coc7_scenarios_id_whispers_peerId_rolls_messageId_luck",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/push": {
+      "post": {
+        "summary": "CoC7：在原私聊中申请、审批或执行孤注一掷",
+        "description": "需要 coc7.push-roll-v1。仅限本人未达难度且未燃运的技能或属性检定，不含战斗和标准对抗。本人 request，本桌 KP approve 或 reject；批准后由本人 roll，或由 KP 批准时传 rollNow: true 代掷。开骰返回继承原受众的子消息，否则返回原消息。重试复用 operationId 和原请求；孤注骰不能再孤注或燃运。仅限玩家发给本桌 KP 的检定，玩家之间的私聊不可用。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "peerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Whisper"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "request"
+                      },
+                      "justification": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "approve"
+                      },
+                      "consequence": {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "bonus": {
+                        "type": "integer",
+                        "minimum": -2,
+                        "maximum": 2
+                      },
+                      "rollNow": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "reject"
+                      },
+                      "rejectionNote": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "roll"
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_whispers_peerId_rolls_messageId_push",
         "x-request-idempotency": "operationId; replay identical body only"
       }
     },
@@ -50669,9 +51212,806 @@
         "x-request-idempotency": "operationId; replay identical body only"
       }
     },
+    "/coc7/scenarios/{id}/opposed": {
+      "get": {
+        "summary": "CoC7：读取本桌可见的标准对抗与近期结果",
+        "description": "需要 coc7.opposed-rolls-v1。仅返回有权查看的频道和对抗信息，未揭示的暗骰不公开。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/CocOpposed"
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_scenarios_id_opposed",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "post": {
+        "summary": "CoC7：本桌 KP 或参与对抗的调查员发起标准对抗",
+        "description": "需要 coc7.opposed-rolls-v1。独立于事后关联和战斗。玩家须包含本人，NPC、环境和暗骰由 KP 控制。重试复用 operationId 和原请求。可选 scene 是沙盘场景的 id，faction 是棋子的阵营名，二者最多带一个（都带时 400 CHANNEL_AMBIGUOUS）：发到该场景或阵营的频道，都不带时发到全桌。桌没有打开场景聊天时 409 SCENE_CHAT_OFF；玩家没有可见棋子在该场景时 403 SCENE_CHAT_FORBIDDEN，不属于该阵营时 403 FACTION_CHAT_FORBIDDEN；场景不存在时 404 SCENE_NOT_FOUND；阵营没有玩家或其他阵营没有玩家时 409 FACTION_CHAT_OFF。被拒绝的消息不会改发全桌。需要能力 tables.scene-chat-v1。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocOpposed"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocOpposed"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "first": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "investigator"
+                          },
+                          "characterId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "skill",
+                              "attribute"
+                            ]
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 50
+                          },
+                          "difficulty": {
+                            "default": "regular",
+                            "type": "string",
+                            "enum": [
+                              "regular",
+                              "hard",
+                              "extreme"
+                            ]
+                          },
+                          "bonus": {
+                            "default": 0,
+                            "type": "integer",
+                            "minimum": -2,
+                            "maximum": 2
+                          },
+                          "hidden": {
+                            "default": false,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "characterId",
+                          "kind",
+                          "key"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "npc"
+                          },
+                          "npcId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "skill",
+                              "attribute"
+                            ]
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 50
+                          },
+                          "difficulty": {
+                            "default": "regular",
+                            "type": "string",
+                            "enum": [
+                              "regular",
+                              "hard",
+                              "extreme"
+                            ]
+                          },
+                          "bonus": {
+                            "default": 0,
+                            "type": "integer",
+                            "minimum": -2,
+                            "maximum": 2
+                          },
+                          "hidden": {
+                            "default": false,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "npcId",
+                          "kind",
+                          "key"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "environment"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "target": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999
+                          },
+                          "difficulty": {
+                            "default": "regular",
+                            "type": "string",
+                            "enum": [
+                              "regular",
+                              "hard",
+                              "extreme"
+                            ]
+                          },
+                          "bonus": {
+                            "default": 0,
+                            "type": "integer",
+                            "minimum": -2,
+                            "maximum": 2
+                          },
+                          "hidden": {
+                            "default": false,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "name",
+                          "target"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "second": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "investigator"
+                          },
+                          "characterId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "skill",
+                              "attribute"
+                            ]
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 50
+                          },
+                          "difficulty": {
+                            "default": "regular",
+                            "type": "string",
+                            "enum": [
+                              "regular",
+                              "hard",
+                              "extreme"
+                            ]
+                          },
+                          "bonus": {
+                            "default": 0,
+                            "type": "integer",
+                            "minimum": -2,
+                            "maximum": 2
+                          },
+                          "hidden": {
+                            "default": false,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "characterId",
+                          "kind",
+                          "key"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "npc"
+                          },
+                          "npcId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "skill",
+                              "attribute"
+                            ]
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 50
+                          },
+                          "difficulty": {
+                            "default": "regular",
+                            "type": "string",
+                            "enum": [
+                              "regular",
+                              "hard",
+                              "extreme"
+                            ]
+                          },
+                          "bonus": {
+                            "default": 0,
+                            "type": "integer",
+                            "minimum": -2,
+                            "maximum": 2
+                          },
+                          "hidden": {
+                            "default": false,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "npcId",
+                          "kind",
+                          "key"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "environment"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "target": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999
+                          },
+                          "difficulty": {
+                            "default": "regular",
+                            "type": "string",
+                            "enum": [
+                              "regular",
+                              "hard",
+                              "extreme"
+                            ]
+                          },
+                          "bonus": {
+                            "default": 0,
+                            "type": "integer",
+                            "minimum": -2,
+                            "maximum": 2
+                          },
+                          "hidden": {
+                            "default": false,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "name",
+                          "target"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "scene": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[a-zA-Z0-9_:-]+$"
+                  },
+                  "faction": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 24
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "title",
+                  "first",
+                  "second"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_opposed",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/opposed/{opId}/commands": {
+      "post": {
+        "summary": "CoC7：标准对抗掷骰、确认及 KP 裁定",
+        "description": "需要 coc7.opposed-rolls-v1。使用当前 version，重试复用 operationId 和原请求。roll、confirm 指定一方；tie_break、reveal、cancel、rule 仅限 KP。可燃运的本人公开检定使用原消息的燃运接口。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "opId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocOpposed"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "roll"
+                      },
+                      "side": {
+                        "type": "string",
+                        "enum": [
+                          "first",
+                          "second"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "version",
+                      "action",
+                      "side"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "confirm"
+                      },
+                      "side": {
+                        "type": "string",
+                        "enum": [
+                          "first",
+                          "second"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "version",
+                      "action",
+                      "side"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "tie_break"
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "version",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "cancel"
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "version",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "reveal"
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "version",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "rule"
+                      },
+                      "outcome": {
+                        "type": "string",
+                        "enum": [
+                          "first",
+                          "second",
+                          "unchanged",
+                          "setback",
+                          "custom"
+                        ]
+                      },
+                      "note": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "version",
+                      "action",
+                      "outcome"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_opposed_opId_commands",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
     "/coc7/scenarios/{id}/messages/updates": {
       "post": {
-        "summary": "CoC7：只读查询最多 500 条已加载消息的燃运／撤回更新，按成员权限过滤",
+        "summary": "CoC7：只读查询最多 500 条已加载消息的燃运、孤注及撤回更新，按成员权限过滤",
         "security": [
           {
             "bearerAuth": []
@@ -50885,7 +52225,7 @@
     },
     "/coc7/scenarios/{id}/rolls/{messageId}/luck": {
       "post": {
-        "summary": "CoC7：本人按原书燃运，原值留档，原请求去重；战斗必须在本人确认前",
+        "summary": "CoC7：本人按原书燃运，原值留档，原请求去重；战斗和标准对抗须在本人确认前",
         "security": [
           {
             "bearerAuth": []
@@ -50989,6 +52329,196 @@
           }
         },
         "operationId": "post_coc7_scenarios_id_rolls_messageId_luck",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/rolls/{messageId}/push": {
+      "post": {
+        "summary": "CoC7：在原频道申请、审批或执行孤注一掷",
+        "description": "需要 coc7.push-roll-v1。仅限本人未达难度且未燃运的技能或属性检定，不含战斗和标准对抗。本人 request，本桌 KP approve 或 reject；批准后由本人 roll，或由 KP 批准时传 rollNow: true 代掷。开骰返回继承原受众的子消息，否则返回原消息。重试复用 operationId 和原请求；孤注骰不能再孤注或燃运。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocMessage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "request"
+                      },
+                      "justification": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "approve"
+                      },
+                      "consequence": {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "bonus": {
+                        "type": "integer",
+                        "minimum": -2,
+                        "maximum": 2
+                      },
+                      "rollNow": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "reject"
+                      },
+                      "rejectionNote": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "roll"
+                      }
+                    },
+                    "required": [
+                      "operationId",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_rolls_messageId_push",
         "x-request-idempotency": "operationId; replay identical body only"
       }
     },
@@ -69109,7 +70639,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.45.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.46.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -71674,7 +73204,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.45.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.46.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -85689,7 +87219,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.45.0",
+    "contractVersion": "1.46.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

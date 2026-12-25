@@ -118,6 +118,7 @@ const nested: Record<string, string[]> = {
   ],
   coc7Scenarios: ["participants.$[]", "participants.$[].review"],
   coc7Messages: ["roll"],
+  coc7OpposedChecks: ["first", "second"],
   coc7Whispers: [],
   coc7Npcs: ["skills.$[]", "weapons.$[]"],
   coc7ImportPreviews: ["profile", "profile.skills.$[]", "stats", "missing.$[]"],
@@ -431,6 +432,15 @@ test(
       }),
     );
     data(await req("POST", sp + "/start", gm.token));
+    data(
+      await req("POST", sp + "/opposed", gm.token, {
+        operationId: randomUUID(),
+        title: "推门",
+        first: { type: "investigator", characterId: card.id, kind: "attribute", key: "STR" },
+        second: { type: "environment", name: "门闩", target: 55 },
+      }),
+      201,
+    );
     data(await req("POST", sp + "/messages", a.token, { content: "出发" }), 201);
     data(await upload(sp + "/images", a.token), 201);
     data(
@@ -1124,6 +1134,7 @@ test(
       [sp, "/coc7/scenarios/{id}"],
       [sp + "/room", "/coc7/scenarios/{id}/room"],
       [sp + "/messages", "/coc7/scenarios/{id}/messages"],
+      [sp + "/opposed", "/coc7/scenarios/{id}/opposed"],
       [sp + "/whispers/peers", "/coc7/scenarios/{id}/whispers/peers"],
       [sp + "/music", "/coc7/scenarios/{id}/music"],
       [sp + "/npcs", "/coc7/scenarios/{id}/npcs"],

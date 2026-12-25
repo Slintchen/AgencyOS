@@ -2,7 +2,11 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.45.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.46.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.46.0
+
+- Gate opposed sessions on `coc7.opposed-rolls-v1` and pushed rolls on `coc7.push-roll-v1`, not the realtime capability `coc7.push-v1`. Older clients can still roll freely. Refresh a rejected luck attempt instead of assuming a debit.
 
 ## 1.45.0
 

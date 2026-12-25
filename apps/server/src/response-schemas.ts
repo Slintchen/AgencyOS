@@ -18,6 +18,7 @@ import { servedTheme, themeFormat } from "./sdk/theme.js";
 import { characterPatchSchema, reportSchema, qualityIds } from "./ta/domain.js";
 import { profileSchema, skillSchema, cocCatalog } from "./coc7/rules.js";
 import { npcInput } from "./coc7/npc.js";
+import { opposedViewSchema } from "./coc7/opposed-schema.js";
 import { settings as tacticalSettings } from "./platform/tactical-model.js";
 import { tacticalPolicy } from "./sdk/tactical.js";
 import { boardRejections } from "./platform/table-board.js";
@@ -890,10 +891,28 @@ const responseSchemas: Record<string, Schema> = {
     "scenario",
     "characters",
   ]),
+  CocOpposed: json(opposedViewSchema),
   PercentileRoll: obj(
     {
       combatId: uuid,
       attackId: uuid,
+      opposedId: uuid,
+      opposedRound: int,
+      pushRequest: obj(
+        {
+          status: en("pending", "approved", "rejected", "rolled"),
+          justification: { ...str, maxLength: 500 },
+          consequence: { ...str, maxLength: 500 },
+          bonus: { ...int, minimum: -2, maximum: 2 },
+          rejectionNote: { ...str, maxLength: 500 },
+          childId: uuid,
+        },
+        ["status"],
+      ),
+      pushed: { const: true },
+      pushOf: uuid,
+      consequence: { ...str, maxLength: 500 },
+      rolledByKeeper: bool,
       malfunction: bool,
       growthEligible: bool,
       luck: obj({ operationId: uuid, amount: int, originalValue: int }, [

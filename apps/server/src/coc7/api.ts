@@ -46,6 +46,8 @@ import { registerCombat } from "./combat.js";
 import { createScenarioCombat, type ScenarioCombat } from "./scenario-combat.js";
 import { registerPlay } from "./play.js";
 import { registerOpposedLinks } from "./opposed-links.js";
+import { registerOpposed } from "./opposed.js";
+import { registerPushRoll } from "./push-roll.js";
 import { readInvestigator } from "./import.js";
 import {
   applyValues,
@@ -424,6 +426,12 @@ export async function registerCoc7(
     scenarios.createIndex({ "participants.userId": 1, createdAt: -1, _id: -1 }),
     scenarios.createIndex({ "_freeRolls.roll._id": 1 }, { sparse: true }),
     messages.createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
+    storage
+      .collection("coc7OpposedChecks")
+      .createIndex({ scenarioId: 1, status: 1, createdAt: -1, _id: -1 }),
+    storage
+      .collection("coc7OpposedChecks")
+      .createIndex({ "receipts.operationId": 1 }, { unique: true }),
     storage.collection("coc7Whispers").createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
     batches.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     imports.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
@@ -1583,8 +1591,10 @@ export async function registerCoc7(
     push,
     cardChanged,
   };
+  await registerOpposed(app, storage, playAccess);
   await registerPlay(app, storage, playAccess);
   await registerOpposedLinks(app, storage, playAccess);
+  await registerPushRoll(app, storage, playAccess);
   await registerCombat(app, storage, playAccess, scenarioCombat, ctx.autoCombat);
   await registerRecovery(app, storage, playAccess);
   await registerWhispers(app, storage, dice, push);

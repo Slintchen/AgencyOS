@@ -15,6 +15,7 @@ import {
 import { percentileResult } from "./rules.js";
 import { publicWhisper } from "./whisper.js";
 import { flushCardMessages } from "./operations.js";
+import { reserveOpposedLuck, commitOpposedLuck, releaseOpposedLuck } from "./opposed-luck.js";
 export type PlayAccess = {
   loadScenario: (id: string) => Promise<Scenario>;
   roomAccess: (s: Scenario, r: FastifyRequest) => void;
@@ -300,18 +301,25 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
             throw new ApiError(409, "COC_COMBAT_STALE", "战斗正在更新，请使用原编号重试。");
         }
       }
+      await reserveOpposedLuck(storage, m);
       for (let tries = 0; tries < 12; tries++) {
         const c = await cards.findOne({ _id: op.characterId });
-        if (!c) throw new ApiError(404, "COC_CARD", "调查员不存在。");
+        if (!c) {
+          await releaseOpposedLuck(storage, m);
+          throw new ApiError(404, "COC_CARD", "调查员不存在。");
+        }
         if (c._appliedCocOps?.[op.operationId]) {
-          if (c._appliedCocOps[op.operationId] !== op.fingerprint)
+          if (c._appliedCocOps[op.operationId] !== op.fingerprint) {
+            await releaseOpposedLuck(storage, m);
             throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号冲突。");
+          }
           await flushCardMessages(storage, c, a.push);
           break;
         }
         // A debit already committed before sealing is replayed above. A late reservation
         // must never start a new debit against the now-independent live sheet.
         if (!c.enrollmentLocks?.some((lock) => lock.scenarioId === m.scenarioId)) {
+          await releaseOpposedLuck(storage, m);
           await messages.updateOne(
             { _id: m._id, "_luckPending.operationId": op.operationId },
             { $unset: { _luckPending: "" } },
@@ -319,6 +327,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           throw new ApiError(409, "COC_LUCK_CLOSED", "调查已封存，不能燃运。");
         }
         if (c.resources.luck < op.amount) {
+          await releaseOpposedLuck(storage, m);
           await combats.updateOne(
             { _id: m.roll.combatId, _luckReservation: op.operationId },
             { $unset: { _luckReservation: "" } },
@@ -378,6 +387,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
             $unset: { _luckReservation: "" },
           },
         );
+      await commitOpposedLuck(storage, m);
       await recordLuck(m, op);
       const spent = await messages.updateOne(
         { _id: m._id, "_luckPending.operationId": op.operationId },
@@ -443,6 +453,17 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
       });
       if (!m || (m.userId ?? m.senderId) !== req.user.id)
         throw new ApiError(403, "COC_LUCK_OWNER", "只能燃运修改自己投出的本人调查员检定。");
+      if (
+        m.roll?.opposedId &&
+        !(await messages.findOne(
+          {
+            ...(await a.visibleMessages(s, req.user, false)),
+            _id: m._id,
+          },
+          { projection: { _id: 1 } },
+        ))
+      )
+        throw new ApiError(403, "COC_LUCK_OWNER", "当前无法读取这次对抗检定。");
       // Record the original roll before anything is reserved or charged; if that fails, the
       // spend has not started and can simply be retried.
       await a.dice.settle(messages, m._id);
@@ -467,6 +488,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         !s.participants.some((p) => p.userId === req.user.id && p.characterId === c._id) ||
         !["skill", "attribute", "weapon"].includes(r?.kind) ||
         r.pushed ||
+        ["pending", "approved", "rolled"].includes(r.pushRequest?.status) ||
         r.malfunction ||
         ["critical", "fumble"].includes(r.level) ||
         r.value - b.amount < 2
@@ -484,7 +506,13 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         growthEligible: false,
       };
       m = await messages.findOneAndUpdate(
-        { _id: m._id, _luckPending: { $exists: false }, "roll.luck": { $exists: false } },
+        {
+          _id: m._id,
+          _luckPending: { $exists: false },
+          "roll.luck": { $exists: false },
+          // A request may have been made and rejected since the read. Do not overwrite its record.
+          "roll.pushRequest.status": r.pushRequest?.status ?? { $exists: false },
+        },
         {
           $set: {
             _luckPending: {

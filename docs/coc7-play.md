@@ -8,6 +8,13 @@ The [investigation map](tactical-map.md#coc7-investigation-map) is available per
 
 Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.25.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
 
+## Opposed sessions and pushing a roll
+
+Both tools are optional. You can still roll freely, link existing rolls, talk or start combat while someone is deciding. All paths below are relative to `/api/v1/coc7/scenarios/{id}`. Use a fresh UUID `operationId` per action. Retry a lost response with the identical ID and body.
+
+- `coc7.opposed-rolls-v1`: use `GET /opposed` to refresh, `POST /opposed` to start with a title and two sides (`first`, `second`). Send commands with the current `version` to `POST /opposed/{opId}/commands`. Roll for your side, optionally spend luck on your eligible public check before confirming, then confirm. Treat hidden values as unknown. A keeper may reveal, break a tie, rule or cancel. Two failures do not force a winner.
+- `coc7.push-roll-v1`: the investigator may `request` another attempt on an eligible failed skill or attribute check via `POST /rolls/{messageId}/push`. For a private exchange with the keeper, prefix this path with `/whispers/{peerId}`. The keeper may `reject` or `approve`, describe consequences and optionally roll immediately (`rollNow`); otherwise the investigator sends `roll` on the same parent. Luck is unavailable during approval or after a pushed roll. A pushed result cannot be pushed or adjusted with luck. Consequences are not applied automatically. Backpack changes are announced to the table: keep private reasons out of them.
+
 ## Linking existing rolls
 
 An investigator rolls STR to grab a gun. The keeper rolls a single D100 for the guard. They can simply narrate the result or start combat. To record a ruling instead, the active table's keeper can link two public rolls in the same channel: non-combat skill or attribute checks and unmodified single D100s. A temporary target for a D100 stays local. Leave it blank for no comparison. Two failures never force a reroll. Closing the panel publishes nothing.

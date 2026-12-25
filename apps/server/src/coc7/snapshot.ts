@@ -4,6 +4,8 @@ import type { Card, Message, Scenario } from "./api.js";
 import { cardView } from "./character-view.js";
 import { offlineCocCard } from "./offline.js";
 import { flushCardMessages } from "./operations.js";
+import { flushPushRolls } from "./push-roll.js";
+import { flushOpposed } from "./opposed.js";
 import { noPush, type Coc7Push } from "./push.js";
 
 // Store the computed view, not the changing rule inputs alone. The scenario's participants are
@@ -79,6 +81,8 @@ export async function sealScenario(
       } as FrozenCard);
     }
     if (dice) {
+      await flushPushRolls(storage, dice, push, scenarioId);
+      await flushOpposed(storage, dice, push, scenarioId);
       for (const name of ["coc7Messages", "coc7Whispers"]) {
         const records = storage.collection<{ _id: string; scenarioId: string }>(name);
         for await (const m of records.find(

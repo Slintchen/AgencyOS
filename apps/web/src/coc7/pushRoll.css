@@ -1,0 +1,56 @@
+.abyss-push-roll,
+.abyss-push-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.abyss-push-roll {
+  margin-top: 6px;
+}
+.abyss-push-roll > button {
+  justify-self: start;
+}
+.abyss-push-note {
+  padding: 10px 12px;
+  border-left: 3px solid var(--brass);
+  background: #f1e8d0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.abyss-push-note > span {
+  white-space: pre-wrap;
+}
+.abyss-push-note.abyss-push-failed {
+  border-left: 5px solid var(--blood-ink);
+  background: #f8e1ce;
+}
+.abyss-push-failed > strong,
+.abyss-push-failed > span,
+.abyss-push-roll [role="alert"] {
+  color: var(--blood-ink);
+  font-weight: 700;
+}
+:is(.abyss-app, .abyss-overlay) .abyss-push-roll :is(label, select, textarea, button) {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+:is(.abyss-app, .abyss-overlay) .abyss-push-roll button {
+  padding: 5px 10px;
+  min-height: 34px;
+  white-space: normal;
+  font-size: 14px;
+}
+.abyss-push-roll .abyss-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+@media (max-width: 540px) {
+  :is(.abyss-app, .abyss-overlay) .abyss-push-roll button {
+    min-height: 42px;
+  }
+}

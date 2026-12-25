@@ -1,4 +1,6 @@
 import { combatStartSchema, combatCommandSchema } from "./combat-rules.js";
+import { opposedCommandSchema, opposedCreateSchema } from "./opposed-schema.js";
+import { pushRollSchema } from "./push-schema.js";
 import {
   customDiceSchema,
   whisperDiceSchema,
@@ -112,11 +114,15 @@ export const cocRequestSchemas = {
   "POST /coc7/scenarios/{id}/combat/commands": combatCommandSchema,
   "POST /coc7/scenarios/{id}/dice": customDiceSchema,
   "POST /coc7/scenarios/{id}/opposed-links": opposedLinkSchema,
+  "POST /coc7/scenarios/{id}/opposed": opposedCreateSchema,
+  "POST /coc7/scenarios/{id}/opposed/{opId}/commands": opposedCommandSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/dice": whisperDiceSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/luck": luckSchema,
+  "POST /coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/push": pushRollSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/messages/{messageId}/retract": retractSchema,
   "POST /coc7/scenarios/{id}/whispers/{peerId}/messages/updates": messageUpdatesSchema,
   "POST /coc7/scenarios/{id}/rolls/{messageId}/luck": luckSchema,
+  "POST /coc7/scenarios/{id}/rolls/{messageId}/push": pushRollSchema,
   "POST /coc7/scenarios/{id}/messages/{messageId}/retract": retractSchema,
   "POST /coc7/scenarios/{id}/messages/updates": messageUpdatesSchema,
   "POST /coc7/sheet-preview": z.object({

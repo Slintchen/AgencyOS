@@ -6,6 +6,8 @@ import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } f
 import { useAuth } from "../Auth";
 import { CocError, CocModal } from "./shared";
 import { RollForm, RollResult } from "./Rolls";
+import { PushRoll, type PushShortcuts } from "./PushRoll";
+import { blocksPushLuck } from "./pushRollRules";
 import type { Card, Catalog, Message } from "./types";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
 import { useTableRefresh } from "./tableEvents";
@@ -28,9 +30,13 @@ export function WhisperPanel({
   catalog,
   keeper,
   active,
+  pushEnabled,
+  onBackpack,
+  onResource,
   close,
-}: {
+}: PushShortcuts & {
   scenarioId: string;
+  pushEnabled?: boolean;
   characters: Card[];
   catalog: Catalog | null;
   keeper: boolean;
@@ -116,6 +122,9 @@ export function WhisperPanel({
             catalog={catalog}
             keeper={keeper}
             active={active}
+            pushEnabled={pushEnabled}
+            onBackpack={onBackpack}
+            onResource={onResource}
             onRead={read}
             back={() => setPeerId("")}
           />
@@ -138,10 +147,14 @@ function WhisperThread({
   catalog,
   keeper,
   active,
+  pushEnabled,
+  onBackpack,
+  onResource,
   onRead,
   back,
-}: {
+}: PushShortcuts & {
   peer: WhisperPeer;
+  pushEnabled?: boolean;
   scenarioId: string;
   characters: Card[];
   catalog: Catalog | null;
@@ -432,6 +445,7 @@ function WhisperThread({
                   "value" in m.roll &&
                   ["skill", "attribute", "weapon"].includes(m.roll.kind ?? "") &&
                   !m.roll.luck &&
+                  !blocksPushLuck(m) &&
                   !m.roll.malfunction &&
                   !["critical", "fumble"].includes(m.roll.level) &&
                   m.roll.value > 2 &&
@@ -445,6 +459,25 @@ function WhisperThread({
                   <RollResult message={m} animate={m.id === newRoll} />
                 ) : (
                   <p>{m.content}</p>
+                )}
+                {pushEnabled && m.kind === "roll" && (
+                  <PushRoll
+                    message={m}
+                    scenarioId={scenarioId}
+                    characters={characters}
+                    keeper={keeper}
+                    active={active}
+                    peer={peer}
+                    onBackpack={onBackpack}
+                    onResource={onResource}
+                    saved={(message) => {
+                      if (message) {
+                        setMessages((v) => mergeMessages(v, [message]));
+                        if (message.id !== m.id) setNewRoll(message.id);
+                      }
+                      pollThread.current();
+                    }}
+                  />
                 )}
               </article>
             ))}

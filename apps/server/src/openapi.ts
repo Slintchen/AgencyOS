@@ -118,6 +118,8 @@ const channelQueries = [
 const channelField =
   "可选 scene 是沙盘场景的 id，faction 是棋子的阵营名，二者最多带一个（都带时 400 CHANNEL_AMBIGUOUS）：发到该场景或阵营的频道，都不带时发到全桌。桌没有打开场景聊天时 409 SCENE_CHAT_OFF；玩家没有可见棋子在该场景时 403 SCENE_CHAT_FORBIDDEN，不属于该阵营时 403 FACTION_CHAT_FORBIDDEN；场景不存在时 404 SCENE_NOT_FOUND；阵营没有玩家或其他阵营没有玩家时 409 FACTION_CHAT_OFF。被拒绝的消息不会改发全桌。需要能力 tables.scene-chat-v1。";
 const npcIdQuery = { name: "npcId", in: "query", schema: { type: "string", format: "uuid" } };
+const pushRollDescription =
+  "需要 coc7.push-roll-v1。仅限本人未达难度且未燃运的技能或属性检定，不含战斗和标准对抗。本人 request，本桌 KP approve 或 reject；批准后由本人 roll，或由 KP 批准时传 rollNow: true 代掷。开骰返回继承原受众的子消息，否则返回原消息。重试复用 operationId 和原请求；孤注骰不能再孤注或燃运。";
 // The upload rule in completeContract replaces this body. It is declared because the published
 // operation lists its request body before its operationId, unlike the other uploads.
 const mediaBody = {
@@ -155,6 +157,13 @@ const entries: RouteContract[] = [
     response: ref("Whisper"),
   },
   {
+    path: "/coc7/scenarios/{id}/whispers/{peerId}/rolls/{messageId}/push",
+    method: "post",
+    summary: "CoC7：在原私聊中申请、审批或执行孤注一掷",
+    description: pushRollDescription + "仅限玩家发给本桌 KP 的检定，玩家之间的私聊不可用。",
+    response: ref("Whisper"),
+  },
+  {
     path: "/coc7/scenarios/{id}/whispers/{peerId}/messages/{messageId}/retract",
     method: "post",
     summary: "CoC7 private thread: recall text; both parties only, no third-party KP access",
@@ -184,9 +193,34 @@ const entries: RouteContract[] = [
     status: ["201", "200"],
   },
   {
+    path: "/coc7/scenarios/{id}/opposed",
+    method: "get",
+    summary: "CoC7：读取本桌可见的标准对抗与近期结果",
+    description: "需要 coc7.opposed-rolls-v1。仅返回有权查看的频道和对抗信息，未揭示的暗骰不公开。",
+    response: obj({ items: arr(ref("CocOpposed")) }, ["items"]),
+  },
+  {
+    path: "/coc7/scenarios/{id}/opposed",
+    method: "post",
+    summary: "CoC7：本桌 KP 或参与对抗的调查员发起标准对抗",
+    description:
+      "需要 coc7.opposed-rolls-v1。独立于事后关联和战斗。玩家须包含本人，NPC、环境和暗骰由 KP 控制。重试复用 operationId 和原请求。" +
+      channelField,
+    response: ref("CocOpposed"),
+    status: ["201", "200"],
+  },
+  {
+    path: "/coc7/scenarios/{id}/opposed/{opId}/commands",
+    method: "post",
+    summary: "CoC7：标准对抗掷骰、确认及 KP 裁定",
+    description:
+      "需要 coc7.opposed-rolls-v1。使用当前 version，重试复用 operationId 和原请求。roll、confirm 指定一方；tie_break、reveal、cancel、rule 仅限 KP。可燃运的本人公开检定使用原消息的燃运接口。",
+    response: ref("CocOpposed"),
+  },
+  {
     path: "/coc7/scenarios/{id}/messages/updates",
     method: "post",
-    summary: "CoC7：只读查询最多 500 条已加载消息的燃运／撤回更新，按成员权限过滤",
+    summary: "CoC7：只读查询最多 500 条已加载消息的燃运、孤注及撤回更新，按成员权限过滤",
     response: obj({ items: arr(ref("CocMessage")) }, ["items"]),
   },
   {
@@ -198,7 +232,14 @@ const entries: RouteContract[] = [
   {
     path: "/coc7/scenarios/{id}/rolls/{messageId}/luck",
     method: "post",
-    summary: "CoC7：本人按原书燃运，原值留档，原请求去重；战斗必须在本人确认前",
+    summary: "CoC7：本人按原书燃运，原值留档，原请求去重；战斗和标准对抗须在本人确认前",
+    response: ref("CocMessage"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/rolls/{messageId}/push",
+    method: "post",
+    summary: "CoC7：在原频道申请、审批或执行孤注一掷",
+    description: pushRollDescription,
     response: ref("CocMessage"),
   },
   {

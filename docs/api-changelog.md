@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.46.0 — 2026-12-25 — CoC7 opposed and pushed rolls
+
+- Adds optional opposed sessions and requests to push failed checks. See [compatibility](api-compatibility.md#1460).
+
 ## 1.45.0 — 2026-12-25 — Optional CoC7 rulings
 
 - Keepers may link two existing rolls and publish a ruling in their original channel. See [client compatibility](api-compatibility.md#1450).

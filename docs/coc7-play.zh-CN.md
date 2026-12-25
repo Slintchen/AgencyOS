@@ -8,6 +8,13 @@
 
 守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.25.0`），`/messages`、`/rolls`、`/dice` 和 NPC 检定的正文，以及 `/images` 的查询参数可带 `scene` 或 `faction`，`/combat/start` 只接受 `scene`，都省略即发到全桌。私聊没有这些参数。
 
+## 标准对抗与孤注一掷
+
+两项都是可选工具。即使有人尚未确认，仍可聊天、自由掷骰、事后关联或直接开战。以下路径相对 `/api/v1/coc7/scenarios/{id}`。每个动作使用独立的 UUID `operationId`，丢失响应时用原编号和原正文重试。
+
+- `coc7.opposed-rolls-v1`：在房间侧栏点「标准对抗」。`GET /opposed` 刷新，`POST /opposed` 提交标题和双方 `first`、`second`。向 `POST /opposed/{opId}/commands` 发送带当前 `version` 的命令。本人掷骰，符合条件的公开检定可在确认前燃运。未揭晓的暗骰按未知处理。KP 可揭示、加赛、裁定或终止；双败不强判胜者。
+- `coc7.push-roll-v1`：调查员在符合条件的失败技能或属性检定下申请孤注一掷，`POST /rolls/{messageId}/push`，`action` 为 `request`；与 KP 私聊时路径前加 `/whispers/{peerId}`。KP 可拒绝 `reject` 或批准 `approve`，说明后果及选择是否代掷 `rollNow`。未代掷时，玩家对同一原骰提交 `roll`。待批、获准或已经孤注的原骰不能燃运，子骰不能燃运或再孤注。失败后果不自动执行；背包改动会全桌公告，勿填写私聊原因。
+
 ## 事后关联对抗
 
 玩家投力量抢枪，KP 只投一枚 D100 抵抗。可以直接口述结果、聊天或开战，无需关联。若要留下裁定，进行中的本桌 KP 在一条骰子下点「关联对抗」，选择同一频道的另一条公开骰。支持非战斗技能、属性检定和单枚无修正 D100。裸骰目标只在本地用于比较，留空不猜胜负；双方失败也不用加赛。关闭不发布。
