@@ -304,7 +304,7 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "CoC7：查看本桌技能成长标记和可见来源",
     description:
-      "需要 coc7.experience-marks-v1。本桌 KP 或参与者可读；可见标记不代表可见所有来源。结团后仅读取授权快照，缺少快照时返回空 cards，不回查当前角色卡。",
+      "需要 coc7.experience-v1。本桌 KP 或参与者可读；可见标记不代表可见所有来源。结团后仅读取授权快照，缺少快照时返回空 cards，不回查当前角色卡。",
     response: ref("CocExperience"),
   },
   {
@@ -312,7 +312,7 @@ const entries: RouteContract[] = [
     method: "patch",
     summary: "CoC7：本桌 KP 确认、补记、撤销技能成长标记或推进周期",
     description:
-      "需要 coc7.experience-marks-v1。仅进行中的本桌 KP。指定 scenarioId 和卡版本，重试复用 operationId 和原请求。400 COC_GROWTH_SKILL，409 COC_OPERATION_CONFLICT、COC_STALE、COC_EXPERIENCE_SOURCE 或 COC_EXPERIENCE_SETTLED。",
+      "需要 coc7.experience-v1。仅进行中的本桌 KP。指定 scenarioId 和卡版本，重试复用 operationId 和原请求。400 COC_GROWTH_SKILL，409 COC_OPERATION_CONFLICT、COC_STALE、COC_EXPERIENCE_SOURCE 或 COC_EXPERIENCE_SETTLED。",
     response: ref("CocExperience"),
   },
   {
@@ -320,7 +320,7 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "CoC7：本桌 KP 查看当前游戏日和未完成批次",
     description:
-      "coc7.experience-marks-v1 和 coc7.sanity-v1 共用。仅进行中的本桌 KP 可读；action 为 growth 或 new-day。403 COC_KEEPER，409 COC_ROOM_CLOSED。",
+      "coc7.experience-v1 和 coc7.sanity-v1 共用。仅进行中的本桌 KP 可读；action 为 growth 或 new-day。403 COC_KEEPER，409 COC_ROOM_CLOSED。",
     response: ref("CocIntermission"),
   },
   {
@@ -328,7 +328,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "CoC7：幕间按所选卡与技能结算成长",
     description:
-      "需要 coc7.experience-marks-v1。首次提交各卡版本和选中的 skillIds。续办成长时可对冲突卡传 skip: true 放弃该卡本次结算。" +
+      "需要 coc7.experience-v1。首次提交各卡版本和选中的 skillIds。续办成长时可对冲突卡传 skip: true 放弃该卡本次结算。" +
       batchWrite,
     response: ref("CocIntermissionBatch"),
   },
@@ -365,6 +365,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "CoC7：KP 选择调查员、NPC、阵营、武器与突袭裁定并开始战斗",
     description:
+      "coc7.advanced-combat-v1：可为 NPC 补充 build。多规格弹匣在成员 ammo 中逐槽选择 capacity、rounds 和 reserve。" +
       "mode=manual 为 KP 控制的半自动，narrative 为纯口胡（只由 KP 推进和结束）。mode=auto 需要本模块的 tables.features.autoCombat；关闭时返回 409 COC_AUTO_COMBAT_DISABLED。可选 scene 是战斗所在的场景：战斗记录和掷骰进入该场景频道，GET combat 对既不在该场景也没有参战的玩家返回 null。",
     response: obj({ combat: nullable(ref("Combat")) }, ["combat"]),
   },
@@ -374,6 +375,7 @@ const entries: RouteContract[] = [
     summary:
       "CoC7：按权限及回合执行攻击、应对、结果确认、装填、急救、医学与 KP 控制；版本与 UUID 去重",
     description:
+      "coc7.advanced-combat-v1：aim 记录瞄准，maneuver 声明战技，体格无法自动处理时 409 COC_MANEUVER_BUILD，仍可手裁。attack 可显式选 segment（从 0 起）、fireMode、shots（最多 100）、groupSize（总计最多 20 组）和 progressive（主动采纳累进惩罚）。仅 KP 可用 volley 逐组确认实际 fired、hits、impales、jam 或 stop。" +
       "仅 KP 可切换模式或用 adjust（target、changes、reason）调整属性。HP、NPC 的 hpMax、状态及重伤写回，其他属性仅本场有效；调整暂停自律。切到 narrative 将未决攻击转交 KP，不回滚已有消耗，不再自动结算。纯口胡只允许 KP 控制指令。关闭 tables.features.autoCombat 后仍可半自动和纯口胡，选择 auto 返回 409 COC_AUTO_COMBAT_DISABLED。自律单请求最多 40 步，暂停后由 KP 用 next 恢复。调查员找掩体时，pending.phase=luck、defense=dive 且尚无 attackRoll；防守方可先燃运，本人或 KP confirm 后才掷攻击骰。射手再确认，已自动确认的 NPC 除外。aid 和 medicine 可救治任意阵营的存活伤者，target 默认自己。医学只检定，不自动改变 HP；医学、急救大失败或零 HP 急救成功时暂停自律，交 KP 裁定。",
     response: obj({ combat: nullable(ref("Combat")) }, ["combat"]),
   },

@@ -5,7 +5,67 @@ import { coc7Module } from "../src/coc7/module.js";
 import { buildApp } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
 import { customDice, parseDamage, rollDamage } from "../src/coc7/dice.js";
-import { meleeOutcome, orderActors, damageFor, advance } from "../src/coc7/combat-rules.js";
+import {
+  meleeOutcome,
+  orderActors,
+  damageFor,
+  advance,
+  combatStartSchema,
+  combatCommandSchema,
+} from "../src/coc7/combat-rules.js";
+
+test("CoC7：旧版战斗指纹不因可选进阶字段变化，扩展输入有明确边界", () => {
+  const operationId = randomUUID();
+  const member = (side: string) => ({ kind: "investigator", id: randomUUID(), side });
+  const start = { operationId, mode: "manual", members: [member("A"), member("B")] };
+  // The persisted operation hashes the serialized body, including default fields and key order.
+  assert.equal(
+    JSON.stringify(combatStartSchema.parse(start)),
+    JSON.stringify({
+      ...start,
+      members: start.members.map((m) => ({
+        ...m,
+        weapon: 0,
+        readyFirearm: false,
+        attacks: 1,
+        defense: "dodge",
+        ammo: [],
+      })),
+    }),
+  );
+  const command = {
+    operationId,
+    combatId: randomUUID(),
+    version: 0,
+    action: "attack",
+    target: "npc:guard",
+    weapon: 1,
+  };
+  assert.equal(
+    JSON.stringify(combatCommandSchema.parse(command)),
+    JSON.stringify({ ...command, range: "base", bonus: 0, reason: "" }),
+  );
+  const plan = { ...command, fireMode: "full_auto", shots: 12, groupSize: 5, progressive: true };
+  assert.equal(combatCommandSchema.parse(plan).progressive, true);
+  for (const invalid of [
+    { shots: 101 },
+    { shots: 0 },
+    { shots: 2.5 },
+    { groupSize: 0 },
+    { segment: 3 },
+    { tactics: ["invalid"] },
+    { progressive: "false" },
+    { hits: -1 },
+    { impales: 101 },
+  ]) {
+    assert.equal(
+      combatCommandSchema.safeParse({ ...plan, ...invalid }).success,
+      false,
+      JSON.stringify(invalid),
+    );
+  }
+});
+
 test("CoC7：通用骰、受限伤害语法、穿刺及近战胜负", () => {
   const r = customDice(3, 6, () => 4);
   assert.deepEqual(r.results, [4, 4, 4]);
@@ -30,6 +90,8 @@ test("CoC7：通用骰、受限伤害语法、穿刺及近战胜负", () => {
   const roll = (level: string) => ({ level }) as any;
   assert.equal(meleeOutcome(roll("regular"), roll("regular"), "dodge"), "neither");
   assert.equal(meleeOutcome(roll("regular"), roll("regular"), "fight_back"), "attacker");
+  assert.equal(meleeOutcome(roll("regular"), roll("regular"), "maneuver"), "attacker");
+  assert.equal(meleeOutcome(roll("regular"), roll("hard"), "maneuver"), "defender");
   assert.equal(meleeOutcome(roll("failure"), roll("failure"), "fight_back"), "neither");
   assert.equal(meleeOutcome(roll("fumble"), undefined, "none", true), "neither");
   assert.deepEqual(

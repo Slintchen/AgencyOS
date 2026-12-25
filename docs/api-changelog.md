@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.48.0 — 2026-12-25 — CoC7 firearms and maneuvers
+
+- CoC7 `1.16.0` adds `coc7.advanced-combat-v1`: magazine selection, segmented damage, keeper-confirmed volleys and fighting maneuvers. See [client compatibility](api-compatibility.md#1480).
+
 ## 1.47.0 — 2026-12-25 — CoC7 sanity and experience
 
 - Optional table-local sanity and madness, skill sources and recoverable batches. See [compatibility](api-compatibility.md#1470).

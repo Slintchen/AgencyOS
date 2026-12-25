@@ -29,7 +29,13 @@ type Check = {
 // Old combat messages do not name a skill slot. Only match an unambiguous,
 // actually equipped weapon or one of the three named combat skills.
 function combatKey(card: Card, skills: ReturnType<typeof fullSkills>, r: Check["roll"]) {
-  if (r.purpose === "近战反击" || r.purpose?.startsWith("攻击 ")) {
+  if (
+    r.purpose === "近战反击" ||
+    r.purpose?.startsWith("攻击 ") ||
+    r.purpose?.startsWith("战技 · ") ||
+    r.purpose === "战技反制" ||
+    r.purpose?.startsWith("战技反制 · ")
+  ) {
     const weapons = equippedWeapons(normalizedSheet(card.profile).backpack, skills, "");
     const matches = new Set(
       weapons.filter((w) => w?.name === r.label && w.success === r.target).map((w) => w?.skillId),

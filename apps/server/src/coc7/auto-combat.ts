@@ -1,4 +1,5 @@
 import { canFightBack, currentActor, type CombatActor, type CombatState } from "./combat-rules.js";
+import { manualResponse } from "./combat-advanced.js";
 
 // CoC7 product automation, not book rules or a default for another rules module.
 export const eligible = (actor: CombatActor) => actor.hp > 0 && actor.condition === "normal";
@@ -40,7 +41,9 @@ export function decideCocTurn(s: CombatState): CocAction | null {
   if (endReason(s)) return { action: "finish" };
   const p = s.pending;
   if (p)
-    return p.phase === "luck" && [p.attacker, p.target].every((k) => p.confirmed.includes(k))
+    return !manualResponse(p) &&
+      p.phase === "luck" &&
+      [p.attacker, p.target].every((k) => p.confirmed.includes(k))
       ? { action: "settle" }
       : null;
   const a = currentActor(s);
@@ -52,7 +55,8 @@ export function decideCocTurn(s: CombatState): CocAction | null {
   if (lowHealth(a) && a.aid > 0 && a.aidWound !== a.wound) return { action: "heal" };
   if (a.skipAttack) return { action: "skip" };
   let w = a.weapons.find((w) => w.slot === a.weapon);
-  if (!w || w.manualOnly) return { action: "manual" };
+  if (!w || w.manualOnly || w.volleyOnly || w.segments || w.projectile || w.capacities?.length)
+    return { action: "manual" };
   if (w.firearm && (w.rounds < 1 || w.jammed)) {
     if (w.reserve > 0 && !w.jammed) return { action: "reload", slot: w.slot };
     w = a.weapons.find(canFightBack);

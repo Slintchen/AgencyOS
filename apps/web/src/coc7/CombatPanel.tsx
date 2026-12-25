@@ -8,7 +8,18 @@ import { ChannelTarget } from "../platform/scene-chat/ChannelPicker";
 import { ChannelLabel } from "../platform/scene-chat/ChannelLabel";
 import type { Channels } from "../platform/scene-chat/useChannels";
 import { KeeperConsole, modeNames, conditions } from "./KeeperConsole";
-type Weapon = {
+import { CounterManeuver, FirearmActions, Maneuver } from "./CombatAdvancedActions";
+import { AmmoFields } from "./CombatAdvancedSetup";
+import { CombatIntent, VolleyRuling } from "./CombatAdvancedVolley";
+import {
+  deploymentAmmo,
+  initialAmmo,
+  type Ammo,
+  type FireMode,
+  type Intent,
+  type Tactic,
+} from "./combatAdvanced";
+export type Weapon = {
   slot: number;
   name: string;
   firearm: boolean;
@@ -17,16 +28,24 @@ type Weapon = {
   skill: number;
   damage: string;
   capacity: number;
+  capacities?: number[];
+  segments?: string[];
+  rate?: string;
+  ranges?: string;
+  volleyOnly?: boolean;
+  projectile?: boolean;
+  malfunction?: number;
   rounds: number;
   reserve: number;
   jammed?: boolean;
 };
 function ManualWeapons({ weapons }: { weapons?: Weapon[] }) {
   return weapons
-    ?.filter((w) => w.manualOnly)
+    ?.filter((w) => w.manualOnly || w.projectile)
     .map((w) => (
       <p key={w.slot} className="abyss-muted">
         第 {w.slot + 1} 槽「{w.name}」仅限 KP 手动裁定：{w.manualReason ?? "特殊攻击"}
+        {w.projectile && ` · 请用原始公式 ${w.damage} 辅助掷骰。`}
       </p>
     ));
 }
@@ -42,6 +61,7 @@ export type Actor = {
   hp: number;
   hpMax: number;
   armor: number;
+  build?: number;
   attacks: number;
   dodge?: number;
   aid?: number;
@@ -73,7 +93,18 @@ export type Combat = {
   };
   pending: null | {
     phase: "response" | "luck";
-    defense?: "dodge" | "fight_back" | "dive" | "none";
+    defense?: "dodge" | "fight_back" | "dive" | "none" | "maneuver";
+    weapon?: number;
+    intent?: Intent;
+    reason?: string;
+    segment?: number;
+    tactics?: Tactic[];
+    fireMode?: FireMode;
+    shots?: number;
+    groupSize?: number;
+    progressive?: boolean;
+    fired?: number;
+    groupIndex?: number;
     firearm?: boolean;
     attacker: string;
     target: string;
@@ -95,6 +126,7 @@ export type Combat = {
 };
 export function CombatPanel({
   autoCombat,
+  advanced = false,
   consoleEnabled = false,
   treatment,
   scenarioId,
@@ -106,6 +138,7 @@ export function CombatPanel({
   onLuckAvailable,
 }: {
   autoCombat: boolean;
+  advanced?: boolean;
   consoleEnabled?: boolean;
   treatment?: boolean;
   scenarioId: string;
@@ -156,18 +189,21 @@ export function CombatPanel({
     patient = target ? s?.actors.find((a) => a.key === target) : current,
     injured = patient && patient.condition !== "dead" && patient.hp < patient.hpMax,
     attempted = patient?.wound !== undefined && patient.wound === patient.aidWound,
+    attacker = s?.actors.find((a) => a.key === s.pending?.attacker),
     defender = s?.actors.find((a) => a.key === s.pending?.target),
     awaitingCover = s?.pending?.defense === "dive" && !s.pending.attackRoll,
     controller = s?.pending?.phase === "response" || awaitingCover ? defender : current,
-    selectedWeapon = controller?.weapons?.find((w) => w.slot === weapon && !w.manualOnly),
+    selectedWeapon = controller?.weapons?.find(
+      (w) => w.slot === weapon && !w.manualOnly && !w.projectile,
+    ),
     incomingShot = s?.pending?.firearm,
-    counters = defender?.weapons?.filter((w) => !w.firearm && !w.manualOnly) ?? [],
+    counters = defender?.weapons?.filter((w) => !w.firearm && !w.manualOnly && !w.projectile) ?? [],
     counter = counters.find((w) => w.slot === weapon) ?? counters[0];
   useEffect(() => {
     setWeapon(controller?.weapon ?? 0);
     setRange("base");
     setTarget("");
-  }, [controller?.key, controller?.weapon]);
+  }, [s?.combatId, controller?.key, controller?.weapon]);
   async function command(action: string, extra: Record<string, unknown> = {}) {
     if (!s) return;
     await op.run(`/coc7/scenarios/${scenarioId}/combat/commands`, {
@@ -236,9 +272,9 @@ export function CombatPanel({
           ) : s.pending ? (
             <>
               <p>
-                <b>{s.actors.find((a) => a.key === s.pending!.attacker)?.name}</b> →{" "}
-                <b>{defender?.name}</b>
+                <b>{attacker?.name}</b> → <b>{defender?.name}</b>
               </p>
+              {advanced && <CombatIntent pending={s.pending} />}
               {s.pending.phase === "response" ? (
                 <>
                   <p>等待防守方选择，KP 可代操作。</p>
@@ -289,6 +325,16 @@ export function CombatPanel({
                           </button>
                         ))}
                       </div>
+                      {advanced && incomingShot === false && counter && defender && (
+                        <CounterManeuver
+                          actor={defender}
+                          target={attacker}
+                          weapon={counter}
+                          busy={op.busy}
+                          command={command}
+                          keeper={keeper}
+                        />
+                      )}
                       {incomingShot !== false && (
                         <small>枪击不能近战反击；找掩体会放弃下一次攻击。</small>
                       )}
@@ -323,25 +369,40 @@ export function CombatPanel({
                       {s.pending.defenseRoll.level}
                     </p>
                   )}
-                  <p className="abyss-muted">
-                    伤害尚未结算。可以先在聊天骰子卡上燃运，再确认结果。
-                  </p>
-                  {(keeper ||
-                    [s.pending.attacker, s.pending.target].some(
-                      (k) =>
-                        !s.pending!.confirmed.includes(k) &&
-                        s.actors.find((a) => a.key === k)?.ownerId === userId,
-                    )) && (
-                    <button disabled={op.busy} onClick={() => void command("confirm")}>
-                      {keeper ? "代双方确认并结算" : "确认本人结果，不再燃运"}
-                    </button>
+                  {s.pending.fireMode ? (
+                    <VolleyRuling
+                      key={`${s.combatId}:${s.pending.attackMessageId}:${s.pending.groupIndex}:${s.pending.attackRoll?.value}`}
+                      pending={s.pending}
+                      attacker={attacker}
+                      defender={defender}
+                      keeper={keeper && advanced}
+                      command={command}
+                      busy={op.busy}
+                    />
+                  ) : (
+                    <>
+                      <p className="abyss-muted">
+                        {s.pending.intent ? "战技尚未裁定。" : "伤害尚未结算。"}
+                        可以先在聊天骰子卡上燃运，再确认结果。
+                      </p>
+                      {(keeper ||
+                        [s.pending.attacker, s.pending.target].some(
+                          (k) =>
+                            !s.pending!.confirmed.includes(k) &&
+                            s.actors.find((a) => a.key === k)?.ownerId === userId,
+                        )) && (
+                        <button disabled={op.busy} onClick={() => void command("confirm")}>
+                          {keeper ? "代双方确认并结算" : "确认本人结果，不再燃运"}
+                        </button>
+                      )}
+                      <small>
+                        已确认：
+                        {s.pending.confirmed
+                          .map((k) => s.actors.find((a) => a.key === k)?.name)
+                          .join("、") || "无"}
+                      </small>
+                    </>
                   )}
-                  <small>
-                    已确认：
-                    {s.pending.confirmed
-                      .map((k) => s.actors.find((a) => a.key === k)?.name)
-                      .join("、") || "无"}
-                  </small>
                 </>
               )}
             </>
@@ -380,7 +441,7 @@ export function CombatPanel({
                         </option>
                       )}
                       {current?.weapons
-                        ?.filter((w) => !w.manualOnly)
+                        ?.filter((w) => !w.manualOnly && !w.projectile)
                         .map((w) => (
                           <option key={w.slot} value={w.slot}>
                             {w.name} · {w.skill}% · {w.damage}
@@ -415,20 +476,47 @@ export function CombatPanel({
                       ))}
                     </select>
                   </label>
-                  <div className="abyss-actions">
-                    <button
-                      disabled={op.busy || !target || !selectedWeapon}
-                      onClick={() => void command("attack", { target, weapon, range, bonus })}
-                    >
-                      {selectedWeapon?.firearm ? "单发射击" : "攻击"}
-                    </button>
-                    <button
-                      disabled={op.busy || !selectedWeapon?.firearm}
-                      onClick={() => void command("reload", { weapon })}
-                    >
-                      装填弹药
-                    </button>
-                  </div>
+                  {advanced && current && selectedWeapon?.firearm ? (
+                    <FirearmActions
+                      key={`${s.combatId}:${s.round}:${current.key}:${weapon}:${target}`}
+                      actor={current}
+                      target={target ? patient : undefined}
+                      weapon={selectedWeapon}
+                      range={range}
+                      bonus={bonus}
+                      busy={op.busy}
+                      command={command}
+                    />
+                  ) : (
+                    <>
+                      <div className="abyss-actions">
+                        <button
+                          disabled={op.busy || !target || !selectedWeapon}
+                          onClick={() => void command("attack", { target, weapon, range, bonus })}
+                        >
+                          {selectedWeapon?.firearm ? "单发射击" : "攻击"}
+                        </button>
+                        <button
+                          disabled={op.busy || !selectedWeapon?.firearm}
+                          onClick={() => void command("reload", { weapon })}
+                        >
+                          装填弹药
+                        </button>
+                      </div>
+                      {advanced && current && selectedWeapon && (
+                        <Maneuver
+                          key={`${s.combatId}:${s.round}:${current.key}:${weapon}`}
+                          actor={current}
+                          target={target ? patient : undefined}
+                          weapon={selectedWeapon}
+                          bonus={bonus}
+                          keeper={keeper}
+                          busy={op.busy}
+                          command={command}
+                        />
+                      )}
+                    </>
+                  )}
                   <div className="abyss-actions">
                     <button
                       disabled={
@@ -485,6 +573,7 @@ export function CombatPanel({
       {setup && (
         <CombatSetup
           autoCombat={autoCombat}
+          advanced={advanced}
           consoleEnabled={consoleEnabled}
           channels={channels}
           scenarioId={scenarioId}
@@ -501,6 +590,7 @@ export function CombatPanel({
 }
 function CombatSetup({
   autoCombat,
+  advanced,
   consoleEnabled,
   channels,
   scenarioId,
@@ -508,6 +598,7 @@ function CombatSetup({
   saved,
 }: {
   autoCombat: boolean;
+  advanced: boolean;
   consoleEnabled: boolean;
   channels: Channels;
   scenarioId: string;
@@ -606,7 +697,15 @@ function CombatSetup({
     await op.run(`/coc7/scenarios/${scenarioId}/combat/start`, {
       operationId: crypto.randomUUID(),
       mode: selectedMode,
-      members: selected.map((a) => members[a.key]),
+      members: selected.map((a) => {
+        const member = { ...members[a.key] };
+        if (!advanced || narrative || a.kind !== "npc") {
+          delete member.build;
+          delete member.armor;
+        }
+        member.ammo = narrative ? [] : deploymentAmmo(member.ammo, advanced);
+        return member;
+      }),
       ...(scene ? { scene } : {}),
       ...(surprise && !narrative ? { opening: { attacker, target, awareness, advantage } } : {}),
     });
@@ -660,7 +759,10 @@ function CombatSetup({
             </p>
           ) : (
             <p>
-              不同阵营互为敌方，同一阵营为队友。请核对每把枪的当前弹药与备用弹药；新武器默认满弹仓、零备弹，可在此更正。
+              不同阵营互为敌方，同一阵营为队友。请核对每把枪的当前弹药与备用弹药；
+              {advanced
+                ? "多规格弹匣需确认本场规格与余弹，切换规格不会自动补弹。备用枪可不选规格，本场仅手裁。"
+                : "新武器默认满弹仓、零备弹，可在此更正。"}
             </p>
           )}
           {options.map((a) => (
@@ -681,11 +783,11 @@ function CombatSetup({
                         readyFirearm: false,
                         attacks: 1,
                         defense: "dodge",
+                        ...(advanced && a.kind === "npc" && { build: a.build, armor: a.armor }),
                         ammo:
                           a.weapons
-                            ?.filter((w) => w.firearm && !w.manualOnly)
-                            .map((w) => ({ slot: w.slot, rounds: w.rounds, reserve: w.reserve })) ??
-                          [],
+                            ?.filter((w) => w.firearm && !w.manualOnly && !w.projectile)
+                            .map((w) => initialAmmo(w, advanced)) ?? [],
                       });
                     } else
                       setMembers((v) => {
@@ -720,7 +822,7 @@ function CombatSetup({
                           }
                         >
                           {a.weapons
-                            ?.filter((w) => !w.manualOnly)
+                            ?.filter((w) => !w.manualOnly && !w.projectile)
                             .map((w) => (
                               <option key={w.slot} value={w.slot}>
                                 {w.name} · {w.skill}% · {w.damage}
@@ -733,7 +835,11 @@ function CombatSetup({
                           type="checkbox"
                           disabled={
                             !a.weapons?.some(
-                              (w) => w.slot === members[a.key].weapon && w.firearm && !w.manualOnly,
+                              (w) =>
+                                w.slot === members[a.key].weapon &&
+                                w.firearm &&
+                                !w.manualOnly &&
+                                !w.projectile,
                             )
                           }
                           checked={members[a.key].readyFirearm}
@@ -743,6 +849,40 @@ function CombatSetup({
                       </label>
                       {a.kind === "npc" && (
                         <>
+                          {advanced && (
+                            <div className="abyss-grid two">
+                              <label>
+                                体格（本场，未知可留空）
+                                <input
+                                  type="number"
+                                  min={-99}
+                                  max={999}
+                                  value={members[a.key].build ?? ""}
+                                  onChange={(e) =>
+                                    update(a.key, {
+                                      build:
+                                        e.target.value === "" ? undefined : Number(e.target.value),
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                护甲（本场）
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={999}
+                                  value={members[a.key].armor ?? ""}
+                                  onChange={(e) =>
+                                    update(a.key, {
+                                      armor:
+                                        e.target.value === "" ? undefined : Number(e.target.value),
+                                    })
+                                  }
+                                />
+                              </label>
+                            </div>
+                          )}
                           <label>
                             怪物每轮攻击数
                             <input
@@ -768,41 +908,21 @@ function CombatSetup({
                           )}
                         </>
                       )}
-                      {members[a.key].ammo.map((m: any, i: number) => (
-                        <div className="abyss-grid two" key={m.slot}>
-                          <label>
-                            {a.weapons?.find((w) => w.slot === m.slot)?.name} 当前弹数
-                            <input
-                              type="number"
-                              min={0}
-                              max={a.weapons?.find((w) => w.slot === m.slot)?.capacity}
-                              value={m.rounds}
-                              onChange={(e) =>
-                                update(a.key, {
-                                  ammo: members[a.key].ammo.map((x: any, j: number) =>
-                                    j === i ? { ...x, rounds: Number(e.target.value) } : x,
-                                  ),
-                                })
-                              }
-                            />
-                          </label>
-                          <label>
-                            备用弹数
-                            <input
-                              type="number"
-                              min={0}
-                              max={99999}
-                              value={m.reserve}
-                              onChange={(e) =>
-                                update(a.key, {
-                                  ammo: members[a.key].ammo.map((x: any, j: number) =>
-                                    j === i ? { ...x, reserve: Number(e.target.value) } : x,
-                                  ),
-                                })
-                              }
-                            />
-                          </label>
-                        </div>
+                      {members[a.key].ammo.map((m: Ammo, i: number) => (
+                        <AmmoFields
+                          key={m.slot}
+                          weapon={a.weapons!.find((w) => w.slot === m.slot)!}
+                          ammo={m}
+                          advanced={advanced}
+                          initial={members[a.key].weapon === m.slot}
+                          update={(next) =>
+                            update(a.key, {
+                              ammo: members[a.key].ammo.map((x: Ammo, j: number) =>
+                                j === i ? next : x,
+                              ),
+                            })
+                          }
+                        />
                       ))}
                     </>
                   )}

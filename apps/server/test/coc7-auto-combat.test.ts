@@ -71,3 +71,36 @@ test("CoC7：仅在有参战调查员且全员失能时提前结束自律，纯 
   b.condition = "dying";
   assert.equal(endReason(npcOnly), "sides");
 });
+
+test("CoC7 自律：不替 KP 选择弹匣、射程段或结算弹幕，普通单发仍可用", () => {
+  const a = actor("A", "A"),
+    b = actor("B", "B");
+  const s = encounter(a, b);
+  const single = { ...a.weapons[0], firearm: true, rounds: 10 };
+  for (const extra of [
+    { volleyOnly: true },
+    { segments: ["2D6", "1D6"] },
+    { capacities: [15, 30] },
+    { projectile: true },
+    { manualOnly: true },
+  ]) {
+    a.weapons = [{ ...single, ...extra }];
+    assert.deepEqual(decideCocTurn(s), { action: "manual" });
+  }
+  a.weapons = [single];
+  assert.deepEqual(decideCocTurn(s), { action: "attack", target: b.key, slot: 0 });
+  s.pending = {
+    id: "shot",
+    attacker: a.key,
+    target: b.key,
+    weapon: 0,
+    phase: "luck",
+    range: "base",
+    bonus: 0,
+    confirmed: [a.key, b.key],
+    fireMode: "full_auto",
+  };
+  assert.equal(decideCocTurn(s), null);
+  delete s.pending.fireMode;
+  assert.deepEqual(decideCocTurn(s), { action: "settle" });
+});

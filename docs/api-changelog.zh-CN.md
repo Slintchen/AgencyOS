@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.48.0 — 2026-12-25 — CoC7 枪械与战技
+
+- CoC7 `1.16.0` 新增 `coc7.advanced-combat-v1`：选择弹匣规格与伤害段、由 KP 逐组确认射击、辅助裁定近战战技。见[客户端兼容约定](api-compatibility.zh-CN.md#1480)。
+
 ## 1.47.0 — 2026-12-25 — CoC7 理智与成长
 
 - 新增可选的本桌理智与疯狂、技能成长来源、可复办批次。见[兼容约定](api-compatibility.zh-CN.md#1470)。

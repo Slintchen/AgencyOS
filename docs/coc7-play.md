@@ -2,7 +2,7 @@
 
 **English** | [简体中文](coc7-play.zh-CN.md)
 
-Contract **1.2.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+Contract **1.48.0**, CoC7 **1.16.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
 
 The [investigation map](tactical-map.md#coc7-investigation-map) is available per scenario via `tables.tactical-v1` in contract `1.21.0`. Use the same scenario ID.
 
@@ -63,15 +63,15 @@ Luck cannot affect SAN, Luck, damage or pushed rolls, manufacture a 01 critical,
 ## Combat state machine
 
 1. KP reads `GET /combat/options`. Incomplete actors return `eligible=false` and a reason. DEX, CON, HP/max, weapon chance and executable damage must be present.
-2. KP posts `/combat/start`: `{operationId,mode,members,opening?,scene?}`. Each member has `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}` with `ammo=[{slot,rounds,reserve}]`. Different sides are enemies. A new firearm defaults to a full magazine and no reserve; KP must review this. Ammunition and malfunction persist on the source card. One active fight per scenario; one actor cannot fight concurrently in multiple rooms.
+2. KP posts `/combat/start`: `{operationId,mode,members,opening?,scene?}`. Each member has `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}` with `ammo=[{slot,rounds,reserve}]`. Different sides are enemies. A new single-capacity firearm defaults to a full magazine and no reserve; KP must review this. See [firearms and maneuvers](#firearms-and-maneuvers) for multiple capacities and NPC build. Ammunition and malfunction persist on the source card. One active fight per scenario; one actor cannot fight concurrently in multiple rooms.
 3. Members read `GET /combat` returning `{combat:null|Combat}`. A fight started in a scene reads `null` for players who are neither there nor in it. `combatId` identifies this fight; every state change increases `version`. Detailed weapons and defense skills are visible only to the owner and KP.
 4. Post `/combat/commands` with `{operationId,combatId,version,action,...}`. On `COC_COMBAT_STALE`, refresh and reconcile the original receipt. Do not automatically replace an unknown command's ID/version.
 
 | action | Parameters and authority |
 | --- | --- |
-| `attack` | Current actor's owner or KP; `target=investigator:UUID|npc:UUID`, weapon slot, `range=base|long|extreme|point_blank`, `bonus=-2..2`. Each firearm attack spends one round before resolution. |
-| `respond` | Defender's owner or KP; `defense=dodge|fight_back|dive|none`, optional counterattack weapon slot. Dodge/fight back for melee; dive/no response for guns. |
-| `confirm` | Each side confirms its own result; KP may confirm both. Only then are damage and HP resolved. Diving forfeits the next attack. |
+| `attack` | Current actor's owner or KP; `target=investigator:UUID|npc:UUID`, weapon slot, `range=base|long|extreme|point_blank`, `bonus=-2..2`. A single shot spends one round before resolution. |
+| `respond` | Defender's owner or KP; `defense=dodge|fight_back|dive|none`, optional counterattack weapon slot. Melee also supports `maneuver` with advanced combat. For guns, use `dive` or `none`. |
+| `confirm` | Each side confirms its own result; KP may confirm both. This resolves ordinary attacks, not volleys. Diving forfeits the next attack. |
 | `reload` | Current owner or KP; weapon slot, fills from finite reserve and consumes the action. |
 | `aid` | Current owner or KP; any living combatant below maximum HP on any side, default self. One attempt per wound; success restores 1 HP only when HP is positive. The KP rules on fumbles and stabilization. |
 | `medicine` | Current owner or KP; same targets as `aid`. Rolls the acting character's Medicine and ends the turn without using the First Aid attempt. Duration and effects are KP rulings; no automatic HP or condition change. |
@@ -91,7 +91,17 @@ Cross-side First Aid and Medicine require `coc7.combat-treatment-v1`. Medicine r
 
 DEX descends, ready firearms gain +50; ties compare the selected combat skill, then KP's member-list order. Optional `opening={attacker,target,awareness:aware|unaware,advantage:bonus|automatic}` records a KP-adjudicated surprise. An unaware target cannot defend. KP may grant automatic melee success excluding fumbles; guns still roll. The surprising actor moves last in the first normal round.
 
-`pending.phase=response` waits for defense. It then becomes `luck`, with attack/defense messages available for adjustment and confirmation. Dodge ties favor the defender; fight-back ties favor the initiating attacker; two failures do no damage. Subsequent melee defenses apply outnumbering bonuses; KP sets monster attacks per round. Successful diving applies a firearm penalty die. Damage uses success level, impaling and armor and produces a damage/HP record.
+`pending.phase=response` waits for defense. It then becomes `luck`, with available rolls open for adjustment and confirmation. An investigator diving for cover confirms that roll before the attack roll appears. Dodge ties favor the defender; fight-back ties favor the initiating attacker; two failures do no damage. Subsequent melee defenses apply outnumbering bonuses; KP sets monster attacks per round. Successful diving applies a firearm penalty die. Damage uses success level, impaling and armor and produces a damage/HP record.
+
+### Firearms and maneuvers
+
+With `coc7.advanced-combat-v1`, use the same start and command requests. These tools are optional. The keeper can still rule manually; autonomous NPCs do not initiate volleys or maneuvers.
+
+- **Deployment and range.** On `/combat/start`, supply an NPC's `build` if known. Investigators use their sheets. For a slot with `capacities`, select `capacity` from that list and enter actual `rounds` and `reserve` in the member's `ammo`. Leaving it unconfirmed makes only that slot manual; do not pick the largest or refill by default. For `segments`, `attack` requires a zero-based `segment` alongside the usual `range`: `segment: 1` selects `2D6` from `4D6/2D6/1D6`. The keeper chooses the band; the client must not infer it from distance.
+- **Tactics.** `action: "aim"` records an enemy `target` and a `reason` and consumes the action. `tactics` tags (`aim`, `quick_reload`, `cover`, `prone`, `build`, `melee`) are reminders, not automatic modifiers. Use `reload` to move ammunition. The keeper decides conflicting modifiers and any friendly fire.
+- **Plan a volley.** On `attack`, explicitly choose `fireMode` and `shots` (1–100, no more than loaded). Default `groupSize` is 1 for `rapid`, 3 for `burst` and `max(3, floor(skill / 10))` for `full_auto`. Override it for at most 20 groups. Only `progressive: true` adds 0, 1, then 2 penalty dice, capped at 2 for later groups. The keeper checks whether the weapon supports the mode; `rate` alone does not authorize it. A `volleyOnly` slot cannot fire a single shot.
+- **Resolve one group at a time.** Once `pending.attackRoll` appears, the keeper can send `action: "volley"` directly. Give players time to spend eligible Luck first. Player confirmation does not resolve the group. Send this group's `fired`, `hits` and optional `impales` (default 0), not running totals: `0 ≤ impales ≤ hits ≤ fired ≤ planned for this group`. Armor applies per hit. Only rounds actually fired are spent. A short group, `stop: true`, `jam: true` or a rolled malfunction ends the sequence. For example, with six shots in groups of three, confirming three rounds and then just one spends four, not six. Read `pending.groupIndex` (zero-based) and cumulative `pending.fired` from the returned combat before proceeding.
+- **Fighting maneuvers.** Send `action: "maneuver"` with a melee slot, `target` and `intent`: `knockdown`, `restrain`, `disarm`, `advantage` or `custom` (requires `reason`). A defender can counter with `respond` and `defense: "maneuver"`. Subtract the acting character's build from the opponent's: zero or less adds no penalty, 1 or 2 adds that many penalty dice. At 3 or more, or if either build is unknown, `409 COC_MANEUVER_BUILD` leaves the ruling to the keeper. Winning a maneuver does not inflict ordinary weapon damage, remove equipment or transfer ownership. The keeper narrates the outcome.
 
 ### NPC automation and lines (1.19.0)
 
@@ -104,7 +114,7 @@ DEX descends, ready firearms gain +50; ties compare the selected combat skill, t
 
 ## Rules and automation boundaries
 
-Based on the user-provided **COC.CORE.121**, indexed in the [source notes](../knowledge-base/coc7/README.md), with official [Combat](https://cthulhuwiki.chaosium.com/rules/combat.html) and [Game System](https://cthulhuwiki.chaosium.com/rules/game-system.html) cross-checks. KP still decides awareness, exact distance, environmental modifiers, maneuvers, bursts and multi-shot combinations, distance-dependent shotgun damage, bows/thrown weapons, special abilities, major-wound CON checks and death/dying care. These are disclosed rather than assigned incorrect automatic melee or healing rules. Ordinary individual attacks, skill checks, single-round ammunition, responses, damage and HP are automated; this is not a complete automatic adjudicator of all CoC7 combat.
+Based on the user-provided **COC.CORE.121**, indexed in the [source notes](../knowledge-base/coc7/README.md), with official [Combat](https://cthulhuwiki.chaosium.com/rules/combat.html) and [Game System](https://cthulhuwiki.chaosium.com/rules/game-system.html) cross-checks. KP still decides awareness, exact distance, environmental modifiers, special abilities, major-wound CON checks and death/dying care. Bows, thrown weapons, area effects and other `manualOnly` slots require manual rulings. They do not disable other slots or free rolls.
 
 Damage expressions accept dice, integers, DB and 半DB with addition/subtraction, at most six terms and 20D100 per term. No functions, scripts, parentheses or evaluation. Examples: `2D3+DB`, `1D6+2`. Existing free-text NPC descriptions remain editable, but automatic combat requires a parsable expression.
 

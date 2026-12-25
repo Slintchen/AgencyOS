@@ -26,7 +26,9 @@ export function KeeperConsole({
       mode === "narrative" &&
       s.pending &&
       !window.confirm(
-        "把当前攻击交给 KP 口头裁定？已掷骰、弹药和幸运消耗保留，不再自动结算伤害。切回后也不会恢复此攻击。",
+        s.pending.fireMode
+          ? "改由 KP 口头裁定连射？已掷骰、已确认的耗弹、伤害和幸运消耗保留；本组与余组不再自动结算，切回后也不会恢复。"
+          : "把当前攻击交给 KP 口头裁定？已掷骰、弹药和幸运消耗保留，不再自动结算伤害。切回后也不会恢复此攻击。",
       )
     )
       return;
@@ -91,7 +93,7 @@ export function KeeperConsole({
           </label>
         )}
         <div className="abyss-actions">
-          <button disabled={busy || (!!s.pending && !s.autoPaused)}>
+          <button disabled={busy || !!s.pending?.fireMode || (!!s.pending && !s.autoPaused)}>
             {s.autoPaused ? "继续自律" : narrative ? "记录并推进" : "跳过当前行动"}
           </button>
           <button

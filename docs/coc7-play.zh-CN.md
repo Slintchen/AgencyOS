@@ -2,7 +2,7 @@
 
 [English](coc7-play.md) | **简体中文**
 
-契约 **1.2.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+契约 **1.48.0**，CoC7 模块 **1.16.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
 
@@ -63,15 +63,15 @@
 ## 战斗状态机
 
 1. KP `GET /combat/options` 读取可选调查员／NPC、武器、缺失字段。`eligible=false` 附原因；缺失 DEX／CON／HP／上限／成功率／可执行伤害公式时不猜测。
-2. KP `POST /combat/start`：`{operationId,mode,members,opening?,scene?}`。成员为 `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}`；`ammo=[{slot,rounds,reserve}]`。不同 `side` 互为敌人。新武器默认满弹仓、零备弹，KP 应核对后开始；弹药和故障会写回卡。每剧本至多一场活动战斗，同一人物不能同时参与多场活动战斗。
+2. KP `POST /combat/start`：`{operationId,mode,members,opening?,scene?}`。成员为 `{kind:investigator|npc,id,side,weapon,readyFirearm,attacks,armor?,defense,ammo}`；`ammo=[{slot,rounds,reserve}]`。不同 `side` 互为敌人。单一容量的新枪械默认满弹仓、零备弹，KP 应核对后开始；多规格弹匣与 NPC 体格见[枪械与战技](#枪械与战技)。弹药和故障会写回卡。每剧本至多一场活动战斗，同一人物不能同时参与多场活动战斗。
 3. 成员 `GET /combat` 取得 `{combat:null|Combat}`；在某个场景内开始的战斗，对既不在场也未参战的玩家返回 `null`。`combatId` 是本场 UUID，`version` 随任何状态变化增加；只对本人和 KP 返回完整武器、应对技能等细目。
 4. `POST /combat/commands`：所有命令携带 `{operationId,combatId,version,action,...}`。版本冲突返回 `COC_COMBAT_STALE`，先刷新并核对原请求回执。不要自动改版本重新执行未知结果的命令。
 
 | action | 参数与权限 |
 | --- | --- |
-| `attack` | 当前角色本人或 KP；`target` 为 `investigator:UUID`／`npc:UUID`，`weapon` 槽位，`range=base|long|extreme|point_blank`，`bonus=-2..2`。枪械每次攻击先扣一发。 |
-| `respond` | 防守方本人或 KP；`defense=dodge|fight_back|dive|none`，可选反击 `weapon`。近战可闪避／反击，枪击可找掩体／不应对。 |
-| `confirm` | 攻防双方确认各自结果；KP 可代双方确认。双方确认后才掷伤害及扣 HP。找掩体时放弃下一次攻击。 |
+| `attack` | 当前角色本人或 KP；`target` 为 `investigator:UUID`／`npc:UUID`，`weapon` 槽位，`range=base|long|extreme|point_blank`，`bonus=-2..2`。单发射击先扣一发。 |
+| `respond` | 防守方本人或 KP；`defense=dodge|fight_back|dive|none`，可选反击 `weapon`。支持高级战斗时，近战还可用 `maneuver` 反制。枪击只能找掩体或不应对。 |
+| `confirm` | 攻防双方确认各自结果；KP 可代双方确认。双方确认后结算普通攻击，分组射击另由 KP 逐组裁定。找掩体时放弃下一次攻击。 |
 | `reload` | 当前角色本人或 KP；`weapon`，从已配置备弹装填，耗用本次行动。 |
 | `aid` | 当前角色本人或 KP；可急救任意阵营未死亡且 HP 未满的参战者，`target` 默认自己。每次伤势仅一次，成功且 HP>0 时恢复 1 HP。大失败和濒死稳定交 KP。 |
 | `medicine` | 当前角色本人或 KP；目标同急救。以施救者的医学技能检定，结束本次行动，不占用急救次数。耗时与后果由 KP 裁定，不自动加减 HP 或改变状态。 |
@@ -91,7 +91,17 @@
 
 顺序使用 DEX 降序，已准备火器 +50；同值比较所选战斗技能，再同值用 KP 选人列表顺序。`opening` 为 `{attacker,target,awareness:aware|unaware,advantage:bonus|automatic}`；察觉与环境条件由 KP 先裁定。未察觉目标不能应对；近战可获 KP 确认的自动命中（仍保留大失败），枪击仍须检定；突袭者在第一轮正常顺序末位行动。
 
-攻击进入 `pending.phase=response`，应对后为 `luck`。此时聊天中有攻防结果，双方可燃运再确认。近战闪避平级有利防守者，反击平级有利主动攻击者；双方失败均无伤害。连续近战应对按规则给予围攻奖励；怪物每轮攻击数由 KP 填写。火器找掩体成功给予攻击惩罚骰。伤害按成功等级、穿刺和护甲计算，写入伤害骰及 HP 公告。
+攻击进入 `pending.phase=response`，应对后为 `luck`。双方可对已出现的合规检定燃运再确认。调查员找掩体时，先确认掩体检定，才会出现攻击骰。近战闪避平级有利防守者，反击平级有利主动攻击者；双方失败均无伤害。连续近战应对按规则给予围攻奖励；怪物每轮攻击数由 KP 填写。火器找掩体成功给予攻击惩罚骰。伤害按成功等级、穿刺和护甲计算，写入伤害骰及 HP 公告。
+
+### 枪械与战技
+
+发现 `coc7.advanced-combat-v1` 后，可通过原有开战和战斗命令接口使用以下辅助。KP 仍可手裁，自律 NPC 不主动连射或使用战技。
+
+- **部署与射程**：在 `/combat/start` 中可为已知体格的 NPC 补填 `build`，调查员使用卡上数据。槽位有 `capacities` 时，从中选择 `capacity`，在成员的 `ammo` 中填实际余弹 `rounds` 和备弹 `reserve`。未确认时只有该槽位须手裁，不默认取最大值或补满。武器有 `segments` 时，`attack` 除 `range` 外还要传从 0 开始的 `segment`。例如 `4D6/2D6/1D6` 选 `segment: 1` 就用 `2D6`。由 KP 选段，客户端不根据距离猜测。
+- **战术**：`action: "aim"` 记录敌方 `target` 与 `reason`，消耗本次行动。`tactics` 中的 `aim`、`quick_reload`、`cover`、`prone`、`build`、`melee` 仅作提醒，不自动叠加修正。实际装填用 `reload`，修正冲突及射入混战时的误伤由 KP 裁定。
+- **声明连射**：在 `attack` 中明确填写 `fireMode` 和 `shots`（1～100，不超过余弹）。快速连射 `rapid` 默认每组 1 发，短点射 `burst` 默认 3 发，全自动 `full_auto` 默认 `max(3, floor(skill / 10))` 发。可用 `groupSize` 改组大小，总计最多 20 组。只有显式传 `progressive: true` 才依次追加 0、1、2 枚惩罚骰，后续各组封顶 2 枚。KP 核对武器能否使用该模式，不能单凭 `rate` 判定。标有 `volleyOnly` 的槽位不能按单发结算。
+- **逐组结算**：出现 `pending.attackRoll` 后，KP 可直接提交 `action: "volley"`。请先留出燃运时间，玩家的确认不会结算该组。填写本组实射 `fired`、命中 `hits`、其中穿刺 `impales`（默认 0），不要填累计数。须满足 `0 ≤ 穿刺 ≤ 命中 ≤ 实射 ≤ 本组计划`。每发命中分别计算护甲，只扣实射弹药。未射满本组计划、`stop: true`、`jam: true` 或骰出故障都会停止后续各组。例如计划 6 发，每组 3 发，首组实射 3 发、第二组只射 1 发，共扣 4 发。继续前读取返回的 `pending.groupIndex`（从 0 开始）和累计实射 `pending.fired`。
+- **近战战技**：`action: "maneuver"` 传近战槽位、`target` 和 `intent`：击倒 `knockdown`、擒抱 `restrain`、缴械 `disarm`、制造破绽 `advantage` 或自定 `custom`（须填 `reason`）。防守方可用 `respond` 加 `defense: "maneuver"` 反制。用对方体格减去战技使用者体格，差值非正不加罚，差 1 或 2 加相应枚数的惩罚骰。差值达 3 或任一方体格未知时返回 `409 COC_MANEUVER_BUILD`，改由 KP 手裁。战技胜出不附加普通武器伤害，不移除装备或转移所有权，后果由 KP 叙述。
 
 ### NPC 自律与台词（1.19.0）
 
@@ -104,7 +114,7 @@
 
 ## 规则和自动化边界
 
-依据用户提供的 **COC.CORE.121**（见[来源](../knowledge-base/coc7/README.md)），复核官方 [Combat](https://cthulhuwiki.chaosium.com/rules/combat.html) 与 [Game System](https://cthulhuwiki.chaosium.com/rules/game-system.html)。保持以下交由 KP 的规则边界：察觉／突袭裁定、精确距离和环境加减骰、战技、自动连射与多发射击组合、散弹随距离变化、弓弩／投掷、怪物特殊能力、重伤体质检定及死亡／濒死救治。界面会提示这些范围，不套用错误的近战或免费治疗规则。常规逐次攻击、对应技能、单发弹药、应对、伤害与 HP 已自动处理；不要将本实现称作完整自动裁决全部 CoC7 战斗。
+依据用户提供的 **COC.CORE.121**（见[来源](../knowledge-base/coc7/README.md)），复核官方 [Combat](https://cthulhuwiki.chaosium.com/rules/combat.html) 与 [Game System](https://cthulhuwiki.chaosium.com/rules/game-system.html)。察觉与突袭、精确距离、环境加减骰、怪物特殊能力、重伤体质检定及死亡／濒死救治仍由 KP 裁定。弓弩、投掷、范围效果及其他 `manualOnly` 槽位交由手裁，不限制其他槽位或自由掷骰。
 
 伤害语法限定 `NdM`、整数、`DB`、`半DB` 及加减法，最多六项，每项最多 20D100；不允许函数、脚本、括号或其他表达式。例如 `2D3+DB`、`1D6+2`。NPC 原有自由描述可保留，但进入自动战斗前必须可解析。
 

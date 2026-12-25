@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.47.0",
+  "contractVersion": "1.48.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",

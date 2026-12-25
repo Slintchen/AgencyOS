@@ -1,7 +1,8 @@
 import { sceneIdSchema, type NpcLines, type SceneTag } from "../sdk/index.js";
 import { z } from "zod";
 import { percentileResult, rollPercentile } from "./rules.js";
-import { parseDamage, rollDamage } from "./dice.js";
+import { rollDamage } from "./dice.js";
+export { weaponRules } from "./advanced-weapons.js";
 export const combatMember = z
   .object({
     kind: z.enum(["investigator", "npc"]),
@@ -11,11 +12,13 @@ export const combatMember = z
     readyFirearm: z.boolean().default(false),
     attacks: z.number().int().min(1).max(10).default(1),
     armor: z.number().int().min(0).max(999).optional(),
+    build: z.int().min(-99).max(999).optional(),
     defense: z.enum(["dodge", "fight_back", "none"]).default("dodge"),
     ammo: z
       .array(
         z.object({
           slot: z.number().int().min(0).max(39),
+          capacity: z.int().min(1).max(9999).optional(),
           rounds: z.number().int().min(0).max(9999),
           reserve: z.number().int().min(0).max(99999),
         }),
@@ -63,10 +66,28 @@ export const combatCommandSchema = z
       "adjust",
       "condition",
       "repair",
+      "aim",
+      "maneuver",
+      "volley",
     ]),
+    intent: z.enum(["knockdown", "restrain", "disarm", "advantage", "custom"]).optional(),
+    tactics: z
+      .array(z.enum(["aim", "quick_reload", "cover", "prone", "build", "melee"]))
+      .max(6)
+      .optional(),
+    segment: z.int().min(0).max(2).optional(),
+    fireMode: z.enum(["rapid", "burst", "full_auto"]).optional(),
+    progressive: z.boolean().optional(),
+    shots: z.int().min(1).max(100).optional(),
+    groupSize: z.int().min(1).max(100).optional(),
+    fired: z.int().min(0).max(100).optional(),
+    hits: z.int().min(0).max(100).optional(),
+    impales: z.int().min(0).max(100).optional(),
+    jam: z.boolean().optional(),
+    stop: z.boolean().optional(),
     target: z.string().max(100).optional(),
     weapon: z.number().int().min(0).max(39).optional(),
-    defense: z.enum(["dodge", "fight_back", "dive", "none"]).optional(),
+    defense: z.enum(["dodge", "fight_back", "dive", "maneuver", "none"]).optional(),
     range: z.enum(["base", "long", "extreme", "point_blank"]).default("base"),
     bonus: z.number().int().min(-2).max(2).default(0),
     mode: combatMode.optional(),
@@ -96,6 +117,12 @@ export type CombatWeapon = {
   firearm: boolean;
   manualOnly?: boolean;
   manualReason?: string;
+  capacities?: number[];
+  segments?: string[];
+  rate?: string;
+  ranges?: string;
+  volleyOnly?: boolean;
+  projectile?: boolean;
   impale: boolean;
   capacity: number;
   rounds: number;
@@ -104,70 +131,7 @@ export type CombatWeapon = {
   key: string;
   jammed?: boolean;
 };
-type WeaponSource = {
-  name: string;
-  skill: string;
-  success?: number | null;
-  damage: string;
-  ammo: string;
-  attacks?: string;
-  customized?: boolean;
-};
-// Catalog entries have a fixed skill, but a player can rename the weapon. NPCs and custom
-// slots instead use free text and sometimes have only a generic skill such as “射击”.
-const catalogKinds = new Map([
-  ["手枪", "firearm"],
-  ["步枪/霰弹枪", "firearm"],
-  ["冲锋枪", "firearm"],
-  ["机关枪", "machineGun"],
-  ["弓术", "projectile"],
-  ["投掷", "projectile"],
-]);
-function weaponKind(w: WeaponSource) {
-  if (w.customized === false) return catalogKinds.get(w.skill) ?? "melee";
-  const label = `${w.skill} ${w.name}`;
-  if (/机(?:关)?枪|machine[ -]?gun|minigun|gatling/i.test(label)) return "machineGun";
-  if (/弓|弩|投掷|throw|\b(?:cross|long|short)?bow\b/i.test(label)) return "projectile";
-  if (
-    /手枪|步枪|霰弹|冲锋枪|火器|火枪|firearm|handgun|pistol|revolver|rifle|shotgun|\bsmg\b/i.test(
-      label,
-    )
-  )
-    return "firearm";
-  return "melee";
-}
-/** Check one slot at a time. Never rewrite a special damage expression to make it rollable. */
-export function weaponRules(w: WeaponSource, db: string) {
-  const kind = weaponKind(w);
-  const firearm = kind === "firearm" || kind === "machineGun";
-  const capacity = firearm && /^\d+$/.test(w.ammo) && Number(w.ammo) <= 9999 ? Number(w.ammo) : 0;
-  const reasons: string[] = [];
-  if (!Number.isFinite(w.success)) reasons.push("缺少技能成功率");
-  try {
-    parseDamage(w.damage, db);
-  } catch (e) {
-    reasons.push(`伤害「${w.damage || "未填写"}」无法自动结算：${(e as Error).message}`);
-  }
-  if (firearm) {
-    if (!capacity) reasons.push(`弹容量「${w.ammo}」不是 1～9999 的单一数值`);
-    const rate = w.attacks?.normalize("NFKC").replace(/\s/g, "") ?? "";
-    // E.g. “1(2)or全自动” permits a single shot; “全自动” does not. NPC weapons have no
-    // rate field, so don't assume an unknown machine gun can fire a single shot either.
-    if (
-      (kind === "machineGun" || /自动|连射|连发|点射|auto|burst/i.test(rate)) &&
-      !/^(?:1(?:\(\d+\))?(?:or|或|\/|$)|单发|半自动|single|semi-?auto)/i.test(rate)
-    )
-      reasons.push(`射击方式「${w.attacks || "未填写"}」无法确认可单发`);
-  }
-  if (kind === "projectile") reasons.push("弓弩、投掷不能按近战结算");
-  return {
-    firearm,
-    capacity,
-    manualOnly: reasons.length > 0,
-    ...(reasons.length && { manualReason: reasons.join("；") }),
-  };
-}
-export const canFightBack = (w: CombatWeapon) => !w.firearm && !w.manualOnly;
+export const canFightBack = (w: CombatWeapon) => !w.firearm && !w.projectile && !w.manualOnly;
 export type CombatActor = {
   /** Private snapshot. Never include lines or trigger bookkeeping in a combat view. */
   combatLines?: Partial<NpcLines>;
@@ -184,6 +148,7 @@ export type CombatActor = {
   hp: number;
   hpMax: number;
   db: string;
+  build?: number;
   armor: number;
   dodge: number;
   aid: number;
@@ -227,7 +192,17 @@ export type CombatPending = {
   range: "base" | "long" | "extreme" | "point_blank";
   bonus: number;
   phase: "response" | "luck";
-  defense?: "dodge" | "fight_back" | "dive" | "none";
+  defense?: CombatCommand["defense"];
+  intent?: CombatCommand["intent"];
+  reason?: string;
+  tactics?: string[];
+  segment?: number;
+  fireMode?: CombatCommand["fireMode"];
+  progressive?: boolean;
+  shots?: number;
+  groupSize?: number;
+  fired?: number;
+  groupIndex?: number;
   attackRoll?: CombatRoll;
   defenseRoll?: CombatRoll;
   attackMessageId?: string;
@@ -313,7 +288,7 @@ export function meleeOutcome(
     d = defense ? combatRank(defense.level) : -1;
   if (automatic && attack.level !== "fumble") return "attacker";
   if (a < 1 && d < 1) return "neither";
-  if (choice === "fight_back")
+  if (choice === "fight_back" || choice === "maneuver")
     return a >= 1 && a >= d ? "attacker" : d >= 1 ? "defender" : "neither";
   return a >= 1 && a > d ? "attacker" : "neither";
 }

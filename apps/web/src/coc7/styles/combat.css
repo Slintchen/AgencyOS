@@ -85,3 +85,39 @@
   min-width: 0;
   width: 100%;
 }
+.abyss-combat-panel .abyss-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.abyss-combat-panel .abyss-advanced,
+.abyss-combat-panel .abyss-volley {
+  min-width: 0;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  background: #a18b570e;
+  overflow-wrap: anywhere;
+}
+.abyss-advanced summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--blood-ink);
+}
+.abyss-advanced small,
+.abyss-volley small {
+  display: block;
+  margin: 7px 0;
+  color: var(--ink-soft);
+  letter-spacing: normal;
+}
+.abyss-advanced > button {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.abyss-tactics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+  column-gap: 8px;
+}
+.abyss-volley [role="alert"] {
+  color: var(--blood-ink);
+}

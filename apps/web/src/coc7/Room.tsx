@@ -616,6 +616,7 @@ export function CocRoom() {
             )}
           <CombatPanel
             autoCombat={features.autoCombat}
+            advanced={moduleById("coc7")?.capabilities.includes("coc7.advanced-combat-v1")}
             treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
             consoleEnabled={moduleById("coc7")?.capabilities.includes("coc7.combat-console-v1")}
             channels={channels}

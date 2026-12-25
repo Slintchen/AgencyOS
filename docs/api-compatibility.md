@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.47.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.48.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.48.0
+
+- Check `coc7.advanced-combat-v1` before sending the optional fields and actions for [firearms and maneuvers](coc7-play.md#firearms-and-maneuvers). These extend the existing `POST /combat/start` and `POST /combat/commands` under `/api/v1/coc7/scenarios/{id}`. No new routes or higher minimum client version.
+- Without this capability, keep ordinary attacks and manual rulings. Never translate a pending volley into repeated single shots or guess a magazine size, damage segment or hit count.
 
 ## 1.47.0
 
