@@ -39,6 +39,7 @@ import {
   endTable,
   getTable,
   joinTable,
+  fetchModules,
   leaveTable,
   listSheets,
   listTableMessages,
@@ -50,6 +51,8 @@ import {
 } from "./api";
 import { canResumeGenericTable } from "./recent-room";
 import { useRememberRoom } from "./useRememberRoom";
+import { SessionBreak } from "./SessionBreak";
+import { tableClosing } from "./tableClosing";
 import { DiceRollCard } from "./DiceRollCard";
 import {
   canDisplayRealtimeTableMessage,
@@ -839,18 +842,28 @@ function SessionTable({ tableId }: { tableId?: string }) {
     const targetTable = displayedTable;
     if (!targetTable || busyAction) return;
     const targetId = targetTable.id;
-    if (kind === "end") {
-      const prompt =
-        targetTable.status === "recruiting"
-          ? "确认直接结束招募并关闭本桌？结束后无法再加入、开始或聊天。"
-          : "确认结束本桌？结束后无法继续聊天、掷骰或运行卡面动作。";
-      if (!window.confirm(prompt)) return;
-    }
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     setBusyAction(kind);
     setActionError("");
     try {
+      if (kind === "end") {
+        const [{ modules }, current] = await Promise.all([fetchModules(), getTable(targetId)]);
+        if (!isCurrentTable(gen, targetId, tEpoch)) return;
+        const live = modules.find((m) => m.id === targetTable.module && m.state === "running");
+        if (
+          !live ||
+          current.status !== targetTable.status ||
+          !current.access.host ||
+          prevStatusRef.current !== targetTable.status ||
+          !prevAccessRef.current?.host
+        ) {
+          setActionError("未能确认本桌状态或保留设置，请刷新后再结束。");
+          return;
+        }
+        if (!window.confirm(tableClosing(current, live, hasCapability("sheets.snapshots-v1"))))
+          return;
+      }
       const next =
         kind === "leave"
           ? await leaveTable(targetId)
@@ -1260,6 +1273,18 @@ function SessionTable({ tableId }: { tableId?: string }) {
               <Play size={14} />
               开始本桌
             </button>
+          )}
+          {canEnd && table.status === "active" && user && (
+            <SessionBreak
+              kind="generic"
+              id={table.id}
+              title={table.title}
+              userId={user.id}
+              sessionGen={sessionGen}
+              className="p-btn small"
+              busy={!!busyAction || sendingChat || rolling || savingDie}
+              unsent={!!chatText.trim()}
+            />
           )}
           {canEnd && (
             <button

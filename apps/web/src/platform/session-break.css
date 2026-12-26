@@ -1,0 +1,63 @@
+dialog.session-break {
+  box-sizing: border-box;
+  width: min(92vw, 500px);
+  max-height: 90dvh;
+  margin: auto;
+  padding: clamp(16px, 4vw, 28px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--p-surface, Canvas);
+  color: var(--p-ink, CanvasText);
+  border: 1px solid currentColor;
+  font:
+    15px/1.6 system-ui,
+    sans-serif;
+  text-align: left;
+}
+dialog.session-break::backdrop {
+  background: rgb(0 0 0 / 58%);
+}
+dialog.session-break h2 {
+  font-size: 20px;
+  margin: 0;
+  color: inherit;
+}
+dialog.session-break p {
+  margin: 10px 0;
+  color: inherit;
+  font: inherit;
+}
+dialog.session-break textarea {
+  box-sizing: border-box;
+  width: 100%;
+  display: block;
+  margin-top: 6px;
+  padding: 8px;
+  font: inherit;
+  background: var(--p-surface, Canvas);
+  color: inherit;
+  border: 1px solid currentColor;
+}
+dialog.session-break > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+dialog.session-break button {
+  width: auto;
+  padding: 7px 10px;
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid currentColor;
+  color: inherit;
+  background: none;
+}
+dialog.session-break button:last-child {
+  background: var(--p-accent-btn, #234d43);
+  color: white;
+}
+dialog.session-break button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

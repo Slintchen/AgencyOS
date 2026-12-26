@@ -35,6 +35,7 @@ import {
 } from "./platform/permissions";
 import { canResumeMission } from "./platform/recent-room";
 import { useRememberRoom } from "./platform/useRememberRoom";
+import { SessionBreak } from "./platform/SessionBreak";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
 import { DraftNotice, Loading, Logo, Modal, Notice } from "./ui";
 import { MediaImage } from "./Character";
@@ -240,13 +241,28 @@ export function FieldRoom() {
             </span>
           </Link>
           <div className="field-mission">
-            <span>{mission?.code ?? "外勤行动"}</span>
+            <span>
+              {mission?.code ?? "外勤行动"}
+              {mission && (isHost ? " · 外勤主持" : isParticipant ? " · 参与特工" : " · 旁观只读")}
+            </span>
             <h1 tabIndex={-1}>{mission?.name ?? "正在接入外勤界面"}</h1>
           </div>
           <div className={`connection-status ${connected ? "online" : ""}`}>
             <i className="status-light" />
             {connected ? "实时连接已建立" : "连接中…"}
           </div>
+          {active && isHost && user && id && mission.id === id && (
+            <SessionBreak
+              kind="ta"
+              id={id}
+              title={mission.name}
+              userId={user.id}
+              sessionGen={sessionGen}
+              className="button secondary small"
+              busy={sending}
+              unsent={!!text.trim()}
+            />
+          )}
           <Link className="button secondary small" to={user?.role === "gm" ? "/gm" : "/app"}>
             <ArrowLeft size={15} />
             返回面板

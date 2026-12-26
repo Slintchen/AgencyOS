@@ -60,6 +60,7 @@ import { BgmPanel } from "./BgmPanel";
 import type { Card, Catalog, Message, Scenario } from "./types";
 import { canResumeScenario } from "../platform/recent-room";
 import { useRememberRoom } from "../platform/useRememberRoom";
+import { SessionBreak } from "../platform/SessionBreak";
 import { useTableRefresh } from "./tableEvents";
 import { useMapMessages, useMessages } from "./useMessages";
 import { ChannelTabs, ChannelTarget } from "../platform/scene-chat/ChannelPicker";
@@ -299,7 +300,10 @@ export function CocRoom() {
           <span>调查档案</span>
         </Link>
         <div>
-          <small>{active ? "INVESTIGATION IN PROGRESS" : "INVESTIGATION ARCHIVE"}</small>
+          <small>
+            {own ? "守密人" : participant ? "在席调查员" : "旁观只读"} ·{" "}
+            {active ? "INVESTIGATION IN PROGRESS" : "INVESTIGATION ARCHIVE"}
+          </small>
           <h1>{s.title}</h1>
         </div>
         <span className={"abyss-tag " + s.status}>{active ? "调查进行中" : "记录已封存"}</span>
@@ -835,10 +839,22 @@ export function CocRoom() {
             规则备忘
           </button>
           {own && active && (
-            <button className="abyss-danger" onClick={() => setEnd(true)}>
-              <Square size={16} />
-              结束调查
-            </button>
+            <>
+              <SessionBreak
+                kind="coc7"
+                id={s.id}
+                title={s.title}
+                userId={me}
+                sessionGen={sessionGen}
+                className="abyss-rules-button"
+                busy={busy}
+                unsent={!!content.trim()}
+              />
+              <button className="abyss-danger" disabled={busy} onClick={() => setEnd(true)}>
+                <Square size={16} />
+                结束调查
+              </button>
+            </>
           )}
           <p className="abyss-muted">理智损失、伤害与疯狂由守密人裁定并记录。</p>
         </aside>
@@ -909,9 +925,32 @@ export function CocRoom() {
           close={() => setWhispers(false)}
         />
       )}
-      {active && end && (
+      {own && active && end && (
         <CocModal title="将本次调查封存？" close={() => setEnd(false)}>
-          <p>结束后房间记录保留，聊天与检定将转为只读。</p>
+          <p>
+            <strong>
+              守密人 · {s.title}（桌号尾号 {s.id.slice(-6)}）
+            </strong>
+          </p>
+          <p>
+            封存后不能续团。只想暂停，请返回选择「今晚先停」。此操作只结束本桌，不结束整场战役。
+          </p>
+          <p>
+            结团时的守密人和在席玩家可回看记录，聊天与检定转为只读。进行中导出不含私聊；封存后守密人可导出全部私聊，玩家仅能导出本人参与的私聊。
+          </p>
+          <p>
+            文本仅含最早 20,000 条可见记录，不含图片文件。
+            {moduleById("coc7")?.capabilities.includes("coc7.archive-v1") &&
+              "离线 ZIP 可带可见图片，缺件以包内说明为准。"}
+          </p>
+          {features.tacticalMap && <p>当前沙盘转为只读，不能再切换章节地图。</p>}
+          {features.board && <p>线索板可回看，主持人仍可清空。</p>}
+          {moduleById("coc7")?.capabilities.includes("coc7.chase-v1") && (
+            <p>进行中的追逐会结束。请先处理需要保留的行动。</p>
+          )}
+          {moduleById("coc7")?.capabilities.includes("coc7.studio-suggestions-v1") && (
+            <p>未裁定的事件建议失效，不自动扣点或发放物品。</p>
+          )}
           {moduleById("coc7")?.capabilities.includes("coc7.snapshots-v1") && (
             <p>同时保存当前名单和人物卡快照。守密人可回看全部快照，玩家只能回看自己的卡。</p>
           )}

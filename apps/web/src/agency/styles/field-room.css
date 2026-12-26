@@ -377,6 +377,13 @@
   }
 }
 @media (max-width: 600px) {
+  .field-header {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .field-mission {
+    flex-basis: calc(100% - 80px);
+  }
   .chat-toolbar {
     flex-wrap: wrap;
     gap: 6px 12px;

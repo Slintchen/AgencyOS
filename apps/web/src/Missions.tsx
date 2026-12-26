@@ -516,8 +516,16 @@ export function Missions() {
       {ending && (
         <Modal title="结束本次外勤？" onClose={() => setEnding(null)}>
           <p>
-            结束「{ending.name}
-            」后，房间将转为只读，所有参与特工需要提交任务报告。完成审阅后，您可以统一结算任务。
+            <strong>
+              外勤主持 · {ending.code} / {ending.name}
+            </strong>
+          </p>
+          <p>
+            仅暂停请选「继续外勤」，从通讯室点「今晚先停」。正式收场不能恢复外勤，但不会结束其他任务或整个战役。
+          </p>
+          <p>
+            房间记录保留并转为只读。通讯与掷骰可按权限导出 TXT 或
+            JSON，图片只留引用，不含原图。所有参与特工需要提交任务报告；完成审阅后再统一结算，本次不会自动发奖。
           </p>
           {actionError && <Notice>{actionError}</Notice>}
           <div className="form-actions">
