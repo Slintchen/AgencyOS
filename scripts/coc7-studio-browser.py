@@ -215,6 +215,126 @@ def read_room(page, table, edition, index, *, keeper=False):
     expect(panel.locator("h3")).to_have_count(0)
 
 
+def chapter_polling(page, table, other, login):
+    page.bring_to_front()
+    page.clock.install()
+    page.goto(ORIGIN + "/coc/rooms/" + table)
+    panel = page.locator(PANEL)
+    toggle = panel.locator("summary")
+    alert = panel.get_by_role("alert")
+    expect(toggle).to_have_text("本章见闻")
+    page.clock.pause_at(page.evaluate("new Date(Date.now() + 1000).toISOString()"))
+    toggle.click()
+    expect(panel.locator("h3")).to_have_text("灯塔来信")
+    expect(panel).to_contain_text(PUBLIC[1])
+
+    # Start counting after the first real read. Successful reads always go to the real server.
+    url = f"{API}/tables/{table}/scenario"
+    other_url = f"{API}/tables/{other}/scenario"
+    document = page.evaluate_handle("document")
+    reads = []
+    page.on("request", lambda req: reads.append(req.url) if req.url in (url, other_url) else None)
+
+    def advance(target, ms, notice=None):
+        if notice:
+            page.route(target, lambda route: route.fulfill(
+                status=429, headers={"Retry-After": "60"},
+                json={"error": {"code": "TEST_RATE_LIMIT", "message": notice}},
+            ), times=1)
+        with page.expect_response(lambda r: r.url == target) as res:
+            page.clock.fast_forward(ms)
+        assert res.value.status == (429 if notice else 200), (ms, res.value.status)
+        if notice:
+            expect(alert).to_be_visible()
+            expect(alert).to_contain_text(notice)
+            expect(button(alert, "重新读取")).to_be_disabled()
+            expect(panel.locator("h3")).to_have_count(0)
+
+    def quiet(ms, count):
+        page.clock.fast_forward(ms)
+        # Drain network events from this timer turn without sleeping or hiding the tab.
+        assert page.evaluate("async url => (await fetch(url, {cache:'no-store'})).ok", API + "/protocol")
+        assert page.evaluate("original => original === document && !document.hidden", document)
+        assert len(reads) == count, (ms, count, reads)
+
+    notices = ["读章请求较多，请等待 60 秒。", "本章仍在限流，请再等 60 秒。"]
+    quiet(9_999, 0)
+    for count, notice in enumerate(notices, 1):
+        advance(url, 1, notice)
+        for ms in (10_000, 49_999):
+            quiet(ms, count)
+            expect(alert).to_be_visible()
+            expect(alert).to_contain_text(notice)
+    advance(url, 1)
+    expect(alert).to_have_count(0)
+    expect(panel.locator("h3")).to_have_text("灯塔来信")
+    expect(panel).to_contain_text(PUBLIC[1])
+    assert len(reads) == 3
+    print("PASS visible player: two 429 explanations, no read at 10s or 59.999s, recovered at 60s")
+
+    # Recovery restores the ordinary cadence. Closing must cancel the new retry, not just hide it.
+    advance(url, 10_000, notices[0])
+    toggle.click()
+    expect(panel.locator('[role="alert"], h3')).to_have_count(0)
+    quiet(60_001, 4)
+    toggle.click()
+    expect(panel.locator("h3")).to_have_text("灯塔来信")
+
+    def enter_other():
+        # Use in-app links: a document reload would cancel the old reader for us.
+        page.locator('.abyss-sidebar nav a[href="/coc/scenarios"]').click()
+        page.locator(f'a[href="/coc/scenarios/{other}"]').click()
+        page.locator(f'.abyss-scenario-header a[href="/coc/rooms/{other}"]').click()
+        expect(page.locator(".abyss-field-header h1")).to_have_text("乙桌")
+        page.clock.pause_at(page.evaluate("new Date(Date.now() + 1000).toISOString()"))
+
+    # Hold A's next read across the SPA transition. Chromium must abort it, even if it could finish.
+    pending = []
+    page.route(url, lambda route: pending.append(route), times=1)
+    with page.expect_request(url) as old:
+        page.clock.fast_forward(10_000)
+    count = len(reads)
+    with page.expect_event("requestfailed", predicate=lambda req: req == old.value) as cancelled:
+        page.clock.resume()
+        enter_other()
+        pending[0].continue_()
+    assert cancelled.value.failure == "net::ERR_ABORTED", cancelled.value.failure
+    expect(toggle).to_have_text("本章见闻")
+    expect(panel.locator('[role="alert"], h3')).to_have_count(0)
+    quiet(60_001, count)
+    toggle.click()
+    expect(panel.locator("h3")).to_have_text("码头")
+    expect(panel).to_contain_text(PUBLIC[0])
+    expect(panel).not_to_contain_text(PUBLIC[1])
+    assert reads[count:] and set(reads[count:]) == {other_url}
+    print("PASS collapse cancels retry; switching rooms aborts the pending read and shows B only")
+
+    # Expire the session while the player has a retry pending, then sign in on the very same tab.
+    advance(other_url, 10_000, notices[1])
+    count = len(reads)
+    page.route(API + "/auth/me", lambda route: route.fulfill(
+        status=401, json={"error": {"code": "UNAUTHORIZED", "message": "登录已失效"}},
+    ), times=1)
+    with page.expect_response(API + "/auth/me", timeout=5000) as expired:
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+    assert expired.value.status == 401
+    page.clock.resume()
+    expect(page).to_have_url(ORIGIN + "/login")
+    page.get_by_role("link", name="平台 GM 登录").click()
+    expect(panel).to_have_count(0)
+    button(page, "不允许").click()
+    page.locator('input[name="email"]').fill(login["email"])
+    page.locator('input[name="password"]').fill(login["password"])
+    button(page, "进入管理系统").click()
+    page.locator('.module-card-footer a[href="/coc"]').click()
+    enter_other()
+    expect(page.get_by_text("您当前以平台 GM 旁观者身份查看本次调查", exact=False)).to_be_visible()
+    quiet(60_001, count)
+    expect(panel).to_have_count(0)
+    expect(page.locator("body")).not_to_contain_text(re.compile("|".join([*notices, *PUBLIC, *NOTES])))
+    print("PASS account switch cancels retry; no previous chapter or alert for observing GM")
+
+
 def run(browser, login):
     errors, links, launches, writes = [], [], [], []
     gm, _ = account(browser, errors, login=login)
@@ -297,6 +417,8 @@ def run(browser, login):
     grants = api(gm, "/grants")
     assert len(grants) == 4 and {g["usedTableId"] for g in grants} == {a, b, c, None}
     assert len(launches) == 4 and len({body["operationId"] for body in launches}) == 3
+    start(host, player, player_id, b)
+    chapter_polling(player, a, b, login)
     assert not errors and not writes, (errors, writes)
     print("PASS consumed handoff did not downgrade; exactly three grants used; no Web chapter writes")
 
