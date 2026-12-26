@@ -2,7 +2,13 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.52.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.53.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.53.0
+
+- The minimum client contract stays at `1.0.0`. For [handbook operations](client-development.md#coc7-handbook), require the CoC7 Studio checks below, `hasScenario: true` for this viewer and `coc7.studio-handbook-v1`. Without the new capability, keep the read-only chapter panel; do not emulate actions with chat, whispers or ordinary NPC creation. Free play is unchanged.
+- Keep chapter changes and handbook actions separate. After an uncertain chapter `PATCH`, read progress again. For an uncertain handbook `POST`, retry the same action with the original body and UUID, never a new ID or a newer chapter version. Clear private views on access changes.
+- Require `tables.features.board`, `tables.board-v1` and `tables.board-put-once-v1` before offering a separate board copy. Never fall back to a replacing `put` or `restore`. Check `rejected` even on 200. Older board clients can keep using ordinary operations.
 
 ## 1.52.0
 

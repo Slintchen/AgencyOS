@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.53.0 — 2026-12-26 — CoC7 Keeper handbook and insert-only board objects
+
+- CoC7 `1.20.0` adds `coc7.studio-handbook-v1`: [read issued clues, narrate the current chapter, issue clues and link or create NPCs](client-development.md#coc7-handbook). SDK `0.3.10` adds a [host-only current chapter read](module-sdk.md#studio-current). The chapter progress API is unchanged.
+- `tables.board-put-once-v1` adds optional `onlyIfAbsent: true` to board `put`. Posting a table clue to the shared board is a separate, confirmed action. See [compatibility and retries](api-compatibility.md#1530).
+
 ## 1.52.0 — 2026-12-25 — Optional Studio releases for CoC7
 
 - CoC7 `1.19.0` uses SDK `0.3.9` and advertises `coc7.scenario-studio-v1`. `POST /coc7/scenarios` can pin a private release with a retryable operation ID. Eligible callers receive an optional `hasScenario` flag and read the current chapter through the existing table API. [Compatibility and retries](api-compatibility.md#1520).
