@@ -1,17 +1,26 @@
 import { ApiError, api, isCurrentSession, post, sessionGeneration } from "../../api";
-import { mapResourceIssue } from "../../../../../packages/studio-core/project.js";
+import {
+  mapResourceIssue,
+  projectAdaptationsIssue,
+} from "../../../../../packages/studio-core/project.js";
 import type { Draft } from "./local";
 
 export const completeProjectNotice =
-  "完整工程包含主持笔记、隐藏线索、事件和变量等主持秘密，也会带上地图源稿、原图和未使用的素材，不受章节公开设置限制。";
+  "完整工程包含主持笔记、隐藏线索、事件和变量等主持秘密，也会带上全部规则适配（含已移除标记的数据）、地图源稿、原图和未使用的素材，不受章节公开设置限制。";
 
 const MiB = 1024 * 1024;
 export const shelfProjectLimit = 100 * MiB;
 const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
 const size = (n: number) => `${n.toLocaleString("zh-CN")} 字节`;
 
+function serializeDraft(draft: Draft) {
+  const issue = projectAdaptationsIssue(draft);
+  if (issue) throw Error(`工程内容无效，${issue}。`);
+  return JSON.stringify(draft);
+}
+
 export function githubBackup(draft: Draft): string {
-  const payload = JSON.stringify(draft);
+  const payload = serializeDraft(draft);
   const length = bytes(payload);
   if (length > 32 * MiB)
     throw Error(
@@ -41,7 +50,7 @@ async function readShelfFile(raw: string) {
 // The shelf stores the original JSON, not a re-serialized copy with a fresh local ID.
 export async function uploadShelfProject(input: Draft | string, cover: string | null) {
   const session = sessionGeneration();
-  const payload = typeof input === "string" ? input : JSON.stringify(input);
+  const payload = typeof input === "string" ? input : serializeDraft(input);
   const length = bytes(payload);
   if (length > shelfProjectLimit)
     throw Error(
@@ -63,10 +72,11 @@ export async function uploadShelfProject(input: Draft | string, cover: string | 
   try {
     await post("/bookshelf", { payload, cover });
   } catch (error) {
-    if (draft.formatVersion === 3 && error instanceof ApiError && error.code === "SHELF_PROJECT")
-      throw Error(`${error.message} 旧版书架不支持格式 3，请核对服务器版本或导出本机文件。`, {
-        cause: error,
-      });
+    if (draft.formatVersion >= 3 && error instanceof ApiError && error.code === "SHELF_PROJECT")
+      throw Error(
+        `${error.message} 旧版书架可能不支持格式 ${draft.formatVersion}，请核对服务器版本或导出本机文件。`,
+        { cause: error },
+      );
     throw error;
   }
 }

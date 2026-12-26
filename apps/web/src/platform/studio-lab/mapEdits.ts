@@ -57,7 +57,10 @@ export function manuscriptWithMap(
     mapSource: source,
     mapUse: edit.use,
   };
-  return { ...putResource(draft, chapter, item, edit.visible, edit.forkOf), formatVersion: 3 };
+  return {
+    ...putResource(draft, chapter, item, edit.visible, edit.forkOf),
+    formatVersion: draft.formatVersion === 2 ? 3 : draft.formatVersion,
+  };
 }
 
 // Never mistake an in-flight text autosave for the map commit, or use the

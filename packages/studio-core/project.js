@@ -1,4 +1,5 @@
 // Portable manuscript data. No account, installed module, network or storage is needed.
+import { adaptationsIssue } from "./adaptations.js";
 import { assertMapSource } from "./mapSource.js";
 
 export const kinds = Object.freeze(["公开描述", "主持笔记", "人物对白", "分支选择", "演出提示"]);
@@ -57,7 +58,7 @@ export function readHeader(value) {
   if (!record(value)) throw Error("工程内容无效，请检查工程格式。");
   if (value.formatVersion === undefined && !("rules" in value) && !("info" in value))
     return emptyHeader();
-  if (value.formatVersion !== 2 && value.formatVersion !== 3)
+  if (![2, 3, 4].includes(value.formatVersion))
     throw Error("工程内容无效，不支持此工程版本，请保留原件并检查工作室版本。");
   const issue = projectInfoIssue(value.info, value.rules);
   if (issue) throw Error(`工程内容无效，${issue}。`);
@@ -71,7 +72,8 @@ export function mapResourceIssue(resource, version, portable = false) {
   const source = Object.hasOwn(resource, "mapSource");
   const use = Object.hasOwn(resource, "mapUse");
   if (!source && !use) return;
-  if (version !== 3 || resource.kind !== "地图") return "仅格式 3 的地图可以携带源工程";
+  if ((version !== 3 && version !== 4) || resource.kind !== "地图")
+    return "仅格式 3 或 4 的地图可以携带源工程";
   if (!source || !use || !["reference", "setup"].includes(resource.mapUse))
     return "地图源工程与用途必须同时填写";
   if (Object.hasOwn(resource, "setup")) return "不能同时保存源工程和实桌模板";
@@ -79,6 +81,27 @@ export function mapResourceIssue(resource, version, portable = false) {
     assertMapSource(resource.mapSource, portable);
   } catch (error) {
     return error instanceof Error ? error.message : "地图源工程无效";
+  }
+}
+
+// Called after checking the manuscript structure. Backups retain detached rules
+// and unknown extensions; only publishing needs a matching module declaration.
+export function projectAdaptationsIssue({ formatVersion, library, chapters }) {
+  function issue(values, scope) {
+    if (values === undefined) return;
+    if (formatVersion !== 4) return "规则适配需要工程格式 4";
+    if (!scope) return "仅人物资源可以携带规则适配";
+    return adaptationsIssue(values, scope);
+  }
+  for (const r of library) {
+    const problem = issue(r.adaptations, r.kind === "人物" ? "people" : undefined);
+    if (problem) return `资源「${r.name}」：${problem}`;
+  }
+  for (const c of chapters) {
+    for (const [index, b] of c.blocks.entries()) {
+      const problem = issue(b.adaptations, "blocks");
+      if (problem) return `「${c.title}」第 ${index + 1} 个内容块：${problem}`;
+    }
   }
 }
 
@@ -126,6 +149,7 @@ export function readProject(d, id, isSetup) {
         "setup",
         "mapSource",
         "mapUse",
+        "adaptations",
       ]) &&
         string(r.name) &&
         string(r.detail) &&
@@ -166,11 +190,13 @@ export function readProject(d, id, isSetup) {
     );
     for (const b of c.blocks)
       check(
-        only(b, ["id", "kind", "text", "target"]) &&
+        only(b, ["id", "kind", "text", "target", "adaptations"]) &&
           string(b.text) &&
           kinds.includes(b.kind) &&
           (b.target === undefined || (string(b.target) && (!b.target || ids.has(b.target)))),
       );
   }
+  const issue = projectAdaptationsIssue(d);
+  if (issue) check(false, issue);
   return { ...d, ...header, id };
 }

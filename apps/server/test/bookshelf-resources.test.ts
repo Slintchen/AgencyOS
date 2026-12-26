@@ -129,7 +129,7 @@ test("STU-04：书架和工作室共用版本、作者字段与多规则校验�
   assert.deepEqual(parseDraft(payload).rules, tagged.rules);
   for (const patch of [
     { formatVersion: undefined },
-    { formatVersion: 4 },
+    { formatVersion: 5 },
     { formatVersion: "2" },
     { rules: undefined },
     { info: null },

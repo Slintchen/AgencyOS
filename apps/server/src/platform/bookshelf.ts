@@ -6,7 +6,11 @@ import { GridFSBucket, ObjectId, type Db } from "mongodb";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import png from "pngjs";
 import { z } from "zod";
-import { mapResourceIssue, readHeader } from "../../../../packages/studio-core/project.js";
+import {
+  mapResourceIssue,
+  projectAdaptationsIssue,
+  readHeader,
+} from "../../../../packages/studio-core/project.js";
 import { ApiError } from "./errors.js";
 import { tacticalSetup } from "./tactical-setup.js";
 import { arr, bool, int, nullable, obj, str, uuid, date, en, type Schema } from "../sdk/schema.js";
@@ -137,6 +141,7 @@ const project = z
           // Checked together against the manuscript version by mapResourceIssue.
           mapSource: z.unknown().optional(),
           mapUse: z.enum(["reference", "setup"]).optional(),
+          adaptations: z.unknown().optional(),
         })
         .strict()
         .refine((r) => r.setup === undefined || r.kind === "地图"),
@@ -157,6 +162,7 @@ const project = z
                     kind: z.enum(["公开描述", "人物对白", "分支选择", "演出提示", "主持笔记"]),
                     text: z.string(),
                     target: z.string().optional(),
+                    adaptations: z.unknown().optional(),
                   })
                   .strict(),
               )
@@ -187,6 +193,7 @@ export function inspectProject(payload: string) {
   if (
     assets.size !== d.library.length ||
     ids.size !== d.chapters.length ||
+    projectAdaptationsIssue(d) ||
     d.library.some(
       (r) =>
         mapResourceIssue(r, d.formatVersion, true) ||
