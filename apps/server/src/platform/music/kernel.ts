@@ -1,0 +1,213 @@
+import { createHash, randomUUID } from "node:crypto";
+
+export type MusicReference = { provider: string; ref: string };
+export type MusicTrack = MusicReference & {
+  id: string;
+  title: string;
+  /** Seconds, only when known to the server. Never inferred from a listener's player. */
+  duration?: number;
+};
+export type MusicState = {
+  module: string;
+  tableId: string;
+  version: number;
+  queueVersion: number;
+  tracks: MusicTrack[];
+  currentId: string | null;
+  playing: boolean;
+  loop: boolean;
+  position: number;
+  startedAt: Date | null;
+  updatedAt: Date;
+};
+export type MusicCommand = {
+  version: number;
+  operationId: string;
+  action: "add" | "remove" | "select" | "play" | "pause" | "loop";
+  input?: string;
+  title?: string;
+  trackId?: string;
+  loop?: boolean;
+};
+/** Only public metadata crosses this boundary. The player and account service are separate. */
+export type MusicCatalog = {
+  parse(input: string): MusicReference | null;
+  describe(song: MusicReference): Promise<{ title: string; duration?: number }>;
+};
+
+export class MusicError extends Error {
+  constructor(
+    readonly reason:
+      | "missing"
+      | "unavailable"
+      | "seat"
+      | "host"
+      | "recruiting"
+      | "closed"
+      | "reference"
+      | "capacity"
+      | "duplicate"
+      | "track"
+      | "selection"
+      | "loop"
+      | "conflict"
+      | "stale",
+  ) {
+    super(reason);
+  }
+}
+
+export function emptyMusic(module: string, tableId: string, now = Date.now()): MusicState {
+  return {
+    module,
+    tableId,
+    version: 0,
+    queueVersion: 0,
+    tracks: [],
+    currentId: null,
+    playing: false,
+    loop: true,
+    position: 0,
+    startedAt: null,
+    updatedAt: new Date(now),
+  };
+}
+
+/** Hash only the normalized request, never a generated track id or fetched metadata. */
+export function musicReceipt(
+  scope: Pick<MusicState, "module" | "tableId">,
+  userId: string,
+  command: MusicCommand,
+) {
+  const { version, operationId, action, input, title, trackId, loop } = command;
+  const body = { version, operationId, action, input, title, trackId, loop };
+  const digest = createHash("sha256")
+    .update(JSON.stringify([scope.module, scope.tableId, userId, body]))
+    .digest("hex");
+  return { operationId, digest: `v1:${digest}` };
+}
+
+export function musicPosition(
+  state: Pick<MusicState, "position" | "playing" | "startedAt">,
+  now = Date.now(),
+) {
+  const elapsed =
+    state.playing && state.startedAt ? Math.max(0, now - state.startedAt.getTime()) / 1000 : 0;
+  return Math.max(0, state.position) + elapsed;
+}
+
+/** Reads preserve the original time anchor. Only a command fixes elapsed time into position. */
+export function musicAt(state: MusicState, now: number, active = true): MusicState {
+  const current = state.tracks.find((t) => t.id === state.currentId);
+  if (!current) return { ...state, currentId: null, playing: false, position: 0, startedAt: null };
+  if (!active) return { ...state, playing: false, startedAt: null };
+  if (!state.loop && current.duration && musicPosition(state, now) >= current.duration)
+    return { ...state, playing: false, position: current.duration, startedAt: null };
+  return state;
+}
+
+export function musicSummary(state: MusicState, sourceRevision: string, now = Date.now()) {
+  const {
+    module,
+    tableId,
+    version,
+    queueVersion,
+    currentId,
+    tracks,
+    playing,
+    loop,
+    position,
+    startedAt,
+  } = musicAt(state, now);
+  return {
+    tableId,
+    module,
+    version,
+    queueVersion,
+    currentId,
+    title: tracks.find((t) => t.id === currentId)?.title ?? null,
+    playing,
+    loop,
+    position,
+    startedAt,
+    serverTime: new Date(now),
+    sourceRevision,
+  };
+}
+
+export function musicQueue(state: MusicState) {
+  return {
+    queueVersion: state.queueVersion,
+    tracks: state.tracks.map(({ id, title }) => ({ id, title })),
+  };
+}
+
+async function newTrack(
+  state: MusicState,
+  command: MusicCommand,
+  catalog: MusicCatalog,
+): Promise<MusicTrack> {
+  const song = catalog.parse(command.input ?? "");
+  if (!song) throw new MusicError("reference");
+  if (state.tracks.length >= 30) throw new MusicError("capacity");
+  if (state.tracks.some((t) => t.provider === song.provider && t.ref === song.ref))
+    throw new MusicError("duplicate");
+  const { title, duration } = command.title
+    ? { title: command.title }
+    : await catalog.describe(song);
+  return {
+    id: randomUUID(),
+    provider: song.provider,
+    ref: song.ref,
+    title: title.slice(0, 100),
+    ...(duration && Number.isFinite(duration) && duration > 0 ? { duration } : {}),
+  };
+}
+
+/** Prepares a successor; only the repository's version check can make it visible. */
+export async function nextMusic(
+  state: MusicState,
+  command: MusicCommand,
+  catalog: MusicCatalog,
+  clock = Date.now,
+): Promise<MusicState> {
+  if (state.version !== command.version) throw new MusicError("stale");
+  const added = command.action === "add" ? await newTrack(state, command, catalog) : null;
+  const now = clock();
+  const next = { ...musicAt(state, now), updatedAt: new Date(now), version: state.version + 1 };
+  const duration = next.tracks.find((t) => t.id === next.currentId)?.duration;
+  next.position = musicPosition(next, now);
+  if (next.loop && duration) next.position %= duration;
+
+  if (added) {
+    next.tracks = [...next.tracks, added];
+    if (!state.tracks.length) next.currentId = added.id;
+    next.queueVersion++;
+  } else if (command.action === "remove" || command.action === "select") {
+    const track = next.tracks.find((t) => t.id === command.trackId);
+    if (!track) throw new MusicError("track");
+    if (command.action === "select") {
+      next.currentId = track.id;
+      next.position = 0;
+    } else {
+      next.tracks = next.tracks.filter((t) => t.id !== track.id);
+      next.queueVersion++;
+      if (next.currentId === track.id) {
+        next.currentId = next.tracks[0]?.id ?? null;
+        next.position = 0;
+      }
+    }
+  } else if (command.action === "play") {
+    if (!next.currentId) throw new MusicError("selection");
+    if (duration && next.position >= duration) next.position = 0;
+    next.playing = true;
+  } else if (command.action === "pause") {
+    next.playing = false;
+  } else if (command.action === "loop") {
+    if (command.loop === undefined) throw new MusicError("loop");
+    next.loop = command.loop;
+  }
+  if (!next.currentId) next.playing = false;
+  next.startedAt = next.playing ? next.updatedAt : null;
+  return next;
+}
