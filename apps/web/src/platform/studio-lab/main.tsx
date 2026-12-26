@@ -34,6 +34,7 @@ import { SyncPanel } from "../sync/SyncPanel";
 import { Blocks, Player, Text, Render } from "./Blocks";
 import { ChapterResources, ResourceLibrary, ResourceEditor } from "./ResourcePanel";
 import { ProjectRules, ProjectRulesButton } from "./ProjectRules";
+import { ExportPanel } from "./document/ExportPanel";
 import { ReleasePanel } from "./release/MapReleasePanel";
 import { MapReadiness } from "./MapReadiness";
 import { MapWorkspace } from "./MapWorkspace";
@@ -89,7 +90,7 @@ function Modal({
   title: string;
   close: () => void;
   children: ReactNode;
-  side?: "left" | "right" | "preview";
+  side?: "left" | "right" | "preview" | "studio-publication";
   busy?: boolean;
   suspended?: boolean;
 }) {
@@ -278,6 +279,7 @@ type Panel =
   | "玩家预览"
   | "剧本名称"
   | "工程"
+  | "文档出版"
   | "剧本信息与规则"
   | "新建剧本"
   | "复制当前剧本"
@@ -960,6 +962,11 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
           <ProjectRules draft={draft} update={update} close={close} />
         </Modal>
       )}
+      {panel === "文档出版" && (
+        <Modal title={panel} side="studio-publication" close={close}>
+          <ExportPanel draft={draft} currentId={chapter.id} />
+        </Modal>
+      )}
       {panel === "工程" && (
         <Modal title="本地工程" close={close} busy={switching}>
           <div className="project-files">
@@ -1017,12 +1024,22 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
             <div className="project-heading">
               <h3>导入与导出</h3>
             </div>
+            <button className="edition-entry" disabled={switching} onClick={() => open("文档出版")}>
+              <FileText />
+              文档出版
+              <ChevronRight />
+            </button>
+            <p>选章制作玩家讲义或主持稿，离线导出 Markdown、Word，或打印为 PDF。</p>
+            <div className="project-heading">
+              <h3>原始工程与全书正文</h3>
+            </div>
             <p>{completeProjectNotice}</p>
             <button
               onClick={() => download(draft.title + ".agency-studio.json", JSON.stringify(draft))}
             >
               导出完整工程（含资源和主持笔记）
             </button>
+            <p>全书正文含所有章名、公开描述和对白，可能剧透。给玩家请用「文档出版」。</p>
             <button
               onClick={() =>
                 download(
