@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readProject } from "../../../packages/studio-core/project.js";
+import { adaptedRules, findAdaptation } from "../../../packages/studio-core/adaptations.js";
+import { projectDocument } from "../../../packages/studio-core/projectDocument.js";
 import { assertMapSource } from "../../../packages/studio-core/mapSource.js";
 import { bundledTileCounts } from "../src/platform/tactical-map/bundledSheets";
 import { eventSample, eventSheets } from "../src/platform/tactical-map/events/samples";
@@ -9,6 +11,8 @@ import {
   draft,
   parseDraft,
   copyDraft,
+  fromSource,
+  toSource,
   ruleTargetHint,
   importStudioFile,
   playerChapters,
@@ -64,6 +68,62 @@ test("STU-04: local copies and exchange keep uninstalled modules and multiple ed
   assert.equal(ruleTargetHint(original.rules, "coc7"), undefined);
   assert.match(ruleTargetHint(original.rules, "future-game")!, /未校验/);
   assert.match(ruleTargetHint(original.rules, "dice-chat")!, /仍可发布/);
+});
+
+test("STU-08 T2: name-only rules survive edits, detach/restore and host-only document selection", () => {
+  const original = draft();
+  const first = { name: "雾港调查", edition: "7e" };
+  const second = { name: "coc7", edition: "7e" };
+  const coded = { module: "coc7", edition: "7e" };
+  original.rules = [{ ...first, primary: true }, second, coded];
+  const chapter = original.chapters[0];
+  chapter.blocks[0].text = "生锈的铁门";
+  const plain = parseDraft(JSON.stringify(original));
+  assert.equal(plain.formatVersion, 2);
+  assert.deepEqual(plain.rules, original.rules);
+  const chapterIds = [chapter.id];
+  const host = { audience: "host" as const, chapterIds };
+  assert.match(JSON.stringify(projectDocument(plain, host)), /雾港调查/);
+  for (const bad of [{}, { name: " " }, { name: "x".repeat(81) }, second]) {
+    assert.throws(() => parseDraft(JSON.stringify({ ...plain, rules: [...plain.rules, bad] })));
+  }
+
+  original.formatVersion = 4;
+  chapter.blocks[0].adaptations = [
+    { ...first, version: 1, difficulty: "困难" },
+    { ...second, version: 1, failure: "看守吹哨" },
+    { ...coded, version: 1, success: "看守让路" },
+  ];
+  original.library = [
+    {
+      id: "guard",
+      kind: "人物",
+      name: "看守",
+      detail: "门房",
+      adaptations: [{ ...second, version: 1, stats: "侦查 55" }],
+    },
+  ];
+  chapter.resources = chapter.publicResources = ["guard"];
+  chapter.blocks = fromSource(
+    toSource(chapter.blocks).replace("生锈的铁门", "紧闭的铁门"),
+    original.chapters,
+    chapter.blocks,
+  );
+  const copy = copyDraft(original, "再版");
+  copy.rules.splice(1, 1);
+  const reopened = parseDraft(JSON.stringify(copy));
+  assert.deepEqual(adaptedRules(reopened), [first, coded]);
+  assert.equal(findAdaptation(reopened.chapters[0].blocks[0], second)?.failure, "看守吹哨");
+  reopened.rules.push(second);
+  assert.deepEqual(adaptedRules(reopened), [first, coded, second]);
+  const options = { ...host, chapterIds: [reopened.chapters[0].id], adaptation: second };
+  const manuscript = JSON.stringify(projectDocument(reopened, options));
+  assert.match(manuscript, /紧闭的铁门/);
+  assert.match(manuscript, /看守吹哨/);
+  assert.match(manuscript, /侦查 55/);
+  assert.doesNotMatch(manuscript, /困难|看守让路|undefined/);
+  const handout = projectDocument(reopened, { ...options, audience: "player" });
+  assert.doesNotMatch(JSON.stringify(handout), /困难|看守吹哨|侦查 55|看守让路|coc7/);
 });
 
 function fullMap() {

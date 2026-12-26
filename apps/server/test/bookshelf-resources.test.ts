@@ -152,6 +152,28 @@ test("STU-04：书架和工作室共用版本、作者字段与多规则校验�
   }
 });
 
+test("STU-08 T2：书架原样保存纯名称标记、未标记的扩展和旧版工程", () => {
+  const rule = { name: "雾港调查" };
+  const manuscript = draft();
+  manuscript.chapters[0].blocks[0].text = "一扇铁门挡住了去路。";
+  manuscript.rules = [{ ...rule, primary: true }];
+  for (const formatVersion of [2, 3, 4] as const) {
+    manuscript.formatVersion = formatVersion;
+    if (formatVersion === 4) {
+      manuscript.chapters[0].blocks[0].adaptations = [
+        { ...rule, version: 1, check: "锁匠" },
+        { name: "外部扩展", version: 99, fields: [{ key: "custom", value: false }] },
+      ];
+    }
+    const payload = JSON.stringify(manuscript);
+    const saved = shelfRequests["POST /bookshelf"].parse({ payload });
+    assert.equal(saved.payload, payload);
+    assert.deepEqual(inspectProject(payload), { title: manuscript.title, chapters: 1 });
+    const reopened = parseDraft(saved.payload);
+    assert.deepEqual(reopened, { ...manuscript, id: reopened.id });
+  }
+});
+
 test("书架上传不能顺便分享，分享另需确认完稿和授权", () => {
   const upload = shelfRequests["POST /bookshelf"];
   const share = shelfRequests["PUT /bookshelf/{id}/sharing"];

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { io, type Socket } from "socket.io-client";
+import { draft as localDraft, parseDraft } from "../../web/src/platform/studio-lab/local.js";
+import { releaseContent } from "../../web/src/platform/studio-lab/resources.js";
 import { buildApp } from "../src/app.js";
 import { contractAjv } from "../src/contract-validator.js";
 import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
@@ -190,6 +192,77 @@ async function serve(t: TestContext, openHosting = false, origin?: string) {
   };
 }
 
+test("STU-08 T3：按名称导入并用 CoC7 开桌，玩家看不到适配，纯文本新版不改旧桌", async (t) => {
+  const { request, kp, player, create, start } = await serve(t, true);
+  const { modules } = await request("GET", "/modules", kp);
+  const target = modules.find((m: { id: string }) => m.id === "coc7");
+  const declaration = target.studio.rules.find((r: { edition?: string }) => !r.edition);
+  const rule = { name: "雾港调查" };
+  const extra = { name: "另一套玩法" };
+  const local = localDraft();
+  local.formatVersion = 4;
+  local.rules = [{ ...rule, primary: true }, extra];
+  const chapter = local.chapters[0];
+  chapter.blocks[0].text = "铁门紧闭";
+  chapter.blocks[0].adaptations = [
+    { ...rule, version: 1, failure: "私稿警报", fields: [{ key: "allowPush", value: false }] },
+    { ...extra, version: 1, difficulty: "不可上传" },
+  ];
+  chapter.resources = ["guard"];
+  chapter.publicResources = ["guard"];
+  local.library = [
+    {
+      id: "guard",
+      kind: "人物",
+      name: "守卫",
+      detail: "在岗",
+      adaptations: [{ ...rule, version: 1, stats: "私稿力量 55" }],
+    },
+  ];
+  const imported = parseDraft(JSON.stringify(local));
+  const body = {
+    ...releaseContent(imported, { rule, declaration, targetModule: target.id }),
+    module: target.id,
+  };
+  assert.doesNotMatch(JSON.stringify(body), /雾港调查|另一套玩法|不可上传/);
+  assert.deepEqual(await request("POST", studio + "/check", kp, body), {
+    module: "coc7",
+    valid: true,
+  });
+  const draft = await request("POST", studio, kp, body, 201);
+  const path = `${studio}/${draft.id}`;
+  const freeze = (revision: number) => request("POST", path + "/releases", kp, { revision });
+  const r1 = await freeze(1);
+  assert.equal(r1.adaptation.module, "coc7");
+  assert.equal(r1.adaptation.blocks[0].failure, "私稿警报");
+  assert.equal(r1.adaptation.blocks[0].fields[0].value, false);
+  assert.equal(r1.adaptation.people[0].stats, "私稿力量 55");
+  const a = await create("调查甲", r1.id);
+  await start(a.id);
+  const visible = {
+    version: 0,
+    chapter: {
+      id: chapter.id,
+      title: "第一幕",
+      text: "铁门紧闭",
+      resources: [{ id: "guard", kind: "人物", name: "守卫", detail: "在岗" }],
+    },
+  };
+  assert.deepEqual(await request("GET", progress(a.id), player), visible);
+  const plain = { ...releaseContent(imported), revision: 1 };
+  const refused = await request("PUT", path, kp, plain, 409);
+  assert.equal(refused.code, "STUDIO_ADAPTATION");
+  await request("PUT", path, kp, { ...plain, adaptation: null });
+  const r2 = await freeze(2);
+  assert.equal("adaptation" in r2, false);
+  assert.notEqual(r2.id, r1.id);
+  const b = await create("调查乙", r2.id);
+  assert.deepEqual(await request("GET", progress(b.id), kp), { ...visible, release: r2 });
+  assert.deepEqual(await request("GET", progress(a.id), kp), { ...visible, release: r1 });
+  assert.deepEqual(await request("GET", progress(a.id), player), visible);
+  assert.deepEqual(await freeze(1), r1);
+});
+
 test("CoC7 F1：招募 PATCH 兼容旧客户端的额外字段，不能绑定、换版或推进章节", async (t) => {
   const origin = "https://client.example";
   const { db, request, inject, kp, player, create, start, noManuscript } = await serve(
@@ -279,8 +352,14 @@ test("CoC7 F1：本人两版开三桌，旧请求仍可自由开团，编辑招�
   assert.ok(coc.capabilities.includes("coc7.scenario-rules-v1"));
   assert.equal(coc.studio.launch, "module");
   assert.deepEqual(
-    coc.studio.rules.map((rule: { version: number; edition?: string }) => [rule.version, rule.edition]),
-    [[1, undefined], [1, "7e"]],
+    coc.studio.rules.map((rule: { version: number; edition?: string }) => [
+      rule.version,
+      rule.edition,
+    ]),
+    [
+      [1, undefined],
+      [1, "7e"],
+    ],
   );
 
   const old = await request("POST", scenarios, gm, { title: "自由调查", capacity: 1 }, 201);

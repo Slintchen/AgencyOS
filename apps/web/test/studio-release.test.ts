@@ -158,6 +158,83 @@ test("STU-05: discovery requires a live, matching adapter; only old servers infe
   assert.ok(calls.every((c) => c.method === "GET" && !c.body));
 });
 
+test("STU-08 T3: publish one named or differently coded rule under the actual target only", async (t) => {
+  const calls = mockServer(t, (path) =>
+    Response.json({
+      data:
+        path === `${base}/check`
+          ? { module: target.id, valid: true }
+          : path === base
+            ? saved
+            : published,
+    }),
+  );
+  const destination: Target = {
+    ...managed,
+    capabilities: [...managed.capabilities, "tables.scenario-rules-v1", "sample.scenario-rules-v1"],
+    rules: [{ version: 1, blocks: [], people: [] }],
+  };
+  const named = { name: "雾港调查" };
+  const other = { name: "另一套规则" };
+  const alias = { module: "old-code" };
+  const book = fixture();
+  book.formatVersion = 4;
+  book.rules = [{ ...named, primary: true }, other, alias];
+  book.chapters[0].id = "old-id";
+  book.chapters[0].blocks[0].adaptations = [
+    { ...named, version: 1, failure: "惊动守卫" },
+    { ...other, version: 1, check: "不要上传" },
+    { ...alias, version: 1, check: "询问" },
+  ];
+  book.library[0].adaptations = [{ ...named, version: 1, stats: "力量 44" }];
+  const before = JSON.stringify(book);
+  const plan = (choice?: typeof named | typeof alias | "plain", to = destination) =>
+    prepareRelease(book, to, undefined, choice);
+  assert.deepEqual(plan().rules, [named, other, alias]);
+  assert.ok(plan().issues.length);
+  assert.ok(plan({ name: "未标记" }).issues.length);
+  assert.ok(plan(named, managed).issues.length);
+  assert.ok(
+    plan(named, { ...destination, rules: [{ ...destination.rules![0], edition: "7e" }] }).issues
+      .length,
+  );
+  assert.equal(calls.length, 0);
+
+  const release = plan(named);
+  assert.deepEqual(release.issues, []);
+  await release.check(signal);
+  await release.confirm(signal);
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    [`${base}/check`, base, freeze],
+  );
+  const checked = JSON.parse(calls[0].body!);
+  assert.deepEqual(JSON.parse(calls[1].body!), checked);
+  assert.equal(checked.module, "sample");
+  assert.deepEqual(checked.adaptation, {
+    module: "sample",
+    version: 1,
+    blocks: [
+      {
+        chapterId: checked.chapters[0].id,
+        blockId: book.chapters[0].blocks[0].id,
+        failure: "惊动守卫",
+      },
+    ],
+    people: [{ resourceId: "npc", stats: "力量 44" }],
+  });
+  assert.doesNotMatch(calls[0].body!, /雾港调查|另一套规则|old-code|不要上传|询问|old-id/);
+  await plan(alias).confirm(signal);
+  const remapped = JSON.parse(calls[3].body!).adaptation;
+  assert.equal(remapped.module, "sample");
+  assert.equal(remapped.blocks[0].check, "询问");
+  assert.deepEqual(remapped.people, []);
+  assert.doesNotMatch(calls[3].body!, /old-code|惊动守卫|不要上传/);
+  await plan("plain", managed).confirm(signal);
+  assert.doesNotMatch(calls[5].body!, /adaptation|惊动守卫|力量 44|询问|不要上传/);
+  assert.equal(JSON.stringify(book), before);
+});
+
 test("STU-05: only explicit check sends content, not the replacement ID; publish reuses remapped chapters", async (t) => {
   const calls = mockServer(t, (path) =>
     Response.json({
