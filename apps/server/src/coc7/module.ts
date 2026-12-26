@@ -43,6 +43,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.scenario-studio-v1",
     "coc7.studio-handbook-v1",
     "coc7.enrollment-v1",
+    "coc7.copy-enrollment-v1",
     "coc7.snapshots-v1",
     "coc7.archive-v1",
     "coc7.history-v1",

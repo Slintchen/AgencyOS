@@ -41,7 +41,63 @@ type PortraitDoc = {
  * Hidden card field (the card view drops fields starting with `_`): counts the pictures cleanup has
  * retired from the card. It only grows; see `retire`.
  */
-type Retiring = { _portraitEpoch?: number };
+type Retiring = { _portraitEpoch?: number; _copyPortrait?: string };
+
+/** Complete a seat journal after the new card exists. A new picture id belongs only to that
+ * card. Player uploads/deletes cancel the pending claim, even when a retry arrives much later. */
+export async function finishCopyPortrait(
+  storage: ModuleStorage,
+  originalId: string,
+  copy: Card,
+  { sourceId, id }: { sourceId: string; id: string },
+) {
+  const cards = storage.collection<Card & Retiring>("coc7Characters");
+  const portraits = storage.collection<PortraitDoc>("coc7Portraits");
+  const pending = { _id: copy._id, ownerId: copy.ownerId, _copyPortrait: id };
+  if (!(await cards.findOne(pending, { projection: { _id: 1 } }))) return;
+  const target = { _id: id, cardId: copy._id, ownerId: copy.ownerId };
+  // A crash after storing the bytes need not depend on the original still being available.
+  let picture = await portraits.findOne(target);
+  if (!picture) {
+    const source = await portraits.findOne({
+      _id: sourceId,
+      cardId: originalId,
+      ownerId: copy.ownerId,
+    });
+    const bytes = source?.data instanceof Binary ? Buffer.from(source.data.value()) : null;
+    const mimeType = bytes && bytes.length <= portraitMaxBytes && detectImage(bytes);
+    if (bytes && mimeType) {
+      const now = new Date();
+      picture = {
+        ...target,
+        uploadedBy: copy.ownerId,
+        mimeType,
+        size: bytes.length,
+        data: new Binary(bytes),
+        createdAt: now,
+        claimedAt: now,
+      };
+      await portraits.updateOne(target, { $setOnInsert: picture }, { upsert: true });
+    }
+  }
+  if (picture) {
+    // As for an upload, retirement increments the epoch before deleting the bytes. The
+    // new card starts without an epoch; once retired, this claim must never name them.
+    const named = {
+      id,
+      mimeType: picture.mimeType,
+      size: picture.size,
+      updatedAt: picture.createdAt,
+    };
+    const linked = await cards.updateOne(
+      { ...pending, portrait: { $exists: false }, _portraitEpoch: { $exists: false } },
+      { $set: { portrait: named }, $unset: { _copyPortrait: "" } },
+    );
+    if (linked.matchedCount) return;
+  }
+  // Missing or retired image: a plain card is valid. Never point back at the source.
+  await cards.updateOne(pending, { $unset: { _copyPortrait: "" } });
+}
 
 /**
  * An investigator's picture. It is kept apart from the card so that card lists stay small,
@@ -196,7 +252,10 @@ export async function registerPortraits(
         _id: card._id,
         _portraitEpoch: epoch === 0 ? { $exists: false } : epoch,
       };
-      const update: UpdateFilter<Card & Retiring> = { $set: { portrait: named } };
+      const update: UpdateFilter<Card & Retiring> = {
+        $set: { portrait: named },
+        $unset: { _copyPortrait: "" },
+      };
       let updated: Card | null;
       let replaced: string | undefined;
       try {
@@ -233,7 +292,7 @@ export async function registerPortraits(
     const card = await accessibleCard(req, "change");
     const before = await cards.findOneAndUpdate(
       { _id: card._id },
-      { $unset: { portrait: "" } },
+      { $unset: { portrait: "", _copyPortrait: "" } },
       { returnDocument: "before" },
     );
     if (!before) throw new ApiError(404, "COC_CARD", "调查员档案不存在。");

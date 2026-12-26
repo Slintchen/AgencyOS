@@ -28,14 +28,10 @@ const storedFields = [
   "updatedAt",
 ] as const;
 const resources = fields("hp", "mp", "san", "luck");
-const nested: Fields = {
+// Also used for independent investigators. History belongs to the original, not the fork.
+export const currentSheetFields = {
   stats: shapeOf(statsSchema),
   resources,
-  resourceHistory: {
-    ...fields("at", "actorId", "actorName", "reason"),
-    before: resources,
-    after: resources,
-  },
   growth: dictionary(true),
   importAudit: {
     ...fields("template", "checkedAt"),
@@ -45,7 +41,15 @@ const nested: Fields = {
   ammunition: dictionary(fields("key", "rounds", "reserve", "jammed")),
   combatStatus: fields("condition", "major"),
 };
-const profileFields = shapeOf(profileSchema);
+const nested: Fields = {
+  ...currentSheetFields,
+  resourceHistory: {
+    ...fields("at", "actorId", "actorName", "reason"),
+    before: resources,
+    after: resources,
+  },
+};
+export const profileFields = shapeOf(profileSchema);
 // The rules spread stored sheet entries into these computed lists, so they are projected too.
 const skillFields: Fields = {
   ...(shapeOf(skillSchema) as Fields),

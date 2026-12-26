@@ -109,7 +109,13 @@ export const scenarioFields = [
   "createdAt",
   "updatedAt",
 ] as const;
-export const participantFields = ["userId", "displayName", "characterId", "characterName"] as const;
+export const participantFields = [
+  "userId",
+  "displayName",
+  "characterId",
+  "characterName",
+  "copied",
+] as const;
 
 /** A value an imported sheet lacks, and a skill check on an import (preview and audit). */
 export const importFieldFields = fields(

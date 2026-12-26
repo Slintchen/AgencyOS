@@ -165,6 +165,7 @@ export type Scenario = {
     displayName: string;
     characterId: string;
     characterName: string;
+    copied?: true;
     currentCardVersion?: number;
     review?: {
       status: "pending" | "approved" | "changes_requested";

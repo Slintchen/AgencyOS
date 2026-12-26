@@ -183,6 +183,25 @@
   opacity: 0.65;
   cursor: default;
 }
+.abyss-join-mode {
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border: 1px solid var(--rule-strong);
+}
+.abyss-join-mode legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.abyss-overlay .abyss-join-mode label:last-child {
+  margin-bottom: 0;
+}
+.abyss-join-mode small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  line-height: 1.6;
+}
 @media (max-width: 1150px) {
   .abyss-detail-grid {
     grid-template-columns: minmax(0, 1fr) 240px;

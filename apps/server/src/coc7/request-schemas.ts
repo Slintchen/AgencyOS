@@ -102,6 +102,7 @@ const operation = z
       });
   });
 const enrollment = z.strictObject({ version: z.number().int().min(0), characterId: z.uuid() });
+const join = z.object({ characterId: z.uuid(), password: z.string().max(64).optional() });
 // Older clients send no body. Entries in cocRequestSchemas always publish a required body.
 export const leaveSchema = enrollment.partial();
 export const cocRequestSchemas = {
@@ -165,10 +166,14 @@ export const cocRequestSchemas = {
     })
     .meta({ dependentRequired: { scenarioReleaseId: ["operationId"] } }),
   "PATCH /coc7/scenarios/{id}": scenarioInput.extend({ version: z.number().int() }),
-  "POST /coc7/scenarios/{id}/join": z.object({
-    characterId: z.uuid(),
-    password: z.string().max(64).optional(),
-  }),
+  "POST /coc7/scenarios/{id}/join": z.union([
+    join.extend({ copy: z.literal(false).optional() }),
+    join.extend({
+      copy: z.literal(true),
+      cardVersion: z.number().int().min(0),
+      operationId: z.uuid(),
+    }),
+  ]),
   "POST /coc7/scenarios/{id}/resubmit": enrollment.extend({
     cardVersion: z.number().int().min(0),
     profile: profileSchema,

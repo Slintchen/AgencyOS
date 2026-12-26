@@ -887,6 +887,11 @@ const responseSchemas: Record<string, Schema> = {
           displayName: str,
           characterId: uuid,
           characterName: str,
+          copied: {
+            type: "boolean",
+            const: true,
+            description: "An independent investigator, not the original sheet.",
+          },
           currentCardVersion: int,
           review: obj({
             status: en("pending", "approved", "changes_requested"),

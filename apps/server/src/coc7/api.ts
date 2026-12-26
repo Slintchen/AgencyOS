@@ -82,7 +82,12 @@ import { registerProgress } from "./progress.js";
 import { registerRecovery, type Recovery } from "./recovery.js";
 import { registerBackpack } from "./backpack.js";
 import { applyOccupationDefaults } from "./occupation.js";
-import { createResubmissions, revisedProfile, type Resubmission } from "./resubmit.js";
+import {
+  createResubmissions,
+  revisedProfile,
+  type CopyReceipt,
+  type Resubmission,
+} from "./resubmit.js";
 import { rollForCard } from "./card-roll.js";
 import { registerWhispers, whisperExportFilter, whisperExportText } from "./whisper.js";
 import { registerCocMusic } from "./music.js";
@@ -172,6 +177,8 @@ export type Scenario = {
   /** Everyone who has joined, including those who left. Internal. */
   playedBy?: string[];
   _resubmission?: Resubmission;
+  /** Committed copy enrollments outlive departure. Never expose the source or operation. */
+  _copyJoins?: Record<string, CopyReceipt>;
   keeperName: string;
   title: string;
   summary: string;
@@ -209,6 +216,7 @@ export type Scenario = {
     displayName: string;
     characterId: string;
     characterName: string;
+    copied?: true;
     _frozenCardVersion?: number;
     review?: {
       status: "approved" | "changes_requested";
@@ -528,7 +536,7 @@ export async function registerCoc7(
   // Table records for every scenario, including those from before tables existed.
   for await (const s of scenarios.find({}, { projection: scenarioListProjection }))
     await syncTable(s);
-  const resubmissions = createResubmissions(cards, scenarios, eligibility, dice);
+  const resubmissions = createResubmissions(cards, scenarios, eligibility, dice, storage);
   await resubmissions.recover();
   // Repair interrupted joins and project existing scenario membership onto card edit locks.
   for await (const card of cards.find({
@@ -1135,6 +1143,12 @@ export async function registerCoc7(
     if (isKeeper(s, req.user)) fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
     if (s.passwordHash && !(await verifyPassword(b.password ?? "", s.passwordHash)))
       fail("COC_ROOM_PASSWORD", "这是私人剧本，请输入正确的房间密码。", 403);
+    if (b.copy) {
+      const updated = await resubmissions.joinCopy(s, req.user, b);
+      await syncTable(updated);
+      push.listed(updated._id);
+      return { data: await scenarioView(updated, req) };
+    }
     if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
     const c = await loadCard(b.characterId, req, "play");
     const problem = eligibility(s, c);

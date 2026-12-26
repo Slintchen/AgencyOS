@@ -92,24 +92,37 @@ export function HistoryPager({ history }: { history: History }) {
   );
 }
 
+export type JoinIntent = { characterId: string; password?: string } & (
+  { copy?: never } | { copy: true; cardVersion: number }
+);
+
 export function HistoryJoin({
   scenario,
+  canCopy,
   busy,
   error,
   close,
   submit,
 }: {
   scenario: Scenario;
+  canCopy: boolean;
   busy: boolean;
   error: string;
   close: () => void;
-  submit: (body: { characterId: string; password?: string }) => void;
+  submit: (body: JoinIntent) => void;
 }) {
   const history = useHistoryPage<Card>("characters", scenario);
   const [password, setPassword] = useState("");
+  const [copy, setCopy] = useState(false);
   const [selection, select] = useState<Card>();
   // Returning to a page after a search must never silently re-select a name/version.
   const selected = history.items?.find((card) => card === selection);
+  const missingVersion = copy && !!selected && !Number.isSafeInteger(selected.version);
+  function join() {
+    if (!selected || busy || missingVersion || (copy && !canCopy)) return;
+    const fields = { characterId: selected.id, ...(scenario.private ? { password } : {}) };
+    submit(copy ? { ...fields, copy: true, cardVersion: selected.version } : fields);
+  }
   return (
     <CocModal title="选择本次调查的身份" close={close}>
       <p className="abyss-muted">
@@ -145,6 +158,27 @@ export function HistoryJoin({
         </p>
       )}
       <HistoryPager history={history} />
+      {canCopy && (
+        <fieldset className="abyss-join-mode" disabled={busy}>
+          <legend>参团方式</legend>
+          <label>
+            <input type="radio" name="join-mode" checked={!copy} onChange={() => setCopy(false)} />
+            <span>
+              <b>使用原卡</b>
+              <small>各桌共享这张卡的长期资源和成长，每桌的日账单独记录。</small>
+            </span>
+          </label>
+          <label>
+            <input type="radio" name="join-mode" checked={copy} onChange={() => setCopy(true)} />
+            <span>
+              <b>复制参团</b>
+              <small>
+                从当前状态创建你的独立副本，资源和成长各自计算。新卡需重新审核，头像若未带入请重新上传。退团后保留副本，结团不合并回原卡。
+              </small>
+            </span>
+          </label>
+        </fieldset>
+      )}
       {scenario.private && (
         <label>
           房间密码
@@ -159,16 +193,25 @@ export function HistoryJoin({
           />
         </label>
       )}
-      <CocError error={error} />
+      <CocError error={missingVersion ? "无法核对原卡版本，请刷新后重新选择。" : error} />
+      {copy && (error || missingVersion) && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            select(undefined);
+            history.refresh();
+          }}
+        >
+          刷新可用卡并重选
+        </button>
+      )}
       <button
         className="abyss-primary"
-        disabled={!selected || busy || (scenario.private && !password)}
-        onClick={() =>
-          selected &&
-          submit({ characterId: selected.id, ...(scenario.private ? { password } : {}) })
-        }
+        disabled={!selected || busy || missingVersion || (scenario.private && !password)}
+        onClick={join}
       >
-        {busy ? "正在报名…" : "以此身份加入调查"}
+        {busy ? "正在报名…" : copy ? "复制并加入调查" : "以此身份加入调查"}
       </button>
     </CocModal>
   );

@@ -795,6 +795,8 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/join",
     method: "post",
     summary: "CoC7：玩家使用本人调查员报名，检查随机来源、购点与容量",
+    description:
+      "省略 copy 默认使用原卡。仅在 coc7.copy-enrollment-v1 下可用 copy:true，并提交来源卡 cardVersion 和 UUID operationId。同号同参重试；响应不明或 409 COC_BUSY 时保留请求，不能换号。读取 participants 中实际 characterId 和 copied 标志；副本需重新审核，退出不删除、不回写原卡。",
     response: ref("Scenario"),
   },
   {

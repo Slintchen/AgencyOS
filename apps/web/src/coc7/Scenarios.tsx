@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { usePlatform } from "../platform/PlatformProvider";
-import { isCurrentSession, patch, post } from "../api";
+import { ApiError, isCurrentSession, patch, post } from "../api";
+import { createOperationId } from "../platform/api";
 import { noRelease, type ReleaseChoice } from "../platform/ReleasePicker";
 import { studioLaunch } from "../platform/versions";
 import {
@@ -24,9 +25,9 @@ import {
 } from "../platform/permissions";
 import { clearDraft, useDraftBusy, useDraftEdits, useDraftScope } from "../drafts";
 import { CocConflict, CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
-import type { Scenario } from "./types";
+import type { Card, Scenario } from "./types";
 import { statusLabel } from "./types";
-import { HistoryFilters, HistoryPager, HistoryJoin } from "./History";
+import { HistoryFilters, HistoryPager, HistoryJoin, type JoinIntent } from "./History";
 import { useHistoryPage } from "./useHistory";
 import { InvestigationTools } from "./InvestigationTools";
 import { NpcPanel } from "./Npcs";
@@ -449,14 +450,35 @@ function ScenarioForm({
 }
 export function CocScenarioDetail() {
   const { id } = useParams();
-  const { sessionGen } = useAuth();
-  return id ? <ScenarioDetail key={`${sessionGen}:${id}`} id={id} /> : null;
+  const { sessionGen, user } = useAuth();
+  return id ? <ScenarioDetail key={`${sessionGen}:${user?.id}:${id}`} id={id} /> : null;
 }
+
+function CopyNotice({ participant }: { participant: Scenario["participants"][number] }) {
+  const { characterId, characterName } = participant;
+  const { data: card, error } = useCoc<Card>("/characters/" + characterId);
+  return (
+    <p className="abyss-review-summary" role="status">
+      本桌使用独立副本 <Link to={`/coc/characters/${characterId}`}>「{characterName}」</Link>
+      （档案 {characterId.slice(0, 6).toUpperCase()}）。
+      {card?.id === characterId && !card.portrait && "副本暂无头像，请打开新卡重新上传。"}
+      {error && "暂时无法确认头像，若未带入请打开新卡重新上传。"}
+    </p>
+  );
+}
+
+type ScenarioAction =
+  | [path: "start"]
+  | [path: "leave", body: { version: number; characterId: string } | undefined]
+  | [path: "join", body: JoinIntent];
+
 function ScenarioDetail({ id }: { id: string }) {
-  const { user, meLoaded } = useAuth(),
+  const { user, meLoaded, sessionGen } = useAuth(),
     navigate = useNavigate();
   const { moduleById } = usePlatform();
-  const enrollment = moduleById("coc7")?.capabilities.includes("coc7.enrollment-v1");
+  const capabilities = moduleById("coc7")?.capabilities;
+  const enrollment = capabilities?.includes("coc7.enrollment-v1");
+  const canCopy = !!capabilities?.includes("coc7.copy-enrollment-v1");
   const {
     data: s,
     error: loadError,
@@ -475,24 +497,69 @@ function ScenarioDetail({ id }: { id: string }) {
     [join, setJoin] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  // An unrelated roster change can remount the picker. Keep the pending key (which
+  // may include a password) in memory only, scoped to this user, session and table.
+  const pendingCopy = useRef<{ key: string; id: string } | null>(null);
+  const participant = s?.participants.find((p) => p.userId === user?.id);
+  const seatedCard = participant?.characterId;
+  useEffect(() => {
+    // The roster can confirm a seat before (or instead of) the POST response.
+    if (!seatedCard) return;
+    pendingCopy.current = null;
+    setJoin(false);
+    setError("");
+  }, [seatedCard]);
   if (!s || s.id !== id || refused) return <CocError error={loadError} />;
   const own = isCocScenarioKeeper(s, user?.id);
   const recruiting = meLoaded && !!user && !loadError && s.status === "recruiting";
   const reviewing = review && s.participants.find((p) => p.userId === review.participant.userId);
-  const participant = s.participants.find((p) => p.userId === user?.id);
   const observer = isCocScenarioObserver(s, user);
   const platformGm = isPlatformGm(user);
-  async function action(path: string, body?: unknown) {
+  async function action(...[path, body]: ScenarioAction) {
+    const copying = path === "join" && body.copy;
+    if (submitting.current || !isCurrentSession(sessionGen) || (copying && !canCopy)) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
-      await post("/coc7/scenarios/" + id + "/" + path, body);
+      let request: unknown = body;
+      if (copying) {
+        const key = JSON.stringify(body);
+        if (pendingCopy.current?.key !== key)
+          pendingCopy.current = { key, id: createOperationId() };
+        request = { ...body, operationId: pendingCopy.current.id };
+      } else pendingCopy.current = null;
+      const updated = await post<Scenario>("/coc7/scenarios/" + id + "/" + path, request);
+      if (!isCurrentSession(sessionGen)) return;
+      pendingCopy.current = null;
       setJoin(false);
+      if (path === "join" && updated?.id === id) {
+        setData((prev) => (prev && prev.version >= updated.version ? prev : updated));
+        return;
+      }
       await refresh();
-      if (path === "start") navigate("/coc/rooms/" + id);
+      if (path === "start" && isCurrentSession(sessionGen)) navigate("/coc/rooms/" + id);
     } catch (e) {
-      setError((e as Error).message);
+      if (!isCurrentSession(sessionGen) || (copying && !pendingCopy.current)) return;
+      if (
+        copying &&
+        (!(e instanceof ApiError) ||
+          !e.status ||
+          e.status >= 500 ||
+          e.status === 408 ||
+          e.status === 429 ||
+          e.code === "COC_BUSY")
+      ) {
+        setError(
+          "尚未确认是否已报名。请保持原卡、版本和密码不变，再次点击「复制并加入调查」重试同一次报名。",
+        );
+      } else {
+        pendingCopy.current = null;
+        setError((e as Error).message);
+      }
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -551,7 +618,14 @@ function ScenarioDetail({ id }: { id: string }) {
                 退出报名 · {participant.characterName}
               </button>
             ) : (
-              <button className="abyss-primary" onClick={() => setJoin(true)}>
+              <button
+                className="abyss-primary"
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setJoin(true);
+                }}
+              >
                 选择调查员并加入
                 <ArrowUpRight size={17} />
               </button>
@@ -569,7 +643,10 @@ function ScenarioDetail({ id }: { id: string }) {
           )}
         </div>
       </section>
-      <CocError error={error || loadError} />
+      <CocError error={loadError || (join ? "" : error)} />
+      {recruiting && participant?.copied && (
+        <CopyNotice key={participant.characterId} participant={participant} />
+      )}
       {own && recruiting && dismissed?.version === s.version && (
         <p className="abyss-review-summary" role="status">
           已清退「{dismissed.name}」的报名，席位已释放。
@@ -646,6 +723,7 @@ function ScenarioDetail({ id }: { id: string }) {
                     <b>{p.characterName}</b>
                   )}
                   <small>{p.displayName}</small>
+                  {p.copied && <span className="abyss-tag">独立副本</span>}
                   <span className={"abyss-tag review-" + (p.review?.status ?? "pending")}>
                     {reviewLabel[p.review?.status ?? "pending"]}
                   </span>
@@ -733,11 +811,16 @@ function ScenarioDetail({ id }: { id: string }) {
         ))}
       {join && user && recruiting && !own && !participant && (
         <HistoryJoin
-          key={`${user.id}:${s.id}:${s.version}`}
+          key={`${user.id}:${s.id}:${s.version}:${canCopy}`}
           scenario={s}
+          canCopy={canCopy}
           busy={busy}
           error={error}
-          close={() => setJoin(false)}
+          close={() => {
+            if (submitting.current) return;
+            setError("");
+            setJoin(false);
+          }}
           submit={(body) => void action("join", body)}
         />
       )}
