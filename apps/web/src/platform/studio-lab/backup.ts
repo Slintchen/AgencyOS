@@ -22,6 +22,22 @@ export function githubBackup(draft: Draft): string {
 
 type Quota = { enabled: boolean; usedBytes: number; limitBytes: number };
 
+function checkShelfResources(draft: Draft) {
+  for (const resource of draft.library) {
+    const issue = mapResourceIssue(resource, draft.formatVersion, true);
+    if (issue) throw Error(`书架不接受资源「${resource.name}」：${issue}。仍可导出本机文件。`);
+  }
+  return draft;
+}
+
+// Direct uploads bypass Studio's import check. Decode only these external files.
+async function readShelfFile(raw: string) {
+  const { parseDraft, verifyDraftMaps } = await import("./local");
+  const draft = checkShelfResources(parseDraft(raw));
+  await verifyDraftMaps(draft);
+  return draft;
+}
+
 // The shelf stores the original JSON, not a re-serialized copy with a fresh local ID.
 export async function uploadShelfProject(input: Draft | string, cover: string | null) {
   const session = sessionGeneration();
@@ -32,11 +48,8 @@ export async function uploadShelfProject(input: Draft | string, cover: string | 
       `工程按 UTF-8 计算为 ${size(length)}，超过书架单稿 100 MiB 限制。仍可导出本机文件。`,
     );
 
-  const draft = typeof input === "string" ? (await import("./local")).parseDraft(input) : input;
-  for (const resource of draft.library) {
-    const issue = mapResourceIssue(resource, draft.formatVersion, true);
-    if (issue) throw Error(`书架不接受资源「${resource.name}」：${issue}。仍可导出本机文件。`);
-  }
+  const draft = typeof input === "string" ? await readShelfFile(input) : checkShelfResources(input);
+  if (!isCurrentSession(session)) throw Error("登录状态已改变，请重新确认上传。");
   const quota = await api<Quota>("/bookshelf", { cache: "no-store" });
   if (!isCurrentSession(session)) throw Error("登录状态已改变，请重新确认上传。");
   if (!quota.enabled) throw Error("平台尚未开启书架存储，仍可导出本机文件。");
