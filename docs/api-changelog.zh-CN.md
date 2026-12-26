@@ -2,6 +2,11 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.56.0 — 2026-12-26 — CoC7 规则建议与结团复盘
+
+- CoC7 `1.23.0` 新增 `coc7.studio-suggestions-v1`，支持可选 `adaptation.mapEffects` 和 `GET`、`POST /coc7/scenarios/{id}/studio/suggestions` 的 [KP 裁定](client-development.zh-CN.md#studio-suggestions)。SDK `0.3.13` 增加可选的[地图实演步骤只读接口](module-sdk.zh-CN.md#studio-executions)。
+- `coc7.studio-recap-v1` 为封存房间增加可选 `studioRecap`，TXT 与 ZIP 同步按身份提供复盘。**已结算调查仅结团时的 KP 和在席玩家可见**，未绑定工作室的桌也一样。见[兼容说明](api-compatibility.zh-CN.md#1560)。
+
 ## 1.55.0 — 2026-12-26 — 剧本规则适配
 
 - `tables.scenario-rules-v1` 为草稿和发布版增加可选私有 `adaptation`，草稿摘要可带 `hasAdaptation`，接入模块提供 `studio.rules`。见[客户端约定](client-development.zh-CN.md#studio-rules)和[兼容说明](api-compatibility.zh-CN.md#1550)。

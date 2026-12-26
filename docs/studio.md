@@ -63,11 +63,21 @@ Confirming a replacement saves it locally. You must still explicitly confirm pub
 
 A design can be saved even if it cannot be deployed. Interaction triggers, variable watchers, repeatable events and starting pieces off the grid center prevent conversion. If conversion fails, publication stops rather than reusing an old setup. Fix the reported issue or explicitly switch to 创作参考 before publishing.
 
+<a id="map-effects"></a>
+
+### CoC7 map event suggestions
+
+1. Add a rule tag under 剧本信息与规则. Link a map with an event to a chapter. For an editable map, choose 随稿生成实桌模板; a reference-only map keeps its effects in the project, not the published copy.
+2. Open 地图事件联动 → 添加联动 for the chosen edition. Pick an event, the step to complete (including steps inside a branch), and a suggestion: sanity check, item award or status change. Target reliable witnesses or a specific player slot. A slot can only narrow a sanity check's audience: the investigator must have witnessed the event.
+3. Choose 暂存联动, return and **save the map resource**. Every chapter using it shares these edits. Importing a replacement source removes the previous map's links across all editions; import it as a new resource to keep the original.
+
+Publish the selected adaptation to CoC7 with `coc7.studio-suggestions-v1`. The server validates references against the included setup. A skipped branch creates no suggestion. The [keeper decides what actually changes](coc7-play.md#studio-suggestions); writing dice commands in prose has no effect. Complete project backups include even untagged links, so keep them private.
+
 ## Publish a private snapshot
 
 Sign in, open 发布私有快照 and choose the module you will play in. **The source project need not specify or match its code.** For example, import a project tagged only “Call of Cthulhu” and choose the CoC7 module and the desired notes. Only the upload copy uses the selected module ID. The resulting release belongs to that module; publish again to use another. Opening the panel, switching modules and checking locally never upload the manuscript. Resolve missing references, unsupported requirements or invalid maps before publishing.
 
-If the project has adaptations (even untagged ones) or the destination draft contains them, explicitly select one supported, still-tagged edition or 纯文本 (plain). No edition is inferred from a primary tag. An omitted edition is not `7e`. If there is no match, return to editing or select plain. **Plain excludes rule adaptations only**, not GM secrets, resources or included maps. Clearing an existing draft's adaptations requires replacement confirmation. Local data and frozen releases are unchanged. Server checks and publication use the same selection. Only current hosts can read the notes at the table. Notes never roll dice or change characters.
+If the project has adaptations (even untagged ones) or the destination draft contains them, explicitly select one supported, still-tagged edition or 纯文本 (plain). No edition is inferred from a primary tag. An omitted edition is not `7e`. If there is no match, return to editing or select plain. **Plain excludes rule adaptations and map suggestions**, not GM secrets, resources or included maps. Clearing an existing draft's adaptations requires replacement confirmation. Local data and frozen releases are unchanged. Server checks and publication use the same selection. Only current hosts can read the notes at the table. Notes never roll dice or change characters.
 
 Where available, 仅上传检查 explicitly sends the **entire release copy, including host secrets but not editable map sources**, to the server and selected module for validation. It does not save, replace, publish, open a table or confirm replacement for you. You can skip this step and publish directly. The server checks again either way. Under **发布到** choose:
 
@@ -76,7 +86,7 @@ Where available, 仅上传检查 explicitly sends the **entire release copy, inc
 
 发布到 filters your 200 most recently updated drafts by module. To replay an older release, use 历史发布版 instead of creating another draft.
 
-Both validation uploads and publication include the entire library (even unlinked entries). Setups can include events, variables and PNG tiles. Neither operation sends editable map sources, editor layouts or separate illustrations. All hosts of a bound table, including successors, can read the snapshot. Publishing neither shares the project nor opens a table. If only publication failed, select 重试发布 in the same panel to reuse the upload.
+Both validation uploads and publication include the entire library (even unlinked entries). Setups can include events, variables and PNG tiles. Neither operation sends editable map sources, editor layouts or separate illustrations. Hosts of a bound table, including successors, can read the snapshot during recruitment and play. Publishing neither shares the project nor opens a table. If only publication failed, select 重试发布 in the same panel to reuse the upload.
 
 Each setup is limited to 12 MiB, with at most 10,000,000 characters of encoded images and 1.5 MiB of events and variables combined. **The whole private manuscript request is limited to 8 MiB.** Passing the individual map check is not enough. Reduce background resolution, remove scenes or switch maps you do not need at the table to reference only. Unlinking a resource does not remove it from the manuscript.
 

@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.55.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.56.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.56.0
+
+- Minimum client contract: `1.0.0`. Discover [CoC7 suggestions and recaps](client-development.md#studio-suggestions) independently. Older clients can continue free play. Do not send `mapEffects` to an unsupported target or silently remove them on replacement. A missing `studioRecap` does not authorize reconstruction from the manuscript or live cards.
+- Access to completed CoC7 investigations now requires the final Keeper or a final seat, even for platform GMs and tables without Studio. Remove stale entries and private views on loss of access. Pending suggestions expire on sealing; never replay them against another table. Generic tables are unchanged.
 
 ## 1.55.0
 

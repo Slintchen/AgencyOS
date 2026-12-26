@@ -102,7 +102,7 @@ const me = await client.request('/auth/me');
 2. `GET /scenario-studio/{id}` 返回 `draft` 与 `releases` 列表，每条发布记录为 `{id,revision}`。确认后用 `PUT` 同一路径提交**整稿**及当前 `revision`（初始为 1），不含 `module`。保留章节编号和[资源关联](scenario-resources.zh-CN.md)。遇到 `409 STUDIO_REVISION` 先重读，核对修改后再次确认。
 3. `POST /scenario-studio/{id}/releases` 提交保存后返回的 `{revision}`，冻结为私有版本。同一修订重复发布返回原发布版。发布不会开桌或更新旧桌。
 4. **通用桌**用 `POST /tables` 的 `scenarioReleaseId` 提交**发布号**。重试须保持整个请求不变；同一 `operationId` 改用另一版会返回 `409 TABLE_OPERATION_CONFLICT`。每次另开新桌使用新的 UUID。**自管桌**改用模块自己的开桌接口，不调用 `POST /tables`。两种方式都仅能使用本人的同模块版本，仍需开桌资格并满足资源依赖。
-5. 以通用桌的 `hasScenario` 或自管模块提供的绑定状态为准，`GET /tables/{id}/scenario` 返回 `{version,chapter}`。仅当前主持另得完整 `release`；接任主持不能查阅原作者的私有发布历史。开团后玩家只见本章公开正文（描述、对白、分支选项文字）和明确公开的资源说明。未开团直接结团也不对玩家开放。未绑定的桌返回 404。
+5. 以通用桌的 `hasScenario` 或自管模块提供的绑定状态为准，`GET /tables/{id}/scenario` 返回 `{version,chapter}`。仅当前主持另得 `release`，不含地图联动，CoC7 封存后连 KP 也不再获得 `release`。接任主持不能查阅原作者的私有发布历史。开团后玩家只见本章公开正文（描述、对白、分支选项文字）和明确公开的资源说明。未开团直接结团也不对玩家开放。未绑定的桌返回 404。
 6. 每桌从所选版本的首章、`version: 0` 开始。仅进行中的桌允许主持 `PATCH` 同一路径，提交 `{version,chapterId}`。切章不修改角色卡或沙盘回合。结团后只读。使用 REST 轮询，遇到 409、重连或权限改变时重读。退出、切桌、移交或收到拒绝时清除旧主持视图。
 
 **CoC7 自管桌（1.52.0）。** `studio.launch` 为 `module` 时走 `POST /coc7/scenarios`，选版必须同时提交 `scenarioReleaseId` 和 `operationId`，自由开团仍可都省略。按本次身份读取 `hasScenario`，不要用 GM 角色或招募备注可见性推断读章资格。见[选版发起调查](coc7-play.zh-CN.md#studio)。
@@ -120,7 +120,7 @@ const me = await client.request('/auth/me');
 
 **先读进度。** KP 用 `GET /tables/{id}/scenario` 的 `release` 在本地预览章节和分支。仅确认切章时向同一路径 `PATCH {version,chapterId}`，不带操作号。两个客户端从同一版本切章，只有一个能成功；`409 STUDIO_PROGRESS` 或响应不明时重读，不自动重发。朗读与资源操作只认实桌当前章，不认预览页。
 
-**另读已发资料。** 以下四条路径以 `/api/v1/coc7/scenarios/{id}/studio` 为前缀，`{id}` 即调查 UUID。`GET /resources` 返回 `data.clues`（无可见项时为 `[]`），每项含 `id`、`name`、`detail`、`audience` 和 ISO 时间 `createdAt`。仅现任 KP 另见全部发放的 `resourceId`、私密项的 `recipientIds` 和 `data.npcs: [{resourceId,npcId}]`。玩家须真正开场、仍在席且用户与角色卡都匹配发放时的记录，全桌项也一样。不要混入房间、旁观、导出或离线视图。按 `Cache-Control: private, no-store` 处理，推送只提示重读，切桌、换人或失权即清除。
+**另读已发资料。** 以下四条路径以 `/api/v1/coc7/scenarios/{id}/studio` 为前缀，`{id}` 即调查 UUID。`GET /resources` 返回 `data.clues`（无可见项时为 `[]`），每项含 `id`、`name`、`detail`、`audience` 和 ISO 时间 `createdAt`。仅现任 KP 另见全部发放的 `resourceId`、私密项的 `recipientIds` 和 `data.npcs: [{resourceId,npcId}]`。玩家须真正开场、仍在席且用户与角色卡都匹配发放时的记录，全桌项也一样。原始发放数据不要混入房间、旁观、导出或离线视图；封存后仅使用服务端[按身份筛选的复盘](#studio-suggestions)。按 `Cache-Control: private, no-store` 处理，推送只提示重读，切桌、换人或失权即清除。
 
 **提交动作。** 仅现任 KP 可在调查进行中发起。先展示最终内容、受众及公开后果，确认后发送严格请求体 `{version,operationId,confirm:true}` 加下表字段。`version` 取上述进度的非负整数，不是调查版本；动作不推进这两个版本。`resourceId` 用当前章引用的原编号（1–256 字符，无首尾空白，不要求 UUID）。不接受其他字段。响应均为 `200 {data:…}`，结果编号均为 UUID。
 
@@ -153,6 +153,26 @@ const me = await client.request('/auth/me');
 3. 预览并确认后，用刚读到的三个版本向 `POST /tables/{id}/chapter-maps` 提交 `{progress,version,revision,resourceId,bindings:[{slotId,cardId}],confirm:true}`，无待绑定位置时传 `bindings:[]`。成功返回与 `GET` 同形的视图。遇 `409` 或结果不明，先重读核对现图，再决定是否重新确认。[演出与场景消息](coc7-play.zh-CN.md#调查沙盘与频道)按图隔开。
 
 收到 `table:tactical` 或重连后，重新请求 `GET /tables/{id}/channels`。将可选响应头 `X-Channel-Scope` 与本桌上次的值比较。标记出现、变化或消失时，即使频道同名，也要清除场景和阵营消息缓存、旧标签及未读数，再重新读取历史。
+
+<a id="studio-suggestions"></a>
+
+### CoC7 规则建议与复盘（1.56.0）
+
+**发布。** 仅向声明了 `coc7.studio-suggestions-v1` 的 `coc7` 发布时，[所选适配](#studio-rules)可带 `mapEffects`（1–256 项，每图最多 32 项）。每项含图内唯一的 `id`、`resourceId`、`eventId`、`stepId`、可选 `slotId` 和 `kind`。`sanity` 另带文本 `source`、`success`、`failure`；`item` 带 `name`、`quantity`；`status` 带 `condition`、`major`。必须引用已关联章节的随稿模板，不传实桌卡号。不得从原稿或当前场景推断目击者。
+
+**读取。** 已绑定的调查用 `GET /coc7/scenarios/{id}/studio/suggestions` 读取 `data: {suggestions, invitations}`。KP 按目标逐卡看到建议，或收到没有目标的提醒。玩家只见本人的理智邀请，不见 KP 清单。未绑定返回 404，仅旁观返回 403。封存后有权读取者得到两个空数组。
+
+**裁定。** 调查中由 KP 向同一路径 `POST {suggestionId,operationId,confirm:true,action}`。`suggestionId` 原样取建议行的 `id`，每次新决定用新 UUID。`ignore` 和 `invite` 不加其他字段。写卡须加当前**角色卡** `version` 及下列字段：
+
+| `action` | 附加字段 |
+| --- | --- |
+| `item` | `reason`、`name`、整数 `quantity`（1–99999）。满包（`409 COC_BACKPACK_OCCUPIED`）时仍待处理。 |
+| `status` | `reason`、`condition`（`normal`、`unconscious`、`dying`、`dead`）、布尔值 `major`。 |
+| `sanity` | 先邀请，再用 `rollMessageId` 和 `rollChannel`（`table` 或 `whisper`）关联合格且未结算的检定。提交 `actualLoss`（0–999），可选 `reason`、`sourceKey`。 |
+
+以返回的 `state`（`ignored`、`invited`、`applied`）为准，邀请不扣 SAN。丢响应时在调查中按原号原参数重试，不重掷或另行改卡。遇 `409 COC_STALE` 先重读，同号改判返回 `409 COC_OPERATION_CONFLICT`。与手册动作不同，封存后即便是 KP 原样重试也返回 `409 COC_ROOM_CLOSED`。见[实桌操作](coc7-play.zh-CN.md#studio-suggestions)。
+
+**复盘。** 无论是否绑定，已结算的调查仅结团时的 KP 和在席玩家可见。支持 `coc7.studio-recap-v1` 时，已开场的绑定桌封存后，`GET /coc7/scenarios/{id}/room` 可带 `studioRecap: {clues, outcomes}`。线索含 `name`、`detail`、`audience`、`createdAt`；已生效的裁定只含 `kind`、`characterName`、`createdAt`。玩家须匹配原账号与原卡。缺少复盘时不展示面板。TXT `/export` 和 ZIP `/archive` 按同一范围附复盘，不附手册原件或未裁建议。
 
 ## 4. 完成业务流程
 

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.12` · **Public API contract**: `1.55.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.13` · **Public API contract**: `1.56.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -40,7 +40,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "My Rules Module",
   version: "0.1.0",
-  sdk: "0.3.12",
+  sdk: "0.3.13",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -131,7 +131,7 @@ Declare manifests with `defineModule(manifest)` to share the `Instance` returned
 | `id` | Yes | Stable unique identifier (lowercase letters, digits, `-`). Scopes tables, grants, dice records, rate-limit buckets and storage collection prefixes. |
 | `name` | Yes | Display name used in messages and default lobby cards. |
 | `version` | Yes | Module semver version (e.g. `"0.5.0"`). |
-| `sdk` | Yes | SDK version the module targets (currently `"0.3.12"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
+| `sdk` | Yes | SDK version the module targets (currently `"0.3.13"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
 | `studioRules` | No | [Edition-specific Studio fields](#studio-rules), paired with the module's `scenario-rules-v1` capability. |
 | `routePrefixes` | Yes | Prefixes under `/api/v1` owned by the module; third-party modules should use only `["/{id}"]`. Must not claim reserved platform prefixes. |
 | `capabilities` | Yes | Capability identifiers exposed by `GET /api/v1/protocol`; name them `{id}` or `{id}.…`. |
@@ -208,6 +208,14 @@ studioRules: [{
 Declare 1–32 distinct editions, up to 24 fields per list. Keys match `[A-Za-z][A-Za-z0-9_]{0,39}` and are unique within a list. Labels and enum choices take 1–80 characters. Use `text` with optional `maxLength` (1–2000), `number` with optional `min`/`max` within ±1 billion, `enum` with 1–32 distinct `options`, or `boolean`. `required` applies to individual adaptation entries, not every chapter or character. Declarations are public data; never put code or secrets in them. See [CoC7](../apps/server/src/coc7/module.ts).
 
 `check` receives only the selected edition in `manuscript.adaptation` when supplied. `current` can return private `adaptation` for this chapter's blocks and linked characters only. Treat all values as inert notes. Do not interpret text as commands, modify actors, send chat or infer permission. See [client selection](client-development.md#studio-rules).
+
+<a id="studio-executions"></a>
+
+### Read completed map steps (SDK `0.3.13`)
+
+Check `ctx.studio?.executions` before calling `await ctx.studio.executions(req.user, tableId)`. Only the current host of a started, active table can read the `StudioExecution[]` for its pinned release. This includes matching completed steps on suspended chapter maps, not map templates or live game state. Each entry identifies the map instance, execution, time, origin and effect, with player bindings and witnesses **at trigger time**.
+
+Keep this evidence server-side. It grants no write permission. Recheck the host, active table and actual account/card pair before applying a ruling. Never infer witnesses from the current scene or fall back to everyone. [CoC7 suggestions](client-development.md#studio-suggestions) use structured `adaptation.mapEffects`, not commands embedded in prose.
 
 <a id="studio-current"></a>
 
@@ -355,7 +363,7 @@ creation: {
 | `ctx.app` | Scoped Fastify instance: routes must stay under `routePrefixes`, request hooks apply only to module requests, and `onReady` hooks run after plugin load. |
 | `ctx.storage` | Module-owned MongoDB `collection(name)` and GridFS `bucket(name)`. Names must match `{id}CapitalizedName` (e.g. `my-rulesCards`). |
 | `ctx.tables` | Table queries & access checks (`seats`, `access`, `accessMany`, `isHost`, `get`, `sync`, `refresh`); generic-flow `involving(user, { limit? })` and `find(user, ids)`; custom-table `registerModule(adapter)`. |
-| `ctx.studio` | Optional: [resolve a release at launch](#studio-adapter) or [read the current chapter during play](#studio-current). Neither grants hosting permission. |
+| `ctx.studio` | Optional: [resolve a release at launch](#studio-adapter), [read the current chapter](#studio-current) or [read completed map steps](#studio-executions). None grants hosting permission. |
 | `ctx.tactical` | Available with `tables.features.tacticalMap`. After checking table access, server-side rules can read [current card positions](tactical-map.md#sdk-board) with `await ctx.tactical?.board(tableId)` (SDK `0.3.8`). The result includes hidden tokens and must not be forwarded to clients. |
 | `ctx.chat` | System messages on chat-enabled tables: `ctx.chat.system(tableId, text, operationId?)` posts and pushes a table-wide system message; passing an idempotent UUID `operationId` deduplicates retries. |
 | `ctx.dice` | `const dice = ctx.dice.registerModule(adapter?)` (omit `adapter` on generic flow). Supports rules checks, atomic rolls with bonus/penalty adjustments (`recordWithAdjustments`), and `actorStats(actorId)` (`{ totalRolls, lastRollAt }` only — modules record their own check outcomes for success/critical counts). |
@@ -391,13 +399,13 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | Salted `scrypt` password hashing matching platform account standards. |
 | `publicDoc(doc)` | Maps MongoDB `_id` to `id`; does not filter other fields. Build or project a safe response first. |
 | `facesOf(roll)` | Extracts raw die faces from a recorded dice roll for rules evaluation. |
-| `sdkVersion` | Current server SDK version constant (`"0.3.12"`). |
+| `sdkVersion` | Current server SDK version constant (`"0.3.13"`). |
 
 ---
 
 ## 8. SDK versioning and security boundaries
 
-- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. A `0.3.12` server accepts `0.3.11` and earlier `0.3.x` modules unchanged. A `0.3.11` server refuses modules declaring `0.3.12` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
+- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. A `0.3.13` server accepts `0.3.12` and earlier `0.3.x` modules unchanged. A `0.3.12` server refuses modules declaring `0.3.13` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
 - **Reserved platform prefixes**: `/auth`, `/health`, `/protocol`, `/openapi.json`, `/grants`, `/dice`, `/mail`, `/announcements`, `/notifications`, `/offline`, `/modules`, `/tables` and `/sheets` belong to the platform and cannot be claimed by modules.
 - **Porting from 0.2.x**: replace `ctx.tables.collection` and `ctx.grants.collection` with SDK service calls. Use `ctx.sheets` for module-owned sheets and review the migration and rollback guide before upgrading live data.
 - **Storage naming**: `ctx.storage` enforces `{id}CapitalizedName` for collections and GridFS buckets. Never target other collections via MongoDB aggregation stages (`$lookup`, `$out`, `$merge`).

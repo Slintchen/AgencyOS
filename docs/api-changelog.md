@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.56.0 — 2026-12-26 — CoC7 rule suggestions and recaps
+
+- CoC7 `1.23.0` adds `coc7.studio-suggestions-v1`: optional `adaptation.mapEffects` and [Keeper rulings](client-development.md#studio-suggestions) via `GET` and `POST /coc7/scenarios/{id}/studio/suggestions`. SDK `0.3.13` adds the optional [read-only map execution API](module-sdk.md#studio-executions).
+- `coc7.studio-recap-v1` adds an optional `studioRecap` to the sealed room and the same viewer-specific recap to TXT and ZIP exports. **Only the final Keeper and seated players can see completed investigations**, including those without Studio. See [compatibility](api-compatibility.md#1560).
+
 ## 1.55.0 — 2026-12-26 — Edition-specific Studio notes
 
 - `tables.scenario-rules-v1` adds optional private `adaptation` to drafts and releases, `hasAdaptation` to draft summaries and `studio.rules` to capable modules. See [client behavior](client-development.md#studio-rules) and [compatibility](api-compatibility.md#1550).

@@ -2,7 +2,9 @@
 
 新增自定义骰、燃运、撤回、NPC 发言和战斗轮的完整公开接口，见 [CoC7 调查功能说明](../../docs/coc7-play.zh-CN.md)与 [OpenAPI](../../contracts/openapi-v1.json)。
 
-前缀 `/api/v1/coc7`。共享现有 Bearer 登录凭证，成功 `{data:...}`，错误 `{error:{code,message}}`。注册不能获得 GM 或主持权限。每个剧本由它的守密人主持；平台 GM 只在自己主持的剧本是守密人，其他剧本只能旁观或作为调查员报名，见 [API.md 的身份与主持授权](API.md#身份与主持授权)。集合独立：`coc7Characters`、`coc7Scenarios`、`coc7Messages`、`coc7GenerationBatches`、`coc7ImportPreviews`、`coc7Npcs`。本模块不读写 TA 角色、任务与资源。
+前缀 `/api/v1/coc7`。共享现有 Bearer 登录凭证，成功 `{data:...}`，错误 `{error:{code,message}}`。注册不能获得 GM 或主持权限。每个剧本由它的守密人主持；平台 GM 只在自己主持的剧本是守密人，其他未结团剧本可旁观或作为调查员报名，见 [API.md 的身份与主持授权](API.md#身份与主持授权)。集合独立：`coc7Characters`、`coc7Scenarios`、`coc7Messages`、`coc7GenerationBatches`、`coc7ImportPreviews`、`coc7Npcs`。本模块不读写 TA 角色、任务与资源。
+
+**契约 1.56.0**：[地图规则建议与分身份复盘](../../docs/client-development.zh-CN.md#studio-suggestions)。已结算的调查仅结团时的 KP 和在席玩家可见，含未绑定工作室的桌。封存后不再允许旁观；读章时 KP 也只得最终公开章及进度版本，不含 `release`。
 
 ## 人物卡
 
@@ -73,7 +75,7 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 
 | 方法及路径 | 行为 |
 | --- | --- |
-| GET `/scenarios` | 最近 300 项，私密笔记只给本剧本守密人和从未参加过的平台 GM |
+| GET `/scenarios` | 最近 300 项可见剧本，私密笔记只给本剧本守密人和未结团时从未参加过的平台 GM |
 | POST `/scenarios` | 平台 GM，或持 CoC7“发起一张”授权的人发布，发布者成为守密人；多 GM 模式下所有已登录用户都能发布。可选 `password`（4–64 字）设为私人剧本 |
 | GET `/scenarios/:id` | 按身份投影详情 |
 | PATCH `/scenarios/:id` | 发布守密人修改招募中的剧本，附 version，新规则不能使已报名卡失效 |
@@ -91,7 +93,7 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 
 | 方法及路径 | 行为 |
 | --- | --- |
-| GET `/scenarios/:id/room` | 本剧本守密人／参与者进入，平台 GM 可旁观；守密人和从未参加过的平台 GM 获全体卡，玩家仅本人卡。聊天记录、图片和导出同样允许平台 GM 只读旁观 |
+| GET `/scenarios/:id/room` | 本剧本守密人／参与者进入，玩家仅见本人卡。仅封存前允许平台 GM 只读旁观房间、聊天记录、图片和导出；封存后可有按身份返回的 `studioRecap` |
 | POST `/scenarios/:id/characters/:characterId/backpack` | 调查中的物品展示／使用及 KP 交付、遗失或损坏，见下文 |
 | GET `/scenarios/:id/messages?before=<消息ID>` | 最近 100 项正序，hasMore，支持向前分页 |
 | POST `/scenarios/:id/messages` | `{content,presentation?:'bubble'|'narration'}`，最多6000字，仅进行中可写；玩家固定气泡，KP默认叙事横框；可附 `scene`（见下） |
@@ -150,7 +152,7 @@ KP 新增成长单独保存在服务端 `growth`，不写入玩家可编辑的�
 
 ## NPC 简卡与导入
 
-以下接口全部仅限**本剧本的守密人**（发布者，或经授权接手的人），玩家和其他 GM 返回 403；其他平台 GM 可以旁观读取 NPC 列表。NPC 不占玩家名额，也不能作为调查员卡报名。
+以下接口全部仅限**本剧本的守密人**（发布者，或经授权接手的人），玩家和其他 GM 返回 403；封存前其他平台 GM 可以旁观读取 NPC 列表。NPC 不占玩家名额，也不能作为调查员卡报名。
 
 | 方法及路径 | 行为 |
 | --- | --- |

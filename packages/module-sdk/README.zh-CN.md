@@ -24,7 +24,7 @@ import type { GenericTable, ModuleContext } from "@agencyos/module-sdk";
 - **类型定义**：指向 `apps/server/src/sdk/index.ts`。
 - **运行时代码**：指向服务端构建产物 `apps/server/dist/sdk/index.js`；使用 `tsx` 运行时通过 `apps/server/tsconfig.json` 的 `paths` 直接映射到源码。
 
-模块使用加载它的服务端所提供的 SDK（当前为 `0.3.12`）。[工作室适配器](../../docs/module-sdk.zh-CN.md#studio-adapter)和开桌时的 `initial` 自 `0.3.9` 起提供。自 `0.3.10` 起可用 `ctx.studio.current(req.user, tableId)` [在调查进行中读取固定版本的当前章](../../docs/module-sdk.zh-CN.md#studio-current)。结果仅供主持使用，含私密引用，不授予写权限。SDK `0.3.11` 为章节换图新增可选的 [`withMapSwitch(change, commit)`](../../docs/module-sdk.zh-CN.md#studio-map-switch)。SDK `0.3.12` 新增[声明式规则字段](../../docs/module-sdk.zh-CN.md#studio-rules)和当前章私有适配。原有 `0.3.x` 模块无需改动。
+模块使用加载它的服务端所提供的 SDK（当前为 `0.3.13`）。[工作室适配器](../../docs/module-sdk.zh-CN.md#studio-adapter)和开桌时的 `initial` 自 `0.3.9` 起提供。自 `0.3.10` 起可用 `ctx.studio.current(req.user, tableId)` [在调查进行中读取固定版本的当前章](../../docs/module-sdk.zh-CN.md#studio-current)。结果仅供主持使用，含私密引用，不授予写权限。SDK `0.3.11` 为章节换图新增可选的 [`withMapSwitch(change, commit)`](../../docs/module-sdk.zh-CN.md#studio-map-switch)。SDK `0.3.12` 新增[声明式规则字段](../../docs/module-sdk.zh-CN.md#studio-rules)和当前章私有适配。SDK `0.3.13` 新增可选的[地图实演步骤只读接口](../../docs/module-sdk.zh-CN.md#studio-executions)。原有 `0.3.x` 模块无需改动。
 
 ## 许可
 
