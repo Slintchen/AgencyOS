@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { action, handbook } from "./coc7-handbook.fixture.js";
+import { action, confidential, handbook } from "./coc7-handbook.fixture.js";
 
 test("CoC7 F2：预览不推进或发言；两版三桌隔离，同版双窗口只能推进一次", async (t) => {
   const { req, send, kp, alice, bob, gm, plot, a, r1, otherTables } = await handbook(t);
@@ -401,5 +401,21 @@ test("CoC7 F2：开场后仅现任 KP 可写；交接保留发放，封存后只
   assert.equal((await req("GET", a.resources, alice)).clues.length, 2);
   assert.deepEqual(await req("GET", a.resources, bob), { clues: [] });
   for (const who of [gm, kp]) await denied(a.resources, who, undefined, 403, "STUDIO_ACCESS");
-  for (const who of [successor, alice, bob, gm]) await assertNoCopies(who, successor);
+  const recapClues = snapshot.clues.map(({ createdAt }: { createdAt: string }) => ({
+    name: plot.key.name,
+    detail: plot.key.detail,
+    audience: "private",
+    createdAt,
+  }));
+  for (const who of [successor, alice]) await assertNoCopies(who, successor, recapClues);
+  await assertNoCopies(bob, successor);
+  await denied(a.path, gm, undefined, 404, "COC_SCENARIO");
+  await denied(a.board, gm, undefined, 403, "TABLE_READ_FORBIDDEN");
+  for (const suffix of ["/room", "/messages", "/export", "/archive"])
+    await denied(a.path + suffix, gm, undefined, 403, "COC_ROOM");
+  for (const path of ["/coc7/scenarios", "/coc7/scenarios/page", "/offline/snapshot?module=coc7"]) {
+    const view = JSON.stringify(await req("GET", path, gm));
+    assert.ok(!view.includes(a.id), path);
+    assert.doesNotMatch(view, confidential, path);
+  }
 });

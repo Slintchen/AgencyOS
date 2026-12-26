@@ -160,8 +160,8 @@ test("CoC7：神话资料的结团封存、归档受众与退改隔离", { timeo
     return strFromU8(files["index.html"]);
   };
   const sheets = async (who: Who): Promise<MythosSheet[]> => (await get("/mythos", who)).cards;
-  const checkRoom = async () => {
-    for (const who of [kp, first, second, observer]) {
+  const checkRoom = async (...readers: Who[]) => {
+    for (const who of readers) {
       const room = JSON.stringify(await get("/room", who));
       assert.doesNotMatch(room, library);
       assert.doesNotMatch(room, hidden);
@@ -175,7 +175,7 @@ test("CoC7：神话资料的结团封存、归档受众与退改隔离", { timeo
     assert.ok(!("_creationPow" in source));
     assert.doesNotMatch(JSON.stringify(source), library);
     assert.doesNotMatch(JSON.stringify(source), hidden);
-    await checkRoom();
+    await checkRoom(kp, first, second, observer);
     assert.doesNotMatch(await zip(kp), library);
     const next = await post("/coc7/scenarios", observer, { title: "第二桌", capacity: 2 }, 201);
     const url = `/coc7/scenarios/${next.id}`;
@@ -279,7 +279,10 @@ test("CoC7：神话资料的结团封存、归档受众与退改隔离", { timeo
         $unset: { _mythos: "" },
       },
     );
-    await checkRoom();
+    await checkRoom(kp, first, second);
+    const refused = await req("GET", path + "/room", observer);
+    assert.equal(refused.statusCode, 403);
+    assert.equal(refused.json().error.code, "COC_ROOM");
     assert.deepEqual(await sheets(first), [stored]);
     assert.deepEqual(
       (await sheets(second)).map((c) => c.characterId),
@@ -297,7 +300,12 @@ test("CoC7：神话资料的结团封存、归档受众与退改隔离", { timeo
   await t.test(
     "ZIP 按卡主与实际守密人展示冻结条目，保留零费用、转义 HTML；文本仍只含消息",
     async () => {
-      for (const who of [kp, first, second, observer]) {
+      for (const suffix of ["/archive", "/export"]) {
+        const refused = await req("GET", path + suffix, observer);
+        assert.equal(refused.statusCode, 403, suffix);
+        assert.equal(refused.json().error.code, "COC_ROOM");
+      }
+      for (const who of [kp, first, second]) {
         const body = await zip(who);
         assert.doesNotMatch(body, /活卡|<script>|<img onerror|attempts|mastered|verified/);
         assert.equal(body.includes("退散祝词"), who === kp || who === first);

@@ -551,6 +551,7 @@ test(
       201,
     );
     const handbook = sp + "/studio/resources";
+    const suggestions = sp + "/studio/suggestions";
     const version = data(await req("GET", `/tables/${scenario.id}/scenario`, gm.token)).version;
     data(
       await req("POST", sp + "/studio/npcs", gm.token, {
@@ -1082,6 +1083,12 @@ test(
     });
     assert.deepEqual(data(await req("GET", handbook, a.token)), { clues: [clue] });
     assert.equal((await req("GET", handbook, b.token)).statusCode, 403);
+    for (const reader of [gm, a])
+      assert.deepEqual(data(await req("GET", suggestions, reader.token)), {
+        suggestions: [],
+        invitations: [],
+      });
+    assert.equal((await req("GET", suggestions, b.token)).statusCode, 403);
 
     // Read everything, as every kind of reader.
     const archive = data(await req("GET", "/ta/archives", gm.token)).items[0];
@@ -1251,6 +1258,7 @@ test(
       [sp + "/mythos", "/coc7/scenarios/{id}/mythos"],
       [sp + "/mythos/secrets", "/coc7/scenarios/{id}/mythos/secrets"],
       [handbook, "/coc7/scenarios/{id}/studio/resources"],
+      [suggestions, "/coc7/scenarios/{id}/studio/suggestions"],
       [sp + "/chase", "/coc7/scenarios/{id}/chase"],
       [sp + "/chase/options", "/coc7/scenarios/{id}/chase/options"],
       ["/coc7/music/account", "/coc7/music/account"],

@@ -488,6 +488,12 @@ test(
       data(await req("GET", p3, keeper.token)).participants[0].review.status,
       "approved",
     );
+    const listeners = Object.keys(everyone) as Who[];
+    const trackListing = () => {
+      const offsets = Object.fromEntries(listeners.map((k) => [k, everyone[k].listed.length]));
+      return (k: Who) => everyone[k].listed.slice(offsets[k]).some((n) => n.tableId === s1.id);
+    };
+    const heardActive = trackListing();
     const listed3 = K.listed.length;
     const fight = data(await req("GET", p1 + "/combat", keeper.token)).combat;
     data(
@@ -505,12 +511,9 @@ test(
       () => K.listed.slice(listed3).some((n) => n.tableId === s3.id),
       "the other scenario's notice",
     );
+    await waitUntil(() => listeners.every(heardActive), "the public update before sealing");
     assert.equal(data(await req("GET", p3, keeper.token)).participants[0].review.status, "pending");
 
-    // Every signed-in socket hears that a scenario's listed state changed, outsiders included.
-    const listedFrom = Object.fromEntries(
-      Object.entries(everyone).map(([k, v]) => [k, v.listed.length]),
-    );
     data(
       await req("POST", p1 + "/combat/commands", keeper.token, {
         operationId: randomUUID(),
@@ -519,13 +522,13 @@ test(
         action: "end",
       }),
     );
+    // Sealing is no longer a public list update, even for GMs already watching the table.
+    const heardSeal = trackListing();
     data(await req("POST", p1 + "/end", keeper.token));
-    const until = Date.now() + 5000;
-    for (const [k, v] of Object.entries(everyone))
-      while (!v.listed.slice(listedFrom[k]).some((n) => n.tableId === s1.id)) {
-        if (Date.now() > until) throw new Error(`${k} did not hear coc7:scenarios`);
-        await new Promise((r) => setTimeout(r, 20));
-      }
+    await waitUntil(() => heardSeal("K") && heardSeal("P"), "the final seats' list update");
+    for (const { socket } of [D, GP, GO, O, L])
+      assert.deepEqual(await join(socket, s1.id), { ok: false, error: "TABLE_FORBIDDEN" });
+    assert.deepEqual(listeners.filter(heardSeal), ["K", "P"]);
 
     // Answered joins and leaves leave no records on the connections.
     for (const socket of await server.fetchSockets())

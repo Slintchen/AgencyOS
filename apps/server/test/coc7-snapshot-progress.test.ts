@@ -284,7 +284,10 @@ test("CoC7：结团冻结本桌理智、成长与私聊受众", { timeout: 12000
           );
       }
     }
-    for (const who of [kp, first, observer]) {
+    const refused = await req("GET", path + "/room", observer);
+    assert.equal(refused.statusCode, 403);
+    assert.equal(refused.json().error.code, "COC_ROOM");
+    for (const who of [kp, first]) {
       const room = await get("/room", who);
       assert.equal(room.scenario.snapshotStatus, "frozen");
       assert.doesNotMatch(

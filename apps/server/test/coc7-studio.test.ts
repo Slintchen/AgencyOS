@@ -423,11 +423,12 @@ test("CoC7 F1：本人两版开三桌，旧请求仍可自由开团，编辑招�
     (await request("GET", progress(old.id), gm, undefined, 404)).code,
     "STUDIO_NOT_FOUND",
   );
+  await request("GET", `${scenarios}/${old.id}/studio/suggestions`, gm, undefined, 404);
 });
 
 test("CoC7 F1：审核通过不等于开场，未开场的结束记录不能向在席玩家公开首章", async (t) => {
   const { db, request, kp, player, create, investigator } = await serve(t);
-  const { manuscript } = story();
+  const { manuscript, opening } = story();
   const draft = await request("POST", studio, kp, manuscript, 201);
   const release = await request("POST", `${studio}/${draft.id}/releases`, kp, { revision: 1 });
   const { id } = await create("尚未开场", release.id);
@@ -458,7 +459,7 @@ test("CoC7 F1：审核通过不等于开场，未开场的结束记录不能向�
     .updateOne({ _id: id, status: "recruiting" }, { $set: { status: "completed" } });
   assert.equal(changed.modifiedCount, 1);
   await denied("completed");
-  assert.equal((await request("GET", progress(id), kp)).release.id, release.id);
+  assert.deepEqual(await request("GET", progress(id), kp), opening);
 });
 
 test("CoC7 F1：退报、清退、移交、旁观与封存均按本桌当前身份隔离私稿", async (t) => {
@@ -493,8 +494,11 @@ test("CoC7 F1：退报、清退、移交、旁观与封存均按本桌当前身�
   const { id } = await create("公开码头调查", release.id);
   const path = `${scenarios}/${id}`;
   const state = progress(id);
-  const denied = async (who: Account) => {
-    assert.ok(!("hasScenario" in (await request("GET", path, who))));
+  const suggestions = path + "/studio/suggestions";
+  const denied = async (who: Account, sealed = false) => {
+    if (sealed)
+      assert.equal((await request("GET", path, who, undefined, 404)).code, "COC_SCENARIO");
+    else assert.ok(!("hasScenario" in (await request("GET", path, who))));
     assert.equal((await request("GET", state, who, undefined, 403)).code, "STUDIO_ACCESS");
   };
   const heard = await observe(id);
@@ -510,6 +514,7 @@ test("CoC7 F1：退报、清退、移交、旁观与封存均按本桌当前身�
   assert.equal((await start(id)).hasScenario, true);
   await denied(former);
   await denied(gm);
+  await request("GET", suggestions, gm, undefined, 403);
   assert.ok(!("hasScenario" in (await request("GET", path + "/room", gm)).scenario));
   assert.equal((await request("GET", path + "/room", player)).scenario.hasScenario, true);
   assert.deepEqual(await request("GET", state, player), opening);
@@ -555,23 +560,31 @@ test("CoC7 F1：退报、清退、移交、旁观与封存均按本桌当前身�
   assert.equal(closed.status, "completed");
   assert.equal(closed.hasScenario, true);
   await request("PATCH", state, successor, { version: 1, chapterId: first.id }, 409);
-  assert.deepEqual(await request("GET", state, successor), { ...visible, release });
-  assert.deepEqual(await request("GET", state, player), visible);
-  await denied(gm);
-  await denied(kp);
-  await denied(former);
+  for (const who of [successor, player]) {
+    assert.deepEqual(await request("GET", state, who), visible);
+    assert.deepEqual(await request("GET", suggestions, who), { suggestions: [], invitations: [] });
+  }
+  for (const who of [gm, kp, former]) {
+    await denied(who, true);
+    await request("GET", suggestions, who, undefined, 403);
+  }
 
   for (const who of [successor, player, gm]) {
     for (const list of [scenarios, scenarios + "/page"]) {
       const result = await request("GET", list, who);
       const row = (result.items ?? result).find((item: { id: string }) => item.id === id);
-      assert.ok(row);
-      if (who === gm) assert.ok(!("hasScenario" in row));
-      else assert.equal(row.hasScenario, true);
+      if (who === gm) assert.equal(row, undefined);
+      else assert.equal(row?.hasScenario, true);
     }
     const snapshot = await request("GET", "/offline/snapshot?module=coc7", who);
     const briefs = snapshot.resources.find((r: { path: string }) => r.path === scenarios).value;
     const brief = briefs.find((item: { id: string }) => item.id === id);
+    if (who === gm) {
+      assert.equal(brief, undefined);
+      for (const suffix of ["/export", "/archive"])
+        assert.equal((await request("GET", path + suffix, who, undefined, 403)).code, "COC_ROOM");
+      continue;
+    }
     assert.ok(brief && !("hasScenario" in brief));
     const text = await inject("GET", path + "/export", who);
     assert.equal(text.statusCode, 200);

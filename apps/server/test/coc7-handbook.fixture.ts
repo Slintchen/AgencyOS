@@ -9,7 +9,8 @@ import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 export type Reader = { token: string; user: { id: string } };
 type Method = "GET" | "POST" | "PUT" | "PATCH";
 const scenarios = "/coc7/scenarios";
-const confidential = /私稿|密刻|铜钥匙|蜡封信|证物袋|_studio|"recipientIds"|(?:key|watch)\.\$1/;
+export const confidential =
+  /私稿|密刻|铜钥匙|蜡封信|证物袋|_studio|"recipientIds"|(?:key|watch)\.\$1/;
 
 export const action = (version = 0) => ({ version, operationId: randomUUID(), confirm: true });
 
@@ -281,10 +282,17 @@ export async function handbook(t: TestContext, openHosting = false) {
         );
     };
   }
-  async function assertNoCopies(who: Reader, currentKeeper = kp) {
+  async function assertNoCopies(
+    who: Reader,
+    currentKeeper = kp,
+    recapClues: { name: string; detail: string; audience: string; createdAt: string }[] = [],
+  ) {
+    const { studioRecap, ...room } = await req("GET", a.path + "/room", who);
+    const expected = recapClues.length ? { clues: recapClues, outcomes: [] } : undefined;
+    assert.deepEqual(studioRecap, expected);
+    assert.doesNotMatch(JSON.stringify(room), confidential);
     for (const path of [
       a.path,
-      a.path + "/room",
       a.path + "/messages",
       a.board,
       scenarios,
@@ -302,17 +310,27 @@ export async function handbook(t: TestContext, openHosting = false) {
       );
       assert.deepEqual(whispers.items, []);
     }
+    // Only the projected handouts may appear, once per delivery, in each recap.
+    function checkTranscript(body: string) {
+      assert.match(body, /甲桌/);
+      let rest = body;
+      for (const { name, detail } of recapClues) {
+        assert.ok(rest.includes(name) && rest.includes(detail));
+        rest = rest.replace(name, "").replace(detail, "");
+      }
+      assert.doesNotMatch(rest, confidential);
+    }
     const text = await send("GET", a.path + "/export", who);
     assert.equal(text.status, 200);
-    const body = await text.text();
-    assert.match(body, /甲桌/);
-    assert.doesNotMatch(body, confidential);
+    checkTranscript(await text.text());
     const archive = await send("GET", a.path + "/archive", who);
     assert.equal(archive.status, 200);
     const files = unzipSync(new Uint8Array(await archive.arrayBuffer()));
-    assert.match(strFromU8(files["index.html"]), /甲桌/);
-    for (const [name, bytes] of Object.entries(files))
-      assert.doesNotMatch(name + strFromU8(bytes), confidential, name);
+    checkTranscript(strFromU8(files["index.html"]));
+    for (const [name, bytes] of Object.entries(files)) {
+      assert.doesNotMatch(name, confidential);
+      if (name !== "index.html") assert.doesNotMatch(strFromU8(bytes), confidential, name);
+    }
   }
   async function changeSeat(who: Reader, replacement?: string) {
     // /leave and /dismiss are recruitment-only. Keep the issued snapshot and the
