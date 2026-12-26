@@ -113,6 +113,7 @@ function contentIssues(draft: Draft, available?: Set<string>) {
 }
 
 export type RuleGrant = { rule: RuleRef; declaration: RuleDeclaration; targetModule: string };
+export const suggestionsCapability = "coc7.studio-suggestions-v1";
 
 // Translate legacy IDs once for chapters, branch targets and adaptation references.
 // Keep the base manuscript allowlisted even when a rule is selected.
@@ -169,16 +170,23 @@ const baseline = [
   "tables.tactical-setup-v1",
 ];
 
-export function releaseIssues(
+export function inspectRelease(
   draft: Draft,
   capabilities: readonly string[] = baseline,
   grant?: RuleGrant,
-): string[] {
+) {
   const issues = contentIssues(draft, new Set(capabilities));
+  let effectCount = 0;
   if (!issues.length) {
     try {
       // Count only the selected projection, reserving room for module or PUT metadata.
-      const body = JSON.stringify(payload(draft, () => "0".repeat(36), grant));
+      const content = payload(draft, () => "0".repeat(36), grant);
+      effectCount = content.adaptation?.mapEffects?.length ?? 0;
+      if (effectCount && !capabilities.includes(suggestionsCapability))
+        issues.push(
+          "本服 CoC7 模块不支持所选适配中的地图联动。请升级模块、改选不含联动的适配，或按纯文本发布。",
+        );
+      const body = JSON.stringify(content);
       if (new TextEncoder().encode(body).length + 256 > 8 * 1024 * 1024)
         issues.push(
           "私有稿超过 8 MiB，请精简文字、规则适配或沙盘工程后再发布。本机资源配图不计入大小。",
@@ -187,7 +195,11 @@ export function releaseIssues(
       issues.push(error instanceof Error ? error.message : "无法生成发布内容，请核对所选适配。");
     }
   }
-  return issues;
+  return { issues, effectCount };
+}
+
+export function releaseIssues(draft: Draft, capabilities?: readonly string[], grant?: RuleGrant) {
+  return inspectRelease(draft, capabilities, grant).issues;
 }
 
 export function releaseContent(draft: Draft, grant?: RuleGrant) {

@@ -10,18 +10,21 @@ import { projectInfoIssue, type Draft, type ProjectInfo, type RuleTag } from "./
 import "./adaptations.css";
 
 function adaptationUsage(draft: Draft) {
-  const usage = new Map<string, { rule: RuleRef; blocks: number; people: number }>();
-  function add(value: RuleRef, scope: "blocks" | "people") {
+  const usage = new Map<string, { rule: RuleRef; blocks: number; people: number; maps: number }>();
+  function add(value: RuleRef, scope: "blocks" | "people" | "maps") {
     const rule = ruleIdentity(value);
     const key = ruleKey(rule);
-    const entry = usage.get(key) ?? { rule, blocks: 0, people: 0 };
+    const entry = usage.get(key) ?? { rule, blocks: 0, people: 0, maps: 0 };
     entry[scope]++;
     usage.set(key, entry);
   }
   for (const chapter of draft.chapters) {
     for (const block of chapter.blocks) block.adaptations?.forEach((item) => add(item, "blocks"));
   }
-  for (const person of draft.library) person.adaptations?.forEach((item) => add(item, "people"));
+  for (const resource of draft.library) {
+    resource.adaptations?.forEach((item) => add(item, "people"));
+    resource.mapEffects?.forEach((item) => add(item, "maps"));
+  }
   return usage;
 }
 
@@ -148,7 +151,7 @@ export function ProjectRules({
     if (
       removed.length &&
       !confirm(
-        `解除 ${removed.map(ruleLabel).join("、")} 的标记？适配将原样保留，不再参与发布。可在下方「未标记的适配」中恢复。`,
+        `解除 ${removed.map(ruleLabel).join("、")} 的标记？适配与地图联动将原样保留，不再参与发布。可在下方「未标记的适配」中恢复。`,
       )
     )
       return;
@@ -255,10 +258,11 @@ export function ProjectRules({
       {!!detached.length && (
         <div className="adapt-choices">
           <strong>未标记的适配 · 只读保留，不参与发布</strong>
-          {detached.map(([key, { rule, blocks, people }]) => (
+          {detached.map(([key, { rule, blocks, people, maps }]) => (
             <button key={key} type="button" disabled={rows.length >= 32} onClick={() => add(rule)}>
               <span>
                 {ruleLabel(rule)} · {blocks} 个内容块、{people} 个人物
+                {!!maps && `、${maps} 张地图联动`}
               </span>
               <span>恢复标记</span>
             </button>

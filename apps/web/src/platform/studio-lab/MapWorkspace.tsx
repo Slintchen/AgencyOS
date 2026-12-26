@@ -37,24 +37,33 @@ export function MapWorkspace({
   const label = (c: Chapter) =>
     `「${c.title || "未命名章节"}」${c.publicResources?.includes(edit.item.id) ? "（文字公开）" : ""}`;
   const use = edit.use === "setup" ? "随稿生成实桌模板" : "创作参考";
-  async function save(source: MapSource) {
-    if (others.length || original?.setup || edit.replacing) {
+  async function save(source: MapSource, imported: boolean) {
+    // The embedded editor can also import an entire project after this form was opened.
+    const replacing =
+      edit.replacing || (imported && !!(original?.mapSource || edit.item.mapEffects?.length));
+    if (others.length || original?.setup || replacing) {
       const what = original?.setup
         ? "替换旧实桌模板"
-        : edit.replacing
+        : replacing
           ? "替换原地图工程"
           : "修改共用地图";
       const impact = affected.length
         ? `关联章节：${affected.map(label).join("、")}。`
         : "目前未关联章节。";
+      const warning =
+        replacing && (original?.mapEffects?.length || edit.item.mapEffects?.length)
+          ? "替换会删除原图所有版次的规则联动（含已解除标记的数据），不会转给新图。若要保留，请取消并导入为新资源。"
+          : "";
       if (
         !confirm(
-          `${what}「${original?.name}」，用途为「${use}」。${impact}资源名称和说明也会更新。确定保存？`,
+          edit.forkOf
+            ? "已在副本中导入新工程。保存会清空副本中所有版次的规则联动（含已解除标记的数据），原图不变。确定仅替换本章？"
+            : `${what}「${original?.name ?? edit.item.name}」，用途为「${use}」。${impact}资源名称和说明也会更新。${warning}确定保存？`,
         )
       )
         throw Error("已取消保存，仍在编辑本次地图。");
     }
-    await commit(manuscriptWithMap(draft, chapter, edit, source));
+    await commit(manuscriptWithMap(draft, chapter, { ...edit, replacing }, source));
   }
   // A real overlay outside the manuscript keeps its native dialog and shortcuts out of the canvas.
   return createPortal(

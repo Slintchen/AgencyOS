@@ -43,7 +43,8 @@ export function ExportPanel({ draft, currentId }: { draft: Draft; currentId: str
   const [error, setError] = useState("");
   const player = audience === "player";
   const total = draft.chapters.length;
-  const rules = useMemo(() => (player ? [] : adaptedRules(draft)), [draft, player]);
+  // Documents have no live module; a map binding alone cannot add printable notes.
+  const rules = useMemo(() => (player ? [] : adaptedRules(draft, null)), [draft, player]);
   const adaptation = rules.find((rule) => ruleKey(rule) === ruleId);
 
   // Compute the preview and every export from the same immutable selection.
@@ -193,7 +194,10 @@ export function ExportPanel({ draft, currentId }: { draft: Draft; currentId: str
         )}
       </div>
       <div className="edition-output">
-        <p>仅在本机生成纯文字文档，不含图片或地图源稿。另存 PDF 前建议关闭浏览器的页眉和页脚。</p>
+        <p>
+          仅在本机生成纯文字文档，不含图片、地图源稿或地图联动。另存 PDF
+          前建议关闭浏览器的页眉和页脚。
+        </p>
         {error && (
           <p role="alert" className="edition-warning">
             {error}

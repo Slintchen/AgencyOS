@@ -1,4 +1,4 @@
-import type { RuleAdaptation, RuleRef } from "./adaptations.js";
+import type { MapRule, RuleAdaptation, RuleRef } from "./adaptations.js";
 import type { MapSource } from "./mapSource.js";
 
 export const kinds: readonly ["公开描述", "主持笔记", "人物对白", "分支选择", "演出提示"];
@@ -27,6 +27,7 @@ export type Resource<Setup> = {
   setup?: Setup;
   mapSource?: MapSource;
   mapUse?: "reference" | "setup";
+  mapEffects?: MapRule[];
   adaptations?: RuleAdaptation[];
 };
 export type RuleTag = RuleRef & { primary?: boolean };
@@ -54,8 +55,8 @@ export function mapResourceIssue(
 ): string | undefined;
 export function projectAdaptationsIssue(project: {
   formatVersion?: unknown;
-  library: { name: string; kind: string; adaptations?: unknown }[];
-  chapters: { title: string; blocks: { adaptations?: unknown }[] }[];
+  library: { name: string; kind: string; adaptations?: unknown; mapEffects?: unknown }[];
+  chapters: { title: string; blocks: { adaptations?: unknown; mapEffects?: unknown }[] }[];
 }): string | undefined;
 export function validRequirement(value: unknown): value is string;
 export function projectInfoIssue(info: ProjectInfo, rules: RuleTag[]): string | undefined;

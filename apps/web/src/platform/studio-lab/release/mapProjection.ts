@@ -29,6 +29,8 @@ export async function projectReleaseMaps(
     const issue = mapSourceIssue(r);
     if (issue) throw Error(`${location(draft, r)}：${issue}`);
     const { image: _image, mapSource, mapUse, ...resource } = r;
+    // A reference map has no live event steps. Keep its bindings in the original only.
+    if (mapUse === "reference") delete resource.mapEffects;
     return mapUse === "setup" ? { ...resource, mapSource, mapUse } : resource;
   });
   const copy: Draft = structuredClone({ ...draft, library });

@@ -41,7 +41,11 @@ function MapReleasePanel({ draft, close }: Props) {
   // Never leave the previous copy (or its upload/retry state) mounted on a new draft.
   const current = result?.request === request ? result : undefined;
   return current && "copy" in current ? (
-    <PreparedPanel draft={current.copy} close={close} />
+    <PreparedPanel
+      draft={current.copy}
+      close={close}
+      referenceEffects={draft.library.some((r) => r.mapUse === "reference" && r.mapEffects?.length)}
+    />
   ) : (
     <Preparation close={close} error={current?.error} />
   );

@@ -21,7 +21,7 @@ import "./studioMapEditor.css";
 
 type Props = {
   source?: MapSource;
-  onSave: (source: MapSource) => Promise<void>;
+  onSave: (source: MapSource, imported: boolean) => Promise<void>;
   onCancel: () => void;
   chapterTitle: string;
 };
@@ -139,7 +139,7 @@ function Actions({
     try {
       if (action === "save") {
         const packed = await packMapSource(project, sheets, backgrounds.readBlob);
-        if (committed.current) await onSave(packed);
+        if (committed.current) await onSave(packed, backgrounds.imported);
       } else await downloadMap(project, sheets, backgrounds.readBlob);
     } catch (e) {
       if (committed.current)

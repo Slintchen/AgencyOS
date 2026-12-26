@@ -27,7 +27,9 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : "无法完成请求，请稍后重试。";
 }
 
-export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void }) {
+type Props = { draft: Draft; close: () => void; referenceEffects?: boolean };
+
+export function ReleasePanel({ draft, close, referenceEffects }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const [targets, setTargets] = useState<Target[]>();
@@ -211,6 +213,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
             <p>
               <strong>地图：</strong>实桌地图工程及其中的 PNG
               切片随稿上传，资源库中单独添加的配图不上传。主持需在招募时另行部署，实桌事件每桌仅触发一次。
+              {referenceEffects && "本稿含创作参考地图，其源稿和联动只保留在本机工程中。"}
             </p>
             <p>
               <strong>玩家：</strong>
@@ -240,6 +243,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
             <>
               <div aria-live="polite">
                 {ruleHint && <p className="release-rule-hint">{ruleHint}</p>}
+                {plan.mapEffectsHint && <p>{plan.mapEffectsHint}</p>}
                 {target.launch === "module" && <p>发布后请在「{target.name}」内使用发布号开桌。</p>}
               </div>
               <DraftDestination
@@ -249,7 +253,9 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
                 confirmed={confirmed}
                 select={selectDraft}
                 confirm={setConfirmed}
-                adaptation={plan.needsChoice ? { rules: plan.rules, choice, choose, target } : undefined}
+                adaptation={
+                  plan.needsChoice ? { rules: plan.rules, choice, choose, target } : undefined
+                }
               />
               {draftError ? (
                 <p role="alert" className="release-error">

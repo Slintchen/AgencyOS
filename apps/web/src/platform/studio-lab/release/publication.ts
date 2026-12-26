@@ -10,7 +10,12 @@ import { ApiError, api, getToken, isCurrentSession, sessionGeneration } from "..
 import type { ModuleList, ProtocolInfo } from "../../types";
 import { studioLaunch } from "../../versions";
 import type { Draft } from "../local";
-import { releaseContent, releaseIssues, type RuleGrant } from "../resources";
+import {
+  inspectRelease,
+  releaseContent,
+  suggestionsCapability,
+  type RuleGrant,
+} from "../resources";
 
 const rulesCapability = "tables.scenario-rules-v1";
 
@@ -48,7 +53,9 @@ export async function loadTargets(signal: AbortSignal): Promise<Target[]> {
   // /protocol is the union of the platform and *all* modules. A different module's
   // extension must not satisfy this manuscript's requirements.
   const declared = new Set(list.modules.flatMap((m) => m.capabilities));
-  const platform = protocol.capabilities.filter((cap) => !declared.has(cap));
+  const platform = protocol.capabilities.filter(
+    (cap) => !declared.has(cap) && cap !== suggestionsCapability,
+  );
   if (
     !platform.includes("tables.scenario-studio-v1") ||
     !platform.includes("tables.scenario-resources-v1")
@@ -149,10 +156,23 @@ function ruleGrants(draft: Draft, target: Target): RuleGrant[] {
   )
     return [];
   const declarations = readDeclarations(target.rules);
-  return adaptedRules(draft).flatMap((rule) => {
+  return adaptedRules(draft, target.id).flatMap((rule) => {
     const declaration = declarations.find((entry) => entry.edition === rule.edition);
     return declaration ? [{ rule, declaration, targetModule: target.id }] : [];
   });
+}
+
+function mapEffectsHint(draft: Draft, count: number, target?: Target, choice?: RuleChoice) {
+  if (!target || choice === "plain" || !draft.library.some((r) => r.mapEffects?.length)) return;
+  if (target.id !== "coc7") return "地图联动仅支持 CoC7。本次不上传联动，本机工程不变。";
+  if (!choice) {
+    if (!target.capabilities.includes(suggestionsCapability))
+      return "本服 CoC7 模块不支持地图联动，请升级模块或选择不含联动的发布方式。";
+    return;
+  }
+  return count
+    ? `所选适配含 ${count} 项随稿地图联动。实桌触发后由守密人裁定，不自动改卡。`
+    : "所选适配不含地图联动。其他规则或版次的联动不会上传。";
 }
 
 export function prepareRelease(
@@ -161,7 +181,7 @@ export function prepareRelease(
   existing?: DraftSummary,
   choice?: RuleChoice,
 ) {
-  const localRules = hasAdaptations(draft);
+  const localRules = hasAdaptations(draft, target?.id);
   const needsChoice = localRules || !!existing?.hasAdaptation;
   const grants = target && localRules ? ruleGrants(draft, target) : [];
   const grant =
@@ -169,7 +189,7 @@ export function prepareRelease(
       ? grants.find(({ rule }) => ruleKey(rule) === ruleKey(choice))
       : undefined;
   const clearAdaptation = !!existing?.hasAdaptation && choice === "plain";
-  const issues = releaseIssues(draft, target?.capabilities, grant);
+  const { issues, effectCount } = inspectRelease(draft, target?.capabilities, grant);
   if (target && needsChoice && !choice)
     issues.push("请明确选择规则适配，或确认按纯文本发布（不带适配）。");
   if (choice && choice !== "plain" && !grant)
@@ -238,6 +258,8 @@ export function prepareRelease(
   return {
     issues,
     needsChoice,
+    mapEffectsHint:
+      choice && issues.length ? undefined : mapEffectsHint(draft, effectCount, target, choice),
     rules: grants.map(({ rule }) => ({ ...rule })),
     selectedRule: grant && { ...grant.rule },
     get uploaded() {

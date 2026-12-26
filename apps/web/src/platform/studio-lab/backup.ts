@@ -6,7 +6,7 @@ import {
 import type { Draft } from "./local";
 
 export const completeProjectNotice =
-  "完整工程包含主持笔记、隐藏线索、事件和变量等主持秘密，也会带上全部规则适配（含已移除标记的数据）、地图源稿、原图和未使用的素材，不受章节公开设置限制。";
+  "完整工程包含主持笔记、隐藏线索、事件和变量等主持秘密，也会带上全部规则适配和地图联动（含已移除标记的数据）、地图源稿、原图和未使用的素材，不受章节公开设置限制。";
 
 const MiB = 1024 * 1024;
 export const shelfProjectLimit = 100 * MiB;
@@ -72,11 +72,15 @@ export async function uploadShelfProject(input: Draft | string, cover: string | 
   try {
     await post("/bookshelf", { payload, cover });
   } catch (error) {
-    if (draft.formatVersion >= 3 && error instanceof ApiError && error.code === "SHELF_PROJECT")
+    if (draft.formatVersion >= 3 && error instanceof ApiError && error.code === "SHELF_PROJECT") {
+      const feature = draft.library.some((r) => r.mapEffects?.length)
+        ? "地图联动"
+        : `格式 ${draft.formatVersion}`;
       throw Error(
-        `${error.message} 旧版书架可能不支持格式 ${draft.formatVersion}，请核对服务器版本或导出本机文件。`,
+        `${error.message} 旧版书架可能不支持${feature}，请核对服务器版本或导出本机文件。`,
         { cause: error },
       );
+    }
     throw error;
   }
 }

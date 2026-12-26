@@ -1,5 +1,5 @@
 // Portable manuscript data. No account, installed module, network or storage is needed.
-import { adaptationsIssue, ruleKey, validModuleCode } from "./adaptations.js";
+import { adaptationsIssue, mapEffectsIssue, ruleKey, validModuleCode } from "./adaptations.js";
 import { assertMapSource } from "./mapSource.js";
 
 export const kinds = Object.freeze(["公开描述", "主持笔记", "人物对白", "分支选择", "演出提示"]);
@@ -29,7 +29,8 @@ export function projectInfoIssue(info, rules) {
   for (const [index, tag] of rules.entries()) {
     const where = `第 ${index + 1} 条规则`;
     if (!only(tag, ["module", "name", "edition", "primary"])) return `${where}格式不正确`;
-    if (tag.module === undefined && tag.name === undefined) return `${where}：请填写规则名称或模块代码`;
+    if (tag.module === undefined && tag.name === undefined)
+      return `${where}：请填写规则名称或模块代码`;
     if (tag.module !== undefined && !validModuleCode(tag.module))
       return `${where}：模块代码须以小写字母开头，使用小写字母、数字和分隔短横线，最多 40 字`;
     if (tag.name !== undefined && !line(tag.name, 80)) return `${where}：请检查名称（最多 80 字）`;
@@ -99,9 +100,16 @@ export function projectAdaptationsIssue({ formatVersion, library, chapters }) {
   for (const r of library) {
     const problem = issue(r.adaptations, r.kind === "人物" ? "people" : undefined);
     if (problem) return `资源「${r.name}」：${problem}`;
+    if (r.mapEffects !== undefined) {
+      if (formatVersion !== 4) return "地图联动需要工程格式 4";
+      if (r.kind !== "地图") return "仅地图资源可以携带地图联动";
+      const error = mapEffectsIssue(r.mapEffects);
+      if (error) return `地图「${r.name}」：${error}`;
+    }
   }
   for (const c of chapters) {
     for (const [index, b] of c.blocks.entries()) {
+      if (b.mapEffects !== undefined) return "仅地图资源可以携带地图联动";
       const problem = issue(b.adaptations, "blocks");
       if (problem) return `「${c.title}」第 ${index + 1} 个内容块：${problem}`;
     }
@@ -152,6 +160,7 @@ export function readProject(d, id, isSetup) {
         "setup",
         "mapSource",
         "mapUse",
+        "mapEffects",
         "adaptations",
       ]) &&
         string(r.name) &&

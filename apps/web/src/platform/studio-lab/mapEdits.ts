@@ -46,7 +46,7 @@ export function manuscriptWithMap(
   edit: MapEdit,
   source: MapSource,
 ): Draft {
-  const { id, name, detail, image, requires } = edit.item;
+  const { id, name, detail, image, requires, mapEffects } = edit.item;
   const item: Resource = {
     id,
     kind: "地图",
@@ -54,12 +54,21 @@ export function manuscriptWithMap(
     detail,
     ...(image && { image }),
     ...(requires?.length && { requires: [...requires] }),
+    // A replacement is a different map, even when its event IDs happen to match.
+    ...(!edit.replacing &&
+      mapEffects?.length && {
+        mapEffects: edit.forkOf ? structuredClone(mapEffects) : mapEffects,
+      }),
     mapSource: source,
     mapUse: edit.use,
   };
   return {
     ...putResource(draft, chapter, item, edit.visible, edit.forkOf),
-    formatVersion: draft.formatVersion === 2 ? 3 : draft.formatVersion,
+    formatVersion: item.mapEffects?.length
+      ? 4
+      : draft.formatVersion === 2
+        ? 3
+        : draft.formatVersion,
   };
 }
 

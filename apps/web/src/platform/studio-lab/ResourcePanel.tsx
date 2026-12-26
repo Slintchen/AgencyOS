@@ -23,6 +23,7 @@ import { readMapSource } from "../tactical-map/projectFile";
 import { putResource, type MapEdit } from "./mapEdits";
 import { downloadProject } from "./MapWorkspace";
 import { AdaptationEditor } from "./AdaptationEditor";
+import { MapEffectEditor } from "./MapEffectEditor";
 import cell from "./cell.svg";
 import type { Chapter, Draft } from "./local";
 import { setResourceLink, validRequirement } from "./resources";
@@ -101,6 +102,7 @@ export function ChapterResources({
                     {visible ? "玩家可见" : "仅主持可见"}
                     {r.setup && <b>实桌地图</b>}
                     {r.mapSource && <b>{r.mapUse === "setup" ? "随稿地图" : "创作参考"}</b>}
+                    {!!r.mapEffects?.length && <b>联动 · {r.mapEffects.length} 版</b>}
                   </small>
                 </button>
               );
@@ -294,6 +296,11 @@ function SetupFields({
         <button type="button" onClick={() => choose(!!setup)}>
           <FileInput /> {setup ? "导入为新资源" : source ? "导入并替换源稿" : "导入地图工程"}
         </button>
+        {source && (
+          <button type="button" onClick={() => choose(true)}>
+            导入为新资源
+          </button>
+        )}
         {setup && (
           <button type="button" className="destructive" onClick={() => choose(false)}>
             导入原工程并替换模板
@@ -374,6 +381,7 @@ export function ResourceEditor({
   const [image, setImage] = useState(resource?.image);
   const [setup, setSetup] = useState(resource?.setup);
   const [mapUse, setMapUse] = useState<MapEdit["use"]>(resource?.mapUse ?? "reference");
+  const [mapEffects, setMapEffects] = useState(resource?.mapEffects);
   const [detail, setDetail] = useState(resource?.detail ?? "");
   const [adaptations, setAdaptations] = useState(resource?.adaptations);
   const [dependencies, setDependencies] = useState(resource?.requires?.join("\n") ?? "");
@@ -417,6 +425,7 @@ export function ResourceEditor({
     if (new Set(requires).size !== requires.length)
       throw Error("必需依赖中有重复项，请删除后再保存。");
     if (adaptations?.length && kind !== "人物") throw Error("请先处理人物的规则适配再切换类型。");
+    if (mapEffects?.length && kind !== "地图") throw Error("请先处理地图的规则联动再切换类型。");
     const item: Resource = {
       id: resource?.id ?? crypto.randomUUID(),
       name: name.trim() || fallback,
@@ -424,6 +433,7 @@ export function ResourceEditor({
       detail,
       ...(setup && { setup }),
       ...(resource?.mapSource && { mapSource: resource.mapSource, mapUse }),
+      ...(mapEffects?.length && { mapEffects }),
       ...(image && { image }),
       ...(requires.length && { requires }),
       ...(adaptations?.length && { adaptations }),
@@ -440,12 +450,24 @@ export function ResourceEditor({
           .trim()
           .slice(0, 256) || "新地图";
       const item = fields(fallback);
+      if (mode === "new") {
+        if (
+          mapEffects !== resource?.mapEffects &&
+          !confirm("另建地图不会保存原图暂存的联动修改，也不会将联动转给新图。确定继续？")
+        )
+          return;
+        delete item.mapEffects;
+      }
       if (mode !== "edit") {
         item.id = crypto.randomUUID();
         item.name = mode === "new" ? fallback : item.name.slice(0, 250) + " · 副本";
         if (draft.library.length >= 2048) throw Error("资源库已满，请先删除不再使用的资源。");
       }
-      const source = file ? await readMapSource(file) : resource?.mapSource;
+      const source = file
+        ? await readMapSource(file)
+        : mode === "new"
+          ? undefined
+          : resource?.mapSource;
       if (alive.current)
         editMap({
           item,
@@ -453,7 +475,10 @@ export function ResourceEditor({
           use: mapUse,
           visible: mode === "edit" && visible,
           forkOf: mode === "fork" ? resource?.id : undefined,
-          replacing: !!file && !!resource?.mapSource,
+          replacing:
+            mode === "edit" &&
+            ((!!file && !!(resource?.mapSource || setup)) ||
+              (!resource?.mapSource && !!mapEffects?.length)),
         });
     });
   }
@@ -479,9 +504,11 @@ export function ResourceEditor({
     if (
       resource &&
       others.length &&
-      (resource.mapUse !== item.mapUse || resource.setup !== item.setup) &&
+      (resource.mapUse !== item.mapUse ||
+        resource.setup !== item.setup ||
+        resource.mapEffects !== item.mapEffects) &&
       !confirm(
-        `将一并更改「${others.map((c) => c.title).join("、")}」使用的地图或发布用途，确定保存？`,
+        `将一并更改「${others.map((c) => c.title).join("、")}」使用的地图、联动或发布用途，确定保存？`,
       )
     )
       return;
@@ -499,7 +526,9 @@ export function ResourceEditor({
               aria-label="资源类型"
               name="kind"
               value={kind}
-              disabled={!!setup || !!resource?.mapSource || !!adaptations?.length}
+              disabled={
+                !!setup || !!resource?.mapSource || !!adaptations?.length || !!mapEffects?.length
+              }
               onChange={(e) => setKind(e.target.value as Resource["kind"])}
             >
               {kinds.map((k) => (
@@ -587,12 +616,31 @@ export function ResourceEditor({
             shared={!!others.length}
             fork={!!resource && linked}
             change={(map, title) => {
+              if (mapEffects?.length && map !== setup) {
+                const verb = map ? "换用示例" : "移除实桌地图";
+                if (!confirm(`${verb}会清除全部规则联动，含已解除标记的数据。确定继续？`)) return;
+                setMapEffects(undefined);
+              }
               setError("");
               setSetup(map);
               if (title) setName((s) => (s.trim() ? s : title.slice(0, 256)));
             }}
           />
         )}
+        {kind === "地图" && (setup || resource?.mapSource || mapEffects?.length) ? (
+          <div>
+            <MapEffectEditor
+              rules={draft.rules}
+              setup={setup}
+              source={mapUse === "setup" ? resource?.mapSource : undefined}
+              value={mapEffects}
+              change={setMapEffects}
+            />
+            {mapEffects !== resource?.mapEffects && (
+              <p role="status">联动改动已暂存，保存地图资源后会同步到所有引用章节。</p>
+            )}
+          </div>
+        ) : null}
         <details open={!!resource?.image}>
           <summary>本机附图 · 可选</summary>
           <p>附图随完整工程保存，不包含在私有快照中。</p>
@@ -647,8 +695,8 @@ export function ResourceEditor({
             disabled={busy}
             onClick={() => {
               if (
-                adaptations !== resource.adaptations &&
-                !confirm("解除本章关联会放弃未保存的适配改动，资源库中的原件不变。继续？")
+                (adaptations !== resource.adaptations || mapEffects !== resource.mapEffects) &&
+                !confirm("解除本章关联会放弃未保存的适配或联动改动，资源库中的原件不变。继续？")
               )
                 return;
               update({
@@ -669,7 +717,9 @@ export function ResourceEditor({
             onClick={() => {
               const extra = resource.adaptations?.length
                 ? `附图及全部 ${resource.adaptations.length} 版适配（含已解除标记的数据）`
-                : "附图和地图";
+                : resource.mapEffects?.length
+                  ? `附图、地图及全部 ${resource.mapEffects.length} 版联动（含已解除标记的数据）`
+                  : "附图和地图";
               if (!confirm(`从本机工程删除「${resource.name}」及其${extra}？此操作无法撤销。`))
                 return;
               update({ ...draft, library: draft.library.filter((r) => r !== resource) });
