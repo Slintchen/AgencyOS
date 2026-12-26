@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
-import { api, ApiError } from "../api";
+import { api, ApiError, isCurrentSession, sessionGeneration } from "../api";
 import { clearDraft, useRestoredDraft } from "../drafts";
 import { useBackdropClose } from "../ui";
 import type { Catalog, Skill, SkillCheck } from "./types";
@@ -15,40 +15,59 @@ export function statNote(catalog: Catalog, key: string, value?: number) {
   return d.bands[key]?.find((b) => value <= b.max)?.text ?? "";
 }
 
+function accessRefused(error: unknown) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
 export function useCoc<T>(path: string) {
   const [data, setData] = useState<T | null>(null),
     [failure, setFailure] = useState<Error | null>(null);
+  const session = sessionGeneration();
+  const reader = useRef<{ path: string; issued: number; applied: number } | null>(null);
   const refresh = useCallback(async () => {
+    const current = reader.current;
+    if (!current || current.path !== path || !isCurrentSession(session)) return null;
+    // Polls can overlap. A newer rejection must permanently supersede a slower, earlier reply.
+    const ticket = ++current.issued;
+    const valid = () =>
+      reader.current === current && ticket > current.applied && isCurrentSession(session);
     try {
-      const d = await api<T>("/coc7" + path);
+      const d = await api<T>("/coc7" + path, {
+        cache: path.startsWith("/scenarios") ? "no-store" : "default",
+      });
+      if (!valid()) return null;
+      current.applied = ticket;
       setData(d);
       setFailure(null);
       return d;
     } catch (e) {
-      setFailure(e as Error);
+      if (!valid()) return null;
+      if (accessRefused(e)) {
+        // Only a fresh request started after the rejection may restore this view.
+        current.applied = current.issued;
+        setData(null);
+        setFailure(e as Error);
+      } else {
+        // A network failure cannot supersede an access decision, even one still in flight.
+        setFailure((previous) => (accessRefused(previous) ? previous : (e as Error)));
+      }
       return null;
     }
-  }, [path]);
+  }, [path, session]);
   useEffect(() => {
-    let live = true;
+    reader.current = { path, issued: 0, applied: 0 };
     setData(null);
     setFailure(null);
-    api<T>("/coc7" + path)
-      .then((d) => {
-        if (live) setData(d);
-      })
-      .catch((e) => {
-        if (live) setFailure(e);
-      });
+    void refresh();
     return () => {
-      live = false;
+      reader.current = null;
     };
-  }, [path]);
+  }, [path, refresh]);
   return {
     data,
     error: failure?.message ?? "",
     /** The server no longer shows this to the reader; a lost connection says nothing about that. */
-    refused: failure instanceof ApiError && [401, 403, 404].includes(failure.status),
+    refused: accessRefused(failure),
     refresh,
     setData,
   };

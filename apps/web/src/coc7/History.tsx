@@ -36,7 +36,7 @@ export function HistoryFilters({ history }: { history: History }) {
             value={filters.scope}
             onChange={(e) => change({ scope: e.target.value })}
           >
-            <option value="all">{scenes ? "全部调查" : "全部调查员"}</option>
+            <option value="all">{scenes ? "全部可见调查" : "全部调查员"}</option>
             <option value="mine">{scenes ? "我的调查" : "我的调查员"}</option>
             {scenes && <option value="keeper">我主持的</option>}
             {scenes && <option value="player">我在席的</option>}
@@ -55,6 +55,9 @@ export function HistoryFilters({ history }: { history: History }) {
           </select>
         )}
       </div>
+      {scenes && (filters.status === "all" || filters.status === "completed") && (
+        <p className="abyss-muted">已封存的调查仅供结团时的守密人和在席玩家回看。</p>
+      )}
       {!history.paged && !loading && !error && (
         <p className="abyss-muted">当前版本仅在已载入的档案中查找。</p>
       )}

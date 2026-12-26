@@ -559,12 +559,15 @@ function CharacterForm({ catalog, id }: { catalog: Catalog; id?: string }) {
         });
     const scenarioId = revise ?? searchParams.get("scenario");
     if (scenarioId)
-      api<Scenario>("/coc7/scenarios/" + encodeURIComponent(scenarioId))
+      api<Scenario>("/coc7/scenarios/" + encodeURIComponent(scenarioId), { cache: "no-store" })
         .then((s) => {
-          if (live) {
-            setScenario(s);
-            if (!id) setProfile((p) => ({ ...p, era: s.era }));
+          if (!live) return;
+          if (s.id !== scenarioId || s.status !== "recruiting") {
+            if (revise !== null) setError("退改链接已失效，请返回剧本查看最新审核状态。");
+            return;
           }
+          setScenario(s);
+          if (!id) setProfile((p) => ({ ...p, era: s.era }));
         })
         .catch((e) => {
           if (live && revise !== null) setError(e.message);

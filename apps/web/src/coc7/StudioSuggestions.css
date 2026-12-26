@@ -1,0 +1,96 @@
+.abyss-suggestions {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.abyss-suggestions > details > summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.abyss-suggestions > details > summary b {
+  color: var(--blood-ink);
+  font-size: 13px;
+}
+.abyss-suggestions button {
+  margin: 5px 5px 0 0;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.abyss-suggestions fieldset {
+  min-width: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+.abyss-suggestions article {
+  margin: 10px 0 0;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--rule);
+  background: var(--paper-light);
+}
+.abyss-suggestions article > strong {
+  display: block;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16px;
+}
+.abyss-suggestions article > p {
+  margin: 4px 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.abyss-suggestions article > small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.abyss-suggestions form {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--rule);
+}
+.abyss-suggestions form label {
+  margin-bottom: 10px;
+}
+.abyss-suggestions form textarea,
+.abyss-suggestions form input,
+.abyss-suggestions form select {
+  max-width: 100%;
+  font-size: 14px;
+}
+.abyss-suggestions .abyss-suggestion-review {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border: 1px dashed var(--brass);
+  background: var(--paper);
+}
+.abyss-suggestions .abyss-suggestion-review p {
+  margin: 0 0 5px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.abyss-suggestions details details {
+  margin-top: 10px;
+  border-top: 1px dashed var(--rule);
+}
+.abyss-suggestions details details summary {
+  padding-top: 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.abyss-suggestions article + article {
+  margin-top: 8px;
+}
+.abyss-suggestions .abyss-error {
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .abyss-suggestions article {
+    padding-inline: 8px;
+  }
+  .abyss-suggestions button {
+    width: 100%;
+    margin-right: 0;
+  }
+}

@@ -191,20 +191,26 @@ export async function upload(
 
 export async function download(path: string, name: string) {
   const token = getToken();
+  const gen = sessionGeneration();
   const response = await fetch(API + path, {
+    cache: "no-store",
     headers: token
       ? { Authorization: `Bearer ${token}`, ...(path.startsWith("/ta/") ? companyHeaders() : {}) }
       : {},
   });
+  if (!isCurrentSession(gen)) return;
   if (!response.ok) {
     const body = await response.json().catch(() => null);
+    if (!isCurrentSession(gen)) return;
     throw new ApiError(
       body?.error?.message || "导出失败，请重试。",
       response.status,
       typeof body?.error?.code === "string" ? body.error.code : undefined,
     );
   }
-  const url = URL.createObjectURL(await response.blob());
+  const blob = await response.blob();
+  if (!isCurrentSession(gen)) return;
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

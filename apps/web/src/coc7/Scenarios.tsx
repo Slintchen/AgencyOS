@@ -19,8 +19,10 @@ import { noRelease, type ReleaseChoice } from "../platform/ReleasePicker";
 import { studioLaunch } from "../platform/versions";
 import {
   canLaunchModule,
+  canViewCocScenario,
   isCocScenarioKeeper,
   isCocScenarioObserver,
+  isCocScenarioParticipant,
   isPlatformGm,
 } from "../platform/permissions";
 import { clearDraft, useDraftBusy, useDraftEdits, useDraftScope } from "../drafts";
@@ -74,7 +76,12 @@ function ScenarioList() {
   const { user, sessionGen, meLoaded, refreshMe } = useAuth();
   const canLaunch = canLaunchModule(user, meLoaded, "coc7");
   const history = useHistoryPage<Scenario>("scenarios");
-  useScenarioListRefresh(history.refresh, 12000);
+  // Sealing no longer broadcasts the table ID to the entire lobby.
+  const otherActive = history.items?.some(
+    (s) =>
+      s.status === "active" && s.keeperId !== user?.id && !isCocScenarioParticipant(s, user?.id),
+  );
+  useScenarioListRefresh(history.refresh, 12000, undefined, otherActive ? 12000 : 60000);
   const [create, setCreate] = useState<ReleaseChoice | null>(null);
   const [params, setParams] = useSearchParams();
   const { key, state } = useLocation();
@@ -486,7 +493,6 @@ function ScenarioDetail({ id }: { id: string }) {
     refresh,
     setData,
   } = useCoc<Scenario>("/scenarios/" + id);
-  useScenarioListRefresh(() => void refresh(), 4000, id);
   const [dismiss, setDismiss] = useState<DismissTarget | null>(null);
   const [dismissed, setDismissed] = useState<{ name: string; version: number } | null>(null);
   const [edit, setEdit] = useState(false),
@@ -501,7 +507,12 @@ function ScenarioDetail({ id }: { id: string }) {
   // An unrelated roster change can remount the picker. Keep the pending key (which
   // may include a password) in memory only, scoped to this user, session and table.
   const pendingCopy = useRef<{ key: string; id: string } | null>(null);
-  const participant = s?.participants.find((p) => p.userId === user?.id);
+  const participant =
+    s && Array.isArray(s.participants)
+      ? s.participants.find((p) => p.userId === user?.id)
+      : undefined;
+  const otherActive = s?.status === "active" && s.keeperId !== user?.id && !participant;
+  useScenarioListRefresh(() => void refresh(), 4000, id, otherActive ? 4000 : 60000);
   const seatedCard = participant?.characterId;
   useEffect(() => {
     // The roster can confirm a seat before (or instead of) the POST response.
@@ -510,7 +521,16 @@ function ScenarioDetail({ id }: { id: string }) {
     setJoin(false);
     setError("");
   }, [seatedCard]);
-  if (!s || s.id !== id || refused) return <CocError error={loadError} />;
+  if (refused || (s && (!Array.isArray(s.participants) || !canViewCocScenario(s, user?.id))))
+    return (
+      <>
+        <Link to="/coc/scenarios" className="abyss-back">
+          <ArrowLeft size={15} /> 返回调查启事
+        </Link>
+        <CocError error="找不到这次调查，或当前账号无权查看。" />
+      </>
+    );
+  if (!s || s.id !== id) return <CocError error={loadError} />;
   const own = isCocScenarioKeeper(s, user?.id);
   const recruiting = meLoaded && !!user && !loadError && s.status === "recruiting";
   const reviewing = review && s.participants.find((p) => p.userId === review.participant.userId);
@@ -632,7 +652,11 @@ function ScenarioDetail({ id }: { id: string }) {
             ))}
           {room && (
             <Link className="abyss-primary" to={"/coc/rooms/" + s.id}>
-              {observer ? "旁观调查现场" : "进入调查现场"}
+              {s.status === "completed"
+                ? "回看调查记录"
+                : observer
+                  ? "旁观调查现场"
+                  : "进入调查现场"}
               <ArrowUpRight size={17} />
             </Link>
           )}
@@ -684,7 +708,9 @@ function ScenarioDetail({ id }: { id: string }) {
               </Link>
             )}
           </section>
-          {own && <NpcPanel scenarioId={s.id} active={s.status === "active"} />}
+          {own && s.status !== "completed" && (
+            <NpcPanel scenarioId={s.id} active={s.status === "active"} />
+          )}
           {own && s.keeperNotes && (
             <section className="abyss-panel keeper">
               <small>KEEPER'S EYES ONLY</small>

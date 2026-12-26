@@ -1,8 +1,9 @@
 import { useEffect, useReducer, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
-import { api, ApiError } from "../api";
+import { api, ApiError, isCurrentSession } from "../api";
 import { useAuth } from "../Auth";
+import { isCocScenarioKeeper, isCocScenarioParticipant } from "../platform/permissions";
 import { AbyssMark } from "./art";
 import { CocError, useCoc } from "./shared";
 import { useScenarioListRefresh } from "./tableEvents";
@@ -31,6 +32,7 @@ const metrics = [
 ] as const;
 
 export function DashboardStatistics() {
+  const { sessionGen } = useAuth();
   const [stats, setStats] = useState<Statistics | null>(null);
   const [error, setError] = useState("");
   const [revision, refresh] = useReducer((n: number) => n + 1, 0);
@@ -39,19 +41,20 @@ export function DashboardStatistics() {
     // A slow reply from before a seat change must not overwrite its replacement.
     const controller = new AbortController();
     const { signal } = controller;
-    api<Statistics>("/coc7/statistics", { signal })
+    api<Statistics>("/coc7/statistics", { signal, cache: "no-store" })
       .then((data) => {
-        if (signal.aborted) return;
-        setStats(data);
+        if (signal.aborted || !isCurrentSession(sessionGen)) return;
+        const recent = data.recent.filter(({ role }) => role === "keeper" || role === "player");
+        setStats({ ...data, recent });
         setError("");
       })
       .catch((e) => {
-        if (signal.aborted) return;
+        if (signal.aborted || !isCurrentSession(sessionGen)) return;
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) setStats(null);
         setError(e.message);
       });
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, sessionGen]);
 
   return (
     <>
@@ -66,8 +69,8 @@ export function DashboardStatistics() {
         ))}
       </div>
       <p className="abyss-muted">
-        主持和参加只算已开场的调查，按守密人和在席玩家分别统计。进行中和已结团包含两种身份。
-        旁观、已退出或被清退的报名不计入。
+        主持和参加只算已开场的调查。已结团的调查按结团时的守密人和在席玩家统计。
+        旁观、退出或被清退的报名不计入。
       </p>
       {stats ? (
         <RecentInvestigations recent={stats.recent} />
@@ -84,7 +87,7 @@ export function RecentSummary() {
   const { data: cards, error } = useCoc<Card[]>("/characters");
   const { data: scenarios, error: scenarioError } = useCoc<Scenario[]>("/scenarios");
   const relevant = scenarios?.filter(
-    (s) => s.keeperId === user?.id || s.participants.some((p) => p.userId === user?.id),
+    (s) => isCocScenarioKeeper(s, user?.id) || isCocScenarioParticipant(s, user?.id),
   );
   return (
     <>
@@ -104,13 +107,18 @@ export function RecentSummary() {
         </Link>
       </div>
       <p className="abyss-muted">
-        仅统计近期列表中的记录（最多 500 张卡、300 桌），不是个人总数。离线摘要不含报名名单。
+        仅统计近期列表中的记录（最多 500 张卡、300
+        桌），不是个人总数。离线摘要不含报名名单，请联网查看参团记录。
       </p>
       {relevant && (
         <RecentInvestigations
           limited
           recent={relevant.slice(0, 6).map((s) => ({
-            ...s,
+            id: s.id,
+            title: s.title,
+            era: s.era,
+            keeperName: s.keeperName,
+            status: s.status,
             role: s.keeperId === user?.id ? "keeper" : "player",
           }))}
         />

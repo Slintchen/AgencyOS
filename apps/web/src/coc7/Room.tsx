@@ -5,6 +5,8 @@ import { usePlatform } from "../platform/PlatformProvider";
 import { tableFeatures } from "../platform/tableFeatures";
 import { studioLaunch } from "../platform/versions";
 import { StudioChapter } from "./StudioChapter";
+import { StudioSuggestions } from "./StudioSuggestions";
+import { StudioRecap, type StudioRecapData } from "./StudioRecap";
 import { HandbookActions } from "./HandbookActions";
 import { HandbookClues, HandbookResources } from "./HandbookClues";
 import "./studio-chapter.css";
@@ -75,7 +77,9 @@ export function CocRoom() {
     error: loadError,
     refused,
     refresh,
-  } = useCoc<{ scenario: Scenario; characters: Card[] }>("/scenarios/" + id + "/room");
+  } = useCoc<{ scenario: Scenario; characters: Card[]; studioRecap?: StudioRecapData }>(
+    "/scenarios/" + id + "/room",
+  );
   const scenario = room?.scenario;
   const { moduleById, hasCapability } = usePlatform();
   const features = tableFeatures(moduleById("coc7"));
@@ -84,7 +88,8 @@ export function CocRoom() {
   const keeps = !!current && isCocScenarioKeeper(current, user?.id),
     plays = !!current && isCocScenarioParticipant(current, user?.id),
     watches = !!current && isCocScenarioObserver(current, user);
-  const keeperScope = keeps && !refused ? `${id}:${user?.id}:${sessionGen}` : "";
+  const keeperScope =
+    keeps && current?.status === "active" && !refused ? `${id}:${user?.id}:${sessionGen}` : "";
   const channels = useChannels(
     features.sceneChat && current && current.status !== "recruiting" && (keeps || plays || watches)
       ? id
@@ -192,7 +197,7 @@ export function CocRoom() {
     feed.tell();
   };
   useTableRefresh(id, ["chat"], heard, 4500);
-  useTableRefresh(id, ["room", "scenario"], () => void refresh(), 4500);
+  useTableRefresh(id, ["room", "scenario"], () => void refresh(), 4500, watches ? 4500 : 60000);
   useTableRefresh(id, ["whispers"], () => whispersNow.current(), 4500);
   /** Says something, here or over the map. */
   async function say(
@@ -254,7 +259,7 @@ export function CocRoom() {
       setBusy(false);
     }
   }
-  if (!room) return <CocError error={loadError} />;
+  if (!room || !access) return <CocError error={loadError || (room ? "无权查看本桌记录。" : "")} />;
   const s = room.scenario,
     own = isCocScenarioKeeper(s, user?.id),
     participant = isCocScenarioParticipant(s, user?.id),
@@ -579,7 +584,22 @@ export function CocRoom() {
           )}
         </section>
         <aside className="abyss-field-sidebar">
-          {access && s.hasScenario && (
+          {!active && (own || participant) && <StudioRecap recap={room.studioRecap} />}
+          {canInteract &&
+            s.hasScenario &&
+            moduleById("coc7")?.capabilities.includes("coc7.studio-suggestions-v1") && (
+              <StudioSuggestions
+                key={`suggestions:${access}`}
+                tableId={s.id}
+                keeper={own}
+                session={sessionGen}
+                changed={() => {
+                  whispersNow.current();
+                  void refresh();
+                }}
+              />
+            )}
+          {canInteract && s.hasScenario && (
             <StudioChapter
               key={`chapter:${access}`}
               scenario={s}
@@ -796,7 +816,7 @@ export function CocRoom() {
               )}
             </div>
           ))}
-          {keeperScope && (
+          {active && keeperScope && (
             <NpcPanel
               key={`${keeperScope}:${npcRevision}`}
               scenarioId={id!}

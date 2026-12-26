@@ -34,6 +34,7 @@ async function saveArchive(id: string, name: string, signal: AbortSignal) {
   signal.throwIfAborted();
   const response = await fetch(`${API}/coc7/scenarios/${id}/archive`, {
     headers: { Authorization: `Bearer ${getToken()}` },
+    cache: "no-store",
     signal,
   });
   if (!response.ok) {
@@ -125,10 +126,15 @@ export function ArchiveDownload({
               {active
                 ? "调查进行中，不含私聊。"
                 : secrets
-                  ? "已结团，包含本剧本全部私聊。"
+                  ? "已结团，守密人可导出本桌全部私聊。"
                   : "已结团，仅包含你参与的私聊。"}
               请妥善保管，勿随意转发。
             </p>
+            {!active && (
+              <p>
+                如有工作室复盘，仅附上你可见的已发线索和已生效的裁定摘要（类别、角色名、时间），不含剧本原稿、地图或未裁定的建议。
+              </p>
+            )}
             <p className="abyss-muted">
               完整解压 ZIP 后打开 index.html 离线阅读，缺失的图片列在 missing.txt 中。
             </p>

@@ -3,6 +3,7 @@ import { useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "../Auth";
 import { api, isCurrentSession } from "../api";
 import { usePlatform } from "../platform/PlatformProvider";
+import { canViewCocScenario } from "../platform/permissions";
 import type { Card, Scenario } from "./types";
 
 type Page<T> = { items: T[]; nextCursor: string | null };
@@ -59,7 +60,11 @@ export function useHistoryPage<T extends Card | Scenario>(
   };
   const { q, scope, status } = filters;
   const limit = scenario ? 10 : 24;
-  const query = new URLSearchParams({ scope, limit: String(limit) });
+  // Ask older paged hosts to apply the seat filter before selecting a page, too.
+  const query = new URLSearchParams({
+    scope: status === "completed" && scope === "all" ? "mine" : scope,
+    limit: String(limit),
+  });
   if (q.trim()) query.set("q", q.trim());
   if (status !== "all") query.set("status", status);
   if (scenario) query.set("scenarioId", scenario.id);
@@ -77,6 +82,7 @@ export function useHistoryPage<T extends Card | Scenario>(
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ request: string; page?: Page<T>; error?: string }>();
   const current = result?.request === request ? result : undefined;
+  const userId = user?.id;
   const ready = !!user && (!!moduleList || !!platformError);
   const debounce = paged && !!q.trim() && !cursor;
   useEffect(() => {
@@ -86,10 +92,21 @@ export function useHistoryPage<T extends Card | Scenario>(
     const timer = window.setTimeout(
       async () => {
         try {
-          const data = await api<Page<T> | T[]>(path, { signal: controller.signal });
+          const data = await api<Page<T> | T[]>(path, {
+            signal: controller.signal,
+            cache: "no-store",
+          });
           if (!active()) return;
           const page = Array.isArray(data) ? { items: data, nextCursor: null } : data;
-          setResult({ request, page });
+          const items = scenes
+            ? page.items.filter(
+                (row) =>
+                  "status" in row &&
+                  Array.isArray(row.participants) &&
+                  canViewCocScenario(row, userId),
+              )
+            : page.items;
+          setResult({ request, page: { items, nextCursor: page.nextCursor } });
         } catch (cause) {
           if (active()) setResult({ request, error: (cause as Error).message });
         }
@@ -100,7 +117,7 @@ export function useHistoryPage<T extends Card | Scenario>(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [ready, request, path, sessionGen, revision, debounce]);
+  }, [ready, request, path, sessionGen, revision, debounce, scenes, userId]);
 
   const page = current?.page;
   const items = page?.items.filter((item) => {

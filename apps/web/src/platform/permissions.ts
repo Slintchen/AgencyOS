@@ -64,15 +64,41 @@ export function isCocScenarioParticipant(
   scenario: { participants?: { userId: string }[] } | null | undefined,
   userId: string | undefined,
 ) {
-  return !!userId && !!scenario?.participants?.some((p) => p.userId === userId);
+  return (
+    !!userId &&
+    !!scenario &&
+    Array.isArray(scenario.participants) &&
+    scenario.participants.some((p) => p.userId === userId)
+  );
+}
+
+type CocScenarioAccess = {
+  status?: string;
+  keeperId?: string;
+  participants?: { userId: string }[];
+};
+
+/** Older hosts could list sealed tables to observers. Never infer a seat from platform roles. */
+export function canViewCocScenario(
+  scenario: CocScenarioAccess | null | undefined,
+  userId: string | undefined,
+) {
+  return (
+    !!scenario &&
+    !!userId &&
+    (scenario.status !== "completed" ||
+      isCocScenarioKeeper(scenario, userId) ||
+      isCocScenarioParticipant(scenario, userId))
+  );
 }
 
 export function isCocScenarioObserver(
-  scenario: { keeperId?: string; participants?: { userId: string }[] } | null | undefined,
+  scenario: CocScenarioAccess | null | undefined,
   user: Me | null | undefined,
 ) {
   return (
     isPlatformGm(user) &&
+    canViewCocScenario(scenario, user?.id) &&
     !isCocScenarioKeeper(scenario, user?.id) &&
     !isCocScenarioParticipant(scenario, user?.id)
   );
