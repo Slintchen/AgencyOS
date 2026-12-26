@@ -118,6 +118,17 @@ export {
 } from "../platform/dice/service.js";
 /** A module's view of one of its tables, and how a user relates to it (`ctx.tables`). */
 export type { TableAccess, TableProjection, TableStatus } from "../platform/tables.js";
+/** Internal helpers for a bundled module's existing music collection. No platform store,
+ * account access or table feature is granted by these helpers. */
+export { musicCollection, type MusicDocument } from "../platform/music/store.js";
+export {
+  MusicError,
+  musicPosition,
+  type MusicCatalog,
+  type MusicCommand,
+  type MusicState,
+  type MusicTrack,
+} from "../platform/music/kernel.js";
 /**
  * A table the platform runs for a module that uses its generic table flow (`tables.generic`), and
  * one with how a user relates to it (`ctx.tables.involving` and `ctx.tables.find`).
