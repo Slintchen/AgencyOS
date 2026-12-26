@@ -1,6 +1,8 @@
 // Public DTOs matching contracts/openapi-v1.json (1.11.0).
 // Platform UI consumes only these public types and never imports server internals.
 
+import type { RuleDeclaration } from "../../../../packages/studio-core/adaptations.js";
+
 export type { ApiErrorDetail, GrantState, HostGrant, Me, User } from "../api";
 
 export type ProtocolInfo = {
@@ -114,7 +116,7 @@ export type RulesModule = {
   reason: RulesModuleReason | null;
   capabilities: string[];
   /** A live Studio adapter, not merely a declaration in the module manifest (API 1.51+). */
-  studio?: { launch: "generic" | "module" };
+  studio?: { launch: "generic" | "module"; rules?: RuleDeclaration[] };
   tables: {
     /** Resolved switches, independent of the table lifecycle (API 1.19+). */
     features?: {

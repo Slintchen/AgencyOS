@@ -1,5 +1,60 @@
 import * as React from "react";
-import type { DraftSummary } from "./publication";
+import {
+  ruleKey,
+  ruleLabel,
+  type RuleRef,
+} from "../../../../../../packages/studio-core/adaptations.js";
+import type { DraftSummary, RuleChoice } from "./publication";
+
+type AdaptationSelection = {
+  rules: RuleRef[];
+  choice?: RuleChoice;
+  choose: (choice?: RuleChoice) => void;
+};
+
+function RuleSelection({
+  rules,
+  choice,
+  choose,
+  disabled,
+  replacing,
+}: AdaptationSelection & { disabled: boolean; replacing: boolean }) {
+  return (
+    <div className="release-rules">
+      <label className="release-target">
+        规则适配
+        <select
+          disabled={disabled}
+          value={choice === "plain" ? "plain" : choice ? ruleKey(choice) : ""}
+          onChange={(event) => {
+            const key = event.target.value;
+            choose(key === "plain" ? "plain" : rules.find((rule) => ruleKey(rule) === key));
+          }}
+        >
+          <option value="">请选择发布方式</option>
+          {rules.map((rule) => (
+            <option key={ruleKey(rule)} value={ruleKey(rule)}>
+              {ruleLabel(rule)}
+            </option>
+          ))}
+          <option value="plain">
+            {replacing ? "纯文本（清除原草稿适配）" : "纯文本（不带适配）"}
+          </option>
+        </select>
+      </label>
+      <p aria-live="polite">
+        {choice && choice !== "plain" && <strong>已选「{ruleLabel(choice)}」。</strong>}
+        {!rules.length && "本稿没有与目标模块及版次声明匹配、且仍有标记的适配。"}
+        {choice === "plain"
+          ? "不上传任何规则适配。正文、主持笔记、资源和随稿地图仍按原范围上传。"
+          : rules.length
+            ? "仅上传所选版的剧情提示与人物数值，供主持查看。其他版次和已解除标记的适配不会上传。"
+            : "请确认按纯文本发布，或返回编辑核对规则标记和适配内容。"}
+        本机工程不变。
+      </p>
+    </div>
+  );
+}
 
 type Props = {
   drafts?: DraftSummary[];
@@ -8,6 +63,7 @@ type Props = {
   confirmed: boolean;
   select: (draft?: DraftSummary) => void;
   confirm: (checked: boolean) => void;
+  adaptation?: AdaptationSelection;
 };
 
 export function DraftDestination({
@@ -17,6 +73,7 @@ export function DraftDestination({
   confirmed,
   select,
   confirm,
+  adaptation,
 }: Props): React.ReactElement {
   return (
     <>
@@ -30,11 +87,15 @@ export function DraftDestination({
           <option value="">新建个人草稿</option>
           {drafts?.map((draft) => (
             <option key={draft.id} value={draft.id}>
-              {draft.title} · r{draft.revision} · {draft.id}
+              {draft.title} · r{draft.revision}
+              {draft.hasAdaptation && " · 含规则适配"} · {draft.id}
             </option>
           ))}
         </select>
       </label>
+      {adaptation && (
+        <RuleSelection {...adaptation} disabled={disabled} replacing={!!existing?.hasAdaptation} />
+      )}
       {existing && (
         <div className="release-replace">
           <p>
@@ -44,14 +105,23 @@ export function DraftDestination({
           <p>
             草稿编号：<code>{existing.id}</code>
           </p>
+          {existing.hasAdaptation && (
+            <p>
+              {adaptation?.choice === "plain"
+                ? "此操作会清除该个人草稿中的规则适配。要保留原稿，请改为新建个人草稿。"
+                : "该个人草稿含规则适配，整稿替换时将一并覆盖。"}
+            </p>
+          )}
           <label>
             <input
               type="checkbox"
-              disabled={disabled}
+              disabled={disabled || (!!adaptation && !adaptation.choice)}
               checked={confirmed}
               onChange={(event) => confirm(event.target.checked)}
             />
             我已核对目标，确认整稿替换
+            {existing.hasAdaptation &&
+              (adaptation?.choice === "plain" ? "并清除原规则适配" : "（含原规则适配）")}
           </label>
         </div>
       )}

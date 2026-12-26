@@ -10,6 +10,7 @@ import {
   prepareRelease,
   type DraftSummary,
   type Edition,
+  type RuleChoice,
   type Target,
 } from "./release/publication";
 import "./release/panel.css";
@@ -36,6 +37,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
     existing?: DraftSummary;
   }>({});
   const { drafts, existing } = destination;
+  const [choice, setChoice] = useState<RuleChoice>();
   const [draftError, setDraftError] = useState("");
   const [reload, setReload] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
@@ -45,12 +47,12 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
   const [checked, setChecked] = useState(false);
   const [published, setPublished] = useState<Edition>();
   const target = targets?.find((m) => m.id === selected) ?? targets?.[0];
-  const ruleHint = target && ruleTargetHint(draft.rules, target.id);
   // Re-reading also retires a conflicted first publication with no previous draft selected.
   const plan = useMemo(
-    () => prepareRelease(draft, target, destination.existing),
-    [draft, target, destination],
+    () => prepareRelease(draft, target, destination.existing, choice),
+    [draft, target, destination, choice],
   );
+  const ruleHint = target && !plan.needsChoice && ruleTargetHint(draft.rules, target.id);
   const historyId = plan.draftId ?? existing?.id;
 
   useLayoutEffect(() => {
@@ -64,6 +66,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
       setTargets([]);
       setPublished(undefined);
       setDestination({});
+      setChoice(undefined);
       setConfirmed(false);
       setDraftError("");
       setAction(undefined);
@@ -104,11 +107,16 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
     return () => controller.abort();
   }, [target, reload]);
 
-  function selectDraft(next?: DraftSummary) {
-    setDestination({ drafts, existing: next });
+  function choose(next?: RuleChoice) {
+    setChoice(next);
     setConfirmed(false);
     setChecked(false);
     setError("");
+  }
+
+  function selectDraft(next?: DraftSummary) {
+    setDestination({ drafts, existing: next });
+    choose();
   }
 
   const locked = busy || plan.uploaded || plan.stale;
@@ -192,7 +200,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
                 ? "重试时将从已上传的个人草稿生成只读版本。"
                 : existing
                   ? "确认后将更新所选个人草稿并生成新的只读版本。"
-                  : "确认后将整稿上传到当前账号，新建个人草稿并生成只读版本。"}
+                  : "确认后将上传到当前账号，新建个人草稿并生成只读版本。"}
             不加入书架、不分享、不自动开桌。
           </p>
           <div className="release-scope">
@@ -241,6 +249,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
                 confirmed={confirmed}
                 select={selectDraft}
                 confirm={setConfirmed}
+                adaptation={plan.needsChoice ? { rules: plan.rules, choice, choose } : undefined}
               />
               {draftError ? (
                 <p role="alert" className="release-error">
@@ -270,7 +279,11 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
             ) : checked ? (
               <p role="status">服务器检查通过。未保存草稿、未发布。正式发布时会重新检查。</p>
             ) : target && !error && !busy && !plan.uploaded ? (
-              <p>本机内容检查通过。发布时服务器会再次校验内容，不核对规则版次。</p>
+              <p>
+                {plan.selectedRule
+                  ? "已按模块声明完成本机预检。所选适配尚未经服务器校验。"
+                  : "本机内容检查通过。发布时服务器会再次校验内容，不核对规则版次。"}
+              </p>
             ) : null}
           </div>
           {target?.capabilities.includes("tables.scenario-adapters-v1") &&
@@ -278,7 +291,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
             !plan.stale &&
             !plan.issues.length && (
               <div className="release-check">
-                <p>可选：将整稿发送给服务器和所选模块检查，不保存、不覆盖、不发布。</p>
+                <p>可选：按本次发布范围发送给服务器和所选模块检查，不保存、不覆盖、不发布。</p>
                 <button
                   type="button"
                   className="outline"

@@ -1,3 +1,8 @@
+import {
+  projectAdaptation,
+  type RuleDeclaration,
+  type RuleRef,
+} from "../../../../../packages/studio-core/adaptations.js";
 import { validRequirement } from "../../../../../packages/studio-core/project.js";
 import { setupIssues } from "../tactical-map/setup";
 import type { Chapter, Draft } from "./local";
@@ -107,10 +112,12 @@ function contentIssues(draft: Draft, available?: Set<string>) {
   return issues;
 }
 
-// Local projects and older shelf archives can have arbitrary chapter IDs. The
-// API requires UUIDs, so translate both ends of every branch in the copy only.
+export type RuleGrant = { rule: RuleRef; declaration: RuleDeclaration };
+
+// Translate legacy IDs once for chapters, branch targets and adaptation references.
+// Keep the base manuscript allowlisted even when a rule is selected.
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
-function payload(draft: Draft, newId: () => string) {
+function payload(draft: Draft, newId: () => string, grant?: RuleGrant) {
   const remap = new Map<string, string>();
   for (const { id } of draft.chapters) if (!uuid.test(id)) remap.set(id, newId());
   const mapped = (id: string) => remap.get(id) ?? id;
@@ -118,6 +125,9 @@ function payload(draft: Draft, newId: () => string) {
     title: draft.title.trim(),
     outline: draft.outline,
     appendix: draft.appendix,
+    ...(grant
+      ? { adaptation: projectAdaptation(draft, grant.rule, grant.declaration, mapped) }
+      : {}),
     chapters: draft.chapters.map((c) => ({
       id: mapped(c.id),
       title: c.title.trim(),
@@ -151,20 +161,29 @@ const baseline = [
   "tables.tactical-setup-v1",
 ];
 
-export function releaseIssues(draft: Draft, capabilities: readonly string[] = baseline): string[] {
+export function releaseIssues(
+  draft: Draft,
+  capabilities: readonly string[] = baseline,
+  grant?: RuleGrant,
+): string[] {
   const issues = contentIssues(draft, new Set(capabilities));
   if (!issues.length) {
-    // Reserve room for the module field. Count UTF-8 bytes, not JS characters,
-    // and never include large local-only resource illustrations in this limit.
-    const body = JSON.stringify(payload(draft, () => "0".repeat(36)));
-    if (new TextEncoder().encode(body).length + 256 > 8 * 1024 * 1024)
-      issues.push("私有稿超过 8 MiB，请精简文字或沙盘工程后再发布。本机资源配图不计入大小。");
+    try {
+      // Count only the selected projection, reserving room for module or PUT metadata.
+      const body = JSON.stringify(payload(draft, () => "0".repeat(36), grant));
+      if (new TextEncoder().encode(body).length + 256 > 8 * 1024 * 1024)
+        issues.push(
+          "私有稿超过 8 MiB，请精简文字、规则适配或沙盘工程后再发布。本机资源配图不计入大小。",
+        );
+    } catch (error) {
+      issues.push(error instanceof Error ? error.message : "无法生成发布内容，请核对所选适配。");
+    }
   }
   return issues;
 }
 
-export function releaseContent(draft: Draft) {
+export function releaseContent(draft: Draft, grant?: RuleGrant) {
   const [issue] = contentIssues(draft);
   if (issue) throw Error(issue);
-  return structuredClone(payload(draft, () => crypto.randomUUID()));
+  return structuredClone(payload(draft, () => crypto.randomUUID(), grant));
 }

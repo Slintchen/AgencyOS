@@ -1,8 +1,17 @@
+import {
+  adaptedRules,
+  hasAdaptations,
+  readDeclarations,
+  type RuleDeclaration,
+  type RuleRef,
+} from "../../../../../../packages/studio-core/adaptations.js";
 import { ApiError, api, getToken, isCurrentSession, sessionGeneration } from "../../../api";
 import type { ModuleList, ProtocolInfo } from "../../types";
 import { studioLaunch } from "../../versions";
 import type { Draft } from "../local";
-import { releaseContent, releaseIssues } from "../resources";
+import { releaseContent, releaseIssues, type RuleGrant } from "../resources";
+
+const rulesCapability = "tables.scenario-rules-v1";
 
 export type Target = {
   id: string;
@@ -10,6 +19,7 @@ export type Target = {
   launch: "generic" | "module";
   capabilities: string[];
   tacticalMap: boolean;
+  rules?: RuleDeclaration[];
 };
 
 function strings(value: unknown): value is string[] {
@@ -18,11 +28,15 @@ function strings(value: unknown): value is string[] {
 
 // Read server capabilities and module settings without sending any manuscript data.
 export async function loadTargets(signal: AbortSignal): Promise<Target[]> {
+  signal.throwIfAborted();
+  const session = sessionGeneration();
   if (!getToken()) throw Error("请先登录平台，再从模块大厅进入工作室发布。未上传任何内容。");
   const [protocol, list] = await Promise.all([
-    api<ProtocolInfo>("/protocol", { signal }),
-    api<ModuleList>("/modules", { signal }),
+    api<ProtocolInfo>("/protocol", { signal, cache: "no-store" }),
+    api<ModuleList>("/modules", { signal, cache: "no-store" }),
   ]);
+  signal.throwIfAborted();
+  if (!isCurrentSession(session)) throw Error("登录状态已改变，请重新读取模块声明。");
   if (
     !strings(protocol?.capabilities) ||
     !Array.isArray(list?.modules) ||
@@ -43,14 +57,21 @@ export async function loadTargets(signal: AbortSignal): Promise<Target[]> {
   for (const m of list.modules) {
     const launch = studioLaunch(m, (cap) => platform.includes(cap));
     if (!launch || typeof m.id !== "string") continue;
+    const rules =
+      platform.includes(rulesCapability) &&
+      m.capabilities.includes(`${m.id}.scenario-rules-v1`) &&
+      m.studio?.launch === launch
+        ? readDeclarations(m.studio.rules)
+        : [];
     targets.push({
       id: m.id,
       launch,
+      ...(rules.length ? { rules } : {}),
       name: typeof m.name === "string" && m.name.trim() ? m.name : m.id,
       tacticalMap: m.tables.features?.tacticalMap === true,
       capabilities: [
         ...platform.filter((cap) => cap !== "offline.snapshot-v1" || m.offline === true),
-        ...m.capabilities,
+        ...m.capabilities.filter((cap) => cap !== rulesCapability),
       ],
     });
   }
@@ -59,7 +80,7 @@ export async function loadTargets(signal: AbortSignal): Promise<Target[]> {
 }
 
 export type Edition = { id: string; revision: number };
-export type DraftSummary = Edition & { module: string; title: string };
+export type DraftSummary = Edition & { module: string; title: string; hasAdaptation?: true };
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
 // Retain only the receipt, never a second copy of the server's private draft or release.
@@ -99,18 +120,64 @@ export async function listDrafts(module: string, signal: AbortSignal): Promise<D
       const { id, revision } = receipt(item, module);
       if (
         seen.has(id) ||
+        (item.hasAdaptation !== undefined && item.hasAdaptation !== true) ||
         typeof item.title !== "string" ||
         item.title.length > 256 ||
         !item.title.trim()
       )
         throw Error("个人草稿信息不完整，请重新读取。");
       seen.add(id);
-      return { id, module, revision, title: item.title };
+      return {
+        id,
+        module,
+        revision,
+        title: item.title,
+        ...(item.hasAdaptation === true ? { hasAdaptation: true as const } : {}),
+      };
     });
 }
 
-export function prepareRelease(draft: Draft, target?: Target, existing?: DraftSummary) {
-  const issues = releaseIssues(draft, target?.capabilities);
+export type RuleChoice = RuleRef | "plain";
+
+// The caller supplies a choice, never a declaration. Resolve the grant only from
+// this target's live capabilities, exact edition, and still-tagged local data.
+function ruleGrants(draft: Draft, target: Target): RuleGrant[] {
+  if (
+    !target.capabilities.includes(rulesCapability) ||
+    !target.capabilities.includes(`${target.id}.scenario-rules-v1`)
+  )
+    return [];
+  const declarations = readDeclarations(target.rules);
+  return adaptedRules(draft).flatMap((rule) => {
+    if (rule.module !== target.id) return [];
+    const declaration = declarations.find((entry) => entry.edition === rule.edition);
+    return declaration ? [{ rule, declaration }] : [];
+  });
+}
+
+export function prepareRelease(
+  draft: Draft,
+  target?: Target,
+  existing?: DraftSummary,
+  choice?: RuleChoice,
+) {
+  const localRules = hasAdaptations(draft);
+  const needsChoice = localRules || !!existing?.hasAdaptation;
+  const grants = target && localRules ? ruleGrants(draft, target) : [];
+  const grant =
+    choice && choice !== "plain"
+      ? grants.find(
+          ({ rule }) => rule.module === choice.module && rule.edition === choice.edition,
+        )
+      : undefined;
+  const clearAdaptation = !!existing?.hasAdaptation && choice === "plain";
+  const issues = releaseIssues(draft, target?.capabilities, grant);
+  if (target && needsChoice && !choice)
+    issues.push("请明确选择规则适配，或确认按纯文本发布（不带适配）。");
+  if (choice && choice !== "plain" && !grant)
+    issues.push("所选规则或版次与当前模块声明和本稿标记不匹配，请重新选择。");
+  if (clearAdaptation && !target?.capabilities.includes(rulesCapability))
+    issues.push("服务器当前无法确认清除规则适配，请改为新建个人草稿。");
   if (target && !target.tacticalMap && draft.library.some((item) => item.setup))
     issues.push(`「${target.name}」未启用战术地图，无法发布包含沙盘工程的剧本。`);
 
@@ -130,7 +197,7 @@ export function prepareRelease(draft: Draft, target?: Target, existing?: DraftSu
     checkSession(signal);
     if (!target?.capabilities.includes("tables.scenario-adapters-v1") || issues.length || pending)
       throw Error("当前不能单独检查，请先核对模块和内容。");
-    content ??= releaseContent(draft);
+    content ??= releaseContent(draft, grant);
     const result = await api<{ module: string; valid: boolean }>("/scenario-studio/check", {
       method: "POST",
       body: JSON.stringify({ ...content, module: target.id }),
@@ -146,10 +213,12 @@ export function prepareRelease(draft: Draft, target?: Target, existing?: DraftSu
     if (!saved) {
       const current = existing && receipt(existing, target.id);
       // Preserve the legacy chapter ID mapping across checks and manual upload retries.
-      content ??= releaseContent(draft);
+      content ??= releaseContent(draft, grant);
       const body = JSON.stringify({
         ...content,
         ...(current ? { revision: current.revision } : { module: target.id }),
+        // An omitted adaptation must never silently erase another draft's data.
+        ...(current && clearAdaptation ? { adaptation: null } : {}),
       });
       const path = current ? `/scenario-studio/${current.id}` : "/scenario-studio";
       const uploaded = await api<unknown>(path, { method: current ? "PUT" : "POST", body, signal });
@@ -170,6 +239,9 @@ export function prepareRelease(draft: Draft, target?: Target, existing?: DraftSu
   }
   return {
     issues,
+    needsChoice,
+    rules: grants.map(({ rule }) => ({ ...rule })),
+    selectedRule: grant && { ...grant.rule },
     get uploaded() {
       return !!saved;
     },
@@ -192,7 +264,10 @@ export function prepareRelease(draft: Draft, target?: Target, existing?: DraftSu
         // Never retry or silently adopt a newer revision after a conflict.
         stale =
           error instanceof ApiError &&
-          (error.code === "STUDIO_REVISION" || error.code === "STUDIO_NOT_FOUND");
+          (error.code === "STUDIO_REVISION" ||
+            error.code === "STUDIO_NOT_FOUND" ||
+            // A stale summary omitted an adaptation. Never infer a request to clear it.
+            (error.code === "STUDIO_ADAPTATION" && !!existing && !grant && !clearAdaptation));
         if (!stale) pending = undefined;
         throw error;
       }));

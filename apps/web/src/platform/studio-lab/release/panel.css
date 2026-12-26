@@ -22,6 +22,25 @@
   margin-block: 16px;
   font-size: 14px;
 }
+.release-panel .release-target select {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.release-panel .release-rules {
+  margin-block: 16px;
+  padding: 12px 14px;
+  background: var(--wash);
+  font-size: 14px;
+}
+.release-panel .release-rules .release-target,
+.release-panel .release-rules p {
+  margin: 0;
+}
+.release-panel .release-rules p {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
 .release-panel .release-id {
   display: block;
   margin-top: 8px;
