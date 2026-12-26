@@ -132,6 +132,18 @@ Send `{ops:[{op:"put",onlyIfAbsent:true,object:card}]}` to `POST /tables/{id}/bo
 
 Even on 200 inspect `index`, `id`, `code` and `message` in `data.rejected`. A live ID yields `BOARD_OBJECT_EXISTS`; a deleted ID or one cleared after a successful insert-only put yields `BOARD_OBJECT_NOT_FOUND`. Clearing retains only the IDs of successful insert-only puts for replay protection, not their contents, and does not block regular puts from creating new objects. Other valid operations in a batch can still succeed. If all are rejected, `seq` stays unchanged. On a board timeout only refetch; never automatically resend, `restore` or reissue the clue.
 
+<a id="chapter-maps"></a>
+
+### CoC7 chapter maps (1.54.0)
+
+In the handbook, require `coc7.chapter-maps-v1` on the module and `tables.chapter-maps-v1` on the server. Only the current keeper can switch during active play outside combat. Changing chapters never switches maps.
+
+1. `GET /tables/{id}/chapter-maps` returns `data` with three numeric counters: `progress` (handbook `version`), `version` (map), `revision` (events). `active` is the current map name and `running` the number of running cutscenes. `cards` lists available player cards as `{id,name}`.
+2. Each `choices` entry has `{resourceId,name,mode,paused,slots}`. A `null` resource ID means the original manual map; other IDs refer only to templates in the live chapter. Show the paused count and distinguish `active` from `new` and `restore`. For each `{id,name}` in `slots`, bind a player card on first use or repair a missing binding on restore.
+3. Preview the switch. After confirmation, `POST /tables/{id}/chapter-maps` with `{progress,version,revision,resourceId,bindings:[{slotId,cardId}],confirm:true}` using the counters just read. Send `bindings:[]` for no slots. Success returns the same view as `GET`. On `409` or an unknown outcome, refetch and check the active map before asking again. [Cutscenes and scene messages](coc7-play.md#investigation-map-and-channels) stay with their map.
+
+After `table:tactical` or reconnect, read `GET /tables/{id}/channels` again. Compare the optional `X-Channel-Scope` response header with the previous value for this table. If it appears, changes or disappears, discard cached scene and faction messages, tabs and unread counts before reloading history, even if the channel names are identical.
+
 ## 4. Implement the lifecycles
 
 ```mermaid
@@ -154,7 +166,9 @@ TA: fetch `/ta/catalog` and `/ta/characters/me`, save permitted fields with the 
 
 CoC: fetch `/coc7/catalog`, create `/coc7/generation-batches`, choose one of five sets, and POST `/coc7/characters` with `{batchId,choice,method,profile,stats?}`. `profile` requires at least `name,age,occupationId`; fixed occupation skills are filled on the server. Random cards ignore supplied attributes; manual cards use the declared point-buy method. Luck is server-generated separately. XLSX imports require preview followed by explicit source declaration and confirmation; they are not certified random cards.
 
-Join `/coc7/scenarios/:id/join` with `{characterId}`. KP reviews via `/reviews/:userId` with `{characterId,cardVersion,decision,note?}`; all current cards must pass before `/start`. Respect returned `editAccess`: enrollment locks player edits until exit or completion, including cards enrolled in another unfinished scenario. Dedicated inventory and Keeper state/growth APIs remain available in the investigation.
+`POST /coc7/scenarios/{id}/join` with `{characterId,password?}` uses the original card. Only with `coc7.copy-enrollment-v1` and an explicit [copy request](coc7-play.md#copy-enrollment), add `copy:true`, the source `cardVersion` and a fresh UUID `operationId`. Retry unchanged with the same UUID. Use the actual `participants[].characterId` and optional `participants[].copied: true`, not the source ID, for the seat.
+
+KP reviews via `/reviews/:userId` with `{characterId,cardVersion,decision,note?}`; all current cards must pass before `/start`. Respect returned `editAccess`: enrollment locks player edits on the seated card until exit or completion, including cards enrolled in another unfinished scenario. Dedicated inventory and Keeper state/growth APIs remain available in the investigation.
 
 CoC custom weapons are saved in `profile.backpack.weapons`. Keep six slots, with `unarmed` in the first slot. Other slots may use `typeId:'custom'`, or attach `custom:{skill,damage,range,attacks,ammo,malfunction,impale}` to a catalog ID to override its attributes. All seven custom fields are required: the first six are non-empty strings (`damage`: up to 100 characters; others: up to 80), and `impale` is a boolean. The custom type requires this object; catalog slots without it retain their original attributes. In the Web character backpack, users can select a custom weapon or enable custom attributes for an existing template.
 

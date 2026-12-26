@@ -132,6 +132,18 @@ const me = await client.request('/auth/me');
 
 即使返回 200 也要检查 `data.rejected` 各项的 `index`、`id`、`code`、`message`。同号存活返回 `BOARD_OBJECT_EXISTS`，已删除或曾只新增成功后清空返回 `BOARD_OBJECT_NOT_FOUND`。清空只为成功的只新增操作保留防重编号，不留卡片内容，也不阻止普通 `put` 新建。其余合规操作仍可成功；全拒时 `seq` 不变。上板超时只重读，不自动重发、不改用 `restore`，也不重新发放。
 
+<a id="chapter-maps"></a>
+
+### CoC7 章节地图（1.54.0）
+
+主持手册中须同时检查模块的 `coc7.chapter-maps-v1` 和服务端的 `tables.chapter-maps-v1`。仅现任 KP 可在已开场、进行中且非战斗时换图。切章不会自动换图。
+
+1. `GET /tables/{id}/chapter-maps` 返回的 `data` 含三个数值：`progress`（手册 `version`）、`version`（沙盘）、`revision`（事件）。`active` 是现图名称，`running` 是正在进行的演出数，`cards` 按 `{id,name}` 列出可选玩家卡。
+2. `choices` 每项为 `{resourceId,name,mode,paused,slots}`。`resourceId:null` 指本桌原手工图，其他编号只来自实桌当前章带模板的地图。展示暂停演出数 `paused`，区分现图 `active`、新图 `new` 与恢复 `restore`。按 `slots` 列出的 `{id,name}` 逐一绑定玩家卡；首次用图绑定角色位，恢复时只修复缺失绑定。
+3. 预览并确认后，用刚读到的三个版本向 `POST /tables/{id}/chapter-maps` 提交 `{progress,version,revision,resourceId,bindings:[{slotId,cardId}],confirm:true}`，无待绑定位置时传 `bindings:[]`。成功返回与 `GET` 同形的视图。遇 `409` 或结果不明，先重读核对现图，再决定是否重新确认。[演出与场景消息](coc7-play.zh-CN.md#调查沙盘与频道)按图隔开。
+
+收到 `table:tactical` 或重连后，重新请求 `GET /tables/{id}/channels`。将可选响应头 `X-Channel-Scope` 与本桌上次的值比较。标记出现、变化或消失时，即使频道同名，也要清除场景和阵营消息缓存、旧标签及未读数，再重新读取历史。
+
 ## 4. 完成业务流程
 
 ```mermaid
@@ -154,7 +166,9 @@ TA：获取 `/ta/catalog`、`/ta/characters/me`，带当前版本保存允许字
 
 CoC：获取 `/coc7/catalog`，创建 `/coc7/generation-batches`，五组选一，再POST `/coc7/characters`，请求 `{batchId,choice,method,profile,stats?}`。profile至少填写 `name,age,occupationId`，服务端补职业固定项。随机卡忽略客户端属性，手动卡按购点声明，幸运独立由服务端生成。Excel导入先预览，再明确声明来源并确认，不得标记为已认证随机卡。
 
-用 `{characterId}` 报名 `/coc7/scenarios/:id/join`；KP以 `{characterId,cardVersion,decision,note?}` 调用 `/reviews/:userId`，全员当前卡通过后才能 `/start`。尊重返回的 `editAccess`：报名到退出／结束锁定玩家局外编辑；仍参加其他未结束剧本时继续锁定。调查中的背包、KP状态与成长走专用接口。
+向 `POST /coc7/scenarios/{id}/join` 提交 `{characterId,password?}` 默认用原卡。仅在有 `coc7.copy-enrollment-v1` 且玩家明确选择[复制报名](coc7-play.zh-CN.md#copy-enrollment)时，加传 `copy:true`、原卡 `cardVersion` 和新 UUID `operationId`。重试须同号同参。以实际席位的 `participants[].characterId` 和可选标记 `participants[].copied: true` 为准，不要沿用原卡号。
+
+KP 以 `{characterId,cardVersion,decision,note?}` 调用 `/reviews/:userId`，全员当前卡通过后才能 `/start`。尊重返回的 `editAccess`：从报名到退出／结束锁定在席卡的局外编辑；仍参加其他未结束剧本时继续锁定。调查中的背包、KP 状态与成长走专用接口。
 
 CoC 自定义武器仍通过角色 `profile.backpack.weapons` 保存：六槽中首槽固定 `unarmed`，其余槽可设 `typeId:'custom'`，或在原目录 ID 上附加 `custom:{skill,damage,range,attacks,ammo,malfunction,impale}` 覆盖模板属性。`custom` 的七项全部必填；前六项为非空文本，`damage` 最多100字符，其余最多80字符，`impale` 为布尔值。全新自定义类型必须携带此对象；模板不携带它时沿用原属性。Web 可在角色卡的背包装备中选择“自定义武器”，或对现有模板启用“自定义属性”。
 

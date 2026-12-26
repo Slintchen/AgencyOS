@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.10` · **平台公开契约**：`1.53.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.11` · **平台公开契约**：`1.54.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -40,7 +40,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "我的规则模块",
   version: "0.1.0",
-  sdk: "0.3.10",
+  sdk: "0.3.11",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -131,7 +131,7 @@ AGENCY_MODULES=./examples/modules/dice-chat/index.ts,./runtime/modules/my-rules/
 | `id` | 是 | 稳定唯一标识（小写字母、数字与 `-`）。用于命名桌、授权、掷骰记录、限流桶及集合前缀。 |
 | `name` | 是 | 显示名称（用于错误提示与大厅卡片兜底）。 |
 | `version` | 是 | 模块自身语义化版本号（如 `"0.5.0"`）。 |
-| `sdk` | 是 | 编写时对应的 SDK 版本（当前为 `"0.3.10"`）。见[版本兼容规则](#8-sdk-版本与安全边界)。 |
+| `sdk` | 是 | 编写时对应的 SDK 版本（当前为 `"0.3.11"`）。见[版本兼容规则](#8-sdk-版本与安全边界)。 |
 | `routePrefixes` | 是 | 挂载在 `/api/v1` 下的路由前缀列表，第三方模块应仅使用 `["/{id}"]`。不得占用平台保留前缀。 |
 | `capabilities` | 是 | 模块安装后暴露到 `GET /api/v1/protocol` 的能力标识列表，命名应以 `{id}` 或 `{id}.…` 开头。 |
 | `tables` | 是 | 桌能力配置：`openHosting`（支持部署级多 GM 模式）、`peerHosting?`（GM 与玩家平级建桌，建桌者为桌级 GM）、`generic?`（接入平台通用桌流程）、`features?`（独立选择桌内组件）。 |
@@ -199,6 +199,14 @@ card: {
 `StudioCurrentChapter` 在 `ScenarioProgress`（`releaseId`、`chapterId`、`version`）之外提供公开正文 `text` 和按章内引用顺序排列的**全部** `resources`，包括私密资源。每项仅含 `id`、`kind`（`人物`、`线索` 或 `地图`）、`name` 和 `detail`。地图只含文字资料，不含模板；也不返回主持笔记、分支目标、原始内容块、草稿或其他章节。不得把整份快照作为玩家视图、推送、导出或离线记录。
 
 只读结果不授予写权限。模块提交动作时，须在同一写入中重新核对本桌、现任主持、进行状态、固定发布版、章节、进度版本及涉及的席位，操作回执放在模块自己的存储里。例如 [CoC7](client-development.zh-CN.md#coc7-handbook) 只用 `text` 朗读、用 `人物` 关联 NPC、用 `线索` 发放快照，不把资源列表发送到聊天，也不因此授予线索板权限。
+
+<a id="studio-map-switch"></a>
+
+### 开场后切换章节地图（SDK `0.3.11`）
+
+`StudioTableAdapter.withMapSwitch(change, commit)` 为可选钩子，旧适配器无需修改。支持[章节换图](client-development.zh-CN.md#chapter-maps)时，须原子核对本桌、现任主持、已开场且进行中、固定发布版、当前章及进度版本，再授予短时排他换图权限。CoC7 还核对 `tableVersion` 并拒绝战斗中换图。条件不符时直接返回 `false`，不调用 `commit`。
+
+换图期间阻止移交、切章和封存。用数据库服务端时间确定截止时间 `until: Date`，调用 `await commit(until)`，仅成功后返回 `true`，在 `finally` 中释放占用。操作中断后占用须能自行到期。
 
 ## 4. 通用桌流程（`tables.generic`）
 
@@ -364,13 +372,13 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | 平台同款加盐 `scrypt` 密码哈希与校验（适用于私有桌密码等场景）。 |
 | `publicDoc(doc)` | 将 MongoDB `_id` 转为 `id`，不会过滤其他字段。请先构建或投影安全的对外视图。 |
 | `facesOf(roll)` | 提取掷骰结果中各骰面原始点数数组，供模块规则判定使用。 |
-| `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.10"`）。 |
+| `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.11"`）。 |
 
 ---
 
 ## 8. SDK 版本与安全边界
 
-- **版本匹配规则**：在 `1.0.0` 之前，次版本号（minor）变更可能引入不兼容改动，因此服务端仅加载主、次版本均一致且补丁版本不高于当前服务端的模块。`0.3.9` 和 `0.3.8` 模块无需改动即可运行在 `0.3.10` 服务端上；反过来，`0.3.9` 服务端会拒绝声明 `0.3.10` 的模块，返回 `MODULE_SDK_UNSUPPORTED`。从 `0.2.x` 升级见[角色卡迁移说明](sheet-migration.zh-CN.md)。
+- **版本匹配规则**：在 `1.0.0` 之前，次版本号（minor）变更可能引入不兼容改动，因此服务端仅加载主、次版本均一致且补丁版本不高于当前服务端的模块。`0.3.10`、`0.3.9` 和 `0.3.8` 模块无需改动即可运行在 `0.3.11` 服务端上；反过来，`0.3.10` 服务端会拒绝声明 `0.3.11` 的模块，返回 `MODULE_SDK_UNSUPPORTED`。从 `0.2.x` 升级见[角色卡迁移说明](sheet-migration.zh-CN.md)。
 - **平台保留前缀**：`/auth`、`/health`、`/protocol`、`/openapi.json`、`/grants`、`/dice`、`/mail`、`/announcements`、`/notifications`、`/offline`、`/modules`、`/tables`、`/sheets` 归平台保留，任何模块不得占用。
 - **从 0.2.x 移植**：用 SDK 服务接口替换 `ctx.tables.collection` 和 `ctx.grants.collection`；角色卡通过 `ctx.sheets` 访问。更新线上数据前先阅读迁移与回滚指南。
 - **集合命名隔离**：`ctx.storage` 强制要求集合与 GridFS 桶以 `{id}` 开头后接大写字母，且模块不得在聚合管道（`$lookup` / `$out` / `$merge`）中越界访问其他模块或平台集合。

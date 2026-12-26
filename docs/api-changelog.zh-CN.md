@@ -2,6 +2,11 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.54.0 — 2026-12-26 — CoC7 复制报名与章节地图
+
+- CoC7 `1.21.0` 为 `POST /coc7/scenarios/{id}/join` 增加 `coc7.copy-enrollment-v1`，可选[复制报名](coc7-play.zh-CN.md#copy-enrollment)，默认仍用原卡。
+- `coc7.chapter-maps-v1` 和 `tables.chapter-maps-v1` 支持通过 `GET` 和 `POST /tables/{id}/chapter-maps` [预览并确认换图](client-development.zh-CN.md#chapter-maps)。SDK `0.3.11` 增加可选[换图钩子](module-sdk.zh-CN.md#studio-map-switch)。见[兼容与重试约定](api-compatibility.zh-CN.md#1540)。
+
 ## 1.53.0 — 2026-12-26 — CoC7 主持手册与线索板只新增操作
 
 - CoC7 `1.20.0` 新增 `coc7.studio-handbook-v1`，支持[读取已发线索、朗读当前章、发放线索及关联或新建 NPC](client-development.zh-CN.md#coc7-handbook)。SDK `0.3.10` 新增[仅主持可用的当前章读取](module-sdk.zh-CN.md#studio-current)。章节进度接口不变。

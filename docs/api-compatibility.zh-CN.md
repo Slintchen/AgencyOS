@@ -2,7 +2,12 @@
 
 [English](api-compatibility.md) | **简体中文**
 
-这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.53.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.54.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+
+## 1.54.0
+
+- 最低客户端契约仍为 `1.0.0`。仅在具备 `coc7.copy-enrollment-v1` 时提供[复制报名](coc7-play.zh-CN.md#copy-enrollment)，不得静默改用原卡。结果不明时按原 UUID、原参数（含 `cardVersion`）重试，以返回席位的 `characterId` 和可选标记 `copied: true` 为准。
+- [章节地图](client-development.zh-CN.md#chapter-maps)须同时具备 `coc7.chapter-maps-v1` 和 `tables.chapter-maps-v1`。换图遇 `409` 或结果不明，先重读再请 KP 确认，不自动重发，也不回退到仍仅限招募期的工程替换。
 
 ## 1.53.0
 

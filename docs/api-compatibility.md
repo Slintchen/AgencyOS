@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.53.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.54.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.54.0
+
+- The minimum client contract remains `1.0.0`. Offer [enrollment copies](coc7-play.md#copy-enrollment) only with `coc7.copy-enrollment-v1`. Never silently enroll the original instead. If the result is unknown, retry with the same UUID and unchanged parameters, including `cardVersion`. Use the returned seat's `characterId` and optional `copied: true`.
+- [Chapter maps](client-development.md#chapter-maps) require both `coc7.chapter-maps-v1` and `tables.chapter-maps-v1`. On `409` or an uncertain switch, refetch before seeking confirmation again. Never replay automatically or fall back to setup replacement, which remains recruitment-only.
 
 ## 1.53.0
 

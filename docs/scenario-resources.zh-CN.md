@@ -62,7 +62,7 @@
 1. 用返回的草稿 `data.id` 和 `data.revision` 调用 `POST /scenario-studio/{draftId}/releases`。新稿请求体为 `{"revision":1}`。对同一修订重复此请求会返回同一只读发布版。如果仅此步失败，在原面板点「重试发布」，无需再创建草稿。
 2. 开桌时选版或手填**发布版**的 `data.id`，不要用草稿 ID。通用桌调用 `POST /tables` 时将它作为 `scenarioReleaseId`，连同 `module`、`title` 提交。自管桌走模块自己的开桌流程。需使用同一账号及模块，仍需开桌权限。
 3. `GET /tables/{id}/scenario` 返回 `version` 和 `chapter`。只有主持另获 `release`。招募中或未开团就结团时，玩家不能阅读章节。开团后玩家只能读到本章的 `id`、`title`、公开 `text` 以及按关联顺序排列的可选 `resources`。每项**只有** `id`、`kind`、`name`、`detail`，无其他关联、工程、依赖、分支目标、主持笔记或后续章节。上例首章无公开资源，第二章只显示钥匙。
-4. 开团后由主持 `PATCH /tables/{id}/scenario`，示例 `{"version":0,"chapterId":"6472cc01-2100-4f37-a29a-f986bf7f2c51"}`。使用最新的**章节进度**版本。换章不会安装地图或触发演出，替换工程**仅限招募中**。
+4. 开团后由主持 `PATCH /tables/{id}/scenario`，示例 `{"version":0,"chapterId":"6472cc01-2100-4f37-a29a-f986bf7f2c51"}`。使用最新的**章节进度**版本。换章不会安装地图或触发演出，替换工程**仅限招募中**。开场后的 [CoC7 章节换图](client-development.zh-CN.md#chapter-maps)是另一项操作。
 
 <a id="replay"></a>
 

@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.54.0 — 2026-12-26 — CoC7 enrollment copies and chapter maps
+
+- CoC7 `1.21.0` adds `coc7.copy-enrollment-v1` to `POST /coc7/scenarios/{id}/join`. [Joining with a copy](coc7-play.md#copy-enrollment) is optional; the original card remains the default.
+- `coc7.chapter-maps-v1` and `tables.chapter-maps-v1` enable [preview and confirmed switching](client-development.md#chapter-maps) via `GET` and `POST /tables/{id}/chapter-maps`. SDK `0.3.11` adds the optional [map switch hook](module-sdk.md#studio-map-switch). See [compatibility and retries](api-compatibility.md#1540).
+
 ## 1.53.0 — 2026-12-26 — CoC7 Keeper handbook and insert-only board objects
 
 - CoC7 `1.20.0` adds `coc7.studio-handbook-v1`: [read issued clues, narrate the current chapter, issue clues and link or create NPCs](client-development.md#coc7-handbook). SDK `0.3.10` adds a [host-only current chapter read](module-sdk.md#studio-current). The chapter progress API is unchanged.

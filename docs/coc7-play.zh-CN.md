@@ -2,7 +2,13 @@
 
 [English](coc7-play.md) | **简体中文**
 
-契约 **1.53.0**，CoC7 模块 **1.20.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+契约 **1.54.0**，CoC7 模块 **1.21.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+
+<a id="copy-enrollment"></a>
+
+## 用原卡或副本报名
+
+报名默认用原卡。支持 `coc7.copy-enrollment-v1` 时，想让本桌变化与原卡分开，可选复制报名。副本归本人所有，须重新审核，退团也不会删除，本桌变化不写回原卡。系统会尝试复制头像，若失效请重新上传。结果不明时[按原请求重试](api-compatibility.zh-CN.md#1540)，不要重新报名。
 
 <a id="studio"></a>
 
@@ -34,6 +40,10 @@
 ## 调查沙盘与频道
 
 [调查沙盘](tactical-map.zh-CN.md#coc7-调查沙盘)从契约 `1.21.0` 起通过 `tables.tactical-v1` 按剧本启用，使用同一个剧本 ID。
+
+**从主持手册换图。** 开场后且不在战斗中，现任 KP 可选实桌当前章带模板的地图，或返回本桌原来的手工图。先预览目标图和正在进行的演出。首次使用时绑定玩家位，恢复时只补齐缺失的绑定。换图须单独确认，切章不会代办。结果不明时先[重读可选地图](client-development.zh-CN.md#chapter-maps)再决定是否重试。
+
+地图状态按桌、发布版、章节和资源分别保存。离开时旧图正在进行的演出会暂停，回来后须手动续播。即使场景同名，场景消息也按图隔开。
 
 守密人打开[场景频道](tactical-map.zh-CN.md#场景独立聊天)后（契约 `1.25.0`），`/messages`、`/rolls`、`/dice` 和 NPC 检定的正文，以及 `/images` 的查询参数可带 `scene` 或 `faction`，`/combat/start` 只接受 `scene`，都省略即发到全桌。私聊没有这些参数。
 

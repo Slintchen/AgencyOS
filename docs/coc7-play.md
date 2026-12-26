@@ -2,7 +2,13 @@
 
 **English** | [简体中文](coc7-play.zh-CN.md)
 
-Contract **1.53.0**, CoC7 **1.20.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+Contract **1.54.0**, CoC7 **1.21.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+
+<a id="copy-enrollment"></a>
+
+## Join with the original card or a copy
+
+Joining uses the original by default. With `coc7.copy-enrollment-v1`, choose a copy to keep this investigation's changes separate. The copy is yours, needs fresh review and survives withdrawal. Changes never flow back to the original. The server tries to copy the portrait; upload it again if missing. If the result is unclear, [retry the same request](api-compatibility.md#1540), not a new enrollment.
 
 <a id="studio"></a>
 
@@ -34,6 +40,10 @@ If narration, delivery or an NPC link is unconfirmed, check chat, 已获线索 o
 ## Investigation map and channels
 
 The [investigation map](tactical-map.md#coc7-investigation-map) is available per scenario via `tables.tactical-v1` in contract `1.21.0`. Use the same scenario ID.
+
+**Switch maps from the handbook.** During active play outside combat, the current keeper can select a map with a template in the live chapter or return to the table's original manual map. Preview the destination and running cutscenes. Bind player slots on first use; on return, repair only missing bindings. Confirm separately from changing chapters. If the result is unclear, [reload the choices](client-development.md#chapter-maps) before trying again.
+
+Map state is separate for each table, edition, chapter and resource. Leaving a map pauses its running cutscenes; resume them manually on return. Scene messages stay with their map, even when scene names match.
 
 Once the KP turns on [scene channels](tactical-map.md#scene-channels) (contract `1.25.0`), `/messages`, `/rolls`, `/dice` and NPC rolls accept an optional `scene` or `faction` in the body, and `/images` in the query. `/combat/start` accepts only `scene`. Without either they address the whole table. Whispers take none.
 
