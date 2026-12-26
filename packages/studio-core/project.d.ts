@@ -1,4 +1,4 @@
-import type { RuleAdaptation } from "./adaptations.js";
+import type { RuleAdaptation, RuleRef } from "./adaptations.js";
 import type { MapSource } from "./mapSource.js";
 
 export const kinds: readonly ["公开描述", "主持笔记", "人物对白", "分支选择", "演出提示"];
@@ -29,7 +29,7 @@ export type Resource<Setup> = {
   mapUse?: "reference" | "setup";
   adaptations?: RuleAdaptation[];
 };
-export type RuleTag = { module: string; name?: string; edition?: string; primary?: boolean };
+export type RuleTag = RuleRef & { primary?: boolean };
 export type ProjectInfo = {
   author?: string;
   version?: string;

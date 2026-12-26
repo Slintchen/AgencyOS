@@ -1,4 +1,4 @@
-import { adaptationIssue, findAdaptation, ruleLabel } from "./adaptations.js";
+import { adaptationIssue, findAdaptation, ruleKey, ruleLabel } from "./adaptations.js";
 
 // The Studio preview is interactive and includes IDs and destinations. A document
 // is a one-way projection: build new blocks from individual text fields only.
@@ -75,7 +75,7 @@ function entry(title, paragraphs) {
 
 // A local manuscript can show the author's literal values, not interpret a module's rules.
 function manuscriptNotes(rules, choice, t) {
-  const rule = rules.find((r) => r.module === choice.module && r.edition === choice.edition);
+  const rule = rules.find((r) => ruleKey(r) === ruleKey(choice));
   if (!rule) return;
   const name = plain(ruleLabel(rule));
   let count = 0;
@@ -129,7 +129,9 @@ function hostHeader(project, notes, t) {
   fact(t("语言", "Language"), info.language);
   for (const rule of notes ? [notes.rule] : rules) {
     const label = rule.primary ? t("主规则", "Primary rules") : t("规则", "Rules");
-    const name = rule.name ? `${plain(rule.name)} (${plain(rule.module)})` : plain(rule.module);
+    const name = rule.name && rule.module
+      ? `${plain(rule.name)} (${plain(rule.module)})`
+      : plain(rule.name ?? rule.module);
     fact(label, rule.edition ? `${name} · ${plain(rule.edition)}` : name);
   }
   if (notes) fact(t("规则适配", "Rule adaptation"), notes.summary());

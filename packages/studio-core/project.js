@@ -1,5 +1,5 @@
 // Portable manuscript data. No account, installed module, network or storage is needed.
-import { adaptationsIssue } from "./adaptations.js";
+import { adaptationsIssue, ruleKey, validModuleCode } from "./adaptations.js";
 import { assertMapSource } from "./mapSource.js";
 
 export const kinds = Object.freeze(["公开描述", "主持笔记", "人物对白", "分支选择", "演出提示"]);
@@ -29,15 +29,16 @@ export function projectInfoIssue(info, rules) {
   for (const [index, tag] of rules.entries()) {
     const where = `第 ${index + 1} 条规则`;
     if (!only(tag, ["module", "name", "edition", "primary"])) return `${where}格式不正确`;
-    if (!line(tag.module, 40) || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(tag.module))
+    if (tag.module === undefined && tag.name === undefined) return `${where}：请填写规则名称或模块代码`;
+    if (tag.module !== undefined && !validModuleCode(tag.module))
       return `${where}：模块代码须以小写字母开头，使用小写字母、数字和分隔短横线，最多 40 字`;
     if (tag.name !== undefined && !line(tag.name, 80)) return `${where}：请检查名称（最多 80 字）`;
     if (tag.edition !== undefined && !line(tag.edition, 40))
       return `${where}：请检查版次（最多 40 字）`;
     if (tag.primary !== undefined && typeof tag.primary !== "boolean")
       return `${where}：主规则标记无效`;
-    const key = JSON.stringify([tag.module, tag.edition]);
-    if (seen.has(key)) return `${where}：模块代码与版次重复`;
+    const key = ruleKey(tag);
+    if (seen.has(key)) return `${where}：${tag.module ? "模块代码" : "规则名称"}与版次重复`;
     seen.add(key);
     if (tag.primary) primary++;
   }
@@ -48,6 +49,8 @@ export function projectInfoIssue(info, rules) {
 export function ruleTargetHint(rules, moduleId) {
   if (!rules.length || !moduleId) return;
   const matching = rules.filter((r) => r.module === moduleId);
+  if (!matching.length && rules.some((r) => !r.module))
+    return "规则名称仅供参考，仍可发布。请按实际玩法选择目标模块。";
   if (!matching.length)
     return `所选模块 ${moduleId} 未列入本稿的适配规则，仍可发布。请自行核对规则差异。`;
   if (matching.some((r) => r.edition)) return "模块代码匹配，未校验规则版次。请自行核对。";

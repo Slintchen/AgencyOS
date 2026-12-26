@@ -86,6 +86,8 @@ TA and CoC7 use the board, not custom rulebooks. With `coc7.npc-combat-lines-v1`
 
 <a id="studio-rules"></a>
 
+Local tags may specify just `name` or a `module` with an optional `name`. Key by code when present, otherwise by name, plus `edition`; names and codes are separate namespaces. Never infer or require a matching source code. After explicit selection set `adaptation.module` to the actual release target, omit the local tag and validate against the target edition and fields. Frozen releases remain bound to their actual module.
+
 **Rule adaptations (1.55.0).** In addition to a valid target, require platform `tables.scenario-rules-v1`, the running module's `<module-id>.scenario-rules-v1` and an exact `studio.rules` declaration. Let the author choose a tagged edition or explicitly omit adaptations. An omitted edition is its own choice, not a wildcard. No matching declaration means keeping the local data and offering only a plain release. Never infer consent from login, primary rule or a previous destination.
 
 Use the same optional top-level `adaptation` on check and create, e.g. `{module:"coc7",edition:"7e",version:1,blocks:[{chapterId,blockId,difficulty:"Hard",fields:[{key:"allowPush",value:false}]}],people:[]}`. Remap chapter IDs together with choices. Each `chapterId`/`blockId` and each character `resourceId` must exist and occur once in its list. Include only the selected edition, never project tags or inline `adaptations`. Validation is not a grant to perform any action.

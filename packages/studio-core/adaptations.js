@@ -10,9 +10,17 @@ const blockLimits = { check: 256, difficulty: 128, success: 2000, failure: 2000 
 const personLimits = { stats: 4000 };
 const limits = (scope) => (scope === "blocks" ? blockLimits : personLimits);
 
-export const ruleKey = (r) => JSON.stringify([r.module, r.edition]);
-export const ruleLabel = (r) => `${r.module} · ${r.edition ?? "未填版次"}`;
-const identity = (r) => ({ module: r.module, ...(r.edition !== undefined && { edition: r.edition }) });
+// A name is a local identifier only when no code was supplied. Never infer a
+// module from it: e.g. a rule named "coc7" is distinct from the module coc7.
+export const ruleKey = (r) => JSON.stringify(
+  r.module === undefined ? ["name", r.name, r.edition] : ["module", r.module, r.edition],
+);
+export const ruleLabel = (r) => `${r.module ?? `「${r.name}」`} · ${r.edition ?? "未填版次"}`;
+export const ruleIdentity = (r) => ({
+  ...(r.module === undefined ? { name: r.name } : { module: r.module }),
+  ...(r.edition !== undefined && { edition: r.edition }),
+});
+export const validModuleCode = (value) => line(value, 40) && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value);
 
 function validField(f) {
   const base = ["key", "label", "type", "required"];
@@ -64,11 +72,12 @@ function matches(field, value) {
 
 export function adaptationIssue(value, scope, declaration) {
   const notes = limits(scope);
-  if (!only(value, ["module", "edition", "version", "fields", ...Object.keys(notes)]) ||
-      !line(value.module, 40) || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value.module) ||
+  if (!only(value, ["module", "name", "edition", "version", "fields", ...Object.keys(notes)]) ||
+      (value.module === undefined ? !line(value.name, 80) : !validModuleCode(value.module)) ||
+      (value.name !== undefined && !line(value.name, 80)) ||
       (value.edition !== undefined && !line(value.edition, 40)) ||
       !Number.isInteger(value.version) || value.version < 1 || value.version > 65535)
-    return "规则适配格式、模块代码或版本无效";
+    return "规则适配格式、规则名称、模块代码或版本无效";
   if (declaration && (value.edition !== declaration.edition || value.version !== declaration.version))
     return "规则版次或适配版本不匹配，请保留原稿并核对模块";
   let filled = false;
@@ -110,7 +119,8 @@ export function adaptationsIssue(value, scope) {
 }
 
 export function findAdaptation(item, rule) {
-  return item.adaptations?.find((r) => r.module === rule.module && r.edition === rule.edition);
+  const key = ruleKey(rule);
+  return item.adaptations?.find((r) => ruleKey(r) === key);
 }
 
 export function hasAdaptations(project) {
@@ -123,15 +133,23 @@ export function adaptedRules(project) {
   const collect = (item) => item.adaptations?.forEach((r) => used.add(ruleKey(r)));
   for (const chapter of project.chapters) chapter.blocks.forEach(collect);
   project.library.forEach(collect);
-  return project.rules.filter((r) => used.has(ruleKey(r))).map(identity);
+  return project.rules.filter((r) => used.has(ruleKey(r))).map(ruleIdentity);
 }
 
-// Never spread a local block, an author's tag, or a resource into the wire format.
-export function projectAdaptation(project, rule, declaration, mapChapter = (id) => id) {
+// The selected local key identifies the author's notes. Only the actual destination
+// belongs on the wire, not the author's name, alias or other editions.
+export function projectAdaptation(project, rule, declaration, mapChapter, targetModule) {
   if (!project.rules.some((r) => ruleKey(r) === ruleKey(rule))) throw Error("请先恢复所选规则标记。");
+  if (!validModuleCode(targetModule)) throw Error("请选择有效的发布模块。");
   const [schema] = readDeclarations([declaration]);
   if (!schema || schema.edition !== rule.edition) throw Error("目标未声明所选版次。");
-  const result = { ...identity(rule), version: schema.version, blocks: [], people: [] };
+  const result = {
+    module: targetModule,
+    ...(schema.edition !== undefined && { edition: schema.edition }),
+    version: schema.version,
+    blocks: [],
+    people: [],
+  };
   function append(item, scope, ref, where) {
     if (item.adaptations === undefined) return;
     const duplicate = adaptationsIssue(item.adaptations, scope);

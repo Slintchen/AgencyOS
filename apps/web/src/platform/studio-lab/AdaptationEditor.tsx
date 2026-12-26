@@ -126,7 +126,7 @@ function EditorDialog({
                 onClick={() => select(rule)}
               >
                 <span>
-                  {rule.name && `${rule.name} · `}
+                  {rule.module && rule.name && `${rule.name} · `}
                   {ruleLabel(rule)}
                 </span>
                 <span>{saved ? "已填写" : "添加"}</span>
@@ -171,7 +171,12 @@ function VersionEditor({
   marked: boolean;
   save: (item: RuleAdaptation) => void;
 }) {
-  const [declaration, setDeclaration] = useState<RuleDeclaration>();
+  const [available, setAvailable] = useState<
+    { id: string; name: string; declaration: RuleDeclaration }[]
+  >([]);
+  const [selectedId, setSelectedId] = useState("");
+  const selected = available.find((m) => m.id === selectedId);
+  const declaration = selected?.declaration;
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -187,10 +192,12 @@ function VersionEditor({
       if (controller.signal.aborted) return;
       const targets = await loadTargets(controller.signal);
       if (controller.signal.aborted) return;
-      const target = targets.find((t) => t.id === rule.module);
-      const match = target?.rules?.find((d) => d.edition === rule.edition && d.version === 1);
-      if (match) setDeclaration(match);
-      else setMessage("未找到此模块和版次的可用声明，不会改用其他版本。");
+      const choices = targets.flatMap(({ id, name, rules }) => {
+        const declaration = rules?.find((d) => d.edition === rule.edition && d.version === 1);
+        return declaration ? [{ id, name, declaration }] : [];
+      });
+      setAvailable(choices);
+      if (!choices.length) setMessage("没有支持此版次的模块声明，仍可离线填写通用字段。");
     } catch {
       if (!controller.signal.aborted) setMessage("读取失败，请确认平台登录和网络连接后重试。");
     } finally {
@@ -199,14 +206,29 @@ function VersionEditor({
   }
 
   const reason = !marked
-    ? "此版已解除标记。在「剧本信息与规则」重新添加相同的模块代码及版次即可恢复。"
+    ? "此版已解除标记。可在「剧本信息与规则」的「未标记的适配」中恢复。"
     : item && readOnlyReason(item, scope, declaration);
   return (
     <div className="adapt-version">
       <strong>{ruleLabel(rule)}</strong>
-      {marked && (!item || item.version === 1) && (
-        declaration ? (
-          <p role="status">已读取此版声明，按声明在本机检查填写内容。未经服务端验证。</p>
+      {marked &&
+        (!item || item.version === 1) &&
+        (selected ? (
+          <p role="status">
+            使用「{selected.name}」的扩展字段，仅在本机检查，不绑定发布目标。更换请取消后重选。
+          </p>
+        ) : available.length ? (
+          <label>
+            使用哪个模块的扩展字段？
+            <select value="" onChange={(e) => setSelectedId(e.target.value)}>
+              <option value="">仅填通用字段</option>
+              {available.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} · {m.id}
+                </option>
+              ))}
+            </select>
+          </label>
         ) : (
           <>
             <p>通用字段可离线填写，未经模块验证。读取扩展声明不会上传稿件。</p>
@@ -215,8 +237,7 @@ function VersionEditor({
             </button>
             {message && <p role="status">{message}</p>}
           </>
-        )
-      )}
+        ))}
       {item && reason ? (
         <>
           <p>只读保留 · {reason}</p>

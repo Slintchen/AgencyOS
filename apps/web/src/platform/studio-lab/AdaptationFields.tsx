@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   adaptationIssue,
+  ruleIdentity,
   type RuleAdaptation,
   type RuleDeclaration,
   type RuleField,
@@ -131,8 +132,7 @@ export function AdaptationFields({
   const extensions = declaration?.[scope] ?? [];
 
   function apply() {
-    const next: RuleAdaptation = { module: rule.module, version: 1 };
-    if (rule.edition !== undefined) next.edition = rule.edition;
+    const next: RuleAdaptation = { ...ruleIdentity(rule), version: 1 };
     for (const [key] of common[scope]) {
       const value = text[key];
       if (value?.trim()) next[key] = value;

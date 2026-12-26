@@ -1,13 +1,18 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronRight, Plus, Tags, Trash2 } from "lucide-react";
-import { ruleKey, ruleLabel, type RuleRef } from "../../../../../packages/studio-core/adaptations.js";
+import {
+  ruleIdentity,
+  ruleKey,
+  ruleLabel,
+  type RuleRef,
+} from "../../../../../packages/studio-core/adaptations.js";
 import { projectInfoIssue, type Draft, type ProjectInfo, type RuleTag } from "./local";
 import "./adaptations.css";
 
 function adaptationUsage(draft: Draft) {
   const usage = new Map<string, { rule: RuleRef; blocks: number; people: number }>();
-  function add({ module, edition }: RuleRef, scope: "blocks" | "people") {
-    const rule = { module, ...(edition && { edition }) };
+  function add(value: RuleRef, scope: "blocks" | "people") {
+    const rule = ruleIdentity(value);
     const key = ruleKey(rule);
     const entry = usage.get(key) ?? { rule, blocks: 0, people: 0 };
     entry[scope]++;
@@ -68,7 +73,11 @@ export function ProjectRules({
   const [usage] = useState(() => adaptationUsage(draft));
   const marked = new Set(
     rows.map(({ rule }) =>
-      ruleKey({ module: rule.module.trim(), edition: rule.edition?.trim() || undefined }),
+      ruleKey({
+        module: rule.module?.trim() || undefined,
+        name: rule.name?.trim() || undefined,
+        edition: rule.edition?.trim() || undefined,
+      }),
     ),
   );
   const detached = [...usage].filter(([key]) => !marked.has(key));
@@ -84,11 +93,11 @@ export function ProjectRules({
     focusField.current = "";
   }, [rows]);
 
-  function add(rule: RuleTag = { module: "" }) {
+  function add(rule: RuleTag = {}) {
     const key = nextKey.current++;
     if (!rows.length) setPrimary(key);
     setError("");
-    focusField.current = `module-${key}`;
+    focusField.current = `name-${key}`;
     setRows([...rows, { key, rule }]);
   }
 
@@ -102,7 +111,7 @@ export function ProjectRules({
     const remaining = rows.filter((_, i) => i !== index);
     if (rows[index].key === primary) setPrimary(remaining[0]?.key);
     const next = remaining[index] ?? remaining[index - 1];
-    focusField.current = next ? `module-${next.key}` : "add";
+    focusField.current = next ? `name-${next.key}` : "add";
     setError("");
     setRows(remaining);
   }
@@ -118,9 +127,10 @@ export function ProjectRules({
     }
     const rules: RuleTag[] = rows.map(({ key }) => {
       const name = text(`name-${key}`);
+      const module = text(`module-${key}`);
       const edition = text(`edition-${key}`);
       return {
-        module: text(`module-${key}`),
+        ...(module && { module }),
         ...(name && { name }),
         ...(edition && { edition }),
         ...(key === primary && { primary: true }),
@@ -138,7 +148,7 @@ export function ProjectRules({
     if (
       removed.length &&
       !confirm(
-        `解除 ${removed.map(ruleLabel).join("、")} 的标记？这些适配将原样保留，但不再参与发布。重新添加相同模块代码和版次即可恢复。`,
+        `解除 ${removed.map(ruleLabel).join("、")} 的标记？适配将原样保留，不再参与发布。可在下方「未标记的适配」中恢复。`,
       )
     )
       return;
@@ -172,23 +182,21 @@ export function ProjectRules({
         <span aria-live="polite">{rows.length ? `${rows.length} / 32 项` : "未标记规则"}</span>
       </div>
       <p>
-        创作不限规则，无需安装模块。标记后可在内容块和人物中分版填写适配，主规则不会代替你选择发布版本。移除标记或更改代码、版次不会删除或迁移适配。
+        不标记也能导出。添加规则时只填名称即可，知道模块代码也可直接填代码。发布时另选实桌模块。
+        适配按代码（未填时按名称）和版次保存。修改标识或移除标记后，原适配可恢复，不会自动迁移。
       </p>
       {rows.map(({ key, rule }, index) => (
         <fieldset key={key}>
           <legend>规则 {index + 1}</legend>
           <div className="rule-fields">
             <label>
-              模块代码
+              规则名称
               <input
-                name={`module-${key}`}
-                required
-                value={rule.module}
-                onChange={(e) => identify(key, { module: e.target.value })}
-                maxLength={40}
-                placeholder="如 dnd5e"
-                autoCapitalize="none"
-                spellCheck={false}
+                name={`name-${key}`}
+                value={rule.name ?? ""}
+                onChange={(e) => identify(key, { name: e.target.value })}
+                maxLength={80}
+                placeholder="如 克苏鲁的呼唤"
               />
             </label>
             <label>
@@ -202,12 +210,15 @@ export function ProjectRules({
               />
             </label>
             <label>
-              规则名称
+              模块代码（选填）
               <input
-                name={`name-${key}`}
-                defaultValue={rule.name}
-                maxLength={80}
-                placeholder="选填"
+                name={`module-${key}`}
+                value={rule.module ?? ""}
+                onChange={(e) => identify(key, { module: e.target.value })}
+                maxLength={40}
+                placeholder="不知道可留空"
+                autoCapitalize="none"
+                spellCheck={false}
               />
             </label>
           </div>

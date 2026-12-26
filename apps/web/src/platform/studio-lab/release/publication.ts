@@ -2,6 +2,7 @@ import {
   adaptedRules,
   hasAdaptations,
   readDeclarations,
+  ruleKey,
   type RuleDeclaration,
   type RuleRef,
 } from "../../../../../../packages/studio-core/adaptations.js";
@@ -149,9 +150,8 @@ function ruleGrants(draft: Draft, target: Target): RuleGrant[] {
     return [];
   const declarations = readDeclarations(target.rules);
   return adaptedRules(draft).flatMap((rule) => {
-    if (rule.module !== target.id) return [];
     const declaration = declarations.find((entry) => entry.edition === rule.edition);
-    return declaration ? [{ rule, declaration }] : [];
+    return declaration ? [{ rule, declaration, targetModule: target.id }] : [];
   });
 }
 
@@ -166,16 +166,14 @@ export function prepareRelease(
   const grants = target && localRules ? ruleGrants(draft, target) : [];
   const grant =
     choice && choice !== "plain"
-      ? grants.find(
-          ({ rule }) => rule.module === choice.module && rule.edition === choice.edition,
-        )
+      ? grants.find(({ rule }) => ruleKey(rule) === ruleKey(choice))
       : undefined;
   const clearAdaptation = !!existing?.hasAdaptation && choice === "plain";
   const issues = releaseIssues(draft, target?.capabilities, grant);
   if (target && needsChoice && !choice)
     issues.push("请明确选择规则适配，或确认按纯文本发布（不带适配）。");
   if (choice && choice !== "plain" && !grant)
-    issues.push("所选规则或版次与当前模块声明和本稿标记不匹配，请重新选择。");
+    issues.push("未找到所选适配，或目标不支持这个版次。请重新选择或按纯文本发布。");
   if (clearAdaptation && !target?.capabilities.includes(rulesCapability))
     issues.push("服务器当前无法确认清除规则适配，请改为新建个人草稿。");
   if (target && !target.tacticalMap && draft.library.some((item) => item.setup))

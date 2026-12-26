@@ -249,7 +249,7 @@ export function ReleasePanel({ draft, close }: { draft: Draft; close: () => void
                 confirmed={confirmed}
                 select={selectDraft}
                 confirm={setConfirmed}
-                adaptation={plan.needsChoice ? { rules: plan.rules, choice, choose } : undefined}
+                adaptation={plan.needsChoice ? { rules: plan.rules, choice, choose, target } : undefined}
               />
               {draftError ? (
                 <p role="alert" className="release-error">

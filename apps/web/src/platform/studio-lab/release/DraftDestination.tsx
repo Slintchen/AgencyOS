@@ -8,12 +8,14 @@ import type { DraftSummary, RuleChoice } from "./publication";
 
 type AdaptationSelection = {
   rules: RuleRef[];
+  target: { id: string; name: string };
   choice?: RuleChoice;
   choose: (choice?: RuleChoice) => void;
 };
 
 function RuleSelection({
   rules,
+  target,
   choice,
   choose,
   disabled,
@@ -43,12 +45,17 @@ function RuleSelection({
         </select>
       </label>
       <p aria-live="polite">
-        {choice && choice !== "plain" && <strong>已选「{ruleLabel(choice)}」。</strong>}
-        {!rules.length && "本稿没有与目标模块及版次声明匹配、且仍有标记的适配。"}
+        {choice && choice !== "plain" && (
+          <strong>
+            {ruleLabel(choice)} → {target.name}（{target.id}）。
+            {choice.module !== target.id && "将按所选模块使用这份适配，请核对玩法与数值。"}
+          </strong>
+        )}
+        {!rules.length && "没有仍带标记且版次受目标支持的适配。"}
         {choice === "plain"
           ? "不上传任何规则适配。正文、主持笔记、资源和随稿地图仍按原范围上传。"
           : rules.length
-            ? "仅上传所选版的剧情提示与人物数值，供主持查看。其他版次和已解除标记的适配不会上传。"
+            ? "原稿无需填写或匹配模块代码。仅上传所选规则和版次的剧情提示与人物数值，供主持查看。"
             : "请确认按纯文本发布，或返回编辑核对规则标记和适配内容。"}
         本机工程不变。
       </p>

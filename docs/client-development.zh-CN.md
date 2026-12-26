@@ -86,6 +86,8 @@ const me = await client.request('/auth/me');
 
 <a id="studio-rules"></a>
 
+本机规则标记可只填 `name`，也可填 `module`（`name` 可选）。按代码或无代码时的名称加上 `edition` 区分，名称与代码分属两种标识。不要猜测或强制匹配原稿代码。仅在作者选定后，将 `adaptation.module` 设为实际发布目标，不上传本机标记，仍按目标版次和字段校验。已发布的版本仍绑定其实际模块。
+
 **规则适配（1.55.0）。** 除有效发布目标外，还要求平台有 `tables.scenario-rules-v1`，运行中的目标模块有 `<模块 ID>.scenario-rules-v1` 及精确匹配的 `studio.rules` 声明。作者须选择仍有标记的一版或明确不附适配。未填版次是独立选项，不是通配。无匹配声明时保留本机内容，只提供纯文本发布；不能用登录、主规则或上个目标的选择代替授权。
 
 上传检查和新建草稿使用相同的可选顶层 `adaptation`，例如 `{module:"coc7",edition:"7e",version:1,blocks:[{chapterId,blockId,difficulty:"困难",fields:[{key:"allowPush",value:false}]}],people:[]}`。章节编号须与分支同步重映射。`chapterId` 与 `blockId` 的组合、人物 `resourceId` 必须存在且在各自列表内唯一。只发送选中版次，不发送工程标记或块内的 `adaptations`。通过校验不授予执行权限。

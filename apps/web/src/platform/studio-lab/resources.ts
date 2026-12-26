@@ -112,7 +112,7 @@ function contentIssues(draft: Draft, available?: Set<string>) {
   return issues;
 }
 
-export type RuleGrant = { rule: RuleRef; declaration: RuleDeclaration };
+export type RuleGrant = { rule: RuleRef; declaration: RuleDeclaration; targetModule: string };
 
 // Translate legacy IDs once for chapters, branch targets and adaptation references.
 // Keep the base manuscript allowlisted even when a rule is selected.
@@ -126,7 +126,15 @@ function payload(draft: Draft, newId: () => string, grant?: RuleGrant) {
     outline: draft.outline,
     appendix: draft.appendix,
     ...(grant
-      ? { adaptation: projectAdaptation(draft, grant.rule, grant.declaration, mapped) }
+      ? {
+          adaptation: projectAdaptation(
+            draft,
+            grant.rule,
+            grant.declaration,
+            mapped,
+            grant.targetModule,
+          ),
+        }
       : {}),
     chapters: draft.chapters.map((c) => ({
       id: mapped(c.id),
