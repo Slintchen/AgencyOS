@@ -39,7 +39,11 @@ import type {
 } from "./studio-action-types.js";
 import { flushStudio, registerStudioActions } from "./studio-actions.js";
 import { studioBusy } from "./studio-outbox.js";
+import { studioRecap, studioRecapText } from "./studio-recap.js";
+import { registerSuggestions, finishSuggestion } from "./suggestions.js";
+import type { SuggestionJournal, SuggestionReservation } from "./suggestion-journal.js";
 import { scenarioListProjection } from "./paging.js";
+import { canSeeScenario, visibleScenarios } from "./closed-access.js";
 import { createScenarioLauncher } from "./scenario-launch.js";
 import {
   statsSchema,
@@ -173,6 +177,9 @@ export type Scenario = {
   _studioPending?: StudioPending;
   _studioEpoch?: number;
   _studioMapUntil?: Date;
+  _suggestions?: Record<string, SuggestionJournal>;
+  _suggestionBusy?: SuggestionReservation;
+  _suggestionEpoch?: number;
   /** A private scenario's join password (scrypt). Never returned. */
   passwordHash?: string;
   /** Everyone who has joined, including those who left. Internal. */
@@ -346,6 +353,7 @@ export async function registerCoc7(
     kind: "scenario",
     title: s.title ?? "",
     status: s.status === "completed" ? "ended" : s.status,
+    ...(s.status === "completed" && { privateSeats: true }),
     hostIds: [s.keeperId],
     participantIds: (s.participants ?? []).map((p) => p.userId),
     version: s.version,
@@ -353,8 +361,12 @@ export async function registerCoc7(
     createdBy: s.createdBy ?? s.keeperId,
     createdAt: s.createdAt ?? new Date(),
   });
-  const syncTable = (s: Scenario) => tables.sync(projection(s));
-  /** The keeper, players, and platform GMs as observers; see TableAccess. */
+  const syncTable = async (s: Scenario, announce = false) => {
+    const table = await tables.sync(projection(s));
+    // A late write or an old projection must not advertise a table closed on either side.
+    if (announce) push.listed(s._id, s.status === "completed" ? s.status : table.status);
+  };
+  /** Platform GMs may observe only while the table is open. */
   const seat = (s: Scenario, req: FastifyRequest) => tables.access(req.user, projection(s));
   // Whether the mode of open hosting applies is declared in the manifest (module.ts).
   tables.registerModule({
@@ -386,6 +398,7 @@ export async function registerCoc7(
               keeperId: s.keeperId,
               status: { $ne: "completed" },
               _studioPending: { $exists: false },
+              _suggestionBusy: { $exists: false },
               $expr: { $lte: [{ $ifNull: ["$_studioMapUntil", new Date(0)] }, "$$NOW"] },
               "participants.userId": { $ne: user.id },
               playedBy: { $ne: user.id },
@@ -410,8 +423,7 @@ export async function registerCoc7(
           { scenarioId: tableId, status: "active", keeperId: { $ne: user.id } },
           { $set: { keeperId: user.id } },
         );
-      await syncTable(s);
-      push.listed(tableId);
+      await syncTable(s, true);
       return "moved";
     },
   });
@@ -440,12 +452,12 @@ export async function registerCoc7(
   const dice: ModuleDice = diceService.registerModule({
     async table(tableId, user) {
       const s = await scenarios.findOne(
-        { _id: tableId },
+        { _id: tableId, ...visibleScenarios(user.id) },
         { projection: { keeperId: 1, participants: 1, status: 1 } },
       );
       if (!s) return null;
       return {
-        member: s.participants.some((p) => p.userId === user.id),
+        member: (s.participants ?? []).some((p) => p.userId === user.id),
         host: s.keeperId === user.id,
         active: s.status === "active",
       };
@@ -659,17 +671,18 @@ export async function registerCoc7(
     try {
       for await (const s of scenarios.find(
         { "participants.characterId": cardId, status: { $in: ["recruiting", "active"] } },
-        { projection: { _id: 1 } },
+        { projection: { _id: 1, status: 1 } },
       )) {
         push.changed(s._id, "room");
-        push.listed(s._id);
+        push.listed(s._id, s.status);
       }
     } catch (err) {
       app.log.warn({ err, cardId }, "Could not announce a card change to its scenarios");
     }
   };
-  const loadScenario = async (sid: string) => {
-    const s = await scenarios.findOne({ _id: sid });
+  // Listing and enrollment routes hide closed ids. Room routes enforce seat access separately.
+  const loadScenario = async (sid: string, req?: FastifyRequest) => {
+    const s = await scenarios.findOne({ _id: sid, ...(req && visibleScenarios(req.user.id)) });
     if (!s) return fail("COC_SCENARIO", "剧本不存在。", 404);
     if (s._resubmission) await resubmissions.finish(s);
     return s;
@@ -683,7 +696,7 @@ export async function registerCoc7(
       fail("COC_ROOM", "仅本剧本参与者可以进入房间。", 403);
     if (s.status === "recruiting") fail("COC_NOT_STARTED", "守密人尚未开场。");
   };
-  // Reading the records: also platform GMs, who observe without taking part.
+  // Reading the records: privateSeats removes the observer exception after closing.
   const viewRoom = async (s: Scenario, req: FastifyRequest) => {
     const access = await seat(s, req);
     if (!access.viewer) fail("COC_ROOM", "仅本剧本参与者可以进入房间。", 403);
@@ -696,6 +709,8 @@ export async function registerCoc7(
     known?: TableAccess,
     knownCards?: Pick<Card, "_id" | "profile" | "version">[],
   ) => {
+    // A launch receipt can outlive a keeper transfer and must not grant access on replay.
+    if (!canSeeScenario(s, req.user.id)) fail("COC_SCENARIO", "剧本不存在。", 404);
     const secrets = (known ?? (await seat(s, req))).secrets;
     // Even a legacy completed table has no claim on a current sheet or its name.
     const completed = s.status === "completed";
@@ -708,7 +723,7 @@ export async function registerCoc7(
             { projection: { _id: 1, version: 1, "profile.name": 1 } },
           )
           .toArray()));
-    const participants = s.participants.map((p) => {
+    const participants = (s.participants ?? []).map((p) => {
       const c = current.find((c) => c._id === p.characterId);
       const status =
         p.review && (s.status !== "recruiting" || p.review.cardVersion === c?.version)
@@ -1068,7 +1083,7 @@ export async function registerCoc7(
   });
   app.get("/api/v1/coc7/scenarios", async (req) => {
     const list = await scenarios
-      .find({}, { projection: scenarioListProjection })
+      .find(visibleScenarios(req.user.id), { projection: scenarioListProjection })
       .sort({ createdAt: -1 })
       .limit(300)
       .toArray();
@@ -1083,15 +1098,14 @@ export async function registerCoc7(
     const input = cocRequestSchemas["POST /coc7/scenarios"].parse(req.body);
     const { scenario: s, created } = await launch(req.user, input, scheduleFields(input));
     // Also repair a projection interrupted after the authoritative insert.
-    await syncTable(s);
-    if (created) push.listed(s._id);
+    await syncTable(s, created);
     return reply.code(created ? 201 : 200).send({ data: await scenarioView(s, req) });
   });
   app.get("/api/v1/coc7/scenarios/:id", async (req) => ({
-    data: await scenarioView(await loadScenario(id(req)), req),
+    data: await scenarioView(await loadScenario(id(req), req), req),
   }));
   app.patch("/api/v1/coc7/scenarios/:id", async (req, reply) => {
-    const s = await loadScenario(id(req));
+    const s = await loadScenario(id(req), req);
     ownedScenario(s, req);
     // Only parsed recruitment fields are writable. v1 clients may send arbitrary launch extras.
     const b = cocRequestSchemas["PATCH /coc7/scenarios/{id}"].parse(req.body);
@@ -1120,8 +1134,7 @@ export async function registerCoc7(
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_STALE", "剧本已被更新，请刷新。");
-    await syncTable(updated);
-    push.listed(updated._id);
+    await syncTable(updated, true);
     const data = await scenarioView(updated, req);
     if (Object.hasOwn(req.body as object, "scenarioReleaseId")) {
       reply.header("Agency-Ignored-Fields", "scenarioReleaseId");
@@ -1133,22 +1146,20 @@ export async function registerCoc7(
   });
   app.post("/api/v1/coc7/scenarios/:id/resubmit", async (req) => {
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/resubmit"].parse(req.body);
-    const updated = await resubmissions.resubmit(await loadScenario(id(req)), req.user.id, b);
-    await syncTable(updated);
-    push.listed(updated._id);
+    const updated = await resubmissions.resubmit(await loadScenario(id(req), req), req.user.id, b);
+    await syncTable(updated, true);
     return { data: await scenarioView(updated, req) };
   });
   // Anyone may play, platform GMs included, except at a scenario they keep.
   app.post("/api/v1/coc7/scenarios/:id/join", async (req) => {
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/join"].parse(req.body);
-    const s = await loadScenario(id(req));
+    const s = await loadScenario(id(req), req);
     if (isKeeper(s, req.user)) fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
     if (s.passwordHash && !(await verifyPassword(b.password ?? "", s.passwordHash)))
       fail("COC_ROOM_PASSWORD", "这是私人剧本，请输入正确的房间密码。", 403);
     if (b.copy) {
       const updated = await resubmissions.joinCopy(s, req.user, b);
-      await syncTable(updated);
-      push.listed(updated._id);
+      await syncTable(updated, true);
       return { data: await scenarioView(updated, req) };
     }
     if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
@@ -1180,6 +1191,7 @@ export async function registerCoc7(
           _id: s._id,
           status: "recruiting",
           version: s.version,
+          _suggestionBusy: { $exists: false },
           // Checked again in this write: a grant moving the scenario to this user at the same
           // moment cannot also leave them an investigator here.
           keeperId: { $ne: req.user.id },
@@ -1209,8 +1221,7 @@ export async function registerCoc7(
         { $set: { "enrollmentLocks.$[lock].phase": "enrolled" } },
         { arrayFilters: [{ "lock.operationId": operationId }] },
       );
-      await syncTable(updated);
-      push.listed(updated._id);
+      await syncTable(updated, true);
       return { data: await scenarioView(updated, req) };
     } finally {
       if (!joined)
@@ -1218,13 +1229,13 @@ export async function registerCoc7(
     }
   });
   app.post("/api/v1/coc7/scenarios/:id/leave", async (req) => {
-    const s = await loadScenario(id(req));
+    const s = await loadScenario(id(req), req);
     if (s.status !== "recruiting") fail("COC_STARTED", "开场后不能自行离场。");
     const b = leaveSchema.parse(req.body ?? {});
     return removeEnrollment(s, req, { ...b, userId: req.user.id });
   });
   app.post("/api/v1/coc7/scenarios/:id/dismiss", async (req) => {
-    const s = await loadScenario(id(req));
+    const s = await loadScenario(id(req), req);
     ownedScenario(s, req);
     if (s.status !== "recruiting") fail("COC_STARTED", "仅招募期间可以清退报名。");
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/dismiss"].parse(req.body);
@@ -1260,6 +1271,7 @@ export async function registerCoc7(
         status: "recruiting",
         version: s.version,
         _resubmission: { $exists: false },
+        _suggestionBusy: { $exists: false },
         participants: { $elemMatch: target },
       },
       {
@@ -1275,12 +1287,11 @@ export async function registerCoc7(
         { _id: p.characterId },
         { $pull: { enrollmentLocks: { scenarioId: s._id, operationId: { $in: lockIds } } } },
       );
-    await syncTable(updated);
-    push.listed(updated._id);
+    await syncTable(updated, true);
     return { data: await scenarioView(updated, req) };
   }
   app.post("/api/v1/coc7/scenarios/:id/reviews/:userId", async (req) => {
-    const s = await loadScenario(id(req));
+    const s = await loadScenario(id(req), req);
     ownedScenario(s, req);
     if (s.status !== "recruiting") fail("COC_REVIEW_CLOSED", "仅招募期间可以审核角色卡。");
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/reviews/{userId}"].parse(req.body);
@@ -1317,11 +1328,11 @@ export async function registerCoc7(
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_REVIEW_STALE", "参与名单或审核信息已变化，请刷新。");
-    push.listed(updated._id);
+    push.listed(updated._id, updated.status);
     return { data: await scenarioView(updated, req) };
   });
   app.post("/api/v1/coc7/scenarios/:id/start", async (req) => {
-    const s = await loadScenario(id(req));
+    const s = await loadScenario(id(req), req);
     ownedScenario(s, req);
     if (s.status !== "recruiting" || !s.participants.length)
       fail("COC_START", "需要至少一名参与者，且剧本尚未开场。");
@@ -1372,8 +1383,7 @@ export async function registerCoc7(
         "system",
         "角色卡审核完成。守密人已手动开场，调查记录自此开始。",
       );
-      await syncTable(updated);
-      push.listed(updated._id);
+      await syncTable(updated, true);
       push.changed(updated._id, "room");
       return { data: await scenarioView(updated, req) };
     } finally {
@@ -1385,7 +1395,7 @@ export async function registerCoc7(
     }
   });
   app.post("/api/v1/coc7/scenarios/:id/end", async (req) => {
-    const s = await loadScenario(id(req));
+    const s = await loadScenario(id(req), req);
     ownedScenario(s, req);
     // Free rolls and handbook deliveries admitted before sealing must finish first.
     // A concurrent reservation also makes the final close CAS report "pending".
@@ -1394,6 +1404,7 @@ export async function registerCoc7(
     for (let attempt = 0; closed.kind === "pending" && attempt < 5; attempt++) {
       await finishFreeRolls(s._id);
       await flushStudio(storage, s._id, push);
+      await finishSuggestion(storage, push, s._id);
       closed = await close();
     }
     if (closed.kind === "pending") fail("COC_END_PENDING", "有操作正在写入记录，请稍后再封存。");
@@ -1402,8 +1413,7 @@ export async function registerCoc7(
     if (closed.kind !== "closed") return fail("COC_END", "仅进行中的剧本可以结束。");
     const updated = closed.scenario;
     await finishSnapshot(storage, updated, push);
-    await syncTable(updated);
-    push.listed(updated._id);
+    await syncTable(updated, true);
     push.changed(updated._id, "room");
     return { data: await scenarioView(updated, req) };
   });
@@ -1412,10 +1422,12 @@ export async function registerCoc7(
     const access = await viewRoom(s, req);
     const archived = async (sealed: Scenario) => {
       const viewer = await viewRoom(sealed, req);
+      const recap = studioRecap(sealed, req.user.id);
       return {
         data: {
           scenario: await scenarioView(sealed, req, viewer),
           characters: snapshotCards(sealed, viewer.secrets ? undefined : req.user.id),
+          ...(recap && { studioRecap: recap }),
         },
       };
     };
@@ -1576,10 +1588,11 @@ export async function registerCoc7(
       })),
     ].sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id));
     const truncated = combined.length > 20000;
-    const body = combined
+    const transcript = combined
       .slice(0, 20000)
       .map((m) => m.body)
       .join("\n\n");
+    const body = transcript + studioRecapText(s, req.user.id);
     return reply
       .type("text/plain; charset=utf-8")
       .header("Content-Disposition", `attachment; filename="coc7-${s._id}.txt"`)
@@ -1663,6 +1676,7 @@ export async function registerCoc7(
     cardChanged,
   };
   registerStudioActions(ctx, push);
+  await registerSuggestions(ctx, push);
   await registerOpposed(app, storage, playAccess);
   await registerPlay(app, storage, playAccess);
   await registerOpposedLinks(app, storage, playAccess);

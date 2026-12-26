@@ -34,6 +34,7 @@ export type {
   ModuleStudio,
   ScenarioProgress,
   StudioCurrentChapter,
+  StudioExecution,
   StudioTableAdapter,
   StudioTableState,
 } from "./studio.js";

@@ -173,7 +173,7 @@ export function createScenarioCombat(storage: ModuleStorage) {
       }
       if (current?.status !== "active") return { kind: "closed" };
       if (current._combat) return resume(current, combatId, hash);
-      if (current._recovery) return { kind: "busy" };
+      if (current._recovery || current._suggestionBusy) return { kind: "busy" };
       // Snapshot *before* reading cards. A reservation that already advanced our epoch
       // could finish and disappear during buildDraft. Later charges invalidate the CAS.
       const seats = current.participants.map((p) => `investigator:${p.characterId}`);
@@ -182,6 +182,12 @@ export function createScenarioCombat(storage: ModuleStorage) {
             "_chaseEffect.effect.actor": { $in: seats },
           })
         : [];
+      if (seats.length)
+        charging.push(
+          ...(await scenarios.distinct("_suggestionBusy.actor", {
+            "_suggestionBusy.actor": { $in: seats },
+          })),
+        );
       const draft = await buildDraft();
       if (draft.activeActorKeys.some((key) => charging.includes(key))) return { kind: "busy" };
       const reservation = {
@@ -200,6 +206,7 @@ export function createScenarioCombat(storage: ModuleStorage) {
           _recovery: { $exists: false },
           _mythosBusy: { $exists: false },
           _chaseEffect: { $exists: false },
+          _suggestionBusy: { $exists: false },
           // A recovery admitted while building the draft invalidates its health snapshot.
           _recoveryEpoch: current._recoveryEpoch ?? { $exists: false },
         },

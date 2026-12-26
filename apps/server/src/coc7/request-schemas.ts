@@ -7,6 +7,7 @@ import { intermissionRequests } from "./intermission-schema.js";
 import { mythosRequests } from "./mythos-schema.js";
 import { chaseRequests } from "./chase-schema.js";
 import { studioActionRequests } from "./studio-action-schema.js";
+import { suggestionCommand } from "./suggestion-schema.js";
 import {
   customDiceSchema,
   whisperDiceSchema,
@@ -112,6 +113,7 @@ export const cocRequestSchemas = {
   ...mythosRequests,
   ...chaseRequests,
   ...studioActionRequests,
+  "POST /coc7/scenarios/{id}/studio/suggestions": suggestionCommand,
   "POST /coc7/scenarios/{id}/recovery": z
     .object({
       operationId: z.uuid(),

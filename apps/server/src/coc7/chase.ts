@@ -203,6 +203,7 @@ export async function registerChase(app: FastifyInstance, storage: ModuleStorage
         {
           ...filter,
           _mythosBusy: { $exists: false },
+          _suggestionBusy: { $exists: false },
           _recovery: { $exists: false },
           _recoveryEpoch: s._recoveryEpoch ?? { $exists: false },
         },

@@ -68,6 +68,7 @@ export function cocStudio(
           "_studio.chapterId": chapterId,
           "_studio.version": version,
           _combat: { $exists: false },
+          _suggestionBusy: { $exists: false },
           ...noMapSwitch,
         },
         [{ $set: { _studioMapUntil: { $add: ["$$NOW", 15000] } } }],

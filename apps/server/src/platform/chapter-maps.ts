@@ -7,6 +7,8 @@ import type { ScenarioStudio } from "./scenario-studio.js";
 import type { StoredMap } from "./table-tactical.js";
 import {
   normalizeStoredTacticalEvents,
+  remapEventTracking,
+  setEventTracking,
   type StoredTacticalEvents,
   type TacticalEventStep,
 } from "./tactical-events.js";
@@ -144,7 +146,10 @@ function restore(archive: Archive, c: Context, bindings: Request["bindings"]) {
     game.turnId = ids.get(game.turnId) ?? game.turnId;
     if (!game.tokens.some((token) => token.id === game.turnId)) game.turnId = game.tokens[0]?.id;
   }
-  if (ids.size) remapActors(events, ids);
+  if (ids.size) {
+    remapActors(events, ids);
+    remapEventTracking(events, ids);
+  }
   return { game, events };
 }
 
@@ -227,6 +232,8 @@ export function chapterMapService(db: Db, maps: Collection<StoredMap>, encode: E
     const next = record
       ? restore(record, c, body.bindings)
       : compileSetup(asset!.setup, body.bindings, game, { ...c, active: false }, revision);
+    if (!record && asset?.eventIds.length)
+      setEventTracking(next.events, body.bindings, asset.eventIds);
     next.game.version = game.version + 1;
     next.events.revision = revision + 1;
     explore(next.game, c);

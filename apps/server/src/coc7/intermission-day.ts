@@ -29,6 +29,7 @@ export async function reserveDay(
       version: s.version,
       _gameDay: s._gameDay ?? { $exists: false },
       _dayTransition: { $exists: false },
+      _suggestionBusy: { $exists: false },
     },
     { $set: { _dayTransition: { operationId, day } }, $inc: { version: 1 } },
   );

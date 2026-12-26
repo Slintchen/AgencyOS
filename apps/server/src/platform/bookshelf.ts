@@ -141,7 +141,9 @@ const project = z
           // Checked together against the manuscript version by mapResourceIssue.
           mapSource: z.unknown().optional(),
           mapUse: z.enum(["reference", "setup"]).optional(),
+          // Both kinds of author data are checked by projectAdaptationsIssue below.
           adaptations: z.unknown().optional(),
+          mapEffects: z.unknown().optional(),
         })
         .strict()
         .refine((r) => r.setup === undefined || r.kind === "地图"),

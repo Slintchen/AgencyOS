@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.55.0",
+    "version": "1.56.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -30203,6 +30203,80 @@
             "items": {
               "$ref": "#/components/schemas/CocCharacter"
             }
+          },
+          "studioRecap": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "clues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "audience": {
+                      "type": "string",
+                      "enum": [
+                        "table",
+                        "private"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "detail",
+                    "audience",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "outcomes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "sanity",
+                        "item",
+                        "status"
+                      ]
+                    },
+                    "characterName": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "characterName",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "clues",
+              "outcomes"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -32247,6 +32321,245 @@
         },
         "required": [
           "npcId"
+        ],
+        "additionalProperties": false
+      },
+      "CocStudioSuggestions": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "sanity",
+                    "item",
+                    "status"
+                  ]
+                },
+                "origin": {
+                  "type": "string"
+                },
+                "triggeredAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "invited",
+                    "ignored",
+                    "applied"
+                  ]
+                },
+                "characterId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "characterName": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "san": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "freeSlots": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currentCondition": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "unconscious",
+                    "dying",
+                    "dead"
+                  ]
+                },
+                "currentMajor": {
+                  "type": "boolean"
+                },
+                "rolls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "rollMessageId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "rollChannel": {
+                        "type": "string",
+                        "enum": [
+                          "table",
+                          "whisper"
+                        ]
+                      },
+                      "value": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "target": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "success": {
+                        "type": "boolean"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": [
+                      "rollMessageId",
+                      "rollChannel",
+                      "value",
+                      "target",
+                      "success",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "source": {
+                  "type": "string"
+                },
+                "success": {
+                  "type": "string"
+                },
+                "failure": {
+                  "type": "string"
+                },
+                "condition": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "unconscious",
+                    "dying",
+                    "dead"
+                  ]
+                },
+                "major": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "origin",
+                "triggeredAt",
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "invitations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "characterId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "success": {
+                  "type": "string"
+                },
+                "failure": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "characterId",
+                "source",
+                "success",
+                "failure"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "suggestions",
+          "invitations"
+        ],
+        "additionalProperties": false
+      },
+      "CocStudioDecision": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ignored",
+              "invited",
+              "applied"
+            ]
+          },
+          "hint": {
+            "type": "string",
+            "enum": [
+              "none",
+              "permanent",
+              "indefinite",
+              "relapse",
+              "int"
+            ]
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9
+          },
+          "actualLoss": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "state"
         ],
         "additionalProperties": false
       },
@@ -42879,6 +43192,182 @@
               ],
               "additionalProperties": false
             }
+          },
+          "mapEffects": {
+            "minItems": 1,
+            "maxItems": 256,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "resourceId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "stepId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "slotId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "sanity"
+                    },
+                    "source": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "success": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "failure": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  },
+                  "required": [
+                    "resourceId",
+                    "id",
+                    "eventId",
+                    "stepId",
+                    "kind",
+                    "source",
+                    "success",
+                    "failure"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "resourceId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "stepId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "slotId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "item"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99999
+                    }
+                  },
+                  "required": [
+                    "resourceId",
+                    "id",
+                    "eventId",
+                    "stepId",
+                    "kind",
+                    "name",
+                    "quantity"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "resourceId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "stepId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "slotId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "status"
+                    },
+                    "condition": {
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "unconscious",
+                        "dying",
+                        "dead"
+                      ]
+                    },
+                    "major": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "resourceId",
+                    "id",
+                    "eventId",
+                    "stepId",
+                    "kind",
+                    "condition",
+                    "major"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
           }
         },
         "required": [
@@ -49928,6 +50417,182 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "mapEffects": {
+                        "minItems": 1,
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "resourceId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "stepId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "slotId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "const": "sanity"
+                                },
+                                "source": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "success": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                },
+                                "failure": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                }
+                              },
+                              "required": [
+                                "resourceId",
+                                "id",
+                                "eventId",
+                                "stepId",
+                                "kind",
+                                "source",
+                                "success",
+                                "failure"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "resourceId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "stepId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "slotId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "const": "item"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "quantity": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 99999
+                                }
+                              },
+                              "required": [
+                                "resourceId",
+                                "id",
+                                "eventId",
+                                "stepId",
+                                "kind",
+                                "name",
+                                "quantity"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "resourceId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "stepId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "slotId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "const": "status"
+                                },
+                                "condition": {
+                                  "type": "string",
+                                  "enum": [
+                                    "normal",
+                                    "unconscious",
+                                    "dying",
+                                    "dead"
+                                  ]
+                                },
+                                "major": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "resourceId",
+                                "id",
+                                "eventId",
+                                "stepId",
+                                "kind",
+                                "condition",
+                                "major"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -50812,7 +51477,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.55.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.56.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -52261,6 +52926,182 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "mapEffects": {
+                        "minItems": 1,
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "resourceId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "stepId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "slotId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "const": "sanity"
+                                },
+                                "source": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "success": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                },
+                                "failure": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                }
+                              },
+                              "required": [
+                                "resourceId",
+                                "id",
+                                "eventId",
+                                "stepId",
+                                "kind",
+                                "source",
+                                "success",
+                                "failure"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "resourceId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "stepId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "slotId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "const": "item"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "quantity": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 99999
+                                }
+                              },
+                              "required": [
+                                "resourceId",
+                                "id",
+                                "eventId",
+                                "stepId",
+                                "kind",
+                                "name",
+                                "quantity"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "resourceId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "stepId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "slotId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "const": "status"
+                                },
+                                "condition": {
+                                  "type": "string",
+                                  "enum": [
+                                    "normal",
+                                    "unconscious",
+                                    "dying",
+                                    "dead"
+                                  ]
+                                },
+                                "major": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "resourceId",
+                                "id",
+                                "eventId",
+                                "stepId",
+                                "kind",
+                                "condition",
+                                "major"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -53145,7 +53986,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.55.0:post:%2Fscenario-studio%2Fcheck"
+                "$id": "urn:agencyos:request:1.56.0:post:%2Fscenario-studio%2Fcheck"
               }
             }
           }
@@ -54811,6 +55652,182 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "mapEffects": {
+                            "minItems": 1,
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "resourceId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                    },
+                                    "eventId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "stepId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "slotId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "sanity"
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120
+                                    },
+                                    "success": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    "failure": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    }
+                                  },
+                                  "required": [
+                                    "resourceId",
+                                    "id",
+                                    "eventId",
+                                    "stepId",
+                                    "kind",
+                                    "source",
+                                    "success",
+                                    "failure"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "resourceId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                    },
+                                    "eventId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "stepId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "slotId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "item"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100
+                                    },
+                                    "quantity": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 99999
+                                    }
+                                  },
+                                  "required": [
+                                    "resourceId",
+                                    "id",
+                                    "eventId",
+                                    "stepId",
+                                    "kind",
+                                    "name",
+                                    "quantity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "resourceId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                    },
+                                    "eventId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "stepId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "slotId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "status"
+                                    },
+                                    "condition": {
+                                      "type": "string",
+                                      "enum": [
+                                        "normal",
+                                        "unconscious",
+                                        "dying",
+                                        "dead"
+                                      ]
+                                    },
+                                    "major": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "resourceId",
+                                    "id",
+                                    "eventId",
+                                    "stepId",
+                                    "kind",
+                                    "condition",
+                                    "major"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -55700,7 +56717,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.55.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.56.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -59829,6 +60846,395 @@
           }
         },
         "operationId": "post_coc7_scenarios_id_intermission_growth",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/studio/suggestions": {
+      "get": {
+        "summary": "CoC7：主持查看已执行步骤的待裁建议；在席调查员仅查看本人的邀请",
+        "description": "需要 coc7.studio-suggestions-v1。仅真实目击者可收到理智邀请。缺绑定 404 STUDIO_NOT_FOUND，旁观者 403 STUDIO_ACCESS。封存后列表为空。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocStudioSuggestions"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_scenarios_id_studio_suggestions",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "post": {
+        "summary": "CoC7：本桌 KP 明确忽略、邀请或逐卡裁定建议",
+        "description": "需要 coc7.studio-suggestions-v1 和进行中的本桌 KP。按原操作号与原内容重试。邀请不扣 SAN；确认需关联真实理智骰。满包 409 COC_BACKPACK_OCCUPIED；封存 409 COC_ROOM_CLOSED；卡或席位变化 409 COC_STALE；同号异参 409 COC_OPERATION_CONFLICT。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocStudioDecision"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "suggestionId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "ignore"
+                      }
+                    },
+                    "required": [
+                      "suggestionId",
+                      "operationId",
+                      "confirm",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "suggestionId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "invite"
+                      }
+                    },
+                    "required": [
+                      "suggestionId",
+                      "operationId",
+                      "confirm",
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "suggestionId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "item"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 99999
+                      }
+                    },
+                    "required": [
+                      "suggestionId",
+                      "operationId",
+                      "confirm",
+                      "version",
+                      "reason",
+                      "action",
+                      "name",
+                      "quantity"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "suggestionId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "status"
+                      },
+                      "condition": {
+                        "type": "string",
+                        "enum": [
+                          "normal",
+                          "unconscious",
+                          "dying",
+                          "dead"
+                        ]
+                      },
+                      "major": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "suggestionId",
+                      "operationId",
+                      "confirm",
+                      "version",
+                      "reason",
+                      "action",
+                      "condition",
+                      "major"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "suggestionId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "sanity"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "rollMessageId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "rollChannel": {
+                        "type": "string",
+                        "enum": [
+                          "table",
+                          "whisper"
+                        ]
+                      },
+                      "actualLoss": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999
+                      },
+                      "sourceKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[^.$]+$"
+                      }
+                    },
+                    "required": [
+                      "suggestionId",
+                      "operationId",
+                      "confirm",
+                      "action",
+                      "version",
+                      "rollMessageId",
+                      "rollChannel",
+                      "actualLoss"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_studio_suggestions",
         "x-request-idempotency": "operationId; replay identical body only"
       }
     },
@@ -81166,7 +82572,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.55.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.56.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -83731,7 +85137,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.55.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.56.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -97729,7 +99135,7 @@
           "tableId"
         ],
         "additionalProperties": true,
-        "description": "Every connected socket: the listed state of the CoC7 scenario tableId changed (published, edited, joined, left, reviewed, started, ended, handed over); fetch GET /coc7/scenarios (or that scenario) again."
+        "description": "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Recruiting and active scenarios: every connected socket. After closing: only the final keeper and players in the table channel."
       }
     },
     "audiences": {
@@ -97744,7 +99150,7 @@
       "table:board": "Table channel (table:join) of a table with the clue board enabled, the whole channel: a change of its clue board, numbered (seq), with the objects it wrote and the ids it removed, as POST /tables/{id}/board/ops answers it. Apply it when seq is one more than the board you hold; ignore it when not newer; when you missed some (seq jumps) fetch GET /tables/{id}/board?since={your seq}. reset: true means the board was cleared. Requires capability tables.board-v1.",
       "sheet:changed": "A character sheet was created or changed (its version is now version): to its owner's own connections, joined automatically, and to the table channel (table:join) of every generic table it is at that has not ended, the whole channel. Fetch GET /sheets/{id} (or GET /tables/{id}/sheets) again; what each reader sees differs, so it carries no values. Requires capability sheets.v1.",
       "coc7:changed": "Table channel of the CoC7 scenario tableId: its topic changed; fetch that view again (chat: GET /coc7/scenarios/{id}/messages and /messages/updates; room and scenario: GET /coc7/scenarios/{id}/room or /coc7/scenarios/{id}; whispers: /whispers/peers and the open thread; combat: /combat; music: /music; npcs: /npcs). Audience: table; secrets for keeper-only messages and NPCs; the two people of a whisper. Unknown topics may be added: ignore them.",
-      "coc7:scenarios": "Every connected socket: the listed state of the CoC7 scenario tableId changed (published, edited, joined, left, reviewed, started, ended, handed over); fetch GET /coc7/scenarios (or that scenario) again."
+      "coc7:scenarios": "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Recruiting and active scenarios: every connected socket. After closing: only the final keeper and players in the table channel."
     },
     "tables": {
       "channel": "Joined with table:join({tableId}); admission as described there.",
@@ -97758,7 +99164,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.55.0",
+    "contractVersion": "1.56.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

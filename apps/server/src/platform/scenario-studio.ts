@@ -21,6 +21,7 @@ import {
   type StudioTableAdapter,
 } from "../sdk/index.js";
 import type { TableService } from "./tables.js";
+import { chapterExecutions } from "./chapter-executions.js";
 import {
   authorRules,
   chapterRules,
@@ -363,7 +364,11 @@ function olderReleases({ _id, publishedAt, revision }: Release): Filter<Release>
 export function checkManuscriptSize(manuscript: StudioManuscript) {
   const { title, outline = "", appendix = "", library, chapters } = manuscript;
   const size = BSON.calculateObjectSize({
-    title, outline, appendix, library, chapters,
+    title,
+    outline,
+    appendix,
+    library,
+    chapters,
     ...(manuscript.adaptation && { adaptation: manuscript.adaptation }),
   });
   if (size > 16 * 1024 * 1024 - 64 * 1024)
@@ -476,7 +481,19 @@ export async function createScenarioStudio(
       { ...chapter, publicResources: chapter.resources },
       r.library,
     );
-    return { releaseId: r._id, chapterId, version, text, resources, ...chapterRules(r.adaptation, chapter) };
+    return {
+      releaseId: r._id,
+      chapterId,
+      version,
+      text,
+      resources,
+      ...chapterRules(r.adaptation, chapter),
+    };
+  }
+  async function executions(userId: string, tableId: string, module: string) {
+    const { t, r } = await bound(userId, tableId, true, module);
+    if (t.status !== "active" || !t.started) throw stale();
+    return chapterExecutions(db, tableId, r);
   }
   /** Only the currently pinned chapter may supply a new map. Nothing from the
    * draft, another chapter, or a textual reference without a setup is deployable. */
@@ -487,7 +504,16 @@ export async function createScenarioStudio(
     const linked = new Set(chapter.resources);
     const maps = (r.library ?? []).flatMap((item) =>
       item.kind === "地图" && item.setup && linked.has(item.id)
-        ? [{ id: item.id, name: item.name, setup: item.setup }]
+        ? [
+            {
+              id: item.id,
+              name: item.name,
+              setup: item.setup,
+              eventIds: (r.adaptation?.mapEffects ?? [])
+                .filter((e) => e.resourceId === item.id)
+                .map((e) => e.eventId),
+            },
+          ]
         : [],
     );
     return {
@@ -528,11 +554,14 @@ export async function createScenarioStudio(
       if (advanced !== true) throw stale();
       version = change.version + 1;
     }
-    return {
-      version,
-      chapter: publicChapterView(current, r.library),
-      ...(host ? { release: releaseView(r) } : {}),
-    };
+    // A reader is not the author. Effects come from actual steps. Modules may
+    // restrict a sealed table to its final public chapter, even for the host.
+    const archived =
+      t.status === "ended" &&
+      running(t.module)?.capabilities.includes(`${t.module}.studio-recap-v1`);
+    const release = host && !archived ? releaseView(r) : undefined;
+    if (release?.adaptation) delete release.adaptation.mapEffects;
+    return { version, chapter: publicChapterView(current, r.library), ...(release && { release }) };
   }
   function register(app: FastifyInstance) {
     const base = "/api/v1/scenario-studio";
@@ -544,9 +573,12 @@ export async function createScenarioStudio(
     app.get(base, async (req) => ({
       data: (
         await drafts
-          .find({ ownerId: req.user.id }, {
-            projection: { module: 1, title: 1, revision: 1, "adaptation.version": 1 },
-          })
+          .find(
+            { ownerId: req.user.id },
+            {
+              projection: { module: 1, title: 1, revision: 1, "adaptation.version": 1 },
+            },
+          )
           .sort({ updatedAt: -1 })
           .limit(200)
           .toArray()
@@ -631,7 +663,11 @@ export async function createScenarioStudio(
       if (d.library?.length && !changes.library)
         throw invalidResource("请使用支持资源库的客户端保存；清空资源库请明确提交空数组。");
       if (d.adaptation && adaptation === undefined)
-        throw new ApiError(409, "STUDIO_ADAPTATION", "当前草稿有规则适配，移除前请明确确认并提交 adaptation: null。");
+        throw new ApiError(
+          409,
+          "STUDIO_ADAPTATION",
+          "当前草稿有规则适配，移除前请明确确认并提交 adaptation: null。",
+        );
       await check(changes, module);
       const saved = await drafts.findOneAndUpdate(
         { _id: id, ownerId: req.user.id, revision },
@@ -684,6 +720,7 @@ export async function createScenarioStudio(
   return {
     initial,
     current,
+    executions,
     register,
     loadChapterSetup,
     chapterMaps,

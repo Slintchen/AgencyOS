@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { crc32 } from "node:zlib";
 import { Binary, type Filter } from "mongodb";
-import { detectImage, project, type ModuleStorage } from "../sdk/index.js";
+import { ApiError, detectImage, project, type ModuleStorage } from "../sdk/index.js";
 import type { Message, Scenario } from "./api.js";
 import { ArchiveZip } from "./archive-zip.js";
 import { frozenMythosSheets } from "./snapshot.js";
+import { studioRecap, studioRecapEntries } from "./studio-recap.js";
 import { rollFields } from "./views.js";
 import { whisperExportFilter, type whisperExportText } from "./whisper.js";
 
@@ -90,6 +91,20 @@ function article(m: Message | Whisper, privateLine: boolean, attachment: string)
   return `<article id="${privateLine ? "w" : "m"}-${html(m._id)}"><time>${m.createdAt.toISOString()}</time> <small>${keeper}${html(tag)}</small> <b>${html(m.author)}</b><p>${html(body)}</p>${roll}${attachment}</article>\n`;
 }
 
+async function appendRecap(index: TextEntry, s: Scenario, userId: string) {
+  const recap = studioRecap(s, userId);
+  if (!recap) return;
+  await index.append("<section><h2>工作室 · 结团复盘</h2>\n");
+  for (const { createdAt, label, name, detail } of studioRecapEntries(recap)) {
+    await index.append(
+      `<article><time>${html(createdAt)}</time> <small>${html(label)}</small> <b>${html(name)}</b>` +
+        (detail ? `<p>${html(detail)}</p>` : "") +
+        "</article>\n",
+    );
+  }
+  await index.append("</section>\n");
+}
+
 // Only known fields, never a serialized sheet, private rulings, progress or operation IDs.
 async function appendLibrary(index: TextEntry, scenario: Scenario, userId: string) {
   for (const { name, entries } of frozenMythosSheets(scenario, userId)) {
@@ -165,6 +180,10 @@ export function investigationArchive(
   userId: string,
   secrets: boolean,
 ) {
+  const keeper = s.keeperId === userId;
+  if (s.status === "completed" && !keeper && !s.participants.some((p) => p.userId === userId))
+    throw new ApiError(403, "COC_ROOM", "仅本剧本参与者可以进入房间。");
+  const allWhispers = keeper && secrets;
   async function* generate() {
     const common = { createdAt: 1, author: 1, kind: 1, content: 1, roll: 1, retractedAt: 1 };
     const sort = { createdAt: 1, _id: 1 } as const;
@@ -177,7 +196,7 @@ export function investigationArchive(
       s.status === "completed"
         ? storage
             .collection<Whisper>("coc7Whispers")
-            .find(whisperExportFilter(s._id, userId, secrets), {
+            .find(whisperExportFilter(s._id, userId, allWhispers), {
               projection: { ...common, recipientName: 1 },
               sort,
               batchSize: 128,
@@ -189,7 +208,7 @@ export function investigationArchive(
       const zip = new ArchiveZip();
       const index = new TextEntry(join(dir, "index.html"));
       const missing = new TextEntry(join(dir, "missing.txt"));
-      await index.append(introduction(s, secrets));
+      await index.append(introduction(s, allWhispers));
       await missing.append("图片缺件清单（时间为 UTC）\n");
       let count = 0,
         images = 0,
@@ -225,6 +244,7 @@ export function investigationArchive(
         }
         count++;
       }
+      await appendRecap(index, s, userId);
       await appendLibrary(index, s, userId);
       await index.append(
         `</main><footer>共 ${count} 条记录 · ${images} 张图片 · 缺失 ${unavailable} 张</footer></body></html>\n`,

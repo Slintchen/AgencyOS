@@ -463,10 +463,12 @@ export async function createDiceService(
   async function readable(roll: DiceRollDoc, user: AuthUser) {
     const own = roll.actorId === user.id;
     if (!roll.tableId || (!own && roll.visibility === "private")) return own;
+    // A module can withhold a sealed table even from a former seat. Ownership bypasses
+    // the roll's audience, not the module's decision to withhold the table itself.
+    const access = await modules.get(roll.module)?.table(roll.tableId, user);
+    if (!access) return false;
     let secrets = false;
     if (!own) {
-      const access = await modules.get(roll.module)?.table(roll.tableId, user);
-      if (!access) return false;
       secrets = access.secrets ?? access.host;
       if (
         roll.visibility === "table" ? !(access.viewer ?? (access.member || access.host)) : !secrets

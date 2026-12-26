@@ -146,6 +146,7 @@ export async function registerRecovery(
         _recovery: { $exists: false },
         _mythosBusy: { $exists: false },
         _chaseEffect: { $exists: false },
+        _suggestionBusy: { $exists: false },
         // A concurrent retry may already have delivered its message and released the slot.
         _recoveryEpoch: s._recoveryEpoch ?? { $exists: false },
         ...(b.kind === "investigator" ? { "participants.characterId": b.id } : {}),

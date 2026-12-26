@@ -1,5 +1,6 @@
 import type { Collection } from "mongodb";
 import type { Card, Scenario } from "./api.js";
+import { scenarioSeats } from "./closed-access.js";
 
 type Seat = { role: "keeper" | "player"; status: Scenario["status"] };
 type Overview = {
@@ -18,7 +19,7 @@ export async function personalStatistics(
       .aggregate<Overview>([
         // Only current seats count. `playedBy` also contains withdrawn applications, and
         // `createdBy` can be a former keeper. GM observation grants neither seat.
-        { $match: { $or: [{ keeperId: userId }, { "participants.userId": userId }] } },
+        { $match: { $or: scenarioSeats(userId) } },
         {
           $project: {
             title: 1,

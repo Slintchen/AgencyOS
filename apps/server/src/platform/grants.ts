@@ -108,15 +108,33 @@ export async function createGrantService(
    * record after its own change, so the record can lag behind or miss an end. Only while a
    * module is not running is its last record used instead.
    */
-  async function statusOf(list: GrantDoc[]) {
-    const used = new Map(list.flatMap((g) => (g.usedTableId ? [[g.usedTableId, g.module]] : [])));
+  async function statusOf(list: GrantDoc[], viewerId?: string) {
+    // A voided transfer retains the original tableId after usedTableId is cleared.
+    const used = new Map<string, string>();
+    for (const grant of list) {
+      const id = grant.usedTableId ?? grant.tableId;
+      if (id) used.set(id, grant.module);
+    }
     const found = await Promise.all(
       [...used].map(async ([id, moduleId]) => {
         const module = tables.module(moduleId);
         const table = module
           ? await module.load(id)
-          : await tables.collection.findOne({ _id: id }, { projection: { status: 1, title: 1 } });
-        return table ? ([id, { status: table.status, title: table.title }] as const) : null;
+          : await tables.collection.findOne(
+              { _id: id },
+              {
+                projection: { status: 1, title: 1, privateSeats: 1, hostIds: 1, participantIds: 1 },
+              },
+            );
+        if (!table) return null;
+        // Managing grants is not a seat. Keep a sealed table's references and title out of
+        // the grant view (including on replay) without suppressing the grant's lifecycle.
+        const hidden =
+          table.status === "ended" &&
+          table.privateSeats &&
+          (!viewerId ||
+            (!table.hostIds.includes(viewerId) && !table.participantIds.includes(viewerId)));
+        return [id, { status: table.status, title: table.title, hidden }] as const;
       }),
     );
     return new Map(found.filter((entry) => entry !== null));
@@ -134,9 +152,9 @@ export async function createGrantService(
     if (tableStatus === undefined) return "pending";
     return tableStatus === "ended" ? "ended" : "active";
   }
-  async function views(list: GrantDoc[]) {
+  async function views(list: GrantDoc[], viewerId?: string) {
     const [records, names] = await Promise.all([
-      statusOf(list),
+      statusOf(list, viewerId),
       users
         .find(
           { _id: { $in: [...new Set(list.map((g) => g.userId))] } },
@@ -146,20 +164,21 @@ export async function createGrantService(
     ]);
     const now = new Date();
     return list.map((g) => {
-      const table = g.usedTableId ? records.get(g.usedTableId) : undefined;
+      const id = g.usedTableId ?? g.tableId;
+      const table = id ? records.get(id) : undefined;
       return {
         id: g._id,
         userId: g.userId,
         userName: names.find((u) => u._id === g.userId)?.displayName ?? "",
         module: g.module,
-        tableId: g.tableId,
+        tableId: table?.hidden ? null : g.tableId,
         grantedBy: g.grantedBy,
         createdAt: g.createdAt,
         expiresAt: g.expiresAt ?? null,
         revokedAt: g.revokedAt ?? null,
-        usedTableId: g.usedTableId ?? null,
+        usedTableId: table?.hidden ? null : (g.usedTableId ?? null),
         usedAt: g.usedAt ?? null,
-        ...(table ? { tableTitle: table.title } : {}),
+        ...(g.usedTableId && table && !table.hidden ? { tableTitle: table.title } : {}),
         state: state(g, table?.status, now),
       };
     });
@@ -433,7 +452,7 @@ export async function createGrantService(
       );
     },
     create,
-    async list(query: z.infer<typeof grantQuerySchema>) {
+    async list(query: z.infer<typeof grantQuerySchema>, viewerId?: string) {
       const list = await grants
         .find({
           ...(query.userId ? { userId: query.userId } : {}),
@@ -442,7 +461,7 @@ export async function createGrantService(
         .sort({ createdAt: -1, _id: -1 })
         .limit(500)
         .toArray();
-      const all = await views(list);
+      const all = await views(list, viewerId);
       return query.state ? all.filter((g) => g.state === query.state) : all;
     },
     async revoke(actor: AuthUser, id: string) {
@@ -496,17 +515,17 @@ export function registerGrantRoutes(app: FastifyInstance, grants: GrantService) 
     platformGm(req.user);
     const body = grantSchema.parse(req.body);
     const { grant, replayed } = await grants.create(req.user, body);
-    const [view] = await grants.views([grant]);
+    const [view] = await grants.views([grant], req.user.id);
     return reply.code(replayed ? 200 : 201).send({ data: view });
   });
   app.get("/api/v1/grants", async (req) => {
     platformGm(req.user);
-    return { data: await grants.list(grantQuerySchema.parse(req.query ?? {})) };
+    return { data: await grants.list(grantQuerySchema.parse(req.query ?? {}), req.user.id) };
   });
   app.delete("/api/v1/grants/:id", async (req) => {
     platformGm(req.user);
     const { id } = z.object({ id: z.string().min(1).max(100) }).parse(req.params);
-    const [view] = await grants.views([await grants.revoke(req.user, id)]);
+    const [view] = await grants.views([await grants.revoke(req.user, id)], req.user.id);
     return { data: view };
   });
 }

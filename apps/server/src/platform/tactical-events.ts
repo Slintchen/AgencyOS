@@ -403,6 +403,19 @@ export type TacticalEventDefinition = z.infer<typeof tacticalEventDefinition>;
 export type TacticalEventTrigger = z.infer<typeof trigger>;
 export type TacticalEventAudience = z.infer<typeof audience>;
 export type EventStepStatus = "done" | "skipped";
+type EventSlot = { slotId: string; cardId: string };
+type EventSeat = { cardId: string; userId: string };
+type TriggerSnapshot = {
+  executionId: string;
+  bindings: (EventSlot & EventSeat)[];
+  witnesses: EventSeat[];
+};
+export type TacticalEventExecution = TriggerSnapshot & {
+  eventId: string;
+  triggerId: string;
+  triggeredAt: string;
+  stepId: string;
+};
 export type TacticalEventRun = {
   eventId: string;
   triggerId: string;
@@ -410,6 +423,8 @@ export type TacticalEventRun = {
   triggeredAt: string;
   triggeredBy?: string;
   visibleTo: string[];
+  /** Private trigger-time evidence; unlike replay permissions, it never follows a rebind. */
+  snapshot?: TriggerSnapshot;
   status: "running" | "paused" | "completed";
   cursor: number;
   plan: string[];
@@ -426,6 +441,8 @@ export type StoredTacticalEvents = {
   consumed: string[];
   branches: Record<string, string>;
   runs: TacticalEventRun[];
+  /** Installed only on live chapter maps, never part of a portable definition. */
+  tracking?: { slots: EventSlot[]; eventIds: string[] };
   variableDefinitions: TacticalVariableDefinition[];
   globalValues: Record<string, TacticalVariableValue>;
   sceneValues: Record<string, Record<string, TacticalVariableValue>>;
@@ -1165,18 +1182,74 @@ function matches(source: Source, condition: TacticalEventTrigger) {
   );
 }
 
-function visibleTo(event: TacticalEventDefinition, game: Game, context: Context) {
-  const target = event.audience;
-  return context.players.filter((user) => {
-    const viewer = { ...context, user, host: false };
-    if (!inAudience(target, game, viewer)) return false;
-    if (target.kind !== "witnesses") return true;
-    const scene = game.scenes.find((item) => item.id === target.scene);
-    // Freeze sight at trigger time: a subsequent action can leave a witness downed and blind.
-    return (
-      !!scene && inside(scene, target) && sight(scene, user, game, viewer).has(index(scene, target))
-    );
+export function setEventTracking(
+  events: StoredTacticalEvents,
+  slots: EventSlot[],
+  eventIds: string[],
+) {
+  if (eventIds.length)
+    events.tracking = { slots: structuredClone(slots), eventIds: [...new Set(eventIds)] };
+  else delete events.tracking;
+}
+
+export function remapEventTracking(events: StoredTacticalEvents, ids: Map<string, string>) {
+  for (const slot of events.tracking?.slots ?? [])
+    slot.cardId = ids.get(slot.cardId) ?? slot.cardId;
+}
+
+/** The one-shot trigger and each completed step are already committed with the map cursor. */
+export function tacticalEventExecutions(events?: StoredTacticalEvents): TacticalEventExecution[] {
+  if (!events) return [];
+  return events.runs.flatMap((run) => {
+    if (!run.snapshot) return [];
+    const event = events.definitions.find((item) => item.id === run.eventId);
+    if (!event) return [];
+    const { eventId, triggerId, triggeredAt } = run;
+    const snapshot = structuredClone(run.snapshot);
+    return [...collectEventStepIds(event).steps]
+      .filter((stepId) => run.stepStatus[stepKey(stepId)] === "done")
+      .map((stepId) => ({ eventId, triggerId, triggeredAt, stepId, ...snapshot }));
   });
+}
+
+function seesEvent(target: TacticalEventAudience, game: Game, context: Context, user: string) {
+  const viewer = { ...context, user, host: false };
+  if (!inAudience(target, game, viewer)) return false;
+  if (target.kind !== "witnesses") return true;
+  const scene = game.scenes.find((item) => item.id === target.scene);
+  // Freeze sight at trigger time: a subsequent action can leave a witness downed and blind.
+  return (
+    !!scene && inside(scene, target) && sight(scene, user, game, viewer).has(index(scene, target))
+  );
+}
+
+function triggerSnapshot(
+  executionId: string,
+  slots: EventSlot[],
+  audience: TacticalEventAudience,
+  game: Game,
+  context: Context,
+): TriggerSnapshot {
+  const owners = new Map<string, string | undefined>();
+  for (const { id, owner } of context.cards) {
+    // A duplicate card id cannot reliably identify either a target or a witness.
+    const seated = owner && context.players.includes(owner);
+    owners.set(id, seated && !owners.has(id) ? owner : undefined);
+  }
+  const bindings = slots.flatMap(({ slotId, cardId }) => {
+    const userId = owners.get(cardId);
+    return userId ? [{ slotId, cardId, userId }] : [];
+  });
+  const witnesses = game.tokens.flatMap((token) => {
+    const userId = owners.get(token.id);
+    // Even an explicit table audience needs a visible, deployed card to count as a witness.
+    if (!userId || token.manual || token.hidden) return [];
+    // Shared sight, a borrowed pawn or another card on this account is not evidence for this card.
+    return seesEvent(audience, { ...game, tokens: [token] }, context, userId)
+      ? [{ cardId: token.id, userId }]
+      : [];
+  });
+  return { executionId, bindings, witnesses };
 }
 
 function startRun(
@@ -1203,7 +1276,10 @@ function startRun(
     triggerType: condition.type,
     triggeredAt: at,
     ...(context.user ? { triggeredBy: context.user } : {}),
-    visibleTo: visibleTo(event, game, context),
+    visibleTo: context.players.filter((user) => seesEvent(event.audience, game, context, user)),
+    ...(context.active && state.tracking?.eventIds.includes(event.id)
+      ? { snapshot: triggerSnapshot(key, state.tracking.slots, event.audience, game, context) }
+      : {}),
     status: plan.length ? "running" : "completed",
     cursor: 0,
     plan,

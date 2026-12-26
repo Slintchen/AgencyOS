@@ -25,6 +25,7 @@ import { intermissionResponses } from "./coc7/intermission-schema.js";
 import { mythosResponses } from "./coc7/mythos-schema.js";
 import { chaseResponses } from "./coc7/chase-schema.js";
 import { studioActionResponses } from "./coc7/studio-action-schema.js";
+import { studioRecapView, suggestionResult, suggestionView } from "./coc7/suggestion-schema.js";
 import { settings as tacticalSettings } from "./platform/tactical-model.js";
 import { tacticalPolicy } from "./sdk/tactical.js";
 import { boardRejections } from "./platform/table-board.js";
@@ -905,10 +906,14 @@ const responseSchemas: Record<string, Schema> = {
     },
     ["id", "keeperId", "status", "participants", "version"],
   ),
-  CocRoom: obj({ scenario: ref("Scenario"), characters: arr(ref("CocCharacter")) }, [
-    "scenario",
-    "characters",
-  ]),
+  CocRoom: obj(
+    {
+      scenario: ref("Scenario"),
+      characters: arr(ref("CocCharacter")),
+      studioRecap: json(studioRecapView),
+    },
+    ["scenario", "characters"],
+  ),
   CocOpposed: json(opposedViewSchema),
   // RouteContract wraps data itself. Reuse each shared receipt once, without the Zod envelope.
   CocSanity: json(sanityResponses["GET /coc7/scenarios/{id}/sanity"].shape.data),
@@ -930,6 +935,8 @@ const responseSchemas: Record<string, Schema> = {
   ),
   CocStudioClue: json(studioActionResponses["POST /coc7/scenarios/{id}/studio/clues"].shape.data),
   CocStudioNpc: json(studioActionResponses["POST /coc7/scenarios/{id}/studio/npcs"].shape.data),
+  CocStudioSuggestions: json(suggestionView),
+  CocStudioDecision: json(suggestionResult),
   CocMythos: json(mythosResponses["GET /coc7/scenarios/{id}/mythos"].shape.data),
   CocMythosSecrets: json(mythosResponses["GET /coc7/scenarios/{id}/mythos/secrets"].shape.data),
   CocMythosSecret: json(mythosResponses["POST /coc7/scenarios/{id}/mythos/secrets"].shape.data),

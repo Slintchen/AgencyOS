@@ -80,6 +80,7 @@ export async function sealScenario(
     s._combat ||
     s._recovery ||
     s._mythosBusy ||
+    s._suggestionBusy ||
     s._freeRolls?.length ||
     s._studioPending
   )
@@ -98,8 +99,8 @@ export async function sealScenario(
     const enrolled = await cards
       .find(
         { _id: { $in: ids }, "editLocks.operationId": operationId },
-        // The resource journal may contain reasons from other tables and is not part of a sheet.
-        { projection: { resourceHistory: 0, _appliedCocOps: 0 } },
+        // Journals and write receipts can belong to other tables and are not part of a sheet.
+        { projection: { resourceHistory: 0, _appliedCocOps: 0, _suggestionReceipts: 0 } },
       )
       .toArray();
     const frozen: StoredCard[] = [];
@@ -152,6 +153,10 @@ export async function sealScenario(
         _combat: { $exists: false },
         _recovery: { $exists: false },
         _mythosBusy: { $exists: false },
+        // A confirmed suggestion may have changed a sheet and released its reservation
+        // while the snapshot was reading it. Unresolved suggestions never block closing.
+        _suggestionBusy: { $exists: false },
+        _suggestionEpoch: s._suggestionEpoch ?? { $exists: false },
         _chaseEffect: { $exists: false },
         ...(s._chase
           ? { "_chase.id": s._chase.id, "_chase.version": s._chase.version }

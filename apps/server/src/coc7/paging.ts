@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError, isPlatformGm, type AuthUser } from "../sdk/index.js";
 import type { Card, Scenario } from "./api.js";
 import { cardView } from "./character-view.js";
+import { scenarioSeats, visibleScenarios } from "./closed-access.js";
 import { statKeys } from "./rules.js";
 
 // A cursor is only a position, never a source of filters or permissions. Both keys are
@@ -60,6 +61,9 @@ export const scenarioListProjection = {
   _studioPending: 0,
   _studioEpoch: 0,
   _studioMapUntil: 0,
+  _suggestions: 0,
+  _suggestionBusy: 0,
+  _suggestionEpoch: 0,
   _resubmission: 0,
   _copyJoins: 0,
 };
@@ -107,7 +111,7 @@ export function historyQueries(cards: Collection<Card>, scenarios: Collection<Sc
       if (scenarioId || scope === "mine" || !isPlatformGm(user)) filters.push({ ownerId: user.id });
       if (scenarioId) {
         const scenario = await scenarios.findOne(
-          { _id: scenarioId },
+          { _id: scenarioId, ...visibleScenarios(user.id) },
           { projection: { pointBuy: 1, pointCap: 1 } },
         );
         if (!scenario) throw new ApiError(404, "COC_SCENARIO", "剧本不存在。");
@@ -125,19 +129,16 @@ export function historyQueries(cards: Collection<Card>, scenarios: Collection<Sc
     },
     async scenarioPage(user: AuthUser, query: unknown) {
       const { scope, status, q, cursor, limit } = scenarioQuery.parse(query);
-      const keeper = { keeperId: user.id };
-      const player = { "participants.userId": user.id };
       const filters: Filter<Scenario>[] = [];
-      if (scope === "keeper") filters.push(keeper);
-      if (scope === "player") filters.push(player);
-      if (scope === "mine") filters.push({ $or: [keeper, player] });
+      if (scope === "keeper") filters.push({ keeperId: user.id });
+      if (scope === "player") filters.push({ "participants.userId": user.id });
+      if (scope === "mine") filters.push({ $or: scenarioSeats(user.id) });
+      if (scope === "all") filters.push(visibleScenarios(user.id));
       if (status) filters.push({ status });
       if (q) filters.push(search(q, ["title", "keeperName"]));
       if (cursor) filters.push(before(cursor));
       const rows = await scenarios
-        .find(filters.length ? { $and: filters } : {}, {
-          projection: scenarioListProjection,
-        })
+        .find({ $and: filters }, { projection: scenarioListProjection })
         .sort(order)
         .limit(limit + 1)
         .toArray();

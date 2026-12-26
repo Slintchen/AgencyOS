@@ -15,7 +15,7 @@ export type TableStatus = (typeof tableStatuses)[number];
 
 /** A module's current view of one of its tables. */
 export type TableProjection = {
-  /** Isolated campaigns allow only seats, including for platform administrators. */
+  /** Isolated or sealed tables allow only seats, including for platform administrators. */
   privateSeats?: boolean;
   id: string;
   module: string;
@@ -54,10 +54,11 @@ export type TableAccess = {
   played: boolean;
   /**
    * May read everything at the table, host-only material included: its hosts, and platform GMs
-   * who have never played there. A platform GM who plays or played here sees what players see.
+   * who have never played there where observers are allowed. A platform GM who plays or played
+   * here never reads host-only material as an observer.
    */
   secrets: boolean;
-  /** May read the table's records: hosts, players, and any platform GM as an observer. */
+  /** May read the table's records: hosts, players, and platform GMs where observers are allowed. */
   viewer: boolean;
 };
 

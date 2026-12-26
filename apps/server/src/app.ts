@@ -1122,6 +1122,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
                 studio.initial(creator.id, module.id, releaseId),
               current: (user: AuthUser, tableId: string) =>
                 studio.current(user.id, tableId, module.id),
+              executions: (user: AuthUser, tableId: string) =>
+                studio.executions(user.id, tableId, module.id),
             },
           }
         : {}),

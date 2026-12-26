@@ -34,6 +34,11 @@ const errors = new Map(
 );
 // Shared codes have several messages. Preserve the published examples across file moves.
 const sharedErrorExamples = new Map([
+  ["COC_BACKPACK_CAP", "物品数量超过上限。"],
+  ["COC_BACKPACK_OCCUPIED", "该槽位已有其他物品，请选择空槽位。"],
+  ["COC_SANITY_CONFLICT", "游戏日切换尚未完成，请守密人续办后重试。"],
+  ["COC_STALE", "报名期间角色卡已变化，请刷新后重试。"],
+  ["COC_STUDIO_SIZE", "本桌主持记录已超过容量限制。"],
   ["GM_REQUIRED", "需要总经理权限。"],
   ["PLAYER_REQUIRED", "总经理可直接预览文档。"],
   ["VERSION_CONFLICT", "档案正在更新，请重试本次调阅。"],

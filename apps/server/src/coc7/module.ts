@@ -22,8 +22,8 @@ const rules: RuleDeclaration = {
 export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
-  version: "1.22.0",
-  sdk: "0.3.12",
+  version: "1.23.0",
+  sdk: "0.3.13",
   studioRules: [rules, { ...rules, edition: "7e" }],
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
@@ -59,6 +59,8 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.scenario-studio-v1",
     "coc7.scenario-rules-v1",
     "coc7.studio-handbook-v1",
+    "coc7.studio-suggestions-v1",
+    "coc7.studio-recap-v1",
     "coc7.chapter-maps-v1",
     "coc7.enrollment-v1",
     "coc7.copy-enrollment-v1",
@@ -111,7 +113,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     return [
       { path: "/coc7/catalog", value: coc7.catalog },
       { path: "/coc7/characters", value: (await coc7.cardsForViewer(user)).map(offlineCocCard) },
-      { path: "/coc7/scenarios", value: await coc7.offlineBriefs() },
+      { path: "/coc7/scenarios", value: await coc7.offlineBriefs(user) },
     ];
   },
 });

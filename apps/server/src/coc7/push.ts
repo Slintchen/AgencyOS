@@ -9,6 +9,7 @@ import {
   type ModuleScenes,
   type ChannelFields,
   type TableAudience,
+  type TableStatus,
 } from "../sdk/index.js";
 import type { Scenario } from "./api.js";
 import { isKeeper } from "./hosts.js";
@@ -40,7 +41,7 @@ export const coc7Events = {
   "coc7:scenarios": {
     ...obj({ tableId: uuid }, ["tableId"]),
     description:
-      "Every connected socket: the listed state of the CoC7 scenario tableId changed (published, edited, joined, left, reviewed, started, ended, handed over); fetch GET /coc7/scenarios (or that scenario) again.",
+      "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Recruiting and active scenarios: every connected socket. After closing: only the final keeper and players in the table channel.",
   },
 };
 
@@ -103,13 +104,12 @@ export function createCoc7Push(
           list.forEach((audience) => this.changed(scenarioId, "chat", audience));
         });
     },
-    /**
-     * The scenario list changed: a scenario was published, edited, joined, left, reviewed,
-     * started, ended or handed over. Every signed-in user may read the list, so every client is
-     * told; members also hear `scenario` at the table.
-     */
-    listed(scenarioId: string) {
-      realtime.broadcast("coc7:scenarios", { tableId: scenarioId });
+    /** Only open tables may advertise their id outside their own channel. */
+    listed(scenarioId: string, status?: Scenario["status"] | TableStatus) {
+      const notice = { tableId: scenarioId };
+      if (status === "recruiting" || status === "active")
+        realtime.broadcast("coc7:scenarios", notice);
+      else void realtime.toTable(scenarioId, "table", "coc7:scenarios", notice);
       this.changed(scenarioId, "scenario");
     },
   };

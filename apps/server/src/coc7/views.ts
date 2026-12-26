@@ -89,7 +89,7 @@ export const whisperFields = [
   "retractedBy",
 ] as const;
 
-/** A scenario as every signed-in user may read it; keeper notes are added for its secrets. */
+/** Public while open; seats only after closing. Keeper notes require separate access. */
 export const scenarioFields = [
   "keeperId",
   "keeperName",

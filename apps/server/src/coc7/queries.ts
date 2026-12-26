@@ -9,6 +9,7 @@ import type { Npc } from "./npc-api.js";
 import { investigationCards } from "./tactical.js";
 import { snapshotCards } from "./snapshot.js";
 import { cardView } from "./character-view.js";
+import { visibleScenarios } from "./closed-access.js";
 import { historyQueries } from "./paging.js";
 import { cocCatalog } from "./rules.js";
 
@@ -81,30 +82,27 @@ export function createCoc7Queries(storage: ModuleStorage) {
         .toArray();
       return rows.map(cardView);
     },
-    async offlineBriefs() {
+    async offlineBriefs(user: AuthUser) {
       const rows = await scenarios
-        .find(
-          {},
-          {
-            projection: {
-              _id: 1,
-              keeperId: 1,
-              keeperName: 1,
-              title: 1,
-              summary: 1,
-              era: 1,
-              scheduledAt: 1,
-              startMode: 1,
-              scheduledFor: 1,
-              capacity: 1,
-              pointBuy: 1,
-              pointCap: 1,
-              recommendation: 1,
-              status: 1,
-              version: 1,
-            },
+        .find(visibleScenarios(user.id), {
+          projection: {
+            _id: 1,
+            keeperId: 1,
+            keeperName: 1,
+            title: 1,
+            summary: 1,
+            era: 1,
+            scheduledAt: 1,
+            startMode: 1,
+            scheduledFor: 1,
+            capacity: 1,
+            pointBuy: 1,
+            pointCap: 1,
+            recommendation: 1,
+            status: 1,
+            version: 1,
           },
-        )
+        })
         .sort({ createdAt: -1 })
         .limit(300)
         .toArray();

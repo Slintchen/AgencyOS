@@ -52,65 +52,84 @@ export async function channel(
   return tag;
 }
 
-/** The collection, both endpoints and the seated character are part of the identity of a roll. */
-export async function source(ctx: Context, b: SettleCommand, peerId?: string) {
-  const { storage, s, seat } = ctx;
+/** The list of linkable rolls and both settlement paths use the same endpoints and checks. */
+export function sanityRollFilters(s: Scenario, seat: Seat, peerId = seat.userId) {
   const filter = {
-    _id: b.rollMessageId,
     scenarioId: s._id,
     kind: "roll" as const,
     retractedAt: { $exists: false },
   };
+  return {
+    whisper: {
+      ...filter,
+      $or: [
+        { senderId: peerId, recipientId: s.keeperId },
+        { senderId: s.keeperId, recipientId: peerId },
+      ],
+    },
+    table: {
+      ...filter,
+      userId: { $in: [s.keeperId, seat.userId] },
+      npcId: { $exists: false },
+      $or: [{ visibility: "table" as const }, { visibility: { $exists: false } }],
+    },
+  };
+}
+
+export function sanityRollCheck(message: Pick<Message, "roll" | "characterId">, seat: Seat) {
+  const { roll } = message;
+  if (
+    roll?.kind !== "sanity" ||
+    roll.characterId !== seat.characterId ||
+    ("characterId" in message && message.characterId !== seat.characterId) ||
+    roll.difficulty !== "regular" ||
+    roll.bonus !== 0 ||
+    roll.pushed ||
+    roll.pushOf ||
+    roll.pushRequest ||
+    roll.luck ||
+    roll.combatId ||
+    roll.attackId ||
+    roll.opposedId ||
+    !Number.isInteger(roll.value) ||
+    roll.value < 1 ||
+    roll.value > 100 ||
+    !Number.isInteger(roll.target) ||
+    roll.target < 0 ||
+    roll.target > 99
+  )
+    return;
+  return percentileResult(roll.value, roll.target);
+}
+
+/** The collection, both endpoints and the seated character are part of the identity of a roll. */
+export async function source(ctx: Context, b: SettleCommand, peerId?: string) {
+  const { storage, s, seat } = ctx;
+  const filter = sanityRollFilters(s, seat, peerId);
   const message = !b.rollMessageId
     ? null
     : peerId
       ? await storage.collection<Whisper>("coc7Whispers").findOne({
-          ...filter,
-          $or: [
-            { senderId: peerId, recipientId: s.keeperId },
-            { senderId: s.keeperId, recipientId: peerId },
-          ],
+          ...filter.whisper,
+          _id: b.rollMessageId,
         })
       : await storage.collection<Message>("coc7Messages").findOne({
-          ...filter,
-          userId: { $in: [s.keeperId, seat.userId] },
-          npcId: { $exists: false },
-          $or: [{ visibility: "table" }, { visibility: { $exists: false } }],
+          ...filter.table,
+          _id: b.rollMessageId,
         });
   if (b.rollMessageId && !message)
     throw new ApiError(404, "COC_SANITY_NOT_FOUND", "没有可用的本桌理智检定。");
-  const roll = message?.roll;
-  if (
-    message &&
-    (roll?.kind !== "sanity" ||
-      roll.characterId !== seat.characterId ||
-      ("characterId" in message && message.characterId !== seat.characterId) ||
-      roll.difficulty !== "regular" ||
-      roll.bonus !== 0 ||
-      roll.pushed ||
-      roll.pushOf ||
-      roll.pushRequest ||
-      roll.luck ||
-      roll.combatId ||
-      roll.attackId ||
-      roll.opposedId ||
-      !Number.isInteger(roll.value) ||
-      roll.value < 1 ||
-      roll.value > 100 ||
-      !Number.isInteger(roll.target) ||
-      roll.target < 0 ||
-      roll.target > 99)
-  )
-    invalid("只能选择该调查员的普通理智检定。");
+  const check = message ? sanityRollCheck(message, seat) : undefined;
+  if (message && !check) invalid("只能选择该调查员的普通理智检定。");
   const tag = peerId
     ? {}
     : await channel(ctx, b, message && "userId" in message ? message : undefined);
-  return { tag, check: message ? percentileResult(roll.value, roll.target) : undefined };
+  return { tag, check };
 }
 
 /** The card outbox uses _delivery to distinguish a whisper; no table placeholder is posted. */
 export function announcement(
-  { s, req, seat }: Context,
+  { s, req, seat }: Pick<Context, "s" | "seat"> & { req: { user: { id: string } } },
   content: string,
   tag: ChannelFields | "whisper",
   roll?: Message["roll"],

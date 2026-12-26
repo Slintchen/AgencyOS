@@ -346,6 +346,22 @@ const entries: RouteContract[] = [
     response: ref("CocIntermissionBatch"),
   },
   {
+    path: "/coc7/scenarios/{id}/studio/suggestions",
+    method: "get",
+    summary: "CoC7：主持查看已执行步骤的待裁建议；在席调查员仅查看本人的邀请",
+    description:
+      "需要 coc7.studio-suggestions-v1。仅真实目击者可收到理智邀请。缺绑定 404 STUDIO_NOT_FOUND，旁观者 403 STUDIO_ACCESS。封存后列表为空。",
+    response: ref("CocStudioSuggestions"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/studio/suggestions",
+    method: "post",
+    summary: "CoC7：本桌 KP 明确忽略、邀请或逐卡裁定建议",
+    description:
+      "需要 coc7.studio-suggestions-v1 和进行中的本桌 KP。按原操作号与原内容重试。邀请不扣 SAN；确认需关联真实理智骰。满包 409 COC_BACKPACK_OCCUPIED；封存 409 COC_ROOM_CLOSED；卡或席位变化 409 COC_STALE；同号异参 409 COC_OPERATION_CONFLICT。",
+    response: ref("CocStudioDecision"),
+  },
+  {
     path: "/coc7/scenarios/{id}/studio/resources",
     method: "get",
     summary: "CoC7：读取本桌已发放的线索与主持人绑定的人物",
