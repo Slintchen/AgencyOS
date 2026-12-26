@@ -1,0 +1,66 @@
+.abyss-app :is(.abyss-clue-delivery, .abyss-clue-inbox) {
+  min-width: 0;
+  margin-block: 12px 4px;
+  padding-block-start: 10px;
+  border-top: 3px double var(--rule);
+  overflow-wrap: anywhere;
+}
+.abyss-app :is(.abyss-clue-delivery, .abyss-clue-inbox) :is(h4, p, label) {
+  min-width: 0;
+  margin: 0 0 6px;
+}
+.abyss-clue-delivery fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.abyss-clue-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.abyss-app .abyss-clue-options button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.abyss-clue-seats,
+.abyss-clue-list {
+  max-height: 42dvh;
+  overflow: auto;
+  scrollbar-color: var(--brass-ink) var(--paper-dark);
+}
+.abyss-clue-seats {
+  max-height: 20dvh;
+  margin-block: 6px;
+}
+.abyss-clue-list article {
+  padding-block: 6px;
+  border-top: 1px solid var(--rule);
+}
+.abyss-clue-list time,
+.abyss-clue-delivery small {
+  color: var(--ink-soft);
+}
+.abyss-clue-text {
+  margin-block: 4px;
+  white-space: pre-wrap;
+}
+.abyss-clue-text strong {
+  color: var(--moss-ink);
+}
+.abyss-clue-preview,
+.abyss-clue-board-preview {
+  margin-block: 8px;
+  padding: 8px;
+  border-inline-start: 3px solid var(--brass-ink);
+  background: var(--paper-light);
+  color: var(--ink);
+}
+.abyss-clue-preview > strong,
+.abyss-clue-board-preview > p,
+.abyss-clue-delivery [role="alert"] {
+  color: var(--blood-ink);
+}

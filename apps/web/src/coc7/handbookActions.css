@@ -1,0 +1,47 @@
+.abyss-handbook-action,
+.abyss-handbook-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.abyss-handbook-action {
+  padding-block: 10px;
+  border-top: 1px solid var(--rule);
+}
+.abyss-handbook-action > strong,
+.abyss-handbook-action > details > summary {
+  color: var(--brass-ink);
+  font-weight: 700;
+}
+.abyss-handbook-action > details > summary {
+  padding-block: 6px;
+  cursor: pointer;
+}
+.abyss-handbook-action :is(button, label, details, .abyss-actions) {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+}
+.abyss-handbook-action .abyss-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.abyss-handbook-copy {
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--brass-ink);
+  background: var(--paper-light);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.abyss-handbook-action :is(.abyss-handbook-warning, [role="alert"]) {
+  color: var(--blood-ink);
+}
+.abyss-handbook-action [role="status"] {
+  color: var(--moss-ink);
+}

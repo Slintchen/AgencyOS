@@ -5,7 +5,12 @@ import { usePlatform } from "../platform/PlatformProvider";
 import { tableFeatures } from "../platform/tableFeatures";
 import { studioLaunch } from "../platform/versions";
 import { StudioChapter } from "./StudioChapter";
+import { HandbookActions } from "./HandbookActions";
+import { HandbookClues, HandbookResources } from "./HandbookClues";
 import "./studio-chapter.css";
+import "./handbook.css";
+import "./handbookActions.css";
+import "./handbookClues.css";
 import { CombatPanel } from "./CombatPanel";
 import { ChasePanel } from "./ChasePanel";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
@@ -141,6 +146,8 @@ export function CocRoom() {
   const retractOp = usePlayOperation(() => pollNow.current());
   useEffect(() => {
     setNpcId("");
+  }, [keeperScope]);
+  useEffect(() => {
     if (!keeperScope) return;
     let live = true;
     void api<{ id: string; name: string }[]>(`/coc7/scenarios/${id}/npcs`)
@@ -151,7 +158,7 @@ export function CocRoom() {
     return () => {
       live = false;
     };
-  }, [id, keeperScope]);
+  }, [id, keeperScope, npcRevision]);
   useEffect(() => {
     setNewRoll("");
     setWhisperCount(0);
@@ -580,6 +587,29 @@ export function CocRoom() {
               participant={participant}
               session={sessionGen}
               available={studioLaunch(moduleById("coc7"), hasCapability) === "module"}
+              handbook={moduleById("coc7")?.capabilities.includes("coc7.studio-handbook-v1")}
+              changed={() => {
+                setNpcRevision((revision) => revision + 1);
+                void refresh();
+              }}
+              renderResources={(actions) => {
+                const reader = { tableId: s.id, session: sessionGen, keeper: own, active };
+                return (
+                  <HandbookResources
+                    {...reader}
+                    actions={actions}
+                    board={
+                      features.board &&
+                      moduleById("coc7")?.tables.features?.board === true &&
+                      hasCapability("tables.board-v1") &&
+                      hasCapability("tables.board-put-once-v1")
+                    }
+                  >
+                    {actions && <HandbookActions {...actions} />}
+                    <HandbookClues {...reader} />
+                  </HandbookResources>
+                );
+              }}
             />
           )}
           {access &&

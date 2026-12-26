@@ -1,32 +1,62 @@
 import * as React from "react";
 import { api, ApiError, isCurrentSession, onSessionChange } from "../api";
 import { chapterView, type ChapterView } from "../platform/chapter-resources";
+import { HostHandbook } from "./HostHandbook";
+import {
+  canChangeChapter,
+  handbookView,
+  type ChapterChange,
+  type Handbook,
+  type HandbookActionsProps,
+} from "./handbookView";
 import type { Scenario } from "./types";
 
 type Reading = Pick<ChapterView, "title" | "text" | "resources"> & {
   source?: { title: string; revision: number; notes: string };
+  book?: Handbook;
+  notice?: string;
 };
 
-type Reader = { tableId: string; keeper: boolean; session: number };
+type Reader = {
+  tableId: string;
+  keeper: boolean;
+  session: number;
+  handbook?: boolean;
+  active?: boolean;
+};
 
-// Even the keeper's panel keeps just the current passage, not the release or its directory.
-export async function readStudioChapter(
-  { tableId, keeper, session }: Reader,
+// The player and the F1 fallback never retain the directory, even on a malformed host response.
+export async function readStudioChapter(reader: Reader, signal: AbortSignal) {
+  return studioRequest(reader, signal);
+}
+
+async function studioRequest(
+  { tableId, keeper, session, handbook }: Reader,
   signal: AbortSignal,
+  target?: ChapterChange,
 ): Promise<Reading | undefined> {
   if (signal.aborted || !isCurrentSession(session)) return;
   const result = await api<unknown>(`/tables/${encodeURIComponent(tableId)}/scenario`, {
     cache: "no-store",
     signal,
+    ...(target && {
+      method: "PATCH",
+      body: JSON.stringify({ version: target.version, chapterId: target.chapterId }),
+    }),
   });
   if (signal.aborted || !isCurrentSession(session)) return;
-  const { title, text, resources, host } = chapterView(result, keeper);
+  const view = chapterView(result, keeper);
+  const { title, text, resources, host } = view;
   if (keeper && !host?.edition) throw Error("无法确认本桌的剧本来源。");
+  if (target && (view.id !== target.chapterId || host?.version !== target.version + 1)) {
+    throw Error("未能核实切章结果。");
+  }
   return {
     title,
     text,
     resources,
     ...(host?.edition && { source: { ...host.edition, notes: host.notes } }),
+    ...(keeper && handbook && { book: handbookView(result, view) }),
   };
 }
 
@@ -79,9 +109,12 @@ function pollStudioChapter(
   let request: AbortController | undefined;
   let timer: number | undefined;
   let disposed = false;
+  let book: Handbook | undefined;
+  let notice = "";
   function stop() {
     request?.abort();
     request = undefined;
+    book = undefined;
     window.clearTimeout(timer);
   }
   function clear() {
@@ -92,8 +125,24 @@ function pollStudioChapter(
     // Long Retry-After values can exceed the browser's signed 32-bit timer range.
     timer = window.setTimeout(load, Math.min(delay, 2_147_483_647));
   }
-  async function load() {
-    if (disposed || request || document.hidden || !isCurrentSession(reader.session)) return;
+  // Event handlers, timers, retries and reconnects can only issue GET, never another PATCH.
+  function load() {
+    void run();
+  }
+  async function run(target?: ChapterChange) {
+    if (disposed || document.hidden || !isCurrentSession(reader.session)) return;
+    if (target) {
+      if (
+        !reader.keeper ||
+        !reader.active ||
+        !reader.handbook ||
+        !book ||
+        !canChangeChapter(book, target)
+      )
+        return;
+      // Invalidate an older GET and disarm the confirmation before dispatch (including double clicks).
+      clear();
+    } else if (request) return;
     window.clearTimeout(timer);
     const remaining = limit.retryAt - Date.now();
     if (remaining > 0) {
@@ -102,14 +151,24 @@ function pollStudioChapter(
     }
     request = new AbortController();
     const { signal } = request;
+    let reconcile = false;
     try {
-      const reading = await readStudioChapter(reader, signal);
+      const reading = await studioRequest(reader, signal, target);
       if (!reading || signal.aborted || !isCurrentSession(reader.session)) return;
       limit.backoffMs = pollMs;
-      publish(reading);
+      book = reading.book;
+      publish(notice ? { ...reading, notice } : reading);
+      notice = "";
     } catch (error) {
       if (signal.aborted || !isCurrentSession(reader.session)) return;
+      book = undefined;
       const message = error instanceof ApiError && error.message.trim();
+      if (target) {
+        notice =
+          error instanceof ApiError && error.status === 409
+            ? "本桌进度或主持状态已变化。请核对最新章节，重新选择并确认。"
+            : "未能确认切章结果，未自动重试。请先核对最新章节。";
+      }
       if (error instanceof ApiError && error.status === 429) {
         limit.backoffMs = Math.min(2 * limit.backoffMs, 120_000);
         const delay = error.retryAfterMs || limit.backoffMs;
@@ -118,11 +177,13 @@ function pollStudioChapter(
         schedule(delay);
         return;
       }
-      publish({ error: message || "章节暂时无法读取，不影响继续调查。", retry: load });
+      if (target) reconcile = true;
+      else publish({ error: message || "章节暂时无法读取，不影响继续调查。", retry: load });
     } finally {
       if (!signal.aborted) request = undefined;
     }
-    schedule(pollMs);
+    if (reconcile) load();
+    else schedule(pollMs);
   }
   const visible = () => {
     if (document.hidden) return clear();
@@ -135,18 +196,44 @@ function pollStudioChapter(
   document.addEventListener("visibilitychange", visible);
   window.addEventListener("online", load);
   visible();
-  return () => {
+  function dispose() {
     disposed = true;
     stop();
     unsubscribe();
     document.removeEventListener("visibilitychange", visible);
     window.removeEventListener("online", load);
-  };
+  }
+  return Object.assign(dispose, { refresh: load, change: (target: ChapterChange) => run(target) });
 }
 
-function OpenChapter({ poll }: { poll: ReturnType<typeof createStudioChapterPoll> }) {
+type PanelProps = Reader & {
+  participants?: HandbookActionsProps["participants"];
+  renderResources?: (actions?: HandbookActionsProps) => React.ReactNode;
+  changed?: () => void;
+};
+type Poll = ReturnType<typeof createStudioChapterPoll>;
+
+function OpenChapter({
+  poll,
+  tableId,
+  session,
+  keeper,
+  active,
+  handbook,
+  participants,
+  renderResources,
+  changed,
+}: PanelProps & { poll: Poll }) {
   const [state, setState] = React.useState<ChapterState>();
-  React.useEffect(() => poll(setState), [poll]);
+  const controller = React.useRef<ReturnType<Poll> | undefined>(undefined);
+  React.useEffect(() => {
+    const stop = poll(setState);
+    controller.current = stop;
+    return () => {
+      controller.current = undefined;
+      stop();
+    };
+  }, [poll]);
 
   if (!state) return <p role="status">正在读取当前章…</p>;
   if ("error" in state)
@@ -159,34 +246,82 @@ function OpenChapter({ poll }: { poll: ReturnType<typeof createStudioChapterPoll
         </button>
       </div>
     );
-  return <ChapterReading reading={state} />;
+  if (keeper && handbook && state.book) {
+    const { book } = state;
+    const { current } = book;
+    const actions = active
+      ? {
+          tableId,
+          session,
+          version: book.version,
+          chapterId: current.id,
+          text: current.text,
+          resources: [...current.resources, ...current.secrets],
+          participants:
+            participants?.map(({ userId, displayName }) => ({ userId, displayName })) ?? [],
+          refresh: () => {
+            if (!controller.current || !isCurrentSession(session)) return;
+            controller.current.refresh();
+            changed?.();
+          },
+        }
+      : undefined;
+    return (
+      <>
+        {state.notice && <p role="status">{state.notice}</p>}
+        <HostHandbook
+          book={book}
+          active={!!active}
+          change={(target) => void controller.current?.change(target)}
+        >
+          {renderResources?.(actions)}
+        </HostHandbook>
+      </>
+    );
+  }
+  return (
+    <>
+      <ChapterReading reading={state} />
+      {!keeper && handbook && renderResources?.()}
+    </>
+  );
 }
 
-function ChapterPanel({ tableId, keeper, session }: Reader) {
+function ChapterPanel(props: PanelProps) {
+  const { tableId, keeper, session, handbook, active } = props;
   const [open, setOpen] = React.useState(false);
   const poll = React.useMemo(
-    () => createStudioChapterPoll({ tableId, keeper, session }),
-    [tableId, keeper, session],
+    () => createStudioChapterPoll({ tableId, keeper, session, handbook, active }),
+    [tableId, keeper, session, handbook, active],
   );
   return (
     <details
       className="abyss-panel abyss-studio-chapter"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>{keeper ? "当前章节" : "本章见闻"}</summary>
-      {open && <OpenChapter poll={poll} />}
+      <summary>{keeper ? (handbook ? "主持手册" : "当前章节") : "本章见闻"}</summary>
+      {open && <OpenChapter {...props} poll={poll} />}
     </details>
   );
 }
 
-type Props = Omit<Reader, "tableId"> & {
-  scenario: Pick<Scenario, "id" | "status" | "hasScenario">;
+type Props = Omit<PanelProps, "tableId" | "active" | "participants"> & {
+  scenario: Pick<Scenario, "id" | "status" | "hasScenario"> &
+    Partial<Pick<Scenario, "participants">>;
   participant: boolean;
   available: boolean;
 };
 
-// Room keys the panel by table, account, session, role and lifecycle. A spectator is not a KP.
-export function StudioChapter({ scenario, keeper, participant, session, available }: Props) {
+// Scope changes must unmount the entire book, including previews and pending confirmations.
+export function StudioChapter({
+  scenario,
+  keeper,
+  participant,
+  session,
+  available,
+  handbook,
+  ...rest
+}: Props) {
   if (
     scenario.hasScenario !== true ||
     (!keeper && !participant) ||
@@ -195,5 +330,16 @@ export function StudioChapter({ scenario, keeper, participant, session, availabl
   )
     return null;
   if (!available) return <p className="abyss-muted">章节资料暂不可用，不影响继续调查。</p>;
-  return <ChapterPanel tableId={scenario.id} keeper={keeper} session={session} />;
+  return (
+    <ChapterPanel
+      key={`${scenario.id}:${session}:${keeper}:${scenario.status}:${!!handbook}`}
+      tableId={scenario.id}
+      keeper={keeper}
+      session={session}
+      handbook={handbook}
+      active={scenario.status === "active"}
+      participants={keeper ? scenario.participants : undefined}
+      {...rest}
+    />
+  );
 }
