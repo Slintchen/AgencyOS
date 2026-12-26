@@ -195,24 +195,39 @@ def read_room(page, table, edition, index, *, keeper=False):
     page.bring_to_front()
     page.goto(ORIGIN + "/coc/rooms/" + table)
     panel = page.locator(PANEL)
-    toggle = panel.locator("summary")
-    expect(toggle).to_have_text("当前章节" if keeper else "本章见闻")
+    toggle = panel.locator(":scope > summary")
+    summary = "本章见闻"
+    if keeper:
+        module = next(m for m in api(page, "/modules")["modules"] if m["id"] == "coc7")
+        summary = "主持手册" if "coc7.studio-handbook-v1" in module["capabilities"] else "当前章节"
+    expect(toggle).to_have_text(summary)
     toggle.click()
     current = edition["chapters"][index]
-    expect(panel.locator("h3")).to_have_text(current["title"])
+    if summary == "主持手册":
+        book = panel.locator(".abyss-handbook")
+        header = book.locator(":scope > header")
+        expect(header.locator("small")).to_have_text(SOURCE)
+        expect(header.locator("strong")).to_have_text(f"r{edition['revision']} · 当前章节：{current['title']}")
+        expect(book.locator(".abyss-handbook-page > p")).to_have_text(PUBLIC[index])
+        expect(book.locator(".abyss-handbook-private > p")).to_have_text(NOTES[index])
+        expect(book.get_by_label("章节目录", exact=True)).to_have_value(current["id"])
+        expect(button(book, "切换到此章")).to_have_count(0)
+        expect(button(book, "确认切章")).to_have_count(0)
+    else:
+        expect(panel.locator("h3")).to_have_text(current["title"])
+        expect(panel.locator("button, select, form")).to_have_count(0)
+        if keeper:
+            expect(panel).to_contain_text(f"{SOURCE} · r{edition['revision']}")
+            expect(panel).to_contain_text(NOTES[index])
     expect(panel).to_contain_text(PUBLIC[index])
     expect(panel).not_to_contain_text(PUBLIC[1 - index])
-    expect(panel.locator("button, select, form")).to_have_count(0)
-    if keeper:
-        expect(panel).to_contain_text(f"{SOURCE} · r{edition['revision']}")
-        expect(panel).to_contain_text(NOTES[index])
-    else:
+    if not keeper:
         expect(panel).not_to_contain_text(re.compile("|".join([*NOTES, SOURCE, "主持笔记", "主持大纲"])))
         result = api(page, f"/tables/{table}/scenario")
         assert set(result) == {"version", "chapter"} and result["chapter"]["text"] == PUBLIC[index]
     widths(page, panel)
     toggle.click()
-    expect(panel.locator("h3")).to_have_count(0)
+    expect(panel.locator("h3, .abyss-handbook")).to_have_count(0)
 
 
 def chapter_polling(page, table, other, login):
