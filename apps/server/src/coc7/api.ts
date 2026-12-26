@@ -172,6 +172,7 @@ export type Scenario = {
   _studioClues?: StudioClue[];
   _studioPending?: StudioPending;
   _studioEpoch?: number;
+  _studioMapUntil?: Date;
   /** A private scenario's join password (scrypt). Never returned. */
   passwordHash?: string;
   /** Everyone who has joined, including those who left. Internal. */
@@ -385,6 +386,7 @@ export async function registerCoc7(
               keeperId: s.keeperId,
               status: { $ne: "completed" },
               _studioPending: { $exists: false },
+              $expr: { $lte: [{ $ifNull: ["$_studioMapUntil", new Date(0)] }, "$$NOW"] },
               "participants.userId": { $ne: user.id },
               playedBy: { $ne: user.id },
             },

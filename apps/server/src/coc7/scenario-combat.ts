@@ -5,6 +5,7 @@ import type { Scenario } from "./api.js";
 import type { CombatState } from "./combat-rules.js";
 import { flushChase } from "./chase.js";
 import { finishSnapshot, sealScenario } from "./snapshot.js";
+import { noMapSwitch } from "./studio.js";
 
 type CombatStart = {
   combatId: string;
@@ -194,6 +195,7 @@ export function createScenarioCombat(storage: ModuleStorage) {
         {
           _id: scenarioId,
           status: "active",
+          ...noMapSwitch,
           _combat: { $exists: false },
           _recovery: { $exists: false },
           _mythosBusy: { $exists: false },

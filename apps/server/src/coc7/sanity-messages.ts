@@ -40,6 +40,7 @@ export async function channel(
   if (
     tag.scene?.id !== requested.scene ||
     tag.faction !== requested.faction ||
+    (original && tag.mapInstanceId !== original.mapInstanceId) ||
     ((tag.scene || tag.faction) && !tag.audience?.includes(seat.userId)) ||
     (original && tag.audience?.some((id) => !original.audience?.includes(id)))
   )

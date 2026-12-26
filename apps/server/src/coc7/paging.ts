@@ -59,6 +59,9 @@ export const scenarioListProjection = {
   _studioClues: 0,
   _studioPending: 0,
   _studioEpoch: 0,
+  _studioMapUntil: 0,
+  _resubmission: 0,
+  _copyJoins: 0,
 };
 
 function before([at, id]: z.infer<typeof cursor>) {

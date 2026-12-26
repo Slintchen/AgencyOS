@@ -7,8 +7,8 @@ import type { createCoc7Queries } from "./queries.js";
 export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
-  version: "1.20.0",
-  sdk: "0.3.10",
+  version: "1.21.0",
+  sdk: "0.3.11",
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",
@@ -42,6 +42,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.private-scenarios",
     "coc7.scenario-studio-v1",
     "coc7.studio-handbook-v1",
+    "coc7.chapter-maps-v1",
     "coc7.enrollment-v1",
     "coc7.copy-enrollment-v1",
     "coc7.snapshots-v1",

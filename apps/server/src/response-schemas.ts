@@ -1847,6 +1847,23 @@ const rulesModuleFields = {
 
 // The rules modules of a server (GET /modules), and the platform's generic tables and chat.
 const platformTableSchemas: Record<string, Schema> = {
+  ChapterMaps: required({
+    progress: int,
+    version: int,
+    revision: int,
+    active: str,
+    running: int,
+    choices: arr(
+      required({
+        resourceId: nullable(str),
+        name: str,
+        mode: en("new", "restore", "active"),
+        paused: int,
+        slots: arr(required({ id: str, name: str })),
+      }),
+    ),
+    cards: arr(required({ id: str, name: str })),
+  }),
   RulesModule: obj(
     {
       ...rulesModuleFields,

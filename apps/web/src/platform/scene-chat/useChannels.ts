@@ -30,7 +30,12 @@ const IDLE_MS = 5000;
 /** After a request that got no answer: the player may have left a channel meanwhile. */
 const RETRY_MS = 5000;
 
-type State = { channels: TableChannels | null; view: ChannelView; target: ChannelKey };
+type State = {
+  channels: TableChannels | null;
+  view: ChannelView;
+  target: ChannelKey;
+  mapScope?: string;
+};
 const start: State = { channels: null, view: "all", target: "table" };
 
 /**
@@ -69,8 +74,11 @@ export function useChannels(tableId: string | undefined, role: ChannelRole) {
     const seq = ++request.current.seq;
     const gen = sessionGeneration();
     let channels: TableChannels;
+    let mapScope: string | undefined;
     try {
-      channels = await getTableChannels(tableId);
+      channels = await getTableChannels(tableId, (value) => {
+        mapScope = value ?? undefined;
+      });
     } catch (e) {
       // Out of reach for a moment: keep what was known. Refused: there is nothing to read.
       if (!(e instanceof ApiError) || (e.status !== 403 && e.status !== 404))
@@ -79,7 +87,13 @@ export function useChannels(tableId: string | undefined, role: ChannelRole) {
     }
     if (seq !== request.current.seq || !isCurrentSession(gen)) return true;
     const old = now.current;
-    const moved = readableChanged(old.channels, channels, roleRef.current);
+    // A different map may reuse every scene id and faction name, even for the keeper.
+    const switched = old.mapScope !== mapScope;
+    if (switched) {
+      seenRef.current = [];
+      setSeen([]);
+    }
+    const moved = switched || readableChanged(old.channels, channels, roleRef.current);
     const offered = channelTabs(channels, seenRef.current, roleRef.current);
     const view =
       old.view === "all" || old.view === "table" || offered.some((c) => c.key === old.view)
@@ -89,7 +103,7 @@ export function useChannels(tableId: string | undefined, role: ChannelRole) {
     if (moved || missed.current) reload();
     else if (view !== old.view) setGeneration((g) => g + 1);
     missed.current = false;
-    apply({ channels, view, target: nextTarget(old.target, old.channels, channels) });
+    apply({ channels, view, target: nextTarget(old.target, old.channels, channels), mapScope });
     return true;
   }, [tableId, apply, reload]);
 

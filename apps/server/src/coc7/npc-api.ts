@@ -22,7 +22,7 @@ import { readImageText } from "./ocr.js";
 import { isKeeper } from "./hosts.js";
 import { messageFields, rollFields } from "./views.js";
 import type { Message } from "./api.js";
-import { noPush, type Coc7Push } from "./push.js";
+import { noPush, requireMessageMap, type Coc7Push } from "./push.js";
 
 export type Npc = NpcInput & {
   combatStatus?: { condition: string; major: boolean };
@@ -177,6 +177,7 @@ export async function registerNpcs(
     const replay = async (m: Message & { _requestHash?: string }) => {
       if (m._requestHash !== fingerprint)
         throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号已用于其他请求。");
+      await requireMessageMap(push, s, req.user, m);
       await dice.settleCommitted(messages, m._id);
       return result(m);
     };

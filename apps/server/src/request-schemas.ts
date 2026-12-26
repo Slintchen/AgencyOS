@@ -18,6 +18,7 @@ import { tableRulebookRequestSchemas } from "./platform/table-rulebooks.js";
 import { tokenLibraryRequestSchemas } from "./platform/token-library.js";
 import { tacticalRequest } from "./platform/tactical-model.js";
 import { tacticalSetupRequest } from "./platform/tactical-setup.js";
+import { chapterMapRequest } from "./platform/chapter-maps.js";
 import {
   tacticalEventControlRequest,
   tacticalEventDefinitionRequest,
@@ -48,6 +49,7 @@ const platformRequestSchemas: Record<string, ZodType> = {
   ...tableBoardRequestSchemas,
   "POST /tables/{id}/tactical": tacticalRequest,
   "PUT /tables/{id}/tactical-setup": tacticalSetupRequest,
+  "POST /tables/{id}/chapter-maps": chapterMapRequest,
   "PUT /tables/{id}/tactical-events": tacticalEventDefinitionRequest,
   "PUT /tables/{id}/tactical-variables": tacticalVariableDefinitionRequest,
   "POST /tables/{id}/tactical-events/preview": tacticalEventPreviewRequest,

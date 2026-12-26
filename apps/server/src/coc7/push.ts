@@ -1,4 +1,5 @@
 import {
+  ApiError,
   en,
   hasChannel,
   obj,
@@ -9,6 +10,8 @@ import {
   type ChannelFields,
   type TableAudience,
 } from "../sdk/index.js";
+import type { Scenario } from "./api.js";
+import { isKeeper } from "./hosts.js";
 
 // CoC7 tells clients what changed, never what it changed to: a notice names the scenario and
 // the part of it that changed, and the client fetches the REST view, which applies every
@@ -43,6 +46,23 @@ export const coc7Events = {
 
 export type Coc7Push = ReturnType<typeof createCoc7Push>;
 
+/** An operation receipt or ownership may allow a retry after leaving a scene, not across maps. */
+export async function requireMessageMap(
+  push: Coc7Push,
+  s: Pick<Scenario, "_id" | "status" | "keeperId">,
+  user: { id: string },
+  message: ChannelFields,
+) {
+  if (s.status === "completed" || !hasChannel(message)) return;
+  const reader = await push.scenes.reader(s._id, {
+    id: user.id,
+    secrets: isKeeper(s, user),
+    ended: false,
+  });
+  if (message.mapInstanceId !== reader.mapInstanceId)
+    throw new ApiError(404, "COC_MESSAGE", "消息不存在。");
+}
+
 /** Without a tactical map there are no scenes: everything is said to the whole table. */
 const noScenes: ModuleScenes = {
   tag: async () => ({}),
@@ -70,13 +90,18 @@ export function createCoc7Push(
     },
     /** A chat message changed, told to those who may read it. */
     chat(scenarioId: string, message: { visibility?: "keeper" | "table" } & ChannelFields) {
-      if (message.visibility === "keeper") return this.changed(scenarioId, "chat", "secrets");
-      if (!hasChannel(message)) return this.changed(scenarioId, "chat");
+      const hidden = message.visibility === "keeper";
+      if (!hasChannel(message))
+        return this.changed(scenarioId, "chat", hidden ? "secrets" : "table");
       void scenes
         .audiences(scenarioId, message)
-        // Those in the channel catch up on their next poll; nobody else is told instead.
-        .catch((): TableAudience[] => ["secrets"])
-        .then((list) => list.forEach((audience) => this.changed(scenarioId, "chat", audience)));
+        // Another map, or no reliable answer: even the keeper catches up on the next read.
+        .catch((): TableAudience[] => [])
+        .then((list) => {
+          if (!list.length) return;
+          if (hidden) return this.changed(scenarioId, "chat", "secrets");
+          list.forEach((audience) => this.changed(scenarioId, "chat", audience));
+        });
     },
     /**
      * The scenario list changed: a scenario was published, edited, joined, left, reviewed,

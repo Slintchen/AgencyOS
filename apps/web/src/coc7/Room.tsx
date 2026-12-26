@@ -588,6 +588,10 @@ export function CocRoom() {
               session={sessionGen}
               available={studioLaunch(moduleById("coc7"), hasCapability) === "module"}
               handbook={moduleById("coc7")?.capabilities.includes("coc7.studio-handbook-v1")}
+              chapterMaps={
+                hasCapability("tables.chapter-maps-v1") &&
+                moduleById("coc7")?.capabilities.includes("coc7.chapter-maps-v1")
+              }
               changed={() => {
                 setNpcRevision((revision) => revision + 1);
                 void refresh();

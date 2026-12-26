@@ -461,16 +461,24 @@ export async function createDiceService(
     return true;
   }
   async function readable(roll: DiceRollDoc, user: AuthUser) {
-    if (roll.actorId === user.id) return true;
-    if (!roll.tableId || roll.visibility === "private") return false;
-    const access = await modules.get(roll.module)?.table(roll.tableId, user);
-    if (!access) return false;
-    const secrets = access.secrets ?? access.host;
-    if (roll.visibility !== "table") return secrets;
-    if (!(access.viewer ?? (access.member || access.host))) return false;
-    if (!hasChannel(roll) || secrets) return true;
+    const own = roll.actorId === user.id;
+    if (!roll.tableId || (!own && roll.visibility === "private")) return own;
+    let secrets = false;
+    if (!own) {
+      const access = await modules.get(roll.module)?.table(roll.tableId, user);
+      if (!access) return false;
+      secrets = access.secrets ?? access.host;
+      if (
+        roll.visibility === "table" ? !(access.viewer ?? (access.member || access.host)) : !secrets
+      )
+        return false;
+    }
+    if (!hasChannel(roll)) return true;
     const reader = await options.scenes?.(roll.tableId, { id: user.id, secrets });
-    return !!reader && seesChannel(roll, reader);
+    if (!reader) return (own || secrets) && roll.mapInstanceId === undefined;
+    // The roller still owns a roll after moving to another scene on the same map.
+    if (own) return reader.ended || reader.mapInstanceId === roll.mapInstanceId;
+    return seesChannel(roll, reader);
   }
   /**
    * `readable` as a query, for a reader whose access gives `viewer` and `secrets` (the tables of

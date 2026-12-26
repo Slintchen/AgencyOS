@@ -385,7 +385,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       "X-Dice-Bridge-Channels",
     ],
     // A page on an allowed origin may read that a route is deprecated (the onSend hook below).
-    exposedHeaders: ["Deprecation", "Sunset", "Link"],
+    exposedHeaders: ["Deprecation", "Sunset", "Link", "X-Channel-Scope"],
   });
   // An oversized file is cut short and marked `truncated` instead of throwing. Each upload route
   // checks that flag and answers its own documented 413 error (IMAGE_TOO_LARGE,
@@ -893,10 +893,10 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   const scenes = createSceneChat({
     tables,
     map: (id) =>
-      tacticalMaps(db).findOne({ _id: id }, { projection: { module: 1, chat: 1 } }) as Promise<Pick<
-        StoredMap,
-        "module" | "chat"
-      > | null>,
+      tacticalMaps(db).findOne(
+        { _id: id },
+        { projection: { module: 1, chat: 1, instanceId: 1 } },
+      ) as Promise<Pick<StoredMap, "module" | "chat" | "instanceId"> | null>,
     supports: (id) => {
       const module = running(id);
       return !!module && featuresOf(module).sceneChat;

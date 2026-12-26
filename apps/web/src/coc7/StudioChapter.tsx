@@ -1,6 +1,7 @@
 import * as React from "react";
 import { api, ApiError, isCurrentSession, onSessionChange } from "../api";
 import { chapterView, type ChapterView } from "../platform/chapter-resources";
+import { ChapterMaps } from "./ChapterMaps";
 import { HostHandbook } from "./HostHandbook";
 import {
   canChangeChapter,
@@ -207,6 +208,7 @@ function pollStudioChapter(
 }
 
 type PanelProps = Reader & {
+  chapterMaps?: boolean;
   participants?: HandbookActionsProps["participants"];
   renderResources?: (actions?: HandbookActionsProps) => React.ReactNode;
   changed?: () => void;
@@ -220,6 +222,7 @@ function OpenChapter({
   keeper,
   active,
   handbook,
+  chapterMaps,
   participants,
   renderResources,
   changed,
@@ -274,6 +277,15 @@ function OpenChapter({
           active={!!active}
           change={(target) => void controller.current?.change(target)}
         >
+          {actions && chapterMaps && (
+            <ChapterMaps
+              key={current.id}
+              tableId={tableId}
+              session={session}
+              progress={book.version}
+              changed={changed}
+            />
+          )}
           {renderResources?.(actions)}
         </HostHandbook>
       </>

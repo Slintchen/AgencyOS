@@ -12,6 +12,7 @@ import { flushPushRolls } from "./push-roll.js";
 import { flushOpposed } from "./opposed.js";
 import { noPush, type Coc7Push } from "./push.js";
 import { sanitySnapshot } from "./sanity-rules.js";
+import { noMapSwitch } from "./studio.js";
 
 // Store the computed view, not the changing rule inputs alone. The scenario's participants are
 // frozen in the very same update. No other table's locks, mutable portrait URL or journals.
@@ -162,6 +163,7 @@ export async function sealScenario(
         _gameDay: s._gameDay ?? { $exists: false },
         "_dayTransition.operationId": s._dayTransition?.operationId ?? { $exists: false },
         "_freeRolls.0": { $exists: false },
+        ...noMapSwitch,
         _studioPending: { $exists: false },
       },
       {

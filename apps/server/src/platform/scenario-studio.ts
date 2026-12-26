@@ -462,6 +462,25 @@ export async function createScenarioStudio(
     );
     return { releaseId: r._id, chapterId, version, text, resources };
   }
+  /** Only the currently pinned chapter may supply a new map. Nothing from the
+   * draft, another chapter, or a textual reference without a setup is deployable. */
+  async function chapterMaps(userId: string, tableId: string, module: string) {
+    const { t, r, adapter } = await bound(userId, tableId, true, module);
+    if (t.status !== "active" || !t.started || !adapter.withMapSwitch) throw stale();
+    const chapter = chapterOf(r, t.scenario.chapterId);
+    const linked = new Set(chapter.resources);
+    const maps = (r.library ?? []).flatMap((item) =>
+      item.kind === "地图" && item.setup && linked.has(item.id)
+        ? [{ id: item.id, name: item.name, setup: item.setup }]
+        : [],
+    );
+    return {
+      progress: t.scenario,
+      title: chapter.title,
+      maps,
+      reserve: adapter.withMapSwitch.bind(adapter),
+    };
+  }
   /** The caller also checks recruitment and tactical permissions before deployment. */
   async function loadChapterSetup(
     userId: string,
@@ -640,5 +659,12 @@ export async function createScenarioStudio(
       data: await progress(req.user.id, byId.parse(req.params).id, advance.parse(req.body)),
     }));
   }
-  return { initial, current, register, loadChapterSetup, enabled: (id: string) => !!target(id) };
+  return {
+    initial,
+    current,
+    register,
+    loadChapterSetup,
+    chapterMaps,
+    enabled: (id: string) => !!target(id),
+  };
 }

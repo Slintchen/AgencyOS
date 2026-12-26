@@ -7,6 +7,7 @@ import type { Message } from "./api.js";
 import { isKeeper } from "./hosts.js";
 import type { PlayAccess } from "./play.js";
 import { opposedLinkSchema } from "./play-schemas.js";
+import { requireMessageMap } from "./push.js";
 
 type Link = z.infer<typeof opposedLinkSchema>;
 const outcomes: Record<Link["outcome"], string> = {
@@ -53,6 +54,7 @@ function opposedValue({ roll }: Message): number | undefined {
 
 // A damaged channel tag is not a whole-table message: readerFilter requires both keys absent.
 function sameChannel(a: ChannelFields, b: ChannelFields) {
+  if (a.mapInstanceId !== b.mapInstanceId) return false;
   if (a.scene !== undefined || b.scene !== undefined)
     return (
       !!a.scene?.id &&
@@ -74,9 +76,10 @@ export function registerOpposedLinks(app: FastifyInstance, storage: ModuleStorag
     const fingerprint = createHash("sha256")
       .update(JSON.stringify(["opposed-link", s._id, req.user.id, body]))
       .digest("hex");
-    const replay = (m: Message) => {
+    const replay = async (m: Message) => {
       if (m._requestHash !== fingerprint)
         throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号已用于其他请求。");
+      await requireMessageMap(a.push, s, req.user, m);
       return { data: a.messageView(m, s) };
     };
     const prior = await messages.findOne({ _id: operationId });
@@ -86,7 +89,7 @@ export function registerOpposedLinks(app: FastifyInstance, storage: ModuleStorag
 
     const rolls = await messages
       .find({
-        scenarioId: s._id,
+        ...(await a.visibleMessages(s, req.user, true)),
         _id: { $in: [first.messageId, second.messageId] },
         kind: "roll",
         retractedAt: { $exists: false },

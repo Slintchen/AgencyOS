@@ -9,6 +9,7 @@ import type { GenericTable, GenericTables } from "./generic-tables.js";
 import type { AnyModule } from "../sdk/index.js";
 import type { AuthUser } from "./accounts.js";
 import { ApiError } from "./errors.js";
+import { chapterMapRequest, chapterMapService } from "./chapter-maps.js";
 import { apply } from "./tactical-actions.js";
 import { compileSetup, tacticalSetupRequest } from "./tactical-setup.js";
 import type { ScenarioStudio } from "./scenario-studio.js";
@@ -60,6 +61,12 @@ export type StoredMap = {
   module: string;
   version: number;
   data: Buffer;
+  /** Stable for a chapter map across visits. No instance denotes the original board. */
+  instanceId?: string;
+  place?: { key: string; name: string };
+  /** Versions at entry. Timers and idempotent event replays cannot cross visits. */
+  activation?: number;
+  eventFloor?: number;
   /** Written with every version; maps saved before scene channels have none (and none on). */
   chat?: SceneDigest;
   /** Event and variable definitions plus their transactional progress belong to this table's map record. */
@@ -67,7 +74,7 @@ export type StoredMap = {
 };
 const changed = () => new ApiError(409, "TACTICAL_VERSION", "战棋已更新，已重新读取，请重试。");
 type Deps = {
-  studio: Pick<ScenarioStudio, "enabled" | "loadChapterSetup">;
+  studio: Pick<ScenarioStudio, "enabled" | "loadChapterSetup" | "chapterMaps">;
   tables: TableService;
   generic: GenericTables;
   /** A running module, by id. */
@@ -244,8 +251,14 @@ function settlePreviewEvents(
 
 export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
   const maps = tacticalMaps(db);
+  const chapterMap = chapterMapService(db, maps, encodeGame);
   const scheduledPumps = new Map<string, ReturnType<typeof setTimeout>>();
-  function schedulePump(id: string, moduleId: string, state: StoredTacticalEvents | undefined) {
+  function schedulePump(
+    id: string,
+    moduleId: string,
+    state: StoredTacticalEvents | undefined,
+    activation?: number,
+  ) {
     const key = `${moduleId}:${id}`;
     const existing = scheduledPumps.get(key);
     if (existing) {
@@ -257,7 +270,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     const timer = setTimeout(
       () => {
         scheduledPumps.delete(key);
-        void pumpEventActions(id, moduleId).catch((error) =>
+        void pumpEventActions(id, moduleId, activation).catch((error) =>
           app.log.error({ error, tableId: id, module: moduleId }, "Scheduled event pump failed"),
         );
       },
@@ -346,7 +359,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       throw error;
     }
   }
-  async function pumpEventActions(id: string, moduleId: string) {
+  async function pumpEventActions(id: string, moduleId: string, activation?: number) {
     for (let attempt = 0; attempt < 512; attempt++) {
       const seat = await deps.tables.seats(id);
       const module = seat && deps.module(seat.module);
@@ -361,7 +374,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
         sceneChat: resolveTableFeatures(module.tables).sceneChat,
       };
       const { saved, game } = await loadStored(id, moduleId, c);
-      if (!saved?.events) return;
+      if (!saved?.events || saved.activation !== activation) return;
       const current = normalizeStoredTacticalEvents(saved.events);
       const localStep = settleNextLocalEventStep(current, game, c, undefined, (error, run) => {
         app.log.warn(
@@ -384,7 +397,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       }
       const pending = nextPendingAction(current, id);
       if (!pending) {
-        schedulePump(id, moduleId, current);
+        schedulePump(id, moduleId, current, activation);
         return;
       }
       if (pending.step.kind === "tactical_action") {
@@ -441,7 +454,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
         );
         if (result.matchedCount) {
           await deps.notify(moduleId, id);
-          schedulePump(id, moduleId, automatic.state);
+          schedulePump(id, moduleId, automatic.state, activation);
         }
         continue;
       }
@@ -464,6 +477,27 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     }
   }
   const idOf = (p: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(p).id;
+  app.route({
+    method: ["GET", "POST"],
+    url: "/api/v1/tables/:id/chapter-maps",
+    bodyLimit: 64 * 1024,
+    async handler(req, reply) {
+      reply.header("Cache-Control", "private, no-store");
+      const id = idOf(req.params);
+      const { table, c, module } = await context(id, req.user);
+      permitted(
+        c.host && c.active && module.capabilities.includes(`${table.module}.chapter-maps-v1`),
+      );
+      const body = req.method === "POST" ? chapterMapRequest.parse(req.body) : undefined;
+      const chapter = await deps.studio.chapterMaps(req.user.id, id, table.module);
+      const data = await chapterMap(table, c, chapter, await loadStored(id, table.module, c), body);
+      if (body) {
+        schedulePump(id, table.module, undefined);
+        void deps.notify(table.module, id).catch((e) => app.log.error(e));
+      }
+      return { data };
+    },
+  });
   app.get("/api/v1/tables/:id/tactical", async (req) => {
     const id = idOf(req.params);
     const { table, c } = await context(id, req.user);
@@ -664,6 +698,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       const eventId = z.object({ eventId: z.string().min(1).max(64) }).parse(req.params).eventId;
       const body = tacticalEventTriggerRequest.parse(req.body);
       const { saved, game } = await loadStored(id, table.module, c);
+      if (body.revision < (saved?.eventFloor ?? 0)) throw changed();
       const current = saved?.events ? normalizeStoredTacticalEvents(saved.events) : undefined;
       if (!current) throw new ApiError(404, "TACTICAL_EVENT_NOT_FOUND", "没有找到这个事件。");
       const event = current.definitions.find((item) => item.id === eventId);
@@ -688,7 +723,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       );
       if (!savedResult.matchedCount)
         throw new ApiError(409, "TACTICAL_EVENT_VERSION", "事件状态已更新，请重新读取。");
-      await pumpEventActions(id, table.module);
+      await pumpEventActions(id, table.module, saved?.activation);
       void deps.notify(table.module, id).catch((error) => app.log.error(error));
       const latest = await maps.findOne({ _id: id, module: table.module });
       return { data: projectTacticalEvents(latest?.events, c) };
@@ -715,7 +750,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       );
       if (!result.matchedCount)
         throw new ApiError(409, "TACTICAL_EVENT_VERSION", "事件状态已更新，请重新读取。");
-      await pumpEventActions(id, table.module);
+      await pumpEventActions(id, table.module, saved?.activation);
       void deps.notify(table.module, id).catch((error) => app.log.error(error));
       const latest = await maps.findOne({ _id: id, module: table.module });
       return { data: projectTacticalEvents(latest?.events, c) };
@@ -760,7 +795,7 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
       if (eventsChanged && !automatic.changed) eventState.revision++;
     }
     await saveGame(req.user, table, c, saved, g, eventsChanged ? eventState : undefined);
-    if (eventsChanged) await pumpEventActions(id, table.module);
+    if (eventsChanged) await pumpEventActions(id, table.module, saved?.activation);
     void deps.notify(table.module, id).catch((e) => app.log.error(e));
     if (eventsChanged) {
       const latestMap = await loadStored(id, table.module, c);
@@ -780,11 +815,11 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     try {
       const pending = maps.find(
         { "events.runs.status": "running" },
-        { projection: { _id: 1, module: 1 } },
+        { projection: { _id: 1, module: 1, activation: 1 } },
       );
       for await (const item of pending) {
         try {
-          await pumpEventActions(item._id, item.module);
+          await pumpEventActions(item._id, item.module, item.activation);
         } catch (error) {
           app.log.error(
             { error, tableId: item._id, module: item.module },

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { z } from "zod";
 import { ApiError, channelFields, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message, Scenario } from "./api.js";
-import type { Coc7Push } from "./push.js";
+import { requireMessageMap, type Coc7Push } from "./push.js";
 import { custom } from "./rolls.js";
 import {
   customDiceSchema,
@@ -93,9 +93,10 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
           userId: req.user.id,
           ...(privateChannel ? { peerId: peerId(req) } : {}),
         });
-      const same = (m: any) => {
+      const same = async (m: any) => {
         if (m._requestHash !== fingerprint)
           throw new ApiError(409, "COC_OPERATION_CONFLICT", "操作编号已用于其他请求。");
+        if (!privateChannel) await requireMessageMap(a.push, s, req.user, m);
         return { data: messageView(m, s) };
       };
       const prior = await messages.findOne({ _id: b.operationId });
@@ -459,6 +460,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
       });
       if (!m || (m.userId ?? m.senderId) !== req.user.id)
         throw new ApiError(403, "COC_LUCK_OWNER", "只能燃运修改自己投出的本人调查员检定。");
+      if (!privateChannel) await requireMessageMap(a.push, s, req.user, m);
       if (
         m.roll?.opposedId &&
         !(await messages.findOne(

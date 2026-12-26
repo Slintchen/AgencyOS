@@ -125,8 +125,10 @@ function historyQuery(options: { before?: string; limit?: number } & ChannelOpti
   return suffix ? `?${suffix}` : "";
 }
 
-export function getTableChannels(tableId: string) {
-  return api<TableChannels>(`/tables/${encodeURIComponent(tableId)}/channels`);
+export function getTableChannels(tableId: string, onScope?: (scope: string | null) => void) {
+  return api<TableChannels>(`/tables/${encodeURIComponent(tableId)}/channels`, {}, (headers) => {
+    onScope?.(headers.get("X-Channel-Scope"));
+  });
 }
 
 export function listTableMessages(

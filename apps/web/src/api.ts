@@ -95,7 +95,11 @@ export function unwrapApiBody<T>(body: unknown): T {
   return body as T;
 }
 
-export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+export async function api<T = any>(
+  path: string,
+  init: RequestInit = {},
+  onHeaders?: (headers: Headers) => void,
+): Promise<T> {
   const token = getToken();
   const gen = currentSessionGen;
   const headers = new Headers(init.headers);
@@ -128,6 +132,7 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
       retryAfterMs(response),
     );
   }
+  onHeaders?.(response.headers);
   if (response.status === 204) return undefined as T;
   const body = await response.json();
   return unwrapApiBody<T>(body);

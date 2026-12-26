@@ -28,6 +28,13 @@ export type StudioTableAdapter = {
   check?(manuscript: StudioManuscript): string | undefined | Promise<string | undefined>;
   /** Null for an unbound, missing or foreign table. Never return a draft. */
   load(tableId: string): Promise<StudioTableState | null>;
+  /** SDK 0.3.11. Fence the active table, current host and frozen progress against
+   * handover, chapter changes and sealing until the platform CAS completes. The
+   * deadline is a MongoDB server time so an interrupted reservation expires. */
+  withMapSwitch?(
+    change: ScenarioProgress & { tableId: string; hostId: string; tableVersion?: number },
+    commit: (until: Date) => Promise<void>,
+  ): Promise<boolean>;
   /** Atomically require current host, active status, release and version, then increment
    * the cursor version and set chapterId. False if any precondition no longer holds. */
   advance(change: {

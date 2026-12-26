@@ -1580,6 +1580,22 @@ const entries: RouteContract[] = [
     response: ref("TacticalView"),
   },
   {
+    path: "/tables/{id}/chapter-maps",
+    method: "get",
+    summary: "现任主持预览本章可部署或恢复的地图和原桌手工图",
+    description:
+      "需 tables.chapter-maps-v1 和模块 <id>.chapter-maps-v1。仅已绑定、开场且仍在进行中的桌；progress 是阅读章版本，version 是活动图版本，revision 是事件版本。只列当前章含模板的资源，null 表示原桌。slots 为待指定的本桌玩家卡位。",
+    response: ref("ChapterMaps"),
+  },
+  {
+    path: "/tables/{id}/chapter-maps",
+    method: "post",
+    summary: "主持确认保存活动图、暂停未完演出，再切入目标图",
+    description:
+      "保持阅读章不动。使用预览的三个版本、resourceId、每个待绑定位置对应的不同玩家卡及 confirm:true。原图按桌、冻结版、章和资源独立保存；折返不重播，需手动续播。战斗期间不可切换。409 或结果不明先重新预览，不能自动重发。",
+    response: ref("ChapterMaps"),
+  },
+  {
     path: "/tables/{id}/tactical-setup",
     method: "put",
     summary: "招募中一次安装地图、事件、变量和本桌玩家角色位",
@@ -1650,7 +1666,15 @@ const entries: RouteContract[] = [
       "本桌现在能用的场景和阵营频道：主持人看到全部场景、有玩家的阵营和各自的玩家，玩家只看到自己所在的",
     description:
       "沙盘设置里打开场景聊天（settings.sceneChat，默认关闭）且桌正在进行时 sceneChat 为 true，可以在发言、掷骰和角色卡动作里带 scene。此时若玩家分属至少两个阵营，factionChat 也为 true，可以带 faction；只有一个阵营有玩家时没有阵营频道。玩家的阵营是自己角色的棋子所属的阵营（棋子被隐藏也算），只操控他人交给的棋子时按那些棋子算。不能读这张桌的人 403 TABLE_READ_FORBIDDEN；没有沙盘的桌返回 false 和空列表；开关关闭后 scenes 仍列出现在能读的场景，但不能往里发，factions 为空。收到 table:tactical、（重新）加入桌频道后重新读取：玩家的场景或阵营变化后，丢掉手里已不可读的消息，再读取记录。需要能力 tables.scene-chat-v1。",
-    response: ref("SceneChannels"),
+    rawResponse: {
+      ...dataResponse(ref("SceneChannels")),
+      headers: {
+        "X-Channel-Scope": {
+          description: "当前章图的可选频道范围标记。变化或消失时清除旧频道缓存。",
+          schema: { type: "string" },
+        },
+      },
+    },
   },
   {
     path: "/tables/{id}/tactical",

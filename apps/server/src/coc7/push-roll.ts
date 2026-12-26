@@ -257,7 +257,8 @@ export async function registerPushRoll(
             scene: m.scene?.id,
             faction: m.faction,
           });
-          if (!current.audience?.includes(ownerId)) forbidden();
+          if (current.mapInstanceId !== m.mapInstanceId || !current.audience?.includes(ownerId))
+            forbidden();
         }
       }
       const card = await cards.findOne({
