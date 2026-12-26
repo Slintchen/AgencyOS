@@ -2,7 +2,11 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.54.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.55.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.55.0
+
+Minimum client contract: `1.0.0`. Unadapted drafts work unchanged. Never infer an edition or silently drop notes. Replacing an adapted draft without `adaptation` returns `409 STUDIO_ADAPTATION`. Re-read the draft; send the selected edition or `null` only for an explicit removal. An old client can still create a separate draft. Existing releases and public chapter responses do not change. See [Studio rules](client-development.md#studio-rules).
 
 ## 1.54.0
 

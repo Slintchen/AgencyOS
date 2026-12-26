@@ -84,6 +84,14 @@ TA and CoC7 use the board, not custom rulebooks. With `coc7.npc-combat-lines-v1`
 
 ### Scenario Studio (1.32.0; release summaries in 1.36.0; module adapters in 1.51.0)
 
+<a id="studio-rules"></a>
+
+**Rule adaptations (1.55.0).** In addition to a valid target, require platform `tables.scenario-rules-v1`, the running module's `<module-id>.scenario-rules-v1` and an exact `studio.rules` declaration. Let the author choose a tagged edition or explicitly omit adaptations. An omitted edition is its own choice, not a wildcard. No matching declaration means keeping the local data and offering only a plain release. Never infer consent from login, primary rule or a previous destination.
+
+Use the same optional top-level `adaptation` on check and create, e.g. `{module:"coc7",edition:"7e",version:1,blocks:[{chapterId,blockId,difficulty:"Hard",fields:[{key:"allowPush",value:false}]}],people:[]}`. Remap chapter IDs together with choices. Each `chapterId`/`blockId` and each character `resourceId` must exist and occur once in its list. Include only the selected edition, never project tags or inline `adaptations`. Validation is not a grant to perform any action.
+
+Draft summaries may report `hasAdaptation: true`. On full replacement send the adaptation again, or explicitly send `adaptation: null` in **PUT only** after confirming removal. Resolve `409 STUDIO_ADAPTATION` by checking the draft, declaration and references, not by automatically dropping data. Private draft and release views may contain `adaptation`; never derive player output from it.
+
 Paths below are relative to `/api/v1`. Require `tables.scenario-studio-v1` in `/protocol` and a running module advertising its own `<module-id>.scenario-studio-v1` in `/modules`. With `tables.scenario-adapters-v1`, also require matching `studio.launch`: `generic` for `tables.generic: true`, `module` for `false`. Hide missing or inconsistent targets. Only older servers without that platform capability can fall back to the generic-table test. Never infer support from project tags or other modules' capabilities.
 
 **Optional server check.** With `tables.scenario-adapters-v1` and explicit author consent to send the whole manuscript, `POST /scenario-studio/check` with the same body as draft creation below (8 MiB maximum, no draft ID, revision or local project metadata). Success is `200 {"data":{"module":"dice-chat","valid":true}}`. Nothing is saved; no revision or hosting permission is reserved. `409 STUDIO_MODULE` means the target is unavailable; `409 STUDIO_RULE` means the module rejected the manuscript. This is not replacement consent. Publishing directly requires no separate upload for validation.

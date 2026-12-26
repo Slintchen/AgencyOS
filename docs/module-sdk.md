@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.11` · **Public API contract**: `1.54.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.12` · **Public API contract**: `1.55.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -40,7 +40,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "My Rules Module",
   version: "0.1.0",
-  sdk: "0.3.11",
+  sdk: "0.3.12",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -131,7 +131,8 @@ Declare manifests with `defineModule(manifest)` to share the `Instance` returned
 | `id` | Yes | Stable unique identifier (lowercase letters, digits, `-`). Scopes tables, grants, dice records, rate-limit buckets and storage collection prefixes. |
 | `name` | Yes | Display name used in messages and default lobby cards. |
 | `version` | Yes | Module semver version (e.g. `"0.5.0"`). |
-| `sdk` | Yes | SDK version the module targets (currently `"0.3.11"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
+| `sdk` | Yes | SDK version the module targets (currently `"0.3.12"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
+| `studioRules` | No | [Edition-specific Studio fields](#studio-rules), paired with the module's `scenario-rules-v1` capability. |
 | `routePrefixes` | Yes | Prefixes under `/api/v1` owned by the module; third-party modules should use only `["/{id}"]`. Must not claim reserved platform prefixes. |
 | `capabilities` | Yes | Capability identifiers exposed by `GET /api/v1/protocol`; name them `{id}` or `{id}.…`. |
 | `tables` | Yes | Table settings: `openHosting` (supports deployment-wide multi-GM mode), `peerHosting?` (GMs and players are peers for creating tables, with creator as table host), `generic?` (opt into the platform generic table flow), and `features?` (independent table components). |
@@ -189,6 +190,24 @@ Declare `<module-id>.scenario-studio-v1` in `capabilities`. Existing generic mod
 For a bundled example see the [CoC7 adapter](../apps/server/src/coc7/studio.ts) and its [launch recovery tests](../apps/server/test/coc7-studio-launch.test.ts). Retain the same server-assigned table ID across retries, including when an earlier attempt may still commit. Never reuse observer access to decide manuscript visibility.
 
 Check `tables.scenario-resources-v1` for [chapter resources](scenario-resources.md). To install a map from a release, also check `tables.tactical-setup-v1` and the running module’s `tables.features.tacticalMap`. A release stores template IDs, not live card IDs. The host binds player slots to the table’s cards during recruitment.
+
+<a id="studio-rules"></a>
+
+### Edition-specific Studio fields (SDK `0.3.12`)
+
+Add `<module-id>.scenario-rules-v1` alongside the Studio capability and declare `studioRules` on the manifest. Each entry has `version: 1`, optional `edition` (1–40 characters), and separate `blocks` and `people` field lists. For example:
+
+```ts
+studioRules: [{
+  version: 1, edition: "v2",
+  blocks: [{ key: "tier", label: "Tier", type: "enum", options: ["normal", "hard"] }],
+  people: [{ key: "armor", label: "Armor", type: "number", min: 0, max: 20 }],
+}]
+```
+
+Declare 1–32 distinct editions, up to 24 fields per list. Keys match `[A-Za-z][A-Za-z0-9_]{0,39}` and are unique within a list. Labels and enum choices take 1–80 characters. Use `text` with optional `maxLength` (1–2000), `number` with optional `min`/`max` within ±1 billion, `enum` with 1–32 distinct `options`, or `boolean`. `required` applies to individual adaptation entries, not every chapter or character. Declarations are public data; never put code or secrets in them. See [CoC7](../apps/server/src/coc7/module.ts).
+
+`check` receives only the selected edition in `manuscript.adaptation` when supplied. `current` can return private `adaptation` for this chapter's blocks and linked characters only. Treat all values as inert notes. Do not interpret text as commands, modify actors, send chat or infer permission. See [client selection](client-development.md#studio-rules).
 
 <a id="studio-current"></a>
 
@@ -372,13 +391,13 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | Salted `scrypt` password hashing matching platform account standards. |
 | `publicDoc(doc)` | Maps MongoDB `_id` to `id`; does not filter other fields. Build or project a safe response first. |
 | `facesOf(roll)` | Extracts raw die faces from a recorded dice roll for rules evaluation. |
-| `sdkVersion` | Current server SDK version constant (`"0.3.11"`). |
+| `sdkVersion` | Current server SDK version constant (`"0.3.12"`). |
 
 ---
 
 ## 8. SDK versioning and security boundaries
 
-- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. A `0.3.11` server accepts `0.3.10`, `0.3.9` and `0.3.8` modules unchanged. A `0.3.10` server refuses modules declaring `0.3.11` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
+- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. A `0.3.12` server accepts `0.3.11` and earlier `0.3.x` modules unchanged. A `0.3.11` server refuses modules declaring `0.3.12` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
 - **Reserved platform prefixes**: `/auth`, `/health`, `/protocol`, `/openapi.json`, `/grants`, `/dice`, `/mail`, `/announcements`, `/notifications`, `/offline`, `/modules`, `/tables` and `/sheets` belong to the platform and cannot be claimed by modules.
 - **Porting from 0.2.x**: replace `ctx.tables.collection` and `ctx.grants.collection` with SDK service calls. Use `ctx.sheets` for module-owned sheets and review the migration and rollback guide before upgrading live data.
 - **Storage naming**: `ctx.storage` enforces `{id}CapitalizedName` for collections and GridFS buckets. Never target other collections via MongoDB aggregation stages (`$lookup`, `$out`, `$merge`).

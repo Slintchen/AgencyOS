@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.55.0 — 2026-12-26 — Edition-specific Studio notes
+
+- `tables.scenario-rules-v1` adds optional private `adaptation` to drafts and releases, `hasAdaptation` to draft summaries and `studio.rules` to capable modules. See [client behavior](client-development.md#studio-rules) and [compatibility](api-compatibility.md#1550).
+- [SDK `0.3.12`](module-sdk.md#studio-rules) adds `studioRules` and a host-only chapter projection. CoC7 `1.22.0` declares `coc7.scenario-rules-v1`. No new table action.
+
 ## 1.54.0 — 2026-12-26 — CoC7 enrollment copies and chapter maps
 
 - CoC7 `1.21.0` adds `coc7.copy-enrollment-v1` to `POST /coc7/scenarios/{id}/join`. [Joining with a copy](coc7-play.md#copy-enrollment) is optional; the original card remains the default.

@@ -2,6 +2,11 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.55.0 — 2026-12-26 — 剧本规则适配
+
+- `tables.scenario-rules-v1` 为草稿和发布版增加可选私有 `adaptation`，草稿摘要可带 `hasAdaptation`，接入模块提供 `studio.rules`。见[客户端约定](client-development.zh-CN.md#studio-rules)和[兼容说明](api-compatibility.zh-CN.md#1550)。
+- [SDK `0.3.12`](module-sdk.zh-CN.md#studio-rules) 新增 `studioRules` 和主持专用当前章投影。CoC7 `1.22.0` 声明 `coc7.scenario-rules-v1`，不新增桌内动作。
+
 ## 1.54.0 — 2026-12-26 — CoC7 复制报名与章节地图
 
 - CoC7 `1.21.0` 为 `POST /coc7/scenarios/{id}/join` 增加 `coc7.copy-enrollment-v1`，可选[复制报名](coc7-play.zh-CN.md#copy-enrollment)，默认仍用原卡。

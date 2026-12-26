@@ -2,7 +2,7 @@
 
 [English](coc7-play.md) | **简体中文**
 
-契约 **1.54.0**，CoC7 模块 **1.21.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+契约 **1.55.0**，CoC7 模块 **1.22.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
 
 <a id="copy-enrollment"></a>
 
@@ -13,6 +13,8 @@
 <a id="studio"></a>
 
 ## 选版发起调查（可选）
+
+有 `coc7.scenario-rules-v1` 时，[工作室规则适配](client-development.zh-CN.md#studio-rules)的 `7e` 和未填版次为独立选项。手册仅向 KP 显示选中版次的检定提示和人物数值，不影响朗读、NPC 或掷骰。
 
 **不使用工作室也能照常招募、审核、开场、掷骰和开战。** [发布私有快照](studio.zh-CN.md#发布私有快照)只保留一个只读版本。绑定时仍用 CoC7 自己的调查桌，不会另开一张通用桌。选版不自动开场、朗读或部署地图，剧情如何推进由 KP 裁定。
 

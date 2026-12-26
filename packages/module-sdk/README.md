@@ -24,7 +24,7 @@ Inside this repository, `packages/module-sdk` forwards directly to the running s
 - **TypeScript types**: resolved from `apps/server/src/sdk/index.ts`.
 - **Runtime code**: resolved from the server build (`apps/server/dist/sdk/index.js`), or mapped directly to TypeScript source via `paths` in `apps/server/tsconfig.json` when running under `tsx`.
 
-Every installed module uses the SDK of the server loading it (currently `0.3.11`). The [Studio adapter](../../docs/module-sdk.md#studio-adapter) and `initial` at launch date from `0.3.9`. Since `0.3.10`, [read the pinned chapter during active play](../../docs/module-sdk.md#studio-current) with `ctx.studio.current(req.user, tableId)`. The host-only result includes private references, not a write grant. SDK `0.3.11` adds optional [`withMapSwitch(change, commit)`](../../docs/module-sdk.md#studio-map-switch) for chapter maps. Existing `0.3.10`, `0.3.9` and `0.3.8` modules need no changes.
+Every installed module uses the SDK of the server loading it (currently `0.3.12`). The [Studio adapter](../../docs/module-sdk.md#studio-adapter) and `initial` at launch date from `0.3.9`. Since `0.3.10`, [read the pinned chapter during active play](../../docs/module-sdk.md#studio-current) with `ctx.studio.current(req.user, tableId)`. The host-only result includes private references, not a write grant. SDK `0.3.11` adds optional [`withMapSwitch(change, commit)`](../../docs/module-sdk.md#studio-map-switch) for chapter maps. SDK `0.3.12` adds [declarative Studio rules](../../docs/module-sdk.md#studio-rules) and private chapter notes. Existing `0.3.x` modules need no changes.
 
 ## License
 

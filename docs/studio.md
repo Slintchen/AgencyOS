@@ -16,6 +16,15 @@ Up to 32 tags can describe the same work. Each module and edition pair must be u
 
 Format 2 adds `formatVersion: 2`, `info` and `rules` to full project JSON. The file format, work version, rule edition and server revision are independent. Unversioned projects open with empty metadata and rules. Unsupported versions are rejected. Keep originals when working with older editors or shelves that may reject v2. Full project files, shelf copies and project sync include the new fields as well as resources and host secrets. Review them before sharing. Player previews, public Markdown and current private releases do not automatically include these fields.
 
+### One story, several rule systems
+
+Choose 工程 → 新建多规则示例 · 铁门与看守 for a separate local example. The gate has one public description with different notes for CoC7 `7e` and D&D 5e `2014` and `2024`. Examples do not imply the modules are installed.
+
+1. Add a rule tag and open 规则适配 on a block to enter a check, difficulty and success/failure notes. Characters have separate multiline stats for each edition. After staging a change with 暂存此版到人物, save the character to apply it to every linked chapter. Cancel discards pending changes.
+2. Common fields work offline. When signed in, 读取模块声明 loads the exact edition's text, number, choice and boolean fields without uploading a manuscript. Unknown versions and extensions stay read-only, not validated. Removing a tag or changing its edition does not migrate or delete notes. Restore the original pair with 恢复标记. Deleting an adaptation requires separate confirmation.
+3. Saving your first adaptation upgrades the project to **format 4**, which also supports editable maps. Opening older work or adding tags alone does not upgrade it. Back up first: older editors and shelves may reject it. Full projects and shelf copies retain every edition, including untagged notes. Whole-chapter text omits adaptation values. Move the `@` marker with its block; missing or duplicate markers prevent applying edits.
+4. GM exports omit adaptations by default. Optionally include one edition for selected chapters and linked characters. Player previews, handouts and public Markdown exclude adaptations, even for public characters. Secrets written into public prose remain public.
+
 ## Link a resource and check the player view
 
 1. Under Chapter resources (本章资源), add a map, character or clue, or link an existing entry from the local library. Unlinking does not delete the original. Reuse one character across chapters; editing the entry changes the description in **every** linked chapter.
@@ -57,6 +66,8 @@ A design can be saved even if it cannot be deployed. Interaction triggers, varia
 ## Publish a private snapshot
 
 Sign in, open 发布私有快照 and choose a module supported by this server. Opening the panel, switching modules and checking locally never upload the manuscript. Resolve any missing references, unsupported requirements or invalid maps. Project tags cannot enable a module.
+
+If the project has adaptations (even untagged ones) or the destination draft contains them, explicitly select one supported, still-tagged edition or 纯文本 (plain). No edition is inferred from a primary tag. An omitted edition is not `7e`. If there is no match, return to editing or select plain. **Plain excludes rule adaptations only**, not GM secrets, resources or included maps. Clearing an existing draft's adaptations requires replacement confirmation. Local data and frozen releases are unchanged. Server checks and publication use the same selection. Only current hosts can read the notes at the table. Notes never roll dice or change characters.
 
 Where available, 仅上传检查 explicitly sends the **entire release copy, including host secrets but not editable map sources**, to the server and selected module for validation. It does not save, replace, publish, open a table or confirm replacement for you. You can skip this step and publish directly. The server checks again either way. Under **发布到** choose:
 

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](coc7-play.zh-CN.md)
 
-Contract **1.54.0**, CoC7 **1.21.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+Contract **1.55.0**, CoC7 **1.22.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
 
 <a id="copy-enrollment"></a>
 
@@ -13,6 +13,8 @@ Joining uses the original by default. With `coc7.copy-enrollment-v1`, choose a c
 <a id="studio"></a>
 
 ## Start an investigation with an optional edition
+
+With `coc7.scenario-rules-v1`, [Studio adaptations](client-development.md#studio-rules) for `7e` and for an omitted edition are separate choices. Only the keeper sees the selected edition's check and character notes in the handbook. These notes do not change narration, NPCs or dice.
 
 **Recruit, review, start play, roll dice and enter combat without Studio as before.** [Publishing a private snapshot](studio.md#publish-a-private-snapshot) only freezes an edition. Binding it uses the CoC7 investigation itself, never a second generic table. Selection does not start play, narrate text or install a map. The keeper decides how the story unfolds.
 

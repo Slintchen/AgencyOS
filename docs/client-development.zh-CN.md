@@ -84,6 +84,14 @@ const me = await client.request('/auth/me');
 
 ### 剧本工作室（1.32.0；1.36.0 新增发布版摘要；1.51.0 新增模块适配器）
 
+<a id="studio-rules"></a>
+
+**规则适配（1.55.0）。** 除有效发布目标外，还要求平台有 `tables.scenario-rules-v1`，运行中的目标模块有 `<模块 ID>.scenario-rules-v1` 及精确匹配的 `studio.rules` 声明。作者须选择仍有标记的一版或明确不附适配。未填版次是独立选项，不是通配。无匹配声明时保留本机内容，只提供纯文本发布；不能用登录、主规则或上个目标的选择代替授权。
+
+上传检查和新建草稿使用相同的可选顶层 `adaptation`，例如 `{module:"coc7",edition:"7e",version:1,blocks:[{chapterId,blockId,difficulty:"困难",fields:[{key:"allowPush",value:false}]}],people:[]}`。章节编号须与分支同步重映射。`chapterId` 与 `blockId` 的组合、人物 `resourceId` 必须存在且在各自列表内唯一。只发送选中版次，不发送工程标记或块内的 `adaptations`。通过校验不授予执行权限。
+
+草稿摘要可带 `hasAdaptation: true`。整稿替换时须重新提交适配，或在作者确认清除后**仅在 PUT 中**明确传 `adaptation: null`。遇 `409 STUDIO_ADAPTATION` 请核对草稿、声明和引用，不自动删掉数据重试。私有草稿和发布版可含 `adaptation`，不得据此生成玩家内容。
+
 以下路径均相对 `/api/v1`。先查 `/protocol` 的 `tables.scenario-studio-v1` 和 `/modules` 中运行模块自己的 `<模块 ID>.scenario-studio-v1`。若平台提供 `tables.scenario-adapters-v1`，还必须有匹配的 `studio.launch`：`generic` 对应 `tables.generic: true`，`module` 对应 `false`。缺失或矛盾时不显示发布目标；只有不提供该平台能力的旧服才回退到原通用桌判断。不要根据工程里的规则标记或其他模块的能力推断支持。
 
 **可选的服务端检查。** 仅在有 `tables.scenario-adapters-v1` 且作者明确同意发送整稿时，`POST /scenario-studio/check`，请求体同下方新建草稿（最多 8 MiB，不带草稿编号、修订号及本地工程元信息）。成功为 `200 {"data":{"module":"dice-chat","valid":true}}`，不保存、不预留版本或开桌权限。`409 STUDIO_MODULE` 表示目标不可用，`409 STUDIO_RULE` 表示模块拒绝本稿。不要把检查当作覆盖确认。可直接发布，无需先上传一份检查副本。
