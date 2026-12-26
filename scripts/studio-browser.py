@@ -1,8 +1,9 @@
-"""STU-03/04/05: verify project exchange, opt-in checks and table releases through the UI and HTTP."""
+"""STU-03–06: verify project exchange, maps, shelf, checks and releases through the UI and HTTP."""
 import json
 import os
 import re
 import sys
+from copy import deepcopy
 from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
@@ -10,6 +11,19 @@ from playwright.sync_api import expect, sync_playwright
 
 def button(page, text):
     return page.get_by_role("button", name=text, exact=True)
+
+
+def project_file(name, doc):
+    return {"name": name, "mimeType": "application/json",
+            "buffer": json.dumps(doc, ensure_ascii=False).encode()}
+
+
+def export_project(page):
+    button(page, "本地工程").click()
+    with page.expect_download() as download:
+        button(page, "导出完整工程（含资源和主持笔记）").click()
+    button(page.get_by_role("dialog"), "关闭").click()
+    return json.loads(download.value.path().read_text(encoding="utf-8"))
 
 
 def import_copy(browser, url, doc):
@@ -20,10 +34,8 @@ def import_copy(browser, url, doc):
         button(recipient, "本地工程").click()
         recipient.context.set_offline(True)
         recipient.once("dialog", lambda dialog: dialog.accept())
-        recipient.locator('.project-files input[type="file"]').set_input_files({
-            "name": "transfer.agency-studio.json", "mimeType": "application/json",
-            "buffer": json.dumps(doc, ensure_ascii=False).encode(),
-        })
+        recipient.locator('.project-files input[type="file"]').set_input_files(
+            project_file("transfer.agency-studio.json", doc))
         expect(recipient.get_by_role("dialog")).to_have_count(0)
         button(recipient, "剧本信息与规则").click()
         expect(recipient.get_by_label("作者", exact=True)).to_have_value(doc["info"]["author"])
@@ -31,10 +43,7 @@ def import_copy(browser, url, doc):
         if os.environ.get("STUDIO_SCREENSHOT") == "1":
             recipient.screenshot(path=".runtime/stu04.png")
         button(recipient, "取消").click()
-        button(recipient, "本地工程").click()
-        with recipient.expect_download() as download:
-            button(recipient, "导出完整工程（含资源和主持笔记）").click()
-        copy = json.loads(download.value.path().read_text(encoding="utf-8"))
+        copy = export_project(recipient)
         assert copy["id"] != doc["id"] and copy == {**doc, "id": copy["id"]}
         print("PASS fresh signed-out browser: offline import and re-export preserved all project fields")
     finally:
@@ -65,15 +74,11 @@ def edit_rules(page):
         button(panel, "应用到草稿").click()
         button(page, "保存草稿").click()
         expect(page.locator("header .status")).to_have_text(re.compile("^上次保存"))
-        button(page, "本地工程").click()
-        with page.expect_download() as download:
-            button(page, "导出完整工程（含资源和主持笔记）").click()
-        doc = json.loads(download.value.path().read_text(encoding="utf-8"))
+        doc = export_project(page)
         assert doc["formatVersion"] == 2 and doc["info"]["author"] == "离线作者"
         assert doc["rules"] == [{"module": "future-game", "edition": "2014"},
                                 {"module": "future-game", "edition": "2024", "primary": True}]
         import_copy(page.context.browser, page.url, doc)
-        button(page.get_by_role("dialog"), "关闭").click()
     finally:
         page.context.set_offline(False)
     page.reload()
@@ -90,6 +95,210 @@ def edit_rules(page):
     expect(panel.locator("fieldset")).to_have_count(2)
     button(panel, "取消").click()
     print("PASS offline editing, duplicate check, v2 export, reload and mobile cancellation")
+
+
+def map_item(project):
+    assert project["formatVersion"] == 3
+    (item,) = [r for r in project["library"] if r["name"] == "灯塔守卫"]
+    assert item["mapUse"] == "setup" and item["id"] in project["chapters"][0]["resources"]
+    return item
+
+
+def open_resource(page):
+    page.locator(".assets [data-resource]").filter(has_text="灯塔守卫").first.click()
+    expect(page.get_by_label("源稿用途", exact=True)).to_have_value("setup")
+
+
+def standalone_draft(page, origin, key):
+    # Use a readable draft: malformed data would activate the editor's overwrite protection.
+    page.goto(origin + "/tactical-map.html")
+    button(page, "棋子").first.click()
+    button(page, "添加").first.click()
+    pawn = page.get_by_label("棋子名", exact=True)
+    pawn.fill("独立地图守卫")
+    pawn.press("Enter")
+    page.wait_for_function("key => localStorage.getItem(key)?.includes('独立地图守卫')", arg=key)
+    return page.evaluate("key => localStorage.getItem(key)", key)
+
+
+def new_event_column(workspace):
+    button(workspace, "事件").click()
+    button(workspace, "新建事件").click()
+    button(workspace.get_by_role("dialog"), "手动触发").click()
+    workspace.locator(".ev-map-row").last.click()
+    workspace.get_by_label("触发方式", exact=True).select_option("enter_zone")
+    workspace.locator("summary").filter(has_text="触发器与坐标").click()
+    column = workspace.get_by_label("X · 列", exact=True)
+    expect(column).to_have_value("0")
+    return column
+
+
+def edit_map(page):
+    workspace = page.locator(".studio-map-workspace")
+    pawn = workspace.get_by_label("棋子名", exact=True)
+    button(page, "准备地图离线编辑").click()
+    expect(page.locator(".studio-map-readiness")).to_contain_text("地图离线编辑已就绪", timeout=45000)
+    page.context.set_offline(True)
+    try:
+        button(page, "关联资源").first.click()
+        button(page, "新建本地资源").click()
+        page.get_by_label("资源名称", exact=True).fill("灯塔守卫")
+        use = page.get_by_label("源稿用途", exact=True)
+        expect(use).to_have_value("reference")
+        use.select_option("setup")
+        button(page, "新建地图").click()
+        button(workspace, "棋子").first.click()
+        button(workspace, "添加").first.click()
+        pawn.fill("灯塔守卫甲")
+        expect(pawn).to_be_focused()
+        pawn.press("Control+s")
+        expect(workspace).to_have_count(0)
+
+        # Reopen from local storage without reloading the app while offline.
+        button(page, "本地工程").click()
+        button(page, "新建剧本").click()
+        page.locator('.project-name input[name="title"]').fill("临时切换")
+        button(page, "创建并编辑").click()
+        expect(page.get_by_label("章节标题", exact=True)).to_have_value("第一幕")
+        button(page, "本地工程").click()
+        page.locator(".project-list button").filter(has_text="雾港来信").click()
+        open_resource(page)
+        button(page, "编辑地图").click()
+        button(workspace, "棋子").first.click()
+        workspace.locator(".tm-person").first.click()
+        expect(pawn).to_have_value("灯塔守卫甲")
+        with page.expect_download() as download:
+            button(workspace, "导出地图").click()
+        source = json.loads(download.value.path().read_text(encoding="utf-8"))
+        assert source["scenes"][0]["scene"]["pawns"][0]["name"] == "灯塔守卫甲"
+
+        # Event-grid coordinates are also committed on blur, not on every keystroke.
+        column = new_event_column(workspace)
+        column.fill("999")
+        column.press("Control+s")
+        expect(workspace.locator(".tm-chapter-bar [role=alert]")).to_contain_text("输入无效")
+        expect(column).to_be_focused()
+        expect(column).to_have_value("999")
+        column.fill("3")
+        expect(column).to_be_focused()
+        column.press("Control+s")
+        expect(workspace).to_have_count(0)
+    finally:
+        page.context.set_offline(False)
+    page.reload()
+    source = map_item(export_project(page))["mapSource"]
+    assert source["scenes"][0]["scene"]["pawns"][0]["name"] == "灯塔守卫甲"
+    assert source["book"]["events"][0]["triggers"][0]["x"] == 3
+    open_resource(page)
+    button(page, "编辑地图").click()
+    column = new_event_column(workspace)
+    column.fill("3")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    with page.expect_event("dialog") as conflict:
+        column.press("Control+s")
+    assert "已有事件格" in conflict.value.message
+    expect(column).to_have_value("0")
+    button(workspace, "棋子").first.click()
+    workspace.locator(".tm-person").first.click()
+    pawn.fill("灯塔守卫乙")
+    expect(pawn).to_be_focused()
+    button(workspace, "保存并返回牢房醒来").click()
+    expect(workspace).to_have_count(0)
+    page.reload()
+    doc = export_project(page)
+    source = map_item(doc)["mapSource"]
+    assert source["scenes"][0]["scene"]["pawns"][0]["name"] == "灯塔守卫乙"
+    assert [event["triggers"][0]["x"] for event in source["book"]["events"]] == [3, 0]
+    print("PASS focused Ctrl+S, offline reopen, export, invalid and conflicting cells, button save and reload")
+    return doc
+
+
+def replace_map(page, doc):
+    original = map_item(doc)
+    replacement = deepcopy(original["mapSource"])
+    replacement["scenes"][0]["scene"]["name"] = "新导入场景"
+    png = page.evaluate("""() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 16;
+        canvas.getContext('2d').fillRect(0, 0, 16, 16);
+        return canvas.toDataURL('image/png');
+    }""")
+    replacement["sheets"] = [{"name": "灯塔图集", "size": 16, "rows": 1, "columns": 1, "url": png}]
+    workspace = page.locator(".studio-map-workspace")
+    for accept in (False, True):
+        open_resource(page)
+        with page.expect_file_chooser() as chooser:
+            button(page, "导入并替换源稿").click()
+        chooser.value.set_files(project_file("replacement.agency-map.json", replacement))
+        prompts = []
+
+        def answer(dialog):
+            prompts.append(dialog.message)
+            if accept:
+                dialog.accept()
+            else:
+                dialog.dismiss()
+
+        page.once("dialog", answer)
+        button(workspace, "保存并返回牢房醒来").click()
+        if not accept:
+            expect(workspace.get_by_role("alert")).to_contain_text("已取消保存")
+            page.once("dialog", lambda dialog: dialog.accept())
+            button(workspace.locator(".tm-chapter-bar"), "取消").click()
+            button(page.locator(".resource-editor"), "取消").click()
+        expect(workspace).to_have_count(0)
+        (prompt,) = prompts
+        assert all(s in prompt for s in ("灯塔守卫", "随稿生成实桌模板", "牢房醒来")), prompt
+        page.reload()
+        saved = export_project(page)
+        if not accept:
+            assert saved == doc, "Cancelling map replacement changed the original project"
+    updated = map_item(saved)
+    assert updated["id"] == original["id"] and updated["mapSource"]["sheets"] == replacement["sheets"]
+    assert updated["mapSource"]["scenes"][0]["scene"]["name"] == "新导入场景"
+    print("PASS cancel preserved the project; confirmed replacement kept setup use and chapter link")
+    return saved
+
+
+def shelf_roundtrip(page, origin, doc):
+    broken = deepcopy(doc)
+    sheet = map_item(broken)["mapSource"]["sheets"][0]
+    prefix, encoded = sheet["url"].split(",", 1)
+    # Keep the signature and valid 16×16 dimensions, but only 24 bytes (32 Base64 characters).
+    sheet["url"] = prefix + "," + encoded[:32]
+    page.goto(origin + "/workspace/profile")
+    shelf = page.locator(".book-shelf.mine")
+    button(shelf, "上传剧本").click()
+    requests = []
+
+    def observe(request):
+        if request.url.split("?", 1)[0].endswith("/api/v1/bookshelf"):
+            requests.append(request.method)
+
+    page.on("request", observe)
+    project = shelf.locator("input[name=project]")
+    project.set_input_files(project_file("broken.agency-studio.json", broken))
+    button(shelf, "加入书架").click()
+    expect(shelf.get_by_role("alert")).to_contain_text(re.compile("灯塔守卫.*PNG 解码失败"))
+    assert not requests, requests
+    expect(shelf.locator("progress")).to_have_attribute("value", "0")
+    print("PASS truncated PNG rejected by resource name before any shelf request")
+
+    valid = project_file("complete.agency-studio.json", doc)
+    project.set_input_files(valid)
+    button(shelf, "加入书架").click()
+    expect(shelf.get_by_role("status")).to_contain_text("已加入个人书架")
+    button(shelf, "管理").click()
+    assert requests.count("POST") == 1, requests
+    with page.expect_download() as download:
+        button(shelf, "下载工程").click()
+    assert download.value.path().read_bytes() == valid["buffer"]
+    button(shelf, "管理").click()
+    button(shelf, "下载并导入工作室").click()
+    page.wait_for_url(origin + "/studio-lab.html")
+    restored = export_project(page)
+    assert restored["id"] != doc["id"] and restored == {**doc, "id": restored["id"]}
+    print("PASS valid v3 shelf upload, byte-exact download and Studio import with embedded PNG")
 
 
 def run(browser, origin):
@@ -256,6 +465,20 @@ def run(browser, origin):
     expect(submit).to_be_enabled()
     assert len(launches) == 3 and len(checks) == 1 and not errors, errors
     print("PASS author confirmation, player view, history, explicit launch and single-use handoff")
+
+    author = register("地图作者")
+    try:
+        standalone = "agencyos:tactical-map:local:v1"
+        before = standalone_draft(author, origin, standalone)
+        author.goto(origin + "/studio-lab.html")
+        doc = edit_map(author)
+        updated = replace_map(author, doc)
+        shelf_roundtrip(author, origin, updated)
+        assert author.evaluate("key => localStorage.getItem(key)", standalone) == before
+        assert len(uploads) == 4 and len(checks) == 1 and not errors, errors
+        print("PASS standalone map draft untouched and no additional private release requests")
+    finally:
+        author.context.close()
 
 
 if __name__ == "__main__":

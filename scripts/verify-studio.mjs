@@ -23,6 +23,11 @@ const { app, db } = await buildApp({
 
 let web;
 try {
+  assert.equal(db.databaseName, dbName);
+  // Enable personal shelves only inside this run's disposable database.
+  await db
+    .collection("platformSettings")
+    .updateOne({ _id: "cloudStorage" }, { $set: { enabled: true } }, { upsert: true });
   const target = await app.listen({ host, port: 0 });
   web = await preview({
     configFile: false,
@@ -46,9 +51,12 @@ try {
 } finally {
   try {
     await web?.close();
-    assert.equal(db.databaseName, dbName);
-    await db.dropDatabase();
   } finally {
-    await app.close();
+    try {
+      assert.equal(db.databaseName, dbName);
+      await db.dropDatabase();
+    } finally {
+      await app.close();
+    }
   }
 }
