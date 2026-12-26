@@ -36,7 +36,10 @@ Format 2 adds `formatVersion: 2`, `info` and `rules` to full project JSON. The f
 
 ### Include a map in a release
 
-New and imported maps default to 创作参考 (reference only). The private manuscript includes the resource text and explicit dependencies but no playable map. A description or illustration alone is not playable either. Choose 随稿生成实桌模板 to include a table setup. When preparing a release copy, Studio generates one temporary setup per shared resource from its current design. This changes neither the source nor existing releases or tables.
+- **Create a map or import it as a new resource (导入为新资源).** The default is 创作参考 (reference only). The private manuscript includes the resource text and explicit dependencies but no playable map. A description or illustration alone is not playable either. Choose 随稿生成实桌模板 to include a table setup.
+- **Replace an existing source (导入并替换源稿).** The resource keeps its current 源稿用途 (intended use), including 随稿生成实桌模板 if already selected. To use the replacement only as a reference, switch to 创作参考 before importing. When you select 保存并返回, review the intended use and affected chapters before confirming the replacement. Cancelling the save keeps the map editor open and leaves the original source and its use unchanged.
+
+Confirming a replacement saves it locally. You must still explicitly confirm publication in 发布私有快照. When preparing a release copy, Studio generates one temporary setup per shared resource marked 随稿生成实桌模板 from its current design. This changes neither the source nor existing releases or tables.
 
 A design can be saved even if it cannot be deployed. Interaction triggers, variable watchers, repeatable events and starting pieces off the grid center prevent conversion. If conversion fails, publication stops rather than reusing an old setup. Fix the reported issue or explicitly switch to 创作参考 before publishing.
 
