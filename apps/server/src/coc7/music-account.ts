@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError, isPlatformGm, type AuthUser, type ModuleStorage } from "../sdk/index.js";
+import { allowedMusicSource, musicProvider } from "./music-provider.js";
 
 type Account = {
   _id: string;
@@ -12,19 +13,18 @@ type Account = {
   checkedAt?: Date;
   reason?: string;
 };
-export type MusicCredential = { cookie: string; revision: string };
-type Request = (path: string, params: Record<string, string>, cookie?: string) => Promise<any>;
+type MusicCredential = { cookie: string; revision: string };
 export function musicCookieKey(input: string | undefined) {
   if (!input || !/^[A-Za-z0-9+/]{43}=$/.test(input)) return null;
   const key = Buffer.from(input, "base64");
   return key.length === 32 ? key : null;
 }
-export function explicitMusicLoginFailure(answer: any) {
+function explicitMusicLoginFailure(answer: any) {
   return (
     [301, 401].includes(Number(answer?.code)) || [301, 401].includes(Number(answer?.data?.code))
   );
 }
-export function musicCredentialEcho(value: string, cookie: string) {
+function musicCredentialEcho(value: string, cookie: string) {
   let decoded = value;
   try {
     decoded = decodeURIComponent(value);
@@ -48,19 +48,21 @@ export async function registerMusicAccounts(
   app: FastifyInstance,
   storage: ModuleStorage,
   options: {
-    providerConfigured: boolean;
-    providerUnavailableReason?: string;
+    apiUrl?: string;
+    fetcher?: typeof fetch;
     cookieKey?: string;
-    request: Request;
     canKeepAccount?: (user: AuthUser) => Promise<boolean>;
   },
 ) {
+  const source = musicProvider(options);
   const accounts = storage.collection<Account>("coc7MusicAccounts"),
     key = musicCookieKey(options.cookieKey ?? process.env.COC7_MUSIC_COOKIE_KEY),
-    configured = options.providerConfigured && !!key;
-  const missingReason = !options.providerConfigured
-    ? (options.providerUnavailableReason ?? "服务端尚未配置网易云开源音乐服务。")
-    : "服务端尚未配置音乐登录加密密钥。";
+    configured = source.secureCookieTransport && !!key;
+  const missingReason = !source.configured
+    ? "服务端尚未配置网易云开源音乐服务。"
+    : !source.secureCookieTransport
+      ? "Cookie登录需要HTTPS或本机音乐服务。"
+      : "服务端尚未配置音乐登录加密密钥。";
   // A keeper's own login: platform GMs, and players holding a CoC7 host grant in effect.
   const canKeepAccount = options.canKeepAccount ?? (async (user: AuthUser) => isPlatformGm(user));
   const keeper = async (req: FastifyRequest) => {
@@ -112,7 +114,7 @@ export async function registerMusicAccounts(
     );
   }
   async function validate(cookie: string) {
-    const answer = await options.request("/login/status", {}, cookie),
+    const answer = await source.request("/login/status", {}, cookie),
       data = answer?.data;
     if (
       explicitMusicLoginFailure(answer) ||
@@ -275,5 +277,56 @@ export async function registerMusicAccounts(
     );
     return { data: status(a) };
   });
-  return { credential, revision, current, invalidate, configured };
+  // The compatibility route receives only a checked result, never a credential or raw reply.
+  async function legacySource(owner: string, songId: string) {
+    if (!source.configured) return `https://music.163.com/song/media/outer/url?id=${songId}.mp3`;
+    let login;
+    try {
+      login = await credential(owner);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401)
+        throw new ApiError(409, error.code, error.message);
+      throw error;
+    }
+    const result = await source.request(
+      "/song/url/v1",
+      {
+        id: songId,
+        level: "standard",
+      },
+      login?.cookie,
+    );
+    if (login && explicitMusicLoginFailure(result)) {
+      await invalidate(owner, login.revision);
+      throw new ApiError(409, "COC_MUSIC_LOGIN_EXPIRED", "守密人的网易云登录已失效，请重新登录。");
+    }
+    if (login && !(await current(owner, login.revision)))
+      throw new ApiError(409, "COC_MUSIC_ACCOUNT_CHANGED", "网易云登录已变化，请重新连接音源。");
+    const entry = Array.isArray(result?.data)
+        ? result.data.find((v: any) => v && String(v.id) === songId)
+        : null,
+      url = allowedMusicSource(String(entry?.url ?? ""));
+    if (
+      !url ||
+      (login && musicCredentialEcho(url, login.cookie)) ||
+      entry?.code !== 200 ||
+      entry?.freeTrialInfo ||
+      (!login && entry?.payed === 1)
+    )
+      throw new ApiError(
+        503,
+        "COC_MUSIC_UNAVAILABLE",
+        login
+          ? "该账号当前无权完整播放此曲目，或音源暂不可用。"
+          : "该歌曲无法匿名完整播放，请守密人登录有权限的网易云账号，或更换公开曲目。",
+      );
+    return url;
+  }
+  return {
+    revision,
+    legacySource,
+    catalog: source.catalog,
+    provider: source.provider,
+    providerConfigured: source.configured,
+  };
 }
