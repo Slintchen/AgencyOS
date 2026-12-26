@@ -17,6 +17,7 @@ import {
   type RouteContract,
   type ScenarioProgress,
   type Schema,
+  type StudioCurrentChapter,
   type StudioTableAdapter,
 } from "../sdk/index.js";
 import type { TableService } from "./tables.js";
@@ -324,6 +325,11 @@ const releaseView = (r: Release) => ({ ...summary(r), ...body(r), draftId: r.dra
 const missing = () => new ApiError(404, "STUDIO_NOT_FOUND", "找不到可用的剧本或发布版本。");
 const conflict = () => new ApiError(409, "STUDIO_REVISION", "草稿已更新，请重新读取。");
 const stale = () => new ApiError(409, "STUDIO_PROGRESS", "桌内进度或主持状态已变化，请重新读取。");
+function chapterOf(release: Release, id: string) {
+  const chapter = release.chapters.find((c) => c.id === id);
+  if (!chapter) throw new ApiError(409, "STUDIO_CHAPTER", "该发布版本不包含此章节。");
+  return chapter;
+}
 
 // Match the descending index exactly. Mongo's date comparison does not include missing
 // fields; the undated releases from earlier servers form a separate, stable last group.
@@ -439,6 +445,23 @@ export async function createScenarioStudio(
     if (!r) throw missing();
     return { t, host, r, adapter };
   }
+  async function current(
+    userId: string,
+    tableId: string,
+    module: string,
+  ): Promise<StudioCurrentChapter> {
+    const { t, r } = await bound(userId, tableId, true, module);
+    if (t.status !== "active" || !t.started) throw stale();
+    const { chapterId, version } = t.scenario;
+    const chapter = chapterOf(r, chapterId);
+    // Reuse the member projection's field allow-list. Only this host-only copy selects
+    // every linked resource; the chapter's actual public selection stays unchanged.
+    const { text, resources = [] } = publicChapterView(
+      { ...chapter, publicResources: chapter.resources },
+      r.library,
+    );
+    return { releaseId: r._id, chapterId, version, text, resources };
+  }
   /** The caller also checks recruitment and tactical permissions before deployment. */
   async function loadChapterSetup(
     userId: string,
@@ -456,8 +479,7 @@ export async function createScenarioStudio(
   async function progress(userId: string, id: string, change?: z.infer<typeof advance>) {
     const { t, host, r, adapter } = await bound(userId, id, !!change);
     const target = change?.chapterId ?? t.scenario.chapterId;
-    const current = r.chapters.find((c) => c.id === target);
-    if (!current) throw new ApiError(409, "STUDIO_CHAPTER", "该发布版本不包含此章节。");
+    const current = chapterOf(r, target);
     let version = t.scenario.version;
     if (change) {
       if (t.status !== "active" || change.version !== version) throw stale();
@@ -618,5 +640,5 @@ export async function createScenarioStudio(
       data: await progress(req.user.id, byId.parse(req.params).id, advance.parse(req.body)),
     }));
   }
-  return { initial, register, loadChapterSetup, enabled: (id: string) => !!target(id) };
+  return { initial, current, register, loadChapterSetup, enabled: (id: string) => !!target(id) };
 }

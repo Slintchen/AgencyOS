@@ -26,6 +26,7 @@ import type { ModuleStudio } from "./studio.js";
 export type {
   ModuleStudio,
   ScenarioProgress,
+  StudioCurrentChapter,
   StudioTableAdapter,
   StudioTableState,
 } from "./studio.js";
@@ -477,7 +478,8 @@ export type ModuleContext = {
   dice: ModuleDiceService;
   /** The table service; `openHosting` comes from the manifest. */
   tables: ModuleTables;
-  /** SDK 0.3.9. Module-scoped release resolution for `<id>.scenario-studio-v1`. */
+  /** SDK 0.3.9. Module-scoped release resolution for `<id>.scenario-studio-v1`;
+   * SDK 0.3.10 adds the current host's chapter snapshot. */
   studio?: ModuleStudio;
   /** The platform's table chat at the module's tables, where the manifest turns it on. */
   chat: ModuleChat;

@@ -48,6 +48,19 @@ const scenarioQuery = z.strictObject({
 });
 const order = { createdAt: -1, _id: -1 } as const;
 
+// The ordinary table views need the cursor's presence, not the private handbook.
+export const scenarioListProjection = {
+  "_snapshot.cards": 0,
+  _combat: 0,
+  _recovery: 0,
+  _freeRolls: 0,
+  _studioOps: 0,
+  _studioNpcs: 0,
+  _studioClues: 0,
+  _studioPending: 0,
+  _studioEpoch: 0,
+};
+
 function before([at, id]: z.infer<typeof cursor>) {
   // Old documents without a timestamp sort last but do not match $lt on a BSON date.
   const undated = { createdAt: { $exists: false } };
@@ -120,7 +133,7 @@ export function historyQueries(cards: Collection<Card>, scenarios: Collection<Sc
       if (cursor) filters.push(before(cursor));
       const rows = await scenarios
         .find(filters.length ? { $and: filters } : {}, {
-          projection: { "_snapshot.cards": 0, _combat: 0, _recovery: 0, _freeRolls: 0 },
+          projection: scenarioListProjection,
         })
         .sort(order)
         .limit(limit + 1)

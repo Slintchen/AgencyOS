@@ -71,7 +71,11 @@ Each setup is limited to 12 MiB, with at most 10,000,000 characters of encoded i
 
 ## Choose an edition for a new table
 
-**Module-managed tables** have their own launch flow. Choose 复制发布号 on the receipt or in 历史发布版. Return to that module with the same account to select the release or paste its ID. Studio does not open a generic table form. The module must support Studio and normal hosting permissions still apply.
+**Face the Abyss (CoC7):** publish to 直面深渊 and choose 用此版发起调查 on the receipt or in 历史发布版. This prefills the form once in this tab, expires in five minutes and **does not spend a hosting grant**. Write the public title and summary yourself; they are not copied from the manuscript. Only 发布调查启事 creates the recruitment notice. The keeper still decides when play starts.
+
+Alternatively, choose 发布剧本 in CoC7 and expand 工作室剧本（选填） to select one of your releases or enter its ID. Leave it closed for ordinary free play. If a handoff expires, select again without losing your form or explicitly choose 改开普通桌. **Existing investigations cannot switch editions.** Republishing leaves old tables alone. Each new investigation starts on the selected edition's first chapter; resume the original table to continue. See [reading, retries and access](coc7-play.md#studio).
+
+**Other module-managed tables** have their own launch flow. Choose 复制发布号 on the receipt or in 历史发布版. Return to that module with the same account to select the release or paste its ID. Studio does not open a generic table form. The module must support Studio and normal hosting permissions still apply.
 
 **Generic tables (such as Generic Troupe):**
 
@@ -107,6 +111,12 @@ In a regular Edge window, open the HTTPS site or local preview and use the addre
 Run `npm run build --workspace @triangle-agency/web` at the repository root. With Python Playwright, Chromium and Python assertions enabled, run `node scripts/verify-studio-documents.mjs`. It briefly uses `127.0.0.1:5317` to check offline chapter selection, handout privacy and all three formats. No API, database or account is needed. Set `PYTHON` to select the interpreter. Optionally set `STUDIO_OFFICE_PYTHON` to an interpreter with `python-docx` and `pypdf` to edit and reopen Word files and cross-check PDFs.
 
 ## Developer check: two releases, three tables
+
+**Module-managed CoC7:** prepare a disposable local MongoDB instance, Python Playwright and Chromium. Leave port 5347 free. With project dependencies in place, run `node --import tsx scripts/verify-coc7-studio.mjs` from the repository root. It defaults to `mongodb://127.0.0.1:27017`; use `TEST_MONGODB_URI` for another local test port (no database name). The temporary source preview simulates a lost first launch response, checks the keeper, seated player and observing GM views, and tests 375/320 px layouts. Expect exactly three grants spent and no generic table. The script removes its random database and closes the preview on exit.
+
+**CoC7 keeper handbook:** with the same prerequisites, leave port 5352 free and run `node --import tsx scripts/verify-coc7-studio.mjs --handbook`. Two tables share one frozen edition. Separate sessions for the keeper, two players and an observing GM check chapter changes, narration retries, NPC injuries and equipment, private receipts, table delivery and separate board confirmation. This includes 375/320 px layouts and night mode. Do not run the Python script directly against an existing investigation.
+
+**Generic tables:**
 
 Install the project dependencies and run `npm run build` at the repository root. Prepare a disposable local MongoDB instance, Python Playwright and Chromium. Leave port 5309 free. Set `TEST_MONGODB_URI` to `mongodb://127.0.0.1:PORT` for that test instance only, then run `node scripts/verify-studio.mjs`. Set `PYTHON` to override the default `python` executable.
 

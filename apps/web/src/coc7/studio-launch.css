@@ -1,0 +1,35 @@
+.abyss-overlay .coc-studio-launch {
+  min-width: 0;
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.abyss-overlay .coc-studio-launch summary {
+  color: var(--brass-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.abyss-overlay .coc-studio-launch .release-picker,
+.abyss-overlay .coc-studio-launch .release-picker-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.abyss-overlay .coc-studio-launch label,
+.abyss-overlay .coc-studio-launch small {
+  margin: 0;
+}
+
+.abyss-overlay .coc-studio-launch select {
+  text-overflow: ellipsis;
+}
+
+.abyss-overlay .coc-studio-launch [role="alert"] {
+  color: var(--blood-ink);
+}

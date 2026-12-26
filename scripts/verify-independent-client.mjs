@@ -136,6 +136,13 @@ try {
       "GET /scenario-studio/releases 200",
       "POST /tables 200",
       "POST /tables 409",
+      "GET /coc7/scenarios/{id}/studio/resources 200",
+      "POST /coc7/scenarios/{id}/studio/narrate 200",
+      "POST /coc7/scenarios/{id}/studio/clues 200",
+      "POST /coc7/scenarios/{id}/studio/npcs 200",
+      "GET /coc7/scenarios/{id}/npcs 200",
+      "GET /tables/{id}/board 200",
+      "POST /tables/{id}/board/ops 200",
     ])
       assert.ok(observed.has(operation), `PowerShell did not exercise ${operation}`);
   console.log(

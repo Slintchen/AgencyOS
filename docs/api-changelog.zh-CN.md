@@ -2,6 +2,16 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.53.0 — 2026-12-26 — CoC7 主持手册与线索板只新增操作
+
+- CoC7 `1.20.0` 新增 `coc7.studio-handbook-v1`，支持[读取已发线索、朗读当前章、发放线索及关联或新建 NPC](client-development.zh-CN.md#coc7-handbook)。SDK `0.3.10` 新增[仅主持可用的当前章读取](module-sdk.zh-CN.md#studio-current)。章节进度接口不变。
+- `tables.board-put-once-v1` 为线索板 `put` 增加可选的 `onlyIfAbsent: true`。把全桌线索放上共享板须另行确认。见[兼容与重试约定](api-compatibility.zh-CN.md#1530)。
+
+## 1.52.0 — 2026-12-25 — CoC7 可选工作室发布版
+
+- CoC7 `1.19.0` 使用 SDK `0.3.9`，声明 `coc7.scenario-studio-v1`。`POST /coc7/scenarios` 支持带操作号绑定私有发布版；符合资格的用户可根据可选标记 `hasScenario`，通过现有桌接口读取当前章。见[兼容与重试约定](api-compatibility.zh-CN.md#1520)。
+- `PATCH /coc7/scenarios/{id}` 仍忽略 `operationId` 和 `scenarioReleaseId`，不会改绑或改变章节进度。若传入 `scenarioReleaseId`，成功响应新增提示头 `Agency-Ignored-Fields: scenarioReleaseId`。
+
 ## 1.51.0 — 2026-12-25 — 剧本工作室适配器
 
 - `tables.scenario-adapters-v1` 为 `GET /modules` 新增可选 `studio.launch`，并提供只检查、不保存的 `POST /scenario-studio/check`。SDK `0.3.9` 允许自管桌直接绑定私有发布版，无需转为通用桌。见[客户端兼容约定](api-compatibility.zh-CN.md#1510)和[模块接入](module-sdk.zh-CN.md#studio-adapter)。

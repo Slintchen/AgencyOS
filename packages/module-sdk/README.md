@@ -24,7 +24,7 @@ Inside this repository, `packages/module-sdk` forwards directly to the running s
 - **TypeScript types**: resolved from `apps/server/src/sdk/index.ts`.
 - **Runtime code**: resolved from the server build (`apps/server/dist/sdk/index.js`), or mapped directly to TypeScript source via `paths` in `apps/server/tsconfig.json` when running under `tsx`.
 
-Every installed module uses the SDK of the server loading it (currently `0.3.9`). This patch adds an optional [Scenario Studio adapter for module-managed tables](../../docs/module-sdk.md#studio-adapter). Existing `0.3.8` modules need no changes.
+Every installed module uses the SDK of the server loading it (currently `0.3.10`). The [Studio adapter](../../docs/module-sdk.md#studio-adapter) and `initial` at launch date from `0.3.9`. Target `0.3.10` to [read the pinned chapter during active play](../../docs/module-sdk.md#studio-current) with `ctx.studio.current(req.user, tableId)`. The host-only result includes private references, not a write grant. Existing `0.3.9` and `0.3.8` modules need no changes.
 
 ## License
 

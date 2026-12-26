@@ -4,7 +4,8 @@ import type { BoardChange, DraftObject, ErasePath } from "./model";
 // The clue board of a generic table (`tables.board-v1`).
 
 export type BoardOp =
-  | { op: "put"; object: DraftObject }
+  /** With onlyIfAbsent the server rejects an existing or removed id instead of overwriting it. */
+  | { op: "put"; object: DraftObject; onlyIfAbsent?: true }
   | { op: "patch"; id: string; set: Record<string, unknown> }
   /** Rubs out where the paths pass (relative to the object), adding them to its own. */
   | { op: "erase"; id: string; paths: ErasePath[] }

@@ -77,7 +77,7 @@ const me = await client.request('/auth/me');
 - **NPC**（契约 1.15.0，能力 `sheets.npc-seats-v1`）。`hostSeat: true` 的卡种可以由主持人放到自己主持的桌上。对尚未结束的桌的主持人（`access.host`），列出本人这种卡（`GET /sheets?module={id}` 中 `access.owner` 为真、且不在 `Table.npcs` 里的），用 `POST /tables/{id}/sheets {sheetId}` 放上桌；对每位主持人提供“拿下”：`DELETE /tables/{id}/sheets/{sheetId}`。两者都返回 `Table`，都可以重复调用（已在桌上再放一次、不在桌上再拿一次，都原样返回这张桌）。`Table.npcs` 按放上的顺序列出，`owner` 是放它的人。`GET /tables/{id}/sheets` 先列玩家的卡，再列 NPC；`Sheet.tables[].seat` 为 `player` 或 `npc`。NPC 用同一个渲染器、同样的规则绘制：字段按 `see`（玩家看到 `table` 字段，主持人看到全部），编辑按 `editable`，动作按 `tables[].actions`。错误：`400 TABLE_NPC_INVALID`（不是本人的卡，或卡种不允许）、`403 TABLE_HOST_REQUIRED`、`409 TABLE_STATUS`（已结束）、`409 TABLE_SHEET_SEATED`（这张卡已由玩家带到这张桌上；带着已作为 NPC 坐在桌上的卡报名，例如以前主持时放的，也是这个错误）、`409 TABLE_NPC_LIMIT`（每桌 50 张）、`409 TABLE_BUSY`（对它的修改或动作约 10 秒内没有完成）。没有这项能力、或没有卡种带 `hostSeat` 时不显示放置控件；旧服务端可能不给 `npcs` 和 `seat`；
 - **结束时留下的卡**（契约 1.15.0，能力 `sheets.snapshots-v1`）。桌结束时，规则模块把桌上每张卡（玩家的和 NPC）按结束时的样子留一份。已经结束的桌的 `GET /tables/{id}/sheets` 把这些副本给结束时的主持人（主持它的平台 GM、有授权的临时主持人、多 GM 模式下发起它的玩家），带 `snapshot: {tableId, takenAt}`，`editable` 和 `tables` 为空，字段按主持人能看的 `see` 过滤。只读显示，并标明是结束时留下的；之后对卡的修改不会出现在副本里，所以不要把 `sheet:changed` 合并进去。其他能读这张桌的人得到 `[]`；服务端开始留卡之前就已结束的桌对所有人都是 `[]`。`503 SHEET_UNAVAILABLE` 表示副本还没能留下（结束时和这次读取时数据库都出错）：如实提示并提供重试，不要显示成“桌上没有卡”。正常的卡 `snapshot` 为 `null`。
 - **规则书**（契约 1.17.0，能力 `tables.rulebooks-v1`），可选。`tables.rulebooks` 为 true 的模块的桌有规则书：`GET /tables/{id}/rulebooks` 列出（能读这张桌的人都能读），每本有 `kind`（`pdf` 或 `markdown`）、`sha256` 和 `contentUrl`。按书的 id 和 `sha256` 在设备上缓存内容：列表里哈希没变就读本地副本，变了才用新的 `contentUrl` 下载，列表里没有的副本删掉；不要每次打开都下载。`409 RULEBOOK_STALE` 表示列表过期：重新读取。收到 `table:rulebooks` 或重新加入频道后重新读取列表。PDF 用你自己的阅读器显示；Markdown 当作纯文本格式渲染，不要执行其中的 HTML，链接和图片只放行 http(s)。只在 `access.host` 为 true 且桌未结束时显示上传（`POST …/rulebooks/pdf`，multipart）、写 Markdown（`POST …/rulebooks/markdown`）、改名和编辑（`PATCH`，带读到的 `version`）、换文件（`PUT …/file`），删除在桌结束后也可以。限制：每桌 10 本，每桌合计 100 MB（`409 RULEBOOK_STORAGE_FULL`；上传前可把列表的 `size` 加起来检查），PDF 50 MB，Markdown 200 KB。除非 `tables.rulebooksKept` 为 true，桌结束时服务端会删除这张桌的规则书：列表变空，本地副本也随之删掉。
-- **线索板**（契约 1.18.0，能力 `tables.board-v1`），可选。`tables.board` 为 true 的模块的桌有一块共享白板。用 `GET /tables/{id}/board` 读取整块板并记下 `seq`；收到 `table:board` 时，`seq` 比你的大一就应用，更旧的忽略，跳号时读取 `GET /tables/{id}/board?since={seq}`（每次（重新）加入频道后也这样读）。`reset: true` 的变化替换整块板。视图打开时以 (0, 0) 为中心，对象保持在 -1000..1000 之内。`stroke` 的点（从 `x, y` 起的 `[dx, dy, 压力]`）在 `pressure` 为 true 时按压力画，否则模拟压力；不认识的种类不画，`link` 只在两张卡都在时画。对象的 `erase` 路径经过的地方要遮住（宽 `w`、圆头的线，相对它的 `x, y`）；橡皮用 `erase` 发送它在每个对象上经过的那段路径，撤销用 `patch` 或 `restore` 放回原样。每画完一笔或一个形状就用 `POST …/board/ops` 发送（id 由客户端生成 UUID；同一批重发是安全的），先显示出来，再以服务器的版本为准；`rejected` 里是没被应用的操作。`access.host` 或 `access.member` 为 true、桌未结束且没有 `locked` 时提供绘制（主持人在锁定时也能画）；每人可以改删自己的对象（`createdBy`），主持人可以改删全部；锁定和清空只给主持人。旁观者只能看。
+- **线索板**（契约 1.18.0，能力 `tables.board-v1`），可选。`tables.board` 为 true 的模块的桌有一块共享白板。用 `GET /tables/{id}/board` 读取整块板并记下 `seq`；收到 `table:board` 时，`seq` 比你的大一就应用，更旧的忽略，跳号时读取 `GET /tables/{id}/board?since={seq}`（每次（重新）加入频道后也这样读）。`reset: true` 的变化替换整块板。视图打开时以 (0, 0) 为中心，对象保持在 -1000..1000 之内。`stroke` 的点（从 `x, y` 起的 `[dx, dy, 压力]`）在 `pressure` 为 true 时按压力画，否则模拟压力；不认识的种类不画，`link` 只在两张卡都在时画。对象的 `erase` 路径经过的地方要遮住（宽 `w`、圆头的线，相对它的 `x, y`）；橡皮用 `erase` 发送它在每个对象上经过的那段路径，撤销用 `patch` 或 `restore` 放回原样。每画完一笔或一个形状就用 `POST …/board/ops` 发送（客户端生成 UUID；普通 `put` 可能替换现有对象，[只新增上板](#coc7-handbook)超时应重读），先显示出来，再以服务器的版本为准；`rejected` 里是没被应用的操作。`access.host` 或 `access.member` 为 true、桌未结束且没有 `locked` 时提供绘制（主持人在锁定时也能画）；每人可以改删自己的对象（`createdBy`），主持人可以改删全部；锁定和清空只给主持人。旁观者只能看。
 - **主题**（契约 1.16.0，能力 `themes.v1`），可选。`GET /themes` 列出部署者安装的平台主题和 `default`（用户选择之前显示的主题）。要绘制主题的客户端在设备上按页面（首页、模块大厅）保存用户的选择，每个页面依次显示用户的选择、`default`、`standard`，跳过不包含这个页面的主题。绘制你认识的布局和区块，其他的当作不存在；大厅四周你自己的外框（导航、标题栏）按 `hall.shell` 配色，没有时以大厅的 `surface` 为背景、沿用它的其他颜色；你的其他工作区界面放在大厅的纸张（`surface`、`ink`）上，四周是它的墙面（`background`）；文件从给出的网址加载。`stylesheet` 只供官方 Web 客户端使用，其他客户端忽略。不要把主题用到模块卡片上，卡片保持其模块的样式。见[平台主题](themes.zh-CN.md)。
 
 <a id="scenario-studio"></a>
@@ -95,10 +95,42 @@ const me = await client.request('/auth/me');
 5. 以通用桌的 `hasScenario` 或自管模块提供的绑定状态为准，`GET /tables/{id}/scenario` 返回 `{version,chapter}`。仅当前主持另得完整 `release`；接任主持不能查阅原作者的私有发布历史。开团后玩家只见本章公开正文（描述、对白、分支选项文字）和明确公开的资源说明。未开团直接结团也不对玩家开放。未绑定的桌返回 404。
 6. 每桌从所选版本的首章、`version: 0` 开始。仅进行中的桌允许主持 `PATCH` 同一路径，提交 `{version,chapterId}`。切章不修改角色卡或沙盘回合。结团后只读。使用 REST 轮询，遇到 409、重连或权限改变时重读。退出、切桌、移交或收到拒绝时清除旧主持视图。
 
+**CoC7 自管桌（1.52.0）。** `studio.launch` 为 `module` 时走 `POST /coc7/scenarios`，选版必须同时提交 `scenarioReleaseId` 和 `operationId`，自由开团仍可都省略。按本次身份读取 `hasScenario`，不要用 GM 角色或招募备注可见性推断读章资格。见[选版发起调查](coc7-play.zh-CN.md#studio)。
+
 **选择发布版。** 支持 `tables.scenario-releases-v1` 时调用 `GET /scenario-studio/releases?module=dice-chat&limit=20`。`module` 必填，可用 `draftId`（UUID）限定同一稿。`limit` 为 1–50，默认 20。已支持工作室的旧服保留手填发布号。
 
 - `data.items` 只列本人发布版，字段为 `id`、`draftId`、`module`、`revision`、`title`、`firstChapterTitle` 和可选的 ISO 时间 `publishedAt`。剧本名和首章名均取发布时的值，不返回正文、笔记或资源库。按发布时间倒序，无时间的旧记录排在最后；并列时再按 `revision`、`id` 依次倒序。
 - 同一账号、模块及草稿筛选条件下，将 `data.nextBefore` 原样作为 `before` 续查，缺省即末页。未知或不在该范围内的游标返回 `404 STUDIO_NOT_FOUND`。切换账号或筛选条件时清除旧列表和选版，不要静默改开无剧本的桌。见[两版开三桌示例](scenario-resources.zh-CN.md#replay)。
+
+<a id="coc7-handbook"></a>
+
+### CoC7 主持手册（1.53.0）
+
+在上述 CoC7 选版条件之外，还须有本桌 `hasScenario: true` 和运行模块的 `coc7.studio-handbook-v1`。缺少新能力时只保留旧读章流程。见[实桌操作与可见范围](coc7-play.zh-CN.md#handbook)。
+
+**先读进度。** KP 用 `GET /tables/{id}/scenario` 的 `release` 在本地预览章节和分支。仅确认切章时向同一路径 `PATCH {version,chapterId}`，不带操作号。两个客户端从同一版本切章，只有一个能成功；`409 STUDIO_PROGRESS` 或响应不明时重读，不自动重发。朗读与资源操作只认实桌当前章，不认预览页。
+
+**另读已发资料。** 以下四条路径以 `/api/v1/coc7/scenarios/{id}/studio` 为前缀，`{id}` 即调查 UUID。`GET /resources` 返回 `data.clues`（无可见项时为 `[]`），每项含 `id`、`name`、`detail`、`audience` 和 ISO 时间 `createdAt`。仅现任 KP 另见全部发放的 `resourceId`、私密项的 `recipientIds` 和 `data.npcs: [{resourceId,npcId}]`。玩家须真正开场、仍在席且用户与角色卡都匹配发放时的记录，全桌项也一样。不要混入房间、旁观、导出或离线视图。按 `Cache-Control: private, no-store` 处理，推送只提示重读，切桌、换人或失权即清除。
+
+**提交动作。** 仅现任 KP 可在调查进行中发起。先展示最终内容、受众及公开后果，确认后发送严格请求体 `{version,operationId,confirm:true}` 加下表字段。`version` 取上述进度的非负整数，不是调查版本；动作不推进这两个版本。`resourceId` 用当前章引用的原编号（1–256 字符，无首尾空白，不要求 UUID）。不接受其他字段。响应均为 `200 {data:…}`，结果编号均为 UUID。
+
+| 操作 | 额外字段 | 成功的 `data` |
+| --- | --- | --- |
+| `POST /narrate` | 无。服务端原样取 `chapter.text`，不收正文、章节或频道。 | `{messageId}`：一条可旁观和导出的全桌旁白。 |
+| `POST /clues` | 本章线索 `resourceId`；`audience:"table"` 不传 `recipientIds`，或 `audience:"private"` 并传 1–30 个不同的在席用户 UUID `recipientIds`，不是卡号。 | `{clueId}`：一次发放一个独立快照，不投聊天、私聊或板。 |
+| `POST /npcs` | 本章人物 `resourceId`；`mode:"link"` 加本桌 `npcId`，或 `mode:"create"` 加 `name` 和可选 `description`（去首尾空白后分别 1–80、0–6000 字符）。 | `{npcId}`：同一人物跨章复用原 NPC，重复创建不会重置。后续用 `GET /coc7/scenarios/{id}/npcs` 和 `PATCH /coc7/scenarios/{id}/npcs/{npcId}`。 |
+
+**重试与报错。** 三个 `POST` 共用本桌的 `operationId` 空间，每个新意图生成一个 UUID。丢响应或 `409 COC_BUSY` 时可能已提交；同一 KP 按原路径、原号、原版本和原参数重试，并发重试也只产生一次效果。已完成的操作即使切章或封存后仍可由继续主持的原请求人取回原编号。换动作、换请求人或改参数复用已占用的号返回 `409 COC_OPERATION_CONFLICT`；已移交的前任 KP 无权重放。
+
+- `400 VALIDATION_ERROR`：格式不符、额外字段、私密名单为空、重复或超限；`400 COC_STUDIO_RECIPIENTS`：含不合格席位，整批不发。`401` 重新登录，`403 STUDIO_ACCESS` 清除越权视图。
+- `404 STUDIO_NOT_FOUND`：无桌、无绑定、找不到固定版或当前章没有此类资源；`404 COC_NPC`：NPC 不存在或不属本桌。`409 COC_STUDIO_NPC_BOUND` 表示人物已关联另一 NPC，重读后核对，不覆盖。
+- `409 COC_ROOM_CLOSED`、`STUDIO_PROGRESS`、`STUDIO_CHAPTER`、`STUDIO_MODULE`：检查开场状态、主持权限、章节与模块支持，再决定是否重新确认。`409 COC_STUDIO_NARRATION`：正文全空白或超过 6000 字符。`413 COC_STUDIO_SIZE`：本桌回执、绑定、发放快照与本次待投递内容的 BSON 合计将超过 2 MiB，拒绝新增，不截断或清除旧记录。`429` 按 `Retry-After` 退避。
+
+**上板不是发放的一部分。** 还须有 `tables.features.board`、`tables.board-v1` 和 `tables.board-put-once-v1`。仅对当前章仍引用的 `audience:"table"` 快照，向现任 KP 展示完整名称、正文和旁观可见提示，另行确认。重读 `GET /tables/{id}/board` 并复核主持身份、进行状态和章节版本；同号已存在或已删除就停止。私密项永不构造板请求。共享板仍按普通板权限处理，不识别剧本受众。
+
+向 `POST /tables/{id}/board/ops` 提交 `{ops:[{op:"put",onlyIfAbsent:true,object:card}]}`。普通 `card` 用发放的 `clue.id` 作 `id`，`name` 作单行 `title`（最多 80 字符），`detail` 作 `body`（最多 1000 字符），不附来源、受众或操作号。空卡、含不支持的控制字符或超长的内容不上板，不截断。`onlyIfAbsent` 仅适用于 `put`，与 `object` 同级，省略时仍可按旧权限替换。
+
+即使返回 200 也要检查 `data.rejected` 各项的 `index`、`id`、`code`、`message`。同号存活返回 `BOARD_OBJECT_EXISTS`，已删除或曾只新增成功后清空返回 `BOARD_OBJECT_NOT_FOUND`。清空只为成功的只新增操作保留防重编号，不留卡片内容，也不阻止普通 `put` 新建。其余合规操作仍可成功；全拒时 `seq` 不变。上板超时只重读，不自动重发、不改用 `restore`，也不重新发放。
 
 ## 4. 完成业务流程
 

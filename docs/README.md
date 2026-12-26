@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform release**: `v1.0.1-rc.2` · **Public API contract**: `1.51.0` · **Module SDK**: `0.3.9` · **Theme format**: `1`
+**Platform release**: `v1.0.1-rc.2` · **Public API contract**: `1.53.0` · **Module SDK**: `0.3.10` · **Theme format**: `1`
 
 This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 
@@ -28,7 +28,7 @@ This index covers repository documentation for deployers, module and theme autho
 
 | Document | Summary | 简体中文 |
 | --- | --- | --- |
-| **[Module SDK Guide](module-sdk.md)** | `@agencyos/module-sdk` (`0.3.9`) manifest, generic tables, Studio adapters, sheets, context services, OpenAPI contract and security boundaries | **[模块 SDK 指南](module-sdk.zh-CN.md)** |
+| **[Module SDK Guide](module-sdk.md)** | `@agencyos/module-sdk` (`0.3.10`) manifest, generic tables, Studio adapters, sheets, context services, OpenAPI contract and security boundaries | **[模块 SDK 指南](module-sdk.zh-CN.md)** |
 | [Dice bridge](../examples/modules/dice-chat/DICE-BRIDGE-README.md) | Standalone Dice!, OneBot v11 and table integration | [外部骰娘](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md) |
 | [Tactical maps](tactical-map.md) | Set up a table, bind sheets, split parties and integrate modules | [战棋地图](tactical-map.zh-CN.md) |
 | **[Platform Theme SDK Guide](themes.md)** | `theme.json` (`format: 1`) home/hall layouts, palettes, stylesheets and validation | **[平台主题 SDK 指南](themes.zh-CN.md)** |
@@ -46,7 +46,7 @@ This index covers repository documentation for deployers, module and theme autho
 | [Third-Party Client Tutorial](client-development.md) | End-to-end guide from sign-in and capability discovery to realtime sync | [第三方客户端开发教程](client-development.zh-CN.md) |
 | [Scenario resources](scenario-resources.md) | Private releases, chapter visibility and installing a tactical setup at a table | [剧本资源](scenario-resources.zh-CN.md) |
 | [Public API Compatibility Policy](api-compatibility.md) | Versioning rules, deprecation windows and compatibility guarantees | [公开 API 版本兼容约定](api-compatibility.zh-CN.md) |
-| [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.51.0` | [API 变更日志](api-changelog.zh-CN.md) |
+| [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.53.0` | [API 变更日志](api-changelog.zh-CN.md) |
 | [Public Offline Snapshots](offline-snapshots.md) | Offline snapshot structure, permissions and expiry | [公开离线快照接口](offline-snapshots.zh-CN.md) |
 | [OpenAPI 3.1 Snapshot](../contracts/openapi-v1.json) | Bundled contract snapshot; target server OpenAPI also includes its installed-module routes | — |
 | [Runnable HTTP Example](../examples/client/README.md) | Dependency-free end-to-end HTTP integration example | [HTTP 示例](../examples/client/README.zh-CN.md) |
@@ -60,7 +60,7 @@ This index covers repository documentation for deployers, module and theme autho
 | --- | --- | --- |
 | [Triangle Agency API Reference](../apps/server/API.md) | Detailed `ta` module endpoints and data models (Chinese) | — |
 | [CoC7 API Reference](../apps/server/COC7_API.md) | Detailed `coc7` module endpoints and data models (Chinese) | — |
-| [CoC7 Play & Combat API](coc7-play.md) | Dice, Luck, NPC speech, spells and tomes, chases, combat turns, volleys and maneuvers | [CoC7 调查掷骰与战斗接口](coc7-play.zh-CN.md) |
+| [CoC7 Play & Combat API](coc7-play.md) | [Keeper handbook](coc7-play.md#handbook), dice, Luck, NPC speech, spells and tomes, chases, combat turns, volleys and maneuvers | [CoC7 调查掷骰与战斗接口](coc7-play.zh-CN.md) |
 | [CoC7 Excel Sheet Support List](coc7-xlsx-support.md) | Supported `.xlsx` templates, imported fields and safety checks (Chinese) | — |
 | [Windows Client Guide](desktop.md) | Official Flutter Windows client repository and integration entry | [Windows 客户端指南](desktop.zh-CN.md) |
 | [Knowledge Base Index](../knowledge-base/README.md) | Rule summaries, pinned source revisions and design decisions (Chinese) | — |

@@ -151,6 +151,8 @@ export type Scenario = {
   scheduledFor?: string | null;
   /** Joining asks for the keeper's room password. */
   private?: boolean;
+  /** The server has verified both the binding and this viewer's right to read it. */
+  hasScenario?: boolean;
   canStart?: boolean;
   capacity: number;
   pointBuy: boolean;

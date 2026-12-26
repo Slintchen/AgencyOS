@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.51.0",
+  "contractVersion": "1.53.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -207,6 +207,11 @@
       "message": "请核对本桌调查员、选中技能及待续办名单。"
     },
     {
+      "code": "COC_BUSY",
+      "status": 409,
+      "message": "主持操作尚未完成，请稍后用原请求重试。"
+    },
+    {
       "code": "COC_CAPACITY",
       "status": 409,
       "message": "人数上限不能低于当前报名人数。"
@@ -279,7 +284,7 @@
     {
       "code": "COC_END_PENDING",
       "status": 409,
-      "message": "有掷骰正在写入记录，请稍后再封存。"
+      "message": "有操作正在写入记录，请稍后再封存。"
     },
     {
       "code": "COC_EXISTING_CARD",
@@ -369,7 +374,7 @@
     {
       "code": "COC_KEEPER",
       "status": 403,
-      "message": "仅本桌守密人可裁定伤势。"
+      "message": "当前账号不能发布剧本，请联系平台 GM 核对开桌权限。"
     },
     {
       "code": "COC_LUCK_BALANCE",
@@ -499,7 +504,7 @@
     {
       "code": "COC_NPC",
       "status": 404,
-      "message": "NPC 不属于本桌。"
+      "message": "NPC 不存在。"
     },
     {
       "code": "COC_NPC_DAMAGE",
@@ -805,6 +810,26 @@
       "code": "COC_STATS",
       "status": 400,
       "message": "请填写购点属性。"
+    },
+    {
+      "code": "COC_STUDIO_NARRATION",
+      "status": 409,
+      "message": "公开正文不能为空或超过 6000 字。"
+    },
+    {
+      "code": "COC_STUDIO_NPC_BOUND",
+      "status": 409,
+      "message": "该人物已关联其他 NPC。"
+    },
+    {
+      "code": "COC_STUDIO_RECIPIENTS",
+      "status": 400,
+      "message": "请选择当前在席的调查员。"
+    },
+    {
+      "code": "COC_STUDIO_SIZE",
+      "status": 413,
+      "message": "本桌主持记录已超过容量限制。"
     },
     {
       "code": "COC_WEAPON_SKILL",
@@ -1918,8 +1943,8 @@
     },
     {
       "code": "VALIDATION_ERROR",
-      "status": null,
-      "message": "See error.message and validation details; do not infer success from an unknown code."
+      "status": 400,
+      "message": "提交内容不符合字段要求。"
     },
     {
       "code": "VERSION_CONFLICT",

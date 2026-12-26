@@ -1,0 +1,31 @@
+.abyss-studio-chapter {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.abyss-studio-chapter > summary {
+  padding-block: 8px;
+  color: var(--brass-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.abyss-studio-reading {
+  max-height: 55dvh;
+  overflow: auto;
+  border-top: 1px solid var(--rule);
+  padding-block: 6px;
+}
+.abyss-studio-reading :is(p, dd) {
+  margin: 4px 0 10px;
+  white-space: pre-wrap;
+}
+.abyss-studio-reading dt {
+  font-weight: 700;
+  color: var(--moss-ink);
+}
+.abyss-studio-reading section {
+  border-top: 3px double var(--rule);
+  padding-top: 8px;
+}
+.abyss-studio-reading section > strong {
+  color: var(--blood-ink);
+}

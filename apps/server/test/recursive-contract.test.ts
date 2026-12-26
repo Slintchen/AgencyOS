@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { z } from "zod";
+import { studioActionRequests, studioActionResponses } from "../src/coc7/studio-action-schema.js";
 import { contractAjv } from "../src/contract-validator.js";
 import { buildContract, openapi } from "../src/openapi.js";
+import { protocolFor, protocolInfo } from "../src/protocol.js";
 import { defineModule, sdkVersion, str } from "../src/sdk/index.js";
 
 const uri = "https://example.org/api/v1/openapi.json";
@@ -118,4 +121,89 @@ test("module request schemas have distinct resources even for the same path and 
       assert.equal(validate({ tree: { children: [{}] } }), false);
     }
   }
+});
+
+test("studio handbook requests and results are closed in both the server and OpenAPI", async () => {
+  const root = "/coc7/scenarios/{id}/studio";
+  const platform = await buildContract([]);
+  assert.ok(protocolInfo.capabilities.includes("coc7.studio-handbook-v1"));
+  assert.ok(!protocolFor([]).capabilities.includes("coc7.studio-handbook-v1"));
+  assert.ok(protocolFor([]).capabilities.includes("tables.board-put-once-v1"));
+  const ajv = contractAjv();
+  const base = { version: 0, confirm: true, operationId: randomUUID() };
+  const resourceId = "$source.local";
+  const recipientIds = [randomUUID()];
+  const table = { ...base, resourceId, audience: "table" };
+  const direct = { ...table, audience: "private", recipientIds };
+  const link = { ...base, resourceId, mode: "link", npcId: randomUUID() };
+  const create = { ...base, resourceId, mode: "create", name: "管家" };
+  for (const [action, good, bad] of [
+    [
+      "narrate",
+      [base],
+      [
+        { ...base, text: "替换正文" },
+        { ...base, scene: "hall" },
+      ],
+    ],
+    [
+      "clues",
+      [table, direct],
+      [
+        { ...table, recipientIds },
+        { ...direct, recipientIds: [] },
+        { ...direct, recipientIds: [...recipientIds, ...recipientIds] },
+        { ...direct, recipientIds: Array.from({ length: 31 }, () => randomUUID()) },
+        { ...direct, resourceId: " key" },
+        { ...table, resourceId: "key\n" },
+      ],
+    ],
+    [
+      "npcs",
+      [link, create],
+      [
+        { ...link, name: "管家" },
+        { ...create, npcId: link.npcId },
+        { ...create, name: "名".repeat(81) },
+        { ...create, description: "字".repeat(6001) },
+      ],
+    ],
+  ] as const) {
+    const path = `${root}/${action}` as const;
+    assert.equal(platform.paths[path], undefined);
+    const op = openapi.paths[path].post;
+    assert.match(op["x-request-idempotency"], /operationId/);
+    const request = ajv.compile(op.requestBody.content["application/json"].schema);
+    const schema = studioActionRequests[`POST ${path}`];
+    for (const input of good) {
+      assert.ok(request(input) && schema.safeParse(input).success, action);
+      for (const override of [{ confirm: false }, { version: -1 }, { notes: "私稿" }]) {
+        const invalid = { ...input, ...override };
+        assert.ok(!request(invalid) && !schema.safeParse(invalid).success, action);
+      }
+    }
+    for (const input of bad) assert.ok(!request(input) && !schema.safeParse(input).success, action);
+  }
+  const path = `${root}/resources`;
+  assert.equal(platform.paths[path], undefined);
+  assert.equal(openapi.paths[path].get.requestBody, undefined);
+  const validate = ajv.compile(openapi.components.schemas.CocStudioResources);
+  const resources = studioActionResponses[`GET ${root}/resources`];
+  const clue = {
+    id: randomUUID(),
+    name: "来信",
+    detail: "",
+    audience: "private",
+    createdAt: new Date().toISOString(),
+  };
+  const keeper = { ...clue, resourceId, recipientIds };
+  for (const data of [{ clues: [clue] }, { clues: [keeper], npcs: [] }])
+    assert.ok(validate(data) && resources.safeParse({ data }).success);
+  for (const data of [
+    { clues: [{ ...clue, recipientIds }] },
+    { clues: [clue, keeper], npcs: [] },
+    { clues: [{ ...keeper, audience: "table" }], npcs: [] },
+    { clues: [], npcs: [{ resourceId, npcId: link.npcId, detail: "私稿" }] },
+  ])
+    assert.ok(!validate(data) && !resources.safeParse({ data }).success);
 });

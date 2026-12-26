@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -13,7 +13,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { usePlatform } from "../platform/PlatformProvider";
-import { patch, post } from "../api";
+import { isCurrentSession, patch, post } from "../api";
+import { noRelease, type ReleaseChoice } from "../platform/ReleasePicker";
+import { studioLaunch } from "../platform/versions";
 import {
   canLaunchModule,
   isCocScenarioKeeper,
@@ -32,6 +34,14 @@ import { CardReview } from "./CardReview";
 import { EnrollmentNotice } from "./Enrollment";
 import { EnrollmentDismiss, type DismissTarget } from "./EnrollmentDismiss";
 import { useScenarioListRefresh } from "./tableEvents";
+import {
+  investigationPrefill,
+  launchFailure,
+  prepareInvestigation,
+  StudioLaunch,
+  type LaunchOperation,
+} from "./StudioLaunch";
+import "./studio-launch.css";
 
 const reviewLabel = {
   pending: "待审核",
@@ -55,11 +65,31 @@ function localTime(iso?: string | null) {
 }
 
 export function CocScenarios() {
-  const { user, meLoaded, refreshMe } = useAuth();
+  const { user, sessionGen } = useAuth();
+  return <ScenarioList key={`${sessionGen}:${user?.id}`} />;
+}
+
+function ScenarioList() {
+  const { user, sessionGen, meLoaded, refreshMe } = useAuth();
   const canLaunch = canLaunchModule(user, meLoaded, "coc7");
   const history = useHistoryPage<Scenario>("scenarios");
   useScenarioListRefresh(history.refresh, 12000);
-  const [create, setCreate] = useState(false);
+  const [create, setCreate] = useState<ReleaseChoice | null>(null);
+  const [params, setParams] = useSearchParams();
+  const { key, state } = useLocation();
+  const opened = useRef<string | null>(null);
+  const wantsCreate = params.get("create") === "1";
+  useEffect(() => {
+    if (!wantsCreate || !canLaunch || opened.current === key || !isCurrentSession(sessionGen))
+      return;
+    // StrictMode can repeat this effect before replacing the single-use URL.
+    opened.current = key;
+    setCreate(investigationPrefill(params.get("handoff")));
+    const next = new URLSearchParams(params);
+    next.delete("create");
+    next.delete("handoff");
+    setParams(next, { replace: true, state });
+  }, [wantsCreate, canLaunch, key, sessionGen, params, setParams, state]);
   return (
     <>
       <div className="abyss-page-title">
@@ -69,12 +99,15 @@ export function CocScenarios() {
           <p>选择一位调查员，与其他人一同踏入未知。</p>
         </div>
         {canLaunch && (
-          <button className="abyss-primary" onClick={() => setCreate(true)}>
+          <button className="abyss-primary" onClick={() => setCreate(noRelease)}>
             <Plus size={18} />
             发布剧本
           </button>
         )}
       </div>
+      {wantsCreate && meLoaded && !canLaunch && (
+        <p role="alert">当前账号没有开桌权限。未发起调查，请联系平台 GM 核对授权。</p>
+      )}
       <HistoryFilters history={history} />
       <div className="abyss-scenario-grid">
         {history.items?.map((s) => (
@@ -117,9 +150,10 @@ export function CocScenarios() {
       <HistoryPager history={history} />
       {create && (
         <ScenarioForm
-          close={() => setCreate(false)}
+          initialRelease={create}
+          close={() => setCreate(null)}
           saved={() => {
-            setCreate(false);
+            setCreate(null);
             void refreshMe();
             history.restart();
           }}
@@ -142,13 +176,31 @@ const scenarioLabels: Record<string, string> = {
 };
 function ScenarioForm({
   scenario,
+  initialRelease = noRelease,
   close,
   saved,
 }: {
   scenario?: Scenario;
+  initialRelease?: ReleaseChoice;
   close: () => void;
   saved: () => void;
 }) {
+  const { user, meLoaded, sessionGen } = useAuth();
+  const {
+    moduleById,
+    hasCapability,
+    loading,
+    error: platformError,
+    refreshModules,
+  } = usePlatform();
+  const supportsStudio =
+    !platformError && studioLaunch(moduleById("coc7"), hasCapability) === "module";
+  const [release, choose] = useState(initialRelease);
+  const operation = useRef<LaunchOperation | undefined>(undefined);
+  const blocked =
+    !scenario &&
+    release.mode !== "none" &&
+    (!supportsStudio || release.mode === "expired" || !release.id.trim());
   const scope = useDraftScope(`coc-scenario:${scenario?.id ?? "new"}`);
   // The latest record: `version` below is sent with it, so conflicts must be judged against it.
   const start = {
@@ -174,7 +226,7 @@ function ScenarioForm({
     [makePublic, setMakePublic] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (draft.conflicts.length) return;
+    if (busy || draft.conflicts.length || blocked || !isCurrentSession(sessionGen)) return;
     setBusy(true);
     setError("");
     try {
@@ -191,11 +243,23 @@ function ScenarioForm({
           ...body,
           version: scenario.version,
         });
-      else await post("/coc7/scenarios", body);
+      else {
+        const launch = prepareInvestigation(
+          body,
+          release,
+          supportsStudio,
+          canLaunchModule(user, meLoaded, "coc7"),
+          operation.current,
+        );
+        operation.current = launch.operation;
+        await post("/coc7/scenarios", launch.body);
+      }
+      if (!isCurrentSession(sessionGen)) return;
       clearDraft(scope);
       saved();
     } catch (e) {
-      setError((e as Error).message);
+      if (isCurrentSession(sessionGen))
+        setError(!scenario && release.mode !== "none" ? launchFailure(e) : (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -214,6 +278,20 @@ function ScenarioForm({
           locked={busy}
           outdated={draft.outdated.map((k) => scenarioLabels[k] ?? k)}
         />
+        {!scenario && (
+          <StudioLaunch
+            choice={release}
+            choose={(choice) => {
+              choose(choice);
+              setError("");
+            }}
+            supported={supportsStudio}
+            catalog={hasCapability("tables.scenario-releases-v1")}
+            loading={loading}
+            busy={busy}
+            refresh={() => void refreshModules()}
+          />
+        )}
         <label>
           剧本名称
           <input
@@ -362,7 +440,7 @@ function ScenarioForm({
           takeLatest={draft.takeLatest}
         />
         <CocError error={error} />
-        <button className="abyss-primary" disabled={busy || draft.conflicts.length > 0}>
+        <button className="abyss-primary" disabled={busy || blocked || draft.conflicts.length > 0}>
           {busy ? "正在提交…" : scenario ? "保存剧本" : "发布调查启事"}
         </button>
       </form>

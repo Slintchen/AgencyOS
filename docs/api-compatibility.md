@@ -2,7 +2,20 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.51.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.53.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.53.0
+
+- The minimum client contract stays at `1.0.0`. For [handbook operations](client-development.md#coc7-handbook), require the CoC7 Studio checks below, `hasScenario: true` for this viewer and `coc7.studio-handbook-v1`. Without the new capability, keep the read-only chapter panel; do not emulate actions with chat, whispers or ordinary NPC creation. Free play is unchanged.
+- Keep chapter changes and handbook actions separate. After an uncertain chapter `PATCH`, read progress again. For an uncertain handbook `POST`, retry the same action with the original body and UUID, never a new ID or a newer chapter version. Clear private views on access changes.
+- Require `tables.features.board`, `tables.board-v1` and `tables.board-put-once-v1` before offering a separate board copy. Never fall back to a replacing `put` or `restore`. Check `rejected` even on 200. Older board clients can keep using ordinary operations.
+
+## 1.52.0
+
+- [CoC7 investigations](coc7-play.md#studio): require a running `coc7.scenario-studio-v1` module with `studio.launch: "module"` before offering editions. Never send a binding to an older server that could ignore it. Unbound requests still need neither new field; existing investigations need no migration.
+- For `POST /coc7/scenarios`, `scenarioReleaseId` requires a UUID `operationId`. New: 201. Same creator, ID and request (including original password): 200 with the current view of the existing investigation. Retry unchanged after a lost response or `409 COC_BUSY`. Different request: `409 COC_OPERATION_CONFLICT`.
+- `PATCH /coc7/scenarios/{id}` edits recruitment only. For v1 compatibility, both unbound and bound investigations ignore extra `operationId` and `scenarioReleaseId` fields without storing them or replaying by ID. Permission, recruitment status and `version` checks still apply. **200 confirms the recruitment edit only**; it never adds, changes or removes a binding or moves chapter progress. A successful response includes `Agency-Ignored-Fields: scenarioReleaseId` only when the request supplied `scenarioReleaseId` (even `null`), without echoing its value. Tell the user the selection was ignored. Start a new investigation to use a different edition.
+- Treat `hasScenario` as an optional, viewer-specific hint. Read the chapter through `GET /tables/{id}/scenario`, not from a listing or event. Clear it on access loss. A platform GM observing a room is not its keeper.
 
 ## 1.51.0
 

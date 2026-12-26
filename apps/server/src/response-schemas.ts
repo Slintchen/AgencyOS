@@ -24,6 +24,7 @@ import { experienceResponses } from "./coc7/experience-schema.js";
 import { intermissionResponses } from "./coc7/intermission-schema.js";
 import { mythosResponses } from "./coc7/mythos-schema.js";
 import { chaseResponses } from "./coc7/chase-schema.js";
+import { studioActionResponses } from "./coc7/studio-action-schema.js";
 import { settings as tacticalSettings } from "./platform/tactical-model.js";
 import { tacticalPolicy } from "./sdk/tactical.js";
 import { boardRejections } from "./platform/table-board.js";
@@ -854,6 +855,11 @@ const responseSchemas: Record<string, Schema> = {
           "Who started the scenario. Older scenarios have none; their keeper started them.",
       },
       ...fields(["title", "summary", "keeperNotes", "era", "scheduledAt", "recommendation"]),
+      hasScenario: {
+        ...bool,
+        description:
+          "Only true for a bound investigation's current keeper or seated player after play started. Read GET /tables/{id}/scenario separately.",
+      },
       startMode: en("scheduled", "when_full", "unscheduled", "legacy"),
       scheduledFor: nullable(date),
       capacity: int,
@@ -910,6 +916,14 @@ const responseSchemas: Record<string, Schema> = {
   CocMythosSheet: json(mythosResponses["GET /coc7/characters/{id}/mythos"].shape.data),
   CocChase: json(chaseResponses["GET /coc7/scenarios/{id}/chase"].shape.data),
   CocChaseOptions: json(chaseResponses["GET /coc7/scenarios/{id}/chase/options"].shape.data),
+  CocStudioResources: json(
+    studioActionResponses["GET /coc7/scenarios/{id}/studio/resources"].shape.data,
+  ),
+  CocStudioNarrate: json(
+    studioActionResponses["POST /coc7/scenarios/{id}/studio/narrate"].shape.data,
+  ),
+  CocStudioClue: json(studioActionResponses["POST /coc7/scenarios/{id}/studio/clues"].shape.data),
+  CocStudioNpc: json(studioActionResponses["POST /coc7/scenarios/{id}/studio/npcs"].shape.data),
   CocMythos: json(mythosResponses["GET /coc7/scenarios/{id}/mythos"].shape.data),
   CocMythosSecrets: json(mythosResponses["GET /coc7/scenarios/{id}/mythos/secrets"].shape.data),
   CocMythosSecret: json(mythosResponses["POST /coc7/scenarios/{id}/mythos/secrets"].shape.data),

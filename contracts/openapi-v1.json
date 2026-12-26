@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.51.0",
+    "version": "1.53.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -30045,6 +30045,10 @@
           "recommendation": {
             "type": "string"
           },
+          "hasScenario": {
+            "type": "boolean",
+            "description": "Only true for a bound investigation's current keeper or seated player after play started. Read GET /tables/{id}/scenario separately."
+          },
           "startMode": {
             "type": "string",
             "enum": [
@@ -32001,6 +32005,243 @@
         },
         "required": [
           "options"
+        ],
+        "additionalProperties": false
+      },
+      "CocStudioResources": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "clues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "audience": {
+                      "type": "string",
+                      "enum": [
+                        "table",
+                        "private"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "detail",
+                    "audience",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "clues"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "clues": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "const": "table"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "resourceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256,
+                          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "detail",
+                        "audience",
+                        "createdAt",
+                        "resourceId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "const": "private"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "resourceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256,
+                          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                        },
+                        "recipientIds": {
+                          "minItems": 1,
+                          "maxItems": 30,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "uniqueItems": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "detail",
+                        "audience",
+                        "createdAt",
+                        "resourceId",
+                        "recipientIds"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "npcs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "resourceId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                    },
+                    "npcId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "resourceId",
+                    "npcId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "clues",
+              "npcs"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "CocStudioNarrate": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "messageId"
+        ],
+        "additionalProperties": false
+      },
+      "CocStudioClue": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "clueId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "clueId"
+        ],
+        "additionalProperties": false
+      },
+      "CocStudioNpc": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "npcId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "npcId"
         ],
         "additionalProperties": false
       },
@@ -39471,6 +39712,7 @@
                   "enum": [
                     "BOARD_NOT_OWNER",
                     "BOARD_OBJECT_NOT_FOUND",
+                    "BOARD_OBJECT_EXISTS",
                     "BOARD_KIND",
                     "BOARD_INVALID",
                     "BOARD_OUT_OF_RANGE",
@@ -49975,7 +50217,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.53.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -52146,7 +52388,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:post:%2Fscenario-studio%2Fcheck"
+                "$id": "urn:agencyos:request:1.53.0:post:%2Fscenario-studio%2Fcheck"
               }
             }
           }
@@ -54532,7 +54774,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.53.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -58661,6 +58903,535 @@
           }
         },
         "operationId": "post_coc7_scenarios_id_intermission_growth",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/studio/resources": {
+      "get": {
+        "summary": "CoC7：读取本桌已发放的线索与主持人绑定的人物",
+        "description": "需要 coc7.scenario-studio-v1、coc7.studio-handbook-v1 和本桌 hasScenario。仅访问本桌固定发布版，响应 private, no-store。无权访问（含旁观 GM）403 STUDIO_ACCESS，缺桌或未绑定 404 STUDIO_NOT_FOUND。只读，跨章保留，未获发线索时 clues 为空。KP 可见全部线索及 resourceId、私密项的 recipientIds 和人物绑定 npcs。已开场且仍在席的玩家仅见发放时本人及角色卡获准的快照，不含来源、其他收件人和绑定。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocStudioResources"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_coc7_scenarios_id_studio_resources",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/coc7/scenarios/{id}/studio/narrate": {
+      "post": {
+        "summary": "CoC7：将当前章公开正文作为一条全桌旁白发送",
+        "description": "仅取当前章的公开正文，不接收正文或频道。普通全桌消息可被旁观和导出，返回 messageId；空白或超过 6000 字符时 409 COC_STUDIO_NARRATION。需要 coc7.scenario-studio-v1、coc7.studio-handbook-v1 和本桌 hasScenario。仅访问本桌固定发布版，响应 private, no-store。无权访问（含旁观 GM）403 STUDIO_ACCESS，缺桌或未绑定 404 STUDIO_NOT_FOUND。仅现任 KP 在开场后、结团前发起新操作；须预览并确认（confirm: true）。version 来自 GET /tables/{id}/scenario，不是场次版本。三个动作共用本桌 operationId；丢响应或 409 COC_BUSY 时用原号原参重试，成功与重放均 200 返回原结果 ID，换动作或异参 409 COC_OPERATION_CONFLICT。字段不合规 400 VALIDATION_ERROR；资源不属当前章或类型不符 404 STUDIO_NOT_FOUND；409 COC_ROOM_CLOSED、STUDIO_PROGRESS、STUDIO_CHAPTER 或 STUDIO_MODULE。手册记录合计超过 2 MiB 时 413 COC_STUDIO_SIZE，不截断。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocStudioNarrate"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "version",
+                  "operationId",
+                  "confirm"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_studio_narrate",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/studio/clues": {
+      "post": {
+        "summary": "CoC7：向全桌或指定在席玩家发放当前章线索",
+        "description": "按 resourceId 冻结名称与详情，返回独立的 clueId。table 不传 recipientIds；private 必传 1–30 个不同的在席玩家 UUID，席位无效整批拒绝（400 COC_STUDIO_RECIPIENTS）。不写聊天、私聊或线索板。仅全桌项可另行确认并以 clueId 单独上板，见 POST /tables/{id}/board/ops。需要 coc7.scenario-studio-v1、coc7.studio-handbook-v1 和本桌 hasScenario。仅访问本桌固定发布版，响应 private, no-store。无权访问（含旁观 GM）403 STUDIO_ACCESS，缺桌或未绑定 404 STUDIO_NOT_FOUND。仅现任 KP 在开场后、结团前发起新操作；须预览并确认（confirm: true）。version 来自 GET /tables/{id}/scenario，不是场次版本。三个动作共用本桌 operationId；丢响应或 409 COC_BUSY 时用原号原参重试，成功与重放均 200 返回原结果 ID，换动作或异参 409 COC_OPERATION_CONFLICT。字段不合规 400 VALIDATION_ERROR；资源不属当前章或类型不符 404 STUDIO_NOT_FOUND；409 COC_ROOM_CLOSED、STUDIO_PROGRESS、STUDIO_CHAPTER 或 STUDIO_MODULE。手册记录合计超过 2 MiB 时 413 COC_STUDIO_SIZE，不截断。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocStudioClue"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "resourceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256,
+                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                      },
+                      "audience": {
+                        "type": "string",
+                        "const": "table"
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "operationId",
+                      "confirm",
+                      "resourceId",
+                      "audience"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "resourceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256,
+                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                      },
+                      "audience": {
+                        "type": "string",
+                        "const": "private"
+                      },
+                      "recipientIds": {
+                        "minItems": 1,
+                        "maxItems": 30,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "operationId",
+                      "confirm",
+                      "resourceId",
+                      "audience",
+                      "recipientIds"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_studio_clues",
+        "x-request-idempotency": "operationId; replay identical body only"
+      }
+    },
+    "/coc7/scenarios/{id}/studio/npcs": {
+      "post": {
+        "summary": "CoC7：将当前章人物关联本桌 NPC，或新建后关联",
+        "description": "link 指定本桌 npcId（不存在或外桌 404 COC_NPC）；create 提交姓名和可选说明，去首尾空白后分别限 1–80、0–6000 字符，旁观 GM 可读，不自动复制人物详情。按 resourceId 跨章沿用同一 npcId，不重置 NPC；改绑其他 NPC 时 409 COC_STUDIO_NPC_BOUND。需要 coc7.scenario-studio-v1、coc7.studio-handbook-v1 和本桌 hasScenario。仅访问本桌固定发布版，响应 private, no-store。无权访问（含旁观 GM）403 STUDIO_ACCESS，缺桌或未绑定 404 STUDIO_NOT_FOUND。仅现任 KP 在开场后、结团前发起新操作；须预览并确认（confirm: true）。version 来自 GET /tables/{id}/scenario，不是场次版本。三个动作共用本桌 operationId；丢响应或 409 COC_BUSY 时用原号原参重试，成功与重放均 200 返回原结果 ID，换动作或异参 409 COC_OPERATION_CONFLICT。字段不合规 400 VALIDATION_ERROR；资源不属当前章或类型不符 404 STUDIO_NOT_FOUND；409 COC_ROOM_CLOSED、STUDIO_PROGRESS、STUDIO_CHAPTER 或 STUDIO_MODULE。手册记录合计超过 2 MiB 时 413 COC_STUDIO_SIZE，不截断。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CocStudioNpc"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "resourceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256,
+                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                      },
+                      "mode": {
+                        "type": "string",
+                        "const": "link"
+                      },
+                      "npcId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "operationId",
+                      "confirm",
+                      "resourceId",
+                      "mode",
+                      "npcId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "confirm": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "resourceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256,
+                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                      },
+                      "mode": {
+                        "type": "string",
+                        "const": "create"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 6000
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "operationId",
+                      "confirm",
+                      "resourceId",
+                      "mode",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "post_coc7_scenarios_id_studio_npcs",
         "x-request-idempotency": "operationId; replay identical body only"
       }
     },
@@ -66394,7 +67165,8 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       },
       "post": {
-        "summary": "CoC7：守密人发布剧本及购点上限、加点建议",
+        "summary": "CoC7：守密人发布调查启事，可选本人工作室冻结版",
+        "description": "不绑定仍可省略 operationId。绑定时需 coc7.scenario-studio-v1、studio.launch=module，提交本人的同模块 scenarioReleaseId 和 UUID operationId；核验通过才申请开桌授权。新建 201，同一创建者同号同参重试返回原桌当前视图 200；异参（含密码、发布号）409 COC_OPERATION_CONFLICT，409 COC_BUSY 时用原请求稍后重试。新调查请换号。绑定不自动开场，章节按身份从 GET /tables/{id}/scenario 读取。",
         "security": [
           {
             "bearerAuth": []
@@ -66402,6 +67174,25 @@
         ],
         "parameters": [],
         "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Scenario"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "201": {
             "description": "Successful response. Fields depend on authenticated viewer permissions.",
             "content": {
@@ -66544,18 +67335,33 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "scenarioReleaseId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
                   "title",
                   "capacity"
-                ]
+                ],
+                "dependentRequired": {
+                  "scenarioReleaseId": [
+                    "operationId"
+                  ]
+                }
               }
             }
           }
         },
         "operationId": "post_coc7_scenarios",
-        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+        "x-request-idempotency": "operationId; replay identical body only"
       }
     },
     "/coc7/scenarios/page": {
@@ -66781,6 +67587,7 @@
       },
       "patch": {
         "summary": "CoC7：发布守密人修改招募中的剧本",
+        "description": "仅编辑招募。兼容旧客户端，忽略且不保存额外的 operationId 和 scenarioReleaseId，不按操作号重放。200 仅表示招募已更新，不能增加、更改或移除工作室绑定，也不改变章节进度。需要其他版本时请新建调查。",
         "security": [
           {
             "bearerAuth": []
@@ -66812,6 +67619,15 @@
                     "data"
                   ],
                   "additionalProperties": true
+                }
+              }
+            },
+            "headers": {
+              "Agency-Ignored-Fields": {
+                "description": "仅当请求包含 scenarioReleaseId（含 null）时返回，提示已忽略该字段，不回显其值。",
+                "schema": {
+                  "type": "string",
+                  "const": "scenarioReleaseId"
                 }
               }
             }
@@ -79156,7 +79972,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.53.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -81721,7 +82537,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.51.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.53.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -83268,7 +84084,7 @@
       },
       "delete": {
         "summary": "主持人清空线索板；桌结束后也可以",
-        "description": "删除板上的全部对象，算一次变化（reset 为 true）并推送 table:board；之前的编号之后再用 since 读取会得到 reset。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。需要能力 tables.board-v1。",
+        "description": "删除板上的全部对象，算一次变化（reset 为 true）并推送 table:board；之前的编号之后再用 since 读取会得到 reset。已成功只新增的 ID 仍防止 onlyIfAbsent 重放，不计入板上对象数，不影响普通 put。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。需要能力 tables.board-v1。",
         "security": [
           {
             "bearerAuth": []
@@ -83342,7 +84158,7 @@
     "/tables/{id}/board/ops": {
       "post": {
         "summary": "在线索板上画、改、擦、删：一批操作（put 放上或整个替换、patch 改几个字段、erase 擦掉一部分、delete 删除、restore 放回删掉的对象）按顺序应用，得到下一个编号",
-        "description": "请求体 {ops}，1–200 个操作。put {op:'put', object}：object 是一个完整的对象（id 由客户端生成的 UUID，kind 为 stroke、rect、arrow、text、card、link），没有就放上，有就整个替换；patch {op:'patch', id, set}：改几个字段（x、y、w、h、dx、dy、text、size、title、body、color、width、fill、erase），改后的对象仍须合乎它的种类；erase {op:'erase', id, paths}：橡皮擦过的地方，把 paths（每条 {w, p}：橡皮宽度和相对对象 (x, y) 的 [dx, dy] 点）加到笔迹、方框、箭头或文字的 erase 上，客户端按圆头圆角、宽 w 的线遮住其下的部分，随对象移动；线索卡和红线不能擦（BOARD_KIND），只能整个删除；每个对象最多 64 条、合计 2000 个点（BOARD_ERASE_LIMIT）；patch 的 erase 给出全部路径（撤销用，空列表表示不再擦）；delete {op:'delete', id}：删除，已经不在的当作已删；restore {op:'restore', object}：把删掉的对象按 object 放回（撤销用），作者不变，只有它的作者和主持人可以；对还在的对象等同 put，从没有过（或已清空）的 BOARD_OBJECT_NOT_FOUND。删除线索卡时连在它上面的红线一起删除（不论谁拉的）。主持人和玩家可以画（旁观的平台 GM 403 BOARD_WRITE_FORBIDDEN）；桌结束后 409 TABLE_STATUS；主持人锁定线索板时只有主持人可以（409 BOARD_LOCKED）。不能应用的操作被跳过，写在 rejected 里（index、id、code、message），其余照常应用：BOARD_NOT_OWNER（只能改删自己放的对象，主持人可以改删全部）、BOARD_OBJECT_NOT_FOUND（没有或已删除；删掉的对象 put 不能放回，用 restore）、BOARD_KIND（不能改变种类）、BOARD_INVALID（patch 后不合规）、BOARD_OUT_OF_RANGE（超出 -1000..1000）、BOARD_FULL（每块板最多 3000 个对象）、BOARD_LINK_TARGET（红线两端必须是两张不同的线索卡）、BOARD_ERASE_LIMIT（擦得太碎，请整个删除）。全部跳过时 seq 不变、不推送。应用了的变化推送 table:board 给整个桌频道。put、patch、delete、restore 重复发送结果相同，重试是安全的；erase 重发会把同样的路径再加一次（看起来不变，但占用上限）。约 5 秒拿不到线索板时 409 BOARD_BUSY（稍后重试）。需要能力 tables.board-v1。",
+        "description": "请求体 {ops}，1–200 个操作。put {op:'put', object}：object 是一个完整的对象（id 为 UUID，kind 为 stroke、rect、arrow、text、card、link），没有就放上，有就整个替换。线索卡标题单行最多 80 字符，正文最多 1000 字符。仅 put 可在 object 外加 onlyIfAbsent:true（需 tables.board-put-once-v1）：只新增，不覆盖或复活。已存在的同 ID 拒绝 BOARD_OBJECT_EXISTS，已删或成功只新增后又清空的 ID 拒绝 BOARD_OBJECT_NOT_FOUND，优先于板满。丢响应时重读板并检查，不自动重发或 restore。patch {op:'patch', id, set}：改几个字段（x、y、w、h、dx、dy、text、size、title、body、color、width、fill、erase），改后的对象仍须合乎它的种类；erase {op:'erase', id, paths}：橡皮擦过的地方，把 paths（每条 {w, p}：橡皮宽度和相对对象 (x, y) 的 [dx, dy] 点）加到笔迹、方框、箭头或文字的 erase 上，客户端按圆头圆角、宽 w 的线遮住其下的部分，随对象移动；线索卡和红线不能擦（BOARD_KIND），只能整个删除；每个对象最多 64 条、合计 2000 个点（BOARD_ERASE_LIMIT）；patch 的 erase 给出全部路径（撤销用，空列表表示不再擦）；delete {op:'delete', id}：删除，已经不在的当作已删；restore {op:'restore', object}：把删掉的对象按 object 放回（撤销用），作者不变，只有它的作者和主持人可以；对还在的对象等同普通 put，从没有过（或已清空）的 BOARD_OBJECT_NOT_FOUND。删除线索卡时连在它上面的红线一起删除（不论谁拉的）。主持人和玩家可以画（旁观的平台 GM 403 BOARD_WRITE_FORBIDDEN）；桌结束后 409 TABLE_STATUS；主持人锁定线索板时只有主持人可以（409 BOARD_LOCKED）。不能应用的操作被跳过，HTTP 200 写在 rejected 里（index、id、code、message），其余照常应用：BOARD_NOT_OWNER（只能改删自己放的对象，主持人可以改删全部）、BOARD_OBJECT_NOT_FOUND（没有或已删除；删掉的对象 put 不能放回，用 restore）、BOARD_KIND（不能改变种类）、BOARD_INVALID（patch 后不合规）、BOARD_OUT_OF_RANGE（超出 -1000..1000）、BOARD_FULL（每块板最多 3000 个存活对象）、BOARD_LINK_TARGET（红线两端必须是两张不同的线索卡）、BOARD_ERASE_LIMIT（擦得太碎，请整个删除）。全部跳过时 seq 不变、objects 和 deleted 为空、不推送。应用了的变化推送 table:board 给整个桌频道。普通 put、patch、delete、restore 重复发送结果相同；erase 重发会把同样的路径再加一次（看起来不变，但占用上限）。约 5 秒拿不到线索板时 409 BOARD_BUSY（稍后重试）。需要能力 tables.board-v1。",
         "security": [
           {
             "bearerAuth": []
@@ -83876,6 +84692,10 @@
                                   "additionalProperties": false
                                 }
                               ]
+                            },
+                            "onlyIfAbsent": {
+                              "type": "boolean",
+                              "const": true
                             }
                           },
                           "required": [
@@ -95736,7 +96556,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.51.0",
+    "contractVersion": "1.53.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

@@ -120,6 +120,11 @@ const nested: Record<string, string[]> = {
   coc7Scenarios: [
     "participants.$[]",
     "participants.$[].review",
+    "_studio",
+    "_studioOps.$[]",
+    "_studioNpcs.$[]",
+    "_studioClues.$[]",
+    "_studioClues.$[].recipients.$[]",
     "_mythosSecrets.$[]",
     "_chase",
     "_chase.units.$[]",
@@ -416,9 +421,36 @@ test(
       201,
     );
     data(await upload(`/coc7/characters/${card.id}/portrait`, a.token), 201);
+    const cocDraft = data(
+      await req("POST", "/scenario-studio", gm.token, {
+        module: "coc7",
+        title: "调查手册",
+        library: [
+          { id: "npc.staff", kind: "人物", name: "管家", detail: "幕后身份" },
+          { id: "$letter", kind: "线索", name: "密函", detail: "仅交给收信人" },
+        ],
+        chapters: [
+          {
+            id: randomUUID(),
+            title: "庄园",
+            text: "进入庄园。",
+            hostNotes: "私稿",
+            resources: ["npc.staff", "$letter"],
+          },
+        ],
+      }),
+      201,
+    );
+    const cocRelease = data(
+      await req("POST", `/scenario-studio/${cocDraft.id}/releases`, gm.token, {
+        revision: cocDraft.revision,
+      }),
+    );
     const scenario = data(
       await req("POST", "/coc7/scenarios", gm.token, {
         title: "白名单剧本",
+        scenarioReleaseId: cocRelease.id,
+        operationId: randomUUID(),
         summary: "",
         keeperNotes: "守密人真相",
         era: "1920s",
@@ -517,6 +549,28 @@ test(
         weapons: [{ name: "棍棒", skill: "斗殴", value: 40, damage: "1D6" }],
       }),
       201,
+    );
+    const handbook = sp + "/studio/resources";
+    const version = data(await req("GET", `/tables/${scenario.id}/scenario`, gm.token)).version;
+    data(
+      await req("POST", sp + "/studio/npcs", gm.token, {
+        version,
+        operationId: randomUUID(),
+        confirm: true,
+        mode: "link",
+        resourceId: "npc.staff",
+        npcId: npc.id,
+      }),
+    );
+    const { clueId } = data(
+      await req("POST", sp + "/studio/clues", gm.token, {
+        version,
+        operationId: randomUUID(),
+        confirm: true,
+        resourceId: "$letter",
+        audience: "private",
+        recipientIds: [a.user.id],
+      }),
     );
     data(
       await req("POST", `${sp}/npcs/${npc.id}/rolls`, gm.token, {
@@ -1014,6 +1068,20 @@ test(
       version: 0,
       chapter: { id: draft.chapters[0].id, title: "第一章", text: "开场", resources: [publicMap] },
     });
+    const keeperView = data(await req("GET", handbook, gm.token));
+    const clue = {
+      id: clueId,
+      name: "密函",
+      detail: "仅交给收信人",
+      audience: "private",
+      createdAt: keeperView.clues[0].createdAt,
+    };
+    assert.deepEqual(keeperView, {
+      clues: [{ ...clue, resourceId: "$letter", recipientIds: [a.user.id] }],
+      npcs: [{ resourceId: "npc.staff", npcId: npc.id }],
+    });
+    assert.deepEqual(data(await req("GET", handbook, a.token)), { clues: [clue] });
+    assert.equal((await req("GET", handbook, b.token)).statusCode, 403);
 
     // Read everything, as every kind of reader.
     const archive = data(await req("GET", "/ta/archives", gm.token)).items[0];
@@ -1181,6 +1249,7 @@ test(
       [`/coc7/characters/${card.id}/mythos`, "/coc7/characters/{id}/mythos"],
       [sp + "/mythos", "/coc7/scenarios/{id}/mythos"],
       [sp + "/mythos/secrets", "/coc7/scenarios/{id}/mythos/secrets"],
+      [handbook, "/coc7/scenarios/{id}/studio/resources"],
       [sp + "/chase", "/coc7/scenarios/{id}/chase"],
       [sp + "/chase/options", "/coc7/scenarios/{id}/chase/options"],
       ["/coc7/music/account", "/coc7/music/account"],

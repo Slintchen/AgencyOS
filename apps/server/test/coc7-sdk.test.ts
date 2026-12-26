@@ -21,6 +21,7 @@ const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
 const coc7Collections = [
   "coc7Characters",
   "coc7Scenarios",
+  "coc7ScenarioLaunches",
   "coc7Messages",
   "coc7Whispers",
   "coc7WhisperReads",
@@ -137,6 +138,7 @@ test("CoC7 只用清单声明的上下文：不碰 ctx.db，全部集合都经 c
     "storage",
     "dice",
     "tables",
+    "studio",
     "grants",
     "realtime",
     "autoCombat",

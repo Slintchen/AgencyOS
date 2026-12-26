@@ -122,6 +122,18 @@ test("开桌交接只在同一标签页预填一次发布号，不复制登录�
   );
 });
 
+test("自管 CoC7 只交接到本模块招募，未知自管模块不跳转，也不覆盖已有交接", (t) => {
+  const storage = signedIn(t);
+  const path = launchUrl("coc7", old.id, "module");
+  assert.match(path, /^\/coc\/scenarios\?create=1&handoff=[a-f\d-]{36}$/);
+  assert.ok(!path.includes(old.id));
+  assert.throws(() => launchUrl("other", latest.id, "module"), /复制发布号/);
+  const receipt = new URL(path, "https://studio.test").searchParams.get("handoff")!;
+  assert.equal(takeRelease("coc7", receipt), old.id);
+  assert.equal(takeRelease("coc7", receipt), undefined);
+  assert.ok(![...storage.values()].some((value) => value.includes(old.id)));
+});
+
 test("切换身份会撤销待交接的发布号，撤回旧请求，未登录时不能发起新的读取或交接", async (t) => {
   signedIn(t);
   const same = handoff(old.id);

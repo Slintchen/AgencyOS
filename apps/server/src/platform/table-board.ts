@@ -52,6 +52,7 @@ const erasable = new Set<BoardObjectKind>(["stroke", "rect", "arrow", "text"]);
 export const boardRejections = [
   "BOARD_NOT_OWNER",
   "BOARD_OBJECT_NOT_FOUND",
+  "BOARD_OBJECT_EXISTS",
   "BOARD_KIND",
   "BOARD_INVALID",
   "BOARD_OUT_OF_RANGE",
@@ -63,6 +64,7 @@ type Rejection = (typeof boardRejections)[number];
 const rejectionText: Record<Rejection, string> = {
   BOARD_NOT_OWNER: "只能修改自己画的内容（主持人可以修改全部）。",
   BOARD_OBJECT_NOT_FOUND: "这个对象已经不在线索板上了。",
+  BOARD_OBJECT_EXISTS: "线索板上已有相同编号的对象，未覆盖。",
   BOARD_KIND: "不能把一个对象改成另一种。",
   BOARD_INVALID: "修改后的对象不符合要求。",
   BOARD_OUT_OF_RANGE: "对象超出了线索板的范围（-1000 到 1000）。",
@@ -224,7 +226,13 @@ const patchSetSchema = z
   .refine((s) => Object.keys(s).length > 0, "set 至少要有一项。");
 
 const boardOpSchema = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("put"), object: boardObjectSchema }).strict(),
+  z
+    .object({
+      op: z.literal("put"),
+      object: boardObjectSchema,
+      onlyIfAbsent: z.literal(true).optional(),
+    })
+    .strict(),
   z.object({ op: z.literal("patch"), id: objectId, set: patchSetSchema }).strict(),
   z
     .object({
@@ -252,6 +260,8 @@ type ObjectData = Record<string, unknown>;
 export type BoardObjectDoc = {
   /** `${tableId}/${id}`: object ids are the clients', unique within a board. */
   _id: string;
+  /** An onlyIfAbsent put used this id. Even a clear must remember it for retries. */
+  reserved?: true;
   tableId: string;
   id: string;
   kind: BoardObjectKind;
@@ -568,11 +578,19 @@ export async function createTableBoards(
           }
         }
         const state = new Map<string, BoardObjectDoc>();
+        // A clear keeps just the keys of one-time puts. They are not objects (even for undo).
+        const cleared = new Set<string>();
         const keys = [...ids].map((id) => keyOf(tableId, id));
-        for (const doc of await objects.find({ _id: { $in: keys } }).toArray())
-          state.set(doc.id, doc);
+        const named = objects.find<BoardObjectDoc | Pick<BoardObjectDoc, "_id">>({
+          _id: { $in: keys },
+        });
+        for (const doc of await named.toArray()) {
+          if ("tableId" in doc) state.set(doc.id, doc);
+          else cleared.add(doc._id);
+        }
         let live = await objects.countDocuments({ tableId, deleted: false });
         const changed = new Map<string, BoardObjectDoc>();
+        const inserts = new Set<string>();
         const rejected: { index: number; id: string; code: Rejection; message: string }[] = [];
         const reject = (index: number, id: string, code: Rejection) =>
           rejected.push({ index, id, code, message: rejectionText[code] });
@@ -613,8 +631,18 @@ export async function createTableBoards(
         for (const [index, op] of body.ops.entries()) {
           if (op.op === "put" || op.op === "restore") {
             const { id, kind } = op.object;
+            const key = keyOf(tableId, id);
             const data = dataOf(op.object);
             const existing = state.get(id);
+            const once = op.op === "put" && op.onlyIfAbsent;
+            if (once && (existing || cleared.has(key))) {
+              reject(
+                index,
+                id,
+                existing && !existing.deleted ? "BOARD_OBJECT_EXISTS" : "BOARD_OBJECT_NOT_FOUND",
+              );
+              continue;
+            }
             // Put adds or replaces a live object; restore brings back a removed one (or replaces
             // a live one) and never adds one that was not there.
             if (op.op === "put" ? existing?.deleted : !existing) {
@@ -643,8 +671,10 @@ export async function createTableBoards(
               continue;
             }
             if (adding) live++;
+            if (once) inserts.add(key);
             write({
-              _id: keyOf(tableId, id),
+              _id: key,
+              ...(once || existing?.reserved || cleared.has(key) ? { reserved: true } : {}),
               tableId,
               id,
               kind,
@@ -729,10 +759,18 @@ export async function createTableBoards(
             deleted: [],
             rejected,
           };
-        const writes: AnyBulkWriteOperation<BoardObjectDoc>[] = [...changed.values()].map(
-          (doc) => ({ replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } }),
+        // Even if the lease expires, a late one-time insert must not replace another writer's work.
+        const writes: AnyBulkWriteOperation<BoardObjectDoc>[] = [...changed.values()].map((doc) =>
+          inserts.has(doc._id)
+            ? { insertOne: { document: doc } }
+            : { replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } },
         );
-        await objects.bulkWrite(writes, { ordered: false });
+        try {
+          await objects.bulkWrite(writes, { ordered: false });
+        } catch (error) {
+          if (error instanceof MongoServerError && error.code === 11000) throw busy();
+          throw error;
+        }
         await commit({ seq });
         const change: BoardChangeView = {
           tableId,
@@ -772,7 +810,9 @@ export async function createTableBoards(
       return holding(tableId, first.module, async (board, commit) => {
         const at = await hostOf(tableId, user, true);
         const seq = board.seq + 1;
-        await objects.deleteMany({ tableId });
+        // Without tableId, content or authorship the key is invisible to both snapshots and deltas.
+        await objects.updateMany({ tableId, reserved: true }, [{ $project: { _id: 1 } }]);
+        await objects.deleteMany({ tableId, reserved: { $ne: true } });
         await commit({ seq, resetSeq: seq });
         const change: BoardChangeView = {
           tableId,

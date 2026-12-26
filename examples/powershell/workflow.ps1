@@ -238,6 +238,109 @@ try{
   $export=Invoke-AgencyRequest $player GET "$s/export" -AsText
   Assert-Agency ($export.Contains('只发给守密人')) 'Completed CoC private export missing'
   $checks.Add('coc7: public chat, server percentile dice, whisper, end and permitted private export')
+  # Keep the unbound investigation above. The same keeper now launches a frozen CoC7 release.
+  if ($protocol.capabilities -ccontains 'coc7.studio-handbook-v1') {
+    $cocModule = $modules | Where-Object {$_.id -ceq 'coc7' -and $_.state -ceq 'running'}
+    Assert-Agency (
+      $cocModule.studio.launch -ceq 'module' -and $cocModule.capabilities -ccontains 'coc7.scenario-studio-v1' -and
+      $cocModule.capabilities -ccontains 'coc7.studio-handbook-v1'
+    ) 'CoC7 handbook missing its module launch declaration'
+    $chapter = @{
+      id=[Guid]::NewGuid().ToString(); title='雾港'; resources=@('guard','letter','key')
+      text='潮声掩住了脚步。'; hostNotes='守密人私记'
+    }
+    $draft = Invoke-AgencyRequest $gm POST '/scenario-studio' @{
+      module='coc7'; title='港口来信'; chapters=@($chapter)
+      library=@(
+        @{id='guard'; kind='人物'; name='看守'; detail='私稿中的内应'},
+        @{id='letter'; kind='线索'; name='密信'; detail='独自赴约'},
+        @{id='key'; kind='线索'; name='铜钥匙'; detail='刻着船锚'}
+      )
+    }
+    $edition = Invoke-AgencyRequest $gm POST "/scenario-studio/$($draft.id)/releases" @{revision=$draft.revision}
+    $bound = Invoke-AgencyRequest $gm POST '/coc7/scenarios' @{
+      title='跨语言手册验证'; capacity=1; scenarioReleaseId=$edition.id; operationId=[Guid]::NewGuid().ToString()
+    }
+    Assert-Agency $bound.hasScenario 'CoC7 launched without its selected release'
+    $s = "/coc7/scenarios/$($bound.id)"
+    $t = "/tables/$($bound.id)"
+    $currentCard = Invoke-AgencyRequest $player GET "/coc7/characters/$($card.id)"
+    $null = Invoke-AgencyRequest $player POST "$s/join" @{characterId=$currentCard.id}
+    $null = Invoke-AgencyRequest $gm POST "$s/reviews/$playerId" @{characterId=$currentCard.id;cardVersion=$currentCard.version;decision='approved'}
+    $null = Invoke-AgencyRequest $gm POST "$s/start" @{}
+    $progress = Invoke-AgencyRequest $gm GET "$t/scenario"
+    Assert-Agency ($progress.release.id -ceq $edition.id -and $progress.chapter.id -ceq $chapter.id) 'Wrong CoC7 chapter'
+
+    # Reuse the identical operation after a lost reply. Only the result ID is a receipt.
+    function Invoke-HandbookAction($Action, $Fields, $IdKey) {
+      $request = @{version=$progress.version; operationId=[Guid]::NewGuid().ToString(); confirm=$true} + $Fields
+      $receipt = Invoke-AgencyRequest $gm POST "$s/studio/$Action" $request
+      $retry = Invoke-AgencyRequest $gm POST "$s/studio/$Action" $request
+      Assert-Agency (
+        $receipt.Count -eq 1 -and ($receipt[$IdKey] -as [guid]) -and $retry[$IdKey] -ceq $receipt[$IdKey]
+      ) "Invalid or unstable CoC7 $Action receipt"
+      return $receipt[$IdKey]
+    }
+    $messageId = Invoke-HandbookAction 'narrate' @{} 'messageId'
+    $npcId = Invoke-HandbookAction 'npcs' @{resourceId='guard'; mode='create'; name='守夜人'} 'npcId'
+    $letterId = Invoke-HandbookAction 'clues' @{resourceId='letter'; audience='private'; recipientIds=@($playerId)} 'clueId'
+    $keyId = Invoke-HandbookAction 'clues' @{resourceId='key'; audience='table'} 'clueId'
+    $spoken = @((Invoke-AgencyRequest $player GET "$s/messages").items | Where-Object kind -CEQ 'text')
+    Assert-Agency (
+      $spoken.Count -eq 1 -and $spoken[0].id -ceq $messageId -and $spoken[0].presentation -ceq 'narration' -and
+      $spoken[0].visibility -ceq 'table' -and $spoken[0].content -ceq $chapter.text
+    ) 'Expected just one public narration, with no notes or handouts in chat'
+    $actors = Invoke-AgencyRequest $gm GET "$s/npcs"
+    $keeperView = Invoke-AgencyRequest $gm GET "$s/studio/resources"
+    Assert-Agency (
+      $actors.Count -eq 1 -and $actors[0].id -ceq $npcId -and $actors[0].name -ceq '守夜人' -and $actors[0].description -ceq '' -and
+      $keeperView.npcs.Count -eq 1 -and $keeperView.npcs[0].npcId -ceq $npcId -and $keeperView.npcs[0].resourceId -ceq 'guard'
+    ) 'CoC7 NPC binding did not resolve to one real NPC without private notes'
+    $letter = @($keeperView.clues | Where-Object id -CEQ $letterId)[0]
+    $key = @($keeperView.clues | Where-Object id -CEQ $keyId)[0]
+    Assert-Agency (
+      $keeperView.clues.Count -eq 2 -and $letter.resourceId -ceq 'letter' -and $letter.audience -ceq 'private' -and
+      $letter.name -ceq '密信' -and $letter.detail -ceq '独自赴约' -and
+      $letter.recipientIds.Count -eq 1 -and $letter.recipientIds[0] -ceq $playerId -and
+      $key.resourceId -ceq 'key' -and $key.audience -ceq 'table' -and $key.name -ceq '铜钥匙' -and $key.detail -ceq '刻着船锚'
+    ) 'CoC7 keeper handouts or recipients differ from the receipts'
+    $visible = Invoke-AgencyRequest $player GET "$s/studio/resources"
+    Assert-Agency ($visible.Count -eq 1 -and $visible.clues.Count -eq 2) 'Unexpected player handouts or NPC bindings'
+    foreach ($clue in $letter,$key) {
+      $copy = @($visible.clues | Where-Object id -CEQ $clue.id)[0]
+      Assert-Agency (
+        $copy.Count -eq 5 -and $copy.createdAt -and $copy.audience -ceq $clue.audience -and
+        $copy.name -ceq $clue.name -and $copy.detail -ceq $clue.detail
+      ) 'Player handout lost content or exposed source or recipient fields'
+    }
+
+    $check = 'coc7: frozen release, narration, NPC binding, private and table handouts, stable receipts and player projections'
+    if ($cocModule.tables.features.board -and $protocol.capabilities -ccontains 'tables.board-v1' -and
+        $protocol.capabilities -ccontains 'tables.board-put-once-v1') {
+      $before = Invoke-AgencyRequest $gm GET "$t/board"
+      Assert-Agency ($before.objects.Count -eq 0) 'Handouts automatically changed the board'
+      # Separate confirmation: only the table handout becomes an ordinary card.
+      $pin = @{id=$key.id; kind='card'; x=0; y=0; w=260; h=180; title=$key.name; body=$key.detail; color='#fef3c7'}
+      $put = @{ops=@(@{op='put'; onlyIfAbsent=$true; object=$pin})}
+      $added = Invoke-AgencyRequest $gm POST "$t/board/ops" $put
+      Assert-Agency (
+        $added.rejected.Count -eq 0 -and $added.objects.Count -eq 1 -and $added.objects[0].id -ceq $keyId -and
+        $added.objects[0].kind -ceq 'card' -and $added.objects[0].body -ceq $key.detail
+      ) 'Board insert did not return the table handout'
+      $edited = Invoke-AgencyRequest $gm POST "$t/board/ops" @{ops=@(@{op='patch'; id=$keyId; set=@{body='已补记编号'}})}
+      $duplicate = Invoke-AgencyRequest $gm POST "$t/board/ops" $put
+      $board = Invoke-AgencyRequest $player GET "$t/board"
+      Assert-Agency (
+        $edited.rejected.Count -eq 0 -and $duplicate.rejected.Count -eq 1 -and $duplicate.rejected[0].code -ceq 'BOARD_OBJECT_EXISTS' -and
+        $duplicate.rejected[0].id -ceq $keyId -and $duplicate.objects.Count -eq 0 -and $duplicate.seq -eq $edited.seq -and
+        $board.objects.Count -eq 1 -and $board.objects[0].id -ceq $keyId -and $board.objects[0].title -ceq '铜钥匙' -and
+        $board.objects[0].body -ceq '已补记编号'
+      ) 'Duplicate board insertion overwrote the edit or exposed a private handout'
+      $check += ', insert-only board card'
+    }
+    $null = Invoke-AgencyRequest $gm POST "$s/end" @{}
+    $checks.Add($check)
+  }
   # Generic tables: a rules module this client knows nothing about, played through platform
   # routes only. AGENCY_GENERIC_MODULE names the module to require; otherwise any running module
   # on the generic table flow with free rolls is used, and the stage is skipped if there is none.

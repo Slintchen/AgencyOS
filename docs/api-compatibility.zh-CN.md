@@ -2,7 +2,20 @@
 
 [English](api-compatibility.md) | **简体中文**
 
-这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.51.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.53.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+
+## 1.53.0
+
+- 最低客户端契约仍为 `1.0.0`。[主持手册操作](client-development.zh-CN.md#coc7-handbook)除下述 CoC7 工作室条件外，还要求当前身份有 `hasScenario: true` 且模块声明 `coc7.studio-handbook-v1`。缺少新能力时保留只读章节面板，不用聊天、私聊或普通新建 NPC 模拟手册操作。自由开团不变。
+- 区分切章与手册操作。切章 `PATCH` 结果不明时重读进度；手册 `POST` 结果不明时按原动作、原请求体和原 UUID 重试，不换操作号、不替换成新章节版本。权限变更时清空私有视图。
+- 另行上板须同时有 `tables.features.board`、`tables.board-v1` 与 `tables.board-put-once-v1`。禁止降级为可覆盖的 `put` 或 `restore`，即使收到 200 也要检查 `rejected`。旧客户端仍可按原规则编辑线索板。
+
+## 1.52.0
+
+- [CoC7 发起调查](coc7-play.zh-CN.md#studio)：仅在运行模块声明 `coc7.scenario-studio-v1` 且 `studio.launch` 为 `module` 时提供选版。不要把绑定请求发给可能忽略新字段的旧服。不绑定仍可省略两个新字段，旧桌无需迁移。
+- `POST /coc7/scenarios` 提交 `scenarioReleaseId` 时必须带 UUID `operationId`。新建返回 201；同一创建人同号同参（含原密码）重放返回 200 和原桌的当前视图。丢响应或 `409 COC_BUSY` 时原样重试；同号异参返回 `409 COC_OPERATION_CONFLICT`。
+- `PATCH /coc7/scenarios/{id}` 只编辑招募。为兼容旧客户端，空白桌和已绑定桌均忽略且不保存额外的 `operationId`、`scenarioReleaseId`，不按操作号重放。仍须通过权限、招募状态和 `version` 校验。**200 仅表示招募已更新**，不会新增、更换或解除绑定，也不会改变章节进度。仅当请求包含 `scenarioReleaseId`（含 `null`）时，成功响应附带 `Agency-Ignored-Fields: scenarioReleaseId`，不回显字段值。客户端应提示选版未生效；若要改用其他版本，请新建调查。
+- `hasScenario` 是随身份变化的可选提示。章节从 `GET /tables/{id}/scenario` 单独读取，不从列表或推送提取。权限失效时清空旧视图；旁观的平台 GM 不是本桌 KP。
 
 ## 1.51.0
 

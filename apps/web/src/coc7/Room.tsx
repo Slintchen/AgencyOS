@@ -3,6 +3,14 @@ import { ArchiveDownload } from "./ArchiveDownload";
 import { Snapshot } from "./Snapshot";
 import { usePlatform } from "../platform/PlatformProvider";
 import { tableFeatures } from "../platform/tableFeatures";
+import { studioLaunch } from "../platform/versions";
+import { StudioChapter } from "./StudioChapter";
+import { HandbookActions } from "./HandbookActions";
+import { HandbookClues, HandbookResources } from "./HandbookClues";
+import "./studio-chapter.css";
+import "./handbook.css";
+import "./handbookActions.css";
+import "./handbookClues.css";
 import { CombatPanel } from "./CombatPanel";
 import { ChasePanel } from "./ChasePanel";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
@@ -69,7 +77,7 @@ export function CocRoom() {
     refresh,
   } = useCoc<{ scenario: Scenario; characters: Card[] }>("/scenarios/" + id + "/room");
   const scenario = room?.scenario;
-  const { moduleById } = usePlatform();
+  const { moduleById, hasCapability } = usePlatform();
   const features = tableFeatures(moduleById("coc7"));
   const pushEnabled = !!moduleById("coc7")?.capabilities.includes("coc7.push-roll-v1");
   const current = scenario?.id === id ? scenario : undefined;
@@ -138,6 +146,8 @@ export function CocRoom() {
   const retractOp = usePlayOperation(() => pollNow.current());
   useEffect(() => {
     setNpcId("");
+  }, [keeperScope]);
+  useEffect(() => {
     if (!keeperScope) return;
     let live = true;
     void api<{ id: string; name: string }[]>(`/coc7/scenarios/${id}/npcs`)
@@ -148,7 +158,7 @@ export function CocRoom() {
     return () => {
       live = false;
     };
-  }, [id, keeperScope]);
+  }, [id, keeperScope, npcRevision]);
   useEffect(() => {
     setNewRoll("");
     setWhisperCount(0);
@@ -569,6 +579,39 @@ export function CocRoom() {
           )}
         </section>
         <aside className="abyss-field-sidebar">
+          {access && s.hasScenario && (
+            <StudioChapter
+              key={`chapter:${access}`}
+              scenario={s}
+              keeper={own}
+              participant={participant}
+              session={sessionGen}
+              available={studioLaunch(moduleById("coc7"), hasCapability) === "module"}
+              handbook={moduleById("coc7")?.capabilities.includes("coc7.studio-handbook-v1")}
+              changed={() => {
+                setNpcRevision((revision) => revision + 1);
+                void refresh();
+              }}
+              renderResources={(actions) => {
+                const reader = { tableId: s.id, session: sessionGen, keeper: own, active };
+                return (
+                  <HandbookResources
+                    {...reader}
+                    actions={actions}
+                    board={
+                      features.board &&
+                      moduleById("coc7")?.tables.features?.board === true &&
+                      hasCapability("tables.board-v1") &&
+                      hasCapability("tables.board-put-once-v1")
+                    }
+                  >
+                    {actions && <HandbookActions {...actions} />}
+                    <HandbookClues {...reader} />
+                  </HandbookResources>
+                );
+              }}
+            />
+          )}
           {access &&
             (own || participant) &&
             moduleById("coc7")?.capabilities.includes("coc7.mythos-v1") && (
