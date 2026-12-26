@@ -1,5 +1,5 @@
 import * as React from "react";
-import { api, isCurrentSession, onSessionChange } from "../api";
+import { api, ApiError, isCurrentSession, onSessionChange } from "../api";
 import { chapterView, type ChapterView } from "../platform/chapter-resources";
 import type { Scenario } from "./types";
 
@@ -62,61 +62,99 @@ export function ChapterReading({ reading }: { reading: Reading }) {
   );
 }
 
-function OpenChapter({ tableId, keeper, session }: Reader) {
-  const [state, setState] = React.useState<Reading | "error">();
-  const [attempt, retry] = React.useReducer((n: number) => n + 1, 0);
+type ChapterState = Reading | { error: string; retry?: () => void } | undefined;
+const pollMs = 10_000;
 
-  React.useEffect(() => {
-    let request: AbortController | undefined;
-    let timer: number | undefined;
-    function stop() {
-      request?.abort();
-      window.clearTimeout(timer);
+// The keyed panel owns only the cooldown. Each opening gets a fresh view and request lifetime.
+export function createStudioChapterPoll(reader: Reader) {
+  const limit = { retryAt: 0, backoffMs: pollMs };
+  return (publish: (state: ChapterState) => void) => pollStudioChapter(reader, publish, limit);
+}
+
+function pollStudioChapter(
+  reader: Reader,
+  publish: (state: ChapterState) => void,
+  limit: { retryAt: number; backoffMs: number },
+) {
+  let request: AbortController | undefined;
+  let timer: number | undefined;
+  let disposed = false;
+  function stop() {
+    request?.abort();
+    request = undefined;
+    window.clearTimeout(timer);
+  }
+  function clear() {
+    stop();
+    publish(undefined);
+  }
+  function schedule(delay: number) {
+    // Long Retry-After values can exceed the browser's signed 32-bit timer range.
+    timer = window.setTimeout(load, Math.min(delay, 2_147_483_647));
+  }
+  async function load() {
+    if (disposed || request || document.hidden || !isCurrentSession(reader.session)) return;
+    window.clearTimeout(timer);
+    const remaining = limit.retryAt - Date.now();
+    if (remaining > 0) {
+      schedule(remaining);
+      return;
     }
-    function clear() {
-      stop();
-      setState(undefined);
-    }
-    async function load() {
-      stop();
-      if (document.hidden || !isCurrentSession(session)) return;
-      request = new AbortController();
-      const { signal } = request;
-      try {
-        const reading = await readStudioChapter({ tableId, keeper, session }, signal);
-        if (!reading || signal.aborted || !isCurrentSession(session)) return;
-        setState(reading);
-      } catch {
-        if (signal.aborted || !isCurrentSession(session)) return;
-        setState("error");
+    request = new AbortController();
+    const { signal } = request;
+    try {
+      const reading = await readStudioChapter(reader, signal);
+      if (!reading || signal.aborted || !isCurrentSession(reader.session)) return;
+      limit.backoffMs = pollMs;
+      publish(reading);
+    } catch (error) {
+      if (signal.aborted || !isCurrentSession(reader.session)) return;
+      const message = error instanceof ApiError && error.message.trim();
+      if (error instanceof ApiError && error.status === 429) {
+        limit.backoffMs = Math.min(2 * limit.backoffMs, 120_000);
+        const delay = error.retryAfterMs || limit.backoffMs;
+        limit.retryAt = Date.now() + delay;
+        publish({ error: message || "读章请求过于频繁。" });
+        schedule(delay);
+        return;
       }
-      timer = window.setTimeout(load, 10000);
+      publish({ error: message || "章节暂时无法读取，不影响继续调查。", retry: load });
+    } finally {
+      if (!signal.aborted) request = undefined;
     }
-    const visible = () => (document.hidden ? clear() : void load());
-    const unsubscribe = onSessionChange(clear);
-    document.addEventListener("visibilitychange", visible);
-    window.addEventListener("online", load);
+    schedule(pollMs);
+  }
+  const visible = () => {
+    if (document.hidden) return clear();
+    if (isCurrentSession(reader.session) && limit.retryAt > Date.now()) {
+      publish({ error: "读章请求过于频繁。" });
+    }
     void load();
-    return () => {
-      stop();
-      unsubscribe();
-      document.removeEventListener("visibilitychange", visible);
-      window.removeEventListener("online", load);
-    };
-  }, [tableId, keeper, session, attempt]);
+  };
+  const unsubscribe = onSessionChange(clear);
+  document.addEventListener("visibilitychange", visible);
+  window.addEventListener("online", load);
+  visible();
+  return () => {
+    disposed = true;
+    stop();
+    unsubscribe();
+    document.removeEventListener("visibilitychange", visible);
+    window.removeEventListener("online", load);
+  };
+}
+
+function OpenChapter({ poll }: { poll: ReturnType<typeof createStudioChapterPoll> }) {
+  const [state, setState] = React.useState<ChapterState>();
+  React.useEffect(() => poll(setState), [poll]);
 
   if (!state) return <p role="status">正在读取当前章…</p>;
-  if (state === "error")
+  if ("error" in state)
     return (
       <div role="alert">
-        <p>章节暂时无法读取，不影响继续调查。</p>
-        <button
-          type="button"
-          onClick={() => {
-            setState(undefined);
-            retry();
-          }}
-        >
+        <p>{state.error}</p>
+        {!state.retry && <p>稍后会自动重新读取。</p>}
+        <button type="button" disabled={!state.retry} onClick={state.retry}>
           重新读取
         </button>
       </div>
@@ -124,15 +162,19 @@ function OpenChapter({ tableId, keeper, session }: Reader) {
   return <ChapterReading reading={state} />;
 }
 
-function ChapterPanel(props: Reader) {
+function ChapterPanel({ tableId, keeper, session }: Reader) {
   const [open, setOpen] = React.useState(false);
+  const poll = React.useMemo(
+    () => createStudioChapterPoll({ tableId, keeper, session }),
+    [tableId, keeper, session],
+  );
   return (
     <details
       className="abyss-panel abyss-studio-chapter"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>{props.keeper ? "当前章节" : "本章见闻"}</summary>
-      {open && <OpenChapter {...props} />}
+      <summary>{keeper ? "当前章节" : "本章见闻"}</summary>
+      {open && <OpenChapter poll={poll} />}
     </details>
   );
 }

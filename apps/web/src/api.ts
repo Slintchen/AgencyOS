@@ -60,12 +60,28 @@ export function setToken(token: string | null) {
 
 export type ApiErrorDetail = { path?: string; message?: string; code?: string };
 
+function retryAfterMs(response: Response) {
+  if (response.status !== 429) return;
+  const value = response.headers.get("Retry-After")?.trim();
+  if (!value) return;
+  if (/^\d+$/.test(value)) {
+    const delay = Number(value) * 1000;
+    return Number.isSafeInteger(delay) ? delay : undefined;
+  }
+  // Date.parse also accepts malformed delays such as "1.5" as calendar dates.
+  const date = new Date(value);
+  if (date.toUTCString() === value && Number.isFinite(date.getTime())) {
+    return Math.max(0, date.getTime() - Date.now());
+  }
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
     public code?: string,
     public details?: ApiErrorDetail[],
+    public retryAfterMs?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -109,6 +125,7 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
       response.status,
       typeof body?.error?.code === "string" ? body.error.code : undefined,
       Array.isArray(body?.error?.details) ? (body.error.details as ApiErrorDetail[]) : undefined,
+      retryAfterMs(response),
     );
   }
   if (response.status === 204) return undefined as T;
