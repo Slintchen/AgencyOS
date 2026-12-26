@@ -23,6 +23,13 @@ import type { TableAudience } from "../platform/realtime.js";
 import type { ChannelBody, ChannelFields, ChannelReader } from "../platform/scene-chat.js";
 import type { TableModuleOptions, TableProjection, TableService } from "../platform/tables.js";
 import type { ModuleStudio } from "./studio.js";
+import type { RuleDeclaration } from "../../../../packages/studio-core/adaptations.js";
+export type {
+  RuleDeclaration,
+  RuleField,
+  RuleValue,
+  PublishedAdaptation,
+} from "../../../../packages/studio-core/adaptations.js";
 export type {
   ModuleStudio,
   ScenarioProgress,
@@ -541,6 +548,9 @@ export interface ModuleManifest<Instance = unknown> {
   readyHeader?: string;
   /** Capabilities `GET /protocol` lists while the module is installed. */
   capabilities: readonly string[];
+  /** SDK 0.3.12. Public, data-only editor declarations for `<id>.scenario-rules-v1`.
+   * No implicit edition, credentials, bindings or automatic table actions. */
+  studioRules?: readonly RuleDeclaration[];
   /** Table settings. */
   tables: {
     /** Whether the module supports the optional open-hosting (multi-GM) mode. */

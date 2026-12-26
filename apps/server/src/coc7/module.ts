@@ -1,14 +1,30 @@
 // The CoC7 (直面深渊) rules module as the platform sees it. Its code is loaded only when the
 // module starts.
-import { defineModule } from "../sdk/index.js";
+import { defineModule, type RuleDeclaration } from "../sdk/index.js";
 import { offlineCocCard } from "./offline.js";
 import type { createCoc7Queries } from "./queries.js";
+
+// Authoring hints, not dice instructions. An unlabelled edition is a separate choice.
+const rules: RuleDeclaration = {
+  version: 1,
+  blocks: [
+    { key: "skill", label: "检定项目", type: "text", maxLength: 80 },
+    { key: "grade", label: "成功等级", type: "enum", options: ["常规", "困难", "极难"] },
+    { key: "allowPush", label: "可尝试孤注一掷", type: "boolean" },
+  ],
+  people: [
+    { key: "str", label: "力量", type: "number", min: 0, max: 999 },
+    { key: "dex", label: "敏捷", type: "number", min: 0, max: 999 },
+    { key: "hp", label: "生命值", type: "number", min: 0, max: 999 },
+  ],
+};
 
 export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
-  version: "1.21.0",
-  sdk: "0.3.11",
+  version: "1.22.0",
+  sdk: "0.3.12",
+  studioRules: [rules, { ...rules, edition: "7e" }],
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",
@@ -41,6 +57,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
     "coc7.portrait-v1",
     "coc7.private-scenarios",
     "coc7.scenario-studio-v1",
+    "coc7.scenario-rules-v1",
     "coc7.studio-handbook-v1",
     "coc7.chapter-maps-v1",
     "coc7.enrollment-v1",

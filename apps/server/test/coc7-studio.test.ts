@@ -276,7 +276,12 @@ test("CoC7 F1：本人两版开三桌，旧请求仍可自由开团，编辑招�
   assert.equal(coc.state, "running");
   assert.equal(coc.tables.generic, false);
   assert.ok(coc.capabilities.includes("coc7.scenario-studio-v1"));
-  assert.deepEqual(coc.studio, { launch: "module" });
+  assert.ok(coc.capabilities.includes("coc7.scenario-rules-v1"));
+  assert.equal(coc.studio.launch, "module");
+  assert.deepEqual(
+    coc.studio.rules.map((rule: { version: number; edition?: string }) => [rule.version, rule.edition]),
+    [[1, undefined], [1, "7e"]],
+  );
 
   const old = await request("POST", scenarios, gm, { title: "自由调查", capacity: 1 }, 201);
   assert.ok(!("hasScenario" in old));

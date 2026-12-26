@@ -28,6 +28,7 @@ import { studioActionResponses } from "./coc7/studio-action-schema.js";
 import { settings as tacticalSettings } from "./platform/tactical-model.js";
 import { tacticalPolicy } from "./sdk/tactical.js";
 import { boardRejections } from "./platform/table-board.js";
+import { ruleDeclarations } from "./platform/studio-adaptations.js";
 const importFieldKeys = [
   "STR",
   "CON",
@@ -1868,9 +1869,9 @@ const platformTableSchemas: Record<string, Schema> = {
     {
       ...rulesModuleFields,
       studio: {
-        ...required({ launch: en("generic", "module") }),
+        ...obj({ launch: en("generic", "module"), rules: json(ruleDeclarations) }, ["launch"]),
         description:
-          "Running studio adapter (tables.scenario-adapters-v1). Only generic launches use POST /tables; module launches use the module's own flow.",
+          "Running studio adapter. Only generic launches use POST /tables. Optional rules describe fields for this module and exact editions (tables.scenario-rules-v1).",
       },
       card: {
         ...ref("ModuleCardAppearance"),

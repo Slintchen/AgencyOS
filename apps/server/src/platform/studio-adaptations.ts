@@ -1,0 +1,123 @@
+import { z } from "zod";
+import {
+  adaptationIssue,
+  readDeclarations,
+  type PublishedAdaptation,
+} from "../../../../packages/studio-core/adaptations.js";
+import type { AnyModule } from "../sdk/index.js";
+import { ApiError } from "./errors.js";
+
+const key = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/);
+const amount = z.number().min(-1e9).max(1e9);
+const option = z.string().min(1).max(80);
+const edition = z.string().min(1).max(40).optional();
+const field = z.strictObject({
+  key,
+  label: option,
+  type: z.enum(["text", "number", "enum", "boolean"]),
+  required: z.boolean().optional(),
+  min: amount.optional(),
+  max: amount.optional(),
+  maxLength: z.int().min(1).max(2000).optional(),
+  options: z.array(option).min(1).max(32).optional(),
+});
+export const ruleDeclarations = z.array(z.strictObject({
+  edition,
+  version: z.literal(1),
+  blocks: z.array(field).max(24),
+  people: z.array(field).max(24),
+})).min(1).max(32);
+
+const value = z.union([z.string().min(1).max(2000), amount, z.boolean()]);
+const entry = z.strictObject({ key, value });
+const fields = z.array(entry).max(24).optional();
+const localId = z.string().min(1).max(256);
+const block = z.strictObject({
+  chapterId: z.uuid(),
+  blockId: localId,
+  check: z.string().min(1).max(256).optional(),
+  difficulty: z.string().min(1).max(128).optional(),
+  success: z.string().min(1).max(2000).optional(),
+  failure: z.string().min(1).max(2000).optional(),
+  fields,
+});
+const person = z.strictObject({
+  resourceId: localId,
+  stats: z.string().min(1).max(4000).optional(),
+  fields,
+});
+export const publicationRules = z.strictObject({
+  module: z.string().min(1).max(40),
+  edition,
+  version: z.literal(1),
+  blocks: z.array(block),
+  people: z.array(person).max(2048),
+});
+
+// Strict on input, allow-listed on output (including the nested field entries).
+const valuesView = z.array(entry.strip()).optional();
+const view = publicationRules.strip().extend({
+  blocks: z.array(block.strip().extend({ fields: valuesView })),
+  people: z.array(person.strip().extend({ fields: valuesView })),
+});
+export function authorRules(data?: PublishedAdaptation) {
+  return data ? { adaptation: view.parse(data) } : {};
+}
+
+export function chapterRules(
+  data: PublishedAdaptation | undefined,
+  chapter: { id: string; resources?: string[] },
+) {
+  if (!data) return {};
+  const linked = new Set(chapter.resources);
+  const blocks = data.blocks.filter((b) => b.chapterId === chapter.id);
+  const people = data.people.filter((person) => linked.has(person.resourceId));
+  return blocks.length || people.length ? authorRules({ ...data, blocks, people }) : {};
+}
+
+function reject(message: string): never {
+  throw new ApiError(409, "STUDIO_ADAPTATION", message);
+}
+
+/** A binding is local to the immutable manuscript. IDs alone never select a real table actor. */
+export function validateAdaptation(
+  manuscript: {
+    adaptation?: PublishedAdaptation;
+    chapters: { id: string; title: string; blocks?: { id: string }[] }[];
+    library?: { id: string; name: string; kind: string }[];
+  },
+  manifest: AnyModule,
+) {
+  const data = manuscript.adaptation;
+  if (!data) return;
+  const { module, edition, version } = data;
+  const header = { module, edition, version };
+  const schema = readDeclarations(manifest.studioRules).find((d) => d.edition === edition);
+  if (
+    module !== manifest.id ||
+    !manifest.capabilities.includes(`${manifest.id}.scenario-rules-v1`) ||
+    !schema || schema.version !== version
+  ) reject("目标模块不支持此规则、版次或字段版本，请重新选版或明确选择不带适配。");
+  if (!data.blocks.length && !data.people.length) reject("适配内容不能为空。");
+  const chapters = new Map(manuscript.chapters.map((chapter, i) => [chapter.id, {
+    title: `第 ${i + 1} 章「${chapter.title}」`,
+    blocks: new Map(chapter.blocks?.map((b, j) => [b.id, j + 1])),
+  }]));
+  for (const { chapterId, blockId, ...notes } of data.blocks) {
+    const chapter = chapters.get(chapterId);
+    if (!chapter) reject(`规则适配引用了不存在的章节：${chapterId}`);
+    const position = chapter.blocks.get(blockId);
+    if (!position) reject(`${chapter.title}：适配内容块不存在或重复：${blockId}`);
+    chapter.blocks.delete(blockId);
+    const issue = adaptationIssue({ ...header, ...notes }, "blocks", schema);
+    if (issue) reject(`${chapter.title} 第 ${position} 块：${issue}`);
+  }
+  const people = new Map(manuscript.library?.filter((r) => r.kind === "人物").map((r) => [r.id, r.name]));
+  for (const { resourceId, ...notes } of data.people) {
+    const name = people.get(resourceId);
+    if (!name) reject(`规则适配的人物不存在、类型不正确或重复：${resourceId}`);
+    people.delete(resourceId);
+    const issue = adaptationIssue({ ...header, ...notes }, "people", schema);
+    if (issue) reject(`人物「${name}」：${issue}`);
+  }
+}

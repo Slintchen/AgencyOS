@@ -1,6 +1,7 @@
 import type { AuthUser } from "../platform/accounts.js";
 import type { TableProjection } from "../platform/tables.js";
 import type { StudioManuscript } from "../platform/scenario-studio.js";
+import type { PublishedAdaptation } from "../../../../packages/studio-core/adaptations.js";
 
 /** Store this cursor atomically with a new table, never in a public listing. */
 export type ScenarioProgress = { releaseId: string; chapterId: string; version: number };
@@ -10,6 +11,8 @@ export type ScenarioProgress = { releaseId: string; chapterId: string; version: 
 export type StudioCurrentChapter = ScenarioProgress & {
   text: string;
   resources: { id: string; kind: "人物" | "线索" | "地图"; name: string; detail: string }[];
+  /** SDK 0.3.12. Private notes for this chapter and its linked people only. */
+  adaptation?: PublishedAdaptation;
 };
 
 /** Seats and the cursor must come from the same authoritative table read. */

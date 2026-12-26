@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.54.0",
+  "contractVersion": "1.55.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -1565,6 +1565,11 @@
       "code": "STUDIO_ACCESS",
       "status": 403,
       "message": "不能查看或修改该桌的剧本进度。"
+    },
+    {
+      "code": "STUDIO_ADAPTATION",
+      "status": 409,
+      "message": "Server-supplied contextual message."
     },
     {
       "code": "STUDIO_CHAPTER",

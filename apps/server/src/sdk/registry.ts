@@ -3,6 +3,7 @@ import { sheetTemplateOf } from "./sheets.js";
 import { tacticalPolicy } from "./tactical.js";
 import { tableFeaturesSchema } from "./table-features.js";
 import { sdkVersion } from "./version.js";
+import { readDeclarations } from "../../../../packages/studio-core/adaptations.js";
 
 /** Route prefixes under /api/v1 the platform itself serves; no module may claim them. */
 export const platformRoutePrefixes = [
@@ -141,6 +142,8 @@ function shapeProblem(m: unknown): string | null {
     if (typeof m[key] !== "string") return `has no string ${key}`;
   if (!strings(m.routePrefixes)) return "has no list of route prefixes";
   if (!strings(m.capabilities)) return "has no list of capabilities";
+  if (m.studioRules !== undefined && !readDeclarations(m.studioRules).length)
+    return "has invalid studioRules (expected distinct, bounded v1 declarations)";
   const tables = m.tables;
   if (!isObject(tables) || typeof tables.openHosting !== "boolean")
     return "has no tables.openHosting";
@@ -221,6 +224,15 @@ export function createModuleRegistry(
     if (shape) throw new ModuleRefused("MODULE_INVALID", `Module ${String(m?.id)} ${shape}`);
     if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(m.id))
       throw new ModuleRefused("MODULE_INVALID", `Invalid module id ${m.id}`);
+    const rules = m.capabilities.includes(`${m.id}.scenario-rules-v1`);
+    if (
+      rules !== !!m.studioRules ||
+      (rules && (!m.capabilities.includes(`${m.id}.scenario-studio-v1`) || m.id.length > 40))
+    )
+      throw new ModuleRefused(
+        "MODULE_INVALID",
+        `Module ${m.id} must pair studioRules with its scenario-studio-v1 and scenario-rules-v1 capabilities`,
+      );
     if (ids.has(m.id))
       throw new ModuleRefused("MODULE_CONFLICT", `Module ${m.id} is registered twice`);
     if (m.legacy && !bundled.includes(m))

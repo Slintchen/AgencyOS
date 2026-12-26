@@ -22,6 +22,12 @@ import {
 } from "../sdk/index.js";
 import type { TableService } from "./tables.js";
 import {
+  authorRules,
+  chapterRules,
+  publicationRules,
+  validateAdaptation,
+} from "./studio-adaptations.js";
+import {
   authorLibrary,
   chapterResources,
   invalidResource,
@@ -53,6 +59,7 @@ const content = z
     outline: z.string().optional(),
     appendix: z.string().optional(),
     library,
+    adaptation: publicationRules.optional(),
     chapters: z
       .array(chapter)
       .min(1)
@@ -75,7 +82,7 @@ const content = z
 export type StudioManuscript = z.infer<typeof content>;
 const create = content.extend({ module: z.string().trim().min(1).max(40) });
 const revision = z.int().positive();
-const edit = content.extend({ revision });
+const edit = content.extend({ revision, adaptation: publicationRules.nullish() });
 const publish = z.object({ revision }).strict();
 const advance = z.object({ version: z.int().nonnegative(), chapterId: z.uuid() }).strict();
 const byId = z.object({ id: z.uuid() });
@@ -119,6 +126,7 @@ const chapters = arr(
   ),
 );
 const manuscript = { ...edition, chapters, outline: str, appendix: str };
+const privateContent = { ...manuscript, adaptation: ref("StudioAdaptation") };
 const privateLibrary = arr(
   obj(
     { ...resourceFields, setup: ref("TacticalSetup"), requires: arr(str) },
@@ -140,8 +148,9 @@ function setupSchema(): Schema {
 }
 export const scenarioSchemas = {
   TacticalSetup: setupSchema(),
-  StudioDraft: obj({ ...manuscript, library: privateLibrary }, Object.keys(manuscript)),
-  StudioRelease: obj({ ...manuscript, draftId: uuid, library: privateLibrary }, [
+  StudioAdaptation: z.toJSONSchema(publicationRules, { io: "output" }),
+  StudioDraft: obj({ ...privateContent, library: privateLibrary }, Object.keys(manuscript)),
+  StudioRelease: obj({ ...privateContent, draftId: uuid, library: privateLibrary }, [
     ...Object.keys(manuscript),
     "draftId",
   ]),
@@ -173,14 +182,14 @@ export const scenarioRoutes: RouteContract[] = [
     method: "get",
     path: "/scenario-studio",
     summary: "列出自己的剧本草稿摘要，最近保存的 200 项",
-    response: arr(fields(edition)),
+    response: arr(obj({ ...edition, hasAdaptation: { const: true } }, Object.keys(edition))),
   },
   {
     method: "post",
     path: "/scenario-studio/check",
     summary: "按所选模块校验私有剧本，不保存草稿、不发布、不开桌",
     description:
-      "需要 tables.scenario-adapters-v1。请求包含整稿，仅在作者确认后发送。与新建草稿的格式及检查一致；成功仅返回 module 与 valid=true，不预留版本或开桌权限。发布与绑定时重新检查。",
+      "需要 tables.scenario-adapters-v1。仅在作者确认后发送整稿。可选 adaptation 须匹配目标声明的一个版次。与新建草稿的检查一致；成功仅返回 module 与 valid=true，不预留版本或开桌权限。发布与绑定时重新检查。",
     schema: create,
     response: fields({ module: str, valid: bool }),
   },
@@ -189,7 +198,7 @@ export const scenarioRoutes: RouteContract[] = [
     path: "/scenario-studio",
     summary: "创建个人剧本草稿，章节编号由客户端生成且互不重复",
     description:
-      "资源在本剧本内按编号复用。章节 resources 默认仅主持可见；publicResources 是其中明确公开的子集。仅地图可带 setup，requires 必须由平台或所选模块提供。",
+      "资源在本剧本内按编号复用。章节 resources 默认仅主持可见；publicResources 是其中明确公开的子集。仅地图可带 setup，requires 必须由平台或所选模块提供。可选 adaptation 需要 tables.scenario-rules-v1 及目标模块同名能力，永不进入公开投影。",
     schema: create,
     status: ["201"],
     response: ref("StudioDraft"),
@@ -230,7 +239,8 @@ export const scenarioRoutes: RouteContract[] = [
     method: "put",
     path: "/scenario-studio/{id}",
     summary: "作者按 revision 替换草稿内容，版本不符返回 409",
-    description: "已有非空资源库时必须提交 library；明确提交空数组才会移除全部资源。",
+    description:
+      "已有非空资源库时必须提交 library；明确提交空数组才会移除全部资源。含适配的原稿必须提交 adaptation 或明确用 null 清除。版次、字段或引用冲突时返回 409 STUDIO_ADAPTATION。",
     schema: edit,
     response: ref("StudioDraft"),
   },
@@ -304,6 +314,7 @@ function snapshot(d: StudioManuscript) {
     title: d.title,
     outline: d.outline ?? "",
     appendix: d.appendix ?? "",
+    ...authorRules(d.adaptation),
     ...authorLibrary(d.library),
     chapters: d.chapters.map((c) => {
       const chapter = authorChapter(c);
@@ -317,6 +328,7 @@ const body = (d: Draft | Release) => ({
   title: d.title,
   outline: d.outline ?? "",
   appendix: d.appendix ?? "",
+  ...authorRules(d.adaptation),
   ...authorLibrary(d.library),
   chapters: d.chapters.map(authorChapter),
 });
@@ -350,7 +362,10 @@ function olderReleases({ _id, publishedAt, revision }: Release): Filter<Release>
 // same fields at preflight, save, freeze and bind, including the defaults added at freeze.
 export function checkManuscriptSize(manuscript: StudioManuscript) {
   const { title, outline = "", appendix = "", library, chapters } = manuscript;
-  const size = BSON.calculateObjectSize({ title, outline, appendix, library, chapters });
+  const size = BSON.calculateObjectSize({
+    title, outline, appendix, library, chapters,
+    ...(manuscript.adaptation && { adaptation: manuscript.adaptation }),
+  });
   if (size > 16 * 1024 * 1024 - 64 * 1024)
     throw new ApiError(413, "STUDIO_SIZE", "剧本存储体积过大，请减少地图图层或拆分工程。");
 }
@@ -393,6 +408,7 @@ export async function createScenarioStudio(
   ) {
     checkManuscriptSize(manuscript);
     validateResources(manuscript, manifest);
+    validateAdaptation(manuscript, manifest);
     if (!adapter.check) return;
     // No owner, document metadata or mutable references to the data we will save.
     const issue = await adapter.check(structuredClone(snapshot(manuscript)));
@@ -460,7 +476,7 @@ export async function createScenarioStudio(
       { ...chapter, publicResources: chapter.resources },
       r.library,
     );
-    return { releaseId: r._id, chapterId, version, text, resources };
+    return { releaseId: r._id, chapterId, version, text, resources, ...chapterRules(r.adaptation, chapter) };
   }
   /** Only the currently pinned chapter may supply a new map. Nothing from the
    * draft, another chapter, or a textual reference without a setup is deployable. */
@@ -528,11 +544,13 @@ export async function createScenarioStudio(
     app.get(base, async (req) => ({
       data: (
         await drafts
-          .find({ ownerId: req.user.id }, { projection: { module: 1, title: 1, revision: 1 } })
+          .find({ ownerId: req.user.id }, {
+            projection: { module: 1, title: 1, revision: 1, "adaptation.version": 1 },
+          })
           .sort({ updatedAt: -1 })
           .limit(200)
           .toArray()
-      ).map(summary),
+      ).map((d) => ({ ...summary(d), ...(d.adaptation && { hasAdaptation: true }) })),
     }));
     app.get(base + "/releases", async (req) => {
       const { module, draftId, limit, before } = releaseQuery.parse(req.query);
@@ -605,17 +623,21 @@ export async function createScenarioStudio(
     });
     app.put(base + "/:id", textUpload, async (req) => {
       const { id } = byId.parse(req.params);
-      const { revision, ...changes } = edit.parse(req.body);
+      const { revision, adaptation, ...manuscript } = edit.parse(req.body);
+      const changes = { ...manuscript, ...(adaptation && { adaptation }) };
       const d = await owned(req.user.id, id);
       const module = requireModule(d.module);
       if (d.revision !== revision) throw conflict();
       if (d.library?.length && !changes.library)
         throw invalidResource("请使用支持资源库的客户端保存；清空资源库请明确提交空数组。");
+      if (d.adaptation && adaptation === undefined)
+        throw new ApiError(409, "STUDIO_ADAPTATION", "当前草稿有规则适配，移除前请明确确认并提交 adaptation: null。");
       await check(changes, module);
       const saved = await drafts.findOneAndUpdate(
         { _id: id, ownerId: req.user.id, revision },
         {
           $set: { outline: "", appendix: "", ...changes, updatedAt: new Date() },
+          ...(adaptation === null && { $unset: { adaptation: "" as const } }),
           $inc: { revision: 1 },
         },
         { returnDocument: "after" },
