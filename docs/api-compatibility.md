@@ -2,7 +2,11 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.56.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.57.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.57.0
+
+`storage.scenario-repository-v1`: repository listings in `GET /scenario-store` may include `repository.{slug,revision}`. A site without a checkout may have no such listings. Pass the opaque 64-character lowercase hex revision back to `GET /bookshelf/{id}?revision=…` and `GET /bookshelf/{id}/cover?revision=…`. On `409 SHELF_CHANGED`, refresh and reconfirm the license; never silently retry unpinned. Remove stale entries on `404 SHELF_MISSING`. Omit the query for community shares. Legacy clients can still read the current edition. The minimum client contract remains `1.0.0`.
 
 ## 1.56.0
 

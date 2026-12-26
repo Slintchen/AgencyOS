@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform package** `v1.0.1-rc.2` · **Public API contract** `1.56.0` · **Rules module SDK** `0.3.13` · **Theme manifest format** `1`
+**Platform package** `v1.0.1-rc.2` · **Public API contract** `1.57.0` · **Rules module SDK** `0.3.13` · **Theme manifest format** `1`
 
 AgencyOS is an independent tabletop role-playing platform with a Web app and a standalone API. It ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and can load third-party rules modules. Official and independent clients use the same public `/api/v1` and event protocol.
 

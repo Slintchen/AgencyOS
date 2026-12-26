@@ -2,7 +2,11 @@
 
 [English](api-compatibility.md) | **简体中文**
 
-这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.56.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.57.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+
+## 1.57.0
+
+`storage.scenario-repository-v1`：在 `GET /scenario-store` 的仓库作品上读取可选 `repository.{slug,revision}`。服务未配置仓库时可能没有这类作品。下载工程或封面时用 `GET /bookshelf/{id}?revision=…` 或 `GET /bookshelf/{id}/cover?revision=…`，原样传回对应的 64 位小写十六进制版本。`409 SHELF_CHANGED` 后刷新并重新核对许可，不得去掉版本静默重试；`404 SHELF_MISSING` 后移除失效条目。本站分享不传版本，旧客户端仍可直接读当前稿。最低客户端契约仍为 `1.0.0`。
 
 ## 1.56.0
 

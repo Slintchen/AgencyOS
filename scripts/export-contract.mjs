@@ -41,6 +41,7 @@ const sharedErrorExamples = new Map([
   ["COC_STUDIO_SIZE", "本桌主持记录已超过容量限制。"],
   ["GM_REQUIRED", "需要总经理权限。"],
   ["PLAYER_REQUIRED", "总经理可直接预览文档。"],
+  ["SHELF_CHANGED", "书架内容已更新，请刷新后重试。"],
   ["VERSION_CONFLICT", "档案正在更新，请重试本次调阅。"],
 ]);
 async function scan(folder) {

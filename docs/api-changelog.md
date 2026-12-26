@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.57.0 — 2026-12-26 — Cross-site scenario listings
+
+Adds `storage.scenario-repository-v1`. A listing keeps its ID when updated. Project, credit, license, summary or effective cover changes update the revision. See [compatibility](api-compatibility.md#1570) for optional response fields and download parameters. Community withdrawal and repository removal are independent; the app does not push to Git.
+
 ## 1.56.0 — 2026-12-26 — CoC7 rule suggestions and recaps
 
 - CoC7 `1.23.0` adds `coc7.studio-suggestions-v1`: optional `adaptation.mapEffects` and [Keeper rulings](client-development.md#studio-suggestions) via `GET` and `POST /coc7/scenarios/{id}/studio/suggestions`. SDK `0.3.13` adds the optional [read-only map execution API](module-sdk.md#studio-executions).

@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.57.0 — 2026-12-26 — 剧本商店跨站收录
+
+新增 `storage.scenario-repository-v1`。收录编号不随改稿而变化；工程、署名、许可、简介或有效封面改变时更新版本。列表和下载接口的增量字段见[兼容说明](api-compatibility.zh-CN.md#1570)。本站分享与独立仓库分别撤回，不代为推送 Git。
+
 ## 1.56.0 — 2026-12-26 — CoC7 规则建议与结团复盘
 
 - CoC7 `1.23.0` 新增 `coc7.studio-suggestions-v1`，支持可选 `adaptation.mapEffects` 和 `GET`、`POST /coc7/scenarios/{id}/studio/suggestions` 的 [KP 裁定](client-development.zh-CN.md#studio-suggestions)。SDK `0.3.13` 增加可选的[地图实演步骤只读接口](module-sdk.zh-CN.md#studio-executions)。

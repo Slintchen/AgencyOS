@@ -11,60 +11,32 @@ import {
   RefreshCw,
   ImagePlus,
 } from "lucide-react";
-import { api, del, put } from "../../api";
+import { api, del, put, isCurrentSession } from "../../api";
 import { useAuth } from "../../Auth";
 import logo from "../../assets/run/logo.webp";
 import { completeProjectNotice, shelfProjectLimit, uploadShelfProject } from "../studio-lab/backup";
 import { prepareCover } from "./cover";
+import {
+  checkSession,
+  download,
+  readBook,
+  readCover,
+  shelfPath as path,
+  slugPattern,
+  submission,
+  withdrawal,
+  type Book,
+} from "./contribution";
 import "./shelf.css";
 
-type Publication = { author: string; summary: string; license: string };
-type Book = {
-  id: string;
-  title: string;
-  source: "repository" | "community";
-  chapters: number;
-  bytes: number;
-  hasCover: boolean;
-  publication: Publication | null;
-  updatedAt: string;
-};
 type Shelf = { items: Book[]; enabled: boolean; limitBytes: number; usedBytes: number };
-type Panel = { action: "上传剧本" | "更换封面" | "分享到剧本商店" | "剧本详情"; book?: Book };
-const path = (b: Book) => `/bookshelf/${b.id}`;
+type Panel = {
+  action: "上传剧本" | "更换封面" | "分享到剧本商店" | "剧本详情" | "跨站投稿" | "更新收录";
+  book?: Book;
+};
 const size = (v: number) =>
   v >= 1048576 ? `${+(v / 1048576).toFixed(2)} MiB` : v ? `${Math.ceil(v / 1024)} KiB` : "0 MiB";
 const message = (e: unknown) => (e instanceof Error ? e.message : "操作未完成，请稍后重试。");
-async function readBook(b: Book) {
-  return (await api<{ payload: string }>(path(b), { cache: "no-store" })).payload;
-}
-async function readCover(b: Book, signal?: AbortSignal) {
-  return (await api<{ cover: string | null }>(path(b) + "/cover", { signal, cache: "no-store" }))
-    .cover;
-}
-function download(name: string, data: Blob) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(data);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}
-async function submission(b: Book) {
-  const { zipSync, strToU8 } = await import("fflate");
-  const folder = `scenarios/${b.id}/`;
-  const files: Record<string, Uint8Array> = {
-    [folder + "manifest.json"]: strToU8(JSON.stringify({ format: 1, ...b.publication }, null, 2)),
-    [folder + "project.json"]: strToU8(await readBook(b)),
-  };
-  if (b.hasCover) {
-    const cover = await readCover(b);
-    if (cover) files[folder + "cover.png"] = Uint8Array.from(atob(cover), (c) => c.charCodeAt(0));
-  }
-  download(
-    `${b.title}-投稿.zip`,
-    new Blob([new Uint8Array(zipSync(files, { level: 1 }))], { type: "application/zip" }),
-  );
-}
 function Cover({ book }: { book: Book }) {
   const [url, setUrl] = useState("");
   const face = useRef<HTMLSpanElement>(null);
@@ -135,7 +107,7 @@ function Dialog({
   );
 }
 function Collection({ personal = false }: { personal?: boolean }) {
-  const { user } = useAuth();
+  const { user, sessionGen } = useAuth();
   const [data, set] = useState<Shelf>();
   const [panel, show] = useState<Panel>();
   const [busy, work] = useState(false);
@@ -150,13 +122,13 @@ function Collection({ personal = false }: { personal?: boolean }) {
       signal: controller.signal,
     })
       .then((r) => {
-        if (!controller.signal.aborted) set(r);
+        if (!controller.signal.aborted && isCurrentSession(sessionGen)) set(r);
       })
       .catch((e) => {
         if (!controller.signal.aborted) fail(message(e));
       });
     return () => controller.abort();
-  }, [personal, version]);
+  }, [personal, version, sessionGen]);
   const selected = panel?.book;
   const close = () => {
     show(undefined);
@@ -168,12 +140,13 @@ function Collection({ personal = false }: { personal?: boolean }) {
     show({ action, book });
   };
   async function run(task: () => Promise<string>) {
+    if (busy || !isCurrentSession(sessionGen)) return;
     work(true);
     fail("");
     note("");
     try {
       const text = await task();
-      if (text) {
+      if (text && isCurrentSession(sessionGen)) {
         note(text);
         close();
         reload((v) => v + 1);
@@ -185,6 +158,12 @@ function Collection({ personal = false }: { personal?: boolean }) {
     }
   }
   async function submit(form: FormData) {
+    if ((panel?.action === "跨站投稿" || panel?.action === "更新收录") && selected) {
+      const slug =
+        panel.action === "更新收录" ? String(form.get("slug") ?? "").trim() : selected.id;
+      await submission(selected, slug, sessionGen);
+      return `已导出投稿包（收录编号 ${slug}）。请交给仓库维护者审核，尚未发送。`;
+    }
     if (panel?.action === "分享到剧本商店" && selected) {
       await put(path(selected) + "/sharing", {
         ...Object.fromEntries(form),
@@ -195,6 +174,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
       return "已上架，本站用户现在可以下载完整工程。";
     }
     const cover = await prepareCover(form.get("cover") as File);
+    checkSession(sessionGen);
     if (selected) {
       await put(path(selected) + "/cover", { cover });
       return "封面已更新。";
@@ -202,12 +182,14 @@ function Collection({ personal = false }: { personal?: boolean }) {
     const file = form.get("project") as File;
     if (!file?.size || file.size > shelfProjectLimit)
       throw Error("请选择不超过 100 MiB 的完整工程。");
-    await uploadShelfProject(await file.text(), cover);
+    const raw = await file.text();
+    checkSession(sessionGen);
+    await uploadShelfProject(raw, cover);
     filter("");
     return "已加入个人书架，当前仅自己可见。";
   }
   const items = data?.items.filter((b) =>
-    [b.title, b.publication?.author, b.publication?.summary]
+    [b.title, b.publication?.author, b.publication?.summary, b.repository?.slug]
       .join(" ")
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
@@ -276,13 +258,25 @@ function Collection({ personal = false }: { personal?: boolean }) {
       {personal && data && !data.enabled && (
         <p className="p-alert info">平台 GM 尚未开启云存储。你仍可使用本机工作室和浏览剧本商店。</p>
       )}
-      {(!personal || (data?.items.length ?? 0) > 4 || !!search) && (
+      <details className="shelf-guide">
+        <summary>免费分享 · 怎样投稿、更新或下架？</summary>
+        <ol>
+          <li>在个人书架确认完成并授权后，作品才会出现在本站。撤回只停止本站后续下载。</li>
+          <li>在「管理」中导出投稿包，另交给独立仓库维护者审核。只导出文件，不会自动上传。</li>
+          <li>更新时，先将新版加入书架并分享，再选「更新收录」，填写旧版详情里的收录编号。</li>
+          <li>
+            申请跨站下架：打开收录作品详情，下载申请并补充权利证明后交维护者。各站更新副本后生效，不删除
+            Git 历史或已下载的副本。
+          </li>
+        </ol>
+      </details>
+      {(!personal || !!data?.enabled || !!search) && (
         <div className="shelf-row shelf-tools">
           <label>
             <Search size={17} />
             <input
               aria-label="搜索剧本"
-              placeholder="搜索剧本、作者或简介"
+              placeholder={personal ? "搜索剧本、作者或简介" : "搜索剧本、作者或收录编号"}
               value={search}
               onChange={(e) => filter(e.target.value)}
             />
@@ -327,7 +321,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
           )}
           <div className="shelf-grid">
             {items.map((b) => (
-              <article className="shelf-item" key={b.id + b.updatedAt}>
+              <article className="shelf-item" key={b.id + (b.repository?.revision ?? b.updatedAt)}>
                 <button className="book-face" onClick={() => open("剧本详情", b)}>
                   <Cover book={b} />
                   <strong>{b.title}</strong>
@@ -336,7 +330,15 @@ function Collection({ personal = false }: { personal?: boolean }) {
                   {personal ? (b.publication ? "已分享" : "仅自己可见") : b.publication?.author} ·{" "}
                   {b.chapters} 章 · {size(b.bytes)}
                 </small>
-                {!personal && <p>{b.publication?.summary}</p>}
+                {!personal && (
+                  <>
+                    <small>
+                      {b.source === "repository" ? "仓库收录" : "本站分享"} ·{" "}
+                      {b.publication?.license}
+                    </small>
+                    <p>{b.publication?.summary}</p>
+                  </>
+                )}
                 <div className="shelf-actions">
                   <button className="p-btn small" onClick={() => open("剧本详情", b)}>
                     {personal ? "管理" : "查看剧本"}
@@ -357,7 +359,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
                         void run(async () => {
                           download(
                             b.title + ".agency-studio.json",
-                            new Blob([await readBook(b)], { type: "application/json" }),
+                            new Blob([await readBook(b, sessionGen)], { type: "application/json" }),
                           );
                           return "已下载完整工程。";
                         })
@@ -374,7 +376,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
         </>
       )}
       {panel && (
-        <Dialog title={panel.action} close={close} busy={busy}>
+        <Dialog key={panel.action} title={panel.action} close={close} busy={busy}>
           {panel.action === "剧本详情" && selected ? (
             <>
               <div className="shelf-info">
@@ -401,7 +403,17 @@ function Collection({ personal = false }: { personal?: boolean }) {
                   </p>
                 </div>
               </div>
-              <p>{completeProjectNotice} 格式 3 请用支持地图源稿的工作室打开。</p>
+              {selected.repository && (
+                <div className="shelf-repository">
+                  收录编号：<code>{selected.repository.slug}</code>
+                  <br />
+                  版本：<code>{selected.repository.revision.slice(0, 12)}</code> · 本站副本{" "}
+                  {new Date(selected.updatedAt).toLocaleDateString("zh-CN")}
+                  <br />
+                  本站撤回与仓库下架相互独立。下架需维护者审核，其他站点更新后才生效，无法收回副本。
+                </div>
+              )}
+              <p>{completeProjectNotice} 含地图源稿或规则适配时请用新版工作室打开。</p>
               <fieldset disabled={busy} className="shelf-actions">
                 <button
                   className="p-btn primary"
@@ -409,9 +421,11 @@ function Collection({ personal = false }: { personal?: boolean }) {
                     void run(async () => {
                       const { parseDraft, saveLocal, remember, verifyDraftMaps } =
                         await import("../studio-lab/local");
-                      const d = parseDraft(await readBook(selected));
+                      const d = parseDraft(await readBook(selected, sessionGen));
                       await verifyDraftMaps(d);
+                      checkSession(sessionGen);
                       await saveLocal(d, 0, true);
+                      checkSession(sessionGen);
                       remember(d.id, { chapterId: d.chapters[0].id });
                       window.location.assign("/studio-lab.html");
                       return "";
@@ -426,7 +440,9 @@ function Collection({ personal = false }: { personal?: boolean }) {
                     void run(async () => {
                       download(
                         selected.title + ".agency-studio.json",
-                        new Blob([await readBook(selected)], { type: "application/json" }),
+                        new Blob([await readBook(selected, sessionGen)], {
+                          type: "application/json",
+                        }),
                       );
                       return "已下载完整工程。";
                     })
@@ -434,6 +450,20 @@ function Collection({ personal = false }: { personal?: boolean }) {
                 >
                   下载工程
                 </button>
+                {!personal && selected.repository && (
+                  <button
+                    className="p-btn"
+                    onClick={() => {
+                      withdrawal(selected);
+                      close();
+                      note(
+                        "申请文本已下载，不含剧本。请补充权利证明并交给仓库维护者；没有自动发送或下架。",
+                      );
+                    }}
+                  >
+                    下载下架申请
+                  </button>
+                )}
                 {personal &&
                   (!selected.publication ? (
                     <>
@@ -461,16 +491,11 @@ function Collection({ personal = false }: { personal?: boolean }) {
                     </>
                   ) : (
                     <>
-                      <button
-                        className="p-btn"
-                        onClick={() =>
-                          void run(async () => {
-                            await submission(selected);
-                            return "投稿包已导出，请交给商店仓库维护者审核收录。";
-                          })
-                        }
-                      >
+                      <button className="p-btn" onClick={() => open("跨站投稿", selected)}>
                         导出 GitHub 投稿包
+                      </button>
+                      <button className="p-btn" onClick={() => open("更新收录", selected)}>
+                        更新收录
                       </button>
                       <button
                         className="p-btn danger"
@@ -497,7 +522,49 @@ function Collection({ personal = false }: { personal?: boolean }) {
               }}
             >
               <fieldset disabled={busy}>
-                {panel.action === "分享到剧本商店" ? (
+                {(panel.action === "跨站投稿" || panel.action === "更新收录") &&
+                selected?.publication ? (
+                  <>
+                    <strong>
+                      《{selected.title}》 · {selected.publication.author}
+                    </strong>
+                    <p>许可：{selected.publication.license}</p>
+                    <p>简介：{selected.publication.summary}</p>
+                    {panel.action === "更新收录" ? (
+                      <>
+                        <label>
+                          原收录编号
+                          <input
+                            className="p-input"
+                            name="slug"
+                            required
+                            maxLength={64}
+                            pattern={slugPattern}
+                            placeholder="见旧版详情，小写字母、数字或短横线"
+                          />
+                        </label>
+                        <p>
+                          维护者核验后按原编号替换整个目录。
+                          {!selected.hasCover && "新版无封面，替换时须移除旧封面。"}
+                          需要保留旧版时请改用新投稿。
+                        </p>
+                      </>
+                    ) : (
+                      <p>
+                        新收录编号：<code>{selected.id}</code>。已收录过这本书？请改用「更新收录」。
+                      </p>
+                    )}
+                    <p className="p-alert warn">
+                      {completeProjectNotice}{" "}
+                      审核收录后，其他站点也可下载。撤回本站分享不会让仓库下架。
+                    </p>
+                    <label>
+                      <input type="checkbox" required />{" "}
+                      我有权按上述许可分发完整作品，并同意跨站收录。
+                    </label>
+                    <button className="p-btn primary">确认导出投稿包</button>
+                  </>
+                ) : panel.action === "分享到剧本商店" ? (
                   <>
                     <strong>{selected?.title}</strong>
                     <label>
@@ -586,8 +653,10 @@ function Collection({ personal = false }: { personal?: boolean }) {
   );
 }
 export function Bookshelf() {
-  return <Collection personal />;
+  const { sessionGen } = useAuth();
+  return <Collection key={sessionGen} personal />;
 }
 export default function StorePage() {
-  return <Collection />;
+  const { sessionGen } = useAuth();
+  return <Collection key={sessionGen} />;
 }

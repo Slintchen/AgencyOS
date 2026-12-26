@@ -58,6 +58,24 @@ const item = all({
   source: en("repository", "community"),
   publication: nullable(all({ author: str, summary: str, license: str })),
 });
+const revisionPattern = /^[a-f0-9]{64}$/;
+const revision = { ...str, pattern: revisionPattern.source };
+const storeItem = obj(
+  {
+    ...item.properties,
+    repository: all({ slug: { ...str, pattern: "^[a-z0-9-]{1,64}$" }, revision }),
+  },
+  item.required,
+);
+const pinned = [
+  {
+    name: "revision",
+    in: "query",
+    schema: revision,
+    description:
+      "仓库作品可带列表所示版本；已更新返回 409 SHELF_CHANGED，已下架返回 404 SHELF_MISSING。",
+  },
+];
 export const shelfRoutes: RouteContract[] = [
   {
     method: "get",
@@ -75,18 +93,22 @@ export const shelfRoutes: RouteContract[] = [
     method: "get",
     path: "/scenario-store",
     summary: "共享剧本商店，含仓库和本站分享",
-    response: all({ items: arr(item) }),
+    description:
+      "仓库作品带 repository。更新沿用 slug 和作品 id，正文、署名、许可、简介或封面改变会更新 revision。",
+    response: all({ items: arr(storeItem) }),
   },
   {
     method: "get",
     path: "/bookshelf/{id}",
     summary: "读取本人或已分享的完整剧本",
+    parameters: pinned,
     response: all({ payload: str }),
   },
   {
     method: "get",
     path: "/bookshelf/{id}/cover",
     summary: "读取可见剧本封面",
+    parameters: pinned,
     response: all({ cover: nullable(str) }),
   },
   {
@@ -279,26 +301,52 @@ async function regular(path: string, max: number) {
   if (!stat.isFile() || stat.size > max) throw invalid();
   return readFile(path);
 }
-async function entry(root: string, slug: string) {
+// An update can change only the license or remove a cover. Cheap file stamps
+// let a refresh notice both without decoding every large project again.
+async function stamp(dir: string) {
+  if (!(await lstat(dir)).isDirectory()) throw invalid();
+  const stats = await Promise.all(
+    ["manifest.json", "project.json", "cover.png"].map(async (name) => {
+      const stat = await lstat(join(dir, name)).catch(() => null);
+      if (stat?.isFile()) return stat;
+      if (name !== "cover.png") throw invalid();
+      return null;
+    }),
+  );
+  return {
+    key: JSON.stringify(stats.map((s) => s && [s.ino, s.size, s.mtimeMs, s.ctimeMs])),
+    updatedAt: new Date(Math.max(...stats.map((s) => s?.mtimeMs ?? 0))),
+  };
+}
+async function readCover(dir: string) {
+  try {
+    return cleanCover(await regular(join(dir, "cover.png"), 2 * MiB));
+  } catch {
+    return null; // Missing and malformed covers both use the platform mark.
+  }
+}
+async function entry(root: string, slug: string, files: Awaited<ReturnType<typeof stamp>>) {
   const dir = join(root, slug);
   const manifest = publication
     .extend({ format: z.literal(1) })
     .parse(JSON.parse((await regular(join(dir, "manifest.json"), 8192)).toString()));
   const payload = (await regular(join(dir, "project.json"), maxProject)).toString();
   const meta = inspectProject(payload);
-  let cover: Buffer | null = null;
-  try {
-    cover = cleanCover(await regular(join(dir, "cover.png"), 2 * MiB));
-  } catch {
-    /* Invalid or absent covers use the AgencyOS mark. */
-  }
+  const cover = await readCover(dir);
+  if ((await stamp(dir)).key !== files.key) throw invalid();
   const { author, summary, license } = manifest;
+  const revision = createHash("sha256")
+    .update(JSON.stringify([slug, author, summary, license, Buffer.byteLength(payload)]))
+    .update(payload)
+    .update(cover ?? "")
+    .digest("hex");
   return {
     info: {
       id: directoryId(slug),
       ...meta,
       source: "repository" as const,
-      updatedAt: (await lstat(join(dir, "project.json"))).mtime,
+      repository: { slug, revision },
+      updatedAt: files.updatedAt,
       bytes: Buffer.byteLength(payload) + (cover?.length ?? 0),
       hasCover: !!cover,
       publication: { author, summary, license },
@@ -307,16 +355,26 @@ async function entry(root: string, slug: string) {
     cover,
   };
 }
-export async function catalog(path: string) {
+type CatalogEntry = {
+  info: Awaited<ReturnType<typeof entry>>["info"];
+  slug: string;
+  stamp: string;
+};
+export async function catalog(path: string, previous?: Map<string, CatalogEntry>) {
   const root = join(path, "scenarios");
   if (path && !(await lstat(root)).isDirectory()) throw invalid();
-  const items = [];
+  const items: CatalogEntry[] = [];
   if (path)
     for (const file of await readdir(root, { withFileTypes: true })) {
       if (!file.isDirectory() || !/^[a-z0-9-]{1,64}$/.test(file.name)) continue;
       try {
-        const { info } = await entry(root, file.name);
-        items.push({ info, slug: file.name });
+        const files = await stamp(join(root, file.name));
+        const prior = previous?.get(file.name);
+        if (prior?.stamp === files.key) items.push(prior);
+        else {
+          const { info } = await entry(root, file.name, files);
+          items.push({ info, slug: file.name, stamp: files.key });
+        }
       } catch {
         /* One malformed submission must not hide other works. */
       }
@@ -338,13 +396,29 @@ export function registerShelf(app: FastifyInstance, db: Db) {
   const readId = (req: FastifyRequest) => z.object({ id: z.uuid() }).parse(req.params).id;
   let cached: Promise<Awaited<ReturnType<typeof catalog>>> | undefined;
   let until = 0;
-  function repository() {
-    if (!cached || Date.now() > until) {
-      until = Date.now() + 30000;
-      cached = catalog(process.env.AGENCY_SCENARIO_STORE ?? "").catch((err) => {
-        app.log.warn({ err }, "Scenario store unavailable");
-        return { root: "", items: [] };
-      });
+  let scanning = false;
+  function repository(refresh = false) {
+    if (!cached || (!scanning && (refresh || Date.now() >= until))) {
+      const path = process.env.AGENCY_SCENARIO_STORE ?? "";
+      const prior = Date.now() < until ? cached : undefined;
+      if (!prior) until = Date.now() + 30000;
+      scanning = true;
+      cached = (async () => {
+        const old = await prior;
+        return catalog(
+          path,
+          old?.root === join(path, "scenarios")
+            ? new Map(old.items.map((i) => [i.slug, i]))
+            : undefined,
+        );
+      })()
+        .catch((err) => {
+          app.log.warn({ err }, "Scenario store unavailable");
+          return { root: "", items: [] };
+        })
+        .finally(() => {
+          scanning = false;
+        });
     }
     return cached;
   }
@@ -387,22 +461,37 @@ export function registerShelf(app: FastifyInstance, db: Db) {
   }
   async function get(req: FastifyRequest, cover: boolean) {
     const id = readId(req);
+    const { revision } = z
+      .object({ revision: z.string().regex(revisionPattern).optional() })
+      .parse(req.query);
     const repo = await repository();
     const origin = repo.items.find((i) => i.info.id === id);
     if (origin) {
       const dir = join(repo.root, origin.slug);
-      if (!(await lstat(dir)).isDirectory()) throw missing();
-      if (cover) {
-        if (!origin.info.hasCover) return null;
-        try {
-          return cleanCover(await regular(join(dir, "cover.png"), 2 * MiB));
-        } catch {
-          return null;
+      const current = await (async () => {
+        if (!(await lstat(repo.root)).isDirectory()) throw missing();
+        const files = await stamp(dir);
+        if (cover && files.key === origin.stamp) {
+          const png = origin.info.hasCover ? await readCover(dir) : null;
+          if ((await stamp(dir)).key === files.key) return { info: origin.info, bytes: png };
         }
+        const data = await entry(repo.root, origin.slug, files);
+        return { info: data.info, bytes: cover ? data.cover : Buffer.from(data.payload) };
+      })().catch(() => {
+        until = 0;
+        throw missing();
+      });
+      if (revision && revision !== current.info.repository.revision) {
+        until = 0;
+        throw new ApiError(
+          409,
+          "SHELF_CHANGED",
+          "收录版本已更新，请刷新商店并重新核对署名和许可。",
+        );
       }
-      const data = await entry(repo.root, origin.slug);
-      return Buffer.from(data.payload);
+      return current.bytes;
     }
+    if (revision) throw missing();
     if (!(await policy()).enabled) throw missing();
     const shelf = await shelves.findOne({ "books.id": id });
     const book = shelf?.books.find((b) => b.id === id);
@@ -421,7 +510,7 @@ export function registerShelf(app: FastifyInstance, db: Db) {
   });
   app.get("/api/v1/scenario-store", async (_req, reply) => {
     reply.header("Cache-Control", "private, no-store");
-    const { items } = await repository();
+    const { items } = await repository(true);
     const shared = (await policy()).enabled
       ? (await shelves.find({ "books.publication.author": { $exists: true } }).toArray()).flatMap(
           (s) => s.books.filter((b) => b.publication).map(view),

@@ -52,6 +52,28 @@
   accent-color: var(--p-accent);
   width: min(100%, 290px);
 }
+.shelf-guide,
+.shelf-repository {
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.65;
+  padding: 12px 16px;
+  background: var(--p-surface-alt);
+  border-left: 3px solid var(--p-accent);
+}
+.shelf-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.shelf-guide ol {
+  padding-left: 1.5em;
+  margin-bottom: 0;
+}
+.shelf-repository code,
+.shelf-dialog code {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
 .shelf-tools {
   margin: 30px auto 20px;
 }

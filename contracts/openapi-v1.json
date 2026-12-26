@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.56.0",
+    "version": "1.57.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -46509,6 +46509,7 @@
     "/scenario-store": {
       "get": {
         "summary": "共享剧本商店，含仓库和本站分享",
+        "description": "仓库作品带 repository。更新沿用 slug 和作品 id，正文、署名、许可、简介或封面改变会更新 revision。",
         "security": [
           {
             "bearerAuth": []
@@ -46584,6 +46585,24 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "repository": {
+                                "type": "object",
+                                "properties": {
+                                  "slug": {
+                                    "type": "string",
+                                    "pattern": "^[a-z0-9-]{1,64}$"
+                                  },
+                                  "revision": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  }
+                                },
+                                "required": [
+                                  "slug",
+                                  "revision"
+                                ],
+                                "additionalProperties": true
                               }
                             },
                             "required": [
@@ -46665,6 +46684,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "description": "仓库作品可带列表所示版本；已更新返回 409 SHELF_CHANGED，已下架返回 404 SHELF_MISSING。"
           }
         ],
         "responses": {
@@ -46827,6 +46855,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "description": "仓库作品可带列表所示版本；已更新返回 409 SHELF_CHANGED，已下架返回 404 SHELF_MISSING。"
           }
         ],
         "responses": {
@@ -51477,7 +51514,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.56.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.57.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -53986,7 +54023,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.56.0:post:%2Fscenario-studio%2Fcheck"
+                "$id": "urn:agencyos:request:1.57.0:post:%2Fscenario-studio%2Fcheck"
               }
             }
           }
@@ -56717,7 +56754,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.56.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.57.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -82572,7 +82609,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.56.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.57.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -85137,7 +85174,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.56.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.57.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -99164,7 +99201,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.56.0",
+    "contractVersion": "1.57.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",
