@@ -147,7 +147,11 @@ export function AdaptationFields({
       fields.push({
         key: field.key,
         value:
-          field.type === "number" ? Number(value) : field.type === "boolean" ? value === "true" : value,
+          field.type === "number"
+            ? Number(value)
+            : field.type === "boolean"
+              ? value === "true"
+              : value,
       });
     }
     if (fields.length) next.fields = fields;

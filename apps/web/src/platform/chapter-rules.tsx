@@ -18,7 +18,11 @@ const stats = { stats: "人物数值" };
 
 // The published snapshot is readable without the module. Never resolve field keys as commands,
 // or apply a newer module's declaration to an older release.
-function rowsOf(item: Record<string, unknown>, labels: typeof checks | typeof stats, version: number) {
+function rowsOf(
+  item: Record<string, unknown>,
+  labels: typeof checks | typeof stats,
+  version: number,
+) {
   const rows: Row[] = [];
   for (const [key, label] of Object.entries(labels)) {
     const text = item[key];

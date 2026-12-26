@@ -347,7 +347,9 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
   }
   const close = () => open(undefined);
   function update(next: Draft) {
-    setDraft(next.formatVersion !== 4 && hasAdaptations(next) ? { ...next, formatVersion: 4 } : next);
+    setDraft(
+      next.formatVersion !== 4 && hasAdaptations(next) ? { ...next, formatVersion: 4 } : next,
+    );
   }
   function edit(patch: Partial<Chapter>) {
     update({
@@ -996,7 +998,11 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                 复制当前剧本
               </button>
             </div>
-            <button className="outline" disabled={switching} onClick={() => void openProject(ruleExample())}>
+            <button
+              className="outline"
+              disabled={switching}
+              onClick={() => void openProject(ruleExample())}
+            >
               新建多规则示例 · 铁门与看守
             </button>
             <p>切换前会在本机保存当前工程。清除站点数据前请先导出完整工程。</p>

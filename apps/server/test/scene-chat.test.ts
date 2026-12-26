@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { io, type Socket } from "socket.io-client";
 import { buildApp } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
@@ -74,7 +75,14 @@ async function serve(t: test.TestContext) {
     });
     const ack = await socket.timeout(5000).emitWithAck("table:join", { tableId });
     assert.equal(ack.ok, true, JSON.stringify(ack));
-    return { socket, heard };
+    // HTTP 201 confirms storage, not dispatch. Wait on a player in the same audience
+    // (hosts get a separate push) before testing that a new connection sees no replay.
+    const waitForMessage = async (id: string) => {
+      const signal = AbortSignal.timeout(5000);
+      while (!heard.some((h) => h.event === "table:message" && h.payload.id === id))
+        await once(socket, "table:message", { signal });
+    };
+    return { socket, heard, waitForMessage };
   };
   const layer = () => Array(25).fill(0);
   const map = (id: string) => ({
@@ -315,7 +323,8 @@ test("通用团：场景频道在历史、游标、掷骰记录、单条掷骰�
     [],
   );
   live.ben.socket.disconnect();
-  data(await say(ada, "大厅三", "hall"), 201); // while Ben is disconnected, but there
+  const missed = data(await say(ada, "大厅三", "hall"), 201);
+  await live.ada.waitForMessage(missed.id);
   const again = await listen(ben, id);
   assert.deepEqual(await texts(ben), [...back, "大厅三"]);
   assert.deepEqual(
@@ -537,7 +546,8 @@ test("通用团：阵营频道只在玩家分属至少两个阵营时开放，�
   data(await say(cyn, "欢迎", red), 201);
   assert.deepEqual(await texts(ben), ["地窖里", "大家好", "欢迎"]);
   live.ben.socket.disconnect();
-  data(await say(cyn, "掉线时说的", red), 201);
+  const missed = data(await say(cyn, "掉线时说的", red), 201);
+  await live.cyn.waitForMessage(missed.id);
   const again = await listen(ben, id);
   assert.deepEqual(await texts(ben), ["地窖里", "大家好", "欢迎", "掉线时说的"]);
   assert.deepEqual(

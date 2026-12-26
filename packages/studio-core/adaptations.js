@@ -87,7 +87,7 @@ export function readDeclarations(value) {
         return [];
     }
   }
-  return structuredClone(value);
+  return globalThis.structuredClone(value);
 }
 
 function matches(field, value) {

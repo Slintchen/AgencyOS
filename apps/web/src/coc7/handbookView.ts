@@ -108,7 +108,16 @@ export function handbookView(data: unknown, live = chapterView(data, true)): Han
     }
     check(!visible.size);
     const rules = previewRules?.(entry, assets);
-    return { id, title, text, notes: hostNotes, resources, secrets, branches, ...(rules && { rules }) };
+    return {
+      id,
+      title,
+      text,
+      notes: hostNotes,
+      resources,
+      secrets,
+      branches,
+      ...(rules && { rules }),
+    };
   });
   const current = pages.find((page) => page.id === live.id);
   check(current);

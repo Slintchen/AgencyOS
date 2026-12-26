@@ -100,9 +100,10 @@ export function moduleList(
     const features = featuresOf(m);
     const override = options.policies?.get(m.id);
     const card = ready ? publicModuleCard(m.card) : undefined;
-    const rules = ready && m.capabilities.includes(`${m.id}.scenario-rules-v1`)
-      ? readDeclarations(m.studioRules)
-      : [];
+    const rules =
+      ready && m.capabilities.includes(`${m.id}.scenario-rules-v1`)
+        ? readDeclarations(m.studioRules)
+        : [];
     return {
       id: m.id,
       name: m.name,
@@ -117,12 +118,13 @@ export function moduleList(
             message: `Module ${m.id} did not start; see the server log`,
           },
       capabilities: [...m.capabilities],
-      ...(ready && options.studio(m.id) && {
-        studio: {
-          launch: m.tables.generic ? "generic" : "module",
-          ...(rules.length && { rules }),
-        },
-      }),
+      ...(ready &&
+        options.studio(m.id) && {
+          studio: {
+            launch: m.tables.generic ? "generic" : "module",
+            ...(rules.length && { rules }),
+          },
+        }),
       tables: {
         generic: !!m.tables.generic,
         kind: m.tables.generic ? (m.tables.generic.kind ?? "table") : null,

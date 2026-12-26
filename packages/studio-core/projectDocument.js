@@ -129,9 +129,10 @@ function hostHeader(project, notes, t) {
   fact(t("语言", "Language"), info.language);
   for (const rule of notes ? [notes.rule] : rules) {
     const label = rule.primary ? t("主规则", "Primary rules") : t("规则", "Rules");
-    const name = rule.name && rule.module
-      ? `${plain(rule.name)} (${plain(rule.module)})`
-      : plain(rule.name ?? rule.module);
+    const name =
+      rule.name && rule.module
+        ? `${plain(rule.name)} (${plain(rule.module)})`
+        : plain(rule.name ?? rule.module);
     fact(label, rule.edition ? `${name} · ${plain(rule.edition)}` : name);
   }
   if (notes) fact(t("规则适配", "Rule adaptation"), notes.summary());

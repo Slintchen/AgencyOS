@@ -174,7 +174,8 @@ export function Blocks({
                       const prompt = count
                         ? `删除此内容块及其全部 ${count} 版规则适配（包括已解除标记的数据）？此操作无法撤销。`
                         : "删除此内容块？";
-                      if ((!count && !b.text) || confirm(prompt)) change(rows.filter((r) => r !== b));
+                      if ((!count && !b.text) || confirm(prompt))
+                        change(rows.filter((r) => r !== b));
                     }}
                   >
                     <Trash2 />

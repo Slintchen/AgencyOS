@@ -465,8 +465,11 @@ test("跨源页面能读到旧路径的 Deprecation、Sunset 与 Link", async (t
     });
     assert.equal(res.statusCode, status, url);
     assert.equal(res.headers["access-control-allow-origin"], origin, url);
-    assert.deepEqual(exposed(res), ["Deprecation", "Link", "Sunset"], url);
+    // The CORS list is global, but only channel responses carry the scope itself.
+    assert.deepEqual(exposed(res), ["Deprecation", "Link", "Sunset", "X-Channel-Scope"], url);
+    assert.equal(res.headers["x-channel-scope"], undefined, url);
     assert.equal(res.headers.deprecation, deprecation, url);
+    assert.equal(res.headers.sunset, sunset, url);
     assert.equal(res.headers.link, successor(url), url);
   }
   // An origin that is not allowed is still told nothing.
