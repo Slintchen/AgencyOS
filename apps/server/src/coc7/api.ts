@@ -31,6 +31,15 @@ import {
 } from "../sdk/index.js";
 import { isKeeper } from "./hosts.js";
 import { cocStudio, hasStudioChapter } from "./studio.js";
+import type {
+  StudioBinding,
+  StudioClue,
+  StudioPending,
+  StudioReceipt,
+} from "./studio-action-types.js";
+import { flushStudio, registerStudioActions } from "./studio-actions.js";
+import { studioBusy } from "./studio-outbox.js";
+import { scenarioListProjection } from "./paging.js";
 import { createScenarioLauncher } from "./scenario-launch.js";
 import {
   statsSchema,
@@ -152,6 +161,12 @@ export type Scenario = {
   createdBy?: string;
   /** Private, immutable binding with an independent per-investigation cursor. */
   _studio?: ScenarioProgress;
+  /** Private handbook journal. Never part of a platform cursor or ordinary room view. */
+  _studioOps?: StudioReceipt[];
+  _studioNpcs?: StudioBinding[];
+  _studioClues?: StudioClue[];
+  _studioPending?: StudioPending;
+  _studioEpoch?: number;
   /** A private scenario's join password (scrypt). Never returned. */
   passwordHash?: string;
   /** Everyone who has joined, including those who left. Internal. */
@@ -334,9 +349,9 @@ export async function registerCoc7(
   const seat = (s: Scenario, req: FastifyRequest) => tables.access(req.user, projection(s));
   // Whether the mode of open hosting applies is declared in the manifest (module.ts).
   tables.registerModule({
-    ...(ctx.studio && { studio: cocStudio(scenarios) }),
+    ...(ctx.studio && { studio: cocStudio(scenarios, storage, push) }),
     async load(tableId) {
-      const s = await scenarios.findOne({ _id: tableId });
+      const s = await scenarios.findOne({ _id: tableId }, { projection: scenarioListProjection });
       return s ? projection(s) : null;
     },
     // The scenario, its NPCs and a combat under way follow the new keeper. The keeper changes
@@ -346,13 +361,22 @@ export async function registerCoc7(
     async transferHost(tableId, user) {
       let s = await scenarios.findOne({ _id: tableId });
       if (!s) return "missing";
-      if (s.keeperId !== user.id) {
+      const previousKeeper = s.keeperId;
+      for (let attempt = 0; s.keeperId !== user.id; attempt++) {
+        if (s.status === "completed") return "ended";
+        if (s.participants.some((p) => p.userId === user.id) || s.playedBy?.includes(user.id))
+          return "played";
+        // Never mistake a competing outbox reservation for a played seat: that
+        // would permanently void the grant. Move only after delivery to the old KP.
+        if (s.keeperId !== previousKeeper || attempt >= 5) throw studioBusy();
+        if (s._studioPending) await flushStudio(storage, tableId, push);
         s =
           (await scenarios.findOneAndUpdate(
             {
               _id: tableId,
               keeperId: s.keeperId,
               status: { $ne: "completed" },
+              _studioPending: { $exists: false },
               "participants.userId": { $ne: user.id },
               playedBy: { $ne: user.id },
             },
@@ -363,7 +387,6 @@ export async function registerCoc7(
             { returnDocument: "after" },
           )) ?? (await scenarios.findOne({ _id: tableId }));
         if (!s) return "missing";
-        if (s.keeperId !== user.id) return s.status === "completed" ? "ended" : "played";
       }
       await storage
         .collection("coc7Npcs")
@@ -478,6 +501,13 @@ export async function registerCoc7(
     { projection: { _id: 1 } },
   ))
     await dice.retryCommitted(`finishing free rolls of ${s._id}`, () => finishFreeRolls(s._id));
+  for await (const s of scenarios.find(
+    { status: "active", _studioPending: { $exists: true } },
+    { projection: { _id: 1 } },
+  ))
+    await dice.retryCommitted(`finishing studio actions of ${s._id}`, () =>
+      flushStudio(storage, s._id, push),
+    );
   await dice.recover(messages);
   await dice.recover(batches);
   for await (const card of cards.find({ "editLocks.0": { $exists: true } }))
@@ -496,7 +526,8 @@ export async function registerCoc7(
         );
     }
   // Table records for every scenario, including those from before tables existed.
-  for await (const s of scenarios.find()) await syncTable(s);
+  for await (const s of scenarios.find({}, { projection: scenarioListProjection }))
+    await syncTable(s);
   const resubmissions = createResubmissions(cards, scenarios, eligibility, dice);
   await resubmissions.recover();
   // Repair interrupted joins and project existing scenario membership onto card edit locks.
@@ -1027,7 +1058,7 @@ export async function registerCoc7(
   });
   app.get("/api/v1/coc7/scenarios", async (req) => {
     const list = await scenarios
-      .find({}, { projection: { "_snapshot.cards": 0, _combat: 0, _recovery: 0, _freeRolls: 0 } })
+      .find({}, { projection: scenarioListProjection })
       .sort({ createdAt: -1 })
       .limit(300)
       .toArray();
@@ -1340,15 +1371,16 @@ export async function registerCoc7(
   app.post("/api/v1/coc7/scenarios/:id/end", async (req) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
-    // Free rolls admitted before sealing are finished first; one admitted meanwhile makes the
-    // close attempt report "pending", and it is finished and tried again.
+    // Free rolls and handbook deliveries admitted before sealing must finish first.
+    // A concurrent reservation also makes the final close CAS report "pending".
     const close = () => scenarioCombat.close(s._id, req.user.id, dice, push);
     let closed = await close();
     for (let attempt = 0; closed.kind === "pending" && attempt < 5; attempt++) {
       await finishFreeRolls(s._id);
+      await flushStudio(storage, s._id, push);
       closed = await close();
     }
-    if (closed.kind === "pending") fail("COC_END_PENDING", "有掷骰正在写入记录，请稍后再封存。");
+    if (closed.kind === "pending") fail("COC_END_PENDING", "有操作正在写入记录，请稍后再封存。");
     if (closed.kind === "busy") fail("COC_COMBAT_ACTIVE", "请先完成战斗与伤势裁定，再封存调查。");
     if (closed.kind === "missing") fail("COC_END", "调查员档案缺失或归属不符，无法封存。");
     if (closed.kind !== "closed") return fail("COC_END", "仅进行中的剧本可以结束。");
@@ -1614,6 +1646,7 @@ export async function registerCoc7(
     push,
     cardChanged,
   };
+  registerStudioActions(ctx, push);
   await registerOpposed(app, storage, playAccess);
   await registerPlay(app, storage, playAccess);
   await registerOpposedLinks(app, storage, playAccess);

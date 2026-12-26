@@ -394,7 +394,7 @@ test("GET /modules：卡面声明按格式检查，坏的声明连同原因被�
   );
   const protocol = data(await req("GET", "/protocol"));
   assert.ok(protocol.capabilities.includes("sheets.v1"));
-  assert.equal(protocol.contractVersion, "1.52.0");
+  assert.equal(protocol.contractVersion, "1.53.0");
 });
 
 /** A hold inside a hook: `reached` resolves once the hook waits, `open` lets it go on. */

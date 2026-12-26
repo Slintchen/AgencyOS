@@ -122,6 +122,12 @@ const pushRollDescription =
   "需要 coc7.push-roll-v1。仅限本人未达难度且未燃运的技能或属性检定，不含战斗和标准对抗。本人 request，本桌 KP approve 或 reject；批准后由本人 roll，或由 KP 批准时传 rollNow: true 代掷。开骰返回继承原受众的子消息，否则返回原消息。重试复用 operationId 和原请求；孤注骰不能再孤注或燃运。";
 const sanityWrite =
   "需要 coc7.sanity-v1。重试复用 operationId 和原请求。400 COC_SANITY_INPUT，403 COC_SANITY_FORBIDDEN，404 COC_SANITY_NOT_FOUND，409 COC_OPERATION_CONFLICT 或 COC_SANITY_CONFLICT。";
+const handbookAccess =
+  "需要 coc7.scenario-studio-v1、coc7.studio-handbook-v1 和本桌 hasScenario。仅访问本桌固定发布版，响应 private, no-store。无权访问（含旁观 GM）403 STUDIO_ACCESS，缺桌或未绑定 404 STUDIO_NOT_FOUND。";
+const handbookWrite =
+  handbookAccess +
+  "仅现任 KP 在开场后、结团前发起新操作；须预览并确认（confirm: true）。version 来自 GET /tables/{id}/scenario，不是场次版本。三个动作共用本桌 operationId；丢响应或 409 COC_BUSY 时用原号原参重试，成功与重放均 200 返回原结果 ID，换动作或异参 409 COC_OPERATION_CONFLICT。" +
+  "字段不合规 400 VALIDATION_ERROR；资源不属当前章或类型不符 404 STUDIO_NOT_FOUND；409 COC_ROOM_CLOSED、STUDIO_PROGRESS、STUDIO_CHAPTER 或 STUDIO_MODULE。手册记录合计超过 2 MiB 时 413 COC_STUDIO_SIZE，不截断。";
 const sanitySettlement =
   "仅本桌 KP。按卡版本结算，可用 rollMessageId 指定已有检定。实际损失计入本游戏日；同一原骰不可重复结算（409 COC_SANITY_SETTLED）。" +
   sanityWrite;
@@ -338,6 +344,42 @@ const entries: RouteContract[] = [
       "需要 coc7.experience-v1。首次提交各卡版本和选中的 skillIds。续办成长时可对冲突卡传 skip: true 放弃该卡本次结算。" +
       batchWrite,
     response: ref("CocIntermissionBatch"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/studio/resources",
+    method: "get",
+    summary: "CoC7：读取本桌已发放的线索与主持人绑定的人物",
+    description:
+      handbookAccess +
+      "只读，跨章保留，未获发线索时 clues 为空。KP 可见全部线索及 resourceId、私密项的 recipientIds 和人物绑定 npcs。已开场且仍在席的玩家仅见发放时本人及角色卡获准的快照，不含来源、其他收件人和绑定。",
+    response: ref("CocStudioResources"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/studio/narrate",
+    method: "post",
+    summary: "CoC7：将当前章公开正文作为一条全桌旁白发送",
+    description:
+      "仅取当前章的公开正文，不接收正文或频道。普通全桌消息可被旁观和导出，返回 messageId；空白或超过 6000 字符时 409 COC_STUDIO_NARRATION。" +
+      handbookWrite,
+    response: ref("CocStudioNarrate"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/studio/clues",
+    method: "post",
+    summary: "CoC7：向全桌或指定在席玩家发放当前章线索",
+    description:
+      "按 resourceId 冻结名称与详情，返回独立的 clueId。table 不传 recipientIds；private 必传 1–30 个不同的在席玩家 UUID，席位无效整批拒绝（400 COC_STUDIO_RECIPIENTS）。不写聊天、私聊或线索板。仅全桌项可另行确认并以 clueId 单独上板，见 POST /tables/{id}/board/ops。" +
+      handbookWrite,
+    response: ref("CocStudioClue"),
+  },
+  {
+    path: "/coc7/scenarios/{id}/studio/npcs",
+    method: "post",
+    summary: "CoC7：将当前章人物关联本桌 NPC，或新建后关联",
+    description:
+      "link 指定本桌 npcId（不存在或外桌 404 COC_NPC）；create 提交姓名和可选说明，去首尾空白后分别限 1–80、0–6000 字符，旁观 GM 可读，不自动复制人物详情。按 resourceId 跨章沿用同一 npcId，不重置 NPC；改绑其他 NPC 时 409 COC_STUDIO_NPC_BOUND。" +
+      handbookWrite,
+    response: ref("CocStudioNpc"),
   },
   {
     path: "/coc7/scenarios/{id}/chase",
@@ -1639,7 +1681,10 @@ const entries: RouteContract[] = [
     summary:
       "在线索板上画、改、擦、删：一批操作（put 放上或整个替换、patch 改几个字段、erase 擦掉一部分、delete 删除、restore 放回删掉的对象）按顺序应用，得到下一个编号",
     description:
-      "请求体 {ops}，1–200 个操作。put {op:'put', object}：object 是一个完整的对象（id 由客户端生成的 UUID，kind 为 stroke、rect、arrow、text、card、link），没有就放上，有就整个替换；patch {op:'patch', id, set}：改几个字段（x、y、w、h、dx、dy、text、size、title、body、color、width、fill、erase），改后的对象仍须合乎它的种类；erase {op:'erase', id, paths}：橡皮擦过的地方，把 paths（每条 {w, p}：橡皮宽度和相对对象 (x, y) 的 [dx, dy] 点）加到笔迹、方框、箭头或文字的 erase 上，客户端按圆头圆角、宽 w 的线遮住其下的部分，随对象移动；线索卡和红线不能擦（BOARD_KIND），只能整个删除；每个对象最多 64 条、合计 2000 个点（BOARD_ERASE_LIMIT）；patch 的 erase 给出全部路径（撤销用，空列表表示不再擦）；delete {op:'delete', id}：删除，已经不在的当作已删；restore {op:'restore', object}：把删掉的对象按 object 放回（撤销用），作者不变，只有它的作者和主持人可以；对还在的对象等同 put，从没有过（或已清空）的 BOARD_OBJECT_NOT_FOUND。删除线索卡时连在它上面的红线一起删除（不论谁拉的）。主持人和玩家可以画（旁观的平台 GM 403 BOARD_WRITE_FORBIDDEN）；桌结束后 409 TABLE_STATUS；主持人锁定线索板时只有主持人可以（409 BOARD_LOCKED）。不能应用的操作被跳过，写在 rejected 里（index、id、code、message），其余照常应用：BOARD_NOT_OWNER（只能改删自己放的对象，主持人可以改删全部）、BOARD_OBJECT_NOT_FOUND（没有或已删除；删掉的对象 put 不能放回，用 restore）、BOARD_KIND（不能改变种类）、BOARD_INVALID（patch 后不合规）、BOARD_OUT_OF_RANGE（超出 -1000..1000）、BOARD_FULL（每块板最多 3000 个对象）、BOARD_LINK_TARGET（红线两端必须是两张不同的线索卡）、BOARD_ERASE_LIMIT（擦得太碎，请整个删除）。全部跳过时 seq 不变、不推送。应用了的变化推送 table:board 给整个桌频道。put、patch、delete、restore 重复发送结果相同，重试是安全的；erase 重发会把同样的路径再加一次（看起来不变，但占用上限）。约 5 秒拿不到线索板时 409 BOARD_BUSY（稍后重试）。需要能力 tables.board-v1。",
+      "请求体 {ops}，1–200 个操作。put {op:'put', object}：object 是一个完整的对象（id 为 UUID，kind 为 stroke、rect、arrow、text、card、link），没有就放上，有就整个替换。线索卡标题单行最多 80 字符，正文最多 1000 字符。" +
+      "仅 put 可在 object 外加 onlyIfAbsent:true（需 tables.board-put-once-v1）：只新增，不覆盖或复活。已存在的同 ID 拒绝 BOARD_OBJECT_EXISTS，已删或成功只新增后又清空的 ID 拒绝 BOARD_OBJECT_NOT_FOUND，优先于板满。丢响应时重读板并检查，不自动重发或 restore。" +
+      "patch {op:'patch', id, set}：改几个字段（x、y、w、h、dx、dy、text、size、title、body、color、width、fill、erase），改后的对象仍须合乎它的种类；erase {op:'erase', id, paths}：橡皮擦过的地方，把 paths（每条 {w, p}：橡皮宽度和相对对象 (x, y) 的 [dx, dy] 点）加到笔迹、方框、箭头或文字的 erase 上，客户端按圆头圆角、宽 w 的线遮住其下的部分，随对象移动；线索卡和红线不能擦（BOARD_KIND），只能整个删除；每个对象最多 64 条、合计 2000 个点（BOARD_ERASE_LIMIT）；patch 的 erase 给出全部路径（撤销用，空列表表示不再擦）；delete {op:'delete', id}：删除，已经不在的当作已删；restore {op:'restore', object}：把删掉的对象按 object 放回（撤销用），作者不变，只有它的作者和主持人可以；对还在的对象等同普通 put，从没有过（或已清空）的 BOARD_OBJECT_NOT_FOUND。删除线索卡时连在它上面的红线一起删除（不论谁拉的）。" +
+      "主持人和玩家可以画（旁观的平台 GM 403 BOARD_WRITE_FORBIDDEN）；桌结束后 409 TABLE_STATUS；主持人锁定线索板时只有主持人可以（409 BOARD_LOCKED）。不能应用的操作被跳过，HTTP 200 写在 rejected 里（index、id、code、message），其余照常应用：BOARD_NOT_OWNER（只能改删自己放的对象，主持人可以改删全部）、BOARD_OBJECT_NOT_FOUND（没有或已删除；删掉的对象 put 不能放回，用 restore）、BOARD_KIND（不能改变种类）、BOARD_INVALID（patch 后不合规）、BOARD_OUT_OF_RANGE（超出 -1000..1000）、BOARD_FULL（每块板最多 3000 个存活对象）、BOARD_LINK_TARGET（红线两端必须是两张不同的线索卡）、BOARD_ERASE_LIMIT（擦得太碎，请整个删除）。全部跳过时 seq 不变、objects 和 deleted 为空、不推送。应用了的变化推送 table:board 给整个桌频道。普通 put、patch、delete、restore 重复发送结果相同；erase 重发会把同样的路径再加一次（看起来不变，但占用上限）。约 5 秒拿不到线索板时 409 BOARD_BUSY（稍后重试）。需要能力 tables.board-v1。",
     response: ref("BoardOpsResult"),
   },
   {
@@ -1655,7 +1700,7 @@ const entries: RouteContract[] = [
     method: "delete",
     summary: "主持人清空线索板；桌结束后也可以",
     description:
-      "删除板上的全部对象，算一次变化（reset 为 true）并推送 table:board；之前的编号之后再用 since 读取会得到 reset。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。需要能力 tables.board-v1。",
+      "删除板上的全部对象，算一次变化（reset 为 true）并推送 table:board；之前的编号之后再用 since 读取会得到 reset。已成功只新增的 ID 仍防止 onlyIfAbsent 重放，不计入板上对象数，不影响普通 put。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。需要能力 tables.board-v1。",
     response: ref("BoardChange"),
   },
   {

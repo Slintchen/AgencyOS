@@ -1,6 +1,8 @@
 import type { Collection } from "mongodb";
-import type { StudioTableAdapter } from "../sdk/index.js";
+import type { ModuleStorage, StudioTableAdapter } from "../sdk/index.js";
 import type { Scenario } from "./api.js";
+import type { Coc7Push } from "./push.js";
+import { flushStudio } from "./studio-outbox.js";
 
 // Completed alone is not proof of play. Only a successful /start writes startOperationId.
 function started(s: Scenario) {
@@ -16,7 +18,11 @@ export function hasStudioChapter(s: Scenario, userId: string) {
   );
 }
 
-export function cocStudio(scenarios: Collection<Scenario>): StudioTableAdapter {
+export function cocStudio(
+  scenarios: Collection<Scenario>,
+  storage: ModuleStorage,
+  push: Coc7Push,
+): StudioTableAdapter {
   return {
     async load(tableId) {
       const s = await scenarios.findOne(
@@ -47,17 +53,21 @@ export function cocStudio(scenarios: Collection<Scenario>): StudioTableAdapter {
     async advance({ tableId, hostId, releaseId, version, chapterId }) {
       // The platform validates the target in the frozen release. Recheck the mutable
       // conditions here, against the same document as transferHost and sealScenario.
+      await flushStudio(storage, tableId, push);
       const result = await scenarios.updateOne(
         {
           _id: tableId,
           keeperId: hostId,
           status: "active",
+          _studioPending: { $exists: false },
           "_studio.releaseId": releaseId,
           "_studio.version": version,
         },
         { $set: { "_studio.chapterId": chapterId }, $inc: { "_studio.version": 1 } },
       );
-      return result.matchedCount === 1;
+      if (!result.matchedCount) return false;
+      push.changed(tableId, "room");
+      return true;
     },
   };
 }

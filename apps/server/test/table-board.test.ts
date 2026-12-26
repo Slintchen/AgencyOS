@@ -407,6 +407,112 @@ test("线索板：同时到达的批次依次编号，一个不少", { timeout: 
   assert.equal(later.objects.length, 12);
 });
 
+test("线索板：只新增的并发投递只有一次生效，重试不覆盖手改", { timeout: 120000 }, async (t) => {
+  const { req, data, account } = await serve(t, { installed: [diceChat] });
+  const gm = await account("cb-once-gm", "gm");
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "只发一次" }),
+    201,
+  );
+  const at = `/tables/${table.id}/board`;
+  const send = async (...ops: unknown[]) => data(await req("POST", at + "/ops", gm.token, { ops }));
+  const note = card(0, 0, "证词");
+  const once = { op: "put", onlyIfAbsent: true, object: note };
+  const rival = { ...once, object: { ...note, title: "另一份证词" } };
+  const results = await Promise.all([send(once), send(rival)]);
+  const [winner, skipped] = results.sort((a, b) => a.rejected.length - b.rejected.length);
+  assert.deepEqual(winner.rejected, []);
+  assert.equal(winner.seq, 1);
+  assert.equal(winner.objects.length, 1);
+  assert.equal(winner.objects[0].id, note.id);
+  assert.equal(skipped.seq, 1);
+  assert.deepEqual(skipped.objects, []);
+  assert.deepEqual(skipped.deleted, []);
+  assert.equal(skipped.rejected.length, 1);
+  assert.equal(skipped.rejected[0].index, 0);
+  assert.equal(skipped.rejected[0].id, note.id);
+  assert.equal(skipped.rejected[0].code, "BOARD_OBJECT_EXISTS");
+  assert.deepEqual(data(await req("GET", at, gm.token)).objects, winner.objects);
+
+  const edited = await send({ op: "patch", id: note.id, set: { x: 120, body: "改过的笔记" } });
+  assert.equal(edited.objects[0].body, "改过的笔记");
+  const retried = await send(once);
+  assert.equal(retried.seq, 2);
+  assert.equal(retried.rejected[0].code, "BOARD_OBJECT_EXISTS");
+  assert.deepEqual(retried.objects, []);
+  assert.deepEqual(data(await req("GET", at, gm.token)).objects, edited.objects);
+
+  // The condition also sees earlier operations in the same batch. Plain put still replaces.
+  const other = card();
+  const mixed = await send(put(other), { ...once, object: other }, put(note));
+  assert.equal(mixed.seq, 3);
+  assert.equal(mixed.rejected.length, 1);
+  assert.equal(mixed.rejected[0].index, 1);
+  assert.equal(mixed.rejected[0].code, "BOARD_OBJECT_EXISTS");
+  assert.equal(mixed.objects[1].id, note.id);
+  assert.equal(mixed.objects[1].body, note.body);
+});
+
+test("线索板：只新增不复活已删或清空的卡，清空不留可见对象", { timeout: 120000 }, async (t) => {
+  const { req, data, account } = await serve(t, { installed: [diceChat] });
+  const gm = await account("cb-clear-gm", "gm");
+  const player = await account("cb-clear-player");
+  const table = data(
+    await req("POST", "/tables", gm.token, { module: "dice-chat", title: "清空后重试" }),
+    201,
+  );
+  data(await req("POST", `/tables/${table.id}/join`, player.token, {}));
+  const at = `/tables/${table.id}/board`;
+  const send = async (...ops: unknown[]) => data(await req("POST", at + "/ops", gm.token, { ops }));
+  const a = card();
+  const b = card(300, 0);
+  const first = { op: "put", onlyIfAbsent: true, object: a };
+  const second = { op: "put", onlyIfAbsent: true, object: b };
+  const undo = { op: "restore", object: a };
+  assert.deepEqual((await send(first, second)).rejected, []);
+  const removed = await send({ op: "delete", id: a.id }, first);
+  assert.deepEqual(removed.deleted, [a.id]);
+  assert.equal(removed.rejected[0].index, 1);
+  assert.equal(removed.rejected[0].code, "BOARD_OBJECT_NOT_FOUND");
+  const retry = await send(first, put(a));
+  assert.equal(retry.seq, removed.seq);
+  assert.deepEqual(retry.objects, []);
+  assert.deepEqual(
+    retry.rejected.map((r: { code: string }) => r.code),
+    ["BOARD_OBJECT_NOT_FOUND", "BOARD_OBJECT_NOT_FOUND"],
+  );
+  // Restore, patch and an ordinary replacement do not forget a successful delivery.
+  const changed = await send(undo, { op: "patch", id: a.id, set: { x: -100 } }, put(b));
+  assert.deepEqual(changed.rejected, []);
+  assert.equal(changed.objects[0].x, -100);
+  assert.deepEqual((await send({ op: "delete", id: b.id })).deleted, [b.id]);
+  const clear = data(await req("DELETE", at, gm.token));
+  const after = await send(first, second, undo);
+  assert.equal(after.seq, clear.seq);
+  assert.deepEqual(after.objects, []);
+  assert.deepEqual(after.deleted, []);
+  assert.deepEqual(
+    after.rejected.map((r: { code: string }) => r.code),
+    ["BOARD_OBJECT_NOT_FOUND", "BOARD_OBJECT_NOT_FOUND", "BOARD_OBJECT_NOT_FOUND"],
+  );
+  assert.deepEqual(data(await req("GET", at, player.token)), clear);
+  assert.deepEqual(data(await req("GET", at + `?since=${changed.seq}`, player.token)), clear);
+  assert.deepEqual(data(await req("GET", at + `?since=${clear.seq}`, player.token)), {
+    ...clear,
+    reset: false,
+  });
+  // Clear is still a fresh start for v1 put, even for a different author and kind.
+  const fresh = data(
+    await req("POST", at + "/ops", player.token, { ops: [put({ ...rect(), id: a.id })] }),
+  );
+  assert.deepEqual(fresh.rejected, []);
+  assert.equal(fresh.objects[0].createdBy, player.user.id);
+  assert.equal(fresh.objects[0].kind, "rect");
+  assert.equal((await send(first)).rejected[0].code, "BOARD_OBJECT_EXISTS");
+  data(await req("DELETE", at, gm.token));
+  assert.equal((await send(first)).rejected[0].code, "BOARD_OBJECT_NOT_FOUND");
+});
+
 test("线索板：橡皮擦掉对象的一部分，撤销时恢复删掉的对象", { timeout: 120000 }, async (t) => {
   const { req, data, account } = await serve(t, { installed: [diceChat] });
   const gm = await account("cb-erase-gm", "gm");

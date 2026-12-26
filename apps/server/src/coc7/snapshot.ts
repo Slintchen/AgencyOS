@@ -74,7 +74,14 @@ export async function sealScenario(
     await flushChase(storage, s);
     s = await find();
   }
-  if (s?.status !== "active" || s._combat || s._recovery || s._mythosBusy || s._freeRolls?.length)
+  if (
+    s?.status !== "active" ||
+    s._combat ||
+    s._recovery ||
+    s._mythosBusy ||
+    s._freeRolls?.length ||
+    s._studioPending
+  )
     return state(s);
   const ids = s.participants.map((p) => p.characterId);
   const operationId = randomUUID();
@@ -155,6 +162,7 @@ export async function sealScenario(
         _gameDay: s._gameDay ?? { $exists: false },
         "_dayTransition.operationId": s._dayTransition?.operationId ?? { $exists: false },
         "_freeRolls.0": { $exists: false },
+        _studioPending: { $exists: false },
       },
       {
         $set: {

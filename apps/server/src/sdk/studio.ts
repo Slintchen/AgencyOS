@@ -5,6 +5,13 @@ import type { StudioManuscript } from "../platform/scenario-studio.js";
 /** Store this cursor atomically with a new table, never in a public listing. */
 export type ScenarioProgress = { releaseId: string; chapterId: string; version: number };
 
+/** SDK 0.3.10. Host-only snapshot: public text but all linked resources, including
+ * hidden ones. Never forward this object to the table or use it as a write grant. */
+export type StudioCurrentChapter = ScenarioProgress & {
+  text: string;
+  resources: { id: string; kind: "人物" | "线索" | "地图"; name: string; detail: string }[];
+};
+
 /** Seats and the cursor must come from the same authoritative table read. */
 export type StudioTableState = Pick<
   TableProjection,
@@ -36,4 +43,7 @@ export type ModuleStudio = {
   /** Resolve the authenticated creator's own frozen release in this module. Not a grant:
    * the module must still use ctx.grants.startTable and its own launch replay checks. */
   initial(creator: AuthUser, releaseId: string): Promise<ScenarioProgress>;
+  /** Read the pinned chapter for the current host of an active, started table in this
+   * module. Recheck host, status and cursor atomically with any subsequent write. */
+  current(user: AuthUser, tableId: string): Promise<StudioCurrentChapter>;
 };
